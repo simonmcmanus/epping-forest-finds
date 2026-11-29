@@ -7,6 +7,7 @@ const COMMUNITY_LOCAL_KEY = "ff-community-local-v1";
 const COMMUNITY_SCORE_KEY = "ff-community-score-v1";
 const COMMUNITY_LOG_KEY = "ff-community-log-v1";
 const COMMUNITY_REPORT_URL = "/api/community/report";
+const COMMUNITY_POSITION_URL = "/api/community/position";
 const COMMUNITY_OVERLAY_URL = "/api/community/overlay";
 const COMMUNITY_ACCOUNT_KEY = "ff-community-account-v1";
 const COMMUNITY_LINKED_KEY = "ff-community-linked-v1";
@@ -681,12 +682,26 @@ function communityMineHtml(title, status, adventure = false) {
     </div>`;
 }
 
+// The one quiet question after a verify made right beside a tree with a good fix. Answering it (either way)
+// is remembered for that tree so it never comes back. A "Yes" sends a position sample, which scores nothing.
+function communityPositionHtml(target) {
+  return `<div class="community-position" data-position-target="${escapeHtml(target)}">
+      <p class="community-position-text"><strong>Are you as close to this tree as you can get?</strong><small>Only this spot is kept, to place the tree better.</small></p>
+      <div class="community-position-actions">
+        <button class="community-link" type="button" data-action="community-position-yes" data-target="${escapeHtml(target)}">${communityIcon("check")}Yes, right by it</button>
+        <button class="community-link" type="button" data-action="community-position-no" data-target="${escapeHtml(target)}">Not quite</button>
+      </div>
+      <p class="report-note community-position-status" aria-live="polite"></p>
+    </div>`;
+}
+
 function communitySectionInnerHtml(target, editing, lat, lon, more = false, adventure = false) {
   const local = communityReadLocal()[target];
   const remote = communityOverlay.entries[target];
   const adventureCheck = adventure || Boolean(local && local.adventure);
   if (local && !editing) {
-    return `${communityBadgeHtml(remote)}${communityMineHtml(COMMUNITY_STATUS_TEXT[local.status] || local.status, local.status, Boolean(local.adventure))}`;
+    const ask = local.positionAsk && !local.positionAnswered && local.status === "VERIFIED" ? communityPositionHtml(target) : "";
+    return `${communityBadgeHtml(remote)}${communityMineHtml(COMMUNITY_STATUS_TEXT[local.status] || local.status, local.status, Boolean(local.adventure))}${ask}`;
   }
   const [primary, ...others] = COMMUNITY_TREE_CHOICES;
   const chosen = local ? local.status : null;
@@ -1440,11 +1455,67 @@ async function communityHandleChoice(button) {
     newLat = Number(here.latitude.toFixed(6));
     newLon = Number(here.longitude.toFixed(6));
   }
+  const answeredBefore = (communityReadLocal()[target] || {}).positionAnswered;
+  const wasNear = status === "VERIFIED" && communityRange(targetLat, targetLon).state === "near" && communityCurrentFix().ok;
   await communitySubmitReport({ kind: "tree", target, status, targetLat, targetLon, newLat, newLon, adventure: section.dataset.adventure === "1" && status === "VERIFIED" });
+  if (answeredBefore || wasNear) {
+    const local = communityReadLocal();
+    if (local[target]) {
+      if (answeredBefore) local[target].positionAnswered = answeredBefore;
+      else local[target].positionAsk = true;
+      communityWriteLocal(local);
+    }
+  }
   delete section.dataset.editing;
   communityRefreshSections();
   communityRefreshVerifiedSlots();
   communityAnswered(section, hadFocus);
+}
+
+// "Yes, right by it" / "Not quite" under the answered summary. Yes re-checks the fix now and only then
+// sends the sample (same outbox path as a report); a poor fix keeps the question with a note.
+function communityHandlePosition(button, yes) {
+  const section = button.closest(".community-check");
+  if (!section) return;
+  const target = button.dataset.target || section.dataset.communityTarget;
+  const block = button.closest(".community-position");
+  const hadFocus = Boolean(block && block.contains(document.activeElement));
+  const local = communityReadLocal();
+  const entry = local[target];
+  if (!entry || entry.positionAnswered) return;
+  if (yes) {
+    const targetLat = Number(section.dataset.lat);
+    const targetLon = Number(section.dataset.lon);
+    const fix = communityCurrentFix();
+    if (!(fix.ok && communityRange(targetLat, targetLon).state === "near")) {
+      const note = block && block.querySelector(".community-position-status");
+      if (note) note.textContent = "Your location isn't accurate enough yet. Try again in the open.";
+      return;
+    }
+    const here = communityFixLatLon();
+    const id = communityRandomId();
+    const payload = {
+      id,
+      deviceId: communityDeviceId(),
+      target,
+      targetLat,
+      targetLon,
+      lat: Number(here.latitude.toFixed(6)),
+      lon: Number(here.longitude.toFixed(6)),
+      accuracy: Number(fix.accuracy),
+    };
+    outboxAdd({ id, url: COMMUNITY_POSITION_URL, payload })
+      .then(() => { if (navigator.onLine) outboxFlush(); })
+      .catch(() => {});
+  }
+  entry.positionAnswered = yes ? "yes" : "no";
+  communityWriteLocal(local);
+  communityRefreshSections();
+  if (hadFocus) {
+    const change = section.querySelector("[data-action='community-change']");
+    if (change) change.focus({ preventScroll: true });
+  }
+  communityAnnounce(yes ? "Thanks. That helps us place this tree more accurately." : "Thanks for checking.");
 }
 
 function communityHandleChange(button) {

@@ -3360,3 +3360,11 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   .community-check.community-highlight { animation: none; outline: 2px solid var(--tree); outline-offset: 2px; }
   .community-verify.community-verify-hint::after { animation: none; display: none; }
 }
+
+/* Community: the once-only "are you right by the tree" question under an answered verify */
+.community-position { display: grid; gap: 6px; margin-top: 8px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; }
+.community-position-text { display: grid; gap: 2px; margin: 0; font-size: 0.88rem; }
+.community-position-text small { color: var(--muted); font-size: 0.78rem; }
+.community-position-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.community-position-status { margin: 0; }
+.community-position-status:empty { display: none; }

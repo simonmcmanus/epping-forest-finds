@@ -726,6 +726,91 @@ test.describe("Recovery code", () => {
   });
 });
 
+test.describe("Position question after a close verify", () => {
+  const POSITION_URL = "**/api/community/position";
+  const QUESTION = "as close to this tree as you can get";
+  const ok = (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) });
+
+  // Puts the person at the fixture tree (offsetLat degrees north of it) with the given fix accuracy.
+  async function standAt(page, accuracy, offsetLat = 0) {
+    await page.evaluate(([rn, acc, off]) => {
+      const tree = state.trees.find((t) => String(t.recordNumber ?? t.id) === rn);
+      state.userLocation = { latitude: (tree.lat ?? tree.latitude) + off, longitude: tree.lon ?? tree.longitude, accuracy: acc, isDefault: false };
+    }, [FIXTURE_TREE.recordNumber, accuracy, offsetLat]);
+  }
+
+  async function verify(page, accuracy, offsetLat = 0) {
+    await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+    await standAt(page, accuracy, offsetLat);
+    await openCheck(page);
+    await page.click("[data-action='community-report'][data-status='VERIFIED']");
+    await expect(page.locator(".community-mine")).toContainText("You reported: Verified here");
+  }
+
+  test.beforeEach(async ({ page }) => {
+    await page.route(OVERLAY_URL, (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: {} }) }));
+  });
+
+  test("verifying within 10 m with a good fix asks once if you are right by the tree, and Yes sends that spot", async ({ page }) => {
+    const reports = [];
+    const samples = [];
+    await page.route(REPORT_URL, (route) => { reports.push(route.request().postDataJSON()); return ok(route); });
+    await page.route(POSITION_URL, (route) => { samples.push(route.request().postDataJSON()); return ok(route); });
+    await verify(page, 5);
+    await expect(page.locator(".community-position")).toContainText(QUESTION);
+    await page.click("[data-action='community-position-yes']");
+    await expect(page.locator(".community-position")).toHaveCount(0);
+    await expect.poll(() => samples.length).toBe(1);
+    expect(samples[0]).toMatchObject({ target: `tree:${FIXTURE_TREE.recordNumber}` });
+    for (const key of ["lat", "lon", "accuracy", "targetLat", "targetLon"]) expect(typeof samples[0][key]).toBe("number");
+    expect(samples[0].accuracy).toBe(5);
+    expect(reports).toHaveLength(1);
+    expect(reports[0]).toMatchObject({ status: "VERIFIED" });
+  });
+
+  test("verifying from far away does not ask", async ({ page }) => {
+    await page.route(REPORT_URL, ok);
+    await verify(page, 5, 0.001);
+    await expect(page.locator(".community-position")).toHaveCount(0);
+  });
+
+  test("verifying beside the tree with a poor fix does not ask", async ({ page }) => {
+    await page.route(REPORT_URL, ok);
+    await verify(page, 45);
+    await expect(page.locator(".community-position")).toHaveCount(0);
+  });
+
+  test("Not quite sends nothing, and the question does not come back after a reload", async ({ page }) => {
+    const samples = [];
+    await page.route(REPORT_URL, ok);
+    await page.route(POSITION_URL, (route) => { samples.push(1); return ok(route); });
+    await verify(page, 5);
+    await expect(page.locator(".community-position")).toContainText(QUESTION);
+    await page.click("[data-action='community-position-no']");
+    await expect(page.locator(".community-position")).toHaveCount(0);
+    await page.reload();
+    await page.waitForFunction(() => routerBooting === false && state.selected?.type === "tree");
+    await standAt(page, 5);
+    await expect(page.locator(".community-mine")).toContainText("You reported: Verified here");
+    await expect(page.locator(".community-position")).toHaveCount(0);
+    expect(samples).toHaveLength(0);
+  });
+
+  test("Yes after the fix has gone poor sends nothing and keeps the question with a note", async ({ page }) => {
+    const samples = [];
+    await page.route(REPORT_URL, ok);
+    await page.route(POSITION_URL, (route) => { samples.push(1); return ok(route); });
+    await verify(page, 5);
+    await expect(page.locator(".community-position")).toContainText(QUESTION);
+    await standAt(page, 60);
+    await page.click("[data-action='community-position-yes']");
+    await expect(page.locator(".community-position")).toContainText("isn't accurate enough yet");
+    await expect(page.locator(".community-position")).toContainText(QUESTION);
+    expect(samples).toHaveLength(0);
+  });
+});
+
 test.describe("Reporting from too far away", () => {
   test.beforeEach(async ({ page }) => {
     await page.route(OVERLAY_URL, (route) =>
