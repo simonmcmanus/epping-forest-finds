@@ -127,18 +127,18 @@ function brevo(fetchImpl, env) {
 }
 
 /**
- * The campaign named exactly `name` (any status), or null.
+ * Every campaign named exactly `name` (any status), across all pages.
  * UNVERIFIED: the campaign list has no name or list filter, so every page is read and compared here, and
  * an unfiltered request is assumed to return every status (the reference only restricts the date range
  * filters). Confirm against a live account that drafts and sent campaigns both appear.
  */
-async function findCampaign(name, call) {
+async function findCampaigns(name, call) {
+  const matches = [];
   for (let page = 0; page < MAX_PAGES; page += 1) {
     const out = await call("GET", `/emailCampaigns?limit=${PAGE_SIZE}&offset=${page * PAGE_SIZE}`);
     const campaigns = (out && out.campaigns) || [];
-    const found = campaigns.find((c) => c && c.name === name);
-    if (found) return found;
-    if (campaigns.length < PAGE_SIZE) return null;
+    matches.push(...campaigns.filter((c) => c && c.name === name));
+    if (campaigns.length < PAGE_SIZE) return matches;
   }
   throw new Error("too many campaigns to check for an existing send");
 }
@@ -154,6 +154,7 @@ async function run(dates, deps = {}) {
   const sleep = deps.sleep || ((ms) => new Promise((r) => setTimeout(r, ms)));
   const now = deps.now || Date.now;
   const result = { sent: [], skipped: [], dryRun: [] };
+  dates = [...new Set(dates)];
 
   if (!dates.length) {
     log("no newly added Ledger editions; nothing to do");
@@ -180,10 +181,12 @@ async function run(dates, deps = {}) {
   for (const date of dates) {
     try {
       await waitUntilLive(date, { fetch: fetchImpl, sleep, now, base, timeoutMs, intervalMs, log });
-      const existing = await findCampaign(campaignName(date), call);
-      // A draft left by an earlier run whose send failed is sent as it is; any other status (sent,
-      // sending, queued...) means the edition has gone out, so it is skipped.
-      if (existing && existing.status !== "draft") {
+      const matches = await findCampaigns(campaignName(date), call);
+      // A draft left by an earlier run whose send failed is sent as it is. If any campaign with the
+      // name is not a draft (sent, in_process, queued...), the edition has gone out, so it is skipped
+      // even when a draft is listed first.
+      const existing = matches.find((c) => c.status === "draft");
+      if (matches.some((c) => c.status !== "draft")) {
         log(`edition ${date} already has a campaign; skipping`);
         result.skipped.push(date);
         continue;
@@ -236,4 +239,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { editionDatesFromFiles, addedEditionDates, buildCampaign, campaignName, findCampaign, waitUntilLive, run };
+module.exports = { editionDatesFromFiles, addedEditionDates, buildCampaign, campaignName, findCampaigns, waitUntilLive, run };

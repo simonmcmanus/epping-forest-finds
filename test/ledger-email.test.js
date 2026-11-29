@@ -148,14 +148,14 @@ test("a live edition creates one campaign with the exact name, list and link, th
   assert.deepStrictEqual(c.sender, { email: "ledger@example.test", name: "Epping Forest Finds" });
   assert.ok(c.htmlContent.includes("https://site.test/reports/epping-forest-ledger-2026-11-28.html"));
   assert.ok(c.htmlContent.includes("{{ unsubscribe }}"), "the Brevo unsubscribe merge tag is present");
-  assert.ok(!/\{\{ unsubscribe \}\}/.test(c.htmlContent.replace("{{ unsubscribe }}", "")), "removing the tag removes the link");
+  assert.strictEqual(c.htmlContent.split("{{ unsubscribe }}").length - 1, 1, "the tag appears exactly once");
   assert.deepStrictEqual(world.sent, [1000]);
   const order = world.calls.brevo.filter((x) => x.method === "POST").map((x) => x.path);
   assert.deepStrictEqual(order, ["/emailCampaigns", "/emailCampaigns/1000/sendNow"]);
 });
 
 test("an existing campaign with the exact name that is sent or sending means no create and no send", async () => {
-  for (const status of ["sent", "inProcess", "queued", "archive"]) {
+  for (const status of ["sent", "in_process", "in_review", "suspended", "cancelling", "cancelled", "queued", "archive"]) {
     const world = fakeWorld({ campaigns: [{ name: nameFor("2026-11-28"), status }] });
     const { options, logs } = opts(world);
     const result = await ledger.run(["2026-11-28"], options);
@@ -302,4 +302,32 @@ test("a pre-existing draft with the exact name is sent, not skipped", async () =
 test("a rename line in the name-status output never selects an edition", () => {
   const status = "R100\treports/epping-forest-ledger-2026-11-21.html\treports/epping-forest-ledger-2026-11-28.html\n";
   assert.deepStrictEqual(ledger.addedEditionDates(status), []);
+});
+
+test("a sent campaign with the exact name blocks the edition even when a draft with that name is listed first", async () => {
+  const world = fakeWorld({ campaigns: [{ id: 1, name: nameFor("2026-11-28"), status: "draft" }, { id: 2, name: nameFor("2026-11-28"), status: "sent" }] });
+  const { options } = opts(world);
+  const result = await ledger.run(["2026-11-28"], options);
+  assert.deepStrictEqual(result.skipped, ["2026-11-28"]);
+  assert.strictEqual(world.sent.length, 0);
+  assert.strictEqual(world.created.length, 0);
+  assert.ok(!world.calls.brevo.some((c) => c.path.endsWith("/sendNow")));
+});
+
+test("with only draft campaigns of that name, the first draft is sent once", async () => {
+  const world = fakeWorld({ campaigns: [{ id: 1, name: nameFor("2026-11-28"), status: "draft" }, { id: 2, name: nameFor("2026-11-28"), status: "draft" }] });
+  const { options } = opts(world);
+  await ledger.run(["2026-11-28"], options);
+  assert.deepStrictEqual(world.sent, [1]);
+  assert.strictEqual(world.created.length, 0);
+});
+
+test("an edition listed twice, by file or by name-status line, is sent once", async () => {
+  const f = "reports/epping-forest-ledger-2026-11-28.html";
+  assert.deepStrictEqual(ledger.editionDatesFromFiles([f, f]), ["2026-11-28"]);
+  assert.deepStrictEqual(ledger.addedEditionDates(`A\t${f}\nA\t${f}\n`), ["2026-11-28"]);
+  const world = fakeWorld();
+  const { options } = opts(world);
+  await ledger.run(["2026-11-28", "2026-11-28"], options);
+  assert.strictEqual(world.sent.length, 1);
 });
