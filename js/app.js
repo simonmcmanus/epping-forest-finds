@@ -702,6 +702,9 @@ async function boot() {
   // normally clears a live selection because locating from an already-open detail view returns
   // to Nearby, but a deep link must keep naming the screen the reader opened.
   const bootRoute = routeValueFromLocation();
+  // A /find/<slug>/ launch has no route yet (bootRoute is "" until the data that names the place has
+  // loaded), so the slug itself is what the first fix must hand back to the place.
+  const bootFindSlug = findLandingSlug();
   initTracker();
   setupPwa();
   setupBackgroundDataSync();
@@ -923,6 +926,10 @@ async function boot() {
         const { latitude, longitude } = applyLocationFix(locResult.position);
         if (bootRoute && routeValueFromLocation() === bootRoute && !state.selected) {
           applyRoute(bootRoute, false);
+        } else if (bootFindSlug && findLandingSlug() === bootFindSlug && !state.selected && routeValueFromLocation()) {
+          // The fix just cleared the place the launch URL named; put it back now the data can resolve it.
+          // (If the data is still loading, its loader selects the place once it arrives.)
+          applySelectionFromHash(false);
         }
         setLoadStep("location", "done");
         updateFarFromForest(latitude, longitude);
