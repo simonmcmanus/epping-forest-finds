@@ -45,6 +45,19 @@ test('a failing non-required check does not block', () => {
   assert.equal(evaluateReadyGate(runs).ok, true);
 });
 
+test('input that is not a list of check runs blocks every required check', () => {
+  const res = evaluateReadyGate({name: 'Unit tests', status: 'completed', conclusion: 'success'});
+  assert.equal(res.ok, false);
+  assert.ok(res.blockers.some(b => b.includes('Unit tests')));
+});
+
+test('a cancelled or queued required check blocks', () => {
+  const cancelled = green().map(r => r.name === 'Unit tests' ? {...r, conclusion: 'cancelled'} : r);
+  assert.equal(evaluateReadyGate(cancelled).ok, false);
+  const queued = green().map(r => r.name === 'Claude PR review' ? {...r, status: 'queued', conclusion: null} : r);
+  assert.equal(evaluateReadyGate(queued).ok, false);
+});
+
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');

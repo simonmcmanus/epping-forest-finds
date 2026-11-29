@@ -47,7 +47,6 @@ jobs:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-          EVENT_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
           pr=$(gh api "repos/$REPO/pulls/$PR_NUMBER")
@@ -56,11 +55,10 @@ jobs:
             echo "PR is closed or already a draft; nothing to do."
             exit 0
           fi
+          # Judge the live head, whatever event fired: a ready PR must be green on
+          # the head that would merge. A push does not fire ready_for_review, so
+          # comparing against the event's head would leave a red push unchecked.
           HEAD_SHA=$(jq -r .head.sha <<<"$pr")
-          if [ "$HEAD_SHA" != "$EVENT_HEAD_SHA" ]; then
-            echo "::notice::Head moved since the ready event; the newer event governs."
-            exit 0
-          fi
           NODE_ID=$(jq -r .node_id <<<"$pr")
 
           # JSON-lines: one compact check-run object per line, safe across pages.
