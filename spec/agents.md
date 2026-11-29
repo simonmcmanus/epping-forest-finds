@@ -74,6 +74,9 @@ agent frontmatter sets the normal model and turn budget. Escalate for a concrete
   running the existing focused no-JS/boot specs when the lead grants it the browser slot;
   `transition-reviewer` for continuity between app states (screen/panel slides, selection, routes,
   rail and list patches, the accompanying camera move), on the same browser-slot terms;
+  `snapshot-reviewer` whenever a change adds or alters a screen or a screen state (loading, empty,
+  error, success, signed in/out and the like), to confirm each one has a `"snapshot: ..."` test that
+  reaches it on both projects;
   `accessibility-reviewer`, `design-reviewer` and `ux-reviewer` when their specific risk changes.
   Do not launch every specialist for every edit.
 - `test-runner`: validates receipt provenance and coverage, executes missing or invalid checks and
@@ -86,7 +89,8 @@ agent frontmatter sets the normal model and turn budget. Escalate for a concrete
   `verified` label, applied by a person with write access after the head commit
   (`.github/workflows/auto-merge.yml`, which arms native auto-merge or, if the PR is already
   mergeable, squash-merges with the App token; it re-evaluates when a PR is marked ready, and a new push
-  both removes the label and disarms auto-merge, as does removing the label by hand; runs are serialised
+  disarms auto-merge but leaves the label, which then covers the new head once the agent approves it;
+  removing the label by hand also disarms; runs are serialised
   per PR, with push and unlabel disarm runs in their own concurrency group so a queued arming run cannot
   replace them, and a CI run for a stale head also disarms an armed PR); required checks and branch protection still gate the merge.
   Agents never approve, merge, arm auto-merge or apply the `verified` label; marking ready can lead to

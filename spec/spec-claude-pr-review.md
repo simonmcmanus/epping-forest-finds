@@ -33,7 +33,7 @@ the existing Haiku execution task handles lead-specified mechanical checks. The 
 changed risk for each specialist and briefs repair reviews with previous/current SHAs, the delta,
 affected findings and dependencies. Uncertain impact still requires the full applicable review.
 
-- The model uses Sonnet with a 30-turn limit and returns structured JSON with
+- The model uses Sonnet with a 60-turn limit and returns structured JSON with
   the reviewed head/base SHAs, a completeness flag and at most 20 P0–P2 findings. A
   finding names its Standards/Spec axis and a changed line (RIGHT addition or LEFT deletion), and states
   the concrete triggering state, wrong result and expected correction. A review
@@ -62,11 +62,21 @@ starting another workflow. A failed model or invalid output fails the final
 required review check rather than silently treating missing output as clean.
 The action's session ID and a compact validated-result summary are recorded in
 the job summary for usage correlation; no execution transcript or credentials
-are published. On failure, a diagnostic step reads only the bounded final-result
-  error fields from the action execution file and logs a fixed error category;
-  it never prints error text, assistant turns or tool output. This distinguishes
-  authentication, model/configuration, schema, rate-limit and network failures
-  without enabling full output. Actual input/output/cache token usage comes from Claude's usage
+are published. A diagnostic step runs when the action step failed (not when the
+run was cancelled or skipped), and also when it succeeded but its structured
+result is missing, invalid or `complete` is not `true` (category
+`incomplete-result`; if the execution file is then unusable the category stays
+`incomplete-result` with a `detail` of the file problem). It reads only the
+bounded final-result error fields from the action execution file and logs a
+`Claude inspection diagnostic` notice with a fixed error category plus the final
+`subtype` and a clamped integer `num_turns` (so a turn limit is distinguishable
+from the model choosing incomplete); it never prints error text, assistant turns
+or tool output. This distinguishes authentication, model/configuration, schema,
+rate-limit and network failures without enabling full output. The publisher
+names the failed condition: head/base mismatch, `complete:false` (points to the
+model job's diagnostic notice) or invalid findings. All still fail the check
+without publishing an approval.
+Actual input/output/cache token usage comes from Claude's usage
 records, not an estimate inferred from file size.
 
 ## One remediation owner
@@ -101,13 +111,13 @@ checks out PR code). The head SHA is read from the live PR, not the event. Only
 same-repository, open, non-draft PRs are considered.
 
 The `verified` label replaces a human approving review, because PRs are opened
-from the owner's account and GitHub forbids approving your own PR. On
-`synchronize` the workflow removes the label (a new push invalidates the human
-check) and, if the live PR has native auto-merge enabled, disables it with the
-`disablePullRequestAutoMerge` mutation, because auto-merge is a PR-level setting
-that survives a push. A 404 on label removal is tolerated; any other failure of
-either step fails the job (fail closed). Disarming runs first and both steps
-always run, so a label-delete error cannot leave the PR armed. After a
+from the owner's account and GitHub forbids approving your own PR. The label
+stays on the PR across pushes, so the owner does not re-apply it after each
+repair push. The per-head check is the agent's APPROVE: each new head must earn
+it again before anything arms. On `synchronize` the workflow disables any armed
+auto-merge with the `disablePullRequestAutoMerge` mutation, because auto-merge
+is a PR-level setting that survives a push; the new head re-arms once its own
+agent approval is in. A failure of that step fails the job (fail closed). After a
 successful arming call the workflow re-fetches the PR and disarms again if the
 label is gone or the head changed (closes the race with a parallel `unlabeled`
 run). Removing the `verified` label
@@ -120,8 +130,8 @@ Arming conditions, all on the current head: auto-merge not already enabled (an
 armed PR is handled as above); the
 PR has the `verified` label; the most recent `labeled` event for `verified` was
 made by a person (user type User, not a bot) whose collaborator permission is
-admin, maintain or write, and is newer than the head commit's date (guards
-against a stale label); and a `github-actions[bot]` `APPROVED` review carrying
+admin, maintain or write, and the label is still on the PR (pushes do not remove
+it); and a `github-actions[bot]` `APPROVED` review carrying
 `CLAUDE_FINAL_REVIEW:<head>:<base>` with `<base>` equal to the PR's live base
 SHA. The latest review per reviewer wins, so a later change request or dismissal
 cancels the agent approval.
@@ -137,9 +147,8 @@ run and a newer pending run replaces an older one, so `synchronize` and
 `unlabeled` (of `verified`) runs use their own group, `auto-merge-disarm-<PR>`,
 where arming and CI runs cannot displace them; arming runs use `auto-merge-<PR>`.
 As a second guard, a `workflow_run` whose CI head differs from the live head
-exits without arming but, if the live PR has auto-merge enabled, removes the
-`verified` label and disables auto-merge first (same helper, fail closed on
-non-404 errors), in case the push-time run was lost. "Already enabled" from a racing event counts as success.
+exits without arming but, if the live PR has auto-merge enabled, disables
+auto-merge first (fail closed), in case the push-time run was lost. "Already enabled" from a racing event counts as success.
 Branch protection still gates every merge. Agents never approve, arm, merge or
 apply the `verified` label. Agent sessions act through the owner's token, so
 this cannot be technically enforced; it is a policy.
@@ -161,7 +170,7 @@ earlier rows stale: rerun the affected specialists, then update the SHA.
 `.github/workflows/claude-specialist.yml` runs one read-only specialist on demand.
 A repository writer (OWNER, MEMBER or COLLABORATOR) comments
 `@claude review <specialist-name>` on an open, non-draft PR (unlike the final-head review, which also runs on drafts). The name must be one
-of the eight read-only reviewers in `.claude/agents/`; anything else is ignored.
+of the read-only reviewers on the workflow's allow-list (each defined in `.claude/agents/`); anything else is ignored.
 
 - The reviewer definition is read from the default branch checkout, and the
   diff is read from the PR head checkout. The job holds no write token for the

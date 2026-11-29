@@ -51,6 +51,7 @@ dispatch. An absent risk means no specialist invocation. Select additional lense
 | Cache/shell/data lists, fetch/failure path, outbox or native bundle | `offline-reviewer` |
 | Per-frame, startup, data loading, payload or battery cost | `performance-reviewer` |
 | Generated/static page markup, `app.html` initial state, boot/first-render takeover, script order or marketing load motion | `progressive-enhancement-reviewer` |
+| A new or changed screen, panel, card, banner, modal, form or public page, or a new state of one (loading, empty, error, success, signed in/out, gated) | `snapshot-reviewer` |
 | Screen switching, routing, inspector/panel chrome, list or rail rendering, camera moves or animation timing | `transition-reviewer` |
 | Focus, accessible names, targets, contrast, zoom or motion accessibility | `accessibility-reviewer` |
 | Significant visual hierarchy, layout, tokens or icon changes | `design-reviewer` |
@@ -121,7 +122,7 @@ not a post-ready step. Never mark ready while local reviews, local verification 
 "Ready" therefore means the local gate plus all draft-run CI green on the exact head; the human check
 is separate: the owner applies the `verified` label to the exact head, and that (with the agent's APPROVE
 on that head) arms auto-merge (`.github/workflows/auto-merge.yml`, which arms auto-merge or merges directly
-if already mergeable). A new push removes the label. Agents (lead, steward, sweep, implementers) never
+if already mergeable). A new push disarms auto-merge but leaves the label on the PR; the new head re-arms once its agent APPROVE is in, so the owner does not re-apply the label after a push. Agents (lead, steward, sweep, implementers) never
 approve, merge, arm auto-merge or apply the `verified` label (policy; agent sessions use the owner's token, so it is not
 technically enforced). The sweep marking a PR ready can lead to auto-merge only after the owner applies
 `verified`. When the rest of the gate is green, record in the sticky ready-gate comment (and the sweep in its
