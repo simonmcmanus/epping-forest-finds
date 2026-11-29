@@ -22,7 +22,7 @@ curl -X POST https://<site>/api/community/delete \
 The recovery code is shown with dashes in the app; remove them (and lowercase it) before sending.
 
 ## 3. What it removes
-From the Community store: the reports, the per-device index, the device's link and the account's membership markers, the per-day counters, the reporter references that credit rewards, the reward records, and the device's entry in its score shard. It then rebuilds the snapshot, so the overlay (the combined results other people see) and the scores no longer include them. The response is a count of each, plus `issues.redacted`, `issues.pending` and `issues.failed`.
+From the Community store: the reports, the per-device index, the device's link and the account's membership markers, the per-day counters, the device's position samples (the spots it gave for trees it verified from close by), the reporter references that credit rewards, the reward records, and the device's entry in its score shard. It then rebuilds the snapshot, so the overlay (the combined results other people see) and the scores no longer include them. The response is a count of each, plus `issues.redacted`, `issues.pending` and `issues.failed`.
 
 ## 4. What you have to do by hand
 - **Issues listed under `pending` or `failed`:** open each on GitHub and edit or close it. They contain no device id, but their text is the person's.

@@ -5,7 +5,7 @@
 // device linked to the same account goes too, along with the account's link records.
 //
 // What is removed from the store: the reports, the per-device index (`mine/`), the device's link and the
-// account's membership markers, the per-day counters, the reporter-ref records that credit rewards to the
+// account's membership markers, the per-day counters, the position samples, the reporter-ref records that credit rewards to the
 // device, the reward records (`validations`), and the device's entry in its score shard. The snapshot is then
 // rebuilt, so the overlay and scores no longer include it.
 //
@@ -31,7 +31,7 @@ const strict = (store, key) => (store.getStrict ? store.getStrict(key) : store.g
 // report is kept and the request can be sent again, the same as any other storage failure here.
 async function deleteCommunityData(store, { deviceId, includeAccount = false, github = null, redactIssues = false, photos = null, fetchJson = null } = {}) {
   if (typeof deviceId !== "string" || !/^[A-Za-z0-9_-]{8,64}$/.test(deviceId)) throw new Error("a device id is required");
-  const summary = { devices: 0, reports: 0, links: 0, refs: 0, rewards: 0, counters: 0, issues: { redacted: [], pending: [], failed: [] } };
+  const summary = { devices: 0, reports: 0, links: 0, refs: 0, rewards: 0, counters: 0, positions: 0, issues: { redacted: [], pending: [], failed: [] } };
 
   // 1. Which devices: the one asked about, and (if asked) every device on its account.
   const devices = new Set([deviceId]);
@@ -70,6 +70,8 @@ async function deleteCommunityData(store, { deviceId, includeAccount = false, gi
     const link = await strict(store, `devicelink/${device}`);
     if (link) { await store.delete(`devicelink/${device}`); summary.links += 1; if (link.account) await store.delete(`accountdevices/${link.account}/${device}`); }
     for (const key of await listAll(store, `devices/${device}-`)) { await store.delete(key); summary.counters += 1; }
+    // Position samples (`positions/<device>/<target>`), the spots the device gave for trees it verified.
+    for (const key of await listAll(store, `positions/${device}/`)) { await store.delete(key); summary.positions += 1; }
   }
   if (includeAccount && account) for (const key of await listAll(store, `accountdevices/${account}/`)) await store.delete(key);
 

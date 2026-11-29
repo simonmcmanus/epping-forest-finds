@@ -265,6 +265,12 @@
   force = true
 
 [[redirects]]
+  from = "/api/community/position"
+  to = "/.netlify/functions/community-position"
+  status = 200
+  force = true
+
+[[redirects]]
   from = "/api/community/overlay"
   to = "/.netlify/functions/community-overlay"
   status = 200
