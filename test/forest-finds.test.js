@@ -875,6 +875,7 @@ globalThis.__forestFindsTest = {
   communityRelativeDay,
   communityPointsChipFor,
   communityNudgeDecision,
+  communitySearchDwell,
   communityProximityTier,
   communityQuietSub,
   communityPendingScore,
@@ -15490,6 +15491,21 @@ test("nudges: a card on any screen, a pulse on the tree's own page, and quiet ot
   assert.equal(decide({ seenAt: now - 25 * 60 * 60 * 1000 }), "card", "a day later it may ask again");
   assert.equal(decide({ lastCardAt: now - 60 * 1000 }), "none", "at most one card every ten minutes");
   assert.equal(decide({ onThisTree: true, lastCardAt: now - 60 * 1000 }), "pulse", "the pulse ignores the card limits");
+});
+
+test("the missing-tree search clock counts time spent near one tree and restarts on leaving or a new tree", () => {
+  const dwell = (previous, key, metres, now) => app.communitySearchDwell(previous, { key, metres, now });
+  const start = 1000000;
+  let clock = dwell(null, "tree:1", 30, start);
+  assert.equal(clock.dwellMs, 0, "the clock starts when the walker is within 40 m");
+  clock = dwell(clock, "tree:1", 39, start + 90 * 1000);
+  assert.equal(clock.dwellMs, 90 * 1000);
+  clock = dwell(clock, "tree:1", 25, start + 181 * 1000);
+  assert.equal(clock.dwellMs, 181 * 1000, "it keeps counting while inside the radius");
+  assert.equal(dwell(clock, "tree:1", 41, start + 200 * 1000).dwellMs, 0, "leaving the radius resets it");
+  assert.equal(dwell(clock, "tree:2", 10, start + 200 * 1000).dwellMs, 0, "a different tree starts from nothing");
+  assert.equal(dwell(clock, null, 10, start + 200 * 1000).dwellMs, 0, "no guided tree, no clock");
+  assert.equal(dwell(clock, "tree:1", NaN, start + 200 * 1000).dwellMs, 0, "no fix, no clock");
 });
 
 test("the check card's proximity tier follows the walker, and GPS jitter at an edge cannot flap it", () => {

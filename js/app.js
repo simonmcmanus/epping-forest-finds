@@ -6937,6 +6937,7 @@ function syncNativeWalkingAids() {
 function updateCompassOverlay() {
   if (typeof updateTreeAdventureDirection === "function") updateTreeAdventureDirection();
   syncNativeWalkingAids();
+  if (typeof communitySearchCheck === "function") communitySearchCheck();
   const target = selectedCompassTarget();
   const arrow = els.compassArrow;
   // Waiting for the first fix: the arrow spins in place, with no bearing yet to point at.
