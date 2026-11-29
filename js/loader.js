@@ -218,7 +218,7 @@ async function loadMapData() {
       // A /find/ landing's place is resolvable now that the data is in: select it rather than
       // replacing the server-rendered panel with the Nearby list.
       if (!state.selected && (!state.filterScreenOpen || mapSetupModalActive()) && !state.searchScreenOpen) {
-        if (findLandingSlug() || routeValueFromLocation()) applySelectionFromHash(false);
+        if (launchRouteStillToApply()) applySelectionFromHash(false);
         else selectOverview();
       } else {
         refreshSelectedDetailForNearbyData();
@@ -236,7 +236,7 @@ async function loadMapData() {
     if (!state.dataLoaded) return;
     state.bounds = calculateBounds();
     if (!state.selected && (!state.filterScreenOpen || mapSetupModalActive()) && !state.searchScreenOpen) {
-      if (findLandingSlug() || routeValueFromLocation()) applySelectionFromHash(false);
+      if (launchRouteStillToApply()) applySelectionFromHash(false);
       else selectOverview();
     }
     requestDraw();

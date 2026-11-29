@@ -138,6 +138,9 @@ const MOTION_CHOICE_KEY = "ff-motion-v1";
 // The person's own answer to the in-app location ask (storedLocationChoice). Up here because boot()
 // reads it, and boot() runs before the rest of this file's declarations have.
 const LOCATION_CHOICE_KEY = "ff-location-v1";
+// The hash key (placeHashKey) of the place the reader last had open, so a cold relaunch of the
+// installed app (start_url /nearby) can reopen it. Read by boot(); see rememberLastPlace (js/router.js).
+const LAST_PLACE_KEY = "ff-last-place-v1";
 // Declared up here with the other boot-time constants, not next to the compass
 // functions below that use them: setupVisibilityRecovery() runs inside boot(), which
 // is called long before that point in the file, and a const is in its temporal dead
@@ -697,6 +700,8 @@ async function boot() {
   _serverRenderedNearbyList = isNearbyCategoryLandingPath() || (_staticNearbyIndex && staticNearbyIndexFiltersAreDefault());
   findLandingSelectionPending = Boolean(findLandingSlug());
   initSelectedIconMotion();
+  // Before initRouter(), so the landing history entry already carries the place's URL.
+  const restoredLastPlace = restoreLastPlaceUrl();
   initRouter();
   // Keep the launch route available while the first GPS fix is arriving. applyLocationFix()
   // normally clears a live selection because locating from an already-open detail view returns
@@ -854,7 +859,8 @@ async function boot() {
     // A place deep link is resolved from the landmarks plus business metadata. Wait for just
     // those sources before the first interactive reveal, otherwise their incremental updates
     // briefly call selectOverview() and replace the requested detail panel.
-    if (new URLSearchParams(window.location.hash.replace(/^#/, "")).has("place")) {
+    // A /find/<slug>/ landing names its place the same way, so it waits for them too.
+    if (bootFindSlug || new URLSearchParams(window.location.hash.replace(/^#/, "")).has("place")) {
       await mapData.placesPromise;
     }
     // Likewise a walker-added tree link needs the community overlay it is looked up in.
@@ -923,10 +929,16 @@ async function boot() {
       await fallbackRevealPromise;
 
       if (locResult.ok) {
-        const { latitude, longitude } = applyLocationFix(locResult.position);
+        // Read before applyLocationFix(), which ends the landing's pending state itself.
+        const landingStillPending = findLandingSelectionPending;
+        // A screen the launch URL named and the data has already opened stays open: a reader who had
+        // left it would have cleared state.selected, and the URL (unwritten while booting) still names it.
+        const launchScreenOpen = Boolean(state.selected?.item) && currentScreenRoute() === routeValueFromLocation();
+        const { latitude, longitude } = applyLocationFix(locResult.position, { preserveSelection: launchScreenOpen });
         if (bootRoute && routeValueFromLocation() === bootRoute && !state.selected) {
           applyRoute(bootRoute, false);
-        } else if (bootFindSlug && findLandingSlug() === bootFindSlug && !state.selected && routeValueFromLocation()) {
+        } else if (bootFindSlug && landingStillPending && findLandingSlug() === bootFindSlug
+          && !state.selected && routeValueFromLocation()) {
           // The fix just cleared the place the launch URL named; put it back now the data can resolve it.
           // (If the data is still loading, its loader selects the place once it arrives.)
           applySelectionFromHash(false);
@@ -1012,6 +1024,7 @@ async function boot() {
     // Boot is over: from here a screen change is the user navigating, and writes a history
     // entry. Until now every one of them was the launch URL being honoured (see
     // routerBooting), which must not bury the entry the user arrived on.
+    settleLaunchUrlAfterBoot(restoredLastPlace);
     routerBootFinished();
   }
 }
