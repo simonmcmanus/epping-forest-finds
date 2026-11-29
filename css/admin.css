@@ -536,7 +536,6 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 
 /* The legend uses the same glass style as the map controls. */
 .admin-legend {
-  position: absolute;
   background: var(--surface-glass);
   border: 1px solid var(--border-dark);
   border-radius: var(--radius-md);
@@ -1116,7 +1115,7 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
   -webkit-backdrop-filter: blur(var(--glass-blur));
   backdrop-filter: blur(var(--glass-blur));
 }
-/* Reports layer: the note lives inside the map controls (so it follows them when they wrap), and the pins' legend swatches. */
+/* Reports layer: the note under the toggle in the layers group, and the pins' legend swatches. */
 .admin-reports-note {
   max-width: 240px;
   display: flex;
@@ -1156,7 +1155,9 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 /* On a phone the controls are taller (touch-sized): sit below them and left of the legend. */
 @media (max-width: 720px) {
   .admin-layer-note { top: 76px; left: var(--sp-2); max-width: calc(100% - 140px); }
-  .admin-map-area:has(#reportsToggleBtn[aria-pressed="true"]) .admin-click-details { max-height: max(96px, calc(100% - 372px)); }
-  .admin-map-side { max-width: 168px; }
-  .admin-map-area:has(.admin-layer-note:not(.is-idle)) .admin-click-details { max-height: max(160px, calc(100% - 260px)); }
+  .admin-map-side { max-width: 150px; }
+  .admin-layer-note { max-width: calc(100% - 172px); min-width: 0; }
+  /* The sheet stops below whatever the right column and a showing layer note measure (js/admin.js syncSheetClearance). */
+  .admin-map-area:has(#reportsToggleBtn[aria-pressed="true"]) .admin-click-details,
+  .admin-map-area:has(.admin-layer-note:not(.is-idle)) .admin-click-details { max-height: max(96px, calc(100% - var(--admin-sheet-top, 260px) - 14px)); }
 }

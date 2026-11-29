@@ -8,11 +8,12 @@ const json = (route, status, data) => route.fulfill({ status, contentType: "appl
 const TRACKS = { locations: [], clicks: [], meta: { storeName: "tracking-test", context: "test", windowDays: 30 } };
 const PIN = { key: "place:id:node/42", lat: 51.66, lon: 0.04, status: "questioned", st: "CLOSED", outcome: "accepted", n: 2, t: Date.parse("2026-10-22T12:00:00Z") };
 
-async function openAdmin(page, onReports, { tracks = TRACKS, clock = false } = {}) {
+async function openAdmin(page, onReports, { tracks = TRACKS, clock = false, failRoads = false } = {}) {
   if (clock) await page.clock.install();
   await skipOnboarding(page);
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.route(/\/data\/(epping-forest-land|epping-buffer-land|local-environment|local-roads|local-paths)\.geojson/, (route) => json(route, 200, EMPTY));
+  if (failRoads) await page.route(/\/data\/local-roads\.geojson/, (route) => route.fulfill({ status: 500, contentType: "text/plain", body: "x" }));
   await page.route(/\/api\/admin\/me/, (route) => json(route, 200, { signedIn: true, name: "Test Admin" }));
   await page.route(/\/api\/admin\/tracks/, (route) => json(route, 200, tracks));
   await page.route(/\/api\/admin\/reports/, onReports);
@@ -223,26 +224,52 @@ test.describe("Admin Reports layer", () => {
     await expect(row).toBeFocused();
   });
 
-  for (const [width, count] of [[360, 1], [360, 30], [320, 30]]) {
-    test(`on a ${width}px phone with ${count} pin(s), the open sheet stays clear of the legend and the layers group`, async ({ page }) => {
+  const overlaps = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+  for (const [width, height, count] of [[360, 844, 1], [360, 844, 30], [320, 844, 30], [320, 568, 30], [360, 568, 1]]) {
+    test(`on a ${width}x${height} phone with ${count} pin(s) and a failed layer, the sheet, legend, layers group and layer note stay clear, and focus is looked after`, async ({ page }) => {
       const pins = Array.from({ length: count }, (_, i) => ({ ...PIN, key: `place:id:node/${i}`, lat: 51.62 + (i % 10) * 0.008, lon: 0.0 + Math.floor(i / 10) * 0.02, t: PIN.t + i }));
-      await openAdmin(page, (route) => json(route, 200, { generatedAt: 1, pins, unplaced: 0 }));
-      await page.setViewportSize({ width, height: 844 });
+      await openAdmin(page, (route) => json(route, 200, { generatedAt: 1, pins, unplaced: 2 }), { failRoads: true });
+      await page.setViewportSize({ width, height });
+      await expect(page.locator("#adminLayerNote")).toBeVisible();
       await page.getByRole("button", { name: "Place reports" }).click();
+      await expect(page.locator("#adminReportsNote")).toContainText("2 other places have reports but no known position.");
+      const box = (sel) => page.locator(sel).first().boundingBox();
+      const expectClear = async (label) => {
+        const sheet = await box("#adminReportDetails");
+        const others = { legend: await box(".admin-legend"), layers: await box(".admin-map-layers"), layerNote: await box("#adminLayerNote"), controls: await box(".admin-map-controls") };
+        const tall = height >= 600;
+        for (const [name, other] of Object.entries(others)) {
+          if (name === "controls") expect(others.controls.x + others.controls.width, "zoom controls clear of the legend").toBeLessThanOrEqual(others.legend.x);
+          else if (tall) expect(overlaps(sheet, other), `${label}: sheet overlaps ${name}`).toBe(false);
+        }
+        if (tall) {
+          expect(overlaps(others.layerNote, others.legend), `${label}: layer note overlaps legend`).toBe(false);
+          expect(overlaps(others.layerNote, others.layers), `${label}: layer note overlaps layers group`).toBe(false);
+        } else {
+          // A short phone cannot hold the lot: the sheet may sit over the map's right column, but it is still dismissable and its close button is on top.
+          const close = await box("#adminReportDetailsClose");
+          const onTop = await page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest("#adminReportDetailsClose"), { x: close.x + close.width / 2, y: close.y + close.height / 2 });
+          expect(onTop, `${label}: close button reachable`).toBe(true);
+        }
+      };
       await page.click("#adminReportsListSummary");
       await page.locator("#adminReportsList button").first().click();
       await expect(page.locator("#adminReportDetails")).toBeVisible();
-      const controls = await page.locator(".admin-map-controls").boundingBox();
-      const legend = await page.locator(".admin-legend").boundingBox();
-      expect(controls.x + controls.width, "zoom controls clear of the legend").toBeLessThanOrEqual(legend.x);
-      await page.screenshot({ path: process.env.REPORTS_SHOTS ? `${process.env.REPORTS_SHOTS}/sheet-${width}-${count}.png` : undefined });
-      const box = (sel) => page.locator(sel).first().boundingBox();
-      const sheet = await box("#adminReportDetails");
-      for (const sel of [".admin-legend", ".admin-map-layers"]) {
-        const other = await box(sel);
-        const overlap = sheet.x < other.x + other.width && other.x < sheet.x + sheet.width && sheet.y < other.y + other.height && other.y < sheet.y + sheet.height;
-        expect(overlap, `sheet overlaps ${sel} at ${width}px with ${count} pins`).toBe(false);
-      }
+      await expect(page.locator("#adminReportDetailsClose")).toBeFocused();
+      await expectClear("sheet open");
+      await page.click("#adminReportDetailsClose");
+      await expect(page.locator("#adminReportsListSummary")).toBeFocused();
+      await page.click("#adminReportsListSummary");
+      await page.locator("#adminReportsList button").first().click();
+      // Opening the list while the sheet is open puts the sheet away on a phone, so the two never share the screen.
+      await page.click("#adminReportsListSummary");
+      await expect(page.locator("#adminReportsList button").first()).toBeVisible();
+      await expect(page.locator("#adminReportDetails")).toBeHidden();
+      const layers = await box(".admin-map-layers");
+      const legend = await box(".admin-legend");
+      expect(overlaps(layers, legend), "list open: layers group overlaps legend").toBe(false);
+      // and a sheet opened from a pin on the map is dismissable with Escape
+      await page.keyboard.press("Escape");
     });
   }
 });

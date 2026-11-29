@@ -1495,6 +1495,20 @@ function syncReportsList() {
   fillReportsList();
 }
 
+// A phone sheet sits below the legend, the layers group and a showing layer note: measure the real bottom of those
+// (they change with the note, the list and the width) and hand it to the CSS, rather than guessing a fixed offset.
+function syncSheetClearance() {
+  const area = document.querySelector(".admin-map-area");
+  if (!area) return;
+  const top = area.getBoundingClientRect().top;
+  let bottom = 0;
+  for (const el of [document.querySelector(".admin-map-side"), document.querySelector("#adminLayerNote:not(.is-idle)")]) {
+    const rect = el && el.getBoundingClientRect();
+    if (rect && rect.width > 2 && rect.height > 2) bottom = Math.max(bottom, rect.bottom - top);
+  }
+  area.style.setProperty("--admin-sheet-top", `${Math.ceil(bottom)}px`);
+}
+
 // The toggle's pressed state, the note (a live region, written only when its words change), the Retry button, the list and the legend rows.
 function syncReportsUi() {
   const r = adminReports;
@@ -1512,6 +1526,7 @@ function syncReportsUi() {
     retry.setAttribute("aria-disabled", String(r.status === "loading"));
   }
   syncReportsList();
+  syncSheetClearance();
 }
 
 function drawReportPins(ctx, w, h) {
@@ -1584,7 +1599,7 @@ function hideReportDetails() {
   if (panel) {
     if (panel.contains(document.activeElement)) {
       let opener = reportOpenedFromList && key ? document.querySelector(`#adminReportsList [data-report-key="${CSS.escape(key)}"]`) : null;
-      if (opener && opener.offsetParent === null) opener = document.getElementById("adminReportsListSummary"); // the list was folded
+      if (opener && !opener.closest("details")?.open) opener = document.getElementById("adminReportsListSummary"); // the list was folded
       (opener || document.getElementById("adminCanvas"))?.focus();
     }
     panel.hidden = true;
@@ -3360,10 +3375,21 @@ async function adminBoot() {
     if (stale) loadReportsLayer();
     else { syncReportsUi(); render(); }
   }
+  if (typeof ResizeObserver === "function") {
+    const watch = new ResizeObserver(syncSheetClearance);
+    for (const el of [document.querySelector(".admin-map-area"), document.querySelector(".admin-map-side")]) if (el) watch.observe(el);
+    const layerNote = document.getElementById("adminLayerNote");
+    if (layerNote) watch.observe(layerNote);
+  }
+  syncSheetClearance();
   document.getElementById("reportsToggleBtn")?.addEventListener("click", () => setReportsLayer(!adminReports.on));
   document.getElementById("adminReportsRetry")?.addEventListener("click", () => { if (adminReports.on && adminReports.status === "failed") loadReportsLayer({ retry: true }); });
   document.getElementById("adminReportsListBox")?.addEventListener("toggle", () => fillReportsList());
-  document.getElementById("adminReportsListSummary")?.addEventListener("click", () => fillReportsList(true)); // before it opens, so the rows exist for the very next Tab
+  document.getElementById("adminReportsListSummary")?.addEventListener("click", () => {
+    fillReportsList(true); // before it opens, so the rows exist for the very next Tab
+    // On a phone the open list and the sheet cannot share the screen: opening the list puts the sheet away.
+    if (selectedReportKey && window.matchMedia("(max-width: 720px)").matches) hideReportDetails();
+  });
   document.getElementById("adminReportsList")?.addEventListener("click", (event) => {
     const button = event.target.closest("button[data-report-key]");
     if (!button) return;

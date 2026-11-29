@@ -100,18 +100,18 @@
         </div>
 
         <div class="admin-map-side">
-          <div class="admin-legend">
+          <div class="admin-legend" role="group" aria-label="Map key">
             <div><span class="admin-legend-dot" style="background:#4fc97e"></span>Location ping</div>
             <div><span class="admin-legend-dot" style="background:rgba(255,200,50,0.8)"></span>Tap / click</div>
             <div><span class="admin-legend-dot" style="background:rgba(47,111,78,0.4)"></span>Forest area</div>
-            <div class="admin-legend-report" hidden><span class="admin-legend-pin accepted" aria-hidden="true"></span>Accepted</div>
-            <div class="admin-legend-report" hidden><span class="admin-legend-pin pending" aria-hidden="true"></span>Waiting</div>
-            <div class="admin-legend-report" hidden><span class="admin-legend-pin conflicting" aria-hidden="true"></span>Conflicting</div>
+            <div class="admin-legend-report" hidden><span class="admin-legend-pin accepted" aria-hidden="true"></span><span class="sr-only">Report </span>Accepted</div>
+            <div class="admin-legend-report" hidden><span class="admin-legend-pin pending" aria-hidden="true"></span><span class="sr-only">Report </span>Waiting</div>
+            <div class="admin-legend-report" hidden><span class="admin-legend-pin conflicting" aria-hidden="true"></span><span class="sr-only">Report </span>Conflicting</div>
             <div class="admin-legend-track"><span class="admin-track-key admin-track-key-start" aria-hidden="true"></span>Track start</div>
             <div class="admin-legend-track"><span class="admin-track-key admin-track-key-stop" aria-hidden="true"></span>Track stop</div>
           </div>
 
-          <div class="admin-map-layers" aria-label="Map layers">
+          <div class="admin-map-layers" role="group" aria-label="Map layers">
             <button id="reportsToggleBtn" class="admin-map-control reports" type="button" aria-pressed="false" aria-describedby="adminReportsNote">Place reports</button>
 
             <!-- Reports layer note: always in the page (empty until the layer is switched on), so its messages are announced. It sits under the toggle. -->
