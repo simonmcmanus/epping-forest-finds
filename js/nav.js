@@ -1492,6 +1492,8 @@ function setupSearchAndNavHandlers() {
     if (signinDismiss) { communityDismissSignin(); return; }
     const addStart = event.target.closest("[data-action='community-add-start']");
     if (addStart) { communityStartAddTree(); return; }
+    const identityRetry = event.target.closest("[data-action='community-identity-retry']");
+    if (identityRetry) { communityIdentityRetry(); return; }
     const retryButton = event.target.closest("[data-action='community-retry']");
     if (retryButton) { event.preventDefault(); communityRetry(retryButton); return; }
     const recoveryAction = event.target.closest("[data-action='community-copy-code'], [data-action='community-restore']");
@@ -2148,8 +2150,8 @@ function focusNearbyOnMapPoint(lonLat, worldPoint) {
 // glide still settling as fingers land) keep the gesture live until all of them have ended.
 const _zoomGestureSources = new Set();
 // The walking-radius floor, scanned lazily on the first tick of a gesture and reused for as long as
-// what it was scanned from is unchanged (_zoomGestureFloorKey): a nearest-item scan per tick would
-// be wasted, but a GPS fix or filter change mid-gesture must not leave a stale floor behind.
+// the filters, cow data and anchor are unchanged (_zoomGestureFloorKey). A GPS fix or glide step
+// never rescans it: the floor is held for the whole gesture and refreshed when it ends.
 let _zoomGestureFloor = null;
 let _zoomGestureFloorKey = null;
 
@@ -2238,11 +2240,17 @@ function endZoomGesture(source) {
   if (!markerGroupingPaused()) revealMapPinsAfterZoom();
 }
 
-// Everything the floor is measured from: the origin and the active filters (and the live cow data
-// the nearest-item scan reads). Cheap to build, so it is compared per tick instead of rescanning.
+// What must invalidate a held floor: the active filters, the live cow data the nearest-item scan
+// reads, and a user-chosen Nearby anchor. Deliberately NOT the live GPS position: while walking the
+// glide moves state.userLocation every frame, and rescanning from it mid-pinch lifted the floor above
+// the radius being pinched to (zooming out against the fingers). The floor is held for the gesture.
 function zoomGestureFloorKey(origin) {
   if (!origin) return "none";
-  return `${origin.latitude}|${origin.longitude}|${state.overviewFilters.join(",")}|${state.cowLastUpdatedAt}`;
+  // With no anchor, nearbyOrigin() is the real fix or the High Beach stand-in; a far flip changes it.
+  const anchor = state.nearbyAnchor
+    ? `${state.nearbyAnchor.latitude}|${state.nearbyAnchor.longitude}`
+    : isFarFromForest() ? "far" : "live";
+  return `${anchor}|${state.overviewFilters.join(",")}|${state.cowLastUpdatedAt}`;
 }
 
 function zoomGestureFloorMinutes() {
