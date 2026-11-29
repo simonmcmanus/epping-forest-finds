@@ -3813,7 +3813,7 @@ test("Nearby auto zoom never frames tighter than 90 m across however close the r
   assert.ok(app.nearbyFrameRadiusMetres() >= 45, "at least 90 m across");
 });
 
-test("Nearby auto zoom is a flat-view framing: 3D tilt, selections and secondary screens keep the walking-radius ring", () => {
+test("Nearby auto zoom frames plain Nearby only: selections and secondary screens keep the walking-radius ring", () => {
   resetData(app);
   app.state.dataLoaded = true;
   app.state.userLocation = makePoint(app, 0, 0);
@@ -13562,11 +13562,9 @@ test("moving the nearby browse anchor reframes the same view instead of zooming 
   resetData(app);
   app.state.userLocation = makePoint(app, 51.65, 0.05);
   app.state.trees.push({ id: "t1", commonName: "Oak", ...makePoint(app, 51.6503, 0.05) });
-  // A tree about as close to each anchor below as t1 is to the real fix, so the nearest-rows frame is
-  // the same size at every spot (a spot with nothing in range frames the walking-radius ring instead).
-  [[51.66, 0.07], [51.64, 0.02], [51.67, 0.09]].forEach(([latitude, longitude], i) => {
-    app.state.trees.push({ id: `a${i}`, commonName: "Oak", ...makePoint(app, latitude + 0.0003, longitude) });
-  });
+  // Browsing a spot frames the walking-radius ring around it (the five-row frame is for your own
+  // position), so start from that framing: the point is that relocating never collapses the zoom.
+  app.state.nearbyAutoZoomOff = true;
   app.selectOverview();
   app.ensureOverviewTargetsVisible({ animate: false, force: true });
 
@@ -13856,6 +13854,9 @@ test("selecting an item while browsing a distant anchor slides the camera origin
 
 test("selection entry points capture the browse pivot before clearing the anchor", async () => {
   enterNearby3D(app);
+  // Start from the walking-radius framing, wider than a selection's own fit (the five-row frame in
+  // this fixture is tighter than a selected place's minimum view, so selecting would zoom out).
+  app.state.nearbyAutoZoomOff = true;
   const tree = {
     ...app.state.trees[0],
     recordNumber: 1,

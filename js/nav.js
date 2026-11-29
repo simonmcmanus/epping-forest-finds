@@ -1719,6 +1719,9 @@ function syncSettingsWalkSlider() {
 // walking-radius circle still on screen and moves the map behind it -- so the camera itself is
 // re-derived per frame from the interpolated origin and must not also be animated here.
 function setNearbyAnchor(latitude, longitude, point, label = null) {
+  // Browsing a spot keeps the zoom you have: auto zoom stands down, so the slide moves the map
+  // behind a framing that does not change (see markNearbyAutoZoomOff).
+  markNearbyAutoZoomOff();
   startNearbyOriginTransition(nearbyRenderOriginPoint());
   state.nearbyAnchor = { latitude, longitude, point, label };
   // Same reasoning as applyWalkingRadiusChange: moving the browse point is the user choosing

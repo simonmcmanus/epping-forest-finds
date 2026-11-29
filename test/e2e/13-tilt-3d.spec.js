@@ -362,6 +362,10 @@ test.describe("3D tilt view", () => {
     // on a loaded machine as an aspect of 0.44 at beta 40 where a settled camera gives 0.75, and
     // the strictly-flattening check then failed at beta 60. Settled, the sweep is bit-identical
     // run to run. Ahead-edge ratios on mobile at beta 0 / 40 / 60 / 85: 1.00 / 0.71 / 0.49 / 0.18.
+    // The camera frames the five nearest rows by default, a circle well inside the drawn walking
+    // radius, so the radius edge is off screen. This measures the edge itself, so it takes the
+    // zoom by hand first (auto zoom off frames the ring, as before the five-row frame existed).
+    await page.evaluate(() => { state.nearbyAutoZoomOff = true; state.nearbyZoomRatio = null; });
     const measure = async (beta) => {
       await tiltToSettled(page, beta);
       return page.evaluate(() => {

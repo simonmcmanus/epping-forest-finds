@@ -5769,7 +5769,7 @@ function nearbyFrameRows(reuse = false) {
   return rows;
 }
 
-// The radius, in metres, the plain flat Nearby camera frames when auto zoom is on, or null with no
+// The radius, in metres, the plain Nearby camera frames when auto zoom is on, or null with no
 // rows to frame.
 function nearbyFrameRadiusMetres(reuse = false) {
   const rows = nearbyFrameRows(reuse);
@@ -5781,14 +5781,16 @@ function nearbyFrameRadiusMetres(reuse = false) {
   return Math.max(NEARBY_FRAME_MIN_RADIUS_METRES, Math.min(stepped, walking));
 }
 
-// The radius the camera frames in plain flat Nearby (no tilt: 3D keeps its own ring-based anchor),
-// or null when something else frames (the walking-radius ring then). While the reader has taken the
+// The radius the camera frames on plain Nearby, flat or in 3D tilt (so raising the phone only
+// eases the anchor and zoom-in, never swaps the frame), or null when something else frames
+// (the walking-radius ring then: a selection, a secondary screen). While the reader has taken the
 // camera with a zoom gesture (state.nearbyAutoZoomOff) it is the walking radius scaled by the same
 // ratio the frame had at that moment, so the camera carries on from the scale it had instead of
 // jumping to the ring.
 function nearbyCameraRadiusMetres() {
-  if (!nearbyPlainFramingApplies() || tiltActive()) return null;
-  if (!state.nearbyAutoZoomOff) return nearbyFrameRadiusMetres();
+  if (!nearbyPlainFramingApplies()) return null;
+  // Auto zoom is for your own position: a browse anchor never has it (setNearbyAnchor turns it off).
+  if (!state.nearbyAutoZoomOff) return state.nearbyAnchor ? null : nearbyFrameRadiusMetres();
   return state.nearbyZoomRatio > 0
     ? walkingDistanceToMetres(state.walkingDistanceMinutes) * state.nearbyZoomRatio
     : null;
@@ -5806,7 +5808,7 @@ function markNearbyAutoZoomOff() {
   if (state.nearbyAutoZoomOff || !nearbyPlainFramingApplies()) return;
   const frame = nearbyFrameRadiusMetres(true);
   const walking = walkingDistanceToMetres(state.walkingDistanceMinutes);
-  state.nearbyZoomRatio = frame && walking > 0 && !tiltActive() ? frame / walking : null;
+  state.nearbyZoomRatio = frame && walking > 0 ? frame / walking : null;
   state.nearbyAutoZoomOff = true;
   syncNearbyZoomButton();
 }
@@ -5844,8 +5846,8 @@ function syncNearbyZoomButton() {
   const button = els.nearbyZoomButton;
   if (!button) return;
   // From the rows selectOverview last warmed: a draw never rescans the list (nearbyFrameRows).
-  const count = state.nearbyAutoZoomOff ? nearbyFrameCount(true) : 0;
-  const show = state.nearbyAutoZoomOff && count > 0;
+  const count = state.nearbyAutoZoomOff && !state.nearbyAnchor ? nearbyFrameCount(true) : 0;
+  const show = state.nearbyAutoZoomOff && count > 0 && !state.nearbyAnchor;
   if (show) {
     const label = nearbyZoomButtonLabel(count);
     const text = button.querySelector(".nearby-zoom-label");
