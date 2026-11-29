@@ -103,10 +103,17 @@ test.describe("Community screen snapshots", () => {
   test("snapshot: community screen, Your Finds loading", async ({ page }) => {
     await page.clock.setFixedTime(FROZEN_NOW);
     await mockCommunity(page, { me: { signedIn: false } });
-    // Who is signed in never answers, and the app's own 6 s give-up is switched off, so the section stays on
-    // its loading skeleton for as long as the shot takes.
-    await page.addInitScript(() => { AbortSignal.timeout = () => new AbortController().signal; });
-    await page.route(ME_URL, () => {});
+    // Who is signed in never answers: the auth request is dropped and left pending, without its own give-up
+    // signal, so the section stays on its loading skeleton for as long as the shot takes. Every other request
+    // (including /api/features and its 6 s give-up) runs as in production.
+    await page.addInitScript(() => {
+      const realFetch = window.fetch.bind(window);
+      window.fetch = (input, init) => {
+        const url = typeof input === "string" ? input : input && input.url;
+        if (url && new URL(url, location.href).pathname === "/api/auth/me") return new Promise(() => {});
+        return realFetch(input, init);
+      };
+    });
     await setup(page, "/community");
     await expect(page.getByRole("heading", { name: /Your Finds/ })).toBeVisible();
     await expect(page.locator("#communityLog.is-loading")).toBeVisible();
