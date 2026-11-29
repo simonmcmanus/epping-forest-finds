@@ -617,8 +617,12 @@ moving the real GPS fix:
   marker grouping, the nearest-item rescan (`refreshNearestTreeForNearbyOrigin`) and the Nearby list
   re-render (`selectOverview`) do not run, and the list keeps its pre-gesture content untouched (it
   is not blanked, so the layout does not jump). The walking-radius floor is scanned once per gesture
-  (`zoomGestureFloorMinutes`, on its first tick) and reused while the origin and active filters are
-  unchanged; a GPS fix or filter change mid-gesture rescans it (cheap key compare per tick). The
+  (`zoomGestureFloorMinutes`, on its first tick) and held for the duration of the
+  gesture: a GPS fix or the walking glide moving the user mid-gesture never rescans it (that used to
+  lift the floor above the radius being pinched to, zooming out against the fingers), while an
+  active-filter change, new cow data, a newly chosen Nearby anchor or the visitor becoming (or
+  ceasing to be) far from the forest, which swaps the origin for the High Beach stand-in, does (cheap key compare per
+  tick). The floor is cleared when the gesture ends and the normal live floor resumes. The
   one list change is the "at floor" notice, patched in place (`patchFloorNoticeInPlace`, one element
   inserted, latched for the whole gesture so the live region is not re-announced when the floor is
   re-entered) and never a list re-render; patching invalidates the list's render key so the end
