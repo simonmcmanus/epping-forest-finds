@@ -54,11 +54,17 @@ const FIND_LARGEST_GROUP = `(() => {
   return null;
 })()`;
 
-// Every frame of the move: the camera's scale plus where the user and the selected place are drawn.
+// Every frame of the move that is actually painted: the camera's scale plus where the user and the
+// selected place are drawn. It hooks the end of the app's own draw (postDraw) rather than running its
+// own requestAnimationFrame loop. A separate loop runs before the camera tween's tick within a frame,
+// so on a starved page it reads the previous tick's viewport against the clock-driven origin slide, a
+// state the app never paints, and reports the place off the canvas in a frame nobody sees.
 async function startFrameTrace(page) {
   await page.evaluate(() => {
     window.__frames = [];
-    const sample = () => {
+    window.__postDrawOriginal = postDraw;
+    postDraw = function tracedPostDraw(...args) {
+      const result = window.__postDrawOriginal.apply(this, args);
       const target = state.selected ? selectedCompassTarget() : null;
       const at = (point) => {
         if (!point) return null;
@@ -72,15 +78,14 @@ async function startFrameTrace(page) {
         width: els.canvas.width,
         height: els.canvas.height,
       });
-      window.__frameTraceRaf = requestAnimationFrame(sample);
+      return result;
     };
-    sample();
   });
 }
 
 async function stopFrameTrace(page) {
   return page.evaluate(() => {
-    cancelAnimationFrame(window.__frameTraceRaf);
+    postDraw = window.__postDrawOriginal;
     return window.__frames;
   });
 }
@@ -199,7 +204,11 @@ test.describe("A far selection from an expanded group, held up (heading-up)", ()
     const frames = await stopFrameTrace(page);
 
     const placeFrames = frames.filter((frame) => frame.place);
-    expect(placeFrames.length, "the move was sampled while the place was selected").toBeGreaterThan(10);
+    // The move itself was painted with the place selected: the camera left its starting scale for a
+    // different one. (How many frames that took depends on the machine, so it is not counted.)
+    const scales = placeFrames.map((frame) => frame.scale);
+    expect(placeFrames.length, "the move was painted while the place was selected").toBeGreaterThan(0);
+    expect(Math.abs(scales[scales.length - 1] / scales[0] - 1), "and the camera actually moved").toBeGreaterThan(0.05);
     const offScreen = placeFrames.filter(({ place, width, height }) => (
       place.x < 0 || place.y < 0 || place.x > width || place.y > height));
     expect(offScreen, "the selected place never leaves the canvas during the move").toEqual([]);
