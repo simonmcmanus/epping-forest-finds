@@ -861,7 +861,7 @@ test.describe("Reported clue on Nearby list rows", () => {
     await setup(page, "/nearby");
     await standAtTree(page);
     await expect(treeRow(page)).toBeVisible();
-    await expect(page.locator(CLUE)).toHaveCount(0);
+    await expect(page.locator(`.nearest-item ${CLUE}:not(:empty)`)).toHaveCount(0);
   });
 
   test("a place you confirmed shows a verified clue on its Nearby row", async ({ page }) => {
@@ -884,6 +884,35 @@ test.describe("Reported clue on Nearby list rows", () => {
       return [Number(tree.latitude), Number(tree.longitude)];
     }, FIXTURE_TREE.recordNumber)));
     await expect(treeRow(page).locator(CLUE)).toContainText("Verified by you");
+  });
+
+  test("a saved report's clue appears on an open Nearby row once a cold feature gate answers", async ({ page }) => {
+    let release;
+    const gate = new Promise((resolve) => { release = resolve; });
+    await page.route("**/api/features**", async (route) => {
+      await gate;
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ community: true }) });
+    });
+    await seedLocal(page, { [`tree:${FIXTURE_TREE.recordNumber}`]: { id: "a", status: "VERIFIED", ts: Date.now() } });
+    // Cold cache: the helper pre-seeds the community flag, so drop that one write (this init script runs first).
+    await page.addInitScript(() => {
+      const set = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        if (key === "ff-features-v1" && !window.__allowFeaturesCache) return;
+        return set.call(this, key, value);
+      };
+    });
+    await setup(page, "/nearby");
+    await standAtTree(page);
+    const row = treeRow(page);
+    await expect(row).toBeVisible();
+    await expect(row.locator(CLUE)).toHaveText("");
+    await row.evaluate((el) => { el.dataset.sameNode = "1"; });
+    // The boot request may have timed out while the held response waited; ask again (it joins one still in flight).
+    await page.evaluate(() => { communityRefreshFeatures(); });
+    release();
+    await expect(row.locator(CLUE)).toContainText("Verified by you");
+    await expect(row).toHaveAttribute("data-same-node", "1");
   });
 
   test("a report saved while the list is open appears on the row without re-rendering it", async ({ page }) => {

@@ -237,6 +237,7 @@ function communityRefreshFeatures() {
       communityFeaturesMemory = { community: Boolean(data && data.community), at: Date.now() };
       try { localStorage.setItem(COMMUNITY_FEATURES_KEY, JSON.stringify(communityFeaturesMemory)); } catch {}
       if (typeof applyFeatureGates === "function") applyFeatureGates();
+      communityRefreshVerifiedSlots();
       // A first location fix may have arrived while the feature response was in flight. Re-run
       // the location invitation now that the gate is known instead of relying on a timing-sensitive
       // retry from the location pipeline.
@@ -553,7 +554,9 @@ function communityNearestClueInnerHtml(target) {
 
 function communityNearestClueSlotHtml(type, item) {
   const target = communityNearestTarget(type, item);
-  if (!target || !communityEnabled()) return "";
+  // Emitted even before the feature gate is known: the inner html stays empty (and the slot hidden)
+  // until community is on, and communityRefreshFeatures() fills it when the gate answers.
+  if (!target) return "";
   return `<span class="nearest-community-slot" data-community-clue-target="${escapeHtml(target)}">${communityNearestClueInnerHtml(target)}</span>`;
 }
 
