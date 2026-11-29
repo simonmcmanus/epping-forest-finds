@@ -1465,6 +1465,12 @@ function zoomToSelection() {
   holdSelectionMapUntilCameraSettles();
   const startCamera = () => {
     state.selectionTransition.viewportPending = false;
+    // The origin slide starts with the camera, not with the tap: it was held at its starting point while
+    // this camera move waited (see cameraOriginPoint), and the move below reads that starting pose.
+    if (state.cameraOriginTransition) {
+      state.cameraOriginTransition.startedAt = performance.now();
+      state.cameraOriginTransition.held = true;
+    }
     if (typeof animateToHeadingUpNavigationViewport === "function" && selectedNavigationHeadingUpActive()) {
       animateToHeadingUpNavigationViewport(500, { deliberate: true });
     } else {
