@@ -90,7 +90,7 @@ async function failure(what, res) {
 }
 
 /**
- * Campaigns whose name contains the edition date, each with its `status`.
+ * Campaigns named exactly as buildEmail names this edition (never a partial match), each with its `status`.
  * UNVERIFIED: check against https://emailoctopus.com/api-documentation before enabling LEDGER_EMAIL_ENABLED
  * (endpoint path, response shape `data[].name` and `data[].status`, and `paging.next.url` pagination).
  * A pagination link is followed only when it resolves to the API origin, so the key is never sent elsewhere.
@@ -103,7 +103,7 @@ async function listCampaigns(date, { fetch, key }) {
     if (!res.ok) throw await failure("campaign lookup", res);
     const body = await res.json();
     for (const campaign of (body && body.data) || []) {
-      if (campaign && typeof campaign.name === "string" && campaign.name.includes(date)) {
+      if (campaign && typeof campaign.name === "string" && campaign.name === buildEmail(date, SITE_BASE_DEFAULT).name) {
         matches.push({ id: campaign.id, name: campaign.name, status: campaign.status }); // UNVERIFIED: check against https://emailoctopus.com/api-documentation before enabling LEDGER_EMAIL_ENABLED
       }
     }

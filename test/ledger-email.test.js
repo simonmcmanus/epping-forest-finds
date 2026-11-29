@@ -320,3 +320,25 @@ test("a failed send is not reported as sent when creating the campaign is refuse
   const { options } = baseOptions({ fetchImpl });
   await assert.rejects(() => ledger.run(["2026-11-28"], options), /500/);
 });
+
+test("a hand-made draft that only mentions the edition date neither blocks nor is sent: our own exact campaign is created and sent", async () => {
+  for (const status of ["DRAFT", "SENT"]) {
+    const network = fakeNetwork({ existing: [{ id: "hand-made", name: "Test 2026-11-28", status }] });
+    const { options } = baseOptions(network);
+    const result = await ledger.run(["2026-11-28"], options);
+    assert.deepStrictEqual(result.sent, ["2026-11-28"], `status ${status}`);
+    const writes = network.calls.api.filter((c) => c.method !== "GET");
+    assert.deepStrictEqual(writes.map((c) => c.method), ["POST", "PUT"]);
+    assert.strictEqual(JSON.parse(writes[0].body).name, "Epping Forest Ledger 2026-11-28");
+    assert.ok(!writes.some((c) => c.url.includes("hand-made")), "the hand-made campaign is never sent");
+  }
+});
+
+test("a campaign with the exact name and no status is treated as already sent: nothing is created or sent", async () => {
+  const network = fakeNetwork({ existing: [{ id: "odd", name: "Epping Forest Ledger 2026-11-28" }] });
+  const { options } = baseOptions(network);
+  const result = await ledger.run(["2026-11-28"], options);
+  assert.deepStrictEqual(result.sent, []);
+  assert.deepStrictEqual(result.skipped, ["2026-11-28"]);
+  assert.strictEqual(network.calls.api.filter((c) => c.method !== "GET").length, 0);
+});
