@@ -1033,7 +1033,7 @@ The app is linked from the site; signup offers access to the community features,
 The signup heading is “Be in the know”, the submit button
 is “Email me updates”, and the introduction offers access to the community features.
 The consent statement retains the same mailing scope, and the optional Ledger
-checkbox (§9.3) sits between the introduction and the email field, so the button is the last control before submit.
+checkbox (§9.3) sits between the introduction and the email field, so the button is the last visible control (it is itself the submit control).
 
 ## 9. Mailing list
 

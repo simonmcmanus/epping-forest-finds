@@ -343,15 +343,39 @@ test.describe("the marketing homepage", () => {
     await expect(page.locator("#signupForm button[type=submit]")).toHaveText("Email me updates");
   });
 
-  test("places the Ledger checkbox above the email field and the button last", async ({ page }) => {
+  test("places the Ledger checkbox above the email field and the button last, in tab order too", async ({ page }) => {
     await page.goto("/");
-    const box = await page.getByRole("checkbox", { name: "I also want the weekly Epping Forest Ledger by email." }).boundingBox();
-    const email = await page.locator("#email").boundingBox();
-    const button = await page.getByRole("button", { name: "Email me updates" }).boundingBox();
-    expect(box.y + box.height).toBeLessThanOrEqual(email.y);
-    expect(email.y).toBeLessThanOrEqual(button.y + button.height);
-    expect(box.y).toBeLessThan(button.y);
+    const checkbox = page.getByRole("checkbox", { name: "I also want the weekly Epping Forest Ledger by email." });
+    const emailField = page.locator("#email");
+    const submit = page.locator("#signupForm button[type=submit]");
+    await submit.scrollIntoViewIfNeeded();
+
+    const row = await page.locator(".signup-optin").boundingBox();
+    const box = await checkbox.boundingBox();
+    const email = await emailField.boundingBox();
+    const button = await submit.boundingBox();
+
+    // The whole opt-in row is a comfortable touch target, not just the input.
+    expect(row.height).toBeGreaterThanOrEqual(44);
     expect(box.height).toBeGreaterThanOrEqual(24);
+
+    // Checkbox above the email field.
+    expect(box.y + box.height).toBeLessThanOrEqual(email.y);
+    // Email field above the button when stacked (phones); beside it, never before it, in the wide row layout.
+    if (button.y >= email.y + email.height) {
+      expect(button.y).toBeGreaterThanOrEqual(email.y + email.height);
+    } else {
+      expect(button.x).toBeGreaterThanOrEqual(email.x + email.width);
+    }
+    expect(box.y + box.height).toBeLessThanOrEqual(button.y);
+
+    // Keyboard order: checkbox, then email, then the button.
+    await checkbox.focus();
+    await expect(checkbox).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(emailField).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(submit).toBeFocused();
   });
 
   test("sends the Ledger opt-in only when the box is ticked", async ({ page }) => {
