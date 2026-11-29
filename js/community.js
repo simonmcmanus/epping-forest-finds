@@ -1489,7 +1489,6 @@ async function communityHandlePosition(button, yes) {
   const entryNow = communityReadLocal()[target];
   if (!entryNow || entryNow.positionAnswered) return;
   const setNote = (text) => {
-    const local = communityReadLocal();
     if (text) communityPositionNotes.set(target, text); else communityPositionNotes.delete(target);
     if (note) note.textContent = text || "";
   };
