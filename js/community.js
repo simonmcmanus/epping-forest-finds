@@ -534,7 +534,7 @@ function communityVerifiedSlotsHtml(tree) {
 }
 
 // The user's own report on a Nearby list row: a small non-interactive clue (the row is already a
-// button). Only the local store is read, never the community overlay, so it says "you reported this".
+// button). The user's own report (solid) and other people's overlay state (outlined) both show.
 // Trees use the tree target; places use the place target. Other row kinds have no report to show.
 function communityNearestTarget(type, item) {
   if (!item) return null;
@@ -546,10 +546,23 @@ function communityNearestTarget(type, item) {
 function communityNearestClueInnerHtml(target) {
   if (!target || !communityEnabled()) return "";
   const mine = communityReadLocal()[target];
-  if (!mine || !mine.status) return "";
-  const positive = mine.status === "VERIFIED" || mine.status === "OPEN_CONFIRMED";
-  const text = positive ? "Verified by you" : "Problem reported by you";
-  return `<span class="nearest-community-clue${positive ? "" : " nearest-community-clue-problem"}">${communityIcon(positive ? "shield" : "alert")}<span class="nearest-community-text">${text}</span></span>`;
+  let html = "";
+  if (mine && mine.status) {
+    const positive = mine.status === "VERIFIED" || mine.status === "OPEN_CONFIRMED";
+    const text = positive ? "Verified by you" : "Problem reported by you";
+    html += `<span class="nearest-community-clue${positive ? "" : " nearest-community-clue-problem"}">${communityIcon(positive ? "shield" : "alert")}<span class="nearest-community-text">${text}</span></span>`;
+  }
+  // Other people's state from the shared overlay: a muted outlined clue, visibly unlike the solid own one.
+  const entry = communityOverlay.entries[target];
+  const n = entry && Number(entry.n);
+  if (n > 0) {
+    const positive = entry.s === "verified" || entry.s === "confirmed";
+    if (positive || entry.s === "questioned") {
+      const text = `${positive ? "Verified" : "Problem reported"} by ${n} ${n === 1 ? "person" : "people"}`;
+      html += `<span class="nearest-community-clue nearest-community-others${positive ? "" : " nearest-community-clue-problem"}">${communityIcon(positive ? "shield" : "alert")}<span class="nearest-community-count" aria-hidden="true">${n}</span><span class="nearest-community-text">${text}</span></span>`;
+    }
+  }
+  return html;
 }
 
 function communityNearestClueSlotHtml(type, item) {

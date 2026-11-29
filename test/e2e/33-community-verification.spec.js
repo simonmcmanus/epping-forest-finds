@@ -864,6 +864,64 @@ test.describe("Reported clue on Nearby list rows", () => {
     await expect(page.locator(`.nearest-item ${CLUE}:not(:empty)`)).toHaveCount(0);
   });
 
+  const overlay = (page, entries) => page.route(OVERLAY_URL, (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries }) }));
+
+  test("a tree others verified shows a community clue, different from your own", async ({ page }) => {
+    await seedLocal(page, {});
+    await overlay(page, { [`tree:${FIXTURE_TREE.recordNumber}`]: { s: "verified", n: 3, t: 1 } });
+    await setup(page, "/nearby");
+    await standAtTree(page);
+    const clue = treeRow(page).locator(CLUE);
+    await expect(clue).toContainText("Verified by 3 people");
+    await expect(clue).not.toContainText("Verified by you");
+    await expect(treeRow(page).locator("button")).toHaveCount(0);
+  });
+
+  test("one person verifying a tree reads as 1 person on its row", async ({ page }) => {
+    await seedLocal(page, {});
+    await overlay(page, { [`tree:${FIXTURE_TREE.recordNumber}`]: { s: "verified", n: 1, t: 1 } });
+    await setup(page, "/nearby");
+    await standAtTree(page);
+    await expect(treeRow(page).locator(CLUE)).toContainText("Verified by 1 person");
+  });
+
+  test("a tree others reported a problem with shows a community problem clue", async ({ page }) => {
+    await seedLocal(page, {});
+    await overlay(page, { [`tree:${FIXTURE_TREE.recordNumber}`]: { s: "questioned", st: "NOT_HERE", n: 2, t: 1 } });
+    await setup(page, "/nearby");
+    await standAtTree(page);
+    await expect(treeRow(page).locator(CLUE)).toContainText("Problem reported by 2 people");
+  });
+
+  test("your own report keeps its text and the community count shows beside it", async ({ page }) => {
+    await seedLocal(page, { [`tree:${FIXTURE_TREE.recordNumber}`]: { id: "a", status: "VERIFIED", ts: 1 } });
+    await overlay(page, { [`tree:${FIXTURE_TREE.recordNumber}`]: { s: "verified", n: 3, t: 1 } });
+    await setup(page, "/nearby");
+    await standAtTree(page);
+    const clue = treeRow(page).locator(CLUE);
+    await expect(clue).toContainText("Verified by you");
+    await expect(clue).toContainText("Verified by 3 people");
+  });
+
+  test("a place others confirmed shows a community clue on its row", async ({ page }) => {
+    await seedLocal(page, {});
+    await overlay(page, { [`place:id:${PLACE.id}`]: { s: "confirmed", n: 2, t: 1 } });
+    await setup(page, "/nearby");
+    await standAt(page, PLACE.lat, PLACE.lon);
+    const row = page.locator(`.nearest-item[data-overview-type="landmark"][data-overview-key="id:${PLACE.id}"]`);
+    await expect(row.locator(CLUE)).toContainText("Verified by 2 people");
+  });
+
+  test("with community off an overlay entry shows no clue", async ({ page }) => {
+    await seedLocal(page, {}, { enabled: false });
+    await overlay(page, { [`tree:${FIXTURE_TREE.recordNumber}`]: { s: "verified", n: 3, t: 1 } });
+    await setup(page, "/nearby");
+    await standAtTree(page);
+    await expect(treeRow(page)).toBeVisible();
+    await expect(page.locator(`.nearest-item ${CLUE}:not(:empty)`)).toHaveCount(0);
+  });
+
   test("a place you confirmed shows a verified clue on its Nearby row", async ({ page }) => {
     await seedLocal(page, { [`place:id:${PLACE.id}`]: { id: "p", status: "OPEN_CONFIRMED", ts: Date.now() } });
     await setup(page, "/nearby");
