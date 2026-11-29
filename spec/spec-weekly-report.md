@@ -598,7 +598,8 @@ no manual step is involved. `.github/workflows/ledger-email.yml` runs `scripts/l
 a push to `main` that touches `reports/epping-forest-ledger-*.html`, or by hand with an `edition` input
 (`YYYY-MM-DD`, validated).
 
-- **Added files only.** The workflow diffs the push with `git diff --name-status` and only `A` lines
+- **Added files only.** The workflow diffs the push with `git diff --name-status` and only `A` lines (the diff runs with `--no-renames`, so a moved file is a delete plus an add, never an `R` line;
+  an `R` line never sends)
   whose names strictly match `reports/epping-forest-ledger-YYYY-MM-DD.html` (a real calendar date) send.
   Edits and deletions never send. A null or all-zero before-SHA (a new branch) is a no-op.
 - **Gate.** Sends happen only when the repository variable `LEDGER_EMAIL_ENABLED` is exactly `true`. Any
@@ -608,7 +609,9 @@ a push to `main` that touches `reports/epping-forest-ledger-*.html`, or by hand 
   that never goes live fails the run and the failure names it; no campaign is created.
 - **Exact-name dedupe.** The campaign is named `Epping Forest Ledger YYYY-MM-DD`. Before creating one the
   script reads the Brevo campaign list and skips the edition if a campaign with exactly that name exists
-  in any status (draft, sent, queued...). Reruns and manual dispatches therefore never double-send. A
+  in a non-draft status (sent, sending, queued...). A draft with that name, left by a run whose send
+  failed, is sent by its id rather than skipped or re-created. Reruns and manual dispatches therefore
+  never double-send. The list is read with only `limit` and `offset`, so no status filter hides a campaign. A
   campaign with a different name does not block. If the list cannot be read, nothing is sent.
 - **Send.** One campaign is created to the list `BREVO_LIST_ID` from `BREVO_SENDER_EMAIL` /
   `BREVO_SENDER_NAME`, with subject `Epping Forest Ledger: D Month YYYY`, a short intro, the edition link

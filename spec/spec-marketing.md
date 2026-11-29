@@ -1082,8 +1082,9 @@ which addresses are on the list is an enumeration oracle.
   refuses (a 400 `invalid_parameter` answer, for example one that passes the loose local
   check but is not a deliverable address) gets a 400 reading "We could not add
   that address. Please check it and try again."; a refusal for any other reason
-  (a rate limit, a service fault, a configuration problem) gets the
-  "temporarily unavailable" message as a 502.
+  (a rate limit, a service fault) gets the "temporarily unavailable" message
+  as a 502. A missing or invalid server configuration (key, list id or template id) is our
+  fault rather than an upstream one, so it gets the same message as a 500.
 - On success, the entire signup introduction and form are hidden and replaced by
   a dedicated panel: an envelope illustration marked with a gold **2** badge,
   **“Step 2 of 2”**, **“Confirm your email to finish”**, instructions to check

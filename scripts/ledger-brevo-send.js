@@ -127,17 +127,18 @@ function brevo(fetchImpl, env) {
 }
 
 /**
- * True when any campaign, in any status, is named exactly `name`.
+ * The campaign named exactly `name` (any status), or null.
  * UNVERIFIED: the campaign list has no name or list filter, so every page is read and compared here, and
  * an unfiltered request is assumed to return every status (the reference only restricts the date range
  * filters). Confirm against a live account that drafts and sent campaigns both appear.
  */
-async function campaignExists(name, call) {
+async function findCampaign(name, call) {
   for (let page = 0; page < MAX_PAGES; page += 1) {
-    const out = await call("GET", `/emailCampaigns?limit=${PAGE_SIZE}&offset=${page * PAGE_SIZE}&excludeHtmlContent=true`);
+    const out = await call("GET", `/emailCampaigns?limit=${PAGE_SIZE}&offset=${page * PAGE_SIZE}`);
     const campaigns = (out && out.campaigns) || [];
-    if (campaigns.some((c) => c && c.name === name)) return true;
-    if (campaigns.length < PAGE_SIZE) return false;
+    const found = campaigns.find((c) => c && c.name === name);
+    if (found) return found;
+    if (campaigns.length < PAGE_SIZE) return null;
   }
   throw new Error("too many campaigns to check for an existing send");
 }
@@ -179,15 +180,26 @@ async function run(dates, deps = {}) {
   for (const date of dates) {
     try {
       await waitUntilLive(date, { fetch: fetchImpl, sleep, now, base, timeoutMs, intervalMs, log });
-      if (await campaignExists(campaignName(date), call)) {
+      const existing = await findCampaign(campaignName(date), call);
+      // A draft left by an earlier run whose send failed is sent as it is; any other status (sent,
+      // sending, queued...) means the edition has gone out, so it is skipped.
+      if (existing && existing.status !== "draft") {
         log(`edition ${date} already has a campaign; skipping`);
         result.skipped.push(date);
         continue;
       }
-      const created = await call("POST", "/emailCampaigns", buildCampaign(date, base, env));
-      if (!created || created.id === undefined) throw new Error("Brevo did not return a campaign id");
-      await call("POST", `/emailCampaigns/${encodeURIComponent(created.id)}/sendNow`);
-      log(`edition ${date} sent as campaign ${created.id}`);
+      let id;
+      if (existing) {
+        id = existing.id;
+        if (id === undefined) throw new Error("Brevo did not return the draft campaign id");
+        log(`edition ${date} has an unsent draft campaign; sending it`);
+      } else {
+        const created = await call("POST", "/emailCampaigns", buildCampaign(date, base, env));
+        if (!created || created.id === undefined) throw new Error("Brevo did not return a campaign id");
+        id = created.id;
+      }
+      await call("POST", `/emailCampaigns/${encodeURIComponent(id)}/sendNow`);
+      log(`edition ${date} sent as campaign ${id}`);
       result.sent.push(date);
     } catch (error) {
       log(`edition ${date} failed: ${error.message}`);
@@ -224,4 +236,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { editionDatesFromFiles, addedEditionDates, buildCampaign, campaignName, campaignExists, waitUntilLive, run };
+module.exports = { editionDatesFromFiles, addedEditionDates, buildCampaign, campaignName, findCampaign, waitUntilLive, run };

@@ -14,7 +14,8 @@ const nameFor = (d) => `Epping Forest Ledger ${d}`;
 const KEY = "brevo-key-SECRET";
 
 /** Fake site and Brevo. `campaigns` are existing campaigns; `failCreate(n)` fails the nth create. */
-function fakeWorld({ siteStatus = 200, campaigns = [], failCreate = () => false, failList = false } = {}) {
+function fakeWorld({ siteStatus = 200, campaigns = [], failCreate = () => false, failList = false, failSend = () => false } = {}) {
+  let sendAttempts = 0;
   const calls = { site: [], brevo: [] };
   const created = [];
   const sent = [];
@@ -32,10 +33,13 @@ function fakeWorld({ siteStatus = 200, campaigns = [], failCreate = () => false,
     if (options.headers["api-key"] !== KEY) return json(401, { code: "unauthorized" });
     const u = new URL(url);
     if (method === "GET" && u.pathname === "/v3/emailCampaigns") {
+      for (const key of u.searchParams.keys()) {
+        if (key !== "limit" && key !== "offset") throw new Error(`unexpected campaign list parameter ${key}`);
+      }
       if (failList) return json(500, { message: "boom secret-body" });
       const limit = Number(u.searchParams.get("limit") || 50);
       const offset = Number(u.searchParams.get("offset") || 0);
-      const all = [...campaigns, ...created.map((c) => ({ name: c.name, status: "draft" }))];
+      const all = [...campaigns, ...created.map((c) => ({ id: c.id, name: c.name, status: sent.includes(c.id) ? "sent" : "draft" }))];
       return json(200, { campaigns: all.slice(offset, offset + limit), count: all.length });
     }
     if (method === "POST" && u.pathname === "/v3/emailCampaigns") {
@@ -46,6 +50,7 @@ function fakeWorld({ siteStatus = 200, campaigns = [], failCreate = () => false,
     }
     const m = /^\/v3\/emailCampaigns\/(\d+)\/sendNow$/.exec(u.pathname);
     if (method === "POST" && m) {
+      if (failSend((sendAttempts += 1))) return json(500, { message: "boom secret-body" });
       sent.push(Number(m[1]));
       return json(204, null);
     }
@@ -142,14 +147,15 @@ test("a live edition creates one campaign with the exact name, list and link, th
   assert.deepStrictEqual(c.recipients, { listIds: [7] });
   assert.deepStrictEqual(c.sender, { email: "ledger@example.test", name: "Epping Forest Finds" });
   assert.ok(c.htmlContent.includes("https://site.test/reports/epping-forest-ledger-2026-11-28.html"));
-  assert.ok(/unsubscribe/i.test(c.htmlContent), "an unsubscribe link is present");
+  assert.ok(c.htmlContent.includes("{{ unsubscribe }}"), "the Brevo unsubscribe merge tag is present");
+  assert.ok(!/\{\{ unsubscribe \}\}/.test(c.htmlContent.replace("{{ unsubscribe }}", "")), "removing the tag removes the link");
   assert.deepStrictEqual(world.sent, [1000]);
   const order = world.calls.brevo.filter((x) => x.method === "POST").map((x) => x.path);
   assert.deepStrictEqual(order, ["/emailCampaigns", "/emailCampaigns/1000/sendNow"]);
 });
 
-test("an existing campaign with the exact name, in any status, means no create and no send", async () => {
-  for (const status of ["draft", "sent", "queued", "archive"]) {
+test("an existing campaign with the exact name that is sent or sending means no create and no send", async () => {
+  for (const status of ["sent", "inProcess", "queued", "archive"]) {
     const world = fakeWorld({ campaigns: [{ name: nameFor("2026-11-28"), status }] });
     const { options, logs } = opts(world);
     const result = await ledger.run(["2026-11-28"], options);
@@ -257,4 +263,43 @@ test("with no editions nothing is called", async () => {
   const result = await ledger.run([], options);
   assert.deepStrictEqual(result.sent, []);
   assert.strictEqual(world.calls.brevo.length + world.calls.site.length, 0);
+});
+
+test("the campaign list is requested with only limit and offset, so no status filter hides drafts", async () => {
+  const world = fakeWorld();
+  const { options } = opts(world);
+  await ledger.run(["2026-11-28"], options);
+  const lists = world.calls.brevo.filter((x) => x.method === "GET");
+  assert.ok(lists.length > 0);
+  for (const l of lists) {
+    const keys = [...new URL(`https://x${l.path}`).searchParams.keys()].sort();
+    assert.deepStrictEqual(keys, ["limit", "offset"]);
+  }
+});
+
+test("a draft with the exact name is sent by its id on the next run, without a second campaign", async () => {
+  const world = fakeWorld({ failSend: (n) => n === 1 });
+  const first = opts(world);
+  await assert.rejects(() => ledger.run(["2026-11-28"], first.options), /2026-11-28/);
+  assert.strictEqual(world.created.length, 1);
+  assert.strictEqual(world.sent.length, 0);
+  const second = opts(world);
+  const result = await ledger.run(["2026-11-28"], second.options);
+  assert.deepStrictEqual(result.sent, ["2026-11-28"]);
+  assert.strictEqual(world.created.length, 1, "no new campaign");
+  assert.deepStrictEqual(world.sent, [1000], "the same campaign id is sent");
+});
+
+test("a pre-existing draft with the exact name is sent, not skipped", async () => {
+  const world = fakeWorld({ campaigns: [{ id: 55, name: nameFor("2026-11-28"), status: "draft" }] });
+  const { options } = opts(world);
+  const result = await ledger.run(["2026-11-28"], options);
+  assert.deepStrictEqual(result.sent, ["2026-11-28"]);
+  assert.strictEqual(world.created.length, 0);
+  assert.deepStrictEqual(world.sent, [55]);
+});
+
+test("a rename line in the name-status output never selects an edition", () => {
+  const status = "R100\treports/epping-forest-ledger-2026-11-21.html\treports/epping-forest-ledger-2026-11-28.html\n";
+  assert.deepStrictEqual(ledger.addedEditionDates(status), []);
 });

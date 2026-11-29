@@ -62,5 +62,5 @@ jobs:
             exit 0
           fi
           git cat-file -e "$BEFORE_SHA^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 origin "$BEFORE_SHA"
-          git diff --name-status "$BEFORE_SHA..$AFTER_SHA" -- 'reports/epping-forest-ledger-*.html' > "$RUNNER_TEMP/name-status.txt"
+          git diff --no-renames --name-status "$BEFORE_SHA..$AFTER_SHA" -- 'reports/epping-forest-ledger-*.html' > "$RUNNER_TEMP/name-status.txt"
           node scripts/ledger-brevo-send.js "--name-status-file=$RUNNER_TEMP/name-status.txt"
