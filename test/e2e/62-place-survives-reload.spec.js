@@ -81,6 +81,9 @@ for (const { title, fixDelayMs, placesDelayMs } of SCENARIOS) {
     test("a place opened from inside the app is still open after a reload", async ({ page }) => {
       await page.goto("/nearby");
       await waitForBootToFinish(page);
+      // Boot ends without waiting for every place file, and a place the data has not named yet cannot be
+      // opened (nor could the reader tap it): open it once it is on the map.
+      await page.waitForFunction(() => Boolean(findPlaceByFindSlug("the-foresters-arms")));
       await page.evaluate(() => navigateInApp("/find/the-foresters-arms/"));
       await expectPlaceShown(page);
       const openUrl = new URL(page.url()).pathname;
@@ -106,35 +109,60 @@ for (const { title, fixDelayMs, placesDelayMs } of SCENARIOS) {
   });
 }
 
+// A fix the test releases itself, so a tap on Nearby is certain to come first. Install it on the page that
+// makes the launch under test.
+async function holdLocationFix(page) {
+  await page.addInitScript(() => {
+    const real = navigator.geolocation.getCurrentPosition.bind(navigator.geolocation);
+    navigator.geolocation.getCurrentPosition = (ok, err, opts) => {
+      window.releaseFix = () => real(ok, err, opts);
+    };
+  });
+}
+
 test.describe("leaving the place while the first location fix is still on its way", () => {
   test.use({
     permissions: ["geolocation"],
     geolocation: { latitude: 51.6592, longitude: 0.0626 },
   });
 
-  test("tapping Nearby before the fix arrives is not undone when the fix lands", async ({ page }) => {
-    await skipOnboarding(page);
-    await mockCowApi(page);
-    await denyGeolocationUnlessGranted(page);
-    // The fix is released by the test, so the tap is certain to come first.
-    await page.addInitScript(() => {
-      const real = navigator.geolocation.getCurrentPosition.bind(navigator.geolocation);
-      navigator.geolocation.getCurrentPosition = (ok, err, opts) => {
-        window.releaseFix = () => real(ok, err, opts);
-      };
+  const LAUNCHES = [
+    { title: "/find/<slug>/", url: async () => "/find/the-foresters-arms/" },
+    {
+      title: "/nearby#place=<key>",
+      url: async (page) => {
+        await page.goto("/find/the-foresters-arms/");
+        await waitForBootToFinish(page);
+        const hashKey = await page.evaluate(() => placeHashKey(findPlaceByFindSlug("the-foresters-arms")));
+        return `/nearby#place=${hashKey}`;
+      },
+    },
+  ];
+  for (const launch of LAUNCHES) {
+    test(`tapping Nearby before the fix arrives is not undone when the fix lands (${launch.title})`, async ({ page, context }) => {
+      await skipOnboarding(page);
+      await mockCowApi(page);
+      await denyGeolocationUnlessGranted(page);
+      const launchUrl = await launch.url(page);
+      const launchPage = await context.newPage();
+      await skipOnboarding(launchPage);
+      await mockCowApi(launchPage);
+      await denyGeolocationUnlessGranted(launchPage);
+      await holdLocationFix(launchPage);
+      await launchPage.goto(launchUrl);
+      await launchPage.waitForFunction(() => state.dataLoaded === true && typeof releaseFix === "function");
+      await expectPlaceShown(launchPage);
+
+      await launchPage.locator("#nearbyToggle").click();
+      await expect(launchPage.locator("#inspectorTitle")).toHaveText("Nearby");
+
+      await launchPage.evaluate(() => releaseFix());
+      await waitForBootToFinish(launchPage);
+      await launchPage.waitForFunction(() => state.userLocation && !state.userLocation.isDefault);
+      await expect(launchPage.locator("#inspectorTitle")).toHaveText("Nearby");
+      await expect(launchPage.locator("#inspectorBody > .place-detail")).toHaveCount(0);
+      expect(new URL(launchPage.url()).pathname).toBe("/nearby");
+      expect(new URL(launchPage.url()).hash).toBe("");
     });
-    await page.goto("/find/the-foresters-arms/");
-    await page.waitForFunction(() => state.dataLoaded === true && typeof releaseFix === "function");
-    await expectPlaceShown(page);
-
-    await page.locator("#nearbyToggle").click();
-    await expect(page.locator("#inspectorTitle")).toHaveText("Nearby");
-
-    await page.evaluate(() => releaseFix());
-    await waitForBootToFinish(page);
-    await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault);
-    await expect(page.locator("#inspectorTitle")).toHaveText("Nearby");
-    await expect(page.locator("#inspectorBody > .place-detail")).toHaveCount(0);
-    expect(new URL(page.url()).pathname).toBe("/nearby");
-  });
+  }
 });

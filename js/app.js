@@ -581,6 +581,17 @@ let routerBooting = true;
 // landings they do not use _serverRenderedNearbyList. Keep their initial selection pending so
 // incremental data arrivals cannot paint Nearby over the requested place before it is resolved.
 let findLandingSelectionPending = false;
+// Set when the reader deliberately leaves the screen the launch URL named while boot is still running
+// (the Nearby button, another place, a browse-anchor move). Boot does not write the URL, so it still names
+// the launch screen; every boot-time and loader-time re-apply of it stops once this is set, for every
+// launch kind (/find/<slug>/, #place=<key>, a restored cold relaunch).
+let readerLeftLaunchScreen = false;
+// Set when a place data file (landmarks, folklore or events) failed to load. A place the data does not
+// show is then missing, not gone: the remembered place must not be forgotten for it.
+let placeDataIncomplete = false;
+// Set when the stored place could not be opened only because of that gap: until some place is opened
+// again, nothing forgets it (a later Nearby render would otherwise).
+let keepLastPlaceKey = false;
 
 // A first, "cold" enableHighAccuracy fix routinely takes longer than a few seconds,
 // and tree canopy -- this app's whole subject -- slows GPS lock further still. A
@@ -646,7 +657,7 @@ async function revealMapCenteredOnUser() {
 
   // Apply the launch URL's own screen after the wait so it overrides the overview snap. A /find/
   // landing the loader has already selected keeps its panel rather than re-rendering the same one.
-  if ((!findLandingSlug() || !state.selected) && !communityScreenOpen()) applySelectionFromHash();
+  if ((!findLandingSlug() || !state.selected) && !communityScreenOpen() && !readerLeftLaunchScreen) applySelectionFromHash();
 
   // Fade overlay and animate camera to final position simultaneously.
   // Use fresh points (not stale pre-wait revealPoints) to avoid animating back
@@ -935,7 +946,9 @@ async function boot() {
         // left it would have cleared state.selected, and the URL (unwritten while booting) still names it.
         const launchScreenOpen = Boolean(state.selected?.item) && currentScreenRoute() === routeValueFromLocation();
         const { latitude, longitude } = applyLocationFix(locResult.position, { preserveSelection: launchScreenOpen });
-        if (bootRoute && routeValueFromLocation() === bootRoute && !state.selected) {
+        if (readerLeftLaunchScreen) {
+          // The reader moved off the launch screen while the fix was on its way: that choice stands.
+        } else if (bootRoute && routeValueFromLocation() === bootRoute && !state.selected) {
           applyRoute(bootRoute, false);
         } else if (bootFindSlug && landingStillPending && findLandingSlug() === bootFindSlug
           && !state.selected && routeValueFromLocation()) {

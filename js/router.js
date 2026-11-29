@@ -19,6 +19,8 @@ function readLastPlaceKey() {
 }
 
 function rememberLastPlace(key) {
+  if (key) keepLastPlaceKey = false;
+  else if (keepLastPlaceKey) return;
   try {
     if (key) localStorage.setItem(LAST_PLACE_KEY, key);
     else localStorage.removeItem(LAST_PLACE_KEY);
@@ -38,10 +40,11 @@ function trackLastPlaceForRoute(value) {
 
 // At launch on bare /nearby (no hash, no query: no filters, search, anchor or link), rewrites the
 // address to the stored place's link so the ordinary deep-link machinery opens it, or drops the
-// stored value when the data turns out not to know it (see applyRouteToScreen).
+// stored value when the data turns out not to know it (see applyRouteToScreen). Not before first-run
+// setup is done: a first visit still gets its onboarding rather than a place.
 function restoreLastPlaceUrl() {
   const { pathname, search, hash } = window.location;
-  if (pathname !== NEARBY_PATH || search || hash) return false;
+  if (pathname !== NEARBY_PATH || search || hash || !hasCompletedOnboarding()) return false;
   const key = readLastPlaceKey();
   if (!key) return false;
   history.replaceState(history.state, "", `${NEARBY_PATH}#${routeParam("place", key)}`);
@@ -49,18 +52,26 @@ function restoreLastPlaceUrl() {
 }
 
 // Boot ends with the URL still the launch URL: nothing writes it while booting, so it can disagree
-// with the screen. A restored place moves from #place=<key> to its own URL (/find/<slug>/ where it has
-// one); a place link the reader left with the Nearby button before boot finished stops naming the place
-// (and is forgotten), or the next reload or launch would reopen it. Only ever replaces the entry.
+// with the screen, and so can the stored place. This puts both on the screen the reader ended boot on:
+// a restored place moves from #place=<key> to its own URL (/find/<slug>/ where it has one); a place
+// the reader moved to meanwhile is the one remembered and addressed; a place link the reader left
+// (Nearby, or a tree, cow...) stops naming the place, and Nearby forgets it, or the next reload or
+// launch would reopen it. Only ever replaces the entry.
 function settleLaunchUrlAfterBoot(restoredPlace) {
   if (!state.dataLoaded || state.filterScreenOpen || state.searchScreenOpen) return;
+  const route = currentScreenRoute();
+  const launchRoute = routeValueFromLocation();
+  const launchNamedPlace = new URLSearchParams(launchRoute).has("place");
   if (state.selected) {
-    if (restoredPlace && state.selected.type === "landmark") replaceHashInPlace(currentScreenRoute());
+    const placeKey = new URLSearchParams(route).get("place");
+    if (placeKey && state.selected.type === "landmark") rememberLastPlace(placeKey);
+    const placeMoved = state.selected.type === "landmark" && (restoredPlace || readerLeftLaunchScreen);
+    if (placeMoved || (launchNamedPlace && route && !sameRouteValue(route, launchRoute))) replaceHashInPlace(route);
     return;
   }
-  if (!new URLSearchParams(routeValueFromLocation()).has("place")) return;
-  trackLastPlaceForRoute(currentScreenRoute());
-  replaceHashInPlace(currentScreenRoute());
+  if (!launchNamedPlace && !readerLeftLaunchScreen) return;
+  trackLastPlaceForRoute(route);
+  if (launchNamedPlace) replaceHashInPlace(route);
 }
 
 function routerBootFinished() {
@@ -266,8 +277,10 @@ function findLandingAwaitingPlace() {
 
 // Whether data arriving now should still (re)apply the launch URL's screen. A /find/<slug>/ landing is
 // applied only while its initial selection is pending: the Nearby button ends that, and boot does not
-// rewrite the URL, so the address alone would keep reopening a place the reader has already left.
+// rewrite the URL, so the address alone would keep reopening a place the reader has already left. Any
+// launch URL stops being applied once the reader has left it during boot (readerLeftLaunchScreen).
 function launchRouteStillToApply() {
+  if (readerLeftLaunchScreen) return false;
   return findLandingSlug() ? findLandingSelectionPending : Boolean(routeValueFromLocation());
 }
 
@@ -294,6 +307,25 @@ function routeValueFromLocation() {
   return window.location.hash.replace(/^#/, "").trim();
 }
 
+// Two route values name the same screen when their parameters match, however each is percent-encoded
+// (the hash the URL carries is raw, currentScreenRoute() encodes) and whichever key form names the item
+// (a link made before a key changed resolves to the item whose current key is written back).
+function sameRouteValue(a, b) {
+  if (new URLSearchParams(a).toString() === new URLSearchParams(b).toString()) return true;
+  return canonicalRouteValue(a) === canonicalRouteValue(b);
+}
+
+function canonicalRouteValue(value) {
+  const params = new URLSearchParams(value);
+  for (const route of SELECTION_ROUTES) {
+    if (!params.has(route.param)) continue;
+    const item = route.find(params.get(route.param));
+    const key = item ? route.toKey(item) : null;
+    return key ? routeParam(route.param, key) : String(value);
+  }
+  return String(value);
+}
+
 function syncHashFromSelection(options) {
   setHashFromSelection(currentScreenRoute(), options);
 }
@@ -302,7 +334,14 @@ function syncHashFromSelection(options) {
 // unchanged, for the cluster group screen, which has no URL of its own but is still a screen
 // the back button has to be able to leave.
 function setHashFromSelection(value, { force = false } = {}) {
-  if (routeApplyDepth > 0 || routerBooting) return;
+  if (routeApplyDepth > 0 || routerBooting) {
+    // A screen the reader picks while booting (a pin tapped, a browse move) is a departure from the
+    // launch URL, which boot leaves unwritten. Boot's own incidental syncs write the launch route or none.
+    if (routerBooting && routeApplyDepth === 0 && value && !sameRouteValue(value, routeValueFromLocation())) {
+      readerLeftLaunchScreen = true;
+    }
+    return;
+  }
   trackLastPlaceForRoute(value);
   const { pathname, hash } = urlPartsForRouteValue(value);
   const nextUrl = `${pathname}${searchStringForPath(pathname)}${hash}`;
@@ -522,8 +561,12 @@ function applyRouteToScreen(raw, announceMissing) {
       showRoutedSelection(route, item);
       return true;
     }
-    // A stored place the data no longer knows must not be tried again on every launch.
-    if (route.type === "landmark" && readLastPlaceKey() === params.get(route.param)) rememberLastPlace(null);
+    // A stored place the data no longer knows must not be tried again on every launch -- unless a place
+    // file failed to load, when the place is only missing for now.
+    if (route.type === "landmark" && readLastPlaceKey() === params.get(route.param)) {
+      if (placeDataIncomplete) keepLastPlaceKey = true;
+      else rememberLastPlace(null);
+    }
     break;
   }
 
