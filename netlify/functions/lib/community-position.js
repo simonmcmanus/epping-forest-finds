@@ -16,7 +16,7 @@ function validatePosition(input) {
   if (typeof input.id !== "string" || !ID_PATTERN.test(input.id) || RESERVED_KEYS.has(input.id)) return "bad id";
   if (typeof input.deviceId !== "string" || !ID_PATTERN.test(input.deviceId) || RESERVED_KEYS.has(input.deviceId)) return "bad deviceId";
   const target = input.target;
-  if (typeof target !== "string" || !target.trim() || target.length > 120 || target.includes("/") || RESERVED_KEYS.has(target)) return "bad target";
+  if (typeof target !== "string" || !/^tree:[^\s\/]{1,100}$/.test(target) || RESERVED_KEYS.has(target)) return "bad target";
   if (!validLat(input.targetLat) || !validLon(input.targetLon)) return "bad target coordinates";
   if (!validLat(input.lat) || !validLon(input.lon)) return "bad coordinates";
   if (typeof input.accuracy !== "number" || !Number.isFinite(input.accuracy) || input.accuracy <= 0 || input.accuracy > MAX_ACCURACY_METRES) return "bad accuracy";

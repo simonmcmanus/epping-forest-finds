@@ -3368,3 +3368,6 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .community-position-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .community-position-status { margin: 0; }
 .community-position-status:empty { display: none; }
+.community-position-actions .community-link { min-height: 44px; min-width: 44px; padding-inline: 12px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.community-position-thanks { margin: 0; font-size: 0.82rem; color: var(--muted); }
+.community-position-done { padding-block: 4px; border: 0; }

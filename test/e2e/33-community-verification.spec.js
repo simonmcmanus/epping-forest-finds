@@ -760,7 +760,8 @@ test.describe("Position question after a close verify", () => {
     await verify(page, 5);
     await expect(page.locator(".community-position")).toContainText(QUESTION);
     await page.click("[data-action='community-position-yes']");
-    await expect(page.locator(".community-position")).toHaveCount(0);
+    await expect(page.locator("[data-action^='community-position-']")).toHaveCount(0);
+    await expect(page.locator(".community-position")).not.toContainText(QUESTION);
     await expect.poll(() => samples.length).toBe(1);
     expect(samples[0]).toMatchObject({ target: `tree:${FIXTURE_TREE.recordNumber}` });
     for (const key of ["lat", "lon", "accuracy", "targetLat", "targetLon"]) expect(typeof samples[0][key]).toBe("number");
@@ -797,6 +798,49 @@ test.describe("Position question after a close verify", () => {
     expect(samples).toHaveLength(0);
   });
 
+  test("after Yes the buttons give way to a quiet thanks, which survives a reload without the question", async ({ page }) => {
+    await page.route(REPORT_URL, ok);
+    await page.route(POSITION_URL, ok);
+    await verify(page, 5);
+    await page.click("[data-action='community-position-yes']");
+    await expect(page.locator(".community-position")).toContainText("Thanks, noted.");
+    await expect(page.locator("[data-action='community-position-yes']")).toHaveCount(0);
+    await page.reload();
+    await page.waitForFunction(() => routerBooting === false && state.selected?.type === "tree");
+    await expect(page.locator(".community-mine")).toContainText("You reported: Verified here");
+    await expect(page.locator("#inspectorBody")).not.toContainText("as close to this tree");
+  });
+
+  test("the question is still there after a reload while it is unanswered", async ({ page }) => {
+    await page.route(REPORT_URL, ok);
+    await verify(page, 5);
+    await page.reload();
+    await page.waitForFunction(() => routerBooting === false && state.selected?.type === "tree");
+    await expect(page.locator(".community-position")).toContainText(QUESTION);
+  });
+
+  test("changing the answer and verifying again from beside the tree does not bring the question back", async ({ page }) => {
+    await page.route(REPORT_URL, ok);
+    await page.route(POSITION_URL, ok);
+    await verify(page, 5);
+    await page.click("[data-action='community-position-no']");
+    await page.click("[data-action='community-change']");
+    await page.click("[data-action='community-report'][data-status='VERIFIED']");
+    await expect(page.locator(".community-mine")).toContainText("You reported: Verified here");
+    await expect(page.locator(".community-position")).toHaveCount(0);
+  });
+
+  test("the position buttons are comfortable touch targets on a phone", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 800 });
+    await page.route(REPORT_URL, ok);
+    await verify(page, 5);
+    for (const action of ["community-position-yes", "community-position-no"]) {
+      const box = await page.locator(`[data-action='${action}']`).boundingBox();
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      expect(box.width).toBeGreaterThanOrEqual(44);
+    }
+  });
+
   test("Yes after the fix has gone poor sends nothing and keeps the question with a note", async ({ page }) => {
     const samples = [];
     await page.route(REPORT_URL, ok);
@@ -805,7 +849,7 @@ test.describe("Position question after a close verify", () => {
     await expect(page.locator(".community-position")).toContainText(QUESTION);
     await standAt(page, 60);
     await page.click("[data-action='community-position-yes']");
-    await expect(page.locator(".community-position")).toContainText("isn't accurate enough yet");
+    await expect(page.locator(".community-position")).toContainText("signal is weak");
     await expect(page.locator(".community-position")).toContainText(QUESTION);
     expect(samples).toHaveLength(0);
   });

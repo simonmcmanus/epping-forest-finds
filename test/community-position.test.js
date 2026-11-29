@@ -19,7 +19,7 @@ function memoryStore(initial = {}) {
 const TREE = { lat: 51.6, lon: 0.0 };
 // One degree of latitude is about 111,195 m, so 0.00005 degrees is about 5.6 m and 0.00011 about 12.2 m.
 const body = (over = {}) => ({
-  id: "sample-0001", deviceId: "device-aaaa-0001", target: "tree-42",
+  id: "sample-0001", deviceId: "device-aaaa-0001", target: "tree:42",
   targetLat: TREE.lat, targetLon: TREE.lon, lat: TREE.lat + 0.00005, lon: TREE.lon, accuracy: 5, ...over,
 });
 const post = (b) => position.handler({ httpMethod: "POST", headers: {}, body: JSON.stringify(b) });
@@ -36,7 +36,7 @@ test("a close, accurate sample is stored once per device per tree", () => withSt
   const res = await post(body());
   assert.equal(res.statusCode, 200);
   assert.deepEqual(JSON.parse(res.body), { ok: true });
-  const saved = store.data.get("positions/device-aaaa-0001/tree-42");
+  const saved = store.data.get("positions/device-aaaa-0001/tree:42");
   assert.equal(saved.accuracy, 5);
   assert.equal(saved.lat, TREE.lat + 0.00005);
 }));
@@ -64,6 +64,13 @@ test("a sample missing its id, device or tree, or naming a path, is refused", ()
   assert.equal(positionKeys(store).length, 0);
 }));
 
+test("a sample for anything but a tree key is refused", () => withStore(async (store) => {
+  for (const target of ["place:some-pub", "x", "tree:with space", "tree:"]) {
+    assert.equal((await post(body({ target }))).statusCode, 400, target);
+  }
+  assert.equal(positionKeys(store).length, 0);
+}));
+
 test("only POST is accepted", () => withStore(async () => {
   const res = await position.handler({ httpMethod: "GET", headers: {} });
   assert.equal(res.statusCode, 405);
@@ -74,7 +81,7 @@ test("a second sample from the same device for the same tree overwrites the firs
   await post(body({ accuracy: 8 }));
   await post(body({ id: "sample-0002", accuracy: 3 }));
   const keys = [...store.data.keys()].filter((k) => k.startsWith("positions/"));
-  assert.deepEqual(keys, ["positions/device-aaaa-0001/tree-42"]);
+  assert.deepEqual(keys, ["positions/device-aaaa-0001/tree:42"]);
   assert.equal(store.data.get(keys[0]).accuracy, 3);
 }));
 
@@ -82,7 +89,7 @@ test("two devices make two samples and nothing is scored or reported", () => wit
   await post(body());
   await post(body({ id: "sample-0003", deviceId: "device-bbbb-0002" }));
   const keys = [...store.data.keys()].sort();
-  assert.deepEqual(keys.filter((k) => k.startsWith("positions/")), ["positions/device-aaaa-0001/tree-42", "positions/device-bbbb-0002/tree-42"]);
+  assert.deepEqual(keys.filter((k) => k.startsWith("positions/")), ["positions/device-aaaa-0001/tree:42", "positions/device-bbbb-0002/tree:42"]);
   assert.ok(keys.every((k) => !k.startsWith("reports/") && !k.startsWith("mine/") && !k.startsWith("devices/") && !k.startsWith("scores/")), keys.join());
 }));
 
