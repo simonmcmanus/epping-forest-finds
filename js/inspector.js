@@ -808,22 +808,10 @@ function selectOverview(animate = false) {
   syncInspectorToolsVisibility();
   const categoryLabel = nearbyCategoryLabel();
   els.inspectorTitle.textContent = categoryLabel ? `Nearby ${categoryLabel}` : "Nearby";
-  // The "Something missing from here?" footer is not part of the list: it never decides whether the
-  // list changed, and an open report form in it (typed text, chosen kind, focus) is carried across
-  // every rebuild instead of being re-rendered.
-  const missingFooter = !animate && els.inspectorBody ? els.inspectorBody.querySelector(".nearby-missing") : null;
-  if (missingFooter && typeof nearbyMissingUpdateLocation === "function") nearbyMissingUpdateLocation();
-  const openMissingForm = missingFooter && missingFooter.querySelector(".report-form") ? missingFooter : null;
   const listHtml = overviewNearestListHtml();
-  const nearestSummary = openMissingForm ? listHtml : `${listHtml}${nearbyMissingToggleHtml()}`;
+  const nearestSummary = `${listHtml}${nearbyMissingToggleHtml()}`;
   els.inspectorType.textContent = overviewHeadingText();
   const listKey = listHtml.replace(/<span class="walk-time">[^<]*<\/span>/, "");
-  const keptFocus = openMissingForm && openMissingForm.contains(document.activeElement) ? document.activeElement : null;
-  const restoreMissingForm = () => {
-    if (!openMissingForm) return;
-    els.inspectorBody.appendChild(openMissingForm);
-    if (keptFocus && document.activeElement !== keptFocus) keptFocus.focus({ preventScroll: true });
-  };
 
   if (!animate && listKey === _overviewListKey && els.inspectorBody?.querySelector(".walk-time")) {
     const walkTimeEl = els.inspectorBody.querySelector(".walk-time");
@@ -834,14 +822,13 @@ function selectOverview(animate = false) {
   _overviewListKey = listKey;
   const patchInPlace = railPatchPending && !animate;
   railPatchPending = false;
-  if (patchInPlace && patchOverviewBody(nearestSummary, openMissingForm)) {
+  if (patchInPlace && patchOverviewBody(nearestSummary)) {
     _serverRenderedNearbyList = false;
     if (typeof updateDocumentTitle === "function") updateDocumentTitle();
     updateOverviewDirectionArrows();
     hydrateOverviewBusStopDirections();
   } else {
     transitionInspectorBody(nearestSummary, animate ? "back" : null, () => {
-      restoreMissingForm();
       updateOverviewDirectionArrows();
       hydrateOverviewBusStopDirections();
       animateNearestItemReorder(previousNearestPositions);

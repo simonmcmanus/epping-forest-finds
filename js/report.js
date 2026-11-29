@@ -428,7 +428,7 @@ function cancelLocationIssueForm(wrapper) {
 }
 
 // "Something missing from here?" at the foot of the Nearby list (nearbyMissingToggleHtml, appended
-// by overviewNearestHtml in js/app.js). Opens in place like the location-issue form above, but files
+// by overviewNearestHtml in js/app.js). Opens its own panel (below), and files
 // at the walker's own accurate fix (the same 30 m rule as the community add-a-tree form) as a
 // "missing-from-nearby" report for review. It never goes through the community NEW_TREE path: that
 // one needs a printed tag number and a second person to confirm it, which a quick "this is missing"
@@ -440,7 +440,7 @@ const NEARBY_MISSING_KINDS = [
 ];
 
 function nearbyMissingToggleHtml() {
-  return `<div class="report-issue nearby-missing"><button class="report-issue-toggle" type="button" data-action="nearby-missing">Something missing from here?</button></div>`;
+  return `<div class="report-issue nearby-missing-footer"><button class="report-issue-toggle" type="button" data-action="nearby-missing">Something missing from here?</button></div>`;
 }
 
 function nearbyMissingFix() {
@@ -494,23 +494,47 @@ function resetNearbyMissingState(wrapper) {
   delete wrapper.dataset.requestId;
 }
 
+// The form is its own panel, appended to <body> beside the app rather than inside the Nearby list's
+// body, so the list's GPS-driven rebuilds and reorders never touch it: typed text, the chosen kind and
+// focus stay put. Closing returns focus to the footer control.
+function nearbyMissingPanel() {
+  return typeof document !== "undefined" && document.querySelector ? document.querySelector(".nearby-missing-overlay") : null;
+}
+
 function openNearbyMissingForm(toggleButton) {
-  const wrapper = toggleButton.closest(".nearby-missing");
-  if (!wrapper) return;
-  resetNearbyMissingState(wrapper);
-  wrapper.innerHTML = nearbyMissingFormHtml();
-  const first = wrapper.querySelector("input[type='radio']");
-  if (first) {
-    first.focus();
-    first.scrollIntoView({ block: "nearest" });
-  }
+  if (typeof document === "undefined" || nearbyMissingPanel()) return;
+  const overlay = document.createElement("div");
+  overlay.className = "nearby-missing-overlay";
+  overlay.setAttribute("role", "dialog");
+  overlay.setAttribute("aria-modal", "true");
+  overlay.setAttribute("aria-label", "Report something missing from here");
+  overlay.innerHTML = `<div class="nearby-missing">${nearbyMissingFormHtml()}</div>`;
+  overlay.addEventListener("click", (event) => {
+    const cancel = event.target.closest("[data-action='cancel-nearby-missing']");
+    if (cancel) { cancelNearbyMissingForm(overlay.querySelector(".nearby-missing")); return; }
+    const submit = event.target.closest("[data-action='submit-nearby-missing']");
+    if (submit) submitNearbyMissingReport(overlay.querySelector(".nearby-missing"));
+  });
+  overlay.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") { cancelNearbyMissingForm(overlay.querySelector(".nearby-missing")); return; }
+    if (event.key !== "Tab") return;
+    const stops = Array.from(overlay.querySelectorAll("input, textarea, button:not([disabled])"));
+    if (!stops.length) return;
+    const first = stops[0];
+    const last = stops[stops.length - 1];
+    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+  });
+  document.body.appendChild(overlay);
+  const first = overlay.querySelector("input[type='radio']");
+  if (first) first.focus();
 }
 
 function cancelNearbyMissingForm(wrapper) {
   if (!wrapper) return;
-  resetNearbyMissingState(wrapper);
-  wrapper.innerHTML = nearbyMissingToggleHtml().replace(/^<div[^>]*>|<\/div>$/g, "");
-  const toggle = wrapper.querySelector("[data-action='nearby-missing']");
+  const overlay = wrapper.closest(".nearby-missing-overlay");
+  if (overlay) overlay.remove();
+  const toggle = document.querySelector("[data-action='nearby-missing']");
   if (toggle) toggle.focus();
 }
 
