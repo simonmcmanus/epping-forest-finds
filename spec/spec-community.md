@@ -190,6 +190,26 @@ The public endpoint that files GitHub issues (`report-missing-data`: place check
 ### Environment isolation and reset
 Community records use the production store only on the production deploy. Production is recognised from the Netlify context at runtime or, because the live site does not reliably see it, from a flag stamped into the build (`netlify/functions/lib/deploy-context.json`, written by `npm run build`, git-ignored); previews and local development are unchanged. Branch deploys use `community-<branch>` and report photos use `report-photos-<branch>`; local development uses `data/tracking/community/<BRANCH>/`, where `BRANCH` is the environment variable and defaults to `dev` (set `BRANCH=<name>` to isolate a local checkout), and never the production namespace. This includes the feature-gate list, account links, rate limits, ledger cache, computed snapshots and uploaded tree/public report photos. Resetting is a local script, `scripts/reset-community.js`, not an HTTP endpoint. By default it clears exactly that local directory (resolved from the same `BRANCH` environment); `--branch <name>` targets that deploy-preview store (needs `NETLIFY_SITE_ID` and `NETLIFY_AUTH_TOKEN`); production is refused unless `--production` is passed. Every run needs the exact phrase `RESET ALL COMMUNITY DATA` typed at an interactive prompt, and production also refuses non-interactive runs. It clears the target's records and report photos and never edits external GitHub issues.
 
+## Beta trust (proposed)
+**Proposed, not built.** What the beta needs; the Consensus and Scoring sections describe today's behaviour until this ships.
+- **Source of truth unchanged.** The City of London dataset stays authoritative. Trust never hides, moves or deletes a feature. A tree reported gone only gains the existing "Questioned by the community" label once agreeing reports reach two independent people; a single report shows nothing new.
+- **Visible progression is the points ranks only** (`RANKS`: Seedling, Sapling, Woodward, Warden). No trust tiers, no Oak or Guardian ladder, no faded "unverified" style for single reports. A tree shows only "Verified by 2 people" or "Questioned by the community".
+- **Verified rule.** "Verified by 2 people" needs a second independent device or account to confirm at least 24 hours after the first report. Time is the server receive time (`ts` set in `community-report.js`), never the client clock. An account counts once across its linked devices (existing consensus behaviour).
+- **Derived, not stored.** Trust is never a stored number. Stored inputs are the existing reports plus a moderation record (void or unvoid, with a batch id). Trust summaries and tree status are computed in the same pure consensus pass as today. Revocation marks facts void and recomputes; no cause-chain bookkeeping. A payout already notified is recorded once so it is not repeated.
+- **Rules are configuration keyed by area id**, a versioned config file in the style of `community-points.js` (a stored table is a later change). Beta rules: any one qualifying confirmation from an invited tester; 24 hour wait; distance logged, not enforced beyond the existing rule.
+- **One distance.** The existing `NEAR_METRES` (10 m) everywhere; no second distance. Beta records the real distance and GPS accuracy for every confirmation and rejects none on distance beyond today's rules. Review after about a month of data; if the spread shows canopy error, revisit both together.
+- **Positions.** Reports keep the reporter's position during beta so the distance rule can be tuned, and positions are deleted 90 days after the report. **Required before this ships:** state this in `terms.html` (section 13).
+- **Storage.** Netlify Blobs behind the existing store interface (`openStore`). No Postgres in beta.
+- **Not in beta:** trust tiers and XP display.
+- **Not in beta:** accuracy lower bounds and decay.
+- **Not in beta:** quarantine.
+- **Not in beta:** referrals.
+- **Not in beta:** leaderboards.
+- **Not in beta:** Guardian and dispute review queue.
+- **Not in beta:** photo evidence weighting.
+- **Not in beta:** push notifications.
+- **Not in beta:** revocation preview UI (void and recompute only).
+
 ## Upstream loop
 The questioned/confirmed discrepancies are available as CSV and GeoJSON downloads on `/reports/tree-report` (feature id, status, count, last reported, position) to send to the City of London so they can issue a corrected dataset. **Not built:** an automated monthly export that produces and sends it. After a new dataset is ingested, the daily reward check clears resolved overlay entries.
 
