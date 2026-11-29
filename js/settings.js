@@ -165,7 +165,7 @@ function settingsFormHtml() {
     <section class="settings-section" id="settingsAccount">
       <h3 class="settings-section-title">Account</h3>
       <div id="settingsAccountBody">${settingsAccountHtml(typeof communityReadAccount === "function" ? communityReadAccount() : null)}</div>
-      ${Native.isNative ? "" : `<p class="settings-description">Get early access to the community features and weekly Ledger updates by email.</p>
+      ${Native.isNative ? "" : `<p class="settings-description">Get early access to the community features by email and, if you like, weekly Ledger updates.</p>
       <a id="settingsSignup" class="settings-btn settings-btn-link" href="/#signup" target="_blank" rel="noopener">Sign up for early access</a>`}
     </section>
     <section class="settings-section">

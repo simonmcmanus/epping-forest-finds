@@ -22,7 +22,7 @@ test.describe("Settings screen", () => {
 
   test("the Account section offers a link to sign up for early access", async ({ page }) => {
     const account = page.locator("#settingsAccount");
-    await expect(account.getByText("Get early access to the community features and weekly Ledger updates by email.")).toBeVisible();
+    await expect(account.getByText("Get early access to the community features by email and, if you like, weekly Ledger updates.")).toBeVisible();
     const link = account.getByRole("link", { name: "Sign up for early access" });
     await expect(link).toBeVisible();
     await expect(link).toHaveAttribute("href", "/#signup");

@@ -186,7 +186,7 @@ rendered with thousands separators.
 ## 5. Homepage structure
 
 Copy stays brief: no introductory filler above the inventory or offline steps;
-tree captions give one action each. The hero signup note says “Sign up to get access to the community features, and optionally weekly Ledger updates.”
+tree captions give one action each. The hero signup note says “Sign up to get access to the community features and, if you like, weekly Ledger updates.”
 FAQ answers match their JSON-LD wording. The veteran-tree card uses the oak-leaf
 brand icon. These edits preserve the signup consent wording and mailing scope.
 
@@ -276,7 +276,7 @@ Sections, in order:
    screens (stacked on mobile). The introduction doubles as the explicit opt-in
    statement above the form; the privacy line sits below. Both use the full card
    content width; only the email-and-button row has a narrower cap. The opt-in
-   statement covers access to the community features only; weekly Ledger email is a separate, optional checkbox below the email field.
+   statement covers access to the community features only; weekly Ledger email is a separate, optional checkbox above the email field (tab order: checkbox, email, button; the row is at least 44px tall).
 6. **No signal? Here’s the plan** — three steps: open it once
    on signal, it downloads, it then works anywhere in the forest. The steps and
    the cattle note share one white shadowed card (like the map inventory), so
@@ -1023,7 +1023,7 @@ the site runs in.
 
 | State | CTA | Supporting line |
 | --- | --- | --- |
-| `closed` | Keep me in the loop → sign-up form | "Sign up to get access to the community features, and optionally weekly Ledger updates." |
+| `closed` | Keep me in the loop → sign-up form | "Sign up to get access to the community features and, if you like, weekly Ledger updates." |
 | `open` | Open the map → `/nearby` | "Free, and it works offline." |
 
 Everything else on the page — the pillars, the counts, the FAQ, the ledger
@@ -1033,7 +1033,7 @@ The app is linked from the site; signup offers access to the community features,
 The signup heading is “Be in the know”, the submit button
 is “Email me updates”, and the introduction offers access to the community features.
 The consent statement retains the same mailing scope, and the optional Ledger
-checkbox (§9.3) sits between the email row and the privacy line.
+checkbox (§9.3) sits between the introduction and the email field, so the button is the last control before submit.
 
 ## 9. Mailing list
 
@@ -1066,7 +1066,7 @@ which addresses are on the list is an enumeration oracle.
   as its only submit. The nearby consent statement explains the sender and
   mailing scope, and is associated with the button via aria-describedby.
   Only submitting the form sends the affirmative consent flag to the endpoint.
-- An additional OPTIONAL checkbox (`#signupLedger`), unticked by default, reads
+- An additional OPTIONAL checkbox (`#signupLedger`), above the email field and unticked by default, reads
   “I also want the weekly Epping Forest Ledger by email.” Ticking it sends
   `ledger: true`; the contact is then tagged `ledger-updates` (alongside
   `alpha-waitlist`) and the recorded wording gains the Ledger sentence. Contacts

@@ -128,7 +128,7 @@ test.describe("the marketing homepage", () => {
       await page.keyboard.press("Enter");
       await expect(stories.locator('a[href="/nearby/legends/"]')).toBeVisible();
       await expect(stories.locator('[data-inventory-key="literature"]')).toBeHidden();
-      await expect(page.locator(".hero .cta-note")).toHaveText("Sign up to get access to the community features, and optionally weekly Ledger updates.");
+      await expect(page.locator(".hero .cta-note")).toHaveText("Sign up to get access to the community features and, if you like, weekly Ledger updates.");
     } finally { await context.close(); }
   });
 
@@ -332,7 +332,7 @@ test.describe("the marketing homepage", () => {
   test("offers community access and weekly ledger updates", async ({ page }) => {
     await page.goto("/");
     await page.getByRole("link", { name: "Keep me in the loop", exact: true }).click();
-    await expect(page.locator(".cta-note")).toHaveText("Sign up to get access to the community features, and optionally weekly Ledger updates.");
+    await expect(page.locator(".cta-note")).toHaveText("Sign up to get access to the community features and, if you like, weekly Ledger updates.");
     await expect(page.locator(".signup-intro")).toContainText("access to the community features");
     await expect(page.locator("main")).not.toContainText(/launch news|early tester|when they launch/i);
     await expect(page.locator(".signup-intro")).not.toContainText("weekly Epping Forest Ledger");
@@ -341,6 +341,17 @@ test.describe("the marketing homepage", () => {
     await expect(page.locator("#signup input[type=checkbox]")).toHaveCount(1);
     await expect(page.getByRole("checkbox", { name: "I also want the weekly Epping Forest Ledger by email." })).not.toBeChecked();
     await expect(page.locator("#signupForm button[type=submit]")).toHaveText("Email me updates");
+  });
+
+  test("places the Ledger checkbox above the email field and the button last", async ({ page }) => {
+    await page.goto("/");
+    const box = await page.getByRole("checkbox", { name: "I also want the weekly Epping Forest Ledger by email." }).boundingBox();
+    const email = await page.locator("#email").boundingBox();
+    const button = await page.getByRole("button", { name: "Email me updates" }).boundingBox();
+    expect(box.y + box.height).toBeLessThanOrEqual(email.y);
+    expect(email.y).toBeLessThanOrEqual(button.y + button.height);
+    expect(box.y).toBeLessThan(button.y);
+    expect(box.height).toBeGreaterThanOrEqual(24);
   });
 
   test("sends the Ledger opt-in only when the box is ticked", async ({ page }) => {
