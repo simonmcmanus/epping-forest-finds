@@ -809,6 +809,12 @@ function selectOverview(animate = false) {
   const categoryLabel = nearbyCategoryLabel();
   els.inspectorTitle.textContent = categoryLabel ? `Nearby ${categoryLabel}` : "Nearby";
   const nearestSummary = overviewNearestHtml();
+  // The list just changed or the reader moved: re-solve the camera's auto-zoom frame once, and
+  // ease to it if the set of rows (or the distance walked) calls for it. Not on a screen-entry
+  // transition, whose own refit follows.
+  if (typeof syncNearbyAutoFrame === "function") {
+    if (animate) { refreshNearbyFrame({ recount: true }); syncNearbyZoomButton(); } else syncNearbyAutoFrame();
+  }
   els.inspectorType.textContent = overviewHeadingText();
   const listKey = nearestSummary.replace(/<span class="walk-time">[^<]*<\/span>/, "");
 

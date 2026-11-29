@@ -538,6 +538,12 @@ globalThis.__forestFindsTest = {
   HEADS_UP_BEHIND_PENALTY,
   HEADS_UP_REORDER_DEGREES,
   walkingDistanceToMetres,
+  cameraRadiusWorldUnits,
+  nearbyZoomButtonLabel,
+  nearbyFrameRows,
+  refreshNearbyFrame,
+  nearbyAutoFrame,
+  markNearbyAutoZoomOff,
   walkingRadiusFloorMinutes,
   metresToWalkingMinutes,
   roundWalkingMinutes,
@@ -3710,8 +3716,9 @@ test("nearby heading-up zoom is not dragged in by a location right next to the u
 
   app.alignHeadingUpNavigationViewport();
 
-  // The applied scale frames the walking-radius circle (see bottomEdgeRadiusFrame), so it must
-  // not be dragged in toward the tree at the user's feet.
+  // The applied scale frames the auto-zoom circle (see bottomEdgeRadiusFrame) -- you plus the first
+  // rows of the list, never tighter than about 90 m across -- so it must not be dragged in toward
+  // the tree at the user's feet.
   // Exact match: the applied scale is the bottom-edge frame with the standard zoom buffer, so the
   // fit provably follows the circle rather than landing under some looser ceiling by coincidence.
   const expectedScale = app.bottomEdgeRadiusFrame(focusRect).scale * 0.96;
@@ -3720,8 +3727,8 @@ test("nearby heading-up zoom is not dragged in by a location right next to the u
     `expected buffered frame scale ~${expectedScale}, got ${app.state.viewport.scale}`,
   );
   assert.ok(
-    app.state.viewport.scale < atFeetScale / 100,
-    "framing the circle should avoid the near-infinite scale fitting the at-feet tree would demand",
+    app.state.viewport.scale < atFeetScale / 20,
+    "the ~90 m floor should avoid the near-infinite scale fitting the at-feet tree would demand",
   );
 });
 
@@ -3745,7 +3752,7 @@ test("nearby filter updates trigger a heading-up refit that keeps the user horiz
 
   const rect = app.bestVisibleCanvasRect();
   const userScreen = app.worldToScreen(app.state.userLocation.point);
-  const circleRadiusPx = app.walkingRadiusWorldUnits() * app.state.viewport.scale;
+  const circleRadiusPx = app.cameraRadiusWorldUnits() * app.state.viewport.scale;
   assert.ok(Math.abs(userScreen.x - (rect.x + rect.width / 2)) < 1, "the flat nearby refit centres the user horizontally");
   // The zoom buffer (HEADING_UP_SCALE_BUFFER_RATIO) leaves a few pixels of slack under the circle.
   const bottomGap = (rect.y + rect.height) - (userScreen.y + circleRadiusPx);
@@ -3753,6 +3760,52 @@ test("nearby filter updates trigger a heading-up refit that keeps the user horiz
     bottomGap >= -1 && bottomGap < 20 * app.pixelRatio(),
     "the flat nearby refit rests the radius circle on the bottom edge of the visible map",
   );
+});
+
+test("the Zoom to nearest button names how many rows it will frame, and drops the number for one", () => {
+  assert.equal(app.nearbyZoomButtonLabel(5), "Zoom to nearest 5");
+  assert.equal(app.nearbyZoomButtonLabel(2), "Zoom to nearest 2");
+  assert.equal(app.nearbyZoomButtonLabel(1), "Zoom to nearest");
+});
+
+test("Nearby auto zoom frames the five nearest rows, never tighter than 90 m across, and only re-fits after about 50 m", () => {
+  resetData(app);
+  app.state.dataLoaded = true;
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.selected = null;
+  app.state.overviewFilters = ["trees"];
+  app.state.nearbyAutoZoomOff = false;
+  app.state.nearbyFrame = null;
+  for (let i = 0; i < 7; i++) {
+    app.state.trees.push({ id: `near-${i}`, recordNumber: `${9000 + i}`, commonName: `Near ${i}`, ...makePoint(app, 0.00002 * (i + 1), 0) });
+  }
+  assert.equal(app.nearbyFrameRows().length, 5, "only the first five rows are framed");
+  app.refreshNearbyFrame();
+  const frame = app.nearbyAutoFrame();
+  assert.equal(frame.count, 5);
+  assert.ok(frame.radiusMetres >= 45, "the frame never gets tighter than about 90 m across");
+  // A few metres of walking is not enough to re-solve the frame...
+  app.state.userLocation = makePoint(app, 0.00002, 0);
+  assert.equal(app.refreshNearbyFrame(), false);
+  // ...but about 50 m is.
+  app.state.userLocation = makePoint(app, 0.0006, 0);
+  assert.equal(app.refreshNearbyFrame(), true);
+});
+
+test("a drag or zoom on Nearby turns auto zoom off, and Nearby then frames the walking radius again", () => {
+  resetData(app);
+  app.state.dataLoaded = true;
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.selected = null;
+  app.state.overviewFilters = ["trees"];
+  app.state.trees.push({ id: "t1", recordNumber: "9100", commonName: "T1", ...makePoint(app, 0.00002, 0) });
+  app.state.nearbyAutoZoomOff = false;
+  app.state.nearbyFrame = null;
+  assert.ok(app.nearbyAutoFrame(), "auto zoom is on for a fresh visit");
+  app.markNearbyAutoZoomOff();
+  assert.equal(app.nearbyAutoFrame(), null);
+  assert.equal(app.state.nearbyFrameCount, 1, "the button can still say how many rows it will frame");
+  assert.equal(app.cameraRadiusWorldUnits(), app.walkingRadiusWorldUnits());
 });
 
 test("generated tree chunks cover the full veteran tree register", () => {

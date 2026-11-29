@@ -273,6 +273,9 @@ function draw() {
 }
 
 function drawFrame() {
+  // Keeps the Nearby "Zoom to nearest" button in step with the screen (and starts a fresh Nearby
+  // visit with auto zoom on once a secondary screen has been open).
+  if (typeof syncNearbyZoomButton === "function") syncNearbyZoomButton();
   // Cancel any *other* frame already queued, rather than only clearing the flag. requestDraw's
   // guard (index.html) assumes a queued draw stays queued until it runs, but a direct draw()
   // call -- there are several, from boot, the location gate and the compass loop -- clears the

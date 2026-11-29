@@ -252,6 +252,13 @@
           </div>
         </div>
       </aside>
+
+      <!-- "Zoom to nearest N": returns Nearby's auto zoom after the reader has dragged or zoomed the
+           map themselves (nearbyAutoFrame, js/app.js). Sits after the sheet so css/map-ui.css can lift
+           it clear of the sheet when that is minimized; shown only on plain Nearby. The status line
+           announces it politely when it appears. -->
+      <button id="nearbyZoomButton" class="nearby-zoom-button" type="button" hidden><svg class="app-icon nearby-zoom-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/></svg><span class="nearby-zoom-label">Zoom to nearest</span></button>
+      <p id="nearbyZoomStatus" class="nearby-zoom-status" role="status" aria-live="polite"></p>
     </main>
   </div>
 

@@ -1452,6 +1452,8 @@ function setupSearchAndNavHandlers() {
     applyRouteFromUrl();
   });
 
+  if (els.nearbyZoomButton) els.nearbyZoomButton.addEventListener("click", () => zoomToNearestRows());
+
   if (els.nearbyAnchorBar) {
     els.nearbyAnchorBar.addEventListener("click", (event) => {
       if (event.target.closest("[data-action='reset-nearby-anchor']")) clearNearbyAnchor();
@@ -2224,6 +2226,8 @@ function reconcileMarkerPausesNow() {
 }
 
 function beginZoomGesture(source) {
+  // Any zoom gesture on plain Nearby is the reader taking the camera: auto zoom stands down.
+  if (typeof markNearbyAutoZoomOff === "function") markNearbyAutoZoomOff();
   if (_zoomGestureSources.has(source)) return;
   const wasLive = zoomGestureLive();
   const wasHiding = wasLive || _markerPauseSources.size > 0;
@@ -2803,6 +2807,8 @@ function setupMapCanvasHandlers() {
         };
       }
       state.moved = true;
+      // A drag on plain Nearby is the reader taking the camera: auto zoom stands down.
+      markNearbyAutoZoomOff();
       state.clusterZoomed = false;
       exitClusterExpansion({ forgetInHistory: true });
       dx = event.clientX - state.dragStart.x;
