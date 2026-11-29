@@ -13,6 +13,8 @@ const ME_URL = "**/api/auth/me";
 const LINK_URL = "**/api/auth/link";
 const MINE_URL = /\/api\/community\/overlay\?me=/;
 const json = (body, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
+const FROZEN_NOW = new Date("2026-06-15T10:00:00Z");
+const REPORT_URL = "**/api/community/report";
 const SCORE = { points: 7, reports: 4, verified: 4, confirmed: 1, validated: 0, fixed: 0, generatedAt: 1 };
 
 async function mockCommunity(page, { me, link = { status: 200, body: { ok: true } }, reports = [] }) {
@@ -32,16 +34,19 @@ async function settle(page) {
 
 test.describe("Community screen snapshots", () => {
   test("snapshot: community screen, signed out", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
     await mockCommunity(page, { me: { signedIn: false } });
     await setup(page, "/community");
     await expect(page.locator("#communityAccount")).toContainText("Sign in to take your points with you");
     // The Your Finds section is always open, with its heading on show.
     await expect(page.getByRole("heading", { name: /Your Finds/ })).toBeVisible();
+    await page.getByRole("heading", { name: /Your Finds/ }).scrollIntoViewIfNeeded();
     await settle(page);
     await expect(page).toHaveScreenshot("community-signed-out.png", { fullPage: false });
   });
 
   test("snapshot: community screen, signed in with history from other devices", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
     await mockCommunity(page, {
       me: { signedIn: true, name: "Sam Walker", account: "acct-snapshot" },
       reports: [
@@ -54,9 +59,43 @@ test.describe("Community screen snapshots", () => {
     await expect(page.locator("#communityAccount")).toContainText("Signed in as Sam Walker");
     await expect(page.locator(".community-log-item")).toHaveCount(3);
     await expect(page.locator(".community-rank-points")).toContainText("7 points");
-    await page.locator(".community-stats").scrollIntoViewIfNeeded();
+    await page.getByRole("heading", { name: /Your Finds/ }).scrollIntoViewIfNeeded();
     await settle(page);
     await expect(page).toHaveScreenshot("community-signed-in-history.png", { fullPage: false });
+  });
+
+  test("snapshot: community screen, Your Finds with a report needing attention", async ({ page }) => {
+    const now = FROZEN_NOW.getTime();
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await page.addInitScript(({ now }) => {
+      if (localStorage.getItem("seeded-attention")) return;
+      localStorage.setItem("seeded-attention", "1");
+      localStorage.setItem("ff-community-local-v1", JSON.stringify({
+        "tree:1": { id: "snap-failed-01", status: "NOT_HERE", ts: now - 60_000, failed: "That report was refused." },
+        "tree:2": { id: "snap-waiting-02", status: "VERIFIED", ts: now - 120_000 },
+        "tree:3": { id: "snap-review-003", status: "VERIFIED", ts: now - 180_000 },
+        "tree:4": { id: "snap-pending-04", status: "VERIFIED", ts: now - 86_400_000 },
+      }));
+      // A queued report that cannot be sent right now (the request below is refused), so it shows as waiting.
+      localStorage.setItem("ff-outbox-fallback-v1", JSON.stringify([
+        { id: "snap-waiting-02", url: "/api/community/report", payload: { status: "VERIFIED" }, createdAt: now - 120_000 },
+      ]));
+    }, { now });
+    await page.route(REPORT_URL, (route) => route.abort());
+    // The server's list says the third report is under review; the other outcomes come from this device.
+    await mockCommunity(page, {
+      me: { signedIn: false },
+      reports: [{ id: "snap-review-003", kind: "tree", target: "tree:3", status: "VERIFIED", ts: now - 180_000, outcome: "review" }],
+    });
+    await setup(page, "/community");
+    await expect(page.getByRole("heading", { name: /Your Finds/ })).toBeVisible();
+    // Needs-attention rows are pinned to the top, newest first; the rest follow.
+    const pills = page.locator(".community-log-item .community-pill");
+    await expect(pills).toHaveText(["Couldn't send", "Waiting to send", "Being reviewed", "Awaiting a second opinion"]);
+    await expect(page.locator("[data-action='community-log-filter'][data-filter='attention']")).toHaveText("Needs attention (3)");
+    await page.getByRole("heading", { name: /Your Finds/ }).scrollIntoViewIfNeeded();
+    await settle(page);
+    await expect(page).toHaveScreenshot("community-your-finds-attention.png", { fullPage: false });
   });
 
   test("snapshot: community screen, device already linked to another account", async ({ page }) => {

@@ -209,10 +209,9 @@ test.describe("Community tree verification", () => {
     await page.click("#reportToggle");
     await expect(page.getByRole("heading", { name: /Your Finds/ })).toBeVisible();
     await expect(page.locator("#communityLog")).not.toHaveClass(/is-loading/);
-    await page.waitForLoadState("networkidle");
     const tile = page.locator(".community-log-item").first();
     await expect(tile).toBeVisible();
-    // Click in the tile's padding, away from the name link, so it is the whole tile that opens the tree.
+    // The name link's ::after covers the whole tile, so a click in its corner opens the tree.
     // The locator click waits for the tile to be stable and scrolls it into view itself.
     await tile.click({ position: { x: 6, y: 6 } });
     await expect(page.locator("#inspectorTitle").last()).not.toContainText("Community");
@@ -348,6 +347,7 @@ test.describe("Community tree verification with location shared", () => {
     // The report shows in the log on the Community screen.
     await page.click("#reportToggle");
     await expect(page.getByRole("heading", { name: /Your Finds/ })).toBeVisible();
+    await expect(page.locator(".community-log-item").first()).toBeVisible();
     await expect(page.locator(".community-log-item")).toContainText("Tree T-9001");
   });
 
@@ -1096,6 +1096,7 @@ test.describe("Add a missing place", () => {
     // The report shows in the log on the Community screen.
     await page.click("#reportToggle");
     await expect(page.getByRole("heading", { name: /Your Finds/ })).toBeVisible();
+    await expect(page.locator(".community-log-item").first()).toBeVisible();
     await expect(page.locator(".community-log-item").filter({ hasText: "The Test Tavern" })).toContainText("Reported a missing place");
   });
 });
@@ -1147,6 +1148,7 @@ test.describe("Badges and streaks", () => {
     // Couldn't-send rows come first even though they are the newest or oldest.
     // The Your Finds section is always open, so the rows show without a click.
     await expect(page.getByRole("heading", { name: /Your Finds/ })).toBeVisible();
+    await expect(page.locator(".community-log-item").first()).toBeVisible();
     await expect(page.locator(".community-log-item").first()).toContainText("Couldn't send");
     await expect(page.locator(".community-log-status").first()).toContainText("Today");
     await page.click("[data-action='community-log-filter'][data-filter='attention']");
