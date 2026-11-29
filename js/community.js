@@ -1491,6 +1491,7 @@ async function communityHandlePosition(button, yes) {
   const setNote = (text) => {
     if (text) communityPositionNotes.set(target, text); else communityPositionNotes.delete(target);
     if (note) note.textContent = text || "";
+    if (text) communityAnnounce(text);
   };
   if (yes) {
     const targetLat = Number(section.dataset.lat);

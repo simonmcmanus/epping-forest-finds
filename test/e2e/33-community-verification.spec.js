@@ -875,6 +875,19 @@ test.describe("Position question after a close verify", () => {
     expect(samples).toHaveLength(1);
   });
 
+  test("a poor-fix Yes tapped twice shows and announces the note each time", async ({ page }) => {
+    const note = "signal is weak";
+    await page.route(REPORT_URL, ok);
+    await verify(page, 5);
+    await standAt(page, 60);
+    for (let i = 0; i < 2; i++) {
+      await page.click("[data-action='community-position-yes']");
+      await expect(page.locator(".community-position-status")).toContainText(note);
+      await expect(page.locator("#communityAnnounce")).toContainText(note);
+      await expect(page.locator("#communityAnnounce")).toHaveText("", { timeout: 12000 });
+    }
+  });
+
   test("the poor-fix note is not kept: after a reload it is gone and the question is still there", async ({ page }) => {
     await page.route(REPORT_URL, ok);
     await verify(page, 5);
