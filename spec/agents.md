@@ -191,7 +191,9 @@ so. Never claim completion while required checks, actionable findings or the own
 - A check run on a head records the workflow version that ran on that head, so a failure on an old
   head may come from an earlier workflow. Re-run after the fix reaches main, and never treat it as a
   current defect without reading its log. `.github/workflows/ready-gate.yml` returns a PR to draft if
-  it is marked ready while a required check is red, missing or pending.
+  it is marked ready while a required check is red, missing or pending. The guard matches check runs
+  by name and is advisory; the real boundaries are the `auto-merge.yml` conditions (human `verified`
+  label plus agent APPROVE on the head) and branch protection. It never approves, labels or merges.
 - Flaky tests: preserve the first failure, rerun failed jobs once per head, file one deduplicated
   issue per test and repair flakes; never skip, quarantine or loosen. See `docs/agents/testing.md`
   "Flaky tests".
