@@ -436,7 +436,11 @@ async function communitySubmitReport({ kind = "tree", target, status, targetLat,
   const markLat = Number.isFinite(Number(targetLat)) ? Number(targetLat) : payload.lat;
   const markLon = Number.isFinite(Number(targetLon)) ? Number(targetLon) : payload.lon;
   // Made from too far away (or with no position), it is still saved, but it will not score.
-  const far = kind === "tree" && Number.isFinite(Number(targetLat)) && Number.isFinite(Number(targetLon)) && communityRange(Number(targetLat), Number(targetLon)).state !== "near";
+  // A MOVED correction is made from the true spot, so it is checked against the spot it claims, not the
+  // listed one (server: isNear in community-consensus.js): it counts with an accurate fix.
+  const far = kind === "tree" && (status === "MOVED"
+    ? !(Number.isFinite(Number(accuracy)) && Number(accuracy) <= COMMUNITY_MAX_ACCURACY_METRES && payload.lat !== undefined && Number.isFinite(Number(newLat)))
+    : Number.isFinite(Number(targetLat)) && Number.isFinite(Number(targetLon)) && communityRange(Number(targetLat), Number(targetLon)).state !== "near");
   local[key] = { id, status, ts: Date.now(), lat: markLat, lon: markLon, ...(adventure ? { adventure: true } : {}), ...(far ? { far: true } : {}), ...(tagNumber ? { name: `Tree ${tagNumber}` } : {}) };
   communityWriteLocal(local);
   communityRefreshVerifiedSlots();
@@ -645,8 +649,14 @@ function communityPointsChipFor(status, rangeState) {
   return !status || status === "VERIFIED" ? communityPointsChipHtml(1) : communityPointsChipHtml(2, { upTo: true });
 }
 
+// A MOVED correction counts from wherever the walker stands (their accurate fix is the evidence), so it
+// is never "outside the zone".
+function communityRangeFor(lat, lon, status) {
+  return status === "MOVED" ? { state: "near" } : communityRange(lat, lon);
+}
+
 function communityRangeNoteHtml(lat, lon, status, adventure = false) {
-  const range = communityRange(lat, lon);
+  const range = communityRangeFor(lat, lon, status);
   // Outside the zone the note also carries the live distance. It is shown while approaching (the card
   // header says it already when the card is quiet) and patched in place on every fix.
   const distance = range.state === "far" ? `<span class="community-range-distance" data-community-distance="tree">${escapeHtml(communityDistanceText(range.metres, "tree"))}</span>` : "";
@@ -664,7 +674,7 @@ function communityUpdateRangeNotes() {
     const lat = Number(section.dataset.lat);
     const lon = Number(section.dataset.lon);
     const status = chosen ? chosen.dataset.status : null;
-    const key = `${communityRange(lat, lon).state}|${status || ""}`;
+    const key = `${communityRangeFor(lat, lon, status).state}|${status || ""}`;
     if (note.dataset.rangeKey !== key) note.outerHTML = communityRangeNoteHtml(lat, lon, status, section.dataset.adventure === "1");
   });
 }

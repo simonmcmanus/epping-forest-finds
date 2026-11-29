@@ -28,7 +28,7 @@ const STATUSES = {
 // Points that arrive after the fact (community-validation.js): a City of London register update that
 // agrees with a report, a feedback / bug report that gets fixed, and a report that a business is
 // wrong once a person has confirmed it.
-const { POINTS, NEAR_METRES } = require("./community-points");
+const { POINTS, NEAR_METRES, MOVED_TO_REPORTED_METRES } = require("./community-points");
 const REWARD_POINTS = { register: POINTS.register, fix: POINTS.fix, placeConfirmed: POINTS.placeConfirmed };
 
 const NEW_MATCH_DECIMALS = 4; // ~11 m grid for "the same new place"
@@ -78,7 +78,17 @@ function validateReport(r) {
 // with no reporter position cannot show that, so it does not count; it is still recorded and still
 // reaches the admin and the City of London report's raw counts as feedback. Where the thing itself
 // has no position (nothing to measure against) the report is kept.
+//
+// A tree MOVED correction is the exception: the walker is by definition at the true spot, which may be
+// well away from the listed one. It counts when the reporter's own position is within
+// MOVED_TO_REPORTED_METRES of the spot they claim (newLat/newLon) with an accuracy of 30 m or better
+// (when one is given). With no reporter position, or standing elsewhere, it does not count.
 function isNear(r) {
+  if (r.kind === "tree" && r.status === "MOVED") {
+    if (![r.lat, r.lon, r.newLat, r.newLon].every(Number.isFinite)) return false;
+    if (r.accuracy != null && !(Number(r.accuracy) <= NEW_TREE_MAX_ACCURACY_METRES)) return false;
+    return distanceMetres(r.lat, r.lon, r.newLat, r.newLon) <= MOVED_TO_REPORTED_METRES;
+  }
   if (!Number.isFinite(r.targetLat) || !Number.isFinite(r.targetLon)) return true;
   if (!Number.isFinite(r.lat) || !Number.isFinite(r.lon)) return false;
   return distanceMetres(r.lat, r.lon, r.targetLat, r.targetLon) <= NEAR_METRES;

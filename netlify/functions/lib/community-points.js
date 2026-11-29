@@ -24,4 +24,9 @@ const RANKS = [
 // A reporter further than this from the thing they report is not counted as an independent check.
 const NEAR_METRES = 10;
 
-module.exports = { POINTS, RANKS, NEAR_METRES };
+// A tree MOVED correction ("I'm standing next to this tree") is made from the true spot, so it is
+// checked against the spot it claims, not the listed one: the reporter must be this close to it. The
+// register validation uses the same reach for a moved record (community-validation.js).
+const MOVED_TO_REPORTED_METRES = 30;
+
+module.exports = { POINTS, RANKS, NEAR_METRES, MOVED_TO_REPORTED_METRES };

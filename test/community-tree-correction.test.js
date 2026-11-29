@@ -48,7 +48,7 @@ function loadCommunity({ fix }) {
   for (const file of ["js/shared.js", "js/normalize.js", "js/community.js"]) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, "..", file), "utf8"), context, { filename: file });
   }
-  vm.runInContext("globalThis.__api = { communitySectionHtml, communityHandleChoice, communityReadLocal, COMMUNITY_STATUS_TEXT };", context);
+  vm.runInContext("globalThis.__api = { communitySectionHtml, communityHandleChoice, communityReadLocal, communityRangeNoteHtml, COMMUNITY_STATUS_TEXT };", context);
   return { api: context.__api, outbox };
 }
 
@@ -117,4 +117,18 @@ test("tapping the correction without an accurate fix sends nothing and says what
     assert.equal(outbox.length, 0);
     assert.match(status.textContent, /Turn on location|more accurate GPS fix/);
   }
+});
+
+test("a moved correction made far from the listed spot with an accurate fix is pending review, not far", async () => {
+  const { api, outbox } = loadCommunity({ fix: { accuracy: 8 } });
+  const { button } = fakeButton();
+  await api.communityHandleChoice(button);
+  const entry = api.communityReadLocal()["tree:4242"];
+  assert.equal(entry.status, "MOVED");
+  assert.ok(!entry.far, "the correction counts from where the walker stands, so the log does not say far");
+  assert.equal(outbox.length, 1);
+  const note = text(api.communityRangeNoteHtml(LISTED.latitude, LISTED.longitude, "MOVED"));
+  assert.ok(!/0 points|outside/.test(note), note);
+  assert.match(note, /up to 2 points/);
+  assert.match(text(api.communityRangeNoteHtml(LISTED.latitude, LISTED.longitude, "NOT_HERE")), /0 points/, "other answers still need the listed spot");
 });

@@ -7,9 +7,9 @@ const { validateReport, normalizeTag, distanceMetres, REWARD_POINTS } = require(
 const { rebuildComputed } = require("./community-computed");
 const { loadLedger } = require("./community-ledger");
 
+const { MOVED_TO_REPORTED_METRES } = require("./community-points"); // ...and now be this close to where the reporter stood
 const POINTS = REWARD_POINTS;
 const MOVED_FROM_LISTED_METRES = 10; // the register's position must have changed by at least this...
-const MOVED_TO_REPORTED_METRES = 30; // ...and now be this close to where the reporter stood
 
 const recordOf = (target) => String(target || "").replace(/^tree:/, "");
 
