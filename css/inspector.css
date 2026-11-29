@@ -3360,3 +3360,5 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   .community-check.community-highlight { animation: none; outline: 2px solid var(--tree); outline-offset: 2px; }
   .community-verify.community-verify-hint::after { animation: none; display: none; }
 }
+.community-body .community-correct { width: 100%; margin-top: 8px; }
+.community-correct[aria-disabled="true"] { opacity: 0.75; }

@@ -58,8 +58,10 @@ const COMMUNITY_TREE_CHOICES = [
   { status: "NO_TAG_UNSURE", label: "No tag", hint: "Looks wrong", icon: "help" },
   { status: "DIFFERENT_TREE", label: "Different tree", hint: "Not the one shown", icon: "swap" },
   { status: "NOT_HERE", label: "No tree", hint: "Nothing here", icon: "cross" },
-  { status: "MOVED", label: "Tag found", hint: "Map is wrong", icon: "locate", needsPosition: true },
 ];
+// The "map is wrong" correction is its own visible action in the card (communityCorrectionHtml), not one of
+// the choices folded under "Something not right?". It needs the reporter's own accurate position.
+const COMMUNITY_MOVED_CHOICE = { status: "MOVED", label: "I'm standing next to this tree", hint: "It's not at the listed spot", icon: "locate", needsPosition: true };
 const COMMUNITY_STATUS_TEXT = {
   VERIFIED: "Verified here",
   NO_TAG_LIKELY_SAME: "No tag found (looks right)",
@@ -681,6 +683,34 @@ function communityMineHtml(title, status, adventure = false) {
     </div>`;
 }
 
+// What the correction action says under its label: its own line while there is a good fix, otherwise what to
+// do about the fix. The action stays visible either way; it only submits with a good fix.
+function communityCorrectionHint() {
+  const fix = communityCurrentFix();
+  if (fix.ok) return COMMUNITY_MOVED_CHOICE.hint;
+  if (fix.reason === "none") return "Turn on location, then stand next to the tree";
+  if (fix.reason === "poor") return `Waiting for a more accurate GPS fix (now ${Math.round(fix.accuracy)} m)`;
+  return "Waiting for a more accurate GPS fix";
+}
+
+// Available from any distance: the walker's own accurate position is the evidence, not closeness to the listed spot.
+function communityCorrectionHtml(chosen) {
+  const choice = COMMUNITY_MOVED_CHOICE;
+  const ready = communityCurrentFix().ok;
+  return `<button class="community-chip community-correct${chosen ? " is-chosen" : ""}" type="button" data-action="community-report" data-status="${choice.status}" data-needs-position="1" data-community-correct${ready ? "" : ' aria-disabled="true"'}><span class="community-chip-icon">${communityIcon(choice.icon)}</span><span class="community-chip-label"><strong>${escapeHtml(choice.label)}</strong><small data-community-correct-hint>${escapeHtml(communityCorrectionHint())}</small></span></button>`;
+}
+
+// Follows each fix so the action's line and state always match what a tap would do.
+function communityUpdateCorrections() {
+  const ready = communityCurrentFix().ok;
+  const hint = communityCorrectionHint();
+  communityLiveAll("[data-community-correct]").forEach((button) => {
+    if (ready) button.removeAttribute("aria-disabled"); else button.setAttribute("aria-disabled", "true");
+    const line = button.querySelector("[data-community-correct-hint]");
+    if (line && line.textContent !== hint) line.textContent = hint;
+  });
+}
+
 function communitySectionInnerHtml(target, editing, lat, lon, more = false, adventure = false) {
   const local = communityReadLocal()[target];
   const remote = communityOverlay.entries[target];
@@ -692,6 +722,7 @@ function communitySectionInnerHtml(target, editing, lat, lon, more = false, adve
   const chosen = local ? local.status : null;
   return `${communityBadgeHtml(remote)}
       ${communityChoiceHtml(primary, chosen === primary.status)}
+      ${communityCorrectionHtml(chosen === COMMUNITY_MOVED_CHOICE.status)}
       ${communityMoreHtml(others.map((c) => communityChoiceHtml(c, chosen === c.status)).join(""), Boolean(local) || more)}
       ${communityRangeNoteHtml(lat, lon, chosen, adventureCheck)}
       <p class="report-note community-status" aria-live="polite"></p>`;
@@ -934,6 +965,7 @@ function communityUpdatePresentation(local = communityReadLocal()) {
   if (communitySlideWaiting()) { communitySchedulePresentation(60); return; }
   const accurate = communityCurrentFix().ok;
   communityLiveAll(".community-check[data-community-target]").forEach((section) => communityPresentSection(section, local, accurate));
+  communityUpdateCorrections();
   communityWatchPointerRows();
   communityHintSync();
 }
@@ -1431,16 +1463,19 @@ async function communityHandleChoice(button) {
   const targetLon = Number(section.dataset.lon);
   let newLat;
   let newLon;
+  let accuracy;
   if (button.dataset.needsPosition) {
-    if (!(typeof hasRealLocation === "function" && hasRealLocation())) {
-      if (statusEl) statusEl.textContent = "Turn on location and stand at the tag so we can record where it really is.";
+    const fix = communityCurrentFix();
+    if (!fix.ok) {
+      if (statusEl) statusEl.textContent = communityCorrectionHint();
       return;
     }
     const here = communityFixLatLon();
     newLat = Number(here.latitude.toFixed(6));
     newLon = Number(here.longitude.toFixed(6));
+    accuracy = fix.accuracy;
   }
-  await communitySubmitReport({ kind: "tree", target, status, targetLat, targetLon, newLat, newLon, adventure: section.dataset.adventure === "1" && status === "VERIFIED" });
+  await communitySubmitReport({ kind: "tree", target, status, targetLat, targetLon, newLat, newLon, accuracy, adventure: section.dataset.adventure === "1" && status === "VERIFIED" });
   delete section.dataset.editing;
   communityRefreshSections();
   communityRefreshVerifiedSlots();
