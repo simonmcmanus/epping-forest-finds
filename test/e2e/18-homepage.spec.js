@@ -361,16 +361,24 @@ test.describe("the marketing homepage", () => {
 
     // Checkbox above the email field.
     expect(box.y + box.height).toBeLessThanOrEqual(email.y);
-    // Email field above the button when stacked (phones); beside it, never before it, in the wide row layout.
-    if (button.y >= email.y + email.height) {
-      expect(button.y).toBeGreaterThanOrEqual(email.y + email.height);
+    // Button placement depends on the project: stacked on mobile, beside the email field on desktop.
+    const projectName = test.info().project.name;
+    expect(["mobile", "desktop"], `unexpected project "${projectName}"`).toContain(projectName);
+    if (projectName === "mobile") {
+      expect(button.y, "mobile must stack the button under the email field").toBeGreaterThanOrEqual(email.y + email.height);
     } else {
-      expect(button.x).toBeGreaterThanOrEqual(email.x + email.width);
+      expect(button.x, "desktop must place the button to the right of the email field").toBeGreaterThanOrEqual(email.x + email.width);
     }
     expect(box.y + box.height).toBeLessThanOrEqual(button.y);
 
-    // Keyboard order: checkbox, then email, then the button.
-    await checkbox.focus();
+    // Keyboard order from the page: real Tab presses reach the checkbox, then email, then the button.
+    expect(await checkbox.evaluate(el => el.tabIndex)).toBeGreaterThanOrEqual(0);
+    await page.evaluate(() => { if (document.activeElement) document.activeElement.blur(); });
+    let reached = false;
+    for (let i = 0; i < 60 && !reached; i++) {
+      await page.keyboard.press("Tab");
+      reached = await page.evaluate(() => document.activeElement && document.activeElement.id === "signupLedger");
+    }
     await expect(checkbox).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(emailField).toBeFocused();
