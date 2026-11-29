@@ -501,6 +501,19 @@ nothing to do with the Nearby view underneath them. Implemented by the router in
 
 - The nearby list shows only the nearest items and the walking-radius summary header.
 - The walking distance selector and app version are **not** shown in the nearby list.
+- Every Nearby view ends with a quiet **Something missing from here?** control (the no-location view too,
+  since the walker may be standing where the list is wrong). It never changes row order or counts and
+  survives the in-place list patch.
+- Tapping it opens a form in place: **What's missing?** (Tree, Place, Something else), a details box
+  (required for Something else), a status line saying the report will use the current accurate GPS fix
+  (within 30 m), and Cancel, which returns to the control.
+- Without an accurate fix the form says what to do (turn on location, wait for GPS, step into the open)
+  and does not send.
+- It files a `missing-from-nearby` report via `report-missing-data` (a reviewed GitHub issue labelled
+  `missing-data`) at the walker's position, with the active filter titles (or "all") as context, and
+  queues it in the outbox when offline. Tree reports do not use the community add-a-tree path, which needs a
+  tag number and a second finder. The confirmation says it will be reviewed and the map will not change
+  straight away.
 
 ## Search Screen
 

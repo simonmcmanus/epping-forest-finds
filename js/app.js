@@ -3283,7 +3283,13 @@ function overviewCategoryContentHtml(content) {
   return `<section class="nearby-category-results" aria-labelledby="nearbyResultsHeading"><h3 id="nearbyResultsHeading">${escapeHtml(heading)}</h3>${content}</section>`;
 }
 
+// The Nearby list always ends with a quiet "Something missing from here?" control (report.js), on
+// every view including the no-location one, since the walker may be where the list is wrong.
 function overviewNearestHtml() {
+  return `${overviewNearestListHtml()}${nearbyMissingToggleHtml()}`;
+}
+
+function overviewNearestListHtml() {
   const navigationHtml = filterRailHtml();
   if (!state.userLocation) {
     // A /nearby/<slug> category page -- a subfilter's own, or a whole group's -- lands here with

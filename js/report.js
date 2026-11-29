@@ -427,6 +427,133 @@ function cancelLocationIssueForm(wrapper) {
   wrapper.innerHTML = `<button class="report-issue-toggle" type="button" data-action="report-issue">Noticed a problem with this location?</button>`;
 }
 
+// "Something missing from here?" at the foot of the Nearby list (nearbyMissingToggleHtml, appended
+// by overviewNearestHtml in js/app.js). Opens in place like the location-issue form above, but files
+// at the walker's own accurate fix (the same 30 m rule as the community add-a-tree form) as a
+// "missing-from-nearby" report for review. It never goes through the community NEW_TREE path: that
+// one needs a printed tag number and a second person to confirm it, which a quick "this is missing"
+// does not have.
+const NEARBY_MISSING_KINDS = [
+  { value: "tree", label: "Tree" },
+  { value: "place", label: "Place" },
+  { value: "other", label: "Something else" },
+];
+
+function nearbyMissingToggleHtml() {
+  return `<div class="report-issue nearby-missing"><button class="report-issue-toggle" type="button" data-action="nearby-missing">Something missing from here?</button></div>`;
+}
+
+function nearbyMissingFix() {
+  const fix = typeof communityCurrentFix === "function" ? communityCurrentFix() : { ok: false, reason: "none" };
+  const here = fix.ok && typeof communityFixLatLon === "function" ? communityFixLatLon() : null;
+  if (fix.ok && here && Number.isFinite(here.latitude) && Number.isFinite(here.longitude)) return { ok: true, here, accuracy: fix.accuracy };
+  return { ok: false, reason: fix.reason || "none", accuracy: fix.accuracy };
+}
+
+function nearbyMissingLocationText(fix = nearbyMissingFix()) {
+  if (fix.ok) return `We'll use your current location, accurate to about ${Math.max(1, Math.round(fix.accuracy))} m.`;
+  if (fix.reason === "unknown") return "Waiting for a GPS fix…";
+  if (fix.reason === "poor") return `GPS is only accurate to ${fix.accuracy ? Math.round(fix.accuracy) : "?"} m. Step into the open and wait a moment.`;
+  return "Turn on location and stand where it is missing, then try again.";
+}
+
+function nearbyMissingFormHtml() {
+  const online = navigator.onLine;
+  const choices = NEARBY_MISSING_KINDS.map((kind, index) =>
+    `<label class="nearby-missing-choice"><input type="radio" name="nearbyMissingKind" value="${kind.value}"${index === 0 ? " checked" : ""}> ${kind.label}</label>`).join("");
+  return `<div class="report-form">
+      <fieldset class="nearby-missing-kinds"><legend class="report-issue-question">What's missing?</legend>${choices}</fieldset>
+      <label>Details <span class="community-optional">(needed for Something else)</span>
+        <textarea class="report-textarea" placeholder="What is it, and where exactly?"></textarea>
+      </label>
+      <p class="report-note nearby-missing-location" role="status">${escapeHtml(nearbyMissingLocationText())}</p>
+      <p class="report-note">We review every report. The map will not change straight away.</p>
+      <p class="report-status" aria-live="polite"></p>
+      <p class="report-note report-offline-note"${online ? " hidden" : ""}>You're offline. Your report will be saved and sent automatically when you're back online.</p>
+      <div class="report-form-actions">
+        <button class="button button-ghost" type="button" data-action="cancel-nearby-missing">Cancel</button>
+        <button class="button" type="button" data-action="submit-nearby-missing">Send report</button>
+      </div>
+    </div>`;
+}
+
+function openNearbyMissingForm(toggleButton) {
+  const wrapper = toggleButton.closest(".nearby-missing");
+  if (!wrapper) return;
+  wrapper.innerHTML = nearbyMissingFormHtml();
+  const first = wrapper.querySelector("input[type='radio']");
+  if (first) {
+    first.focus();
+    first.scrollIntoView({ block: "nearest" });
+  }
+}
+
+function cancelNearbyMissingForm(wrapper) {
+  if (!wrapper) return;
+  wrapper.innerHTML = nearbyMissingToggleHtml().replace(/^<div[^>]*>|<\/div>$/g, "");
+  const toggle = wrapper.querySelector("[data-action='nearby-missing']");
+  if (toggle) toggle.focus();
+}
+
+function nearbyMissingFilterName() {
+  const keys = typeof getActivePointFilterKeys === "function" ? getActivePointFilterKeys() : [];
+  const titles = keys.map((key) => (filterMeta(key) || {}).title).filter(Boolean);
+  return titles.length ? titles.join(", ") : "all";
+}
+
+async function submitNearbyMissingReport(wrapper) {
+  if (!wrapper || wrapper.dataset.submitting === "true") return;
+  const textarea = wrapper.querySelector(".report-textarea");
+  const statusEl = wrapper.querySelector(".report-status");
+  const submitButton = wrapper.querySelector("[data-action='submit-nearby-missing']");
+  if (!textarea || !statusEl) return;
+  const fail = (message) => { statusEl.textContent = message; statusEl.className = "report-status error"; };
+
+  const fix = nearbyMissingFix();
+  const locationLine = wrapper.querySelector(".nearby-missing-location");
+  if (locationLine) locationLine.textContent = nearbyMissingLocationText(fix);
+  if (!fix.ok) return fail("We need a close, accurate location to send this. " + nearbyMissingLocationText(fix));
+
+  const checked = wrapper.querySelector("input[name='nearbyMissingKind']:checked");
+  const kind = NEARBY_MISSING_KINDS.find((item) => item.value === (checked && checked.value)) || NEARBY_MISSING_KINDS[0];
+  const note = String(textarea.value || "").trim();
+  if (kind.value === "other" && !note) return fail("Please say what is missing.");
+
+  if (!wrapper.dataset.requestId) wrapper.dataset.requestId = generateRequestId();
+  const payload = {
+    reportType: "missing-from-nearby",
+    details: `${kind.label} missing from the Nearby list.${note ? `\n\n${note}` : ""}`,
+    location: {
+      latitude: Number(fix.here.latitude.toFixed(6)),
+      longitude: Number(fix.here.longitude.toFixed(6)),
+    },
+    locationContext: { type: "nearby", name: nearbyMissingFilterName() },
+    appVersion: state.swVersion || APP_VERSION,
+    userAgent: navigator.userAgent,
+    pageUrl: window.location.href,
+    requestId: wrapper.dataset.requestId,
+  };
+
+  wrapper.dataset.submitting = "true";
+  if (submitButton) submitButton.disabled = true;
+  statusEl.textContent = "Sending report…";
+  statusEl.className = "report-status";
+  try {
+    const { queued, response, data } = await sendOrQueueReport(payload);
+    if (!queued && !response.ok) return fail(data && data.error ? data.error : `Request failed (${response.status})`);
+    const thanks = "Thank you. We will review it. The map will not change straight away.";
+    if (queued) applyReportStatusContent(statusEl, reportQueuedMessage(), "success");
+    else applyReportStatusContent(statusEl, thanks, "success", data && data.issueUrl);
+    textarea.value = "";
+    delete wrapper.dataset.requestId;
+  } catch {
+    fail("Could not submit report. Please try again.");
+  } finally {
+    wrapper.dataset.submitting = "false";
+    if (submitButton) submitButton.disabled = false;
+  }
+}
+
 async function submitLocationIssueReport(wrapper) {
   if (!wrapper || wrapper.dataset.submitting === "true") return;
 

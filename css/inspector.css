@@ -2052,6 +2052,28 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
   color: var(--ink);
 }
 
+.nearby-missing-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.nearby-missing-kinds legend {
+  padding: 0;
+  margin-bottom: 6px;
+}
+
+.report-form label.nearby-missing-choice {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  font-weight: 600;
+}
+
 .report-issue-question {
   margin: 0;
   font-size: 0.9rem;
