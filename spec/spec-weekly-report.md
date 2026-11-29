@@ -35,47 +35,45 @@ rather than assuming the failure made no changes.
 
 ## Ledger email
 
+The owner sends each edition to the mailing list from the EmailOctopus
+dashboard. EmailOctopus's public API (OpenAPI v2 and v1 documentation, checked
+2026-11-29) can only read campaigns (`GET /campaigns`, `GET /campaigns/{id}`);
+it cannot create or send them. So nothing in this repository calls EmailOctopus
+and the workflow holds no EmailOctopus key or list id.
+
 When an edition file `reports/epping-forest-ledger-YYYY-MM-DD.html` is added to
 `main` (the edition PR merged), `.github/workflows/ledger-email.yml` runs
-`scripts/send-ledger-email.js` to announce it to the EmailOctopus mailing list
-(`EMAILOCTOPUS_LIST_ID`, `EMAILOCTOPUS_API_KEY`, as used by sign-up; see
-`spec-marketing.md` §9). The list is double opt-in, so only confirmed contacts
-receive it, and every message carries the unsubscribe tag.
+`scripts/announce-ledger-edition.js`, which opens one GitHub issue per new
+edition with the `gh` CLI and `GITHUB_TOKEN`.
 
-- Only files added in the push count. A same-day re-run that edits an existing
-  edition, a deletion, or a name that is not a strict date never sends. The
-  workflow can also be run by hand with an `edition` date.
-- It sends only when the repository variable `LEDGER_EMAIL_ENABLED` is `true`.
-  Otherwise it is a dry run that logs the editions and calls nothing.
-- Before sending it polls the edition's public address (every 30 seconds, up to
-  10 minutes) and fails without sending if the page never goes live.
-- Before sending it lists the campaigns (following pagination only to the API's
-  own origin, so the key never goes to another host) and looks for one whose
-  name contains the edition date. If any match is no longer a draft the edition
-  is skipped, so a re-run never double-sends; resending means deleting that
-  campaign first. If the only match is a draft (a send that failed after the
-  campaign was created), that same draft is sent instead of creating another.
-- Every edition in a push is attempted. A failure on one is recorded, the rest
-  still go, and the run then fails naming the failed editions and their status-only
-  reasons (never an address or the key), so the job still turns red.
-- The workflow writes the raw `git diff --name-status` for the push to a file
-  and the script keeps only the added (`A`) lines, so the tested selection is
-  the one that runs. If the before SHA no longer exists (a force-push) the fetch
-  fails and the job goes red; that visible failure is intended.
+- The issue is titled `Send Epping Forest Ledger <YYYY-MM-DD> to the mailing
+  list`. Its body has the edition link, the suggested subject `Epping Forest
+  Ledger: <D Month YYYY>`, a one-paragraph suggested intro, and the reminder to
+  create the campaign to the list in EmailOctopus, keep EmailOctopus's own
+  unsubscribe footer, and send it.
+- Only files added in the push count. An edit to an existing edition, a
+  deletion, or a name that is not a strict real date never opens an issue. The
+  workflow writes the raw `git diff --name-status` for the push to a file and
+  the script keeps only the added (`A`) lines. A null or zero before SHA is a
+  no-op. If the before SHA no longer exists (a force-push) the fetch fails and
+  the job goes red; that visible failure is intended. The workflow can also be
+  run by hand with a validated `edition` date.
+- Live wait: before opening the issue the script polls the edition's public
+  address (every 30 seconds, up to 10 minutes) and fails without announcing if
+  the page never goes live.
+- Dedupe: before creating, it searches issues in every state (open and closed)
+  for the exact title and skips, logging it, if one exists. A re-run never
+  opens a second issue.
+- Every edition in a push is attempted. A failure on one (the live wait or
+  issue creation) is recorded, the rest still run, and the run then fails
+  naming each failed edition date and its reason, so the job turns red.
+- Permissions are `contents: read` and `issues: write` only.
 - Concurrency: there is no single serialising group, because GitHub keeps only
   one pending run per group and a third push during a long wait could silently
   drop the second push's editions. Each push (or manual edition) has its own
-  group and none is cancelled; the per-edition campaign check is the
-  double-send guard. A manual run racing a push run for the same edition within
-  the check-to-send window is the one accepted gap.
-- The subject is `Epping Forest Ledger: <D Month YYYY>`; the body is one short
-  paragraph and a link to the edition.
-- An EmailOctopus error fails the run with its status code. Neither the API key
-  nor any subscriber address is logged.
-- All EmailOctopus calls sit in `listCampaigns`, `createCampaign` and `sendCampaign`.
-  Their endpoint paths, field names and the unsubscribe merge tag are marked
-  `UNVERIFIED` in the script and must be checked against the EmailOctopus API
-  documentation before `LEDGER_EMAIL_ENABLED` is set.
+  group and none is cancelled; the issue-title check is the duplicate guard. A
+  manual run racing a push run for the same edition within the check-to-create
+  window is the one accepted gap.
 
 ## Keeping the map's businesses current
 
