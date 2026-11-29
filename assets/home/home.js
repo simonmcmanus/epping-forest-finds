@@ -254,9 +254,9 @@
           finishSending();
           return;
         }
-        // This wording also covers an existing contact. EmailOctopus returns
-        // 409 without resending double opt-in, and distinguishing that case
-        // would reveal whether an address is already on the list.
+        // This wording also covers an existing contact: the endpoint answers
+        // both the same way, because distinguishing them would reveal
+        // whether an address is already on the list.
         return showConfirmation();
       })
       .catch(function () {

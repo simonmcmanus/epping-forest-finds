@@ -1039,12 +1039,15 @@ the same mailing scope.
 
 ### 9.1 Provider
 
-**EmailOctopus**, called server-side from a Netlify function.
+**Brevo**, called server-side from a Netlify function (double opt-in endpoint
+`POST /v3/contacts/doubleOptinConfirmation`, using a confirmation template made in the Brevo
+dashboard). Brevo is a French company. Its data-residency position is **to verify**
+before the privacy wording relies on it. It provides the double opt-in and
+compliant unsubscribe that are the actual requirement. The Ledger is sent to the
+same list by `.github/workflows/ledger-email.yml` (see `spec-weekly-report.md`,
+"Ledger email").
 
-Chosen over Buttondown on one point that matters here: it is UK-based with
-EU/UK data residency, which keeps the UK GDPR story simple for a UK product
-collecting UK subscribers. Both offer the double opt-in and compliant
-unsubscribe that are the actual requirement.
+Configuration: `BREVO_API_KEY` (secret), `BREVO_LIST_ID`, `BREVO_DOI_TEMPLATE_ID`.
 
 The API key lives in a Netlify environment variable and is documented in
 `.env.example` alongside the existing `ADMIN_PASSWORD`. **It is never exposed
@@ -1067,13 +1070,16 @@ which addresses are on the list is an enumeration oracle.
   mailing scope, and is associated with the button via aria-describedby.
   Only submitting the form sends the affirmative consent flag to the endpoint.
 - Double opt-in remains required. A new contact receives a confirmation message,
-  but EmailOctopus does not resend one when an existing contact produces a 409.
-  Both responses reveal the same inbox instructions without claiming a new email
-  was sent or exposing whether the address is already listed.
+  and the endpoint answers 200 `{ok: true}`. An existing contact (Brevo 400 with
+  code `duplicate_parameter`) gets the same 200, so both responses reveal the same
+  inbox instructions without claiming a new email was sent or exposing whether the
+  address is already listed. **UNVERIFIED:** Brevo does not document what the double
+  opt-in endpoint returns for an existing address, so this mapping is assumed and
+  must be confirmed against a live account.
 - While sending, the form stays visible with a disabled submit button and busy
   state; repeated submissions are ignored. Errors preserve the address and restore
-  the button so the visitor can retry. An address that EmailOctopus itself
-  refuses (a 400 or 422 answer, for example one that passes the loose local
+  the button so the visitor can retry. An address that Brevo itself
+  refuses (a 400 `invalid_parameter` answer, for example one that passes the loose local
   check but is not a deliverable address) gets a 400 reading "We could not add
   that address. Please check it and try again."; a refusal for any other reason
   (a rate limit, a service fault, a configuration problem) gets the
@@ -1095,8 +1101,9 @@ which addresses are on the list is an enumeration oracle.
   over roughly half a second. There is no looping animation. Reduced-motion
   visitors get the same focused confirmation immediately, without animation or
   smooth scrolling.
-- Record the consent timestamp **and the wording consented to**, so the record
-  survives later copy changes.
+- Record the consent timestamp **and the wording consented to** as the Brevo
+  contact attributes `CONSENT_AT` and `CONSENT_WORDING`, so the record survives
+  later copy changes.
 - Every message carries a working unsubscribe link from the first one.
 - Consent wording in the form and server-side record must match exactly:
   “By choosing “Email me updates”, you agree to receive emails from Epping Forest Finds about access to the community features and weekly Epping Forest Ledger updates.”
@@ -1113,7 +1120,7 @@ afterwards. Required edits:
 - Add a mailing-list section: lawful basis (consent), purpose, what is stored,
   retention, and how to unsubscribe.
 - Name the data controller: **Simon McManus**, `mcmanus.simon@gmail.com`.
-- Name **EmailOctopus** as a processor.
+- Name **Brevo** as a processor.
 - Keep the existing anonymity claim intact for tracking data, and state
   explicitly that **mailing-list addresses are not linked to the anonymous
   tracking identifier**. This is true by construction: access is a single
@@ -1131,7 +1138,7 @@ A public POST endpoint will be abused. Mitigations, in preference order:
 
 The function logs privacy-safe processing stages with the Netlify invocation
 ID, including validation failures, honeypot acceptance, configuration presence
-and the EmailOctopus response status. It never logs the submitted address or
+and the Brevo response status code. It never logs the submitted address or
 API key.
 
 No third-party captcha. The script weight and the privacy cost are not worth it
