@@ -435,6 +435,11 @@ async function communitySubmitReport({ kind = "tree", target, status, targetLat,
   const markLon = Number.isFinite(Number(targetLon)) ? Number(targetLon) : payload.lon;
   // Made from too far away (or with no position), it is still saved, but it will not score.
   const far = kind === "tree" && Number.isFinite(Number(targetLat)) && Number.isFinite(Number(targetLon)) && communityRange(Number(targetLat), Number(targetLon)).state !== "near";
+  if (kind === "tree" && target && typeof communitySearch !== "undefined") {
+    // The walker has answered for this tree, so "Can't find this tree?" has nothing left to ask.
+    communitySearch.dismissed.add(target);
+    communityMissingClear(target);
+  }
   local[key] = { id, status, ts: Date.now(), lat: markLat, lon: markLon, ...(adventure ? { adventure: true } : {}), ...(far ? { far: true } : {}), ...(tagNumber ? { name: `Tree ${tagNumber}` } : {}) };
   communityWriteLocal(local);
   communityRefreshVerifiedSlots();
@@ -694,6 +699,7 @@ function communitySectionInnerHtml(target, editing, lat, lon, more = false, adve
       ${communityChoiceHtml(primary, chosen === primary.status)}
       ${communityMoreHtml(others.map((c) => communityChoiceHtml(c, chosen === c.status)).join(""), Boolean(local) || more)}
       ${communityRangeNoteHtml(lat, lon, chosen, adventureCheck)}
+      ${preselect && !local ? `<p class="report-note community-preselect-note">Tap ${escapeHtml(COMMUNITY_TREE_CHOICES.find((c) => c.status === preselect).label)} to send your report.</p>` : ""}
       <p class="report-note community-status" aria-live="polite"></p>`;
 }
 
@@ -1430,16 +1436,23 @@ function communityAnswered(section, hadFocus) {
 // check with "No tree" chosen; the walker still confirms it, and it is sent as any other check.
 const COMMUNITY_SEARCH_METRES = 40;            // wide enough for GPS spread under tree cover
 const COMMUNITY_SEARCH_DWELL_MS = 3 * 60 * 1000;
+// Longest silence between counted fixes before the three minutes start again: a locked phone or a tunnel
+// proves nothing about where the walker was. Long enough for the slow fixes of a walker standing still.
+const COMMUNITY_SEARCH_MAX_GAP_MS = 60 * 1000;
 
 // The search clock, with no DOM. `previous` is what this returned last time; `key` is the guided tree (or
-// nothing), `metres` the walker's distance from it. Leaving the radius, or a different tree, starts again.
-function communitySearchDwell(previous, { key, metres, now }) {
-  if (!key || !Number.isFinite(metres) || metres > COMMUNITY_SEARCH_METRES) return { key: null, since: 0, dwellMs: 0 };
-  const since = previous && previous.key === key && previous.since ? previous.since : now;
-  return { key, since, dwellMs: now - since };
+// nothing), `metres` the walker's distance from it, `accurate` whether the fix is good enough to count.
+// Leaving the radius, a different tree, or a gap in the fixes starts again; an inaccurate fix is ignored.
+function communitySearchDwell(previous, { key, metres, now, accurate = true }) {
+  if (!key || !Number.isFinite(metres)) return { key: null, since: 0, dwellMs: 0, lastAt: 0 };
+  if (!accurate) return previous || { key: null, since: 0, dwellMs: 0, lastAt: 0 };
+  if (metres > COMMUNITY_SEARCH_METRES) return { key: null, since: 0, dwellMs: 0, lastAt: 0 };
+  const continuing = previous && previous.key === key && previous.since && now - previous.lastAt <= COMMUNITY_SEARCH_MAX_GAP_MS;
+  const since = continuing ? previous.since : now;
+  return { key, since, dwellMs: now - since, lastAt: now };
 }
 
-const communitySearch = { clock: { key: null, since: 0, dwellMs: 0 }, dismissed: new Set(), timer: null };
+const communitySearch = { clock: { key: null, since: 0, dwellMs: 0, lastAt: 0 }, dismissed: new Set(), timer: null, lastFix: null, lastKey: null };
 
 function communitySearchDue(key) {
   if (!key || communitySearch.clock.key !== key || communitySearch.clock.dwellMs < COMMUNITY_SEARCH_DWELL_MS) return false;
@@ -1449,7 +1462,7 @@ function communitySearchDue(key) {
 function communityMissingCardHtml() {
   return `<section class="community-missing" aria-labelledby="communityMissingTitle">
       <h3 class="community-missing-title" id="communityMissingTitle">Can't find this tree?</h3>
-      <p class="community-missing-copy">If it is not where the map says, you can report it missing.</p>
+      <p class="community-missing-copy">If it is not where the map says, you can report it missing. Your report counts for points within ${COMMUNITY_NEAR_METRES} m of the tree.</p>
       <div class="community-missing-actions">
         <button type="button" class="community-missing-report" data-action="community-missing-report">Report it missing</button>
         <button type="button" class="community-missing-keep" data-action="community-missing-keep">Keep looking</button>
@@ -1465,17 +1478,35 @@ function communityMissingSlotHtml(tree) {
   return `<div class="community-missing-slot" data-missing-for="${escapeHtml(target)}" aria-live="polite">${communitySearchDue(target) ? communityMissingCardHtml() : ""}</div>`;
 }
 
-// Called on every fix and selection change (updateCompassOverlay in js/app.js).
-function communitySearchCheck(now = Date.now()) {
-  clearTimeout(communitySearch.timer);
-  communitySearch.timer = null;
-  if (!communityEnabled()) return;
+function communityMissingClear(target) {
+  communityLiveAll(".community-missing-slot").forEach((slot) => {
+    if ((!target || slot.dataset.missingFor === target) && slot.firstElementChild) slot.innerHTML = "";
+  });
+}
+
+// Called when a location fix arrives or the selected tree changes (updateCompassOverlay in js/app.js), and
+// by its own timer. The timer path adds no fix, so it only shows the card if the last counted fix is recent.
+function communitySearchCheck(now = Date.now(), fromTimer = false) {
+  if (!communityEnabled()) { clearTimeout(communitySearch.timer); communitySearch.timer = null; return; }
   const selected = state.selected;
   const tree = selected && selected.type === "tree" && canGuideToPlaces() ? selected.item : null;
   const target = tree ? communityTreeTarget(tree) : null;
-  const metres = target ? communityMetresTo(Number(tree.latitude), Number(tree.longitude)) : null;
   const key = target && !communityReadLocal()[target] ? target : null;
-  communitySearch.clock = communitySearchDwell(communitySearch.clock, { key, metres: metres == null ? NaN : metres, now });
+  const fix = state.rawUserLocation || null;
+  // Heading and tilt frames call this too; nothing changes for them.
+  if (!fromTimer && fix === communitySearch.lastFix && key === communitySearch.lastKey) return;
+  communitySearch.lastFix = fix;
+  communitySearch.lastKey = key;
+  clearTimeout(communitySearch.timer);
+  communitySearch.timer = null;
+  if (fromTimer) {
+    const clock = communitySearch.clock;
+    if (clock.key !== key || now - clock.lastAt > COMMUNITY_SEARCH_MAX_GAP_MS) communitySearch.clock = { key: null, since: 0, dwellMs: 0, lastAt: 0 };
+    else communitySearch.clock = { ...clock, dwellMs: now - clock.since };
+  } else {
+    const metres = target ? communityMetresTo(Number(tree.latitude), Number(tree.longitude)) : null;
+    communitySearch.clock = communitySearchDwell(communitySearch.clock, { key, metres: metres == null ? NaN : metres, now, accurate: communityCurrentFix().ok });
+  }
   const due = communitySearchDue(key);
   communityLiveAll(".community-missing-slot").forEach((slot) => {
     const want = due && slot.dataset.missingFor === key;
@@ -1484,7 +1515,7 @@ function communitySearchCheck(now = Date.now()) {
   });
   // Standing still sends few fixes, so the card also arrives on its own once the time is up.
   if (key && !due && !communitySearch.dismissed.has(key) && communitySearch.clock.key === key) {
-    communitySearch.timer = setTimeout(() => communitySearchCheck(), COMMUNITY_SEARCH_DWELL_MS - communitySearch.clock.dwellMs + 50);
+    communitySearch.timer = setTimeout(() => communitySearchCheck(Date.now(), true), COMMUNITY_SEARCH_DWELL_MS - communitySearch.clock.dwellMs + 50);
   }
 }
 
@@ -1502,11 +1533,18 @@ function communityMissingReport(button) {
   communityGotoCheck(section, 0, ".community-chip.is-chosen");
 }
 
+// The card is emptied under the walker's finger, so focus moves to the tree facts (the stable region the
+// card sits in) rather than falling to the page.
 function communityMissingKeepLooking(button) {
   const slot = button.closest(".community-missing-slot");
   if (!slot) return;
   communitySearch.dismissed.add(slot.dataset.missingFor);
+  const facts = slot.closest(".tree-facts") || slot.closest(".tree-detail");
   slot.innerHTML = "";
+  if (facts) {
+    if (!facts.hasAttribute("tabindex")) facts.setAttribute("tabindex", "-1");
+    facts.focus({ preventScroll: true });
+  }
 }
 
 async function communityHandleChoice(button) {

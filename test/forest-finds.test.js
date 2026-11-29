@@ -15493,19 +15493,23 @@ test("nudges: a card on any screen, a pulse on the tree's own page, and quiet ot
   assert.equal(decide({ onThisTree: true, lastCardAt: now - 60 * 1000 }), "pulse", "the pulse ignores the card limits");
 });
 
-test("the missing-tree search clock counts time spent near one tree and restarts on leaving or a new tree", () => {
-  const dwell = (previous, key, metres, now) => app.communitySearchDwell(previous, { key, metres, now });
+test("the missing-tree search clock counts time spent near one tree and restarts on leaving, a gap or a new tree", () => {
+  const dwell = (previous, key, metres, now, accurate = true) => app.communitySearchDwell(previous, { key, metres, now, accurate });
   const start = 1000000;
   let clock = dwell(null, "tree:1", 30, start);
   assert.equal(clock.dwellMs, 0, "the clock starts when the walker is within 40 m");
-  clock = dwell(clock, "tree:1", 39, start + 90 * 1000);
-  assert.equal(clock.dwellMs, 90 * 1000);
-  clock = dwell(clock, "tree:1", 25, start + 181 * 1000);
-  assert.equal(clock.dwellMs, 181 * 1000, "it keeps counting while inside the radius");
+  clock = dwell(clock, "tree:1", 39, start + 50 * 1000);
+  clock = dwell(clock, "tree:1", 35, start + 100 * 1000);
+  clock = dwell(clock, "tree:1", 25, start + 150 * 1000);
+  assert.equal(clock.dwellMs, 150 * 1000, "it keeps counting while inside the radius");
   assert.equal(dwell(clock, "tree:1", 41, start + 200 * 1000).dwellMs, 0, "leaving the radius resets it");
   assert.equal(dwell(clock, "tree:2", 10, start + 200 * 1000).dwellMs, 0, "a different tree starts from nothing");
   assert.equal(dwell(clock, null, 10, start + 200 * 1000).dwellMs, 0, "no guided tree, no clock");
   assert.equal(dwell(clock, "tree:1", NaN, start + 200 * 1000).dwellMs, 0, "no fix, no clock");
+  assert.equal(dwell(clock, "tree:1", 30, start + 150 * 1000 + 61 * 1000).dwellMs, 0, "a gap in the fixes restarts the count");
+  assert.equal(dwell(clock, "tree:1", 30, start + 150 * 1000 + 59 * 1000).dwellMs, 209 * 1000, "a short gap does not");
+  assert.equal(dwell(null, "tree:1", 30, start, false).key, null, "a coarse first fix does not start the clock");
+  assert.equal(dwell(clock, "tree:1", 30, start + 190 * 1000, false), clock, "a coarse fix leaves the count as it was");
 });
 
 test("the check card's proximity tier follows the walker, and GPS jitter at an edge cannot flap it", () => {
