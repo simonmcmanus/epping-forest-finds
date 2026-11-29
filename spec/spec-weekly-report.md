@@ -60,10 +60,13 @@ edition with the `gh` CLI and `GITHUB_TOKEN`.
   run by hand with a validated `edition` date.
 - Live wait: before opening the issue the script polls the edition's public
   address (every 30 seconds, up to 10 minutes) and fails without announcing if
-  the page never goes live.
+  the page never goes live. A push with N editions waits up to N x 10 minutes
+  before failing, so the job timeout is 120 minutes.
 - Dedupe: before creating, it searches issues in every state (open and closed)
-  for the exact title and skips, logging it, if one exists. A re-run never
-  opens a second issue.
+  for the exact title and skips, logging it, if one exists. The search is the
+  quoted title phrase (`"<title>" in:title`) capped at 100 results, so a rerun
+  finds its own issue within the newest 100 matches for the phrase. A re-run
+  never opens a second issue.
 - Every edition in a push is attempted. A failure on one (the live wait or
   issue creation) is recorded, the rest still run, and the run then fails
   naming each failed edition date and its reason, so the job turns red.

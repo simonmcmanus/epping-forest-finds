@@ -101,13 +101,16 @@ async function waitUntilLive(date, { fetch, sleep, now, base, timeoutMs, interva
 function defaultGh(args) {
   const { spawnSync } = require("node:child_process");
   const out = spawnSync("gh", args, { encoding: "utf8" });
-  if (out.status !== 0) throw new Error(`gh issue ${args[1]} failed (status ${out.status})`);
+  if (out.status !== 0) {
+    const cause = String(out.stderr || "").trim().slice(0, 300);
+    throw new Error(`gh issue ${args[1]} failed (status ${out.status})${cause ? `: ${cause}` : ""}`);
+  }
   return out.stdout;
 }
 
 /** True when an issue (open or closed) already has exactly this title. */
 async function issueExists(title, gh) {
-  const out = await gh(["issue", "list", "--state", "all", "--search", `${title} in:title`, "--json", "title,state", "--limit", "100"]);
+  const out = await gh(["issue", "list", "--state", "all", "--search", `"${title}" in:title`, "--json", "title,state", "--limit", "100"]);
   let issues;
   try {
     issues = JSON.parse(out || "[]");
@@ -188,4 +191,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { editionDatesFromFiles, addedEditionDates, buildIssue, issueTitle, waitUntilLive, run };
+module.exports = { editionDatesFromFiles, addedEditionDates, buildIssue, issueTitle, waitUntilLive, run, defaultGh };

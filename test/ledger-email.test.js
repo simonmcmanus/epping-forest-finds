@@ -30,7 +30,15 @@ function fakeWorld({ siteStatus = 200, issues = [], failCreate = () => false } =
     calls.gh.push(args);
     calls.urls.push(args.join(" "));
     if (args[0] === "issue" && args[1] === "list") {
-      return JSON.stringify([...issues, ...created].map((i) => ({ title: i.title, state: i.state || "OPEN" })));
+      // Behave like GitHub: apply the quoted phrase search and the result cap.
+      const get = (flag) => args[args.indexOf(flag) + 1];
+      const search = args.includes("--search") ? String(get("--search")) : "";
+      const phrase = search.replace(/ in:title$/, "").replace(/^"(.*)"$/, "$1");
+      const limit = args.includes("--limit") ? Number(get("--limit")) : 30;
+      const matches = phrase
+        ? [...issues, ...created].filter((i) => i.title.toLowerCase().includes(phrase.toLowerCase()))
+        : [];
+      return JSON.stringify(matches.slice(0, limit).map((i) => ({ title: i.title, state: i.state || "OPEN" })));
     }
     if (args[0] === "issue" && args[1] === "create") {
       if (failCreate((createAttempts += 1))) throw new Error("gh exited with status 1");
@@ -163,6 +171,62 @@ test("an issue that only resembles the title does not block the announcement", a
   const { options } = opts(world);
   await ledger.run(["2026-11-28"], options);
   assert.strictEqual(world.created.length, 1);
+});
+
+test("an issue for a different edition does not block this edition", async () => {
+  const world = fakeWorld({ issues: [{ title: titleFor("2026-11-21"), state: "CLOSED" }] });
+  const { options } = opts(world);
+  const result = await ledger.run(["2026-11-28"], options);
+  assert.deepStrictEqual(result.announced, ["2026-11-28"]);
+  assert.strictEqual(world.created.length, 1);
+});
+
+test("the duplicate search is a quoted phrase on the title, capped at 100 results", async () => {
+  const world = fakeWorld();
+  const { options } = opts(world);
+  await ledger.run(["2026-11-28"], options);
+  const list = world.calls.gh.find((a) => a[1] === "list");
+  assert.strictEqual(list[list.indexOf("--search") + 1], `"${titleFor("2026-11-28")}" in:title`);
+  assert.strictEqual(list[list.indexOf("--limit") + 1], "100");
+});
+
+test("a rerun finds its own issue even among many other matches within the newest 100", async () => {
+  const others = Array.from({ length: 50 }, (_, n) => ({ title: `${titleFor("2026-11-28")} (copy ${n})` }));
+  const world = fakeWorld({ issues: [...others, { title: titleFor("2026-11-28") }] });
+  const { options } = opts(world);
+  const result = await ledger.run(["2026-11-28"], options);
+  assert.deepStrictEqual(result.skipped, ["2026-11-28"]);
+  assert.strictEqual(world.created.length, 0);
+});
+
+test("without a search the fake returns nothing, so dedupe depends on the search being sent", async () => {
+  const world = fakeWorld({ issues: [{ title: titleFor("2026-11-28") }] });
+  const out = await world.gh(["issue", "list", "--state", "all", "--json", "title,state", "--limit", "100"]);
+  assert.deepStrictEqual(JSON.parse(out), []);
+});
+
+test("a failed gh call reports the start of gh's error output but never the token", () => {
+  const fs = require("node:fs");
+  const os = require("node:os");
+  const path = require("node:path");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fakegh-"));
+  const bin = path.join(dir, "gh");
+  fs.writeFileSync(bin, `#!/bin/sh\necho "HTTP 403: resource not accessible" >&2\nhead -c 600 /dev/zero | tr '\\0' 'x' >&2\nexit 1\n`);
+  fs.chmodSync(bin, 0o755);
+  const saved = { PATH: process.env.PATH, GH_TOKEN: process.env.GH_TOKEN };
+  process.env.PATH = `${dir}${path.delimiter}${saved.PATH}`;
+  process.env.GH_TOKEN = "fake-token-123";
+  let message = "";
+  try {
+    assert.throws(() => ledger.defaultGh(["issue", "list"]), (e) => ((message = e.message), true));
+  } finally {
+    process.env.PATH = saved.PATH;
+    if (saved.GH_TOKEN === undefined) delete process.env.GH_TOKEN;
+    else process.env.GH_TOKEN = saved.GH_TOKEN;
+  }
+  assert.ok(message.includes("HTTP 403: resource not accessible"));
+  assert.ok(!message.includes("fake-token-123"));
+  assert.ok(message.length < 400, "the stderr snippet is capped at 300 characters");
 });
 
 test("two added editions in one push create two issues", async () => {
