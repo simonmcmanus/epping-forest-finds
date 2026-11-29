@@ -132,6 +132,8 @@ python3 scripts/report/tfl_transit_status.py
 Most weeks this prints `[]` -- good service and no disrupted stops is the
 common case, not a failure.
 
+Repeated identical disruptions (TfL returns one per affected stop or repeated status) are collapsed to one finding.
+
 Each section (line status, bus stop lookup, stop disruptions) fails soft. If
 one cannot be fetched the script prints `TfL check failed: <section> (HTTP
 <status>)` to stderr, still prints the other sections' findings, and exits 0
