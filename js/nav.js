@@ -2244,7 +2244,10 @@ function endZoomGesture(source) {
 // the radius being pinched to (zooming out against the fingers). The floor is held for the gesture.
 function zoomGestureFloorKey(origin) {
   if (!origin) return "none";
-  const anchor = state.nearbyAnchor ? `${state.nearbyAnchor.latitude}|${state.nearbyAnchor.longitude}` : "live";
+  // With no anchor, nearbyOrigin() is the real fix or the High Beach stand-in; a far flip changes it.
+  const anchor = state.nearbyAnchor
+    ? `${state.nearbyAnchor.latitude}|${state.nearbyAnchor.longitude}`
+    : isFarFromForest() ? "far" : "live";
   return `${anchor}|${state.overviewFilters.join(",")}|${state.cowLastUpdatedAt}`;
 }
 

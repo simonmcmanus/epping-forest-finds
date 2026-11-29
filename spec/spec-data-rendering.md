@@ -620,7 +620,8 @@ moving the real GPS fix:
   (`zoomGestureFloorMinutes`, on its first tick) and held for the duration of the
   gesture: a GPS fix or the walking glide moving the user mid-gesture never rescans it (that used to
   lift the floor above the radius being pinched to, zooming out against the fingers), while an
-  active-filter change, new cow data or a newly chosen Nearby anchor does (cheap key compare per
+  active-filter change, new cow data, a newly chosen Nearby anchor or the visitor becoming (or
+  ceasing to be) far from the forest, which swaps the origin for the High Beach stand-in, does (cheap key compare per
   tick). The floor is cleared when the gesture ends and the normal live floor resumes. The
   one list change is the "at floor" notice, patched in place (`patchFloorNoticeInPlace`, one element
   inserted, latched for the whole gesture so the live region is not re-announced when the floor is

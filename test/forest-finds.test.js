@@ -3979,6 +3979,26 @@ test("a live pinch keeps the floor it started with while the walking position dr
   assert.ok(isolated.walkingRadiusFloorMinutes(isolated.nearbyOrigin()) > pinchedTo);
 });
 
+test("becoming far from the forest mid-gesture rescans the floor from the High Beach stand-in", () => {
+  const isolated = loadAppForTests();
+  resetData(isolated);
+  isolated.state.userLocation = makePoint(isolated, 0, 0);
+  isolated.state.farFromForest = false;
+  isolated.state.overviewFilters = ["trees"];
+  isolated.state.trees.push({ id: "near-tree", commonName: "Near tree", ...makePoint(isolated, 0.002, 0) });
+  isolated.beginZoomGesture("pinch");
+  try {
+    const live = isolated.applyWalkingRadiusGesture(1);
+    isolated.state.farFromForest = true;
+    const standInFloor = isolated.walkingRadiusFloorMinutes(isolated.nearbyOrigin());
+    assert.ok(standInFloor > live, "sanity: the stand-in origin has a different floor");
+    const far = isolated.applyWalkingRadiusGesture(1);
+    assert.ok(far > live, "the floor now measures from the stand-in");
+  } finally {
+    isolated.endZoomGesture("pinch");
+  }
+});
+
 test("choosing a new Nearby anchor mid-gesture rescans the floor", () => {
   const isolated = loadAppForTests();
   resetData(isolated);
