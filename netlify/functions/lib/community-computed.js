@@ -81,14 +81,16 @@ async function rebuildComputed(store, { strict = false, fetchJson = null } = {})
       adventureReportIds = new Set(Array.isArray(previous?.adventureReports) ? previous.adventureReports : []);
     }
   }
-  const state = computeCommunityState(reports, validations, owners, { adventureTargets, adventureReportIds, registerTargets });
-  const { overlay, conflicts, conflictDetails, scores, rewards, adventureReports, movedUncounted } = state;
+  // With the register unavailable, MOVED reports the previous snapshot agreed on keep counting.
+  const carriedMovedAgreed = movedClaims && registerTargets === null ? new Set(Array.isArray(previous?.movedAgreed) ? previous.movedAgreed : []) : null;
+  const state = computeCommunityState(reports, validations, owners, { adventureTargets, adventureReportIds, registerTargets, carriedMovedAgreed });
+  const { overlay, conflicts, conflictDetails, scores, rewards, adventureReports, movedUncounted, movedAgreed } = state;
   const generatedAt = Date.now();
   const shards = {};
   for (const [id, score] of Object.entries(scores)) (shards[scoreShard(id)] ||= Object.create(null))[id] = score;
   await mapLimit(Object.entries(shards), 25, ([shard, map]) => store.put(`scores/${shard}`, { generatedAt, scores: map }));
   await store.put(ADMIN_STATS_KEY, { generatedAt, ...communityAdminStats(reports, state, generatedAt) });
-  const computed = { generatedAt, overlay, conflicts, conflictDetails, rewards, adventureReports, movedUncounted, reportCount: reports.length };
+  const computed = { generatedAt, overlay, conflicts, conflictDetails, rewards, adventureReports, movedUncounted, movedAgreed, reportCount: reports.length };
   await store.put("computed", computed);
   return computed;
 }

@@ -161,20 +161,29 @@ function mostCommon(values) {
 // `registerTargets` (optional Map "tree:<record>" -> {lat, lon}): the register's own tree positions. A tree
 // MOVED claim only counts when it lies within MOVED_MAX_METRES of the register's position; with no
 // register position it fails closed.
-function computeCommunityState(reports, validations = [], owners = null, { adventureTargets = null, adventureReportIds = null, registerTargets = null } = {}) {
+function computeCommunityState(reports, validations = [], owners = null, { adventureTargets = null, adventureReportIds = null, registerTargets = null, carriedMovedAgreed = null } = {}) {
   const valid = reports.filter((r) => !validateReport(r));
   const movedUncounted = new Set(); // MOVED reports that pass the local checks but not the register reach
+  // Whether a MOVED report that passes the local checks also reaches the register's position. While the
+  // register is unavailable, only reports the previous snapshot already agreed on (carriedMovedAgreed)
+  // keep counting, so an outage does not flap the public overlay; claims made in it do not count.
+  const movedReaches = (r) => {
+    if (!(registerTargets instanceof Map)) return carriedMovedAgreed instanceof Set && carriedMovedAgreed.has(r.id);
+    const listed = registerTargets.get(r.target);
+    return !!listed && Number.isFinite(listed.lat) && Number.isFinite(listed.lon)
+      && distanceMetres(listed.lat, listed.lon, r.newLat, r.newLon) <= MOVED_MAX_METRES;
+  };
   const counts = (r) => {
     if (!isNear(r)) return false;
     if (r.kind === "tree" && r.status === "MOVED") {
-      const listed = registerTargets instanceof Map ? registerTargets.get(r.target) : null;
-      const ok = !!listed && Number.isFinite(listed.lat) && Number.isFinite(listed.lon)
-        && distanceMetres(listed.lat, listed.lon, r.newLat, r.newLon) <= MOVED_MAX_METRES;
+      const ok = movedReaches(r);
       if (!ok) movedUncounted.add(r.id);
       return ok;
     }
     return true;
   };
+  // Superseded MOVED reports (an earlier one by the same voice) are flagged per report id too.
+  for (const r of valid) if (r.kind === "tree" && r.status === "MOVED" && isNear(r) && !movedReaches(r)) movedUncounted.add(r.id);
   const movedAgreed = new Set(); // ids of the MOVED reports that formed an overlay entry
   const voterOf = (deviceId) => (owners && owners[deviceId]) || deviceId;
   const latest = latestPerDevice(valid, voterOf);
@@ -211,7 +220,10 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
     const questions = near.filter((r) => statusClass(r.kind, r.status) === "question");
     // MOVED claims only agree when they cluster: take the largest group of claimed spots all within
     // MOVED_TO_REPORTED_METRES of each other. The rest of the MOVED claims stay pending.
-    const movedClaims = questions.filter((r) => r.status === "MOVED");
+    // Which of several equal-size groups wins must not depend on ledger read order: claims are taken
+    // earliest first (timestamp, then id), so a tie goes to the group seeded by the earliest claim.
+    const movedClaims = questions.filter((r) => r.status === "MOVED")
+      .sort((a, b) => (a.ts || 0) - (b.ts || 0) || String(a.id).localeCompare(String(b.id)));
     let cluster = [];
     for (const seed of movedClaims) {
       const group = [seed];
@@ -310,7 +322,7 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
       score.fixed += 1;
     }
   }
-  return { overlay, conflicts, conflictDetails, scores, rewards, adventureReports: [...adventureReports], movedUncounted: [...movedUncounted] };
+  return { overlay, conflicts, conflictDetails, scores, rewards, adventureReports: [...adventureReports], movedUncounted: [...movedUncounted], movedAgreed: [...movedAgreed] };
 }
 
 // What a contributor sees against one of their own reports, from the hourly snapshot.
@@ -321,11 +333,14 @@ function canonicalTarget(report) {
   return report.target;
 }
 
-// `movedUncounted` (optional list of report ids from the snapshot): MOVED reports the server could not
+// `movedUncounted` (optional Set of report ids from the snapshot): MOVED reports the server could not
 // count against the register, which read as "far" like any other uncounted tree report.
-function reportOutcome(report, entry, conflicts, validatedKeys, movedUncounted = null) {
+// `movedAgreed` (optional Set of report ids from the snapshot): the MOVED reports that formed an overlay
+// entry. A MOVED report is upheld only if it is in that set (without the field, an older snapshot,
+// the distance to the entry is used instead).
+function reportOutcome(report, entry, conflicts, validatedKeys, movedUncounted = null, movedAgreed = null) {
   if (report.kind === "tree" && !isNear(report)) return "far";
-  if (report.kind === "tree" && report.status === "MOVED" && Array.isArray(movedUncounted) && movedUncounted.includes(report.id)) return "far";
+  if (report.kind === "tree" && report.status === "MOVED" && movedUncounted && movedUncounted.has(report.id)) return "far";
   const target = canonicalTarget(report);
   if (validatedKeys && validatedKeys.has(`${report.deviceId}|${target}|${report.status}`)) return "validated";
   if (conflicts.includes(target)) return "review";
@@ -335,7 +350,8 @@ function reportOutcome(report, entry, conflicts, validatedKeys, movedUncounted =
   if (cls === "confirm") return entry.s === "confirmed" ? "confirmed" : "pending";
   if (cls === "question") {
     if (!(entry.s === "questioned" && entry.st === report.status)) return "pending";
-    // A MOVED report is upheld only if its claimed spot is one the agreeing cluster settled on.
+    // A MOVED report is upheld only if it was one of the agreeing cluster.
+    if (report.kind === "tree" && report.status === "MOVED" && movedAgreed) return movedAgreed.has(report.id) ? "confirmed" : "pending";
     if (report.kind === "tree" && report.status === "MOVED"
       && !(Number.isFinite(entry.lat) && Number.isFinite(entry.lon) && distanceMetres(entry.lat, entry.lon, report.newLat, report.newLon) <= MOVED_TO_REPORTED_METRES)) return "pending";
     return "confirmed";

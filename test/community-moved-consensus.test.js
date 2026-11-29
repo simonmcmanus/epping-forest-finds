@@ -116,7 +116,7 @@ test("a moved claim more than 3 km from the register position is not counted eve
   const b = moved("report-0002", "device-bbbb", { ts: 2, ...far });
   const state = compute([a, b]);
   assert.equal(state.overlay["tree:42"], undefined);
-  assert.equal(consensus.reportOutcome(a, undefined, [], null, state.movedUncounted), "far");
+  assert.equal(consensus.reportOutcome(a, undefined, [], null, new Set(state.movedUncounted)), "far");
   assert.equal(state.scores["device-aaaa"].points, 0);
   const near = [moved("report-0003", "device-aaaa", at(2500)), moved("report-0004", "device-bbbb", { ts: 2, ...at(2500) })];
   assert.equal(compute(near).overlay["tree:42"].s, "questioned", "inside 3 km counts");
@@ -156,4 +156,123 @@ test("out-of-range coordinates on a non-moved tree report are rejected", () => {
   assert.ok(consensus.validateReport({ ...base, lat: 1e9 }));
   assert.ok(consensus.validateReport({ ...base, lon: -400 }));
   assert.ok(consensus.validateReport({ ...base, targetLat: 95 }));
+});
+
+// ---- Repair round 4: deterministic clusters, agreed ids, stored MOVED fields, outage carry-over ----
+
+const { rebuildComputed } = require("../netlify/functions/lib/community-computed.js");
+const reportEndpoint = require("../netlify/functions/community-report.js");
+
+function memoryStore() {
+  const data = new Map();
+  return {
+    data,
+    async get(key) { return data.has(key) ? JSON.parse(JSON.stringify(data.get(key))) : null; },
+    async put(key, value) { data.set(key, JSON.parse(JSON.stringify(value))); },
+    async list(prefix) { return [...data.keys()].filter((k) => k.startsWith(prefix)); },
+    async delete(key) { data.delete(key); },
+  };
+}
+
+// A register with tree:42 at the listed spot and tree:43 at the same place; `fail` simulates an outage.
+const registerFetch = (fail = false) => async (path) => {
+  if (fail) throw new Error("register unavailable");
+  if (path.endsWith("index.json")) return { chunks: [{ url: "chunk.json" }] };
+  return { trees: [{ recordNumber: 42, latitude: LISTED.lat, longitude: LISTED.lon }, { recordNumber: 43, latitude: LISTED.lat, longitude: LISTED.lon }] };
+};
+
+test("three claims 0, +29 and -14 m apart give the same overlay and points whatever order they arrive in", () => {
+  const a = moved("report-0001", "device-aaaa", { ts: 1, ...at(0) });
+  const b = moved("report-0002", "device-bbbb", { ts: 2, ...at(29) });
+  const c = moved("report-0003", "device-cccc", { ts: 3, ...at(-14) });
+  const orders = [[a, b, c], [c, b, a], [b, c, a], [c, a, b]].map((list) => compute(list));
+  for (const state of orders) {
+    assert.deepEqual(state.overlay["tree:42"], orders[0].overlay["tree:42"]);
+    for (const device of ["device-aaaa", "device-bbbb", "device-cccc"]) {
+      assert.equal(state.scores[device].points, orders[0].scores[device].points, device);
+    }
+  }
+  assert.equal(orders[0].overlay["tree:42"].n, 2);
+  assert.equal(orders[0].scores["device-aaaa"].points, 2, "the earliest claim leads the tied cluster");
+  assert.equal(orders[0].scores["device-cccc"].points, 0);
+});
+
+test("a claim within 30 m of the average but outside the agreeing cluster is not confirmed and earns nothing", () => {
+  const a = moved("report-0001", "device-aaaa", { ts: 1, ...at(0) });
+  const b = moved("report-0002", "device-bbbb", { ts: 2, ...at(29) });
+  const c = moved("report-0003", "device-cccc", { ts: 3, ...at(-14) });
+  const state = compute([a, b, c]);
+  const entry = state.overlay["tree:42"];
+  assert.ok(consensus.distanceMetres(entry.lat, entry.lon, c.newLat, c.newLon) <= 30, "set up: within 30 m of the average");
+  const outcome = (r) => consensus.reportOutcome(r, entry, state.conflicts, null, new Set(state.movedUncounted), new Set(state.movedAgreed));
+  assert.equal(outcome(c), "pending");
+  assert.equal(state.scores["device-cccc"].points, 0);
+  assert.equal(outcome(a), "confirmed");
+  assert.equal(outcome(b), "confirmed");
+  assert.equal(state.scores["device-aaaa"].points, 2);
+});
+
+const movedBody = (id, deviceId, extra = {}) => ({
+  id, deviceId, kind: "tree", target: "tree:42", status: "MOVED", targetLat: LISTED.lat, targetLon: LISTED.lon,
+  lat: TRUE_SPOT.lat, lon: TRUE_SPOT.lon, newLat: TRUE_SPOT.lat, newLon: TRUE_SPOT.lon, accuracy: 10, ...extra,
+});
+const post = (body) => reportEndpoint.handler({ httpMethod: "POST", body: JSON.stringify(body) });
+
+test("a counted moved correction reads back to its author as counted, an uncounted one as far", async () => {
+  const store = memoryStore();
+  reportEndpoint.setStore(store);
+  try {
+    for (const body of [movedBody("report-0001", "device-aaaa"), movedBody("report-0002", "device-bbbb"),
+      movedBody("report-0003", "device-cccc", { newLat: TRUE_SPOT.lat + 3500 / 111195, lat: TRUE_SPOT.lat + 3500 / 111195 }),
+      movedBody("report-0004", "device-dddd", { newLat: TRUE_SPOT.lat + 3500 / 111195, lat: TRUE_SPOT.lat + 3500 / 111195 })]) {
+      assert.equal((await post(body)).statusCode, 200);
+    }
+    const computed = await rebuildComputed(store, { fetchJson: registerFetch() });
+    const outcome = async (device) => {
+      const [mine] = await store.get(`mine/${device}`);
+      const movedUncounted = new Set(computed.movedUncounted);
+      const movedAgreed = new Set(computed.movedAgreed);
+      return consensus.reportOutcome(mine, computed.overlay[consensus.canonicalTarget(mine)], computed.conflicts, null, movedUncounted, movedAgreed);
+    };
+    assert.equal(await outcome("device-aaaa"), "confirmed");
+    assert.equal(await outcome("device-cccc"), "far");
+  } finally { reportEndpoint.setStore(null); }
+});
+
+test("a verify without target coordinates is still accepted; bad coordinates are still rejected", async () => {
+  reportEndpoint.setStore(memoryStore());
+  try {
+    const verify = { id: "report-0010", deviceId: "device-aaaa", kind: "tree", target: "tree:42", status: "VERIFIED", lat: LISTED.lat, lon: LISTED.lon };
+    assert.equal((await post(verify)).statusCode, 200);
+    assert.equal((await post({ ...verify, id: "report-0011", targetLat: 95 })).statusCode, 400);
+    assert.equal((await post({ ...verify, id: "report-0012", targetLon: "abc" })).statusCode, 400);
+    assert.equal((await post(movedBody("report-0013", "device-aaaa", { newLat: 95 }))).statusCode, 400);
+    assert.equal((await post(movedBody("report-0014", "device-aaaa", { newLon: 5 }))).statusCode, 400);
+  } finally { reportEndpoint.setStore(null); }
+});
+
+test("a register outage keeps the published moved entry and does not count claims made during it", async () => {
+  const store = memoryStore();
+  reportEndpoint.setStore(store);
+  try {
+    await post(movedBody("report-0001", "device-aaaa"));
+    await post(movedBody("report-0002", "device-bbbb"));
+    const before = await rebuildComputed(store, { fetchJson: registerFetch() });
+    assert.equal(before.overlay["tree:42"].s, "questioned");
+    await post(movedBody("report-0003", "device-cccc", { target: "tree:43" }));
+    await post(movedBody("report-0004", "device-dddd", { target: "tree:43" }));
+    const during = await rebuildComputed(store, { fetchJson: registerFetch(true) });
+    assert.deepEqual(during.overlay["tree:42"], before.overlay["tree:42"], "the public overlay does not flap");
+    assert.equal(during.overlay["tree:43"], undefined, "a claim newly made in the outage does not count");
+    assert.equal((await store.get("scores/" + require("../netlify/functions/lib/community-computed.js").scoreShard("device-aaaa"))).scores["device-aaaa"].points, 2);
+    const after = await rebuildComputed(store, { fetchJson: registerFetch() });
+    assert.equal(after.overlay["tree:43"].s, "questioned");
+  } finally { reportEndpoint.setStore(null); }
+});
+
+test("an earlier moved claim by the same device that the register cannot reach reads far", () => {
+  const first = moved("report-0001", "device-aaaa", { ts: 1, ...at(3500) });
+  const second = moved("report-0002", "device-aaaa", { ts: 2 });
+  const state = compute([first, second]);
+  assert.equal(consensus.reportOutcome(first, undefined, [], null, new Set(state.movedUncounted), new Set(state.movedAgreed)), "far");
 });

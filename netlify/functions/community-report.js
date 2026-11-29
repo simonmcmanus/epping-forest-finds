@@ -36,8 +36,8 @@ exports.handler = async (event) => {
     kind: input.kind,
     target: input.target,
     status: input.status,
-    targetLat: Number(input.targetLat),
-    targetLon: Number(input.targetLon),
+    targetLat: input.targetLat == null ? undefined : Number(input.targetLat),
+    targetLon: input.targetLon == null ? undefined : Number(input.targetLon),
     lat: input.lat == null ? undefined : Number(input.lat),
     lon: input.lon == null ? undefined : Number(input.lon),
     tagNumber: typeof input.tagNumber === "string" || typeof input.tagNumber === "number" ? String(input.tagNumber).trim().slice(0, 20) : undefined,
@@ -83,7 +83,9 @@ exports.handler = async (event) => {
   // Per-device index so a contributor can read their own log back without scanning the ledger.
   const mineKey = `mine/${report.deviceId}`;
   const mine = (await store.get(mineKey)) || [];
-  mine.push({ id: report.id, kind: report.kind, target: report.target, status: report.status, ts: report.ts, lat: report.lat, lon: report.lon, targetLat: report.targetLat, targetLon: report.targetLon, tagNumber: report.tagNumber });
+  // A MOVED correction is judged against the spot it claims, so its own record keeps that spot and the fix.
+  const movedFields = report.status === "MOVED" ? { newLat: report.newLat, newLon: report.newLon, accuracy: report.accuracy } : {};
+  mine.push({ id: report.id, kind: report.kind, target: report.target, status: report.status, ts: report.ts, lat: report.lat, lon: report.lon, targetLat: report.targetLat, targetLon: report.targetLon, tagNumber: report.tagNumber, ...movedFields });
   await store.put(mineKey, mine.slice(-MINE_LOG_MAX));
   return respond(200, { ok: true });
 };
