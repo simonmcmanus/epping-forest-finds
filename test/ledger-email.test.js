@@ -211,7 +211,7 @@ test("a failed gh call reports the start of gh's error output but never the toke
   const path = require("node:path");
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fakegh-"));
   const bin = path.join(dir, "gh");
-  fs.writeFileSync(bin, `#!/bin/sh\necho "HTTP 403: resource not accessible" >&2\nhead -c 600 /dev/zero | tr '\\0' 'x' >&2\nexit 1\n`);
+  fs.writeFileSync(bin, `#!/bin/sh\necho "HTTP 403: auth failed for token fake-token-123 (resource not accessible)" >&2\nhead -c 600 /dev/zero | tr '\\0' 'x' >&2\nexit 1\n`);
   fs.chmodSync(bin, 0o755);
   const saved = { PATH: process.env.PATH, GH_TOKEN: process.env.GH_TOKEN };
   process.env.PATH = `${dir}${path.delimiter}${saved.PATH}`;
@@ -224,7 +224,7 @@ test("a failed gh call reports the start of gh's error output but never the toke
     if (saved.GH_TOKEN === undefined) delete process.env.GH_TOKEN;
     else process.env.GH_TOKEN = saved.GH_TOKEN;
   }
-  assert.ok(message.includes("HTTP 403: resource not accessible"));
+  assert.ok(message.includes("HTTP 403: auth failed for token [redacted] (resource not accessible)"));
   assert.ok(!message.includes("fake-token-123"));
   assert.ok(message.length < 400, "the stderr snippet is capped at 300 characters");
 });

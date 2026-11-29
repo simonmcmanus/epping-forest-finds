@@ -102,7 +102,10 @@ function defaultGh(args) {
   const { spawnSync } = require("node:child_process");
   const out = spawnSync("gh", args, { encoding: "utf8" });
   if (out.status !== 0) {
-    const cause = String(out.stderr || "").trim().slice(0, 300);
+    let text = String(out.stderr || "").trim();
+    const token = process.env.GH_TOKEN;
+    if (token) text = text.split(token).join("[redacted]");
+    const cause = text.slice(0, 300);
     throw new Error(`gh issue ${args[1]} failed (status ${out.status})${cause ? `: ${cause}` : ""}`);
   }
   return out.stdout;
