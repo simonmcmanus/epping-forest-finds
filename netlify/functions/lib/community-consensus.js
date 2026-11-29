@@ -201,6 +201,38 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
     }
   }
 
+  // One pin per place target for the admin map's Reports layer (spec-admin.md). Whitelisted fields only: no
+  // device, account, note, photo or report id ever goes in. The position is the place's own (the target
+  // position the reporters saw), or for a missing place the reporter's fix; null when the snapshot has none.
+  const adminPlaces = [];
+  const conflictSet = new Set(conflicts);
+  for (const [target, list] of byTarget) {
+    if (!isPlaceTarget(target)) continue;
+    const entry = overlay[target];
+    let status = "reported";
+    let outcome = "pending";
+    if (conflictSet.has(target)) { status = "conflict"; outcome = "conflicting"; }
+    else if (entry && entry.s === "questioned") { status = "questioned"; outcome = "accepted"; }
+    else if (entry && (entry.s === "verified" || entry.s === "confirmed")) { status = "verified"; outcome = entry.s === "confirmed" ? "accepted" : "pending"; }
+    else if (entry && entry.s === "new-confirmed") { status = "new-confirmed"; outcome = "accepted"; }
+    else if (entry && entry.s === "new") { status = "new"; }
+    const questions = list.filter((r) => statusClass(r.kind, r.status) !== "confirm");
+    const [st] = mostCommon((questions.length ? questions : list).map((r) => r.status));
+    const at = target.startsWith("new:") ? list[0] : list.find((r) => Number.isFinite(r.targetLat) && Number.isFinite(r.targetLon));
+    const lat = at ? (target.startsWith("new:") ? at.lat : at.targetLat) : null;
+    const lon = at ? (target.startsWith("new:") ? at.lon : at.targetLon) : null;
+    adminPlaces.push({
+      key: target,
+      lat: Number.isFinite(lat) ? Number(lat.toFixed(6)) : null,
+      lon: Number.isFinite(lon) ? Number(lon.toFixed(6)) : null,
+      status,
+      st,
+      outcome,
+      n: list.length,
+      t: Math.max(...list.map((r) => r.ts || 0)),
+    });
+  }
+
   // Scores. Verify = 1 point at once; +1 when an independent device agrees. New find = 1,
   // +3 once a second device finds it. A question that the community upheld = 2.
   const scores = Object.create(null);
@@ -268,7 +300,7 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
       score.fixed += 1;
     }
   }
-  return { overlay, conflicts, conflictDetails, scores, rewards, adventureReports: [...adventureReports] };
+  return { overlay, conflicts, conflictDetails, scores, rewards, adventureReports: [...adventureReports], adminPlaces };
 }
 
 // What a contributor sees against one of their own reports, from the hourly snapshot.

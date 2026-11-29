@@ -14,6 +14,7 @@ const { mapLimit } = require("./map-limit");
 const DEFAULT_TTL_MINUTES = 60;
 const SCORE_SHARDS = 256;
 const ADMIN_STATS_KEY = "admin-stats";
+const ADMIN_REPORTS_KEY = "admin-reports";
 
 function ttlMs() {
   const minutes = Number(process.env.COMMUNITY_TTL_MINUTES);
@@ -25,6 +26,23 @@ function scoreShard(deviceId) {
   let h = 0;
   for (const ch of String(deviceId)) h = (h * 31 + ch.charCodeAt(0)) % SCORE_SHARDS;
   return h.toString(16).padStart(2, "0");
+}
+
+// The admin map's Reports layer: one pin per place target, stored apart from the public overlay and built
+// at rebuild time from the snapshot state. Every field is named here, so nothing about a reporter (device,
+// account, note, photo, report id) can reach the stored blob or the response.
+function adminReportsBlob(places, generatedAt) {
+  const pins = [];
+  let unplaced = 0;
+  for (const place of places || []) {
+    if (!Number.isFinite(place.lat) || !Number.isFinite(place.lon)) { unplaced += 1; continue; }
+    pins.push({
+      key: String(place.key), lat: place.lat, lon: place.lon, status: String(place.status), st: String(place.st),
+      outcome: String(place.outcome), n: Number(place.n) || 0, t: Number(place.t) || 0,
+    });
+  }
+  pins.sort((a, b) => b.t - a.t || a.key.localeCompare(b.key));
+  return { generatedAt, pins, unplaced };
 }
 
 const EMPTY_SCORE = { points: 0, reports: 0, verified: 0, confirmed: 0, validated: 0, fixed: 0 };
@@ -79,12 +97,13 @@ async function rebuildComputed(store, { strict = false, fetchJson = null } = {})
     }
   }
   const state = computeCommunityState(reports, validations, owners, { adventureTargets, adventureReportIds });
-  const { overlay, conflicts, conflictDetails, scores, rewards, adventureReports } = state;
+  const { overlay, conflicts, conflictDetails, scores, rewards, adventureReports, adminPlaces } = state;
   const generatedAt = Date.now();
   const shards = {};
   for (const [id, score] of Object.entries(scores)) (shards[scoreShard(id)] ||= Object.create(null))[id] = score;
   await mapLimit(Object.entries(shards), 25, ([shard, map]) => store.put(`scores/${shard}`, { generatedAt, scores: map }));
   await store.put(ADMIN_STATS_KEY, { generatedAt, ...communityAdminStats(reports, state, generatedAt) });
+  await store.put(ADMIN_REPORTS_KEY, adminReportsBlob(adminPlaces, generatedAt));
   const computed = { generatedAt, overlay, conflicts, conflictDetails, rewards, adventureReports, reportCount: reports.length };
   await store.put("computed", computed);
   return computed;
@@ -114,9 +133,18 @@ async function loadAdminStats(store, { fetchJson = null } = {}) {
   return store.get(ADMIN_STATS_KEY);
 }
 
+// The admin map's pins, as of the last rebuild. Like loadAdminStats, a missing blob (a store that has not
+// rebuilt since this layer shipped) is rebuilt once rather than answered empty.
+async function loadAdminReports(store, { fetchJson = null } = {}) {
+  const stored = await store.get(ADMIN_REPORTS_KEY);
+  if (stored) return stored;
+  await rebuildComputed(store, { fetchJson });
+  return store.get(ADMIN_REPORTS_KEY);
+}
+
 async function loadScore(store, deviceId) {
   const shard = await store.get(`scores/${scoreShard(deviceId)}`);
   return { ...EMPTY_SCORE, ...((shard && shard.scores && shard.scores[deviceId]) || {}), generatedAt: shard ? shard.generatedAt : 0 };
 }
 
-module.exports = { loadComputed, rebuildComputed, loadAdminStats, loadScore, scoreShard, EMPTY_SCORE, loadAdventureTargets };
+module.exports = { loadComputed, rebuildComputed, loadAdminStats, loadAdminReports, adminReportsBlob, loadScore, scoreShard, EMPTY_SCORE, loadAdventureTargets };

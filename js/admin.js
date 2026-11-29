@@ -549,6 +549,7 @@ function render() {
   drawCurrentPositions(ctx, w, h);
   if (viewMode !== "heatmap") drawTrackEnds(ctx, w, h); // over the last-position dot, which would hide the stop marker
   drawClickMarkers(ctx, w, h);
+  drawReportPins(ctx, w, h);
 }
 
 function drawForestOutline(ctx, w, h) {
@@ -975,10 +976,23 @@ function setupMapViewportHandlers(canvas, zoomInBtn, zoomOutBtn, resetMapBtn) {
       return;
     }
     const point = eventCanvasPoint(canvas, event);
+    const touch = event.pointerType === "touch" || event.pointerType === "pen";
+    // Place report pins are drawn last, so they take the tap first.
+    const pin = findReportPinAt(canvas, point.x, point.y, touch ? 20 : 14);
+    if (pin) {
+      closeTrackDetails();
+      hideClickDetails();
+      selectedReportKey = pin.key;
+      renderReportDetails(pin.key);
+      render();
+      document.getElementById("adminReportDetailsClose")?.focus();
+      return;
+    }
     const click = findClickMarkerAt(canvas, point.x, point.y);
     if (click) {
       // Tap markers win over a route line underneath them.
       closeTrackDetails();
+      hideReportDetails();
       selectedClickKey = clickTargetKey(click);
       renderClickDetails(selectedClickKey);
       render();
@@ -987,7 +1001,6 @@ function setupMapViewportHandlers(canvas, zoomInBtn, zoomOutBtn, resetMapBtn) {
       return;
     }
     if (viewMode !== "tracks" || activePage) return;
-    const touch = event.pointerType === "touch" || event.pointerType === "pen";
     const hit = findTrackAt(canvas, point.x, point.y, touch ? TRACK_TOLERANCE_TOUCH : TRACK_TOLERANCE_MOUSE);
     if (hit) openTrackDetails(hit.uid, false, hit.walk);
   });
@@ -1418,6 +1431,121 @@ function drawClickMarkers(ctx, w, h) {
   ctx.restore();
 }
 
+// ---- Reports layer: one diamond per place with reports (GET /api/admin/reports) ----
+
+const REPORT_STATUS_TEXT = { questioned: "Questioned", verified: "Verified", new: "New place", "new-confirmed": "New place, confirmed", conflict: "Conflicting reports", reported: "Reported" };
+const REPORT_OUTCOME_TEXT = { accepted: "Accepted", pending: "Waiting for more reports", conflicting: "Conflicting, held for review" };
+const REPORT_TYPE_TEXT = { CLOSED: "Closed", MOVED: "Moved", RENAMED: "Name changed", DETAILS_CHANGED: "Wrong details", WRONG_CATEGORY: "Wrong type", OPEN_CONFIRMED: "Confirmed open", NEW_PLACE: "Missing place" };
+const REPORT_PIN_COLOURS = { accepted: "#ff8a5c", pending: "#8ec5ff", conflicting: "#e58bff" };
+const REPORTS_STALE_MS = 5 * 60 * 1000; // switching the layer on again after this long asks the server again
+let adminReports = { on: false, status: "idle", pins: [], unplaced: 0, generatedAt: 0, loadedAt: 0 }; // status: idle | loading | loaded | failed
+let selectedReportKey = null;
+
+const reportPlural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+function reportsNoteText() {
+  const r = adminReports;
+  if (!r.on) return "";
+  if (r.status === "loading") return "Loading place reports…";
+  if (r.status === "failed") return "Couldn't load place reports.";
+  const unplaced = r.unplaced ? ` ${reportPlural(r.unplaced, "other place has", "other places have")} reports but no known position.` : "";
+  if (!r.pins.length && !r.unplaced) return "No place reports yet.";
+  return `${reportPlural(r.pins.length, "place", "places")} with reports shown.${unplaced}`;
+}
+
+// The toggle's pressed state, the note (a live region, written only when its words change), the Retry button and the legend swatch.
+function syncReportsUi() {
+  const r = adminReports;
+  document.getElementById("reportsToggleBtn")?.setAttribute("aria-pressed", String(r.on));
+  const legend = document.getElementById("adminReportsLegend");
+  if (legend) legend.hidden = !r.on;
+  const text = reportsNoteText();
+  setStatusText(document.getElementById("adminReportsNote"), text);
+  document.getElementById("adminReportsNoteBox")?.classList.toggle("is-idle", !text);
+  const retry = document.getElementById("adminReportsRetry");
+  if (retry) retry.hidden = !(r.on && r.status === "failed");
+}
+
+function drawReportPins(ctx, w, h) {
+  if (!adminReports.on || adminReports.status !== "loaded") return;
+  ctx.save();
+  for (const pin of adminReports.pins) {
+    const { x, y } = latLngToCanvas(pin.lat, pin.lon, w, h);
+    const selected = pin.key === selectedReportKey;
+    const r = selected ? 9 : 6.5;
+    ctx.shadowColor = "rgba(0, 0, 0, 0.6)";
+    ctx.shadowBlur = selected ? 8 : 4;
+    ctx.beginPath();
+    ctx.moveTo(x, y - r);
+    ctx.lineTo(x + r, y);
+    ctx.lineTo(x, y + r);
+    ctx.lineTo(x - r, y);
+    ctx.closePath();
+    ctx.fillStyle = REPORT_PIN_COLOURS[pin.outcome] || REPORT_PIN_COLOURS.pending;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.lineWidth = selected ? 3 : 1.5;
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.96)";
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function findReportPinAt(canvas, x, y, reach = 14) {
+  if (!adminReports.on || adminReports.status !== "loaded") return null;
+  const { width, height } = canvasCssSize(canvas);
+  if (!width || !height) return null;
+  let best = null;
+  let bestDistance = Infinity;
+  for (const pin of adminReports.pins) {
+    const point = latLngToCanvas(pin.lat, pin.lon, width, height);
+    const distance = Math.hypot(point.x - x, point.y - y);
+    if (distance <= reach && distance < bestDistance) { best = pin; bestDistance = distance; }
+  }
+  return best;
+}
+
+function renderReportDetails(key) {
+  const panel = document.getElementById("adminReportDetails");
+  const body = document.getElementById("adminReportDetailsBody");
+  const pin = adminReports.pins.find((p) => p.key === key);
+  if (!panel || !body) return;
+  if (!pin) { hideReportDetails(); return; }
+  const row = (label, value) => `<div class="admin-click-meta-row"><dt class="admin-click-meta-label">${escapeHtml(label)}</dt><dd class="admin-click-meta-value">${escapeHtml(value)}</dd></div>`;
+  body.innerHTML = `
+    <h2 id="adminReportDetailsTitle" class="admin-click-title">${escapeHtml(REPORT_STATUS_TEXT[pin.status] || "Place report")}</h2>
+    <p class="admin-click-subtitle">${escapeHtml(REPORT_TYPE_TEXT[pin.st] || "Place report")}</p>
+    <dl class="admin-click-meta">
+      ${row("Outcome", REPORT_OUTCOME_TEXT[pin.outcome] || pin.outcome)}
+      ${row("People reporting", String(pin.n))}
+      ${row("Last reported", pin.t ? formatEventTime(new Date(pin.t).toISOString()) : "Unknown time")}
+      ${row("Place", pin.key)}
+    </dl>
+    ${adminReports.unplaced ? `<p class="admin-click-muted">${escapeHtml(reportPlural(adminReports.unplaced, "other place has", "other places have"))} reports but no known position, so no pin.</p>` : ""}`;
+  panel.hidden = false;
+}
+
+function hideReportDetails() {
+  selectedReportKey = null;
+  const panel = document.getElementById("adminReportDetails");
+  if (panel) {
+    if (panel.contains(document.activeElement)) document.getElementById("adminCanvas")?.focus();
+    panel.hidden = true;
+  }
+  render();
+}
+
+// Back to the default (off, nothing kept): a new sign-in never sees the last session's pins.
+function resetReportsLayer() {
+  adminReports = { on: false, status: "idle", pins: [], unplaced: 0, generatedAt: 0, loadedAt: 0 };
+  selectedReportKey = null;
+  const panel = document.getElementById("adminReportDetails");
+  if (panel) panel.hidden = true;
+  const body = document.getElementById("adminReportDetailsBody");
+  if (body) body.textContent = "";
+  syncReportsUi();
+}
+
 // The marker colours are CSS tokens (--track-start, --track-stop) so the canvas and the legend cannot drift apart.
 let _trackColours = null;
 function trackMarkerColours() {
@@ -1680,6 +1808,7 @@ function renderClickDetails(key) {
 // The tap details and the track details are the only overlays, over the map (one at a time). Closing one hands focus back when focus was inside.
 function closeClickDetails() {
   if (selectedClickKey || !document.getElementById("adminClickDetails")?.hidden) hideClickDetails();
+  if (selectedReportKey || !document.getElementById("adminReportDetails")?.hidden) hideReportDetails();
   closeTrackDetails();
 }
 
@@ -1782,6 +1911,9 @@ function openTrackDetails(uid, fromList, walk) {
   selectedClickKey = null;
   const tap = document.getElementById("adminClickDetails");
   if (tap) tap.hidden = true;
+  selectedReportKey = null;
+  const reportSheet = document.getElementById("adminReportDetails");
+  if (reportSheet) reportSheet.hidden = true;
   selectedTrackUid = uid;
   trackSheetFromList = !!fromList;
   const panel = document.getElementById("adminTrackDetails");
@@ -2321,6 +2453,7 @@ async function adminBoot() {
   const trackDetailsClose = document.getElementById("adminTrackDetailsClose");
 
   let signedIn = false;
+  let reportsToken = 0; // guards the Reports layer's request: only the newest answer lands
   const initialQuery = new URLSearchParams(location.search);
   requestedWindow = AdminTools.normaliseWindow(initialQuery.get("days"));
   betaOnly = initialQuery.get("beta") === "1";
@@ -2519,6 +2652,8 @@ async function adminBoot() {
     selectedClickKey = null;
     // Nothing from this session may reappear at the next sign-in: close the tap details and the track sheet (closeClickDetails closes both), leave the pages and empty what they held.
     closeClickDetails();
+    reportsToken++;
+    resetReportsLayer();
     resetView();
     resetBetaPanel();
     communityToken++;
@@ -3114,6 +3249,55 @@ async function adminBoot() {
   if (clickDetailsClose) {
     clickDetailsClose.addEventListener("click", hideClickDetails);
   }
+
+  // Reports layer: off by default, fetched the first time it is switched on (and again when switched on after a
+  // failure or after a while), never with the tracking data. A failure is said in words; the raw answer is not shown.
+  async function loadReportsLayer() {
+    const token = ++reportsToken;
+    const sid = sessionId;
+    adminReports.status = "loading";
+    syncReportsUi();
+    let outcome = "failed";
+    let data = null;
+    try {
+      const resp = await adminFetch("/api/admin/reports", { credentials: "same-origin" });
+      if (resp.status === 401) outcome = "unauthorised";
+      else if (resp.ok) { data = await resp.json(); if (data && Array.isArray(data.pins)) outcome = "loaded"; }
+    } catch { /* offline or a broken answer: the note says so */ }
+    if (token !== reportsToken || sid !== sessionId) return;
+    if (outcome === "unauthorised") { forgetSession("Admin session expired. Sign in again."); return; }
+    if (outcome === "loaded") {
+      adminReports.pins = data.pins
+        .map((p) => ({ key: String(p.key), lat: Number(p.lat), lon: Number(p.lon), status: String(p.status), st: String(p.st), outcome: String(p.outcome), n: Number(p.n) || 0, t: Number(p.t) || 0 }))
+        .filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lon));
+      adminReports.unplaced = Math.max(0, Number(data.unplaced) || 0);
+      adminReports.generatedAt = Number(data.generatedAt) || 0;
+      adminReports.loadedAt = Date.now();
+    } else {
+      adminReports.pins = [];
+      adminReports.unplaced = 0;
+    }
+    adminReports.status = outcome;
+    syncReportsUi();
+    render();
+  }
+  function setReportsLayer(on) {
+    adminReports.on = on;
+    if (!on) {
+      reportsToken++; // an answer still on its way is ignored
+      if (adminReports.status === "loading") adminReports.status = "idle";
+      if (selectedReportKey || !document.getElementById("adminReportDetails")?.hidden) { hideReportDetails(); }
+      syncReportsUi();
+      render();
+      return;
+    }
+    const stale = adminReports.status !== "loaded" || Date.now() - adminReports.loadedAt > REPORTS_STALE_MS;
+    if (stale) loadReportsLayer();
+    else { syncReportsUi(); render(); }
+  }
+  document.getElementById("reportsToggleBtn")?.addEventListener("click", () => setReportsLayer(!adminReports.on));
+  document.getElementById("adminReportsRetry")?.addEventListener("click", () => { if (adminReports.on) loadReportsLayer(); });
+  document.getElementById("adminReportDetailsClose")?.addEventListener("click", hideReportDetails);
   if (trackDetailsClose) trackDetailsClose.addEventListener("click", closeTrackDetails);
   document.getElementById("adminTrackPrev")?.addEventListener("click", () => stepTrackWalk(-1));
   document.getElementById("adminTrackNext")?.addEventListener("click", () => stepTrackWalk(1));

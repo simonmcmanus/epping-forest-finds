@@ -66,6 +66,8 @@ The admin map supports:
 - redraws while dragging or pinching are coalesced to one per animation frame, and the canvas backing store is resized only when its size or the device pixel ratio changes
 - two-finger **pinch** zoom and pan: pointer events on the canvas (`touch-action: none`), zoom anchored at the midpoint of the two fingers and the map following the midpoint as it moves. Pure maths in `pinchViewport` (`js/admin-tools.js`, unit-tested), clamped to the same zoom limits as the buttons. A pinch never counts as a tap (no track or tap details open when the fingers lift), lifting one finger carries on as a one-finger pan from where the other finger is (no jump), a third finger is ignored, and a cancelled or lost pointer ends the gesture so no drag is left stuck. The result is saved like any other change.
 
+- **Reports** toggle (`#reportsToggleBtn`, beside Reset, `aria-pressed`, a check mark when on): the Reports layer, off by default (not remembered). The first time it is switched on the page fetches `GET /api/admin/reports` (with the cookie and `X-Requested-With: admin`; never with the tracking data), and again when switched on after a failure or after five minutes. One diamond per place with reports, coloured by outcome (accepted orange, waiting blue, conflicting purple) and drawn above tap markers; the legend gains "Place report" while it is on. `#adminReportsNote` (`role="status"`, under the controls) says "Loading place reports…", "N places with reports shown." plus "M other places have reports but no known position." (the unplaced count), "No place reports yet.", or on failure "Couldn't load place reports." with a **Retry** button; the raw answer is never shown. Switching it off hides the pins and closes their details; a 401 returns to sign-in; sign-out resets it to off.
+
 The current admin viewport is stored in `localStorage` under `ff-admin-map-viewport` as `{ zoom, panX, panY }`. Refreshing the admin page restores the same zoom and pan for that browser/device. Reset also persists the reset state. Buttons, wheel, drag and pinch all share this one state.
 
 #### Coordinate system
@@ -190,6 +192,10 @@ Click detail records can come from two sources:
 
 Admin suppresses duplicate derived navigation-click events when a matching explicit click exists for the same user/target near the same time.
 
+## Place report details
+
+Tapping a Reports pin (within about 14 px, 20 on touch) opens `#adminReportDetails` (same sheet style as tap details; one sheet at a time; Escape or the close button closes it and returns focus to the map). It shows the status (Questioned, Verified, New place, New place confirmed, Conflicting reports, Reported), the report type (Closed, Moved, Name changed, Wrong details, Wrong type, Confirmed open, Missing place), the outcome (Accepted, Waiting for more reports, Conflicting), people reporting, the last-reported time, the place key and the unplaced count. Never a person, note or photo.
+
 ## Navigation page
 
 **Page, not overlay.** `#adminNavigation` (like `#adminStatsPage`, `#adminCommunity` and `#adminBeta`, see "Pages") is a page-level view: a sibling of the map area inside `.admin-body`, beside the user sidebar (above the user strip on phones), taking the remaining space and scrolling on its own. It never sits on top of the map. While it is shown the whole map area is hidden (`hidden`): the canvas, map controls and legend are not rendered, and the tap details are closed. The canvas does not draw while hidden (a zero-size canvas is skipped); returning to a map view refits the map and the panel inset and redraws.
@@ -250,6 +256,9 @@ Who is signed in to the dashboard. Needs the `ff_admin` cookie and the `X-Reques
 
 ### `POST /api/admin/logout`
 Clears the `ff_admin` cookie (`Max-Age=0`). Needs the `X-Requested-With: admin` header (401 without it) so another site cannot sign an admin out. 200 `{ "ok": true }`. The community `ff_session` is untouched. Other methods get 405.
+
+### `GET /api/admin/reports`
+Admin only (Bearer password, or the `ff_admin` cookie with `X-Requested-With: admin`; 401 `{error}` otherwise, 405 for other methods, 503 on a store failure), `Cache-Control: no-store`. Answers `{ generatedAt, pins: [{ key, lat, lon, status, st, outcome, n, t }], unplaced }`: one pin per place target (`place:*`, `new:place:*`; trees are never pinned) from the `admin-reports` blob each snapshot rebuild stores (`adminReportsBlob`, `lib/community-computed.js`; the ledger is not read, and a missing blob is rebuilt once like `admin-stats`). `status` is questioned, verified, new, new-confirmed, conflict or reported (one unresolved report); `st` the report type; `outcome` accepted, pending or conflicting; `n` people reporting; `t` last report in ms. The position is the place's own (the target position the reporters saw, or a missing place's reporter fix); places the snapshot has none for are counted in `unplaced`. Fields are copied by name: no device, account, session, note, photo or report id.
 
 ### `GET /api/admin/tracks`
 Returns stored events from a recent time window. Requires admin access: the password Bearer, or the `ff_admin` cookie with the CSRF header (see Authentication above).
@@ -336,6 +345,12 @@ The local NDJSON fallback has no day layout, so it reads the whole file and filt
 [[redirects]]
   from = "/api/track"
   to   = "/.netlify/functions/track"
+  status = 200
+  force  = true
+
+[[redirects]]
+  from = "/api/admin/reports"
+  to   = "/.netlify/functions/admin-reports"
   status = 200
   force  = true
 
