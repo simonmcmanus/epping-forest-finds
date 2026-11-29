@@ -104,6 +104,7 @@ test.describe("Can't find this tree snapshots", () => {
     await expect(check.locator(".community-preselect-note")).toBeVisible();
     await expect(check.getByText("Tap No tree to send your report.")).toBeVisible();
     await expect(check.locator("[data-action='community-report'][data-status='NOT_HERE']")).toHaveClass(/is-chosen/);
+    await expect(check).not.toHaveClass(/community-highlight/);
     await dismissNudge(page);
     // The send line sits below the choices; bring it into the frame so the screenshot shows it.
     await check.locator(".community-preselect-note").scrollIntoViewIfNeeded();
