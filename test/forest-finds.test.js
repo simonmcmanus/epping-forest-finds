@@ -497,6 +497,7 @@ globalThis.__forestFindsTest = {
   markerOpacityFor,
   treeHashKey,
   clusterItemsByType,
+  clusterSplitScale,
   exitClusterExpansion,
   findTreeByHashKey,
   treeDisplayName,
@@ -1255,6 +1256,34 @@ test("no two map markers overlap, however densely different categories are packe
       }
     }
   }
+});
+
+test("tapping a dense cluster zooms to the smallest scale where its own members split into separate markers", () => {
+  const items = markerScatter(60, 40, ["tree", "landmark", "cow"]);
+  const group = { itemsByType: {}, items: items.map(({ item }) => item) };
+  for (const { type, item } of items) (group.itemsByType[type] || (group.itemsByType[type] = [])).push(item);
+  const scaled = (scale) => (p) => ({ x: p.x * scale, y: p.y * scale });
+  const buildAt = (scale) => {
+    app.resetMarkerGroupMemory();
+    return app.buildMapMarkers(markerLookup(items), scaled(scale));
+  };
+  assert.equal(buildAt(1).length, 1, "fixture: at the starting scale the whole group is one badge");
+
+  const scale = app.clusterSplitScale(group, 1, 220);
+  assert.ok(scale > 1 && scale < 220, "the group splits somewhere inside the zoom range");
+
+  const split = buildAt(scale);
+  assert.ok(split.length > 1, "one tap shows the group as several markers, not another single badge");
+  const members = split.flatMap((marker) => marker.items);
+  assert.equal(members.length, items.length, "the item set never changes on the way in");
+  assert.equal(new Set(members).size, items.length, "no member is lost or doubled");
+  assert.equal(buildAt(scale * 0.95).length, 1, "a little less zoom still leaves one badge, so this is the smallest split");
+});
+
+test("a cluster whose members stand on one spot never splits, so the camera keeps its normal fit", () => {
+  const items = Array.from({ length: 6 }, (_, i) => markerItem("tree", `s${i}`, 10, 10));
+  const group = { itemType: "tree", items: items.map(({ item }) => item) };
+  assert.equal(app.clusterSplitScale(group, 1, 220), null);
 });
 
 test("every item is in exactly one map marker, and a marker's count is its item count", () => {
