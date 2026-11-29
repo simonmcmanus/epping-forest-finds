@@ -497,6 +497,7 @@ globalThis.__forestFindsTest = {
   markerOpacityFor,
   treeHashKey,
   clusterItemsByType,
+  clusterSplitScale,
   exitClusterExpansion,
   findTreeByHashKey,
   treeDisplayName,
@@ -1256,6 +1257,84 @@ test("no two map markers overlap, however densely different categories are packe
       }
     }
   }
+});
+
+test("tapping a dense cluster zooms to the smallest scale where its own members split into separate markers", () => {
+  const items = markerScatter(60, 40, ["tree", "landmark", "cow"]);
+  const group = { itemsByType: {}, items: items.map(({ item }) => item) };
+  for (const { type, item } of items) (group.itemsByType[type] || (group.itemsByType[type] = [])).push(item);
+  const scaled = (scale) => (p) => ({ x: p.x * scale, y: p.y * scale });
+  const buildAt = (scale) => {
+    app.resetMarkerGroupMemory();
+    return app.buildMapMarkers(markerLookup(items), scaled(scale));
+  };
+  assert.equal(buildAt(1).length, 1, "fixture: at the starting scale the whole group is one badge");
+
+  const scale = app.clusterSplitScale(group, 1, 220);
+  assert.ok(scale > 1 && scale < 220, "the group splits somewhere inside the zoom range");
+
+  const split = buildAt(scale);
+  assert.ok(split.length > 1, "one tap shows the group as several markers, not another single badge");
+  const members = split.flatMap((marker) => marker.items);
+  assert.equal(members.length, items.length, "the item set never changes on the way in");
+  assert.equal(new Set(members).size, items.length, "no member is lost or doubled");
+  assert.equal(buildAt(scale * 0.95).length, 1, "a little less zoom still leaves one badge, so this is the smallest split");
+});
+
+// The camera wiring, not just the solver: the user-visible promise is that the viewport a tap on a
+// dense group lands on is one where that group shows as several markers, never the same badge again.
+// A tightly packed patch on a phone-sized map, with the reader standing beside it: the zoom that merely
+// frames the patch from where they stand is still one badge, so only the split-scale floor gets past it.
+function denseExpandedGroupFixture() {
+  resetData(app);
+  const items = markerScatter(250, 12, ["tree"]);
+  const group = { itemType: "tree", items: items.map(({ item }) => item) };
+  app.state.canvasVisibleWidth = 390;
+  app.state.canvasVisibleHeight = 420;
+  app.state.dataLoaded = true;
+  app.state.userLocation = { point: { x: -12, y: -12 }, latitude: 0, longitude: 0 };
+  app.state.baseFitScale = 1;
+  app.state.viewport = { scale: 1, tx: 0, ty: 0 };
+  app.state.clusterExpanded = group;
+  const splitScale = app.clusterSplitScale(group, 1, 220);
+  assert.ok(splitScale > 1, "fixture: the group needs real zoom before it splits");
+  return { items, splitScale };
+}
+
+function assertLandedOnSplitView(items, splitScale) {
+  const landed = app.state.viewport.scale;
+  assert.ok(landed >= splitScale, `the camera stopped at ${landed}x, short of the ${splitScale}x where the group splits`);
+  app.resetMarkerGroupMemory();
+  const markers = app.buildMapMarkers(markerLookup(items), (p) => ({ x: p.x * landed, y: p.y * landed }));
+  assert.ok(markers.length > 1, "the landed view shows the group as several markers, not the same single badge");
+}
+
+test("Nearby, heading up: the camera settles on a zoom where a tapped dense group has split into several markers", () => {
+  const { items, splitScale } = denseExpandedGroupFixture();
+  assert.equal(app.nearbyNavigationAnchorActive(), true, "fixture: this is the heading-up Nearby camera");
+  app.ensureOverviewTargetsVisible({ animate: false, force: true });
+  assertLandedOnSplitView(items, splitScale);
+  app.state.clusterExpanded = null;
+});
+
+test("Nearby with a place selected and Filters open (north-up fit): the camera lands on a zoom where the dense group has split", () => {
+  const { items, splitScale } = denseExpandedGroupFixture();
+  app.state.selected = { type: "tree", item: items[0].item };
+  app.state.filterScreenOpen = true;
+  app.state.canvasVisibleWidth = 120;
+  app.state.canvasVisibleHeight = 120;
+  assert.equal(app.nearbyNavigationAnchorActive(), false, "fixture: the flat bounding-box fit, not the heading-up camera");
+  app.ensureOverviewTargetsVisible({ animate: false, force: true });
+  assertLandedOnSplitView(items, splitScale);
+  app.state.clusterExpanded = null;
+  app.state.filterScreenOpen = false;
+  app.state.selected = null;
+});
+
+test("a cluster whose members stand on one spot never splits, so the camera keeps its normal fit", () => {
+  const items = Array.from({ length: 6 }, (_, i) => markerItem("tree", `s${i}`, 10, 10));
+  const group = { itemType: "tree", items: items.map(({ item }) => item) };
+  assert.equal(app.clusterSplitScale(group, 1, 220), null);
 });
 
 test("every item is in exactly one map marker, and a marker's count is its item count", () => {
@@ -3952,6 +4031,68 @@ test("the radius edge breathes while held at either zoom limit and fades on back
     }
   } finally {
     Date.now = realNow;
+  }
+});
+
+test("a live pinch keeps the floor it started with while the walking position drifts away from the nearest find", () => {
+  const isolated = loadAppForTests();
+  resetData(isolated);
+  isolated.state.userLocation = makePoint(isolated, 0, 0);
+  isolated.state.overviewFilters = ["trees"];
+  isolated.state.trees.push({ id: "near-tree", commonName: "Near tree", ...makePoint(isolated, 0.002, 0) });
+  const startFloor = isolated.walkingRadiusFloorMinutes(isolated.nearbyOrigin());
+  const pinchedTo = startFloor + 0.4;
+  isolated.beginZoomGesture("pinch");
+  try {
+    isolated.applyWalkingRadiusGesture(pinchedTo);
+    assert.ok(Math.abs(isolated.state.walkingDistanceMinutes - pinchedTo) < 1e-9);
+    // The glide carries the walker further from the nearest find mid-gesture.
+    isolated.state.userLocation = makePoint(isolated, -0.002, 0);
+    assert.ok(isolated.walkingRadiusFloorMinutes(isolated.nearbyOrigin()) > pinchedTo, "sanity: a fresh scan would now sit above the pinch");
+    isolated.applyWalkingRadiusGesture(pinchedTo - 0.1);
+    assert.ok(isolated.state.walkingDistanceMinutes < pinchedTo, "the radius keeps following the fingers inward, never pushed back out");
+    assert.ok(Math.abs(isolated.state.walkingDistanceMinutes - (pinchedTo - 0.1)) < 1e-9);
+  } finally {
+    isolated.endZoomGesture("pinch");
+  }
+  // Once the gesture is over the floor is live again.
+  assert.ok(isolated.walkingRadiusFloorMinutes(isolated.nearbyOrigin()) > pinchedTo);
+});
+
+test("becoming far from the forest mid-gesture rescans the floor from the High Beach stand-in", () => {
+  const isolated = loadAppForTests();
+  resetData(isolated);
+  isolated.state.userLocation = makePoint(isolated, 0, 0);
+  isolated.state.farFromForest = false;
+  isolated.state.overviewFilters = ["trees"];
+  isolated.state.trees.push({ id: "near-tree", commonName: "Near tree", ...makePoint(isolated, 0.002, 0) });
+  isolated.beginZoomGesture("pinch");
+  try {
+    const live = isolated.applyWalkingRadiusGesture(1);
+    isolated.state.farFromForest = true;
+    const standInFloor = isolated.walkingRadiusFloorMinutes(isolated.nearbyOrigin());
+    assert.ok(standInFloor > live, "sanity: the stand-in origin has a different floor");
+    const far = isolated.applyWalkingRadiusGesture(1);
+    assert.ok(far > live, "the floor now measures from the stand-in");
+  } finally {
+    isolated.endZoomGesture("pinch");
+  }
+});
+
+test("choosing a new Nearby anchor mid-gesture rescans the floor", () => {
+  const isolated = loadAppForTests();
+  resetData(isolated);
+  isolated.state.userLocation = makePoint(isolated, 0, 0);
+  isolated.state.overviewFilters = ["trees"];
+  isolated.state.trees.push({ id: "near-tree", commonName: "Near tree", ...makePoint(isolated, 0.002, 0) });
+  isolated.beginZoomGesture("pinch");
+  try {
+    const first = isolated.applyWalkingRadiusGesture(1);
+    isolated.state.nearbyAnchor = makePoint(isolated, -0.004, 0);
+    const second = isolated.applyWalkingRadiusGesture(1);
+    assert.ok(second > first, "the floor now measures from the chosen anchor");
+  } finally {
+    isolated.endZoomGesture("pinch");
   }
 });
 
@@ -6903,7 +7044,7 @@ test("opening a selection in the settle window after a wheel glide arrives keeps
   });
 });
 
-test("a GPS fix or filter change mid-gesture refreshes the cached radius floor, an unchanged origin does not", () => {
+test("a filter change mid-gesture refreshes the held radius floor, a GPS fix does not", () => {
   setUpWheelNearby(app);
   withCountedCalls(["walkingRadiusFloorMinutes"], (counts, flush) => {
     setFingers(100);
@@ -6914,7 +7055,14 @@ test("a GPS fix or filter change mid-gesture refreshes the cached radius floor, 
     setFingers(200);
     app.updateNearbyRadiusPinch();
     flush();
-    assert.equal(counts.walkingRadiusFloorMinutes, 2, "the floor is measured again from the new origin");
+    assert.equal(counts.walkingRadiusFloorMinutes, 1, "a moving position does not rescan the held floor");
+    const filters = app.state.overviewFilters;
+    app.state.overviewFilters = [...filters, "landmarks"];
+    setFingers(210);
+    app.updateNearbyRadiusPinch();
+    flush();
+    app.state.overviewFilters = filters;
+    assert.equal(counts.walkingRadiusFloorMinutes, 2, "a filter change measures the floor again");
     app.endNearbyRadiusPinch();
   });
   app.state.activePointers.clear();
