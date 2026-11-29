@@ -227,8 +227,8 @@ test.describe("Radius zoom limit feedback", () => {
       await page.clock.fastForward(280);
       // The release fade is a 260 ms curve on the app's own clock. Wait for the app to report the
       // light fully gone (stepping the paused clock a frame at a time) rather than trusting that one
-      // jump landed past the end of the curve: a sample taken a few tens of ms early still carries
-      // about 1% of the lit colour, which is the residue this assertion must not mistake for a stuck edge.
+      // jump landed past the end of the curve. Probable cause of the CI flake, not reproduced locally:
+      // a sample taken a few tens of ms before the curve ends still carries about 1% of the lit colour.
       await expect.poll(async () => {
         await page.clock.runFor(16);
         return page.evaluate(() => walkingRadiusLimitOpacity());
