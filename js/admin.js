@@ -1438,7 +1438,7 @@ const REPORT_OUTCOME_TEXT = { accepted: "Accepted", pending: "Waiting for more r
 const REPORT_TYPE_TEXT = { CLOSED: "Closed", MOVED: "Moved", RENAMED: "Name changed", DETAILS_CHANGED: "Wrong details", WRONG_CATEGORY: "Wrong type", OPEN_CONFIRMED: "Confirmed open", NEW_PLACE: "Missing place" };
 const REPORT_PIN_COLOURS = { accepted: "#ff8a5c", pending: "#8ec5ff", conflicting: "#e58bff" };
 const REPORTS_STALE_MS = 5 * 60 * 1000; // switching the layer on again after this long asks the server again
-let adminReports = { on: false, status: "idle", pins: [], unplaced: 0, generatedAt: 0, loadedAt: 0 }; // status: idle | loading | loaded | failed
+let adminReports = { on: false, status: "idle", pins: [], unplaced: 0, truncated: 0, retrying: false, generatedAt: 0, loadedAt: 0 }; // status: idle | loading | loaded | failed
 let selectedReportKey = null;
 
 const reportPlural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -1446,24 +1446,62 @@ const reportPlural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 function reportsNoteText() {
   const r = adminReports;
   if (!r.on) return "";
-  if (r.status === "loading") return "Loading place reports…";
+  if (r.status === "loading") return r.retrying ? "Retrying…" : "Loading place reports…";
   if (r.status === "failed") return "Couldn't load place reports.";
-  const unplaced = r.unplaced ? ` ${reportPlural(r.unplaced, "other place has", "other places have")} reports but no known position.` : "";
+  const missing = r.unplaced ? reportPlural(r.unplaced, "place has", "places have") + " reports but no known position" : "";
   if (!r.pins.length && !r.unplaced) return "No place reports yet.";
-  return `${reportPlural(r.pins.length, "place", "places")} with reports shown.${unplaced}`;
+  const older = r.truncated ? ` Showing the most recent ${r.pins.length}; ${r.truncated} older not shown.` : "";
+  if (!r.pins.length) return `${missing}, so none are shown.${older}`;
+  const other = r.unplaced ? ` ${reportPlural(r.unplaced, "other place has", "other places have")} reports but no known position.` : "";
+  return `${reportPlural(r.pins.length, "place", "places")} with reports shown.${other}${older}`;
 }
 
-// The toggle's pressed state, the note (a live region, written only when its words change), the Retry button and the legend swatch.
+// The keyboard and screen-reader route to the pins: the same sheet a tap on the canvas opens.
+function reportPinLabel(pin) {
+  return `${REPORT_STATUS_TEXT[pin.status] || "Place report"}: ${REPORT_TYPE_TEXT[pin.st] || "place report"} (${pin.key})`;
+}
+
+function syncReportsList() {
+  const box = document.getElementById("adminReportsListBox");
+  const list = document.getElementById("adminReportsList");
+  if (!box || !list) return;
+  const show = adminReports.on && adminReports.status === "loaded" && adminReports.pins.length > 0;
+  box.hidden = !show;
+  if (!show) { list.textContent = ""; return; }
+  const summary = document.getElementById("adminReportsListSummary");
+  if (summary) summary.textContent = `Place list (${adminReports.pins.length})`;
+  if (list.dataset.generated === `${adminReports.loadedAt}`) return;
+  list.dataset.generated = `${adminReports.loadedAt}`;
+  list.textContent = "";
+  for (const pin of adminReports.pins) {
+    const li = document.createElement("li");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.reportKey = pin.key;
+    button.textContent = reportPinLabel(pin);
+    li.appendChild(button);
+    list.appendChild(li);
+  }
+}
+
+// The toggle's pressed state, the note (a live region, written only when its words change), the Retry button, the list and the legend rows.
 function syncReportsUi() {
   const r = adminReports;
   document.getElementById("reportsToggleBtn")?.setAttribute("aria-pressed", String(r.on));
-  const legend = document.getElementById("adminReportsLegend");
-  if (legend) legend.hidden = !r.on;
+  document.querySelectorAll(".admin-legend-report").forEach((row) => { row.hidden = !r.on; });
   const text = reportsNoteText();
   setStatusText(document.getElementById("adminReportsNote"), text);
   document.getElementById("adminReportsNoteBox")?.classList.toggle("is-idle", !text);
   const retry = document.getElementById("adminReportsRetry");
-  if (retry) retry.hidden = !(r.on && r.status === "failed");
+  if (retry) {
+    // Stays in place (aria-disabled, not removed) while retrying, so keyboard focus is never lost.
+    const hide = !(r.on && (r.status === "failed" || (r.status === "loading" && r.retrying)));
+    if (hide && document.activeElement === retry) document.getElementById("reportsToggleBtn")?.focus(); // never drop focus to the page body
+    retry.hidden = hide;
+    retry.setAttribute("aria-disabled", String(r.status === "loading"));
+    retry.textContent = r.status === "loading" ? "Retrying…" : "Retry";
+  }
+  syncReportsList();
 }
 
 function drawReportPins(ctx, w, h) {
@@ -1476,10 +1514,14 @@ function drawReportPins(ctx, w, h) {
     ctx.shadowColor = "rgba(0, 0, 0, 0.6)";
     ctx.shadowBlur = selected ? 8 : 4;
     ctx.beginPath();
-    ctx.moveTo(x, y - r);
-    ctx.lineTo(x + r, y);
-    ctx.lineTo(x, y + r);
-    ctx.lineTo(x - r, y);
+    // A shape per outcome, so colour is not the only cue: diamond accepted, square waiting, triangle conflicting.
+    if (pin.outcome === "conflicting") {
+      ctx.moveTo(x, y - r); ctx.lineTo(x + r, y + r * 0.8); ctx.lineTo(x - r, y + r * 0.8);
+    } else if (pin.outcome === "pending") {
+      const q = r * 0.8; ctx.rect(x - q, y - q, q * 2, q * 2);
+    } else {
+      ctx.moveTo(x, y - r); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r, y);
+    }
     ctx.closePath();
     ctx.fillStyle = REPORT_PIN_COLOURS[pin.outcome] || REPORT_PIN_COLOURS.pending;
     ctx.fill();
@@ -1513,15 +1555,15 @@ function renderReportDetails(key) {
   if (!pin) { hideReportDetails(); return; }
   const row = (label, value) => `<div class="admin-click-meta-row"><dt class="admin-click-meta-label">${escapeHtml(label)}</dt><dd class="admin-click-meta-value">${escapeHtml(value)}</dd></div>`;
   body.innerHTML = `
-    <h2 id="adminReportDetailsTitle" class="admin-click-title">${escapeHtml(REPORT_STATUS_TEXT[pin.status] || "Place report")}</h2>
+    <h2 id="adminReportDetailsTitle" class="admin-click-title">Place report: ${escapeHtml(REPORT_STATUS_TEXT[pin.status] || "Reported")}</h2>
     <p class="admin-click-subtitle">${escapeHtml(REPORT_TYPE_TEXT[pin.st] || "Place report")}</p>
     <dl class="admin-click-meta">
       ${row("Outcome", REPORT_OUTCOME_TEXT[pin.outcome] || pin.outcome)}
-      ${row("People reporting", String(pin.n))}
+      ${row("Reporters nearby", String(pin.n))}
       ${row("Last reported", pin.t ? formatEventTime(new Date(pin.t).toISOString()) : "Unknown time")}
-      ${row("Place", pin.key)}
+      ${row("Place ID", pin.key)}
     </dl>
-    ${adminReports.unplaced ? `<p class="admin-click-muted">${escapeHtml(reportPlural(adminReports.unplaced, "other place has", "other places have"))} reports but no known position, so no pin.</p>` : ""}`;
+  `;
   panel.hidden = false;
 }
 
@@ -1537,7 +1579,7 @@ function hideReportDetails() {
 
 // Back to the default (off, nothing kept): a new sign-in never sees the last session's pins.
 function resetReportsLayer() {
-  adminReports = { on: false, status: "idle", pins: [], unplaced: 0, generatedAt: 0, loadedAt: 0 };
+  adminReports = { on: false, status: "idle", pins: [], unplaced: 0, truncated: 0, retrying: false, generatedAt: 0, loadedAt: 0 };
   selectedReportKey = null;
   const panel = document.getElementById("adminReportDetails");
   if (panel) panel.hidden = true;
@@ -3252,18 +3294,22 @@ async function adminBoot() {
 
   // Reports layer: off by default, fetched the first time it is switched on (and again when switched on after a
   // failure or after a while), never with the tracking data. A failure is said in words; the raw answer is not shown.
-  async function loadReportsLayer() {
+  async function loadReportsLayer({ retry = false } = {}) {
     const token = ++reportsToken;
     const sid = sessionId;
     adminReports.status = "loading";
+    adminReports.retrying = retry;
     syncReportsUi();
+    // A request that never answers ends in the failed note with Retry, like a map layer.
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), ADMIN_LAYER_TIMEOUT_MS);
     let outcome = "failed";
     let data = null;
     try {
-      const resp = await adminFetch("/api/admin/reports", { credentials: "same-origin" });
+      const resp = await adminFetch("/api/admin/reports", { credentials: "same-origin", signal: controller.signal });
       if (resp.status === 401) outcome = "unauthorised";
       else if (resp.ok) { data = await resp.json(); if (data && Array.isArray(data.pins)) outcome = "loaded"; }
-    } catch { /* offline or a broken answer: the note says so */ }
+    } catch { /* offline, timed out or a broken answer: the note says so */ } finally { clearTimeout(timer); }
     if (token !== reportsToken || sid !== sessionId) return;
     if (outcome === "unauthorised") { forgetSession("Admin session expired. Sign in again."); return; }
     if (outcome === "loaded") {
@@ -3271,13 +3317,16 @@ async function adminBoot() {
         .map((p) => ({ key: String(p.key), lat: Number(p.lat), lon: Number(p.lon), status: String(p.status), st: String(p.st), outcome: String(p.outcome), n: Number(p.n) || 0, t: Number(p.t) || 0 }))
         .filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lon));
       adminReports.unplaced = Math.max(0, Number(data.unplaced) || 0);
+      adminReports.truncated = Math.max(0, Number(data.truncated) || 0);
       adminReports.generatedAt = Number(data.generatedAt) || 0;
       adminReports.loadedAt = Date.now();
     } else {
       adminReports.pins = [];
       adminReports.unplaced = 0;
+      adminReports.truncated = 0;
     }
     adminReports.status = outcome;
+    adminReports.retrying = false;
     syncReportsUi();
     render();
   }
@@ -3296,7 +3345,17 @@ async function adminBoot() {
     else { syncReportsUi(); render(); }
   }
   document.getElementById("reportsToggleBtn")?.addEventListener("click", () => setReportsLayer(!adminReports.on));
-  document.getElementById("adminReportsRetry")?.addEventListener("click", () => { if (adminReports.on) loadReportsLayer(); });
+  document.getElementById("adminReportsRetry")?.addEventListener("click", () => { if (adminReports.on && adminReports.status === "failed") loadReportsLayer({ retry: true }); });
+  document.getElementById("adminReportsList")?.addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-report-key]");
+    if (!button) return;
+    closeTrackDetails();
+    hideClickDetails();
+    selectedReportKey = button.dataset.reportKey;
+    renderReportDetails(selectedReportKey);
+    render();
+    document.getElementById("adminReportDetailsClose")?.focus();
+  });
   document.getElementById("adminReportDetailsClose")?.addEventListener("click", hideReportDetails);
   if (trackDetailsClose) trackDetailsClose.addEventListener("click", closeTrackDetails);
   document.getElementById("adminTrackPrev")?.addEventListener("click", () => stepTrackWalk(-1));

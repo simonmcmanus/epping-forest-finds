@@ -473,6 +473,46 @@ test.describe("Community place checks", () => {
     expect(typeof ledger[0].targetLat).toBe("number");
     expect(typeof ledger[0].targetLon).toBe("number");
     expect(ledger[0].note).toBeUndefined();
+    // No reporter location here, so none is sent (a missing fix is never turned into 0,0).
+    expect(ledger[0].lat).toBeUndefined();
+    expect(ledger[0].lon).toBeUndefined();
+  });
+
+  test("a closure made offline sends one issue and one ledger report when the connection returns", async ({ page }) => {
+    const ledger = [];
+    const issues = [];
+    await page.route(REPORT_URL, (route) => { ledger.push(route.request().postDataJSON()); return route.fulfill({ status: 200, contentType: "application/json", body: "{}" }); });
+    await page.route(ISSUE_URL, (route) => { issues.push(route.request().postDataJSON()); return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) }); });
+    await openCheck(page);
+    await page.click(".community-check-place .community-or");
+    await openCheck(page);
+    await page.click("[data-action='community-place-choose'][data-status='CLOSED']");
+    await page.context().setOffline(true);
+    await page.click("[data-action='community-send-place']");
+    await page.waitForTimeout(500);
+    expect(issues).toHaveLength(0);
+    expect(ledger).toHaveLength(0);
+    await page.context().setOffline(false);
+    await expect.poll(() => issues.length).toBe(1);
+    await expect.poll(() => ledger.length).toBe(1);
+    expect(ledger[0].id).toBe(issues[0].requestId);
+  });
+
+  test("a ledger copy the server refuses leaves the visible report as sent for review, never failed", async ({ page }) => {
+    const ledger = [];
+    await page.route(REPORT_URL, (route) => { ledger.push(1); return route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ error: "bad target" }) }); });
+    await page.route(ISSUE_URL, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, issueUrl: "https://github.com/x/y/issues/1" }) }));
+    await openCheck(page);
+    await page.click(".community-check-place .community-or");
+    await openCheck(page);
+    await page.click("[data-action='community-place-choose'][data-status='CLOSED']");
+    await page.click("[data-action='community-send-place']");
+    await expect.poll(() => ledger.length).toBe(1);
+    await page.click("#reportToggle");
+    await page.click("#communityReportsDetails summary");
+    const row = page.locator(".community-log-item").first();
+    await expect(row).toContainText("Sent for review");
+    await expect(row).not.toContainText("Couldn't send");
   });
 
   test("a place move stays an issue only, because the form has no new position for the ledger", async ({ page }) => {

@@ -97,20 +97,26 @@
           <button id="zoomInBtn" class="admin-map-control" type="button" aria-label="Zoom in">+</button>
           <button id="zoomOutBtn" class="admin-map-control" type="button" aria-label="Zoom out">-</button>
           <button id="resetMapBtn" class="admin-map-control reset" type="button">Reset</button>
-          <button id="reportsToggleBtn" class="admin-map-control reports" type="button" aria-pressed="false" aria-describedby="adminReportsNote">Reports</button>
-        </div>
+          <button id="reportsToggleBtn" class="admin-map-control reports" type="button" aria-pressed="false" aria-describedby="adminReportsNote">Place reports</button>
 
-        <!-- Reports layer note: always in the page (empty until the layer is switched on), so its messages are announced. -->
-        <div id="adminReportsNoteBox" class="admin-reports-note is-idle">
-          <span id="adminReportsNote" role="status"></span>
-          <button id="adminReportsRetry" class="admin-layer-retry" type="button" hidden>Retry</button>
+          <!-- Reports layer note: always in the page (empty until the layer is switched on), so its messages are announced. It sits in the controls' flow, so it follows them when they wrap. -->
+          <div id="adminReportsNoteBox" class="admin-reports-note is-idle">
+            <span id="adminReportsNote" role="status"></span>
+            <button id="adminReportsRetry" class="admin-layer-retry" type="button" hidden>Retry</button>
+            <details id="adminReportsListBox" class="admin-reports-listbox" hidden>
+              <summary id="adminReportsListSummary">Place list</summary>
+              <ul id="adminReportsList" class="admin-reports-list"></ul>
+            </details>
+          </div>
         </div>
 
         <div class="admin-legend">
           <div><span class="admin-legend-dot" style="background:#4fc97e"></span>Location ping</div>
           <div><span class="admin-legend-dot" style="background:rgba(255,200,50,0.8)"></span>Tap / click</div>
           <div><span class="admin-legend-dot" style="background:rgba(47,111,78,0.4)"></span>Forest area</div>
-          <div id="adminReportsLegend" hidden><span class="admin-legend-pin" aria-hidden="true"></span>Place report</div>
+          <div class="admin-legend-report" hidden><span class="admin-legend-pin accepted" aria-hidden="true"></span>Report accepted</div>
+          <div class="admin-legend-report" hidden><span class="admin-legend-pin pending" aria-hidden="true"></span>Report waiting</div>
+          <div class="admin-legend-report" hidden><span class="admin-legend-pin conflicting" aria-hidden="true"></span>Report conflicting</div>
           <div class="admin-legend-track"><span class="admin-track-key admin-track-key-start" aria-hidden="true"></span>Track start</div>
           <div class="admin-legend-track"><span class="admin-track-key admin-track-key-stop" aria-hidden="true"></span>Track stop</div>
         </div>

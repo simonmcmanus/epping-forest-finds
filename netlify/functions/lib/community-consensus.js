@@ -70,6 +70,9 @@ function validateReport(r) {
   } else if (typeof r.target !== "string" || !/^(tree|place):\S{1,74}$/.test(r.target)) {
     return "bad target";
   }
+  for (const [name, limit] of [["lat", 90], ["targetLat", 90], ["newLat", 90], ["lon", 180], ["targetLon", 180], ["newLon", 180]]) {
+    if (Number.isFinite(r[name]) && Math.abs(r[name]) > limit) return "position out of range";
+  }
   if (r.status === "MOVED" && (!Number.isFinite(r.newLat) || !Number.isFinite(r.newLon))) return "MOVED needs newLat/newLon";
   return null;
 }
@@ -218,9 +221,24 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
     else if (entry && entry.s === "new") { status = "new"; }
     const questions = list.filter((r) => statusClass(r.kind, r.status) !== "confirm");
     const [st] = mostCommon((questions.length ? questions : list).map((r) => r.status));
-    const at = target.startsWith("new:") ? list[0] : list.find((r) => Number.isFinite(r.targetLat) && Number.isFinite(r.targetLon));
-    const lat = at ? (target.startsWith("new:") ? at.lat : at.targetLat) : null;
-    const lon = at ? (target.startsWith("new:") ? at.lon : at.targetLon) : null;
+    // Deterministic whatever order the ledger came in: earliest report first (time, then id).
+    const ordered = [...list].sort((a, b) => (a.ts || 0) - (b.ts || 0) || String(a.id).localeCompare(String(b.id)));
+    let lat = null;
+    let lon = null;
+    if (target.startsWith("new:")) {
+      lat = ordered[0].lat;
+      lon = ordered[0].lon;
+    } else {
+      // The position most reporters saw for the place; a tie goes to the earliest report.
+      const tally = new Map();
+      for (const r of ordered) {
+        if (!Number.isFinite(r.targetLat) || !Number.isFinite(r.targetLon)) continue;
+        const k = `${r.targetLat.toFixed(6)},${r.targetLon.toFixed(6)}`;
+        tally.set(k, (tally.get(k) || 0) + 1);
+      }
+      const best = [...tally.entries()].sort((a, b) => b[1] - a[1])[0];
+      if (best) [lat, lon] = best[0].split(",").map(Number);
+    }
     adminPlaces.push({
       key: target,
       lat: Number.isFinite(lat) ? Number(lat.toFixed(6)) : null,
@@ -228,7 +246,7 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
       status,
       st,
       outcome,
-      n: list.length,
+      n: list.filter(isNear).length, // near reporters only, the ones the outcome is decided by
       t: Math.max(...list.map((r) => r.ts || 0)),
     });
   }

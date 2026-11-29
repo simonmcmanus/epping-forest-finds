@@ -150,7 +150,7 @@ test("the response and the stored blob hold no device, account, note, photo or r
   }
   const allowed = ["key", "lat", "lon", "status", "st", "outcome", "n", "t"].sort();
   for (const pin of JSON.parse(body).pins) assert.deepEqual(Object.keys(pin).sort(), allowed);
-  assert.deepEqual(Object.keys(JSON.parse(body)).sort(), ["generatedAt", "pins", "unplaced"]);
+  assert.deepEqual(Object.keys(JSON.parse(body)).sort(), ["generatedAt", "pins", "truncated", "unplaced"]);
 }));
 
 test("a stored blob with extra fields is still answered with the named fields only", () => withEnv(async () => {
@@ -199,4 +199,51 @@ test("with no place reports at all the answer is empty, not an error", () => wit
   const { statusCode, json } = await call(bearer());
   assert.equal(statusCode, 200);
   assert.deepEqual({ pins: json.pins, unplaced: json.unplaced }, { pins: [], unplaced: 0 });
+}));
+
+test("a null or empty target position is not pinned at 0,0, and an out-of-range one is refused", () => withEnv(async () => {
+  const report = require("../netlify/functions/community-report.js");
+  const store = memoryStore();
+  report.setStore(store);
+  adminReports.setStore(store);
+  const post = (body) => report.handler({ httpMethod: "POST", headers: {}, body: JSON.stringify(body) });
+  const base = { kind: "place", status: "CLOSED", target: "place:id:node/77" };
+  assert.equal((await post({ ...base, id: "nullpos-0001", deviceId: "device-secret-aaaa", targetLat: null, targetLon: "", lat: null, lon: "" })).statusCode, 200);
+  assert.equal((await post({ ...base, id: "nullpos-0002", deviceId: "device-secret-bbbb", targetLat: null, targetLon: null })).statusCode, 200);
+  assert.equal((await post({ ...base, id: "badpos-0001", deviceId: "device-secret-cccc", targetLat: 91, targetLon: 0.1 })).statusCode, 400);
+  assert.equal((await post({ ...base, id: "badpos-0002", deviceId: "device-secret-cccc", targetLat: 51.6, targetLon: 181 })).statusCode, 400);
+  await computed.rebuildComputed(store);
+  const { json } = await call(bearer());
+  assert.deepEqual(json.pins, []);
+  assert.equal(json.unplaced, 1);
+}));
+
+test("the place's position and a missing place's position do not depend on the order reports were read", () => withEnv(async () => {
+  const mk = (id, deviceId, lat, ts) => placeReport({ id, deviceId, targetLat: lat, targetLon: 0.04, lat, ts });
+  const reports = [mk("order-0001", "device-secret-aaaa", 51.6601, 10), mk("order-0002", "device-secret-bbbb", 51.66, 20), mk("order-0003", "device-secret-cccc", 51.66, 30)];
+  const seen = [];
+  for (const list of [reports, [...reports].reverse()]) {
+    const store = await seed(list);
+    await computed.rebuildComputed(store);
+    seen.push((await call(bearer())).json.pins[0].lat);
+  }
+  assert.deepEqual(seen, [51.66, 51.66]);
+}));
+
+test("the pins are capped, most recent first, and the overflow is reported", () => {
+  const places = Array.from({ length: computed.ADMIN_REPORTS_MAX_PINS + 5 }, (_, i) => ({ key: `place:p${i}`, lat: 51.6, lon: 0.1, status: "reported", st: "CLOSED", outcome: "pending", n: 1, t: i }));
+  const blob = computed.adminReportsBlob(places, 1);
+  assert.equal(blob.pins.length, computed.ADMIN_REPORTS_MAX_PINS);
+  assert.equal(blob.truncated, 5);
+  assert.equal(blob.pins[0].t, computed.ADMIN_REPORTS_MAX_PINS + 4);
+});
+
+test("the pin count is near reporters only", () => withEnv(async () => {
+  const store = await seed([
+    placeReport({ id: "near-00001", deviceId: "device-secret-aaaa" }),
+    placeReport({ id: "near-00002", deviceId: "device-secret-bbbb" }),
+    placeReport({ id: "near-00003", deviceId: "device-secret-cccc", lat: 51.7, lon: 0.2 }),
+  ]);
+  await computed.rebuildComputed(store);
+  assert.equal((await call(bearer())).json.pins[0].n, 2);
 }));

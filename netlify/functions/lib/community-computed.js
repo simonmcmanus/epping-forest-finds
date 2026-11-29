@@ -15,6 +15,7 @@ const DEFAULT_TTL_MINUTES = 60;
 const SCORE_SHARDS = 256;
 const ADMIN_STATS_KEY = "admin-stats";
 const ADMIN_REPORTS_KEY = "admin-reports";
+const ADMIN_REPORTS_MAX_PINS = 2000;
 
 function ttlMs() {
   const minutes = Number(process.env.COMMUNITY_TTL_MINUTES);
@@ -42,7 +43,9 @@ function adminReportsBlob(places, generatedAt) {
     });
   }
   pins.sort((a, b) => b.t - a.t || a.key.localeCompare(b.key));
-  return { generatedAt, pins, unplaced };
+  // A bounded blob however many places are reported: the most recent pins, and how many were left off.
+  const truncated = Math.max(0, pins.length - ADMIN_REPORTS_MAX_PINS);
+  return { generatedAt, pins: pins.slice(0, ADMIN_REPORTS_MAX_PINS), unplaced, truncated };
 }
 
 const EMPTY_SCORE = { points: 0, reports: 0, verified: 0, confirmed: 0, validated: 0, fixed: 0 };
@@ -147,4 +150,4 @@ async function loadScore(store, deviceId) {
   return { ...EMPTY_SCORE, ...((shard && shard.scores && shard.scores[deviceId]) || {}), generatedAt: shard ? shard.generatedAt : 0 };
 }
 
-module.exports = { loadComputed, rebuildComputed, loadAdminStats, loadAdminReports, adminReportsBlob, loadScore, scoreShard, EMPTY_SCORE, loadAdventureTargets };
+module.exports = { ADMIN_REPORTS_MAX_PINS, loadComputed, rebuildComputed, loadAdminStats, loadAdminReports, adminReportsBlob, loadScore, scoreShard, EMPTY_SCORE, loadAdventureTargets };

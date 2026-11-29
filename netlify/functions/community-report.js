@@ -22,6 +22,9 @@ function respond(statusCode, body) {
 let storeOverride = null;
 exports.setStore = (store) => { storeOverride = store; };
 
+// null and "" mean "not given" (Number(null) is 0, a point in the Atlantic), so they stay missing.
+const given = (v) => (v == null || v === "" ? undefined : Number(v));
+
 exports.handler = async (event) => {
   if (event.httpMethod !== "POST") return respond(405, { error: "POST only" });
   const raw = event.isBase64Encoded ? Buffer.from(event.body || "", "base64").toString("utf8") : (event.body || "");
@@ -36,14 +39,14 @@ exports.handler = async (event) => {
     kind: input.kind,
     target: input.target,
     status: input.status,
-    targetLat: Number(input.targetLat),
-    targetLon: Number(input.targetLon),
-    lat: input.lat == null ? undefined : Number(input.lat),
-    lon: input.lon == null ? undefined : Number(input.lon),
+    targetLat: given(input.targetLat) ?? NaN,
+    targetLon: given(input.targetLon) ?? NaN,
+    lat: given(input.lat),
+    lon: given(input.lon),
     tagNumber: typeof input.tagNumber === "string" || typeof input.tagNumber === "number" ? String(input.tagNumber).trim().slice(0, 20) : undefined,
     accuracy: input.accuracy == null ? undefined : Number(input.accuracy),
-    newLat: input.newLat == null ? undefined : Number(input.newLat),
-    newLon: input.newLon == null ? undefined : Number(input.newLon),
+    newLat: given(input.newLat),
+    newLon: given(input.newLon),
     adventure: input.adventure === true,
     note: typeof input.note === "string" ? input.note.slice(0, 500) : undefined,
     ts: Date.now(),

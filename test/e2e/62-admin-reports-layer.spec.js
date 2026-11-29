@@ -8,12 +8,13 @@ const json = (route, status, data) => route.fulfill({ status, contentType: "appl
 const TRACKS = { locations: [], clicks: [], meta: { storeName: "tracking-test", context: "test", windowDays: 30 } };
 const PIN = { key: "place:id:node/42", lat: 51.66, lon: 0.04, status: "questioned", st: "CLOSED", outcome: "accepted", n: 2, t: Date.parse("2026-10-22T12:00:00Z") };
 
-async function openAdmin(page, onReports) {
+async function openAdmin(page, onReports, { tracks = TRACKS, clock = false } = {}) {
+  if (clock) await page.clock.install();
   await skipOnboarding(page);
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.route(/\/data\/(epping-forest-land|epping-buffer-land|local-environment|local-roads|local-paths)\.geojson/, (route) => json(route, 200, EMPTY));
   await page.route(/\/api\/admin\/me/, (route) => json(route, 200, { signedIn: true, name: "Test Admin" }));
-  await page.route(/\/api\/admin\/tracks/, (route) => json(route, 200, TRACKS));
+  await page.route(/\/api\/admin\/tracks/, (route) => json(route, 200, tracks));
   await page.route(/\/api\/admin\/reports/, onReports);
   await page.goto("/admin");
   await expect(page.locator("#adminApp")).toBeVisible();
@@ -34,7 +35,7 @@ test.describe("Admin Reports layer", () => {
   test("is off until switched on, then shows a pin whose details open on tap, and switching off hides it", async ({ page }) => {
     const calls = [];
     await openAdmin(page, (route) => { calls.push(route.request().headers()["x-requested-with"]); return json(route, 200, { generatedAt: 1, pins: [PIN], unplaced: 2 }); });
-    const toggle = page.getByRole("button", { name: "Reports" });
+    const toggle = page.getByRole("button", { name: "Place reports" });
     await expect(toggle).toHaveAttribute("aria-pressed", "false");
     expect(calls).toHaveLength(0);
 
@@ -42,6 +43,8 @@ test.describe("Admin Reports layer", () => {
     await expect(toggle).toHaveAttribute("aria-pressed", "true");
     await expect(page.locator("#adminReportsNote")).toContainText("1 place with reports shown. 2 other places have reports but no known position.");
     expect(calls).toEqual(["admin"]);
+    // colour is not the only cue: three legend rows, each with its own shape
+    await expect(page.locator(".admin-legend-report")).toHaveText([/accepted/, /waiting/, /conflicting/]);
 
     await page.mouse.click(...Object.values(await pinPoint(page)));
     const details = page.locator("#adminReportDetails");
@@ -50,7 +53,9 @@ test.describe("Admin Reports layer", () => {
     await expect(details).toContainText("Closed");
     await expect(details).toContainText("Accepted");
     await expect(details).toContainText("2");
-    await expect(details).toContainText("2 other places have reports but no known position");
+    await expect(details).toContainText("Place report: Questioned");
+    await expect(details).toContainText("Place ID");
+    await expect(details).not.toContainText("no known position");
 
     await page.keyboard.press("Escape");
     await expect(details).toBeHidden();
@@ -66,11 +71,127 @@ test.describe("Admin Reports layer", () => {
     await openAdmin(page, (route) => (fail
       ? route.fulfill({ status: 500, contentType: "text/plain", body: "<html>upstream-detail</html>" })
       : json(route, 200, { generatedAt: 1, pins: [PIN], unplaced: 0 })));
-    await page.getByRole("button", { name: "Reports" }).click();
+    await page.getByRole("button", { name: "Place reports" }).click();
     await expect(page.locator("#adminReportsNote")).toHaveText("Couldn't load place reports.");
     await expect(page.locator("body")).not.toContainText("upstream-detail");
     fail = false;
     await page.click("#adminReportsRetry");
     await expect(page.locator("#adminReportsNote")).toContainText("1 place with reports shown.");
+  });
+
+  test("Retry keeps keyboard focus while it retries, and the pins arrive", async ({ page }) => {
+    let fail = true;
+    let release;
+    const gate = new Promise((r) => { release = r; });
+    await openAdmin(page, async (route) => {
+      if (fail) return route.fulfill({ status: 500, body: "x" });
+      await gate;
+      return json(route, 200, { generatedAt: 1, pins: [PIN], unplaced: 0 });
+    });
+    await page.getByRole("button", { name: "Place reports" }).click();
+    const retry = page.locator("#adminReportsRetry");
+    await expect(retry).toBeVisible();
+    fail = false;
+    await retry.focus();
+    await page.keyboard.press("Enter");
+    await expect(retry).toBeFocused();
+    await expect(retry).toHaveAttribute("aria-disabled", "true");
+    release();
+    await expect(page.locator("#adminReportsNote")).toContainText("1 place with reports shown.");
+    await expect(page.getByRole("button", { name: "Place reports" })).toBeFocused();
+  });
+
+  test("the pins can be reached and opened from the keyboard", async ({ page }) => {
+    await openAdmin(page, (route) => json(route, 200, { generatedAt: 1, pins: [PIN], unplaced: 0 }));
+    const toggle = page.getByRole("button", { name: "Place reports" });
+    await toggle.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#adminReportsListBox")).toBeVisible();
+    await page.keyboard.press("Tab");
+    await expect(page.locator("#adminReportsListSummary")).toBeFocused();
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("button", { name: /Questioned: Closed/ })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#adminReportDetails")).toBeVisible();
+    await expect(page.locator("#adminReportDetails")).toContainText("Accepted");
+    await expect(page.locator("#adminReportDetailsClose")).toBeFocused();
+  });
+
+  test("a note says when places have reports but none can be shown", async ({ page }) => {
+    await openAdmin(page, (route) => json(route, 200, { generatedAt: 1, pins: [], unplaced: 3, truncated: 0 }));
+    await page.getByRole("button", { name: "Place reports" }).click();
+    await expect(page.locator("#adminReportsNote")).toHaveText("3 places have reports but no known position, so none are shown.");
+  });
+
+  test("an expired session returns to sign-in, and signing out puts the toggle back to off", async ({ page }) => {
+    await openAdmin(page, (route) => json(route, 401, { error: "Unauthorized" }));
+    await page.getByRole("button", { name: "Place reports" }).click();
+    await expect(page.locator("#loginError")).toContainText("Admin session expired");
+    await expect(page.locator("#adminApp")).toBeHidden();
+    await expect(page.locator("#reportsToggleBtn")).toHaveAttribute("aria-pressed", "false");
+  });
+
+  test("signing out resets the layer to off", async ({ page }) => {
+    await page.route(/\/api\/admin\/logout/, (route) => json(route, 200, { ok: true }));
+    await openAdmin(page, (route) => json(route, 200, { generatedAt: 1, pins: [PIN], unplaced: 0 }));
+    await page.getByRole("button", { name: "Place reports" }).click();
+    await expect(page.locator("#adminReportsNote")).toContainText("1 place");
+    await page.click("#logoutBtn");
+    await expect(page.locator("#adminApp")).toBeHidden();
+    await expect(page.locator("#reportsToggleBtn")).toHaveAttribute("aria-pressed", "false");
+    expect(await page.evaluate(() => adminReports.pins.length)).toBe(0);
+  });
+
+  test("switching off while the request is in flight never shows pins", async ({ page }) => {
+    let release;
+    const gate = new Promise((r) => { release = r; });
+    let answered = false;
+    await openAdmin(page, async (route) => { await gate; answered = true; return json(route, 200, { generatedAt: 1, pins: [PIN], unplaced: 0 }); });
+    const toggle = page.getByRole("button", { name: "Place reports" });
+    await toggle.click();
+    await expect(page.locator("#adminReportsNote")).toHaveText("Loading place reports…");
+    await toggle.click();
+    release();
+    await expect.poll(() => answered).toBe(true);
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    expect(await page.evaluate(() => adminReports.pins.length)).toBe(0);
+    await expect(page.locator("#adminReportsNote")).toHaveText("");
+    await page.mouse.click(...Object.values(await pinPoint(page)));
+    await expect(page.locator("#adminReportDetails")).toBeHidden();
+  });
+
+  test("only one sheet is open at a time: a place report and a tap marker replace each other", async ({ page }) => {
+    const withClick = { ...TRACKS, clicks: [{ uid: "user-aaaa-1111", ts: "2026-10-20T10:01:00Z", itemType: "pub", itemId: "the-owl", itemName: "The Owl", targetLat: 51.64, targetLng: 0.08 }] };
+    await openAdmin(page, (route) => json(route, 200, { generatedAt: 1, pins: [PIN], unplaced: 0 }), { tracks: withClick });
+    await page.getByRole("button", { name: "Place reports" }).click();
+    await expect(page.locator("#adminReportsNote")).toContainText("1 place");
+    await page.mouse.click(...Object.values(await pinPoint(page)));
+    await expect(page.locator("#adminReportDetails")).toBeVisible();
+    const marker = await page.evaluate(() => {
+      const canvas = document.getElementById("adminCanvas");
+      const { width, height } = canvasCssSize(canvas);
+      const c = filteredClicks()[0];
+      const ll = clickLatLng(c);
+      const p = latLngToCanvas(ll.lat, ll.lng, width, height);
+      const r = canvas.getBoundingClientRect();
+      return { x: r.left + p.x, y: r.top + p.y };
+    });
+    await page.mouse.click(marker.x, marker.y);
+    await expect(page.locator("#adminClickDetails")).toBeVisible();
+    await expect(page.locator("#adminReportDetails")).toBeHidden();
+    await page.mouse.click(...Object.values(await pinPoint(page)));
+    await expect(page.locator("#adminReportDetails")).toBeVisible();
+    await expect(page.locator("#adminClickDetails")).toBeHidden();
+  });
+
+  test("a request that never answers ends in the failed note with Retry", async ({ page }) => {
+    await openAdmin(page, () => new Promise(() => {}), { clock: true });
+    await page.getByRole("button", { name: "Place reports" }).click();
+    await expect(page.locator("#adminReportsNote")).toHaveText("Loading place reports…");
+    await page.clock.fastForward(35000);
+    await expect(page.locator("#adminReportsNote")).toHaveText("Couldn't load place reports.");
+    await expect(page.locator("#adminReportsRetry")).toBeVisible();
   });
 });
