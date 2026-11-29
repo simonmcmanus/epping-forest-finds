@@ -7720,7 +7720,7 @@ function nearbyMissingWrapper(kind, note) {
   const status = app.documentStub.createElement("p");
   const line = app.documentStub.createElement("p");
   const nodes = {
-    ".report-textarea": Object.assign(app.documentStub.createElement("textarea"), { value: note }),
+    ".report-textarea": Object.assign(app.documentStub.createElement("textarea"), { value: note, removeAttribute() {}, setAttribute() {}, focus() {} }),
     ".report-status": status,
     ".nearby-missing-location": line,
     "[data-action='submit-nearby-missing']": app.documentStub.createElement("button"),
@@ -7738,7 +7738,8 @@ test("every Nearby view ends with a quiet 'Something missing from here?' control
   const html = app.overviewNearestHtml();
   assert.match(html, /Something missing from here\?/, "located view");
   assert.equal((html.match(/Something missing from here\?/g) || []).length, 1);
-  assert.ok(html.trim().endsWith("</div>") && html.lastIndexOf("nearby-missing") > html.lastIndexOf("nearest-list"), "it sits after the list");
+  assert.ok(html.indexOf("Something missing from here?") > html.lastIndexOf("nearest-list"), "it sits after the list");
+  assert.equal(html.slice(html.indexOf("Something missing from here?")).includes("nearest-item"), false, "no place rows follow it");
 });
 
 test("the missing-from-here form offers Tree, Place and Something else and says what happens next", () => {

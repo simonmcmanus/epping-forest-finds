@@ -106,7 +106,7 @@ test("tapping the correction with an accurate fix reports the tree as moved to w
   assert.equal(payload.targetLat, LISTED.latitude);
   assert.equal(payload.targetLon, LISTED.longitude);
   assert.equal(api.communityReadLocal()["tree:4242"].status, "MOVED");
-  assert.equal(api.COMMUNITY_STATUS_TEXT.MOVED, "Tag found at a different spot");
+  assert.equal(api.COMMUNITY_STATUS_TEXT.MOVED, "Listed spot looks wrong");
 });
 
 test("tapping the correction without an accurate fix sends nothing and says what to do", async () => {

@@ -808,9 +808,22 @@ function selectOverview(animate = false) {
   syncInspectorToolsVisibility();
   const categoryLabel = nearbyCategoryLabel();
   els.inspectorTitle.textContent = categoryLabel ? `Nearby ${categoryLabel}` : "Nearby";
-  const nearestSummary = overviewNearestHtml();
+  // The "Something missing from here?" footer is not part of the list: it never decides whether the
+  // list changed, and an open report form in it (typed text, chosen kind, focus) is carried across
+  // every rebuild instead of being re-rendered.
+  const missingFooter = !animate && els.inspectorBody ? els.inspectorBody.querySelector(".nearby-missing") : null;
+  if (missingFooter && typeof nearbyMissingUpdateLocation === "function") nearbyMissingUpdateLocation();
+  const openMissingForm = missingFooter && missingFooter.querySelector(".report-form") ? missingFooter : null;
+  const listHtml = overviewNearestListHtml();
+  const nearestSummary = openMissingForm ? listHtml : `${listHtml}${nearbyMissingToggleHtml()}`;
   els.inspectorType.textContent = overviewHeadingText();
-  const listKey = nearestSummary.replace(/<span class="walk-time">[^<]*<\/span>/, "");
+  const listKey = listHtml.replace(/<span class="walk-time">[^<]*<\/span>/, "");
+  const keptFocus = openMissingForm && openMissingForm.contains(document.activeElement) ? document.activeElement : null;
+  const restoreMissingForm = () => {
+    if (!openMissingForm) return;
+    els.inspectorBody.appendChild(openMissingForm);
+    if (keptFocus && document.activeElement !== keptFocus) keptFocus.focus({ preventScroll: true });
+  };
 
   if (!animate && listKey === _overviewListKey && els.inspectorBody?.querySelector(".walk-time")) {
     const walkTimeEl = els.inspectorBody.querySelector(".walk-time");
@@ -821,13 +834,14 @@ function selectOverview(animate = false) {
   _overviewListKey = listKey;
   const patchInPlace = railPatchPending && !animate;
   railPatchPending = false;
-  if (patchInPlace && patchOverviewBody(nearestSummary)) {
+  if (patchInPlace && patchOverviewBody(nearestSummary, openMissingForm)) {
     _serverRenderedNearbyList = false;
     if (typeof updateDocumentTitle === "function") updateDocumentTitle();
     updateOverviewDirectionArrows();
     hydrateOverviewBusStopDirections();
   } else {
     transitionInspectorBody(nearestSummary, animate ? "back" : null, () => {
+      restoreMissingForm();
       updateOverviewDirectionArrows();
       hydrateOverviewBusStopDirections();
       animateNearestItemReorder(previousNearestPositions);
@@ -848,7 +862,7 @@ function selectOverview(animate = false) {
 // new rows step in one after another, rows that go fade out from where they were. Returns false
 // (caller rebuilds the body the ordinary way) only when the old body has no rail to keep, e.g. the
 // first tap on a server-rendered landing.
-function patchOverviewBody(html) {
+function patchOverviewBody(html, keep = null) {
   const body = els.inspectorBody;
   const oldRail = body && body.querySelector(".filter-rail");
   if (!oldRail || prefersReducedMotion()) return false;
@@ -868,14 +882,14 @@ function patchOverviewBody(html) {
 
   // Everything after the rail (results heading, notices, list) is replaced; the rows are carried
   // across by place below so they are not rebuilt.
-  Array.from(body.children).forEach((node) => { if (node !== oldRail) node.remove(); });
+  Array.from(body.children).forEach((node) => { if (node !== oldRail && node !== keep) node.remove(); });
   Array.from(tpl.content.childNodes).forEach((node) => {
-    if (node !== newRail) body.appendChild(node);
+    if (node !== newRail) body.insertBefore(node, keep);
   });
 
   const list = body.querySelector(".nearest-list");
   if (!list) {
-    Array.from(body.children).filter((node) => node !== oldRail)
+    Array.from(body.children).filter((node) => node !== oldRail && node !== keep)
       .forEach((node) => node.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: "ease-out" }));
     return true;
   }

@@ -457,6 +457,16 @@ function nearbyMissingLocationText(fix = nearbyMissingFix()) {
   return "Turn on location and stand where it is missing, then try again.";
 }
 
+// Keeps the open form's location line in step with each fix, so a walker who opened it on "Turn on
+// location" or "Waiting for a GPS fix" sees it change without pressing Send.
+function nearbyMissingUpdateLocation() {
+  if (typeof document === "undefined" || !document.querySelectorAll) return;
+  const text = nearbyMissingLocationText();
+  document.querySelectorAll(".nearby-missing .nearby-missing-location").forEach((line) => {
+    if (line.textContent !== text) line.textContent = text;
+  });
+}
+
 function nearbyMissingFormHtml() {
   const online = navigator.onLine;
   const choices = NEARBY_MISSING_KINDS.map((kind, index) =>
@@ -466,7 +476,7 @@ function nearbyMissingFormHtml() {
       <label>Details <span class="community-optional">(needed for Something else)</span>
         <textarea class="report-textarea" placeholder="What is it, and where exactly?"></textarea>
       </label>
-      <p class="report-note nearby-missing-location" role="status">${escapeHtml(nearbyMissingLocationText())}</p>
+      <p class="report-note nearby-missing-location">${escapeHtml(nearbyMissingLocationText())}</p>
       <p class="report-note">We review every report. The map will not change straight away.</p>
       <p class="report-status" aria-live="polite"></p>
       <p class="report-note report-offline-note"${online ? " hidden" : ""}>You're offline. Your report will be saved and sent automatically when you're back online.</p>
@@ -502,12 +512,14 @@ function nearbyMissingFilterName() {
 }
 
 async function submitNearbyMissingReport(wrapper) {
-  if (!wrapper || wrapper.dataset.submitting === "true") return;
+  if (!wrapper || wrapper.dataset.submitting === "true" || wrapper.dataset.sent === "true") return;
   const textarea = wrapper.querySelector(".report-textarea");
   const statusEl = wrapper.querySelector(".report-status");
   const submitButton = wrapper.querySelector("[data-action='submit-nearby-missing']");
   if (!textarea || !statusEl) return;
   const fail = (message) => { statusEl.textContent = message; statusEl.className = "report-status error"; };
+  textarea.removeAttribute("aria-invalid");
+  textarea.removeAttribute("aria-describedby");
 
   const fix = nearbyMissingFix();
   const locationLine = wrapper.querySelector(".nearby-missing-location");
@@ -517,7 +529,14 @@ async function submitNearbyMissingReport(wrapper) {
   const checked = wrapper.querySelector("input[name='nearbyMissingKind']:checked");
   const kind = NEARBY_MISSING_KINDS.find((item) => item.value === (checked && checked.value)) || NEARBY_MISSING_KINDS[0];
   const note = String(textarea.value || "").trim();
-  if (kind.value === "other" && !note) return fail("Please say what is missing.");
+  if (kind.value === "other" && !note) {
+    if (!statusEl.id) statusEl.id = "nearbyMissingStatus";
+    textarea.setAttribute("aria-invalid", "true");
+    textarea.setAttribute("aria-describedby", statusEl.id);
+    fail("Please say what is missing.");
+    textarea.focus();
+    return;
+  }
 
   if (!wrapper.dataset.requestId) wrapper.dataset.requestId = generateRequestId();
   const payload = {
@@ -546,11 +565,15 @@ async function submitNearbyMissingReport(wrapper) {
     else applyReportStatusContent(statusEl, thanks, "success", data && data.issueUrl);
     textarea.value = "";
     delete wrapper.dataset.requestId;
+    // One walker, one report: Send stays off and Cancel becomes Close, so a second tap cannot file it again.
+    wrapper.dataset.sent = "true";
+    const cancelButton = wrapper.querySelector("[data-action='cancel-nearby-missing']");
+    if (cancelButton) cancelButton.textContent = "Close";
   } catch {
     fail("Could not submit report. Please try again.");
   } finally {
     wrapper.dataset.submitting = "false";
-    if (submitButton) submitButton.disabled = false;
+    if (submitButton && wrapper.dataset.sent !== "true") submitButton.disabled = false;
   }
 }
 

@@ -68,7 +68,7 @@ const COMMUNITY_STATUS_TEXT = {
   NO_TAG_UNSURE: "No tag found (doubtful)",
   DIFFERENT_TREE: "A different tree is here",
   NOT_HERE: "No tree found here",
-  MOVED: "Tag found at a different spot",
+  MOVED: "Listed spot looks wrong",
   NEW_TREE: "Added from your location",
   FEEDBACK: "Feedback sent",
   OPEN_CONFIRMED: "Confirmed still right",
@@ -702,6 +702,7 @@ function communityCorrectionHtml(chosen) {
 
 // Follows each fix so the action's line and state always match what a tap would do.
 function communityUpdateCorrections() {
+  if (typeof nearbyMissingUpdateLocation === "function") nearbyMissingUpdateLocation();
   const ready = communityCurrentFix().ok;
   const hint = communityCorrectionHint();
   communityLiveAll("[data-community-correct]").forEach((button) => {
