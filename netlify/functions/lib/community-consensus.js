@@ -28,7 +28,7 @@ const STATUSES = {
 // Points that arrive after the fact (community-validation.js): a City of London register update that
 // agrees with a report, a feedback / bug report that gets fixed, and a report that a business is
 // wrong once a person has confirmed it.
-const { POINTS, NEAR_METRES } = require("./community-points");
+const { POINTS, NEAR_METRES, PLACE_NEAR_METRES } = require("./community-points");
 const REWARD_POINTS = { register: POINTS.register, fix: POINTS.fix, placeConfirmed: POINTS.placeConfirmed };
 
 const NEW_MATCH_DECIMALS = 4; // ~11 m grid for "the same new place"
@@ -81,7 +81,7 @@ function validateReport(r) {
 function isNear(r) {
   if (!Number.isFinite(r.targetLat) || !Number.isFinite(r.targetLon)) return true;
   if (!Number.isFinite(r.lat) || !Number.isFinite(r.lon)) return false;
-  return distanceMetres(r.lat, r.lon, r.targetLat, r.targetLon) <= NEAR_METRES;
+  return distanceMetres(r.lat, r.lon, r.targetLat, r.targetLon) <= (r.kind === "place" ? PLACE_NEAR_METRES : NEAR_METRES);
 }
 
 // The adventure flag is only a claim from the browser. The score pass must verify the claim against
@@ -112,6 +112,9 @@ function newKey(r) {
   if (tag) return `new:tree:tag:${tag}`;
   return `new:${r.kind}:${r.lat.toFixed(NEW_MATCH_DECIMALS)},${r.lon.toFixed(NEW_MATCH_DECIMALS)}`;
 }
+
+// Place targets (`place:<key>`) and walker-added places (`new:place:<lat>,<lon>`).
+const isPlaceTarget = (target) => /^(new:)?place:/.test(String(target || ""));
 
 function targetOf(r) {
   return statusClass(r.kind, r.status) === "new" ? newKey(r) : r.target;
@@ -220,6 +223,9 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
       const score = ensure(r.deviceId);
       score.reports += 1;
       if (!isNear(r)) continue; // no points for a report made from far away
+      // A place report is recorded for the admin map and the reporter's log only. It earns no consensus
+      // points: the reward for a place report is the one paid when its issue is closed as completed.
+      if (r.kind === "place") continue;
       const cls = statusClass(r.kind, r.status);
       if (cls === "confirm" && r.kind === "place") {
         continue; // confirming a place scores nothing; only a confirmed report of a wrong business does
@@ -299,7 +305,8 @@ function communityAdminStats(reports, state, now = Date.now()) {
     const day = new Date(r.ts || 0).toISOString().slice(0, 10);
     perDay[day] = (perDay[day] || 0) + 1;
   }
-  const entries = Object.values(state.overlay);
+  // Tree figures only: place reports are in the overlay too but are not trees.
+  const entries = Object.entries(state.overlay).filter(([key]) => !isPlaceTarget(key)).map(([, entry]) => entry);
   const points = Object.values(state.scores).map((s) => s.points);
   return {
     reports: valid.length,
@@ -312,9 +319,9 @@ function communityAdminStats(reports, state, now = Date.now()) {
     verified: entries.filter((e) => e.s === "verified" || e.s === "confirmed").length,
     newTreesUnconfirmed: entries.filter((e) => e.s === "new").length,
     newTreesConfirmed: entries.filter((e) => e.s === "new-confirmed").length,
-    conflicts: state.conflicts.length,
+    conflicts: state.conflicts.filter((key) => !isPlaceTarget(key)).length,
     totalPoints: points.reduce((a, b) => a + b, 0),
   };
 }
 
-module.exports = { canonicalTarget, isNear, isAdventureEligibleReport, REWARD_POINTS, normalizeTag, reportOutcome, communityAdminStats, STATUSES, NEAR_METRES, statusClass, validateReport, computeCommunityState, distanceMetres };
+module.exports = { isPlaceTarget, canonicalTarget, isNear, isAdventureEligibleReport, REWARD_POINTS, normalizeTag, reportOutcome, communityAdminStats, STATUSES, NEAR_METRES, statusClass, validateReport, computeCommunityState, distanceMetres };

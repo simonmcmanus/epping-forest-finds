@@ -37,7 +37,8 @@ function conflictIssue(detail, siteUrl) {
 
 // `post(issue)` files one issue and resolves { number, html_url }. Nothing is filed without it.
 async function escalateConflicts(store, computed, { post, siteUrl = "", max = MAX_PER_RUN } = {}) {
-  const details = (computed && computed.conflictDetails) || [];
+  // Trees only: a place conflict is for the admin map, not a GitHub issue.
+  const details = ((computed && computed.conflictDetails) || []).filter((d) => /^tree:/.test(String(d.target)));
   if (!post) return { filed: 0, pending: details.length, skipped: "no-github" };
   const ledger = (await store.get("escalations")) || {};
   let filed = 0;
