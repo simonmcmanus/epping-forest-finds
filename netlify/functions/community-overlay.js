@@ -57,7 +57,7 @@ exports.handler = async (event) => {
     const issueRewards = new Map(items.filter((i) => i.kind !== "register" && devices.includes(i.deviceId)).map((i) => [i.issue, i.kind]));
     const reports = mine.map((r) => {
       const entry = canonicalTarget(r) ? computed.overlay[canonicalTarget(r)] : null;
-      let outcome = reportOutcome(r, entry, computed.conflicts || [], validatedKeys);
+      let outcome = reportOutcome(r, entry, computed.conflicts || [], validatedKeys, computed.movedUncounted || []);
       if (r.issue && issueRewards.has(r.issue)) outcome = issueRewards.get(r.issue) === "fix" ? "fixed" : "confirmed";
       return { id: r.id, kind: r.kind, target: r.target || null, status: r.status, ts: r.ts, lat: r.lat, lon: r.lon, tagNumber: r.tagNumber, outcome };
     });

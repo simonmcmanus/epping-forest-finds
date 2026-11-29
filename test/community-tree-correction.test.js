@@ -48,7 +48,7 @@ function loadCommunity({ fix }) {
   for (const file of ["js/shared.js", "js/normalize.js", "js/community.js"]) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, "..", file), "utf8"), context, { filename: file });
   }
-  vm.runInContext("globalThis.__api = { communitySectionHtml, communityHandleChoice, communityReadLocal, communityRangeNoteHtml, COMMUNITY_STATUS_TEXT };", context);
+  vm.runInContext("globalThis.__api = { communitySectionHtml, communityHandleChoice, communityReadLocal, communitySubmitReport, communityRangeNoteHtml, COMMUNITY_STATUS_TEXT };", context);
   return { api: context.__api, outbox };
 }
 
@@ -131,4 +131,12 @@ test("a moved correction made far from the listed spot with an accurate fix is p
   assert.ok(!/0 points|outside/.test(note), note);
   assert.match(note, /up to 2 points/);
   assert.match(text(api.communityRangeNoteHtml(LISTED.latitude, LISTED.longitude, "NOT_HERE")), /0 points/, "other answers still need the listed spot");
+});
+
+test("a moved correction is far unless the accurate fix is within 30 m of the claimed spot", async () => {
+  const claim = (offset) => ({ kind: "tree", target: "tree:4242", status: "MOVED", targetLat: LISTED.latitude, targetLon: LISTED.longitude, newLat: WALKER.latitude + offset, newLon: WALKER.longitude, accuracy: 8 });
+  const near = loadCommunity({ fix: { accuracy: 8 } });
+  assert.ok(!(await near.api.communitySubmitReport(claim(0.0001))).far, "11 m from the fix counts");
+  const away = loadCommunity({ fix: { accuracy: 8 } });
+  assert.equal((await away.api.communitySubmitReport(claim(0.001))).far, true, "111 m from the fix does not count");
 });

@@ -28,7 +28,7 @@ const STATUSES = {
 // Points that arrive after the fact (community-validation.js): a City of London register update that
 // agrees with a report, a feedback / bug report that gets fixed, and a report that a business is
 // wrong once a person has confirmed it.
-const { POINTS, NEAR_METRES, MOVED_TO_REPORTED_METRES } = require("./community-points");
+const { POINTS, NEAR_METRES, MOVED_TO_REPORTED_METRES, MOVED_MAX_METRES, FOREST_BOX } = require("./community-points");
 const REWARD_POINTS = { register: POINTS.register, fix: POINTS.fix, placeConfirmed: POINTS.placeConfirmed };
 
 const NEW_MATCH_DECIMALS = 4; // ~11 m grid for "the same new place"
@@ -70,7 +70,15 @@ function validateReport(r) {
   } else if (typeof r.target !== "string" || !/^(tree|place):\S{1,74}$/.test(r.target)) {
     return "bad target";
   }
-  if (r.status === "MOVED" && (!Number.isFinite(r.newLat) || !Number.isFinite(r.newLon))) return "MOVED needs newLat/newLon";
+  for (const [key, limit] of [["lat", 90], ["lon", 180], ["newLat", 90], ["newLon", 180], ["targetLat", 90], ["targetLon", 180]]) {
+    if (r[key] != null && !(Number.isFinite(r[key]) && Math.abs(r[key]) <= limit)) return `${key} is out of range`;
+  }
+  if (r.kind === "tree" && r.status === "MOVED") {
+    if (!Number.isFinite(r.newLat) || !Number.isFinite(r.newLon)) return "MOVED needs newLat/newLon";
+    if (r.newLat < FOREST_BOX.minLat || r.newLat > FOREST_BOX.maxLat || r.newLon < FOREST_BOX.minLon || r.newLon > FOREST_BOX.maxLon) return "MOVED position is outside the Forest";
+  } else if (r.status === "MOVED" && (!Number.isFinite(r.newLat) || !Number.isFinite(r.newLon))) {
+    return "MOVED needs newLat/newLon";
+  }
   return null;
 }
 
@@ -81,12 +89,13 @@ function validateReport(r) {
 //
 // A tree MOVED correction is the exception: the walker is by definition at the true spot, which may be
 // well away from the listed one. It counts when the reporter's own position is within
-// MOVED_TO_REPORTED_METRES of the spot they claim (newLat/newLon) with an accuracy of 30 m or better
-// (when one is given). With no reporter position, or standing elsewhere, it does not count.
+// MOVED_TO_REPORTED_METRES of the spot they claim (newLat/newLon) with a finite accuracy of 30 m or
+// better. With no reporter position, no accuracy, or standing elsewhere, it does not count. (Reach to
+// the register's position is checked in computeCommunityState, which has the register.)
 function isNear(r) {
   if (r.kind === "tree" && r.status === "MOVED") {
     if (![r.lat, r.lon, r.newLat, r.newLon].every(Number.isFinite)) return false;
-    if (r.accuracy != null && !(Number(r.accuracy) <= NEW_TREE_MAX_ACCURACY_METRES)) return false;
+    if (!(Number.isFinite(r.accuracy) && r.accuracy <= NEW_TREE_MAX_ACCURACY_METRES)) return false;
     return distanceMetres(r.lat, r.lon, r.newLat, r.newLon) <= MOVED_TO_REPORTED_METRES;
   }
   if (!Number.isFinite(r.targetLat) || !Number.isFinite(r.targetLon)) return true;
@@ -149,8 +158,24 @@ function mostCommon(values) {
 
 // -> { overlay: { [target]: {s,st,n,t,...} }, conflicts: [target], scores: { [deviceId]: {...} } }
 // `owners` (optional): deviceId -> account key for devices linked to an account (lib/community-account.js).
-function computeCommunityState(reports, validations = [], owners = null, { adventureTargets = null, adventureReportIds = null } = {}) {
+// `registerTargets` (optional Map "tree:<record>" -> {lat, lon}): the register's own tree positions. A tree
+// MOVED claim only counts when it lies within MOVED_MAX_METRES of the register's position; with no
+// register position it fails closed.
+function computeCommunityState(reports, validations = [], owners = null, { adventureTargets = null, adventureReportIds = null, registerTargets = null } = {}) {
   const valid = reports.filter((r) => !validateReport(r));
+  const movedUncounted = new Set(); // MOVED reports that pass the local checks but not the register reach
+  const counts = (r) => {
+    if (!isNear(r)) return false;
+    if (r.kind === "tree" && r.status === "MOVED") {
+      const listed = registerTargets instanceof Map ? registerTargets.get(r.target) : null;
+      const ok = !!listed && Number.isFinite(listed.lat) && Number.isFinite(listed.lon)
+        && distanceMetres(listed.lat, listed.lon, r.newLat, r.newLon) <= MOVED_MAX_METRES;
+      if (!ok) movedUncounted.add(r.id);
+      return ok;
+    }
+    return true;
+  };
+  const movedAgreed = new Set(); // ids of the MOVED reports that formed an overlay entry
   const voterOf = (deviceId) => (owners && owners[deviceId]) || deviceId;
   const latest = latestPerDevice(valid, voterOf);
   const byTarget = new Map();
@@ -166,7 +191,7 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
   const conflictDetails = [];
   const resolved = new Map(); // target -> {s, st}
   for (const [target, list] of byTarget) {
-    const near = list.filter(isNear);
+    const near = list.filter(counts);
     const t = Math.max(...list.map((r) => r.ts || 0));
     if (target.startsWith("new:")) {
       const sample = near[0] || list[0];
@@ -184,13 +209,26 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
     }
     const confirms = near.filter((r) => statusClass(r.kind, r.status) === "confirm");
     const questions = near.filter((r) => statusClass(r.kind, r.status) === "question");
-    const [topStatus, topCount] = mostCommon(questions.map((r) => r.status));
-    if (questions.length >= 2 && topCount >= 2 && questions.length > confirms.length) {
+    // MOVED claims only agree when they cluster: take the largest group of claimed spots all within
+    // MOVED_TO_REPORTED_METRES of each other. The rest of the MOVED claims stay pending.
+    const movedClaims = questions.filter((r) => r.status === "MOVED");
+    let cluster = [];
+    for (const seed of movedClaims) {
+      const group = [seed];
+      for (const o of movedClaims) {
+        if (o !== seed && group.every((g) => distanceMetres(g.newLat, g.newLon, o.newLat, o.newLon) <= MOVED_TO_REPORTED_METRES)) group.push(o);
+      }
+      if (group.length > cluster.length) cluster = group;
+    }
+    const agreeing = questions.filter((r) => r.status !== "MOVED" || cluster.includes(r));
+    const [topStatus, topCount] = mostCommon(agreeing.map((r) => r.status));
+    if (agreeing.length >= 2 && topCount >= 2 && agreeing.length > confirms.length) {
       const entry = { s: "questioned", st: topStatus, n: topCount, t };
       const at = list.find((r) => Number.isFinite(r.targetLat) && Number.isFinite(r.targetLon));
       if (at) { entry.tlat = Number(at.targetLat.toFixed(6)); entry.tlon = Number(at.targetLon.toFixed(6)); }
       if (topStatus === "MOVED") {
-        const moved = questions.filter((r) => r.status === "MOVED");
+        const moved = cluster;
+        for (const r of moved) movedAgreed.add(r.id);
         entry.lat = Number((moved.reduce((a, r) => a + r.newLat, 0) / moved.length).toFixed(6));
         entry.lon = Number((moved.reduce((a, r) => a + r.newLon, 0) / moved.length).toFixed(6));
       }
@@ -225,11 +263,11 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
   }
   const ensure = (id) => (scores[id] ||= { points: 0, reports: 0, verified: 0, confirmed: 0, validated: 0, fixed: 0 });
   for (const [target, list] of byTarget) {
-    const near = list.filter(isNear);
+    const near = list.filter(counts);
     for (const r of list) {
       const score = ensure(r.deviceId);
       score.reports += 1;
-      if (!isNear(r)) continue; // no points for a report made from far away
+      if (!counts(r)) continue; // no points for a report made from far away
       const cls = statusClass(r.kind, r.status);
       if (cls === "confirm" && r.kind === "place") {
         continue; // confirming a place scores nothing; only a confirmed report of a wrong business does
@@ -248,7 +286,7 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
         }
       } else if (cls === "question") {
         const res = resolved.get(target);
-        if (res && res.s === "questioned" && res.st === r.status) {
+        if (res && res.s === "questioned" && res.st === r.status && (r.status !== "MOVED" || movedAgreed.has(r.id))) {
           score.confirmed += 1;
           score.points += POINTS.correction;
         }
@@ -272,7 +310,7 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
       score.fixed += 1;
     }
   }
-  return { overlay, conflicts, conflictDetails, scores, rewards, adventureReports: [...adventureReports] };
+  return { overlay, conflicts, conflictDetails, scores, rewards, adventureReports: [...adventureReports], movedUncounted: [...movedUncounted] };
 }
 
 // What a contributor sees against one of their own reports, from the hourly snapshot.
@@ -283,8 +321,11 @@ function canonicalTarget(report) {
   return report.target;
 }
 
-function reportOutcome(report, entry, conflicts, validatedKeys) {
+// `movedUncounted` (optional list of report ids from the snapshot): MOVED reports the server could not
+// count against the register, which read as "far" like any other uncounted tree report.
+function reportOutcome(report, entry, conflicts, validatedKeys, movedUncounted = null) {
   if (report.kind === "tree" && !isNear(report)) return "far";
+  if (report.kind === "tree" && report.status === "MOVED" && Array.isArray(movedUncounted) && movedUncounted.includes(report.id)) return "far";
   const target = canonicalTarget(report);
   if (validatedKeys && validatedKeys.has(`${report.deviceId}|${target}|${report.status}`)) return "validated";
   if (conflicts.includes(target)) return "review";
@@ -292,7 +333,13 @@ function reportOutcome(report, entry, conflicts, validatedKeys) {
   if (!entry) return "pending";
   if (cls === "new") return entry.s === "new-confirmed" ? "confirmed" : "pending";
   if (cls === "confirm") return entry.s === "confirmed" ? "confirmed" : "pending";
-  if (cls === "question") return entry.s === "questioned" && entry.st === report.status ? "confirmed" : "pending";
+  if (cls === "question") {
+    if (!(entry.s === "questioned" && entry.st === report.status)) return "pending";
+    // A MOVED report is upheld only if its claimed spot is one the agreeing cluster settled on.
+    if (report.kind === "tree" && report.status === "MOVED"
+      && !(Number.isFinite(entry.lat) && Number.isFinite(entry.lon) && distanceMetres(entry.lat, entry.lon, report.newLat, report.newLon) <= MOVED_TO_REPORTED_METRES)) return "pending";
+    return "confirmed";
+  }
   return "pending";
 }
 

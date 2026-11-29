@@ -439,7 +439,9 @@ async function communitySubmitReport({ kind = "tree", target, status, targetLat,
   // A MOVED correction is made from the true spot, so it is checked against the spot it claims, not the
   // listed one (server: isNear in community-consensus.js): it counts with an accurate fix.
   const far = kind === "tree" && (status === "MOVED"
-    ? !(Number.isFinite(Number(accuracy)) && Number(accuracy) <= COMMUNITY_MAX_ACCURACY_METRES && payload.lat !== undefined && Number.isFinite(Number(newLat)))
+    ? !(Number.isFinite(Number(accuracy)) && Number(accuracy) <= COMMUNITY_MAX_ACCURACY_METRES && payload.lat !== undefined && payload.lon !== undefined
+        && Number.isFinite(Number(newLat)) && Number.isFinite(Number(newLon))
+        && distanceMetres(payload.lat, payload.lon, Number(newLat), Number(newLon)) <= COMMUNITY_MOVED_REACH_METRES)
     : Number.isFinite(Number(targetLat)) && Number.isFinite(Number(targetLon)) && communityRange(Number(targetLat), Number(targetLon)).state !== "near");
   local[key] = { id, status, ts: Date.now(), lat: markLat, lon: markLon, ...(adventure ? { adventure: true } : {}), ...(far ? { far: true } : {}), ...(tagNumber ? { name: `Tree ${tagNumber}` } : {}) };
   communityWriteLocal(local);
@@ -618,6 +620,7 @@ function communityToggleMore(button) {
 // earns points when it is made within COMMUNITY_NEAR_METRES (the server's NEAR_METRES) of the tree, but
 // reporting from anywhere is allowed.
 const COMMUNITY_NEAR_METRES = 10;
+const COMMUNITY_MOVED_REACH_METRES = 30; // the server's MOVED_TO_REPORTED_METRES: the fix must be this close to the claimed spot
 
 function communityRange(lat, lon) {
   if (!(typeof hasRealLocation === "function" && hasRealLocation()) || !Number.isFinite(lat) || !Number.isFinite(lon)) return { state: "none" };

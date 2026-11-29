@@ -69,23 +69,26 @@ async function rebuildComputed(store, { strict = false, fetchJson = null } = {})
   const validations = ((await get("validations")) || {}).items || [];
   const owners = await loadDeviceOwners(store);
   const adventureClaims = reports.some((report) => report && report.adventure === true);
+  const movedClaims = reports.some((report) => report && report.kind === "tree" && report.status === "MOVED");
   let adventureTargets = null;
   let adventureReportIds = null;
-  if (adventureClaims) {
+  let registerTargets = null; // the register's own tree positions, for the MOVED reach check
+  if (adventureClaims || movedClaims) {
     adventureTargets = await loadAdventureTargets(fetchJson);
-    if (adventureTargets === null) {
+    registerTargets = adventureTargets;
+    if (adventureClaims && adventureTargets === null) {
       console.warn("[community] veteran tree register unavailable; keeping previously awarded adventure rewards only");
       adventureReportIds = new Set(Array.isArray(previous?.adventureReports) ? previous.adventureReports : []);
     }
   }
-  const state = computeCommunityState(reports, validations, owners, { adventureTargets, adventureReportIds });
-  const { overlay, conflicts, conflictDetails, scores, rewards, adventureReports } = state;
+  const state = computeCommunityState(reports, validations, owners, { adventureTargets, adventureReportIds, registerTargets });
+  const { overlay, conflicts, conflictDetails, scores, rewards, adventureReports, movedUncounted } = state;
   const generatedAt = Date.now();
   const shards = {};
   for (const [id, score] of Object.entries(scores)) (shards[scoreShard(id)] ||= Object.create(null))[id] = score;
   await mapLimit(Object.entries(shards), 25, ([shard, map]) => store.put(`scores/${shard}`, { generatedAt, scores: map }));
   await store.put(ADMIN_STATS_KEY, { generatedAt, ...communityAdminStats(reports, state, generatedAt) });
-  const computed = { generatedAt, overlay, conflicts, conflictDetails, rewards, adventureReports, reportCount: reports.length };
+  const computed = { generatedAt, overlay, conflicts, conflictDetails, rewards, adventureReports, movedUncounted, reportCount: reports.length };
   await store.put("computed", computed);
   return computed;
 }
