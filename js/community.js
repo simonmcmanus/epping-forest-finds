@@ -532,7 +532,35 @@ function communityVerifiedSlotsHtml(tree) {
   };
 }
 
+// The user's own report on a Nearby list row: a small non-interactive clue (the row is already a
+// button). Only the local store is read, never the community overlay, so it says "you reported this".
+// Trees use the tree target; places use the place target. Other row kinds have no report to show.
+function communityNearestTarget(type, item) {
+  if (!item) return null;
+  if (type === "tree") return communityTreeTarget(item);
+  if (type === "landmark") return `place:${placeHashKey(item)}`;
+  return null;
+}
+
+function communityNearestClueInnerHtml(target) {
+  if (!target || !communityEnabled()) return "";
+  const mine = communityReadLocal()[target];
+  if (!mine || !mine.status) return "";
+  const positive = mine.status === "VERIFIED" || mine.status === "OPEN_CONFIRMED";
+  const text = positive ? "Verified by you" : "Problem reported by you";
+  return `<span class="nearest-community-clue${positive ? "" : " nearest-community-clue-problem"}">${communityIcon(positive ? "shield" : "alert")}<span class="nearest-community-text">${text}</span></span>`;
+}
+
+function communityNearestClueSlotHtml(type, item) {
+  const target = communityNearestTarget(type, item);
+  if (!target || !communityEnabled()) return "";
+  return `<span class="nearest-community-slot" data-community-clue-target="${escapeHtml(target)}">${communityNearestClueInnerHtml(target)}</span>`;
+}
+
 function communityRefreshVerifiedSlots() {
+  communityLiveAll(".nearest-community-slot").forEach((slot) => {
+    slot.innerHTML = communityNearestClueInnerHtml(slot.dataset.communityClueTarget);
+  });
   // A tree detail can be rendered before the optimistic report has been written (or while the
   // feature gate is finishing). Keep the header slot in sync with the place flow so a newly
   // reported tree never leaves its status stranded in the check card.

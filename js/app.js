@@ -3081,7 +3081,7 @@ function renderNearestItemsHtml(entries) {
       <span class="nearest-icon" aria-hidden="true">${emoji}</span>
       <div class="nearest-content">
         <div class="nearest-header">
-          <span class="nearest-name">${escapeHtml(name)}</span>
+          <span class="nearest-name">${escapeHtml(name)}</span>${typeof communityNearestClueSlotHtml === "function" ? communityNearestClueSlotHtml(entry.type, entry.item) : ""}
         </div>
         <div class="nearest-footer">
           <span class="nearest-meta">${walkChip ? `${walkChip} · ` : ""}${escapeHtml(typeLabel)}${treeTagChip}</span>
