@@ -1280,6 +1280,56 @@ test("tapping a dense cluster zooms to the smallest scale where its own members 
   assert.equal(buildAt(scale * 0.95).length, 1, "a little less zoom still leaves one badge, so this is the smallest split");
 });
 
+// The camera wiring, not just the solver: the user-visible promise is that the viewport a tap on a
+// dense group lands on is one where that group shows as several markers, never the same badge again.
+// A tightly packed patch on a phone-sized map, with the reader standing beside it: the zoom that merely
+// frames the patch from where they stand is still one badge, so only the split-scale floor gets past it.
+function denseExpandedGroupFixture() {
+  resetData(app);
+  const items = markerScatter(250, 12, ["tree"]);
+  const group = { itemType: "tree", items: items.map(({ item }) => item) };
+  app.state.canvasVisibleWidth = 390;
+  app.state.canvasVisibleHeight = 420;
+  app.state.dataLoaded = true;
+  app.state.userLocation = { point: { x: -12, y: -12 }, latitude: 0, longitude: 0 };
+  app.state.baseFitScale = 1;
+  app.state.viewport = { scale: 1, tx: 0, ty: 0 };
+  app.state.clusterExpanded = group;
+  const splitScale = app.clusterSplitScale(group, 1, 220);
+  assert.ok(splitScale > 1, "fixture: the group needs real zoom before it splits");
+  return { items, splitScale };
+}
+
+function assertLandedOnSplitView(items, splitScale) {
+  const landed = app.state.viewport.scale;
+  assert.ok(landed >= splitScale, `the camera stopped at ${landed}x, short of the ${splitScale}x where the group splits`);
+  app.resetMarkerGroupMemory();
+  const markers = app.buildMapMarkers(markerLookup(items), (p) => ({ x: p.x * landed, y: p.y * landed }));
+  assert.ok(markers.length > 1, "the landed view shows the group as several markers, not the same single badge");
+}
+
+test("Nearby, heading up: the camera settles on a zoom where a tapped dense group has split into several markers", () => {
+  const { items, splitScale } = denseExpandedGroupFixture();
+  assert.equal(app.nearbyNavigationAnchorActive(), true, "fixture: this is the heading-up Nearby camera");
+  app.ensureOverviewTargetsVisible({ animate: false, force: true });
+  assertLandedOnSplitView(items, splitScale);
+  app.state.clusterExpanded = null;
+});
+
+test("Nearby with a place selected and Filters open (north-up fit): the camera lands on a zoom where the dense group has split", () => {
+  const { items, splitScale } = denseExpandedGroupFixture();
+  app.state.selected = { type: "tree", item: items[0].item };
+  app.state.filterScreenOpen = true;
+  app.state.canvasVisibleWidth = 120;
+  app.state.canvasVisibleHeight = 120;
+  assert.equal(app.nearbyNavigationAnchorActive(), false, "fixture: the flat bounding-box fit, not the heading-up camera");
+  app.ensureOverviewTargetsVisible({ animate: false, force: true });
+  assertLandedOnSplitView(items, splitScale);
+  app.state.clusterExpanded = null;
+  app.state.filterScreenOpen = false;
+  app.state.selected = null;
+});
+
 test("a cluster whose members stand on one spot never splits, so the camera keeps its normal fit", () => {
   const items = Array.from({ length: 6 }, (_, i) => markerItem("tree", `s${i}`, 10, 10));
   const group = { itemType: "tree", items: items.map(({ item }) => item) };
