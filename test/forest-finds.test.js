@@ -3954,6 +3954,48 @@ test("the radius edge breathes while held at either zoom limit and fades on back
   }
 });
 
+test("a live pinch keeps the floor it started with while the walking position drifts away from the nearest find", () => {
+  const isolated = loadAppForTests();
+  resetData(isolated);
+  isolated.state.userLocation = makePoint(isolated, 0, 0);
+  isolated.state.overviewFilters = ["trees"];
+  isolated.state.trees.push({ id: "near-tree", commonName: "Near tree", ...makePoint(isolated, 0.002, 0) });
+  const startFloor = isolated.walkingRadiusFloorMinutes(isolated.nearbyOrigin());
+  const pinchedTo = startFloor + 0.4;
+  isolated.beginZoomGesture("pinch");
+  try {
+    isolated.applyWalkingRadiusGesture(pinchedTo);
+    assert.ok(Math.abs(isolated.state.walkingDistanceMinutes - pinchedTo) < 1e-9);
+    // The glide carries the walker further from the nearest find mid-gesture.
+    isolated.state.userLocation = makePoint(isolated, -0.002, 0);
+    assert.ok(isolated.walkingRadiusFloorMinutes(isolated.nearbyOrigin()) > pinchedTo, "sanity: a fresh scan would now sit above the pinch");
+    isolated.applyWalkingRadiusGesture(pinchedTo - 0.1);
+    assert.ok(isolated.state.walkingDistanceMinutes < pinchedTo, "the radius keeps following the fingers inward, never pushed back out");
+    assert.ok(Math.abs(isolated.state.walkingDistanceMinutes - (pinchedTo - 0.1)) < 1e-9);
+  } finally {
+    isolated.endZoomGesture("pinch");
+  }
+  // Once the gesture is over the floor is live again.
+  assert.ok(isolated.walkingRadiusFloorMinutes(isolated.nearbyOrigin()) > pinchedTo);
+});
+
+test("choosing a new Nearby anchor mid-gesture rescans the floor", () => {
+  const isolated = loadAppForTests();
+  resetData(isolated);
+  isolated.state.userLocation = makePoint(isolated, 0, 0);
+  isolated.state.overviewFilters = ["trees"];
+  isolated.state.trees.push({ id: "near-tree", commonName: "Near tree", ...makePoint(isolated, 0.002, 0) });
+  isolated.beginZoomGesture("pinch");
+  try {
+    const first = isolated.applyWalkingRadiusGesture(1);
+    isolated.state.nearbyAnchor = makePoint(isolated, -0.004, 0);
+    const second = isolated.applyWalkingRadiusGesture(1);
+    assert.ok(second > first, "the floor now measures from the chosen anchor");
+  } finally {
+    isolated.endZoomGesture("pinch");
+  }
+});
+
 test("walking radius stays at the camera focus during the cinematic location handoff", () => {
   resetData(app);
   app.state.userLocation = makePoint(app, 0, 0);
@@ -6902,7 +6944,7 @@ test("opening a selection in the settle window after a wheel glide arrives keeps
   });
 });
 
-test("a GPS fix or filter change mid-gesture refreshes the cached radius floor, an unchanged origin does not", () => {
+test("a filter change mid-gesture refreshes the held radius floor, a GPS fix does not", () => {
   setUpWheelNearby(app);
   withCountedCalls(["walkingRadiusFloorMinutes"], (counts, flush) => {
     setFingers(100);
@@ -6913,7 +6955,14 @@ test("a GPS fix or filter change mid-gesture refreshes the cached radius floor, 
     setFingers(200);
     app.updateNearbyRadiusPinch();
     flush();
-    assert.equal(counts.walkingRadiusFloorMinutes, 2, "the floor is measured again from the new origin");
+    assert.equal(counts.walkingRadiusFloorMinutes, 1, "a moving position does not rescan the held floor");
+    const filters = app.state.overviewFilters;
+    app.state.overviewFilters = [...filters, "landmarks"];
+    setFingers(210);
+    app.updateNearbyRadiusPinch();
+    flush();
+    app.state.overviewFilters = filters;
+    assert.equal(counts.walkingRadiusFloorMinutes, 2, "a filter change measures the floor again");
     app.endNearbyRadiusPinch();
   });
   app.state.activePointers.clear();
