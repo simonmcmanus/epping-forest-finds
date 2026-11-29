@@ -1857,6 +1857,15 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-verified-chip svg { width: 16px; height: 16px; }
 .community-verified-chip strong { font-size: 0.85rem; }
 .community-verified-chip:focus-visible { outline: 2px solid var(--nav); outline-offset: 2px; }
+/* Non-interactive "you reported this" clue inside a Nearby list row (the row itself is the button). */
+.nearest-community-slot { flex: none; margin-left: 6px; }
+.nearest-community-slot:empty { display: none; }
+.nearest-community-clue { display: inline-flex; align-items: center; color: #1f4d29; }
+.nearest-community-clue .community-icon { width: 16px; height: 16px; }
+.nearest-community-clue-problem { color: #5c4600; }
+.nearest-community-others { gap: 2px; margin-left: 4px; padding: 0 5px 0 3px; border: 1px solid currentColor; border-radius: 999px; background: transparent; opacity: 0.8; font-size: 11px; font-weight: 600; line-height: 16px; }
+.nearest-community-others .community-icon { width: 12px; height: 12px; fill: none; }
+.nearest-community-text { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .community-status-problem-chip { border-color: #d9a21b; background: var(--gold-tint); color: #5c4600; }
 .community-place-confirmed-marker { display: flex; align-items: center; gap: 7px; margin: 6px 0 12px; padding: 7px 9px; border: 1px solid rgba(var(--forest-rgb), 0.18); border-radius: 8px; background: #f1f7f2; color: var(--action-solid); font-size: 0.78rem; font-weight: 700; line-height: 1.25; }
 .community-place-confirmed-marker .community-icon { width: 16px; height: 16px; flex: none; }

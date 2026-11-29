@@ -237,6 +237,7 @@ function communityRefreshFeatures() {
       communityFeaturesMemory = { community: Boolean(data && data.community), at: Date.now() };
       try { localStorage.setItem(COMMUNITY_FEATURES_KEY, JSON.stringify(communityFeaturesMemory)); } catch {}
       if (typeof applyFeatureGates === "function") applyFeatureGates();
+      communityRefreshVerifiedSlots();
       // A first location fix may have arrived while the feature response was in flight. Re-run
       // the location invitation now that the gate is known instead of relying on a timing-sensitive
       // retry from the location pipeline.
@@ -532,7 +533,50 @@ function communityVerifiedSlotsHtml(tree) {
   };
 }
 
+// The user's own report on a Nearby list row: a small non-interactive clue (the row is already a
+// button). The user's own report (solid) and other people's overlay state (outlined) both show.
+// Trees use the tree target; places use the place target. Other row kinds have no report to show.
+function communityNearestTarget(type, item) {
+  if (!item) return null;
+  if (type === "tree") return communityTreeTarget(item);
+  if (type === "landmark") return `place:${placeHashKey(item)}`;
+  return null;
+}
+
+function communityNearestClueInnerHtml(target) {
+  if (!target || !communityEnabled()) return "";
+  const mine = communityReadLocal()[target];
+  let html = "";
+  if (mine && mine.status) {
+    const positive = mine.status === "VERIFIED" || mine.status === "OPEN_CONFIRMED";
+    const text = positive ? "Verified by you" : "Problem reported by you";
+    html += `<span class="nearest-community-clue${positive ? "" : " nearest-community-clue-problem"}">${communityIcon(positive ? "shield" : "alert")}<span class="nearest-community-text">${text}</span></span>`;
+  }
+  // Other people's state from the shared overlay: a muted outlined clue, visibly unlike the solid own one.
+  const entry = communityOverlay.entries[target];
+  const n = entry && Number(entry.n);
+  if (n > 0) {
+    const positive = entry.s === "verified" || entry.s === "confirmed";
+    if (positive || entry.s === "questioned") {
+      const text = `${positive ? "Verified" : "Problem reported"} by ${n} ${n === 1 ? "person" : "people"}`;
+      html += `<span class="nearest-community-clue nearest-community-others${positive ? "" : " nearest-community-clue-problem"}">${communityIcon(positive ? "shield" : "alert")}<span class="nearest-community-count" aria-hidden="true">${n}</span><span class="nearest-community-text">${text}</span></span>`;
+    }
+  }
+  return html;
+}
+
+function communityNearestClueSlotHtml(type, item) {
+  const target = communityNearestTarget(type, item);
+  // Emitted even before the feature gate is known: the inner html stays empty (and the slot hidden)
+  // until community is on, and communityRefreshFeatures() fills it when the gate answers.
+  if (!target) return "";
+  return `<span class="nearest-community-slot" data-community-clue-target="${escapeHtml(target)}">${communityNearestClueInnerHtml(target)}</span>`;
+}
+
 function communityRefreshVerifiedSlots() {
+  communityLiveAll(".nearest-community-slot").forEach((slot) => {
+    slot.innerHTML = communityNearestClueInnerHtml(slot.dataset.communityClueTarget);
+  });
   // A tree detail can be rendered before the optimistic report has been written (or while the
   // feature gate is finishing). Keep the header slot in sync with the place flow so a newly
   // reported tree never leaves its status stranded in the check card.

@@ -6,6 +6,8 @@
 const { test, expect } = require("@playwright/test");
 const { setup, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle } = require("./helpers");
 
+const PLACE = require("../../data/business-slugs.json").entries.find((e) => e.key === "pubs" && e.lat != null);
+
 const OVERLAY_ENTRIES = "**/api/community/overlay";
 const ME_URL = "**/api/auth/me";
 const LINK_URL = "**/api/auth/link";
@@ -66,5 +68,81 @@ test.describe("Community screen snapshots", () => {
     await expect(page.locator("#communityAccount .community-account-note")).toContainText("already linked to another account");
     await settle(page);
     await expect(page).toHaveScreenshot("community-link-conflict.png", { fullPage: false });
+  });
+});
+
+// Every Nearby row clue state, shown as the clue's own row so the name, the clue and the row layout all show.
+test.describe("Nearby row clue snapshots", () => {
+  const treeKey = `tree:${FIXTURE_TREE.recordNumber}`;
+  const mine = (status) => ({ id: "a", status, ts: Date.now() });
+
+  async function standAt(page, lat, lon) {
+    await page.evaluate(({ lat, lon }) => {
+      state.userLocation = { latitude: lat, longitude: lon, accuracy: 5, isDefault: false };
+      state.overviewFilters = [];
+      selectOverview();
+    }, { lat, lon });
+  }
+
+  async function openRow(page, { local = {}, entries = {}, place = false }) {
+    await page.addInitScript((local) => {
+      if (localStorage.getItem("seeded-clue")) return;
+      localStorage.setItem("seeded-clue", "1");
+      localStorage.setItem("ff-community-local-v1", JSON.stringify(local));
+    }, local);
+    await page.route(OVERLAY_ENTRIES, (route) => route.fulfill(json({ generatedAt: 1, entries })));
+    await setup(page, "/nearby");
+    if (place) {
+      await standAt(page, PLACE.lat, PLACE.lon);
+      return page.locator(`.nearest-item[data-overview-type="landmark"][data-overview-key="id:${PLACE.id}"]`);
+    }
+    const at = await page.evaluate((rn) => {
+      const tree = state.trees.find((t) => String(t.recordNumber ?? t.id) === rn);
+      return { lat: Number(tree.latitude), lon: Number(tree.longitude) };
+    }, FIXTURE_TREE.recordNumber);
+    await standAt(page, at.lat, at.lon);
+    return page.locator(`.nearest-item[data-overview-type="tree"][data-overview-key="${FIXTURE_TREE.hashKey}"]`);
+  }
+
+  async function shoot(page, row, name, expected) {
+    await expect(row).toBeVisible();
+    if (expected) await expect(row.locator(".nearest-community-slot")).toContainText(expected);
+    await waitForUiToSettle(page);
+    await expect(row).toHaveScreenshot(name);
+  }
+
+  test("snapshot: Nearby clue, you verified a tree", async ({ page }) => {
+    const row = await openRow(page, { local: { [treeKey]: mine("VERIFIED") } });
+    await shoot(page, row, "nearby-clue-you-verified.png", "Verified by you");
+  });
+
+  test("snapshot: Nearby clue, you reported a problem", async ({ page }) => {
+    const row = await openRow(page, { local: { [treeKey]: mine("NOT_HERE") } });
+    await shoot(page, row, "nearby-clue-you-problem.png", "Problem reported by you");
+  });
+
+  test("snapshot: Nearby clue, others verified a tree", async ({ page }) => {
+    const row = await openRow(page, { entries: { [treeKey]: { s: "verified", n: 3, t: 1 } } });
+    await shoot(page, row, "nearby-clue-others-verified.png", "Verified by 3 people");
+  });
+
+  test("snapshot: Nearby clue, others reported a problem", async ({ page }) => {
+    const row = await openRow(page, { entries: { [treeKey]: { s: "questioned", st: "NOT_HERE", n: 2, t: 1 } } });
+    await shoot(page, row, "nearby-clue-others-problem.png", "Problem reported by 2 people");
+  });
+
+  test("snapshot: Nearby clue, you and others", async ({ page }) => {
+    const row = await openRow(page, { local: { [treeKey]: mine("VERIFIED") }, entries: { [treeKey]: { s: "verified", n: 3, t: 1 } } });
+    await shoot(page, row, "nearby-clue-you-and-others.png", "Verified by you");
+  });
+
+  test("snapshot: Nearby clue, you confirmed a place", async ({ page }) => {
+    const row = await openRow(page, { local: { [`place:id:${PLACE.id}`]: mine("OPEN_CONFIRMED") }, place: true });
+    await shoot(page, row, "nearby-clue-place-confirmed.png", "Verified by you");
+  });
+
+  test("snapshot: Nearby clue, no report", async ({ page }) => {
+    const row = await openRow(page, {});
+    await shoot(page, row, "nearby-clue-none.png");
   });
 });
