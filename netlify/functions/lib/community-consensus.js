@@ -70,6 +70,8 @@ function validateReport(r) {
   } else if (typeof r.target !== "string" || !/^(tree|place):\S{1,74}$/.test(r.target)) {
     return "bad target";
   }
+  // A verify, question or place check is measured against the thing's position, so it must carry it.
+  if (cls !== "new" && (!Number.isFinite(r.targetLat) || !Number.isFinite(r.targetLon))) return "targetLat/targetLon is out of range";
   for (const [key, limit] of [["lat", 90], ["lon", 180], ["newLat", 90], ["newLon", 180], ["targetLat", 90], ["targetLon", 180]]) {
     if (r[key] != null && !(Number.isFinite(r[key]) && Math.abs(r[key]) <= limit)) return `${key} is out of range`;
   }
