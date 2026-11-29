@@ -504,11 +504,14 @@ nothing to do with the Nearby view underneath them. Implemented by the router in
 - Every Nearby view ends with a quiet **Something missing from here?** control (the no-location view too,
   since the walker may be standing where the list is wrong). It never changes row order or counts and
   survives the in-place list patch. The control is at least 48px tall. It is not part of the list's
-  change check, and an open form is carried across every list rebuild (rail tap, location or radius
-  change), so typed text, the chosen kind and focus survive.
-- Tapping it opens a form in place: **What's missing?** (Tree, Place, Something else), a details box
+  change check.
+- Tapping it opens the report as its own panel over the app, not inside or beneath the list, so the
+  list's GPS-driven rebuilds and reorders (rail tap, location or radius change) cannot move it and
+  typed text, the chosen kind, focus and the panel's position all survive them. Escape or Cancel closes
+  it and returns focus to the control; Tab stays inside it while it is open. The panel holds
+  **What's missing?** (Tree, Place, Something else), a details box
   (required for Something else), a status line saying the report will use the current accurate GPS fix
-  (within 30 m), and Cancel, which returns to the control.
+  (within 30 m), and Cancel, which closes the panel.
 - Without an accurate fix the form says what to do (turn on location, wait for GPS, step into the open)
   and does not send; the line under the form follows each new fix while the form is open (without
   pressing Send), and is not itself a live region, so a failure is announced once, by the status line.

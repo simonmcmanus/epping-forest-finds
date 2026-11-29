@@ -1,7 +1,7 @@
 // @ts-check
 // BDD: a walker beside something that is not on the Nearby list can say so from the list itself.
 const { test, expect } = require("@playwright/test");
-const { setup } = require("./helpers");
+const { setup, settleMapIconsAndDraw, waitForUiToSettle } = require("./helpers");
 
 const HERE = { latitude: 51.66512345678, longitude: 0.04512345678, accuracy: 10 };
 const toggle = (page) => page.getByRole("button", { name: "Something missing from here?" });
@@ -85,7 +85,8 @@ test.describe("Nearby: something missing from here", () => {
     await details.fill("A bench with a plaque");
     await details.focus();
 
-    await page.locator("#inspectorBody [data-rail-key='food']").click();
+    // The panel sits over the list, so a real tap cannot reach the rail; drive the list change directly.
+    await page.locator("#inspectorBody [data-rail-key='food']").dispatchEvent("click");
     await expect(page.locator("#inspectorBody [data-rail-key='food']")).toHaveAttribute("aria-pressed", "true");
 
     await expect(details).toHaveValue("A bench with a plaque");
@@ -109,6 +110,28 @@ test.describe("Nearby: something missing from here", () => {
     await expect(details).toHaveValue("Old gate post");
     await expect(details).toBeFocused();
     await expect(page.locator(".nearby-missing")).toHaveCount(1);
+  });
+
+  test("the form is a panel of its own and does not jump when a location update reorders the list", async ({ page, context }) => {
+    await setup(page);
+    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+    await toggle(page).click();
+    const details = page.locator(".nearby-missing .report-textarea");
+    await expect(details).toBeVisible();
+    // The list does not render the form at all, so nothing it does can move it.
+    await expect(page.locator("#inspectorBody .report-form")).toHaveCount(0);
+    await details.fill("Old gate post");
+    await details.focus();
+    const before = await page.locator("#inspectorBody .nearest-list").first().innerText();
+    const boxBefore = await details.boundingBox();
+
+    await context.setGeolocation({ latitude: 51.6712, longitude: 0.0302, accuracy: 10 });
+    await expect.poll(async () => page.locator("#inspectorBody .nearest-list").first().innerText(), { timeout: 15000 }).not.toBe(before);
+
+    await expect(details).toHaveValue("Old gate post");
+    await expect(details).toBeFocused();
+    const boxAfter = await details.boundingBox();
+    expect(boxAfter).toEqual(boxBefore);
   });
 
   test("a second press after a successful send files nothing more and Cancel reads Close", async ({ page }) => {
@@ -189,5 +212,111 @@ test.describe("Nearby: something missing from here", () => {
     });
     expect(result.opacity).toBe(1);
     expect(result.ratio).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+// Visual snapshots of the footer control and each state of its form. Baselines are written by CI, never by
+// hand. The report endpoint is mocked, the clock is fixed and the fix is a fixed position and accuracy, so
+// nothing here depends on the network, the day or the GPS.
+const NOW = new Date("2026-06-13T11:00:00Z");
+
+async function settle(page) {
+  await waitForUiToSettle(page);
+  await settleMapIconsAndDraw(page);
+}
+
+async function openNearbyList(page, { located = true } = {}) {
+  await page.clock.setFixedTime(NOW);
+  await setup(page);
+  // Without a fix there is no walking-distance list yet, only the footer control to wait on.
+  if (located) await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+  else await expect(toggle(page)).toBeVisible();
+}
+
+test.describe("Nearby missing snapshots", () => {
+  test.use({ geolocation: HERE, permissions: ["geolocation"] });
+
+  test("snapshot: nearby list footer, something missing", async ({ page }) => {
+    await captureReports(page);
+    await openNearbyList(page);
+    await toggle(page).scrollIntoViewIfNeeded();
+    await expect(toggle(page)).toBeVisible();
+    await settle(page);
+    await expect(page).toHaveScreenshot("nearby-missing-footer.png", { fullPage: false });
+  });
+
+  test("snapshot: nearby missing form, accurate location", async ({ page }) => {
+    await captureReports(page);
+    await openNearbyList(page);
+    await toggle(page).click();
+    await expect(page.locator(".nearby-missing-location")).toContainText(/accurate to about 10 m/);
+    await settle(page);
+    await expect(page).toHaveScreenshot("nearby-missing-form-accurate.png", { fullPage: false });
+  });
+
+  test("snapshot: nearby missing form, no location", async ({ page, context }) => {
+    await captureReports(page);
+    await context.clearPermissions();
+    await openNearbyList(page, { located: false });
+    await toggle(page).click();
+    await expect(page.locator(".nearby-missing-location")).toContainText("Turn on location and stand where it is missing");
+    await settle(page);
+    await expect(page).toHaveScreenshot("nearby-missing-form-no-location.png", { fullPage: false });
+  });
+
+  test("snapshot: nearby missing form, details required", async ({ page }) => {
+    await captureReports(page);
+    await openNearbyList(page);
+    await toggle(page).click();
+    await page.getByRole("radio", { name: "Something else" }).check();
+    await page.getByRole("button", { name: "Send report" }).click();
+    await expect(page.locator(".nearby-missing .report-status")).toContainText("Please say what is missing.");
+    await expect(page.locator(".nearby-missing .report-textarea")).toHaveAttribute("aria-invalid", "true");
+    await settle(page);
+    await expect(page).toHaveScreenshot("nearby-missing-form-details-required.png", { fullPage: false });
+  });
+
+  test("snapshot: nearby missing form, sending", async ({ page }) => {
+    /** @type {() => void} */
+    let release = () => {};
+    const held = new Promise((resolve) => { release = () => resolve(undefined); });
+    await page.route("**/.netlify/functions/report-missing-data", async (route) => {
+      await held;
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) });
+    });
+    await openNearbyList(page);
+    await toggle(page).click();
+    await page.getByRole("button", { name: "Send report" }).click();
+    await expect(page.locator(".nearby-missing .report-status")).toContainText("Sending report");
+    await expect(page.getByRole("button", { name: "Send report" })).toBeDisabled();
+    await settle(page);
+    await expect(page).toHaveScreenshot("nearby-missing-form-sending.png", { fullPage: false });
+    release();
+    await expect(page.locator(".nearby-missing .report-status")).toContainText(/review/i);
+  });
+
+  test("snapshot: nearby missing form, report sent", async ({ page }) => {
+    await captureReports(page);
+    await openNearbyList(page);
+    await toggle(page).click();
+    await page.getByRole("button", { name: "Send report" }).click();
+    await expect(page.locator(".nearby-missing .report-status")).toContainText(/review/i);
+    await expect(page.getByRole("button", { name: "Close" })).toBeVisible();
+    await settle(page);
+    await expect(page).toHaveScreenshot("nearby-missing-form-sent.png", { fullPage: false });
+  });
+
+  test("snapshot: nearby missing form, offline queued", async ({ page, context }) => {
+    await captureReports(page);
+    await openNearbyList(page);
+    await context.setOffline(true);
+    await page.waitForFunction(() => navigator.onLine === false);
+    await toggle(page).click();
+    await expect(page.locator(".nearby-missing .report-offline-note")).toBeVisible();
+    await page.getByRole("button", { name: "Send report" }).click();
+    await expect(page.locator(".nearby-missing .report-status")).toContainText(/saved|queued|back online/i);
+    await expect(page.getByRole("button", { name: "Close" })).toBeVisible();
+    await settle(page);
+    await expect(page).toHaveScreenshot("nearby-missing-form-offline-queued.png", { fullPage: false });
   });
 });
