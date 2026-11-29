@@ -253,30 +253,22 @@ jobs:
               return [file.filename, lines];
             }));
             const seen = new Set();
-            const comments = [];
-            const bodyOnly = [];
-            for (const f of result.findings) {
+            const comments = result.findings.map(f => {
               if (!f || !['Standards', 'Spec'].includes(f.axis) ||
                   !Number.isInteger(f.priority) || f.priority < 0 || f.priority > 2 ||
                   typeof f.path !== 'string' || f.path.length > 500 ||
                   !['LEFT', 'RIGHT'].includes(f.side) || !Number.isSafeInteger(f.line) ||
+                  !changedLines.get(f.path)?.[f.side].has(f.line) ||
                   typeof f.title !== 'string' || !f.title.trim() || f.title.length > 120 ||
                   typeof f.body !== 'string' || !f.body.trim() || f.body.length > 1600) {
-                throw new Error('Invalid finding');
+                throw new Error('Invalid finding or location outside changed lines');
               }
               const key = JSON.stringify([f.path, f.side, f.line, f.title]);
-              if (seen.has(key)) continue;
+              if (seen.has(key)) throw new Error('Duplicate finding');
               seen.add(key);
-              if (changedLines.get(f.path)?.[f.side].has(f.line)) {
-                comments.push({path: f.path, line: f.line, side: f.side,
-                  body: `CLAUDE_REVIEW_FINDING\n[P${f.priority}] ${f.title}\n\n${f.body}`});
-              } else {
-                // Well formed but not on a changed line: GitHub cannot take it inline,
-                // so it goes in the review body and still counts toward the verdict.
-                bodyOnly.push(`- [P${f.priority}] ${f.path}:${f.line} (${f.side}) \u2014 ${f.title}\n\n  ${f.body.replace(/\n/g, '\n  ')}`);
-              }
-            }
-            const total = comments.length + bodyOnly.length;
+              return {path: f.path, line: f.line, side: f.side,
+                body: `CLAUDE_REVIEW_FINDING\n[P${f.priority}] ${f.title}\n\n${f.body}`};
+            });
             const marker = `<!-- CLAUDE_FINAL_REVIEW:${expected}:${base} -->`;
             const reviews = await github.paginate(github.rest.pulls.listReviews, {...request, per_page: 100});
             if (reviews.some(r => r.user?.login === 'github-actions[bot]' &&
@@ -293,11 +285,8 @@ jobs:
             // A clean result is an agent APPROVE on this head. Auto-merge is armed only
             // when a human has also approved this head (see .github/workflows/auto-merge.yml).
             await github.rest.pulls.createReview({...request, commit_id: expected,
-              event: total ? 'REQUEST_CHANGES' : 'APPROVE',
-              body: marker + (total ? `\n${index}\n` +
-                (comments.length ? 'See inline comments for details.\n' : '') +
-                (bodyOnly.length ? `\nFindings outside the changed lines:\n\n${bodyOnly.join('\n\n')}\n` : '') : ''),
-              comments});
+              event: comments.length ? 'REQUEST_CHANGES' : 'APPROVE',
+              body: marker + (comments.length ? `\n${index}\nSee inline comments for details.` : ''), comments});
             const session = /^[a-zA-Z0-9_-]{1,100}$/.test(process.env.REVIEW_SESSION || '')
               ? process.env.REVIEW_SESSION : 'unavailable';
             await core.summary.addRaw(`Claude review: ${expected}\nBase: ${base}\nModel: sonnet; turn limit: 60\n${index}\nSession: ${session}\n`).write();
