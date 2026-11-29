@@ -117,3 +117,31 @@ test("the admin figures count trees only, not place reports", () => {
   assert.strictEqual(stats.questioned, 0);
   assert.strictEqual(stats.newTreesUnconfirmed, 0);
 });
+
+test("a missing place's position does not depend on the order its reports were read, and a tie goes to the earliest", () => {
+  const found = (id, deviceId, lat, ts) => ({ id, deviceId, kind: "place", status: "NEW_PLACE", lat, lon: 0.045, ts });
+  const a = found("new-place-0001", "device-aaaa01", 51.66501, 10);
+  const b = found("new-place-0002", "device-bbbb01", 51.66502, 20); // same ~11 m grid cell
+  const pinsOf = (reports) => consensus.computeCommunityState(reports).adminPlaces;
+  const forward = pinsOf([a, b]);
+  const reversed = pinsOf([b, a]);
+  assert.strictEqual(forward.length, 1);
+  assert.deepStrictEqual(forward, reversed);
+  assert.strictEqual(forward[0].lat, 51.66501);
+  // same timestamp: the lower id wins, whatever the read order
+  const tieA = { ...a, ts: 5 };
+  const tieB = { ...b, ts: 5 };
+  assert.deepStrictEqual(pinsOf([tieA, tieB]), pinsOf([tieB, tieA]));
+  assert.strictEqual(pinsOf([tieB, tieA])[0].lat, 51.66501);
+});
+
+test("an empty accuracy on a new tree is refused like a missing one, never read as 0 m", async () => {
+  const store = memoryStore();
+  report.setStore(store);
+  const tree = { kind: "tree", status: "NEW_TREE", tagNumber: "7001", lat: 51.65, lon: 0.02 };
+  const empty = await post({ ...tree, id: "new-tree-0001", deviceId: "device-aaaa01", accuracy: "" });
+  const absent = await post({ ...tree, id: "new-tree-0002", deviceId: "device-aaaa01" });
+  assert.strictEqual(empty.statusCode, 400);
+  assert.strictEqual(absent.statusCode, 400);
+  assert.strictEqual(JSON.parse(empty.body).error, JSON.parse(absent.body).error);
+});

@@ -44,7 +44,7 @@ test.describe("Admin Reports layer", () => {
     await expect(page.locator("#adminReportsNote")).toContainText("1 place with reports shown. 2 other places have reports but no known position.");
     expect(calls).toEqual(["admin"]);
     // colour is not the only cue: three legend rows, each with its own shape
-    await expect(page.locator(".admin-legend-report")).toHaveText([/accepted/, /waiting/, /conflicting/]);
+    await expect(page.locator(".admin-legend-report")).toHaveText([/accepted/i, /waiting/i, /conflicting/i]);
 
     await page.mouse.click(...Object.values(await pinPoint(page)));
     const details = page.locator("#adminReportDetails");
@@ -194,4 +194,55 @@ test.describe("Admin Reports layer", () => {
     await expect(page.locator("#adminReportsNote")).toHaveText("Couldn't load place reports.");
     await expect(page.locator("#adminReportsRetry")).toBeVisible();
   });
+
+  test("switching off and on again keeps the place list complete, and off clears the pins", async ({ page }) => {
+    const pins = Array.from({ length: 3 }, (_, i) => ({ ...PIN, key: `place:id:node/${i}`, lat: 51.65 + i * 0.01 }));
+    await openAdmin(page, (route) => json(route, 200, { generatedAt: 1, pins, unplaced: 0 }));
+    const toggle = page.getByRole("button", { name: "Place reports" });
+    await toggle.click();
+    await page.click("#adminReportsListSummary");
+    await expect(page.locator("#adminReportsList button")).toHaveCount(3);
+    await toggle.click();
+    expect(await page.evaluate(() => ({ pins: adminReports.pins.length, on: adminReports.on }))).toEqual({ pins: 3, on: false });
+    await expect(page.locator("#adminReportsListBox")).toBeHidden();
+    await expect(page.locator(".admin-legend-report").first()).toBeHidden();
+    await toggle.click();
+    await page.click("#adminReportsListSummary");
+    await expect(page.locator("#adminReportsList button")).toHaveCount(3);
+  });
+
+  test("closing a sheet opened from the list returns focus to that list button", async ({ page }) => {
+    await openAdmin(page, (route) => json(route, 200, { generatedAt: 1, pins: [PIN], unplaced: 0 }));
+    await page.getByRole("button", { name: "Place reports" }).click();
+    await page.click("#adminReportsListSummary");
+    const row = page.locator("#adminReportsList button");
+    await row.click();
+    await expect(page.locator("#adminReportDetails")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#adminReportDetails")).toBeHidden();
+    await expect(row).toBeFocused();
+  });
+
+  for (const [width, count] of [[360, 1], [360, 30], [320, 30]]) {
+    test(`on a ${width}px phone with ${count} pin(s), the open sheet stays clear of the legend and the layers group`, async ({ page }) => {
+      const pins = Array.from({ length: count }, (_, i) => ({ ...PIN, key: `place:id:node/${i}`, lat: 51.62 + (i % 10) * 0.008, lon: 0.0 + Math.floor(i / 10) * 0.02, t: PIN.t + i }));
+      await openAdmin(page, (route) => json(route, 200, { generatedAt: 1, pins, unplaced: 0 }));
+      await page.setViewportSize({ width, height: 844 });
+      await page.getByRole("button", { name: "Place reports" }).click();
+      await page.click("#adminReportsListSummary");
+      await page.locator("#adminReportsList button").first().click();
+      await expect(page.locator("#adminReportDetails")).toBeVisible();
+      const controls = await page.locator(".admin-map-controls").boundingBox();
+      const legend = await page.locator(".admin-legend").boundingBox();
+      expect(controls.x + controls.width, "zoom controls clear of the legend").toBeLessThanOrEqual(legend.x);
+      await page.screenshot({ path: process.env.REPORTS_SHOTS ? `${process.env.REPORTS_SHOTS}/sheet-${width}-${count}.png` : undefined });
+      const box = (sel) => page.locator(sel).first().boundingBox();
+      const sheet = await box("#adminReportDetails");
+      for (const sel of [".admin-legend", ".admin-map-layers"]) {
+        const other = await box(sel);
+        const overlap = sheet.x < other.x + other.width && other.x < sheet.x + sheet.width && sheet.y < other.y + other.height && other.y < sheet.y + sheet.height;
+        expect(overlap, `sheet overlaps ${sel} at ${width}px with ${count} pins`).toBe(false);
+      }
+    });
+  }
 });

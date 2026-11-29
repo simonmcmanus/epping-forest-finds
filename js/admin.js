@@ -983,6 +983,7 @@ function setupMapViewportHandlers(canvas, zoomInBtn, zoomOutBtn, resetMapBtn) {
       closeTrackDetails();
       hideClickDetails();
       selectedReportKey = pin.key;
+      reportOpenedFromList = false;
       renderReportDetails(pin.key);
       render();
       document.getElementById("adminReportDetailsClose")?.focus();
@@ -1440,6 +1441,7 @@ const REPORT_PIN_COLOURS = { accepted: "#ff8a5c", pending: "#8ec5ff", conflictin
 const REPORTS_STALE_MS = 5 * 60 * 1000; // switching the layer on again after this long asks the server again
 let adminReports = { on: false, status: "idle", pins: [], unplaced: 0, truncated: 0, retrying: false, generatedAt: 0, loadedAt: 0 }; // status: idle | loading | loaded | failed
 let selectedReportKey = null;
+let reportOpenedFromList = false; // so closing the sheet hands focus back to the list button that opened it
 
 const reportPlural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
@@ -1461,17 +1463,14 @@ function reportPinLabel(pin) {
   return `${REPORT_STATUS_TEXT[pin.status] || "Place report"}: ${REPORT_TYPE_TEXT[pin.st] || "place report"} (${pin.key})`;
 }
 
-function syncReportsList() {
+// Rows are built when the disclosure is opened (and kept current while it is open), never for a closed list.
+function fillReportsList(force = false) {
   const box = document.getElementById("adminReportsListBox");
   const list = document.getElementById("adminReportsList");
-  if (!box || !list) return;
-  const show = adminReports.on && adminReports.status === "loaded" && adminReports.pins.length > 0;
-  box.hidden = !show;
-  if (!show) { list.textContent = ""; return; }
-  const summary = document.getElementById("adminReportsListSummary");
-  if (summary) summary.textContent = `Place list (${adminReports.pins.length})`;
-  if (list.dataset.generated === `${adminReports.loadedAt}`) return;
-  list.dataset.generated = `${adminReports.loadedAt}`;
+  if (!box || !list || (!box.open && force !== true) || box.hidden) return;
+  const stamp = `${adminReports.loadedAt}:${adminReports.pins.length}`;
+  if (list.dataset.generated === stamp && list.children.length === adminReports.pins.length) return;
+  list.dataset.generated = stamp;
   list.textContent = "";
   for (const pin of adminReports.pins) {
     const li = document.createElement("li");
@@ -1482,6 +1481,18 @@ function syncReportsList() {
     li.appendChild(button);
     list.appendChild(li);
   }
+}
+
+function syncReportsList() {
+  const box = document.getElementById("adminReportsListBox");
+  const list = document.getElementById("adminReportsList");
+  if (!box || !list) return;
+  const show = adminReports.on && adminReports.status === "loaded" && adminReports.pins.length > 0;
+  box.hidden = !show;
+  if (!show) { list.textContent = ""; delete list.dataset.generated; return; }
+  const summary = document.getElementById("adminReportsListSummary");
+  if (summary) summary.textContent = `Place list (${adminReports.pins.length})`;
+  fillReportsList();
 }
 
 // The toggle's pressed state, the note (a live region, written only when its words change), the Retry button, the list and the legend rows.
@@ -1499,7 +1510,6 @@ function syncReportsUi() {
     if (hide && document.activeElement === retry) document.getElementById("reportsToggleBtn")?.focus(); // never drop focus to the page body
     retry.hidden = hide;
     retry.setAttribute("aria-disabled", String(r.status === "loading"));
-    retry.textContent = r.status === "loading" ? "Retrying…" : "Retry";
   }
   syncReportsList();
 }
@@ -1568,12 +1578,18 @@ function renderReportDetails(key) {
 }
 
 function hideReportDetails() {
+  const key = selectedReportKey;
   selectedReportKey = null;
   const panel = document.getElementById("adminReportDetails");
   if (panel) {
-    if (panel.contains(document.activeElement)) document.getElementById("adminCanvas")?.focus();
+    if (panel.contains(document.activeElement)) {
+      let opener = reportOpenedFromList && key ? document.querySelector(`#adminReportsList [data-report-key="${CSS.escape(key)}"]`) : null;
+      if (opener && opener.offsetParent === null) opener = document.getElementById("adminReportsListSummary"); // the list was folded
+      (opener || document.getElementById("adminCanvas"))?.focus();
+    }
     panel.hidden = true;
   }
+  reportOpenedFromList = false;
   render();
 }
 
@@ -3346,12 +3362,17 @@ async function adminBoot() {
   }
   document.getElementById("reportsToggleBtn")?.addEventListener("click", () => setReportsLayer(!adminReports.on));
   document.getElementById("adminReportsRetry")?.addEventListener("click", () => { if (adminReports.on && adminReports.status === "failed") loadReportsLayer({ retry: true }); });
+  document.getElementById("adminReportsListBox")?.addEventListener("toggle", () => fillReportsList());
+  document.getElementById("adminReportsListSummary")?.addEventListener("click", () => fillReportsList(true)); // before it opens, so the rows exist for the very next Tab
   document.getElementById("adminReportsList")?.addEventListener("click", (event) => {
     const button = event.target.closest("button[data-report-key]");
     if (!button) return;
     closeTrackDetails();
     hideClickDetails();
     selectedReportKey = button.dataset.reportKey;
+    reportOpenedFromList = true;
+    // On a phone the open list and the sheet cannot both fit: fold the list, and focus returns to its summary on close.
+    if (window.matchMedia("(max-width: 720px)").matches) document.getElementById("adminReportsListBox").open = false;
     renderReportDetails(selectedReportKey);
     render();
     document.getElementById("adminReportDetailsClose")?.focus();

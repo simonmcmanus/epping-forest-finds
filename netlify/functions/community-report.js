@@ -44,7 +44,7 @@ exports.handler = async (event) => {
     lat: given(input.lat),
     lon: given(input.lon),
     tagNumber: typeof input.tagNumber === "string" || typeof input.tagNumber === "number" ? String(input.tagNumber).trim().slice(0, 20) : undefined,
-    accuracy: input.accuracy == null ? undefined : Number(input.accuracy),
+    accuracy: given(input.accuracy),
     newLat: given(input.newLat),
     newLon: given(input.newLon),
     adventure: input.adventure === true,

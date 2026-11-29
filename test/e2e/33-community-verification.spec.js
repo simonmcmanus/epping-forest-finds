@@ -489,7 +489,8 @@ test.describe("Community place checks", () => {
     await page.click("[data-action='community-place-choose'][data-status='CLOSED']");
     await page.context().setOffline(true);
     await page.click("[data-action='community-send-place']");
-    await page.waitForTimeout(500);
+    // Both copies are held in the outbox (nothing reached the network).
+    await expect.poll(() => page.evaluate(async () => (await outboxList()).length)).toBe(2);
     expect(issues).toHaveLength(0);
     expect(ledger).toHaveLength(0);
     await page.context().setOffline(false);
