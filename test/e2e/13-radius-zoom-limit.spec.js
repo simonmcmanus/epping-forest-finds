@@ -225,6 +225,18 @@ test.describe("Radius zoom limit feedback", () => {
       if (tilted) expect(lit.redOverBlue, "the radar wash must not turn the limit edge purple").toBeGreaterThan(20);
       await page.evaluate(() => els.canvas.dispatchEvent(new Event("gestureend", { bubbles: true, cancelable: true })));
       await page.clock.fastForward(280);
+      // The release fade is a 260 ms curve on the app's own clock. Wait for the app to report the
+      // light fully gone (stepping the paused clock a frame at a time) rather than trusting that one
+      // jump landed past the end of the curve. Probable cause of the CI flake, not reproduced locally:
+      // a sample taken a few tens of ms before the curve ends still carries about 1% of the lit colour.
+      // The extra stepping is bounded: a release that is still lit after four more frames (about
+      // 340 ms after the gesture ended, against a 260 ms curve) is a slow release, and fails here.
+      for (let extraFrames = 0; ; extraFrames++) {
+        const opacity = await page.evaluate(() => walkingRadiusLimitOpacity());
+        if (opacity === 0) break;
+        expect(extraFrames, "the radius edge light is gone within four frames of the 280 ms wait").toBeLessThan(4);
+        await page.clock.runFor(16);
+      }
       expect((await sample()).red).toBeLessThan(before.red + 100);
     });
   }

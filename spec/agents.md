@@ -74,6 +74,9 @@ agent frontmatter sets the normal model and turn budget. Escalate for a concrete
   running the existing focused no-JS/boot specs when the lead grants it the browser slot;
   `transition-reviewer` for continuity between app states (screen/panel slides, selection, routes,
   rail and list patches, the accompanying camera move), on the same browser-slot terms;
+  `snapshot-reviewer` whenever a change adds or alters a screen or a screen state (loading, empty,
+  error, success, signed in/out and the like), to confirm each one has a `"snapshot: ..."` test that
+  reaches it on both projects;
   `accessibility-reviewer`, `design-reviewer` and `ux-reviewer` when their specific risk changes.
   Do not launch every specialist for every edit.
 - `test-runner`: validates receipt provenance and coverage, executes missing or invalid checks and
@@ -188,6 +191,12 @@ so. Never claim completion while required checks, actionable findings or the own
 - A PR's in-scope work is finished without prompting; follow-up work not specific to the request is
   filed as a deduplicated GitHub issue and linked from the PR. See `.claude/skills/team/SKILL.md`
   section 5a.
+- A check run on a head records the workflow version that ran on that head, so a failure on an old
+  head may come from an earlier workflow. Re-run after the fix reaches main, and never treat it as a
+  current defect without reading its log. `.github/workflows/ready-gate.yml` returns a PR to draft if
+  it is marked ready while a required check is red, missing or pending. The guard matches check runs
+  by name and is advisory; the real boundaries are the `auto-merge.yml` conditions (human `verified`
+  label plus agent APPROVE on the head) and branch protection. It never approves, labels or merges.
 - Flaky tests: preserve the first failure, rerun failed jobs once per head, file one deduplicated
   issue per test and repair flakes; never skip, quarantine or loosen. See `docs/agents/testing.md`
   "Flaky tests".
