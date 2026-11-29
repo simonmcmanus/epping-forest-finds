@@ -93,9 +93,28 @@ test.describe("Community screen snapshots", () => {
     const pills = page.locator(".community-log-item .community-pill");
     await expect(pills).toHaveText(["Couldn't send", "Waiting to send", "Being reviewed", "Awaiting a second opinion"]);
     await expect(page.locator("[data-action='community-log-filter'][data-filter='attention']")).toHaveText("Needs attention (3)");
+    // Shot of the whole log, so every pinned row is in the capture whatever the viewport height.
+    const log = page.locator("#communityLog");
+    await log.scrollIntoViewIfNeeded();
+    await settle(page);
+    await expect(log).toHaveScreenshot("community-your-finds-attention.png");
+  });
+
+  test("snapshot: community screen, Your Finds loading", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await mockCommunity(page, { me: { signedIn: false } });
+    // Who is signed in never answers, and the app's own 6 s give-up is switched off, so the section stays on
+    // its loading skeleton for as long as the shot takes.
+    await page.addInitScript(() => { AbortSignal.timeout = () => new AbortController().signal; });
+    await page.route(ME_URL, () => {});
+    await setup(page, "/community");
+    await expect(page.getByRole("heading", { name: /Your Finds/ })).toBeVisible();
+    await expect(page.locator("#communityLog.is-loading")).toBeVisible();
+    await expect(page.locator("#communityLog .community-skel-rows")).toBeVisible();
+    await expect(page.locator(".community-log-item")).toHaveCount(0);
     await page.getByRole("heading", { name: /Your Finds/ }).scrollIntoViewIfNeeded();
     await settle(page);
-    await expect(page).toHaveScreenshot("community-your-finds-attention.png", { fullPage: false });
+    await expect(page).toHaveScreenshot("community-your-finds-loading.png", { fullPage: false, animations: "disabled" });
   });
 
   test("snapshot: community screen, device already linked to another account", async ({ page }) => {

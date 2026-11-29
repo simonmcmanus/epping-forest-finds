@@ -348,7 +348,7 @@ test.describe("Community tree verification with location shared", () => {
     await page.click("#reportToggle");
     await expect(page.getByRole("heading", { name: /Your Finds/ })).toBeVisible();
     await expect(page.locator(".community-log-item").first()).toBeVisible();
-    await expect(page.locator(".community-log-item")).toContainText("Tree T-9001");
+    await expect(page.locator(".community-log-item").filter({ hasText: "Tree T-9001" })).toBeVisible();
   });
 
   test("the Community screen highlights what the user has marked on the map, and only there", async ({ page }) => {
