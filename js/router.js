@@ -311,8 +311,20 @@ function routeValueFromLocation() {
 // (the hash the URL carries is raw, currentScreenRoute() encodes) and whichever key form names the item
 // (a link made before a key changed resolves to the item whose current key is written back).
 function sameRouteValue(a, b) {
+  a = launchScreenAlias(a);
+  b = launchScreenAlias(b);
   if (new URLSearchParams(a).toString() === new URLSearchParams(b).toString()) return true;
   return canonicalRouteValue(a) === canonicalRouteValue(b);
+}
+
+// Boot opens some launch screens as a different route value than the URL names: /feedback#report=<text>
+// is the Feedback screen (currentScreenRoute() says "report"), and /community with the Community gate
+// off is that same Feedback screen. Those are still the launch screen, not a departure from it.
+function launchScreenAlias(value) {
+  const text = String(value || "");
+  if (text.startsWith("report=")) return ROUTE_REPORT;
+  if (text === ROUTE_COMMUNITY && !communityEnabled()) return ROUTE_REPORT;
+  return text;
 }
 
 function canonicalRouteValue(value) {

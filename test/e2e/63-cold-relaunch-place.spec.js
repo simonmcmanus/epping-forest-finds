@@ -197,6 +197,8 @@ test.describe("a remembered place and a slow or failed data source", () => {
     await waitForBootToFinish(page);
     await expectNearbyShown(page);
     expect(new URL(page.url()).pathname).toBe("/nearby");
+    await expect(page.locator("#placeDataNote")).toBeVisible();
+    await expect(page.locator("#placeDataNote")).toContainText("Couldn't load all place data. Showing Nearby.");
 
     await page.unroute("**/data/local-landmarks-*.geojson");
     await page.goto("/nearby");
@@ -303,5 +305,113 @@ test.describe("what the reader does while the app is still starting", () => {
     await expect(launch.locator("#inspectorTitle")).not.toHaveText("Nearby");
     expect(new URL(launch.url()).hash).not.toContain("place=");
     expect(new URL(launch.url()).hash).toContain("cow=");
+  });
+  // A pick made while boot still waits on the location must survive the fix that then arrives.
+  async function launchOnPlaceAndHoldFix(page, context) {
+    await prepare(page);
+    await page.goto("/find/the-foresters-arms/");
+    await waitForBootToFinish(page);
+    const hashKey = await page.evaluate(() => placeHashKey(findPlaceByFindSlug("the-foresters-arms")));
+    const other = await page.evaluate(() => {
+      const place = state.landmarks.find((p) => p.name && p.name !== "The Foresters Arms" && p.point
+        && !p.findSlug && findPlaceByHashKey(placeHashKey(p)) === p);
+      return place ? { name: place.name, key: placeHashKey(place) } : null;
+    });
+    expect(other).not.toBeNull();
+    const launch = await context.newPage();
+    await prepare(launch);
+    await holdLocationFix(launch);
+    await launch.goto(`/nearby#place=${encodeURIComponent(hashKey)}`);
+    await launch.waitForFunction(() => state.dataLoaded === true && typeof releaseFix === "function");
+    await expectPlaceShown(launch);
+    return { launch, other };
+  }
+
+  test("a place tapped while starting up stays open when the first GPS fix arrives", async ({ page, context }) => {
+    const { launch, other } = await launchOnPlaceAndHoldFix(page, context);
+    await launch.evaluate((key) => {
+      const item = findPlaceByHashKey(key);
+      state.selected = { type: "landmark", item };
+      syncHashFromSelection();
+      showLandmarkDetails(item, distanceFromUser(item));
+    }, other.key);
+    await expectPlaceShown(launch, other.name);
+    await launch.evaluate(() => releaseFix());
+    await waitForBootToFinish(launch);
+    await launch.waitForFunction(() => state.userLocation && !state.userLocation.isDefault);
+    await expectPlaceShown(launch, other.name);
+    expect(new URL(launch.url()).hash).toContain("place=");
+    expect(await launch.evaluate(() => localStorage.getItem("ff-last-place-v1"))).toBe(other.key);
+  });
+
+  test("a cow tapped while starting up stays open when the first GPS fix arrives", async ({ page, context }) => {
+    const { launch } = await launchOnPlaceAndHoldFix(page, context);
+    await launch.waitForFunction(() => state.cows.length > 0);
+    await launch.evaluate(() => {
+      const item = state.cows[0];
+      state.selected = { type: "cow", item };
+      syncHashFromSelection();
+      showCowDetails(item, distanceFromUser(item));
+    });
+    await expect(launch.locator("#inspectorTitle")).not.toHaveText(PLACE_NAME);
+    await launch.evaluate(() => releaseFix());
+    await waitForBootToFinish(launch);
+    await launch.waitForFunction(() => state.userLocation && !state.userLocation.isDefault);
+    await expect(launch.locator("#inspectorTitle")).not.toHaveText("Nearby");
+    await expect(launch.locator("#inspectorTitle")).not.toHaveText(PLACE_NAME);
+    expect(await launch.evaluate(() => state.selected?.type)).toBe("cow");
+    expect(new URL(launch.url()).hash).toContain("cow=");
+  });
+
+  test("a place link with a raw, unencoded #place= key opens without flicker when the fix arrives", async ({ page, context }) => {
+    await prepare(page);
+    await page.goto("/nearby");
+    await waitForBootToFinish(page);
+    const target = await page.evaluate(() => {
+      const place = state.landmarks.find((p) => p.name && !p.findSlug && p.point
+        && /[:/]/.test(placeHashKey(p)) && findPlaceByHashKey(placeHashKey(p)) === p);
+      return place ? { name: place.name, key: placeHashKey(place) } : null;
+    });
+    expect(target).not.toBeNull();
+    const launch = await context.newPage();
+    await prepare(launch);
+    await holdLocationFix(launch);
+    await launch.addInitScript(() => {
+      window.titleLog = [];
+      const watch = () => {
+        const el = document.getElementById("inspectorTitle");
+        if (!el) return requestAnimationFrame(watch);
+        new MutationObserver(() => window.titleLog.push(el.textContent)).observe(el, { childList: true, characterData: true, subtree: true });
+      };
+      watch();
+    });
+    await launch.goto(`/nearby#place=${target.key}`);
+    await launch.waitForFunction(() => state.dataLoaded === true && typeof releaseFix === "function");
+    await expectPlaceShown(launch, target.name);
+    await launch.evaluate(() => { window.titleLog.length = 0; releaseFix(); });
+    await waitForBootToFinish(launch);
+    await launch.waitForFunction(() => state.userLocation && !state.userLocation.isDefault);
+    await expectPlaceShown(launch, target.name);
+    expect(await launch.evaluate(() => window.titleLog.filter((t) => t && t !== document.getElementById("inspectorTitle").textContent))).toEqual([]);
+  });
+
+  test("tapping Nearby before the launch place's data has loaded keeps Nearby when the data arrives", async ({ page, context }) => {
+    await prepare(page);
+    await page.goto("/find/the-foresters-arms/");
+    await waitForBootToFinish(page);
+    const hashKey = await page.evaluate(() => placeHashKey(findPlaceByFindSlug("the-foresters-arms")));
+    await page.evaluate(() => localStorage.removeItem("ff-last-place-v1"));
+
+    const launch = await context.newPage();
+    await prepare(launch);
+    let release;
+    const gate = new Promise((resolve) => { release = resolve; });
+    await launch.route("**/data/local-landmarks-*.geojson", async (route) => { await gate; await route.continue(); });
+    await launch.goto(`/nearby#place=${encodeURIComponent(hashKey)}`);
+    await launch.locator("#nearbyToggle").click();
+    release();
+    await waitForBootToFinish(launch);
+    await expectNearbyShown(launch);
+    expect(await launch.evaluate(() => localStorage.getItem("ff-last-place-v1"))).not.toBe(hashKey);
   });
 });

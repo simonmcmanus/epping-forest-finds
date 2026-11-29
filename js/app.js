@@ -944,8 +944,10 @@ async function boot() {
         const landingStillPending = findLandingSelectionPending;
         // A screen the launch URL named and the data has already opened stays open: a reader who had
         // left it would have cleared state.selected, and the URL (unwritten while booting) still names it.
-        const launchScreenOpen = Boolean(state.selected?.item) && currentScreenRoute() === routeValueFromLocation();
-        const { latitude, longitude } = applyLocationFix(locResult.position, { preserveSelection: launchScreenOpen });
+        const launchScreenOpen = Boolean(state.selected?.item) && sameRouteValue(currentScreenRoute(), routeValueFromLocation());
+        // ...and so does a place, tree or cow the reader picked since: their choice, not the fix's, decides.
+        const preserve = launchScreenOpen || (readerLeftLaunchScreen && Boolean(state.selected?.item));
+        const { latitude, longitude } = applyLocationFix(locResult.position, { preserveSelection: preserve });
         if (readerLeftLaunchScreen) {
           // The reader moved off the launch screen while the fix was on its way: that choice stands.
         } else if (bootRoute && routeValueFromLocation() === bootRoute && !state.selected) {
@@ -3316,8 +3318,15 @@ function overviewCategoryContentHtml(content) {
   return `<section class="nearby-category-results" aria-labelledby="nearbyResultsHeading"><h3 id="nearbyResultsHeading">${escapeHtml(heading)}</h3>${content}</section>`;
 }
 
+// Shown only while a remembered place is being kept because a place data file failed to load: Nearby is
+// what the reader gets instead of the place they left open, and the note says why.
+function placeDataNoteHtml() {
+  if (!keepLastPlaceKey) return "";
+  return `<p class="empty" id="placeDataNote" role="status">Couldn't load all place data. Showing Nearby.</p>`;
+}
+
 function overviewNearestHtml() {
-  const navigationHtml = filterRailHtml();
+  const navigationHtml = `${placeDataNoteHtml()}${filterRailHtml()}`;
   if (!state.userLocation) {
     // A /nearby/<slug> category page -- a subfilter's own, or a whole group's -- lands here with
     // no location yet (no prompt answered, or declined), as does a reader who has deliberately

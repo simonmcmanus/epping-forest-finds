@@ -3129,6 +3129,9 @@ function refitNearbyRingView() {
 // to its top level and leaves an expanded cluster, so the reader's own walking radius comes back. The picks
 // and the browse anchor are kept either way; the compass heading is kept too.
 function nearbyRetap() {
+  // Nearby was already the screen, so goToInitialView never ran: while boot still waits on data, this tap is
+  // still the reader declining the launch place that data is about to open.
+  if (routerBooting && routeApplyDepth === 0) readerLeftLaunchScreen = true;
   if (els.inspector.classList.contains("minimized")) {
     setInspectorMinimized(false);
     selectOverview(false);
