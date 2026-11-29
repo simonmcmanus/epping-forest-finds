@@ -2,13 +2,16 @@
 // Evaluates whether the required CI checks on a PR head are all green.
 // Pure and dependency-free. CLI: node scripts/ready-gate.js <check-runs.jsonl>
 
+const E2E = ['desktop', 'mobile'].flatMap(project =>
+  [1, 2, 3, 4, 5].map(shard => `E2E tests (${project}, shard ${shard})`));
+// Exactly the names the ci.yml e2e matrix (project x shard) produces.
 const EXACT = [
   'Unit tests',
   'Visual snapshots (desktop + mobile)',
   'Inspect final PR head',
   'Claude PR review',
+  ...E2E,
 ];
-const E2E_PREFIX = 'E2E tests (';
 
 function describe(run) {
   return run.status !== 'completed'
@@ -29,9 +32,6 @@ function evaluateReadyGate(checkRuns) {
     if (!group.length) blockers.push(`${name} is missing`);
     else judge(group);
   }
-  const e2e = runs.filter(r => typeof r.name === 'string' && r.name.startsWith(E2E_PREFIX));
-  if (!e2e.length) blockers.push('E2E tests are missing');
-  else judge(e2e);
   return {ok: blockers.length === 0, blockers};
 }
 

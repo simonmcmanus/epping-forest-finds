@@ -6,7 +6,8 @@ const {evaluateReadyGate} = require('../scripts/ready-gate.js');
 const ok = name => ({name, status: 'completed', conclusion: 'success'});
 const green = () => [
   ok('Unit tests'), ok('Visual snapshots (desktop + mobile)'), ok('Inspect final PR head'),
-  ok('Claude PR review'), ok('E2E tests (desktop, shard 1)'), ok('E2E tests (mobile, shard 1)'),
+  ok('Claude PR review'),
+  ...['desktop', 'mobile'].flatMap(p => [1, 2, 3, 4, 5].map(s => ok(`E2E tests (${p}, shard ${s})`))),
 ];
 
 test('all required checks green passes the gate', () => {
@@ -69,4 +70,24 @@ test('CLI reads paginated JSON-lines check runs and passes when all are green', 
   const res = runCli(jsonLines());
   assert.equal(res.status, 0, res.stderr);
   assert.deepEqual(JSON.parse(res.stdout), {ok: true, blockers: []});
+});
+
+test('CLI names the missing E2E shard from JSON-lines input', () => {
+  const res = runCli(jsonLines('E2E tests (mobile, shard 3)'));
+  assert.equal(res.status, 0, res.stderr);
+  const out = JSON.parse(res.stdout);
+  assert.equal(out.ok, false);
+  assert.ok(out.blockers.some(b => b.includes('E2E tests (mobile, shard 3)')));
+});
+
+test('a single missing shard blocks even when other shards are green', () => {
+  const res = evaluateReadyGate(green().filter(r => r.name !== 'E2E tests (desktop, shard 5)'));
+  assert.deepEqual(res.blockers, ['E2E tests (desktop, shard 5) is missing']);
+});
+
+test('skipped and neutral required checks are open', () => {
+  for (const conclusion of ['skipped', 'neutral']) {
+    const runs = green().map(r => r.name === 'Unit tests' ? {...r, conclusion} : r);
+    assert.equal(evaluateReadyGate(runs).ok, false);
+  }
 });
