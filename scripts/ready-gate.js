@@ -1,6 +1,6 @@
 'use strict';
 // Evaluates whether the required CI checks on a PR head are all green.
-// Pure and dependency-free. CLI: node scripts/ready-gate.js <check-runs.json>
+// Pure and dependency-free. CLI: node scripts/ready-gate.js <check-runs.jsonl>
 
 const EXACT = [
   'Unit tests',
@@ -40,9 +40,11 @@ module.exports = {evaluateReadyGate};
 if (require.main === module) {
   const file = process.argv[2];
   if (!file) {
-    console.error('Usage: node scripts/ready-gate.js <check-runs.json>');
+    console.error('Usage: node scripts/ready-gate.js <check-runs.jsonl>');
     process.exit(2);
   }
-  const runs = JSON.parse(require('node:fs').readFileSync(file, 'utf8'));
+  // JSON-lines: one compact check-run object per line (gh api --paginate --jq '.check_runs[] | @json').
+  const runs = require('node:fs').readFileSync(file, 'utf8')
+    .split('\n').filter(line => line.trim()).map(line => JSON.parse(line));
   console.log(JSON.stringify(evaluateReadyGate(runs)));
 }

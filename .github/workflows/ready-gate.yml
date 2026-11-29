@@ -58,9 +58,10 @@ jobs:
           HEAD_SHA=$(jq -r .head.sha <<<"$pr")
           NODE_ID=$(jq -r .node_id <<<"$pr")
 
+          # JSON-lines: one compact check-run object per line, safe across pages.
           gh api "repos/$REPO/commits/$HEAD_SHA/check-runs?per_page=100&filter=latest" --paginate \
-            | jq -s 'map(.check_runs[]) | add // []' > "$RUNNER_TEMP/check-runs.json"
-          result=$(node scripts/ready-gate.js "$RUNNER_TEMP/check-runs.json")
+            --jq '.check_runs[] | @json' > "$RUNNER_TEMP/check-runs.jsonl"
+          result=$(node scripts/ready-gate.js "$RUNNER_TEMP/check-runs.jsonl")
           if [ "$(jq -r .ok <<<"$result")" = "true" ]; then
             echo "::notice::Required checks are green on $HEAD_SHA."
             exit 0

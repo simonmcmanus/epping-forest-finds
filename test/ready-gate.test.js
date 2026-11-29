@@ -43,3 +43,30 @@ test('a failing non-required check does not block', () => {
   const runs = [...green(), {name: 'Netlify deploy preview', status: 'completed', conclusion: 'failure'}];
   assert.equal(evaluateReadyGate(runs).ok, true);
 });
+
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const {spawnSync} = require('node:child_process');
+
+const E2E_NAMES = ['desktop', 'mobile'].flatMap(p => [1, 2, 3, 4, 5].map(s => `E2E tests (${p}, shard ${s})`));
+// Two "pages" of `gh api --paginate --jq '.check_runs[] | @json'` output, one object per line.
+const jsonLines = skip => {
+  const page1 = ['Unit tests', 'Visual snapshots (desktop + mobile)', 'Inspect final PR head'];
+  const page2 = ['Claude PR review', ...E2E_NAMES.filter(n => n !== skip)];
+  return [...page1, ...page2].map(n => JSON.stringify(ok(n))).join('\n') + '\n';
+};
+const runCli = text => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ready-gate-'));
+  const file = path.join(dir, 'check-runs.jsonl');
+  fs.writeFileSync(file, text);
+  const res = spawnSync('node', [path.join(__dirname, '..', 'scripts', 'ready-gate.js'), file], {encoding: 'utf8'});
+  fs.rmSync(dir, {recursive: true, force: true});
+  return res;
+};
+
+test('CLI reads paginated JSON-lines check runs and passes when all are green', () => {
+  const res = runCli(jsonLines());
+  assert.equal(res.status, 0, res.stderr);
+  assert.deepEqual(JSON.parse(res.stdout), {ok: true, blockers: []});
+});
