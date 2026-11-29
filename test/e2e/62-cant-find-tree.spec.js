@@ -13,17 +13,34 @@ test.beforeEach(async ({ page }) => {
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: {} }) }));
 });
 
-// The page's clock, moved on by hand so a three-minute search takes no real time.
+// The page's clock, moved on by hand so a three-minute search takes no real time. Long timers (the app's
+// own three-minute one) are held back and run by wait() once the moved-on clock reaches them.
 async function installClock(page) {
   await page.evaluate(() => {
     const realNow = Date.now.bind(Date);
+    const realSet = window.setTimeout.bind(window);
+    const realClear = window.clearTimeout.bind(window);
     window.__skew = 0;
+    window.__held = new Map();
+    let next = 1e9;
     Date.now = () => realNow() + window.__skew;
+    window.setTimeout = (fn, delay, ...args) => {
+      if (!(delay >= 30000)) return realSet(fn, delay, ...args);
+      next += 1;
+      window.__held.set(next, { fn: () => fn(...args), due: Date.now() + delay });
+      return next;
+    };
+    window.clearTimeout = (id) => { if (window.__held.has(id)) window.__held.delete(id); else realClear(id); };
+    window.__runDue = () => {
+      for (const [id, t] of [...window.__held]) {
+        if (t.due <= Date.now()) { window.__held.delete(id); t.fn(); }
+      }
+    };
   });
 }
 
 async function wait(page, ms) {
-  await page.evaluate((by) => { window.__skew += by; }, ms);
+  await page.evaluate((by) => { window.__skew += by; window.__runDue(); }, ms);
 }
 
 // A fix `metres` due north of the open tree, taken up by the app before this returns.
@@ -126,8 +143,7 @@ test.describe("Can't find this tree", () => {
     await setup(page, TREE_HASH);
     await installClock(page);
     await fixAt(page, context, 30);
-    await wait(page, 2 * MINUTE - 50 * 1000);
-    await fixAt(page, context, 31);
+    await stayNear(page, context, 2);
     await wait(page, 50 * 1000);
     await fixAt(page, context, 90);
     await wait(page, 30 * 1000);
@@ -152,6 +168,45 @@ test.describe("Can't find this tree", () => {
     await settle(page);
     await expect(page.locator(PROMPT)).toHaveCount(0);
     await stayNear(page, context, 2);
+    await expect(page.locator(PROMPT)).toBeVisible();
+  });
+
+  test("when fixes stop, the prompt is not shown on the timer alone", async ({ page, context }) => {
+    await setup(page, TREE_HASH);
+    await installClock(page);
+    await fixAt(page, context, 30);
+    await stayNear(page, context, 2);
+    // Nothing arrives from here on; the app's own timer for the rest of the three minutes runs.
+    await wait(page, 81 * 1000);
+    await settle(page);
+    await expect(page.locator(PROMPT)).toHaveCount(0);
+    await wait(page, 5 * MINUTE);
+    await settle(page);
+    await expect(page.locator(PROMPT)).toHaveCount(0);
+  });
+
+  test("with fixes still coming every 50 seconds, the same walk does get the prompt at three minutes", async ({ page, context }) => {
+    await setup(page, TREE_HASH);
+    await installClock(page);
+    await fixAt(page, context, 30);
+    await stayNear(page, context, 2);
+    await settle(page);
+    await expect(page.locator(PROMPT)).toHaveCount(0);
+    await stayNear(page, context, 2);
+    await expect(page.locator(PROMPT)).toBeVisible();
+  });
+
+  test("the prompt arrives on its own timer when the last fix is recent", async ({ page, context }) => {
+    await setup(page, TREE_HASH);
+    await installClock(page);
+    await fixAt(page, context, 30);
+    await stayNear(page, context, 2);
+    await wait(page, 25 * 1000);
+    await fixAt(page, context, 29);
+    await settle(page);
+    await expect(page.locator(PROMPT)).toHaveCount(0);
+    // 125 s counted; the rest runs out 55 s later with no new fix, still inside the minute.
+    await wait(page, 56 * 1000);
     await expect(page.locator(PROMPT)).toBeVisible();
   });
 

@@ -436,7 +436,8 @@ async function communitySubmitReport({ kind = "tree", target, status, targetLat,
   // Made from too far away (or with no position), it is still saved, but it will not score.
   const far = kind === "tree" && Number.isFinite(Number(targetLat)) && Number.isFinite(Number(targetLon)) && communityRange(Number(targetLat), Number(targetLon)).state !== "near";
   if (kind === "tree" && target && typeof communitySearch !== "undefined") {
-    // The walker has answered for this tree, so "Can't find this tree?" has nothing left to ask.
+    // The walker has answered for this tree, so "Can't find this tree?" has nothing left to ask. Needed now:
+    // communitySearchCheck skips frames with no new fix, so it would not notice the answer until the next fix.
     communitySearch.dismissed.add(target);
     communityMissingClear(target);
   }
@@ -1452,7 +1453,7 @@ function communitySearchDwell(previous, { key, metres, now, accurate = true }) {
   return { key, since, dwellMs: now - since, lastAt: now };
 }
 
-const communitySearch = { clock: { key: null, since: 0, dwellMs: 0, lastAt: 0 }, dismissed: new Set(), timer: null, lastFix: null, lastKey: null };
+const communitySearch = { clock: { key: null, since: 0, dwellMs: 0, lastAt: 0 }, dismissed: new Set(), timer: null, lastFix: null, lastTarget: null };
 
 function communitySearchDue(key) {
   if (!key || communitySearch.clock.key !== key || communitySearch.clock.dwellMs < COMMUNITY_SEARCH_DWELL_MS) return false;
@@ -1487,16 +1488,16 @@ function communityMissingClear(target) {
 // Called when a location fix arrives or the selected tree changes (updateCompassOverlay in js/app.js), and
 // by its own timer. The timer path adds no fix, so it only shows the card if the last counted fix is recent.
 function communitySearchCheck(now = Date.now(), fromTimer = false) {
-  if (!communityEnabled()) { clearTimeout(communitySearch.timer); communitySearch.timer = null; return; }
   const selected = state.selected;
   const tree = selected && selected.type === "tree" && canGuideToPlaces() ? selected.item : null;
   const target = tree ? communityTreeTarget(tree) : null;
-  const key = target && !communityReadLocal()[target] ? target : null;
   const fix = state.rawUserLocation || null;
-  // Heading and tilt frames call this too; nothing changes for them.
-  if (!fromTimer && fix === communitySearch.lastFix && key === communitySearch.lastKey) return;
+  // Heading and tilt frames call this too; nothing changes for them, so they read no storage at all.
+  if (!fromTimer && fix === communitySearch.lastFix && target === communitySearch.lastTarget) return;
   communitySearch.lastFix = fix;
-  communitySearch.lastKey = key;
+  communitySearch.lastTarget = target;
+  if (!communityEnabled()) { clearTimeout(communitySearch.timer); communitySearch.timer = null; return; }
+  const key = target && !communityReadLocal()[target] ? target : null;
   clearTimeout(communitySearch.timer);
   communitySearch.timer = null;
   if (fromTimer) {
@@ -1513,7 +1514,8 @@ function communitySearchCheck(now = Date.now(), fromTimer = false) {
     if (want && !slot.firstElementChild) slot.innerHTML = communityMissingCardHtml();
     else if (!want && slot.firstElementChild) slot.innerHTML = "";
   });
-  // Standing still sends few fixes, so the card also arrives on its own once the time is up.
+  // The card also arrives on its own once the time is up, without waiting for another fix. It still needs
+  // fixes at least once a minute (COMMUNITY_SEARCH_MAX_GAP_MS): a device that reports less often never gets it.
   if (key && !due && !communitySearch.dismissed.has(key) && communitySearch.clock.key === key) {
     communitySearch.timer = setTimeout(() => communitySearchCheck(Date.now(), true), COMMUNITY_SEARCH_DWELL_MS - communitySearch.clock.dwellMs + 50);
   }
