@@ -684,6 +684,10 @@ function communityMineHtml(title, status, adventure = false) {
 
 // The one quiet question after a verify made right beside a tree with a good fix. Answering it (either way)
 // is remembered for that tree so it never comes back. A "Yes" sends a position sample, which scores nothing.
+// Notes for the open question (poor fix, failed save) live in memory only: they are about this visit.
+const communityPositionNotes = new Map();
+const communityPositionSending = new Set();
+
 function communityPositionHtml(target, entry = {}) {
   if (entry.positionAnswered === "yes") return `<div class="community-position community-position-done" data-position-target="${escapeHtml(target)}"><p class="community-position-thanks">Thanks, noted.</p></div>`;
   return `<div class="community-position" data-position-target="${escapeHtml(target)}">
@@ -692,7 +696,7 @@ function communityPositionHtml(target, entry = {}) {
         <button class="community-link" type="button" data-action="community-position-yes" data-target="${escapeHtml(target)}">${communityIcon("check")}Yes, right by it</button>
         <button class="community-link" type="button" data-action="community-position-no" data-target="${escapeHtml(target)}">Not quite</button>
       </div>
-      <p class="report-note community-position-status" aria-live="polite">${escapeHtml(entry.positionNote || "")}</p>
+      <p class="report-note community-position-status" aria-live="polite">${escapeHtml(communityPositionNotes.get(target) || "")}</p>
     </div>`;
 }
 
@@ -1462,8 +1466,8 @@ async function communityHandleChoice(button) {
   if (answeredBefore || wasNear) {
     const local = communityReadLocal();
     if (local[target]) {
+      local[target].positionAsk = true;
       if (answeredBefore) local[target].positionAnswered = answeredBefore;
-      else local[target].positionAsk = true;
       communityWriteLocal(local);
     }
   }
@@ -1486,7 +1490,7 @@ async function communityHandlePosition(button, yes) {
   if (!entryNow || entryNow.positionAnswered) return;
   const setNote = (text) => {
     const local = communityReadLocal();
-    if (local[target]) { if (text) local[target].positionNote = text; else delete local[target].positionNote; communityWriteLocal(local); }
+    if (text) communityPositionNotes.set(target, text); else communityPositionNotes.delete(target);
     if (note) note.textContent = text || "";
   };
   if (yes) {
@@ -1509,18 +1513,22 @@ async function communityHandlePosition(button, yes) {
       lon: Number(here.longitude.toFixed(6)),
       accuracy: Number(fix.accuracy),
     };
+    if (communityPositionSending.has(target)) return;
+    communityPositionSending.add(target);
     try {
       await outboxAdd({ id, url: COMMUNITY_POSITION_URL, payload });
     } catch {
       setNote("Couldn't save that just now. Try again.");
       return;
+    } finally {
+      communityPositionSending.delete(target);
     }
     if (navigator.onLine) outboxFlush();
   }
   const local = communityReadLocal();
   if (!local[target]) return;
   local[target].positionAnswered = yes ? "yes" : "no";
-  delete local[target].positionNote;
+  communityPositionNotes.delete(target);
   communityWriteLocal(local);
   communityRefreshSections();
   if (hadFocus) {

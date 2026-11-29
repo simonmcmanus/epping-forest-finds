@@ -809,6 +809,7 @@ test.describe("Position question after a close verify", () => {
     await page.waitForFunction(() => routerBooting === false && state.selected?.type === "tree");
     await expect(page.locator(".community-mine")).toContainText("You reported: Verified here");
     await expect(page.locator("#inspectorBody")).not.toContainText("as close to this tree");
+    await expect(page.locator(".community-position")).toContainText("Thanks, noted.");
   });
 
   test("the question is still there after a reload while it is unanswered", async ({ page }) => {
@@ -839,6 +840,61 @@ test.describe("Position question after a close verify", () => {
       expect(box.height).toBeGreaterThanOrEqual(44);
       expect(box.width).toBeGreaterThanOrEqual(44);
     }
+    await page.route(POSITION_URL, ok);
+    await page.click("[data-action='community-position-yes']");
+    const thanks = page.locator(".community-position-thanks");
+    await expect(thanks).toBeVisible();
+    expect((await thanks.boundingBox()).height).toBeGreaterThanOrEqual(20);
+  });
+
+  test("Yes, then Change and a new verify from beside the tree, keeps the thanks and does not ask again", async ({ page }) => {
+    await page.route(REPORT_URL, ok);
+    await page.route(POSITION_URL, ok);
+    await verify(page, 5);
+    await page.click("[data-action='community-position-yes']");
+    await expect(page.locator(".community-position")).toContainText("Thanks, noted.");
+    await page.click("[data-action='community-change']");
+    await page.click("[data-action='community-report'][data-status='VERIFIED']");
+    await expect(page.locator(".community-mine")).toContainText("You reported: Verified here");
+    await expect(page.locator(".community-position")).toContainText("Thanks, noted.");
+    await expect(page.locator(".community-position")).not.toContainText(QUESTION);
+  });
+
+  test("two quick taps on Yes send one position sample", async ({ page }) => {
+    const samples = [];
+    await page.route(REPORT_URL, ok);
+    await page.route(POSITION_URL, (route) => { samples.push(1); return ok(route); });
+    await verify(page, 5);
+    await page.evaluate(() => {
+      const yes = document.querySelector("[data-action='community-position-yes']");
+      yes.click();
+      yes.click();
+    });
+    await expect(page.locator(".community-position")).toContainText("Thanks, noted.");
+    await page.waitForTimeout(500);
+    expect(samples).toHaveLength(1);
+  });
+
+  test("the poor-fix note is not kept: after a reload it is gone and the question is still there", async ({ page }) => {
+    await page.route(REPORT_URL, ok);
+    await verify(page, 5);
+    await standAt(page, 60);
+    await page.click("[data-action='community-position-yes']");
+    await expect(page.locator(".community-position")).toContainText("signal is weak");
+    await page.reload();
+    await page.waitForFunction(() => routerBooting === false && state.selected?.type === "tree");
+    await expect(page.locator(".community-position")).toContainText(QUESTION);
+    await expect(page.locator(".community-position")).not.toContainText("signal is weak");
+  });
+
+  test("if the sample cannot be saved the question stays with a try-again note and nothing is announced as thanks", async ({ page }) => {
+    await page.route(REPORT_URL, ok);
+    await verify(page, 5);
+    await page.evaluate(() => { window.outboxAdd = () => Promise.reject(new Error("storage unavailable")); });
+    await page.click("[data-action='community-position-yes']");
+    await expect(page.locator(".community-position")).toContainText("Couldn't save that just now. Try again.");
+    await expect(page.locator(".community-position")).toContainText(QUESTION);
+    await expect(page.locator(".community-position")).not.toContainText("Thanks, noted.");
   });
 
   test("Yes after the fix has gone poor sends nothing and keeps the question with a note", async ({ page }) => {
