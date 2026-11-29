@@ -171,6 +171,7 @@
   var confirmation = document.getElementById("signupConfirmation");
   var pending = false;
   var honeypot = document.getElementById("website");
+  var ledgerBox = document.getElementById("signupLedger");
   var submitButton = form.querySelector("button[type=submit]");
 
   function say(text, kind) {
@@ -240,6 +241,7 @@
       body: JSON.stringify({
         email: email,
         consent: true,
+        ledger: Boolean(ledgerBox && ledgerBox.checked),
         website: honeypot ? honeypot.value : "",
       }),
     })

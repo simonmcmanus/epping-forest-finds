@@ -61,7 +61,7 @@ test("a silently accepted honeypot submission is visible in privacy-safe functio
 });
 
 test("the consent wording is recorded so it survives later copy changes", () => {
-  assert.match(subscribe.CONSENT_WORDING, /access to the community features and weekly Epping Forest Ledger updates\./);
+  assert.match(subscribe.CONSENT_WORDING, /about access to the community features\.$/);
   assert.doesNotMatch(subscribe.CONSENT_WORDING, /launch news|early tester|when they launch/i);
   const html = require("node:fs").readFileSync(require("node:path").join(__dirname, "../index.html"), "utf8");
   assert.ok(html.includes(`<p class="signup-intro" id="signupConsent">${subscribe.CONSENT_WORDING}</p>`));
@@ -157,6 +157,55 @@ test("Sign-up still reports an address already on the list as signed up", async 
   const sub = loadSubscribeWithUpstream();
   await withEmailOctopus(409, async () => {
     const result = await signUp(sub, "walker@example.com");
+    assert.equal(result.statusCode, 200);
+    assert.deepEqual(JSON.parse(result.body), { ok: true });
+  });
+});
+
+const BASE_WORDING =
+  "By choosing “Email me updates”, you agree to receive emails from Epping Forest Finds about access to the community features.";
+const LEDGER_WORDING = "I also want the weekly Epping Forest Ledger by email.";
+
+const signUpWith = (sub, extra) =>
+  sub.handler({ httpMethod: "POST", body: JSON.stringify({ email: "walker@example.com", consent: true, ...extra }) }, {});
+
+test("Ticking the Ledger box tags the contact for the Ledger and records both consent sentences", async () => {
+  const sub = loadSubscribeWithUpstream();
+  await withEmailOctopus(200, async (calls) => {
+    const result = await signUpWith(sub, { ledger: true });
+    assert.equal(result.statusCode, 200);
+    assert.deepEqual(calls[0].body.tags, ["alpha-waitlist", "ledger-updates"]);
+    assert.equal(calls[0].body.fields.ConsentWording, `${BASE_WORDING} ${LEDGER_WORDING}`);
+  });
+});
+
+test("Not ticking the Ledger box signs up for access only, with the base wording", async () => {
+  const sub = loadSubscribeWithUpstream();
+  for (const extra of [{}, { ledger: false }]) {
+    await withEmailOctopus(200, async (calls) => {
+      await signUpWith(sub, extra);
+      assert.deepEqual(calls[0].body.tags, ["alpha-waitlist"]);
+      assert.equal(calls[0].body.fields.ConsentWording, BASE_WORDING);
+    });
+  }
+});
+
+test("Only a real true counts as the Ledger opt-in", async () => {
+  const sub = loadSubscribeWithUpstream();
+  for (const ledger of ["yes", "true", 1, null, [], {}]) {
+    await withEmailOctopus(200, async (calls) => {
+      const result = await signUpWith(sub, { ledger });
+      assert.equal(result.statusCode, 200);
+      assert.deepEqual(calls[0].body.tags, ["alpha-waitlist"]);
+      assert.equal(calls[0].body.fields.ConsentWording, BASE_WORDING);
+    });
+  }
+});
+
+test("An address already on the list gets the same neutral success when it ticks the Ledger box", async () => {
+  const sub = loadSubscribeWithUpstream();
+  await withEmailOctopus(409, async () => {
+    const result = await signUpWith(sub, { ledger: true });
     assert.equal(result.statusCode, 200);
     assert.deepEqual(JSON.parse(result.body), { ok: true });
   });

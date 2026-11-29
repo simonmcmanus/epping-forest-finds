@@ -21,7 +21,12 @@ const LIST_ID = process.env.EMAILOCTOPUS_LIST_ID || "";
 // The exact wording the subscriber consented to, recorded alongside the
 // address so the consent record survives later copy changes.
 const CONSENT_WORDING =
-  "By choosing “Email me updates”, you agree to receive emails from Epping Forest Finds about access to the community features and weekly Epping Forest Ledger updates.";
+  "By choosing “Email me updates”, you agree to receive emails from Epping Forest Finds about access to the community features.";
+
+// The optional, separately ticked Ledger checkbox label. Recorded after
+// CONSENT_WORDING only when the visitor ticked the box.
+const LEDGER_CONSENT_WORDING = "I also want the weekly Epping Forest Ledger by email.";
+const LEDGER_TAG = "ledger-updates";
 
 /**
  * Deliberately permissive: one @, something either side, a dot in the domain.
@@ -108,6 +113,10 @@ exports.handler = async (event, context) => {
   }
 
   const email = payload.email.trim();
+  // Only the boolean true is an opt-in; anything else means "not ticked".
+  const wantsLedger = payload.ledger === true;
+  const consentWording = wantsLedger ? `${CONSENT_WORDING} ${LEDGER_CONSENT_WORDING}` : CONSENT_WORDING;
+  const tags = wantsLedger ? ["alpha-waitlist", LEDGER_TAG] : ["alpha-waitlist"];
 
   try {
     const upstream = await fetch(`${API_BASE}/${encodeURIComponent(LIST_ID)}/contacts`, {
@@ -118,8 +127,8 @@ exports.handler = async (event, context) => {
       },
       body: JSON.stringify({
         email_address: email,
-        fields: { ConsentWording: CONSENT_WORDING },
-        tags: ["alpha-waitlist"],
+        fields: { ConsentWording: consentWording },
+        tags,
         status: "pending",
       }),
     });
@@ -132,6 +141,7 @@ exports.handler = async (event, context) => {
       return response(200, { ok: true });
     }
 
+    // Known limitation: an existing contact is not updated, so a Ledger tick from an address already on the list is not recorded (fails safe: no Ledger email is sent).
     if (upstream.status === 409) {
       log("EmailOctopus reported an existing contact; no new confirmation was sent");
       return response(200, { ok: true });
@@ -162,3 +172,5 @@ exports.handler = async (event, context) => {
 exports.isPlausibleEmail = isPlausibleEmail;
 exports.looksAutomated = looksAutomated;
 exports.CONSENT_WORDING = CONSENT_WORDING;
+exports.LEDGER_CONSENT_WORDING = LEDGER_CONSENT_WORDING;
+exports.LEDGER_TAG = LEDGER_TAG;
