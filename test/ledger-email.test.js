@@ -328,6 +328,9 @@ test("an edition listed twice, by file or by name-status line, is sent once", as
   assert.deepStrictEqual(ledger.addedEditionDates(`A\t${f}\nA\t${f}\n`), ["2026-11-28"]);
   const world = fakeWorld();
   const { options } = opts(world);
-  await ledger.run(["2026-11-28", "2026-11-28"], options);
+  const result = await ledger.run(["2026-11-28", "2026-11-28"], options);
+  assert.deepStrictEqual(result.sent, ["2026-11-28"]);
+  assert.deepStrictEqual(result.skipped, []);
+  assert.strictEqual(world.calls.brevo.filter((c) => c.method === "POST" && c.path === "/emailCampaigns").length, 1);
   assert.strictEqual(world.sent.length, 1);
 });
