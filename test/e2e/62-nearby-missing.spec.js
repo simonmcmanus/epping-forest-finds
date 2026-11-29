@@ -124,6 +124,27 @@ test.describe("Nearby: something missing from here", () => {
     await expect(page.getByRole("button", { name: "Close" })).toBeVisible();
   });
 
+  test("a walker can close the form after a send and report a second missing item", async ({ page }) => {
+    const sent = await captureReports(page);
+    await setup(page);
+    await toggle(page).click();
+    await page.getByRole("button", { name: "Send report" }).click();
+    await expect(page.locator(".nearby-missing .report-status")).toContainText(/review/i);
+    expect(sent).toHaveLength(1);
+
+    await page.getByRole("button", { name: "Close" }).click();
+    await toggle(page).click();
+    await page.getByRole("radio", { name: "Something else" }).check();
+    await page.locator(".nearby-missing .report-textarea").fill("A second thing, an old gate post");
+    await expect(page.getByRole("button", { name: "Send report" })).toBeEnabled();
+    await page.getByRole("button", { name: "Send report" }).click();
+    await expect(page.locator(".nearby-missing .report-status")).toContainText(/review/i);
+    expect(sent).toHaveLength(2);
+    expect(sent[1].details).toContain("old gate post");
+    expect(sent[1].requestId).toBeTruthy();
+    expect(sent[1].requestId).not.toBe(sent[0].requestId);
+  });
+
   test("the location line follows the fix while the form is open", async ({ page, context }) => {
     await context.setGeolocation({ latitude: 51.665, longitude: 0.045, accuracy: 300 });
     await setup(page);

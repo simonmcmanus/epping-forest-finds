@@ -487,9 +487,17 @@ function nearbyMissingFormHtml() {
     </div>`;
 }
 
+// A closed or freshly opened form is a new report: clear the previous send's lock and request id.
+function resetNearbyMissingState(wrapper) {
+  delete wrapper.dataset.sent;
+  delete wrapper.dataset.submitting;
+  delete wrapper.dataset.requestId;
+}
+
 function openNearbyMissingForm(toggleButton) {
   const wrapper = toggleButton.closest(".nearby-missing");
   if (!wrapper) return;
+  resetNearbyMissingState(wrapper);
   wrapper.innerHTML = nearbyMissingFormHtml();
   const first = wrapper.querySelector("input[type='radio']");
   if (first) {
@@ -500,6 +508,7 @@ function openNearbyMissingForm(toggleButton) {
 
 function cancelNearbyMissingForm(wrapper) {
   if (!wrapper) return;
+  resetNearbyMissingState(wrapper);
   wrapper.innerHTML = nearbyMissingToggleHtml().replace(/^<div[^>]*>|<\/div>$/g, "");
   const toggle = wrapper.querySelector("[data-action='nearby-missing']");
   if (toggle) toggle.focus();
