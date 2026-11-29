@@ -250,15 +250,12 @@ const state = {
   // than held as a flag so picking a different location hands the camera straight back,
   // with nothing to remember to reset.
   manualCameraOverrideFor: null,
-  // Nearby's auto zoom (see nearbyAutoFrame): the camera frames you plus the first rows of the list
-  // until the reader drags or zooms the map themselves, which sets nearbyAutoZoomOff. A fresh visit
-  // to Nearby (leaving a secondary screen, or opening the app) turns it back on.
+  // Nearby's auto zoom (see nearbyFrameRadiusMetres): the flat camera frames you plus the five nearest
+  // rows until the reader zooms the map by hand (pinch, wheel, trackpad), which sets
+  // nearbyAutoZoomOff. nearbyZoomRatio is then the frame/ring radius ratio at that moment, so the
+  // camera carries on from the scale it had. A fresh visit to Nearby turns auto zoom on again.
   nearbyAutoZoomOff: false,
-  // The frame the camera currently holds: { key, latitude, longitude, radiusMetres, count }.
-  // Held still between refreshes so the compass and GPS never make the zoom chase.
-  nearbyFrame: null,
-  // How many rows the "Zoom to nearest" button would frame right now (0 = nothing framable).
-  nearbyFrameCount: 0,
+  nearbyZoomRatio: null,
   nearbyZoomButtonShown: false,
   userInMapArea: false,
   nearestTree: null,
@@ -5649,12 +5646,12 @@ function nearestSelectedFilterPoints() {
 // Everything the nearby/secondary-screen camera frames.
 //
 // On the plain Nearby screen this is a circle around nearbyOrigin() that holds you and the first
-// five rows of the list (nearbyAutoFrame), with a floor so one tree is never a street-level
-// close-up. Once the reader has dragged or zoomed the map by hand (state.nearbyAutoZoomOff), or on
-// any other screen, it is the walking-radius ring instead. Either way it is perfectly circular --
-// so the fit is a fixed calculation that does not depend on the compass heading at all, and the
-// camera stops moving as soon as the circle does. The circle's radius is a snapshot, refreshed
-// only when the set of five rows changes or you have moved about 50 m, so the camera never chases.
+// five nearest rows (nearbyFrameRadiusMetres), with a floor so one tree is never a street-level
+// close-up, in flat (non-tilted) view. In 3D tilt, on any other screen, and for an expanded group it
+// is the walking-radius ring as before; after a zoom gesture (state.nearbyAutoZoomOff) the ring scaled
+// by the ratio the frame had. Either way it is perfectly circular -- so the fit does not depend on
+// the compass heading at all, and the camera stops moving as soon as the circle does. The radius is a
+// pure function of where you are and the five nearest rows, rounded up to a step, so it holds still.
 // Fitting the item cluster directly instead (what this used to do, via a min-distance clamp) made
 // the camera chase whichever matches happened to be nearest and re-solved on every compass frame.
 //
@@ -5715,8 +5712,8 @@ function expandedClusterMinScale() {
 function nearbyCameraFitPoints(useFinalBrowseState = false) {
   if (state.clusterExpanded) return expandedClusterFitPoints(state.clusterExpanded);
   const ring = walkingRadiusCirclePoints(64, useFinalBrowseState);
-  // Nearby is framed by a circle around you (the auto-zoom frame, or the configured walking radius
-  // once the reader has taken the camera). In particular, don't append out-of-radius fallback
+  // Nearby is framed by a circle around you (the five-row auto-zoom frame in plain flat Nearby, the
+  // configured walking radius otherwise). In particular, don't append out-of-radius fallback
   // matches here: selecting a category can name a distant nearest item
   // in the list, but that must not pull the camera out to it. The secondary Filter/Settings/
   // Report screens intentionally use the extra reach because their map explains the selected
@@ -5728,127 +5725,110 @@ function nearbyCameraFitPoints(useFinalBrowseState = false) {
 }
 
 // --- Nearby auto zoom -------------------------------------------------------------------------
-// The plain Nearby camera frames you plus the first NEARBY_FRAME_ROWS rows of the list, not the
-// whole walking-radius ring. It is a circle around nearbyOrigin() just big enough for those rows,
-// so it stays heading-independent (see nearbyCameraFitPoints) and the pins are all in view.
+// The plain, flat Nearby camera frames you plus the five NEAREST in-radius rows, not the whole
+// walking-radius ring. The frame is a circle around nearbyOrigin() just big enough for those rows, so
+// the fit stays heading-independent (see nearbyCameraFitPoints) and the pins are all in view.
+//
+// It is a pure function of where you are (nearbyOrigin), the active filters and the walking radius:
+// no held frame and no history, so a resize, a GPS fix, a fresh fit and a relocation all land on the
+// same radius. The rows are the five nearest by plain distance, not the heads-up order of the list, so
+// turning on the spot never re-zooms; the radius is rounded up to a step so a few metres of walking
+// rarely changes it.
 const NEARBY_FRAME_ROWS = 5;
 // Half of the ~90 m floor: however close the rows are, the view never gets tighter than this.
 const NEARBY_FRAME_MIN_RADIUS_METRES = 45;
-// Room for the walking the frame tolerates before it is re-solved (NEARBY_FRAME_REFIT_METRES).
+const NEARBY_FRAME_STEP_METRES = 25;
 const NEARBY_FRAME_SLACK_METRES = 25;
-const NEARBY_FRAME_REFIT_METRES = 50;
 
-// True when the camera is on the plain Nearby screen: no find selected, no expanded group, no
-// secondary screen (Filters, Settings, Report, Search).
+// True on the plain Nearby screen: no find selected, no expanded group, no secondary screen
+// (Filters, Settings, Report, Search).
 function nearbyPlainFramingApplies() {
   return Boolean(state.userLocation) && state.dataLoaded && isOverviewScreenActive()
     && !state.clusterExpanded && !secondaryScreenActive();
 }
 
-// The rows the frame holds: the first five of the list in the order it shows them, keeping only
-// those inside the walking radius -- or, when none are, the nearest rows (the list's own fallback).
-// A fallback row beyond NEARBY_OUT_OF_RADIUS_FIT_MAX_RATIO radii is left out: it would shrink the
-// screen's own surroundings to a speck.
-function nearbyFrameRows() {
-  const all = headsUpSortedEntries(overviewItemsForActiveFilter());
-  if (!all.length) return [];
+// The rows the frame holds: the five nearest by distance among those inside the walking radius.
+// Out-of-radius fallback matches (the list's "nothing within the walk" rows) are never framed --
+// Nearby does not zoom out to a distant fallback (see nearbyCameraFitPoints) -- so with no row in
+// the ring there is nothing to frame and the ring itself is shown. Memoised on the (itself
+// memoised) scan result, so per-frame fits are cheap.
+let _nearbyFrameMemo = null;
+//
+// `reuse`: take the last answer without scanning again. A zoom gesture and the per-draw button
+// sync ask this way (markNearbyAutoZoomOff, syncNearbyZoomButton): the list and item scans must wait
+// for a gesture to settle, and selectOverview refreshes the answer whenever the list changes.
+function nearbyFrameRows(reuse = false) {
+  if (reuse && _nearbyFrameMemo) return _nearbyFrameMemo.rows;
+  const entries = overviewItemsForActiveFilter();
   const radiusMetres = walkingDistanceToMetres(state.walkingDistanceMinutes);
-  const inRadius = all.filter((entry) => !entry.outOfRadius && entry.metres <= radiusMetres);
-  const pool = inRadius.length ? inRadius : all.filter((entry) => entry.metres <= radiusMetres * NEARBY_OUT_OF_RADIUS_FIT_MAX_RATIO);
-  return pool.slice(0, NEARBY_FRAME_ROWS);
+  const memo = _nearbyFrameMemo;
+  if (memo && memo.entries === entries && memo.radiusMetres === radiusMetres) return memo.rows;
+  const byDistance = entries.filter((entry) => Number.isFinite(entry.metres)).sort((a, b) => a.metres - b.metres);
+  const rows = byDistance.filter((entry) => !entry.outOfRadius && entry.metres <= radiusMetres).slice(0, NEARBY_FRAME_ROWS);
+  _nearbyFrameMemo = { entries, radiusMetres, rows };
+  return rows;
 }
 
-function computeNearbyFrame() {
-  const origin = nearbyOrigin();
-  if (!origin) return null;
-  const rows = nearbyFrameRows();
+// The radius, in metres, the plain flat Nearby camera frames when auto zoom is on, or null with no
+// rows to frame.
+function nearbyFrameRadiusMetres(reuse = false) {
+  const rows = nearbyFrameRows(reuse);
   if (!rows.length) return null;
   const farthest = rows.reduce((max, entry) => Math.max(max, entry.metres), 0);
-  return {
-    key: rows.map(overviewEntryKey).join("|"),
-    latitude: origin.latitude,
-    longitude: origin.longitude,
-    radiusMetres: Math.max(NEARBY_FRAME_MIN_RADIUS_METRES, farthest + NEARBY_FRAME_SLACK_METRES),
-    count: rows.length,
-  };
+  const stepped = Math.ceil(farthest / NEARBY_FRAME_STEP_METRES) * NEARBY_FRAME_STEP_METRES + NEARBY_FRAME_SLACK_METRES;
+  const walking = walkingDistanceToMetres(state.walkingDistanceMinutes);
+  // Rows inside the ring never need more than the ring itself (the floor still wins for a tiny ring).
+  return Math.max(NEARBY_FRAME_MIN_RADIUS_METRES, Math.min(stepped, walking));
 }
 
-// Re-solves the held frame when the set of rows changed or the reader has walked about 50 m since,
-// and records how many rows "Zoom to nearest" would frame. Returns true when the held frame
-// changed, so the caller knows a refit is due.
-//
-// While the reader holds the camera (auto zoom off) the list is only rescanned for the button's
-// count when `recount` says so (selectOverview's own refresh) -- never from a per-tick refit, which
-// must not scan during a zoom gesture.
-function refreshNearbyFrame({ recount = false } = {}) {
-  if (!nearbyPlainFramingApplies()) {
-    state.nearbyFrame = null;
-    state.nearbyFrameCount = 0;
-    return false;
-  }
-  if (state.nearbyAutoZoomOff && !recount) {
-    state.nearbyFrame = null;
-    return false;
-  }
-  const next = computeNearbyFrame();
-  state.nearbyFrameCount = next ? next.count : 0;
-  if (state.nearbyAutoZoomOff) {
-    state.nearbyFrame = null;
-    return false;
-  }
-  const previous = state.nearbyFrame;
-  if (!next) {
-    state.nearbyFrame = null;
-    return Boolean(previous);
-  }
-  if (previous && previous.key === next.key
-    && distanceMetres(previous.latitude, previous.longitude, next.latitude, next.longitude) < NEARBY_FRAME_REFIT_METRES) {
-    return false;
-  }
-  state.nearbyFrame = next;
-  return true;
+// The radius the camera frames in plain flat Nearby (no tilt: 3D keeps its own ring-based anchor),
+// or null when something else frames (the walking-radius ring then). While the reader has taken the
+// camera with a zoom gesture (state.nearbyAutoZoomOff) it is the walking radius scaled by the same
+// ratio the frame had at that moment, so the camera carries on from the scale it had instead of
+// jumping to the ring.
+function nearbyCameraRadiusMetres() {
+  if (!nearbyPlainFramingApplies() || tiltActive()) return null;
+  if (!state.nearbyAutoZoomOff) return nearbyFrameRadiusMetres();
+  return state.nearbyZoomRatio > 0
+    ? walkingDistanceToMetres(state.walkingDistanceMinutes) * state.nearbyZoomRatio
+    : null;
 }
 
-// The frame the camera should hold right now, or null when it frames the walking-radius ring.
-function nearbyAutoFrame() {
-  if (state.nearbyAutoZoomOff || !nearbyPlainFramingApplies()) return null;
-  if (!state.nearbyFrame) refreshNearbyFrame();
-  return state.nearbyFrame;
+// How many rows "Zoom to nearest" would frame right now (0 = nothing framable).
+function nearbyFrameCount(reuse = false) {
+  return nearbyPlainFramingApplies() ? nearbyFrameRows(reuse).length : 0;
 }
 
-// One eased move to a new frame when the list or your position changed it. Called after the list
-// is rebuilt (selectOverview), never per GPS or compass frame.
-function syncNearbyAutoFrame() {
-  const hadFrame = Boolean(state.nearbyFrame);
-  const changed = refreshNearbyFrame({ recount: true });
-  syncNearbyZoomButton();
-  if (changed && hadFrame && !state.viewportAnimationFrame) {
-    ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS });
-  }
-}
-
-// True while the reader's own drag or zoom holds the camera on plain Nearby: the app-driven refits
-// (GPS follow, list changes, filter changes, resize) stand down. A heading-up camera is locked to
-// its fit regardless (see alignHeadingUpNavigationViewport), so it is not held here.
-function nearbyAutoFitHeld() {
-  return state.nearbyAutoZoomOff && nearbyPlainFramingApplies() && !nearbyNavigationAnchorActive();
-}
-
-// The reader has taken the camera (a drag, or any zoom gesture) on plain Nearby.
+// The reader has taken the camera with a zoom gesture (pinch, wheel, trackpad) on plain Nearby.
+// Called as the gesture begins, before the walking radius moves, so the camera starts from the scale
+// it has now.
 function markNearbyAutoZoomOff() {
   if (state.nearbyAutoZoomOff || !nearbyPlainFramingApplies()) return;
+  const frame = nearbyFrameRadiusMetres(true);
+  const walking = walkingDistanceToMetres(state.walkingDistanceMinutes);
+  state.nearbyZoomRatio = frame && walking > 0 && !tiltActive() ? frame / walking : null;
   state.nearbyAutoZoomOff = true;
-  state.nearbyFrame = null;
   syncNearbyZoomButton();
 }
 
-// "Zoom to nearest {n}": turns auto zoom back on and fits you plus the nearest rows in one move.
+// A fresh visit to Nearby: auto zoom is on again.
+function resetNearbyAutoZoom() {
+  state.nearbyAutoZoomOff = false;
+  state.nearbyZoomRatio = null;
+}
+
+// "Zoom to nearest N": turns auto zoom back on and fits you plus the nearest rows in one move.
+// Focus moves to the Nearby heading (the button is about to disappear) and the new state is announced.
 function zoomToNearestRows() {
   if (!nearbyPlainFramingApplies()) return;
-  state.nearbyAutoZoomOff = false;
-  state.nearbyFrame = null;
-  refreshNearbyFrame();
+  const count = nearbyFrameCount();
+  resetNearbyAutoZoom();
   syncNearbyZoomButton();
+  if (els.nearbyZoomStatus) els.nearbyZoomStatus.textContent = count > 1 ? `Zoomed to the nearest ${count}` : "Zoomed to the nearest";
+  if (els.inspectorTitle) {
+    if (!els.inspectorTitle.hasAttribute("tabindex")) els.inspectorTitle.setAttribute("tabindex", "-1");
+    els.inspectorTitle.focus({ preventScroll: true });
+  }
   ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS, force: true, deliberate: true });
 }
 
@@ -5857,14 +5837,15 @@ function nearbyZoomButtonLabel(count) {
 }
 
 // Shows the return button only on plain Nearby, while auto zoom is off and a row can be framed.
-// Cheap and idempotent: runs from draw() as well as from the list refresh.
+// Cheap and idempotent: runs from draw().
 function syncNearbyZoomButton() {
   // Leaving Nearby for a secondary screen ends the visit: coming back starts with auto zoom on.
-  if (secondaryScreenActive()) state.nearbyAutoZoomOff = false;
+  if (secondaryScreenActive() && state.nearbyAutoZoomOff) resetNearbyAutoZoom();
   const button = els.nearbyZoomButton;
   if (!button) return;
-  const count = state.nearbyFrameCount;
-  const show = state.nearbyAutoZoomOff && nearbyPlainFramingApplies() && count > 0;
+  // From the rows selectOverview last warmed: a draw never rescans the list (nearbyFrameRows).
+  const count = state.nearbyAutoZoomOff ? nearbyFrameCount(true) : 0;
+  const show = state.nearbyAutoZoomOff && count > 0;
   if (show) {
     const label = nearbyZoomButtonLabel(count);
     const text = button.querySelector(".nearby-zoom-label");
@@ -5873,7 +5854,8 @@ function syncNearbyZoomButton() {
   if (show === state.nearbyZoomButtonShown) return;
   state.nearbyZoomButtonShown = show;
   button.hidden = !show;
-  if (els.nearbyZoomStatus) els.nearbyZoomStatus.textContent = show ? nearbyZoomButtonLabel(count) : "";
+  // Announced when it appears. Not cleared on hide, so "Zoomed to the nearest N" is still read out.
+  if (show && els.nearbyZoomStatus) els.nearbyZoomStatus.textContent = nearbyZoomButtonLabel(count);
 }
 
 // How far past the walking radius the Nearby camera will reach for an out-of-radius match,
@@ -6747,8 +6729,8 @@ function refitSelectionAfterRoutingGraphReady() {
 // The radius the camera frames, in the same units: the auto-zoom frame's circle on plain Nearby,
 // the walking radius everywhere else. The drawn ring (js/renderer.js) always uses the walking radius.
 function cameraRadiusWorldUnits() {
-  const frame = nearbyAutoFrame();
-  return frame ? walkingRadiusWorldUnits(frame.radiusMetres) : walkingRadiusWorldUnits();
+  const metres = nearbyCameraRadiusMetres();
+  return metres ? walkingRadiusWorldUnits(metres) : walkingRadiusWorldUnits();
 }
 
 // The walking radius in world/projected units (same units as state.viewport.scale
@@ -6914,8 +6896,6 @@ function centerOverviewOnUserLocation(options = {}) {
 
 function keepOverviewCenteredOnUser(previousPoint) {
   if (!overviewFollowsUser()) return;
-  // The reader dragged or zoomed Nearby themselves: no refit chases them back.
-  if (nearbyAutoFitHeld()) return;
 
   const previousScreen = previousPoint ? worldToScreen(previousPoint) : null;
   const nextScreen = worldToScreen(state.userLocation.point);
@@ -6993,10 +6973,6 @@ function ensureOverviewTargetsVisible(options = {}) {
   if (!state.userLocation) return;
   if (state.selected && !secondaryScreenActive()) return;
   if (state.clusterZoomed) return;
-  // A reader's own drag or zoom holds the camera on Nearby; only an explicit refit (force) takes it back.
-  if (!options.force && nearbyAutoFitHeld()) return;
-  // Solve the auto-zoom frame before the fit reads it (the list, or where you stand, may have moved on).
-  refreshNearbyFrame();
   setInspectorMinimized(false);
 
   if (communityFramesOwnMarksOnly()) {

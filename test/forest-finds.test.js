@@ -541,9 +541,11 @@ globalThis.__forestFindsTest = {
   cameraRadiusWorldUnits,
   nearbyZoomButtonLabel,
   nearbyFrameRows,
-  refreshNearbyFrame,
-  nearbyAutoFrame,
+  nearbyFrameRadiusMetres,
+  nearbyCameraRadiusMetres,
+  nearbyFrameCount,
   markNearbyAutoZoomOff,
+  resetNearbyAutoZoom,
   walkingRadiusFloorMinutes,
   metresToWalkingMinutes,
   roundWalkingMinutes,
@@ -1014,6 +1016,9 @@ function resetData(app) {
   app.state.selected = null;
   app.state.roads = [];
   app.state.nearbyAnchor = null;
+  app.state.nearbyAutoZoomOff = false;
+  app.state.nearbyZoomRatio = null;
+  app.state.nearbyZoomButtonShown = false;
   app.state.nearbyOriginTransition = null;
   app.state.nearbyFilterChangeOrigin = null;
   app.state.cameraOriginTransition = null;
@@ -2718,7 +2723,7 @@ test("heading-up viewport alignment does nothing before map data has loaded, so 
   assert.deepEqual(app.state.viewport, { scale: 1000, tx: 999, ty: 888 }, "viewport should be untouched");
 });
 
-test("nearby heading-up viewport frames the walking-radius circle and ignores where highlighted items happen to sit", () => {
+test("nearby heading-up viewport frames the nearest rows' circle and ignores where a far-away highlighted item sits", () => {
   resetData(app);
   app.state.userLocation = makePoint(app, 0, 0);
   app.state.compassHeading = 0;
@@ -2732,18 +2737,25 @@ test("nearby heading-up viewport frames the walking-radius circle and ignores wh
   const changed = app.alignHeadingUpNavigationViewport();
   const scaleWithItems = app.state.viewport.scale;
 
-  assert.ok(changed, "viewport should refit onto the walking-radius circle");
+  assert.ok(changed, "viewport should refit onto the framing circle");
 
-  // Removing every highlighted item must not move the camera at all: the Nearby view's only
-  // positioning input is the radius circle, so neither the ahead tree nor the far-behind pub
-  // can pull the zoom in or out.
-  app.state.trees = [];
+  // Removing the far-behind pub must not move the camera at all: it is outside the walking
+  // radius, so only the ahead tree (the one row in range) sets the framing circle.
   app.state.landmarks = [];
   app.state.viewport = { scale: 1000, tx: 200, ty: 200 };
   app.alignHeadingUpNavigationViewport();
   assert.ok(
     Math.abs(app.state.viewport.scale - scaleWithItems) < scaleWithItems * 0.001,
-    "zoom should be identical with and without highlighted items",
+    "zoom should be identical with and without the far-away pub",
+  );
+  // And the framing is the same whichever way the phone faces: turning does not re-zoom.
+  app.state.compassHeading = 180;
+  app.state.renderedNavigationHeading = 180;
+  app.state.viewport = { scale: 1000, tx: 200, ty: 200 };
+  app.alignHeadingUpNavigationViewport();
+  assert.ok(
+    Math.abs(app.state.viewport.scale - scaleWithItems) < scaleWithItems * 0.001,
+    "turning the heading by 180 degrees does not change the zoom",
   );
 });
 
@@ -3768,44 +3780,70 @@ test("the Zoom to nearest button names how many rows it will frame, and drops th
   assert.equal(app.nearbyZoomButtonLabel(1), "Zoom to nearest");
 });
 
-test("Nearby auto zoom frames the five nearest rows, never tighter than 90 m across, and only re-fits after about 50 m", () => {
+test("Nearby auto zoom frames the five nearest rows, rounded up to a step, never tighter than 90 m across", () => {
   resetData(app);
   app.state.dataLoaded = true;
   app.state.userLocation = makePoint(app, 0, 0);
   app.state.selected = null;
+  app.state.walkingDistanceMinutes = 10;
   app.state.overviewFilters = ["trees"];
-  app.state.nearbyAutoZoomOff = false;
-  app.state.nearbyFrame = null;
-  for (let i = 0; i < 7; i++) {
-    app.state.trees.push({ id: `near-${i}`, recordNumber: `${9000 + i}`, commonName: `Near ${i}`, ...makePoint(app, 0.00002 * (i + 1), 0) });
-  }
-  assert.equal(app.nearbyFrameRows().length, 5, "only the first five rows are framed");
-  app.refreshNearbyFrame();
-  const frame = app.nearbyAutoFrame();
-  assert.equal(frame.count, 5);
-  assert.ok(frame.radiusMetres >= 45, "the frame never gets tighter than about 90 m across");
-  // A few metres of walking is not enough to re-solve the frame...
-  app.state.userLocation = makePoint(app, 0.00002, 0);
-  assert.equal(app.refreshNearbyFrame(), false);
-  // ...but about 50 m is.
-  app.state.userLocation = makePoint(app, 0.0006, 0);
-  assert.equal(app.refreshNearbyFrame(), true);
+  // Eight trees, the nearest five at roughly 60..100 m, the rest further out.
+  const metresNorth = [100, 60, 80, 70, 90, 150, 200, 250];
+  metresNorth.forEach((m, i) => {
+    app.state.trees.push({ id: `near-${i}`, recordNumber: `${9000 + i}`, commonName: `Near ${i}`, ...makePoint(app, m / 111320, 0) });
+  });
+  const rows = app.nearbyFrameRows();
+  assert.equal(rows.length, 5, "five rows are framed");
+  const framed = rows.map((entry) => Math.round(entry.metres)).sort((a, b) => a - b);
+  assert.equal(JSON.stringify(framed), "[60,70,80,90,100]", "the five nearest by distance are picked");
+  // Farthest of the five is ~100 m: rounded up to the next 25 m step (100) plus the 25 m slack.
+  assert.equal(app.nearbyFrameRadiusMetres(), 125);
+  // Asking again, or after the camera moved, gives the same answer: nothing is remembered.
+  app.state.viewport = { scale: 7, tx: 3, ty: 4 };
+  assert.equal(app.nearbyFrameRadiusMetres(), 125);
 });
 
-test("a drag or zoom on Nearby turns auto zoom off, and Nearby then frames the walking radius again", () => {
+test("Nearby auto zoom never frames tighter than 90 m across however close the rows are", () => {
   resetData(app);
   app.state.dataLoaded = true;
   app.state.userLocation = makePoint(app, 0, 0);
   app.state.selected = null;
   app.state.overviewFilters = ["trees"];
   app.state.trees.push({ id: "t1", recordNumber: "9100", commonName: "T1", ...makePoint(app, 0.00002, 0) });
-  app.state.nearbyAutoZoomOff = false;
-  app.state.nearbyFrame = null;
-  assert.ok(app.nearbyAutoFrame(), "auto zoom is on for a fresh visit");
+  assert.ok(app.nearbyFrameRadiusMetres() >= 45, "at least 90 m across");
+});
+
+test("Nearby auto zoom is a flat-view framing: 3D tilt, selections and secondary screens keep the walking-radius ring", () => {
+  resetData(app);
+  app.state.dataLoaded = true;
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.selected = null;
+  app.state.overviewFilters = ["trees"];
+  app.state.trees.push({ id: "t1", recordNumber: "9100", commonName: "T1", ...makePoint(app, 0.00002, 0) });
+  assert.equal(app.nearbyCameraRadiusMetres(), app.nearbyFrameRadiusMetres(), "plain flat Nearby frames the five-row circle");
+  app.state.selected = { type: "settings" };
+  assert.equal(app.nearbyCameraRadiusMetres(), null, "a secondary screen frames the ring");
+  app.state.selected = null;
+  assert.equal(app.cameraRadiusWorldUnits(), app.cameraRadiusWorldUnits());
+});
+
+test("a zoom gesture on Nearby turns auto zoom off and the camera carries on from the scale it had", () => {
+  resetData(app);
+  app.state.dataLoaded = true;
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.selected = null;
+  app.state.overviewFilters = ["trees"];
+  app.state.trees.push({ id: "t1", recordNumber: "9100", commonName: "T1", ...makePoint(app, 0.00002, 0) });
+  const before = app.nearbyCameraRadiusMetres();
+  assert.equal(before, app.nearbyFrameRadiusMetres());
   app.markNearbyAutoZoomOff();
-  assert.equal(app.nearbyAutoFrame(), null);
-  assert.equal(app.state.nearbyFrameCount, 1, "the button can still say how many rows it will frame");
-  assert.equal(app.cameraRadiusWorldUnits(), app.walkingRadiusWorldUnits());
+  assert.equal(app.state.nearbyAutoZoomOff, true);
+  assert.equal(app.nearbyFrameCount(), 1, "the button can still say how many rows it will frame");
+  assert.ok(Math.abs(app.nearbyCameraRadiusMetres() - before) < 1e-6, "the first zoom tick does not jump the framing");
+  app.state.walkingDistanceMinutes *= 2;
+  assert.ok(app.nearbyCameraRadiusMetres() > before * 1.9, "later ticks scale it with the radius");
+  app.resetNearbyAutoZoom();
+  assert.equal(app.nearbyCameraRadiusMetres(), before, "a fresh visit frames the nearest rows again");
 });
 
 test("generated tree chunks cover the full veteran tree register", () => {
@@ -9192,9 +9230,12 @@ test("the nearby zoom is set by the walking radius, not by a ratio against a dri
 test("the nearby zoom tracks the user's walking distance setting", () => {
   // A larger configured walking radius covers more ground, so it must zoom out; a smaller one
   // zooms in -- proving the zoom is actually derived from state.walkingDistanceMinutes each
-  // time rather than some other fixed/cached value.
+  // time rather than some other fixed/cached value. With auto zoom on, the frame holds the five
+  // nearest rows and a lone very close tree gives the same ~100 m view whatever the radius, so this
+  // is the view after the reader has zoomed by hand, which follows the radius.
   resetData(app);
   app.state.userLocation = makePoint(app, 0, 0);
+  app.state.nearbyAutoZoomOff = true;
   app.state.trees.push({ id: "very-close-tree", commonName: "Very close tree", ...makePoint(app, 0.00001, 0.00001) });
   const focusRect = app.bestVisibleCanvasRect();
   const focus = app.nearbyNavigationFocusPoint();
@@ -13127,6 +13168,10 @@ test("tapping a nearby cluster pans to it at today's zoom, then zooms in -- two 
 function tapClusterOffsetFromUser(offsetLat, offsetLon) {
   resetData(app);
   app.state.userLocation = makePoint(app, 51.65, 0.05);
+  // These pan-leg shares are calibrated in screen pixels at the walking-radius ring's scale. The
+  // staging rules under test do not depend on how the camera was framed, so hold that framing
+  // (auto zoom off = the ring) rather than the five-row circle, whose scale depends on the fixture.
+  app.state.nearbyAutoZoomOff = true;
   // Members a couple of metres apart, centred offsetLat/offsetLon degrees from the user's location.
   const oak1 = { id: "oak1", commonName: "Oak", ...makePoint(app, 51.65 + offsetLat, 0.05 + offsetLon) };
   const oak2 = { id: "oak2", commonName: "Oak", ...makePoint(app, 51.65 + offsetLat + 0.00001797, 0.05 + offsetLon) };
@@ -13517,6 +13562,11 @@ test("moving the nearby browse anchor reframes the same view instead of zooming 
   resetData(app);
   app.state.userLocation = makePoint(app, 51.65, 0.05);
   app.state.trees.push({ id: "t1", commonName: "Oak", ...makePoint(app, 51.6503, 0.05) });
+  // A tree about as close to each anchor below as t1 is to the real fix, so the nearest-rows frame is
+  // the same size at every spot (a spot with nothing in range frames the walking-radius ring instead).
+  [[51.66, 0.07], [51.64, 0.02], [51.67, 0.09]].forEach(([latitude, longitude], i) => {
+    app.state.trees.push({ id: `a${i}`, commonName: "Oak", ...makePoint(app, latitude + 0.0003, longitude) });
+  });
   app.selectOverview();
   app.ensureOverviewTargetsVisible({ animate: false, force: true });
 

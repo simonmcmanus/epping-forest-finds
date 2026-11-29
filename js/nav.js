@@ -2807,8 +2807,6 @@ function setupMapCanvasHandlers() {
         };
       }
       state.moved = true;
-      // A drag on plain Nearby is the reader taking the camera: auto zoom stands down.
-      markNearbyAutoZoomOff();
       state.clusterZoomed = false;
       exitClusterExpansion({ forgetInHistory: true });
       dx = event.clientX - state.dragStart.x;
@@ -3135,6 +3133,8 @@ function refitNearbyRingView() {
 // to its top level and leaves an expanded cluster, so the reader's own walking radius comes back. The picks
 // and the browse anchor are kept either way; the compass heading is kept too.
 function nearbyRetap() {
+  // Tapping Nearby while on it is a fresh visit: auto zoom is on again.
+  resetNearbyAutoZoom();
   if (els.inspector.classList.contains("minimized")) {
     setInspectorMinimized(false);
     selectOverview(false);

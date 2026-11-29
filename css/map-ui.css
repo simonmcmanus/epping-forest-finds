@@ -462,10 +462,11 @@ a.nearest-item {
 }
 
 /* "Zoom to nearest N" (#nearbyZoomButton, app.html): puts Nearby's auto zoom back after the reader has
-   dragged or zoomed the map. Bottom-left so it is under the thumb and clear of anything on the right.
+   zoomed the map by hand. Bottom-left so it is under the thumb and clear of anything on the right.
    On desktop it sits in the bottom-left corner of the map, away from the side panel; on the phone
    layouts it rides just above the bottom sheet (same height expression as .inspector above, so it
-   follows a dragged sheet height) and drops to just above the sheet's header when it is minimized. */
+   follows a dragged sheet height) and is held inside the screen when the sheet is tall. It wraps
+   rather than overflowing when text is enlarged. */
 .nearby-zoom-button {
   position: absolute;
   left: 14px;
@@ -475,6 +476,7 @@ a.nearest-item {
   align-items: center;
   gap: 8px;
   min-height: 44px;
+  max-width: calc(100% - 28px - min(390px, calc(100vw - 28px)) - 14px);
   padding: 0 16px 0 12px;
   border: 1px solid var(--nav-edge);
   border-radius: 22px;
@@ -482,7 +484,7 @@ a.nearest-item {
   color: var(--ink);
   font: inherit;
   font-weight: 800;
-  white-space: nowrap;
+  text-align: left;
   box-shadow: var(--shadow);
   backdrop-filter: blur(12px);
   cursor: pointer;
@@ -518,12 +520,12 @@ a.nearest-item {
 @media (orientation: landscape) and (pointer: coarse) and (max-height: 500px),
 (max-width: 760px) {
   .nearby-zoom-button {
-    bottom: calc(10px + var(--safe-bottom) + var(--nav-bar-h) + 10px
-      + min(var(--inspector-height, 50%), calc(100% - var(--nav-bar-h) - 10px - var(--safe-bottom))) + 10px);
-  }
-
-  .inspector.minimized ~ .nearby-zoom-button {
-    bottom: calc(10px + var(--safe-bottom) + var(--nav-bar-h) + 10px + 96px);
+    max-width: calc(100% - 28px);
+    bottom: min(
+      calc(10px + var(--safe-bottom) + var(--nav-bar-h) + 10px
+        + min(var(--inspector-height, 50%), calc(100% - var(--nav-bar-h) - 10px - var(--safe-bottom))) + 10px),
+      calc(100% - 44px - 14px - var(--safe-top))
+    );
   }
 }
 
