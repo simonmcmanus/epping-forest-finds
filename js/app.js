@@ -1614,6 +1614,7 @@ function stopViewportAnimation({ keepMarkerPause = false } = {}) {
   state.locationRevealFocusPoint = null;
   state.viewportAnimationStartTime = null;
   state.viewportAnimationDuration = 0;
+  _viewportTweenClock = null;
   _tweenOwnedBySlide = false;
   // The camera has just been told "stop, you're done" -- a pin-level cluster-join animation
   // still running against a now-unmoving view is the same kind of stale motion, so it settles
@@ -1794,6 +1795,10 @@ function headingUpTranslationFor(point, rotation, scale, origin, screen) {
 // leg drives the browse-origin slide with it (nearbyOriginSlideProgress), so the origin and the camera
 // move as one.
 let _viewportTweenEased = 0;
+// The timestamp of the camera tween's latest tick. The tween only moves on its own frames, while a draw
+// can run between two of them; anything that eases against the wall clock and is drawn with the
+// tween's viewport (the camera origin slide) reads this instead, so the two always describe one instant.
+let _viewportTweenClock = null;
 
 function moveCamera(targetViewport, durationMs, onComplete, options = {}) {
   let safeDuration = Math.max(MIN_VIEWPORT_ANIMATION_MS, Number(durationMs) || DEFAULT_VIEWPORT_ANIMATION_MS);
@@ -1930,6 +1935,7 @@ function moveCamera(targetViewport, durationMs, onComplete, options = {}) {
       state.viewportAnimationStartTime = timestamp;
     }
 
+    _viewportTweenClock = timestamp;
     const elapsed = timestamp - state.viewportAnimationStartTime;
     const progress = clamp(elapsed / state.viewportAnimationDuration, 0, 1);
     // Cubic ease-in-out: smooth acceleration then gentle deceleration
@@ -4612,7 +4618,26 @@ function cameraOriginPoint(useFinalBrowseState = false) {
   if (useFinalBrowseState) return logical;
   const transition = state.cameraOriginTransition;
   if (!transition) return logical;
-  const progress = clamp((performance.now() - transition.startedAt) / transition.durationMs, 0, 1);
+  // The slide belongs to the camera move of the selection that started it, and the two must run on one
+  // clock. While that move is still to start (waiting on the inspector or the outgoing pin fade, or
+  // tweening but not yet on its first frame) the origin stays where it was drawn, so a starved page
+  // cannot paint the selected place swung off the canvas by a slide the camera has not joined yet.
+  // The first camera frame then starts the slide on the tween's own clock.
+  const cameraYetToStart = state.selectionTransition.viewportPending
+    || (state.viewportAnimationTo != null && state.viewportAnimationStartTime == null);
+  if (cameraYetToStart && state.selected) {
+    transition.startedAt = performance.now();
+    transition.held = true;
+  } else if (transition.held) {
+    transition.held = false;
+    transition.startedAt = state.viewportAnimationStartTime != null ? state.viewportAnimationStartTime : performance.now();
+  }
+  // A draw can land between two tween ticks (the next tick is queued behind it), and on a starved page
+  // those are far apart: read the slide at the tick's own instant so the origin and the viewport drawn
+  // with it agree.
+  const slideNow = state.viewportAnimationStartTime != null && _viewportTweenClock != null
+    ? _viewportTweenClock : performance.now();
+  const progress = clamp((slideNow - transition.startedAt) / transition.durationMs, 0, 1);
   if (progress >= 1) {
     state.cameraOriginTransition = null;
     return logical;
