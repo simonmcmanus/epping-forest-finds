@@ -99,8 +99,11 @@ test("walking time finishes loading after the selected plaque record is refreshe
   await page.context().grantPermissions(["geolocation"]);
   await page.context().setGeolocation({ latitude: 51.64865, longitude: 0.0522 });
   await setup(page);
-  await page.clock.install();
-  await page.clock.pauseAt(new Date(Date.now() + 100));
+  // Fixed install time with generous headroom: a target derived from the Node clock can already be
+  // in the browser's past when CPU load stretches the round trip, so pauseAt would throw.
+  const clockStart = Date.now();
+  await page.clock.install({ time: clockStart });
+  await page.clock.pauseAt(clockStart + 60000);
   await page.evaluate(() => {
     const place = state.landmarks.find(p => p.id === "node/13049742876");
     if (!place || !hasRealLocation()) throw new Error("Plaque and shared location must be available");
