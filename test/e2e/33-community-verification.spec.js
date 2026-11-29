@@ -198,7 +198,7 @@ test.describe("Community tree verification", () => {
     await expect(page.locator(".community-log-item")).toContainText("Verified here");
   });
 
-  test("the reports list is collapsed until opened, and the whole tile opens its tree", async ({ page }) => {
+  test("the Your Finds section is open and the whole tile opens its tree", async ({ page }) => {
     await page.route(REPORT_URL, (route) =>
       route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) })
     );
@@ -212,13 +212,9 @@ test.describe("Community tree verification", () => {
     await page.waitForLoadState("networkidle");
     const tile = page.locator(".community-log-item").first();
     await expect(tile).toBeVisible();
-    // A raw mouse click needs the tile on screen: on a short desktop viewport it starts below the fold.
-    // The log can redraw once while the outcomes arrive, so retry the measure-and-click as one step.
-    await expect(async () => {
-      await tile.scrollIntoViewIfNeeded({ timeout: 1000 });
-      const box = await tile.boundingBox();
-      await page.mouse.click(box.x + box.width - 6, box.y + box.height - 6);
-    }).toPass({ timeout: 10000 });
+    // Click in the tile's padding, away from the name link, so it is the whole tile that opens the tree.
+    // The locator click waits for the tile to be stable and scrolls it into view itself.
+    await tile.click({ position: { x: 6, y: 6 } });
     await expect(page.locator("#inspectorTitle").last()).not.toContainText("Community");
   });
 
