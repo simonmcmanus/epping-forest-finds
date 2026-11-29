@@ -5,6 +5,7 @@
  * Run by .github/workflows/ledger-email.yml after an edition file is ADDED to main. Usage:
  *   node scripts/send-ledger-email.js reports/epping-forest-ledger-2026-11-28.html [...]
  *   node scripts/send-ledger-email.js --edition=2026-11-28
+ *   node scripts/send-ledger-email.js --name-status-file=added.txt   (raw `git diff --name-status`; only A lines count)
  *
  * Sends only when LEDGER_EMAIL_ENABLED is exactly "true"; otherwise it is a dry run that calls nothing.
  * Never logs the API key or any subscriber address. See spec/spec-weekly-report.md "Ledger email".
@@ -89,9 +90,10 @@ async function failure(what, res) {
 }
 
 /**
- * Campaigns whose name contains the edition date.
+ * Campaigns whose name contains the edition date, each with its `status`.
  * UNVERIFIED: check against https://emailoctopus.com/api-documentation before enabling LEDGER_EMAIL_ENABLED
- * (endpoint path, response shape `data[].name`, and `paging.next.url` pagination).
+ * (endpoint path, response shape `data[].name` and `data[].status`, and `paging.next.url` pagination).
+ * A pagination link is followed only when it resolves to the API origin, so the key is never sent elsewhere.
  */
 async function listCampaigns(date, { fetch, key }) {
   let url = `${API_BASE}/campaigns?limit=100`; // UNVERIFIED: check against https://emailoctopus.com/api-documentation before enabling LEDGER_EMAIL_ENABLED
@@ -101,21 +103,37 @@ async function listCampaigns(date, { fetch, key }) {
     if (!res.ok) throw await failure("campaign lookup", res);
     const body = await res.json();
     for (const campaign of (body && body.data) || []) {
-      if (campaign && typeof campaign.name === "string" && campaign.name.includes(date)) matches.push(campaign);
+      if (campaign && typeof campaign.name === "string" && campaign.name.includes(date)) {
+        matches.push({ id: campaign.id, name: campaign.name, status: campaign.status }); // UNVERIFIED: check against https://emailoctopus.com/api-documentation before enabling LEDGER_EMAIL_ENABLED
+      }
     }
     const next = body && body.paging && body.paging.next && body.paging.next.url; // UNVERIFIED: see above
-    url = next ? (next.startsWith("http") ? next : `${API_BASE}${next}`) : null;
+    url = next ? followableUrl(next) : null;
   }
   return matches;
 }
 
+/** Resolves a pagination link against the API base and refuses any other origin (the message omits the link). */
+function followableUrl(next) {
+  let resolved;
+  try {
+    resolved = new URL(String(next), API_BASE);
+  } catch {
+    throw new Error("EmailOctopus returned an unusable pagination link; refusing to follow it");
+  }
+  if (resolved.origin !== new URL(API_BASE).origin) {
+    throw new Error("EmailOctopus returned a pagination link to another host; refusing to send credentials there");
+  }
+  return resolved.toString();
+}
+
 /**
- * Creates a campaign for the list and sends it.
+ * Creates a draft campaign for the list and returns its id.
  * UNVERIFIED: check against https://emailoctopus.com/api-documentation before enabling LEDGER_EMAIL_ENABLED
- * (create path, field names `name`/`subject`/`content`/`list_ids`, and the send step; the sender
- * identity is assumed to come from the list's default settings).
+ * (create path and field names `name`/`subject`/`content`/`list_ids`; the sender identity is assumed to
+ * come from the list's default settings).
  */
-async function createAndSendCampaign(email, { fetch, key, listId }) {
+async function createCampaign(email, { fetch, key, listId }) {
   const created = await fetch(`${API_BASE}/campaigns`, { // UNVERIFIED: check against https://emailoctopus.com/api-documentation before enabling LEDGER_EMAIL_ENABLED
     method: "POST",
     headers: apiHeaders(key),
@@ -130,12 +148,26 @@ async function createAndSendCampaign(email, { fetch, key, listId }) {
   const campaign = await created.json();
   const id = campaign && campaign.id;
   if (!id) throw new Error("EmailOctopus campaign creation returned no campaign id");
+  return id;
+}
+
+/** Sends an existing campaign. UNVERIFIED: check against https://emailoctopus.com/api-documentation before enabling LEDGER_EMAIL_ENABLED (send step). */
+async function sendCampaign(id, { fetch, key }) {
   const sent = await fetch(`${API_BASE}/campaigns/${encodeURIComponent(id)}`, { // UNVERIFIED: check against https://emailoctopus.com/api-documentation before enabling LEDGER_EMAIL_ENABLED
     method: "PUT",
     headers: apiHeaders(key),
     body: JSON.stringify({ status: "SENDING" }), // UNVERIFIED: check against https://emailoctopus.com/api-documentation before enabling LEDGER_EMAIL_ENABLED
   });
   if (!sent.ok) throw await failure("campaign send", sent);
+}
+
+async function createAndSendCampaign(email, deps) {
+  await sendCampaign(await createCampaign(email, deps), deps);
+}
+
+/** A match is a resumable draft only when its status says so; anything else (or unknown) counts as already sent. */
+function isDraft(campaign) {
+  return String(campaign.status || "").toUpperCase() === "DRAFT"; // UNVERIFIED: check against https://emailoctopus.com/api-documentation before enabling LEDGER_EMAIL_ENABLED
 }
 
 async function waitUntilLive(date, { fetch, sleep, now, base, timeoutMs, intervalMs, log }) {
@@ -194,18 +226,31 @@ async function run(dates, deps = {}) {
   const timeoutMs = Number(env.LEDGER_WAIT_TIMEOUT_MS) || 10 * 60 * 1000;
   const intervalMs = Number(env.LEDGER_WAIT_INTERVAL_MS) || 30 * 1000;
 
+  const failed = [];
   for (const date of dates) {
-    await waitUntilLive(date, { fetch: fetchImpl, sleep, now, base, timeoutMs, intervalMs, log });
-    const existing = await listCampaigns(date, { fetch: fetchImpl, key });
-    if (existing.length) {
-      log(`edition ${date} already has a campaign; skipping`);
-      result.skipped.push(date);
-      continue;
+    try {
+      await waitUntilLive(date, { fetch: fetchImpl, sleep, now, base, timeoutMs, intervalMs, log });
+      const existing = await listCampaigns(date, { fetch: fetchImpl, key });
+      if (existing.some((c) => !isDraft(c))) {
+        log(`edition ${date} already has a campaign; skipping`);
+        result.skipped.push(date);
+        continue;
+      }
+      const draft = existing.find((c) => c.id);
+      if (draft) {
+        log(`edition ${date} has an unsent draft campaign; sending it`);
+        await sendCampaign(draft.id, { fetch: fetchImpl, key });
+      } else {
+        await createAndSendCampaign(buildEmail(date, base), { fetch: fetchImpl, key, listId });
+      }
+      log(`edition ${date} sent to the mailing list`);
+      result.sent.push(date);
+    } catch (error) {
+      log(`edition ${date} failed: ${error.message}`);
+      failed.push(`${date} (${error.message})`);
     }
-    await createAndSendCampaign(buildEmail(date, base), { fetch: fetchImpl, key, listId });
-    log(`edition ${date} sent to the mailing list`);
-    result.sent.push(date);
   }
+  if (failed.length) throw new Error(`Ledger email failed for edition(s): ${failed.join(", ")}`);
   return result;
 }
 
@@ -214,7 +259,10 @@ async function main(argv) {
   const files = [];
   for (const arg of argv) {
     const m = /^--edition=(.*)$/.exec(arg);
-    if (m) {
+    const f = /^--name-status-file=(.+)$/.exec(arg);
+    if (f) {
+      for (const d of addedEditionDates(require("node:fs").readFileSync(f[1], "utf8"))) if (!dates.includes(d)) dates.push(d);
+    } else if (m) {
       if (!isRealDate(m[1])) throw new Error(`Invalid edition date "${m[1]}"; expected YYYY-MM-DD`);
       dates.push(m[1]);
     } else {
@@ -238,6 +286,8 @@ module.exports = {
   addedEditionDates,
   buildEmail,
   listCampaigns,
+  createCampaign,
+  sendCampaign,
   createAndSendCampaign,
   waitUntilLive,
   run,

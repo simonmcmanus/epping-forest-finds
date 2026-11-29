@@ -49,14 +49,30 @@ receive it, and every message carries the unsubscribe tag.
   Otherwise it is a dry run that logs the editions and calls nothing.
 - Before sending it polls the edition's public address (every 30 seconds, up to
   10 minutes) and fails without sending if the page never goes live.
-- Before creating a campaign it looks for an existing campaign whose name
-  contains the edition date and skips that edition if one exists, so a re-run
-  never double-sends. Resending means deleting that campaign first.
+- Before sending it lists the campaigns (following pagination only to the API's
+  own origin, so the key never goes to another host) and looks for one whose
+  name contains the edition date. If any match is no longer a draft the edition
+  is skipped, so a re-run never double-sends; resending means deleting that
+  campaign first. If the only match is a draft (a send that failed after the
+  campaign was created), that same draft is sent instead of creating another.
+- Every edition in a push is attempted. A failure on one is recorded, the rest
+  still go, and the run then fails naming the failed editions and their status-only
+  reasons (never an address or the key), so the job still turns red.
+- The workflow writes the raw `git diff --name-status` for the push to a file
+  and the script keeps only the added (`A`) lines, so the tested selection is
+  the one that runs. If the before SHA no longer exists (a force-push) the fetch
+  fails and the job goes red; that visible failure is intended.
+- Concurrency: there is no single serialising group, because GitHub keeps only
+  one pending run per group and a third push during a long wait could silently
+  drop the second push's editions. Each push (or manual edition) has its own
+  group and none is cancelled; the per-edition campaign check is the
+  double-send guard. A manual run racing a push run for the same edition within
+  the check-to-send window is the one accepted gap.
 - The subject is `Epping Forest Ledger: <D Month YYYY>`; the body is one short
   paragraph and a link to the edition.
 - An EmailOctopus error fails the run with its status code. Neither the API key
   nor any subscriber address is logged.
-- All EmailOctopus calls sit in `listCampaigns` and `createAndSendCampaign`.
+- All EmailOctopus calls sit in `listCampaigns`, `createCampaign` and `sendCampaign`.
   Their endpoint paths, field names and the unsubscribe merge tag are marked
   `UNVERIFIED` in the script and must be checked against the EmailOctopus API
   documentation before `LEDGER_EMAIL_ENABLED` is set.
