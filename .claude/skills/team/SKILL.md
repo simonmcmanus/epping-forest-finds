@@ -124,9 +124,8 @@ is separate: the owner applies the `verified` label to the exact head, and that 
 on that head) arms auto-merge (`.github/workflows/auto-merge.yml`, which arms auto-merge or merges directly
 if already mergeable). A new push disarms auto-merge but leaves the label on the PR; the new head re-arms once its agent APPROVE is in, so the owner does not re-apply the label after a push. Agents (lead, steward, sweep, implementers) never
 approve, merge, arm auto-merge or apply the `verified` label (policy; agent sessions use the owner's token, so it is not
-technically enforced). The sweep marking a PR ready can lead to auto-merge only after the owner applies
-`verified`. When the rest of the gate is green, record in the sticky ready-gate comment (and the sweep in its
-outcome) the blocker "awaiting `verified` label from the owner" rather than treating the gate as stuck.
+technically enforced). The `verified` label gates auto-merge only, never marking ready: when the rest of the
+gate is green, mark the PR ready without waiting for the label, and do not record it as a ready-gate blocker.
 
 **Ready gate comment.** The lead keeps one sticky PR comment starting with `<!-- ready-gate -->`.
 Create it once; every later turn find it by that marker (`pull_request_read` method `get_comments`; create it with
@@ -180,7 +179,7 @@ independent check before ready. If it reports blockers/majors, run a repair roun
 repairs. Each new head re-runs it, so a ready PR that is repaired is again pending until it is green on
 the new head. Re-draft is not available through the GitHub MCP tools in cloud sessions, so a PR that
 is already ready stays ready during repair rounds; report the open findings as the named blocker. Do
-not claim completion until the final-head review is green on the current head; the owner's `verified` label is separate.
+not claim completion until the final-head review is green on the current head; the owner's `verified` label is separate and never needed to mark ready.
 
 Keep the lightweight GitHub PR reviewer as an independent final-head correctness/security/evidence
 check. It does not repeat local specialist fan-out or replace the `verified` label.

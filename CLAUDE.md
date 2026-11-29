@@ -27,7 +27,8 @@ in the main session. Only skip it for read-only questions.
   threads) without being prompted. Work not specific to the PR's request becomes a deduplicated
   GitHub issue linked from the PR, never silent scope growth or an unrecorded "later". See
   `/team` section 5a.
-- Never report completion while required checks, findings or the owner's `verified` label remain outstanding.
+- Never report completion while required checks or findings remain outstanding. The owner's `verified` label
+  gates auto-merge only: never wait on it, or name it as a blocker, to mark a PR ready for review.
 - When rewriting a PR description, keep the template's `Specialist review` table and leave the `<!-- preview-links:start -->` and `<!-- preview-links:end -->` markers in place. Never write or copy the block's contents by hand; `update-preview-links.yml` regenerates it on every PR body edit and after each Netlify deploy.
 - Keep one sticky `<!-- ready-gate -->` PR comment, edited in place, naming the outstanding blocker (see `/team` section 5).
 - Push the PR as a draft as soon as the batch is implemented and committed, so the Netlify preview

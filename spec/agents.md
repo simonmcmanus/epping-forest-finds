@@ -93,8 +93,8 @@ agent frontmatter sets the normal model and turn budget. Escalate for a concrete
   removing the label by hand also disarms; runs are serialised
   per PR, with push and unlabel disarm runs in their own concurrency group so a queued arming run cannot
   replace them, and a CI run for a stale head also disarms an armed PR); required checks and branch protection still gate the merge.
-  Agents never approve, merge, arm auto-merge or apply the `verified` label; marking ready can lead to
-  merge only after the owner applies `verified`. The label replaces a human approving review because
+  Agents never approve, merge, arm auto-merge or apply the `verified` label; marking ready does not need the label, which gates
+  only the merge. The label replaces a human approving review because
   PRs are opened through the owner's account and GitHub forbids self-approval. Agent sessions act
   through the owner's token, so the no-label rule is policy, not technically enforced.
 
@@ -117,7 +117,7 @@ or uncertain impact require the full selected review set. Stop after three unsuc
 Use `node scripts/pr-status.js <PR> --state /tmp/<batch>-pr-state.json` for compact status deltas;
 wake the steward only for an actionable change, not unchanged pending checks or the missing `verified` label.
 Read failure logs selectively. If subscriptions are unavailable, use supported bounded waits and say
-so. Never claim completion while required checks, actionable findings or the owner's `verified` label remain open.
+so. Never claim completion while required checks or actionable findings remain open; the `verified` label is not needed to mark ready.
 
 ## Marketing and app surfaces
 
@@ -201,8 +201,8 @@ so. Never claim completion while required checks, actionable findings or the own
   issue per test and repair flakes; never skip, quarantine or loosen. See `docs/agents/testing.md`
   "Flaky tests".
 - Unit evidence is local until confirmed by CI. Do not describe a task as complete while checks,
-  actionable findings or the owner's `verified` label remain outstanding. Waiting on a person is a
-  named waiting state, not a reason to busy-poll or claim completion.
+  actionable findings remain outstanding. The `verified` label gates merge only, not ready. Waiting on
+  a person is a named waiting state, not a reason to busy-poll or claim completion.
 - No agent edits cache markers or committed screenshot baselines. CI publishes baseline/actual/diff
   artifacts and owns canonical baseline regeneration after merge. Distinguish screenshot mismatches
   from launch, boot, setup, assertion and timeout failures.
