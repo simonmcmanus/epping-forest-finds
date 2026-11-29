@@ -33,6 +33,34 @@ weeks' remaining windows avoids repeatedly banking patience. A failed run may
 already have pushed partial work; the next attempt inspects the existing PR
 rather than assuming the failure made no changes.
 
+## Ledger email
+
+When an edition file `reports/epping-forest-ledger-YYYY-MM-DD.html` is added to
+`main` (the edition PR merged), `.github/workflows/ledger-email.yml` runs
+`scripts/send-ledger-email.js` to announce it to the EmailOctopus mailing list
+(`EMAILOCTOPUS_LIST_ID`, `EMAILOCTOPUS_API_KEY`, as used by sign-up; see
+`spec-marketing.md` §9). The list is double opt-in, so only confirmed contacts
+receive it, and every message carries the unsubscribe tag.
+
+- Only files added in the push count. A same-day re-run that edits an existing
+  edition, a deletion, or a name that is not a strict date never sends. The
+  workflow can also be run by hand with an `edition` date.
+- It sends only when the repository variable `LEDGER_EMAIL_ENABLED` is `true`.
+  Otherwise it is a dry run that logs the editions and calls nothing.
+- Before sending it polls the edition's public address (every 30 seconds, up to
+  10 minutes) and fails without sending if the page never goes live.
+- Before creating a campaign it looks for an existing campaign whose name
+  contains the edition date and skips that edition if one exists, so a re-run
+  never double-sends. Resending means deleting that campaign first.
+- The subject is `Epping Forest Ledger: <D Month YYYY>`; the body is one short
+  paragraph and a link to the edition.
+- An EmailOctopus error fails the run with its status code. Neither the API key
+  nor any subscriber address is logged.
+- All EmailOctopus calls sit in `listCampaigns` and `createAndSendCampaign`.
+  Their endpoint paths, field names and the unsubscribe merge tag are marked
+  `UNVERIFIED` in the script and must be checked against the EmailOctopus API
+  documentation before `LEDGER_EMAIL_ENABLED` is set.
+
 ## Keeping the map's businesses current
 
 The report is only half the weekly job. The other half is noticing that the

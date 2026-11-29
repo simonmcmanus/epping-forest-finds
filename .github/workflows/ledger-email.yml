@@ -1,0 +1,61 @@
+name: Ledger email
+
+# Announces a newly published Epping Forest Ledger edition to the EmailOctopus list.
+# Only a file ADDED to main counts: an edit to an existing edition never re-sends.
+# Sends only when the repository variable LEDGER_EMAIL_ENABLED is "true"; otherwise
+# it is a dry run that logs the editions and calls nothing.
+# Manual run: give `edition` (YYYY-MM-DD). It still skips an edition that already
+# has a campaign, so a resend means deleting that campaign in EmailOctopus first.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "reports/epping-forest-ledger-*.html"
+  workflow_dispatch:
+    inputs:
+      edition:
+        description: "Edition date to send (YYYY-MM-DD)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
+
+      - name: Send the edition email
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+          AFTER_SHA: ${{ github.event.after }}
+          EDITION_INPUT: ${{ inputs.edition }}
+          LEDGER_EMAIL_ENABLED: ${{ vars.LEDGER_EMAIL_ENABLED }}
+          EMAILOCTOPUS_API_KEY: ${{ secrets.EMAILOCTOPUS_API_KEY }}
+          EMAILOCTOPUS_LIST_ID: ${{ secrets.EMAILOCTOPUS_LIST_ID }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            node scripts/send-ledger-email.js "--edition=$EDITION_INPUT"
+            exit 0
+          fi
+          if [ -z "$BEFORE_SHA" ] || [ "$BEFORE_SHA" = "0000000000000000000000000000000000000000" ]; then
+            echo "No previous commit to compare with; nothing to do."
+            exit 0
+          fi
+          git cat-file -e "$BEFORE_SHA^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 origin "$BEFORE_SHA"
+          git diff --diff-filter=A --name-only "$BEFORE_SHA..$AFTER_SHA" -- 'reports/epping-forest-ledger-*.html' > "$RUNNER_TEMP/added.txt"
+          mapfile -t FILES < "$RUNNER_TEMP/added.txt"
+          node scripts/send-ledger-email.js "${FILES[@]}"
