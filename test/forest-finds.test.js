@@ -18155,11 +18155,6 @@ test("a reporter exactly 10.0 m from the tree stays near and one 10.04 m away st
   assert.equal((await store.get("reports/report-edge-b001")).distance, 10.1);
 });
 
-runRegisteredTests().catch((error) => {
-  console.error(error);
-  process.exitCode = 1;
-});
-
 // The local file store lists sanitised file names (scores_ab), not keys (scores/ab). The stale-shard
 // cleanup must not treat every shard as stale there, or every score reads empty after a rebuild.
 test("scores survive repeated rebuilds on the local file store, and a shard nobody scores in any more is emptied", async () => {
@@ -18192,4 +18187,9 @@ test("scores survive repeated rebuilds on the local file store, and a shard nobo
     restore("BRANCH", saved.BRANCH); restore("NETLIFY", saved.NETLIFY); restore("AWS_LAMBDA_FUNCTION_NAME", saved.FN); restore("CONTEXT", saved.CONTEXT);
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+runRegisteredTests().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
 });
