@@ -466,6 +466,7 @@ test.describe("Community place checks", () => {
     expect(issues).toHaveLength(0);
     await page.fill(".community-note-input", "Shutters down since September");
     await page.click("[data-action='community-send-place']");
+    await page.goBack();
     await expect(page.locator(".community-mine")).toContainText("A person will review this");
     await expect.poll(() => issues.length).toBe(1);
     expect(issues[0]).toMatchObject({ reportType: "place-check", placeCheck: { status: "CLOSED" }, details: "Shutters down since September" });
@@ -538,13 +539,32 @@ test.describe("Community place checks", () => {
     await expect(page.locator(".community-note-input")).toHaveValue("now called Bell Hall");
   });
 
+  test("confirming a place returns to Nearby and rewards that place's row", async ({ page }) => {
+    await page.evaluate(() => {
+      const place = state.selected.item;
+      const latitude = Number(place.latitude);
+      const longitude = Number(place.longitude);
+      state.userLocation = { latitude, longitude, accuracy: 5, isDefault: false, point: projectLonLat(longitude, latitude) };
+      state.overviewFilters = [];
+    });
+    await openCheck(page);
+    await page.click("[data-action='community-place-choose'][data-status='OPEN_CONFIRMED']");
+    await expect(page.locator(".community-check-place")).toHaveCount(0);
+    await expect(page.locator("#communityAnnounce")).toHaveText("Confirmed. Thanks, that's one more checked.");
+    await expect(page.locator(".nearest-item[data-overview-type='landmark'].is-just-verified")).toHaveCount(1);
+    await expect(page.locator(".nearest-item[data-overview-type='landmark'].is-verified")).toHaveCount(1);
+  });
+
   test("confirming a place earns nothing, sends nothing and hides its check card", async ({ page }) => {
     const sent = [];
     await page.route(ISSUE_URL, (route) => { sent.push("issue"); route.fulfill({ status: 200, body: "{}" }); });
     await page.route(REPORT_URL, (route) => { sent.push("report"); route.fulfill({ status: 200, body: "{}" }); });
     await openCheck(page);
     await page.click("[data-action='community-place-choose'][data-status='OPEN_CONFIRMED']");
+    // A place check returns to Nearby; the browser's back goes to the place again, now answered.
+    await page.goBack();
     await expect(page.locator(".community-check-place")).toHaveCount(1);
+
     await expect(page.locator(".community-check-place .community-mine")).toContainText("You reported: Confirmed still right");
     await expect(page.locator(".community-place-confirmed-marker")).toContainText("You have verified this location");
     await openCheck(page);
@@ -552,6 +572,9 @@ test.describe("Community place checks", () => {
     await expect(page.locator(".community-check-place [data-action='community-place-choose'][data-status='OPEN_CONFIRMED']")).toBeVisible();
     await openCheck(page);
     await page.click(".community-check-place [data-action='community-place-choose'][data-status='OPEN_CONFIRMED']");
+    // A place check returns to Nearby; the browser's back goes to the place again, now answered.
+    await page.goBack();
+    await expect(page.locator(".community-check-place")).toHaveCount(1);
     await expect(page.locator(".community-check-place .community-mine")).toContainText("You reported: Confirmed still right");
     await expect(page.locator(".community-check-place [data-action='community-place-choose']")).toHaveCount(0);
     await expect(page.locator(".detail-top-row .community-verified-chip")).toContainText("1");
@@ -1375,6 +1398,17 @@ test.describe("Reward on Nearby after a tree check", () => {
     await expect(page.locator(ROW)).toHaveClass(/is-verified/);
   });
 
+  test("the reward flashes a bright green border on a verified row and a neutral one on a report", async ({ page }) => {
+    await openTreeAtTree(page);
+    await openCheck(page);
+    await page.click("[data-action='community-report'][data-status='VERIFIED']");
+    await expect(page.locator(ROW)).toHaveClass(/is-just-verified/);
+    const border = await page.locator(ROW).evaluate((el) => { const cs = getComputedStyle(el, "::before"); return { color: cs.borderTopColor, width: cs.borderTopWidth, bg: cs.backgroundColor }; });
+    expect(border.color).toBe("rgb(31, 168, 85)");
+    expect(border.width).toBe("2px");
+    expect(border.bg).toBe("rgba(0, 0, 0, 0)");
+  });
+
   test("a problem report returns to Nearby with a neutral pulse and no green tint", async ({ page }) => {
     await openTreeAtTree(page);
     await openCheck(page);
@@ -1407,10 +1441,14 @@ test.describe("Reward on Nearby after a tree check", () => {
     expect(motion.row).toBe("none");
     expect(motion.badge).toBe("none");
     expect(motion.ring).toBe("none");
-    // Once the reward is over the row keeps its resting green tint.
+    // Once the reward is over the row keeps its quieter resting green border.
     await expect(page.locator(ROW)).not.toHaveClass(/is-just-verified/, { timeout: 5000 });
     await expect(page.locator(ROW)).toHaveClass(/is-verified/);
-    expect(await page.locator(ROW).evaluate((el) => Number(getComputedStyle(el, "::before").opacity))).toBe(0.55);
+    const resting = await page.locator(ROW).evaluate((el) => { const cs = getComputedStyle(el, "::before"); return { opacity: Number(cs.opacity), border: cs.borderTopColor, width: cs.borderTopWidth, bg: cs.backgroundColor }; });
+    expect(resting.opacity).toBe(0.55);
+    expect(resting.border).toBe("rgb(31, 168, 85)");
+    expect(resting.width).toBe("2px");
+    expect(resting.bg).toBe("rgba(0, 0, 0, 0)");
     await expect(page.locator("#communityAnnounce")).toHaveText("Verified. Thanks, that's one more checked.");
   });
 
@@ -1422,7 +1460,7 @@ test.describe("Reward on Nearby after a tree check", () => {
       await openCheck(page);
       await page.click("[data-action='community-report'][data-status='VERIFIED']");
       // While the return slide is genuinely running (its outgoing screen is still on show), open Filters,
-      // which also lists the rows. The cancelled slide must not play the reward on that screen.
+      // which also lists the rows. The screen-state guard must stop the reward playing on that screen.
       const slideWasRunning = await page.evaluate(() => new Promise((resolve) => {
         // Remember if a reward class or the thanks line ever appears, even briefly.
         window.__sawReward = false;
@@ -1438,6 +1476,8 @@ test.describe("Reward on Nearby after a tree check", () => {
         tick();
       }));
       expect(slideWasRunning).toBe(true);
+      // The Filters screen really opened (so the guard, not a missing screen, is what is tested).
+      await expect.poll(() => page.evaluate(() => state.filterScreenOpen)).toBe(true);
       await expect(page.locator("#inspectorBody .nearest-list")).toBeVisible();
       await waitForFrames(page, 40);
       await expect(page.locator(".nearest-item.is-just-verified, .nearest-item.is-just-reported")).toHaveCount(0);
@@ -1520,11 +1560,16 @@ test.describe("Reward on Nearby after a tree check", () => {
     await openCheck(page);
     const verify = page.locator("[data-action='community-report'][data-status='VERIFIED']");
     const box = await verify.boundingBox();
+    await page.evaluate(() => {
+      window.__sawJustVerified = false;
+      new MutationObserver(() => { if (document.querySelector(".nearest-item.is-just-verified")) window.__sawJustVerified = true; })
+        .observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
+    });
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.down();
     await page.waitForTimeout(1200);
     await page.mouse.up();
-    await expect(page.locator(ROW)).toHaveClass(/is-just-verified/);
+    await expect.poll(() => page.evaluate(() => window.__sawJustVerified)).toBe(true);
     expect(await page.evaluate(() => document.activeElement && document.activeElement.classList.contains("nearest-item"))).toBe(false);
   });
 

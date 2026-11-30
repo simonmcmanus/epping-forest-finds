@@ -1489,6 +1489,8 @@ function communityTreeDetailIsOpen(target) {
 function communityThanksText(target, positive) {
   if (!positive) return "Thanks, reported.";
   const mine = communityReadLocal()[target];
+  // A confirmed place never leaves the device, so there is nothing to send later.
+  if (mine && mine.kind === "place") return "Confirmed. Thanks, that's one more checked.";
   if (typeof navigator !== "undefined" && navigator.onLine === false) return "Saved on this device. It will send when you're back online.";
   if (mine && mine.far) return "Verified. No points from this distance.";
   return "Verified. Thanks, that's one more checked.";
@@ -1511,6 +1513,12 @@ function communityShowThanks(text) {
   el.textContent = text;
   clearTimeout(communityThanksTimer);
   communityThanksTimer = setTimeout(() => { el.textContent = ""; el.remove(); }, 7000);
+}
+
+// Whether this place check was made on that place's own detail screen.
+function communityPlaceDetailIsOpen(target) {
+  const sel = typeof state !== "undefined" ? state.selected : null;
+  return Boolean(sel && sel.type === "landmark" && sel.item && communityNearestTarget("landmark", sel.item) === target);
 }
 
 // After a tree check the user goes back to Nearby by the ordinary return (same slide), and the row for the
@@ -2376,11 +2384,12 @@ async function communitySubmitPlace(section, status, note, photo = null) {
   if (typeof requestDraw === "function") requestDraw();
 }
 
-async function communityHandlePlaceChoice(button) {
+async function communityHandlePlaceChoice(button, event) {
   const section = button.closest(".community-check");
   if (!section) return;
   const status = button.dataset.status;
   const hadFocus = section.contains(document.activeElement);
+  const keyboard = hadFocus && Boolean(event) && event.detail === 0;
   if (status === "OPEN_CONFIRMED") {
     await communitySubmitPlace(section, status, "");
     // Confirming again from Change is idempotent: replace the local record, then leave edit mode
@@ -2389,6 +2398,11 @@ async function communityHandlePlaceChoice(button) {
     delete section.dataset.editing;
     communityRefreshSections();
     communityRefreshPlaceConfirmation(section.dataset.communityTarget);
+    communityRefreshVerifiedSlots();
+    if (communityPlaceDetailIsOpen(section.dataset.communityTarget)) {
+      communityReturnToNearbyWithReward(section.dataset.communityTarget, true, keyboard);
+      return;
+    }
     communityAnswered(section, hadFocus);
     return;
   } else {
@@ -2399,7 +2413,7 @@ async function communityHandlePlaceChoice(button) {
   if (input) input.focus();
 }
 
-async function communitySendPlace(button) {
+async function communitySendPlace(button, event) {
   const section = button.closest(".community-check");
   if (!section) return;
   const choice = COMMUNITY_PLACE_CHOICES.find((c) => c.status === section.dataset.pending);
@@ -2408,6 +2422,7 @@ async function communitySendPlace(button) {
   const note = input ? input.value.trim() : "";
   const statusEl = section.querySelector(".community-status");
   const hadFocus = section.contains(document.activeElement);
+  const keyboard = hadFocus && Boolean(event) && event.detail === 0;
   if (choice.noteRequired && !note) {
     if (statusEl) statusEl.textContent = "Please add a few words so we can check it.";
     return;
@@ -2424,6 +2439,11 @@ async function communitySendPlace(button) {
   delete section.dataset.editing;
   communityRefreshSections();
   communityRefreshPlaceConfirmation(section.dataset.communityTarget);
+  communityRefreshVerifiedSlots();
+  if (communityPlaceDetailIsOpen(section.dataset.communityTarget)) {
+    communityReturnToNearbyWithReward(section.dataset.communityTarget, false, keyboard);
+    return;
+  }
   communityAnswered(section, hadFocus);
 }
 

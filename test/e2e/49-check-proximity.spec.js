@@ -532,8 +532,10 @@ test.describe("Place check by proximity", () => {
     await page.locator(PLACEHOLDER).click();
     await expect(card.locator(".community-verify")).toBeFocused();
     await card.locator(".community-verify").click();
+    await page.goBack();
+    await expect(card).toBeVisible();
     await expect(card.locator(".community-mine")).toContainText("You reported: Confirmed still right");
-    await expect(page.locator('#inspectorBody [data-community-slot="top"] .community-check')).toHaveCount(1);
+    await expect(page.locator('#inspectorBody [data-community-slot="usual"] .community-check')).toHaveCount(1);
     await expect(page.locator(PLACEHOLDER)).toBeHidden();
     await expect(page.locator(POINTER)).toBeHidden();
     await expect(page.locator(".detail-top-row .community-verified-chip")).toContainText("1");
@@ -717,9 +719,9 @@ test.describe("Check card accuracy, focus and announcements", () => {
     await expect(page.locator('#inspectorBody [data-community-slot="top"] .community-check')).toHaveCount(1);
     await card.locator(".community-note-input").fill("It has closed down");
     await card.locator("[data-action='community-send-place']").click();
+    await page.goBack();
+    await expect(card).toBeVisible();
     await expect(card.locator(".community-mine")).toContainText("You reported");
-    await expect(page.locator('#inspectorBody [data-community-slot="top"] .community-check')).toHaveCount(1);
-    await expect(card.locator("[data-action='community-change']")).toBeFocused();
     await expect.poll(() => sent.length).toBeGreaterThan(0);
   });
 
