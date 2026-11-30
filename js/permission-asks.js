@@ -71,7 +71,7 @@ async function revealNoRealLocation({ locationAlreadyAsked, deferLocationInvite 
   // origin applyDefaultLocation() just set. Only the arrows change; the list itself stays as drawn.
   if (_staticNearbyIndex) updateOverviewDirectionArrows();
   draw();
-  if (!communityScreenOpen()) applySelectionFromHash();
+  if (!communityScreenOpen() && !readerLeftLaunchScreen) applySelectionFromHash();
   await revealMapCenteredOnUser();
 
   if (locationAlreadyAsked || deferLocationInvite) return;

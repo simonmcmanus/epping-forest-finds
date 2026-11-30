@@ -100,6 +100,39 @@ test.describe("Community screen snapshots", () => {
     await expect(log).toHaveScreenshot("community-your-finds-attention.png");
   });
 
+  test("snapshot: community screen, Your Finds with tree, place and feedback rows", async ({ page }) => {
+    const now = FROZEN_NOW.getTime();
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await page.addInitScript(({ now, treeKey, placeKey }) => {
+      if (localStorage.getItem("seeded-category-icons")) return;
+      localStorage.setItem("seeded-category-icons", "1");
+      localStorage.setItem("ff-community-local-v1", JSON.stringify({
+        [treeKey]: { id: "snap-icon-tree-01", kind: "tree", status: "VERIFIED", ts: now - 60_000 },
+        [placeKey]: { id: "snap-icon-place-01", kind: "place", status: "OPEN_CONFIRMED", name: "Bald Faced Stag", ts: now - 120_000 },
+        "feedback:snap-icon-fb-01": { id: "snap-icon-fb-01", kind: "feedback", status: "FEEDBACK", name: "A note", ts: now - 180_000 },
+      }));
+    }, { now, treeKey: `tree:${FIXTURE_TREE.recordNumber}`, placeKey: `place:id:${PLACE.id}` });
+    await mockCommunity(page, { me: { signedIn: false } });
+    // Open a tree first so the tree and place data are loaded, then go to the Community screen.
+    await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+    await page.click("#reportToggle");
+    const rows = page.locator(".community-log-item");
+    await expect(rows).toHaveCount(3);
+    const treeRow = rows.filter({ hasText: "English Oak" });
+    await expect(treeRow.locator(".community-log-icon svg")).toBeVisible();
+    await expect(treeRow.locator("img")).toBeVisible();
+    const placeRow = rows.filter({ hasText: "Bald Faced Stag" });
+    await expect(placeRow.locator(".community-log-icon svg")).toBeVisible();
+    await expect(placeRow.locator("img")).toBeVisible();
+    const feedbackRow = rows.filter({ hasText: "A note" });
+    await expect(feedbackRow.locator(".community-log-icon svg")).toBeVisible();
+    await expect(feedbackRow.locator("img")).toHaveCount(0);
+    const log = page.locator("#communityLog");
+    await log.scrollIntoViewIfNeeded();
+    await settle(page);
+    await expect(log).toHaveScreenshot("community-your-finds-category-icons.png");
+  });
+
   test("snapshot: community screen, Your Finds loading", async ({ page }) => {
     await page.clock.setFixedTime(FROZEN_NOW);
     await mockCommunity(page, { me: { signedIn: false } });

@@ -138,6 +138,9 @@ const MOTION_CHOICE_KEY = "ff-motion-v1";
 // The person's own answer to the in-app location ask (storedLocationChoice). Up here because boot()
 // reads it, and boot() runs before the rest of this file's declarations have.
 const LOCATION_CHOICE_KEY = "ff-location-v1";
+// The hash key (placeHashKey) of the place the reader last had open, so a cold relaunch of the
+// installed app (start_url /nearby) can reopen it. Read by boot(); see rememberLastPlace (js/router.js).
+const LAST_PLACE_KEY = "ff-last-place-v1";
 // Declared up here with the other boot-time constants, not next to the compass
 // functions below that use them: setupVisibilityRecovery() runs inside boot(), which
 // is called long before that point in the file, and a const is in its temporal dead
@@ -578,6 +581,17 @@ let routerBooting = true;
 // landings they do not use _serverRenderedNearbyList. Keep their initial selection pending so
 // incremental data arrivals cannot paint Nearby over the requested place before it is resolved.
 let findLandingSelectionPending = false;
+// Set when the reader deliberately leaves the screen the launch URL named while boot is still running
+// (the Nearby button, another place, a browse-anchor move). Boot does not write the URL, so it still names
+// the launch screen; every boot-time and loader-time re-apply of it stops once this is set, for every
+// launch kind (/find/<slug>/, #place=<key>, a restored cold relaunch).
+let readerLeftLaunchScreen = false;
+// Set when a place data file (landmarks, folklore or events) failed to load. A place the data does not
+// show is then missing, not gone: the remembered place must not be forgotten for it.
+let placeDataIncomplete = false;
+// Set when the stored place could not be opened only because of that gap: until some place is opened
+// again, nothing forgets it (a later Nearby render would otherwise).
+let keepLastPlaceKey = false;
 
 // A first, "cold" enableHighAccuracy fix routinely takes longer than a few seconds,
 // and tree canopy -- this app's whole subject -- slows GPS lock further still. A
@@ -643,7 +657,7 @@ async function revealMapCenteredOnUser() {
 
   // Apply the launch URL's own screen after the wait so it overrides the overview snap. A /find/
   // landing the loader has already selected keeps its panel rather than re-rendering the same one.
-  if ((!findLandingSlug() || !state.selected) && !communityScreenOpen()) applySelectionFromHash();
+  if ((!findLandingSlug() || !state.selected) && !communityScreenOpen() && !readerLeftLaunchScreen) applySelectionFromHash();
 
   // Fade overlay and animate camera to final position simultaneously.
   // Use fresh points (not stale pre-wait revealPoints) to avoid animating back
@@ -697,11 +711,16 @@ async function boot() {
   _serverRenderedNearbyList = isNearbyCategoryLandingPath() || (_staticNearbyIndex && staticNearbyIndexFiltersAreDefault());
   findLandingSelectionPending = Boolean(findLandingSlug());
   initSelectedIconMotion();
+  // Before initRouter(), so the landing history entry already carries the place's URL.
+  const restoredLastPlace = restoreLastPlaceUrl();
   initRouter();
   // Keep the launch route available while the first GPS fix is arriving. applyLocationFix()
   // normally clears a live selection because locating from an already-open detail view returns
   // to Nearby, but a deep link must keep naming the screen the reader opened.
   const bootRoute = routeValueFromLocation();
+  // A /find/<slug>/ launch has no route yet (bootRoute is "" until the data that names the place has
+  // loaded), so the slug itself is what the first fix must hand back to the place.
+  const bootFindSlug = findLandingSlug();
   initTracker();
   setupPwa();
   setupBackgroundDataSync();
@@ -851,7 +870,8 @@ async function boot() {
     // A place deep link is resolved from the landmarks plus business metadata. Wait for just
     // those sources before the first interactive reveal, otherwise their incremental updates
     // briefly call selectOverview() and replace the requested detail panel.
-    if (new URLSearchParams(window.location.hash.replace(/^#/, "")).has("place")) {
+    // A /find/<slug>/ landing names its place the same way, so it waits for them too.
+    if (bootFindSlug || new URLSearchParams(window.location.hash.replace(/^#/, "")).has("place")) {
       await mapData.placesPromise;
     }
     // Likewise a walker-added tree link needs the community overlay it is looked up in.
@@ -920,9 +940,23 @@ async function boot() {
       await fallbackRevealPromise;
 
       if (locResult.ok) {
-        const { latitude, longitude } = applyLocationFix(locResult.position);
-        if (bootRoute && routeValueFromLocation() === bootRoute && !state.selected) {
+        // Read before applyLocationFix(), which ends the landing's pending state itself.
+        const landingStillPending = findLandingSelectionPending;
+        // A screen the launch URL named and the data has already opened stays open: a reader who had
+        // left it would have cleared state.selected, and the URL (unwritten while booting) still names it.
+        const launchScreenOpen = Boolean(state.selected?.item) && sameRouteValue(currentScreenRoute(), routeValueFromLocation());
+        // ...and so does a place, tree or cow the reader picked since: their choice, not the fix's, decides.
+        const preserve = launchScreenOpen || (readerLeftLaunchScreen && Boolean(state.selected?.item));
+        const { latitude, longitude } = applyLocationFix(locResult.position, { preserveSelection: preserve });
+        if (readerLeftLaunchScreen) {
+          // The reader moved off the launch screen while the fix was on its way: that choice stands.
+        } else if (bootRoute && routeValueFromLocation() === bootRoute && !state.selected) {
           applyRoute(bootRoute, false);
+        } else if (bootFindSlug && landingStillPending && findLandingSlug() === bootFindSlug
+          && !state.selected && routeValueFromLocation()) {
+          // The fix just cleared the place the launch URL named; put it back now the data can resolve it.
+          // (If the data is still loading, its loader selects the place once it arrives.)
+          applySelectionFromHash(false);
         }
         setLoadStep("location", "done");
         updateFarFromForest(latitude, longitude);
@@ -1005,6 +1039,7 @@ async function boot() {
     // Boot is over: from here a screen change is the user navigating, and writes a history
     // entry. Until now every one of them was the launch URL being honoured (see
     // routerBooting), which must not bury the entry the user arrived on.
+    settleLaunchUrlAfterBoot(restoredLastPlace);
     routerBootFinished();
   }
 }
@@ -3283,8 +3318,15 @@ function overviewCategoryContentHtml(content) {
   return `<section class="nearby-category-results" aria-labelledby="nearbyResultsHeading"><h3 id="nearbyResultsHeading">${escapeHtml(heading)}</h3>${content}</section>`;
 }
 
+// Shown only while a remembered place is being kept because a place data file failed to load: Nearby is
+// what the reader gets instead of the place they left open, and the note says why.
+function placeDataNoteHtml() {
+  if (!keepLastPlaceKey) return "";
+  return `<p class="empty" id="placeDataNote" role="status">Couldn't load all place data. Showing Nearby.</p>`;
+}
+
 function overviewNearestHtml() {
-  const navigationHtml = filterRailHtml();
+  const navigationHtml = `${placeDataNoteHtml()}${filterRailHtml()}`;
   if (!state.userLocation) {
     // A /nearby/<slug> category page -- a subfilter's own, or a whole group's -- lands here with
     // no location yet (no prompt answered, or declined), as does a reader who has deliberately
