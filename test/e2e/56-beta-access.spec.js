@@ -58,7 +58,15 @@ test.describe("Beta sign-in page", () => {
     const label = page.locator("label.ledger-opt");
     expect((await label.boundingBox()).height).toBeGreaterThanOrEqual(44);
     await tabToLedgerBox(page);
-    expect(await label.evaluate((el) => getComputedStyle(el).outlineStyle)).not.toBe("none");
+    const input = page.locator("#betaLedger");
+    await expect(input).toBeFocused();
+    const ring = await input.evaluate((el) => {
+      const cs = getComputedStyle(el);
+      return { style: cs.outlineStyle, width: parseFloat(cs.outlineWidth) };
+    });
+    expect(ring.style).not.toBe("none");
+    expect(ring.style).toBe("solid");
+    expect(ring.width).toBe(3);
   });
 
   test("the Ledger box is not offered when signed in or when the link is not valid", async ({ page }) => {
