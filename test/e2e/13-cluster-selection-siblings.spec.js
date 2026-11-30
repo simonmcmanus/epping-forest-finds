@@ -7,6 +7,15 @@ const { setup, tapCanvasPoint, waitForUiToSettle } = require("./helpers");
 
 test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 10 }, permissions: ["geolocation"] });
 
+// A place's identity on the page. `id` alone is not it: thousands of untagged trees carry id "0" (see treeHashKey),
+// so two different trees share one, and a check by id mistakes one for the other. Trees go by record number.
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__itemKey = (item) => (item == null ? undefined
+      : item.recordNumber != null && item.recordNumber !== "" ? `tree-${item.recordNumber}` : item.id ?? item.name);
+  });
+});
+
 const FIND_SMALL_GROUP = `(() => {
   const dpr = pixelRatio();
   const markers = buildMapMarkers(activeIconLookup(), worldToScreen).sort((a, b) => a.items.length - b.items.length);
@@ -56,7 +65,7 @@ async function startTrace(page) {
     };
     const draw = window.drawItemPin;
     window.drawItemPin = function (ctx, type, item) {
-      window.__pins.push({ id: item.id ?? item.name, alpha: ctx.globalAlpha });
+      window.__pins.push({ id: __itemKey(item), alpha: ctx.globalAlpha });
       return draw.apply(this, arguments);
     };
   });
@@ -81,12 +90,12 @@ async function findTappableSibling(page) {
       const panel = els.inspector.getBoundingClientRect();
       const m = PANEL_EDGE_TAP_MARGIN_PX;
       const besidePanel = clientY > panel.top - m && clientY < panel.bottom + m && clientX > panel.left - m && clientX < panel.right + m;
-      if (!besidePanel && hit.item === marker.items[0] && hit.item !== state.selected.item) return { point, id: hit.item.id ?? hit.item.name };
+      if (!besidePanel && hit.item === marker.items[0] && hit.item !== state.selected.item) return { point, id: __itemKey(hit.item) };
     }
     return null;
   });
 }
-const selectedId = () => state.selected?.item?.id ?? state.selected?.item?.name;
+const selectedId = () => __itemKey(state.selected?.item);
 
 test.describe("A place picked from an expanded group", () => {
   test("starts its camera move at once, where a place picked from outside a group still waits", async ({ page }) => {
@@ -133,8 +142,8 @@ test.describe("A place picked from an expanded group", () => {
       await page.evaluate(() => requestDraw());
       await expect.poll(() => page.evaluate(() => window.__pins.length)).toBeGreaterThan(0);
       const shown = await page.evaluate(() => ({
-        selected: state.selected.item.id ?? state.selected.item.name,
-        group: Object.values(clusterItemsByType(state.selectionCluster)).flat().map((item) => item.id ?? item.name),
+        selected: __itemKey(state.selected.item),
+        group: Object.values(clusterItemsByType(state.selectionCluster)).flat().map((item) => __itemKey(item)),
         pins: window.__pins,
         total: Object.values(clusterItemsByType(state.selectionCluster)).flat().length,
       }));
@@ -190,7 +199,7 @@ test.describe("A place picked from an expanded group", () => {
         const panel = els.inspector.getBoundingClientRect();
         const besidePanel = clientY > panel.top - PANEL_EDGE_TAP_MARGIN_PX && clientY < panel.bottom + PANEL_EDGE_TAP_MARGIN_PX
           && clientX > panel.left - PANEL_EDGE_TAP_MARGIN_PX && clientX < panel.right + PANEL_EDGE_TAP_MARGIN_PX;
-        if (!besidePanel && hit.item === marker.items[0] && hit.item !== state.selected.item) return { point, id: hit.item.id ?? hit.item.name };
+        if (!besidePanel && hit.item === marker.items[0] && hit.item !== state.selected.item) return { point, id: __itemKey(hit.item) };
       }
       return null;
     });
@@ -199,7 +208,7 @@ test.describe("A place picked from an expanded group", () => {
     expect(group).not.toBeNull();
     await startTrace(page);
     await tapCanvasPoint(page, pin.point);
-    await expect.poll(() => page.evaluate(() => state.selected?.item?.id ?? state.selected?.item?.name)).toBe(pin.id);
+    await expect.poll(() => page.evaluate(() => __itemKey(state.selected?.item))).toBe(pin.id);
     await waitForUiToSettle(page);
     const after = await page.evaluate(() => ({
       keptGroup: state.selectionCluster != null,
@@ -237,7 +246,7 @@ test.describe("A place picked from an expanded group", () => {
     const before = await lookupSize();
     expect(before).toBeGreaterThan(0);
     const expected = await page.evaluate(() => Object.values(clusterItemsByType(selectionClusterGroup())).flat()
-      .filter((item) => item !== state.selected.item).map((item) => item.id ?? item.name).sort());
+      .filter((item) => item !== state.selected.item).map((item) => __itemKey(item)).sort());
     // The route a reader takes: Map setup, then apply a filter set that covers neither the picked place's nor the sibling's kind.
     const after = await page.evaluate(() => {
       openFiltersScreen();
@@ -249,7 +258,7 @@ test.describe("A place picked from an expanded group", () => {
     expect(after.selected, "opening Map setup and applying filters leaves the selection in place").not.toBeNull();
     expect(after.grouped, "so the group context stays with it").toBe(true);
     expect(await lookupSize(), "the siblings are the group's captured members, whatever the filter says").toBe(before);
-    expect(await page.evaluate(() => Object.values(activeIconLookup()).flatMap((set) => [...set]).map((item) => item.id ?? item.name).sort()))
+    expect(await page.evaluate(() => Object.values(activeIconLookup()).flatMap((set) => [...set]).map((item) => __itemKey(item)).sort()))
       .toEqual(expected);
     // Leaving the selection removes them, nothing stale remains.
     await page.evaluate(() => goToInitialView());
@@ -266,7 +275,7 @@ test.describe("A place picked from an expanded group", () => {
     await page.locator("#inspectorBody .nearest-item").first().click();
     await expect.poll(() => page.evaluate(() => selectionClusterGroup() != null)).toBe(true);
     await waitForUiToSettle(page);
-    const first = await page.evaluate(() => state.selected.item.id ?? state.selected.item.name);
+    const first = await page.evaluate(() => __itemKey(state.selected.item));
     expect(await depth(), "picking from the group pushes one entry").toBe(start + 1);
     await page.evaluate(() => {
       const sibling = Object.values(activeIconLookup()).flatMap((set) => [...set])[0];
@@ -275,12 +284,12 @@ test.describe("A place picked from an expanded group", () => {
       focusOverviewItem(type, key);
     });
     await waitForUiToSettle(page);
-    const second = await page.evaluate(() => state.selected.item.id ?? state.selected.item.name);
+    const second = await page.evaluate(() => __itemKey(state.selected.item));
     expect(second).not.toBe(first);
     expect(await depth(), "stepping to a sibling pushes one more entry").toBe(start + 2);
 
     await page.goBack();
-    await expect.poll(() => page.evaluate(() => state.selected?.item?.id ?? state.selected?.item?.name)).toBe(first);
+    await expect.poll(() => page.evaluate(() => __itemKey(state.selected?.item))).toBe(first);
     await waitForUiToSettle(page);
     expect(await page.evaluate(() => state.selectionCluster), "the previous place reopens as a plain selection: its group context is not in history").toBeNull();
     await page.goBack();
@@ -340,7 +349,7 @@ test.describe("A place picked from an expanded group", () => {
       entries: history.length,
       clusterInEntry: Boolean(history.state?.[NEARBY_ANCHOR_KEY]?.cluster),
       grouped: selectionClusterGroup() != null,
-      siblingIds: Object.values(activeIconLookup()).flatMap((set) => [...set]).map((item) => item.id ?? item.name),
+      siblingIds: Object.values(activeIconLookup()).flatMap((set) => [...set]).map((item) => __itemKey(item)),
       firstId,
       moves: window.__moves,
     }), first);
@@ -531,7 +540,7 @@ test.describe("Dimmed siblings with the phone held up and tilted", () => {
       let current = null;
       const draw = window.drawItemPin;
       window.drawItemPin = function (ctx, type, item) {
-        if (current) current.pins.push({ id: item.id ?? item.name, overlay: ctx.canvas === els.overlayCanvas, alpha: ctx.globalAlpha });
+        if (current) current.pins.push({ id: __itemKey(item), overlay: ctx.canvas === els.overlayCanvas, alpha: ctx.globalAlpha });
         return draw.apply(this, arguments);
       };
       const route = window.drawSelectedRoute;
