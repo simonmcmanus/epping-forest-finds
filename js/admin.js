@@ -2004,7 +2004,7 @@ function renderCommunityFigures(stats) {
 
 // Admin-only: the top contributors by all-time points, from the last snapshot. Every value is escaped.
 function renderCommunityLeaderboard(board) {
-  if (!board || !Array.isArray(board.rows)) return `<section class="nav-panel nav-panel-wide admin-leaderboard"><h3>Leaderboard</h3><p class="admin-leaderboard-empty admin-leaderboard-error">Could not load the leaderboard.</p></section>`;
+  if (!board || !Array.isArray(board.rows)) return `<section class="nav-panel nav-panel-wide admin-leaderboard"><h3>Leaderboard</h3><p class="admin-leaderboard-empty">Could not load the leaderboard.</p></section>`;
   const rows = board.rows;
   const total = Number(board.total) || 0;
   const head = `<h3>Leaderboard</h3>`;
