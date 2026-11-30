@@ -187,11 +187,34 @@ class ClaudeReviewPublicationTests(unittest.TestCase):
             with self.subTest(update=str(update)[:80]):
                 self.assert_rejected(self.run_publisher(result=self.result(self.finding(**update))))
 
-    def test_context_unchanged_files_and_invalid_lines_cannot_receive_findings(self):
-        for update in ({"line": 3}, {"line": 2}, {"line": -1}, {"line": 4.5},
-                       {"line": 6}, {"path": "js/unchanged.js"}):
+    def test_unchanged_files_and_non_numeric_lines_cannot_receive_findings(self):
+        for update in ({"line": 0}, {"line": -1}, {"line": 4.5}, {"line": "5"}, {"line": None},
+                       {"path": "js/unchanged.js"}, {"path": None}, {"path": ""}):
             with self.subTest(update=update):
                 self.assert_rejected(self.run_publisher(result=self.result(self.finding(**update))))
+
+    def test_finding_on_an_unchanged_line_is_published_in_the_review_body(self):
+        for update in ({"line": 3}, {"line": 2}, {"line": 6}, {"side": "LEFT", "line": 3}):
+            with self.subTest(update=update):
+                output = self.run_publisher(result=self.result(self.finding(**update)))
+                self.assertIsNone(output["error"])
+                review = output["reviews"][0]
+                self.assertEqual(review["event"], "REQUEST_CHANGES")
+                self.assertEqual(review["comments"], [])
+                self.assertIn("js/example.js:%d" % update["line"], review["body"])
+                self.assertIn("[P1] Denied permission replaces setup", review["body"])
+                self.assertIn("Preserve the setup card.", review["body"])
+                self.assertIn("Spec: 1 (P1)", review["body"])
+
+    def test_unchanged_line_findings_do_not_displace_inline_findings(self):
+        output = self.run_publisher(result=self.result(
+            self.finding(), self.finding(line=3, title="Context note")))
+        self.assertIsNone(output["error"])
+        review = output["reviews"][0]
+        self.assertEqual([c["line"] for c in review["comments"]], [5])
+        self.assertIn("js/example.js:3", review["body"])
+        self.assertIn("Context note", review["body"])
+        self.assertNotIn("Denied permission replaces setup", review["body"])
 
     def test_a_removed_guard_can_be_reported_on_its_deleted_left_line(self):
         output = self.run_publisher(
@@ -201,9 +224,8 @@ class ClaudeReviewPublicationTests(unittest.TestCase):
         self.assertEqual(output["reviews"][0]["comments"][0]["side"], "LEFT")
         self.assertEqual(output["reviews"][0]["comments"][0]["line"], 10)
 
-    def test_unchanged_left_lines_and_unsupported_sides_are_rejected(self):
-        for update in ({"side": "LEFT", "line": 3}, {"side": "LEFT", "line": 5},
-                       {"side": "CENTER"}, {"side": None}):
+    def test_unsupported_sides_are_rejected(self):
+        for update in ({"side": "CENTER"}, {"side": None}):
             with self.subTest(update=update):
                 self.assert_rejected(self.run_publisher(result=self.result(self.finding(**update))))
 
