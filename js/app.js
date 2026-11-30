@@ -5821,7 +5821,15 @@ function markNearbyAutoZoomOff() {
   if (state.nearbyAutoZoomOff || !nearbyPlainFramingApplies()) return;
   const frame = nearbyFrameRadiusMetres(true);
   const walking = walkingDistanceToMetres(state.walkingDistanceMinutes);
-  state.nearbyZoomRatio = frame && walking > 0 && !tiltActive() ? frame / walking : null;
+  // The ratio that reproduces the scale on screen right now: the frame's own scale (with the fit's
+  // zoom buffer) over the current one. When the camera is sitting on the frame this is exactly
+  // frame / walking; when it has not caught up yet (data just landed, a glide in flight) it carries
+  // on from where it is rather than jumping to the frame.
+  const frameFit = frame ? bottomEdgeRadiusFrame(bestVisibleCanvasRect({ assumeInspectorOpen: true }), 1, walkingRadiusWorldUnits(frame)) : null;
+  const current = state.viewport.scale;
+  state.nearbyZoomRatio = frame && walking > 0 && !tiltActive() && frameFit && current > 0
+    ? (frame * frameFit.scale * (1 - HEADING_UP_SCALE_BUFFER_RATIO)) / current / walking
+    : null;
   state.nearbyAutoZoomOff = true;
   syncNearbyZoomButton();
 }
@@ -6826,8 +6834,7 @@ function maxScaleForRadiusVisible(focusRect) {
 const RADIUS_FRAME_EDGE_INSET_PX = 6;
 const RADIUS_FRAME_TOP_LABEL_ROOM_PX = 44;
 
-function bottomEdgeRadiusFrame(focusRect, scaleFactor = 1) {
-  const worldRadius = cameraRadiusWorldUnits();
+function bottomEdgeRadiusFrame(focusRect, scaleFactor = 1, worldRadius = cameraRadiusWorldUnits()) {
   if (!(worldRadius > 0)) return null;
   const px = pixelRatio();
   const edgeInset = RADIUS_FRAME_EDGE_INSET_PX * px;

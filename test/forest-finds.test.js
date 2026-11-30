@@ -3837,6 +3837,7 @@ test("a zoom gesture on Nearby turns auto zoom off and the camera carries on fro
   app.state.trees.push({ id: "t1", recordNumber: "9100", commonName: "T1", ...makePoint(app, 0.00002, 0) });
   const before = app.nearbyCameraRadiusMetres();
   assert.equal(before, app.nearbyFrameRadiusMetres());
+  app.ensureOverviewTargetsVisible({ animate: false, force: true });
   app.markNearbyAutoZoomOff();
   assert.equal(app.state.nearbyAutoZoomOff, true);
   assert.equal(app.nearbyFrameCount(), 1, "the button can still say how many rows it will frame");
