@@ -2442,18 +2442,10 @@ dd {
 .community-mine-compact .community-mine-icon { width: 24px; height: 24px; flex: none; }
 .community-mine-compact .community-mine-icon .community-icon { width: 14px; height: 14px; }
 .community-mine-details summary strong { flex: 1; min-width: 0; }
-.community-mine-chevron { width: 16px; height: 16px; flex: none; color: var(--muted); transition: transform 150ms ease; }
-details[open] > summary > .community-mine-chevron { transform: rotate(90deg); }
 .community-mine-details p { margin: 8px 0 2px 32px; }
-#communityReportsDetails > summary { display: flex; align-items: center; gap: 4px; min-height: 40px; cursor: pointer; list-style: none; }
-#communityReportsDetails > summary::-webkit-details-marker { display: none; }
-#communityReportsDetails > summary .community-mine-chevron { margin-left: auto; }
-#communityReportsDetails { overflow: hidden; border: var(--c-hairline); border-radius: var(--c-radius); background: #fff; box-shadow: var(--c-lift); }
-#communityReportsDetails > summary { min-height: 52px; padding: 10px 14px; font-size: 1.05rem; font-weight: 800; color: var(--ink); background: #f6f9f5; transition: background 120ms ease; }
-#communityReportsDetails > summary:hover { background: #eef5ef; }
-#communityReportsDetails > summary:focus-visible { outline: 2px solid var(--tree); outline-offset: -3px; }
-#communityReportsDetails[open] > summary { border-bottom: var(--c-hairline); }
-#communityReportsDetails > #communityLog { padding: 0 14px 14px; }
+.community-reports { overflow: hidden; border: var(--c-hairline); border-radius: var(--c-radius); background: #fff; box-shadow: var(--c-lift); }
+.community-reports > .settings-section-title { display: flex; align-items: center; gap: 4px; margin: 0; min-height: 52px; padding: 10px 14px; font-size: 1.05rem; font-weight: 800; color: var(--ink); background: #f6f9f5; border-bottom: var(--c-hairline); }
+.community-reports > #communityLog { padding: 0 14px 14px; }
 .community-log-item { position: relative; }
 .community-log-item:hover { background: #f7faf7; }
 .community-log-name a::after { content: ""; position: absolute; inset: 0; border-radius: 12px; }
