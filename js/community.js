@@ -1554,10 +1554,10 @@ function communityPlayRowReward(target, positive, text, keyboard = false) {
   row.classList.remove("is-just-verified", "is-just-reported");
   void row.offsetWidth; // restart this row's sequence from the top
   row.classList.add(cls);
-  // Nothing animating at all (animations off): there is nothing to wait for.
+  // Nothing animating (reduced motion): the static border is shown briefly, then the class is cleared.
   setTimeout(() => {
     if (row.isConnected && !row.getAnimations({ subtree: true }).length) row.classList.remove(cls);
-  }, 120);
+  }, 1200);
 }
 
 if (typeof document !== "undefined" && document.addEventListener) {

@@ -555,6 +555,23 @@ test.describe("Community place checks", () => {
     await expect(page.locator(".nearest-item[data-overview-type='landmark'].is-verified")).toHaveCount(1);
   });
 
+  test("a confirmed place's row ends the reward on its resting green border", async ({ page }) => {
+    await page.evaluate(() => {
+      const place = state.selected.item;
+      const latitude = Number(place.latitude);
+      const longitude = Number(place.longitude);
+      state.userLocation = { latitude, longitude, accuracy: 5, isDefault: false, point: projectLonLat(longitude, latitude) };
+      state.overviewFilters = [];
+    });
+    await openCheck(page);
+    await page.click("[data-action='community-place-choose'][data-status='OPEN_CONFIRMED']");
+    const row = page.locator(".nearest-item[data-overview-type='landmark'].is-verified");
+    await expect(row).toHaveCount(1);
+    await expect(row).not.toHaveClass(/is-just-verified/, { timeout: 8000 });
+    const resting = await row.evaluate((el) => { const cs = getComputedStyle(el, "::before"); return { opacity: Number(cs.opacity), border: cs.borderTopColor }; });
+    expect(resting).toEqual({ opacity: 0.55, border: "rgb(31, 168, 85)" });
+  });
+
   test("confirming a place earns nothing, sends nothing and hides its check card", async ({ page }) => {
     const sent = [];
     await page.route(ISSUE_URL, (route) => { sent.push("issue"); route.fulfill({ status: 200, body: "{}" }); });

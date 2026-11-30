@@ -215,6 +215,8 @@ test.describe("Nearby row clue snapshots", () => {
 // The reward a Nearby row plays after a tree check, frozen part-way through so the picture does not depend on
 // timing. Reached the way a walker reaches it: the tree's screen, then Verify or a problem report.
 test.describe("Nearby row reward snapshots", () => {
+  // The frame is a paused animation, so motion must be on (the project default is reduced motion).
+  test.use({ reducedMotion: "no-preference" });
   const ROW = `.nearest-item[data-overview-type="tree"][data-overview-key="${FIXTURE_TREE.hashKey}"]`;
 
   async function rewardRow(page, { status, state: rowState, at }) {
@@ -253,6 +255,7 @@ test.describe("Nearby row reward snapshots", () => {
 
 // The same reward and resting border for a place a walker confirmed from its page.
 test.describe("Nearby place row snapshots", () => {
+  test.use({ reducedMotion: "no-preference" });
   const PLACE_ROW = ".nearest-item[data-overview-type='landmark']";
 
   async function openPlacePage(page) {
@@ -284,14 +287,16 @@ test.describe("Nearby place row snapshots", () => {
     await expect(row).toHaveScreenshot("nearby-place-row-just-confirmed.png", { animations: "allow" });
   });
 
-  test("snapshot: Nearby place row confirmed resting border", async ({ page }) => {
+  test("snapshot: Nearby place row just reported", async ({ page }) => {
     await openPlacePage(page);
-    await page.click("[data-action='community-place-choose'][data-status='OPEN_CONFIRMED']");
-    const row = page.locator(`${PLACE_ROW}.is-verified`);
+    await page.click(".community-check-place .community-or");
+    await page.click("[data-action='community-place-choose'][data-status='CLOSED']");
+    await page.fill(".community-note-input", "Shutters down since September");
+    await page.click("[data-action='community-send-place']");
+    const row = page.locator(`${PLACE_ROW}.is-just-reported`);
     await expect(row).toHaveCount(1);
-    // The reward is over and the quieter resting border is what stays.
-    await expect(row).not.toHaveClass(/is-just-verified/, { timeout: 6000 });
-    await waitForUiToSettle(page);
-    await expect(row).toHaveScreenshot("nearby-place-row-confirmed-resting.png");
+    // The same fixed point as the tree's reported frame.
+    await row.evaluate((el) => el.getAnimations({ subtree: true }).forEach((a) => { a.pause(); a.currentTime = 360; }));
+    await expect(row).toHaveScreenshot("nearby-place-row-just-reported.png", { animations: "allow" });
   });
 });
