@@ -510,8 +510,8 @@ nothing to do with the Nearby view underneath them. Implemented by the router in
   control. Nothing of the Nearby list or the map shows behind it. It sits outside the list, so the list's
   GPS-driven rebuilds and reorders (rail tap, location or radius change) cannot move it and typed text,
   the chosen kind and focus survive them. Page scroll behind it is locked while it is open and restored on
-  close. Its header shows the title **Something missing from here?** and a labelled **Close** button (at
-  least 44px). Escape, Close or Cancel closes it and returns focus to the footer control; focus starts on
+  close. Its header shows the short title **Report missing** (the dialog's accessible name) and an icon-only
+  **X** close button (at least 44px square, accessible name **Close**, visible focus ring). Escape, Close or Cancel closes it and returns focus to the footer control; focus starts on
   the first field and Tab stays inside while it is open, wrapping between the first and last control
   that can take focus (disabled controls and hidden ones, such as Cancel after a send, are skipped). Like the other secondary screens it adds no
   history entry, so browser Back does not close it. It is styled like the other secondary screens: a soft page
@@ -523,7 +523,8 @@ nothing to do with the Nearby view underneath them. Implemented by the router in
   Cancel or Escape, using transform and opacity only. While it leaves it ignores pointer input, page scroll is
   already restored, and it is removed from the page (and focus returned to the footer control) when the exit
   finishes. With reduced motion it only fades (120ms), with no transform. The body holds **What's missing?** (Tree, Place,
-  Something else), a details box (required for Something else), a status line saying the report will use
+  Something else), a details box (required for Something else), an **optional photo** field for every kind (the same size and
+  type limits and error messages as the other report forms), a status line saying the report will use
   the current accurate GPS fix (within 30 m), and Cancel.
 - **Tree** (the default choice) shows a short rule and a required **Tag number** field. The rule says we
   only want trees that have a tag, that the walker must stand next to the tree before sending, and that
@@ -539,6 +540,9 @@ nothing to do with the Nearby view underneath them. Implemented by the router in
   the status line.
 - After a successful send (sent or queued) Send stays disabled and Cancel is replaced by the header **Close**, so a second
   tap cannot file the same report again; Close then lets the walker report another item.
+- A photo, when chosen, is sent with the report: Place and Something else reports carry it to `report-missing-data`,
+  and a Tree report carries it on the community new-tree request (kept privately for the review, as on the
+  add-a-tree form). Offline, a report with a photo is queued like any other. Without a photo nothing changes.
 - A Place or Something else report files a `missing-from-nearby` report via `report-missing-data` (a reviewed GitHub issue labelled
   `missing-data`) at the walker's position, with the active filter titles (or "all") as context, and
   queues it in the outbox when offline. A **Tree** report instead goes through the community add-a-tree

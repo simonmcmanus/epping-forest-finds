@@ -3447,7 +3447,14 @@ body.nearby-missing-open { overflow: hidden; }
 
 .nearby-missing-title { margin: 0; font-size: 1.2rem; font-weight: 800; line-height: 1.25; color: var(--ink); }
 
-.nearby-missing-close { flex: none; min-width: 44px; min-height: 44px; padding: 0 16px; }
+.nearby-missing-close {
+  flex: none; display: inline-grid; place-items: center; box-sizing: border-box;
+  width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; color: var(--ink); cursor: pointer;
+}
+.nearby-missing-close:hover { background: rgba(36, 56, 47, 0.08); }
+.nearby-missing-close:focus-visible { outline: 3px solid var(--forest); outline-offset: 2px; }
+.nearby-missing-close-icon { width: 24px; height: 24px; }
 
 .nearby-missing-overlay > .nearby-missing {
   box-sizing: border-box;

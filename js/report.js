@@ -492,6 +492,7 @@ function nearbyMissingFormHtml() {
       <label>Details <span class="community-optional">(needed for Something else; optional for Tree and Place)</span>
         <textarea class="report-textarea" placeholder="What is it, and where exactly?"></textarea>
       </label>
+      ${reportPhotoFieldHtml("nearbyMissingPhoto", "A photo helps us check. Take one, or choose an existing picture.")}
       <p class="report-note nearby-missing-location">${escapeHtml(nearbyMissingLocationText())}</p>
       <p class="report-note">We review every report. The map will not change straight away.</p>
       <p class="report-status" aria-live="polite"></p>
@@ -528,8 +529,8 @@ function openNearbyMissingForm(toggleButton) {
   overlay.setAttribute("aria-modal", "true");
   overlay.setAttribute("aria-label", "Report something missing from here");
   overlay.innerHTML = `<header class="nearby-missing-head">
-      <h2 class="nearby-missing-title" id="nearbyMissingTitle">Something missing from here?</h2>
-      <button class="button button-ghost nearby-missing-close" type="button" data-action="cancel-nearby-missing">Close</button>
+      <h2 class="nearby-missing-title" id="nearbyMissingTitle">Report missing</h2>
+      <button class="nearby-missing-close" type="button" data-action="cancel-nearby-missing" aria-label="Close">${typeof communityIcon === "function" ? communityIcon("x", "nearby-missing-close-icon") : ""}</button>
     </header>
     <div class="nearby-missing">${nearbyMissingFormHtml()}</div>`;
   overlay.setAttribute("aria-labelledby", "nearbyMissingTitle");
@@ -555,6 +556,7 @@ function openNearbyMissingForm(toggleButton) {
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
   });
   document.body.appendChild(overlay);
+  bindReportPhotoInput(overlay.querySelector(".report-photo-input"));
   nearbyMissingSyncKind(overlay.querySelector(".nearby-missing"));
   document.documentElement.classList.add("nearby-missing-open");
   document.body.classList.add("nearby-missing-open");
@@ -602,6 +604,24 @@ function nearbyMissingFilterName() {
   return titles.length ? titles.join(", ") : "all";
 }
 
+// The optional photo goes through the same preparation and limits as the other report forms. Returns
+// { photo } (null when none was chosen), or { error } with the message to show.
+async function nearbyMissingPreparePhoto(wrapper) {
+  try {
+    return { photo: await prepareReportPhoto(wrapper.querySelector(".report-photo-input")?.files?.[0]) };
+  } catch (error) {
+    return { error: error.message || "Could not prepare that photo." };
+  }
+}
+
+function nearbyMissingClearPhoto(wrapper) {
+  const input = wrapper.querySelector(".report-photo-input");
+  if (!input) return;
+  input.value = "";
+  const status = input.closest(".report-photo-field")?.querySelector(".report-photo-status");
+  if (status) status.textContent = "";
+}
+
 async function submitNearbyMissingReport(wrapper) {
   if (!wrapper || wrapper.dataset.submitting === "true" || wrapper.dataset.sent === "true") return;
   const textarea = wrapper.querySelector(".report-textarea");
@@ -638,12 +658,20 @@ async function submitNearbyMissingReport(wrapper) {
     if (submitButton) submitButton.disabled = true;
     statusEl.textContent = "Sending report…";
     statusEl.className = "report-status";
+    const prepared = await nearbyMissingPreparePhoto(wrapper);
+    if (prepared.error) {
+      wrapper.dataset.submitting = "false";
+      if (submitButton) submitButton.disabled = false;
+      return fail(prepared.error);
+    }
     try {
       await communitySubmitReport({
         kind: "tree", status: "NEW_TREE", target: undefined,
         targetLat: Number(fix.here.latitude.toFixed(6)), targetLon: Number(fix.here.longitude.toFixed(6)),
         tagNumber: tag, accuracy: Math.round(fix.accuracy), note: note || undefined,
+        photo: prepared.photo || undefined,
       });
+      nearbyMissingClearPhoto(wrapper);
       if (!navigator.onLine) applyReportStatusContent(statusEl, reportQueuedMessage(), "success");
       else applyReportStatusContent(statusEl, "Thank you. We will review it. The map will not change straight away.", "success");
       textarea.value = "";
@@ -691,6 +719,13 @@ async function submitNearbyMissingReport(wrapper) {
   if (submitButton) submitButton.disabled = true;
   statusEl.textContent = "Sending report…";
   statusEl.className = "report-status";
+  const prepared = await nearbyMissingPreparePhoto(wrapper);
+  if (prepared.error) {
+    wrapper.dataset.submitting = "false";
+    if (submitButton) submitButton.disabled = false;
+    return fail(prepared.error);
+  }
+  if (prepared.photo) payload.photo = prepared.photo;
   try {
     const { queued, response, data } = await sendOrQueueReport(payload);
     if (!queued && !response.ok) return fail(data && data.error ? data.error : `Request failed (${response.status})`);
@@ -698,6 +733,7 @@ async function submitNearbyMissingReport(wrapper) {
     if (queued) applyReportStatusContent(statusEl, reportQueuedMessage(), "success");
     else applyReportStatusContent(statusEl, thanks, "success", data && data.issueUrl);
     textarea.value = "";
+    nearbyMissingClearPhoto(wrapper);
     delete wrapper.dataset.requestId;
     // One walker, one report: Send stays off and the header Close is the way out, so a second tap cannot file it again.
     wrapper.dataset.sent = "true";

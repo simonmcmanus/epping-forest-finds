@@ -71,6 +71,88 @@ test.describe("Nearby: something missing from here", () => {
     expect(sent).toHaveLength(0);
   });
 
+  const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+  const photoFile = { name: "tag.png", mimeType: "image/png", buffer: PNG };
+
+  test("the header shows a short title and an icon-only Close at least 44px square that returns focus to the footer", async ({ page }) => {
+    await setup(page);
+    await toggle(page).click();
+    const modal = page.getByRole("dialog", { name: "Report missing" });
+    await expect(modal.getByRole("heading", { name: "Report missing" })).toBeVisible();
+    const close = modal.getByRole("button", { name: "Close", exact: true });
+    await expect(close).toHaveText("");
+    await page.evaluate(() => Promise.all(document.querySelector(".nearby-missing-overlay").getAnimations().map((a) => a.finished)));
+    const box = await close.boundingBox();
+    expect(box && box.width).toBeGreaterThanOrEqual(44);
+    expect(box && box.height).toBeGreaterThanOrEqual(44);
+    await close.click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(toggle(page)).toBeFocused();
+  });
+
+  test("every kind offers an optional photo", async ({ page }) => {
+    await setup(page);
+    await toggle(page).click();
+    for (const name of ["Tree", "Place", "Something else"]) {
+      await page.getByRole("radio", { name }).check();
+      await expect(page.getByLabel(/Photo \(optional\)/)).toBeVisible();
+    }
+  });
+
+  test("a Place report with a photo sends the photo with the request", async ({ page }) => {
+    const sent = await captureReports(page);
+    await setup(page);
+    await toggle(page).click();
+    await pickPlace(page);
+    await page.getByLabel(/Photo \(optional\)/).setInputFiles(photoFile);
+    await expect(page.locator(".nearby-missing .report-photo-status")).toContainText("tag.png");
+    await page.getByRole("button", { name: "Send report" }).click();
+    await expect(page.locator(".nearby-missing .report-status")).toContainText(/review/i);
+    expect(sent).toHaveLength(1);
+    expect(sent[0].photo.contentType).toMatch(/^image\//);
+    expect(sent[0].photo.dataUrl).toMatch(/^data:image\/[a-z]+;base64,/);
+  });
+
+  test("a Tree report with a photo sends the photo with the new-tree request", async ({ page }) => {
+    await captureReports(page);
+    const community = [];
+    await page.route("**/api/community/report", async (route) => {
+      community.push(route.request().postDataJSON());
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) });
+    });
+    await setup(page);
+    await toggle(page).click();
+    await tagField(page).fill("T-90018");
+    await page.getByLabel(/Photo \(optional\)/).setInputFiles(photoFile);
+    await page.getByRole("button", { name: "Send report" }).click();
+    await expect(page.locator(".nearby-missing .report-status")).toContainText(/review/i);
+    await expect.poll(() => community.length).toBe(1);
+    expect(community[0]).toMatchObject({ status: "NEW_TREE", tagNumber: "T-90018" });
+    expect(community[0].photo.dataUrl).toMatch(/^data:image\/[a-z]+;base64,/);
+  });
+
+  test("a Place report without a photo sends no photo", async ({ page }) => {
+    const sent = await captureReports(page);
+    await setup(page);
+    await toggle(page).click();
+    await pickPlace(page);
+    await page.getByRole("button", { name: "Send report" }).click();
+    await expect(page.locator(".nearby-missing .report-status")).toContainText(/review/i);
+    expect(sent).toHaveLength(1);
+    expect("photo" in sent[0] && sent[0].photo != null).toBe(false);
+  });
+
+  test("a photo that is not an image is refused with the usual message and nothing is sent", async ({ page }) => {
+    const sent = await captureReports(page);
+    await setup(page);
+    await toggle(page).click();
+    await pickPlace(page);
+    await page.locator(".nearby-missing .report-photo-input").setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("hi") });
+    await page.getByRole("button", { name: "Send report" }).click();
+    await expect(page.locator(".nearby-missing .report-status")).toContainText("Please choose an image file.");
+    expect(sent).toHaveLength(0);
+  });
+
   test("a Tree report with a tag and an accurate fix files one new tree with the tag and the fix", async ({ page }) => {
     const sent = await captureReports(page);
     const community = [];
@@ -230,7 +312,7 @@ test.describe("Nearby: something missing from here", () => {
       await toggle(page).click();
       const modal = page.getByRole("dialog", { name: /missing/i });
       await expect(modal).toBeVisible();
-      await expect(modal.getByRole("heading", { name: "Something missing from here?" })).toBeVisible();
+      await expect(modal.getByRole("heading", { name: "Report missing" })).toBeVisible();
       await expect.poll(() => modal.boundingBox()).toEqual({ x: 0, y: 0, width, height: 700 });
       // Whatever is at the centre and corners of the screen belongs to the modal, not the list or the map.
       const covered = await page.evaluate(() => [[2, 2], [innerWidth / 2, innerHeight / 2], [innerWidth - 2, innerHeight - 2], [innerWidth / 2, innerHeight - 2]]
