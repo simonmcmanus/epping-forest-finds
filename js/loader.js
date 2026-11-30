@@ -219,7 +219,7 @@ async function loadMapData() {
       // replacing the server-rendered panel with the Nearby list.
       if (!state.selected && (!state.filterScreenOpen || mapSetupModalActive()) && !state.searchScreenOpen) {
         if (findLandingSlug() || routeValueFromLocation()) applySelectionFromHash(false);
-        else { selectOverview(); refitNearbyIfFrameChanged(); }
+        else selectOverview();
       } else {
         refreshSelectedDetailForNearbyData();
       }
@@ -237,7 +237,7 @@ async function loadMapData() {
     state.bounds = calculateBounds();
     if (!state.selected && (!state.filterScreenOpen || mapSetupModalActive()) && !state.searchScreenOpen) {
       if (findLandingSlug() || routeValueFromLocation()) applySelectionFromHash(false);
-      else { selectOverview(); refitNearbyIfFrameChanged(); }
+      else selectOverview();
     }
     requestDraw();
   };

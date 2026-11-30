@@ -1019,7 +1019,6 @@ function resetData(app) {
   app.state.nearbyAutoZoomOff = false;
   app.state.nearbyZoomRatio = null;
   app.state.nearbyZoomButtonShown = false;
-  app.state.nearbyFitRadiusMetres = undefined;
   app.state.nearbyOriginTransition = null;
   app.state.nearbyFilterChangeOrigin = null;
   app.state.cameraOriginTransition = null;
