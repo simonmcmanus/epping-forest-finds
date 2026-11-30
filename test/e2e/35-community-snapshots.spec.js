@@ -250,3 +250,48 @@ test.describe("Nearby row reward snapshots", () => {
     await expect(row).toHaveScreenshot("nearby-row-just-reported.png", { animations: "allow" });
   });
 });
+
+// The same reward and resting border for a place a walker confirmed from its page.
+test.describe("Nearby place row snapshots", () => {
+  const PLACE_ROW = ".nearest-item[data-overview-type='landmark']";
+
+  async function openPlacePage(page) {
+    await page.route(OVERLAY_ENTRIES, (route) => route.fulfill(json({ generatedAt: 1, entries: {} })));
+    await setup(page);
+    await page.click("#searchToggle");
+    await page.fill("#mapSearchInput", "Railway Bell");
+    await page.locator("#mapSearchResults .nearest-item").first().click();
+    await expect(page.locator(".community-check-place")).toBeVisible();
+    // Stand at the place so its row is in the Nearby list the check returns to.
+    await page.evaluate(() => {
+      const place = state.selected.item;
+      const latitude = Number(place.latitude);
+      const longitude = Number(place.longitude);
+      state.userLocation = { latitude, longitude, accuracy: 5, isDefault: false, point: projectLonLat(longitude, latitude) };
+      state.overviewFilters = [];
+    });
+    const toggle = page.locator("#inspectorBody .community-quiet-toggle");
+    if (await toggle.isVisible() && (await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+  }
+
+  test("snapshot: Nearby place row just confirmed", async ({ page }) => {
+    await openPlacePage(page);
+    await page.click("[data-action='community-place-choose'][data-status='OPEN_CONFIRMED']");
+    const row = page.locator(`${PLACE_ROW}.is-just-verified`);
+    await expect(row).toHaveCount(1);
+    // Hold the sequence 700 ms in, with the border at full strength: the animations are paused, so the class stays too.
+    await row.evaluate((el) => el.getAnimations({ subtree: true }).forEach((a) => { a.pause(); a.currentTime = 700; }));
+    await expect(row).toHaveScreenshot("nearby-place-row-just-confirmed.png", { animations: "allow" });
+  });
+
+  test("snapshot: Nearby place row confirmed resting border", async ({ page }) => {
+    await openPlacePage(page);
+    await page.click("[data-action='community-place-choose'][data-status='OPEN_CONFIRMED']");
+    const row = page.locator(`${PLACE_ROW}.is-verified`);
+    await expect(row).toHaveCount(1);
+    // The reward is over and the quieter resting border is what stays.
+    await expect(row).not.toHaveClass(/is-just-verified/, { timeout: 6000 });
+    await waitForUiToSettle(page);
+    await expect(row).toHaveScreenshot("nearby-place-row-confirmed-resting.png");
+  });
+});
