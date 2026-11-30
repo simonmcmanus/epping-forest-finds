@@ -1421,10 +1421,20 @@ test.describe("Reward on Nearby after a tree check", () => {
       await openTreeAtTree(page);
       await openCheck(page);
       await page.click("[data-action='community-report'][data-status='VERIFIED']");
-      // Back while the slide is still running: the reward must not play on the screen we left.
-      await page.goBack();
-      await expect(page.locator("#inspectorBody .tree-detail")).toBeVisible();
-      await waitForFrames(page, 30);
+      // While the return slide is genuinely running (its outgoing screen is still on show), open Filters,
+      // which also lists the rows. The cancelled slide must not play the reward on that screen.
+      const slideWasRunning = await page.evaluate(() => new Promise((resolve) => {
+        const start = performance.now();
+        const tick = () => {
+          if (document.querySelector(".inspector-screen-ghost")) { els.filterToggle.click(); resolve(true); }
+          else if (performance.now() - start > 3000) resolve(false);
+          else requestAnimationFrame(tick);
+        };
+        tick();
+      }));
+      expect(slideWasRunning).toBe(true);
+      await expect(page.locator("#inspectorBody .nearest-list")).toBeVisible();
+      await waitForFrames(page, 40);
       await expect(page.locator(".nearest-item.is-just-verified, .nearest-item.is-just-reported")).toHaveCount(0);
       await expect(page.locator("#communityThanks")).toHaveCount(0);
     });
@@ -1510,6 +1520,15 @@ test.describe("Reward on Nearby after a tree check", () => {
     await page.mouse.up();
     await expect(page.locator(ROW)).toHaveClass(/is-just-verified/);
     expect(await page.evaluate(() => document.activeElement && document.activeElement.classList.contains("nearest-item"))).toBe(false);
+  });
+
+  test("Verify activated from the keyboard after an earlier tap still moves focus onto the row", async ({ page }) => {
+    await openTreeAtTree(page);
+    await openCheck(page);
+    await page.click(".community-or");
+    await page.locator("[data-action='community-report'][data-status='VERIFIED']").focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator(ROW)).toBeFocused();
   });
 
   test("keyboard Verify on a tree missing from the list lands on the Nearby heading", async ({ page }) => {

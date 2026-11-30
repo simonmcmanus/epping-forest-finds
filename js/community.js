@@ -1485,18 +1485,6 @@ function communityTreeDetailIsOpen(target) {
   return Boolean(sel && sel.type === "tree" && sel.item && communityTreeTarget(sel.item) === target);
 }
 
-// A pointer press (mouse or touch), held for any length of time, is not keyboard use: it must not pull
-// focus around afterwards. The latest input decides.
-let communityPointerDown = false;
-let communityLastInputWasPointer = false;
-if (typeof document !== "undefined" && document.addEventListener) {
-  document.addEventListener("pointerdown", () => { communityPointerDown = true; communityLastInputWasPointer = true; }, true);
-  const release = () => { communityPointerDown = false; };
-  document.addEventListener("pointerup", release, true);
-  document.addEventListener("pointercancel", release, true);
-  document.addEventListener("keydown", () => { communityPointerDown = false; communityLastInputWasPointer = false; }, true);
-}
-
 // What the visible thank-you says: the same text as the announcement.
 function communityThanksText(target, positive) {
   if (!positive) return "Thanks, reported.";
@@ -1575,11 +1563,12 @@ if (typeof document !== "undefined" && document.addEventListener) {
   document.addEventListener("animationcancel", endReward);
 }
 
-async function communityHandleChoice(button) {
+// `event` is the click itself: detail 0 is a keyboard or assistive-technology activation, 1 or more a pointer click.
+async function communityHandleChoice(button, event) {
   const section = button.closest(".community-check");
   if (!section) return;
   const hadFocus = section.contains(document.activeElement);
-  const keyboard = hadFocus && !communityPointerDown && !communityLastInputWasPointer;
+  const keyboard = hadFocus && Boolean(event) && event.detail === 0;
   const statusEl = section.querySelector(".community-status");
   const status = button.dataset.status;
   const target = section.dataset.communityTarget;
