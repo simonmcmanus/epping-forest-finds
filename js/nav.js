@@ -1513,15 +1513,15 @@ function setupSearchAndNavHandlers() {
     const addCancel = event.target.closest("[data-action='community-add-cancel']");
     if (addCancel) { communityCancelAddTree(); return; }
     const placeChoice = event.target.closest("[data-action='community-place-choose']");
-    if (placeChoice) { communityHandlePlaceChoice(placeChoice); return; }
+    if (placeChoice) { communityHandlePlaceChoice(placeChoice, event); return; }
     const placeSend = event.target.closest("[data-action='community-send-place']");
-    if (placeSend) { communitySendPlace(placeSend); return; }
+    if (placeSend) { communitySendPlace(placeSend, event); return; }
     const placeCancel = event.target.closest("[data-action='community-cancel-note']");
     if (placeCancel) { communityCancelNote(placeCancel); return; }
     const communityChange = event.target.closest("[data-action='community-change']");
     if (communityChange) { communityHandleChange(communityChange); return; }
     const communityChoice = event.target.closest("[data-action='community-report']");
-    if (communityChoice) { communityHandleChoice(communityChoice); return; }
+    if (communityChoice) { communityHandleChoice(communityChoice, event); return; }
     const reportIssueToggle = event.target.closest("[data-action='report-issue']");
     if (reportIssueToggle) { toggleLocationIssueForm(reportIssueToggle); return; }
     const cancelIssueBtn = event.target.closest("[data-action='cancel-location-issue']");
