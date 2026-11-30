@@ -242,11 +242,11 @@ test.describe("Nearby row reward snapshots", () => {
 
   test("snapshot: Nearby row just verified", async ({ page }) => {
     const row = await rewardRow(page, { status: "VERIFIED", state: "is-just-verified", at: 700 });
-    await expect(row).toHaveScreenshot("nearby-row-just-verified.png");
+    await expect(row).toHaveScreenshot("nearby-row-just-verified.png", { animations: "allow" });
   });
 
   test("snapshot: Nearby row just reported", async ({ page }) => {
     const row = await rewardRow(page, { status: "NOT_HERE", state: "is-just-reported", at: 360 });
-    await expect(row).toHaveScreenshot("nearby-row-just-reported.png");
+    await expect(row).toHaveScreenshot("nearby-row-just-reported.png", { animations: "allow" });
   });
 });

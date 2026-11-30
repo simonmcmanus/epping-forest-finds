@@ -1415,6 +1415,16 @@ test.describe("Reward on Nearby after a tree check", () => {
   test.describe("with motion allowed", () => {
     test.use({ reducedMotion: "no-preference" });
 
+    test("leaving Nearby mid-slide never leaves a stale reward class", async ({ page }) => {
+      await openTreeAtTree(page);
+      await openCheck(page);
+      await page.click("[data-action='community-report'][data-status='VERIFIED']");
+      await page.goBack();
+      await expect(page.locator("#inspectorBody .tree-detail")).toBeVisible();
+      await waitForFrames(page, 30);
+      await expect(page.locator(".nearest-item.is-just-verified, .nearest-item.is-just-reported")).toHaveCount(0);
+    });
+
     test("the row pulses, then its badge pulses a beat later", async ({ page }) => {
       await openTreeAtTree(page);
       await openCheck(page);
@@ -1450,6 +1460,49 @@ test.describe("Reward on Nearby after a tree check", () => {
     // The first tree stays marked as verified, quietly.
     await expect(page.locator(ROW)).toHaveClass(/is-verified/);
     await expect(page.locator(ROW)).not.toHaveClass(/is-just-verified/);
+  });
+
+  test("the thanks is also shown as visible text above the Nearby list, and goes away by itself", async ({ page }) => {
+    await openTreeAtTree(page);
+    await openCheck(page);
+    await page.click("[data-action='community-report'][data-status='VERIFIED']");
+    await expect(page.locator("#communityThanks")).toBeVisible();
+    await expect(page.locator("#communityThanks")).toHaveText("Verified. Thanks, that's one more checked.");
+    await expect(page.locator("#communityThanks")).toHaveCount(0, { timeout: 8000 });
+  });
+
+  test("a verify from far away says it earns no points", async ({ page }) => {
+    await openTreeAtTree(page);
+    await page.evaluate(() => { state.userLocation = { ...state.userLocation, latitude: state.userLocation.latitude + 0.05, point: projectLonLat(state.userLocation.longitude, state.userLocation.latitude + 0.05) }; });
+    await openCheck(page);
+    await page.click("[data-action='community-report'][data-status='VERIFIED']");
+    await expect(page.locator("#communityThanks")).toHaveText("Verified. No points from this distance.");
+  });
+
+  test("a pointer tap on Verify does not move focus onto the row", async ({ page }) => {
+    await openTreeAtTree(page);
+    await openCheck(page);
+    await page.click("[data-action='community-report'][data-status='VERIFIED']");
+    await expect(page.locator(ROW)).toHaveClass(/is-just-verified/);
+    expect(await page.evaluate(() => document.activeElement && document.activeElement.classList.contains("nearest-item"))).toBe(false);
+  });
+
+  test("Verify from the keyboard puts focus on the row", async ({ page }) => {
+    await openTreeAtTree(page);
+    await openCheck(page);
+    await page.locator("[data-action='community-report'][data-status='VERIFIED']").focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator(ROW)).toBeFocused();
+  });
+
+  test("keyboard Verify on a tree missing from the list lands on the Nearby heading", async ({ page }) => {
+    await page.route(REPORT_URL, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) }));
+    await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+    await openCheck(page);
+    await page.evaluate(() => { state.overviewFilters = ["cows"]; });
+    await page.locator("[data-action='community-report'][data-status='VERIFIED']").focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#inspectorTitle")).toBeFocused();
   });
 
   test("a row that is not in the Nearby list is skipped without an error", async ({ page }) => {

@@ -1886,7 +1886,7 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
   animation: nearest-badge-ring 620ms 140ms ease-out backwards;
 }
 @keyframes nearest-row-pulse { 0% { transform: none; } 40% { transform: scale(1.015); } 100% { transform: none; } }
-@keyframes nearest-wash-verified { 0% { opacity: 0; } 10% { opacity: 1; } 48% { opacity: 1; } 100% { opacity: 0.55; } }
+@keyframes nearest-wash-verified { 0% { opacity: 0; } 10% { opacity: 0.8; } 48% { opacity: 0.8; } 100% { opacity: 0.55; } }
 @keyframes nearest-wash-neutral { 0% { opacity: 0; } 15% { opacity: 0.9; } 100% { opacity: 0; } }
 @keyframes nearest-badge-pulse { 0% { transform: none; } 45% { transform: scale(1.3); } 75% { transform: scale(0.96); } 100% { transform: none; } }
 @keyframes nearest-badge-ring { 0% { opacity: 0.55; transform: scale(0.7); } 100% { opacity: 0; transform: scale(1.9); } }
