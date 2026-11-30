@@ -105,7 +105,8 @@ async function rebuildComputed(store, { strict = false, fetchJson = null } = {})
   for (const [id, score] of Object.entries(scores)) (shards[scoreShard(id)] ||= Object.create(null))[id] = score;
   await mapLimit(Object.entries(shards), 25, ([shard, map]) => store.put(`scores/${shard}`, { generatedAt, scores: map }));
   // A shard whose every device no longer scores (all their reports voided, say) is emptied, not left stale.
-  const stale = (await store.list("scores/")).filter((key) => !Object.prototype.hasOwnProperty.call(shards, key.slice("scores/".length)));
+  // The local file store lists sanitised names (scores_ab), Netlify Blobs lists keys (scores/ab): read the shard id from either.
+  const stale = (await store.list("scores/")).filter((key) => !Object.prototype.hasOwnProperty.call(shards, String(key).replace(/^scores[/_]/, "")));
   await mapLimit(stale, 25, (key) => store.put(key, { generatedAt, scores: {} }));
   await store.put(ADMIN_STATS_KEY, { generatedAt, ...communityAdminStats(ledger, state, generatedAt, { voidedIds }) });
   // The contributor's own list marks a report "validated" from these keys, so it needs the void-filtered register

@@ -18159,3 +18159,37 @@ runRegisteredTests().catch((error) => {
   console.error(error);
   process.exitCode = 1;
 });
+
+// The local file store lists sanitised file names (scores_ab), not keys (scores/ab). The stale-shard
+// cleanup must not treat every shard as stale there, or every score reads empty after a rebuild.
+test("scores survive repeated rebuilds on the local file store, and a shard nobody scores in any more is emptied", async () => {
+  const communityStore = require("../netlify/functions/lib/community-store");
+  const branch = `scores-local-${process.pid}-${Date.now()}`;
+  const dir = communityStore.communityLocalDir({ BRANCH: branch });
+  const saved = { BRANCH: process.env.BRANCH, NETLIFY: process.env.NETLIFY, FN: process.env.AWS_LAMBDA_FUNCTION_NAME, CONTEXT: process.env.CONTEXT };
+  const restore = (name, value) => { if (value === undefined) delete process.env[name]; else process.env[name] = value; };
+  try {
+    process.env.BRANCH = branch;
+    delete process.env.NETLIFY;
+    delete process.env.AWS_LAMBDA_FUNCTION_NAME;
+    delete process.env.CONTEXT;
+    const store = communityStore.openStore({});
+    const first = communityReport({ id: "report-loc-0001", target: "tree:21", status: "VERIFIED", deviceId: "device-loc-a", ts: TRUST_T0 });
+    const second = communityReport({ id: "report-loc-0002", target: "tree:22", status: "VERIFIED", deviceId: "device-loc-b", ts: TRUST_T0 });
+    await store.put(`reports/${first.id}`, first);
+    await store.put(`reports/${second.id}`, second);
+    await communityComputed.rebuildComputed(store);
+    await communityComputed.rebuildComputed(store);
+    const a = await communityComputed.loadScore(store, "device-loc-a");
+    assert.ok(a.points > 0 && a.reports === 1, "the first device's score is still there after a second rebuild");
+    assert.ok((await communityComputed.loadScore(store, "device-loc-b")).points > 0, "so is the second device's");
+    const { writeModerationBatch } = trustModeration();
+    await writeModerationBatch(store, { batchId: "batch-loc-void", action: "void", reportIds: [second.id], at: TRUST_T0 + 1 });
+    await communityComputed.rebuildComputed(store);
+    assert.equal((await communityComputed.loadScore(store, "device-loc-b")).points, 0, "a device with no scoring report left reads empty");
+    assert.ok((await communityComputed.loadScore(store, "device-loc-a")).points > 0, "the other device keeps its score");
+  } finally {
+    restore("BRANCH", saved.BRANCH); restore("NETLIFY", saved.NETLIFY); restore("AWS_LAMBDA_FUNCTION_NAME", saved.FN); restore("CONTEXT", saved.CONTEXT);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
