@@ -282,9 +282,12 @@ test.describe("Admin Reports layer", () => {
     await summary.click();
     await page.locator("#adminReportsList button").click(); // the list folds, the sheet opens
     await expect(page.locator("#adminReportDetails")).toBeVisible();
+    const base = await page.locator("#adminReportsNote").textContent();
+    await expect(page.locator("#adminReportsNotice")).toHaveText("");
     await summary.click(); // opening the list again puts the sheet away
     await expect(page.locator("#adminReportDetails")).toBeHidden();
-    await expect(page.locator("#adminReportsNote")).toContainText("Place report closed.");
+    await expect(page.locator("#adminReportsNotice")).toHaveText("Place report closed.");
+    await expect(page.locator("#adminReportsNote")).toHaveText(base); // the note's own words never change for it
     // a sheet opened from a pin on the map stays when the list is folded
     await page.mouse.click(...Object.values(await page.evaluate((p) => {
       const canvas = document.getElementById("adminCanvas");
@@ -298,7 +301,9 @@ test.describe("Admin Reports layer", () => {
     await summary.click(); // folding
     await expect(page.locator("#adminReportsList")).toBeHidden();
     await expect(page.locator("#adminReportDetails")).toBeVisible();
-    await expect(page.locator("#adminReportsNote")).not.toContainText("Place report closed.");
+    // opening a report cleared the notice at once, and folding the list never adds it
+    await expect(page.locator("#adminReportsNotice")).toHaveText("");
+    await expect(page.locator("#adminReportsNote")).toHaveText(base);
   });
 
   for (const [width, height] of [[320, 568], [360, 640]]) {
