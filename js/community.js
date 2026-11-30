@@ -1555,8 +1555,11 @@ function communityPlayRowReward(target, positive, text, keyboard = false) {
   void row.offsetWidth; // restart this row's sequence from the top
   row.classList.add(cls);
   // Nothing animating (reduced motion): the static border is shown briefly, then the class is cleared.
+  // A later check on the same row replaces the token, so only the newest reward's timer may clear the class.
+  const token = String(Date.now()) + Math.random();
+  row.dataset.rewardToken = token;
   setTimeout(() => {
-    if (row.isConnected && !row.getAnimations({ subtree: true }).length) row.classList.remove(cls);
+    if (row.isConnected && row.dataset.rewardToken === token && !row.getAnimations({ subtree: true }).length) row.classList.remove(cls);
   }, 1200);
 }
 

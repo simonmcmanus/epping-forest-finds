@@ -567,6 +567,8 @@ test.describe("Community place checks", () => {
     await page.click("[data-action='community-place-choose'][data-status='OPEN_CONFIRMED']");
     const row = page.locator(".nearest-item[data-overview-type='landmark'].is-verified");
     await expect(row).toHaveCount(1);
+    // The reward starts once the slide ends, then goes; only then is the resting border what is shown.
+    await expect(row).toHaveClass(/is-just-verified/, { timeout: 8000 });
     await expect(row).not.toHaveClass(/is-just-verified/, { timeout: 8000 });
     const resting = await row.evaluate((el) => { const cs = getComputedStyle(el, "::before"); return { opacity: Number(cs.opacity), border: cs.borderTopColor }; });
     expect(resting).toEqual({ opacity: 0.55, border: "rgb(31, 168, 85)" });
@@ -1518,6 +1520,23 @@ test.describe("Reward on Nearby after a tree check", () => {
       expect(motion.ring).not.toBe("none");
       expect(parseFloat(motion.badgeDelay)).toBeGreaterThan(0);
     });
+  });
+
+  test("a second check on the same row during the hold keeps its static border for the full hold", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openTreeAtTree(page);
+    await openCheck(page);
+    await page.click("[data-action='community-report'][data-status='VERIFIED']");
+    await expect(page.locator(ROW)).toHaveClass(/is-just-verified/);
+    await page.waitForTimeout(1000);
+    // Open the same tree again and check it a second time.
+    await page.goBack();
+    await expect(page.locator("#inspectorBody .tree-detail")).toBeVisible();
+    await page.click(".community-check [data-action='community-change']");
+    await page.click("[data-action='community-report'][data-status='VERIFIED']");
+    await expect(page.locator(ROW)).toHaveClass(/is-just-verified/);
+    await page.waitForTimeout(700);
+    await expect(page.locator(ROW)).toHaveClass(/is-just-verified/);
   });
 
   test("a second check on another tree rewards only that tree's row", async ({ page }) => {
