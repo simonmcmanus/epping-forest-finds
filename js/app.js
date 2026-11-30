@@ -257,6 +257,8 @@ const state = {
   nearbyAutoZoomOff: false,
   nearbyZoomRatio: null,
   nearbyZoomButtonShown: false,
+  // The frame radius (metres, or null for the ring) the camera last fitted; see refitNearbyIfFrameChanged.
+  nearbyFitRadiusMetres: undefined,
   userInMapArea: false,
   nearestTree: null,
   nearestCow: null,
@@ -5781,19 +5783,30 @@ function nearbyFrameRadiusMetres(reuse = false) {
   return Math.max(NEARBY_FRAME_MIN_RADIUS_METRES, Math.min(stepped, walking));
 }
 
-// The radius the camera frames on plain Nearby, flat or in 3D tilt (so raising the phone only
-// eases the anchor and zoom-in, never swaps the frame), or null when something else frames
-// (the walking-radius ring then: a selection, a secondary screen). While the reader has taken the
+// The radius the camera frames in plain flat Nearby, or null when something else frames (the
+// walking-radius ring then: 3D tilt keeps the first-person ring framing it always had, as do
+// selections and secondary screens). While the reader has taken the
 // camera with a zoom gesture (state.nearbyAutoZoomOff) it is the walking radius scaled by the same
 // ratio the frame had at that moment, so the camera carries on from the scale it had instead of
 // jumping to the ring.
 function nearbyCameraRadiusMetres() {
-  if (!nearbyPlainFramingApplies()) return null;
+  if (!nearbyPlainFramingApplies() || tiltActive()) return null;
   // Auto zoom is for your own position: a browse anchor never has it (setNearbyAnchor turns it off).
   if (!state.nearbyAutoZoomOff) return state.nearbyAnchor ? null : nearbyFrameRadiusMetres();
   return state.nearbyZoomRatio > 0
     ? walkingDistanceToMetres(state.walkingDistanceMinutes) * state.nearbyZoomRatio
     : null;
+}
+
+// Called when data lands (tree chunks, cows, places) after the camera has already fitted: if that
+// changed which rows are nearest, the frame is a different size, so ease to it once. A pure
+// function of the data, so nothing is remembered but the radius the camera last fitted.
+function refitNearbyIfFrameChanged() {
+  if (state.nearbyFitRadiusMetres === undefined) return;
+  const radius = nearbyCameraRadiusMetres();
+  if (radius === state.nearbyFitRadiusMetres) return;
+  if (!nearbyPlainFramingApplies() || state.viewportAnimationFrame) return;
+  ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS });
 }
 
 // How many rows "Zoom to nearest" would frame right now (0 = nothing framable).
@@ -5808,7 +5821,7 @@ function markNearbyAutoZoomOff() {
   if (state.nearbyAutoZoomOff || !nearbyPlainFramingApplies()) return;
   const frame = nearbyFrameRadiusMetres(true);
   const walking = walkingDistanceToMetres(state.walkingDistanceMinutes);
-  state.nearbyZoomRatio = frame && walking > 0 ? frame / walking : null;
+  state.nearbyZoomRatio = frame && walking > 0 && !tiltActive() ? frame / walking : null;
   state.nearbyAutoZoomOff = true;
   syncNearbyZoomButton();
 }
@@ -6169,6 +6182,7 @@ function alignHeadingUpNavigationViewport(options = {}) {
   // The plain Nearby view (nothing selected, no tilt, no expanded cluster, no secondary screen)
   // pins the ring to the bottom edge instead of centring it -- see bottomEdgeRadiusFrame. The
   // ring is a circle around the user, so this is the same framing at every compass heading.
+  state.nearbyFitRadiusMetres = nearbyCameraRadiusMetres();
   const bottomFrame = !selectedNavigationHeadingUpActive()
     && !tiltActive()
     && !state.clusterExpanded
@@ -7325,7 +7339,7 @@ function applyCowData(cows, pastures, updatedAt, { persist } = { persist: true }
     } catch {}
   }
 
-  if (isOverviewScreenActive()) selectOverview();
+  if (isOverviewScreenActive()) { selectOverview(); refitNearbyIfFrameChanged(); }
   else if (cowsWereMissing && cows.length > 0) refreshSelectedDetailForNearbyData();
   // Refresh the "time ago" display if a cow detail panel is open
   updateCowTimeAgoField();
