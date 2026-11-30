@@ -1982,6 +1982,18 @@ function communityCancelAddTree() {
   communitySetReportType("feedback");
 }
 
+// The tag rules for a new tree, shared by the add-a-tree form and the Nearby "Something missing" panel.
+const COMMUNITY_TAG_UNUSABLE_TEXT = "That isn't a usable tag number. Look for the number printed on the tag.";
+function communityTagUnusable(tag) {
+  return normalizeTreeNumber(tag) === "0" || !normalizeTreeNumber(tag);
+}
+function communityKnownTreeForTag(tag) {
+  return (state.trees || []).find((tree) => tree.tagNumber != null && normalizeTreeNumber(tree.tagNumber) === normalizeTreeNumber(tag));
+}
+function communityTagKnownText(tag, known) {
+  return `Tag ${tag} is already on the map (${treeDisplayName(known)}). Open that tree and check it instead.`;
+}
+
 async function communitySubmitNewTree() {
   const statusEl = document.getElementById("communityAddTreeStatus");
   const say = (text) => { if (statusEl) statusEl.textContent = text; };
@@ -1994,14 +2006,12 @@ async function communitySubmitNewTree() {
   } catch (error) {
     return say(error.message || "Could not prepare that photo.");
   }
-  if (normalizeTreeNumber(tag) === "0" || !normalizeTreeNumber(tag)) return say("That isn't a usable tag number. Look for the number printed on the tag.");
+  if (communityTagUnusable(tag)) return say(COMMUNITY_TAG_UNUSABLE_TEXT);
   const fix = communityCurrentFix();
   const here = communityFixLatLon();
   if (!fix.ok || !here) return say("We need a close, accurate location. Stand next to the tree and wait for a better GPS fix.");
-  const known = (state.trees || []).find((tree) => tree.tagNumber != null && normalizeTreeNumber(tree.tagNumber) === normalizeTreeNumber(tag));
-  if (known) {
-    return say(`Tag ${tag} is already on the map (${treeDisplayName(known)}). Open that tree and check it instead.`);
-  }
+  const known = communityKnownTreeForTag(tag);
+  if (known) return say(communityTagKnownText(tag, known));
   const lat = Number(here.latitude.toFixed(6));
   const lon = Number(here.longitude.toFixed(6));
   await communitySubmitReport({ kind: "tree", status: "NEW_TREE", target: undefined, targetLat: lat, targetLon: lon, tagNumber: tag, accuracy: Math.round(fix.accuracy), note, photo });

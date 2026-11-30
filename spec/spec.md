@@ -516,6 +516,13 @@ nothing to do with the Nearby view underneath them. Implemented by the router in
   history entry, so browser Back does not close it. The body holds **What's missing?** (Tree, Place,
   Something else), a details box (required for Something else), a status line saying the report will use
   the current accurate GPS fix (within 30 m), and Cancel.
+- **Tree** (the default choice) shows a short rule and a required **Tag number** field. The rule says we
+  only want trees that have a tag, that the walker must stand next to the tree before sending, and that
+  their location is recorded with the report; it does not promise the map will change. The location line
+  says the report is taken from where the walker is standing. Send does not file without a tag number
+  (the field is focused and marked invalid, with a message that a tag number is needed), and a tag the
+  add-a-tree form would refuse (an unusable tag such as 0, or a tag already on the map) is refused with
+  the same message. Place and Something else show no tag field or rule.
 - Without an accurate fix the form says what to do (turn on location, wait for GPS, step into the open)
   and does not send; the line under the form follows each new fix while the form is open (without
   pressing Send), and is not itself a live region, so a failure is announced once, by the status line.
@@ -523,11 +530,12 @@ nothing to do with the Nearby view underneath them. Implemented by the router in
   the status line.
 - After a successful send (sent or queued) Send stays disabled and Cancel is replaced by the header **Close**, so a second
   tap cannot file the same report again; Close then lets the walker report another item.
-- It files a `missing-from-nearby` report via `report-missing-data` (a reviewed GitHub issue labelled
+- A Place or Something else report files a `missing-from-nearby` report via `report-missing-data` (a reviewed GitHub issue labelled
   `missing-data`) at the walker's position, with the active filter titles (or "all") as context, and
-  queues it in the outbox when offline. Tree reports do not use the community add-a-tree path, which needs a
-  tag number and a second finder. The confirmation says it will be reviewed and the map will not change
-  straight away.
+  queues it in the outbox when offline. A **Tree** report instead goes through the community add-a-tree
+  path as a new tree (tag number, the walker's fix and its accuracy, and the details as the note), so it
+  reaches the same review as a tree added from the Community screen and a second finder confirms it. The
+  confirmation says it will be reviewed and the map will not change straight away.
 
 ## Search Screen
 

@@ -2068,6 +2068,8 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
   margin-left: -8px;
 }
 
+.nearby-missing-tag { min-height: 44px; }
+
 .nearby-missing-kinds {
   display: flex;
   flex-wrap: wrap;

@@ -429,10 +429,10 @@ function cancelLocationIssueForm(wrapper) {
 
 // "Something missing from here?" at the foot of the Nearby list (nearbyMissingToggleHtml, appended
 // by overviewNearestHtml in js/app.js). Opens its own panel (below), and files
-// at the walker's own accurate fix (the same 30 m rule as the community add-a-tree form) as a
-// "missing-from-nearby" report for review. It never goes through the community NEW_TREE path: that
-// one needs a printed tag number and a second person to confirm it, which a quick "this is missing"
-// does not have.
+// at the walker's own accurate fix (the same 30 m rule as the community add-a-tree form). Place and
+// Something else are "missing-from-nearby" reports for review. Tree needs the printed tag number, the
+// same rules as the add-a-tree form (communityTagUnusable, communityKnownTreeForTag), and goes through
+// communitySubmitReport as a NEW_TREE so it reaches the same review pipeline and outbox.
 const NEARBY_MISSING_KINDS = [
   { value: "tree", label: "Tree" },
   { value: "place", label: "Place" },
@@ -450,8 +450,18 @@ function nearbyMissingFix() {
   return { ok: false, reason: fix.reason || "none", accuracy: fix.accuracy };
 }
 
-function nearbyMissingLocationText(fix = nearbyMissingFix()) {
-  if (fix.ok) return `We'll use your current location, accurate to about ${Math.max(1, Math.round(fix.accuracy))} m.`;
+function nearbyMissingIsTree(root = typeof document !== "undefined" ? document.querySelector(".nearby-missing") : null) {
+  const checked = root && root.querySelector("input[name='nearbyMissingKind']:checked");
+  return !!checked && checked.value === "tree";
+}
+
+function nearbyMissingLocationText(fix = nearbyMissingFix(), tree = nearbyMissingIsTree()) {
+  if (fix.ok) {
+    const m = Math.max(1, Math.round(fix.accuracy));
+    return tree
+      ? `We take this report from where you are standing, accurate to about ${m} m.`
+      : `We'll use your current location, accurate to about ${m} m.`;
+  }
   if (fix.reason === "unknown") return "Waiting for a GPS fix…";
   if (fix.reason === "poor") return `GPS is only accurate to ${fix.accuracy ? Math.round(fix.accuracy) : "?"} m. Step into the open and wait a moment.`;
   return "Turn on location and stand where it is missing, then try again.";
@@ -473,7 +483,13 @@ function nearbyMissingFormHtml() {
     `<label class="nearby-missing-choice"><input type="radio" name="nearbyMissingKind" value="${kind.value}"${index === 0 ? " checked" : ""}> ${kind.label}</label>`).join("");
   return `<div class="report-form">
       <fieldset class="nearby-missing-kinds"><legend class="report-issue-question">What's missing?</legend>${choices}</fieldset>
-      <label>Details <span class="community-optional">(needed for Something else)</span>
+      <div class="nearby-missing-tree">
+        <p class="report-note">We only want trees that have a tag. Stand next to the tree before you send: we record your location with the report.</p>
+        <label>Tag number
+          <input class="report-input nearby-missing-tag" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" maxlength="20" placeholder="Printed on the tree's tag, e.g. 11383" required>
+        </label>
+      </div>
+      <label>Details <span class="community-optional">(needed for Something else; optional for Tree and Place)</span>
         <textarea class="report-textarea" placeholder="What is it, and where exactly?"></textarea>
       </label>
       <p class="report-note nearby-missing-location">${escapeHtml(nearbyMissingLocationText())}</p>
@@ -521,6 +537,9 @@ function openNearbyMissingForm(toggleButton) {
     const submit = event.target.closest("[data-action='submit-nearby-missing']");
     if (submit) submitNearbyMissingReport(overlay.querySelector(".nearby-missing"));
   });
+  overlay.addEventListener("change", (event) => {
+    if (event.target && event.target.name === "nearbyMissingKind") nearbyMissingSyncKind(overlay.querySelector(".nearby-missing"));
+  });
   overlay.addEventListener("keydown", (event) => {
     if (event.key === "Escape") { cancelNearbyMissingForm(overlay.querySelector(".nearby-missing")); return; }
     if (event.key !== "Tab") return;
@@ -532,10 +551,23 @@ function openNearbyMissingForm(toggleButton) {
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
   });
   document.body.appendChild(overlay);
+  nearbyMissingSyncKind(overlay.querySelector(".nearby-missing"));
   document.documentElement.classList.add("nearby-missing-open");
   document.body.classList.add("nearby-missing-open");
   const first = overlay.querySelector("input[type='radio']");
   if (first) first.focus();
+}
+
+// Shows the tag field and the tag rules only for the Tree choice, and keeps the location line in step.
+function nearbyMissingSyncKind(wrapper) {
+  if (!wrapper) return;
+  const tree = nearbyMissingIsTree(wrapper);
+  const block = wrapper.querySelector(".nearby-missing-tree");
+  if (block) block.hidden = !tree;
+  const tag = wrapper.querySelector(".nearby-missing-tag");
+  if (tag) { tag.disabled = !tree; if (!tree) { tag.removeAttribute("aria-invalid"); tag.removeAttribute("aria-describedby"); } }
+  const line = wrapper.querySelector(".nearby-missing-location");
+  if (line) line.textContent = nearbyMissingLocationText(nearbyMissingFix(), tree);
 }
 
 function cancelNearbyMissingForm(wrapper) {
@@ -561,13 +593,56 @@ async function submitNearbyMissingReport(wrapper) {
   const submitButton = wrapper.querySelector("[data-action='submit-nearby-missing']");
   if (!textarea || !statusEl) return;
   const fail = (message) => { statusEl.textContent = message; statusEl.className = "report-status error"; };
+  const tagInput = wrapper.querySelector(".nearby-missing-tag");
   textarea.removeAttribute("aria-invalid");
   textarea.removeAttribute("aria-describedby");
+  if (tagInput) { tagInput.removeAttribute("aria-invalid"); tagInput.removeAttribute("aria-describedby"); }
 
+  const isTree = nearbyMissingIsTree(wrapper);
   const fix = nearbyMissingFix();
   const locationLine = wrapper.querySelector(".nearby-missing-location");
-  if (locationLine) locationLine.textContent = nearbyMissingLocationText(fix);
-  if (!fix.ok) return fail("We need a close, accurate location to send this. " + nearbyMissingLocationText(fix));
+  if (locationLine) locationLine.textContent = nearbyMissingLocationText(fix, isTree);
+  if (!fix.ok) return fail("We need a close, accurate location to send this. " + nearbyMissingLocationText(fix, isTree));
+
+  if (isTree && tagInput) {
+    const tag = String(tagInput.value || "").trim();
+    const badTag = (message) => {
+      if (!statusEl.id) statusEl.id = "nearbyMissingStatus";
+      tagInput.setAttribute("aria-invalid", "true");
+      tagInput.setAttribute("aria-describedby", statusEl.id);
+      fail(message);
+      tagInput.focus();
+    };
+    if (!tag) return badTag("A tag number is needed. We only add trees that have a tag: look for the number printed on it.");
+    if (communityTagUnusable(tag)) return badTag(COMMUNITY_TAG_UNUSABLE_TEXT);
+    const known = communityKnownTreeForTag(tag);
+    if (known) return badTag(communityTagKnownText(tag, known));
+    const note = String(textarea.value || "").trim();
+    wrapper.dataset.submitting = "true";
+    if (submitButton) submitButton.disabled = true;
+    statusEl.textContent = "Sending report…";
+    statusEl.className = "report-status";
+    try {
+      await communitySubmitReport({
+        kind: "tree", status: "NEW_TREE", target: undefined,
+        targetLat: Number(fix.here.latitude.toFixed(6)), targetLon: Number(fix.here.longitude.toFixed(6)),
+        tagNumber: tag, accuracy: Math.round(fix.accuracy), note: note || undefined,
+      });
+      if (!navigator.onLine) applyReportStatusContent(statusEl, reportQueuedMessage(), "success");
+      else applyReportStatusContent(statusEl, "Thank you. We will review it. The map will not change straight away.", "success");
+      textarea.value = "";
+      tagInput.value = "";
+      wrapper.dataset.sent = "true";
+      const cancelButton = wrapper.querySelector(".report-form-actions [data-action='cancel-nearby-missing']");
+      if (cancelButton) cancelButton.hidden = true;
+    } catch {
+      fail("Could not submit report. Please try again.");
+    } finally {
+      wrapper.dataset.submitting = "false";
+      if (submitButton && wrapper.dataset.sent !== "true") submitButton.disabled = false;
+    }
+    return;
+  }
 
   const checked = wrapper.querySelector("input[name='nearbyMissingKind']:checked");
   const kind = NEARBY_MISSING_KINDS.find((item) => item.value === (checked && checked.value)) || NEARBY_MISSING_KINDS[0];
