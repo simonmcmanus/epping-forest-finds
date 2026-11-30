@@ -4,7 +4,7 @@
 const auth = require("./lib/auth-session");
 const adminAuth = require("./lib/admin-auth");
 const { openStore } = require("./lib/community-store");
-const { createContact } = require("./lib/mailing-list");
+const { createContact, LEDGER_TAG } = require("./lib/mailing-list");
 const { accountKey, accountOf, mergeAccounts } = require("./lib/community-account");
 
 // Tests hand in a store of their own so nothing touches disk.
@@ -28,7 +28,7 @@ async function subscribeToLedger(email, event) {
   const requestId = (event && event.requestContext && event.requestContext.requestId) || "unknown";
   if (!apiKey || !listId) { console.error(`auth-callback [${requestId}]: ledger sign-up skipped, mailing list not configured`); return; }
   try {
-    const upstream = await createContact({ email, consentWording: LEDGER_SIGNIN_WORDING, ledger: true, apiKey, listId, timeoutMs: LEDGER_TIMEOUT_MS });
+    const upstream = await createContact({ email, consentWording: LEDGER_SIGNIN_WORDING, tags: [LEDGER_TAG], apiKey, listId, timeoutMs: LEDGER_TIMEOUT_MS });
     console.info(`auth-callback [${requestId}]: ledger sign-up answered ${upstream.status}`);
   } catch {
     console.error(`auth-callback [${requestId}]: ledger sign-up request failed`);

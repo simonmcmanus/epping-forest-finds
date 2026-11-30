@@ -13,7 +13,7 @@
 
 "use strict";
 
-const { createContact, LEDGER_TAG } = require("./lib/mailing-list");
+const { createContact, LEDGER_TAG, WAITLIST_TAG } = require("./lib/mailing-list");
 
 const API_KEY = process.env.EMAILOCTOPUS_API_KEY || "";
 const LIST_ID = process.env.EMAILOCTOPUS_LIST_ID || "";
@@ -117,7 +117,7 @@ exports.handler = async (event, context) => {
   const consentWording = wantsLedger ? `${CONSENT_WORDING} ${LEDGER_CONSENT_WORDING}` : CONSENT_WORDING;
 
   try {
-    const upstream = await createContact({ email, consentWording, ledger: wantsLedger, apiKey: API_KEY, listId: LIST_ID });
+    const upstream = await createContact({ email, consentWording, tags: wantsLedger ? [WAITLIST_TAG, LEDGER_TAG] : [WAITLIST_TAG], apiKey: API_KEY, listId: LIST_ID });
 
     // An address already on the list is not an error the caller should learn
     // about: a response that distinguishes "new" from "already subscribed"

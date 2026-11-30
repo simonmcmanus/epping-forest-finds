@@ -15,9 +15,9 @@ const WAITLIST_TAG = "alpha-waitlist";
 /**
  * Adds `email` to the list as a pending contact (EmailOctopus then sends the double opt-in email).
  * Returns the upstream Response, or throws if the request itself fails (network, timeout).
- * `timeoutMs` bounds the call when given.
+ * Each caller states its own `tags`. `timeoutMs` bounds the call when given.
  */
-async function createContact({ email, consentWording, ledger, apiKey, listId, timeoutMs }) {
+async function createContact({ email, consentWording, tags, apiKey, listId, timeoutMs }) {
   const options = {
     method: "POST",
     headers: {
@@ -27,7 +27,7 @@ async function createContact({ email, consentWording, ledger, apiKey, listId, ti
     body: JSON.stringify({
       email_address: email,
       fields: { ConsentWording: consentWording },
-      tags: ledger === true ? [WAITLIST_TAG, LEDGER_TAG] : [WAITLIST_TAG],
+      tags,
       status: "pending",
     }),
   };

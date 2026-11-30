@@ -29,8 +29,8 @@ exports.handler = async (event) => {
     if (session) { try { merge = await accountOf(getStore(event), session); } catch { merge = undefined; } }
   }
   // ?ledger=1 is the beta page's optional "send me the weekly Ledger" tick. It is honoured only for a /beta/ return
-  // path (the one page that offers it), and only then does the email scope get asked for; otherwise it is ignored.
-  const ledger = !admin && event.queryStringParameters?.ledger === "1" && returnTo.startsWith("/beta/");
+  // path (the one page that offers it) and never during a merge (a merge never reads the email), and only then does the email scope get asked for; otherwise it is ignored.
+  const ledger = !admin && event.queryStringParameters?.ledger === "1" && !merge && returnTo.startsWith("/beta/");
   const url = new URL(`https://${config.domain}/authorize`);
   url.search = new URLSearchParams({
     response_type: "code",

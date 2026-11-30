@@ -6,6 +6,16 @@ async function mockMe(page, signedIn) {
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(signedIn ? { signedIn: true, name: "Sam" } : { signedIn: false }) })
   );
 }
+// Click the page body, then Tab (at most 20 presses) until the Ledger box has focus, as a keyboard user would.
+async function tabToLedgerBox(page) {
+  await page.locator("body").click({ position: { x: 1, y: 1 } });
+  const box = page.locator("#betaLedger");
+  for (let i = 0; i < 20; i++) {
+    await page.keyboard.press("Tab");
+    if (await box.evaluate((el) => el === document.activeElement)) break;
+  }
+  await expect(box).toBeFocused();
+}
 async function mockCommunity(page) {
   await page.route("**/community", (route) =>
     route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>Community stub</title><p>Community</p>" })
@@ -47,8 +57,7 @@ test.describe("Beta sign-in page", () => {
     await page.goto("/beta/a234e");
     const label = page.locator("label.ledger-opt");
     expect((await label.boundingBox()).height).toBeGreaterThanOrEqual(44);
-    await page.keyboard.press("Tab");
-    await expect(page.locator("#betaLedger")).toBeFocused();
+    await tabToLedgerBox(page);
     expect(await label.evaluate((el) => getComputedStyle(el).outlineStyle)).not.toBe("none");
   });
 
@@ -69,6 +78,21 @@ test.describe("Beta sign-in page", () => {
     await page.locator("#betaLedger").check();
     await expect(page.getByRole("link", { name: "Sign in to join the beta" })).toHaveAttribute("href", /ledger=1/);
     await expect(page).toHaveScreenshot("beta-signed-out-ledger-ticked.png", { fullPage: true });
+  });
+
+  test("snapshot: beta page, signed out with the Ledger box focused", async ({ page }) => {
+    await mockMe(page, false);
+    await page.goto("/beta/a234e");
+    await tabToLedgerBox(page);
+    await expect(page).toHaveScreenshot("beta-signed-out-ledger-focused.png", { fullPage: true });
+  });
+
+  test("the Ledger box explains where the address comes from and is described by that hint", async ({ page }) => {
+    await mockMe(page, false);
+    await page.goto("/beta/a234e");
+    const hint = "We'll ask your sign-in provider for that address and email you a link to confirm. If the provider does not share a verified address, we can't add you.";
+    await expect(page.getByText(hint)).toBeVisible();
+    await expect(page.locator("#betaLedger")).toHaveAccessibleDescription(hint);
   });
 
   test("signed in with a valid code, the code is redeemed and the person lands on Community", async ({ page }) => {

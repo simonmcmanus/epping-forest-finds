@@ -109,6 +109,8 @@ h1 {
 .ledger-opt { display: flex; align-items: flex-start; gap: 12px; min-height: 44px; margin: 0 0 16px; padding: 8px 0; text-align: left; cursor: pointer; }
 .ledger-opt input { flex: none; width: 24px; height: 24px; margin: 0; accent-color: var(--accent); cursor: pointer; }
 .ledger-opt span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ledger-opt input:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+.ledger-hint { margin: -8px 0 16px; color: var(--muted); font-size: 0.9rem; text-align: left; }
 .ledger-opt:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: 3px; border-radius: 6px; }
 .btn {
   display: inline-flex;
@@ -209,6 +211,12 @@ h1 {
     label.appendChild(box);
     label.appendChild(words);
     actionsEl.appendChild(label);
+    var hint = document.createElement("p");
+    hint.className = "ledger-hint";
+    hint.id = "betaLedgerHint";
+    hint.textContent = "We'll ask your sign-in provider for that address and email you a link to confirm. If the provider does not share a verified address, we can't add you.";
+    actionsEl.appendChild(hint);
+    box.setAttribute("aria-describedby", "betaLedgerHint");
     addLink("", "Sign in to join the beta");
     var link = actionsEl.lastChild;
     function syncLink() {

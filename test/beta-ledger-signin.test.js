@@ -31,18 +31,18 @@ const stateFrom = (res) => {
 
 const loginEvent = (query) => ({ queryStringParameters: query, headers: { host: "example.test", "x-forwarded-proto": "https" } });
 
-test("the shared mailing-list request is a pending contact tagged for the waitlist, and for the Ledger only when asked", async () => {
+test("the shared mailing-list request is a pending contact carrying exactly the tags its caller states", async () => {
   const original = global.fetch;
   const calls = [];
   global.fetch = async (url, options) => { calls.push({ url: String(url), options, body: JSON.parse(options.body) }); return new Response("{}", { status: 200 }); };
   try {
-    await createContact({ email: EMAIL, consentWording: "words", ledger: true, apiKey: "k", listId: "l 1" });
-    await createContact({ email: EMAIL, consentWording: "words", ledger: false, apiKey: "k", listId: "l 1" });
+    await createContact({ email: EMAIL, consentWording: "words", tags: ["alpha-waitlist", "ledger-updates"], apiKey: "k", listId: "l 1" });
+    await createContact({ email: EMAIL, consentWording: "words", tags: ["ledger-updates"], apiKey: "k", listId: "l 1" });
   } finally { global.fetch = original; }
   assert.equal(calls[0].url, "https://api.emailoctopus.com/lists/l%201/contacts");
   assert.equal(calls[0].options.headers.Authorization, "Bearer k");
   assert.deepEqual(calls[0].body, { email_address: EMAIL, fields: { ConsentWording: "words" }, tags: ["alpha-waitlist", "ledger-updates"], status: "pending" });
-  assert.deepEqual(calls[1].body.tags, ["alpha-waitlist"]);
+  assert.deepEqual(calls[1].body.tags, ["ledger-updates"]);
 });
 
 test("sign-in from a beta link with the Ledger tick asks for the email scope and remembers the tick", () => withEnv(async () => {
@@ -72,7 +72,7 @@ async function signInWith({ ledger, user, listFetch }) {
       if (u.endsWith("/oauth/token")) return new Response(JSON.stringify({ access_token: "at" }), { status: 200 });
       if (u.endsWith("/userinfo")) return new Response(JSON.stringify(user), { status: 200 });
       listCalls.push({ url: u, body: JSON.parse(options.body), signal: options.signal });
-      return listFetch ? listFetch() : new Response("{}", { status: 200 });
+      return listFetch ? listFetch(options.signal) : new Response("{}", { status: 200 });
     };
     console.info = (m) => logs.push(String(m));
     console.error = (m) => logs.push(String(m));
@@ -100,7 +100,7 @@ test("a ticked Ledger with a verified email subscribes that address once, with t
   const { res, listCalls, logs } = await signInWith({ ledger: true, user: verifiedUser });
   assert.equal(listCalls.length, 1);
   assert.equal(listCalls[0].body.email_address, EMAIL);
-  assert.deepEqual(listCalls[0].body.tags, ["alpha-waitlist", "ledger-updates"]);
+  assert.deepEqual(listCalls[0].body.tags, ["ledger-updates"]);
   assert.equal(listCalls[0].body.status, "pending");
   assert.equal(listCalls[0].body.fields.ConsentWording, callback.LEDGER_SIGNIN_WORDING);
   assert.match(callback.LEDGER_SIGNIN_WORDING, /^I signed in to the Epping Forest Finds beta and asked for the weekly Epping Forest Ledger by email, to the address I signed in with\.$/);
@@ -123,16 +123,52 @@ test("nothing is subscribed when the email is unverified, missing, or the Ledger
   }
 });
 
-test("sign-in still completes when the mailing list fails, refuses or times out", async () => {
+test("sign-in still completes when the mailing list fails or refuses", async () => {
   for (const listFetch of [
     () => { throw new Error("boom " + EMAIL); },
-    () => { const e = new Error("timed out"); e.name = "TimeoutError"; throw e; },
     () => new Response("no", { status: 500 }),
     () => new Response("exists", { status: 409 }),
   ]) {
     const { res, listCalls, logs } = await signInWith({ ledger: true, user: verifiedUser, listFetch });
     assert.equal(listCalls.length, 1);
-    assert.ok(listCalls[0].signal, "the list call is time-bounded");
     assertSignedInWithoutEmail(res, logs);
   }
 });
+
+test("sign-in still completes when the mailing list never answers, because the call is aborted", async () => {
+  // The list call only ever ends when its AbortSignal fires; nothing else resolves it.
+  // AbortSignal.timeout's timer does not keep the process alive, so hold it open while we wait.
+  let aborted = false;
+  const keepAlive = setTimeout(() => {}, 10000);
+  const { res, listCalls, logs } = await signInWith({
+    ledger: true,
+    user: verifiedUser,
+    listFetch: (signal) => new Promise((_, reject) => {
+      if (!signal) return; // no bound at all: hangs forever, the test times out
+      signal.addEventListener("abort", () => { aborted = true; reject(signal.reason); });
+    }),
+  });
+  clearTimeout(keepAlive);
+  assert.equal(listCalls.length, 1);
+  assert.equal(aborted, true, "the list call was aborted");
+  assertSignedInWithoutEmail(res, logs);
+});
+
+test("a merge sign-in never asks for the email scope nor remembers the Ledger tick", () => withEnv(async () => {
+  const blobs = new Map();
+  login.setStore({
+    get: async (k) => blobs.get(k) ?? null,
+    put: async (k, v) => { blobs.set(k, v); },
+    set: async (k, v) => { blobs.set(k, v); },
+    delete: async (k) => { blobs.delete(k); },
+  });
+  try {
+    const session = auth.sign({ sub: "auth0|b", name: "Sam", exp: Date.now() + 60000 }, SECRET);
+    const event = { ...loginEvent({ return: "/beta/a234e", merge: "1", ledger: "1" }) };
+    event.headers = { ...event.headers, cookie: `ff_session=${session}` };
+    const res = await login.handler(event);
+    assert.ok(stateFrom(res).merge, "the merge is in progress");
+    assert.equal(new URL(res.headers.Location).searchParams.get("scope"), "openid profile");
+    assert.equal(stateFrom(res).ledger, undefined);
+  } finally { login.setStore(null); }
+}));
