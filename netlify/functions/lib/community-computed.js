@@ -5,9 +5,10 @@
 // schedule (community-rebuild-scheduled.js, hourly) and requests just read the stored result. The
 // ledger is read through a cache (community-ledger.js), so a rebuild fetches only new reports. Scores
 // are written as small shards so "my score" reads one tiny blob, not the whole snapshot, and the
-// admin dashboard's usage figures are stored alongside so an admin view never reads the ledger.
+// admin dashboard's usage figures and leaderboard are stored alongside so an admin view never reads the ledger.
 const { computeCommunityState, communityAdminStats } = require("./community-consensus");
 const { loadDeviceOwners } = require("./community-links");
+const { buildLeaderboard, LEADERBOARD_KEY } = require("./community-leaderboard");
 const { loadLedger } = require("./community-ledger");
 const { mapLimit } = require("./map-limit");
 
@@ -85,6 +86,7 @@ async function rebuildComputed(store, { strict = false, fetchJson = null } = {})
   for (const [id, score] of Object.entries(scores)) (shards[scoreShard(id)] ||= Object.create(null))[id] = score;
   await mapLimit(Object.entries(shards), 25, ([shard, map]) => store.put(`scores/${shard}`, { generatedAt, scores: map }));
   await store.put(ADMIN_STATS_KEY, { generatedAt, ...communityAdminStats(reports, state, generatedAt) });
+  await store.put(LEADERBOARD_KEY, await buildLeaderboard(store, scores, owners, { generatedAt }));
   const computed = { generatedAt, overlay, conflicts, conflictDetails, rewards, adventureReports, reportCount: reports.length };
   await store.put("computed", computed);
   return computed;
@@ -114,9 +116,17 @@ async function loadAdminStats(store, { fetchJson = null } = {}) {
   return store.get(ADMIN_STATS_KEY);
 }
 
+// The admin leaderboard, as of the last rebuild. Names are personal data: only the admin path may serve it.
+async function loadAdminLeaderboard(store, { fetchJson = null } = {}) {
+  const stored = await store.get(LEADERBOARD_KEY);
+  if (stored) return stored;
+  await rebuildComputed(store, { fetchJson });
+  return store.get(LEADERBOARD_KEY);
+}
+
 async function loadScore(store, deviceId) {
   const shard = await store.get(`scores/${scoreShard(deviceId)}`);
   return { ...EMPTY_SCORE, ...((shard && shard.scores && shard.scores[deviceId]) || {}), generatedAt: shard ? shard.generatedAt : 0 };
 }
 
-module.exports = { loadComputed, rebuildComputed, loadAdminStats, loadScore, scoreShard, EMPTY_SCORE, loadAdventureTargets };
+module.exports = { loadComputed, rebuildComputed, loadAdminStats, loadAdminLeaderboard, loadScore, scoreShard, EMPTY_SCORE, loadAdventureTargets };

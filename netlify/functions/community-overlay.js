@@ -6,7 +6,7 @@
 // outside data/**, so it never moves the data cache version.
 const { openStore } = require("./lib/community-store");
 const { reportOutcome, canonicalTarget } = require("./lib/community-consensus");
-const { loadComputed, loadAdminStats, loadScore } = require("./lib/community-computed");
+const { loadComputed, loadAdminStats, loadAdminLeaderboard, loadScore } = require("./lib/community-computed");
 const { makeFetchJson } = require("./lib/community-fetch");
 const { sessionFrom } = require("./lib/auth-session");
 const { devicesForRequest, mergeScores } = require("./lib/community-account");
@@ -24,11 +24,20 @@ async function adminStats(event) {
   if (!isAdminRequest(event, ADMIN_PASSWORD)) {
     return { statusCode: 401, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ error: "Unauthorized" }) };
   }
-  const stats = await loadAdminStats(openStore(event), { fetchJson: makeFetchJson(event) });
+  const store = openStore(event);
+  const fetchJson = makeFetchJson(event);
+  const stats = await loadAdminStats(store, { fetchJson });
+  let leaderboard = null;
+  try {
+    leaderboard = await loadAdminLeaderboard(store, { fetchJson });
+  } catch (error) {
+    // The usual figures still go out; the panel says the leaderboard could not load.
+    console.error("admin leaderboard failed", error && error.message);
+  }
   return {
     statusCode: 200,
     headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
-    body: JSON.stringify(stats),
+    body: JSON.stringify({ ...stats, leaderboard }),
   };
 }
 
