@@ -198,7 +198,7 @@ test.describe("Community tree verification", () => {
     await expect(page.locator(".community-log-item")).toContainText("Verified here");
   });
 
-  test("the reports list is collapsed until opened, and the whole tile opens its tree", async ({ page }) => {
+  test("the Your Finds section is open and the whole tile opens its tree", async ({ page }) => {
     await page.route(REPORT_URL, (route) =>
       route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) })
     );
@@ -207,15 +207,13 @@ test.describe("Community tree verification", () => {
     await page.click("[data-action='community-report'][data-status='VERIFIED']");
     await expect(page.locator(".community-mine")).toBeVisible();
     await page.click("#reportToggle");
-    await expect(page.locator("#communityReportsDetails")).not.toHaveAttribute("open", "");
-    await expect(page.locator(".community-log-item")).toBeHidden();
-    await page.click("#communityReportsDetails summary");
+    await expect(page.getByRole("heading", { name: /Your Finds/ })).toBeVisible();
+    await expect(page.locator("#communityLog")).not.toHaveClass(/is-loading/);
     const tile = page.locator(".community-log-item").first();
     await expect(tile).toBeVisible();
-    // A raw mouse click needs the tile on screen: on a short desktop viewport it starts below the fold.
-    await tile.scrollIntoViewIfNeeded();
-    const box = await tile.boundingBox();
-    await page.mouse.click(box.x + box.width - 6, box.y + box.height - 6);
+    // The name link's ::after covers the whole tile, so a click in its corner opens the tree.
+    // The locator click waits for the tile to be stable and scrolls it into view itself.
+    await tile.click({ position: { x: 6, y: 6 } });
     await expect(page.locator("#inspectorTitle").last()).not.toContainText("Community");
   });
 
@@ -348,8 +346,9 @@ test.describe("Community tree verification with location shared", () => {
     expect(posted[0].accuracy).toBeLessThanOrEqual(30);
     // The report shows in the log on the Community screen.
     await page.click("#reportToggle");
-    await page.click("#communityReportsDetails summary");
-    await expect(page.locator(".community-log-item")).toContainText("Tree T-9001");
+    await expect(page.getByRole("heading", { name: /Your Finds/ })).toBeVisible();
+    await expect(page.locator(".community-log-item").first()).toBeVisible();
+    await expect(page.locator(".community-log-item").filter({ hasText: "Tree T-9001" })).toBeVisible();
   });
 
   test("the Community screen highlights what the user has marked on the map, and only there", async ({ page }) => {
@@ -1176,7 +1175,8 @@ test.describe("Add a missing place", () => {
     expect(ledger[0].lon).toBeCloseTo(0.045, 3);
     // The report shows in the log on the Community screen.
     await page.click("#reportToggle");
-    await page.click("#communityReportsDetails summary");
+    await expect(page.getByRole("heading", { name: /Your Finds/ })).toBeVisible();
+    await expect(page.locator(".community-log-item").first()).toBeVisible();
     await expect(page.locator(".community-log-item").filter({ hasText: "The Test Tavern" })).toContainText("Reported a missing place");
   });
 });
@@ -1226,8 +1226,9 @@ test.describe("Badges and streaks", () => {
       route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: {} }) }));
     await setup(page, "/community");
     // Couldn't-send rows come first even though they are the newest or oldest.
-    // A report that needs attention opens the section by itself.
-    await expect(page.locator("#communityReportsDetails")).toHaveJSProperty("open", true);
+    // The Your Finds section is always open, so the rows show without a click.
+    await expect(page.getByRole("heading", { name: /Your Finds/ })).toBeVisible();
+    await expect(page.locator(".community-log-item").first()).toBeVisible();
     await expect(page.locator(".community-log-item").first()).toContainText("Couldn't send");
     await expect(page.locator(".community-log-status").first()).toContainText("Today");
     await page.click("[data-action='community-log-filter'][data-filter='attention']");

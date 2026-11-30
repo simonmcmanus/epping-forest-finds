@@ -2569,14 +2569,12 @@ function communityContributionsHtml() {
 
 function communityLogSectionHtml() {
   return `<section class="settings-section community-reports">
-      <details id="communityReportsDetails">
-        <summary class="settings-section-title">Your reports<span id="communityReportsCount"></span>${communityIcon("chevron", "community-icon community-mine-chevron")}</summary>
-        <div id="communityLog" class="is-loading">
-          <div data-log="legend"></div>
-          <div data-log="filters"></div>
-          <div data-log="body"><div class="community-skel-rows" aria-hidden="true"><span></span><span></span></div></div>
-        </div>
-      </details>
+      <h3 class="settings-section-title">Your Finds<span id="communityReportsCount"></span></h3>
+      <div id="communityLog" class="is-loading">
+        <div data-log="legend"></div>
+        <div data-log="filters"></div>
+        <div data-log="body"><div class="community-skel-rows" aria-hidden="true"><span></span><span></span></div></div>
+      </div>
     </section>`;
 }
 
@@ -2725,13 +2723,6 @@ async function communityRenderContributions() {
   if (badgesHost) badgesHost.innerHTML = "";
   const countHost = document.getElementById("communityReportsCount");
   if (countHost) countHost.textContent = entries.length ? ` (${entries.length})` : "";
-  // A report that failed to send, is waiting or is under review has an action or an answer in it, so it is
-  // never left behind a closed section: open it once, and leave it however the walker sets it after that.
-  const reportsDetails = document.getElementById("communityReportsDetails");
-  if (reportsDetails && attention > 0 && !reportsDetails.dataset.autoOpened) {
-    reportsDetails.open = true;
-    reportsDetails.dataset.autoOpened = "1";
-  }
   const logHost = document.getElementById("communityLog");
   if (logHost) {
     logHost.classList.remove("is-loading");
