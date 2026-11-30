@@ -401,6 +401,10 @@ test.describe("Location and GPS — happy path", () => {
           if (x < 8 || y < 8 || x > innerWidth - 8 || y > innerHeight - 8) continue;
           const hit = document.elementFromPoint(x, y);
           if (!hit || hit.closest("#inspector, nav, .consent-banner")) continue;
+          // Not the pin sitting at the ring's own centre: the Nearby frame is only about 100 m across,
+          // so the nearest tree can lie under the centre mark, which a tap there treats as open ground.
+          const centre = worldToScreen(origin.point);
+          if (Math.hypot(s.x - centre.x, s.y - centre.y) / dpr < 24) continue;
           // Ask the tap handler's own hit test what a tap here would land on: a tree, not a road, a
           // label or a cluster badge drawn over it.
           const screen = { x: s.x, y: s.y };

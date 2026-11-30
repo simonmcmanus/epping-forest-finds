@@ -215,6 +215,8 @@ test.describe("Nearby auto zoom", () => {
     await wheelZoom(page, 100);
     const button = zoomButton(page);
     await expect(button).toBeVisible();
+    // Measure the settled button, not its 180ms entrance.
+    await waitForUiToSettle(page);
     expect(await button.evaluate((el) => el.tagName)).toBe("BUTTON");
     const box = await button.boundingBox();
     expect(box && box.height).toBeGreaterThanOrEqual(44);
@@ -284,14 +286,18 @@ test.describe("Nearby auto zoom", () => {
       const origin = nearbyOrigin();
       const latitude = origin.latitude + 0.002;
       const longitude = origin.longitude;
+      const scaleBefore = state.viewport.scale;
       setNearbyAnchor(latitude, longitude, projectLonLat(longitude, latitude));
       const slide = Boolean(state.nearbyOriginTransition);
+      prepareCanvasForDraw();
       window.moveCamera = original;
-      return { moves, slide, anchored: Boolean(state.nearbyAnchor) };
+      return { moves, slide, anchored: Boolean(state.nearbyAnchor), scaleRatio: state.viewport.scale / scaleBefore };
     });
     expect(result.anchored).toBe(true);
     expect(result.slide, "the browse-origin slide runs").toBe(true);
     expect(result.moves, "and nothing starts a camera tween on top of it").toBe(0);
+    expect(result.scaleRatio, "the zoom the reader had is the zoom they keep").toBeGreaterThan(0.97);
+    expect(result.scaleRatio).toBeLessThan(1.03);
   });
 
   test("with reduced motion the button cuts to the frame instead of easing", async ({ browser }) => {

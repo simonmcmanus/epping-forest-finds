@@ -199,6 +199,10 @@ test.describe("3D tilt view", () => {
       };
     });
 
+    // This is about the 3D ring framing: raising the phone zooms in past the ring's sides. With auto
+    // zoom on, flat Nearby frames the five nearest rows instead (a tighter circle than the ring) and
+    // 3D keeps the ring framing, so take the zoom by hand first and compare ring with ring.
+    await page.evaluate(() => { state.nearbyAutoZoomOff = true; state.nearbyZoomRatio = null; });
     await tiltToSettled(page, 0);
     const flat = await measure();
 
