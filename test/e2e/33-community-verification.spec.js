@@ -1559,16 +1559,19 @@ test.describe("Reward on Nearby after a tree check", () => {
     await openTreeAtTree(page);
     await openCheck(page);
     const verify = page.locator("[data-action='community-report'][data-status='VERIFIED']");
-    const box = await verify.boundingBox();
+    // Standing at the tree promotes the card, which moves Verify. Hover waits for it to stop moving, so
+    // the press lands on the button and not on whatever slid into its place.
     await page.evaluate(() => {
       window.__sawJustVerified = false;
       new MutationObserver(() => { if (document.querySelector(".nearest-item.is-just-verified")) window.__sawJustVerified = true; })
         .observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
     });
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await verify.hover();
     await page.mouse.down();
     await page.waitForTimeout(1200);
     await page.mouse.up();
+    // The press must have navigated to Nearby; otherwise fail here, plainly.
+    await expect(page.locator(ROW), "the press on Verify should return to Nearby").toBeVisible();
     await expect.poll(() => page.evaluate(() => window.__sawJustVerified)).toBe(true);
     expect(await page.evaluate(() => document.activeElement && document.activeElement.classList.contains("nearest-item"))).toBe(false);
   });
