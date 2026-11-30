@@ -543,7 +543,8 @@ function openNearbyMissingForm(toggleButton) {
   overlay.addEventListener("keydown", (event) => {
     if (event.key === "Escape") { cancelNearbyMissingForm(overlay.querySelector(".nearby-missing")); return; }
     if (event.key !== "Tab") return;
-    const stops = Array.from(overlay.querySelectorAll("input, textarea, button:not([disabled])"));
+    const stops = Array.from(overlay.querySelectorAll("input, textarea, button, select, a[href]"))
+      .filter((el) => !el.disabled && !el.closest("[hidden]") && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden");
     if (!stops.length) return;
     const first = stops[0];
     const last = stops[stops.length - 1];

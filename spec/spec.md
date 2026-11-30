@@ -512,7 +512,8 @@ nothing to do with the Nearby view underneath them. Implemented by the router in
   the chosen kind and focus survive them. Page scroll behind it is locked while it is open and restored on
   close. Its header shows the title **Something missing from here?** and a labelled **Close** button (at
   least 44px). Escape, Close or Cancel closes it and returns focus to the footer control; focus starts on
-  the first field and Tab stays inside while it is open. Like the other secondary screens it adds no
+  the first field and Tab stays inside while it is open, wrapping between the first and last control
+  that can take focus (disabled controls and hidden ones, such as Cancel after a send, are skipped). Like the other secondary screens it adds no
   history entry, so browser Back does not close it. The body holds **What's missing?** (Tree, Place,
   Something else), a details box (required for Something else), a status line saying the report will use
   the current accurate GPS fix (within 30 m), and Cancel.
