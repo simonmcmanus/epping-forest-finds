@@ -68,3 +68,51 @@ test.describe("Community screen snapshots", () => {
     await expect(page).toHaveScreenshot("community-link-conflict.png", { fullPage: false });
   });
 });
+
+test.describe("Tree check snapshots after a close verify", () => {
+  const REPORT_URL = "**/api/community/report";
+  const POSITION_URL = "**/api/community/position";
+
+  // The same near-tree setup as the verification spec: put the person on the fixture tree with a given fix accuracy.
+  async function verifyBesideTree(page, accuracy) {
+    await page.route(REPORT_URL, (route) => route.fulfill(json({ ok: true })));
+    await page.route(POSITION_URL, (route) => route.fulfill(json({ ok: true })));
+    await mockCommunity(page, { me: { signedIn: false } });
+    await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+    await page.evaluate(([rn, acc]) => {
+      const tree = state.trees.find((t) => String(t.recordNumber ?? t.id) === rn);
+      state.userLocation = { latitude: tree.lat ?? tree.latitude, longitude: tree.lon ?? tree.longitude, accuracy: acc, isDefault: false };
+    }, [FIXTURE_TREE.recordNumber, accuracy]);
+    await page.locator("#inspectorBody .community-check").first().waitFor({ state: "attached" });
+    const toggle = page.locator("#inspectorBody .community-quiet-toggle");
+    if (await toggle.isVisible() && (await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+    await page.click("[data-action='community-report'][data-status='VERIFIED']");
+    await expect(page.locator(".community-mine")).toContainText("You reported: Verified here");
+  }
+
+  test("snapshot: tree check, verify question after a close verify", async ({ page }) => {
+    await verifyBesideTree(page, 5);
+    await expect(page.locator(".community-position")).toContainText("Are you as close to this tree as you can get?");
+    await expect(page.locator("[data-action='community-position-yes']")).toBeVisible();
+    await expect(page.locator("[data-action='community-position-no']")).toBeVisible();
+    await settle(page);
+    await expect(page).toHaveScreenshot("community-tree-question.png", { fullPage: false });
+  });
+
+  test("snapshot: tree check, thanks after saying yes", async ({ page }) => {
+    await verifyBesideTree(page, 5);
+    await page.click("[data-action='community-position-yes']");
+    await expect(page.locator(".community-position")).toContainText("Thanks, noted.");
+    await settle(page);
+    await expect(page).toHaveScreenshot("community-tree-thanks.png", { fullPage: false });
+  });
+
+  test("snapshot: tree check, poor fix note after saying yes", async ({ page }) => {
+    await verifyBesideTree(page, 5);
+    await page.evaluate(() => { state.userLocation = { ...state.userLocation, accuracy: 45 }; });
+    await page.click("[data-action='community-position-yes']");
+    await expect(page.locator(".community-position-status")).toContainText("You're not close enough, or the signal is weak.");
+    await settle(page);
+    await expect(page).toHaveScreenshot("community-tree-poor-fix.png", { fullPage: false });
+  });
+});
