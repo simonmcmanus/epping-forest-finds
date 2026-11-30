@@ -2525,7 +2525,7 @@ function communityCategoryIconHtml(key) {
       html = icon.startsWith("<img") ? icon.replace('class="app-icon"', 'class="app-icon community-log-cat-icon"') : escapeHtml(icon);
     }
   }
-  return html ? `<span class="community-log-cat" aria-hidden="true">${html}</span>` : "";
+  return html;
 }
 
 // The whole screen is drawn once, as a skeleton with every element in place and empty values that shimmer
@@ -2665,9 +2665,10 @@ async function communityRenderContributions() {
   const shown = entries.filter((e) => filter === "all" || (filter === "attention" ? COMMUNITY_ATTENTION_OUTCOMES : COMMUNITY_DONE_OUTCOMES).includes(e.outcome));
   const rows = shown.map(({ key, entry, outcome }) => {
     const label = communityTargetLabel(key, entry);
+    const catIcon = communityCategoryIconHtml(key);
     const name = label.href ? `<a href="${escapeHtml(label.href)}">${escapeHtml(label.text)}</a>` : escapeHtml(label.text);
     return `<li class="community-log-item">
-        <span class="community-log-icon">${communityIcon(COMMUNITY_STATUS_ICON[entry.status] || "check")}</span>${communityCategoryIconHtml(key)}
+        <span class="community-log-icon">${catIcon ? `<span class="community-log-cat" aria-hidden="true">${catIcon}</span>${communityIcon(COMMUNITY_STATUS_ICON[entry.status] || "check", "community-icon community-log-badge")}` : communityIcon(COMMUNITY_STATUS_ICON[entry.status] || "check")}</span>
         <span class="community-log-main"><span class="community-log-name">${name}</span><span class="community-log-status">${escapeHtml(COMMUNITY_STATUS_TEXT[entry.status] || entry.status)}${entry.ts ? ` · ${escapeHtml(communityRelativeDay(entry.ts))}` : ""}</span></span>
         <span class="community-pill community-outcome-${outcome}">${communityIcon(COMMUNITY_OUTCOME_ICON[outcome])}${escapeHtml(COMMUNITY_OUTCOME_TEXT[outcome])}</span>${label.issueUrl && /^https:\/\/github\.com\//.test(label.issueUrl) ? `<a class="community-issue-link" href="${escapeHtml(label.issueUrl)}" target="_blank" rel="noopener">View on GitHub</a>` : ""}${entry.failed ? `<span class="community-log-error"><span>${escapeHtml(entry.failed)}</span> <button type="button" class="community-link" data-action="community-retry" data-id="${escapeHtml(entry.id)}">Send again</button></span>` : ""}
       </li>`;

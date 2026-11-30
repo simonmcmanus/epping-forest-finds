@@ -198,7 +198,7 @@ test.describe("Community tree verification", () => {
     await expect(page.locator(".community-log-item")).toContainText("Verified here");
   });
 
-  test("Your Finds rows show the find's own category icon beside the status icon", async ({ page }) => {
+  test("Your Finds rows show the find's own category icon with the status icon on it", async ({ page }) => {
     await page.addInitScript(({ placeKey }) => {
       if (localStorage.getItem("seeded-cat-icons")) return;
       localStorage.setItem("seeded-cat-icons", "1");
