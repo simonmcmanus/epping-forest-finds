@@ -505,20 +505,24 @@ nothing to do with the Nearby view underneath them. Implemented by the router in
   since the walker may be standing where the list is wrong). It never changes row order or counts and
   survives the in-place list patch. The control is at least 48px tall. It is not part of the list's
   change check.
-- Tapping it opens the report as its own panel over the app, not inside or beneath the list, so the
-  list's GPS-driven rebuilds and reorders (rail tap, location or radius change) cannot move it and
-  typed text, the chosen kind, focus and the panel's position all survive them. Escape or Cancel closes
-  it and returns focus to the control; Tab stays inside it while it is open. The panel holds
-  **What's missing?** (Tree, Place, Something else), a details box
-  (required for Something else), a status line saying the report will use the current accurate GPS fix
-  (within 30 m), and Cancel, which closes the panel.
+- Tapping it opens the report as a **full-screen modal** (fixed, covering the whole viewport on a solid
+  surface, scrollable when tall, respecting the phone safe-area insets), still launched from that footer
+  control. Nothing of the Nearby list or the map shows behind it. It sits outside the list, so the list's
+  GPS-driven rebuilds and reorders (rail tap, location or radius change) cannot move it and typed text,
+  the chosen kind and focus survive them. Page scroll behind it is locked while it is open and restored on
+  close. Its header shows the title **Something missing from here?** and a labelled **Close** button (at
+  least 44px). Escape, Close or Cancel closes it and returns focus to the footer control; focus starts on
+  the first field and Tab stays inside while it is open. Like the other secondary screens it adds no
+  history entry, so browser Back does not close it. The body holds **What's missing?** (Tree, Place,
+  Something else), a details box (required for Something else), a status line saying the report will use
+  the current accurate GPS fix (within 30 m), and Cancel.
 - Without an accurate fix the form says what to do (turn on location, wait for GPS, step into the open)
   and does not send; the line under the form follows each new fix while the form is open (without
   pressing Send), and is not itself a live region, so a failure is announced once, by the status line.
   A "Something else" report with no details focuses the details box and marks it invalid, pointing at
   the status line.
-- After a successful send (sent or queued) Send stays disabled and Cancel reads **Close**, so a second
-  tap cannot file the same report again.
+- After a successful send (sent or queued) Send stays disabled and Cancel is replaced by the header **Close**, so a second
+  tap cannot file the same report again; Close then lets the walker report another item.
 - It files a `missing-from-nearby` report via `report-missing-data` (a reviewed GitHub issue labelled
   `missing-data`) at the walker's position, with the active filter titles (or "all") as context, and
   queues it in the outbox when offline. Tree reports do not use the community add-a-tree path, which needs a

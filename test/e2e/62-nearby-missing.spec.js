@@ -134,6 +134,58 @@ test.describe("Nearby: something missing from here", () => {
     expect(boxAfter).toEqual(boxBefore);
   });
 
+  for (const width of [320, 390, 414]) {
+    test(`the report fills the whole screen at ${width}px and hides the Nearby view behind it`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 700 });
+      await setup(page);
+      await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+      await toggle(page).click();
+      const modal = page.getByRole("dialog", { name: /missing/i });
+      await expect(modal).toBeVisible();
+      await expect(modal.getByRole("heading", { name: "Something missing from here?" })).toBeVisible();
+      const box = await modal.boundingBox();
+      expect(box).toEqual({ x: 0, y: 0, width, height: 700 });
+      // Whatever is at the centre and corners of the screen belongs to the modal, not the list or the map.
+      const covered = await page.evaluate(() => [[2, 2], [innerWidth / 2, innerHeight / 2], [innerWidth - 2, innerHeight - 2], [innerWidth / 2, innerHeight - 2]]
+        .every(([x, y]) => !!document.elementFromPoint(x, y)?.closest(".nearby-missing-overlay")));
+      expect(covered).toBe(true);
+      const closeBox = await modal.getByRole("button", { name: "Close" }).boundingBox();
+      expect(closeBox && closeBox.height).toBeGreaterThanOrEqual(44);
+      expect(closeBox && closeBox.width).toBeGreaterThanOrEqual(44);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    });
+  }
+
+  test("the header Close button returns to the Nearby view with focus on the footer control", async ({ page }) => {
+    await setup(page);
+    await toggle(page).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(toggle(page)).toBeFocused();
+  });
+
+  test("Escape closes the full-screen report and returns focus to the footer control", async ({ page }) => {
+    await setup(page);
+    await toggle(page).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(toggle(page)).toBeFocused();
+  });
+
+  test("page scroll is locked while the report is open and restored after closing", async ({ page }) => {
+    await setup(page);
+    const overflow = () => page.evaluate(() => getComputedStyle(document.documentElement).overflow + "/" + getComputedStyle(document.body).overflow);
+    const before = await overflow();
+    expect(before).not.toBe("hidden/hidden");
+    await toggle(page).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    expect(await overflow()).toBe("hidden/hidden");
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    expect(await overflow()).toBe(before);
+  });
+
   test("a second press after a successful send files nothing more and Cancel reads Close", async ({ page }) => {
     const sent = await captureReports(page);
     await setup(page);

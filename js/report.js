@@ -508,7 +508,13 @@ function openNearbyMissingForm(toggleButton) {
   overlay.setAttribute("role", "dialog");
   overlay.setAttribute("aria-modal", "true");
   overlay.setAttribute("aria-label", "Report something missing from here");
-  overlay.innerHTML = `<div class="nearby-missing">${nearbyMissingFormHtml()}</div>`;
+  overlay.innerHTML = `<header class="nearby-missing-head">
+      <h2 class="nearby-missing-title" id="nearbyMissingTitle">Something missing from here?</h2>
+      <button class="button button-ghost nearby-missing-close" type="button" data-action="cancel-nearby-missing">Close</button>
+    </header>
+    <div class="nearby-missing">${nearbyMissingFormHtml()}</div>`;
+  overlay.setAttribute("aria-labelledby", "nearbyMissingTitle");
+  overlay.removeAttribute("aria-label");
   overlay.addEventListener("click", (event) => {
     const cancel = event.target.closest("[data-action='cancel-nearby-missing']");
     if (cancel) { cancelNearbyMissingForm(overlay.querySelector(".nearby-missing")); return; }
@@ -526,6 +532,8 @@ function openNearbyMissingForm(toggleButton) {
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
   });
   document.body.appendChild(overlay);
+  document.documentElement.classList.add("nearby-missing-open");
+  document.body.classList.add("nearby-missing-open");
   const first = overlay.querySelector("input[type='radio']");
   if (first) first.focus();
 }
@@ -534,6 +542,8 @@ function cancelNearbyMissingForm(wrapper) {
   if (!wrapper) return;
   const overlay = wrapper.closest(".nearby-missing-overlay");
   if (overlay) overlay.remove();
+  document.documentElement.classList.remove("nearby-missing-open");
+  document.body.classList.remove("nearby-missing-open");
   const toggle = document.querySelector("[data-action='nearby-missing']");
   if (toggle) toggle.focus();
 }
@@ -598,10 +608,11 @@ async function submitNearbyMissingReport(wrapper) {
     else applyReportStatusContent(statusEl, thanks, "success", data && data.issueUrl);
     textarea.value = "";
     delete wrapper.dataset.requestId;
-    // One walker, one report: Send stays off and Cancel becomes Close, so a second tap cannot file it again.
+    // One walker, one report: Send stays off and the header Close is the way out, so a second tap cannot file it again.
     wrapper.dataset.sent = "true";
-    const cancelButton = wrapper.querySelector("[data-action='cancel-nearby-missing']");
-    if (cancelButton) cancelButton.textContent = "Close";
+    // The header already offers Close, so the form's own Cancel steps aside rather than duplicating it.
+    const cancelButton = wrapper.querySelector(".report-form-actions [data-action='cancel-nearby-missing']");
+    if (cancelButton) cancelButton.hidden = true;
   } catch {
     fail("Could not submit report. Please try again.");
   } finally {
