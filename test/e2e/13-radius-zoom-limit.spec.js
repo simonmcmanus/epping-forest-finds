@@ -185,10 +185,14 @@ test.describe("Radius zoom limit feedback", () => {
       const time = new Date("2026-11-15T12:00:00Z");
       await page.clock.install({ time });
       await page.clock.pauseAt(new Date(time.getTime() + 10_000));
-      const sample = () => page.evaluate(() => {
+      const sample = (withoutLimitLight = false) => page.evaluate((withoutLimitLight) => {
         // Exercise the actual display integration, so dropping the feedback from drawOverlay
         // cannot pass merely because an isolated helper can still paint a red circle.
-        drawOverlay();
+        // withoutLimitLight paints the same frame with the limit light switched off, so the ring
+        // can be read as it looks with nothing but the rest of the map on it.
+        const feedback = _walkingRadiusLimitFeedback, startedAt = feedback.startedAt;
+        if (withoutLimitLight) feedback.startedAt = null;
+        try { drawOverlay(); } finally { feedback.startedAt = startedAt; }
         const { center, radiusPx, tilted } = walkingRadiusScreenGeometry(true);
         const ctx = els.overlayCanvas.getContext("2d");
         const scale = state.canvasMotion.scale;
@@ -209,9 +213,26 @@ test.describe("Radius zoom limit feedback", () => {
         let redOverBlue = -255;
         for (let i = 0; i < pixels.length; i += 4) redOverBlue = Math.max(redOverBlue, pixels[i] - pixels[i + 2]);
         return { red, samples, redOverBlue };
-      });
+      }, withoutLimitLight);
       const before = await sample();
       expect(before.samples).toBeGreaterThan(8);
+      // On the CI runners other red content (pins, labels, artwork) turned up on the ring after
+      // the first reading and varied from run to run, so the reading taken before the gesture is
+      // not the ring's unlit look. Reproduce that deterministically: a red mark that arrives on
+      // the ring once the page has settled, and has nothing to do with the limit light.
+      await page.evaluate(() => {
+        const drawCommunityMarksOriginal = window.drawCommunityMarks;
+        window.drawCommunityMarks = function (ctx, toScreen) {
+          drawCommunityMarksOriginal.call(this, ctx, toScreen);
+          const { center, radiusPx, tilted } = walkingRadiusScreenGeometry(true);
+          const side = { x: center.x + radiusPx * Math.SQRT1_2, y: center.y - radiusPx * Math.SQRT1_2 };
+          const point = tilted ? tiltProjectScreenPoint(side) : side;
+          ctx.save();
+          ctx.fillStyle = "rgb(200, 30, 30)";
+          ctx.fillRect(point.x - 6, point.y - 6, 12, 12);
+          ctx.restore();
+        };
+      });
       await page.evaluate(() => {
         els.canvas.dispatchEvent(new Event("gesturestart", { bubbles: true, cancelable: true }));
         const change = new Event("gesturechange", { bubbles: true, cancelable: true });
@@ -221,7 +242,8 @@ test.describe("Radius zoom limit feedback", () => {
       await page.clock.runFor(16);
       await page.clock.fastForward(380);
       const lit = await sample();
-      expect(lit.red).toBeGreaterThan(before.red + 500);
+      const litWithout = await sample(true);
+      expect(lit.red).toBeGreaterThan(litWithout.red + 500);
       if (tilted) expect(lit.redOverBlue, "the radar wash must not turn the limit edge purple").toBeGreaterThan(20);
       await page.evaluate(() => els.canvas.dispatchEvent(new Event("gestureend", { bubbles: true, cancelable: true })));
       await page.clock.fastForward(280);
@@ -237,7 +259,11 @@ test.describe("Radius zoom limit feedback", () => {
         expect(extraFrames, "the radius edge light is gone within four frames of the 280 ms wait").toBeLessThan(4);
         await page.clock.runFor(16);
       }
-      expect((await sample()).red).toBeLessThan(before.red + 100);
+      // Compared with the ring as it looks right now without the limit light, not with the reading
+      // from before the gesture: other red on the ring is not a lingering light.
+      const released = await sample();
+      const releasedWithout = await sample(true);
+      expect(released.red).toBeLessThan(releasedWithout.red + 100);
     });
   }
 
