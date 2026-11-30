@@ -198,6 +198,34 @@ test.describe("Community tree verification", () => {
     await expect(page.locator(".community-log-item")).toContainText("Verified here");
   });
 
+  test("Your Finds rows show the find's own category icon beside the status icon", async ({ page }) => {
+    await page.addInitScript(({ placeKey }) => {
+      if (localStorage.getItem("seeded-cat-icons")) return;
+      localStorage.setItem("seeded-cat-icons", "1");
+      const now = Date.now();
+      localStorage.setItem("ff-community-local-v1", JSON.stringify({
+        "tree:17338": { id: "cat-icon-tree-01", kind: "tree", status: "VERIFIED", ts: now - 1000 },
+        [placeKey]: { id: "cat-icon-place-01", kind: "place", status: "OPEN_CONFIRMED", name: "Bald Faced Stag", ts: now - 2000 },
+        "feedback:cat-icon-fb-01": { id: "cat-icon-fb-01", kind: "feedback", status: "FEEDBACK", name: "A note", ts: now - 3000 },
+      }));
+    }, { placeKey: `place:id:${PLACE.id}` });
+    // Open a tree first so the tree and place data are loaded, then go to the Community screen.
+    await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+    await page.click("#reportToggle");
+    const rows = page.locator(".community-log-item");
+    await expect(rows).toHaveCount(3);
+    const treeRow = rows.filter({ hasText: "English Oak" });
+    await expect(treeRow.locator(".community-log-icon svg")).toBeVisible();
+    await expect(treeRow.locator("img[src*='oak']")).toBeVisible();
+    const placeRow = rows.filter({ hasText: "Bald Faced Stag" });
+    await expect(placeRow.locator(".community-log-icon svg")).toBeVisible();
+    await expect(placeRow.locator("img")).toBeVisible();
+    // Feedback has no category, so it shows only the status icon.
+    const feedbackRow = rows.filter({ hasText: "A note" });
+    await expect(feedbackRow.locator(".community-log-icon svg")).toBeVisible();
+    await expect(feedbackRow.locator("img")).toHaveCount(0);
+  });
+
   test("the Your Finds section is open and the whole tile opens its tree", async ({ page }) => {
     await page.route(REPORT_URL, (route) =>
       route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) })

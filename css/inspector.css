@@ -1951,6 +1951,8 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-log-item .community-pill { margin-left: auto; }
 .community-log-item .community-log-error, .community-log-item .community-issue-link { flex: 1 0 100%; }
 .community-log-icon { width: 34px; height: 34px; flex-shrink: 0; border-radius: 10px; display: grid; place-items: center; color: var(--tree); background: rgba(var(--forest-rgb), 0.1); }
+.community-log-cat { width: 28px; height: 28px; flex-shrink: 0; display: grid; place-items: center; font-size: 1.2rem; line-height: 1; }
+.community-log-cat .community-log-cat-icon { width: 28px; height: 28px; object-fit: contain; }
 .community-filter { display: flex; gap: 6px; margin-top: 10px; overflow-x: auto; }
 .community-filter-btn { flex: none; min-height: 36px; padding: 0 14px; border-radius: 999px; border: var(--c-hairline); background: #fff; font: inherit; font-size: 0.8rem; font-weight: 700; color: var(--muted); cursor: pointer; }
 .community-filter-btn.is-active { background: var(--tree); border-color: var(--tree); color: #fff; }
