@@ -17,10 +17,11 @@ const PINS = [
   { key: "place:id:node/3", lat: 51.68, lon: -0.03, status: "conflict", st: "RENAMED", outcome: "conflicting", n: 2, t: T - 7200000 },
 ];
 
-async function openAdmin(page, onReports) {
+async function openAdmin(page, onReports, { roads = null } = {}) {
   await skipOnboarding(page);
   await page.clock.setFixedTime(new Date("2026-10-22T13:00:00Z"));
   await page.route(/\/data\/(epping-forest-land|epping-buffer-land|local-environment|local-roads|local-paths)\.geojson/, (route) => json(route, 200, EMPTY));
+  if (roads) await page.route(/\/data\/local-roads\.geojson/, roads);
   await page.route(/\/api\/admin\/me/, (route) => json(route, 200, { signedIn: true, name: "Test Admin" }));
   await page.route(/\/api\/admin\/tracks/, (route) => json(route, 200, TRACKS));
   await page.route(/\/api\/admin\/reports/, onReports);
@@ -111,5 +112,29 @@ test.describe("Admin map place reports snapshots", () => {
     await expect(page.locator("#adminReportsNote")).toContainText("Showing the most recent 3; 7 older not shown.");
     await settled(page);
     await expect(MAP(page)).toHaveScreenshot("admin-map-place-reports-truncated.png");
+  });
+
+  test("snapshot: admin map, place reports off", async ({ page }) => {
+    await openAdmin(page, () => { throw new Error("the reports endpoint must not be called while the layer is off"); });
+    await expect(page.getByRole("button", { name: "Place reports" })).toHaveAttribute("aria-pressed", "false");
+    await expect(page.locator(".admin-legend-report").first()).toBeHidden();
+    await expect(page.locator("#adminReportsNote")).toHaveText("");
+    await settled(page);
+    await expect(MAP(page)).toHaveScreenshot("admin-map-place-reports-off.png");
+  });
+
+  test("snapshot: admin map, layer note failed with Retry", async ({ page }) => {
+    await openAdmin(page, loaded, { roads: (route) => route.fulfill({ status: 500, contentType: "text/plain", body: "x" }) });
+    await expect(page.locator("#adminLayerStatus")).toHaveText("Couldn't load the roads layer.");
+    await expect(page.locator("#adminLayerNote .admin-layer-retry")).toBeVisible();
+    await settled(page);
+    await expect(MAP(page)).toHaveScreenshot("admin-map-layer-note-failed.png");
+  });
+
+  test("snapshot: admin map, layer note loading", async ({ page }) => {
+    await openAdmin(page, loaded, { roads: () => new Promise(() => {}) });
+    await expect(page.locator("#adminLayerStatus")).toHaveText("Loading roads...");
+    await settled(page);
+    await expect(MAP(page)).toHaveScreenshot("admin-map-layer-note-loading.png");
   });
 });
