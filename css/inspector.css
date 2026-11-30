@@ -1942,11 +1942,12 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-stats strong { font-size: 1.35rem; line-height: 1.1; color: var(--ink); }
 .community-stats span { grid-column: 2; font-size: 0.72rem; line-height: 1.2; color: var(--muted); }
 
-.community-log { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
+.community-log { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 0; }
 .community-log-item {
   display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center;
-  padding: 10px 12px; border: var(--c-hairline); border-radius: var(--c-radius); background: #fff;
+  padding: 10px 12px; border-top: var(--c-hairline); background: transparent;
 }
+.community-log-item:last-child { border-bottom: var(--c-hairline); }
 .community-log-item .community-log-main { flex: 1 1 120px; }
 .community-log-item .community-pill { margin-left: auto; }
 .community-log-item .community-log-error, .community-log-item .community-issue-link { flex: 1 0 100%; }
@@ -2860,7 +2861,6 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 
 .community-action-row,
 .community-feedback-link,
-.community-log-item,
 .community-account-card {
   box-shadow: var(--inspector-shadow-small);
 }
@@ -2875,7 +2875,6 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .community-badge-tile,
 .community-feedback-link,
 .community-account-card,
-.community-log-item,
 .community-action-row,
 .report-form {
   background: var(--surface);
