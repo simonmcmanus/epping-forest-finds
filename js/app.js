@@ -259,6 +259,7 @@ const state = {
   // camera carries on from the scale it had. A fresh visit to Nearby turns auto zoom on again.
   nearbyAutoZoomOff: false,
   nearbyZoomRatio: null,
+  nearbyZoomOffByGesture: false,
   nearbyZoomButtonShown: false,
   // Late data (tree chunks, cows, places) can change which rows are nearest after the camera has fitted.
   // nearbyFitScale is the scale of the app's own last plain-flat-Nearby fit; nearbyDataLanded says data
@@ -5880,8 +5881,14 @@ function nearbyFrameCount(reuse = false) {
 // The reader has taken the camera with a zoom gesture (pinch, wheel, trackpad) on plain Nearby.
 // Called as the gesture begins, before the walking radius moves, so the camera starts from the scale
 // it has now.
-function markNearbyAutoZoomOff() {
-  if (state.nearbyAutoZoomOff || !nearbyPlainFramingApplies()) return;
+//
+// byGesture says who ended auto zoom: the reader's own zoom (the default) or browsing a spot (setNearbyAnchor),
+// which only holds the zoom for the length of the browse. The two are tracked apart, so clearing the browse
+// point gives auto zoom back unless the reader also zoomed (nearbyZoomOffByGesture).
+function markNearbyAutoZoomOff(byGesture = true) {
+  if (!nearbyPlainFramingApplies()) return;
+  if (byGesture) state.nearbyZoomOffByGesture = true;
+  if (state.nearbyAutoZoomOff) { syncNearbyZoomButton(); return; }
   const frame = nearbyFrameRadiusMetres(true);
   const walking = walkingDistanceToMetres(state.walkingDistanceMinutes);
   // The ratio that reproduces the scale on screen right now: the frame's own scale (with the fit's
@@ -5894,19 +5901,22 @@ function markNearbyAutoZoomOff() {
     ? (frame * frameFit.scale * (1 - HEADING_UP_SCALE_BUFFER_RATIO)) / current / walking
     : null;
   state.nearbyAutoZoomOff = true;
-  syncNearbyZoomButton();
+  // A browse (byGesture false) is mid-way through setting its anchor: the next draw syncs the button.
+  if (byGesture) syncNearbyZoomButton();
 }
 
 // A fresh visit to Nearby: auto zoom is on again.
 function resetNearbyAutoZoom() {
   state.nearbyAutoZoomOff = false;
+  state.nearbyZoomOffByGesture = false;
   state.nearbyZoomRatio = null;
 }
 
 // "Zoom to nearest N": turns auto zoom back on and fits you plus the nearest rows in one move.
 // Focus moves to the Nearby heading (the button is about to disappear) and the new state is announced.
 function zoomToNearestRows() {
-  if (!nearbyPlainFramingApplies()) return;
+  // Under 3D tilt the ring framing stays whatever auto zoom says, so there is nothing for the button to do.
+  if (!nearbyPlainFramingApplies() || tiltActive()) return;
   const count = nearbyFrameCount();
   resetNearbyAutoZoom();
   syncNearbyZoomButton();
@@ -5929,11 +5939,17 @@ function syncNearbyZoomButton() {
   if (state.nearbyDataLanded) adoptNearbyFrameOnce();
   // Leaving Nearby for a secondary screen ends the visit: coming back starts with auto zoom on.
   if (secondaryScreenActive() && state.nearbyAutoZoomOff) resetNearbyAutoZoom();
+  // Browsing a spot held the zoom only for the length of the browse: once it is cleared (the reset bar, a
+  // slide back to you, Nearby, a selection) auto zoom is back, unless the reader also zoomed by gesture.
+  if (state.nearbyAutoZoomOff && !state.nearbyZoomOffByGesture && !state.nearbyAnchor) resetNearbyAutoZoom();
   const button = els.nearbyZoomButton;
   if (!button) return;
+  // The button is for plain flat Nearby: under 3D tilt the ring framing stays, so a zoom the reader made
+  // while tilted waits (their gesture state is kept) and the button shows once the phone is lowered.
+  const offered = state.nearbyAutoZoomOff && !state.nearbyAnchor && !tiltActive();
   // From the rows selectOverview last warmed: a draw never rescans the list (nearbyFrameRows).
-  const count = state.nearbyAutoZoomOff && !state.nearbyAnchor ? nearbyFrameCount(true) : 0;
-  const show = state.nearbyAutoZoomOff && count > 0 && !state.nearbyAnchor;
+  const count = offered ? nearbyFrameCount(true) : 0;
+  const show = offered && count > 0;
   if (show) {
     const label = nearbyZoomButtonLabel(count);
     const text = button.querySelector(".nearby-zoom-label");

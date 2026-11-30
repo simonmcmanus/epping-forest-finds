@@ -540,6 +540,10 @@ globalThis.__forestFindsTest = {
   walkingDistanceToMetres,
   cameraRadiusWorldUnits,
   nearbyZoomButtonLabel,
+  syncNearbyZoomButton,
+  zoomToNearestRows,
+  noteNearbyDataLanded,
+  adoptNearbyFrameOnce,
   nearbyFrameRows,
   nearbyFrameRadiusMetres,
   nearbyCameraRadiusMetres,
@@ -1018,6 +1022,9 @@ function resetData(app) {
   app.state.nearbyAnchor = null;
   app.state.nearbyAutoZoomOff = false;
   app.state.nearbyZoomRatio = null;
+  app.state.nearbyZoomOffByGesture = false;
+  app.state.nearbyDataLanded = false;
+  app.state.nearbyFitScale = null;
   app.state.nearbyZoomButtonShown = false;
   app.state.nearbyOriginTransition = null;
   app.state.nearbyFilterChangeOrigin = null;
@@ -3821,10 +3828,106 @@ test("Nearby auto zoom frames plain Nearby only: selections and secondary screen
   app.state.overviewFilters = ["trees"];
   app.state.trees.push({ id: "t1", recordNumber: "9100", commonName: "T1", ...makePoint(app, 0.00002, 0) });
   assert.equal(app.nearbyCameraRadiusMetres(), app.nearbyFrameRadiusMetres(), "plain flat Nearby frames the five-row circle");
+  assert.equal(
+    app.cameraRadiusWorldUnits(), app.walkingRadiusWorldUnits(app.nearbyFrameRadiusMetres()),
+    "plain Nearby frames the five-row circle, which is smaller than the ring",
+  );
+  assert.ok(app.cameraRadiusWorldUnits() < app.walkingRadiusWorldUnits(), "the five-row circle is tighter than the walking ring");
   app.state.selected = { type: "settings" };
   assert.equal(app.nearbyCameraRadiusMetres(), null, "a secondary screen frames the ring");
+  assert.equal(app.cameraRadiusWorldUnits(), app.walkingRadiusWorldUnits(), "so the camera radius is the walking radius there");
   app.state.selected = null;
-  assert.equal(app.cameraRadiusWorldUnits(), app.cameraRadiusWorldUnits());
+});
+
+// The return button lives in app.html; the unit DOM has no markup, so stand one in at the boundary.
+function withZoomButtonStub(run) {
+  const original = { button: app.els.nearbyZoomButton, status: app.els.nearbyZoomStatus };
+  const label = { textContent: "" };
+  app.els.nearbyZoomButton = { hidden: true, querySelector: () => label };
+  app.els.nearbyZoomStatus = { textContent: "" };
+  app.state.nearbyZoomButtonShown = false;
+  try { run(app.els.nearbyZoomButton, app.els.nearbyZoomStatus); } finally {
+    app.els.nearbyZoomButton = original.button;
+    app.els.nearbyZoomStatus = original.status;
+  }
+}
+
+function setUpPlainNearbyWithTrees() {
+  resetData(app);
+  app.state.dataLoaded = true;
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.selected = null;
+  app.state.overviewFilters = ["trees"];
+  app.state.trees.push({ id: "t1", recordNumber: "9100", commonName: "T1", ...makePoint(app, 0.0004, 0) });
+}
+
+test("browsing a spot holds the zoom only for the length of the browse: clearing it gives auto zoom back with no button", () => {
+  setUpPlainNearbyWithTrees();
+  withZoomButtonStub((button) => {
+    const anchor = makePoint(app, 0.004, 0.004);
+    app.setNearbyAnchor(anchor.latitude, anchor.longitude, anchor.point);
+    app.syncNearbyZoomButton();
+    assert.equal(app.state.nearbyAutoZoomOff, true, "browsing keeps the zoom the reader had");
+    assert.equal(button.hidden, true, "and no return button while browsing");
+    app.clearNearbyAnchor();
+    app.syncNearbyZoomButton();
+    assert.equal(app.state.nearbyAutoZoomOff, false, "back on your own position, auto zoom is back");
+    assert.equal(button.hidden, true, "and the button never showed");
+    assert.equal(app.nearbyCameraRadiusMetres(), app.nearbyFrameRadiusMetres());
+  });
+});
+
+test("a zoom gesture made while browsing outlives the browse: the button shows once the browse point is cleared", () => {
+  setUpPlainNearbyWithTrees();
+  withZoomButtonStub((button) => {
+    const anchor = makePoint(app, 0.004, 0.004);
+    app.setNearbyAnchor(anchor.latitude, anchor.longitude, anchor.point);
+    app.markNearbyAutoZoomOff(); // what beginZoomGesture does for a pinch, wheel or trackpad zoom
+    app.clearNearbyAnchor();
+    app.syncNearbyZoomButton();
+    assert.equal(app.state.nearbyAutoZoomOff, true, "the reader's own zoom stays");
+    assert.equal(button.hidden, false, "so the way back is offered");
+  });
+});
+
+test("under 3D tilt a zoom gesture is kept for later but the button waits for the phone to be lowered", () => {
+  enterNearby3D(app);
+  app.state.dataLoaded = true;
+  withZoomButtonStub((button, status) => {
+    app.markNearbyAutoZoomOff();
+    app.syncNearbyZoomButton();
+    assert.equal(app.state.nearbyAutoZoomOff, true);
+    assert.equal(button.hidden, true, "no button while tilted: the ring framing stays");
+    app.zoomToNearestRows();
+    assert.equal(app.state.nearbyAutoZoomOff, true, "the button does nothing under tilt");
+    assert.equal(status.textContent, "", "and announces nothing");
+    // The phone is lowered: the reader's zoom is theirs, so the way back appears.
+    app.state.tiltBetaSmoothed = 0;
+    app.state.tiltBetaTarget = 0;
+    assert.equal(app.tiltActive(), false);
+    app.syncNearbyZoomButton();
+    assert.equal(button.hidden, false, "the button shows once the phone is level");
+  });
+});
+
+test("late data puts the camera onto the five-row frame only while it is still on the app's own fit, and as a snap", () => {
+  setUpPlainNearbyWithTrees();
+  app.state.trees = [];
+  app.ensureOverviewTargetsVisible({ animate: false, force: true });
+  const ring = app.state.viewport.scale;
+  assert.ok(app.state.nearbyFitScale > 0, "the app's own fit is remembered");
+  // The loader assigns a new array when the trees land.
+  app.state.trees = [{ id: "t1", recordNumber: "9100", commonName: "T1", ...makePoint(app, 0.0004, 0) }];
+  app.noteNearbyDataLanded();
+  assert.equal(app.state.viewportAnimationFrame == null, true, "adopting the frame starts no animation");
+  assert.ok(app.state.viewport.scale > ring * 1.5, "the camera is on the tighter five-row frame");
+
+  // A camera the reader has moved is left alone when data lands.
+  app.state.trees = [...app.state.trees, { id: "t2", recordNumber: "9101", commonName: "T2", ...makePoint(app, 0.0012, 0) }];
+  app.state.viewport = { ...app.state.viewport, scale: app.state.viewport.scale * 0.5 };
+  const moved = { ...app.state.viewport };
+  app.noteNearbyDataLanded();
+  assert.equal(app.state.viewport.scale, moved.scale, "a camera that is not on the app's fit is not touched");
 });
 
 test("a zoom gesture on Nearby turns auto zoom off and the camera carries on from the scale it had", () => {
