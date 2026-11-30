@@ -134,6 +134,61 @@ class StopDisruptionFindingsTests(unittest.TestCase):
         self.assertEqual(findings[0]["place"], "Epping Forest area")
 
 
+def bus_disruption(text, stop_name="Chigwell Station", **extra):
+    return {"description": text, "closureText": "Closed", "affectedStops": [{"commonName": stop_name}], **extra}
+
+
+class DuplicateCollapseTests(unittest.TestCase):
+    def test_repeated_identical_line_statuses_collapse_to_one(self):
+        line = disrupted_line("central", "Central", 9, "Minor Delays", description="Minor delays.")
+        line["lineStatuses"] = line["lineStatuses"] * 4
+        found = line_status_findings([line], TEST_LINES)
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0]["title"], "Central line: Minor Delays")
+
+    def test_three_identical_bus_stop_disruptions_collapse_to_one(self):
+        text = "Bus stop closed until 19:00 Tuesday 24 November due to sewer works at High Road, Chigwell"
+        found = stop_disruption_findings([{"description": text, "closureText": "Closed"} for _ in range(3)])
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0]["body"], text)
+
+    def test_whitespace_only_differences_collapse(self):
+        found = stop_disruption_findings([bus_disruption("Stop  closed."), bus_disruption("Stop closed. ")])
+        self.assertEqual(len(found), 1)
+
+    def test_same_title_different_bodies_are_both_kept_in_order(self):
+        found = stop_disruption_findings([
+            {"description": "Closed for sewer works.", "closureText": "Closed"},
+            {"description": "Closed for resurfacing.", "closureText": "Closed"},
+            {"description": "Closed for sewer works.", "closureText": "Closed"},
+        ])
+        self.assertEqual([f["title"] for f in found], ["Bus stop disruption: Epping Forest area"] * 2)
+        self.assertEqual([f["body"] for f in found], ["Closed for sewer works.", "Closed for resurfacing."])
+
+    def test_collapsed_copies_keep_every_map_point(self):
+        a = bus_disruption("Closed.", affectedStops=[{"commonName": "X", "lat": 51.6, "lon": 0.1}])
+        b = bus_disruption("Closed.", affectedStops=[{"commonName": "X", "lat": 51.7, "lon": 0.2}])
+        found = stop_disruption_findings([a, b])
+        self.assertEqual(len(found), 1)
+        self.assertEqual(len(found[0]["points"]), 2)
+
+    def test_healthy_and_empty_cases_stay_empty(self):
+        self.assertEqual(stop_disruption_findings([]), [])
+        self.assertEqual(stop_disruption_findings(None), [])
+        self.assertEqual(line_status_findings([good_service_line("central", "Central")], TEST_LINES), [])
+
+    def test_collect_collapses_across_sections_and_still_reports_failure(self):
+        line = disrupted_line("central", "Central", 9, "Minor Delays", description="Minor delays.")
+        twin = tfl_transit_status.line_status_findings([line], TEST_LINES)[0]
+        with mock.patch.object(tfl_transit_status, "fetch_line_statuses", return_value=[]), \
+             mock.patch.object(tfl_transit_status, "line_status_findings", return_value=[twin, dict(twin)]), \
+             mock.patch.object(tfl_transit_status, "fetch_bus_stop_ids", side_effect=urllib.error.URLError("x")):
+            findings, failures = tfl_transit_status.collect_with_failures()
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(len(failures), 1)
+        self.assertIn("bus stop lookup", failures[0])
+
+
 class FindingCoordinatesTests(unittest.TestCase):
     STOPS = [
         {"commonName": "Epping", "lat": 51.6937, "lon": 0.1139},
