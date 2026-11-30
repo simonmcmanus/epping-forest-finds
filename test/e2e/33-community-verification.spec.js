@@ -1322,3 +1322,127 @@ test.describe("Community screen when the user is away from the forest", () => {
     await expect.poll(() => page.evaluate(() => !state.userInMapArea && state.viewport.scale / state.baseFitScale > 1.5)).toBe(true);
   });
 });
+
+test.describe("Reward on Nearby after a tree check", () => {
+  const ROW = `.nearest-item[data-overview-type="tree"][data-overview-key="${FIXTURE_TREE.hashKey}"]`;
+
+  // Open the tree's page as a walker standing at it, with the report endpoint answering.
+  async function openTreeAtTree(page) {
+    await page.route(REPORT_URL, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) }));
+    await page.route(OVERLAY_URL, (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: {} }) }));
+    await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+    await page.evaluate((rn) => {
+      const tree = state.trees.find((t) => String(t.recordNumber ?? t.id) === rn);
+      const latitude = Number(tree.latitude);
+      const longitude = Number(tree.longitude);
+      state.userLocation = { latitude, longitude, accuracy: 5, isDefault: false, point: projectLonLat(longitude, latitude) };
+      state.overviewFilters = [];
+    }, FIXTURE_TREE.recordNumber);
+  }
+
+  test("verifying a tree returns to Nearby, where that tree's row is marked just verified and the thanks is announced", async ({ page }) => {
+    await openTreeAtTree(page);
+    await openCheck(page);
+    await page.click("[data-action='community-report'][data-status='VERIFIED']");
+    await expect(page.locator("#inspectorBody .tree-detail")).toHaveCount(0);
+    await expect(page.locator("#inspectorBody .nearest-list")).toBeVisible();
+    await expect(page.locator(ROW)).toHaveClass(/is-just-verified/);
+    await expect(page.locator(ROW)).toHaveClass(/is-verified/);
+    await expect(page.locator(`${ROW} .nearest-community-slot`)).toContainText("Verified by you");
+    await expect(page.locator("#communityAnnounce")).toHaveText("Verified. Thanks, that's one more checked.");
+    // The celebration ends on its own; the tint stays.
+    await expect(page.locator(ROW)).not.toHaveClass(/is-just-verified/);
+    await expect(page.locator(ROW)).toHaveClass(/is-verified/);
+  });
+
+  test("a problem report returns to Nearby with a neutral pulse and no green tint", async ({ page }) => {
+    await openTreeAtTree(page);
+    await openCheck(page);
+    await page.click(".community-or");
+    await page.click("[data-action='community-report'][data-status='NOT_HERE']");
+    await expect(page.locator("#inspectorBody .tree-detail")).toHaveCount(0);
+    await expect(page.locator(ROW)).toHaveClass(/is-just-reported/);
+    await expect(page.locator(ROW)).not.toHaveClass(/is-verified|is-just-verified/);
+    await expect(page.locator(`${ROW} .nearest-community-slot`)).toContainText("Problem reported by you");
+    await expect(page.locator("#communityAnnounce")).toHaveText("Thanks, reported.");
+    await expect(page.locator(ROW)).not.toHaveClass(/is-just-reported/);
+    // No wash at rest for a report.
+    expect(await page.locator(ROW).evaluate((el) => getComputedStyle(el, "::before").content)).toBe("none");
+  });
+
+  test("with reduced motion the verified row gets a static tint and no scale or badge animation", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openTreeAtTree(page);
+    await openCheck(page);
+    await page.click("[data-action='community-report'][data-status='VERIFIED']");
+    await expect(page.locator(ROW)).toHaveClass(/is-just-verified/);
+    const motion = await page.locator(ROW).evaluate((el) => {
+      const names = (node, pseudo) => getComputedStyle(node, pseudo).animationName;
+      return {
+        row: names(el),
+        badge: names(el.querySelector(".nearest-community-clue")),
+        ring: names(el.querySelector(".nearest-community-clue"), "::after"),
+        tint: Number(getComputedStyle(el, "::before").opacity),
+      };
+    });
+    expect(motion.row).toBe("none");
+    expect(motion.badge).toBe("none");
+    expect(motion.ring).toBe("none");
+    expect(motion.tint).toBeGreaterThan(0);
+    await expect(page.locator("#communityAnnounce")).toHaveText("Verified. Thanks, that's one more checked.");
+  });
+
+  test.describe("with motion allowed", () => {
+    test.use({ reducedMotion: "no-preference" });
+
+    test("the row pulses, then its badge pulses a beat later", async ({ page }) => {
+      await openTreeAtTree(page);
+      await openCheck(page);
+      await page.click("[data-action='community-report'][data-status='VERIFIED']");
+      await expect(page.locator(ROW)).toHaveClass(/is-just-verified/);
+      const motion = await page.locator(ROW).evaluate((el) => {
+        const badge = el.querySelector(".nearest-community-clue");
+        const row = getComputedStyle(el);
+        const b = getComputedStyle(badge);
+        return { row: row.animationName, rowDur: row.animationDuration, badge: b.animationName, badgeDelay: b.animationDelay, ring: getComputedStyle(badge, "::after").animationName };
+      });
+      expect(motion.row).not.toBe("none");
+      expect(motion.badge).not.toBe("none");
+      expect(motion.ring).not.toBe("none");
+      expect(parseFloat(motion.badgeDelay)).toBeGreaterThan(0);
+    });
+  });
+
+  test("a second check on another tree rewards only that tree's row", async ({ page }) => {
+    await openTreeAtTree(page);
+    await openCheck(page);
+    await page.click("[data-action='community-report'][data-status='VERIFIED']");
+    await expect(page.locator(ROW)).toHaveClass(/is-just-verified/);
+    await expect(page.locator(ROW)).not.toHaveClass(/is-just-verified/);
+    const other = page.locator(`.nearest-item[data-overview-type="tree"]:not([data-overview-key="${FIXTURE_TREE.hashKey}"])`).first();
+    const otherKey = await other.getAttribute("data-overview-key");
+    await other.click();
+    await openCheck(page);
+    await page.click("[data-action='community-report'][data-status='VERIFIED']");
+    const otherRow = page.locator(`.nearest-item[data-overview-key="${otherKey}"]`);
+    await expect(otherRow).toHaveClass(/is-just-verified/);
+    await expect(page.locator(".nearest-item.is-just-verified")).toHaveCount(1);
+    // The first tree stays marked as verified, quietly.
+    await expect(page.locator(ROW)).toHaveClass(/is-verified/);
+    await expect(page.locator(ROW)).not.toHaveClass(/is-just-verified/);
+  });
+
+  test("a row that is not in the Nearby list is skipped without an error", async ({ page }) => {
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.route(REPORT_URL, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) }));
+    await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+    await openCheck(page);
+    await page.evaluate(() => { state.overviewFilters = ["cows"]; });
+    await page.click("[data-action='community-report'][data-status='VERIFIED']");
+    await expect(page.locator("#inspectorBody .tree-detail")).toHaveCount(0);
+    await expect(page.locator("#communityAnnounce")).toHaveText("Verified. Thanks, that's one more checked.");
+    expect(errors).toEqual([]);
+  });
+});

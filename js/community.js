@@ -573,9 +573,24 @@ function communityNearestClueSlotHtml(type, item) {
   return `<span class="nearest-community-slot" data-community-clue-target="${escapeHtml(target)}">${communityNearestClueInnerHtml(target)}</span>`;
 }
 
+// A row for something the user has verified keeps a faint green tint (the class is rendered with the
+// row and kept in step by communityRefreshVerifiedSlots), so verified items stay marked on later visits.
+function communityNearestRowStateClass(type, item) {
+  const target = communityNearestTarget(type, item);
+  return target && communityNearestRowIsVerified(target) ? " is-verified" : "";
+}
+
+function communityNearestRowIsVerified(target) {
+  if (!target || !communityEnabled()) return false;
+  const mine = communityReadLocal()[target];
+  return Boolean(mine && (mine.status === "VERIFIED" || mine.status === "OPEN_CONFIRMED"));
+}
+
 function communityRefreshVerifiedSlots() {
   communityLiveAll(".nearest-community-slot").forEach((slot) => {
     slot.innerHTML = communityNearestClueInnerHtml(slot.dataset.communityClueTarget);
+    const row = slot.closest(".nearest-item");
+    if (row) row.classList.toggle("is-verified", communityNearestRowIsVerified(slot.dataset.communityClueTarget));
   });
   // A tree detail can be rendered before the optimistic report has been written (or while the
   // feature gate is finishing). Keep the header slot in sync with the place flow so a newly
@@ -1464,6 +1479,49 @@ function communityAnswered(section, hadFocus) {
   if (entry) communityAnnounce(`Saved. You reported: ${COMMUNITY_STATUS_TEXT[entry.status] || entry.status}. Thanks for checking.`);
 }
 
+// Whether this tree check was made on that tree's own detail screen, which is the one a check leaves.
+function communityTreeDetailIsOpen(target) {
+  const sel = typeof state !== "undefined" ? state.selected : null;
+  return Boolean(sel && sel.type === "tree" && sel.item && communityTreeTarget(sel.item) === target);
+}
+
+// After a tree check the user goes back to Nearby by the ordinary return (same slide), and the row for the
+// tree just checked plays its reward once that slide has settled. The announcement is made at once.
+function communityReturnToNearbyWithReward(target, positive) {
+  communityAnnounce(positive ? "Verified. Thanks, that's one more checked." : "Thanks, reported.");
+  if (typeof goToInitialView !== "function") return;
+  goToInitialView();
+  const slide = typeof _transitionAnimation !== "undefined" ? _transitionAnimation : null;
+  const play = () => communityPlayRowReward(target, positive);
+  if (slide && slide.finished) slide.finished.then(play, play);
+  else requestAnimationFrame(play);
+}
+
+function communityPlayRowReward(target, positive) {
+  const slot = communityLiveAll(".nearest-community-slot").find((el) => el.dataset.communityClueTarget === target);
+  const row = slot && slot.closest(".nearest-item");
+  if (!row) return;
+  const cls = positive ? "is-just-verified" : "is-just-reported";
+  // Pressing Verify from the keyboard leaves focus nowhere once the detail screen is gone: land on the row.
+  if (!document.activeElement || document.activeElement === document.body) row.focus({ preventScroll: true });
+  row.classList.remove("is-just-verified", "is-just-reported");
+  void row.offsetWidth; // restart this row's sequence from the top
+  row.classList.add(cls);
+  // Nothing animating at all (animations off): there is nothing to wait for.
+  setTimeout(() => {
+    if (row.isConnected && !row.getAnimations({ subtree: true }).length) row.classList.remove(cls);
+  }, 120);
+}
+
+if (typeof document !== "undefined" && document.addEventListener) {
+  // The row's wash is the longest part of the sequence; when it ends the celebration is over.
+  document.addEventListener("animationend", (event) => {
+    const row = event.target;
+    if (!row || !row.classList || !/^nearest-wash/.test(event.animationName)) return;
+    row.classList.remove("is-just-verified", "is-just-reported");
+  });
+}
+
 async function communityHandleChoice(button) {
   const section = button.closest(".community-check");
   if (!section) return;
@@ -1488,6 +1546,11 @@ async function communityHandleChoice(button) {
   delete section.dataset.editing;
   communityRefreshSections();
   communityRefreshVerifiedSlots();
+  // The first-location adventure keeps its own +10 card on this screen, so that check stays put.
+  if (section.dataset.adventure !== "1" && communityTreeDetailIsOpen(target)) {
+    communityReturnToNearbyWithReward(target, status === "VERIFIED");
+    return;
+  }
   communityAnswered(section, hadFocus);
 }
 
