@@ -1062,7 +1062,11 @@ test.describe("Nudge pulse and Verify ring never stack", () => {
       await expect(page.locator(CARD)).toHaveAttribute("data-tier", "near");
       await waitForUiToSettle(page);
       await installNudgeHere(page);
-      await page.clock.install();
+      // Freeze time: an installed clock still runs in real time until paused, so on a slow runner the first
+      // pulse's 2.6 s could elapse between steps and the test would be measuring the machine, not the pulse.
+      const start = Date.now();
+      await page.clock.install({ time: start });
+      await page.clock.pauseAt(start + 60000); // well past any real time spent getting here
       await page.evaluate(() => {
         localStorage.removeItem("ff-community-nudge-seen-v1");
         nudgeHere();
