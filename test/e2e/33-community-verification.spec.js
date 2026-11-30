@@ -666,14 +666,16 @@ test.describe("Community screen layout", () => {
     await expect(page.locator(".community-action-card .community-action-row")).toHaveAttribute("href", "/nearby/trees");
   });
 
-  test("the sheet opens taller than on other screens, leaving less map", async ({ page }) => {
+  test("the sheet opens at the same height as on other screens, so the map is not squeezed", async ({ page }) => {
     // The bottom sheet only exists in the phone layout; on desktop the inspector is a side panel.
     test.skip(page.viewportSize().width > 760, "phone layout only");
     await setup(page, "/settings");
     const settingsHeight = (await page.locator("#inspector").boundingBox()).height;
     await page.click("#reportToggle");
     await expect(page.locator(".community-action-card")).toBeVisible();
-    await expect.poll(async () => (await page.locator("#inspector").boundingBox()).height).toBeGreaterThan(settingsHeight);
+    // Every screen shares one expanded footprint (css/map-ui.css), so Community must not grow
+    // past Settings and take map away.
+    await expect.poll(async () => (await page.locator("#inspector").boundingBox()).height).toBeCloseTo(settingsHeight, 0);
   });
 });
 
