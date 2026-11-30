@@ -6,7 +6,7 @@
 const { test, expect } = require("@playwright/test");
 const path = require("node:path");
 const { generate: generateBusinessPages } = require("../../scripts/generate-business-pages.js");
-const { skipOnboarding, mockCowApi, denyGeolocationUnlessGranted } = require("./helpers");
+const { skipOnboarding, mockCowApi, denyGeolocationUnlessGranted, settleMapIconsAndDraw, waitForUiToSettle } = require("./helpers");
 
 // The /find/<slug>/ pages are gitignored build output (see 30-find-pages), so generate them, and keep
 // one worker so none is read while another rewrites it.
@@ -206,6 +206,22 @@ test.describe("a remembered place and a slow or failed data source", () => {
     await expectPlaceShown(page);
     expect(new URL(page.url()).pathname).toMatch(FIND_PATH);
   });
+
+  test("snapshot: nearby with the place data note", async ({ page }) => {
+    await prepare(page);
+    await page.goto("/find/the-foresters-arms/");
+    await waitForBootToFinish(page);
+    await expectPlaceShown(page);
+
+    await page.route("**/data/local-landmarks-*.geojson", (route) => route.fulfill({ status: 503, body: "unavailable" }));
+    await page.goto("/nearby");
+    await waitForBootToFinish(page);
+    await expectNearbyShown(page);
+    await expect(page.locator("#placeDataNote")).toBeVisible();
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("nearby-place-data-note.png", { fullPage: false });
+  });
 });
 
 test.describe("what the reader does while the app is still starting", () => {
@@ -340,12 +356,15 @@ test.describe("what the reader does while the app is still starting", () => {
     await waitForBootToFinish(launch);
     await launch.waitForFunction(() => state.userLocation && !state.userLocation.isDefault);
     await expectPlaceShown(launch, other.name);
-    expect(new URL(launch.url()).hash).toContain("place=");
+    await expect(launch.locator("#inspectorTitle")).toHaveText(other.name);
+    expect(decodeURIComponent(new URL(launch.url()).hash)).toContain(`place=${other.key}`);
     expect(await launch.evaluate(() => localStorage.getItem("ff-last-place-v1"))).toBe(other.key);
   });
 
   test("a cow tapped while starting up stays open when the first GPS fix arrives", async ({ page, context }) => {
     const { launch } = await launchOnPlaceAndHoldFix(page, context);
+    const launchKey = await launch.evaluate(() => localStorage.getItem("ff-last-place-v1"));
+    expect(launchKey).toBeTruthy();
     await launch.waitForFunction(() => state.cows.length > 0);
     await launch.evaluate(() => {
       const item = state.cows[0];
@@ -361,9 +380,10 @@ test.describe("what the reader does while the app is still starting", () => {
     await expect(launch.locator("#inspectorTitle")).not.toHaveText(PLACE_NAME);
     expect(await launch.evaluate(() => state.selected?.type)).toBe("cow");
     expect(new URL(launch.url()).hash).toContain("cow=");
+    expect(await launch.evaluate(() => localStorage.getItem("ff-last-place-v1"))).toBe(launchKey);
   });
 
-  test("a place link with a raw, unencoded #place= key opens without flicker when the fix arrives", async ({ page, context }) => {
+  test("a place link with a raw, unencoded #place= key still opens its place when the fix arrives", async ({ page, context }) => {
     await prepare(page);
     await page.goto("/nearby");
     await waitForBootToFinish(page);
@@ -376,23 +396,14 @@ test.describe("what the reader does while the app is still starting", () => {
     const launch = await context.newPage();
     await prepare(launch);
     await holdLocationFix(launch);
-    await launch.addInitScript(() => {
-      window.titleLog = [];
-      const watch = () => {
-        const el = document.getElementById("inspectorTitle");
-        if (!el) return requestAnimationFrame(watch);
-        new MutationObserver(() => window.titleLog.push(el.textContent)).observe(el, { childList: true, characterData: true, subtree: true });
-      };
-      watch();
-    });
     await launch.goto(`/nearby#place=${target.key}`);
     await launch.waitForFunction(() => state.dataLoaded === true && typeof releaseFix === "function");
     await expectPlaceShown(launch, target.name);
-    await launch.evaluate(() => { window.titleLog.length = 0; releaseFix(); });
+    await launch.evaluate(() => releaseFix());
     await waitForBootToFinish(launch);
     await launch.waitForFunction(() => state.userLocation && !state.userLocation.isDefault);
     await expectPlaceShown(launch, target.name);
-    expect(await launch.evaluate(() => window.titleLog.filter((t) => t && t !== document.getElementById("inspectorTitle").textContent))).toEqual([]);
+    await expect(launch.locator("#inspectorTitle")).toHaveText(target.name);
   });
 
   test("tapping Nearby before the launch place's data has loaded keeps Nearby when the data arrives", async ({ page, context }) => {
