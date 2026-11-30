@@ -378,7 +378,8 @@ test.describe("Anchored drag edge cases", () => {
     await page.mouse.down();
     await page.mouse.move(box.x + box.width / 2 + 2, box.y + box.height * 0.4 + 1);
     const fixBefore = await page.evaluate(() => state.userLocation.point.y);
-    await context.setGeolocation({ ...FOREST_LOCATION, latitude: FOREST_LOCATION.latitude + 0.0006 });
+    // A few metres (9 m): the Nearby frame is about 100 m across, so a fix of tens of metres is hundreds of pixels.
+    await context.setGeolocation({ ...FOREST_LOCATION, latitude: FOREST_LOCATION.latitude + 0.00008 });
     await expect.poll(() => page.evaluate(() => state.userLocation.point.y)).not.toBe(fixBefore);
     await page.mouse.up();
 

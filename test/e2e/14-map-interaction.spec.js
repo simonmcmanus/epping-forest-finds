@@ -429,9 +429,6 @@ test.describe("Map interaction", () => {
     test("the old pins fade out once as the map slides, and the new set reveals once when it lands, rather than regrouping on the way", async ({ page }) => {
       await setup(page);
       await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
-      // The Nearby frame follows the nearest rows, so the camera eases once more when the last datasets
-      // land (the cows arrive last): let them arrive before treating the map as settled.
-      await page.waitForFunction(() => state.cows.length > 0);
       await waitForUiToSettle(page);
 
       const sampleBody = () => {

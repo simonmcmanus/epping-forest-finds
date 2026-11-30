@@ -2,7 +2,7 @@
 // Deliberate, user-triggered camera moves that cover real distance get the cinematic zoom-out arc;
 // small moves and continuous camera work (GPS follow, drag return) stay a plain ease.
 const { test, expect } = require("@playwright/test");
-const { setup, tapCanvasPoint, waitForUiToSettle, waitForFrames } = require("./helpers");
+const { setup, holdRingFraming, tapCanvasPoint, waitForUiToSettle, waitForFrames } = require("./helpers");
 
 const FOREST_LOCATION = { latitude: 51.6650, longitude: 0.0450, accuracy: 10 };
 
@@ -93,6 +93,7 @@ async function stopFrameTrace(page) {
 test.describe("Deliberate camera moves", () => {
   test("returning to Nearby from a far pan eases through a zoom-out arc", async ({ page }) => {
     await setup(page, "/nearby");
+    await holdRingFraming(page);
     await camerasAtRest(page);
     // Pan well away (as a long drag would), keeping the scale, then ask for Nearby again.
     await page.evaluate(() => { state.viewport.tx += els.canvas.width * 1.4; requestDraw(); });
@@ -173,6 +174,7 @@ test.describe("A far selection from an expanded group, held up (heading-up)", ()
     // The user has browsed about 1.5 km away from where they stand, so the camera origin is still
     // sliding from that browse point back to the user when the group is picked and the place chosen.
     await setup(page, "/nearby");
+    await holdRingFraming(page);
     await page.evaluate(() => navigateInApp("/nearby/pubs/#near=51.655204,0.065731&label=Far"));
     await page.waitForFunction(() => state.nearbyAnchor != null);
     await waitForUiToSettle(page);

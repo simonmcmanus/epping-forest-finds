@@ -1,5 +1,5 @@
 const { test, expect } = require('@playwright/test');
-const { setup, tapCanvasPoint, waitForUiToSettle } = require('./helpers');
+const { setup, holdRingFraming, tapCanvasPoint, waitForUiToSettle } = require('./helpers');
 
 // A group marker's tappable face, found from the renderer's own marker pass and geometry.
 const FIND_GROUP = `(() => {
@@ -341,6 +341,7 @@ test.describe('Map markers: one compact pin per group, never overlapping', () =>
 
   test('the You label is left out when markers cover every side of the dot', async ({ page }) => {
     await setup(page);
+    await holdRingFraming(page);
     await expect(page.locator('#inspectorBody .nearest-item').first()).toBeVisible();
     await waitForUiToSettle(page);
     const view = await page.evaluate(`(() => {
@@ -469,6 +470,7 @@ test.describe('Map markers: one compact pin per group, never overlapping', () =>
 
   test('adjacent groups paint a faint footprint beneath their faces, and tapping inside it is an open-ground tap', async ({ page }) => {
     await setup(page);
+    await holdRingFraming(page);
     await expect(page.locator('#inspectorBody .nearest-item').first()).toBeVisible();
     await waitForUiToSettle(page);
     // Zoom out about the centre, step by step, to the first camera at which two groups sit close

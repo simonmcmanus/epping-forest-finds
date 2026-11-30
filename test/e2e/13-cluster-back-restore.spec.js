@@ -3,7 +3,7 @@
 // framing, so a reader can step through a group's places one after another. The expanded view has
 // no URL of its own: the history entry carries the member keys (js/router.js) and Back rebuilds it.
 const { test, expect } = require("@playwright/test");
-const { setup, tapCanvasPoint, waitForUiToSettle } = require("./helpers");
+const { setup, holdRingFraming, tapCanvasPoint, waitForUiToSettle } = require("./helpers");
 
 test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 10 }, permissions: ["geolocation"] });
 
@@ -131,6 +131,7 @@ test.describe("Back returns to the expanded group", () => {
 
   test("two nested group levels retrace one at a time, ending on the reader's own radius", async ({ page }) => {
     await setup(page);
+    await holdRingFraming(page);
     const realRadius = await page.evaluate(() => state.walkingDistanceMinutes);
     await tapGroupOnMap(page);
     const outer = await page.evaluate(GROUP_SUMMARY);
@@ -418,6 +419,7 @@ test.describe("Back from Filters onto a group with the phone held up (motion ena
 test.describe("Back from a place picked inside nested groups", () => {
   test("two quick Back presses end on the outer group with its radius and the reader's own radius to give back", async ({ page }) => {
     await setup(page);
+    await holdRingFraming(page);
     const realRadius = await page.evaluate(() => state.walkingDistanceMinutes);
     await tapGroupOnMap(page);
     const outer = await page.evaluate(GROUP_SUMMARY);
@@ -448,6 +450,7 @@ test.describe("The Nearby list after Back from a place picked in a group", () =>
   // nothing leaves focus on a row that no longer exists.
   test("opens at the top with focus released, not stranded on a removed row", async ({ page }) => {
     await setup(page);
+    await holdRingFraming(page);
     await tapGroupOnMap(page, "largest");
     const scroller = () => page.evaluate(() => {
       const el = document.querySelector("#inspectorBody").closest(".inspector-scroll");

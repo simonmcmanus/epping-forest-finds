@@ -134,9 +134,17 @@ async function turnCompass(page, fromDeg, toDeg, frames = 60) {
   await waitForCompassToSettle(page);
 }
 
+// The Nearby framing follows the data (the five nearest rows), and cows or trees can land after the first
+// fit: the reference these tests compare with is the framing a fit made now gives, as the Nearby tap will.
+async function adoptNearbyFraming(page) {
+  await page.evaluate(() => ensureOverviewTargetsVisible({ animate: false, force: true }));
+  await waitForUiToSettle(page);
+}
+
 test.describe("Nearby camera returns to the Nearby ring fit", () => {
   test("tapping Nearby on plain Nearby returns a zoomed-out map to the Nearby ring fit", async ({ page }) => {
     await setup(page, "/nearby");
+    await adoptNearbyFraming(page);
     const ringFit = await readCamera(page);
 
     // The map has been left zoomed out (for example by a pinch that was never undone).
@@ -154,6 +162,7 @@ test.describe("Nearby camera returns to the Nearby ring fit", () => {
 
   test("tapping Nearby after Map setup closes returns a map zoomed out since then to the Nearby ring fit", async ({ page }) => {
     await setup(page, "/nearby");
+    await adoptNearbyFraming(page);
     const ringFit = await readCamera(page);
 
     await page.click("#filterToggle");

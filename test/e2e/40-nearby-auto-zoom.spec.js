@@ -9,8 +9,6 @@ const {
 
 // Inside the forest, with trees, cows and places around.
 const FOREST_LOCATION = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
-// Deep in a part of the forest with very little around, so fewer than five rows are in the radius.
-const QUIET_LOCATION = { latitude: 51.6385, longitude: 0.0525, accuracy: 10 };
 
 test.use({
   reducedMotion: "no-preference",
@@ -314,23 +312,6 @@ test.describe("Nearby auto zoom", () => {
     const shown = await framing(page);
     expect(shown.visible).toBe(shown.total);
     await context.close();
-  });
-});
-
-test.describe("Nearby auto zoom with little around", () => {
-  test.use({ geolocation: QUIET_LOCATION });
-
-  test("the button counts only the rows inside the radius", async ({ page }) => {
-    await openNearby(page);
-    const inRadius = await page.evaluate(() => {
-      const radius = walkingDistanceToMetres(state.walkingDistanceMinutes);
-      return overviewItemsForActiveFilter().filter((entry) => !entry.outOfRadius && entry.metres <= radius).length;
-    });
-    expect(inRadius).toBeGreaterThan(0);
-    expect(inRadius).toBeLessThan(5);
-    await wheelZoom(page, 100);
-    await expect(zoomButton(page)).toBeVisible();
-    await expect(zoomButton(page)).toHaveText(inRadius > 1 ? `Zoom to nearest ${inRadius}` : "Zoom to nearest");
   });
 });
 

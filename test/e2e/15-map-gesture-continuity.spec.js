@@ -684,9 +684,6 @@ test.describe("Programmatic camera moves pause regrouping like a zoom gesture", 
   async function openNearby(page) {
     await setup(page);
     await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
-    // The Nearby frame follows the nearest rows, so the camera eases once when the cows arrive (a cow
-    // is among the nearest rows here): let that finish before treating the camera as at rest.
-    await page.waitForFunction(() => state.cows.length > 0);
     await waitForUiToSettle(page);
     await recordPaintedPins(page);
     await trackPinFade(page);
