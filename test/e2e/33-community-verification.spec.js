@@ -509,8 +509,10 @@ test.describe("Community place checks", () => {
     await page.click("[data-action='community-send-place']");
     await expect.poll(() => ledger.length).toBe(1);
     await page.click("#reportToggle");
-    await page.click("#communityReportsDetails summary");
+    // The Your Finds section is always open, so the rows show without a click.
+    await expect(page.getByRole("heading", { name: /Your Finds/ })).toBeVisible();
     const row = page.locator(".community-log-item").first();
+    await expect(row).toBeVisible();
     await expect(row).toContainText("Sent for review");
     await expect(row).not.toContainText("Couldn't send");
   });
