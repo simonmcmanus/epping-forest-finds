@@ -261,11 +261,12 @@ const state = {
   nearbyZoomRatio: null,
   nearbyZoomOffByGesture: false,
   nearbyZoomButtonShown: false,
-  // Late data (tree chunks, cows, places) can change which rows are nearest after the camera has fitted.
-  // nearbyFitScale is the scale of the app's own last plain-flat-Nearby fit; nearbyDataLanded says data
-  // has landed since and the frame may be due (see adoptNearbyFrameOnce).
+  // The initial load finishing can change which rows are nearest after the camera has fitted. nearbyFitScale is
+  // the scale of the app's own last plain-flat-Nearby fit; nearbyDataLanded says the adoption is due (see
+  // adoptNearbyFrameOnce) and nearbyInitialAdoptionDone that it has been asked for, once per page load.
   nearbyFitScale: null,
   nearbyDataLanded: false,
+  nearbyInitialAdoptionDone: false,
   userInMapArea: false,
   nearestTree: null,
   nearestCow: null,
@@ -5836,24 +5837,47 @@ function nearbyFrameRadiusMetres(reuse = false) {
 // ratio the frame had at that moment, so the camera carries on from the scale it had instead of
 // jumping to the ring.
 function nearbyCameraRadiusMetres(reuse = false) {
-  if (!nearbyPlainFramingApplies() || tiltActive()) return null;
-  // Auto zoom is for your own position: a browse anchor never has it (setNearbyAnchor turns it off).
-  if (!state.nearbyAutoZoomOff) return state.nearbyAnchor ? null : nearbyFrameRadiusMetres(reuse);
-  return state.nearbyZoomRatio > 0
-    ? walkingDistanceToMetres(state.walkingDistanceMinutes) * state.nearbyZoomRatio
-    : null;
+  if (!nearbyPlainFramingApplies()) return null;
+  // Auto zoom is for your own position: a browse anchor never has it (setNearbyAnchor holds the zoom instead).
+  let base;
+  if (!state.nearbyAutoZoomOff) base = state.nearbyAnchor ? null : nearbyFrameRadiusMetres(reuse);
+  else base = state.nearbyZoomRatio > 0 ? walkingDistanceToMetres(state.walkingDistanceMinutes) * state.nearbyZoomRatio : null;
+  if (!base || !tiltActive()) return base || null;
+  // Raising the phone eases the framing from that circle to the ring over the first NEARBY_TILT_FRAME_BLEND_DEG
+  // of tilt, so there is no single-frame step at the tilt threshold; from there to full tilt it is the ring
+  // exactly, as it was before the five-row frame existed.
+  const blend = clamp(tiltRotateXDeg() / NEARBY_TILT_FRAME_BLEND_DEG, 0, 1);
+  if (blend >= 1) return null;
+  const ring = walkingDistanceToMetres(state.walkingDistanceMinutes);
+  return Math.exp(Math.log(base) * (1 - blend) + Math.log(ring) * blend);
 }
 
-// Late data (tree chunks, cows, places) can change which rows are nearest after the camera has already
-// fitted -- the app often opens on the ring because the rows had not landed yet. The frame is a pure
-// function of the data, so once the data has landed the camera is put onto it, with these limits so
-// it is deterministic and never an animation of its own:
+// rotateX degrees of tilt over which the camera's circle eases from the five-row frame to the ring.
+const NEARBY_TILT_FRAME_BLEND_DEG = 30;
+
+// The app often opens before the nearest rows have landed (trees, cows and places arrive after the first fit),
+// so it opens on the walking ring. The frame is a pure function of the data, so once the initial load has
+// finished the camera is put onto it -- once per page load, and never for a later landing or a cow refresh
+// (the camera must not cut again while the reader looks at it). It is deterministic, never an animation:
 //  - a snap (un-animated), never a tween, and never while a camera move, slide or gesture is running
 //    (it waits for the camera to be idle, from the next draw);
 //  - only while the camera is still on the fit the app itself last made (nearbyFitScale), on plain flat
 //    Nearby with auto zoom on and no browse anchor, with the sheet open. A gesture, a selection, a browse,
-//    a tilt or a deliberate fit that moved the camera ends it, until the next fit and data landing.
-function noteNearbyDataLanded() {
+//    a tilt, a minimized sheet or a deliberate fit that moved the camera ends it for good; the next fit
+//    (a Nearby tap, a GPS fix, a compass tick) then picks the data up like any other.
+const NEARBY_INITIAL_DATA_STEPS = ["trees", "places", "paths", "roads", "environment", "forest", "cows"];
+
+function nearbyInitialDataComplete() {
+  if (typeof loadStepStatus === "undefined") return false;
+  const finished = (key) => { const step = loadStepStatus.get(key); return step === "done" || step === "error"; };
+  if (!NEARBY_INITIAL_DATA_STEPS.every(finished)) return false;
+  // The trees step is marked done a moment before the trees are assigned.
+  return state.trees.length > 0 || loadStepStatus.get("trees") === "error";
+}
+
+function maybeAdoptInitialNearbyFrame() {
+  if (state.nearbyInitialAdoptionDone || !nearbyInitialDataComplete()) return;
+  state.nearbyInitialAdoptionDone = true;
   state.nearbyDataLanded = true;
   adoptNearbyFrameOnce();
 }
@@ -5912,6 +5936,24 @@ function resetNearbyAutoZoom() {
   state.nearbyZoomRatio = null;
 }
 
+// Where focus goes when the return button is used or disappears under the reader's focus: the Nearby heading.
+// focus() brings it into view, so a list scrolled down returns to its top, where the nearest rows are.
+function focusNearbyHeading() {
+  const heading = els.inspectorTitle;
+  if (!heading) return;
+  if (!heading.hasAttribute("tabindex")) heading.setAttribute("tabindex", "-1");
+  heading.focus();
+}
+
+// Browsing a spot held the zoom only for the browse. Once the browse point is gone on plain Nearby, auto zoom is
+// back unless the reader also zoomed by gesture. Called before a refit that follows the clearing (so it frames
+// the five rows, not the held ratio) and from every draw.
+function releaseBrowseNearbyZoom() {
+  if (state.nearbyAutoZoomOff && !state.nearbyZoomOffByGesture && !state.nearbyAnchor && nearbyPlainFramingApplies()) {
+    resetNearbyAutoZoom();
+  }
+}
+
 // "Zoom to nearest N": turns auto zoom back on and fits you plus the nearest rows in one move.
 // Focus moves to the Nearby heading (the button is about to disappear) and the new state is announced.
 function zoomToNearestRows() {
@@ -5921,10 +5963,7 @@ function zoomToNearestRows() {
   resetNearbyAutoZoom();
   syncNearbyZoomButton();
   if (els.nearbyZoomStatus) els.nearbyZoomStatus.textContent = count > 1 ? `Zoomed to the nearest ${count}` : "Zoomed to the nearest";
-  if (els.inspectorTitle) {
-    if (!els.inspectorTitle.hasAttribute("tabindex")) els.inspectorTitle.setAttribute("tabindex", "-1");
-    els.inspectorTitle.focus({ preventScroll: true });
-  }
+  focusNearbyHeading();
   ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS, force: true, deliberate: true });
 }
 
@@ -5934,22 +5973,37 @@ function nearbyZoomButtonLabel(count) {
 
 // Shows the return button only on plain Nearby, while auto zoom is off and a row can be framed.
 // Cheap and idempotent: runs from draw().
+// Whether the button, laid out where the CSS puts it, covers nothing: not the sheet (a tall sheet leaves no map above
+// it, and the clamp would otherwise put the button over the drag handle) and not off the top of the screen. Measured
+// from the real layout; a hidden button is briefly un-hidden to be measured, in the same task.
+function nearbyZoomButtonHasRoom(button) {
+  const wasHidden = button.hidden;
+  if (wasHidden) button.hidden = false;
+  const own = button.getBoundingClientRect();
+  const sheet = els.inspector.getBoundingClientRect();
+  if (wasHidden) button.hidden = true;
+  const overSheet = own.right > sheet.left && own.left < sheet.right && own.bottom > sheet.top && own.top < sheet.bottom;
+  return !overSheet && own.top >= 0;
+}
+
+// Shows the return button only on plain, flat Nearby, while auto zoom is off, a row can be framed, the sheet is open
+// and there is clear map to put it on. Cheap and idempotent: runs from draw().
 function syncNearbyZoomButton() {
   // Data landed while the camera was busy: put it on the frame now that it is idle.
   if (state.nearbyDataLanded) adoptNearbyFrameOnce();
   // Leaving Nearby for a secondary screen ends the visit: coming back starts with auto zoom on.
   if (secondaryScreenActive() && state.nearbyAutoZoomOff) resetNearbyAutoZoom();
-  // Browsing a spot held the zoom only for the length of the browse: once it is cleared (the reset bar, a
-  // slide back to you, Nearby, a selection) auto zoom is back, unless the reader also zoomed by gesture.
-  if (state.nearbyAutoZoomOff && !state.nearbyZoomOffByGesture && !state.nearbyAnchor) resetNearbyAutoZoom();
+  // Browsing a spot held the zoom only for the length of the browse.
+  releaseBrowseNearbyZoom();
   const button = els.nearbyZoomButton;
   if (!button) return;
   // The button is for plain flat Nearby: under 3D tilt the ring framing stays, so a zoom the reader made
   // while tilted waits (their gesture state is kept) and the button shows once the phone is lowered.
-  const offered = state.nearbyAutoZoomOff && !state.nearbyAnchor && !tiltActive();
+  const offered = state.nearbyAutoZoomOff && !state.nearbyAnchor && !tiltActive()
+    && !els.inspector.classList.contains("minimized");
   // From the rows selectOverview last warmed: a draw never rescans the list (nearbyFrameRows).
   const count = offered ? nearbyFrameCount(true) : 0;
-  const show = offered && count > 0;
+  const show = offered && count > 0 && nearbyZoomButtonHasRoom(button);
   if (show) {
     const label = nearbyZoomButtonLabel(count);
     const text = button.querySelector(".nearby-zoom-label");
@@ -5957,9 +6011,14 @@ function syncNearbyZoomButton() {
   }
   if (show === state.nearbyZoomButtonShown) return;
   state.nearbyZoomButtonShown = show;
+  // Focus never falls to the page when the button goes: it moves to the heading, as when it is used.
+  if (!show && document.activeElement === button) focusNearbyHeading();
   button.hidden = !show;
-  // Announced when it appears. Not cleared on hide, so "Zoomed to the nearest N" is still read out.
-  if (show && els.nearbyZoomStatus) els.nearbyZoomStatus.textContent = nearbyZoomButtonLabel(count);
+  if (els.nearbyZoomStatus) {
+    // Announced when it appears; cleared when it goes, so a re-appearance announces again. (Using the button
+    // sets its own "Zoomed to the nearest N" after this.)
+    els.nearbyZoomStatus.textContent = show ? nearbyZoomButtonLabel(count) : "";
+  }
 }
 
 // How far past the walking radius the Nearby camera will reach for an out-of-radius match,
@@ -7428,7 +7487,7 @@ function applyCowData(cows, pastures, updatedAt, { persist } = { persist: true }
     } catch {}
   }
 
-  if (isOverviewScreenActive()) { selectOverview(); noteNearbyDataLanded(); }
+  if (isOverviewScreenActive()) { selectOverview(); maybeAdoptInitialNearbyFrame(); }
   else if (cowsWereMissing && cows.length > 0) refreshSelectedDetailForNearbyData();
   // Refresh the "time ago" display if a cow detail panel is open
   updateCowTimeAgoField();

@@ -13,6 +13,8 @@ function refreshOpenSearchResults() {
 
 function setLoadStep(key, status, count) {
   loadStepStatus.set(key, status);
+  // The last data step finishing is the moment the camera takes the five-row frame (once; see app.js).
+  if (status !== "loading" && status !== "pending" && typeof maybeAdoptInitialNearbyFrame === "function") maybeAdoptInitialNearbyFrame();
   // A finished or failed tree or place layer changes what Search can find (its loading note too).
   if ((key === "trees" || key === "places") && status !== "loading") refreshOpenSearchResults();
   const el = document.querySelector(`[data-load-step="${key}"]`);
@@ -189,7 +191,8 @@ async function loadMapData() {
   // Trees are the largest download by a wide margin. Keep that work in flight, but do not
   // make places (and their deep links) wait for every tree chunk to arrive. The map's other
   // layers below are sufficient to open and use a places-only view; when trees finish they
-  // join the already interactive map without moving the user's camera.
+  // join the already interactive map; the one move they cause is the camera's single snap onto the five-row frame
+  // when the whole initial load has finished (maybeAdoptInitialNearbyFrame, js/app.js).
   treePromise.then((treeData) => {
     state.trees = treeData.trees
       .filter((tree) => tree.location && tree.location.wgs84)
@@ -219,7 +222,7 @@ async function loadMapData() {
       // replacing the server-rendered panel with the Nearby list.
       if (!state.selected && (!state.filterScreenOpen || mapSetupModalActive()) && !state.searchScreenOpen) {
         if (launchRouteStillToApply()) applySelectionFromHash(false);
-        else { selectOverview(); noteNearbyDataLanded(); }
+        else { selectOverview(); maybeAdoptInitialNearbyFrame(); }
       } else {
         refreshSelectedDetailForNearbyData();
       }
@@ -237,7 +240,7 @@ async function loadMapData() {
     state.bounds = calculateBounds();
     if (!state.selected && (!state.filterScreenOpen || mapSetupModalActive()) && !state.searchScreenOpen) {
       if (launchRouteStillToApply()) applySelectionFromHash(false);
-      else { selectOverview(); noteNearbyDataLanded(); }
+      else { selectOverview(); maybeAdoptInitialNearbyFrame(); }
     }
     requestDraw();
   };

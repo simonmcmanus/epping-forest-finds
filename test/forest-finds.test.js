@@ -542,8 +542,11 @@ globalThis.__forestFindsTest = {
   nearbyZoomButtonLabel,
   syncNearbyZoomButton,
   zoomToNearestRows,
-  noteNearbyDataLanded,
+  maybeAdoptInitialNearbyFrame,
+  nearbyInitialDataComplete,
+  releaseBrowseNearbyZoom,
   adoptNearbyFrameOnce,
+  loadStepStatus,
   nearbyFrameRows,
   nearbyFrameRadiusMetres,
   nearbyCameraRadiusMetres,
@@ -3843,12 +3846,20 @@ test("Nearby auto zoom frames plain Nearby only: selections and secondary screen
 function withZoomButtonStub(run) {
   const original = { button: app.els.nearbyZoomButton, status: app.els.nearbyZoomStatus };
   const label = { textContent: "" };
-  app.els.nearbyZoomButton = { hidden: true, querySelector: () => label };
+  // The button sits at the left of the map and the sheet at the right (the unit DOM's sheet covers everything).
+  const button = {
+    hidden: true, querySelector: () => label,
+    getBoundingClientRect: () => ({ left: 10, right: 200, top: 600, bottom: 644 }),
+  };
+  app.els.nearbyZoomButton = button;
   app.els.nearbyZoomStatus = { textContent: "" };
+  const sheetRect = app.els.inspector.getBoundingClientRect;
+  app.els.inspector.getBoundingClientRect = () => ({ left: 500, right: 900, top: 0, bottom: 700 });
   app.state.nearbyZoomButtonShown = false;
   try { run(app.els.nearbyZoomButton, app.els.nearbyZoomStatus); } finally {
     app.els.nearbyZoomButton = original.button;
     app.els.nearbyZoomStatus = original.status;
+    app.els.inspector.getBoundingClientRect = sheetRect;
   }
 }
 
@@ -3910,44 +3921,118 @@ test("under 3D tilt a zoom gesture is kept for later but the button waits for th
   });
 });
 
-test("late data puts the camera onto the five-row frame only while it is still on the app's own fit, and as a snap", () => {
+function finishInitialLoad() {
+  for (const key of ["trees", "places", "paths", "roads", "environment", "forest", "cows"]) app.loadStepStatus.set(key, "done");
+}
+
+// Opens plain Nearby with no trees (the ring), then lands one: the five-row frame is now tighter than the camera.
+function setUpNearbyBeforeItsDataLanded() {
   setUpPlainNearbyWithTrees();
   app.state.trees = [];
+  app.state.nearbyInitialAdoptionDone = false;
   app.ensureOverviewTargetsVisible({ animate: false, force: true });
   const ring = app.state.viewport.scale;
-  assert.ok(app.state.nearbyFitScale > 0, "the app's own fit is remembered");
-  // The loader assigns a new array when the trees land.
   app.state.trees = [{ id: "t1", recordNumber: "9100", commonName: "T1", ...makePoint(app, 0.0004, 0) }];
-  app.noteNearbyDataLanded();
-  assert.equal(app.state.viewportAnimationFrame == null, true, "adopting the frame starts no animation");
-  assert.ok(app.state.viewport.scale > ring * 1.5, "the camera is on the tighter five-row frame");
+  return ring;
+}
 
-  // A camera the reader has moved is left alone when data lands.
-  app.state.trees = [...app.state.trees, { id: "t2", recordNumber: "9101", commonName: "T2", ...makePoint(app, 0.0012, 0) }];
-  app.state.viewport = { ...app.state.viewport, scale: app.state.viewport.scale * 0.5 };
-  const moved = { ...app.state.viewport };
-  app.noteNearbyDataLanded();
-  assert.equal(app.state.viewport.scale, moved.scale, "a camera that is not on the app's fit is not touched");
+test("the initial load finishing snaps the camera onto the five-row frame, once, and never animates", () => {
+  const ring = setUpNearbyBeforeItsDataLanded();
+  assert.ok(app.state.nearbyFitScale > 0, "the app's own fit is remembered");
+  app.loadStepStatus.set("trees", "loading");
+  app.maybeAdoptInitialNearbyFrame();
+  assert.equal(app.state.viewport.scale, ring, "nothing happens while the load is still going");
+  finishInitialLoad();
+  assert.equal(app.nearbyInitialDataComplete(), true);
+  app.maybeAdoptInitialNearbyFrame();
+  assert.equal(app.state.viewportAnimationFrame == null, true, "adopting the frame starts no animation");
+  const framed = app.state.viewport.scale;
+  assert.ok(framed > ring * 1.5, "the camera is on the tighter five-row frame");
+  // A later landing (a cow refresh, more places) never cuts the camera again.
+  app.state.trees = [...app.state.trees, { id: "t2", recordNumber: "9101", commonName: "T2", ...makePoint(app, 0.0015, 0) }];
+  app.maybeAdoptInitialNearbyFrame();
+  assert.equal(app.state.viewport.scale, framed, "once per page load");
 });
 
-test("a zoom gesture on Nearby turns auto zoom off and the camera carries on from the scale it had", () => {
-  resetData(app);
-  app.state.dataLoaded = true;
-  app.state.userLocation = makePoint(app, 0, 0);
-  app.state.selected = null;
-  app.state.overviewFilters = ["trees"];
-  app.state.trees.push({ id: "t1", recordNumber: "9100", commonName: "T1", ...makePoint(app, 0.00002, 0) });
-  const before = app.nearbyCameraRadiusMetres();
-  assert.equal(before, app.nearbyFrameRadiusMetres());
-  app.ensureOverviewTargetsVisible({ animate: false, force: true });
-  app.markNearbyAutoZoomOff();
+test("the adoption waits for the camera to be idle, then happens on the next draw", () => {
+  const ring = setUpNearbyBeforeItsDataLanded();
+  finishInitialLoad();
+  app.state.viewportAnimationFrame = 123; // a camera move is running
+  app.maybeAdoptInitialNearbyFrame();
+  assert.equal(app.state.viewport.scale, ring, "not while the camera animates");
+  assert.equal(app.state.nearbyDataLanded, true, "but it is still due");
+  app.state.viewportAnimationFrame = null;
+  app.syncNearbyZoomButton(); // what the next draw does
+  assert.ok(app.state.viewport.scale > ring * 1.5, "the next draw snaps onto the frame");
+  assert.equal(app.state.nearbyDataLanded, false);
+});
+
+test("a camera the reader has moved is not touched, and the gates leave nothing stuck waiting", () => {
+  const ring = setUpNearbyBeforeItsDataLanded();
+  finishInitialLoad();
+  // The reader's camera is no longer on the app's own fit: a forced refit would visibly change it.
+  app.state.viewport = { ...app.state.viewport, scale: ring * 0.5 };
+  const moved = app.state.viewport.scale;
+  app.maybeAdoptInitialNearbyFrame();
+  assert.equal(app.state.viewport.scale, moved, "left alone");
+  assert.equal(app.state.nearbyDataLanded, false, "and no longer due");
+
+  const gates = {
+    tilt: () => { app.state.tiltBetaSmoothed = 60; },
+    selection: () => { app.state.selected = { type: "settings" }; },
+    "browse anchor": () => { app.state.nearbyAnchor = { ...makePoint(app, 0.01, 0.01) }; },
+    "auto zoom off": () => { app.state.nearbyAutoZoomOff = true; },
+  };
+  for (const [name, closeGate] of Object.entries(gates)) {
+    setUpNearbyBeforeItsDataLanded();
+    finishInitialLoad();
+    closeGate();
+    const before = app.state.viewport.scale;
+    app.maybeAdoptInitialNearbyFrame();
+    assert.equal(app.state.nearbyDataLanded, false, `${name}: the flag is cleared, never left stuck`);
+    assert.equal(app.state.viewport.scale, before, `${name}: the camera is not touched`);
+    app.state.tiltBetaSmoothed = 0;
+  }
+});
+
+test("raising the phone eases the camera's circle from the five-row frame to the ring, with no step", () => {
+  setUpPlainNearbyWithTrees();
+  app.state.userLocation = { ...app.state.userLocation, isDefault: false };
+  const frame = app.nearbyFrameRadiusMetres();
+  const ring = app.walkingDistanceToMetres(app.state.walkingDistanceMinutes);
+  assert.ok(frame < ring);
+  const radii = [];
+  for (const beta of [0, 13, 15, 20, 25, 30, 40, 60]) {
+    app.state.tiltBetaSmoothed = beta;
+    radii.push(app.nearbyCameraRadiusMetres());
+  }
+  app.state.tiltBetaSmoothed = 0;
+  assert.equal(radii[0], frame, "flat: the five-row frame");
+  assert.ok(radii[1] > frame * 0.99 && radii[1] < frame * 1.1, "just past the tilt threshold it is still almost the frame, not the ring");
+  const effective = radii.map((r) => r ?? ring);
+  for (let i = 1; i < effective.length; i++) assert.ok(effective[i] >= effective[i - 1], "it only ever grows towards the ring as the phone rises");
+  assert.equal(radii[radii.length - 1], null, "full tilt is the ring exactly");
+});
+
+test("a browse hold survives a selection, and Back to your own position gives auto zoom back before the refit", () => {
+  setUpPlainNearbyWithTrees();
+  const anchor = makePoint(app, 0.004, 0.004);
+  app.setNearbyAnchor(anchor.latitude, anchor.longitude, anchor.point);
   assert.equal(app.state.nearbyAutoZoomOff, true);
-  assert.equal(app.nearbyFrameCount(), 1, "the button can still say how many rows it will frame");
-  assert.ok(Math.abs(app.nearbyCameraRadiusMetres() - before) < 1e-6, "the first zoom tick does not jump the framing");
-  app.state.walkingDistanceMinutes *= 2;
-  assert.ok(app.nearbyCameraRadiusMetres() > before * 1.9, "later ticks scale it with the radius");
-  app.resetNearbyAutoZoom();
-  assert.equal(app.nearbyCameraRadiusMetres(), before, "a fresh visit frames the nearest rows again");
+  // A place is picked from the browse view: the anchor goes, the hold stays through the selection.
+  app.state.nearbyAnchor = null;
+  app.state.selected = { type: "tree", item: app.state.trees[0] };
+  app.syncNearbyZoomButton();
+  assert.equal(app.state.nearbyAutoZoomOff, true, "a draw while the place is open does not give the zoom back");
+  // Back onto the browse view restores the anchor, still holding the zoom it had.
+  app.state.selected = null;
+  app.state.nearbyAnchor = { ...anchor };
+  app.syncNearbyZoomButton();
+  assert.equal(app.state.nearbyAutoZoomOff, true, "the browse view has the zoom it held");
+  // Clearing it gives auto zoom back at once, so the refit that follows frames the five rows.
+  app.clearNearbyAnchor();
+  assert.equal(app.state.nearbyAutoZoomOff, false, "back before any draw");
+  assert.equal(app.nearbyCameraRadiusMetres(), app.nearbyFrameRadiusMetres());
 });
 
 test("generated tree chunks cover the full veteran tree register", () => {

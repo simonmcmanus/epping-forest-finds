@@ -1741,6 +1741,7 @@ function focusNearbyWithinWalkMinutes(latitude, longitude, minutes, label = null
   clearSelectionClusterRecord();
   setInspectorMinimized(false);
   startNearbyOriginTransition(nearbyRenderOriginPoint());
+  markNearbyAutoZoomOff(false); // a browse view holds the zoom, however the reader arrived at it
   state.nearbyAnchor = { latitude, longitude, point: projectLonLat(longitude, latitude), label };
   state.walkingDistanceMinutes = minutes;
   state.outOfRadiusRevealFilters = [];
@@ -1821,9 +1822,12 @@ function restoreNearbyAnchorFromHistory() {
     } else {
       startNearbyOriginTransition(nearbyRenderOriginPoint());
     }
+    if (snapshot) markNearbyAutoZoomOff(false); // Back or Forward onto a browse view holds the zoom, like the first visit
     state.nearbyAnchor = snapshot
       ? { latitude: snapshot.latitude, longitude: snapshot.longitude, point: projectLonLat(snapshot.longitude, snapshot.latitude) }
       : null;
+    // Back to your own position: auto zoom is back before the refit below, so it frames the five rows.
+    if (!snapshot) releaseBrowseNearbyZoom();
     state.outOfRadiusRevealFilters = [];
     if (cluster) {
       // Back/Forward onto an entry written while a group was expanded: expand it again with the
@@ -1974,6 +1978,7 @@ function focusNearbyOnClusterGroup(cluster) {
   // grows into the ring, and like every programmatic move the old set fades out once and the fresh
   // set reveals once after the last leg lands (markerGroupingPaused).
   startNearbyOriginTransition(drawnOrigin, drawnPivot);
+  markNearbyAutoZoomOff(false); // a browse view holds the zoom, however the reader arrived at it
   state.nearbyAnchor = { latitude: center.latitude, longitude: center.longitude, point: centerPoint };
   state.walkingDistanceMinutes = targetMinutes;
   state.outOfRadiusRevealFilters = [];
@@ -2012,6 +2017,8 @@ function clearNearbyAnchor() {
   if (!state.nearbyAnchor) return;
   startNearbyOriginTransition(nearbyRenderOriginPoint());
   state.nearbyAnchor = null;
+  // Back to your own position: auto zoom is back before the refit below, so it frames the five rows.
+  releaseBrowseNearbyZoom();
   state.outOfRadiusRevealFilters = [];
   // Dismissing the anchor bar is as much an exit from an expanded cluster as tapping open
   // ground is (focusNearbyOnMapPoint) -- left set, the list/map stayed narrowed to a group with
@@ -2134,6 +2141,7 @@ function focusNearbyOnMapPoint(lonLat, worldPoint) {
     // Without this, the anchor snapped to the new point while the camera refit started from the
     // old origin, producing a brief jump when leaving a selected location.
     startNearbyOriginTransition(nearbyRenderOriginPoint());
+    markNearbyAutoZoomOff(false); // (a no-op while a place is selected: the hold, if any, survives the selection)
     state.nearbyAnchor = { latitude: lonLat.latitude, longitude: lonLat.longitude, point: worldPoint };
     refreshNearestTreeForNearbyOrigin();
     goToInitialView();
@@ -2229,8 +2237,6 @@ function reconcileMarkerPausesNow() {
 }
 
 function beginZoomGesture(source) {
-  // Any zoom gesture on plain Nearby is the reader taking the camera: auto zoom stands down.
-  if (typeof markNearbyAutoZoomOff === "function") markNearbyAutoZoomOff();
   if (_zoomGestureSources.has(source)) return;
   const wasLive = zoomGestureLive();
   const wasHiding = wasLive || _markerPauseSources.size > 0;
@@ -2434,6 +2440,10 @@ function applyWalkingRadiusGesture(rawMinutes) {
   // nearbyCameraFitPoints/overviewItemsForActiveFilter kept fitting and listing the cluster's
   // own members regardless -- the camera and list silently stopped tracking the gesture.
   exitClusterExpansion({ restoreRadius: false, forgetInHistory: true });
+  // The gesture really changes the radius, so the reader has taken the zoom on plain Nearby: auto zoom stands down,
+  // here and not when the gesture starts (two fingers resting on the map, or a wheel pinned against the floor,
+  // change nothing). Before the radius moves, so the camera carries on from the scale it has.
+  markNearbyAutoZoomOff();
   state.walkingDistanceMinutes = minutes;
   // No URL write here: it happens once, when the gesture ends (finishRadiusGesture).
   if (flagChanged) patchFloorNoticeInPlace();
@@ -3229,6 +3239,8 @@ function goToInitialView(updateHash = true, { enterAnimated = true } = {}) {
   // The Nearby button always shows the real list. A landing's server-rendered list is kept only
   // while the reader is still on that landing (selectOverview's own check), so clear it here.
   _serverRenderedNearbyList = false;
+  // A browse that ended while a place was open gives its held zoom back here, before the refit below.
+  releaseBrowseNearbyZoom();
   selectOverview(enterAnimated);
   setInspectorMinimized(false);
   const refitOverview = () => refitNearbyRingView();
