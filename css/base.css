@@ -35,6 +35,8 @@
   --paper: #e7e5e1;
   --panel: #ffffff;
   --forest: #4f8b62;
+  /* Bright green for a verified Nearby row's border (the reward and the resting mark). */
+  --verified-green: #1fa855;
   --buffer: #55a7a0;
   --tree: #2e3a46;
   --nav: #2c4f85;
