@@ -534,6 +534,10 @@ test.describe("Community place checks", () => {
     await page.click(".community-check-place .community-or");
     await openCheck(page);
     await page.click("[data-action='community-place-choose'][data-status='RENAMED']");
+    // Sending only means something once the rename choice has been applied and its words box is
+    // open and focused; wait for that rather than racing the click.
+    await expect(page.locator(".community-note-input")).toHaveAttribute("placeholder", "What is it called now?");
+    await expect(page.locator(".community-note-input")).toBeFocused();
     await page.click("[data-action='community-send-place']");
     await expect(page.locator(".community-status")).toContainText("Please add a few words");
     expect(issues).toHaveLength(0);
