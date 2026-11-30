@@ -58,17 +58,18 @@ async function loadAdventureTargets(fetchJson) {
   }
 }
 
-// Register rewards follow voids (spec-community.md, "Beta trust"). A reward item names the report that earned it
-// (`reportId`); while that report is voided the reward is not applied, and unvoiding brings it back at the next
-// rebuild. A legacy item without `reportId` is dropped only when it matches reports (same device, target and
-// status) and every one of them is voided. Issue rewards (fix, placeConfirmed) are unaffected.
+// Register rewards follow voids (spec-community.md, "Beta trust"). A reward is keyed per device, target and status, so
+// one item can stand for several reports; `reportId` names only the first. The reward is dropped only when every
+// report with that device, canonical target and status (the `reportId` one included) is voided, so a second
+// qualifying report keeps it. If the named report is no longer in the ledger the matching reports still decide.
+// Unvoiding brings the reward back at the next rebuild. A legacy item without `reportId` follows the same rule.
+// Issue rewards (fix, placeConfirmed) are unaffected.
 function activeValidations(items, ledger, voidedIds) {
   if (!voidedIds || !voidedIds.size) return items;
   return items.filter((item) => {
     if (!item || item.kind !== "register") return true;
-    if (item.reportId) return !voidedIds.has(item.reportId);
-    const matching = ledger.filter((r) => r && r.deviceId === item.deviceId && r.status === item.status
-      && (canonicalTarget(r) === item.target || r.target === item.target));
+    const matching = ledger.filter((r) => r && (r.id === item.reportId || (r.deviceId === item.deviceId && r.status === item.status
+      && (canonicalTarget(r) === item.target || r.target === item.target))));
     return !(matching.length && matching.every((r) => voidedIds.has(r.id)));
   });
 }
@@ -107,7 +108,10 @@ async function rebuildComputed(store, { strict = false, fetchJson = null } = {})
   const stale = (await store.list("scores/")).filter((key) => !Object.prototype.hasOwnProperty.call(shards, key.slice("scores/".length)));
   await mapLimit(stale, 25, (key) => store.put(key, { generatedAt, scores: {} }));
   await store.put(ADMIN_STATS_KEY, { generatedAt, ...communityAdminStats(ledger, state, generatedAt, { voidedIds }) });
-  const computed = { generatedAt, overlay, conflicts, conflictDetails, rewards, adventureReports, reportCount: reports.length };
+  // The contributor's own list marks a report "validated" from these keys, so it needs the void-filtered register
+  // rewards but must not read the ledger or moderation records per request.
+  const registerRewardKeys = validations.filter((i) => i && i.kind === "register").map((i) => `${i.deviceId}|${i.target}|${i.status}`);
+  const computed = { generatedAt, overlay, conflicts, conflictDetails, rewards, adventureReports, reportCount: reports.length, registerRewardKeys };
   await store.put("computed", computed);
   return computed;
 }

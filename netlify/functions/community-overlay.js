@@ -53,7 +53,10 @@ exports.handler = async (event) => {
     const devices = await devicesForRequest(store, me, sessionFrom(event));
     const mine = (await Promise.all(devices.map(async (d) => ((await store.get(`mine/${d}`)) || []).map((r) => ({ ...r, deviceId: d }))))).flat().sort((a, b) => b.ts - a.ts);
     const items = ((await store.get("validations")) || {}).items || [];
-    const validatedKeys = new Set(items.filter((i) => i.kind === "register").map((i) => `${i.deviceId}|${i.target}|${i.status}`));
+    // Register keys come from the snapshot, which already left out rewards whose reports are all voided. A snapshot
+    // written before that field existed falls back to the raw items until the next rebuild.
+    const validatedKeys = new Set(Array.isArray(computed.registerRewardKeys) ? computed.registerRewardKeys
+      : items.filter((i) => i.kind === "register").map((i) => `${i.deviceId}|${i.target}|${i.status}`));
     const issueRewards = new Map(items.filter((i) => i.kind !== "register" && devices.includes(i.deviceId)).map((i) => [i.issue, i.kind]));
     const reports = mine.map((r) => {
       const entry = canonicalTarget(r) ? computed.overlay[canonicalTarget(r)] : null;

@@ -15882,6 +15882,49 @@ test("a voided report cannot earn a register reward", async () => {
   assert.equal(summary.newRegisterRewards, 0);
 });
 
+test("a register reward stays while any report that qualifies for it is not voided", async () => {
+  const a1 = communityReport({ id: "report-rew-a1", target: "tree:9", status: "NOT_HERE" });
+  const a2 = communityReport({ id: "report-rew-a2", target: "tree:9", status: "NOT_HERE" });
+  const items = [
+    { kind: "register", deviceId: a1.deviceId, target: "tree:9", status: "NOT_HERE", reportId: a1.id },
+    { kind: "fix", deviceId: a1.deviceId, issue: 5 },
+  ];
+  const active = (voided, ledger = [a1, a2]) => communityComputed.activeValidations(items, ledger, new Set(voided)).filter((i) => i.kind === "register").length;
+  assert.equal(active([a1.id]), 1, "a2 still qualifies");
+  assert.equal(active([a1.id, a2.id]), 0, "every qualifying report voided");
+  assert.equal(active([a1.id], [a2]), 1, "the named report is gone from the ledger, a2 decides");
+  assert.equal(active([a2.id], [a2]), 0);
+});
+
+test("my reports list does not call a voided report validated, and does again once unvoided", async () => {
+  const { writeModerationBatch } = trustModeration();
+  const communityStore = require("../netlify/functions/lib/community-store");
+  const store = memoryStore();
+  const report = communityReport({ id: "report-ov-0001", target: "tree:9", status: "NOT_HERE", deviceId: "device-aaaa", ts: TRUST_T0 });
+  await store.put(`reports/${report.id}`, report);
+  await store.put("mine/device-aaaa", [report]);
+  await store.put("validations", { items: [{ kind: "register", deviceId: "device-aaaa", target: "tree:9", status: "NOT_HERE", reportId: report.id }] });
+  const originalOpen = communityStore.openStore;
+  const overlayPath = require.resolve("../netlify/functions/community-overlay");
+  communityStore.openStore = () => store;
+  delete require.cache[overlayPath];
+  try {
+    const { handler } = require("../netlify/functions/community-overlay");
+    const outcome = async () => JSON.parse((await handler({ httpMethod: "GET", queryStringParameters: { me: "device-aaaa", list: "1" }, headers: {} })).body).reports[0].outcome;
+    await communityComputed.rebuildComputed(store);
+    assert.equal(await outcome(), "validated");
+    await writeModerationBatch(store, { batchId: "batch-ov-void", action: "void", reportIds: [report.id], at: TRUST_T0 + 1 });
+    await communityComputed.rebuildComputed(store);
+    assert.notEqual(await outcome(), "validated");
+    await writeModerationBatch(store, { batchId: "batch-ov-unvoid", action: "unvoid", reportIds: [report.id], at: TRUST_T0 + 2 });
+    await communityComputed.rebuildComputed(store);
+    assert.equal(await outcome(), "validated");
+  } finally {
+    communityStore.openStore = originalOpen;
+    delete require.cache[overlayPath];
+  }
+});
+
 // A small ledger 120 days old: a confirmed tree, a questioned tree, a moved tree, an adventure award, a
 // far report, a new tree and a new place. 0.00005 degrees of latitude is about 5.6 m.
 function trustPurgeLedger() {
