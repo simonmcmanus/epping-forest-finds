@@ -607,7 +607,7 @@ def render_newsletter_signup():
     <img src="/assets/home/ledger.png" alt="" width="80" height="80" loading="lazy">
     <div><h2 class="section-title">A little closer to the forest</h2>
     <p>Local discoveries, things to do and updates for your next visit. You do not need the app to enjoy the Ledger.</p>
-    <p>Sign up for launch news, to take part as an early tester, and for weekly Ledger updates when they launch.</p>
+    <p>Sign up for launch news and to take part as an early tester. Weekly Ledger updates are optional.</p>
     <a class="app-link" href="{SITE_BASE}/#signup">Keep me in the loop →</a></div>
   </section>'''
 
@@ -619,7 +619,7 @@ def render_app_promo(app_link, inventory):
     ancient trees, paths and places to pause.</p>
     <p><strong>Works with no signal.</strong> Load the map before you leave.
     Cattle positions update when you are online; offline you see the last saved locations.</p>
-    <p class="promo-cta"><a class="app-link" href="{SITE_BASE}/#signup">Get early access updates →</a></p>
+    <p class="promo-cta"><a class="app-link" href="{SITE_BASE}/#signup">Get launch news →</a></p>
     <p class="promo-foot">The app is in early testing. Already have access?
     <a href="{escape(app_link)}">Open the map</a> and add it to your phone’s home screen.</p>
   </section>'''
@@ -642,7 +642,7 @@ def render_ai_note(app_link, date_display):
         '<h4>Written by AI — please tell us if it is wrong</h4>'
         f'<p>{escape(AI_DISCLAIMER)}</p>'
         f'<p>If you spot a mistake, <a href="{escape(deep_link)}">report it here</a> — '
-        'this opens a short form in the app. You will need early access.</p>'
+        'this opens a short form in the app.</p>'
         '</aside>'
     )
 

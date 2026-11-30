@@ -352,7 +352,8 @@ class AppPromoTests(unittest.TestCase):
     def test_promo_sells_the_app_rather_than_just_linking_to_it(self):
         html = rr.render_app_promo("https://www.eppingforestfinds.uk/app", {"total": 1130})
         self.assertIn("Works with no signal", html)
-        self.assertIn("early access", html)
+        self.assertNotIn("early access", html.lower())
+        self.assertIn("Get launch news", html)
         self.assertIn('href="https://www.eppingforestfinds.uk/app"', html)
 
     def test_promo_copes_without_an_inventory_total(self):
@@ -453,7 +454,10 @@ class RenderReportEndToEndTests(unittest.TestCase):
             for width in (480, 768, 960, 1280, 1600):
                 self.assertIn(f'/assets/home/epping-longhorns-{width}.webp {width}w', html)
             self.assertIn('fetchpriority="high"', rr.render_hero_photo())
-            self.assertIn('Sign up for launch news, to take part as an early tester, and for weekly Ledger updates when they launch.', html)
+            self.assertIn('Sign up for launch news and to take part as an early tester. Weekly Ledger updates are optional.', html)
+            self.assertNotIn('for weekly Ledger updates when they launch', html)
+            self.assertNotIn('You will need early access', html)
+            self.assertIn('report it here', html)
 
     def test_jargon_in_finding_body_blocks_render(self):
         with tempfile.TemporaryDirectory() as tmp:
