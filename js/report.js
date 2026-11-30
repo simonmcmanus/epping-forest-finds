@@ -518,7 +518,10 @@ function nearbyMissingPanel() {
 }
 
 function openNearbyMissingForm(toggleButton) {
-  if (typeof document === "undefined" || nearbyMissingPanel()) return;
+  if (typeof document === "undefined") return;
+  const existing = nearbyMissingPanel();
+  if (existing && !existing.classList.contains("is-closing")) return;
+  if (existing) existing.remove(); // a report still sliding out makes way for the new one
   const overlay = document.createElement("div");
   overlay.className = "nearby-missing-overlay";
   overlay.setAttribute("role", "dialog");
@@ -574,11 +577,23 @@ function nearbyMissingSyncKind(wrapper) {
 function cancelNearbyMissingForm(wrapper) {
   if (!wrapper) return;
   const overlay = wrapper.closest(".nearby-missing-overlay");
-  if (overlay) overlay.remove();
+  if (overlay && overlay.classList.contains("is-closing")) return;
   document.documentElement.classList.remove("nearby-missing-open");
   document.body.classList.remove("nearby-missing-open");
-  const toggle = document.querySelector("[data-action='nearby-missing']");
-  if (toggle) toggle.focus();
+  const finish = () => {
+    if (overlay && !overlay.isConnected) return;
+    if (overlay) overlay.remove();
+    const toggle = document.querySelector("[data-action='nearby-missing']");
+    if (toggle) toggle.focus();
+  };
+  if (!overlay) { finish(); return; }
+  // Leave with the same short motion it arrived with, then drop out of the page and hand focus back.
+  overlay.classList.add("is-closing");
+  if (!overlay.getAnimations || overlay.getAnimations().length === 0) { finish(); return; }
+  let done = false;
+  const once = () => { if (!done) { done = true; finish(); } };
+  overlay.addEventListener("animationend", (event) => { if (event.target === overlay) once(); });
+  setTimeout(once, 500);
 }
 
 function nearbyMissingFilterName() {

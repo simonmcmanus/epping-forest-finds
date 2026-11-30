@@ -514,7 +514,15 @@ nothing to do with the Nearby view underneath them. Implemented by the router in
   least 44px). Escape, Close or Cancel closes it and returns focus to the footer control; focus starts on
   the first field and Tab stays inside while it is open, wrapping between the first and last control
   that can take focus (disabled controls and hidden ones, such as Cancel after a send, are skipped). Like the other secondary screens it adds no
-  history entry, so browser Back does not close it. The body holds **What's missing?** (Tree, Place,
+  history entry, so browser Back does not close it. It is styled like the other secondary screens: a soft page
+  surface, a white header with the forest-green rule and a bold title, and the form as one white card with a
+  16px side gutter, 48px fields and buttons, a green focus ring and green radio controls; the Tree rule sits in
+  a tinted callout and the location line in a soft green strip. It fits 320 to 414px wide phones and desktop
+  (the form is capped at 560px) with no sideways scroll. **Motion:** it rises 28px and fades in over 280ms
+  (`cubic-bezier(0.22, 0.8, 0.24, 1)`, the Community card curve) and sinks and fades out over 200ms on Close,
+  Cancel or Escape, using transform and opacity only. While it leaves it ignores pointer input, page scroll is
+  already restored, and it is removed from the page (and focus returned to the footer control) when the exit
+  finishes. With reduced motion it only fades (120ms), with no transform. The body holds **What's missing?** (Tree, Place,
   Something else), a details box (required for Something else), a status line saying the report will use
   the current accurate GPS fix (within 30 m), and Cancel.
 - **Tree** (the default choice) shows a short rule and a required **Tag number** field. The rule says we

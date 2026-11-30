@@ -209,6 +209,7 @@ test.describe("Nearby: something missing from here", () => {
     await expect(page.locator("#inspectorBody .report-form")).toHaveCount(0);
     await details.fill("Old gate post");
     await details.focus();
+    await page.evaluate(() => Promise.all(document.querySelector(".nearby-missing-overlay").getAnimations().map((a) => a.finished)));
     const before = await page.locator("#inspectorBody .nearest-list").first().innerText();
     const boxBefore = await details.boundingBox();
 
@@ -230,8 +231,7 @@ test.describe("Nearby: something missing from here", () => {
       const modal = page.getByRole("dialog", { name: /missing/i });
       await expect(modal).toBeVisible();
       await expect(modal.getByRole("heading", { name: "Something missing from here?" })).toBeVisible();
-      const box = await modal.boundingBox();
-      expect(box).toEqual({ x: 0, y: 0, width, height: 700 });
+      await expect.poll(() => modal.boundingBox()).toEqual({ x: 0, y: 0, width, height: 700 });
       // Whatever is at the centre and corners of the screen belongs to the modal, not the list or the map.
       const covered = await page.evaluate(() => [[2, 2], [innerWidth / 2, innerHeight / 2], [innerWidth - 2, innerHeight - 2], [innerWidth / 2, innerHeight - 2]]
         .every(([x, y]) => !!document.elementFromPoint(x, y)?.closest(".nearby-missing-overlay")));
@@ -259,6 +259,68 @@ test.describe("Nearby: something missing from here", () => {
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(toggle(page)).toBeFocused();
   });
+
+  test("the report animates in and out with transform and opacity, then leaves the page", async ({ page }) => {
+    await setup(page);
+    await expect(toggle(page)).toBeVisible();
+    const entry = await page.evaluate(() => {
+      document.querySelector("[data-action='nearby-missing']").click();
+      const overlay = document.querySelector(".nearby-missing-overlay");
+      const props = (overlay ? overlay.getAnimations() : []).flatMap((a) => a.effect.getKeyframes().flatMap((k) => Object.keys(k)));
+      return { count: props.length, transform: props.includes("transform"), opacity: props.includes("opacity"), layout: props.some((p) => /^(top|left|width|height|margin|padding)/.test(p)) };
+    });
+    expect(entry.transform).toBe(true);
+    expect(entry.opacity).toBe(true);
+    expect(entry.layout).toBe(false);
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByRole("radio", { name: "Tree" })).toBeFocused();
+    const exit = await page.evaluate(async () => {
+      await Promise.all(document.querySelector(".nearby-missing-overlay").getAnimations().map((a) => a.finished.catch(() => {})));
+      document.querySelector(".nearby-missing-close").click();
+      const overlay = document.querySelector(".nearby-missing-overlay");
+      return { stillThere: !!overlay, animating: !!overlay && overlay.getAnimations().length > 0, pointer: overlay ? getComputedStyle(overlay).pointerEvents : "gone" };
+    });
+    expect(exit.stillThere).toBe(true);
+    expect(exit.animating).toBe(true);
+    expect(exit.pointer).toBe("none");
+    await expect(dialog).toHaveCount(0);
+    await expect(toggle(page)).toBeFocused();
+    await expect(page.locator("body")).not.toHaveClass(/nearby-missing-open/);
+  });
+
+  test("reduced motion: the report opens and closes without a transform animation", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await setup(page);
+    await expect(toggle(page)).toBeVisible();
+    const props = await page.evaluate(() => {
+      document.querySelector("[data-action='nearby-missing']").click();
+      return document.querySelector(".nearby-missing-overlay").getAnimations().flatMap((a) => a.effect.getKeyframes().flatMap((k) => Object.keys(k)));
+    });
+    expect(props).not.toContain("transform");
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(toggle(page)).toBeFocused();
+  });
+
+  for (const width of [320, 390, 414]) {
+    test(`the report stays inside a ${width}px wide viewport with no sideways scroll`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 700 });
+      await setup(page);
+      await toggle(page).click();
+      const dialog = page.getByRole("dialog");
+      await expect(dialog.getByRole("button", { name: "Send report" })).toBeVisible();
+      await expect.poll(() => dialog.evaluate((el) => {
+        const body = el.querySelector(".nearby-missing");
+        const r = el.getBoundingClientRect();
+        const inside = Array.from(el.querySelectorAll("input, textarea, button")).every((c) => {
+          const b = c.getBoundingClientRect();
+          return !b.width || (b.left >= 0 && b.right <= window.innerWidth + 0.5);
+        });
+        return r.left === 0 && Math.round(r.width) === window.innerWidth && body.scrollWidth <= body.clientWidth && inside;
+      })).toBe(true);
+    });
+  }
 
   test("page scroll is locked while the report is open and restored after closing", async ({ page }) => {
     await setup(page);
