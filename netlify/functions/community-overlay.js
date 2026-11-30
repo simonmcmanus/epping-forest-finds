@@ -27,7 +27,13 @@ async function adminStats(event) {
   const store = openStore(event);
   const fetchJson = makeFetchJson(event);
   const stats = await loadAdminStats(store, { fetchJson });
-  const leaderboard = await loadAdminLeaderboard(store, { fetchJson });
+  let leaderboard = null;
+  try {
+    leaderboard = await loadAdminLeaderboard(store, { fetchJson });
+  } catch (error) {
+    // The usual figures still go out; the panel says the leaderboard could not load.
+    console.error("admin leaderboard failed", error && error.message);
+  }
   return {
     statusCode: 200,
     headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },

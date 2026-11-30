@@ -156,3 +156,102 @@ test("no beta note or contributor name appears on any public overlay response", 
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+const { buildLeaderboard, rankName } = require("../netlify/functions/lib/community-leaderboard");
+
+test("a claim made by a since-merged sign-in names the account it was merged into", async () => {
+  const store = memoryStore({
+    "devicelink/phone-device": { account: "acct-new" },
+    "accountalias/acct-old": { to: "acct-new" },
+    "beta-code/a234e": { note: "Merged Mo", claimedBy: "acct-old" },
+  });
+  await seed(store, [report("phone-device")]);
+  await rebuildComputed(store);
+  assert.equal((await loadAdminLeaderboard(store)).rows[0].name, "Merged Mo");
+});
+
+test("a revoked code claimed by an account with linked devices still names that account's one row", async () => {
+  const store = memoryStore({
+    "devicelink/phone-device": { account: "acct-1" }, "devicelink/laptop-device": { account: "acct-1" },
+    "beta-code/a234e": { note: "Revoked Rita", claimedBy: "acct-1" }, "beta-revoked/a234e": { at: 5 },
+  });
+  await seed(store, [report("phone-device"), report("laptop-device")]);
+  await rebuildComputed(store);
+  const board = await loadAdminLeaderboard(store);
+  assert.equal(board.rows.length, 1);
+  assert.equal(board.rows[0].name, "Revoked Rita");
+  assert.equal(board.rows[0].points, 2);
+});
+
+test("people on equal points are listed in account key order whatever order they reported in", async () => {
+  const store = memoryStore({
+    "beta-code/a234e": { note: "Alice", claimedBy: "device-a" },
+    "beta-code/b345f": { note: "Bob", claimedBy: "device-b" },
+    "beta-code/c456g": { note: "Cara", claimedBy: "device-c" },
+  });
+  await seed(store, [report("device-c"), report("device-a"), report("device-b")]);
+  await rebuildComputed(store);
+  assert.deepEqual((await loadAdminLeaderboard(store)).rows.map((r) => r.name), ["Alice", "Bob", "Cara"]);
+});
+
+test("rank names change exactly at 5, 20 and 50 points", async () => {
+  const points = [4, 5, 19, 20, 49, 50];
+  const scores = Object.fromEntries(points.map((p) => [`device-${p}`, { points: p }]));
+  const board = await buildLeaderboard(memoryStore(), scores, {});
+  const byPoints = Object.fromEntries(board.rows.map((r) => [r.points, r.rankName]));
+  assert.deepEqual(byPoints, { 4: "Seedling", 5: "Sapling", 19: "Sapling", 20: "Woodward", 49: "Woodward", 50: "Warden" });
+  assert.equal(rankName(0), "Seedling");
+});
+
+test("an admin who has the usual figures but no leaderboard yet gets one built on the spot", async () => {
+  const store = memoryStore();
+  await seed(store, [report("device-late")]);
+  await rebuildComputed(store);
+  store.data.delete("admin-leaderboard");
+  assert.ok(store.data.has("admin-stats"));
+  const board = await loadAdminLeaderboard(store);
+  assert.equal(board.rows.length, 1);
+  assert.ok(store.data.has("admin-leaderboard"));
+});
+
+test("two codes claimed by one account use the note of the earliest claim, then the lower code", async () => {
+  const claims = {
+    "beta-code/a234e": { note: "Earlier", claimedBy: "acct-old", claimedAt: 100 },
+    "beta-code/b345f": { note: "Later", claimedBy: "acct-1", claimedAt: 200 },
+    "accountalias/acct-old": { to: "acct-1" },
+    "devicelink/phone-device": { account: "acct-1" },
+  };
+  const store = memoryStore(claims);
+  await seed(store, [report("phone-device")]);
+  await rebuildComputed(store);
+  assert.equal((await loadAdminLeaderboard(store)).rows[0].name, "Earlier");
+  const tie = memoryStore({ ...claims, "beta-code/a234e": { note: "Tie A", claimedBy: "acct-old", claimedAt: 100 }, "beta-code/b345f": { note: "Tie B", claimedBy: "acct-1", claimedAt: 100 } });
+  await seed(tie, [report("phone-device")]);
+  await rebuildComputed(tie);
+  assert.equal((await loadAdminLeaderboard(tie)).rows[0].name, "Tie A");
+});
+
+test("if the leaderboard cannot be loaded the admin figures still come back, with leaderboard null", async () => {
+  const computed = require("../netlify/functions/lib/community-computed");
+  const original = computed.loadAdminLeaderboard;
+  const overlayPath = require.resolve("../netlify/functions/community-overlay");
+  const dir = communityLocalDir();
+  fs.rmSync(dir, { recursive: true, force: true });
+  try {
+    computed.loadAdminLeaderboard = async () => { throw new Error("store down"); };
+    delete require.cache[overlayPath];
+    const broken = require("../netlify/functions/community-overlay");
+    const store = openStore({});
+    await seed(store, [report("device-x")]);
+    await rebuildComputed(store);
+    const res = await broken.handler({ httpMethod: "GET", queryStringParameters: { admin: "1" }, headers: { authorization: `Bearer ${process.env.ADMIN_PASSWORD}` } });
+    assert.equal(res.statusCode, 200);
+    const body = JSON.parse(res.body);
+    assert.equal(body.leaderboard, null);
+    assert.equal(typeof body.devices, "number");
+  } finally {
+    computed.loadAdminLeaderboard = original;
+    delete require.cache[overlayPath];
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

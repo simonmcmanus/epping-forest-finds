@@ -1,6 +1,9 @@
 const { test, expect } = require("@playwright/test");
 const { skipOnboarding } = require("./helpers");
 
+// The time in the snapshots is formatted by the browser, so pin its zone and locale.
+test.use({ timezoneId: "UTC", locale: "en-GB" });
+
 // The admin Community page's leaderboard. The dashboard is a desk tool, so the desktop project runs both a
 // desktop-width and a phone-width (390px) view of every state.
 
@@ -46,6 +49,14 @@ for (const [label, size] of VIEWS) {
       await expect(page).toHaveScreenshot(`admin-leaderboard-empty-${label}.png`, { fullPage: false });
     });
 
+    test(`snapshot: admin Community leaderboard, leaderboard failed to load (${label})`, async ({ page }) => {
+      await openCommunity(page, null);
+      await expect(page.locator(".admin-leaderboard")).toContainText("Could not load the leaderboard.");
+      await expect(page.locator(".admin-leaderboard")).not.toContainText("No points yet.");
+      await page.locator(".admin-leaderboard").scrollIntoViewIfNeeded();
+      await expect(page).toHaveScreenshot(`admin-leaderboard-failed-${label}.png`, { fullPage: false });
+    });
+
     test(`snapshot: admin Community leaderboard, load error with Retry (${label})`, async ({ page }) => {
       await openCommunity(page, null, { overlay: (route) => json(route, 500, { error: "boom" }) });
       await expect(page.locator("#adminCommunityStatus")).toHaveText("Could not load community stats.");
@@ -59,7 +70,7 @@ test.describe("Admin leaderboard behaviour", () => {
   test("shows each contributor's columns in a labelled table and never runs a name as markup", async ({ page }) => {
     await openCommunity(page, { generatedAt: STATS.generatedAt, total: 3, rows: ROWS });
     const table = page.getByRole("table", { name: "Community leaderboard by all-time points" });
-    await expect(table.getByRole("columnheader")).toHaveText(["#", "Name", "Points", "Rank", "Reports", "Verified", "Confirmed", "Register"]);
+    await expect(table.getByRole("columnheader")).toHaveText(["#", "Name", "Points", "Title", "Reports", "Verified", "Confirmed", "Register validated"]);
     const first = table.getByRole("row").nth(1);
     await expect(first.getByRole("rowheader")).toHaveText("Priya");
     await expect(first.getByRole("cell")).toHaveText(["1", "64", "Warden", "52", "40", "18", "2"]);
@@ -67,6 +78,22 @@ test.describe("Admin leaderboard behaviour", () => {
     await expect(page.locator(".admin-leaderboard img")).toHaveCount(0);
     expect(await page.evaluate(() => window.__pwned)).toBeUndefined();
     await expect(page.locator(".admin-leaderboard")).toContainText("3 contributors.");
+  });
+
+  test("the # column scrolls with the table while Name and Title read left to right", async ({ page }) => {
+    await openCommunity(page, { generatedAt: STATS.generatedAt, total: 3, rows: ROWS });
+    const style = (sel, prop) => page.locator(sel).first().evaluate((el, p) => getComputedStyle(el)[p], prop);
+    expect(await style(".admin-leaderboard-table tbody td:first-child", "position")).toBe("static");
+    expect(await style(".admin-leaderboard-table tbody td:first-child", "textAlign")).toBe("right");
+    expect(await style(".admin-leaderboard-table tbody th", "textAlign")).toBe("left");
+    expect(await style(".admin-leaderboard-table tbody td:nth-child(4)", "textAlign")).toBe("left");
+  });
+
+  test("a leaderboard that failed to load says so, rather than claiming nobody has points", async ({ page }) => {
+    await openCommunity(page, null);
+    await expect(page.locator(".admin-leaderboard")).toContainText("Could not load the leaderboard.");
+    await expect(page.locator("#communityFigures")).toContainText("Last 7 days with reports");
+    await expect(page.locator(".admin-leaderboard")).not.toContainText("No points yet.");
   });
 
   test("on a phone the leaderboard scrolls inside its own region, not the page", async ({ page }) => {
