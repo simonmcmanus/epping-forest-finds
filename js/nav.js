@@ -3129,6 +3129,9 @@ function refitNearbyRingView() {
 // to its top level and leaves an expanded cluster, so the reader's own walking radius comes back. The picks
 // and the browse anchor are kept either way; the compass heading is kept too.
 function nearbyRetap() {
+  // Nearby was already the screen, so goToInitialView never ran: while boot still waits on data, this tap is
+  // still the reader declining the launch place that data is about to open.
+  if (routerBooting && routeApplyDepth === 0) readerLeftLaunchScreen = true;
   if (els.inspector.classList.contains("minimized")) {
     setInspectorMinimized(false);
     selectOverview(false);
@@ -3170,6 +3173,9 @@ function goToInitialView(updateHash = true, { enterAnimated = true } = {}) {
   // Leaving a /find/<slug>/ detail view is explicit Nearby navigation. Clear the launch-only
   // protection before selectOverview() runs so the old landing panel cannot survive one tap.
   findLandingSelectionPending = false;
+  // A tap on Nearby (or the back arrow, or a browse tap) while boot is still running ends the launch
+  // screen for good: boot's own re-selects of it must not undo this.
+  if (routerBooting && routeApplyDepth === 0) readerLeftLaunchScreen = true;
   // If compass hasn't fired in >5 s, clear the heading so the map goes north-up
   // rather than showing a frozen direction when the user returns to the overview.
   // New orientation events will re-enable heading-up naturally.

@@ -198,7 +198,35 @@ test.describe("Community tree verification", () => {
     await expect(page.locator(".community-log-item")).toContainText("Verified here");
   });
 
-  test("the reports list is collapsed until opened, and the whole tile opens its tree", async ({ page }) => {
+  test("Your Finds rows show the find's own category icon with the status icon on it", async ({ page }) => {
+    await page.addInitScript(({ placeKey }) => {
+      if (localStorage.getItem("seeded-cat-icons")) return;
+      localStorage.setItem("seeded-cat-icons", "1");
+      const now = Date.now();
+      localStorage.setItem("ff-community-local-v1", JSON.stringify({
+        "tree:17338": { id: "cat-icon-tree-01", kind: "tree", status: "VERIFIED", ts: now - 1000 },
+        [placeKey]: { id: "cat-icon-place-01", kind: "place", status: "OPEN_CONFIRMED", name: "Bald Faced Stag", ts: now - 2000 },
+        "feedback:cat-icon-fb-01": { id: "cat-icon-fb-01", kind: "feedback", status: "FEEDBACK", name: "A note", ts: now - 3000 },
+      }));
+    }, { placeKey: `place:id:${PLACE.id}` });
+    // Open a tree first so the tree and place data are loaded, then go to the Community screen.
+    await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+    await page.click("#reportToggle");
+    const rows = page.locator(".community-log-item");
+    await expect(rows).toHaveCount(3);
+    const treeRow = rows.filter({ hasText: "English Oak" });
+    await expect(treeRow.locator(".community-log-icon svg")).toBeVisible();
+    await expect(treeRow.locator("img[src*='oak']")).toBeVisible();
+    const placeRow = rows.filter({ hasText: "Bald Faced Stag" });
+    await expect(placeRow.locator(".community-log-icon svg")).toBeVisible();
+    await expect(placeRow.locator("img")).toBeVisible();
+    // Feedback has no category, so it shows only the status icon.
+    const feedbackRow = rows.filter({ hasText: "A note" });
+    await expect(feedbackRow.locator(".community-log-icon svg")).toBeVisible();
+    await expect(feedbackRow.locator("img")).toHaveCount(0);
+  });
+
+  test("the Your Finds section is open and the whole tile opens its tree", async ({ page }) => {
     await page.route(REPORT_URL, (route) =>
       route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) })
     );
@@ -207,15 +235,13 @@ test.describe("Community tree verification", () => {
     await page.click("[data-action='community-report'][data-status='VERIFIED']");
     await expect(page.locator(".community-mine")).toBeVisible();
     await page.click("#reportToggle");
-    await expect(page.locator("#communityReportsDetails")).not.toHaveAttribute("open", "");
-    await expect(page.locator(".community-log-item")).toBeHidden();
-    await page.click("#communityReportsDetails summary");
+    await expect(page.getByRole("heading", { name: /Your Finds/ })).toBeVisible();
+    await expect(page.locator("#communityLog")).not.toHaveClass(/is-loading/);
     const tile = page.locator(".community-log-item").first();
     await expect(tile).toBeVisible();
-    // A raw mouse click needs the tile on screen: on a short desktop viewport it starts below the fold.
-    await tile.scrollIntoViewIfNeeded();
-    const box = await tile.boundingBox();
-    await page.mouse.click(box.x + box.width - 6, box.y + box.height - 6);
+    // The name link's ::after covers the whole tile, so a click in its corner opens the tree.
+    // The locator click waits for the tile to be stable and scrolls it into view itself.
+    await tile.click({ position: { x: 6, y: 6 } });
     await expect(page.locator("#inspectorTitle").last()).not.toContainText("Community");
   });
 
@@ -348,8 +374,9 @@ test.describe("Community tree verification with location shared", () => {
     expect(posted[0].accuracy).toBeLessThanOrEqual(30);
     // The report shows in the log on the Community screen.
     await page.click("#reportToggle");
-    await page.click("#communityReportsDetails summary");
-    await expect(page.locator(".community-log-item")).toContainText("Tree T-9001");
+    await expect(page.getByRole("heading", { name: /Your Finds/ })).toBeVisible();
+    await expect(page.locator(".community-log-item").first()).toBeVisible();
+    await expect(page.locator(".community-log-item").filter({ hasText: "Tree T-9001" })).toBeVisible();
   });
 
   test("the Community screen highlights what the user has marked on the map, and only there", async ({ page }) => {
@@ -1096,7 +1123,8 @@ test.describe("Add a missing place", () => {
     expect(posted[0].placeCheck.key).toMatch(/^new:51\.665\d*,0\.045\d*$/);
     // The report shows in the log on the Community screen.
     await page.click("#reportToggle");
-    await page.click("#communityReportsDetails summary");
+    await expect(page.getByRole("heading", { name: /Your Finds/ })).toBeVisible();
+    await expect(page.locator(".community-log-item").first()).toBeVisible();
     await expect(page.locator(".community-log-item").filter({ hasText: "The Test Tavern" })).toContainText("Reported a missing place");
   });
 });
@@ -1146,8 +1174,9 @@ test.describe("Badges and streaks", () => {
       route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: {} }) }));
     await setup(page, "/community");
     // Couldn't-send rows come first even though they are the newest or oldest.
-    // A report that needs attention opens the section by itself.
-    await expect(page.locator("#communityReportsDetails")).toHaveJSProperty("open", true);
+    // The Your Finds section is always open, so the rows show without a click.
+    await expect(page.getByRole("heading", { name: /Your Finds/ })).toBeVisible();
+    await expect(page.locator(".community-log-item").first()).toBeVisible();
     await expect(page.locator(".community-log-item").first()).toContainText("Couldn't send");
     await expect(page.locator(".community-log-status").first()).toContainText("Today");
     await page.click("[data-action='community-log-filter'][data-filter='attention']");

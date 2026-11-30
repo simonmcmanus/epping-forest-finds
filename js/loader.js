@@ -218,7 +218,7 @@ async function loadMapData() {
       // A /find/ landing's place is resolvable now that the data is in: select it rather than
       // replacing the server-rendered panel with the Nearby list.
       if (!state.selected && (!state.filterScreenOpen || mapSetupModalActive()) && !state.searchScreenOpen) {
-        if (findLandingSlug() || routeValueFromLocation()) applySelectionFromHash(false);
+        if (launchRouteStillToApply()) applySelectionFromHash(false);
         else selectOverview();
       } else {
         refreshSelectedDetailForNearbyData();
@@ -236,7 +236,7 @@ async function loadMapData() {
     if (!state.dataLoaded) return;
     state.bounds = calculateBounds();
     if (!state.selected && (!state.filterScreenOpen || mapSetupModalActive()) && !state.searchScreenOpen) {
-      if (findLandingSlug() || routeValueFromLocation()) applySelectionFromHash(false);
+      if (launchRouteStillToApply()) applySelectionFromHash(false);
       else selectOverview();
     }
     requestDraw();
@@ -304,8 +304,15 @@ async function loadMapData() {
     });
 
   const landmarkPromises = LANDMARK_URLS.map((url) => fetchMapData(url)
-    .then((r) => r.ok ? r.json() : { features: [] })
-    .catch(() => ({ features: [] }))
+    .then((r) => {
+      if (r.ok) return r.json();
+      placeDataIncomplete = true;
+      return { features: [] };
+    })
+    .catch(() => {
+      placeDataIncomplete = true;
+      return { features: [] };
+    })
     .then((data) => {
       appendLandmarks(normalizeOsmLandmarks(data));
       return data;
@@ -316,7 +323,10 @@ async function loadMapData() {
       if (!r.ok) throw new Error(`Folklore data HTTP ${r.status}`);
       return r.json();
     })
-    .catch(() => ({ locations: [] }))
+    .catch(() => {
+      placeDataIncomplete = true;
+      return { locations: [] };
+    })
     .then((data) => {
       appendLandmarks(normalizeFolkloreLocations(data).map((place) => {
         const business = businessById.get(place.id)
@@ -331,7 +341,10 @@ async function loadMapData() {
       if (!r.ok) throw new Error(`Events data HTTP ${r.status}`);
       return r.json();
     })
-    .catch(() => ({ events: [] }))
+    .catch(() => {
+      placeDataIncomplete = true;
+      return { events: [] };
+    })
     .then((data) => {
       appendLandmarks(normalizeEventLocations(data));
       return data;
