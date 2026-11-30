@@ -211,3 +211,42 @@ test.describe("Nearby row clue snapshots", () => {
     await shoot(page, row, "nearby-clue-none.png");
   });
 });
+
+// The reward a Nearby row plays after a tree check, frozen part-way through so the picture does not depend on
+// timing. Reached the way a walker reaches it: the tree's screen, then Verify or a problem report.
+test.describe("Nearby row reward snapshots", () => {
+  const ROW = `.nearest-item[data-overview-type="tree"][data-overview-key="${FIXTURE_TREE.hashKey}"]`;
+
+  async function rewardRow(page, { status, state: rowState, at }) {
+    await page.route(REPORT_URL, (route) => route.fulfill(json({ ok: true })));
+    await page.route(OVERLAY_ENTRIES, (route) => route.fulfill(json({ generatedAt: 1, entries: {} })));
+    await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+    await page.evaluate((rn) => {
+      const tree = state.trees.find((t) => String(t.recordNumber ?? t.id) === rn);
+      const latitude = Number(tree.latitude);
+      const longitude = Number(tree.longitude);
+      state.userLocation = { latitude, longitude, accuracy: 5, isDefault: false, point: projectLonLat(longitude, latitude) };
+      state.overviewFilters = [];
+    }, FIXTURE_TREE.recordNumber);
+    await page.locator("#inspectorBody .community-check").first().waitFor({ state: "attached" });
+    const toggle = page.locator("#inspectorBody .community-quiet-toggle");
+    if (await toggle.isVisible() && (await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+    if (status !== "VERIFIED") await page.click(".community-or");
+    await page.click(`[data-action='community-report'][data-status='${status}']`);
+    const row = page.locator(ROW);
+    await expect(row).toHaveClass(new RegExp(rowState));
+    // Hold the sequence at a fixed moment: the animations are paused, so the class stays too.
+    await row.evaluate((el, time) => el.getAnimations({ subtree: true }).forEach((a) => { a.pause(); a.currentTime = time; }), at);
+    return row;
+  }
+
+  test("snapshot: Nearby row just verified", async ({ page }) => {
+    const row = await rewardRow(page, { status: "VERIFIED", state: "is-just-verified", at: 700 });
+    await expect(row).toHaveScreenshot("nearby-row-just-verified.png");
+  });
+
+  test("snapshot: Nearby row just reported", async ({ page }) => {
+    const row = await rewardRow(page, { status: "NOT_HERE", state: "is-just-reported", at: 360 });
+    await expect(row).toHaveScreenshot("nearby-row-just-reported.png");
+  });
+});

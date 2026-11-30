@@ -86,6 +86,9 @@ test.describe("Community tree verification", () => {
     await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
     await openCheck(page);
     await page.click("[data-action='community-report'][data-status='VERIFIED']");
+    // A check returns to Nearby; the browser's back goes to the tree again.
+    await page.goBack();
+    await expect(page.locator("#inspectorBody .tree-detail")).toBeVisible();
     await expect(page.locator(".community-mine")).toContainText("You reported: Verified here");
     await expect(page.locator(".community-head")).toHaveClass(/community-head-reported/);
     await expect(page.locator(".detail-top-row .community-verified-chip")).toContainText("1");
@@ -103,6 +106,9 @@ test.describe("Community tree verification", () => {
     }, FIXTURE_TREE.recordNumber);
     await openCheck(page);
     await page.click("[data-action='community-report'][data-status='VERIFIED']");
+    // A check returns to Nearby; the browser's back goes to the tree again.
+    await page.goBack();
+    await expect(page.locator("#inspectorBody .tree-detail")).toBeVisible();
     await expect(page.locator(".detail-top-row .community-verified-chip")).toContainText("1");
   });
 
@@ -111,6 +117,9 @@ test.describe("Community tree verification", () => {
     await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
     await openCheck(page);
     await page.click("[data-action='community-report'][data-status='VERIFIED']");
+    // A check returns to Nearby; the browser's back goes to the tree again.
+    await page.goBack();
+    await expect(page.locator("#inspectorBody .tree-detail")).toBeVisible();
     await expect(page.locator(".detail-top-row .community-verified-chip")).toHaveAttribute("aria-label", "You verified this tree");
   });
 
@@ -174,6 +183,9 @@ test.describe("Community tree verification", () => {
     await page.click(".community-or");
     await openCheck(page);
     await page.click("[data-action='community-report'][data-status='NOT_HERE']");
+    // A check returns to Nearby; the browser's back goes to the tree again.
+    await page.goBack();
+    await expect(page.locator("#inspectorBody .tree-detail")).toBeVisible();
     await expect(page.locator(".community-mine")).toContainText("No tree found here");
     expect(posted).toHaveLength(0);
     await context.setOffline(false);
@@ -188,7 +200,7 @@ test.describe("Community tree verification", () => {
     await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
     await openCheck(page);
     await page.click("[data-action='community-report'][data-status='VERIFIED']");
-    await expect(page.locator(".community-mine")).toBeVisible();
+    await expect(page.locator("#inspectorBody .tree-detail")).toHaveCount(0);
     await page.click("#reportToggle");
     await expect(page.locator("#inspectorTitle").last()).toContainText("Community");
     await expect(page.locator(".community-contributions")).toContainText("Your contributions");
@@ -205,7 +217,7 @@ test.describe("Community tree verification", () => {
     await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
     await openCheck(page);
     await page.click("[data-action='community-report'][data-status='VERIFIED']");
-    await expect(page.locator(".community-mine")).toBeVisible();
+    await expect(page.locator("#inspectorBody .tree-detail")).toHaveCount(0);
     await page.click("#reportToggle");
     await expect(page.getByRole("heading", { name: /Your Finds/ })).toBeVisible();
     await expect(page.locator("#communityLog")).not.toHaveClass(/is-loading/);
@@ -233,6 +245,9 @@ test.describe("Community tree verification", () => {
     await page.click(".community-or");
     await openCheck(page);
     await page.click("[data-action='community-report'][data-status='NOT_HERE']");
+    // A check returns to Nearby; the browser's back goes to the tree again.
+    await page.goBack();
+    await expect(page.locator("#inspectorBody .tree-detail")).toBeVisible();
     await expect(page.locator("[data-action='community-report']")).toHaveCount(0);
     await expect(page.locator(".detail-top-row .community-status-problem-chip")).toContainText("1");
     await page.click("[data-action='community-change']");
@@ -742,6 +757,7 @@ test.describe("Reporting from too far away", () => {
       await expect(note).toContainText("You'll get 0 points from this check");
       await openCheck(page);
       await page.click("[data-action='community-report'][data-status='VERIFIED']");
+      await page.goBack();
       await expect(page.locator(".community-mine")).toContainText("You reported: Verified here");
       await page.click("#reportToggle");
       await expect(page.locator(".community-log-item .community-pill")).toContainText("0 points: outside the 10 m check zone");
@@ -753,6 +769,9 @@ test.describe("Reporting from too far away", () => {
     await expect(page.locator(".community-range")).toContainText("You'll get 0 points from this check");
     await openCheck(page);
     await page.click("[data-action='community-report'][data-status='VERIFIED']");
+    // A check returns to Nearby; the browser's back goes to the tree again.
+    await page.goBack();
+    await expect(page.locator("#inspectorBody .tree-detail")).toBeVisible();
     await expect(page.locator(".community-mine")).toContainText("You reported: Verified here");
   });
 });
@@ -929,13 +948,13 @@ test.describe("Reported clue on Nearby list rows", () => {
     await expect(row.locator(CLUE)).toContainText("Verified by you");
   });
 
-  test("a report made from the tree's detail screen shows on its row when you go back", async ({ page }) => {
+  test("a report made from the tree's detail screen shows on its row when it returns to Nearby", async ({ page }) => {
     await page.route(REPORT_URL, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) }));
     await seedLocal(page, {});
     await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
     await openCheck(page);
     await page.click("[data-action='community-report'][data-status='VERIFIED']");
-    await expect(page.locator(".detail-top-row .community-verified-chip")).toContainText("1");
+    await expect(page.locator("#inspectorBody .tree-detail")).toHaveCount(0);
     await standAt(page, ...(await page.evaluate((rn) => {
       const tree = state.trees.find((t) => String(t.recordNumber ?? t.id) === rn);
       return [Number(tree.latitude), Number(tree.longitude)];
