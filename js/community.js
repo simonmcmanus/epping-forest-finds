@@ -2535,7 +2535,7 @@ function communityContributionsHtml() {
         <div class="community-stats">
           <div>${communityIcon("shield")}<strong data-hero="verified"></strong><span>Verified</span></div>
           <div>${communityIcon("swap")}<strong data-hero="confirmed"></strong><span>Confirmed by others</span></div>
-          <div>${communityIcon("edit")}<strong data-hero="reports"></strong><span>Your reports</span></div>
+          <div>${communityIcon("edit")}<strong data-hero="reports"></strong><span>Your Finds</span></div>
         </div>
       </div>
     </section>`;
