@@ -33,4 +33,4 @@ From the Community store: the reports, the per-device index, the device's link a
 Tell the person it is done and what was and was not covered. Keep no copy of the recovery code.
 
 ## Open policy questions (owner / legal)
-The retention wording on the privacy page ("kept until you ask us to delete them") is a commitment, as is the promise to act on a request. Whether to add a retention period, and any response-time promise, are decisions for the owner. The usage-tracking data's 24-month retention (section 5) is a separate, older commitment with no purge job in this repository.
+The retention wording on the privacy page ("kept until you ask us to delete them", except that the reporter's position is deleted 90 days after the report) is a commitment, as is the promise to act on a request. Whether to add a retention period, and any response-time promise, are decisions for the owner. The usage-tracking data's 24-month retention (section 5) is a separate, older commitment with no purge job in this repository.

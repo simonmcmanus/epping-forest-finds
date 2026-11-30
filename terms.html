@@ -106,7 +106,7 @@
     <a class="back-link" href="/">&#8592; Back to map</a>
 
     <h1>Privacy &amp; Terms of Use</h1>
-    <p class="updated">Last updated: October 2026</p>
+    <p class="updated">Last updated: November 2026</p>
 
     <p>Epping Forest Finds ("the app", "we", "us") is a free map application for exploring Epping Forest. These terms explain how we collect and use data when you choose to share usage data with the app.</p>
 
@@ -148,7 +148,7 @@
     <p>Any advertising will be clearly labelled. Your individual location history will never be sold to third parties.</p>
 
     <h2>5. Data retention</h2>
-    <p>Location and interaction data is retained for up to 24 months, after which it is either deleted or permanently anonymised (aggregated into heatmap statistics with no individual journey data preserved).</p>
+    <p>Location and interaction data from usage tracking is retained for up to 24 months, after which it is either deleted or permanently anonymised (aggregated into heatmap statistics with no individual journey data preserved). Community reports are covered separately in section 13: the position sent with a Community report is deleted 90 days after the report.</p>
 
     <h2>6. Data security</h2>
     <p>All data is transmitted over HTTPS and stored on secure servers. Access to raw tracking data is restricted to authorised administrators.</p>
@@ -197,7 +197,7 @@
     <h3>What a report contains</h3>
     <ul>
       <li>What you reported (for example "verified this tree" or "this pub has closed"), the tree or place it is about, any note you typed, and the time.</li>
-      <li>Your device's position at the moment you send a tree report, and its accuracy for a new tree. We use it only to check that you were standing next to the tree; reports sent from further away are kept but earn no points.</li>
+      <li>Your device's position at the moment you send a tree report, and its accuracy for a new tree. We use it only to check that you were standing next to the tree; reports sent from further away are kept but earn no points. We also keep how far you were from the tree or place, and your GPS accuracy. The position itself is deleted 90 days after the report (see "Keeping and deleting it" below).</li>
       <li>For feedback and a new place, the position you send it from (if location is on) and any photo you attach.</li>
       <li>The app version, the address of the page you were on and a description of your browser and device, added to feedback and place reports.</li>
       <li>A random Community ID generated on your device (shown in the app as your recovery code). It is how your score and report history are kept together. Anyone who has the code can act as you, so keep it private. It is not linked to your name unless you sign in.</li>
@@ -221,7 +221,7 @@
       <li><strong>Who processes it</strong> — Auth0 processes your login under its own privacy policy. Our servers are hosted by Netlify.</li>
     </ul>
     <h3>Keeping and deleting it</h3>
-    <p>We keep Community reports, the Community ID's score and any account link until you ask us to delete them. To have them deleted, email us as described in section 7 with "Privacy request" in the subject and, if you can, your recovery code. Deleting removes your reports, score and account link from our servers, and we will close or edit any public GitHub issue we filed from your report; the combined results already shown to others are recalculated without you. Requests are handled by hand, and we will tell you when it is done. Signing out does not delete anything. Deleting our records does not delete your account with the login provider you used (Auth0 and, through it, a social account): that is held by them and you can remove it with them.</p>
+    <p>We keep Community reports (without your position, see below), the Community ID's score and any account link until you ask us to delete them. <strong>Your position is deleted 90 days after you send a report.</strong> We keep the distance between you and the tree or place, and your GPS accuracy, so the report still counts. Two kinds of position are kept because they are the location itself: the position you give for a tree or place you say has moved, and the position of a tree or place you add that is missing from the map. To have them deleted, email us as described in section 7 with "Privacy request" in the subject and, if you can, your recovery code. Deleting removes your reports, score and account link from our servers, and we will close or edit any public GitHub issue we filed from your report; the combined results already shown to others are recalculated without you. Requests are handled by hand, and we will tell you when it is done. Signing out does not delete anything. Deleting our records does not delete your account with the login provider you used (Auth0 and, through it, a social account): that is held by them and you can remove it with them.</p>
 
     <h2>14. Who we are</h2>
     <p>Epping Forest Finds is run by Simon McManus, who is the data controller for the purposes of UK GDPR. Contact details are below.</p>
