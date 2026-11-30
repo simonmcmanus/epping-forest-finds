@@ -1516,7 +1516,7 @@ test.describe("Reward on Nearby after a tree check", () => {
     await page.evaluate(() => { state.overviewFilters = ["cows"]; });
     await page.click("[data-action='community-report'][data-status='VERIFIED']");
     await expect(page.locator("#inspectorBody .tree-detail")).toHaveCount(0);
-    await expect(page.locator("#communityAnnounce")).toHaveText("Verified. Thanks, that's one more checked.");
+    await expect(page.locator("#communityAnnounce")).toHaveText("Verified. No points from this distance.");
     expect(errors).toEqual([]);
   });
 });

@@ -1489,6 +1489,8 @@ function communityTreeDetailIsOpen(target) {
 let communityLastPointerAt = 0;
 if (typeof document !== "undefined" && document.addEventListener) {
   document.addEventListener("pointerdown", () => { communityLastPointerAt = Date.now(); }, true);
+  // The latest input decides: a key press after an earlier tap means keyboard use.
+  document.addEventListener("keydown", () => { communityLastPointerAt = 0; }, true);
 }
 
 // What the visible thank-you says: the same text as the announcement.
