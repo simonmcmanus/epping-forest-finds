@@ -2510,6 +2510,24 @@ function communityTargetLabel(key, entry) {
   return { text: (entry && entry.name) || "New tree", href: null };
 }
 
+// The find's own category icon for a "Your Finds" row: a tree shows its species icon (or the plain tree),
+// a place found on the map shows its category icon. Anything else (feedback, unknown places) shows none.
+function communityCategoryIconHtml(key) {
+  let html = "";
+  if (key.startsWith("tree:")) {
+    const tree = typeof findTreeByHashKey === "function" ? findTreeByHashKey(`r${key.slice(5)}`) : null;
+    if (tree && typeof treeSpeciesIconHtml === "function") html = treeSpeciesIconHtml(tree.commonName, tree.latinName, "app-icon community-log-cat-icon");
+    if (!html && typeof appIconHtml === "function") html = appIconHtml("tree", "app-icon community-log-cat-icon");
+  } else if (key.startsWith("place:id:") && typeof findPlaceByHashKey === "function" && typeof landmarkEmoji === "function") {
+    const place = findPlaceByHashKey(key.slice("place:".length));
+    if (place) {
+      const icon = landmarkEmoji(place);
+      html = icon.startsWith("<img") ? icon.replace('class="app-icon"', 'class="app-icon community-log-cat-icon"') : escapeHtml(icon);
+    }
+  }
+  return html;
+}
+
 // The whole screen is drawn once, as a skeleton with every element in place and empty values that shimmer
 // while `is-loading`. The functions below only write text, attributes and classes into it, so nothing
 // moves when the data arrives.
@@ -2543,14 +2561,12 @@ function communityContributionsHtml() {
 
 function communityLogSectionHtml() {
   return `<section class="settings-section community-reports">
-      <details id="communityReportsDetails">
-        <summary class="settings-section-title">Your reports<span id="communityReportsCount"></span>${communityIcon("chevron", "community-icon community-mine-chevron")}</summary>
-        <div id="communityLog" class="is-loading">
-          <div data-log="legend"></div>
-          <div data-log="filters"></div>
-          <div data-log="body"><div class="community-skel-rows" aria-hidden="true"><span></span><span></span></div></div>
-        </div>
-      </details>
+      <h3 class="settings-section-title">Your Finds<span id="communityReportsCount"></span></h3>
+      <div id="communityLog" class="is-loading">
+        <div data-log="legend"></div>
+        <div data-log="filters"></div>
+        <div data-log="body"><div class="community-skel-rows" aria-hidden="true"><span></span><span></span></div></div>
+      </div>
     </section>`;
 }
 
@@ -2649,9 +2665,10 @@ async function communityRenderContributions() {
   const shown = entries.filter((e) => filter === "all" || (filter === "attention" ? COMMUNITY_ATTENTION_OUTCOMES : COMMUNITY_DONE_OUTCOMES).includes(e.outcome));
   const rows = shown.map(({ key, entry, outcome }) => {
     const label = communityTargetLabel(key, entry);
+    const catIcon = communityCategoryIconHtml(key);
     const name = label.href ? `<a href="${escapeHtml(label.href)}">${escapeHtml(label.text)}</a>` : escapeHtml(label.text);
     return `<li class="community-log-item">
-        <span class="community-log-icon">${communityIcon(COMMUNITY_STATUS_ICON[entry.status] || "check")}</span>
+        <span class="community-log-icon">${catIcon ? `<span class="community-log-cat" aria-hidden="true">${catIcon}</span>${communityIcon(COMMUNITY_STATUS_ICON[entry.status] || "check", "community-icon community-log-badge")}` : communityIcon(COMMUNITY_STATUS_ICON[entry.status] || "check")}</span>
         <span class="community-log-main"><span class="community-log-name">${name}</span><span class="community-log-status">${escapeHtml(COMMUNITY_STATUS_TEXT[entry.status] || entry.status)}${entry.ts ? ` · ${escapeHtml(communityRelativeDay(entry.ts))}` : ""}</span></span>
         <span class="community-pill community-outcome-${outcome}">${communityIcon(COMMUNITY_OUTCOME_ICON[outcome])}${escapeHtml(COMMUNITY_OUTCOME_TEXT[outcome])}</span>${label.issueUrl && /^https:\/\/github\.com\//.test(label.issueUrl) ? `<a class="community-issue-link" href="${escapeHtml(label.issueUrl)}" target="_blank" rel="noopener">View on GitHub</a>` : ""}${entry.failed ? `<span class="community-log-error"><span>${escapeHtml(entry.failed)}</span> <button type="button" class="community-link" data-action="community-retry" data-id="${escapeHtml(entry.id)}">Send again</button></span>` : ""}
       </li>`;
@@ -2699,13 +2716,6 @@ async function communityRenderContributions() {
   if (badgesHost) badgesHost.innerHTML = "";
   const countHost = document.getElementById("communityReportsCount");
   if (countHost) countHost.textContent = entries.length ? ` (${entries.length})` : "";
-  // A report that failed to send, is waiting or is under review has an action or an answer in it, so it is
-  // never left behind a closed section: open it once, and leave it however the walker sets it after that.
-  const reportsDetails = document.getElementById("communityReportsDetails");
-  if (reportsDetails && attention > 0 && !reportsDetails.dataset.autoOpened) {
-    reportsDetails.open = true;
-    reportsDetails.dataset.autoOpened = "1";
-  }
   const logHost = document.getElementById("communityLog");
   if (logHost) {
     logHost.classList.remove("is-loading");

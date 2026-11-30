@@ -176,6 +176,35 @@ def _stop_points(stops):
     return points
 
 
+def _identity(finding):
+    squash = lambda v: " ".join(str(v or "").split())
+    return tuple(squash(finding.get(k)) for k in ("category", "title", "place", "status_label", "body"))
+
+
+def dedupe_findings(findings):
+    """Collapse findings a reader would see as the same card (same category,
+    title, place, status label and body, ignoring whitespace), keeping first-seen
+    order. TfL repeats a disruption once per affected stop or repeated status.
+    Map points of the collapsed copies are kept, so no pin is lost. Returns new
+    findings; the input is not modified."""
+    seen = {}
+    result = []
+    for finding in findings:
+        key = _identity(finding)
+        if key not in seen:
+            copy = dict(finding)
+            if "points" in copy:
+                copy["points"] = list(copy["points"])
+            seen[key] = copy
+            result.append(copy)
+            continue
+        kept = seen[key]
+        for point in finding.get("points", []):
+            if point not in kept.setdefault("points", []):
+                kept["points"].append(point)
+    return result
+
+
 def line_status_findings(lines_json, lines=LINES):
     """`lines_json` is the /Line/{ids}/Status response. A line with nothing
     but "Good Service" statuses produces no finding -- most weeks that is
@@ -210,7 +239,7 @@ def line_status_findings(lines_json, lines=LINES):
             if points:
                 finding["points"] = points
             findings.append(finding)
-    return findings
+    return dedupe_findings(findings)
 
 
 def _stops_list(value):
@@ -249,7 +278,7 @@ def stop_disruption_findings(disruptions_json):
         if points:
             finding["points"] = points
         findings.append(finding)
-    return findings
+    return dedupe_findings(findings)
 
 
 # Everything a section can plausibly raise: network/HTTP errors, timeouts,
@@ -297,7 +326,7 @@ def collect_with_failures():
         except FETCH_ERRORS as error:
             failures.append(f"stop disruptions ({_describe_failure(error)})")
 
-    return findings, failures
+    return dedupe_findings(findings), failures
 
 
 def collect():

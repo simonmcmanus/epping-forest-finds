@@ -164,7 +164,7 @@ test.describe("Radius zoom limit feedback", () => {
 
 
   for (const tilted of [false, true]) {
-    test(`the visible ${tilted ? "tilted" : "flat"} overlay lights the radius edge and clears on release`, async ({ page }) => {
+    test(`the visible ${tilted ? "tilted" : "flat"} overlay lights the radius edge and clears on release`, async ({ page }, testInfo) => {
       await skipOnboarding(page);
       await mockCowApi(page);
       await gotoAndWaitForMap(page);
@@ -185,14 +185,23 @@ test.describe("Radius zoom limit feedback", () => {
       const time = new Date("2026-11-15T12:00:00Z");
       await page.clock.install({ time });
       await page.clock.pauseAt(new Date(time.getTime() + 10_000));
-      const sample = () => page.evaluate(() => {
+      // withoutLimitLight nulls the private _walkingRadiusLimitFeedback.startedAt for one draw
+      // (walkingRadiusLimitOpacity returns 0 when it is null). If that convention changes, the lit
+      // reading no longer exceeds the unlit one by 500 and the test fails loudly, never passes silently.
+      // detail adds the overlay image and the per-point red, for the failure diagnostics only.
+      const sample = (withoutLimitLight = false, detail = false) => page.evaluate(([withoutLimitLight, detail]) => {
         // Exercise the actual display integration, so dropping the feedback from drawOverlay
         // cannot pass merely because an isolated helper can still paint a red circle.
-        drawOverlay();
+        // withoutLimitLight paints the same frame with the limit light switched off, so the ring
+        // can be read as it looks with nothing but the rest of the map on it.
+        const feedback = _walkingRadiusLimitFeedback, startedAt = feedback.startedAt;
+        if (withoutLimitLight) feedback.startedAt = null;
+        try { drawOverlay(); } finally { feedback.startedAt = startedAt; }
         const { center, radiusPx, tilted } = walkingRadiusScreenGeometry(true);
         const ctx = els.overlayCanvas.getContext("2d");
         const scale = state.canvasMotion.scale;
         let red = 0, samples = 0;
+        const points = [];
         for (let i = 0; i < 64; i++) {
           const a = i * Math.PI * 2 / 64;
           const flat = { x: center.x + radiusPx * Math.cos(a), y: center.y + radiusPx * Math.sin(a) };
@@ -201,17 +210,36 @@ test.describe("Radius zoom limit feedback", () => {
           if (x < 1 || y < 1 || x >= ctx.canvas.width - 1 || y >= ctx.canvas.height - 1) continue;
           samples++;
           const data = ctx.getImageData(x - 1, y - 1, 3, 3).data;
-          for (let j = 0; j < data.length; j += 4) red += Math.max(0, data[j] - data[j + 1]) * data[j + 3] / 255;
+          let pointRed = 0;
+          for (let j = 0; j < data.length; j += 4) pointRed += Math.max(0, data[j] - data[j + 1]) * data[j + 3] / 255;
+          red += pointRed;
+          if (detail && pointRed > 1) points.push({ i, x, y, red: Math.round(pointRed * 10) / 10 });
         }
         const top = { x: center.x, y: center.y - radiusPx };
         const point = tilted ? tiltProjectScreenPoint(top) : top;
         const pixels = ctx.getImageData(Math.round(point.x * scale) - 1, Math.round(point.y * scale) - 1, 3, 3).data;
         let redOverBlue = -255;
         for (let i = 0; i < pixels.length; i += 4) redOverBlue = Math.max(redOverBlue, pixels[i] - pixels[i + 2]);
-        return { red, samples, redOverBlue };
+        return { red, samples, redOverBlue, ...(detail ? { points, image: els.overlayCanvas.toDataURL() } : {}) };
+      }, [withoutLimitLight, detail]);
+      expect((await sample()).samples).toBeGreaterThan(8);
+      // Regression proof, not app behaviour: on CI, unidentified red content near the ring (cause not
+      // established, see #587) appeared after the first reading and made it a poor unlit baseline.
+      // This injected red mark reproduces that signature deterministically (red turning up on the
+      // ring after the early reading, unrelated to the limit light).
+      await page.evaluate(() => {
+        const drawCommunityMarksOriginal = window.drawCommunityMarks;
+        window.drawCommunityMarks = function (ctx, toScreen) {
+          drawCommunityMarksOriginal.call(this, ctx, toScreen);
+          const { center, radiusPx, tilted } = walkingRadiusScreenGeometry(true);
+          const side = { x: center.x + radiusPx * Math.SQRT1_2, y: center.y - radiusPx * Math.SQRT1_2 };
+          const point = tilted ? tiltProjectScreenPoint(side) : side;
+          ctx.save();
+          ctx.fillStyle = "rgb(200, 30, 30)";
+          ctx.fillRect(point.x - 6, point.y - 6, 12, 12);
+          ctx.restore();
+        };
       });
-      const before = await sample();
-      expect(before.samples).toBeGreaterThan(8);
       await page.evaluate(() => {
         els.canvas.dispatchEvent(new Event("gesturestart", { bubbles: true, cancelable: true }));
         const change = new Event("gesturechange", { bubbles: true, cancelable: true });
@@ -220,24 +248,41 @@ test.describe("Radius zoom limit feedback", () => {
       });
       await page.clock.runFor(16);
       await page.clock.fastForward(380);
-      const lit = await sample();
-      expect(lit.red).toBeGreaterThan(before.red + 500);
-      if (tilted) expect(lit.redOverBlue, "the radar wash must not turn the limit edge purple").toBeGreaterThan(20);
-      await page.evaluate(() => els.canvas.dispatchEvent(new Event("gestureend", { bubbles: true, cancelable: true })));
-      await page.clock.fastForward(280);
-      // The release fade is a 260 ms curve on the app's own clock. Wait for the app to report the
-      // light fully gone (stepping the paused clock a frame at a time) rather than trusting that one
-      // jump landed past the end of the curve. Probable cause of the CI flake, not reproduced locally:
-      // a sample taken a few tens of ms before the curve ends still carries about 1% of the lit colour.
-      // The extra stepping is bounded: a release that is still lit after four more frames (about
-      // 340 ms after the gesture ended, against a 260 ms curve) is a slow release, and fails here.
-      for (let extraFrames = 0; ; extraFrames++) {
-        const opacity = await page.evaluate(() => walkingRadiusLimitOpacity());
-        if (opacity === 0) break;
-        expect(extraFrames, "the radius edge light is gone within four frames of the 280 ms wait").toBeLessThan(4);
-        await page.clock.runFor(16);
+      try {
+        const lit = await sample();
+        const litWithout = await sample(true);
+        expect(lit.red).toBeGreaterThan(litWithout.red + 500);
+        if (tilted) expect(lit.redOverBlue, "the radar wash must not turn the limit edge purple").toBeGreaterThan(20);
+        await page.evaluate(() => els.canvas.dispatchEvent(new Event("gestureend", { bubbles: true, cancelable: true })));
+        await page.clock.fastForward(280);
+        // The release fade is a 260 ms curve on the app's own clock. Wait for the app to report the
+        // light fully gone (stepping the paused clock a frame at a time) rather than trusting that one
+        // jump landed past the end of the curve. Probable cause of the CI flake, not reproduced locally:
+        // a sample taken a few tens of ms before the curve ends still carries about 1% of the lit colour.
+        // The extra stepping is bounded: a release that is still lit after four more frames (about
+        // 340 ms after the gesture ended, against a 260 ms curve) is a slow release, and fails here.
+        for (let extraFrames = 0; ; extraFrames++) {
+          const opacity = await page.evaluate(() => walkingRadiusLimitOpacity());
+          if (opacity === 0) break;
+          expect(extraFrames, "the radius edge light is gone within four frames of the 280 ms wait").toBeLessThan(4);
+          await page.clock.runFor(16);
+        }
+        // Compared with the ring as it looks right now without the limit light, not with the reading
+        // from before the gesture: other red on the ring is not a lingering light.
+        const released = await sample();
+        const releasedWithout = await sample(true);
+        expect(released.red).toBeLessThan(releasedWithout.red + 100);
+      } catch (error) {
+        // Failure-only diagnostics: identify what is red on the ring. No effect on pass or fail.
+        for (const [name, without] of [["ring-with-light", false], ["ring-without-light", true]]) {
+          const detail = await sample(without, true).catch(() => null);
+          if (!detail) continue;
+          const { image, ...numbers } = detail;
+          await testInfo.attach(`${name}-overlay.png`, { body: Buffer.from(image.split(",")[1], "base64"), contentType: "image/png" });
+          await testInfo.attach(`${name}-points.json`, { body: JSON.stringify(numbers, null, 2), contentType: "application/json" });
+        }
+        throw error;
       }
-      expect((await sample()).red).toBeLessThan(before.red + 100);
     });
   }
 
