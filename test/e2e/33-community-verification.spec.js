@@ -1402,13 +1402,15 @@ test.describe("Reward on Nearby after a tree check", () => {
         row: names(el),
         badge: names(el.querySelector(".nearest-community-clue")),
         ring: names(el.querySelector(".nearest-community-clue"), "::after"),
-        tint: Number(getComputedStyle(el, "::before").opacity),
       };
     });
     expect(motion.row).toBe("none");
     expect(motion.badge).toBe("none");
     expect(motion.ring).toBe("none");
-    expect(motion.tint).toBeGreaterThan(0);
+    // Once the reward is over the row keeps its resting green tint.
+    await expect(page.locator(ROW)).not.toHaveClass(/is-just-verified/, { timeout: 5000 });
+    await expect(page.locator(ROW)).toHaveClass(/is-verified/);
+    expect(await page.locator(ROW).evaluate((el) => Number(getComputedStyle(el, "::before").opacity))).toBe(0.55);
     await expect(page.locator("#communityAnnounce")).toHaveText("Verified. Thanks, that's one more checked.");
   });
 
