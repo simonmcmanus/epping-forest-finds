@@ -337,9 +337,12 @@ test.describe("Admin time frame", () => {
     await page.getByLabel("Time frame").selectOption("7");
     await expect(page.locator("#adminStatsSub")).toContainText("the last 7 days");
     // Refresh keeps the chosen window.
-    await page.getByRole("button", { name: "Refresh" }).click();
+    // The "7" selection already made asked.at(-1) "7", so wait for the Refresh request itself.
     await expect.poll(() => asked.at(-1)).toBe("7");
-    expect(asked.slice(-2)).toEqual(["7", "7"]);
+    const askedBeforeRefresh = asked.length;
+    await page.getByRole("button", { name: "Refresh" }).click();
+    await expect.poll(() => asked.length).toBeGreaterThan(askedBeforeRefresh);
+    expect(asked.slice(askedBeforeRefresh)).toEqual(["7"]);
     await expect(page.getByLabel("Time frame")).toHaveValue("7");
   });
 
