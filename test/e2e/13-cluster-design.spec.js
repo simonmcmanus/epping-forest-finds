@@ -716,6 +716,7 @@ test.describe('Map markers: one compact pin per group, never overlapping', () =>
 
   test('a second tap on the same badge while the first flight is fading out leaves the first tap\'s anchor alone', async ({ page }) => {
     await setup(page);
+    await holdRingFraming(page);
     await expect(page.locator('#inspectorBody .nearest-item').first()).toBeVisible();
     await waitForUiToSettle(page);
     const target = await findGroupOnScreen(page);

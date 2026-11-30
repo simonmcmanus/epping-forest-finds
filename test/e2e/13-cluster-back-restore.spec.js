@@ -482,6 +482,7 @@ test.describe("The Nearby list after Back from a place picked in a group", () =>
 test.describe("Back after a deliberate camera arc with the phone held up (motion enabled)", () => {
   test("the restore is not mistaken for the arc already in flight, and lands on the group's own framing", async ({ page }) => {
     await setup(page);
+    await holdRingFraming(page);
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.evaluate(() => {
       state.compassHeadingTarget = 40;

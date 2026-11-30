@@ -3,7 +3,7 @@
 // moves at once and the group's other members stay on the map, dimmed, and can be stepped through.
 // Places picked from outside a group are unchanged (the move still waits for the pins' exit fade).
 const { test, expect } = require("@playwright/test");
-const { setup, tapCanvasPoint, waitForUiToSettle } = require("./helpers");
+const { setup, holdRingFraming, tapCanvasPoint, waitForUiToSettle } = require("./helpers");
 
 test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 10 }, permissions: ["geolocation"] });
 
@@ -166,8 +166,11 @@ test.describe("A place picked from an expanded group", () => {
 
   test("tapping a dimmed sibling steps to it with the group kept, in one continuous move; the selected pin keeps its own taps", async ({ page }) => {
     await setup(page);
+    await holdRingFraming(page);
     await page.emulateMedia({ reducedMotion: "no-preference" });
-    await expandSmallGroup(page);
+    // The largest group: its siblings stay distinct pins once the camera fits them (the smallest group on screen
+    // can be two trees a few centimetres apart, whose pins coincide), which is what this tap needs.
+    await expandSmallGroup(page, { largest: true });
     await page.locator("#inspectorBody .nearest-item").first().click();
     await expect.poll(() => page.evaluate(() => state.selectionCluster != null)).toBe(true);
     await waitForUiToSettle(page);
@@ -322,8 +325,11 @@ test.describe("A place picked from an expanded group", () => {
 
   test("a real tap on a dimmed sibling pushes one plain history entry, keeps the group, and is one continuous move", async ({ page }) => {
     await setup(page);
+    await holdRingFraming(page);
     await page.emulateMedia({ reducedMotion: "no-preference" });
-    await expandSmallGroup(page);
+    // The largest group: its siblings stay distinct pins once the camera fits them (the smallest group on screen
+    // can be two trees a few centimetres apart, whose pins coincide), which is what this tap needs.
+    await expandSmallGroup(page, { largest: true });
     await page.locator("#inspectorBody .nearest-item").first().click();
     await expect.poll(() => page.evaluate(() => selectionClusterGroup() != null)).toBe(true);
     await waitForUiToSettle(page);
@@ -470,6 +476,7 @@ test.describe("The group record ends with the selection", () => {
 
   test("tapping a group badge while a group place is selected leaves no group record behind", async ({ page }) => {
     await setup(page);
+    await holdRingFraming(page);
     await pickFromGroup(page, { largest: true });
     // Zoom out so the siblings and the rest of the map regroup into a badge, then tap one like a reader would.
     const badge = await page.evaluate(() => {

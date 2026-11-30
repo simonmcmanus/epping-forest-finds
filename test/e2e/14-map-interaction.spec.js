@@ -189,7 +189,7 @@ test.describe("Map interaction", () => {
       // Auto zoom frames the five nearest rows, well inside the ring, so nothing out of radius is on
       // screen to tap. To browse beyond the ring the reader zooms out by hand, which frames the ring
       // (auto zoom off), so the out-of-radius region on screen is the corners.
-      await page.evaluate(() => { state.nearbyAutoZoomOff = true; state.nearbyZoomRatio = null; });
+      await page.evaluate(() => { state.nearbyAutoZoomOff = true; state.nearbyZoomOffByGesture = true; state.nearbyZoomRatio = null; });
       // Read a real road vertex that lands there from the road geometry itself rather than
       // guessing at pixels -- which vertices qualify depends on the live dataset and camera.
       const target = await page.evaluate(() => {
@@ -231,7 +231,7 @@ test.describe("Map interaction", () => {
       await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
       // As above: the corners are only out of radius once the reader has zoomed out to the ring.
       await page.evaluate(() => {
-        state.nearbyAutoZoomOff = true;
+        state.nearbyAutoZoomOff = true; state.nearbyZoomOffByGesture = true;
         state.nearbyZoomRatio = null;
         ensureOverviewTargetsVisible({ animate: false, force: true });
       });

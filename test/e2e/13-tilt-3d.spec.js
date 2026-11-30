@@ -202,7 +202,7 @@ test.describe("3D tilt view", () => {
     // This is about the 3D ring framing: raising the phone zooms in past the ring's sides. With auto
     // zoom on, flat Nearby frames the five nearest rows instead (a tighter circle than the ring) and
     // 3D keeps the ring framing, so take the zoom by hand first and compare ring with ring.
-    await page.evaluate(() => { state.nearbyAutoZoomOff = true; state.nearbyZoomRatio = null; });
+    await page.evaluate(() => { state.nearbyAutoZoomOff = true; state.nearbyZoomOffByGesture = true; state.nearbyZoomRatio = null; });
     await tiltToSettled(page, 0);
     const flat = await measure();
 
@@ -369,7 +369,7 @@ test.describe("3D tilt view", () => {
     // The camera frames the five nearest rows by default, a circle well inside the drawn walking
     // radius, so the radius edge is off screen. This measures the edge itself, so it takes the
     // zoom by hand first (auto zoom off frames the ring, as before the five-row frame existed).
-    await page.evaluate(() => { state.nearbyAutoZoomOff = true; state.nearbyZoomRatio = null; });
+    await page.evaluate(() => { state.nearbyAutoZoomOff = true; state.nearbyZoomOffByGesture = true; state.nearbyZoomRatio = null; });
     const measure = async (beta) => {
       await tiltToSettled(page, beta);
       return page.evaluate(() => {

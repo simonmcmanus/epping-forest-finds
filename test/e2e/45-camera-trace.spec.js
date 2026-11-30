@@ -57,7 +57,7 @@ async function pickPlaces(page, count) {
   // zoomed out by hand (auto zoom off). With auto zoom on, Nearby frames the five nearest rows, which in this
   // fixture sit within a few metres, a view as tight as a place's own.
   await page.evaluate(() => {
-    state.nearbyAutoZoomOff = true;
+    state.nearbyAutoZoomOff = true; state.nearbyZoomOffByGesture = true;
     state.nearbyZoomRatio = null;
     ensureOverviewTargetsVisible({ animate: false, force: true });
   });
@@ -126,7 +126,7 @@ test.describe("Back from a zoomed-in place to a browse view", () => {
     // The Nearby framing these zoom-outs land on is the walking-radius ring: the reader has zoomed out by
     // hand (auto zoom off), as a place and a browse view are both wider than the five-row frame in this
     // fixture, where every nearest row is within a few metres.
-    await page.evaluate(() => { state.nearbyAutoZoomOff = true; state.nearbyZoomRatio = null; ensureOverviewTargetsVisible({ animate: false, force: true }); });
+    await page.evaluate(() => { state.nearbyAutoZoomOff = true; state.nearbyZoomOffByGesture = true; state.nearbyZoomRatio = null; ensureOverviewTargetsVisible({ animate: false, force: true }); });
     await waitForUiToSettle(page);
     await page.evaluate(() => navigateInApp("/nearby/pubs/#near=51.655204,0.065731&label=Onest"));
     await page.waitForFunction(() => state.nearbyAnchor != null);
@@ -240,7 +240,7 @@ test.describe("Camera trace of user transitions", () => {
     // The Nearby framing these zoom-outs land on is the walking-radius ring: the reader has zoomed out by
     // hand (auto zoom off), as a place and a browse view are both wider than the five-row frame in this
     // fixture, where every nearest row is within a few metres.
-    await page.evaluate(() => { state.nearbyAutoZoomOff = true; state.nearbyZoomRatio = null; ensureOverviewTargetsVisible({ animate: false, force: true }); });
+    await page.evaluate(() => { state.nearbyAutoZoomOff = true; state.nearbyZoomOffByGesture = true; state.nearbyZoomRatio = null; ensureOverviewTargetsVisible({ animate: false, force: true }); });
     await waitForUiToSettle(page);
     const { locators, ringScale } = await pickPlaces(page, 1);
     await locators[0].click();

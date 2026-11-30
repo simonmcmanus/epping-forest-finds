@@ -306,11 +306,11 @@ async function waitForStableBoundingBox(locator, { timeout = 2000, interval = 50
 /**
  * Nearby opens framed on you and the five nearest rows. A few specs build their scenario on the
  * denser walking-radius framing (clusters, a crowded You dot); they take the zoom by hand first, as a
- * reader who has zoomed out does (auto zoom off frames the ring), so the scenario is explicit.
+ * reader who has zoomed out does (auto zoom off frames the ring; a gesture-made off state, so a browse does not give it back), so the scenario is explicit.
  */
 async function holdRingFraming(page) {
   await page.evaluate(() => {
-    state.nearbyAutoZoomOff = true;
+    state.nearbyAutoZoomOff = true; state.nearbyZoomOffByGesture = true;
     state.nearbyZoomRatio = null;
     ensureOverviewTargetsVisible({ animate: false, force: true });
   });
