@@ -231,6 +231,62 @@ test.describe("Nearby auto zoom", () => {
     expect(after.scale / framed.scale).toBeLessThan(1.1);
   });
 
+  test("browsing a spot and returning to your own position leaves auto zoom on, with no button", async ({ page }) => {
+    await openNearby(page);
+    await seedTrees(page, [60, 70, 80, 90, 100, 150]);
+    const framed = await framing(page);
+    await page.evaluate(() => {
+      const origin = nearbyOrigin();
+      const latitude = origin.latitude + 0.004;
+      setNearbyAnchor(latitude, origin.longitude, projectLonLat(origin.longitude, latitude));
+    });
+    await waitForUiToSettle(page);
+    await expect(zoomButton(page)).toBeHidden();
+    await page.locator("[data-action='reset-nearby-anchor']").click();
+    await waitForUiToSettle(page);
+    await expect(zoomButton(page)).toBeHidden();
+    expect(await page.evaluate(() => state.nearbyAutoZoomOff), "browsing did not end auto zoom").toBe(false);
+    const after = await framing(page);
+    expect(after.visible).toBe(after.total);
+    expect(after.scale / framed.scale).toBeGreaterThan(0.9);
+    expect(after.scale / framed.scale).toBeLessThan(1.1);
+  });
+
+  test("a wheel zoom made while browsing still offers the button after returning to your own position", async ({ page }) => {
+    await openNearby(page);
+    await seedTrees(page, [60, 70, 80, 90, 100, 150]);
+    await page.evaluate(() => {
+      const origin = nearbyOrigin();
+      const latitude = origin.latitude + 0.004;
+      setNearbyAnchor(latitude, origin.longitude, projectLonLat(origin.longitude, latitude));
+    });
+    await waitForUiToSettle(page);
+    await wheelZoom(page, 100);
+    await waitForUiToSettle(page);
+    await page.locator("[data-action='reset-nearby-anchor']").click();
+    await waitForUiToSettle(page);
+    await expect(zoomButton(page)).toBeVisible();
+  });
+
+  test("under 3D tilt a wheel zoom does not offer the button until the phone is lowered", async ({ page }) => {
+    await openNearby(page);
+    await seedTrees(page, [60, 70, 80, 90, 100, 150]);
+    await page.evaluate(() => {
+      state.map3dEnabled = true;
+      state.compassHeadingTarget = 0; state.compassHeading = 0; state.renderedNavigationHeading = 0;
+      state.tiltBetaTarget = 60; state.tiltBetaSmoothed = 60;
+      state.compassLastEventAt = performance.now();
+      window.__keepCompassFresh = setInterval(() => { state.compassLastEventAt = performance.now(); }, 50);
+    });
+    await expect.poll(() => page.evaluate(() => tiltActive())).toBe(true);
+    await wheelZoom(page, 100);
+    await waitForUiToSettle(page);
+    await expect(zoomButton(page)).toBeHidden();
+    await page.evaluate(() => { state.tiltBetaTarget = 0; state.tiltBetaSmoothed = 0; requestDraw(); });
+    await expect.poll(() => page.evaluate(() => tiltActive())).toBe(false);
+    await expect(zoomButton(page)).toBeVisible();
+  });
+
   test("the button names how many rows it will frame when fewer than five are in the radius", async ({ page }) => {
     await openNearby(page);
     await seedTrees(page, [60, 90, 120]);
