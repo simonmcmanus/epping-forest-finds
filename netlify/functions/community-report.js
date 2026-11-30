@@ -1,7 +1,7 @@
 // POST /api/community/report — store one community report (tree or place verification).
 // Idempotent on the client-generated report id, so an outbox retry never double-counts.
 const { openStore, MINE_LOG_MAX } = require("./lib/community-store");
-const { validateReport } = require("./lib/community-consensus");
+const { validateReport, storedDistance } = require("./lib/community-consensus");
 const { checkRateLimit, configuredCommunityLimits, clientIp } = require("./lib/report-rate-limit");
 const { parsePhoto, savePhoto, PRIVATE_TREE_PHOTOS } = require("./lib/report-photo");
 
@@ -48,6 +48,10 @@ exports.handler = async (event) => {
     note: typeof input.note === "string" ? input.note.slice(0, 500) : undefined,
     ts: Date.now(),
   };
+  // How far the reporter stood from the thing, kept with the GPS accuracy. The raw position is deleted after
+  // 90 days (lib/community-position-purge.js) and consensus then reads this instead.
+  const distance = storedDistance(report.lat, report.lon, report.targetLat, report.targetLon);
+  if (distance !== null) report.distance = distance;
   const problem = validateReport(report);
   if (problem) return respond(400, { error: problem });
   let photo;
@@ -83,7 +87,7 @@ exports.handler = async (event) => {
   // Per-device index so a contributor can read their own log back without scanning the ledger.
   const mineKey = `mine/${report.deviceId}`;
   const mine = (await store.get(mineKey)) || [];
-  mine.push({ id: report.id, kind: report.kind, target: report.target, status: report.status, ts: report.ts, lat: report.lat, lon: report.lon, targetLat: report.targetLat, targetLon: report.targetLon, tagNumber: report.tagNumber });
+  mine.push({ id: report.id, kind: report.kind, target: report.target, status: report.status, ts: report.ts, lat: report.lat, lon: report.lon, distance: report.distance, targetLat: report.targetLat, targetLon: report.targetLon, tagNumber: report.tagNumber });
   await store.put(mineKey, mine.slice(-MINE_LOG_MAX));
   return respond(200, { ok: true });
 };

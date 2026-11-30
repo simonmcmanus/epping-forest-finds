@@ -237,7 +237,10 @@ function treeReport(id, deviceId, status = "VERIFIED", extra = {}) {
 }
 
 test("devices linked to one account are one voice: they cannot confirm each other's checks", () => {
-  const reports = [treeReport("report-0001", "phone-device-1"), treeReport("report-0002", "laptop-device-1")];
+  // A day apart, so the 24-hour wait for a second person's check (spec-community.md, "Beta trust") is met.
+  const day = 24 * 60 * 60 * 1000;
+  const t0 = Date.UTC(2026, 0, 5, 9);
+  const reports = [treeReport("report-0001", "phone-device-1", "VERIFIED", { ts: t0 }), treeReport("report-0002", "laptop-device-1", "VERIFIED", { ts: t0 + day })];
   const alone = consensus.computeCommunityState(reports);
   assert.strictEqual(alone.overlay["tree:42"].s, "confirmed", "anonymous devices are separate voices");
   const owners = { "phone-device-1": "acct-1", "laptop-device-1": "acct-1" };
@@ -246,7 +249,7 @@ test("devices linked to one account are one voice: they cannot confirm each othe
   assert.strictEqual(linked.overlay["tree:42"].n, 1);
   const bonus = Object.values(linked.scores).reduce((sum, score) => sum + score.confirmed, 0);
   assert.strictEqual(bonus, 0, "no confirmed-by-others bonus between one person's own devices");
-  const third = consensus.computeCommunityState([...reports, treeReport("report-0003", "stranger-device-1")], [], owners);
+  const third = consensus.computeCommunityState([...reports, treeReport("report-0003", "stranger-device-1", "VERIFIED", { ts: t0 + 2 * day })], [], owners);
   assert.strictEqual(third.overlay["tree:42"].s, "confirmed", "a different person still confirms it");
 });
 

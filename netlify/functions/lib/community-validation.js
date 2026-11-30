@@ -6,6 +6,7 @@
 const { validateReport, normalizeTag, distanceMetres, REWARD_POINTS } = require("./community-consensus");
 const { rebuildComputed } = require("./community-computed");
 const { loadLedger } = require("./community-ledger");
+const { loadVoidedIds } = require("./community-moderation");
 
 const POINTS = REWARD_POINTS;
 const MOVED_FROM_LISTED_METRES = 10; // the register's position must have changed by at least this...
@@ -138,7 +139,9 @@ async function runValidation(deps) {
       summary.baseline = true;
       state.lastRegisterCheckAt = now;
     } else if (state.register.signature !== register.signature) {
-      const reports = await loadLedger(store);
+      // A voided report (community-moderation.js) earns no register reward either.
+      const voidedIds = await loadVoidedIds(store);
+      const reports = (await loadLedger(store)).filter((report) => !(report && voidedIds.has(report.id)));
       // Only reports made before the register could have changed count. The change happened somewhere
       // between the last run that read the register (which still saw the old one) and now, so that run is the
       // safe cutoff: anyone waiting for an update and then posting what it says falls after it. A run whose

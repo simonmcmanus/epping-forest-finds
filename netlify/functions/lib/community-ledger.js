@@ -82,4 +82,16 @@ async function loadLedger(store, { strict = false } = {}) {
   return chunks.flatMap((chunk) => [...chunk.entries.values()]);
 }
 
-module.exports = { loadLedger, CHUNK_SIZE };
+// Replaces cached copies of reports that were rewritten in place (the 90-day position purge), so the cache
+// never keeps what the report itself no longer holds. `replacements`: Map of `reports/<id>` -> report.
+async function replaceCachedReports(store, replacements) {
+  const chunks = await readCache(store);
+  for (const chunk of chunks) {
+    for (const key of chunk.entries.keys()) {
+      if (replacements.has(key)) { chunk.entries.set(key, replacements.get(key)); chunk.dirty = true; }
+    }
+  }
+  if (chunks.some((chunk) => chunk.dirty)) await writeCache(store, chunks);
+}
+
+module.exports = { loadLedger, replaceCachedReports, CHUNK_SIZE };

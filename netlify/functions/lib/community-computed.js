@@ -9,6 +9,7 @@
 const { computeCommunityState, communityAdminStats } = require("./community-consensus");
 const { loadDeviceOwners } = require("./community-links");
 const { loadLedger } = require("./community-ledger");
+const { loadVoidedIds } = require("./community-moderation");
 const { mapLimit } = require("./map-limit");
 
 const DEFAULT_TTL_MINUTES = 60;
@@ -65,7 +66,10 @@ async function loadAdventureTargets(fetchJson) {
 async function rebuildComputed(store, { strict = false, fetchJson = null } = {}) {
   const get = strict && store.getStrict ? (k) => store.getStrict(k) : (k) => store.get(k);
   const previous = await get("computed");
-  const reports = await loadLedger(store, { strict });
+  const ledger = await loadLedger(store, { strict });
+  // Voided reports (community-moderation.js) stay in the ledger but take no part in consensus or scores.
+  const voidedIds = await loadVoidedIds(store);
+  const reports = voidedIds.size ? ledger.filter((report) => !(report && voidedIds.has(report.id))) : ledger;
   const validations = ((await get("validations")) || {}).items || [];
   const owners = await loadDeviceOwners(store);
   const adventureClaims = reports.some((report) => report && report.adventure === true);
@@ -84,7 +88,10 @@ async function rebuildComputed(store, { strict = false, fetchJson = null } = {})
   const shards = {};
   for (const [id, score] of Object.entries(scores)) (shards[scoreShard(id)] ||= Object.create(null))[id] = score;
   await mapLimit(Object.entries(shards), 25, ([shard, map]) => store.put(`scores/${shard}`, { generatedAt, scores: map }));
-  await store.put(ADMIN_STATS_KEY, { generatedAt, ...communityAdminStats(reports, state, generatedAt) });
+  // A shard whose every device no longer scores (all their reports voided, say) is emptied, not left stale.
+  const stale = (await store.list("scores/")).filter((key) => !Object.prototype.hasOwnProperty.call(shards, key.slice("scores/".length)));
+  await mapLimit(stale, 25, (key) => store.put(key, { generatedAt, scores: {} }));
+  await store.put(ADMIN_STATS_KEY, { generatedAt, ...communityAdminStats(ledger, state, generatedAt, { voidedIds }) });
   const computed = { generatedAt, overlay, conflicts, conflictDetails, rewards, adventureReports, reportCount: reports.length };
   await store.put("computed", computed);
   return computed;

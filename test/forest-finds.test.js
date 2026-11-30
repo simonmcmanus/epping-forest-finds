@@ -15200,9 +15200,10 @@ test("one device repeating a report still counts as one voice", () => {
 test("a verified tree scores 1 point, and 1 more when another device independently confirms it", () => {
   const first = communityConsensus.computeCommunityState([communityReport({ deviceId: "device-aaaa" })]);
   assert.equal(first.scores["device-aaaa"].points, 1);
+  const day = 24 * 60 * 60 * 1000;
   const both = communityConsensus.computeCommunityState([
-    communityReport({ deviceId: "device-aaaa" }),
-    communityReport({ deviceId: "device-bbbb" }),
+    communityReport({ deviceId: "device-aaaa", ts: Date.UTC(2026, 0, 5, 9) }),
+    communityReport({ deviceId: "device-bbbb", ts: Date.UTC(2026, 0, 5, 9) + day }),
   ]);
   assert.equal(both.scores["device-aaaa"].points, 2);
   assert.equal(both.scores["device-bbbb"].points, 2);
@@ -15379,8 +15380,8 @@ test("the Community screen's ranks match the server's configured ranks", () => {
 });
 
 test("every point value comes from the one configuration file", () => {
-  const verify = communityReport({ deviceId: "device-aaaa" });
-  const second = communityReport({ deviceId: "device-bbbb" });
+  const verify = communityReport({ deviceId: "device-aaaa", ts: Date.UTC(2026, 0, 5, 9) });
+  const second = communityReport({ deviceId: "device-bbbb", ts: Date.UTC(2026, 0, 6, 9) }); // a day later
   const state = communityConsensus.computeCommunityState([verify, second]);
   assert.equal(state.scores["device-aaaa"].points, communityPointsConfig.POINTS.verify + communityPointsConfig.POINTS.verifyConfirmed);
   assert.equal(communityConsensus.REWARD_POINTS.register, communityPointsConfig.POINTS.register);
@@ -15426,8 +15427,8 @@ function memoryStore(initial = {}) {
 
 test("a rebuild stores each person's score in a small shard that one lookup can read", async () => {
   const store = memoryStore();
-  const a = communityReport({ id: "report-aaaa1111", deviceId: "device-aaaa" });
-  const b = communityReport({ id: "report-bbbb2222", deviceId: "device-bbbb" });
+  const a = communityReport({ id: "report-aaaa1111", deviceId: "device-aaaa", ts: Date.UTC(2026, 0, 5, 9) });
+  const b = communityReport({ id: "report-bbbb2222", deviceId: "device-bbbb", ts: Date.UTC(2026, 0, 6, 9) }); // a day later
   await store.put("reports/1", a);
   await store.put("reports/2", b);
   const computed = await communityComputed.rebuildComputed(store);
@@ -15721,6 +15722,333 @@ test("a tree report only counts when it was made close to the tree, and says so 
   assert.equal(state.scores["device-cccc"].points, 0, "a report with no position earns nothing");
   assert.equal(state.scores["device-bbbb"].reports, 1, "but it is still counted as a report");
   assert.equal(state.scores["device-aaaa"].points, communityPointsConfig.POINTS.verify, "the close report earns its point, and the far one does not confirm it");
+});
+
+// --- Beta trust: the 24-hour second check, moderation and the 90-day position purge ---
+// (netlify/functions/lib/community-trust-rules.js, community-moderation.js, community-position-purge.js)
+const TRUST_HOUR = 60 * 60 * 1000;
+const TRUST_DAY = 24 * TRUST_HOUR;
+const TRUST_T0 = Date.UTC(2026, 0, 5, 9);
+const trustRules = () => require("../netlify/functions/lib/community-trust-rules");
+const trustModeration = () => require("../netlify/functions/lib/community-moderation");
+const trustPurge = () => require("../netlify/functions/lib/community-position-purge");
+
+test("a second person's check within 24 hours of the first leaves the tree verified by one person, with no confirmation point", () => {
+  const first = communityReport({ deviceId: "device-aaaa", ts: TRUST_T0 });
+  const second = communityReport({ deviceId: "device-bbbb", ts: TRUST_T0 + 23 * TRUST_HOUR });
+  const state = communityConsensus.computeCommunityState([first, second]);
+  assert.equal(state.overlay["tree:1"].s, "verified");
+  assert.equal(state.overlay["tree:1"].n, 1, "the chip must not read Verified by 2 people before the wait");
+  for (const device of ["device-aaaa", "device-bbbb"]) {
+    assert.equal(state.scores[device].points, communityPointsConfig.POINTS.verify);
+    assert.equal(state.scores[device].confirmed, 0);
+  }
+  assert.equal(communityConsensus.reportOutcome(first, state.overlay["tree:1"], state.conflicts), "pending");
+});
+
+test("a second person's check 24 hours or more after the first shows Verified by 2 people and earns the confirmation point", () => {
+  const first = communityReport({ deviceId: "device-aaaa", ts: TRUST_T0 });
+  const second = communityReport({ deviceId: "device-bbbb", ts: TRUST_T0 + TRUST_DAY });
+  const state = communityConsensus.computeCommunityState([first, second]);
+  assert.equal(state.overlay["tree:1"].s, "confirmed");
+  assert.equal(state.overlay["tree:1"].n, 2);
+  for (const device of ["device-aaaa", "device-bbbb"]) {
+    assert.equal(state.scores[device].points, communityPointsConfig.POINTS.verify + communityPointsConfig.POINTS.verifyConfirmed);
+    assert.equal(state.scores[device].confirmed, 1);
+  }
+  assert.equal(communityConsensus.reportOutcome(first, state.overlay["tree:1"], state.conflicts), "confirmed");
+});
+
+test("only checks made a day after the first one count towards Verified by 2 people", () => {
+  const state = communityConsensus.computeCommunityState([
+    communityReport({ deviceId: "device-aaaa", ts: TRUST_T0 }),
+    communityReport({ deviceId: "device-bbbb", ts: TRUST_T0 + TRUST_HOUR }),
+    communityReport({ deviceId: "device-cccc", ts: TRUST_T0 + 25 * TRUST_HOUR }),
+  ]);
+  assert.equal(state.overlay["tree:1"].s, "confirmed");
+  assert.equal(state.overlay["tree:1"].n, 2, "the check an hour after the first does not count");
+  assert.equal(state.scores["device-aaaa"].confirmed, 1);
+  assert.equal(state.scores["device-cccc"].confirmed, 1);
+  assert.equal(state.scores["device-bbbb"].confirmed, 0);
+  assert.equal(state.scores["device-bbbb"].points, communityPointsConfig.POINTS.verify);
+});
+
+test("the first person checking the tree again later does not undo Verified by 2 people", () => {
+  const state = communityConsensus.computeCommunityState([
+    communityReport({ id: "report-recheck-1", deviceId: "device-aaaa", ts: TRUST_T0 }),
+    communityReport({ id: "report-recheck-2", deviceId: "device-bbbb", ts: TRUST_T0 + 25 * TRUST_HOUR }),
+    communityReport({ id: "report-recheck-3", deviceId: "device-aaaa", ts: TRUST_T0 + 30 * TRUST_HOUR }),
+  ]);
+  assert.equal(state.overlay["tree:1"].s, "confirmed");
+  assert.equal(state.overlay["tree:1"].n, 2);
+  assert.equal(state.scores["device-aaaa"].confirmed, 1);
+  assert.equal(state.scores["device-bbbb"].confirmed, 1);
+});
+
+test("two devices signed in to one account stay one voice, however far apart their checks", () => {
+  const owners = { "device-aaaa": "account-1", "device-aaab": "account-1" };
+  const state = communityConsensus.computeCommunityState([
+    communityReport({ deviceId: "device-aaaa", ts: TRUST_T0 }),
+    communityReport({ deviceId: "device-aaab", ts: TRUST_T0 + 3 * TRUST_DAY }),
+  ], [], owners);
+  assert.equal(state.overlay["tree:1"].s, "verified");
+  assert.equal(state.overlay["tree:1"].n, 1);
+  assert.equal(state.scores["device-aaab"].confirmed, 0);
+});
+
+test("Questioned still needs two agreeing people and is not held back by the 24-hour wait", () => {
+  const state = communityConsensus.computeCommunityState([
+    communityReport({ status: "NOT_HERE", deviceId: "device-aaaa", ts: TRUST_T0 }),
+    communityReport({ status: "NOT_HERE", deviceId: "device-bbbb", ts: TRUST_T0 + 60000 }),
+  ]);
+  assert.equal(state.overlay["tree:1"].s, "questioned");
+  assert.equal(state.overlay["tree:1"].n, 2);
+  assert.equal(state.scores["device-aaaa"].points, communityPointsConfig.POINTS.correction);
+});
+
+test("trust rules are configuration per area, and an unknown area falls back to the beta rules", () => {
+  const { rulesFor, DEFAULT_AREA, TRUST_RULES } = trustRules();
+  assert.equal(TRUST_RULES.version, 1);
+  assert.deepEqual(rulesFor("epping-forest"), { confirmationsNeeded: 1, confirmWaitMs: TRUST_DAY, enforceDistance: false });
+  assert.deepEqual(rulesFor("somewhere-else"), rulesFor(DEFAULT_AREA));
+  assert.deepEqual(rulesFor("__proto__"), rulesFor(DEFAULT_AREA));
+  // The consensus pass reads the numbers from the rules it is given.
+  const reports = [0, 1, 2].map((i) => communityReport({ deviceId: `device-${i}xyz`, ts: TRUST_T0 + i }));
+  const strictRules = { confirmationsNeeded: 2, confirmWaitMs: 0, enforceDistance: false };
+  assert.equal(communityConsensus.computeCommunityState(reports.slice(0, 2), [], null, { rules: strictRules }).overlay["tree:1"].s, "verified");
+  assert.equal(communityConsensus.computeCommunityState(reports, [], null, { rules: strictRules }).overlay["tree:1"].n, 3);
+});
+
+test("a voided report stops counting, the admin figures say so, and unvoiding it restores the result", async () => {
+  const { writeModerationBatch, loadVoidedIds } = trustModeration();
+  const store = memoryStore();
+  const a = communityReport({ id: "report-void-aaaa", status: "NOT_HERE", deviceId: "device-aaaa", ts: TRUST_T0 });
+  const b = communityReport({ id: "report-void-bbbb", status: "NOT_HERE", deviceId: "device-bbbb", ts: TRUST_T0 + 1000 });
+  await store.put(`reports/${a.id}`, a);
+  await store.put(`reports/${b.id}`, b);
+  assert.equal((await communityComputed.rebuildComputed(store)).overlay["tree:1"].s, "questioned");
+
+  await writeModerationBatch(store, { batchId: "batch-0001-void", action: "void", reportIds: [b.id], at: TRUST_T0 + TRUST_DAY, note: "test" });
+  assert.deepEqual([...(await loadVoidedIds(store))], [b.id]);
+  const voided = await communityComputed.rebuildComputed(store);
+  assert.equal(voided.overlay["tree:1"], undefined, "one remaining report is not consensus");
+  assert.equal((await communityComputed.loadScore(store, "device-bbbb")).points, 0);
+  const stats = await store.get("admin-stats");
+  assert.equal(stats.voided, 1);
+  assert.equal(stats.reports, 1);
+  assert.ok(await store.get(`reports/${b.id}`), "voiding never deletes the report");
+
+  await writeModerationBatch(store, { batchId: "batch-0002-unvoid", action: "unvoid", reportIds: [b.id], at: TRUST_T0 + 2 * TRUST_DAY });
+  assert.equal((await loadVoidedIds(store)).size, 0);
+  const restored = await communityComputed.rebuildComputed(store);
+  assert.equal(restored.overlay["tree:1"].s, "questioned");
+  assert.equal((await store.get("admin-stats")).voided, 0);
+});
+
+test("the latest moderation action for a report wins, ties broken by batch id", async () => {
+  const { voidedIdsFrom } = trustModeration();
+  const voided = voidedIdsFrom([
+    { batchId: "batch-bbbb", action: "unvoid", reportIds: ["report-x0000001"], at: 10 },
+    { batchId: "batch-aaaa", action: "void", reportIds: ["report-x0000001", "report-y0000001"], at: 10 },
+    { batchId: "batch-cccc", action: "void", reportIds: ["report-z0000001"], at: 5 },
+    { batchId: "batch-dddd", action: "unvoid", reportIds: ["report-z0000001"], at: 4 },
+  ]);
+  assert.deepEqual([...voided].sort(), ["report-y0000001", "report-z0000001"]);
+});
+
+test("a moderation batch refuses bad report ids, reserved names and unknown actions", async () => {
+  const { writeModerationBatch } = trustModeration();
+  const store = memoryStore();
+  await assert.rejects(writeModerationBatch(store, { batchId: "batch-0001", action: "void", reportIds: ["__proto__"] }), /report id/);
+  await assert.rejects(writeModerationBatch(store, { batchId: "batch-0001", action: "void", reportIds: ["bad id!"] }), /report id/);
+  await assert.rejects(writeModerationBatch(store, { batchId: "batch-0001", action: "void", reportIds: [] }), /report id/);
+  await assert.rejects(writeModerationBatch(store, { batchId: "batch-0001", action: "delete", reportIds: ["report-x0000001"] }), /action/);
+  await assert.rejects(writeModerationBatch(store, { batchId: "constructor", action: "void", reportIds: ["report-x0000001"] }), /batch id/);
+  assert.equal(store.data.size, 0);
+});
+
+test("a voided report cannot earn a register reward", async () => {
+  const { writeModerationBatch } = trustModeration();
+  const store = memoryStore();
+  const register = (records, generatedAt) => async (path) => {
+    if (path.endsWith("index.json")) return { generatedAt, sourceGeneratedAt: generatedAt, recordCount: records.length, chunks: [{ url: "chunk.json" }] };
+    return { trees: records.map((r) => ({ recordNumber: r, latitude: 51.64, longitude: 0.01 })) };
+  };
+  await communityValidation.runValidation({ store, fetchJson: register(["77"], 1), now: 1000 });
+  const report = communityReport({ id: "report-voided-77", target: "tree:77", status: "NOT_HERE", ts: 900 });
+  await store.put(`reports/${report.id}`, report);
+  await writeModerationBatch(store, { batchId: "batch-0001-void", action: "void", reportIds: [report.id], at: 950 });
+  const summary = await communityValidation.runValidation({ store, fetchJson: register([], 2), now: 3000 });
+  assert.equal(summary.newRegisterRewards, 0);
+});
+
+// A small ledger 120 days old: a confirmed tree, a questioned tree, a moved tree, an adventure award, a
+// far report, a new tree and a new place. 0.00005 degrees of latitude is about 5.6 m.
+function trustPurgeLedger() {
+  const near = 0.00005;
+  const at = (overrides) => communityReport({ targetLat: 51.64, targetLon: 0.01, lat: 51.64 + near, lon: 0.01, accuracy: 6, ...overrides });
+  return [
+    at({ id: "report-purge-a01", deviceId: "device-aaaa", target: "tree:1", ts: TRUST_T0 }),
+    at({ id: "report-purge-b01", deviceId: "device-bbbb", target: "tree:1", ts: TRUST_T0 + 30 * TRUST_HOUR }),
+    at({ id: "report-purge-c02", deviceId: "device-cccc", target: "tree:2", status: "NOT_HERE", ts: TRUST_T0 + 1000 }),
+    at({ id: "report-purge-d02", deviceId: "device-dddd", target: "tree:2", status: "NOT_HERE", ts: TRUST_T0 + 2000 }),
+    at({ id: "report-purge-e03", deviceId: "device-aaaa", target: "tree:3", status: "MOVED", newLat: 51.6411, newLon: 0.0111, ts: TRUST_T0 + 3000 }),
+    at({ id: "report-purge-f03", deviceId: "device-bbbb", target: "tree:3", status: "MOVED", newLat: 51.6413, newLon: 0.0113, ts: TRUST_T0 + 4000 }),
+    at({ id: "report-purge-g04", deviceId: "device-eeee", target: "tree:4", adventure: true, ts: TRUST_T0 + 5000 }),
+    at({ id: "report-purge-h05", deviceId: "device-ffff", target: "tree:5", lat: 51.6405, ts: TRUST_T0 + 6000 }), // ~55 m away
+    at({ id: "report-purge-i06", deviceId: "device-gggg", status: "NEW_TREE", target: undefined, targetLat: undefined, targetLon: undefined, tagNumber: "T-4321", lat: 51.65, lon: 0.02, ts: TRUST_T0 + 7000 }),
+    at({ id: "report-purge-j07", deviceId: "device-hhhh", kind: "place", status: "NEW_PLACE", target: undefined, targetLat: undefined, targetLon: undefined, lat: 51.66, lon: 0.03, ts: TRUST_T0 + 8000 }),
+  ];
+}
+const trustRegister = (records = [["4", 51.64, 0.01]]) => async (path) => {
+  if (path.endsWith("index.json")) return { generatedAt: 1, chunks: [{ url: "chunk.json" }] };
+  return { trees: records.map(([recordNumber, latitude, longitude]) => ({ recordNumber, latitude, longitude })) };
+};
+async function trustSeed(reports) {
+  const store = memoryStore();
+  for (const r of reports) {
+    await store.put(`reports/${r.id}`, r);
+    const mine = (await store.get(`mine/${r.deviceId}`)) || [];
+    mine.push({ id: r.id, kind: r.kind, target: r.target, status: r.status, ts: r.ts, lat: r.lat, lon: r.lon, targetLat: r.targetLat, targetLon: r.targetLon, tagNumber: r.tagNumber });
+    await store.put(`mine/${r.deviceId}`, mine);
+  }
+  return store;
+}
+async function trustScores(store, devices) {
+  const out = {};
+  for (const d of devices) { const { generatedAt, ...score } = await communityComputed.loadScore(store, d); out[d] = score; }
+  return out;
+}
+
+test("after 90 days a report's own position is deleted, its distance and accuracy are kept, and the overlay and scores are unchanged", async () => {
+  const reports = trustPurgeLedger();
+  const store = await trustSeed(reports);
+  const devices = [...new Set(reports.map((r) => r.deviceId))];
+  const fetchJson = trustRegister();
+  const before = await communityComputed.rebuildComputed(store, { fetchJson });
+  const scoresBefore = await trustScores(store, devices);
+  assert.equal(before.overlay["tree:1"].s, "confirmed");
+  assert.equal(before.overlay["tree:2"].s, "questioned");
+  assert.equal(before.overlay["tree:3"].st, "MOVED");
+  assert.deepEqual(before.adventureReports, ["report-purge-g04"]);
+
+  const summary = await trustPurge().purgeOldPositions(store, { now: TRUST_T0 + 120 * TRUST_DAY, fetchJson });
+  assert.equal(summary.purged, 8);
+
+  for (const r of reports.filter((x) => !["NEW_TREE", "NEW_PLACE"].includes(x.status))) {
+    const stored = await store.get(`reports/${r.id}`);
+    assert.equal(stored.lat, undefined, `${r.id} has no reporter latitude`);
+    assert.equal(stored.lon, undefined, `${r.id} has no reporter longitude`);
+    assert.ok(Number.isFinite(stored.distance), `${r.id} keeps its distance to the tree`);
+    assert.equal(stored.accuracy, 6, `${r.id} keeps its GPS accuracy`);
+    assert.ok(Number.isFinite(stored.positionPurgedAt));
+  }
+  assert.ok(Math.abs((await store.get("reports/report-purge-a01")).distance - 5.6) <= 0.2);
+  assert.ok(Number.isFinite((await store.get("reports/report-purge-g04")).adventureDistance), "the adventure claim keeps its distance to the register tree");
+  const moved = await store.get("reports/report-purge-e03");
+  assert.equal(moved.newLat, 51.6411, "MOVED keeps where the tree was found");
+  assert.equal(moved.newLon, 0.0111);
+  assert.equal((await store.get("reports/report-purge-i06")).lat, 51.65, "a new tree's position is its location, so it is kept");
+  assert.equal((await store.get("reports/report-purge-j07")).lon, 0.03, "a new place's position is its location, so it is kept");
+
+  const ledger = await communityLedger.loadLedger(store);
+  assert.equal(ledger.find((r) => r.id === "report-purge-a01").lat, undefined, "the ledger cache holds no copy of the deleted position");
+  const mineA = await store.get("mine/device-aaaa");
+  assert.ok(mineA.every((e) => e.lat === undefined && e.lon === undefined), "the contributor's own log no longer holds the position");
+  assert.equal(communityConsensus.reportOutcome(mineA[0], before.overlay["tree:1"], before.conflicts), "confirmed", "their own report still reads as made at the tree");
+
+  const after = await communityComputed.rebuildComputed(store, { fetchJson });
+  assert.deepEqual(after.overlay, before.overlay);
+  assert.deepEqual(after.conflicts, before.conflicts);
+  assert.deepEqual(after.adventureReports, before.adventureReports);
+  assert.deepEqual(await trustScores(store, devices), scoresBefore);
+
+  const again = await trustPurge().purgeOldPositions(store, { now: TRUST_T0 + 120 * TRUST_DAY, fetchJson });
+  assert.equal(again.purged, 0, "a second run has nothing left to do");
+});
+
+test("a report under 90 days old keeps its position", async () => {
+  const report = communityReport({ id: "report-young-001", ts: TRUST_T0 });
+  const store = await trustSeed([report]);
+  const summary = await trustPurge().purgeOldPositions(store, { now: TRUST_T0 + 89 * TRUST_DAY });
+  assert.equal(summary.purged, 0);
+  assert.equal((await store.get(`reports/${report.id}`)).lat, report.lat);
+});
+
+test("when the register cannot be read, an adventure claim keeps its position until a later run", async () => {
+  const reports = trustPurgeLedger().filter((r) => ["report-purge-g04", "report-purge-a01"].includes(r.id));
+  const store = await trustSeed(reports);
+  const offline = async () => { throw new Error("offline"); };
+  const warn = console.warn;
+  console.warn = () => {};
+  try {
+    const summary = await trustPurge().purgeOldPositions(store, { now: TRUST_T0 + 120 * TRUST_DAY, fetchJson: offline });
+    assert.equal(summary.purged, 1);
+  } finally { console.warn = warn; }
+  assert.equal((await store.get("reports/report-purge-g04")).lat, reports.find((r) => r.id === "report-purge-g04").lat);
+  assert.equal((await store.get("reports/report-purge-a01")).lat, undefined);
+  const later = await trustPurge().purgeOldPositions(store, { now: TRUST_T0 + 120 * TRUST_DAY, fetchJson: trustRegister() });
+  assert.equal(later.purged, 1);
+  assert.equal((await store.get("reports/report-purge-g04")).lat, undefined);
+});
+
+test("the position purge does a bounded amount each run and finishes the rest on the next", async () => {
+  const reports = [0, 1, 2].map((i) => communityReport({ id: `report-batch-00${i}`, deviceId: `device-${i}batch`, ts: TRUST_T0 + i }));
+  const store = await trustSeed(reports);
+  const now = TRUST_T0 + 100 * TRUST_DAY;
+  assert.equal((await trustPurge().purgeOldPositions(store, { now, limit: 2 })).purged, 2);
+  assert.equal((await trustPurge().purgeOldPositions(store, { now, limit: 2 })).purged, 1);
+  assert.equal((await trustPurge().purgeOldPositions(store, { now, limit: 2 })).purged, 0);
+});
+
+test("a stored distance keeps a positionless report near or far, and an adventure claim eligible", () => {
+  const base = { lat: undefined, lon: undefined };
+  assert.equal(communityConsensus.isNear(communityReport({ ...base, distance: 4.2 })), true);
+  assert.equal(communityConsensus.isNear(communityReport({ ...base, distance: 10 })), true);
+  assert.equal(communityConsensus.isNear(communityReport({ ...base, distance: 10.1 })), false);
+  assert.equal(communityConsensus.isNear(communityReport(base)), false);
+  const targets = new Map([["tree:1", { lat: 51.64, lon: 0.01 }]]);
+  assert.equal(communityConsensus.isAdventureEligibleReport(communityReport({ ...base, distance: 3, adventure: true, adventureDistance: 3 }), targets), true);
+  assert.equal(communityConsensus.isAdventureEligibleReport(communityReport({ ...base, distance: 3, adventure: true, adventureDistance: 30 }), targets), false);
+  assert.equal(communityConsensus.isAdventureEligibleReport(communityReport({ ...base, distance: 3, adventure: true, adventureDistance: 3 }), null), false, "still fails closed without the register");
+  assert.equal(communityConsensus.isAdventureEligibleReport(communityReport({ ...base, distance: 3, adventure: true, adventureDistance: 3, target: "tree:2" }), targets), false);
+});
+
+test("the report endpoint stores how far the reporter stood from the tree and their GPS accuracy", async () => {
+  const reportEndpoint = require("../netlify/functions/community-report");
+  const store = memoryStore();
+  reportEndpoint.setStore(store);
+  try {
+    const body = { id: "report-dist-0001", deviceId: "device-dist", kind: "tree", target: "tree:1", status: "VERIFIED", targetLat: 51.64, targetLon: 0.01, lat: 51.64005, lon: 0.01, accuracy: 7 };
+    assert.equal((await reportEndpoint.handler({ httpMethod: "POST", body: JSON.stringify(body), headers: {} })).statusCode, 200);
+    const stored = await store.get("reports/report-dist-0001");
+    assert.ok(Math.abs(stored.distance - 5.6) <= 0.2, `distance ${stored.distance}`);
+    assert.equal(stored.accuracy, 7);
+    assert.ok(Math.abs((await store.get("mine/device-dist"))[0].distance - 5.6) <= 0.2);
+    const noFix = { ...body, id: "report-dist-0002", lat: undefined, lon: undefined };
+    assert.equal((await reportEndpoint.handler({ httpMethod: "POST", body: JSON.stringify(noFix), headers: {} })).statusCode, 200);
+    assert.equal((await store.get("reports/report-dist-0002")).distance, undefined);
+  } finally { reportEndpoint.setStore(null); }
+});
+
+test("a failed position purge does not stop the hourly rebuild", async () => {
+  const scheduled = require("../netlify/functions/community-rebuild-scheduled");
+  const store = memoryStore();
+  const old = communityReport({ id: "report-sched-001", ts: TRUST_T0 });
+  await store.put(`reports/${old.id}`, old);
+  const put = store.put;
+  store.put = async (key, value) => { if (key.startsWith("reports/")) throw new Error("write refused"); return put(key, value); };
+  scheduled.setStore(store);
+  const error = console.error;
+  const log = console.log;
+  console.error = () => {};
+  console.log = () => {};
+  try {
+    const result = await scheduled.handler({ headers: {} });
+    assert.equal(result.statusCode, 200);
+  } finally { scheduled.setStore(null); console.error = error; console.log = log; }
+  assert.ok(await store.get("computed"), "the snapshot was still rebuilt");
+  assert.equal((await store.get(`reports/${old.id}`)).lat, old.lat);
 });
 
 // --- Place checks go to GitHub issues for manual review (netlify/functions/report-missing-data.js) ---
