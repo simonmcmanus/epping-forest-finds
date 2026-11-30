@@ -6,7 +6,7 @@
 // ledger is read through a cache (community-ledger.js), so a rebuild fetches only new reports. Scores
 // are written as small shards so "my score" reads one tiny blob, not the whole snapshot, and the
 // admin dashboard's usage figures are stored alongside so an admin view never reads the ledger.
-const { computeCommunityState, communityAdminStats } = require("./community-consensus");
+const { computeCommunityState, communityAdminStats, canonicalTarget } = require("./community-consensus");
 const { loadDeviceOwners } = require("./community-links");
 const { loadLedger } = require("./community-ledger");
 const { loadVoidedIds } = require("./community-moderation");
@@ -58,6 +58,21 @@ async function loadAdventureTargets(fetchJson) {
   }
 }
 
+// Register rewards follow voids (spec-community.md, "Beta trust"). A reward item names the report that earned it
+// (`reportId`); while that report is voided the reward is not applied, and unvoiding brings it back at the next
+// rebuild. A legacy item without `reportId` is dropped only when it matches reports (same device, target and
+// status) and every one of them is voided. Issue rewards (fix, placeConfirmed) are unaffected.
+function activeValidations(items, ledger, voidedIds) {
+  if (!voidedIds || !voidedIds.size) return items;
+  return items.filter((item) => {
+    if (!item || item.kind !== "register") return true;
+    if (item.reportId) return !voidedIds.has(item.reportId);
+    const matching = ledger.filter((r) => r && r.deviceId === item.deviceId && r.status === item.status
+      && (canonicalTarget(r) === item.target || r.target === item.target));
+    return !(matching.length && matching.every((r) => voidedIds.has(r.id)));
+  });
+}
+
 // `strict` (used when rebuilding after a data deletion) makes a failed read abort the rebuild, so a snapshot is
 // never published from a partial ledger. The routine hourly rebuild keeps skipping records it cannot read.
 // The register is fetched only when the ledger holds adventure claims. If it is missing or unavailable, the rebuild
@@ -70,7 +85,7 @@ async function rebuildComputed(store, { strict = false, fetchJson = null } = {})
   // Voided reports (community-moderation.js) stay in the ledger but take no part in consensus or scores.
   const voidedIds = await loadVoidedIds(store);
   const reports = voidedIds.size ? ledger.filter((report) => !(report && voidedIds.has(report.id))) : ledger;
-  const validations = ((await get("validations")) || {}).items || [];
+  const validations = activeValidations(((await get("validations")) || {}).items || [], ledger, voidedIds);
   const owners = await loadDeviceOwners(store);
   const adventureClaims = reports.some((report) => report && report.adventure === true);
   let adventureTargets = null;
@@ -126,4 +141,4 @@ async function loadScore(store, deviceId) {
   return { ...EMPTY_SCORE, ...((shard && shard.scores && shard.scores[deviceId]) || {}), generatedAt: shard ? shard.generatedAt : 0 };
 }
 
-module.exports = { loadComputed, rebuildComputed, loadAdminStats, loadScore, scoreShard, EMPTY_SCORE, loadAdventureTargets };
+module.exports = { activeValidations, loadComputed, rebuildComputed, loadAdminStats, loadScore, scoreShard, EMPTY_SCORE, loadAdventureTargets };

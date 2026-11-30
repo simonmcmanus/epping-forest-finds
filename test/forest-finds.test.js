@@ -17957,6 +17957,161 @@ test("without a pivot the same big deliberate zoom still eases the camera centre
     `the centre-eased arc throws an off-centre marker out of its band: ${Math.min(...ys)}..${Math.max(...ys)}`);
 });
 
+// --- Beta trust repair round 1 ---
+test("a second person who checked at 1 hour and checks again at 25 hours qualifies for Verified by 2 people", () => {
+  const state = communityConsensus.computeCommunityState([
+    communityReport({ id: "report-late-a001", deviceId: "device-aaaa", ts: TRUST_T0 }),
+    communityReport({ id: "report-late-b001", deviceId: "device-bbbb", ts: TRUST_T0 + TRUST_HOUR }),
+    communityReport({ id: "report-late-b002", deviceId: "device-bbbb", ts: TRUST_T0 + 25 * TRUST_HOUR }),
+  ]);
+  assert.equal(state.overlay["tree:1"].s, "confirmed");
+  assert.equal(state.overlay["tree:1"].n, 2);
+  assert.equal(state.scores["device-bbbb"].confirmed, 1, "their latest check is 24 hours or more after the first person's first");
+});
+
+async function voidRewardFixture() {
+  const { writeModerationBatch } = trustModeration();
+  const store = memoryStore();
+  const register = (records, generatedAt) => async (path) => {
+    if (path.endsWith("index.json")) return { generatedAt, sourceGeneratedAt: generatedAt, recordCount: records.length, chunks: [{ url: "chunk.json" }] };
+    return { trees: records.map((r) => ({ recordNumber: r, latitude: 51.64, longitude: 0.01 })) };
+  };
+  await communityValidation.runValidation({ store, fetchJson: register(["77"], 1), now: 1000 });
+  const report = communityReport({ id: "report-reward-77", deviceId: "device-aaaa", target: "tree:77", status: "NOT_HERE", ts: 900 });
+  const other = communityReport({ id: "report-reward-78", deviceId: "device-bbbb", target: "tree:77", status: "NOT_HERE", ts: 950 });
+  await store.put(`reports/${report.id}`, report);
+  await store.put(`reports/${other.id}`, other);
+  await communityValidation.runValidation({ store, fetchJson: register([], 2), now: 3000 });
+  return { store, report, other, writeModerationBatch };
+}
+
+test("voiding a report reverses the register reward it earned, and unvoiding brings it back", async () => {
+  const { store, report, writeModerationBatch } = await voidRewardFixture();
+  assert.equal((await store.get("validations")).items[0].reportId, report.id, "the reward names the report that earned it");
+  let computed = await communityComputed.loadComputed(store, { forceRebuild: true });
+  assert.equal(computed.rewards.register, 2);
+  assert.equal((await communityComputed.loadScore(store, "device-aaaa")).validated, 1);
+  assert.equal(computed.overlay["tree:77"], undefined, "the register resolved the questioned tree");
+
+  await writeModerationBatch(store, { batchId: "batch-reward-void", action: "void", reportIds: [report.id], at: 4000 });
+  computed = await communityComputed.rebuildComputed(store);
+  const voided = await communityComputed.loadScore(store, "device-aaaa");
+  assert.equal(voided.points, 0);
+  assert.equal(voided.validated, 0);
+  assert.equal(computed.rewards.register, 1, "only the other person's reward remains");
+  assert.equal((await communityComputed.loadScore(store, "device-bbbb")).validated, 1);
+
+  await writeModerationBatch(store, { batchId: "batch-reward-unvoid", action: "unvoid", reportIds: [report.id], at: 5000 });
+  computed = await communityComputed.rebuildComputed(store);
+  assert.equal(computed.rewards.register, 2);
+  const restored = await communityComputed.loadScore(store, "device-aaaa");
+  assert.equal(restored.validated, 1);
+  assert.ok(restored.points >= communityPointsConfig.POINTS.register);
+});
+
+test("a voided report's register reward no longer removes the overlay entry", async () => {
+  const { store, report, other, writeModerationBatch } = await voidRewardFixture();
+  await writeModerationBatch(store, { batchId: "batch-reward-void", action: "void", reportIds: [report.id, other.id], at: 4000 });
+  const third = communityReport({ id: "report-reward-79", deviceId: "device-cccc", target: "tree:77", status: "NOT_HERE", ts: 960 });
+  const fourth = communityReport({ id: "report-reward-80", deviceId: "device-dddd", target: "tree:77", status: "NOT_HERE", ts: 970 });
+  await store.put(`reports/${third.id}`, third);
+  await store.put(`reports/${fourth.id}`, fourth);
+  const computed = await communityComputed.rebuildComputed(store);
+  assert.equal(computed.overlay["tree:77"].s, "questioned", "the voided rewards do not delete the entry two other people's reports make");
+});
+
+test("a legacy register reward with no report id is dropped only when every matching report is voided", async () => {
+  const { writeModerationBatch } = trustModeration();
+  const store = memoryStore();
+  const a = communityReport({ id: "report-legacy-a1", deviceId: "device-aaaa", target: "tree:77", status: "NOT_HERE", ts: 900 });
+  const a2 = communityReport({ id: "report-legacy-a2", deviceId: "device-aaaa", target: "tree:77", status: "NOT_HERE", ts: 910 });
+  await store.put(`reports/${a.id}`, a);
+  await store.put(`reports/${a2.id}`, a2);
+  await store.put("validations", { items: [{ kind: "register", deviceId: "device-aaaa", target: "tree:77", status: "NOT_HERE", reason: "gone", at: 1000 }], register: null, processedIssues: {} });
+  assert.equal((await communityComputed.rebuildComputed(store)).rewards.register, 1);
+  await writeModerationBatch(store, { batchId: "batch-legacy-one", action: "void", reportIds: [a.id], at: 2000 });
+  assert.equal((await communityComputed.rebuildComputed(store)).rewards.register, 1, "one matching report is still counted");
+  await writeModerationBatch(store, { batchId: "batch-legacy-two", action: "void", reportIds: [a2.id], at: 2001 });
+  assert.equal((await communityComputed.rebuildComputed(store)).rewards.register, 0);
+  assert.equal((await communityComputed.loadScore(store, "device-aaaa")).points, 0);
+  await writeModerationBatch(store, { batchId: "batch-legacy-three", action: "unvoid", reportIds: [a.id], at: 3000 });
+  assert.equal((await communityComputed.rebuildComputed(store)).rewards.register, 1);
+});
+
+test("the position purge does not resurrect a report or a log that was deleted while it ran", async () => {
+  for (const raced of ["reports/report-race-0001", "mine/device-aaaa"]) {
+    const report = communityReport({ id: "report-race-0001", deviceId: "device-aaaa", ts: TRUST_T0 });
+    const store = await trustSeed([report]);
+    const inner = store.get.bind(store);
+    let reads = 0;
+    store.getStrict = async (key) => {
+      const value = await inner(key);
+      if (key === raced && ++reads === 1) store.data.delete(key); // a data deletion lands right after the first read
+      return value;
+    };
+    await trustPurge().purgeOldPositions(store, { now: TRUST_T0 + 120 * TRUST_DAY });
+    assert.equal(store.data.has(raced), false, `${raced} is not written back after its deletion`);
+  }
+});
+
+test("the position purge strips the fresh copy of a contributor's log and keeps an entry appended meanwhile", async () => {
+  const report = communityReport({ id: "report-race-0002", deviceId: "device-aaaa", ts: TRUST_T0 });
+  const store = await trustSeed([report]);
+  const inner = store.get.bind(store);
+  let mineReads = 0;
+  store.getStrict = async (key) => {
+    const value = await inner(key);
+    if (key === "mine/device-aaaa" && ++mineReads === 1) {
+      store.data.set(key, [...store.data.get(key), { id: "report-race-newer", ts: TRUST_T0 + 119 * TRUST_DAY, lat: 51.7, lon: 0.1 }]);
+    }
+    return value;
+  };
+  await trustPurge().purgeOldPositions(store, { now: TRUST_T0 + 120 * TRUST_DAY });
+  const mine = store.data.get("mine/device-aaaa");
+  assert.equal(mine.length, 2, "the entry added during the purge survives");
+  assert.equal(mine[0].lat, undefined);
+  assert.equal(mine[1].lat, 51.7, "an unrelated, recent entry is untouched");
+});
+
+test("a reporter exactly 10.0 m from the tree stays near and one 10.04 m away stays far after the purge", async () => {
+  const { distanceMetres } = communityConsensus;
+  // The latitude offset whose distance is as close to 10 m as floating point allows without going over.
+  let lo = 0;
+  let hi = 0.001;
+  for (let i = 0; i < 80; i += 1) {
+    const mid = (lo + hi) / 2;
+    if (distanceMetres(51.64 + mid, 0.01, 51.64, 0.01) <= 10) lo = mid; else hi = mid;
+  }
+  const exactly10 = 51.64 + lo;
+  const over = 51.64 + lo * 1.004;
+  assert.ok(distanceMetres(exactly10, 0.01, 51.64, 0.01) <= 10);
+  assert.ok(distanceMetres(over, 0.01, 51.64, 0.01) > 10 && distanceMetres(over, 0.01, 51.64, 0.01) < 10.1);
+  const reports = [
+    communityReport({ id: "report-edge-a001", deviceId: "device-aaaa", lat: exactly10, lon: 0.01, ts: TRUST_T0 }),
+    communityReport({ id: "report-edge-b001", deviceId: "device-bbbb", lat: over, lon: 0.01, ts: TRUST_T0 + 1000 }),
+    communityReport({ id: "report-edge-c001", deviceId: "device-cccc", lat: 51.64003, lon: 0.01, ts: TRUST_T0 + 30 * TRUST_HOUR }),
+  ];
+  const store = await trustSeed(reports);
+  const devices = ["device-aaaa", "device-bbbb", "device-cccc"];
+  const before = await communityComputed.rebuildComputed(store);
+  const scoresBefore = await trustScores(store, devices);
+  const outcome = (mine, id, computed) => communityConsensus.reportOutcome(mine.find((e) => e.id === id), computed.overlay["tree:1"], computed.conflicts);
+  const mineBefore = { a: await store.get("mine/device-aaaa"), b: await store.get("mine/device-bbbb") };
+  assert.equal(outcome(mineBefore.a, "report-edge-a001", before), "confirmed");
+  assert.equal(outcome(mineBefore.b, "report-edge-b001", before), "far");
+
+  assert.equal((await trustPurge().purgeOldPositions(store, { now: TRUST_T0 + 120 * TRUST_DAY })).purged, 3);
+  const after = await communityComputed.rebuildComputed(store);
+  assert.deepEqual(after.overlay, before.overlay);
+  assert.deepEqual(await trustScores(store, devices), scoresBefore);
+  const mineAfter = { a: await store.get("mine/device-aaaa"), b: await store.get("mine/device-bbbb") };
+  assert.equal(mineAfter.a[0].lat, undefined);
+  assert.equal(outcome(mineAfter.a, "report-edge-a001", after), "confirmed");
+  assert.equal(outcome(mineAfter.b, "report-edge-b001", after), "far");
+  assert.equal((await store.get("reports/report-edge-a001")).distance, 10);
+  assert.equal((await store.get("reports/report-edge-b001")).distance, 10.1);
+});
+
 runRegisteredTests().catch((error) => {
   console.error(error);
   process.exitCode = 1;

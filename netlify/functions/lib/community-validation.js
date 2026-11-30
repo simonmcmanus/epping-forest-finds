@@ -38,7 +38,7 @@ function validateAgainstRegister(reports, register, cutoff) {
     }
     if (!reason) continue;
     const key = `${r.deviceId}|${r.target || `new:${normalizeTag(r.tagNumber)}`}|${r.status}`;
-    if (!found.has(key)) found.set(key, { kind: "register", deviceId: r.deviceId, target: r.target || `new:tree:tag:${normalizeTag(r.tagNumber)}`, status: r.status, reason, at: cutoff });
+    if (!found.has(key)) found.set(key, { kind: "register", deviceId: r.deviceId, target: r.target || `new:tree:tag:${normalizeTag(r.tagNumber)}`, status: r.status, reportId: r.id, reason, at: cutoff });
   }
   return [...found.values()];
 }

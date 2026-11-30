@@ -86,9 +86,17 @@ async function purgeOldPositions(store, { now = Date.now(), fetchJson = null, li
     if (!fresh) continue; // deleted since the cache was read
     let next = fresh;
     if (isPurgeDue(fresh, now)) {
-      next = withoutPosition(fresh, now, adventureTargets);
-      await store.put(key, next);
-      summary.purged += 1;
+      // Read again just before writing: a data deletion (community-delete.js) that landed since must not be
+      // resurrected by this put.
+      const latest = await get(key);
+      if (!latest) continue;
+      if (isPurgeDue(latest, now)) {
+        next = withoutPosition(latest, now, adventureTargets);
+        await store.put(key, next);
+        summary.purged += 1;
+      } else {
+        next = latest;
+      }
     }
     // Either way the cache and the contributor's log must stop holding the old position.
     replacements.set(key, next);
@@ -100,6 +108,9 @@ async function purgeOldPositions(store, { now = Date.now(), fetchJson = null, li
 
   for (const [deviceId, purged] of byDevice) {
     const mineKey = `mine/${deviceId}`;
+    if (!Array.isArray(await get(mineKey))) continue;
+    // Strip the fresh copy, read just before writing, so a deleted log stays deleted and an entry appended
+    // meanwhile is not dropped.
     const mine = await get(mineKey);
     if (!Array.isArray(mine)) continue;
     let changed = false;
