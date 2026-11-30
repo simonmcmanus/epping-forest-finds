@@ -261,6 +261,7 @@ const state = {
   nearbyZoomRatio: null,
   nearbyZoomOffByGesture: false,
   nearbyZoomButtonShown: false,
+  nearbyZoomRoomCache: null,
   // The initial load finishing can change which rows are nearest after the camera has fitted. nearbyFitScale is
   // the scale of the app's own last plain-flat-Nearby fit; nearbyDataLanded says the adoption is due (see
   // adoptNearbyFrameOnce) and nearbyInitialAdoptionDone that it has been asked for, once per page load.
@@ -5838,18 +5839,24 @@ function nearbyFrameRadiusMetres(reuse = false) {
 // jumping to the ring.
 function nearbyCameraRadiusMetres(reuse = false) {
   if (!nearbyPlainFramingApplies()) return null;
+  // Under tilt, blend first: at full tilt it is the ring (null) before any scan, as it was before the frame existed.
+  const blend = tiltActive() ? nearbyTiltBlend() : 0;
+  if (blend >= 1) return null;
   // Auto zoom is for your own position: a browse anchor never has it (setNearbyAnchor holds the zoom instead).
   let base;
   if (!state.nearbyAutoZoomOff) base = state.nearbyAnchor ? null : nearbyFrameRadiusMetres(reuse);
   else base = state.nearbyZoomRatio > 0 ? walkingDistanceToMetres(state.walkingDistanceMinutes) * state.nearbyZoomRatio : null;
-  if (!base || !tiltActive()) return base || null;
+  if (!base) return null;
+  if (blend <= 0) return base;
   // Raising the phone eases the framing from that circle to the ring over the first NEARBY_TILT_FRAME_BLEND_DEG
-  // of tilt, so there is no single-frame step at the tilt threshold; from there to full tilt it is the ring
-  // exactly, as it was before the five-row frame existed.
-  const blend = clamp(tiltRotateXDeg() / NEARBY_TILT_FRAME_BLEND_DEG, 0, 1);
-  if (blend >= 1) return null;
+  // of tilt, so there is no single-frame step at the tilt threshold.
   const ring = walkingDistanceToMetres(state.walkingDistanceMinutes);
   return Math.exp(Math.log(base) * (1 - blend) + Math.log(ring) * blend);
+}
+
+// 0 flat .. 1 from NEARBY_TILT_FRAME_BLEND_DEG degrees of rotateX: how far the camera's circle has eased to the ring.
+function nearbyTiltBlend() {
+  return clamp(tiltRotateXDeg() / NEARBY_TILT_FRAME_BLEND_DEG, 0, 1);
 }
 
 // rotateX degrees of tilt over which the camera's circle eases from the five-row frame to the ring.
@@ -5890,7 +5897,7 @@ function adoptNearbyFrameOnce() {
     return;
   }
   if (state.viewportAnimationFrame != null || state.nearbyOriginTransition || state.anchoredDragHold
-    || state.pinchActive || zoomGestureLive()) return;
+    || state.inspectorDragging || state.pinchActive || zoomGestureLive()) return;
   const fit = state.nearbyFitScale;
   state.nearbyDataLanded = false;
   if (!(fit > 0) || Math.abs(state.viewport.scale / fit - 1) > 0.02) return;
@@ -5919,11 +5926,22 @@ function markNearbyAutoZoomOff(byGesture = true) {
   // zoom buffer) over the current one. When the camera is sitting on the frame this is exactly
   // frame / walking; when it has not caught up yet (data just landed, a glide in flight) it carries
   // on from where it is rather than jumping to the frame.
-  const frameFit = frame ? bottomEdgeRadiusFrame(bestVisibleCanvasRect({ assumeInspectorOpen: true }), 1, walkingRadiusWorldUnits(frame)) : null;
-  const current = state.viewport.scale;
-  state.nearbyZoomRatio = frame && walking > 0 && !tiltActive() && frameFit && current > 0
-    ? (frame * frameFit.scale * (1 - HEADING_UP_SCALE_BUFFER_RATIO)) / current / walking
-    : null;
+  if (tiltActive()) {
+    // Under tilt the circle on screen is the frame eased towards the ring (nearbyCameraRadiusMetres). Carry exactly
+    // that across the flip: store the base that, blended the same way, gives it again (null when it already is the
+    // ring), so a pinch while the phone is tilted does not jump the zoom out to the ring in one frame.
+    const onScreen = nearbyCameraRadiusMetres(true);
+    const blend = nearbyTiltBlend();
+    state.nearbyZoomRatio = onScreen && walking > 0 && blend < 1
+      ? Math.exp((Math.log(onScreen) - blend * Math.log(walking)) / (1 - blend)) / walking
+      : null;
+  } else {
+    const frameFit = frame ? bottomEdgeRadiusFrame(bestVisibleCanvasRect({ assumeInspectorOpen: true }), 1, walkingRadiusWorldUnits(frame)) : null;
+    const current = state.viewport.scale;
+    state.nearbyZoomRatio = frame && walking > 0 && frameFit && current > 0
+      ? (frame * frameFit.scale * (1 - HEADING_UP_SCALE_BUFFER_RATIO)) / current / walking
+      : null;
+  }
   state.nearbyAutoZoomOff = true;
   // A browse (byGesture false) is mid-way through setting its anchor: the next draw syncs the button.
   if (byGesture) syncNearbyZoomButton();
@@ -5977,13 +5995,23 @@ function nearbyZoomButtonLabel(count) {
 // it, and the clamp would otherwise put the button over the drag handle) and not off the top of the screen. Measured
 // from the real layout; a hidden button is briefly un-hidden to be measured, in the same task.
 function nearbyZoomButtonHasRoom(button) {
+  const sheet = els.inspector;
+  // Offset geometry in the stage's own coordinates: unaffected by the button's 180 ms entrance transform. The
+  // answer is cached on everything it depends on, so a button withheld for lack of room is not un-hidden and laid
+  // out again on every draw.
+  const key = [sheet.offsetLeft, sheet.offsetTop, sheet.offsetWidth, sheet.offsetHeight, window.innerWidth, window.innerHeight,
+    els.mapStage ? els.mapStage.clientHeight : 0, button.dataset.roomLabel || ""].join("|");
+  const cache = state.nearbyZoomRoomCache;
+  if (cache && cache.key === key) return cache.room;
   const wasHidden = button.hidden;
   if (wasHidden) button.hidden = false;
-  const own = button.getBoundingClientRect();
-  const sheet = els.inspector.getBoundingClientRect();
+  const own = { left: button.offsetLeft, top: button.offsetTop, right: button.offsetLeft + button.offsetWidth, bottom: button.offsetTop + button.offsetHeight };
   if (wasHidden) button.hidden = true;
-  const overSheet = own.right > sheet.left && own.left < sheet.right && own.bottom > sheet.top && own.top < sheet.bottom;
-  return !overSheet && own.top >= 0;
+  const overSheet = own.right > sheet.offsetLeft && own.left < sheet.offsetLeft + sheet.offsetWidth
+    && own.bottom > sheet.offsetTop && own.top < sheet.offsetTop + sheet.offsetHeight;
+  const room = !overSheet && own.top >= 0;
+  state.nearbyZoomRoomCache = { key, room };
+  return room;
 }
 
 // Shows the return button only on plain, flat Nearby, while auto zoom is off, a row can be framed, the sheet is open
@@ -5992,7 +6020,8 @@ function syncNearbyZoomButton() {
   // Data landed while the camera was busy: put it on the frame now that it is idle.
   if (state.nearbyDataLanded) adoptNearbyFrameOnce();
   // Leaving Nearby for a secondary screen ends the visit: coming back starts with auto zoom on.
-  if (secondaryScreenActive() && state.nearbyAutoZoomOff) resetNearbyAutoZoom();
+  // (A browse hold stays while a secondary screen is open: the browse's own clear paths give it back.)
+  if (secondaryScreenActive() && state.nearbyAutoZoomOff && !state.nearbyAnchor) resetNearbyAutoZoom();
   // Browsing a spot held the zoom only for the length of the browse.
   releaseBrowseNearbyZoom();
   const button = els.nearbyZoomButton;
@@ -6003,6 +6032,7 @@ function syncNearbyZoomButton() {
     && !els.inspector.classList.contains("minimized");
   // From the rows selectOverview last warmed: a draw never rescans the list (nearbyFrameRows).
   const count = offered ? nearbyFrameCount(true) : 0;
+  if (offered && count > 0) button.dataset.roomLabel = nearbyZoomButtonLabel(count); // the label sets the button's width
   const show = offered && count > 0 && nearbyZoomButtonHasRoom(button);
   if (show) {
     const label = nearbyZoomButtonLabel(count);
@@ -7487,7 +7517,7 @@ function applyCowData(cows, pastures, updatedAt, { persist } = { persist: true }
     } catch {}
   }
 
-  if (isOverviewScreenActive()) { selectOverview(); maybeAdoptInitialNearbyFrame(); }
+  if (isOverviewScreenActive()) selectOverview();
   else if (cowsWereMissing && cows.length > 0) refreshSelectedDetailForNearbyData();
   // Refresh the "time ago" display if a cow detail panel is open
   updateCowTimeAgoField();

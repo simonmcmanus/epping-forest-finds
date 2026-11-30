@@ -1737,11 +1737,14 @@ function setNearbyAnchor(latitude, longitude, point, label = null) {
 // focusNearbyOnClusterGroup folds an anchor move and a radius change together for a cluster tap,
 // rather than calling each of those two functions in turn and refreshing twice.
 function focusNearbyWithinWalkMinutes(latitude, longitude, minutes, label = null) {
+  const hadSelection = Boolean(state.selected);
   state.selected = null;
   clearSelectionClusterRecord();
   setInspectorMinimized(false);
   startNearbyOriginTransition(nearbyRenderOriginPoint());
-  markNearbyAutoZoomOff(false); // a browse view holds the zoom, however the reader arrived at it
+  // A browse view holds the zoom the reader had -- but not the zoom of a place that was open (that is not a Nearby
+  // framing, and the radius is about to change): browsing from a place frames the walking ring, as it always did.
+  if (hadSelection) { if (!state.nearbyZoomOffByGesture) resetNearbyAutoZoom(); } else markNearbyAutoZoomOff(false);
   state.nearbyAnchor = { latitude, longitude, point: projectLonLat(longitude, latitude), label };
   state.walkingDistanceMinutes = minutes;
   state.outOfRadiusRevealFilters = [];
@@ -1934,6 +1937,9 @@ function exitClusterExpansion({ restoreRadius = true, forgetInHistory = false } 
   if (restoreRadius && previousRadius != null) {
     state.walkingDistanceMinutes = previousRadius;
   }
+  // With the group gone, a browse that has no browse point left gives its held zoom back before whatever refit follows
+  // (a no-op while a browse point remains).
+  releaseBrowseNearbyZoom();
   if (forgetInHistory) refreshHistoryEntryAnchorSnapshot();
 }
 
@@ -2017,13 +2023,14 @@ function clearNearbyAnchor() {
   if (!state.nearbyAnchor) return;
   startNearbyOriginTransition(nearbyRenderOriginPoint());
   state.nearbyAnchor = null;
-  // Back to your own position: auto zoom is back before the refit below, so it frames the five rows.
-  releaseBrowseNearbyZoom();
   state.outOfRadiusRevealFilters = [];
   // Dismissing the anchor bar is as much an exit from an expanded cluster as tapping open
   // ground is (focusNearbyOnMapPoint) -- left set, the list/map stayed narrowed to a group with
   // no relation to wherever GPS-based browsing resumes.
   exitClusterExpansion();
+  // Back to your own position: auto zoom is back (a group that was expanded is left first, or the plain-Nearby check
+  // would decline) before the refit below, so it frames the five rows.
+  releaseBrowseNearbyZoom();
   refreshNearbyRadiusView({ animate: false });
   pushNearbyAnchorHistory();
 }
@@ -3003,6 +3010,8 @@ function setupInspectorDragResize() {
     state.inspectorHeightPercent = clamped;
     els.inspector.style.setProperty("--inspector-height", `${clamped}%`);
     dragHandle.setAttribute("aria-valuenow", String(Math.round(clamped)));
+    // A tall sheet can leave the Nearby return button no clear map: re-check it as the sheet moves (a drag asks for no draw).
+    if (typeof syncNearbyZoomButton === "function") syncNearbyZoomButton();
   }
 
   function recenterMap(options = {}) {
@@ -3125,6 +3134,14 @@ function setInspectorMinimized(minimized) {
     }
   } else if (!wasMinimized && minimized) {
     requestDraw();
+  }
+  // The Nearby return button's room depends on the sheet's final size: re-check it once the sheet has grown or shrunk
+  // (un-minimizing on plain Nearby requests no draw of its own).
+  if (wasMinimized !== Boolean(minimized) && typeof onInspectorHeightTransitionEnd === "function") {
+    onInspectorHeightTransitionEnd(() => {
+      if (typeof syncNearbyZoomButton === "function") syncNearbyZoomButton();
+      requestDraw();
+    });
   }
   if (typeof updateCompassOverlay === "function") updateCompassOverlay();
 }

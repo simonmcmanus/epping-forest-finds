@@ -4,7 +4,7 @@
 // it back. A drag alone is not a zoom: the anchored map still slides back.
 const { test, expect } = require("@playwright/test");
 const {
-  skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw, waitForNearbyDataLanded,
+  skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw, waitForNearbyDataLanded, tapCanvasPoint,
 } = require("./helpers");
 
 // Inside the forest, with trees, cows and places around.
@@ -537,6 +537,175 @@ test.describe("Nearby auto zoom", () => {
     // enormous. A transient reveal scale would be well outside that.
     expect(view.ring / view.across, "the ring is a sensible size on screen").toBeGreaterThan(0.1);
     expect(view.ring / view.across).toBeLessThan(6);
+  });
+
+  test("from a place, 'Everything within N min walk' frames the walking ring, not the place's zoom", async ({ page }) => {
+    await openNearby(page);
+    await page.evaluate(() => navigateInApp("/find/the-plume-of-feathers/"));
+    await page.waitForFunction(() => state.selected?.type === "landmark");
+    await waitForUiToSettle(page);
+    const everything = page.locator("[data-action='walk-radius']").first();
+    await expect(everything).toBeVisible();
+    await everything.click();
+    await page.waitForFunction(() => !state.selected && Boolean(state.nearbyAnchor));
+    await waitForUiToSettle(page);
+    const view = await page.evaluate(() => {
+      const rect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
+      return { ring: (walkingRadiusWorldUnits() * state.viewport.scale * 2) / Math.min(rect.width, rect.height) };
+    });
+    expect(view.ring, "the whole walking ring is on screen, filling the map").toBeGreaterThan(0.55);
+    expect(view.ring).toBeLessThanOrEqual(1.02);
+  });
+
+  test("dismissing a browse that expanded a group gives the five-row frame back, with no button", async ({ page }) => {
+    await openNearby(page);
+    // A tight group of three about 100 m out (a badge at the five-row frame) among single trees.
+    await page.evaluate(() => {
+      const origin = nearbyOrigin();
+      const mk = (north, east, i) => {
+        const latitude = origin.latitude + north / 111320;
+        const longitude = origin.longitude + east / (111320 * Math.cos(origin.latitude * Math.PI / 180));
+        return { id: `g-${i}`, recordNumber: `${96000 + i}`, tagNumber: `${96000 + i}`, commonName: "Group oak", latitude, longitude, point: projectLonLat(longitude, latitude) };
+      };
+      state.trees = [[100, 0], [101, 1], [102, 0], [-70, 60], [-60, -70], [30, 90]].map(([n, e], i) => mk(n, e, i));
+      state.cows = []; state.landmarks = [];
+      setOverviewFilters(["trees"], { persist: false });
+      selectOverview();
+      ensureOverviewTargetsVisible({ animate: false, force: true });
+    });
+    await waitForUiToSettle(page);
+    const badge = await page.evaluate(() => {
+      const dpr = pixelRatio();
+      const m = buildMapMarkers(activeIconLookup(), worldToScreen).find((marker) => marker.items.length > 1);
+      if (!m) return null;
+      const box = clusterBadgeGeometry(m.screenPt.x, m.screenPt.y, m.items.length, dpr);
+      return { point: { x: box.left + 8 * dpr, y: box.top + box.height / 2 }, count: m.items.length };
+    });
+    expect(badge, "a group badge is on screen at the five-row frame").not.toBeNull();
+    await tapCanvasPoint(page, badge.point);
+    await expect.poll(() => page.evaluate(() => state.clusterExpanded?.items.length)).toBe(badge.count);
+    await waitForUiToSettle(page);
+    // Meanwhile trees land much closer to the reader, so the five-row frame is a different size from the one held.
+    await page.evaluate(() => {
+      const o = state.userLocation;
+      const near = [20, 25, 30, 35, 40].map((m, i) => {
+        const latitude = o.latitude + m / 111320;
+        return { id: `m-${i}`, recordNumber: `${95000 + i}`, tagNumber: `${95000 + i}`, commonName: "Close oak", latitude, longitude: o.longitude, point: projectLonLat(o.longitude, latitude) };
+      });
+      state.trees = state.trees.concat(near);
+    });
+    await page.locator("[data-action='reset-nearby-anchor']").click();
+    await waitForUiToSettle(page);
+    const landed = await page.evaluate(() => {
+      const rect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
+      const expected = bottomEdgeRadiusFrame(rect, 1, walkingRadiusWorldUnits(nearbyFrameRadiusMetres())).scale * (1 - HEADING_UP_SCALE_BUFFER_RATIO);
+      return { ratio: state.viewport.scale / expected, off: state.nearbyAutoZoomOff };
+    });
+    expect(landed.off).toBe(false);
+    expect(landed.ratio, "the settled camera is the five-row frame, not the held scale").toBeGreaterThan(0.96);
+    expect(landed.ratio).toBeLessThan(1.04);
+    await expect(zoomButton(page)).toBeHidden();
+  });
+
+  test("opening Settings while browsing and coming back keeps the browse's zoom", async ({ page }) => {
+    await openNearby(page);
+    await seedTrees(page, [60, 70, 80, 90, 100, 150]);
+    await page.evaluate(() => {
+      const origin = nearbyOrigin();
+      const latitude = origin.latitude + 0.004;
+      setNearbyAnchor(latitude, origin.longitude, projectLonLat(origin.longitude, latitude));
+    });
+    await waitForUiToSettle(page);
+    const before = await page.evaluate(() => state.viewport.scale);
+    await page.locator("#settingsToggle").click();
+    await waitForUiToSettle(page);
+    await page.locator("#nearbyToggle").click();
+    await waitForUiToSettle(page);
+    expect(await page.evaluate(() => Boolean(state.nearbyAnchor)), "still browsing").toBe(true);
+    expect((await page.evaluate(() => state.viewport.scale)) / before, "the browse's zoom survives Settings").toBeCloseTo(1, 2);
+  });
+
+  test("a pinch while the phone is tilted a little carries the zoom on screen, with no single-frame step", async ({ page }) => {
+    await openNearby(page);
+    await seedTrees(page, [60, 70, 80, 90, 100, 150]);
+    await page.evaluate(() => {
+      state.map3dEnabled = true;
+      state.compassHeadingTarget = 0; state.compassHeading = 0; state.renderedNavigationHeading = 0;
+      state.compassLastEventAt = performance.now();
+      window.__keepCompassFresh = setInterval(() => { state.compassLastEventAt = performance.now(); }, 50);
+      state.tiltBetaTarget = 20; state.tiltBetaSmoothed = 20; // inside the first 30 degrees of rotateX
+    });
+    await page.waitForFunction(() => tiltActive() && tiltRotateXDeg() < NEARBY_TILT_FRAME_BLEND_DEG * 0.9);
+    await waitForUiToSettle(page);
+    const scales = await page.evaluate(() => new Promise((resolve) => {
+      const out = [];
+      const rect = els.canvas.getBoundingClientRect();
+      let frame = 0;
+      const tick = () => {
+        if (frame === 3) {
+          // A tiny wheel step: it changes the radius, which is the moment auto zoom turns off.
+          els.canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: 8, clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height * 0.2, bubbles: true, cancelable: true }));
+        }
+        alignHeadingUpNavigationViewport();
+        draw();
+        out.push(state.viewport.scale);
+        frame += 1;
+        if (frame < 30) requestAnimationFrame(tick); else resolve(out);
+      };
+      requestAnimationFrame(tick);
+    }));
+    let largest = 1;
+    for (let i = 1; i < scales.length; i++) largest = Math.max(largest, scales[i] / scales[i - 1], scales[i - 1] / scales[i]);
+    expect(largest, "the largest single-frame step across the flip").toBeLessThan(1.2);
+  });
+
+  test("the button never overlaps the sheet's handle while the sheet is dragged tall, and returns after un-minimizing", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "mobile", "the bottom-sheet layout is the phone layout");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openNearby(page);
+    await seedTrees(page, [60, 70, 80, 90, 100, 150]);
+    await wheelZoom(page, 100);
+    await expect(zoomButton(page)).toBeVisible();
+    const handle = page.locator("#inspectorDragHandle");
+    const box = await handle.boundingBox();
+    if (!box) throw new Error("no drag handle");
+    // Draws are switched off for the drag and the un-minimize below, so only the sync the sheet's own movement asks for
+    // can update the button (a drag requests no draw of its own).
+    await page.evaluate(() => {
+      window.__realDraw = { requestDraw: window.requestDraw, draw: window.draw };
+      window.requestDraw = () => {};
+      window.draw = () => {};
+    });
+    await page.evaluate(() => {
+      window.__overlaps = 0;
+      window.__sampling = true;
+      const sample = () => {
+        const b = document.getElementById("nearbyZoomButton");
+        const h = document.getElementById("inspectorDragHandle").getBoundingClientRect();
+        if (b && !b.hidden) {
+          const r = b.getBoundingClientRect();
+          if (r.right > h.left && r.left < h.right && r.bottom > h.top && r.top < h.bottom) window.__overlaps += 1;
+        }
+        if (window.__sampling) requestAnimationFrame(sample);
+      };
+      requestAnimationFrame(sample);
+    });
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    for (let i = 1; i <= 12; i++) await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 - i * 40);
+    await page.mouse.up();
+    await waitForUiToSettle(page);
+    expect(await page.evaluate(() => { window.__sampling = false; return window.__overlaps; }), "never over the handle").toBe(0);
+    await expect(zoomButton(page)).toBeHidden();
+    // Minimize, then open again on plain Nearby with a short sheet: the button comes back with no other event.
+    await page.evaluate(() => els.inspector.style.removeProperty("--inspector-height"));
+    await page.evaluate(() => setInspectorMinimized(true));
+    await waitForUiToSettle(page);
+    await page.evaluate(() => syncNearbyZoomButton());
+    await expect(zoomButton(page)).toBeHidden();
+    await page.evaluate(() => setInspectorMinimized(false));
+    await expect(zoomButton(page), "back with the sheet, with no other event to ask for it").toBeVisible();
+    await page.evaluate(() => { window.requestDraw = window.__realDraw.requestDraw; window.draw = window.__realDraw.draw; });
   });
 
   test("the button announces itself again after it was hidden, and focus never falls to the page when it goes", async ({ page }) => {

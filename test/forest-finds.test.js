@@ -543,6 +543,8 @@ globalThis.__forestFindsTest = {
   syncNearbyZoomButton,
   zoomToNearestRows,
   maybeAdoptInitialNearbyFrame,
+  focusNearbyWithinWalkMinutes,
+  tiltRotateXDeg,
   nearbyInitialDataComplete,
   releaseBrowseNearbyZoom,
   adoptNearbyFrameOnce,
@@ -3848,18 +3850,27 @@ function withZoomButtonStub(run) {
   const label = { textContent: "" };
   // The button sits at the left of the map and the sheet at the right (the unit DOM's sheet covers everything).
   const button = {
-    hidden: true, querySelector: () => label,
-    getBoundingClientRect: () => ({ left: 10, right: 200, top: 600, bottom: 644 }),
+    hidden: true, dataset: {}, querySelector: () => label,
+    offsetLeft: 10, offsetTop: 600, offsetWidth: 190, offsetHeight: 44,
   };
   app.els.nearbyZoomButton = button;
   app.els.nearbyZoomStatus = { textContent: "" };
-  const sheetRect = app.els.inspector.getBoundingClientRect;
-  app.els.inspector.getBoundingClientRect = () => ({ left: 500, right: 900, top: 0, bottom: 700 });
+  const sheet = app.els.inspector;
+  const own = {};
+  const sheetBox = { offsetLeft: 500, offsetTop: 0, offsetWidth: 400, offsetHeight: 700 };
+  for (const [key, value] of Object.entries(sheetBox)) {
+    own[key] = Object.getOwnPropertyDescriptor(sheet, key);
+    Object.defineProperty(sheet, key, { value, configurable: true, writable: true });
+  }
   app.state.nearbyZoomButtonShown = false;
+  app.state.nearbyZoomRoomCache = null;
   try { run(app.els.nearbyZoomButton, app.els.nearbyZoomStatus); } finally {
     app.els.nearbyZoomButton = original.button;
     app.els.nearbyZoomStatus = original.status;
-    app.els.inspector.getBoundingClientRect = sheetRect;
+    for (const key of Object.keys(sheetBox)) {
+      if (own[key]) Object.defineProperty(sheet, key, own[key]); else delete sheet[key];
+    }
+    app.state.nearbyZoomRoomCache = null;
   }
 }
 
@@ -4012,6 +4023,66 @@ test("raising the phone eases the camera's circle from the five-row frame to the
   const effective = radii.map((r) => r ?? ring);
   for (let i = 1; i < effective.length; i++) assert.ok(effective[i] >= effective[i - 1], "it only ever grows towards the ring as the phone rises");
   assert.equal(radii[radii.length - 1], null, "full tilt is the ring exactly");
+});
+
+test("dismissing a browse that has a group expanded gives auto zoom back before the refit, not after", () => {
+  setUpPlainNearbyWithTrees();
+  const anchor = makePoint(app, 0.004, 0.004);
+  app.setNearbyAnchor(anchor.latitude, anchor.longitude, anchor.point);
+  assert.equal(app.state.nearbyAutoZoomOff, true, "the browse holds the zoom");
+  app.state.clusterExpanded = { itemType: "tree", items: [app.state.trees[0]] };
+  app.clearNearbyAnchor();
+  assert.equal(app.state.clusterExpanded, null, "the group is left");
+  assert.equal(app.state.nearbyAutoZoomOff, false, "and auto zoom is back at once, before any draw");
+});
+
+test("picking 'Everything within N min walk' from a place frames the ring: no hold is taken from the place's zoom", () => {
+  setUpPlainNearbyWithTrees();
+  app.state.selected = { type: "tree", item: app.state.trees[0] };
+  app.focusNearbyWithinWalkMinutes(0.004, 0.004, app.state.walkingDistanceMinutes, "Elsewhere");
+  assert.equal(app.state.selected, null);
+  assert.equal(Boolean(app.state.nearbyAnchor), true);
+  assert.equal(app.state.nearbyAutoZoomOff, false, "no zoom is held from the place");
+  assert.equal(app.nearbyCameraRadiusMetres(), null, "the camera frames the walking ring");
+});
+
+test("the initial load finishing while a place is open spends the one snap, so a later cow refresh never moves the camera", () => {
+  const ring = setUpNearbyBeforeItsDataLanded();
+  app.state.selected = { type: "settings" };
+  finishInitialLoad();
+  app.maybeAdoptInitialNearbyFrame();
+  assert.equal(app.state.nearbyInitialAdoptionDone, true, "the one-shot is spent, declined");
+  assert.equal(app.state.nearbyDataLanded, false);
+  app.state.selected = null; // back on Nearby
+  app.state.trees = [...app.state.trees, { id: "t3", recordNumber: "9102", commonName: "T3", ...makePoint(app, 0.0001, 0) }];
+  app.maybeAdoptInitialNearbyFrame(); // what a later landing would ask for
+  app.syncNearbyZoomButton();
+  assert.equal(app.state.viewport.scale, ring, "the camera did not move");
+});
+
+test("the adoption waits while the sheet is being dragged", () => {
+  const ring = setUpNearbyBeforeItsDataLanded();
+  finishInitialLoad();
+  app.state.inspectorDragging = true;
+  app.maybeAdoptInitialNearbyFrame();
+  assert.equal(app.state.viewport.scale, ring, "not under the finger");
+  assert.equal(app.state.nearbyDataLanded, true, "but still due");
+  app.state.inspectorDragging = false;
+  app.syncNearbyZoomButton();
+  assert.ok(app.state.viewport.scale > ring * 1.5, "once the drag has ended");
+});
+
+test("a pinch under a slight tilt carries the circle on screen across the flip", () => {
+  setUpPlainNearbyWithTrees();
+  app.state.userLocation = { ...app.state.userLocation, isDefault: false };
+  app.state.map3dEnabled = true;
+  app.state.tiltBetaSmoothed = 20;
+  assert.ok(app.tiltActive() && app.tiltRotateXDeg() < 30, "precondition: inside the blend");
+  const before = app.nearbyCameraRadiusMetres();
+  assert.ok(before > app.nearbyFrameRadiusMetres() && before < app.walkingDistanceToMetres(app.state.walkingDistanceMinutes));
+  app.markNearbyAutoZoomOff();
+  assert.ok(Math.abs(app.nearbyCameraRadiusMetres() - before) < before * 1e-6, "no step as the reader takes the zoom");
+  app.state.map3dEnabled = false;
 });
 
 test("a browse hold survives a selection, and Back to your own position gives auto zoom back before the refit", () => {

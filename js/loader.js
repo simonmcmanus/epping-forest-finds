@@ -222,12 +222,16 @@ async function loadMapData() {
       // replacing the server-rendered panel with the Nearby list.
       if (!state.selected && (!state.filterScreenOpen || mapSetupModalActive()) && !state.searchScreenOpen) {
         if (launchRouteStillToApply()) applySelectionFromHash(false);
-        else { selectOverview(); maybeAdoptInitialNearbyFrame(); }
+        else selectOverview();
       } else {
         refreshSelectedDetailForNearbyData();
       }
       requestDraw();
     }
+    // The trees are assigned: if every other data step is already done this completes the initial load, and the camera's
+    // one snap onto the five-row frame is taken or, with a place or screen open, declined for good. Whatever the route
+    // that got here, the one-shot is spent now, so a later cow refresh can never move the camera.
+    maybeAdoptInitialNearbyFrame();
   });
 
   // Each dataset is useful on its own. The old loader joined every request here, which meant a
@@ -240,7 +244,7 @@ async function loadMapData() {
     state.bounds = calculateBounds();
     if (!state.selected && (!state.filterScreenOpen || mapSetupModalActive()) && !state.searchScreenOpen) {
       if (launchRouteStillToApply()) applySelectionFromHash(false);
-      else { selectOverview(); maybeAdoptInitialNearbyFrame(); }
+      else selectOverview();
     }
     requestDraw();
   };
