@@ -1417,14 +1417,16 @@ test.describe("Reward on Nearby after a tree check", () => {
   test.describe("with motion allowed", () => {
     test.use({ reducedMotion: "no-preference" });
 
-    test("leaving Nearby mid-slide never leaves a stale reward class", async ({ page }) => {
+    test("leaving Nearby mid-slide never leaves a stale reward class or a thanks line", async ({ page }) => {
       await openTreeAtTree(page);
       await openCheck(page);
       await page.click("[data-action='community-report'][data-status='VERIFIED']");
+      // Back while the slide is still running: the reward must not play on the screen we left.
       await page.goBack();
       await expect(page.locator("#inspectorBody .tree-detail")).toBeVisible();
       await waitForFrames(page, 30);
       await expect(page.locator(".nearest-item.is-just-verified, .nearest-item.is-just-reported")).toHaveCount(0);
+      await expect(page.locator("#communityThanks")).toHaveCount(0);
     });
 
     test("the row pulses, then its badge pulses a beat later", async ({ page }) => {
@@ -1470,7 +1472,7 @@ test.describe("Reward on Nearby after a tree check", () => {
     await page.click("[data-action='community-report'][data-status='VERIFIED']");
     await expect(page.locator("#communityThanks")).toBeVisible();
     await expect(page.locator("#communityThanks")).toHaveText("Verified. Thanks, that's one more checked.");
-    await expect(page.locator("#communityThanks")).toHaveCount(0, { timeout: 8000 });
+    await expect(page.locator("#communityThanks")).toHaveCount(0, { timeout: 12000 });
   });
 
   test("a verify from far away says it earns no points", async ({ page }) => {
@@ -1495,6 +1497,19 @@ test.describe("Reward on Nearby after a tree check", () => {
     await page.locator("[data-action='community-report'][data-status='VERIFIED']").focus();
     await page.keyboard.press("Enter");
     await expect(page.locator(ROW)).toBeFocused();
+  });
+
+  test("a pointer press held for over a second on Verify does not move focus onto the row", async ({ page }) => {
+    await openTreeAtTree(page);
+    await openCheck(page);
+    const verify = page.locator("[data-action='community-report'][data-status='VERIFIED']");
+    const box = await verify.boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(1200);
+    await page.mouse.up();
+    await expect(page.locator(ROW)).toHaveClass(/is-just-verified/);
+    expect(await page.evaluate(() => document.activeElement && document.activeElement.classList.contains("nearest-item"))).toBe(false);
   });
 
   test("keyboard Verify on a tree missing from the list lands on the Nearby heading", async ({ page }) => {

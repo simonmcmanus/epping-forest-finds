@@ -1485,12 +1485,16 @@ function communityTreeDetailIsOpen(target) {
   return Boolean(sel && sel.type === "tree" && sel.item && communityTreeTarget(sel.item) === target);
 }
 
-// A pointer press (mouse or touch) is not keyboard use: it must not pull focus around afterwards.
-let communityLastPointerAt = 0;
+// A pointer press (mouse or touch), held for any length of time, is not keyboard use: it must not pull
+// focus around afterwards. The latest input decides.
+let communityPointerDown = false;
+let communityLastInputWasPointer = false;
 if (typeof document !== "undefined" && document.addEventListener) {
-  document.addEventListener("pointerdown", () => { communityLastPointerAt = Date.now(); }, true);
-  // The latest input decides: a key press after an earlier tap means keyboard use.
-  document.addEventListener("keydown", () => { communityLastPointerAt = 0; }, true);
+  document.addEventListener("pointerdown", () => { communityPointerDown = true; communityLastInputWasPointer = true; }, true);
+  const release = () => { communityPointerDown = false; };
+  document.addEventListener("pointerup", release, true);
+  document.addEventListener("pointercancel", release, true);
+  document.addEventListener("keydown", () => { communityPointerDown = false; communityLastInputWasPointer = false; }, true);
 }
 
 // What the visible thank-you says: the same text as the announcement.
@@ -1518,7 +1522,7 @@ function communityShowThanks(text) {
   list.parentNode.insertBefore(el, list);
   el.textContent = text;
   clearTimeout(communityThanksTimer);
-  communityThanksTimer = setTimeout(() => { el.textContent = ""; el.remove(); }, 4000);
+  communityThanksTimer = setTimeout(() => { el.textContent = ""; el.remove(); }, 7000);
 }
 
 // After a tree check the user goes back to Nearby by the ordinary return (same slide), and the row for the
@@ -1575,7 +1579,7 @@ async function communityHandleChoice(button) {
   const section = button.closest(".community-check");
   if (!section) return;
   const hadFocus = section.contains(document.activeElement);
-  const keyboard = hadFocus && Date.now() - communityLastPointerAt > 1000;
+  const keyboard = hadFocus && !communityPointerDown && !communityLastInputWasPointer;
   const statusEl = section.querySelector(".community-status");
   const status = button.dataset.status;
   const target = section.dataset.communityTarget;
