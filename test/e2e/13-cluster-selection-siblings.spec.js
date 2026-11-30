@@ -32,6 +32,13 @@ async function expandSmallGroup(page, { largest = false } = {}) {
   return target.count;
 }
 
+// Every group badge tappable on screen, largest first.
+const FIND_GROUPS = FIND_SMALL_GROUP
+  .replace("a.items.length - b.items.length", "b.items.length - a.items.length")
+  .replace("for (const marker of markers) {", "const found = [];\n  for (const marker of markers) {")
+  .replace("return { point, count: marker.items.length };", "found.push({ point, count: marker.items.length });")
+  .replace("  return null;\n})()", "  return found;\n})()");
+
 /**
  * The first selection starts the lazy routing-graph build, and its completion deliberately refits
  * the camera (refitSelectionAfterRoutingGraphReady, js/app.js). Wait for it before a tap whose
@@ -87,6 +94,38 @@ async function findTappableSibling(page) {
   });
 }
 const selectedId = () => state.selected?.item?.id ?? state.selected?.item?.name;
+
+/**
+ * Picks the first listed place of a group on purpose, rather than "the largest group": whether a group's siblings
+ * stay single pins once the camera fits them depends on the group's geometry (and on the marker grouping's memory of
+ * earlier cameras), so each group badge on screen is tried in turn, largest first, until one leaves a lone dimmed
+ * sibling that can be tapped. Fails with a clear message when none does.
+ */
+async function pickGroupWithTappableSibling(page) {
+  for (let attempt = 0; attempt < 12; attempt += 1) {
+    await page.evaluate(() => { resetMarkerGroupMemory(); requestDraw(); });
+    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+    await waitForUiToSettle(page);
+    const groups = await page.evaluate(`(() => { stopViewportAnimation(); return ${FIND_GROUPS}; })()`);
+    if (attempt >= groups.length) break;
+    const target = groups[attempt];
+    await tapCanvasPoint(page, target.point);
+    await expect.poll(() => page.evaluate(() => state.clusterExpanded?.items.length)).toBe(target.count);
+    await waitForUiToSettle(page);
+    await page.locator("#inspectorBody .nearest-item").first().click();
+    await expect.poll(() => page.evaluate(() => selectionClusterGroup() != null)).toBe(true);
+    await waitForUiToSettle(page);
+    await waitForRoutingGraph(page);
+    const pin = await findTappableSibling(page);
+    if (pin) return pin;
+    // Not this group: back to plain Nearby on the same framing, and on to the next badge.
+    await page.evaluate(() => navigateInApp("/nearby"));
+    await page.waitForFunction(() => !state.selected && !state.clusterExpanded);
+    await waitForUiToSettle(page);
+    await holdRingFraming(page);
+  }
+  throw new Error("no group badge on screen leaves a lone dimmed sibling that can be tapped");
+}
 
 test.describe("A place picked from an expanded group", () => {
   test("starts its camera move at once, where a place picked from outside a group still waits", async ({ page }) => {
@@ -168,35 +207,7 @@ test.describe("A place picked from an expanded group", () => {
     await setup(page);
     await holdRingFraming(page);
     await page.emulateMedia({ reducedMotion: "no-preference" });
-    // The largest group: its siblings stay distinct pins once the camera fits them (the smallest group on screen
-    // can be two trees a few centimetres apart, whose pins coincide), which is what this tap needs.
-    await expandSmallGroup(page, { largest: true });
-    await page.locator("#inspectorBody .nearest-item").first().click();
-    await expect.poll(() => page.evaluate(() => state.selectionCluster != null)).toBe(true);
-    await waitForUiToSettle(page);
-    await waitForRoutingGraph(page);
-
-    // Bring the whole group into view the way a reader would zoom out, then pick a lone sibling pin to tap.
-    const pin = await page.evaluate(() => {
-      const items = Object.values(clusterItemsByType(state.selectionCluster)).flat();
-      fitToPoints(items.map((item) => item.point), false, { animate: false, focusVisibleArea: true, assumeInspectorOpen: true });
-      stopViewportAnimation();
-      requestDraw();
-      const size = MAP_PNG_ICON_SIZE * pixelRatio() * mapEmojiScale() * MAP_ICON_SCALE_UNSELECTED;
-      for (const marker of buildActiveMapMarkers(worldToScreen)) {
-        if (marker.items.length !== 1) continue;
-        const point = { x: marker.screenPt.x, y: marker.screenPt.y - size * 0.416 };
-        const hit = findHit(point, screenToWorld(point.x, point.y));
-        const stage = (els.mapStage || els.canvas).getBoundingClientRect();
-        const clientX = stage.left + (point.x - state.canvasInsetX) / pixelRatio();
-        const clientY = stage.top + (point.y - state.canvasInsetY) / pixelRatio();
-        const panel = els.inspector.getBoundingClientRect();
-        const besidePanel = clientY > panel.top - PANEL_EDGE_TAP_MARGIN_PX && clientY < panel.bottom + PANEL_EDGE_TAP_MARGIN_PX
-          && clientX > panel.left - PANEL_EDGE_TAP_MARGIN_PX && clientX < panel.right + PANEL_EDGE_TAP_MARGIN_PX;
-        if (!besidePanel && hit.item === marker.items[0] && hit.item !== state.selected.item) return { point, id: hit.item.id ?? hit.item.name };
-      }
-      return null;
-    });
+    const pin = await pickGroupWithTappableSibling(page);
     expect(pin, "a lone dimmed sibling is on screen and tappable").not.toBeNull();
     const group = await page.evaluate(() => state.selectionCluster);
     expect(group).not.toBeNull();
@@ -327,15 +338,8 @@ test.describe("A place picked from an expanded group", () => {
     await setup(page);
     await holdRingFraming(page);
     await page.emulateMedia({ reducedMotion: "no-preference" });
-    // The largest group: its siblings stay distinct pins once the camera fits them (the smallest group on screen
-    // can be two trees a few centimetres apart, whose pins coincide), which is what this tap needs.
-    await expandSmallGroup(page, { largest: true });
-    await page.locator("#inspectorBody .nearest-item").first().click();
-    await expect.poll(() => page.evaluate(() => selectionClusterGroup() != null)).toBe(true);
-    await waitForUiToSettle(page);
-    await waitForRoutingGraph(page);
+    const pin = await pickGroupWithTappableSibling(page);
     const first = await page.evaluate(selectedId);
-    const pin = await findTappableSibling(page);
     expect(pin, "a lone dimmed sibling is on screen and tappable").not.toBeNull();
     const entries = await page.evaluate(() => history.length);
     await startTrace(page);
