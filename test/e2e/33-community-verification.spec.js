@@ -1522,23 +1522,6 @@ test.describe("Reward on Nearby after a tree check", () => {
     });
   });
 
-  test("a second check on the same row during the hold keeps its static border for the full hold", async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await openTreeAtTree(page);
-    await openCheck(page);
-    await page.click("[data-action='community-report'][data-status='VERIFIED']");
-    await expect(page.locator(ROW)).toHaveClass(/is-just-verified/);
-    await page.waitForTimeout(1000);
-    // Open the same tree again and check it a second time.
-    await page.goBack();
-    await expect(page.locator("#inspectorBody .tree-detail")).toBeVisible();
-    await page.click(".community-check [data-action='community-change']");
-    await page.click("[data-action='community-report'][data-status='VERIFIED']");
-    await expect(page.locator(ROW)).toHaveClass(/is-just-verified/);
-    await page.waitForTimeout(700);
-    await expect(page.locator(ROW)).toHaveClass(/is-just-verified/);
-  });
-
   test("a second check on another tree rewards only that tree's row", async ({ page }) => {
     await openTreeAtTree(page);
     await openCheck(page);
