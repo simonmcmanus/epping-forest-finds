@@ -244,3 +244,92 @@ test.describe("Nearby row clue snapshots", () => {
     await shoot(page, row, "nearby-clue-none.png");
   });
 });
+
+// The reward a Nearby row plays after a tree check, frozen part-way through so the picture does not depend on
+// timing. Reached the way a walker reaches it: the tree's screen, then Verify or a problem report.
+test.describe("Nearby row reward snapshots", () => {
+  // The frame is a paused animation, so motion must be on (the project default is reduced motion).
+  test.use({ reducedMotion: "no-preference" });
+  const ROW = `.nearest-item[data-overview-type="tree"][data-overview-key="${FIXTURE_TREE.hashKey}"]`;
+
+  async function rewardRow(page, { status, state: rowState, at }) {
+    await page.route(REPORT_URL, (route) => route.fulfill(json({ ok: true })));
+    await page.route(OVERLAY_ENTRIES, (route) => route.fulfill(json({ generatedAt: 1, entries: {} })));
+    await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+    await page.evaluate((rn) => {
+      const tree = state.trees.find((t) => String(t.recordNumber ?? t.id) === rn);
+      const latitude = Number(tree.latitude);
+      const longitude = Number(tree.longitude);
+      state.userLocation = { latitude, longitude, accuracy: 5, isDefault: false, point: projectLonLat(longitude, latitude) };
+      state.overviewFilters = [];
+    }, FIXTURE_TREE.recordNumber);
+    await page.locator("#inspectorBody .community-check").first().waitFor({ state: "attached" });
+    const toggle = page.locator("#inspectorBody .community-quiet-toggle");
+    if (await toggle.isVisible() && (await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+    if (status !== "VERIFIED") await page.click(".community-or");
+    await page.click(`[data-action='community-report'][data-status='${status}']`);
+    const row = page.locator(ROW);
+    await expect(row).toHaveClass(new RegExp(rowState));
+    // Hold the sequence at a fixed moment: the animations are paused, so the class stays too.
+    await row.evaluate((el, time) => el.getAnimations({ subtree: true }).forEach((a) => { a.pause(); a.currentTime = time; }), at);
+    return row;
+  }
+
+  test("snapshot: Nearby row just verified", async ({ page }) => {
+    const row = await rewardRow(page, { status: "VERIFIED", state: "is-just-verified", at: 700 });
+    await expect(row).toHaveScreenshot("nearby-row-just-verified.png", { animations: "allow" });
+  });
+
+  test("snapshot: Nearby row just reported", async ({ page }) => {
+    const row = await rewardRow(page, { status: "NOT_HERE", state: "is-just-reported", at: 360 });
+    await expect(row).toHaveScreenshot("nearby-row-just-reported.png", { animations: "allow" });
+  });
+});
+
+// The same reward and resting border for a place a walker confirmed from its page.
+test.describe("Nearby place row snapshots", () => {
+  test.use({ reducedMotion: "no-preference" });
+  const PLACE_ROW = ".nearest-item[data-overview-type='landmark']";
+
+  async function openPlacePage(page) {
+    await page.route(OVERLAY_ENTRIES, (route) => route.fulfill(json({ generatedAt: 1, entries: {} })));
+    await setup(page);
+    await page.click("#searchToggle");
+    await page.fill("#mapSearchInput", "Railway Bell");
+    await page.locator("#mapSearchResults .nearest-item").first().click();
+    await expect(page.locator(".community-check-place")).toBeVisible();
+    // Stand at the place so its row is in the Nearby list the check returns to.
+    await page.evaluate(() => {
+      const place = state.selected.item;
+      const latitude = Number(place.latitude);
+      const longitude = Number(place.longitude);
+      state.userLocation = { latitude, longitude, accuracy: 5, isDefault: false, point: projectLonLat(longitude, latitude) };
+      state.overviewFilters = [];
+    });
+    const toggle = page.locator("#inspectorBody .community-quiet-toggle");
+    if (await toggle.isVisible() && (await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+  }
+
+  test("snapshot: Nearby place row just confirmed", async ({ page }) => {
+    await openPlacePage(page);
+    await page.click("[data-action='community-place-choose'][data-status='OPEN_CONFIRMED']");
+    const row = page.locator(`${PLACE_ROW}.is-just-verified`);
+    await expect(row).toHaveCount(1);
+    // Hold the sequence 700 ms in, with the border at full strength: the animations are paused, so the class stays too.
+    await row.evaluate((el) => el.getAnimations({ subtree: true }).forEach((a) => { a.pause(); a.currentTime = 700; }));
+    await expect(row).toHaveScreenshot("nearby-place-row-just-confirmed.png", { animations: "allow" });
+  });
+
+  test("snapshot: Nearby place row just reported", async ({ page }) => {
+    await openPlacePage(page);
+    await page.click(".community-check-place .community-or");
+    await page.click("[data-action='community-place-choose'][data-status='CLOSED']");
+    await page.fill(".community-note-input", "Shutters down since September");
+    await page.click("[data-action='community-send-place']");
+    const row = page.locator(`${PLACE_ROW}.is-just-reported`);
+    await expect(row).toHaveCount(1);
+    // The same fixed point as the tree's reported frame.
+    await row.evaluate((el) => el.getAnimations({ subtree: true }).forEach((a) => { a.pause(); a.currentTime = 360; }));
+    await expect(row).toHaveScreenshot("nearby-place-row-just-reported.png", { animations: "allow" });
+  });
+});
