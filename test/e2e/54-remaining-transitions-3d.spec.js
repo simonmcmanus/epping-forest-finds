@@ -4,7 +4,7 @@
 // selection from plain Nearby does in one move, and a filter-only change inside an expanded group refits
 // to the new filter in one move.
 const { test, expect } = require("@playwright/test");
-const { setup, waitForUiToSettle, waitForFrames } = require("./helpers");
+const { setup, waitForUiToSettle, waitForFrames, waitForCameraStill } = require("./helpers");
 
 const FOREST_LOCATION = { latitude: 51.6538, longitude: 0.0400, accuracy: 10 };
 
@@ -43,16 +43,6 @@ function expectSame(a, b, label) {
   expect(Math.abs(a.scale - b.scale) / b.scale, `${label}: scale`).toBeLessThan(0.02);
   expect(Math.abs(a.tx - b.tx), `${label}: tx`).toBeLessThan(4);
   expect(Math.abs(a.ty - b.ty), `${label}: ty`).toBeLessThan(4);
-}
-
-async function waitForCameraStill(page) {
-  await page.waitForFunction(() => {
-    const v = state.viewport;
-    const key = `${v.scale.toFixed(5)}|${v.tx.toFixed(1)}|${v.ty.toFixed(1)}`;
-    if (window.__stillKey === key && state.viewportAnimationTo == null && !state.nearbyOriginTransition) window.__stillRuns = (window.__stillRuns || 0) + 1;
-    else { window.__stillKey = key; window.__stillRuns = 0; }
-    return window.__stillRuns >= 20;
-  }, null, { polling: "raf", timeout: 15000 });
 }
 
 test("the on-screen keyboard on Report in 3D leaves the camera alone and closing it leaves no stale framing", async ({ page }) => {

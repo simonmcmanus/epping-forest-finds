@@ -4,7 +4,7 @@
 // forward) the end viewport is the same, the place is inside the visible map area above the inspector,
 // and the move never throws the place off screen and back.
 const { test, expect } = require("@playwright/test");
-const { setup, tapCanvasPoint, waitForUiToSettle, waitForFrames } = require("./helpers");
+const { setup, tapCanvasPoint, waitForUiToSettle, waitForFrames, waitForSelectionCameraSettled } = require("./helpers");
 
 const FOREST_LOCATION = { latitude: 51.6538, longitude: 0.0400, accuracy: 10 };
 
@@ -44,7 +44,7 @@ async function arrangeNearby(page, { behind }) {
   // The walking route a fit frames depends on whether the routing graph has finished building (selecting
   // a place starts it), so a comparison between routes only means something once it has.
   await page.waitForFunction(() => state.routingGraphReady === true, null, { timeout: 30000 });
-  await waitForUiToSettle(page);
+  await waitForSelectionCameraSettled(page);
   const path = await page.evaluate(() => {
     window.__placeItem = selectedCompassTarget();
     return location.pathname + location.search + location.hash;
@@ -278,7 +278,7 @@ for (const behind of [true, false]) {
     await page.evaluate(() => navigateInApp("/find/onest/"));
     await page.waitForFunction(() => state.selected?.type === "landmark");
     await page.waitForFunction(() => state.routingGraphReady === true, null, { timeout: 30000 });
-    await waitForUiToSettle(page);
+    await waitForSelectionCameraSettled(page);
     await page.evaluate((wantBehind) => {
       state.map3dEnabled = true;
       const target = selectedCompassTarget();
@@ -335,7 +335,7 @@ test("leaving a place back to a browsed spot in 3D is one move that matches the 
   await page.evaluate(() => navigateInApp("/find/onest/"));
   await page.waitForFunction(() => state.selected?.type === "landmark");
   await page.waitForFunction(() => state.routingGraphReady === true, null, { timeout: 30000 });
-  await waitForUiToSettle(page);
+  await waitForSelectionCameraSettled(page);
 
   await startFrameTrace(page);
   await page.goBack();

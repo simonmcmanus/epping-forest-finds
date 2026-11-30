@@ -178,6 +178,33 @@ async function gotoAndWaitForMap(page, path = "/nearby", { timeout = 30_000, sup
 }
 
 /**
+ * The camera has stopped: nothing is tweening or sliding and the viewport has held for a run of frames. Reads
+ * state.viewport on each animation frame, so it also covers the heading-up glide that is not a tween.
+ */
+async function waitForCameraStill(page) {
+  await page.waitForFunction(() => {
+    const v = state.viewport;
+    const key = `${v.scale.toFixed(5)}|${v.tx.toFixed(1)}|${v.ty.toFixed(1)}`;
+    if (window.__stillKey === key && state.viewportAnimationTo == null && !state.nearbyOriginTransition) window.__stillRuns = (window.__stillRuns || 0) + 1;
+    else { window.__stillKey = key; window.__stillRuns = 0; }
+    return window.__stillRuns >= 20;
+  }, null, { polling: "raf", timeout: 15000 });
+}
+
+/**
+ * After a place is selected, waits for the selection's own camera move to have started and finished. The move is
+ * held back while the pins fade out (state.selectionTransition.viewportPending), and in that gap nothing is
+ * animating, so waitForUiToSettle can return before the camera has moved at all; reading the camera then, or
+ * changing the sheet or the window, races a move that has not happened yet. Wait for it, then for the camera to
+ * hold still.
+ */
+async function waitForSelectionCameraSettled(page) {
+  await page.waitForFunction(() => !state.selectionTransition.viewportPending
+    && state.viewportAnimationTo == null && state.viewportAnimationFrame == null);
+  await waitForCameraStill(page);
+}
+
+/**
  * Waits for the last of Nearby's initial data (the cows, which gotoAndWaitForMap does not wait for) to have landed and
  * for the camera to have taken the framing that data gives (maybeAdoptInitialNearbyFrame, js/app.js: one snap per page
  * load), so a spec that needs a stable camera does not race it. Needs the cow API to be mocked, as setup() does.
@@ -362,6 +389,8 @@ async function waitForFrames(page, n) {
 
 module.exports = {
   setup,
+  waitForCameraStill,
+  waitForSelectionCameraSettled,
   waitForNearbyDataLanded,
   holdRingFraming,
   waitForUiToSettle,

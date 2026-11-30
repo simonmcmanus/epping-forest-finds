@@ -2,7 +2,7 @@
 // In 3D: the compass arriving, a window resize / on-screen keyboard, and a GPS fix landing mid-move each
 // leave the camera on the framing the same state reaches any other way, with one move at most and no snap.
 const { test, expect } = require("@playwright/test");
-const { setup, waitForUiToSettle, waitForFrames } = require("./helpers");
+const { setup, waitForUiToSettle, waitForFrames, waitForCameraStill, waitForSelectionCameraSettled } = require("./helpers");
 
 const FOREST_LOCATION = { latitude: 51.6538, longitude: 0.0400, accuracy: 10 };
 
@@ -57,17 +57,6 @@ function expectSame(a, b, label) {
   expect(Math.abs(a.scale - b.scale) / b.scale, `${label}: scale`).toBeLessThan(0.01);
   expect(Math.abs(a.tx - b.tx), `${label}: tx`).toBeLessThan(2);
   expect(Math.abs(a.ty - b.ty), `${label}: ty`).toBeLessThan(2);
-}
-
-/** The camera has stopped: nothing is tweening and the viewport has held for a run of frames. */
-async function waitForCameraStill(page) {
-  await page.waitForFunction(() => {
-    const v = state.viewport;
-    const key = `${v.scale.toFixed(5)}|${v.tx.toFixed(1)}|${v.ty.toFixed(1)}`;
-    if (window.__stillKey === key && state.viewportAnimationTo == null) window.__stillRuns = (window.__stillRuns || 0) + 1;
-    else { window.__stillKey = key; window.__stillRuns = 0; }
-    return window.__stillRuns >= 20;
-  }, null, { polling: "raf", timeout: 15000 });
 }
 
 /** The framing the current state has when fitted directly, with no animation. */
@@ -178,7 +167,8 @@ test("resizing with a place selected in 3D refits at once with no animation", as
   await enter3d(page, { heading: 20 });
   await selectPlace(page);
   await page.waitForFunction(() => state.routingGraphReady === true, null, { timeout: 30000 });
-  await waitForUiToSettle(page);
+  // The selection's own camera move may not have started yet (it waits for the pins to fade out): wait for it too.
+  await waitForSelectionCameraSettled(page);
   await startTrace(page);
   await page.setViewportSize({ width: 1000, height: 640 });
   await waitForFrames(page, 4);
