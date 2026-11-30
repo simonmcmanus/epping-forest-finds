@@ -3081,7 +3081,7 @@ function renderNearestItemsHtml(entries) {
       <span class="nearest-icon" aria-hidden="true">${emoji}</span>
       <div class="nearest-content">
         <div class="nearest-header">
-          <span class="nearest-name">${escapeHtml(name)}</span>
+          <span class="nearest-name">${escapeHtml(name)}</span>${typeof communityNearestClueSlotHtml === "function" ? communityNearestClueSlotHtml(entry.type, entry.item) : ""}
         </div>
         <div class="nearest-footer">
           <span class="nearest-meta">${walkChip ? `${walkChip} · ` : ""}${escapeHtml(typeLabel)}${treeTagChip}</span>
@@ -5682,6 +5682,24 @@ function expandedClusterFitPoints(group) {
   return items.map((item) => item.point).filter(Boolean);
 }
 
+// The least scale the expanded group's camera may settle at: the one where the group's own
+// members stop forming a single marker (clusterSplitScale, js/renderer.js), so one tap shows its
+// real sub-clusters rather than the same badge again. Only for an expanded group; undefined
+// everywhere else and when the group never splits within the 220x-of-base ceiling. The group is
+// a fixed snapshot, so the answer is cached per group and base scale instead of re-solved on
+// every heading-up frame.
+let _clusterSplitCache = null;
+function expandedClusterMinScale() {
+  const group = state.clusterExpanded;
+  if (!group || !(state.baseFitScale > 0)) return undefined;
+  const dpr = pixelRatio();
+  const cache = _clusterSplitCache;
+  if (cache && cache.group === group && cache.base === state.baseFitScale && cache.dpr === dpr) return cache.scale;
+  const scale = clusterSplitScale(group, state.baseFitScale, state.baseFitScale * 220);
+  _clusterSplitCache = { group, base: state.baseFitScale, dpr, scale: scale == null ? undefined : scale };
+  return _clusterSplitCache.scale;
+}
+
 // useFinalBrowseState: see cameraOriginPoint's comment -- threaded down to
 // walkingRadiusCirclePoints so an animate:true fit solves the ring at the browse-origin
 // slide's destination rather than wherever nearbyRenderOriginPoint's own interpolation has it
@@ -6023,11 +6041,17 @@ function alignHeadingUpNavigationViewport(options = {}) {
     : selectedNavigationHeadingUpActive()
       ? navigationFocusPoint(focusRect)
       : nearbyNavigationFocusPoint(focusRect, useFinalBrowseState);
-  const maxScale = bottomFrame
+  let maxScale = bottomFrame
     ? bottomFrame.scale
     : selectedNavigationHeadingUpActive()
       ? maxHeadingUpNavigationScale(focus, focusRect)
       : maxNearbyHeadingUpScale(focus, focusRect, useFinalBrowseState);
+  // An expanded group is pivoted on its own centre (state.nearbyAnchor), so zooming past the
+  // bounding-box fit keeps it centred. Raised before resolveHeadingUpTargetScale applies its
+  // buffer, so the landed scale is still at least the split scale. Tilt projects members
+  // slightly differently from the flat probe; the sub-clusters may need a further pinch there.
+  const splitMin = state.clusterExpanded && !selectedNavigationHeadingUpActive() ? expandedClusterMinScale() : undefined;
+  if (splitMin > 0 && maxScale > 0) maxScale = Math.max(maxScale, splitMin / (1 - HEADING_UP_SCALE_BUFFER_RATIO));
   // Use maxScale directly: heading-up mode always fits all targets in the
   // rotated focus rect. Math.min would leave scale too low when the map
   // was previously at a wider zoom (e.g. walking-radius level on first load).
@@ -6837,7 +6861,7 @@ function ensureOverviewTargetsVisible(options = {}) {
       cinematic: Boolean(options.cinematic),
       deliberate: Boolean(options.deliberate),
       durationMs: options.durationMs || OVERVIEW_TARGETS_DEFAULT_ANIMATION_MS,
-      minScale: state.baseFitScale > 0 ? state.baseFitScale : undefined,
+      minScale: state.baseFitScale > 0 ? Math.max(state.baseFitScale, expandedClusterMinScale() || 0) : undefined,
       padding: OVERVIEW_FIT_PADDING_PX,
     });
   } else {

@@ -2092,6 +2092,12 @@ function markerCollisionBoxesOverlap(a, b, aBox = a.collisionBox, bBox = b.colli
 // the group, or "_mega" when the group mixes categories. A group that claimed nothing is an
 // ordinary single-item pin.
 function buildMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false) {
+  return groupMapMarkers(lookup, toScreen, memoryKey, tilted);
+}
+
+// The grouping pass itself. clusterSplitScale probes it directly so a tap's what-if builds are not
+// confused with the live map regrouping (which the camera flight must not do).
+function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false) {
   let memory = _markerMemory.get(memoryKey);
   const dpr = pixelRatio();
   const groupBox = markerCollisionBox(dpr);
@@ -2263,6 +2269,38 @@ function buildMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false) {
   }
   _markerMemory.set(memoryKey, { seeds: nextMemory });
   return markers;
+}
+
+// The smallest viewport scale in [minScale, maxScale] at which a tapped group's own members no
+// longer form one marker, so a single tap on a cluster badge lands on its real sub-clusters or
+// single pins instead of another badge. Runs buildMapMarkers on the members alone, projected
+// flat at each candidate scale (world x scale; the heading-up rotation keeps distances), in a
+// throwaway memory context that is deleted afterwards so the live map's marker memory is
+// untouched. Bisects in log space with a fixed number of builds. Returns minScale when the
+// members already split there, and null when they never do within the range (members on one
+// spot, say), in which case the caller keeps its ordinary fit.
+const CLUSTER_SPLIT_SEARCH_STEPS = 12;
+function clusterSplitScale(group, minScale, maxScale) {
+  const byType = clusterItemsByType(group);
+  const count = Object.values(byType).reduce((sum, list) => sum + list.length, 0);
+  if (count < 2 || !(minScale > 0) || !(maxScale >= minScale)) return null;
+  const stillOneMarker = (scale) => {
+    const key = "cluster-split-probe";
+    _markerMemory.delete(key);
+    const markers = groupMapMarkers(byType, (p) => ({ x: p.x * scale, y: p.y * scale }), key);
+    _markerMemory.delete(key);
+    return markers.length === 1;
+  };
+  if (!stillOneMarker(minScale)) return minScale;
+  if (stillOneMarker(maxScale)) return null;
+  let low = Math.log(minScale);
+  let high = Math.log(maxScale);
+  for (let i = 0; i < CLUSTER_SPLIT_SEARCH_STEPS; i += 1) {
+    const mid = (low + high) / 2;
+    if (stillOneMarker(Math.exp(mid))) low = mid;
+    else high = mid;
+  }
+  return Math.exp(high);
 }
 
 // The dark green of a group's count chip; group footprints reuse it at low opacity.

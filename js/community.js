@@ -239,6 +239,7 @@ function communityRefreshFeatures() {
       communityFeaturesMemory = { community: Boolean(data && data.community), at: Date.now() };
       try { localStorage.setItem(COMMUNITY_FEATURES_KEY, JSON.stringify(communityFeaturesMemory)); } catch {}
       if (typeof applyFeatureGates === "function") applyFeatureGates();
+      communityRefreshVerifiedSlots();
       // A first location fix may have arrived while the feature response was in flight. Re-run
       // the location invitation now that the gate is known instead of relying on a timing-sensitive
       // retry from the location pipeline.
@@ -540,7 +541,50 @@ function communityVerifiedSlotsHtml(tree) {
   };
 }
 
+// The user's own report on a Nearby list row: a small non-interactive clue (the row is already a
+// button). The user's own report (solid) and other people's overlay state (outlined) both show.
+// Trees use the tree target; places use the place target. Other row kinds have no report to show.
+function communityNearestTarget(type, item) {
+  if (!item) return null;
+  if (type === "tree") return communityTreeTarget(item);
+  if (type === "landmark") return `place:${placeHashKey(item)}`;
+  return null;
+}
+
+function communityNearestClueInnerHtml(target) {
+  if (!target || !communityEnabled()) return "";
+  const mine = communityReadLocal()[target];
+  let html = "";
+  if (mine && mine.status) {
+    const positive = mine.status === "VERIFIED" || mine.status === "OPEN_CONFIRMED";
+    const text = positive ? "Verified by you" : "Problem reported by you";
+    html += `<span class="nearest-community-clue${positive ? "" : " nearest-community-clue-problem"}">${communityIcon(positive ? "shield" : "alert")}<span class="nearest-community-text">${text}</span></span>`;
+  }
+  // Other people's state from the shared overlay: a muted outlined clue, visibly unlike the solid own one.
+  const entry = communityOverlay.entries[target];
+  const n = entry && Number(entry.n);
+  if (n > 0) {
+    const positive = entry.s === "verified" || entry.s === "confirmed";
+    if (positive || entry.s === "questioned") {
+      const text = `${positive ? "Verified" : "Problem reported"} by ${n} ${n === 1 ? "person" : "people"}`;
+      html += `<span class="nearest-community-clue nearest-community-others${positive ? "" : " nearest-community-clue-problem"}">${communityIcon(positive ? "shield" : "alert")}<span class="nearest-community-count" aria-hidden="true">${n}</span><span class="nearest-community-text">${text}</span></span>`;
+    }
+  }
+  return html;
+}
+
+function communityNearestClueSlotHtml(type, item) {
+  const target = communityNearestTarget(type, item);
+  // Emitted even before the feature gate is known: the inner html stays empty (and the slot hidden)
+  // until community is on, and communityRefreshFeatures() fills it when the gate answers.
+  if (!target) return "";
+  return `<span class="nearest-community-slot" data-community-clue-target="${escapeHtml(target)}">${communityNearestClueInnerHtml(target)}</span>`;
+}
+
 function communityRefreshVerifiedSlots() {
+  communityLiveAll(".nearest-community-slot").forEach((slot) => {
+    slot.innerHTML = communityNearestClueInnerHtml(slot.dataset.communityClueTarget);
+  });
   // A tree detail can be rendered before the optimistic report has been written (or while the
   // feature gate is finishing). Keep the header slot in sync with the place flow so a newly
   // reported tree never leaves its status stranded in the check card.
@@ -2523,7 +2567,7 @@ function communityContributionsHtml() {
       <h3 class="community-sr">Your contributions</h3>
       <div id="communityContributions" class="community-hero is-loading" aria-busy="true">
         <div data-hero="volatile"></div>
-        <p class="settings-description" data-hero="note" hidden></p>
+        <p class="settings-description" data-hero="note" role="status" hidden></p>
         <div class="community-rank-card">
           <span class="community-rank-icon" data-hero="medal">${communityMedalHtml(COMMUNITY_RANKS[0])}</span>
           <div class="community-rank-text">
@@ -2548,14 +2592,12 @@ function communityContributionsHtml() {
 
 function communityLogSectionHtml() {
   return `<section class="settings-section community-reports">
-      <details id="communityReportsDetails">
-        <summary class="settings-section-title">Your reports<span id="communityReportsCount"></span>${communityIcon("chevron", "community-icon community-mine-chevron")}</summary>
-        <div id="communityLog" class="is-loading">
-          <div data-log="legend"></div>
-          <div data-log="filters"></div>
-          <div data-log="body"><div class="community-skel-rows" aria-hidden="true"><span></span><span></span></div></div>
-        </div>
-      </details>
+      <h3 class="settings-section-title">Your Finds<span id="communityReportsCount"></span></h3>
+      <div id="communityLog" class="is-loading">
+        <div data-log="legend"></div>
+        <div data-log="filters"></div>
+        <div data-log="body"><div class="community-skel-rows" aria-hidden="true"><span></span><span></span></div></div>
+      </div>
     </section>`;
 }
 
@@ -2599,10 +2641,11 @@ function communityResetHosts(note = "") {
   }
   const log = document.getElementById("communityLog");
   if (log) {
-    log.classList.add("is-loading");
+    // With a note (identity check failed) nothing is loading: no shimmering rows beside the note.
+    log.classList.toggle("is-loading", !note);
     log.querySelector('[data-log="legend"]').innerHTML = "";
     log.querySelector('[data-log="filters"]').innerHTML = "";
-    log.querySelector('[data-log="body"]').innerHTML = `<div class="community-skel-rows" aria-hidden="true"><span></span><span></span></div>`;
+    log.querySelector('[data-log="body"]').innerHTML = note ? "" : `<div class="community-skel-rows" aria-hidden="true"><span></span><span></span></div>`;
   }
   const badgesHost = document.getElementById("communityBadgesHost");
   if (badgesHost) badgesHost.innerHTML = "";
@@ -2628,7 +2671,7 @@ async function communityRenderContributions() {
   if (!communityIdentitySettled && navigator.onLine && !communityIdentityFailed) return;
   const remembered = communityReadAccount();
   if (communityIdentityFailed && remembered && remembered.signedIn) {
-    communityResetHosts("Couldn't check who is signed in just now. Reload to try again.");
+    communityShowIdentityFailed();
     return;
   }
   const waitingIds = new Set((await outboxList()).map((item) => item.id));
@@ -2703,13 +2746,6 @@ async function communityRenderContributions() {
   if (badgesHost) badgesHost.innerHTML = "";
   const countHost = document.getElementById("communityReportsCount");
   if (countHost) countHost.textContent = entries.length ? ` (${entries.length})` : "";
-  // A report that failed to send, is waiting or is under review has an action or an answer in it, so it is
-  // never left behind a closed section: open it once, and leave it however the walker sets it after that.
-  const reportsDetails = document.getElementById("communityReportsDetails");
-  if (reportsDetails && attention > 0 && !reportsDetails.dataset.autoOpened) {
-    reportsDetails.open = true;
-    reportsDetails.dataset.autoOpened = "1";
-  }
   const logHost = document.getElementById("communityLog");
   if (logHost) {
     logHost.classList.remove("is-loading");
@@ -2840,6 +2876,7 @@ function communityRenderAccount(account, note = "") {
   const recover = host.querySelector('[data-account="recover"]');
   noteEl.innerHTML = note ? `<p class="community-account-note" role="status">${escapeHtml(note)}</p>` : "";
   line.classList.remove("is-loading");
+  line.classList.remove("is-identity-failed");
   line.classList.toggle("community-account-quiet", !(account && account.signedIn));
   // No sign-in inside the native app: see settingsAccountHtml (js/app.js).
   line.innerHTML = account && account.signedIn
@@ -2848,12 +2885,35 @@ function communityRenderAccount(account, note = "") {
   recover.hidden = Boolean(account && account.signedIn);
 }
 
+// Identity unknown while a signed-in account is remembered: no history is shown, but the account section
+// offers a way forward (re-run the check, or sign in again; no sign-in inside the native app).
+const COMMUNITY_IDENTITY_FAILED_NOTE = "Couldn't check your sign-in just now.";
+
+function communityShowIdentityFailed() {
+  communityResetHosts(COMMUNITY_IDENTITY_FAILED_NOTE);
+  communityResetAccount();
+  const host = document.getElementById("communityAccount");
+  if (!host) return;
+  const line = host.querySelector('[data-account="line"]');
+  line.classList.remove("is-loading");
+  line.classList.add("community-account-quiet", "is-identity-failed");
+  line.innerHTML = `<button class="community-link" type="button" data-action="community-identity-retry">Try again</button>${Native.isNative ? "" : `<a class="community-link" href="/api/auth/login?return=/community">Sign in</a>`}`;
+}
+
+async function communityIdentityRetry() {
+  // A retry shows loading consistently: a background render must not redraw the failed buttons mid-flight.
+  communityIdentityFailed = false;
+  await communityOpenContributions();
+  const again = document.querySelector('#communityAccount [data-action="community-identity-retry"]');
+  if (again) again.focus();
+}
+
 function communityResetAccount() {
   const host = document.getElementById("communityAccount");
   if (!host) return;
   const line = host.querySelector('[data-account="line"]');
   line.classList.add("is-loading");
-  line.classList.remove("community-account-quiet");
+  line.classList.remove("community-account-quiet", "is-identity-failed");
   line.innerHTML = `<span class="community-skel-text" aria-hidden="true"></span>`;
   host.querySelector('[data-account="note"]').innerHTML = "";
   host.querySelector('[data-account="recover"]').hidden = true;
@@ -2969,8 +3029,7 @@ async function communityOpenContributions() {
   const identity = await communityRefreshAccount();
   const known = communityReadAccount();
   if (identity === "failed" && known && known.signedIn) {
-    communityResetHosts("Couldn't check who is signed in just now. Reload to try again.");
-    communityResetAccount();
+    communityShowIdentityFailed();
     return;
   }
   await communityRenderContributions();

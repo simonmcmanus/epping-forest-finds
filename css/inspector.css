@@ -1857,6 +1857,15 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-verified-chip svg { width: 16px; height: 16px; }
 .community-verified-chip strong { font-size: 0.85rem; }
 .community-verified-chip:focus-visible { outline: 2px solid var(--nav); outline-offset: 2px; }
+/* Non-interactive "you reported this" clue inside a Nearby list row (the row itself is the button). */
+.nearest-community-slot { flex: none; margin-left: 6px; }
+.nearest-community-slot:empty { display: none; }
+.nearest-community-clue { display: inline-flex; align-items: center; color: #1f4d29; }
+.nearest-community-clue .community-icon { width: 16px; height: 16px; }
+.nearest-community-clue-problem { color: #5c4600; }
+.nearest-community-others { gap: 2px; margin-left: 4px; padding: 0 5px 0 3px; border: 1px solid currentColor; border-radius: 999px; background: transparent; opacity: 0.8; font-size: 11px; font-weight: 600; line-height: 16px; }
+.nearest-community-others .community-icon { width: 12px; height: 12px; fill: none; }
+.nearest-community-text { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .community-status-problem-chip { border-color: #d9a21b; background: var(--gold-tint); color: #5c4600; }
 .community-place-confirmed-marker { display: flex; align-items: center; gap: 7px; margin: 6px 0 12px; padding: 7px 9px; border: 1px solid rgba(var(--forest-rgb), 0.18); border-radius: 8px; background: #f1f7f2; color: var(--action-solid); font-size: 0.78rem; font-weight: 700; line-height: 1.25; }
 .community-place-confirmed-marker .community-icon { width: 16px; height: 16px; flex: none; }
@@ -2446,6 +2455,8 @@ dd {
 .community-banner-dismiss:focus-visible { outline: 2px solid var(--tree); outline-offset: -4px; }
 .community-account-quiet { margin: 10px 0 0; font-size: 0.82rem; }
 .community-account-quiet a { color: var(--tree); font-weight: 700; }
+.community-account-quiet.is-identity-failed { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.community-account-quiet.is-identity-failed .community-link { min-height: 44px; display: inline-flex; align-items: center; padding: 0 4px; font: inherit; font-weight: 700; color: var(--tree); text-decoration: underline; }
 .community-badges-section { padding-top: 0; min-width: 0; max-width: 100%; }
 .community-badges-section > div, .community-badges { min-width: 0; max-width: 100%; }
 @media (prefers-reduced-motion: reduce) { .community-progress span { transition: none; } }
@@ -2460,18 +2471,10 @@ dd {
 .community-mine-compact .community-mine-icon { width: 24px; height: 24px; flex: none; }
 .community-mine-compact .community-mine-icon .community-icon { width: 14px; height: 14px; }
 .community-mine-details summary strong { flex: 1; min-width: 0; }
-.community-mine-chevron { width: 16px; height: 16px; flex: none; color: var(--muted); transition: transform 150ms ease; }
-details[open] > summary > .community-mine-chevron { transform: rotate(90deg); }
 .community-mine-details p { margin: 8px 0 2px 32px; }
-#communityReportsDetails > summary { display: flex; align-items: center; gap: 4px; min-height: 40px; cursor: pointer; list-style: none; }
-#communityReportsDetails > summary::-webkit-details-marker { display: none; }
-#communityReportsDetails > summary .community-mine-chevron { margin-left: auto; }
-#communityReportsDetails { overflow: hidden; border: var(--c-hairline); border-radius: var(--c-radius); background: #fff; box-shadow: var(--c-lift); }
-#communityReportsDetails > summary { min-height: 52px; padding: 10px 14px; font-size: 1.05rem; font-weight: 800; color: var(--ink); background: #f6f9f5; transition: background 120ms ease; }
-#communityReportsDetails > summary:hover { background: #eef5ef; }
-#communityReportsDetails > summary:focus-visible { outline: 2px solid var(--tree); outline-offset: -3px; }
-#communityReportsDetails[open] > summary { border-bottom: var(--c-hairline); }
-#communityReportsDetails > #communityLog { padding: 0 14px 14px; }
+.community-reports { overflow: hidden; border: var(--c-hairline); border-radius: var(--c-radius); background: #fff; box-shadow: var(--c-lift); }
+.community-reports > .settings-section-title { display: flex; align-items: center; gap: 4px; margin: 0; min-height: 52px; padding: 10px 14px; font-size: 1.05rem; font-weight: 800; color: var(--ink); background: #f6f9f5; border-bottom: var(--c-hairline); }
+.community-reports > #communityLog { padding: 0 14px 14px; }
 .community-log-item { position: relative; }
 .community-log-item:hover { background: #f7faf7; }
 .community-log-name a::after { content: ""; position: absolute; inset: 0; border-radius: 12px; }

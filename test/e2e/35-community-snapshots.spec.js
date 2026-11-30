@@ -6,11 +6,15 @@
 const { test, expect } = require("@playwright/test");
 const { setup, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle } = require("./helpers");
 
+const PLACE = require("../../data/business-slugs.json").entries.find((e) => e.key === "pubs" && e.lat != null);
+
 const OVERLAY_ENTRIES = "**/api/community/overlay";
 const ME_URL = "**/api/auth/me";
 const LINK_URL = "**/api/auth/link";
 const MINE_URL = /\/api\/community\/overlay\?me=/;
 const json = (body, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
+const FROZEN_NOW = new Date("2026-06-15T10:00:00Z");
+const REPORT_URL = "**/api/community/report";
 const SCORE = { points: 7, reports: 4, verified: 4, confirmed: 1, validated: 0, fixed: 0, generatedAt: 1 };
 
 async function mockCommunity(page, { me, link = { status: 200, body: { ok: true } }, reports = [] }) {
@@ -30,16 +34,19 @@ async function settle(page) {
 
 test.describe("Community screen snapshots", () => {
   test("snapshot: community screen, signed out", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
     await mockCommunity(page, { me: { signedIn: false } });
     await setup(page, "/community");
     await expect(page.locator("#communityAccount")).toContainText("Sign in to take your points with you");
-    // Reports sit in a disclosure that starts collapsed, so its summary row is what shows.
-    await expect(page.locator("#communityReportsDetails > summary")).toBeVisible();
+    // The Your Finds section is always open, with its heading on show.
+    await expect(page.getByRole("heading", { name: /Your Finds/ })).toBeVisible();
+    await page.getByRole("heading", { name: /Your Finds/ }).scrollIntoViewIfNeeded();
     await settle(page);
     await expect(page).toHaveScreenshot("community-signed-out.png", { fullPage: false });
   });
 
   test("snapshot: community screen, signed in with history from other devices", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
     await mockCommunity(page, {
       me: { signedIn: true, name: "Sam Walker", account: "acct-snapshot" },
       reports: [
@@ -52,9 +59,69 @@ test.describe("Community screen snapshots", () => {
     await expect(page.locator("#communityAccount")).toContainText("Signed in as Sam Walker");
     await expect(page.locator(".community-log-item")).toHaveCount(3);
     await expect(page.locator(".community-rank-points")).toContainText("7 points");
-    await page.locator(".community-stats").scrollIntoViewIfNeeded();
+    await page.getByRole("heading", { name: /Your Finds/ }).scrollIntoViewIfNeeded();
     await settle(page);
     await expect(page).toHaveScreenshot("community-signed-in-history.png", { fullPage: false });
+  });
+
+  test("snapshot: community screen, Your Finds with a report needing attention", async ({ page }) => {
+    const now = FROZEN_NOW.getTime();
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await page.addInitScript(({ now }) => {
+      if (localStorage.getItem("seeded-attention")) return;
+      localStorage.setItem("seeded-attention", "1");
+      localStorage.setItem("ff-community-local-v1", JSON.stringify({
+        "tree:1": { id: "snap-failed-01", status: "NOT_HERE", ts: now - 60_000, failed: "That report was refused." },
+        "tree:2": { id: "snap-waiting-02", status: "VERIFIED", ts: now - 120_000 },
+        "tree:3": { id: "snap-review-003", status: "VERIFIED", ts: now - 180_000 },
+        "tree:4": { id: "snap-pending-04", status: "VERIFIED", ts: now - 86_400_000 },
+      }));
+      // A queued report that cannot be sent right now (the request below is refused), so it shows as waiting.
+      localStorage.setItem("ff-outbox-fallback-v1", JSON.stringify([
+        { id: "snap-waiting-02", url: "/api/community/report", payload: { status: "VERIFIED" }, createdAt: now - 120_000 },
+      ]));
+    }, { now });
+    await page.route(REPORT_URL, (route) => route.abort());
+    // The server's list says the third report is under review; the other outcomes come from this device.
+    await mockCommunity(page, {
+      me: { signedIn: false },
+      reports: [{ id: "snap-review-003", kind: "tree", target: "tree:3", status: "VERIFIED", ts: now - 180_000, outcome: "review" }],
+    });
+    await setup(page, "/community");
+    await expect(page.getByRole("heading", { name: /Your Finds/ })).toBeVisible();
+    // Needs-attention rows are pinned to the top, newest first; the rest follow.
+    const pills = page.locator(".community-log-item .community-pill");
+    await expect(pills).toHaveText(["Couldn't send", "Waiting to send", "Being reviewed", "Awaiting a second opinion"]);
+    await expect(page.locator("[data-action='community-log-filter'][data-filter='attention']")).toHaveText("Needs attention (3)");
+    // Shot of the whole log, so every pinned row is in the capture whatever the viewport height.
+    const log = page.locator("#communityLog");
+    await log.scrollIntoViewIfNeeded();
+    await settle(page);
+    await expect(log).toHaveScreenshot("community-your-finds-attention.png");
+  });
+
+  test("snapshot: community screen, Your Finds loading", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await mockCommunity(page, { me: { signedIn: false } });
+    // Who is signed in never answers: the auth request is dropped and left pending, without its own give-up
+    // signal, so the section stays on its loading skeleton for as long as the shot takes. Every other request
+    // (including /api/features and its 6 s give-up) runs as in production.
+    await page.addInitScript(() => {
+      const realFetch = window.fetch.bind(window);
+      window.fetch = (input, init) => {
+        const url = typeof input === "string" ? input : input && input.url;
+        if (url && new URL(url, location.href).pathname === "/api/auth/me") return new Promise(() => {});
+        return realFetch(input, init);
+      };
+    });
+    await setup(page, "/community");
+    await expect(page.getByRole("heading", { name: /Your Finds/ })).toBeVisible();
+    await expect(page.locator("#communityLog.is-loading")).toBeVisible();
+    await expect(page.locator("#communityLog .community-skel-rows")).toBeVisible();
+    await expect(page.locator(".community-log-item")).toHaveCount(0);
+    await page.getByRole("heading", { name: /Your Finds/ }).scrollIntoViewIfNeeded();
+    await settle(page);
+    await expect(page).toHaveScreenshot("community-your-finds-loading.png", { fullPage: false, animations: "disabled" });
   });
 
   test("snapshot: community screen, device already linked to another account", async ({ page }) => {
@@ -66,5 +133,81 @@ test.describe("Community screen snapshots", () => {
     await expect(page.locator("#communityAccount .community-account-note")).toContainText("already linked to another account");
     await settle(page);
     await expect(page).toHaveScreenshot("community-link-conflict.png", { fullPage: false });
+  });
+});
+
+// Every Nearby row clue state, shown as the clue's own row so the name, the clue and the row layout all show.
+test.describe("Nearby row clue snapshots", () => {
+  const treeKey = `tree:${FIXTURE_TREE.recordNumber}`;
+  const mine = (status) => ({ id: "a", status, ts: Date.now() });
+
+  async function standAt(page, lat, lon) {
+    await page.evaluate(({ lat, lon }) => {
+      state.userLocation = { latitude: lat, longitude: lon, accuracy: 5, isDefault: false };
+      state.overviewFilters = [];
+      selectOverview();
+    }, { lat, lon });
+  }
+
+  async function openRow(page, { local = {}, entries = {}, place = false }) {
+    await page.addInitScript((local) => {
+      if (localStorage.getItem("seeded-clue")) return;
+      localStorage.setItem("seeded-clue", "1");
+      localStorage.setItem("ff-community-local-v1", JSON.stringify(local));
+    }, local);
+    await page.route(OVERLAY_ENTRIES, (route) => route.fulfill(json({ generatedAt: 1, entries })));
+    await setup(page, "/nearby");
+    if (place) {
+      await standAt(page, PLACE.lat, PLACE.lon);
+      return page.locator(`.nearest-item[data-overview-type="landmark"][data-overview-key="id:${PLACE.id}"]`);
+    }
+    const at = await page.evaluate((rn) => {
+      const tree = state.trees.find((t) => String(t.recordNumber ?? t.id) === rn);
+      return { lat: Number(tree.latitude), lon: Number(tree.longitude) };
+    }, FIXTURE_TREE.recordNumber);
+    await standAt(page, at.lat, at.lon);
+    return page.locator(`.nearest-item[data-overview-type="tree"][data-overview-key="${FIXTURE_TREE.hashKey}"]`);
+  }
+
+  async function shoot(page, row, name, expected) {
+    await expect(row).toBeVisible();
+    if (expected) await expect(row.locator(".nearest-community-slot")).toContainText(expected);
+    await waitForUiToSettle(page);
+    await expect(row).toHaveScreenshot(name);
+  }
+
+  test("snapshot: Nearby clue, you verified a tree", async ({ page }) => {
+    const row = await openRow(page, { local: { [treeKey]: mine("VERIFIED") } });
+    await shoot(page, row, "nearby-clue-you-verified.png", "Verified by you");
+  });
+
+  test("snapshot: Nearby clue, you reported a problem", async ({ page }) => {
+    const row = await openRow(page, { local: { [treeKey]: mine("NOT_HERE") } });
+    await shoot(page, row, "nearby-clue-you-problem.png", "Problem reported by you");
+  });
+
+  test("snapshot: Nearby clue, others verified a tree", async ({ page }) => {
+    const row = await openRow(page, { entries: { [treeKey]: { s: "verified", n: 3, t: 1 } } });
+    await shoot(page, row, "nearby-clue-others-verified.png", "Verified by 3 people");
+  });
+
+  test("snapshot: Nearby clue, others reported a problem", async ({ page }) => {
+    const row = await openRow(page, { entries: { [treeKey]: { s: "questioned", st: "NOT_HERE", n: 2, t: 1 } } });
+    await shoot(page, row, "nearby-clue-others-problem.png", "Problem reported by 2 people");
+  });
+
+  test("snapshot: Nearby clue, you and others", async ({ page }) => {
+    const row = await openRow(page, { local: { [treeKey]: mine("VERIFIED") }, entries: { [treeKey]: { s: "verified", n: 3, t: 1 } } });
+    await shoot(page, row, "nearby-clue-you-and-others.png", "Verified by you");
+  });
+
+  test("snapshot: Nearby clue, you confirmed a place", async ({ page }) => {
+    const row = await openRow(page, { local: { [`place:id:${PLACE.id}`]: mine("OPEN_CONFIRMED") }, place: true });
+    await shoot(page, row, "nearby-clue-place-confirmed.png", "Verified by you");
+  });
+
+  test("snapshot: Nearby clue, no report", async ({ page }) => {
+    const row = await openRow(page, {});
+    await shoot(page, row, "nearby-clue-none.png");
   });
 });

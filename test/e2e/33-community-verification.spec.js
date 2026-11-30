@@ -198,7 +198,7 @@ test.describe("Community tree verification", () => {
     await expect(page.locator(".community-log-item")).toContainText("Verified here");
   });
 
-  test("the reports list is collapsed until opened, and the whole tile opens its tree", async ({ page }) => {
+  test("the Your Finds section is open and the whole tile opens its tree", async ({ page }) => {
     await page.route(REPORT_URL, (route) =>
       route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) })
     );
@@ -207,15 +207,13 @@ test.describe("Community tree verification", () => {
     await page.click("[data-action='community-report'][data-status='VERIFIED']");
     await expect(page.locator(".community-mine")).toBeVisible();
     await page.click("#reportToggle");
-    await expect(page.locator("#communityReportsDetails")).not.toHaveAttribute("open", "");
-    await expect(page.locator(".community-log-item")).toBeHidden();
-    await page.click("#communityReportsDetails summary");
+    await expect(page.getByRole("heading", { name: /Your Finds/ })).toBeVisible();
+    await expect(page.locator("#communityLog")).not.toHaveClass(/is-loading/);
     const tile = page.locator(".community-log-item").first();
     await expect(tile).toBeVisible();
-    // A raw mouse click needs the tile on screen: on a short desktop viewport it starts below the fold.
-    await tile.scrollIntoViewIfNeeded();
-    const box = await tile.boundingBox();
-    await page.mouse.click(box.x + box.width - 6, box.y + box.height - 6);
+    // The name link's ::after covers the whole tile, so a click in its corner opens the tree.
+    // The locator click waits for the tile to be stable and scrolls it into view itself.
+    await tile.click({ position: { x: 6, y: 6 } });
     await expect(page.locator("#inspectorTitle").last()).not.toContainText("Community");
   });
 
@@ -348,8 +346,9 @@ test.describe("Community tree verification with location shared", () => {
     expect(posted[0].accuracy).toBeLessThanOrEqual(30);
     // The report shows in the log on the Community screen.
     await page.click("#reportToggle");
-    await page.click("#communityReportsDetails summary");
-    await expect(page.locator(".community-log-item")).toContainText("Tree T-9001");
+    await expect(page.getByRole("heading", { name: /Your Finds/ })).toBeVisible();
+    await expect(page.locator(".community-log-item").first()).toBeVisible();
+    await expect(page.locator(".community-log-item").filter({ hasText: "Tree T-9001" })).toBeVisible();
   });
 
   test("the Community screen highlights what the user has marked on the map, and only there", async ({ page }) => {
@@ -804,6 +803,192 @@ test.describe("Verified badge on a tree", () => {
   });
 });
 
+test.describe("Reported clue on Nearby list rows", () => {
+  const CLUE = ".nearest-community-slot";
+  const seedLocal = async (page, local, { enabled = true } = {}) => {
+    await page.addInitScript(({ local, enabled }) => {
+      if (localStorage.getItem("seeded-clue")) return;
+      localStorage.setItem("seeded-clue", "1");
+      localStorage.setItem("ff-community-local-v1", JSON.stringify(local));
+      if (!enabled) localStorage.setItem("ff-features-v1", JSON.stringify({ community: false }));
+    }, { local, enabled });
+    if (!enabled) await page.route("**/api/features**", (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ community: false }) }));
+    await page.route(OVERLAY_URL, (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: {} }) }));
+  };
+  // Stand at the tree (or the place) the way a GPS fix would and let the Nearby list build.
+  const standAt = (page, lat, lon) => page.evaluate(({ lat, lon }) => {
+    state.userLocation = { latitude: lat, longitude: lon, accuracy: 5, isDefault: false };
+    state.overviewFilters = [];
+    selectOverview();
+  }, { lat, lon });
+  const standAtTree = (page) => page.evaluate((rn) => {
+    const tree = state.trees.find((t) => String(t.recordNumber ?? t.id) === rn);
+    return { lat: Number(tree.latitude), lon: Number(tree.longitude) };
+  }, FIXTURE_TREE.recordNumber).then(({ lat, lon }) => standAt(page, lat, lon));
+  const treeRow = (page) => page.locator(`.nearest-item[data-overview-type="tree"][data-overview-key="${FIXTURE_TREE.hashKey}"]`);
+
+  test("a tree you verified shows a verified clue on its Nearby row, and others show none", async ({ page }) => {
+    await seedLocal(page, { [`tree:${FIXTURE_TREE.recordNumber}`]: { id: "a", status: "VERIFIED", ts: Date.now() } });
+    await setup(page, "/nearby");
+    await standAtTree(page);
+    const row = treeRow(page);
+    await expect(row).toBeVisible();
+    await expect(row.locator(CLUE)).toContainText("Verified by you");
+    await expect(row.locator("button")).toHaveCount(0);
+    await expect(page.locator(`.nearest-item ${CLUE}:not(:empty)`)).toHaveCount(1);
+  });
+
+  test("a tree you reported a problem with shows a problem clue", async ({ page }) => {
+    await seedLocal(page, { [`tree:${FIXTURE_TREE.recordNumber}`]: { id: "a", status: "NOT_HERE", ts: Date.now() } });
+    await setup(page, "/nearby");
+    await standAtTree(page);
+    await expect(treeRow(page).locator(CLUE)).toContainText("Problem reported by you");
+  });
+
+  test("with no report there is no clue", async ({ page }) => {
+    await seedLocal(page, {});
+    await setup(page, "/nearby");
+    await standAtTree(page);
+    await expect(treeRow(page)).toBeVisible();
+    await expect(page.locator(`.nearest-item ${CLUE}:not(:empty)`)).toHaveCount(0);
+  });
+
+  test("with community off there is no clue even with a saved report", async ({ page }) => {
+    await seedLocal(page, { [`tree:${FIXTURE_TREE.recordNumber}`]: { id: "a", status: "VERIFIED", ts: Date.now() } }, { enabled: false });
+    await setup(page, "/nearby");
+    await standAtTree(page);
+    await expect(treeRow(page)).toBeVisible();
+    await expect(page.locator(`.nearest-item ${CLUE}:not(:empty)`)).toHaveCount(0);
+  });
+
+  const overlay = (page, entries) => page.route(OVERLAY_URL, (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries }) }));
+
+  test("a tree others verified shows a community clue, different from your own", async ({ page }) => {
+    await seedLocal(page, {});
+    await overlay(page, { [`tree:${FIXTURE_TREE.recordNumber}`]: { s: "verified", n: 3, t: 1 } });
+    await setup(page, "/nearby");
+    await standAtTree(page);
+    const clue = treeRow(page).locator(CLUE);
+    await expect(clue).toContainText("Verified by 3 people");
+    await expect(clue).not.toContainText("Verified by you");
+    await expect(treeRow(page).locator("button")).toHaveCount(0);
+  });
+
+  test("one person verifying a tree reads as 1 person on its row", async ({ page }) => {
+    await seedLocal(page, {});
+    await overlay(page, { [`tree:${FIXTURE_TREE.recordNumber}`]: { s: "verified", n: 1, t: 1 } });
+    await setup(page, "/nearby");
+    await standAtTree(page);
+    await expect(treeRow(page).locator(CLUE)).toContainText("Verified by 1 person");
+  });
+
+  test("a tree others reported a problem with shows a community problem clue", async ({ page }) => {
+    await seedLocal(page, {});
+    await overlay(page, { [`tree:${FIXTURE_TREE.recordNumber}`]: { s: "questioned", st: "NOT_HERE", n: 2, t: 1 } });
+    await setup(page, "/nearby");
+    await standAtTree(page);
+    await expect(treeRow(page).locator(CLUE)).toContainText("Problem reported by 2 people");
+  });
+
+  test("your own report keeps its text and the community count shows beside it", async ({ page }) => {
+    await seedLocal(page, { [`tree:${FIXTURE_TREE.recordNumber}`]: { id: "a", status: "VERIFIED", ts: 1 } });
+    await overlay(page, { [`tree:${FIXTURE_TREE.recordNumber}`]: { s: "verified", n: 3, t: 1 } });
+    await setup(page, "/nearby");
+    await standAtTree(page);
+    const clue = treeRow(page).locator(CLUE);
+    await expect(clue).toContainText("Verified by you");
+    await expect(clue).toContainText("Verified by 3 people");
+  });
+
+  test("a place others confirmed shows a community clue on its row", async ({ page }) => {
+    await seedLocal(page, {});
+    await overlay(page, { [`place:id:${PLACE.id}`]: { s: "confirmed", n: 2, t: 1 } });
+    await setup(page, "/nearby");
+    await standAt(page, PLACE.lat, PLACE.lon);
+    const row = page.locator(`.nearest-item[data-overview-type="landmark"][data-overview-key="id:${PLACE.id}"]`);
+    await expect(row.locator(CLUE)).toContainText("Verified by 2 people");
+  });
+
+  test("with community off an overlay entry shows no clue", async ({ page }) => {
+    await seedLocal(page, {}, { enabled: false });
+    await overlay(page, { [`tree:${FIXTURE_TREE.recordNumber}`]: { s: "verified", n: 3, t: 1 } });
+    await setup(page, "/nearby");
+    await standAtTree(page);
+    await expect(treeRow(page)).toBeVisible();
+    await expect(page.locator(`.nearest-item ${CLUE}:not(:empty)`)).toHaveCount(0);
+  });
+
+  test("a place you confirmed shows a verified clue on its Nearby row", async ({ page }) => {
+    await seedLocal(page, { [`place:id:${PLACE.id}`]: { id: "p", status: "OPEN_CONFIRMED", ts: Date.now() } });
+    await setup(page, "/nearby");
+    await standAt(page, PLACE.lat, PLACE.lon);
+    const row = page.locator(`.nearest-item[data-overview-type="landmark"][data-overview-key="id:${PLACE.id}"]`);
+    await expect(row.locator(CLUE)).toContainText("Verified by you");
+  });
+
+  test("a report made from the tree's detail screen shows on its row when you go back", async ({ page }) => {
+    await page.route(REPORT_URL, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) }));
+    await seedLocal(page, {});
+    await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+    await openCheck(page);
+    await page.click("[data-action='community-report'][data-status='VERIFIED']");
+    await expect(page.locator(".detail-top-row .community-verified-chip")).toContainText("1");
+    await standAt(page, ...(await page.evaluate((rn) => {
+      const tree = state.trees.find((t) => String(t.recordNumber ?? t.id) === rn);
+      return [Number(tree.latitude), Number(tree.longitude)];
+    }, FIXTURE_TREE.recordNumber)));
+    await expect(treeRow(page).locator(CLUE)).toContainText("Verified by you");
+  });
+
+  test("a saved report's clue appears on an open Nearby row once a cold feature gate answers", async ({ page }) => {
+    let release;
+    const gate = new Promise((resolve) => { release = resolve; });
+    await page.route("**/api/features**", async (route) => {
+      await gate;
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ community: true }) });
+    });
+    await seedLocal(page, { [`tree:${FIXTURE_TREE.recordNumber}`]: { id: "a", status: "VERIFIED", ts: Date.now() } });
+    // Cold cache: the helper pre-seeds the community flag, so drop that one write (this init script runs first).
+    await page.addInitScript(() => {
+      const set = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        if (key === "ff-features-v1" && !window.__allowFeaturesCache) return;
+        return set.call(this, key, value);
+      };
+    });
+    await setup(page, "/nearby");
+    await standAtTree(page);
+    const row = treeRow(page);
+    await expect(row).toBeVisible();
+    await expect(row.locator(CLUE)).toHaveText("");
+    await row.evaluate((el) => { el.dataset.sameNode = "1"; });
+    // The boot request may have timed out while the held response waited; ask again (it joins one still in flight).
+    await page.evaluate(() => { communityRefreshFeatures(); });
+    release();
+    await expect(row.locator(CLUE)).toContainText("Verified by you");
+    await expect(row).toHaveAttribute("data-same-node", "1");
+  });
+
+  test("a report saved while the list is open appears on the row without re-rendering it", async ({ page }) => {
+    await seedLocal(page, {});
+    await setup(page, "/nearby");
+    await standAtTree(page);
+    const row = treeRow(page);
+    await expect(row).toBeVisible();
+    await expect(row.locator(CLUE)).toHaveText("");
+    await row.evaluate((el) => { el.dataset.sameNode = "1"; });
+    await page.evaluate((rn) => {
+      communityWriteLocal({ ...communityReadLocal(), [`tree:${rn}`]: { id: "a", status: "VERIFIED", ts: Date.now() } });
+      communityRefreshVerifiedSlots();
+    }, FIXTURE_TREE.recordNumber);
+    await expect(row.locator(CLUE)).toContainText("Verified by you");
+    await expect(row).toHaveAttribute("data-same-node", "1");
+  });
+});
+
 test.describe("Optimistic score", () => {
   const seed = async (page, { local, score }) => {
     await page.addInitScript(({ local, score }) => {
@@ -910,7 +1095,8 @@ test.describe("Add a missing place", () => {
     expect(posted[0].placeCheck.key).toMatch(/^new:51\.665\d*,0\.045\d*$/);
     // The report shows in the log on the Community screen.
     await page.click("#reportToggle");
-    await page.click("#communityReportsDetails summary");
+    await expect(page.getByRole("heading", { name: /Your Finds/ })).toBeVisible();
+    await expect(page.locator(".community-log-item").first()).toBeVisible();
     await expect(page.locator(".community-log-item").filter({ hasText: "The Test Tavern" })).toContainText("Reported a missing place");
   });
 });
@@ -960,8 +1146,9 @@ test.describe("Badges and streaks", () => {
       route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: {} }) }));
     await setup(page, "/community");
     // Couldn't-send rows come first even though they are the newest or oldest.
-    // A report that needs attention opens the section by itself.
-    await expect(page.locator("#communityReportsDetails")).toHaveJSProperty("open", true);
+    // The Your Finds section is always open, so the rows show without a click.
+    await expect(page.getByRole("heading", { name: /Your Finds/ })).toBeVisible();
+    await expect(page.locator(".community-log-item").first()).toBeVisible();
     await expect(page.locator(".community-log-item").first()).toContainText("Couldn't send");
     await expect(page.locator(".community-log-status").first()).toContainText("Today");
     await page.click("[data-action='community-log-filter'][data-filter='attention']");
