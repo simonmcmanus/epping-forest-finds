@@ -178,16 +178,6 @@ async function gotoAndWaitForMap(page, path = "/nearby", { timeout = 30_000, sup
 }
 
 /**
- * Full standard setup: skip onboarding, mock cows, navigate, wait for map.
- * Also force-hides the location gate if it appeared (location fails in any test that
- * has not granted the permission — see denyGeolocationUnlessGranted), and clears
- * applyDefaultLocation()'s High Beach stand-in (js/app.js) that boot falls back to
- * whenever there is no real fix — restoring the "no location at all" baseline most of
- * this suite is written against, including the overview empty-state assertion in
- * 02-overview. A test that wants the real default-location behaviour (09-location) uses
- * gotoAndWaitForMap directly instead of this helper, so it sees it unmodified.
- */
-/**
  * Waits for the last of Nearby's data (the cows, which gotoAndWaitForMap does not wait for) to have landed and
  * for the camera to have taken the framing that data gives (adoptNearbyFrameOnce, js/app.js), so a spec that
  * needs a stable camera does not race it. Needs the cow API to be mocked, as setup() does.
@@ -203,6 +193,16 @@ async function waitForNearbyDataLanded(page, { timeout = 30_000 } = {}) {
   );
 }
 
+/**
+ * Full standard setup: skip onboarding, mock cows, navigate, wait for map.
+ * Also force-hides the location gate if it appeared (location fails in any test that
+ * has not granted the permission — see denyGeolocationUnlessGranted), and clears
+ * applyDefaultLocation()'s High Beach stand-in (js/app.js) that boot falls back to
+ * whenever there is no real fix — restoring the "no location at all" baseline most of
+ * this suite is written against, including the overview empty-state assertion in
+ * 02-overview. A test that wants the real default-location behaviour (09-location) uses
+ * gotoAndWaitForMap directly instead of this helper, so it sees it unmodified.
+ */
 async function setup(page, urlPath = "/nearby") {
   await skipOnboarding(page);
   await mockCowApi(page);
