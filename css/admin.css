@@ -1154,7 +1154,7 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 
 /* On a phone the controls are taller (touch-sized): sit below them and left of the legend. */
 @media (max-width: 720px) {
-  .admin-layer-note { top: 76px; left: var(--sp-2); max-width: calc(100% - 140px); }
+  .admin-layer-note { top: 76px; left: var(--sp-2); }
   .admin-map-side { max-width: 150px; }
   .admin-layer-note { max-width: calc(100% - 172px); min-width: 0; }
   /* The sheet stops below whatever the right column and a showing layer note measure (js/admin.js syncSheetClearance). */

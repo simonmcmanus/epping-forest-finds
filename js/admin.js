@@ -1439,13 +1439,18 @@ const REPORT_OUTCOME_TEXT = { accepted: "Accepted", pending: "Waiting for more r
 const REPORT_TYPE_TEXT = { CLOSED: "Closed", MOVED: "Moved", RENAMED: "Name changed", DETAILS_CHANGED: "Wrong details", WRONG_CATEGORY: "Wrong type", OPEN_CONFIRMED: "Confirmed open", NEW_PLACE: "Missing place" };
 const REPORT_PIN_COLOURS = { accepted: "#ff8a5c", pending: "#8ec5ff", conflicting: "#e58bff" };
 const REPORTS_STALE_MS = 5 * 60 * 1000; // switching the layer on again after this long asks the server again
-let adminReports = { on: false, status: "idle", pins: [], unplaced: 0, truncated: 0, retrying: false, generatedAt: 0, loadedAt: 0 }; // status: idle | loading | loaded | failed
+let adminReports = { on: false, status: "idle", pins: [], unplaced: 0, truncated: 0, retrying: false, notice: "", generatedAt: 0, loadedAt: 0 }; // status: idle | loading | loaded | failed
 let selectedReportKey = null;
 let reportOpenedFromList = false; // so closing the sheet hands focus back to the list button that opened it
 
 const reportPlural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 function reportsNoteText() {
+  const base = reportsBaseNoteText();
+  return base && adminReports.notice ? `${base} ${adminReports.notice}` : base;
+}
+
+function reportsBaseNoteText() {
   const r = adminReports;
   if (!r.on) return "";
   if (r.status === "loading") return r.retrying ? "Retrying…" : "Loading place reports…";
@@ -1610,7 +1615,7 @@ function hideReportDetails() {
 
 // Back to the default (off, nothing kept): a new sign-in never sees the last session's pins.
 function resetReportsLayer() {
-  adminReports = { on: false, status: "idle", pins: [], unplaced: 0, truncated: 0, retrying: false, generatedAt: 0, loadedAt: 0 };
+  adminReports = { on: false, status: "idle", pins: [], unplaced: 0, truncated: 0, retrying: false, notice: "", generatedAt: 0, loadedAt: 0 };
   selectedReportKey = null;
   const panel = document.getElementById("adminReportDetails");
   if (panel) panel.hidden = true;
@@ -3386,9 +3391,16 @@ async function adminBoot() {
   document.getElementById("adminReportsRetry")?.addEventListener("click", () => { if (adminReports.on && adminReports.status === "failed") loadReportsLayer({ retry: true }); });
   document.getElementById("adminReportsListBox")?.addEventListener("toggle", () => fillReportsList());
   document.getElementById("adminReportsListSummary")?.addEventListener("click", () => {
-    fillReportsList(true); // before it opens, so the rows exist for the very next Tab
-    // On a phone the open list and the sheet cannot share the screen: opening the list puts the sheet away.
-    if (selectedReportKey && window.matchMedia("(max-width: 720px)").matches) hideReportDetails();
+    const opening = !document.getElementById("adminReportsListBox").open; // the click comes before the toggle
+    if (opening) fillReportsList(true); // so the rows exist for the very next Tab
+    // On a phone the open list and the sheet cannot share the screen: opening the list puts the sheet away
+    // (and says so briefly in the note); folding it leaves an open sheet alone.
+    if (opening && selectedReportKey && window.matchMedia("(max-width: 720px)").matches) {
+      hideReportDetails();
+      adminReports.notice = "Place report closed.";
+      syncReportsUi();
+      setTimeout(() => { adminReports.notice = ""; syncReportsUi(); }, 4000);
+    }
   });
   document.getElementById("adminReportsList")?.addEventListener("click", (event) => {
     const button = event.target.closest("button[data-report-key]");

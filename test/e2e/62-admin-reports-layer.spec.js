@@ -272,4 +272,79 @@ test.describe("Admin Reports layer", () => {
       await page.keyboard.press("Escape");
     });
   }
+
+  test("on a phone, opening the list puts an open sheet away and says so, folding it leaves the sheet alone", async ({ page }) => {
+    const left = { ...PIN, lat: 51.64, lon: -0.06 }; // clear of the right-hand column
+    await openAdmin(page, (route) => json(route, 200, { generatedAt: 1, pins: [left], unplaced: 0 }));
+    await page.setViewportSize({ width: 360, height: 844 });
+    await page.getByRole("button", { name: "Place reports" }).click();
+    const summary = page.locator("#adminReportsListSummary");
+    await summary.click();
+    await page.locator("#adminReportsList button").click(); // the list folds, the sheet opens
+    await expect(page.locator("#adminReportDetails")).toBeVisible();
+    await summary.click(); // opening the list again puts the sheet away
+    await expect(page.locator("#adminReportDetails")).toBeHidden();
+    await expect(page.locator("#adminReportsNote")).toContainText("Place report closed.");
+    // a sheet opened from a pin on the map stays when the list is folded
+    await page.mouse.click(...Object.values(await page.evaluate((p) => {
+      const canvas = document.getElementById("adminCanvas");
+      const { width: w, height: h } = canvasCssSize(canvas);
+      const q = latLngToCanvas(p.lat, p.lon, w, h);
+      const rect = canvas.getBoundingClientRect();
+      return { x: rect.left + q.x, y: rect.top + q.y };
+    }, left)));
+    await expect(page.locator("#adminReportDetails")).toBeVisible();
+    await expect(page.locator("#adminReportsList")).toBeVisible();
+    await summary.click(); // folding
+    await expect(page.locator("#adminReportsList")).toBeHidden();
+    await expect(page.locator("#adminReportDetails")).toBeVisible();
+    await expect(page.locator("#adminReportsNote")).not.toContainText("Place report closed.");
+  });
+
+  for (const [width, height] of [[320, 568], [360, 640]]) {
+    test(`at ${width}x${height} the failed layer note's Retry is a full-size target and no sheet covers it`, async ({ page }) => {
+      const withClick = { ...TRACKS, clicks: [{ uid: "user-aaaa-1111", ts: "2026-10-20T10:01:00Z", itemType: "pub", itemId: "the-owl", itemName: "The Owl", targetLat: 51.64, targetLng: 0.08 }] };
+      const pin = { ...PIN, lat: 51.64, lon: -0.06 };
+      await openAdmin(page, (route) => json(route, 200, { generatedAt: 1, pins: [pin], unplaced: 0 }), { tracks: withClick, failRoads: true });
+      await page.setViewportSize({ width, height });
+      const retry = page.locator("#adminLayerNote .admin-layer-retry");
+      await expect(retry).toBeVisible();
+      const notCovered = async (label) => {
+        const r = await retry.boundingBox();
+        expect(r.height, `${label}: Retry height`).toBeGreaterThanOrEqual(44);
+        const top = await page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest(".admin-layer-retry"), { x: r.x + r.width / 2, y: r.y + r.height / 2 });
+        expect(top, `${label}: Retry is on top`).toBe(true);
+      };
+      await notCovered("no sheet");
+      // Reports off: a tap marker's sheet
+      const marker = await page.evaluate(() => {
+        const canvas = document.getElementById("adminCanvas");
+        const { width: w, height: h } = canvasCssSize(canvas);
+        const ll = clickLatLng(filteredClicks()[0]);
+        const p = latLngToCanvas(ll.lat, ll.lng, w, h);
+        const r = canvas.getBoundingClientRect();
+        return { x: r.left + p.x, y: r.top + p.y };
+      });
+      await page.mouse.click(marker.x, marker.y);
+      await expect(page.locator("#adminClickDetails")).toBeVisible();
+      await notCovered("tap sheet");
+      const sheet = await page.locator("#adminClickDetails").boundingBox();
+      const r = await retry.boundingBox();
+      expect(r.y + r.height <= sheet.y || sheet.y + sheet.height <= r.y || r.x + r.width <= sheet.x || sheet.x + sheet.width <= r.x, "Retry clear of the tap sheet").toBe(true);
+      await page.keyboard.press("Escape");
+      // Reports on, list open, a report sheet opened from a pin
+      await page.getByRole("button", { name: "Place reports" }).click();
+      await expect(page.locator("#adminReportsNote")).toContainText("1 place");
+      await page.click("#adminReportsListSummary");
+      await page.mouse.click(...Object.values(await (async () => page.evaluate((p) => {
+        const canvas = document.getElementById("adminCanvas");
+        const { width: w, height: h } = canvasCssSize(canvas);
+        const q = latLngToCanvas(p.lat, p.lon, w, h);
+        const rect = canvas.getBoundingClientRect();
+        return { x: rect.left + q.x, y: rect.top + q.y };
+      }, pin))()));
+      await expect(page.locator("#adminReportDetails")).toBeVisible();
+      await notCovered("report sheet with list open");
+    });
+  }
 });
