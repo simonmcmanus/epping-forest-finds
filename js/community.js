@@ -1528,8 +1528,8 @@ function communityReturnToNearbyWithReward(target, positive, keyboard = false) {
 }
 
 function communityPlayRowReward(target, positive, text, keyboard = false) {
-  // Only if Nearby is what is on screen now.
-  if (typeof state !== "undefined" && state.selected) return;
+  // Only if Nearby is what is on screen now (not a selection, Filters or Search opened meanwhile).
+  if (typeof state !== "undefined" && (state.selected || state.filterScreenOpen || state.searchScreenOpen)) return;
   if (text) communityShowThanks(text);
   const slot = communityLiveAll(".nearest-community-slot").find((el) => el.dataset.communityClueTarget === target);
   const row = slot && slot.closest(".nearest-item");
