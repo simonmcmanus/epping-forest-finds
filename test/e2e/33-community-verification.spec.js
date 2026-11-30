@@ -1424,6 +1424,11 @@ test.describe("Reward on Nearby after a tree check", () => {
       // While the return slide is genuinely running (its outgoing screen is still on show), open Filters,
       // which also lists the rows. The cancelled slide must not play the reward on that screen.
       const slideWasRunning = await page.evaluate(() => new Promise((resolve) => {
+        // Remember if a reward class or the thanks line ever appears, even briefly.
+        window.__sawReward = false;
+        new MutationObserver(() => {
+          if (document.getElementById("communityThanks") || document.querySelector(".is-just-verified, .is-just-reported")) window.__sawReward = true;
+        }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
         const start = performance.now();
         const tick = () => {
           if (document.querySelector(".inspector-screen-ghost")) { els.filterToggle.click(); resolve(true); }
@@ -1437,6 +1442,7 @@ test.describe("Reward on Nearby after a tree check", () => {
       await waitForFrames(page, 40);
       await expect(page.locator(".nearest-item.is-just-verified, .nearest-item.is-just-reported")).toHaveCount(0);
       await expect(page.locator("#communityThanks")).toHaveCount(0);
+      expect(await page.evaluate(() => window.__sawReward)).toBe(false);
     });
 
     test("the row pulses, then its badge pulses a beat later", async ({ page }) => {
