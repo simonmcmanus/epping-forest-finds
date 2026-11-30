@@ -97,12 +97,24 @@
           <button id="zoomInBtn" class="admin-map-control" type="button" aria-label="Zoom in">+</button>
           <button id="zoomOutBtn" class="admin-map-control" type="button" aria-label="Zoom out">-</button>
           <button id="resetMapBtn" class="admin-map-control reset" type="button">Reset</button>
+          <button id="reportsBtn" class="admin-map-control reports" type="button" aria-pressed="false">Reports</button>
+        </div>
+
+        <!-- Community reports layer note: its status line is a polite live region; hidden until the layer is switched on. -->
+        <div id="adminReportsNote" class="admin-reports-note" hidden>
+          <span id="adminReportsStatus" role="status"></span>
+          <button id="adminReportsRetry" class="admin-layer-retry" type="button" hidden>Retry</button>
         </div>
 
         <div class="admin-legend">
           <div><span class="admin-legend-dot" style="background:#4fc97e"></span>Location ping</div>
           <div><span class="admin-legend-dot" style="background:rgba(255,200,50,0.8)"></span>Tap / click</div>
           <div><span class="admin-legend-dot" style="background:rgba(47,111,78,0.4)"></span>Forest area</div>
+          <div id="adminReportsLegend" hidden>
+            <div><span class="admin-legend-dot" style="background:#2e9d5b"></span>Report accepted</div>
+            <div><span class="admin-legend-dot" style="background:#d9902b"></span>Report pending</div>
+            <div><span class="admin-legend-dot" style="background:#d64545"></span>Reports conflict</div>
+          </div>
           <div class="admin-legend-track"><span class="admin-track-key admin-track-key-start" aria-hidden="true"></span>Track start</div>
           <div class="admin-legend-track"><span class="admin-track-key admin-track-key-stop" aria-hidden="true"></span>Track stop</div>
         </div>

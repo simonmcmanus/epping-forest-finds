@@ -8,6 +8,7 @@ const { openStore } = require("./lib/community-store");
 const { reportOutcome, canonicalTarget } = require("./lib/community-consensus");
 const { loadComputed, loadAdminStats, loadScore } = require("./lib/community-computed");
 const { makeFetchJson } = require("./lib/community-fetch");
+const { buildPlaceReportPins } = require("./lib/community-report-data");
 const { sessionFrom } = require("./lib/auth-session");
 const { devicesForRequest, mergeScores } = require("./lib/community-account");
 
@@ -32,8 +33,22 @@ async function adminStats(event) {
   };
 }
 
+// The admin map's Reports layer: one pin per place with community reports, from the computed snapshot.
+async function adminReportPins(event) {
+  if (!isAdminRequest(event, ADMIN_PASSWORD)) {
+    return { statusCode: 401, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ error: "Unauthorized" }) };
+  }
+  const computed = await loadComputed(openStore(event), { fetchJson: makeFetchJson(event) });
+  return {
+    statusCode: 200,
+    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
+    body: JSON.stringify(buildPlaceReportPins(computed)),
+  };
+}
+
 exports.handler = async (event) => {
   if (event.httpMethod !== "GET") return { statusCode: 405, body: "GET only" };
+  if (queryParam(event, "admin") === "reports") return adminReportPins(event);
   if (queryParam(event, "admin")) return adminStats(event);
   const me = queryParam(event, "me");
   // "My score" reads one small shard; only the other views need the whole snapshot.

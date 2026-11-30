@@ -79,13 +79,13 @@ async function rebuildComputed(store, { strict = false, fetchJson = null } = {})
     }
   }
   const state = computeCommunityState(reports, validations, owners, { adventureTargets, adventureReportIds });
-  const { overlay, conflicts, conflictDetails, scores, rewards, adventureReports } = state;
+  const { overlay, conflicts, conflictDetails, scores, rewards, adventureReports, placeReports } = state;
   const generatedAt = Date.now();
   const shards = {};
   for (const [id, score] of Object.entries(scores)) (shards[scoreShard(id)] ||= Object.create(null))[id] = score;
   await mapLimit(Object.entries(shards), 25, ([shard, map]) => store.put(`scores/${shard}`, { generatedAt, scores: map }));
   await store.put(ADMIN_STATS_KEY, { generatedAt, ...communityAdminStats(reports, state, generatedAt) });
-  const computed = { generatedAt, overlay, conflicts, conflictDetails, rewards, adventureReports, reportCount: reports.length };
+  const computed = { generatedAt, overlay, conflicts, conflictDetails, rewards, adventureReports, placeReports, reportCount: reports.length };
   await store.put("computed", computed);
   return computed;
 }

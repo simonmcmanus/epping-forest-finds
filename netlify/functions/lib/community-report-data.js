@@ -238,4 +238,17 @@ async function lookupRegisterRecords(rows, fetchJson) {
   return lookup;
 }
 
-module.exports = { FINDING_TEXT, buildReportData, reportToCsv, reportToGeoJson, renderReportHtml, lookupRegisterRecords };
+// The admin map's Reports layer: one pin per place with reports, from the stored snapshot (never the ledger).
+// Rows carry no device ids. A place with no known position is left off the pins and only counted.
+function buildPlaceReportPins(computed) {
+  const rows = Array.isArray(computed && computed.placeReports) ? computed.placeReports : [];
+  const pins = [];
+  let unplaced = 0;
+  for (const row of rows) {
+    if (!Number.isFinite(row.lat) || !Number.isFinite(row.lon)) { unplaced += 1; continue; }
+    pins.push({ lat: row.lat, lon: row.lon, status: row.status, outcome: row.outcome, reports: row.n, date: isoDay(row.t) });
+  }
+  return { generatedAt: computed && computed.generatedAt, pins, unplaced };
+}
+
+module.exports = { buildPlaceReportPins, FINDING_TEXT, buildReportData, reportToCsv, reportToGeoJson, renderReportHtml, lookupRegisterRecords };

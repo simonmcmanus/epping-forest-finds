@@ -548,6 +548,7 @@ function render() {
   }
   drawCurrentPositions(ctx, w, h);
   if (viewMode !== "heatmap") drawTrackEnds(ctx, w, h); // over the last-position dot, which would hide the stop marker
+  drawReportPins(ctx, w, h);
   drawClickMarkers(ctx, w, h);
 }
 
@@ -976,7 +977,15 @@ function setupMapViewportHandlers(canvas, zoomInBtn, zoomOutBtn, resetMapBtn) {
     }
     const point = eventCanvasPoint(canvas, event);
     const click = findClickMarkerAt(canvas, point.x, point.y);
+    const pinIndex = click ? -1 : findReportPinAt(canvas, point.x, point.y);
+    if (pinIndex >= 0) {
+      closeTrackDetails();
+      selectedClickKey = null;
+      showReportDetails(pinIndex);
+      return;
+    }
     if (click) {
+      reportsLayer.selected = null;
       // Tap markers win over a route line underneath them.
       closeTrackDetails();
       selectedClickKey = clickTargetKey(click);
@@ -1394,6 +1403,153 @@ function drawHeatmap(ctx, w, h) {
   }
 }
 
+// ---- Community reports layer (the Reports toggle) ----
+// One pin per place with community reports, from the admin-only /api/community/overlay?admin=reports (the computed snapshot,
+// never the ledger, and no device ids). Places with no known position are left off and counted in the note.
+const REPORT_STATUS_TEXT = {
+  OPEN_CONFIRMED: "Still open", CLOSED: "Closed", MOVED: "Moved", RENAMED: "Renamed",
+  DETAILS_CHANGED: "Details changed", WRONG_CATEGORY: "Wrong category", NEW_PLACE: "New place",
+};
+const REPORT_OUTCOME_TEXT = { accepted: "Accepted", pending: "Pending", conflicting: "Conflicting" };
+const REPORT_OUTCOME_COLOUR = { accepted: "#2e9d5b", pending: "#d9902b", conflicting: "#d64545" };
+const REPORT_PIN_HIT_RADIUS = 16;
+let reportsLayer = { on: false, status: "idle", pins: [], unplaced: 0, selected: null, token: 0 };
+
+function reportsNoteText() {
+  const r = reportsLayer;
+  if (r.status === "loading") return "Loading community reports...";
+  if (r.status === "failed") return "Couldn't load community reports.";
+  if (r.status !== "loaded") return "";
+  const places = `${r.pins.length} ${r.pins.length === 1 ? "place" : "places"} with community reports.`;
+  return r.unplaced ? `${places} ${r.unplaced} left off: no known position.` : places;
+}
+
+function updateReportsNote() {
+  const note = document.getElementById("adminReportsNote");
+  const text = document.getElementById("adminReportsStatus");
+  const retry = document.getElementById("adminReportsRetry");
+  const legend = document.getElementById("adminReportsLegend");
+  const btn = document.getElementById("reportsBtn");
+  if (!note || !text) return;
+  note.hidden = !reportsLayer.on;
+  if (legend) legend.hidden = !reportsLayer.on;
+  if (btn) btn.setAttribute("aria-pressed", reportsLayer.on ? "true" : "false");
+  const message = reportsLayer.on ? reportsNoteText() : "";
+  if (text.textContent !== message) text.textContent = message;
+  if (retry) {
+    const failed = reportsLayer.on && reportsLayer.status === "failed";
+    if (!failed && retry.contains(document.activeElement)) document.getElementById("adminCanvas")?.focus();
+    retry.hidden = !failed;
+  }
+}
+
+async function loadReportsLayer() {
+  const token = ++reportsLayer.token;
+  reportsLayer.status = "loading";
+  updateReportsNote();
+  try {
+    const response = await adminFetch("/api/community/overlay?admin=reports");
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const data = await response.json();
+    if (token !== reportsLayer.token) return;
+    reportsLayer.pins = (Array.isArray(data.pins) ? data.pins : []).filter((p) => p && Number.isFinite(p.lat) && Number.isFinite(p.lon));
+    reportsLayer.unplaced = Number.isFinite(data.unplaced) ? data.unplaced : 0;
+    reportsLayer.status = "loaded";
+  } catch (error) {
+    if (token !== reportsLayer.token) return;
+    console.warn("[admin] community reports layer failed", error);
+    reportsLayer.pins = [];
+    reportsLayer.unplaced = 0;
+    reportsLayer.status = "failed";
+  }
+  updateReportsNote();
+  render();
+}
+
+function setReportsLayer(on) {
+  reportsLayer.on = on;
+  if (!on) {
+    reportsLayer.token++; // a late answer is ignored
+    reportsLayer.status = "idle";
+    hideReportDetails();
+    updateReportsNote();
+    render();
+    return;
+  }
+  loadReportsLayer();
+}
+
+function resetReportsLayer() {
+  reportsLayer = { on: false, status: "idle", pins: [], unplaced: 0, selected: null, token: reportsLayer.token + 1 };
+  updateReportsNote();
+}
+
+function drawReportPins(ctx, w, h) {
+  if (!reportsLayer.on || !reportsLayer.pins.length) return;
+  ctx.save();
+  reportsLayer.pins.forEach((pin, index) => {
+    const { x, y } = latLngToCanvas(pin.lat, pin.lon, w, h);
+    const selected = reportsLayer.selected === index;
+    const r = selected ? 9 : 7;
+    ctx.shadowColor = "rgba(0, 0, 0, 0.55)";
+    ctx.shadowBlur = 4;
+    ctx.fillStyle = REPORT_OUTCOME_COLOUR[pin.outcome] || REPORT_OUTCOME_COLOUR.pending;
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = selected ? 3 : 2;
+    ctx.beginPath(); // a diamond, so the layer reads apart from the round tap markers
+    ctx.moveTo(x, y - r - 2); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r + 2); ctx.lineTo(x - r, y);
+    ctx.closePath();
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.stroke();
+  });
+  ctx.restore();
+}
+
+function findReportPinAt(canvas, x, y) {
+  if (!reportsLayer.on) return -1;
+  const { width, height } = canvasCssSize(canvas);
+  if (!width || !height) return -1;
+  let best = -1;
+  let bestDistance = Infinity;
+  reportsLayer.pins.forEach((pin, index) => {
+    const point = latLngToCanvas(pin.lat, pin.lon, width, height);
+    const distance = Math.hypot(point.x - x, point.y - y);
+    if (distance <= REPORT_PIN_HIT_RADIUS && distance < bestDistance) { best = index; bestDistance = distance; }
+  });
+  return best;
+}
+
+function showReportDetails(index) {
+  const pin = reportsLayer.pins[index];
+  const panel = document.getElementById("adminClickDetails");
+  const body = document.getElementById("adminClickDetailsBody");
+  if (!pin || !panel || !body) return;
+  reportsLayer.selected = index;
+  const date = Date.parse(pin.date);
+  body.innerHTML = `
+    <h2 class="admin-click-title">Community report</h2>
+    <p class="admin-click-subtitle">${escapeHtml(REPORT_STATUS_TEXT[pin.status] || "Report")}</p>
+    <dl class="admin-report-facts">
+      <div><dt>Outcome</dt><dd>${escapeHtml(REPORT_OUTCOME_TEXT[pin.outcome] || "Pending")}</dd></div>
+      <div><dt>Reports</dt><dd>${Number(pin.reports) || 0}</dd></div>
+      <div><dt>Last reported</dt><dd>${Number.isFinite(date) ? escapeHtml(new Date(date).toLocaleDateString()) : "Unknown"}</dd></div>
+    </dl>`;
+  panel.hidden = false;
+  render();
+  document.getElementById("adminClickDetailsClose")?.focus();
+}
+
+function hideReportDetails() {
+  if (reportsLayer.selected === null) return;
+  reportsLayer.selected = null;
+  const panel = document.getElementById("adminClickDetails");
+  if (panel && !selectedClickKey) {
+    if (panel.contains(document.activeElement)) document.getElementById("adminCanvas")?.focus();
+    panel.hidden = true;
+  }
+}
+
 function drawClickMarkers(ctx, w, h) {
   const clicks = filteredClicks();
   ctx.save();
@@ -1604,6 +1760,7 @@ function sourceLabel(event) {
 
 function hideClickDetails() {
   selectedClickKey = null;
+  reportsLayer.selected = null;
   const panel = document.getElementById("adminClickDetails");
   if (panel) {
     if (panel.contains(document.activeElement)) document.getElementById("adminCanvas")?.focus();
@@ -1679,7 +1836,7 @@ function renderClickDetails(key) {
 
 // The tap details and the track details are the only overlays, over the map (one at a time). Closing one hands focus back when focus was inside.
 function closeClickDetails() {
-  if (selectedClickKey || !document.getElementById("adminClickDetails")?.hidden) hideClickDetails();
+  if (selectedClickKey || reportsLayer.selected !== null || !document.getElementById("adminClickDetails")?.hidden) hideClickDetails();
   closeTrackDetails();
 }
 
@@ -2329,6 +2486,8 @@ async function adminBoot() {
   ensureAdminLayerNote(); // in the page and empty before the first message, so screen readers announce it
   loadAdminBaseMap();
   setupMapViewportHandlers(canvas, zoomInBtn, zoomOutBtn, resetMapBtn);
+  document.getElementById("reportsBtn")?.addEventListener("click", () => setReportsLayer(!reportsLayer.on));
+  document.getElementById("adminReportsRetry")?.addEventListener("click", loadReportsLayer);
 
   const refreshStatus = document.getElementById("adminRefreshStatus");
   const communityRetry = document.getElementById("adminCommunityRetry");
@@ -2517,6 +2676,7 @@ async function adminBoot() {
     filterNote.textContent = "";
     selectedUid = null;
     selectedClickKey = null;
+    resetReportsLayer(); // report pins must not stay in memory after sign-out
     // Nothing from this session may reappear at the next sign-in: close the tap details and the track sheet (closeClickDetails closes both), leave the pages and empty what they held.
     closeClickDetails();
     resetView();

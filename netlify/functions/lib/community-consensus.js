@@ -262,7 +262,28 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
       score.fixed += 1;
     }
   }
-  return { overlay, conflicts, conflictDetails, scores, rewards, adventureReports: [...adventureReports] };
+  // One row per place with reports, for the admin map's Reports layer (spec-admin.md). No device ids: only the
+  // place key, the most common status, how many people reported it, when, and where the place is (when known).
+  const conflictSet = new Set(conflicts);
+  const placeReports = [];
+  for (const [target, list] of byTarget) {
+    if (!(target.startsWith("place:") || target.startsWith("new:place:"))) continue;
+    const [status] = mostCommon(list.map((r) => r.status));
+    const entry = overlay[target];
+    const at = list.find((r) => Number.isFinite(r.targetLat) && Number.isFinite(r.targetLon));
+    const found = target.startsWith("new:") ? list.find((r) => Number.isFinite(r.lat) && Number.isFinite(r.lon)) : null;
+    const row = {
+      target,
+      status,
+      outcome: conflictSet.has(target) ? "conflicting" : entry && (entry.s === "questioned" || entry.s === "confirmed" || entry.s === "new-confirmed") ? "accepted" : "pending",
+      n: list.length,
+      t: Math.max(...list.map((r) => r.ts || 0)),
+    };
+    if (at) { row.lat = Number(at.targetLat.toFixed(6)); row.lon = Number(at.targetLon.toFixed(6)); }
+    else if (found) { row.lat = Number(found.lat.toFixed(6)); row.lon = Number(found.lon.toFixed(6)); }
+    placeReports.push(row);
+  }
+  return { overlay, conflicts, conflictDetails, scores, rewards, adventureReports: [...adventureReports], placeReports };
 }
 
 // What a contributor sees against one of their own reports, from the hourly snapshot.

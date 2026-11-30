@@ -1096,3 +1096,35 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
   .admin-layer-note { top: 76px; left: var(--sp-2); max-width: calc(100% - 140px); }
   .admin-map-area:has(.admin-layer-note:not(.is-idle)) .admin-click-details { max-height: max(160px, calc(100% - 260px)); }
 }
+
+/* Community reports layer: its toggle sits with the map controls; its note sits under them (below the layer note while that shows). */
+.admin-map-control.reports { min-width: 72px; font-size: var(--fs-xs); }
+.admin-map-control.reports[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+.admin-reports-note {
+  position: absolute;
+  z-index: 4;
+  top: 64px;
+  left: var(--sp-3);
+  max-width: min(360px, calc(100% - 180px));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  background: var(--surface-panel);
+  border: 1px solid var(--border-dark);
+  border-radius: var(--radius-md);
+  color: var(--text-hi);
+  font-size: var(--fs-xs);
+  line-height: 1.4;
+}
+.admin-reports-note[hidden] { display: none; }
+.admin-map-area:has(.admin-layer-note:not(.is-idle)) .admin-reports-note { top: 128px; }
+.admin-report-facts { margin: 0; display: grid; gap: var(--sp-2); }
+.admin-report-facts div { display: flex; justify-content: space-between; gap: var(--sp-3); }
+.admin-report-facts dt { color: var(--text-mid); }
+.admin-report-facts dd { margin: 0; font-weight: 700; }
+@media (max-width: 720px) {
+  .admin-reports-note { top: 76px; left: var(--sp-2); max-width: calc(100% - 140px); }
+  .admin-map-area:has(.admin-layer-note:not(.is-idle)) .admin-reports-note { top: 140px; }
+}

@@ -15410,6 +15410,43 @@ test("confirming a place scores nothing and a fixed feedback report earns the fi
   assert.equal(state.scores["device-cccc"].points, communityPointsConfig.POINTS.fix);
 });
 
+test("the admin Reports layer has one pin per place, with no device ids, and counts places with no position", () => {
+  const reports = [
+    communityReport({ deviceId: "device-aaaa", kind: "place", target: "place:1", status: "CLOSED", targetLat: 51.65, targetLon: 0.02, lat: 51.65, lon: 0.02 }),
+    communityReport({ deviceId: "device-bbbb", kind: "place", target: "place:1", status: "CLOSED", targetLat: 51.65, targetLon: 0.02, lat: 51.65, lon: 0.02 }),
+    communityReport({ deviceId: "device-cccc", kind: "place", target: "place:2", status: "OPEN_CONFIRMED", targetLat: 51.66, targetLon: 0.03, lat: 51.66, lon: 0.03 }),
+    communityReport({ deviceId: "device-dddd", kind: "place", target: "place:3", status: "CLOSED", targetLat: undefined, targetLon: undefined }),
+    communityReport({ deviceId: "device-aaaa", kind: "tree", target: "tree:9", status: "VERIFIED" }),
+  ];
+  const state = communityConsensus.computeCommunityState(reports);
+  const { buildPlaceReportPins } = require("../netlify/functions/lib/community-report-data");
+  const result = buildPlaceReportPins({ generatedAt: 5, placeReports: state.placeReports });
+  assert.equal(result.pins.length, 2, "trees are not on the layer; two places have a position");
+  assert.equal(result.unplaced, 1, "the place with no position is counted, not drawn");
+  const closed = result.pins.find((p) => p.status === "CLOSED");
+  assert.equal(closed.outcome, "accepted");
+  assert.equal(closed.reports, 2);
+  assert.match(closed.date, /^\d{4}-\d{2}-\d{2}$/);
+  assert.equal(result.pins.find((p) => p.status === "OPEN_CONFIRMED").outcome, "pending");
+  assert.ok(!JSON.stringify(result).includes("device-"), "no device ids leave the server");
+});
+
+test("a place whose reports disagree shows as conflicting on the admin Reports layer", () => {
+  const at = { kind: "place", target: "place:4", targetLat: 51.65, targetLon: 0.02, lat: 51.65, lon: 0.02 };
+  const state = communityConsensus.computeCommunityState([
+    communityReport({ ...at, deviceId: "device-aaaa", status: "OPEN_CONFIRMED" }),
+    communityReport({ ...at, deviceId: "device-bbbb", status: "CLOSED" }),
+  ]);
+  assert.equal(state.placeReports[0].outcome, "conflicting");
+});
+
+test("the admin Reports endpoint refuses a request that is not from an admin", async () => {
+  const overlay = require("../netlify/functions/community-overlay");
+  const response = await overlay.handler({ httpMethod: "GET", headers: {}, queryStringParameters: { admin: "reports" } });
+  assert.equal(response.statusCode, 401);
+  assert.ok(!response.body.includes("pins"));
+});
+
 const communityComputed = require("../netlify/functions/lib/community-computed");
 const communityLedger = require("../netlify/functions/lib/community-ledger");
 
