@@ -643,6 +643,9 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 .admin-panel-links { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); }
 .admin-page a { color: var(--tree-dark); text-underline-offset: 2px; }
 .admin-community-asof { color: var(--muted); font-size: var(--fs-xs); }
+.admin-leaderboard-empty { margin: 0; color: var(--ink); font-size: var(--fs-sm); }
+.admin-leaderboard-table th:nth-child(2), .admin-leaderboard-table td:nth-child(2) { text-align: left; white-space: nowrap; }
+.admin-leaderboard-table th:first-child, .admin-leaderboard-table td:first-child { position: static; text-align: right; }
 
 /* Buttons on a light page: the dark shell's translucent white would vanish on paper. */
 .admin-page .admin-btn { background: var(--card); border-color: var(--line-strong); color: var(--ink); }

@@ -145,4 +145,18 @@ async function betaMember(store, session) {
   }
 }
 
-module.exports = { ALPHABET, CODE_RE, normalizeCode, generateCode, createCode, listCodes, revokeCode, redeem, betaMember };
+// account key -> the note on the beta code that account claimed, for the admin leaderboard. Revoked codes still
+// name their claimant. A claim by a since-merged sign-in is followed to the account it became.
+async function loadBetaNotes(store) {
+  const { canonicalAccount } = require("./community-account");
+  const notes = new Map();
+  for (const key of await store.list(CODE_PREFIX)) {
+    const code = normalizeCode(String(key).slice(-5));
+    const record = code && (await store.get(`${CODE_PREFIX}${code}`));
+    if (!record || !record.claimedBy || !String(record.note || "").trim()) continue;
+    notes.set(await canonicalAccount(store, record.claimedBy), String(record.note).trim());
+  }
+  return notes;
+}
+
+module.exports = { loadBetaNotes, ALPHABET, CODE_RE, normalizeCode, generateCode, createCode, listCodes, revokeCode, redeem, betaMember };
