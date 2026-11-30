@@ -260,6 +260,11 @@ const state = {
   nearbyAutoZoomOff: false,
   nearbyZoomRatio: null,
   nearbyZoomButtonShown: false,
+  // Late data (tree chunks, cows, places) can change which rows are nearest after the camera has fitted.
+  // nearbyFitScale is the scale of the app's own last plain-flat-Nearby fit; nearbyDataLanded says data
+  // has landed since and the frame may be due (see adoptNearbyFrameOnce).
+  nearbyFitScale: null,
+  nearbyDataLanded: false,
   userInMapArea: false,
   nearestTree: null,
   nearestCow: null,
@@ -5838,6 +5843,35 @@ function nearbyCameraRadiusMetres(reuse = false) {
     : null;
 }
 
+// Late data (tree chunks, cows, places) can change which rows are nearest after the camera has already
+// fitted -- the app often opens on the ring because the rows had not landed yet. The frame is a pure
+// function of the data, so once the data has landed the camera is put onto it, with these limits so
+// it is deterministic and never an animation of its own:
+//  - a snap (un-animated), never a tween, and never while a camera move, slide or gesture is running
+//    (it waits for the camera to be idle, from the next draw);
+//  - only while the camera is still on the fit the app itself last made (nearbyFitScale), on plain flat
+//    Nearby with auto zoom on and no browse anchor, with the sheet open. A gesture, a selection, a browse,
+//    a tilt or a deliberate fit that moved the camera ends it, until the next fit and data landing.
+function noteNearbyDataLanded() {
+  state.nearbyDataLanded = true;
+  adoptNearbyFrameOnce();
+}
+
+function adoptNearbyFrameOnce() {
+  if (!state.nearbyDataLanded) return;
+  if (!nearbyPlainFramingApplies() || tiltActive() || state.nearbyAutoZoomOff || state.nearbyAnchor
+    || els.inspector.classList.contains("minimized")) {
+    state.nearbyDataLanded = false;
+    return;
+  }
+  if (state.viewportAnimationFrame != null || state.nearbyOriginTransition || state.anchoredDragHold
+    || state.pinchActive || zoomGestureLive()) return;
+  const fit = state.nearbyFitScale;
+  state.nearbyDataLanded = false;
+  if (!(fit > 0) || Math.abs(state.viewport.scale / fit - 1) > 0.02) return;
+  ensureOverviewTargetsVisible({ animate: false, force: true });
+}
+
 // How many rows "Zoom to nearest" would frame right now (0 = nothing framable).
 function nearbyFrameCount(reuse = false) {
   return nearbyPlainFramingApplies() ? nearbyFrameRows(reuse).length : 0;
@@ -5891,6 +5925,8 @@ function nearbyZoomButtonLabel(count) {
 // Shows the return button only on plain Nearby, while auto zoom is off and a row can be framed.
 // Cheap and idempotent: runs from draw().
 function syncNearbyZoomButton() {
+  // Data landed while the camera was busy: put it on the frame now that it is idle.
+  if (state.nearbyDataLanded) adoptNearbyFrameOnce();
   // Leaving Nearby for a secondary screen ends the visit: coming back starts with auto zoom on.
   if (secondaryScreenActive() && state.nearbyAutoZoomOff) resetNearbyAutoZoom();
   const button = els.nearbyZoomButton;
@@ -6374,6 +6410,8 @@ function alignHeadingUpNavigationViewport(options = {}) {
     state.viewport.tx = targetViewport.tx;
     state.viewport.ty = targetViewport.ty;
   }
+  // What the app itself last fitted on plain flat Nearby, so late data can tell whether the camera is still there.
+  state.nearbyFitScale = bottomFrame ? targetViewport.scale : null;
   return Math.abs(previousScale - targetViewport.scale) > HEADING_UP_SCALE_EPSILON
     || Math.abs(previousTx - targetViewport.tx) > HEADING_UP_POSITION_PX_THRESHOLD
     || Math.abs(previousTy - targetViewport.ty) > HEADING_UP_POSITION_PX_THRESHOLD;
@@ -7374,7 +7412,7 @@ function applyCowData(cows, pastures, updatedAt, { persist } = { persist: true }
     } catch {}
   }
 
-  if (isOverviewScreenActive()) selectOverview();
+  if (isOverviewScreenActive()) { selectOverview(); noteNearbyDataLanded(); }
   else if (cowsWereMissing && cows.length > 0) refreshSelectedDetailForNearbyData();
   // Refresh the "time ago" display if a cow detail panel is open
   updateCowTimeAgoField();

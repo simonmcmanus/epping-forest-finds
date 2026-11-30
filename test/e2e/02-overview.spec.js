@@ -631,10 +631,6 @@ test.describe("Overview / Nearby screen", () => {
       await waitForUiToSettle(page);
       return page.evaluate(() => {
         stopViewportAnimation();
-        // The frame follows the data (cows and trees can land after the first fit): measure what a fit
-        // made now frames, as the next GPS fix or compass frame would.
-        ensureOverviewTargetsVisible({ animate: false, force: true });
-        stopViewportAnimation();
         const rect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
         const user = worldToScreen(nearbyOrigin().point);
         const ring = walkingRadiusCirclePoints().map((p) => worldToScreen(p));
@@ -680,10 +676,6 @@ test.describe("Overview / Nearby screen", () => {
       await waitForUiToSettle(page);
 
       const edges = await page.evaluate(() => {
-        stopViewportAnimation();
-        // The frame follows the data (cows and trees can land after the first fit): measure what a fit
-        // made now frames, as the next GPS fix or compass frame would.
-        ensureOverviewTargetsVisible({ animate: false, force: true });
         stopViewportAnimation();
         const rect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
         const ring = walkingRadiusCirclePoints(64).map((p) => worldToScreen(p));

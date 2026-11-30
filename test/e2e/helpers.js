@@ -187,10 +187,27 @@ async function gotoAndWaitForMap(page, path = "/nearby", { timeout = 30_000, sup
  * 02-overview. A test that wants the real default-location behaviour (09-location) uses
  * gotoAndWaitForMap directly instead of this helper, so it sees it unmodified.
  */
+/**
+ * Waits for the last of Nearby's data (the cows, which gotoAndWaitForMap does not wait for) to have landed and
+ * for the camera to have taken the framing that data gives (adoptNearbyFrameOnce, js/app.js), so a spec that
+ * needs a stable camera does not race it. Needs the cow API to be mocked, as setup() does.
+ */
+async function waitForNearbyDataLanded(page, { timeout = 30_000 } = {}) {
+  await page.waitForFunction(() => {
+    const step = document.querySelector("[data-load-step='cows']");
+    return !step || step.classList.contains("done") || step.classList.contains("error");
+  }, null, { timeout });
+  await page.waitForFunction(
+    () => !state.nearbyDataLanded && state.viewportAnimationFrame == null,
+    null, { timeout },
+  );
+}
+
 async function setup(page, urlPath = "/nearby") {
   await skipOnboarding(page);
   await mockCowApi(page);
   await gotoAndWaitForMap(page, urlPath);
+  await waitForNearbyDataLanded(page);
   await page.evaluate(() => {
     const gate = document.getElementById("locationGate");
     if (gate && !gate.hidden) gate.hidden = true;
@@ -339,6 +356,7 @@ async function waitForFrames(page, n) {
 
 module.exports = {
   setup,
+  waitForNearbyDataLanded,
   holdRingFraming,
   waitForUiToSettle,
   waitForFrames,

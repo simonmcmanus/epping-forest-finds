@@ -93,7 +93,6 @@ async function stopFrameTrace(page) {
 test.describe("Deliberate camera moves", () => {
   test("returning to Nearby from a far pan eases through a zoom-out arc", async ({ page }) => {
     await setup(page, "/nearby");
-    await holdRingFraming(page);
     await camerasAtRest(page);
     // Pan well away (as a long drag would), keeping the scale, then ask for Nearby again.
     await page.evaluate(() => { state.viewport.tx += els.canvas.width * 1.4; requestDraw(); });

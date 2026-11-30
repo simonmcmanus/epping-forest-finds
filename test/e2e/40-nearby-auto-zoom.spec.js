@@ -4,7 +4,7 @@
 // it back. A drag alone is not a zoom: the anchored map still slides back.
 const { test, expect } = require("@playwright/test");
 const {
-  skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw,
+  skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw, waitForNearbyDataLanded,
 } = require("./helpers");
 
 // Inside the forest, with trees, cows and places around.
@@ -21,6 +21,7 @@ async function openNearby(page, { suppressAdventure = true } = {}) {
   await mockCowApi(page);
   await gotoAndWaitForMap(page, "/nearby", { suppressAdventure });
   await expect(page.locator("[data-load-step='location']")).toHaveClass(/done/);
+  await waitForNearbyDataLanded(page);
   await expect(page.locator(".nearest-list .nearest-item").first()).toBeVisible();
   // The permission card floats over the top of the map and would take the gestures below.
   await page.evaluate(() => {
@@ -103,6 +104,38 @@ async function wheelZoom(page, deltaY) {
 const zoomButton = (page) => page.getByRole("button", { name: /^Zoom to nearest/ });
 
 test.describe("Nearby auto zoom", () => {
+  test("Nearby opens on the five-row frame once its data has landed, with no action from the reader", async ({ page }) => {
+    await openNearby(page);
+    // What a fit made now frames is the five-row frame; the camera the app opened on must already be there.
+    const ratio = await page.evaluate(() => {
+      const opened = state.viewport.scale;
+      stopViewportAnimation();
+      ensureOverviewTargetsVisible({ animate: false, force: true });
+      return opened / state.viewport.scale;
+    });
+    expect(ratio, "the opening camera is the five-row frame, not the walking ring").toBeGreaterThan(0.97);
+    expect(ratio).toBeLessThan(1.03);
+    await expect(zoomButton(page)).toBeHidden();
+  });
+
+  test("data that lands after the reader has zoomed leaves their camera alone", async ({ page }) => {
+    await openNearby(page);
+    await wheelZoom(page, 200);
+    await expect(zoomButton(page)).toBeVisible();
+    await waitForUiToSettle(page);
+    const moved = await page.evaluate(() => {
+      const before = { ...state.viewport };
+      // Late data: the nearest rows change, as when more of the forest's data or the cows arrive.
+      state.trees = state.trees.slice(0, Math.max(1, Math.floor(state.trees.length / 2)));
+      selectOverview();
+      noteNearbyDataLanded();
+      return { scale: state.viewport.scale / before.scale, dx: state.viewport.tx - before.tx, dy: state.viewport.ty - before.ty };
+    });
+    expect(moved.scale).toBeCloseTo(1, 6);
+    expect(moved.dx).toBeCloseTo(0, 3);
+    expect(moved.dy).toBeCloseTo(0, 3);
+  });
+
   test("the five nearest rows, 60 to 120 m away, fill the visible map and the drawn ring lies outside it", async ({ page }) => {
     await openNearby(page);
     await seedTrees(page, [120, 60, 100, 80, 90, 200, 260, 300]);
