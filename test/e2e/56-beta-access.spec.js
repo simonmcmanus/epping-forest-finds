@@ -29,6 +29,48 @@ test.describe("Beta sign-in page", () => {
     await expect(signIn).toHaveAttribute("href", "/api/auth/login?return=/beta/a234e");
   });
 
+  test("signed out, an unticked Ledger box leaves the sign-in link unchanged and ticking it adds ledger=1", async ({ page }) => {
+    await mockMe(page, false);
+    await page.goto("/beta/a234e");
+    const box = page.getByLabel("Also send me the weekly Epping Forest Ledger by email, to the address you sign in with.");
+    const signIn = page.getByRole("link", { name: "Sign in to join the beta" });
+    await expect(box).not.toBeChecked();
+    await expect(signIn).toHaveAttribute("href", "/api/auth/login?return=/beta/a234e");
+    await box.check();
+    await expect(signIn).toHaveAttribute("href", "/api/auth/login?return=/beta/a234e&ledger=1");
+    await box.uncheck();
+    await expect(signIn).toHaveAttribute("href", "/api/auth/login?return=/beta/a234e");
+  });
+
+  test("the Ledger box is a 44px touch target with a visible focus ring", async ({ page }) => {
+    await mockMe(page, false);
+    await page.goto("/beta/a234e");
+    const label = page.locator("label.ledger-opt");
+    expect((await label.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    await page.keyboard.press("Tab");
+    await expect(page.locator("#betaLedger")).toBeFocused();
+    expect(await label.evaluate((el) => getComputedStyle(el).outlineStyle)).not.toBe("none");
+  });
+
+  test("the Ledger box is not offered when signed in or when the link is not valid", async ({ page }) => {
+    await mockMe(page, true);
+    trackRedeem(page, 409, { error: "That beta link has already been used." });
+    await page.goto("/beta/a234e");
+    await expect(page.getByRole("status")).toContainText("already been used");
+    await expect(page.locator("#betaLedger")).toHaveCount(0);
+    await page.goto("/beta/AB");
+    await expect(page.getByRole("status")).toContainText("isn't valid");
+    await expect(page.locator("#betaLedger")).toHaveCount(0);
+  });
+
+  test("snapshot: beta page, signed out with the Ledger box ticked", async ({ page }) => {
+    await mockMe(page, false);
+    await page.goto("/beta/a234e");
+    await page.locator("#betaLedger").check();
+    await expect(page.getByRole("link", { name: "Sign in to join the beta" })).toHaveAttribute("href", /ledger=1/);
+    await expect(page).toHaveScreenshot("beta-signed-out-ledger-ticked.png", { fullPage: true });
+  });
+
   test("signed in with a valid code, the code is redeemed and the person lands on Community", async ({ page }) => {
     await mockMe(page, true);
     await mockCommunity(page);

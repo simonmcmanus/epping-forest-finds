@@ -4,6 +4,7 @@
 const auth = require("./lib/auth-session");
 const adminAuth = require("./lib/admin-auth");
 const { openStore } = require("./lib/community-store");
+const { createContact } = require("./lib/mailing-list");
 const { accountKey, accountOf, mergeAccounts } = require("./lib/community-account");
 
 // Tests hand in a store of their own so nothing touches disk.
@@ -13,6 +14,25 @@ exports.setStore = (store) => { storeOverride = store; };
 
 function back(event, query, cookies) {
   return { statusCode: 302, headers: { Location: `${query}`, "Cache-Control": "no-store" }, multiValueHeaders: { "Set-Cookie": cookies }, body: "" };
+}
+
+// Recorded with the contact so the consent record survives later copy changes.
+const LEDGER_SIGNIN_WORDING = "I signed in to the Epping Forest Finds beta and asked for the weekly Epping Forest Ledger by email, to the address I signed in with.";
+const LEDGER_TIMEOUT_MS = 3000;
+
+// Best effort and never fatal: sign-in must complete whatever happens here. Only the request id and the
+// upstream status are logged, never the address.
+async function subscribeToLedger(email, event) {
+  const apiKey = process.env.EMAILOCTOPUS_API_KEY || "";
+  const listId = process.env.EMAILOCTOPUS_LIST_ID || "";
+  const requestId = (event && event.requestContext && event.requestContext.requestId) || "unknown";
+  if (!apiKey || !listId) { console.error(`auth-callback [${requestId}]: ledger sign-up skipped, mailing list not configured`); return; }
+  try {
+    const upstream = await createContact({ email, consentWording: LEDGER_SIGNIN_WORDING, ledger: true, apiKey, listId, timeoutMs: LEDGER_TIMEOUT_MS });
+    console.info(`auth-callback [${requestId}]: ledger sign-up answered ${upstream.status}`);
+  } catch {
+    console.error(`auth-callback [${requestId}]: ledger sign-up request failed`);
+  }
 }
 
 exports.handler = async (event) => {
@@ -63,6 +83,9 @@ exports.handler = async (event) => {
       } catch { outcome = "failed"; }
       return back(event, pending.ret, [auth.mergeResultCookie(outcome, secure), cleared]);
     }
+    // The email is read once, here, only when the person ticked the Ledger box on the beta page, and only to
+    // hand it to the mailing list (double opt-in). It is not kept: not in the session, the store, logs or the redirect.
+    if (pending.ledger === true && typeof user.email === "string" && user.email_verified === true) await subscribeToLedger(user.email.trim(), event);
     const session = { sub: String(user.sub), name: auth.displayName(user), exp: Date.now() + auth.SESSION_MS };
     const picture = auth.safePicture(user.picture);
     if (picture) session.picture = picture;
@@ -71,3 +94,5 @@ exports.handler = async (event) => {
     return back(event, failedTo, [cleared]);
   }
 };
+
+exports.LEDGER_SIGNIN_WORDING = LEDGER_SIGNIN_WORDING;

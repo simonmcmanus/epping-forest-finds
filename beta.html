@@ -106,6 +106,10 @@ h1 {
 #message:focus { outline: none; }
 .joined #message { font-weight: 600; }
 .actions:empty { display: none; }
+.ledger-opt { display: flex; align-items: flex-start; gap: 12px; min-height: 44px; margin: 0 0 16px; padding: 8px 0; text-align: left; cursor: pointer; }
+.ledger-opt input { flex: none; width: 24px; height: 24px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.ledger-opt span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ledger-opt:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: 3px; border-radius: 6px; }
 .btn {
   display: inline-flex;
   align-items: center;
@@ -192,7 +196,26 @@ h1 {
   function showSignIn() {
     clearActions();
     say("Your invite is ready. Sign in to claim it.", false);
-    addLink("/api/auth/login?return=/beta/" + code, "Sign in to join the beta");
+    // The optional Ledger tick only travels with the sign-in link. It is offered here, not to signed-in visitors,
+    // who are redeemed straight away with no sign-in step.
+    var label = document.createElement("label");
+    label.className = "ledger-opt";
+    label.setAttribute("for", "betaLedger");
+    var box = document.createElement("input");
+    box.type = "checkbox";
+    box.id = "betaLedger";
+    var words = document.createElement("span");
+    words.textContent = "Also send me the weekly Epping Forest Ledger by email, to the address you sign in with.";
+    label.appendChild(box);
+    label.appendChild(words);
+    actionsEl.appendChild(label);
+    addLink("", "Sign in to join the beta");
+    var link = actionsEl.lastChild;
+    function syncLink() {
+      link.href = "/api/auth/login?return=/beta/" + code + (box.checked ? "&ledger=1" : "");
+    }
+    box.addEventListener("change", syncLink);
+    syncLink();
   }
   function retry(fn) {
     return function () {

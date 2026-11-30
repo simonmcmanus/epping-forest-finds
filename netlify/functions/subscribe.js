@@ -13,7 +13,7 @@
 
 "use strict";
 
-const API_BASE = "https://api.emailoctopus.com/lists";
+const { createContact, LEDGER_TAG } = require("./lib/mailing-list");
 
 const API_KEY = process.env.EMAILOCTOPUS_API_KEY || "";
 const LIST_ID = process.env.EMAILOCTOPUS_LIST_ID || "";
@@ -26,7 +26,6 @@ const CONSENT_WORDING =
 // The optional, separately ticked Ledger checkbox label. Recorded after
 // CONSENT_WORDING only when the visitor ticked the box.
 const LEDGER_CONSENT_WORDING = "I also want the weekly Epping Forest Ledger by email.";
-const LEDGER_TAG = "ledger-updates";
 
 /**
  * Deliberately permissive: one @, something either side, a dot in the domain.
@@ -116,22 +115,9 @@ exports.handler = async (event, context) => {
   // Only the boolean true is an opt-in; anything else means "not ticked".
   const wantsLedger = payload.ledger === true;
   const consentWording = wantsLedger ? `${CONSENT_WORDING} ${LEDGER_CONSENT_WORDING}` : CONSENT_WORDING;
-  const tags = wantsLedger ? ["alpha-waitlist", LEDGER_TAG] : ["alpha-waitlist"];
 
   try {
-    const upstream = await fetch(`${API_BASE}/${encodeURIComponent(LIST_ID)}/contacts`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${API_KEY}`,
-      },
-      body: JSON.stringify({
-        email_address: email,
-        fields: { ConsentWording: consentWording },
-        tags,
-        status: "pending",
-      }),
-    });
+    const upstream = await createContact({ email, consentWording, ledger: wantsLedger, apiKey: API_KEY, listId: LIST_ID });
 
     // An address already on the list is not an error the caller should learn
     // about: a response that distinguishes "new" from "already subscribed"
