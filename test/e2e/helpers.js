@@ -178,17 +178,20 @@ async function gotoAndWaitForMap(page, path = "/nearby", { timeout = 30_000, sup
 }
 
 /**
- * Waits for the last of Nearby's data (the cows, which gotoAndWaitForMap does not wait for) to have landed and
- * for the camera to have taken the framing that data gives (adoptNearbyFrameOnce, js/app.js), so a spec that
- * needs a stable camera does not race it. Needs the cow API to be mocked, as setup() does.
+ * Waits for the last of Nearby's initial data (the cows, which gotoAndWaitForMap does not wait for) to have landed and
+ * for the camera to have taken the framing that data gives (maybeAdoptInitialNearbyFrame, js/app.js: one snap per page
+ * load), so a spec that needs a stable camera does not race it. Needs the cow API to be mocked, as setup() does.
  */
 async function waitForNearbyDataLanded(page, { timeout = 30_000 } = {}) {
   await page.waitForFunction(() => {
     const step = document.querySelector("[data-load-step='cows']");
     return !step || step.classList.contains("done") || step.classList.contains("error");
   }, null, { timeout });
+  // The camera's one snap onto the five-row frame (once per page load, when the initial load has finished) has been
+  // taken, or is not going to be: nothing is waiting and nothing is moving.
   await page.waitForFunction(
-    () => !state.nearbyDataLanded && state.viewportAnimationFrame == null,
+    () => (state.nearbyInitialAdoptionDone || !nearbyInitialDataComplete())
+      && !state.nearbyDataLanded && state.viewportAnimationFrame == null,
     null, { timeout },
   );
 }

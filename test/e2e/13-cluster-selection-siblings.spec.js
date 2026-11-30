@@ -401,6 +401,9 @@ test.describe("A place picked from an expanded group", () => {
     await page.locator("#inspectorBack").click();
     await expect.poll(() => page.evaluate(() => state.selected)).toBeNull();
     await waitForUiToSettle(page);
+    // Back's refit pauses the pins and then fades them back in; "nothing dimmed is left drawn" is about the settled
+    // map, so let that fade finish before sampling the alphas (a pin 0.45 * the fade is a sibling still fading).
+    await page.waitForFunction(() => !markerGroupingPaused() && !mapPinFadeInProgress());
     await startTrace(page);
     await page.evaluate(() => { requestDraw(); });
     await expect.poll(() => page.evaluate(() => window.__pins.length)).toBeGreaterThan(0);

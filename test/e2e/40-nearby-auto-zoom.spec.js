@@ -99,6 +99,9 @@ async function wheelZoom(page, deltaY) {
       deltaY: delta, clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height * 0.2, bubbles: true, cancelable: true,
     }));
   }, deltaY);
+  // The wheel glides the ring to its target and settles a moment after the last event: a spec that goes on to use
+  // the button must not do so while that is still running (it would take the zoom again).
+  await page.waitForFunction(() => !zoomGestureLive() && state.wheelRadiusSettleTimer == null);
 }
 
 const zoomButton = (page) => page.getByRole("button", { name: /^Zoom to nearest/ });
@@ -118,22 +121,65 @@ test.describe("Nearby auto zoom", () => {
     await expect(zoomButton(page)).toBeHidden();
   });
 
-  test("data that lands after the reader has zoomed leaves their camera alone", async ({ page }) => {
+  test("a cow refresh that changes the nearest five does not cut the camera again", async ({ page }) => {
     await openNearby(page);
-    await wheelZoom(page, 200);
-    await expect(zoomButton(page)).toBeVisible();
+    // Trees 100 to 140 m away make the frame about 175 m; cows then arrive 30 to 50 m away, which would tighten it.
+    await seedTrees(page, [100, 110, 120, 130, 140, 200]);
+    await page.evaluate(() => setOverviewFilters(["trees", "cows"], { persist: false }));
     await waitForUiToSettle(page);
-    const moved = await page.evaluate(() => {
-      const before = { ...state.viewport };
-      // Late data: the nearest rows change, as when more of the forest's data or the cows arrive.
-      state.trees = state.trees.slice(0, Math.max(1, Math.floor(state.trees.length / 2)));
-      selectOverview();
-      noteNearbyDataLanded();
-      return { scale: state.viewport.scale / before.scale, dx: state.viewport.tx - before.tx, dy: state.viewport.ty - before.ty };
+    const before = await page.evaluate(() => ({ scale: state.viewport.scale, radius: nearbyFrameRadiusMetres() }));
+    await page.route("**/api/cows**", (route) => route.fulfill({
+      status: 200, contentType: "application/json",
+      body: JSON.stringify({
+        collars: [30, 35, 40, 45, 50].map((m, i) => ({
+          serialNo: `NEAR-${i}`, type: "cattle", position: { coordinates: [0.045, 51.665 + m / 111320] },
+        })),
+        pastures: [],
+      }),
+    }));
+    await page.evaluate(() => refreshCowData({ force: true }));
+    await expect.poll(() => page.evaluate(() => state.cows.some((cow) => String(cow.serialNo).startsWith("NEAR-")))).toBe(true);
+    await waitForUiToSettle(page);
+    const after = await page.evaluate(() => ({ scale: state.viewport.scale, radius: nearbyFrameRadiusMetres() }));
+    expect(after.radius, "precondition: the nearest five really changed").toBeLessThan(before.radius * 0.6);
+    expect(after.scale / before.scale, "the camera did not cut onto the new frame").toBeCloseTo(1, 3);
+  });
+
+  test("a wheel pinned against the 'nothing closer' floor does not turn auto zoom off or offer the button", async ({ page }) => {
+    await openNearby(page);
+    await seedTrees(page, [60, 70, 80, 90, 100, 150]);
+    await page.evaluate(() => {
+      state.walkingDistanceMinutes = walkingRadiusFloorMinutes(nearbyOrigin());
+      ensureOverviewTargetsVisible({ animate: false, force: true });
     });
-    expect(moved.scale).toBeCloseTo(1, 6);
-    expect(moved.dx).toBeCloseTo(0, 3);
-    expect(moved.dy).toBeCloseTo(0, 3);
+    await waitForUiToSettle(page);
+    const before = await page.evaluate(() => state.viewport.scale);
+    await wheelZoom(page, -100);
+    await waitForUiToSettle(page);
+    expect(await page.evaluate(() => state.nearbyAutoZoomOff), "nothing changed, so the reader has not taken the zoom").toBe(false);
+    await expect(zoomButton(page)).toBeHidden();
+    expect((await page.evaluate(() => state.viewport.scale)) / before).toBeCloseTo(1, 3);
+  });
+
+  test("two fingers resting on the map without moving do not offer the button", async ({ page }) => {
+    await openNearby(page);
+    await page.evaluate(() => {
+      const canvas = els.canvas;
+      canvas.setPointerCapture = () => {};
+      canvas.releasePointerCapture = () => {};
+      const rect = canvas.getBoundingClientRect();
+      const fire = (type, id, dx) => canvas.dispatchEvent(new PointerEvent(type, {
+        pointerId: id, pointerType: "touch", clientX: rect.left + rect.width / 2 + dx, clientY: rect.top + rect.height * 0.2,
+        bubbles: true, cancelable: true,
+      }));
+      fire("pointerdown", 8101, -40);
+      fire("pointerdown", 8102, 40);
+      fire("pointerup", 8102, 40);
+      fire("pointerup", 8101, -40);
+    });
+    await waitForUiToSettle(page);
+    expect(await page.evaluate(() => state.nearbyAutoZoomOff)).toBe(false);
+    await expect(zoomButton(page)).toBeHidden();
   });
 
   test("the five nearest rows, 60 to 120 m away, fill the visible map and the drawn ring lies outside it", async ({ page }) => {
@@ -387,6 +433,240 @@ test.describe("Nearby auto zoom", () => {
     expect(result.scaleRatio).toBeLessThan(1.03);
   });
 
+  test("default journey: Nearby to a place and back is one camera move each way on the five-row frame", async ({ page }) => {
+    await openNearby(page);
+    await seedTrees(page, [60, 70, 80, 90, 100, 150]);
+    await page.evaluate(() => {
+      window.__moves = 0;
+      const original = window.moveCamera;
+      window.moveCamera = function counted(...args) {
+        const result = original.apply(this, args);
+        if (result !== "ignored") window.__moves += 1;
+        return result;
+      };
+    });
+    const row = page.locator("#inspectorBody [data-overview-type][data-overview-key]").first();
+    await row.click();
+    await page.waitForFunction(() => Boolean(state.selected));
+    await waitForUiToSettle(page);
+    expect(await page.evaluate(() => window.__moves), "opening the place is one move").toBeLessThanOrEqual(2);
+    await page.evaluate(() => { window.__moves = 0; });
+    await page.locator("#nearbyToggle").click();
+    await page.waitForFunction(() => !state.selected);
+    await waitForUiToSettle(page);
+    // The origin slide back to you and the zoom are the two legs of one transition.
+    expect(await page.evaluate(() => window.__moves), "returning to Nearby is one transition").toBeLessThanOrEqual(2);
+    const after = await framing(page);
+    expect(after.visible, "back on the frame with the five rows in view").toBe(after.total);
+  });
+
+  test("browse a spot, pick a place, press Back: the browse view has the zoom it had", async ({ page }) => {
+    await openNearby(page);
+    await seedTrees(page, [60, 70, 80, 90, 100, 150]);
+    await page.evaluate(() => {
+      const origin = nearbyOrigin();
+      const latitude = origin.latitude + 0.004;
+      // Trees around the browse spot, so there is a place to pick there.
+      const mk = (m, i) => ({
+        id: `b-${i}`, recordNumber: `${98000 + i}`, tagNumber: `${98000 + i}`, commonName: "Browse oak",
+        latitude: latitude + m / 111320, longitude: origin.longitude, point: projectLonLat(origin.longitude, latitude + m / 111320),
+      });
+      state.trees = [...state.trees, ...[20, 30, 40, 50, 60].map(mk)];
+      setNearbyAnchor(latitude, origin.longitude, projectLonLat(origin.longitude, latitude));
+    });
+    await waitForUiToSettle(page);
+    const browse = await page.evaluate(() => state.viewport.scale);
+    await page.locator("#inspectorBody [data-overview-type][data-overview-key]").first().click();
+    await page.waitForFunction(() => Boolean(state.selected));
+    await waitForUiToSettle(page);
+    await page.goBack();
+    await page.waitForFunction(() => !state.selected);
+    await waitForUiToSettle(page);
+    expect(await page.evaluate(() => Boolean(state.nearbyAnchor)), "Back is on the browse view").toBe(true);
+    const back = await page.evaluate(() => state.viewport.scale);
+    expect(back / browse, "the browse view keeps the zoom it had, not the whole ring").toBeGreaterThan(0.9);
+    expect(back / browse).toBeLessThan(1.1);
+  });
+
+  test("using 'Use my location' after browsing gives the five-row frame back, whatever changed meanwhile", async ({ page }) => {
+    await openNearby(page);
+    await seedTrees(page, [60, 70, 80, 90, 100, 150]);
+    await page.evaluate(() => {
+      const origin = nearbyOrigin();
+      const latitude = origin.latitude + 0.004;
+      setNearbyAnchor(latitude, origin.longitude, projectLonLat(origin.longitude, latitude));
+    });
+    await waitForUiToSettle(page);
+    // The reader's own surroundings change while they browse elsewhere.
+    await page.evaluate(() => {
+      state.trees = state.trees.filter((tree) => !String(tree.id).startsWith("seed-")).concat(
+        [30, 40, 50, 60, 70].map((m, i) => {
+          const o = state.userLocation;
+          const latitude = o.latitude + m / 111320;
+          return { id: `n-${i}`, recordNumber: `${97000 + i}`, tagNumber: `${97000 + i}`, commonName: "New oak", latitude, longitude: o.longitude, point: projectLonLat(o.longitude, latitude) };
+        }),
+      );
+      selectOverview();
+    });
+    await page.locator("[data-action='reset-nearby-anchor']").click();
+    await waitForUiToSettle(page);
+    expect(await page.evaluate(() => state.nearbyAutoZoomOff)).toBe(false);
+    const ratio = await page.evaluate(() => {
+      const landed = state.viewport.scale;
+      stopViewportAnimation();
+      ensureOverviewTargetsVisible({ animate: false, force: true });
+      return landed / state.viewport.scale;
+    });
+    expect(ratio, "the camera is on the five-row frame, not a stale scale").toBeGreaterThan(0.97);
+    expect(ratio).toBeLessThan(1.03);
+  });
+
+  test("a cold-open #near= link starts on a sensible browse zoom, not a transient one", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await gotoAndWaitForMap(page, "/nearby#near=51.655204,0.065731&label=Far", { suppressAdventure: true });
+    await waitForNearbyDataLanded(page);
+    await expect.poll(() => page.evaluate(() => Boolean(state.nearbyAnchor))).toBe(true);
+    await waitForUiToSettle(page);
+    const view = await page.evaluate(() => ({
+      scale: state.viewport.scale, ratio: state.nearbyZoomRatio,
+      ring: walkingRadiusWorldUnits() * state.viewport.scale,
+      across: Math.min(bestVisibleCanvasRect({ assumeInspectorOpen: true }).width, bestVisibleCanvasRect({ assumeInspectorOpen: true }).height),
+    }));
+    // Whatever zoom the browse holds, the ring (walking radius) must be a legible size on screen: neither a speck nor
+    // enormous. A transient reveal scale would be well outside that.
+    expect(view.ring / view.across, "the ring is a sensible size on screen").toBeGreaterThan(0.1);
+    expect(view.ring / view.across).toBeLessThan(6);
+  });
+
+  test("the button announces itself again after it was hidden, and focus never falls to the page when it goes", async ({ page }) => {
+    await openNearby(page);
+    await seedTrees(page, [60, 70, 80, 90, 100, 150]);
+    await wheelZoom(page, 100);
+    await expect(zoomButton(page)).toBeVisible();
+    const status = page.locator("#nearbyZoomStatus");
+    await expect(status).toHaveText("Zoom to nearest 5");
+    await zoomButton(page).focus();
+    // Tilt the phone: the button goes while it has focus.
+    await page.evaluate(() => {
+      state.map3dEnabled = true;
+      state.compassHeadingTarget = 0; state.compassHeading = 0; state.renderedNavigationHeading = 0;
+      state.tiltBetaTarget = 60; state.tiltBetaSmoothed = 60;
+      state.compassLastEventAt = performance.now();
+      window.__keepCompassFresh = setInterval(() => { state.compassLastEventAt = performance.now(); }, 50);
+      requestDraw();
+    });
+    await expect(zoomButton(page)).toBeHidden();
+    expect(await page.evaluate(() => document.activeElement && document.activeElement !== document.body), "focus did not fall to the page").toBe(true);
+    await expect(status).toHaveText("");
+    await page.evaluate(() => { state.tiltBetaTarget = 0; state.tiltBetaSmoothed = 0; requestDraw(); });
+    await expect(zoomButton(page)).toBeVisible();
+    await expect(status, "announced again on re-appearing").toHaveText("Zoom to nearest 5");
+  });
+
+  test("the button is reached by Tab and activated by Enter", async ({ page }) => {
+    await openNearby(page);
+    await seedTrees(page, [60, 70, 80, 90, 100, 150]);
+    await wheelZoom(page, 100);
+    await expect(zoomButton(page)).toBeVisible();
+    await page.evaluate(() => document.activeElement && document.activeElement.blur());
+    let reached = false;
+    for (let i = 0; i < 40 && !reached; i++) {
+      await page.keyboard.press("Tab");
+      reached = await page.evaluate(() => document.activeElement && document.activeElement.id === "nearbyZoomButton");
+    }
+    expect(reached, "Tab reaches the button").toBe(true);
+    await page.keyboard.press("Enter");
+    await expect(zoomButton(page)).toBeHidden();
+    expect(await page.evaluate(() => state.nearbyAutoZoomOff)).toBe(false);
+  });
+
+  test("after the button is used with the list scrolled down, the focused heading is in view", async ({ page }) => {
+    await openNearby(page);
+    await seedTrees(page, [60, 70, 80, 90, 100, 150, 160, 170, 180, 190, 200, 210]);
+    await wheelZoom(page, 100);
+    await expect(zoomButton(page)).toBeVisible();
+    const scrolled = await page.evaluate(() => {
+      const scroller = document.querySelector(".inspector-scroll");
+      scroller.scrollTop = 600;
+      return scroller.scrollTop;
+    });
+    expect(scrolled, "precondition: the list is scrolled down").toBeGreaterThan(100);
+    await zoomButton(page).focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#inspectorTitle")).toBeFocused();
+    const visible = await page.evaluate(() => {
+      const scroller = document.querySelector(".inspector-scroll").getBoundingClientRect();
+      const heading = document.getElementById("inspectorTitle").getBoundingClientRect();
+      return heading.top >= scroller.top - 1 && heading.bottom <= scroller.bottom + 1;
+    });
+    expect(visible, "the focus target lies inside the scroller's visible box").toBe(true);
+  });
+
+  test("raising the phone with auto zoom on never steps the zoom in a single frame", async ({ page }) => {
+    await openNearby(page);
+    await seedTrees(page, [60, 70, 80, 90, 100, 150]);
+    await page.evaluate(() => {
+      state.map3dEnabled = true;
+      state.compassHeadingTarget = 0; state.compassHeading = 0; state.renderedNavigationHeading = 0;
+      state.compassLastEventAt = performance.now();
+      window.__keepCompassFresh = setInterval(() => { state.compassLastEventAt = performance.now(); }, 50);
+    });
+    await waitForUiToSettle(page);
+    const steps = await page.evaluate(() => new Promise((resolve) => {
+      const betas = [];
+      for (let b = 0; b <= 30; b += 1) betas.push(b);
+      for (let b = 30; b >= 0; b -= 1) betas.push(b);
+      const scales = [];
+      let i = 0;
+      const next = () => {
+        if (i >= betas.length) { resolve(scales); return; }
+        state.tiltBetaTarget = betas[i]; state.tiltBetaSmoothed = betas[i];
+        // What the compass tick does each frame while the phone is held up: re-solve the camera, un-forced.
+        alignHeadingUpNavigationViewport();
+        draw();
+        i += 1;
+        requestAnimationFrame(() => { scales.push(state.viewport.scale); next(); });
+      };
+      next();
+    }));
+    let largest = 1;
+    for (let i = 1; i < steps.length; i++) largest = Math.max(largest, steps[i] / steps[i - 1], steps[i - 1] / steps[i]);
+    expect(largest, `the largest single-frame step across a 0 to 30 to 0 degree sweep (${steps.length} frames)`).toBeLessThan(1.2);
+  });
+
+  // Presses the button in-page and counts the scales the camera shows strictly between where it started and where it
+  // lands: easing shows some, a cut shows none.
+  async function intermediateScalesWhenButtonPressed(page) {
+    return page.evaluate(() => new Promise((resolve) => {
+      const start = state.viewport.scale;
+      const seen = [];
+      document.getElementById("nearbyZoomButton").click();
+      const t0 = performance.now();
+      const sample = () => {
+        seen.push(state.viewport.scale);
+        if (performance.now() - t0 < 1500) requestAnimationFrame(sample);
+        else {
+          const end = seen[seen.length - 1];
+          const lo = Math.min(start, end), hi = Math.max(start, end);
+          resolve({ start, end, between: seen.filter((v) => v > lo * 1.001 && v < hi * 0.999).length });
+        }
+      };
+      sample();
+    }));
+  }
+
+  test("without reduced motion the button eases the camera over several frames", async ({ page }) => {
+    await openNearby(page);
+    await seedTrees(page, [60, 70, 80, 90, 100, 150]);
+    await wheelZoom(page, 300);
+    await waitForUiToSettle(page);
+    await expect(zoomButton(page)).toBeVisible();
+    const result = await intermediateScalesWhenButtonPressed(page);
+    expect(result.end / result.start, "the button really moves the camera").toBeGreaterThan(1.3);
+    expect(result.between, "an ease shows scales between the two").toBeGreaterThan(0);
+  });
+
   test("with reduced motion the button cuts to the frame instead of easing", async ({ browser }) => {
     const context = await browser.newContext({
       reducedMotion: "reduce", geolocation: FOREST_LOCATION, permissions: ["geolocation"],
@@ -396,11 +676,40 @@ test.describe("Nearby auto zoom", () => {
     await seedTrees(page, [60, 70, 80, 90, 100, 150]);
     await wheelZoom(page, 300);
     await waitForUiToSettle(page);
-    await zoomButton(page).click();
-    // Cut, not eased: the nearest five are in view as soon as the click returns.
-    const shown = await framing(page);
-    expect(shown.visible).toBe(shown.total);
+    await expect(zoomButton(page)).toBeVisible();
+    const result = await intermediateScalesWhenButtonPressed(page);
+    expect(result.end / result.start, "the button really moves the camera").toBeGreaterThan(1.3);
+    expect(result.between, "a cut shows no scale between the two").toBe(0);
     await context.close();
+  });
+
+  test("the button never covers the sheet's drag handle: hidden at a tall sheet and while minimized", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "mobile", "the bottom-sheet layout is the phone layout");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openNearby(page);
+    await seedTrees(page, [60, 70, 80, 90, 100, 150]);
+    await wheelZoom(page, 100);
+    await expect(zoomButton(page)).toBeVisible();
+    // The sheet at 85% of the screen (the handle's End key): no clear map above it.
+    await page.evaluate(() => { els.inspector.style.setProperty("--inspector-height", "85%"); });
+    await waitForUiToSettle(page); // the sheet's height transition has finished
+    await page.evaluate(() => requestDraw());
+    await expect(zoomButton(page)).toBeHidden();
+    const grip = await page.evaluate(() => {
+      const rect = document.getElementById("inspectorDragHandle").getBoundingClientRect();
+      const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+      return hit && hit.closest("#inspectorDragHandle") != null;
+    });
+    expect(grip, "the drag handle is what is at its own centre, not the button").toBe(true);
+    await page.evaluate(() => { els.inspector.style.removeProperty("--inspector-height"); });
+    await waitForUiToSettle(page);
+    await page.evaluate(() => requestDraw());
+    await expect(zoomButton(page)).toBeVisible();
+    // Minimized: the sheet is a strip, and the button would float in the middle of the map.
+    await page.evaluate(() => { setInspectorMinimized(true); });
+    await waitForUiToSettle(page);
+    await page.evaluate(() => requestDraw());
+    await expect(zoomButton(page)).toBeHidden();
   });
 });
 
