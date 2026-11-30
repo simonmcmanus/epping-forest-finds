@@ -287,11 +287,6 @@ async function waitForStableBoundingBox(locator, { timeout = 2000, interval = 50
 }
 
 /**
- * Wait until no viewport slide is in flight. moveCamera() (js/app.js) keeps
- * state.viewportAnimationFrame set for the length of a slide and clears it on landing, so
- * this is the real end of a pan or zoom rather than a guessed-at number of milliseconds.
- */
-/**
  * Nearby opens framed on you and the five nearest rows. A few specs build their scenario on the
  * denser walking-radius framing (clusters, a crowded You dot); they take the zoom by hand first, as a
  * reader who has zoomed out does (auto zoom off frames the ring), so the scenario is explicit.
@@ -305,6 +300,11 @@ async function holdRingFraming(page) {
   await waitForUiToSettle(page);
 }
 
+/**
+ * Wait until no viewport slide is in flight. moveCamera() (js/app.js) keeps
+ * state.viewportAnimationFrame set for the length of a slide and clears it on landing, so
+ * this is the real end of a pan or zoom rather than a guessed-at number of milliseconds.
+ */
 async function waitForViewportToSettle(page) {
   await page.waitForFunction(() => state.viewportAnimationFrame == null);
 }
