@@ -315,6 +315,9 @@ async function holdRingFraming(page) {
     ensureOverviewTargetsVisible({ animate: false, force: true });
   });
   await waitForUiToSettle(page);
+  // The snap counts as camera motion: the canvas stays at its capped resolution until it has been still
+  // for MOTION_STILL_MS, and a spec that reads canvas pixels next would sample the capped bitmap.
+  await page.waitForFunction(() => state.canvasMotion && state.canvasMotion.capped === false);
 }
 
 /**
