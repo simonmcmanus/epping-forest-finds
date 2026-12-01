@@ -16,6 +16,7 @@ const DEFAULT_TTL_MINUTES = 60;
 const SCORE_SHARDS = 256;
 const ADMIN_STATS_KEY = "admin-stats";
 const ADMIN_REPORTS_KEY = "admin-reports";
+const ADMIN_PIN_CORRECTIONS_KEY = "admin-pin-corrections";
 const ADMIN_REPORTS_MAX_PINS = 2000;
 
 function ttlMs() {
@@ -47,6 +48,18 @@ function adminReportsBlob(places, generatedAt) {
   // A bounded blob however many places are reported: the most recent pins, and how many were left off.
   const truncated = Math.max(0, pins.length - ADMIN_REPORTS_MAX_PINS);
   return { generatedAt, pins: pins.slice(0, ADMIN_REPORTS_MAX_PINS), unplaced, truncated };
+}
+
+// The admin Pin corrections view: trees walkers say are a little off. Fields are named here (see
+// computeCommunityState), most reporters first, then the biggest offset; bounded like the pins.
+function adminPinCorrectionsBlob(rows, generatedAt) {
+  const num = (v) => Number(v) || 0;
+  const clean = (rows || []).map((r) => ({
+    key: String(r.key), listedLat: num(r.listedLat), listedLon: num(r.listedLon), reportedLat: num(r.reportedLat), reportedLon: num(r.reportedLon),
+    offsetMetres: num(r.offsetMetres), n: num(r.n), verifiers: num(r.verifiers), accuracyMetres: num(r.accuracyMetres), t: num(r.t),
+  }));
+  clean.sort((a, b) => b.n - a.n || b.offsetMetres - a.offsetMetres || a.key.localeCompare(b.key));
+  return { generatedAt, rows: clean.slice(0, ADMIN_REPORTS_MAX_PINS), truncated: Math.max(0, clean.length - ADMIN_REPORTS_MAX_PINS) };
 }
 
 const EMPTY_SCORE = { points: 0, reports: 0, verified: 0, confirmed: 0, validated: 0, fixed: 0 };
@@ -101,13 +114,14 @@ async function rebuildComputed(store, { strict = false, fetchJson = null } = {})
     }
   }
   const state = computeCommunityState(reports, validations, owners, { adventureTargets, adventureReportIds });
-  const { overlay, conflicts, conflictDetails, scores, rewards, adventureReports, adminPlaces } = state;
+  const { overlay, conflicts, conflictDetails, scores, rewards, adventureReports, adminPlaces, adminPinCorrections } = state;
   const generatedAt = Date.now();
   const shards = {};
   for (const [id, score] of Object.entries(scores)) (shards[scoreShard(id)] ||= Object.create(null))[id] = score;
   await mapLimit(Object.entries(shards), 25, ([shard, map]) => store.put(`scores/${shard}`, { generatedAt, scores: map }));
   await store.put(ADMIN_STATS_KEY, { generatedAt, ...communityAdminStats(reports, state, generatedAt) });
   await store.put(ADMIN_REPORTS_KEY, adminReportsBlob(adminPlaces, generatedAt));
+  await store.put(ADMIN_PIN_CORRECTIONS_KEY, adminPinCorrectionsBlob(adminPinCorrections, generatedAt));
   await store.put(LEADERBOARD_KEY, await buildLeaderboard(store, scores, owners, { generatedAt }));
   const computed = { generatedAt, overlay, conflicts, conflictDetails, rewards, adventureReports, reportCount: reports.length };
   await store.put("computed", computed);
@@ -147,6 +161,14 @@ async function loadAdminReports(store, { fetchJson = null } = {}) {
   return store.get(ADMIN_REPORTS_KEY);
 }
 
+// The admin Pin corrections rows, as of the last rebuild; a missing blob is rebuilt once.
+async function loadAdminPinCorrections(store, { fetchJson = null } = {}) {
+  const stored = await store.get(ADMIN_PIN_CORRECTIONS_KEY);
+  if (stored) return stored;
+  await rebuildComputed(store, { fetchJson });
+  return store.get(ADMIN_PIN_CORRECTIONS_KEY);
+}
+
 // The admin leaderboard, as of the last rebuild. Names are personal data: only the admin path may serve it.
 async function loadAdminLeaderboard(store, { fetchJson = null } = {}) {
   const stored = await store.get(LEADERBOARD_KEY);
@@ -160,4 +182,4 @@ async function loadScore(store, deviceId) {
   return { ...EMPTY_SCORE, ...((shard && shard.scores && shard.scores[deviceId]) || {}), generatedAt: shard ? shard.generatedAt : 0 };
 }
 
-module.exports = { ADMIN_REPORTS_MAX_PINS, loadComputed, rebuildComputed, loadAdminStats, loadAdminReports, adminReportsBlob, loadAdminLeaderboard, loadScore, scoreShard, EMPTY_SCORE, loadAdventureTargets };
+module.exports = { ADMIN_REPORTS_MAX_PINS, loadComputed, rebuildComputed, loadAdminStats, loadAdminReports, adminReportsBlob, adminPinCorrectionsBlob, loadAdminPinCorrections, loadAdminLeaderboard, loadScore, scoreShard, EMPTY_SCORE, loadAdventureTargets };

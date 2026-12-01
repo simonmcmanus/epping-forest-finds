@@ -264,6 +264,33 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
     });
   }
 
+  // Trees whose pin walkers say is a little off (spec-admin.md, "Pin corrections"): near, latest-per-voter
+  // VERIFIED_OFFSET reports, one row per tree target. Whitelisted fields only, so no reporter detail can leak.
+  const adminPinCorrections = [];
+  for (const [target, list] of byTarget) {
+    if (target.startsWith("new:") || isPlaceTarget(target)) continue;
+    const near = list.filter(isNear);
+    const offsets = near.filter((r) => r.kind === "tree" && r.status === "VERIFIED_OFFSET");
+    if (!offsets.length) continue;
+    const at = [...list].sort((a, b) => (a.ts || 0) - (b.ts || 0) || String(a.id).localeCompare(String(b.id)))
+      .find((r) => Number.isFinite(r.targetLat) && Number.isFinite(r.targetLon));
+    if (!at) continue; // nothing to measure the offset against
+    const reportedLat = offsets.reduce((a, r) => a + r.newLat, 0) / offsets.length;
+    const reportedLon = offsets.reduce((a, r) => a + r.newLon, 0) / offsets.length;
+    adminPinCorrections.push({
+      key: target,
+      listedLat: Number(at.targetLat.toFixed(6)),
+      listedLon: Number(at.targetLon.toFixed(6)),
+      reportedLat: Number(reportedLat.toFixed(6)),
+      reportedLon: Number(reportedLon.toFixed(6)),
+      offsetMetres: Math.round(distanceMetres(at.targetLat, at.targetLon, reportedLat, reportedLon)),
+      n: offsets.length,
+      verifiers: near.filter((r) => r.status === "VERIFIED").length,
+      accuracyMetres: Math.min(...offsets.map((r) => r.accuracy)),
+      t: Math.max(...offsets.map((r) => r.ts || 0)),
+    });
+  }
+
   // Scores. Verify = 1 point at once; +1 when an independent device agrees. New find = 1,
   // +3 once a second device finds it. A question that the community upheld = 2.
   const scores = Object.create(null);
@@ -331,7 +358,7 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
       score.fixed += 1;
     }
   }
-  return { overlay, conflicts, conflictDetails, scores, rewards, adventureReports: [...adventureReports], adminPlaces };
+  return { overlay, conflicts, conflictDetails, scores, rewards, adventureReports: [...adventureReports], adminPlaces, adminPinCorrections };
 }
 
 // What a contributor sees against one of their own reports, from the hourly snapshot.
