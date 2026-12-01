@@ -298,8 +298,9 @@ jobs:
               map. Read scripts/report/report-data.schema.md for the exact
               JSON shape, then run:
                 python3 scripts/report/render_report.py <report-data.json>
-              It writes reports/epping-forest-ledger-<date>.html itself and
-              refuses to write anything containing technical jargon (file
+              It writes reports/epping-forest-ledger-<date>.html and the
+              email's map picture reports/epping-forest-ledger-<date>-map.png
+              itself and refuses to write anything containing technical jargon (file
               names, OSM ids, branch/PR/git talk) -- if it errors for that
               reason, rewrite the offending sentence in report-data.json in
               plain English and run it again. See step 6.
@@ -864,7 +865,10 @@ jobs:
                nothing to clean up or risk committing by mistake -- and
                running:
                  python3 scripts/report/render_report.py /tmp/report-data.json
-               Only the rendered HTML this produces gets committed, as part
+               Only the rendered HTML and its map picture (the matching
+               -map.png beside it, which the Ledger email embeds) this
+               produces get committed (before pushing, check `git status`
+               shows no untracked reports/*-map.png left behind), as part
                of the same branch/PR as the data change (or, if the
                changeset was empty, on a small standalone branch/PR of its
                own, same merge rule). Never commit a Markdown copy, working

@@ -32,6 +32,20 @@ async function settle(page) {
   await settleMapIconsAndDraw(page);
 }
 
+// Open Your Finds from a tree's page, once the score and the report list have both landed (the log redraws when they do,
+// so a shot or a press before then can land on the old list).
+async function openYourFindsLog(page, count) {
+  await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+  const landed = Promise.all([
+    page.waitForResponse((r) => /community\/overlay\?me=/.test(r.url()) && !r.url().includes("list=")),
+    page.waitForResponse((r) => /community\/overlay\?me=/.test(r.url()) && r.url().includes("list=")),
+  ]);
+  await page.click("#reportToggle");
+  await landed;
+  await expect(page.locator(".community-log-item")).toHaveCount(count);
+  await settle(page);
+}
+
 test.describe("Community screen snapshots", () => {
   test("snapshot: community screen, signed out", async ({ page }) => {
     await page.clock.setFixedTime(FROZEN_NOW);
@@ -133,6 +147,71 @@ test.describe("Community screen snapshots", () => {
     await expect(log).toHaveScreenshot("community-your-finds-category-icons.png");
   });
 
+  test("snapshot: community screen, Your Finds row pressed", async ({ page }) => {
+    const now = FROZEN_NOW.getTime();
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await page.addInitScript(({ now, treeKey, placeKey }) => {
+      if (localStorage.getItem("seeded-row-pressed")) return;
+      localStorage.setItem("seeded-row-pressed", "1");
+      localStorage.setItem("ff-community-local-v1", JSON.stringify({
+        [treeKey]: { id: "snap-pressed-tree", kind: "tree", status: "VERIFIED", ts: now - 60_000 },
+        [placeKey]: { id: "snap-pressed-place", kind: "place", status: "OPEN_CONFIRMED", name: "Bald Faced Stag", ts: now - 120_000 },
+        "feedback:snap-pressed-fb": { id: "snap-pressed-fb", kind: "feedback", status: "FEEDBACK", name: "A note", ts: now - 180_000 },
+      }));
+    }, { now, treeKey: `tree:${FIXTURE_TREE.recordNumber}`, placeKey: `place:id:${PLACE.id}` });
+    await mockCommunity(page, { me: { signedIn: false } });
+    await openYourFindsLog(page, 3);
+    const rows = page.locator(".community-log-item");
+    // The pressed tile sinks only for visitors who allow motion, so motion is on for this one.
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await settle(page);
+    // Held down (a finger's press looks the same): the tree's tile, with the other two at rest around it.
+    const pressed = rows.filter({ hasText: "English Oak" });
+    await pressed.hover({ position: { x: 8, y: 8 } });
+    await page.mouse.down();
+    await expect.poll(() => pressed.evaluate((el) => el.matches(":active"))).toBe(true);
+    expect(await rows.filter({ hasText: "A note" }).evaluate((el) => el.matches(":active")), "only the pressed tile is held down").toBe(false);
+    await expect(page.locator("#communityLog")).toHaveScreenshot("community-your-finds-row-pressed.png");
+  });
+
+  test("snapshot: community screen, Your Finds row with View on GitHub", async ({ page }) => {
+    const now = FROZEN_NOW.getTime();
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await page.addInitScript(({ now, treeKey, placeKey }) => {
+      if (localStorage.getItem("seeded-github-link")) return;
+      localStorage.setItem("seeded-github-link", "1");
+      localStorage.setItem("ff-community-local-v1", JSON.stringify({
+        [treeKey]: { id: "snap-link-tree", kind: "tree", status: "VERIFIED", ts: now - 60_000 },
+        [placeKey]: { id: "snap-link-place", kind: "place", status: "CLOSED", name: "Bald Faced Stag", ts: now - 120_000, issueUrl: "https://github.com/example/example/issues/1" },
+      }));
+    }, { now, treeKey: `tree:${FIXTURE_TREE.recordNumber}`, placeKey: `place:id:${PLACE.id}` });
+    await mockCommunity(page, { me: { signedIn: false } });
+    await openYourFindsLog(page, 2);
+    await expect(page.getByRole("link", { name: "View on GitHub" })).toBeVisible();
+    await expect(page.locator("#communityLog")).toHaveScreenshot("community-your-finds-github-link.png");
+  });
+
+  test("snapshot: community screen, Your Finds filter with nothing to show", async ({ page }) => {
+    const now = FROZEN_NOW.getTime();
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await page.addInitScript(({ now }) => {
+      if (localStorage.getItem("seeded-empty-filter")) return;
+      localStorage.setItem("seeded-empty-filter", "1");
+      localStorage.setItem("ff-community-local-v1", JSON.stringify({
+        "tree:1": { id: "snap-empty-01", kind: "tree", status: "VERIFIED", ts: now - 86_400_000 },
+        "tree:2": { id: "snap-empty-02", kind: "tree", status: "VERIFIED", ts: now - 2 * 86_400_000 },
+        "tree:3": { id: "snap-empty-03", kind: "tree", status: "VERIFIED", ts: now - 3 * 86_400_000 },
+      }));
+    }, { now });
+    await mockCommunity(page, { me: { signedIn: false } });
+    await openYourFindsLog(page, 3);
+    await page.click("[data-action='community-log-filter'][data-filter='attention']");
+    await expect(page.locator(".community-empty-filter")).toContainText("Nothing needs attention");
+    await expect(page.locator(".community-log-item")).toHaveCount(0);
+    await settle(page);
+    await expect(page.locator("#communityLog")).toHaveScreenshot("community-your-finds-filter-empty.png");
+  });
+
   test("snapshot: community screen, Your Finds loading", async ({ page }) => {
     await page.clock.setFixedTime(FROZEN_NOW);
     await mockCommunity(page, { me: { signedIn: false } });
@@ -216,6 +295,7 @@ test.describe("Nearby row clue snapshots", () => {
 
   test("snapshot: Nearby clue, you reported a problem", async ({ page }) => {
     const row = await openRow(page, { local: { [treeKey]: mine("NOT_HERE") } });
+    await expect(row).toHaveClass(/is-reported/);
     await shoot(page, row, "nearby-clue-you-problem.png", "Problem reported by you");
   });
 
@@ -239,11 +319,76 @@ test.describe("Nearby row clue snapshots", () => {
     await shoot(page, row, "nearby-clue-place-confirmed.png", "Verified by you");
   });
 
+  test("snapshot: Nearby clue, you reported a place problem", async ({ page }) => {
+    const row = await openRow(page, { local: { [`place:id:${PLACE.id}`]: mine("CLOSED") }, place: true });
+    await expect(row).toHaveClass(/is-reported/);
+    await shoot(page, row, "nearby-clue-place-problem.png", "Problem reported by you");
+  });
+
   test("snapshot: Nearby clue, no report", async ({ page }) => {
     const row = await openRow(page, {});
     // The shared overlay has been applied (an empty answer leaves this tree never checked), so the frame cannot precede the cue.
     await expect(row.locator(".nearest-community-slot")).toContainText("Not checked yet");
     await shoot(page, row, "nearby-clue-none.png");
+  });
+
+  // A row held down (a finger's press looks the same as the mouse's), shot as its list slot so the sink around it
+  // shows. Motion is on for these, because the pressed row sinks only for visitors who allow it.
+  async function holdDown(page, row) {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await expect(row).toBeVisible();
+    await waitForUiToSettle(page);
+    await row.hover();
+    await page.mouse.down();
+    await expect.poll(() => row.evaluate((el) => el.matches(":active"))).toBe(true);
+    return row.locator("xpath=..");
+  }
+
+  test("snapshot: Nearby row pressed", async ({ page }) => {
+    const row = await openRow(page, {});
+    const slot = await holdDown(page, row);
+    await expect(row.locator(".nearest-community-slot")).toBeEmpty();
+    await expect(slot).toHaveScreenshot("nearby-row-pressed.png");
+  });
+
+  test("snapshot: Nearby row pressed, verified", async ({ page }) => {
+    const row = await openRow(page, { local: { [treeKey]: mine("VERIFIED") } });
+    await expect(row).toHaveClass(/is-verified/);
+    const slot = await holdDown(page, row);
+    await expect(slot).toHaveScreenshot("nearby-row-pressed-verified.png");
+  });
+
+  test("snapshot: Nearby row pressed, reported", async ({ page }) => {
+    const row = await openRow(page, { local: { [treeKey]: mine("NOT_HERE") } });
+    await expect(row).toHaveClass(/is-reported/);
+    const slot = await holdDown(page, row);
+    await expect(slot).toHaveScreenshot("nearby-row-pressed-reported.png");
+  });
+
+  test("snapshot: Nearby row pressed, beyond radius", async ({ page }) => {
+    await openRow(page, { place: true });
+    // Pubs in reach, then cows 4 km further out than the walking radius reaches: the cows are beyond-radius rows.
+    await page.evaluate(() => {
+      // Standing at the pub: the camera fit that follows needs the position's map point as well.
+      state.userLocation.point = projectLonLat(state.userLocation.longitude, state.userLocation.latitude);
+      const origin = nearbyOrigin();
+      state.cows = [0.04, 0.05, 0.06].map((offset, index) => {
+        const latitude = origin.latitude + offset;
+        const longitude = origin.longitude;
+        return { serialNo: `far-cow-${index}`, latitude, longitude, point: projectLonLat(longitude, latitude) };
+      });
+      state.walkingDistanceMinutes = 30;
+      state.showAllOutsideRadius = false;
+      state.nearestItemsCount = 1000;
+      setOverviewFilters(["pubs", "cows"]);
+      selectOverview();
+    });
+    const beyond = page.locator("#inspectorBody .nearest-item.out-of-radius");
+    await expect(beyond).toHaveCount(3);
+    const row = beyond.first();
+    await expect(row).toHaveCSS("opacity", "0.85");
+    const slot = await holdDown(page, row);
+    await expect(slot).toHaveScreenshot("nearby-row-pressed-beyond-radius.png");
   });
 });
 

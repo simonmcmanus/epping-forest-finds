@@ -603,14 +603,16 @@ function communityNearestClueSlotHtml(type, item) {
   return `<span class="nearest-community-slot" data-community-clue-target="${escapeHtml(target)}">${communityNearestClueInnerHtml(target)}</span>`;
 }
 
-// A row for something the user has verified keeps a faint green tint (the class is rendered with the
-// row and kept in step by communityRefreshVerifiedSlots), so verified items stay marked on later visits.
-// A tree row that could still earn this walker something gets a faint gold edge instead (is-high-value);
-// the two never meet, because a tree they have reported on is no longer high value.
+// A row for something the user has checked keeps a quiet ring (the class is rendered with the row and kept in
+// step by communityRefreshVerifiedSlots), so checked items stay marked on later visits: green (is-verified) for
+// their own verify or confirm, amber (is-reported) for their own problem report. The two are mutually exclusive
+// because the own status is a single value. Only the user's own report marks a row: other people's overlay state
+// shows in the clue alone. A tree row that could still earn this walker something gets a faint gold edge instead
+// (is-high-value); a row with the walker's own report, verified or reported, is never high value.
 function communityNearestRowStateClass(type, item) {
   const target = communityNearestTarget(type, item);
-  if (!target) return "";
-  if (communityNearestRowIsVerified(target)) return " is-verified";
+  const rowState = communityNearestRowState(target);
+  if (rowState) return ` is-${rowState}`;
   return type === "tree" && communityHighValueKindForTarget(target) ? " is-high-value" : "";
 }
 
@@ -671,10 +673,12 @@ function communityHighValueChanged() {
   if (typeof requestDraw === "function") requestDraw();
 }
 
-function communityNearestRowIsVerified(target) {
-  if (!target || !communityEnabled()) return false;
+// "verified", "reported" (any other status: the same split as the clue's positive and problem variants) or "".
+function communityNearestRowState(target) {
+  if (!target || !communityEnabled()) return "";
   const mine = communityReadLocal()[target];
-  return Boolean(mine && (mine.status === "VERIFIED" || mine.status === "OPEN_CONFIRMED"));
+  if (!mine || !mine.status) return "";
+  return mine.status === "VERIFIED" || mine.status === "OPEN_CONFIRMED" ? "verified" : "reported";
 }
 
 function communityRefreshVerifiedSlots() {
@@ -686,9 +690,10 @@ function communityRefreshVerifiedSlots() {
     const row = slot.closest(".nearest-item");
     if (row) {
       const target = slot.dataset.communityClueTarget;
-      const verified = communityNearestRowIsVerified(target);
-      row.classList.toggle("is-verified", verified);
-      row.classList.toggle("is-high-value", !verified && target.startsWith("tree:") && Boolean(communityHighValueKindForTarget(target)));
+      const rowState = communityNearestRowState(target);
+      row.classList.toggle("is-verified", rowState === "verified");
+      row.classList.toggle("is-reported", rowState === "reported");
+      row.classList.toggle("is-high-value", !rowState && target.startsWith("tree:") && Boolean(communityHighValueKindForTarget(target)));
     }
   });
   // A tree detail can be rendered before the optimistic report has been written (or while the

@@ -20,7 +20,12 @@ not dispatch the local specialist roster again or repeat formatting/style checks
   Claude App that opens implementation PRs; other bots remain excluded.
   The base checkout supplies trusted review guidance. PR
   titles, descriptions, files and model output remain untrusted review data.
-The context JSON is formatted for bounded line-range reads. Reviewers finish all changed files even
+The review packet scales with the PR: `review-context.json` is small metadata (pinned SHAs, title,
+requirements capped at 10000 characters, one line per changed file with `patch_file`, `patch_bytes`
+and `patch_lines`). Each patch is a real unified-diff file `review-patches/NNNN.patch`, numbered by
+position and never named from the PR-controlled path; `patch_file` is `null` when GitHub supplied
+none. The model reads patches in bounded line ranges; the publisher re-reads files from the API.
+Reviewers finish all changed files even
 after finding a defect; findings do not imply an incomplete review.
 The inspection starts from supplied patches. For each changed behaviour it reads the full governing
 spec section and the source ranges and callers it touches, and reads a full changed file when a
@@ -35,7 +40,7 @@ affected findings and dependencies. Uncertain impact still requires the full app
 
 - The model uses Sonnet with a 60-turn limit and returns structured JSON with
   the reviewed head/base SHAs, a completeness flag and at most 20 P0–P2 findings. A
-  finding names its Standards/Spec axis and a changed line (RIGHT addition or LEFT deletion), and states
+  finding names its Standards/Spec axis and a changed line (RIGHT addition or LEFT deletion, numbered in the changed file from the hunk headers, not in the patch file), and states
   the concrete triggering state, wrong result and expected correction. A review
   that cannot finish must return `complete: false`; truncation is not approval.
 - `claude-review`, named **Claude PR review** to retain the required-check name,

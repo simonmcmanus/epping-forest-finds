@@ -36,6 +36,18 @@ test('a completed failure wakes the steward but a new pending head waits', () =>
   assert.equal(failed.notify, true);
   assert.equal(failed.counts.failed, 1);
 });
+test('one failed required check wakes the steward while sibling checks are still running', () => {
+  const data = response();
+  const nodes = pr(data).commits.nodes[0].commit.statusCheckRollup.contexts.nodes;
+  nodes.push({ __typename: 'CheckRun', name: 'E2E tests', status: 'IN_PROGRESS', conclusion: null, checkSuite: { app: { slug: 'actions' } } });
+  const before = changedStatus(data);
+  assert.equal(before.notify, false, 'pending checks alone stay quiet');
+  nodes[0].status = 'COMPLETED'; nodes[0].conclusion = 'FAILURE';
+  const early = changedStatus(data, before);
+  assert.equal(early.counts.failed, 1);
+  assert.equal(early.counts.pending, 1);
+  assert.equal(early.notify, true, 'a red check must not wait for the rest of the rollup');
+});
 test('outdated unresolved findings remain visible and new threads change state', () => {
   const data = response();
   const before = changedStatus(data);

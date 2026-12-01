@@ -15728,6 +15728,11 @@ test("a Nearby tree row stands out as high value, never together with the verifi
     assert.ok(second.includes("Needs a second check") && second.includes("Verified by 1 person"), "a verified-once tree says it needs a second check beside the community count");
     assert.ok(!app.communityNearestClueSlotHtml("tree", confirmed).includes("check"), "a confirmed tree carries neither wording");
 
+    app.communityWriteLocal({ "tree:910012": { id: "mine-problem", status: "NOT_HERE", ts: 1 } });
+    assert.equal(app.communityNearestRowStateClass("tree", verifiedOnce), " is-reported", "a problem this walker reported is amber, never gold");
+    assert.equal(app.communityNearestRowStateClass("tree", unchecked), " is-high-value", "an unreported never-checked tree still stands out");
+    app.communityWriteLocal({});
+
     for (const type of ["cow", "path", "water"]) {
       assert.equal(app.communityNearestRowStateClass(type, { id: "910011", recordNumber: "910011" }), "", `${type} rows never stand out`);
     }
