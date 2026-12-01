@@ -4,7 +4,7 @@
 const auth = require("./lib/auth-session");
 const { openStore } = require("./lib/community-store");
 const { accountOf } = require("./lib/community-account");
-const { cleanUsername, clearChosenName, describeNames, readProviderName, saveChosenName, USERNAME_ERRORS } = require("./lib/community-username");
+const { cleanUsername, clearChosenName, describeNames, readProviderName, saveChosenName, strictReads, USERNAME_ERRORS } = require("./lib/community-username");
 
 // Tests hand in a store of their own so nothing touches disk.
 let storeOverride = null;
@@ -24,19 +24,20 @@ exports.handler = async (event) => {
   // A body without a `name` is malformed; only an explicit null (or a blank name) clears.
   const cleaned = input && typeof input === "object" && !Array.isArray(input) ? cleanUsername(input.name) : { ok: false, error: USERNAME_ERRORS.unreadable };
   if (!cleaned.ok) return respond(400, { error: cleaned.error });
-  let store;
   let account;
+  let given;
   try {
-    store = getStore(event);
-    account = await accountOf(store, session);
+    const store = getStore(event);
+    // Every read that decides what is written goes through strict reads: a read error that looked like "nothing
+    // there" would write the name under the wrong account (an alias that failed to load looks like "not merged") or
+    // answer with a wrong default. All reads come before the write, so a 503 always means the name was not saved.
+    const reads = strictReads(store);
+    account = await accountOf(reads, session);
+    given = await readProviderName(reads, account);
     if (cleaned.name) await saveChosenName(store, account, cleaned.name);
     else await clearChosenName(store, account);
   } catch {
     return respond(503, { error: "Couldn't save your name just now. Try again." });
   }
-  // The name is saved. Only the default shown beside it is read back, and if that cannot be read the session's
-  // name stands in for it rather than turning a saved name into an error.
-  let given = "";
-  try { given = await readProviderName(store, account); } catch { /* the session's name is the default shown */ }
   return respond(200, { ok: true, ...describeNames(session, { chosen: cleaned.name, given }) });
 };

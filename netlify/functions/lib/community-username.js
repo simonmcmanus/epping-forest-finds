@@ -47,6 +47,12 @@ function tidyProviderName(raw) {
   return cutCharacters(tidy, USERNAME_MAX).trim();
 }
 
+// A view of the store whose reads throw on a storage error. The real adapter's `get` turns one into "nothing there",
+// which on the name paths would pick the wrong account (an alias read that fails looks like "not merged") or look like
+// a missing default (and be overwritten). Only those paths read through it; a store without `getStrict` (a test
+// double) is used as it is.
+const strictReads = (store) => (store.getStrict ? { ...store, get: (key) => store.getStrict(key) } : store);
+
 const storedName = (record) => (record && typeof record.name === "string" && record.name.trim() ? record.name : "");
 
 // The three fields /api/auth/me and /api/auth/name return: what to show, the provider's default, and whether the
@@ -82,6 +88,7 @@ module.exports = {
   USERNAME_ERRORS,
   nameKey,
   defaultKey,
+  strictReads,
   cleanUsername,
   tidyProviderName,
   describeNames,

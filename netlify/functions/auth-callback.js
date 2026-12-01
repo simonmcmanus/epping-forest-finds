@@ -5,7 +5,7 @@ const auth = require("./lib/auth-session");
 const adminAuth = require("./lib/admin-auth");
 const { openStore } = require("./lib/community-store");
 const { accountKey, accountOf, mergeAccounts } = require("./lib/community-account");
-const { saveProviderName } = require("./lib/community-username");
+const { saveProviderName, strictReads } = require("./lib/community-username");
 
 // Tests hand in a store of their own so nothing touches disk.
 let storeOverride = null;
@@ -75,7 +75,9 @@ exports.handler = async (event) => {
       // answered): a store failure must never fail the sign-in, and /api/auth/me retries it.
       try {
         const store = getStore(event);
-        await saveProviderName(store, await accountOf(store, session), provided);
+        // The account is found with strict reads, so a failed alias read skips the write instead of keeping the name
+        // under a merged-away login's own key.
+        await saveProviderName(store, await accountOf(strictReads(store), session), provided);
       } catch { /* the sign-in itself stands */ }
     }
     return back(event, pending.ret, [auth.sessionCookie(session, secure), cleared]);

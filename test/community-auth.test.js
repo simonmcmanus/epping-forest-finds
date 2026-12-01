@@ -902,7 +902,7 @@ test("me still answers with the session's own name when the store cannot be read
   await withNameStore(flaky(base, { get: () => true }), async () => {
     const res = await meHandler.handler({ headers: { cookie: signedInCookie("auth0|9", { name: "Session Sam" }) } });
     assert.strictEqual(res.statusCode, 200);
-    assert.deepStrictEqual(JSON.parse(res.body), { signedIn: true, name: "Session Sam", defaultName: "Session Sam", custom: false, account: key });
+    assert.deepStrictEqual(JSON.parse(res.body), { signedIn: true, name: "Session Sam", defaultName: "Session Sam", custom: false, account: key, namesUnavailable: true });
   });
   // Only the names failing is not the same as the whole store failing: the merged account still resolves.
   const a = account.accountKey("auth0|a");
@@ -910,7 +910,7 @@ test("me still answers with the session's own name when the store cannot be read
   const merged = flaky(memoryStore({ [`accountalias/${a}`]: { to: b }, [`accountname/${b}`]: { name: "Sunny", at: 2 } }), { get: (k) => k.startsWith("accountname/") || k.startsWith("accountdefault/") });
   await withNameStore(merged, async () => {
     const me = await callMe(signedInCookie("auth0|a", { name: "Session Ana" }));
-    assert.deepStrictEqual(me, { signedIn: true, name: "Session Ana", defaultName: "Session Ana", custom: false, account: b });
+    assert.deepStrictEqual(me, { signedIn: true, name: "Session Ana", defaultName: "Session Ana", custom: false, account: b, namesUnavailable: true });
   });
 });
 
@@ -1142,14 +1142,13 @@ test("naming: a storage failure is reported as one the person can retry, and cha
   }
 });
 
-test("naming: a saved name still reports success when only the default cannot be read back", async () => {
+test("naming: a default that cannot be read means nothing is saved and the answer is a retryable 503", async () => {
   const key = account.accountKey("auth0|9");
   const base = memoryStore();
   await withNameStore(flaky(base, { get: (k) => k.startsWith("accountdefault/") }), async () => {
     const res = await postName(signedInCookie("auth0|9", { name: "Session Sam" }), { name: "Sunny" });
-    assert.strictEqual(res.statusCode, 200);
-    assert.deepStrictEqual(JSON.parse(res.body), { ok: true, name: "Sunny", defaultName: "Session Sam", custom: true });
-    assert.strictEqual((await base.get(`accountname/${key}`)).name, "Sunny");
+    assert.strictEqual(res.statusCode, 503);
+    assert.strictEqual(await base.get(`accountname/${key}`), null, "the name was not saved, so the 503 is true");
   });
 });
 
@@ -1233,4 +1232,105 @@ test("a display name that cannot be removed in a merge does not fail or undo it,
   assert.strictEqual(warnings.length, 1);
   assert.ok(warnings[0].includes(`accountname/${a}`), "the log names the record to remove by hand");
   assert.strictEqual("namesNotRemoved" in (await account.mergeAccounts(base, account.accountKey("auth0|c"), b)), false, "a clean merge carries no such field");
+});
+
+// --- Names read strictly ---
+// The real store's `get` turns a storage error into "nothing there" (`getStrict` is the one that throws). Every double
+// below has that shape, because one whose `get` throws proves nothing about production.
+const productionShape = (store, failing) => ({
+  ...store,
+  async get(key) { return failing(key) ? null : store.get(key); },
+  async getStrict(key) { if (failing(key)) throw new Error("read failed"); return store.get(key); },
+});
+
+test("naming: a read that fails while finding the account is a retryable 503, and never writes the name under the wrong account", async () => {
+  const a = account.accountKey("auth0|a");
+  const b = account.accountKey("auth0|b");
+  const base = countingStore(memoryStore({ [`accountalias/${a}`]: { to: b }, [`accountname/${b}`]: { name: "Chosen B", at: 1 } }));
+  await withNameStore(productionShape(base, (key) => key === `accountalias/${a}`), async () => {
+    for (const body of [{ name: "Moonlit" }, { name: null }]) {
+      const res = await postName(signedInCookie("auth0|a"), body);
+      assert.strictEqual(res.statusCode, 503, JSON.stringify(body));
+      assert.deepStrictEqual(JSON.parse(res.body), { error: "Couldn't save your name just now. Try again." });
+    }
+    assert.deepStrictEqual(base.puts, [], "nothing was written");
+    assert.strictEqual(base.has(`accountname/${a}`), false, "not under the merged-away login's own key");
+    assert.strictEqual((await base.get(`accountname/${b}`)).name, "Chosen B", "and the survivor's name is untouched");
+  });
+});
+
+test("naming: a read that fails on the provider's default is a retryable 503 that saves nothing, not a 200 with a wrong default", async () => {
+  const key = account.accountKey("auth0|9");
+  const base = countingStore(memoryStore({ [`accountdefault/${key}`]: { name: "Provider Sam", at: 1 } }));
+  await withNameStore(productionShape(base, (k) => k.startsWith("accountdefault/")), async () => {
+    const res = await postName(signedInCookie("auth0|9", { name: "Session Sam" }), { name: "Sunny" });
+    assert.strictEqual(res.statusCode, 503);
+    assert.deepStrictEqual(JSON.parse(res.body), { error: "Couldn't save your name just now. Try again." });
+    assert.deepStrictEqual(base.puts, [], "so a 503 always means the name was not saved");
+  });
+});
+
+test("naming: with every read working the strict path saves the name as before", async () => {
+  const key = account.accountKey("auth0|9");
+  const base = memoryStore({ [`accountdefault/${key}`]: { name: "Provider Sam", at: 1 } });
+  await withNameStore(productionShape(base, () => false), async () => {
+    const res = await postName(signedInCookie("auth0|9"), { name: "Sunny" });
+    assert.deepStrictEqual(JSON.parse(res.body), { ok: true, name: "Sunny", defaultName: "Provider Sam", custom: true });
+    assert.strictEqual((await base.get(`accountname/${key}`)).name, "Sunny");
+  });
+});
+
+test("me says the names are unavailable, rather than showing the wrong ones, when a read of them fails", async () => {
+  const key = account.accountKey("auth0|9");
+  const base = memoryStore({ [`accountname/${key}`]: { name: "Sunny", at: 1 }, [`accountdefault/${key}`]: { name: "Provider Sam", at: 1 } });
+  const picture = "https://img.example.test/a.png";
+  for (const failing of [(k) => k.startsWith("accountname/"), (k) => k.startsWith("accountdefault/")]) {
+    await withNameStore(productionShape(base, failing), async () => {
+      const res = await meHandler.handler({ headers: { cookie: signedInCookie("auth0|9", { name: "Session Sam", picture }) } });
+      assert.strictEqual(res.statusCode, 200);
+      assert.deepStrictEqual(JSON.parse(res.body), { signedIn: true, name: "Session Sam", defaultName: "Session Sam", custom: false, account: key, picture, namesUnavailable: true });
+    });
+  }
+  await withNameStore(productionShape(base, () => false), async () => {
+    const me = await callMe(signedInCookie("auth0|9", { name: "Session Sam" }));
+    assert.deepStrictEqual(me, { signedIn: true, name: "Sunny", defaultName: "Provider Sam", custom: true, account: key }, "the flag is absent when the names were read");
+  });
+});
+
+test("me never overwrites a stored default when it cannot read it, and still answers", async () => {
+  const key = account.accountKey("auth0|9");
+  const base = countingStore(memoryStore({ [`accountdefault/${key}`]: { name: "Stored Sam", at: 1 } }));
+  await withNameStore(productionShape(base, (k) => k.startsWith("accountdefault/")), async () => {
+    for (const session of [{ name: "Provided Pat", provided: true }, { name: "Legacy Lee", provided: undefined }]) {
+      const res = await meHandler.handler({ headers: { cookie: signedInCookie("auth0|9", session) } });
+      assert.strictEqual(res.statusCode, 200);
+      assert.strictEqual(JSON.parse(res.body).namesUnavailable, true);
+    }
+    assert.deepStrictEqual(base.puts, [], "no backfill was attempted");
+    assert.strictEqual((await base.get(`accountdefault/${key}`)).name, "Stored Sam");
+  });
+});
+
+test("me does not guess the account, or backfill a name onto it, when a read that finds the account fails", async () => {
+  const a = account.accountKey("auth0|a");
+  const b = account.accountKey("auth0|b");
+  const base = countingStore(memoryStore({ [`accountalias/${a}`]: { to: b }, [`accountname/${b}`]: { name: "Chosen B", at: 1 } }));
+  await withNameStore(productionShape(base, (key) => key === `accountalias/${a}`), async () => {
+    const res = await meHandler.handler({ headers: { cookie: signedInCookie("auth0|a", { name: "Session Ana" }) } });
+    assert.strictEqual(res.statusCode, 200);
+    assert.deepStrictEqual(JSON.parse(res.body), { signedIn: true, name: "Session Ana", defaultName: "Session Ana", custom: false, account: a, namesUnavailable: true });
+    assert.deepStrictEqual(base.puts, [], "no default was written under the merged-away login's own key");
+  });
+});
+
+test("signing in does not keep the default under the wrong account when a read that finds the account fails", async () => {
+  const a = account.accountKey("auth0|a");
+  const b = account.accountKey("auth0|b");
+  const base = memoryStore({ [`accountalias/${a}`]: { to: b } });
+  await withNameStore(productionShape(base, (key) => key === `accountalias/${a}`), async () => {
+    const { result, session } = await signInAs();
+    assert.strictEqual(result.headers.Location, "/community", "the sign-in itself stands");
+    assert.strictEqual(session.sub, "auth0|a");
+    assert.deepStrictEqual(await base.list("accountdefault/"), [], "nothing was stored under either key; me keeps it on a later visit");
+  }, { fetchImpl: providerOk({ sub: "auth0|a", name: "Ana" }) });
 });
