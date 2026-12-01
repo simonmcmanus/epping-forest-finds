@@ -30,7 +30,7 @@ From the Community store: the reports, the per-device index, the device's link a
 - **Not covered here:** usage tracking events (privacy page section 1, own retention), Google Analytics, and the mailing list (EmailOctopus, section 12). Handle those through their own routes if the request includes them.
 
 ## 5. Reply
-Tell the person it is done and what was and was not covered. Keep no copy of the recovery code.
+Tell the person it is done and what was and was not covered. Ask them to **sign out on every device** (Community screen, or Settings, Account) before or right after the deletion: while they stay signed in, their next visit to the Community screen stores their provider's name as the default display name again (see the Auth0 note above), and each device's remembered account is re-linked. Keep no copy of the recovery code.
 
 ## Open policy questions (owner / legal)
 The retention wording on the privacy page ("kept until you ask us to delete them") is a commitment, as is the promise to act on a request. Whether to add a retention period, and any response-time promise, are decisions for the owner. The usage-tracking data's 24-month retention (section 5) is a separate, older commitment with no purge job in this repository.
