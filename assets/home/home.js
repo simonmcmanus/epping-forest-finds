@@ -254,9 +254,8 @@
           finishSending();
           return;
         }
-        // This wording also covers an existing contact: the endpoint answers
-        // both the same way, because distinguishing them would reveal
-        // whether an address is already on the list.
+        // The endpoint answers a new and an existing contact with the same neutral 200, so this
+        // panel is shown for both: distinguishing them would reveal whether an address is on the list.
         return showConfirmation();
       })
       .catch(function () {

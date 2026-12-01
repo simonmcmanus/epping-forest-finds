@@ -1039,15 +1039,15 @@ the same mailing scope.
 
 ### 9.1 Provider
 
-**Brevo**, called server-side from a Netlify function (double opt-in endpoint
-`POST /v3/contacts/doubleOptinConfirmation`, using a confirmation template made in the Brevo
-dashboard). Brevo is a French company. Its data-residency position is **to verify**
-before the privacy wording relies on it. It provides the double opt-in and
-compliant unsubscribe that are the actual requirement. The Ledger is sent to the
+**Brevo**, called server-side from a Netlify function (create-contact endpoint
+`POST /v3/contacts`, single opt-in). Brevo is a French company. Its data-residency
+position is **to verify** before the privacy wording relies on it. 
+processor in the privacy wording. It provides the compliant unsubscribe that is the
+actual requirement. The Ledger is sent to the
 same list by `.github/workflows/ledger-email.yml` (see `spec-weekly-report.md`,
 "Ledger email").
 
-Configuration: `BREVO_API_KEY` (secret), `BREVO_LIST_ID`, `BREVO_DOI_TEMPLATE_ID`.
+Configuration: `BREVO_API_KEY` (secret), `BREVO_LIST_ID`.
 
 The API key lives in a Netlify environment variable and is documented in
 `.env.example` alongside the existing `ADMIN_PASSWORD`. **It is never exposed
@@ -1069,13 +1069,15 @@ which addresses are on the list is an enumeration oracle.
   instead of a checkbox. The nearby consent statement explains the sender and
   mailing scope, and is associated with the button via aria-describedby.
   Only submitting the form sends the affirmative consent flag to the endpoint.
-- Double opt-in remains required. A new contact receives a confirmation message,
-  and the endpoint answers 200 `{ok: true}`. An existing contact (Brevo 400 with
-  code `duplicate_parameter`) gets the same 200, so both responses reveal the same
-  inbox instructions without claiming a new email was sent or exposing whether the
-  address is already listed. **UNVERIFIED:** Brevo does not document what the double
-  opt-in endpoint returns for an existing address, so this mapping is assumed and
-  must be confirmed against a live account.
+- Single opt-in. A visitor who submits the form is added to the list straight
+  away; no confirmation email is sent. The endpoint calls Brevo create-contact
+  with `listIds`, the consent attributes and `updateEnabled: false`, so a repeat
+  sign-up can never overwrite an existing contact's consent record. A created
+  contact (Brevo 201) gets 200 `{ok: true}`. An existing contact (Brevo 400 with
+  code `duplicate_parameter`) gets the same neutral 200, so the response does not
+  reveal whether the address is already listed. **UNVERIFIED:** Brevo's real
+  response for an existing contact, and its behaviour with `updateEnabled: false`,
+  are not confirmed; the mapping must be checked against a live account.
 - While sending, the form stays visible with a disabled submit button and busy
   state; repeated submissions are ignored. Errors preserve the address and restore
   the button so the visitor can retry. An address that Brevo itself
@@ -1083,20 +1085,14 @@ which addresses are on the list is an enumeration oracle.
   check but is not a deliverable address) gets a 400 reading "We could not add
   that address. Please check it and try again."; a refusal for any other reason
   (a rate limit, a service fault) gets the "temporarily unavailable" message
-  as a 502. A missing or invalid server configuration (key, list id or template id) is our
+  as a 502. A missing or invalid server configuration (key or list id) is our
   fault rather than an upstream one, so it gets the same message as a 500.
 - On success, the entire signup introduction and form are hidden and replaced by
-  a dedicated panel: an envelope illustration marked with a gold **2** badge,
-  **“Step 2 of 2”**, **“Confirm your email to finish”**, instructions to check
-  the inbox, open the email from Epping Forest Finds and click **“Confirm my
-  email”** to complete sign-up, and a spam/junk reminder. The numbered image
-  and heading make the remaining action explicit, rather than implying that
-  submitting the form completed the subscription. There is no separate pre-submit confirmation
-  reminder. The heading receives keyboard focus; the panel scrolls into view only
-  if needed. Reloading restores the form.
-- A gold **“Don’t forget”** reminder sits beside the step label. Its decorative
-  bell makes one gentle 900ms swing after a 500ms delay; it never loops. The
-  reminder remains static for reduced-motion visitors.
+  a dedicated panel: an envelope illustration, the heading **“You’re on the
+  list”**, and a line saying they are subscribed to emails from Epping Forest
+  Finds and can unsubscribe from any email. There are no further steps and no
+  confirm link. The heading receives keyboard focus; the panel scrolls into view
+  only if needed. Reloading restores the form.
 - Motion runs once: a 140ms fade and slight lift removes the entry panel, a 420ms
   height transition settles the card, and the envelope and text gently arrive
   over roughly half a second. There is no looping animation. Reduced-motion

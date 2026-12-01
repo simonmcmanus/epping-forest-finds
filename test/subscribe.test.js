@@ -89,7 +89,6 @@ test("a request body that is JSON but not an object is refused with a 400, not a
 const BREVO_ENV = {
   BREVO_API_KEY: "test-key-SECRET",
   BREVO_LIST_ID: "7",
-  BREVO_DOI_TEMPLATE_ID: "12",
 };
 function loadSubscribeWithUpstream() {
   const saved = {};
@@ -130,19 +129,19 @@ const signUp = (sub, email) => sub.handler({ httpMethod: "POST", body: JSON.stri
 const EMAIL = "walker@example.com";
 const UNAVAILABLE = { error: "Sign-up is temporarily unavailable. Please try again later." };
 
-test("Sign-up makes one double opt-in call with the list, template and consent record", async () => {
+test("Sign-up makes one create-contact call with the list and consent record, and never overwrites a contact", async () => {
   const sub = loadSubscribeWithUpstream();
   await withBrevo(201, async (calls) => {
     const result = await signUp(sub, EMAIL);
     assert.equal(result.statusCode, 200);
     assert.deepEqual(JSON.parse(result.body), { ok: true });
     assert.equal(calls.length, 1);
-    assert.equal(calls[0].url, "https://api.brevo.com/v3/contacts/doubleOptinConfirmation");
+    assert.equal(calls[0].url, "https://api.brevo.com/v3/contacts");
     assert.equal(calls[0].headers["api-key"], "test-key-SECRET");
     assert.equal(calls[0].body.email, EMAIL);
-    assert.deepEqual(calls[0].body.includeListIds, [7]);
-    assert.equal(calls[0].body.templateId, 12);
-    assert.match(calls[0].body.redirectionUrl, /^https:\/\//);
+    assert.deepEqual(calls[0].body.listIds, [7]);
+    assert.equal(calls[0].body.updateEnabled, false);
+    assert.equal(calls[0].body.templateId, undefined);
     assert.equal(calls[0].body.attributes.CONSENT_WORDING, sub.CONSENT_WORDING);
     assert.ok(!Number.isNaN(Date.parse(calls[0].body.attributes.CONSENT_AT)));
   });
