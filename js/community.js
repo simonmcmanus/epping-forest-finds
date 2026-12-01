@@ -3171,6 +3171,12 @@ let communityAccountSwitching = false;
 // nav, which shows the remembered account's face and total on every screen, trusts only this, not
 // communityIdentitySettled (which an offline pass also sets) or communityIdentityFailed (which Try again clears).
 let communityIdentityConfirmed = false;
+// True when a DIFFERENT account just signed in on this browser and its device link did not succeed: with no device of
+// its own the page keeps acting as the browser's own device, which belongs to the previous account. The nav then stays
+// closed (online or offline) rather than show the new account's face with that scope. A same-account refused link
+// does not set it (that scope is the account's own as far as the Community screen shows). It is per page: a reload,
+// or another tab that has already stored the new account, does not see the switch.
+let communityScopeForeign = false;
 
 function communityRefreshAccount() {
   if (communityAccountInflight) return communityAccountInflight;
@@ -3193,9 +3199,11 @@ function communityRefreshAccount() {
 // stands; the native app has no account; a browser with no one signed in has no one to show. A device link that
 // fails after the answer does not hold the nav: the Community screen shows the same scope (and says so in a note).
 function communityHudIdentityHeld() {
-  if (Native.isNative || !navigator.onLine) return false;
+  if (Native.isNative) return false;
   const known = communityReadAccount();
-  return Boolean(known && known.signedIn) && !communityIdentityConfirmed;
+  if (!known || !known.signedIn) return false;
+  if (communityScopeForeign) return true;
+  return navigator.onLine && !communityIdentityConfirmed;
 }
 
 // The account is being switched (the answer is in, the device is not linked yet), so whose face and total
@@ -3258,8 +3266,12 @@ async function communityRefreshAccountOnce() {
     if (switched || !account.signedIn) localStorage.removeItem(COMMUNITY_LINKED_KEY);
 
     let note = "";
+    if (!account.signedIn) communityScopeForeign = false;
     if (account.signedIn && account.account) {
       const devices = communityAccountDevices();
+      // A different account takes over this browser: until its own device is linked, the scope in use is the previous account's.
+      const takesOver = Boolean(switched && previous.account && previous.account !== account.account);
+      if (takesOver) communityScopeForeign = true;
       let deviceId = devices[account.account] || communityPrimaryDeviceId();
       if (localStorage.getItem(COMMUNITY_LINKED_KEY) !== `${deviceId}|${account.account}`) {
         let linked = await communityPostLink(deviceId);
@@ -3273,11 +3285,13 @@ async function communityRefreshAccountOnce() {
         }
         if (linked.ok) {
           communitySaveAccountDevice(account.account, deviceId);
+          communityScopeForeign = false;
           try { localStorage.setItem(COMMUNITY_LINKED_KEY, `${deviceId}|${account.account}`); } catch {}
         } else {
           note = linked.error || "Couldn't link this device right now.";
         }
       }
+      if (communityAccountDevices()[account.account]) communityScopeForeign = false;
       if (communityAccountDevicesUnsaved && communityAccountDevices()[account.account]) {
         note = `${note ? `${note} ` : ""}This browser can't save your sign-in here, so history made on it won't be remembered after you close this page. Your account's other devices are not affected.`;
       }

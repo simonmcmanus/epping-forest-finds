@@ -427,6 +427,7 @@ globalThis.__forestFindsTest = {
     communityIdentitySettled = settled;
     communityIdentityFailed = failed;
     communityIdentityConfirmed = confirmed;
+    communityScopeForeign = false;
     communityAccountMemory = undefined;
     communityAccountInflight = null;
     communityAccountSwitching = false;
@@ -17737,6 +17738,55 @@ test("a device link that throws after /api/auth/me answered does not take the co
     assert.equal(fx.root.hidden, false, "the account was confirmed");
     assert.equal(hudFace(fx).src, HUD_FACE_B);
     assert.equal(fx.shown(), "3");
+  });
+});
+
+test("when a different account takes over this browser and its link fails, the nav stays closed until the link succeeds; the same account's refused link still shows", async () => {
+  const failures = [
+    ["a taken id and a failed retry", [{ ok: false, status: 409 }, { ok: false, status: 409 }]],
+    ["a server error", [{ ok: false, status: 503 }]],
+    ["an unreachable endpoint", "throw"],
+  ];
+  for (const [label, answers] of failures) {
+    await withPointsHud(async (fx) => {
+      hudRememberAccountA(app.localStorage); // A's face, A's device; the browser's own device holds 3
+      app.localStorage.setItem("ff-community-score-v1", JSON.stringify({ points: 3, verified: 0, confirmed: 0, generatedAt: 0 }));
+      fx.setOnline(true);
+      app.setCommunityIdentityForTests({ settled: true, confirmed: true });
+      app.pointsHudSync();
+      assert.equal(fx.shown(), "9");
+      let linking = "fail";
+      let attempt = 0;
+      fx.useFetch(async (url) => {
+        if (url === "/api/auth/me") return hudAnswer({ signedIn: true, account: "acct-c", name: "C", picture: HUD_FACE_B });
+        if (linking === "ok") return hudLinkOk;
+        if (answers === "throw") throw new Error("unreachable");
+        const answer = answers[Math.min(attempt, answers.length - 1)];
+        attempt += 1;
+        return { ...answer, json: async () => ({ error: "no" }) };
+      });
+      await app.communityRefreshAccount();
+      assert.equal(fx.root.hidden, true, `${label}: C is not shown with another account's scope`);
+      assert.equal(hudFace(fx), undefined, `${label}: no face`);
+      fx.setOnline(false);
+      app.pointsHudSync();
+      assert.equal(fx.root.hidden, true, `${label}: still closed offline`);
+      fx.setOnline(true);
+      linking = "ok";
+      await app.communityRefreshAccount();
+      assert.equal(fx.root.hidden, false, `${label}: linked, both appear together`);
+      assert.equal(hudFace(fx).src, HUD_FACE_B);
+    });
+  }
+  await withPointsHud(async (fx) => {
+    hudRememberAccountA(app.localStorage);
+    fx.setOnline(true);
+    app.setCommunityIdentityForTests({ settled: true, confirmed: true });
+    fx.useFetch(async (url) => (url === "/api/auth/me" ? hudAnswer({ signedIn: true, account: "acct-a", name: "A", picture: HUD_FACE_A }) : { ok: false, status: 503, json: async () => ({}) }));
+    app.localStorage.removeItem("ff-community-account-devices-v1");
+    await app.communityRefreshAccount();
+    assert.equal(fx.root.hidden, false, "the same account with a refused link still shows");
+    assert.equal(hudFace(fx).src, HUD_FACE_A);
   });
 });
 

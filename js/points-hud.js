@@ -621,7 +621,7 @@ function pointsHudInit() {
   window.addEventListener("online", () => { pointsHudState.avatarFailed = ""; pointsHudSync(); pointsHudResolveIdentity(); });
   window.addEventListener("outbox:change", pointsHudOnOutboxChange);
   window.addEventListener("outbox:sent", pointsHudOnOutboxSent);
-  // Going offline ends the wait for an answer nobody can give: the last known account stands (or stays closed if it was never linked).
+  // Going offline ends the wait for an answer nobody can give: the last known account stands (unless a different account just signed in and could not be linked, which keeps the nav closed).
   window.addEventListener("offline", () => pointsHudSync());
   window.addEventListener("storage", (event) => {
     if (!event || !event.key || /^ff-(community|features)/.test(event.key)) pointsHudSync();
