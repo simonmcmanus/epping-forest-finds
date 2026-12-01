@@ -9,7 +9,7 @@ metadata:
     url: "https://github.com/humanlayer/skills/blob/main/plugins/show-me/skills/show-me/SKILL.md"
 ---
 
-Use this template for writing the PR body. It adds to `.github/pull_request_template.md`, never replaces it: any PR body you write or rewrite must keep the template's `## Specialist review` table (update status, reviewed SHA and verdict; keep every specialist row). Leave the `<!-- preview-links:start -->` ... `<!-- preview-links:end -->` markers in place and never write or copy the block's contents by hand; `update-preview-links.yml` regenerates the block on every PR body edit and after each Netlify deploy.
+Use this template for writing the PR body. It adds to `.github/pull_request_template.md`, never replaces it: any PR body you write or rewrite must keep the template's `## Specialist review` table (update status, reviewed SHA and verdict; keep every specialist row) and its `## Claude session` link. Leave the `<!-- preview-links:start -->` ... `<!-- preview-links:end -->` markers in place and never write or copy the block's contents by hand; `update-preview-links.yml` regenerates the block on every PR body edit and after each Netlify deploy.
 
 ```markdown
 ## Summary
@@ -40,6 +40,10 @@ Use this template for writing the PR body. It adds to `.github/pull_request_temp
 | Specialist | Status | Reviewed SHA | Verdict / link |
 | --- | --- | --- | --- |
 | <copy every row from `.github/pull_request_template.md`, updated> | | | |
+
+## Claude session
+
+<session URL from the commits' `Claude-Session:` trailer>
 
 ## Deploy preview
 

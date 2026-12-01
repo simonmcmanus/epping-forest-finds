@@ -65,6 +65,14 @@
 | transition-reviewer | not selected | | |
 | ux-reviewer | not selected | | |
 
+## Claude session
+
+<!-- If a Claude Code session produced this PR, link it so the owner can jump back into it: the same URL
+     as the `Claude-Session:` trailer on the commits. Keep it when rewriting the body. Delete this
+     section for a PR no session produced. -->
+
+https://claude.ai/code/session_…
+
 ## Deploy preview
 
 Netlify replaces this section with links for the deploy preview once it is ready.
