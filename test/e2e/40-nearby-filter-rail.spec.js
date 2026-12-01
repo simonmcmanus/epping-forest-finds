@@ -45,6 +45,7 @@ async function watchForPanelSlide(page) {
 
 test.describe("Nearby filter rail", () => {
   test.beforeEach(async ({ page }) => {
+    await page.route("**/api/community/overlay", (route) => route.abort("failed")); // pre-feature pixels: the overlay never lands, so no tree carries the cue
     await setup(page, "/nearby");
     await expect(rail(page)).toBeVisible();
   });
@@ -330,7 +331,6 @@ test.describe("Nearby filter rail", () => {
   });
 
   test("snapshot: nearby with a rail pick", async ({ page }) => {
-    await page.waitForFunction(() => communityOverlay.generatedAt > 0); // the overlay has landed, so every tree already carries its cue
     // A top-level pick saves the filter set, so the Nearby list and map show the picked categories.
     await pill(page, "nature").click();
     await waitForUiToSettle(page);

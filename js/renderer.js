@@ -168,7 +168,8 @@ function highValueGold() {
   const read = (name, fallback) => {
     try { return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback; } catch { return fallback; }
   };
-  _highValueGold = { ring: read("--c-reward-rgb", "197, 139, 0"), halo: read("--c-reward-halo-rgb", "240, 184, 58") };
+  const ring = read("--c-reward-rgb", "197, 139, 0");
+  _highValueGold = { ring, ringStyle: `rgba(${ring}, 0.7)`, halo: read("--c-reward-halo-rgb", "240, 184, 58") };
   return _highValueGold;
 }
 const HIGH_VALUE_GLOW_REACH = 2.0;      // halo radius, in pin-head radii (R)
@@ -210,7 +211,7 @@ function drawHighValuePinGlow(ctx, cx, cy, R, size) {
   }
   // Round joins keep the pin's sharp tip from growing a spike; the pin's own outline is drawn after, as before.
   const join = ctx.lineJoin;
-  ctx.strokeStyle = `rgba(${highValueGold().ring}, 0.7)`;
+  ctx.strokeStyle = highValueGold().ringStyle;
   ctx.lineWidth = Math.max(1.75, size * 0.07);
   ctx.lineJoin = "round";
   ctx.stroke();

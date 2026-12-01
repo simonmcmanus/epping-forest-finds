@@ -188,8 +188,8 @@ test.describe("Tree nudge snapshot", () => {
   test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
 
   test("snapshot: tree nudge card next to an unchecked tree", async ({ page }) => {
-    await page.route("**/api/community/overlay", (route) =>
-      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: {} }) }));
+    // The overlay never lands, so the toast shows the pre-feature "+1" chip and no tree carries a cue.
+    await page.route("**/api/community/overlay", (route) => route.abort("failed")); // pre-feature pixels: the overlay never lands, so no tree carries the cue
     await setup(page, "/nearby");
     await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault && state.trees.length > 0);
     // Pin the nearest tree and distance so the card's text is the same on every run.
@@ -207,7 +207,6 @@ test.describe("Tree nudge snapshot", () => {
       window.nearestTreesTo = () => [{ tree, metres: 6 }];
       communityNudgeCheck();
     });
-    await page.waitForFunction(() => communityOverlay.generatedAt > 0); // the overlay has landed, so every tree already carries its cue
     await expect(page.locator("#communityNudge")).toContainText("You're next to");
     await settle(page);
     await expect(page.locator("#communityNudge")).toBeVisible();

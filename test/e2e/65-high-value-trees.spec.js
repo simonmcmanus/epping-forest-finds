@@ -488,10 +488,15 @@ test.describe("High-value trees in the Nearby list", () => {
       await expect(chipEl).toBeInViewport({ ratio: 1 });
       await expect(toggle).not.toContainText(/Not verified yet|One person has checked|points need you/);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-      // Opened, the plain sentence leads the card.
+      // Opened (still far away), the plain sentence leads the open body, and no figure disagrees with it.
       await toggle.click();
       await expect(toggle).toHaveAttribute("aria-expanded", "true");
-      await expect(card.locator(".community-head .community-high-value-note")).toHaveText(words);
+      const sentence = card.locator(".community-high-value-far-note");
+      await expect(sentence).toBeVisible();
+      await expect(sentence).toHaveText(words);
+      await expect(sentence).toBeInViewport({ ratio: 1 }).catch(async () => { await sentence.scrollIntoViewIfNeeded(); await expect(sentence).toBeInViewport({ ratio: 1 }); });
+      await expect(card.locator(".community-range")).toContainText("Outside the 10 m check zone");
+      await expect(card.locator(".community-range")).not.toContainText(/\d+ points?/);
     });
   }
 
@@ -553,7 +558,8 @@ test.describe("High-value trees in the Nearby list", () => {
     await openTreePage(page, rows[0].key);
     const note = page.locator("#inspectorBody .community-check .community-head .community-high-value-note");
     await expect(note).toBeVisible();
-    expect(await note.evaluate((el) => el.scrollHeight <= el.clientHeight + 1 && el.closest(".community-head").getBoundingClientRect().bottom >= el.getBoundingClientRect().bottom - 1)).toBe(true);
+    // The sentence lies wholly inside its header even at double text size, never cut by it.
+    expect(await note.evaluate((el) => el.getBoundingClientRect().bottom <= el.closest(".community-head").getBoundingClientRect().bottom + 1)).toBe(true);
     const verify = page.locator("#inspectorBody .community-check .community-verify");
     await verify.scrollIntoViewIfNeeded();
     await expect(verify).toBeInViewport();
@@ -675,6 +681,146 @@ test.describe("High-value trees in the Nearby list", () => {
     expect(forced).toEqual({ sheen: "none", ring: "none" });
   });
 
+  test("under forced colours Verify keeps a solid border that is a system colour", async ({ page }) => {
+    await page.emulateMedia({ forcedColors: "active" });
+    await page.setViewportSize({ width: 390, height: 844 });
+    const rows = await openList(page);
+    await openTreePage(page, rows[0].key);
+    const edge = await page.locator("#inspectorBody .community-check .community-verify").evaluate((el) => ({ color: getComputedStyle(el).borderTopColor, style: getComputedStyle(el).borderTopStyle, width: parseFloat(getComputedStyle(el).borderTopWidth) }));
+    expect(edge.style).toBe("solid");
+    expect(edge.width).toBeGreaterThan(0);
+    expect(edge.color).not.toBe("rgb(47, 121, 83)");
+  });
+
+  test.describe("verifying a high-value tree", () => {
+    test.use({ reducedMotion: "no-preference" });
+    test("its header folds away over a few frames, not in one step", async ({ page, context }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      const overlay = await mockOverlay(page);
+      overlay.available = true;
+      await setup(page, "/nearby#tree=r17338");
+      const spot = await page.evaluate(() => ({ latitude: state.selected.item.latitude + 5 / 111320, longitude: state.selected.item.longitude, accuracy: 5 }));
+      await context.setGeolocation(spot);
+      await page.waitForFunction((s) => state.rawUserLocation && Math.abs(state.rawUserLocation.latitude - s.latitude) < 1e-6, spot);
+      const card = page.locator("#inspectorBody .community-check").first();
+      await expect(card).toHaveAttribute("data-tier", "near");
+      await expect(card).toHaveClass(/community-check-high-value/);
+      await waitForUiToSettle(page);
+      // Sample the open header's height every frame from the moment the card is answered.
+      await page.evaluate(() => {
+        window.__heights = [];
+        const head = document.querySelector("#inspectorBody .community-check .community-head");
+        const tick = () => { window.__heights.push(head.getBoundingClientRect().height); if (window.__heights.length < 40) requestAnimationFrame(tick); };
+        window.__sampler = tick;
+      });
+      await page.evaluate(() => {
+        const t = state.selected.item;
+        communityWriteLocal({ ...communityReadLocal(), ["tree:" + (t.recordNumber ?? t.id)]: { id: "sample-1", status: "VERIFIED", ts: Date.now() } });
+        window.__sampler();
+        communityRefreshStatusSlots();
+      });
+      await page.waitForFunction(() => window.__heights.length >= 40);
+      const heights = await page.evaluate(() => window.__heights);
+      const drops = heights.slice(1).map((h, i) => heights[i] - h);
+      expect(Math.min(...drops), "never grows").toBeGreaterThanOrEqual(-0.5);
+      expect(heights[heights.length - 1], "ends folded").toBeLessThan(2);
+      const biggest = Math.max(...drops);
+      expect(biggest, "no single frame takes the whole height").toBeLessThan(heights[0] * 0.9);
+    });
+  });
+
+  test("a verify made on another device clears the cue on the row and the open card", async ({ page }) => {
+    const rows = await openList(page);
+    await openTreePage(page, rows[0].key);
+    await expect(page.locator("#inspectorBody .community-check").first()).toHaveClass(/community-check-high-value/);
+    await page.route(/\/api\/community\/overlay\?me=.*list=1/, (route) => route.fulfill(json({ generatedAt: 1, reports: [{ id: "remote-report-0001", kind: "tree", target: rows[0].target, status: "VERIFIED", ts: Date.now(), outcome: "pending" }] })));
+    await page.evaluate(() => communityRefreshLog());
+    await expect(page.locator("#inspectorBody .community-check").first()).not.toHaveClass(/community-check-high-value/);
+    expect(await page.evaluate((target) => communityTreeHighValue(state.trees.find((t) => communityTreeTarget(t) === target)), rows[0].target)).toBe("");
+    await page.goBack();
+    await expect(rowOf(page, rows[0].key)).not.toHaveClass(/is-high-value/);
+  });
+
+  for (const [title, name, build] of [
+    ["snapshot: tree detail, high-value check card, far opened (not checked yet)", "tree-detail-high-value-far-opened.png", { entries: {} }],
+  ]) {
+    test(title, async ({ page }) => {
+      await page.clock.setFixedTime(FROZEN_NOW);
+      await page.setViewportSize({ width: 320, height: 640 });
+      await page.addInitScript(() => localStorage.setItem("ff-community-nudges-off-v1", "1"));
+      const overlay = await mockOverlay(page);
+      overlay.entries = build.entries;
+      overlay.available = true;
+      await setup(page, "/nearby#tree=r17338");
+      const card = page.locator("#inspectorBody .community-check").first();
+      await expect(card).toHaveAttribute("data-tier", "far");
+      await card.locator(".community-quiet-toggle").click();
+      const sentence = card.locator(".community-high-value-far-note");
+      await expect(sentence).toBeVisible();
+      await sentence.scrollIntoViewIfNeeded();
+      await waitForUiToSettle(page);
+      await settleMapIconsAndDraw(page);
+      await expect(page).toHaveScreenshot(name, { fullPage: false });
+    });
+  }
+
+  test("snapshot: tree detail, high-value check card, far folded (verified once)", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.addInitScript(() => localStorage.setItem("ff-community-nudges-off-v1", "1"));
+    const overlay = await mockOverlay(page);
+    overlay.entries = { "tree:17338": { s: "verified", n: 1, t: 1 } };
+    overlay.available = true;
+    await setup(page, "/nearby#tree=r17338");
+    const card = page.locator("#inspectorBody .community-check").first();
+    await expect(card).toHaveAttribute("data-tier", "far");
+    await expect(card.locator(".community-quiet-toggle")).toHaveAttribute("aria-expanded", "false");
+    const chipEl = card.locator(".community-high-value-lead .community-points-chip");
+    await chipEl.scrollIntoViewIfNeeded();
+    await expect(chipEl).toHaveText("+2");
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("tree-detail-high-value-far-folded-second.png", { fullPage: false });
+  });
+
+  test("snapshot: tree detail, confirmed tree check card, far folded (no cue)", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.addInitScript(() => localStorage.setItem("ff-community-nudges-off-v1", "1"));
+    const overlay = await mockOverlay(page);
+    overlay.entries = { "tree:17338": { s: "confirmed", n: 2, t: 1 } };
+    overlay.available = true;
+    await setup(page, "/nearby#tree=r17338");
+    const card = page.locator("#inspectorBody .community-check").first();
+    await expect(card).toHaveAttribute("data-tier", "far");
+    await expect(card).not.toHaveClass(/community-check-high-value/);
+    await expect(card.locator(".community-high-value-lead, .community-high-value-note")).toHaveCount(0);
+    await card.scrollIntoViewIfNeeded();
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("tree-detail-confirmed-far-folded.png", { fullPage: false });
+  });
+
+  test("snapshot: tree detail, adventure check card, far folded (no sentence)", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.addInitScript(() => localStorage.setItem("ff-community-nudges-off-v1", "1"));
+    const overlay = await mockOverlay(page);
+    overlay.available = true;
+    await setup(page, "/nearby");
+    await page.evaluate(() => localStorage.setItem("ff-tree-adventure-active-v1", JSON.stringify({ target: "tree:17338", shownAt: 1 })));
+    await page.goto("/nearby#tree=r17338");
+    await page.waitForFunction(() => state.selected && state.selected.type === "tree");
+    const card = page.locator("#inspectorBody .community-check").first();
+    await expect(card).toHaveAttribute("data-adventure", "1");
+    await expect(card).not.toHaveClass(/community-check-high-value/);
+    await expect(card.locator(".community-high-value-lead, .community-high-value-note")).toHaveCount(0);
+    await card.scrollIntoViewIfNeeded();
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("tree-detail-adventure-far-folded.png", { fullPage: false });
+  });
+
   test("under forced colours the row's edge becomes a solid system-colour border, and its wording stays in its name", async ({ page }) => {
     await page.emulateMedia({ forcedColors: "active" });
     const rows = await openList(page);
@@ -686,7 +832,7 @@ test.describe("High-value trees in the Nearby list", () => {
     });
     expect(border.style).toBe("solid");
     expect(border.width).toBeGreaterThan(0);
-    expect(border.color, "the browser swaps the gold for a system colour").not.toBe("rgba(197, 139, 0, 0.45)");
+    expect(border.color, "the browser swaps the gold for a system colour").not.toMatch(/197, 139, 0/);
     await expect(page.getByRole("button", { name: /Not checked yet/ }).first()).toBeVisible();
   });
 

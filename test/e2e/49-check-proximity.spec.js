@@ -1138,6 +1138,7 @@ test.describe("Tree check card chip snapshots", () => {
     await expect(page.locator(CHIP)).not.toHaveAttribute("aria-disabled", "true");
     await expect(page.locator(`${CHIP} small`)).toHaveText("It's not at the listed spot");
     await settleCheckCard(page);
+    await expect(page.locator(CARD)).toHaveClass(/community-check-high-value/); // the mocked overlay is empty, so this tree is high value
     await expect(page).toHaveScreenshot("tree-check-chip-ready.png", { fullPage: false });
   });
 
@@ -1148,6 +1149,7 @@ test.describe("Tree check card chip snapshots", () => {
     await expect(page.locator(CHIP)).toHaveAttribute("aria-disabled", "true");
     await expect(page.locator(`${CHIP} small`)).toHaveText("Waiting for a more accurate GPS fix (now 120 m)");
     await settleCheckCard(page);
+    await expect(page.locator(CARD)).toHaveClass(/community-check-high-value/); // the mocked overlay is empty, so this tree is high value
     await expect(page).toHaveScreenshot("tree-check-chip-poor-fix.png", { fullPage: false });
   });
 
@@ -1162,6 +1164,7 @@ test.describe("Tree check card chip snapshots", () => {
     await expect(page.locator("#inspectorBody .tree-detail")).toBeVisible();
     await expect(page.locator(`${CARD} .community-mine`)).toContainText("Listed spot looks wrong");
     await settleCheckCard(page, `${CARD} .community-mine`);
+    await expect(page.locator(CARD)).not.toHaveClass(/community-check-high-value/); // answered, so the cue is gone
     await expect(page).toHaveScreenshot("tree-check-chip-saved.png", { fullPage: false });
   });
 });
@@ -1183,6 +1186,7 @@ test.describe("Tree check card chip snapshot without location", () => {
     await expect(page.locator(CHIP)).toHaveAttribute("aria-disabled", "true");
     await expect(page.locator(`${CHIP} small`)).toHaveText("Turn on location, then stand next to the tree");
     await settleCheckCard(page);
+    await expect(page.locator(CARD)).toHaveClass(/community-check-high-value/); // the mocked overlay is empty, so this tree is high value
     await expect(page).toHaveScreenshot("tree-check-chip-no-location.png", { fullPage: false });
   });
 });

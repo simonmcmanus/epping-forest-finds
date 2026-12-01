@@ -33,6 +33,7 @@ async function firePinch(page, { startHalfGap, endHalfGap, step = 10 }) {
 
 test.describe("Overview / Nearby screen", () => {
   test.beforeEach(async ({ page }) => {
+    await page.route("**/api/community/overlay", (route) => route.abort("failed")); // pre-feature pixels: the overlay never lands, so no tree carries the cue
     await setup(page);
   });
 
@@ -368,7 +369,6 @@ test.describe("Overview / Nearby screen", () => {
   });
 
   test("snapshot: overview state", async ({ page }) => {
-    await page.waitForFunction(() => communityOverlay.generatedAt > 0); // the overlay has landed, so every tree already carries its cue
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("overview.png", { fullPage: false });
