@@ -103,6 +103,11 @@ repairs to that draft (each round batched into one push). Include one consolidat
 report and representative preview flow. CI must still finish on its exact current head. Never
 rebase, amend, force-push, approve or merge the PR.
 
+Right after the draft PR is opened, subscribe the session to its events with `subscribe_pr_activity`
+(`mcp__claude-code-remote__subscribe_pr_activity`) and write that the subscription is in place in the
+sticky ready-gate comment. Events then arrive as turns, so the lead can end a turn while CI runs and
+still handle the result. The hourly sweep in section 7 is the backstop when this session has ended.
+
 Every batch turn ends with the lead evaluating the ready gate and recording exactly one outcome:
 (a) gate satisfied: mark the PR ready (`update_pull_request` with `draft: false`); or (b) gate open:
 update the sticky Ready gate comment (below) naming the single blocker or waiting state (for
@@ -219,14 +224,14 @@ follow-up or an unaddressed in-scope item.
 
 ## 6. Coordinate the PR without no-op model turns
 
-Collect compact status with `node scripts/pr-status.js <PR> --state <scratch>/<batch>-pr-state.json`
-where the `gh` CLI is available for this purpose. In cloud sessions, where GitHub GraphQL and `gh` are
-refused, build the same snapshot from GitHub MCP reads: `pull_request_read` `get` (state, draft, head
-and base SHA, `mergeable_state`), `get_check_runs` on the head SHA, `get_reviews`, `get_comments` (all `pull_request_read`
-methods), and `get_review_comments` for unresolved threads. Compare it with the previous head and results to detect
-deltas. Subscribe to events with `subscribe_pr_activity` and record that the subscription is in place;
-otherwise use bounded platform waits and state that limitation. Dispatch `pr-steward` only for an
-actionable change:
+Collect compact status with `node scripts/pr-status.js <PR> --state <scratch>/<batch>-pr-state.json`.
+It reads only through the REST API (`gh api`), so it works in cloud sessions too, where GraphQL is
+refused. It prints the head, every check with its run URL, mergeable state, reviews, unresolved threads
+and human discussion, and prints only `{"changed":false}` when nothing moved since the state file.
+`mergeable: UNKNOWN` means GitHub has not computed mergeability yet: retry later and never treat it as clean.
+Subscribe to events with `subscribe_pr_activity` (section 5 requires this right after the PR is opened)
+and record that the subscription is in place; otherwise use bounded platform waits and state that limitation.
+Dispatch `pr-steward` only for an actionable change:
 
 - a failed, cancelled, timed-out or missing required check on the current head;
 - a head with no CI (only Netlify ran);
@@ -278,5 +283,22 @@ follow-up issues for items the steward classifies as out of scope.
 The sweep may only read, edit the sticky comment in place (`update_issue_comment`, to record its own
 outcome, filed follow-up issue numbers or that it marked ready; the steward only replies to threads, never edits it and has no issue tools), file follow-up issues and mark ready as above. It never pushes, approves, merges, rebases,
 force-pushes, calls `update_pull_request_branch`, resolves human threads or changes the branch.
-It uses the same MCP reads as section 6, fetches logs only for failures, and spends no LLM turn on a
-PR whose snapshot is unchanged since the last sweep.
+The hourly sweep is a scheduled task that starts a fresh session on each run. Each run reads every
+open PR with the section 6 script and classifies it from that snapshot. A fresh session has no earlier
+state file, so the sweep does not depend on the delta: it acts on what the snapshot says now, and it
+spends no LLM turn on a PR that is satisfied or waiting. Per open PR:
+
+- satisfied (the rules above): if still a draft, mark it ready with
+  `gh api -X POST repos/{owner}/{repo}/pulls/{n}/ccr/ready_for_review`;
+- actionable (a merge conflict, a failed, cancelled or missing check, an unresolved thread, a
+  `CHANGES_REQUESTED` review, or a draft that is all green with no recorded outcome): if no session
+  tagged `pr-lead:<n>` is working or blocked (`list_sessions` with that tag), start a lead session with
+  `create_session`, tagged `pr-lead` and `pr-lead:<n>`. Its prompt tells it to act as the lead for that
+  PR under this playbook: repair round, local gates, sections 3 to 5a, then its own outcome in the
+  sticky comment. Repairs still go through the gates; the sweep never pushes;
+- green but awaiting the owner (not a draft, checks green, mergeable, no `verified` label): report it
+  only, so the owner can apply `verified`;
+- waiting or unknown (pending checks, `mergeable: UNKNOWN`): no action this run.
+
+The sweep reports one line per open PR in its final message and fetches logs only for failures. It never
+approves, merges, applies `verified`, force-pushes, calls `update_pull_request_branch` or resolves a human thread.
