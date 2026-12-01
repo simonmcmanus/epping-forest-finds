@@ -798,6 +798,11 @@ button.settings-toggle.has-update::after {
   gap: 3px;
   margin: 0;
   padding: 1px 8px 1px 6px;
+  /* The chip's own 0.78rem, but never taller than the room above the card where the card is at the top of the
+     screen (desktop: its bottom edge is about 21px down, so at most ~18px of text leaves the pill on screen). At
+     the default size this is the chip's 0.78rem, unchanged; with large text it stops at 16px instead of growing
+     off the top. The bottom-bar layouts have room above and give the full size back (css/map-ui.css). */
+  font-size: min(0.78rem, 16px);
   line-height: 1.05;
   white-space: nowrap;
   transform-origin: center;

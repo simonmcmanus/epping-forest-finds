@@ -233,6 +233,12 @@ a.nearest-item {
     width: auto;
   }
 
+  /* The points pill grows upward from the tabs; with the bar at the bottom there is room for it at any text size
+     (on desktop the card is near the top of the screen, so css/inspector.css caps it there). */
+  .nav-points .nav-points-body {
+    font-size: 0.78rem;
+  }
+
   .inspector {
     top: auto;
     left: 10px;
