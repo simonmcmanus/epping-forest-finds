@@ -384,7 +384,7 @@ test.describe("Nearby row clue snapshots", () => {
     const beyond = page.locator("#inspectorBody .nearest-item.out-of-radius");
     await expect(beyond).toHaveCount(3);
     const row = beyond.first();
-    await expect(row).toHaveCSS("opacity", "0.85");
+    await expect(row.locator(".nearest-icon")).toHaveCSS("opacity", "0.7");
     const slot = await holdDown(page, row);
     await expect(slot).toHaveScreenshot("nearby-row-pressed-beyond-radius.png");
   });

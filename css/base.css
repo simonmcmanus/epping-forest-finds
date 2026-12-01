@@ -72,7 +72,7 @@
   --tile-press-border: rgba(var(--tile-accent-rgb), 0.5);
   --tile-press-shadow: 0 1px 3px rgba(27, 65, 43, 0.12);
   --tile-press-scale: 0.985;
-  /* The quieter pressed fill of a beyond-radius row, which is grey and 0.85 opaque, so it must stay quieter than --tile-press-bg. */
+  /* The quieter pressed fill of a beyond-radius row, which is grey, so it must stay quieter than --tile-press-bg. */
   --tile-press-bg-quiet: #e8efea;
   --buffer: #55a7a0;
   --tree: #2e3a46;

@@ -46,6 +46,13 @@ a.nearest-item {
   transform: translateY(-1px);
 }
 
+/* No lift for reduced motion: the hover fill, border and shadow carry the feedback. */
+@media (prefers-reduced-motion: reduce) {
+  .nearest-item:hover {
+    transform: none;
+  }
+}
+
 /* Pressed reads as engaged, not dimmed: the row sinks (scale, a smaller shadow) into a light green-tinted
    fill with a border deeper than the hover's. A flat grey fill is how a disabled card looks, and it is the
    fill the beyond-radius rows already have. These are plain (0,2,0) rules loaded after inspector.css, so they
@@ -72,7 +79,12 @@ a.nearest-item {
 .nearest-item.out-of-radius {
   background: var(--surface-neutral);
   border-color: rgba(0, 0, 0, 0.06);
-  opacity: 0.85;
+}
+
+/* Quieter by surface, border, a softened icon and a lighter arrow, never by row opacity: opacity would pull the
+   muted text and the arrow glyph under WCAG contrast. Images and glyphs are not text, so the icon may fade. */
+.nearest-item.out-of-radius .nearest-icon {
+  opacity: 0.7;
 }
 
 .nearest-item.out-of-radius:hover {
@@ -81,8 +93,8 @@ a.nearest-item {
 }
 
 /* Its own quieter pressed feedback (these two out-rank the generic :active fill, as the hover rule above
-   out-ranks the generic hover): a faint green tint and a lighter green border, still beneath the row's
-   0.85 opacity, so it responds but stays the quieter beyond-radius row. */
+   out-ranks the generic hover): a faint green tint and a lighter green border, so it responds
+   but stays the quieter beyond-radius row. */
 .nearest-item.out-of-radius:active {
   background: var(--tile-press-bg-quiet);
   border-color: rgba(var(--tile-accent-rgb), 0.28);
@@ -181,7 +193,7 @@ a.nearest-item {
 
 .nearest-item.out-of-radius .nearest-arrow {
   background: var(--surface-neutral);
-  color: #999;
+  color: var(--muted);
 }
 
 /* A pressed beyond-radius row's arrow circle takes a green tint too, but a quieter one than the in-radius row's
