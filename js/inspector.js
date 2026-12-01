@@ -21,6 +21,9 @@ function handleMapClick(event) {
   // A marker still visibly fading out under a programmatic move is not open ground: swallow the tap
   // rather than let it relocate the Nearby view out from under the move already in flight.
   if (tapLandsOnFrozenPaintedMarker(screen)) return;
+  // Community: a tap that began while the marks were hidden for a camera glide or zoom gesture does nothing,
+  // rather than moving the Nearby view or selecting a road under the zoom the previous tap started.
+  if (communityScreenOpen() && tapStartedWhileMarkersPaused()) return;
 
   // Tapping a multi-item group marker -- one category or several alike --
   // behaves like tapping open ground on that spot: the group becomes the Nearby browse anchor,

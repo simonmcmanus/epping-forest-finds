@@ -662,6 +662,35 @@ test.describe("Community tree verification with location shared", () => {
         expect(visible).toBe(true);
       });
 
+      test("a tap on open ground while the marks are hidden for the glide changes nothing", async ({ page }) => {
+        await openAtForest(page);
+        const before = await page.evaluate(() => ({ minimized: els.inspector.classList.contains("minimized"), history: history.length }));
+        await tapCanvasPoint(page, await groupFace(page));
+        // Press open ground in the frame the old marks have finished fading, with the camera still gliding.
+        await page.evaluate(() => new Promise((resolve) => {
+          const canvas = els.canvas;
+          canvas.setPointerCapture = () => {};
+          canvas.releasePointerCapture = () => {};
+          const tick = () => {
+            if (!(markerGroupingPaused() && mapPinFadeOpacity() < 0.01)) return requestAnimationFrame(tick);
+            const rect = (els.mapStage || canvas).getBoundingClientRect();
+            const clientX = rect.left + (canvas.width * 0.5 - state.canvasInsetX) / pixelRatio();
+            const clientY = rect.top + (canvas.height * 0.12 - state.canvasInsetY) / pixelRatio();
+            for (const type of ["pointerdown", "pointerup"]) {
+              canvas.dispatchEvent(new PointerEvent(type, { pointerId: 2002, clientX, clientY, bubbles: true, cancelable: true, pointerType: "touch" }));
+            }
+            resolve(true);
+          };
+          tick();
+        }));
+        await waitForUiToSettle(page);
+        const after = await page.evaluate(() => ({
+          anchor: state.nearbyAnchor, selected: state.selected && state.selected.type, path: location.pathname,
+          minimized: els.inspector.classList.contains("minimized"), history: history.length,
+        }));
+        expect(after).toEqual({ anchor: null, selected: "community", path: "/community", minimized: before.minimized, history: before.history });
+      });
+
       test("the zoom never dips below the starting scale on the way in", async ({ page }) => {
         await openAtForest(page);
         const start = await page.evaluate(() => state.viewport.scale);

@@ -2738,6 +2738,9 @@ function setupMapCanvasHandlers() {
       clearTimeout(state.wheelRadiusSettleTimer);
       endNearbyRadiusWheel();
     }
+    // A press ends a glide (below), and with it the marker pause: note it first, so the tap that follows can tell
+    // it landed while the marks were hidden (see tapStartedWhileMarkersPaused).
+    _pressStartedWhilePaused = markerGroupingPaused();
     stopViewportAnimation();
     capturePointerSafely(els.canvas, event.pointerId);
     state.activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
@@ -2939,6 +2942,13 @@ function setupMapCanvasHandlers() {
 // handling above. Drives the cursor only (pointer over anything tappable, so a click reads as a
 // distinct action from a drag before the click even lands -- the OS-level affordance for "this
 // is clickable" that canvas content gets none of for free).
+// True when the press behind the tap being handled began while marker grouping was paused (a camera glide or a
+// zoom gesture): the marks were hidden, so the Community screen does not treat the tap as open ground.
+let _pressStartedWhilePaused = false;
+function tapStartedWhileMarkersPaused() {
+  return _pressStartedWhilePaused;
+}
+
 function setupMapHoverHandlers() {
   let pendingScreen = null;
   let scheduled = false;
