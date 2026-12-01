@@ -591,6 +591,45 @@ scrolling.
 published edition on desktop and mobile. `test/e2e/32-public-nojs-snapshots.spec.js`
 adds desktop no-JavaScript baselines for both server-rendered surfaces.
 
+## Ledger email
+
+A new Ledger edition is emailed to the Brevo mailing list automatically when it is merged. No issue and
+no manual step is involved. `.github/workflows/ledger-email.yml` runs `scripts/ledger-brevo-send.js` on
+a push to `main` that touches `reports/epping-forest-ledger-*.html`, or by hand with an `edition` input
+(`YYYY-MM-DD`, validated).
+
+- **Added files only.** The workflow diffs the push with `git diff --name-status` and only `A` lines (the diff runs with `--no-renames`, so a moved file is a delete plus an add, never an `R` line;
+  an `R` line never sends)
+  whose names strictly match `reports/epping-forest-ledger-YYYY-MM-DD.html` (a real calendar date) send.
+  Edits and deletions never send. A null or all-zero before-SHA (a new branch) is a no-op.
+- **Gate.** Sends happen only when the repository variable `LEDGER_EMAIL_ENABLED` is exactly `true`. Any
+  other value (unset, `false`, `TRUE`, `1`) is a dry run: the edition is logged and no Brevo call is made.
+- **Live wait.** The script polls the public edition URL every 30 seconds for up to 10 minutes and sends
+  only once it returns 200, so subscribers never get a link to a page that is not deployed yet. An edition
+  that never goes live fails the run and the failure names it; no campaign is created.
+- **Exact-name dedupe.** The campaign is named `Epping Forest Ledger YYYY-MM-DD`. Before creating one the
+  script reads the Brevo campaign list and skips the edition if a campaign with exactly that name exists
+  in a non-draft status (sent, sending, queued...). If any campaign with that name is not a draft, the edition is skipped even when a draft with the same
+  name is also listed. Only when every match is a draft is the first draft, left by a run whose send
+  failed, sent by its id rather than skipped or re-created. Reruns and manual dispatches therefore
+  never double-send. The list is read with only `limit` and `offset`, so no status filter hides a campaign. A
+  campaign with a different name does not block. If the list cannot be read, nothing is sent.
+- **Send.** One campaign is created to the list `BREVO_LIST_ID` from `BREVO_SENDER_EMAIL` /
+  `BREVO_SENDER_NAME`, with subject `Epping Forest Ledger: D Month YYYY`, a short intro, the edition link
+  and an unsubscribe link, then sent immediately with `sendNow`. The copy is marked for owner review.
+- **Concurrency.** All runs share one concurrency group (`ledger-send`) and are never cancelled, so runs
+  serialise and each run's dedupe sees the campaign an earlier run created; a push and a manual dispatch
+  for the same edition cannot both send. The trade-off is that GitHub keeps only one pending run per group,
+  so if two runs queue behind a running one the older pending run is replaced and that edition needs a
+  manual dispatch; this is rare (a new edition merged while another is still waiting for its page to go live). Editions in one run are
+  isolated: one failing does not stop the others, and the run then fails naming only the failed ones.
+- **Secrets.** `BREVO_API_KEY` is a secret; the other values are repository variables. Logs and errors
+  carry HTTP status codes only, never the key, an address or Brevo's response text. The workflow has
+  `contents: read` and no issues permission.
+
+Unverified against a live Brevo account: that an unfiltered campaign list returns every status, and that
+`{{ unsubscribe }}` is the right unsubscribe tag. See the comments in `scripts/ledger-brevo-send.js`.
+
 ## Inventory utilities
 
 The newsletter shows a compact statistics strip; its food/shop total is read
