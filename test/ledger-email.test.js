@@ -351,12 +351,29 @@ test("a blank manual edition sends the latest valid edition in reports/", async 
   assert.ok(logs.some((l) => l.includes("2026-11-28") && /latest/i.test(l)));
 });
 
-test("a blank manual edition still dry-runs and dedupes like any other", async () => {
+test("a blank manual edition still dedupes like any other", async () => {
   const world = fakeWorld({ campaigns: [{ id: 1, name: nameFor("2026-11-28"), status: "sent" }] });
   const { options } = opts(world);
   const result = await ledger.main(["--edition="], { listReports: () => ["epping-forest-ledger-2026-11-28.html"], runOptions: options });
   assert.deepStrictEqual(result.skipped, ["2026-11-28"]);
   assert.strictEqual(world.created.length, 0);
+});
+
+test("a blank manual edition with sending disabled makes no Brevo call and logs the dry run", async () => {
+  const world = fakeWorld();
+  const { options, logs } = opts(world);
+  delete options.env.LEDGER_EMAIL_ENABLED;
+  const result = await ledger.main(["--edition="], { listReports: () => ["epping-forest-ledger-2026-11-21.html", "epping-forest-ledger-2026-11-28.html"], runOptions: options });
+  assert.deepStrictEqual(result.sent, []);
+  assert.strictEqual(world.calls.brevo.length, 0);
+  assert.ok(logs.some((l) => /dry run/i.test(l) && l.includes("2026-11-28")));
+});
+
+test("a whitespace-only manual edition counts as blank and picks the latest edition", async () => {
+  const world = fakeWorld({ campaigns: [{ id: 1, name: nameFor("2026-11-28"), status: "sent" }] });
+  const { options } = opts(world);
+  const result = await ledger.main(["--edition= "], { listReports: () => ["epping-forest-ledger-2026-11-21.html", "epping-forest-ledger-2026-11-28.html"], runOptions: options });
+  assert.deepStrictEqual(result.skipped, ["2026-11-28"]);
 });
 
 test("a malformed non-blank manual edition still errors", async () => {

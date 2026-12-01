@@ -231,14 +231,15 @@ async function main(argv, deps = {}) {
     if (f) {
       for (const d of addedEditionDates(require("node:fs").readFileSync(f[1], "utf8"))) if (!dates.includes(d)) dates.push(d);
     } else if (m) {
-      if (m[1] === "") {
+      const value = m[1].trim();
+      if (value === "") {
         const latest = latestEditionDate(listReports());
         log(`no edition given; using the latest edition in reports/: ${latest}`);
         if (!dates.includes(latest)) dates.push(latest);
         continue;
       }
-      if (!isRealDate(m[1])) throw new Error(`Invalid edition date "${m[1]}"; expected YYYY-MM-DD`);
-      dates.push(m[1]);
+      if (!isRealDate(value)) throw new Error(`Invalid edition date "${value}"; expected YYYY-MM-DD`);
+      dates.push(value);
     } else {
       files.push(arg);
     }
