@@ -1866,38 +1866,34 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .nearest-community-others { gap: 2px; margin-left: 4px; padding: 0 5px 0 3px; border: 1px solid currentColor; border-radius: 999px; background: transparent; opacity: 0.8; font-size: 11px; font-weight: 600; line-height: 16px; }
 .nearest-community-others .community-icon { width: 12px; height: 12px; fill: none; }
 .nearest-community-text { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
-/* Verified rows keep a quiet green border (a pseudo-element, so only opacity ever changes) under the row's
-   content, in --verified-green: the muted forest green of the row tiles' hover border (css/base.css), at 0.55
-   resting (the same 0.55 ends the wash-verified keyframes and the reduced-motion block below, keep the three in
-   step). After a check the row plays a short reward: the border flashes to the full green and settles to the
-   resting border, the row pulses once, the badge pulses a beat later with one ring. Transform and opacity
-   only. A report gets the same pulses with a neutral border that fades away and leaves no resting border. */
-.nearest-item.is-verified, .nearest-item.is-just-verified, .nearest-item.is-just-reported { position: relative; isolation: isolate; }
-.nearest-item.is-verified::before, .nearest-item.is-just-verified::before, .nearest-item.is-just-reported::before {
+/* A row the user has checked keeps a quiet border (a pseudo-element, so only opacity ever changes) under the row's
+   content, at 0.55 resting: green for a verify or confirm (--verified-green, the muted forest green of the row
+   tiles' hover border) and amber for a problem report (--reported-amber, the map marker's amber), the two a pair
+   (both in css/base.css). The same 0.55 ends the wash keyframes and the reduced-motion block below, keep the three
+   in step. After a check the row plays a short reward: the border flashes to full strength and settles to the
+   resting border, the row pulses once, the badge pulses a beat later with one ring. Transform and opacity only. A
+   report gets the same reward in amber and keeps its resting ring for as long as it stands. */
+.nearest-item.is-verified, .nearest-item.is-reported, .nearest-item.is-just-verified, .nearest-item.is-just-reported { position: relative; isolation: isolate; }
+.nearest-item.is-verified::before, .nearest-item.is-reported::before, .nearest-item.is-just-verified::before, .nearest-item.is-just-reported::before {
   content: ""; position: absolute; inset: -1px; z-index: -1; border-radius: inherit; pointer-events: none;
   border: 2px solid var(--verified-green); opacity: 0.55;
 }
-.nearest-item.is-just-reported:not(.is-verified)::before { border-color: rgba(var(--forest-rgb), 0.7); opacity: 0; }
-.nearest-item.is-just-verified { animation: nearest-row-pulse 480ms ease-out; }
-.nearest-item.is-just-verified::before { animation: nearest-wash-verified 2340ms ease-out; }
-.nearest-item.is-just-reported { animation: nearest-row-pulse 480ms ease-out; }
-.nearest-item.is-just-reported::before { animation: nearest-wash-neutral 1600ms ease-out; }
+.nearest-item.is-reported::before, .nearest-item.is-just-reported::before { border-color: var(--reported-amber); }
+.nearest-item.is-just-verified, .nearest-item.is-just-reported { animation: nearest-row-pulse 480ms ease-out; }
+.nearest-item.is-just-verified::before, .nearest-item.is-just-reported::before { animation: nearest-wash 2340ms ease-out; }
 .nearest-item.is-just-verified .nearest-community-clue, .nearest-item.is-just-reported .nearest-community-clue { position: relative; animation: nearest-badge-pulse 560ms 140ms cubic-bezier(0.34, 1.4, 0.64, 1) backwards; }
 .nearest-item.is-just-verified .nearest-community-clue::after, .nearest-item.is-just-reported .nearest-community-clue::after {
   content: ""; position: absolute; inset: -3px; border-radius: 50%; border: 2px solid currentColor; opacity: 0; pointer-events: none;
   animation: nearest-badge-ring 620ms 140ms ease-out backwards;
 }
 @keyframes nearest-row-pulse { 0% { transform: none; } 40% { transform: scale(1.015); } 100% { transform: none; } }
-@keyframes nearest-wash-verified { 0% { opacity: 0; } 10% { opacity: 1; } 48% { opacity: 1; } 100% { opacity: 0.55; } }
-@keyframes nearest-wash-neutral { 0% { opacity: 0; } 15% { opacity: 0.9; } 100% { opacity: 0; } }
+@keyframes nearest-wash { 0% { opacity: 0; } 10% { opacity: 1; } 48% { opacity: 1; } 100% { opacity: 0.55; } }
 @keyframes nearest-badge-pulse { 0% { transform: none; } 45% { transform: scale(1.3); } 75% { transform: scale(0.96); } 100% { transform: none; } }
 @keyframes nearest-badge-ring { 0% { opacity: 0.55; transform: scale(0.7); } 100% { opacity: 0; transform: scale(1.9); } }
 @media (prefers-reduced-motion: reduce) {
   .nearest-item.is-just-verified, .nearest-item.is-just-reported { animation: none; }
-  .nearest-item.is-just-verified::before, .nearest-item.is-just-reported::before { animation: none; }
-  .nearest-item.is-just-verified::before, .nearest-item.is-just-reported::before { opacity: 1; }
-  .nearest-item.is-verified:not(.is-just-verified)::before { opacity: 0.55; }
-  .nearest-item.is-just-reported:not(.is-verified)::before { opacity: 1; }
+  .nearest-item.is-just-verified::before, .nearest-item.is-just-reported::before { animation: none; opacity: 1; }
+  .nearest-item.is-verified:not(.is-just-verified)::before, .nearest-item.is-reported:not(.is-just-reported)::before { opacity: 0.55; }
   .nearest-item.is-just-verified .nearest-community-clue, .nearest-item.is-just-reported .nearest-community-clue,
   .nearest-item.is-just-verified .nearest-community-clue::after, .nearest-item.is-just-reported .nearest-community-clue::after { animation: none; }
 }

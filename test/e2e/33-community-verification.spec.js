@@ -1082,6 +1082,79 @@ test.describe("Reported clue on Nearby list rows", () => {
     await expect(row.locator(CLUE)).toContainText("Verified by you");
     await expect(row).toHaveAttribute("data-same-node", "1");
   });
+
+  // The ring marks the user's OWN report only: green for a verify or a confirm, amber for a problem report.
+  // The ::before the browser has resolved is read back, so these assert the ring a walker sees.
+  const ring = (row) => row.evaluate((el) => {
+    const cs = getComputedStyle(el, "::before");
+    return { content: cs.content, opacity: Number(cs.opacity), border: cs.borderTopColor, width: cs.borderTopWidth, background: cs.backgroundColor };
+  });
+  const RESTING_GREEN = { content: '""', opacity: 0.55, border: "rgb(47, 121, 83)", width: "2px", background: "rgba(0, 0, 0, 0)" };
+  const RESTING_AMBER = { ...RESTING_GREEN, border: "rgb(214, 138, 12)" };
+  const placeRow = (page) => page.locator(`.nearest-item[data-overview-type="landmark"][data-overview-key="id:${PLACE.id}"]`);
+
+  test("a tree you reported as a problem earlier shows the resting amber ring on its Nearby row, with no reward", async ({ page }) => {
+    await seedLocal(page, { [`tree:${FIXTURE_TREE.recordNumber}`]: { id: "a", status: "NOT_HERE", ts: Date.now() } });
+    await setup(page, "/nearby");
+    await standAtTree(page);
+    const row = treeRow(page);
+    await expect(row.locator(CLUE)).toContainText("Problem reported by you");
+    await expect(row).toHaveClass(/is-reported/);
+    await expect(row).not.toHaveClass(/is-verified|is-just-/);
+    expect(await ring(row)).toEqual(RESTING_AMBER);
+    await expect(page.locator("#communityThanks")).toHaveCount(0);
+  });
+
+  test("a place you reported closed earlier shows the resting amber ring on its Nearby row", async ({ page }) => {
+    await seedLocal(page, { [`place:id:${PLACE.id}`]: { id: "p", status: "CLOSED", ts: Date.now() } });
+    await setup(page, "/nearby");
+    await standAt(page, PLACE.lat, PLACE.lon);
+    const row = placeRow(page);
+    await expect(row.locator(CLUE)).toContainText("Problem reported by you");
+    await expect(row).toHaveClass(/is-reported/);
+    await expect(row).not.toHaveClass(/is-verified|is-just-/);
+    expect(await ring(row)).toEqual(RESTING_AMBER);
+  });
+
+  for (const [what, entry, clue] of [
+    ["a problem", { s: "questioned", st: "NOT_HERE", n: 2, t: 1 }, "Problem reported by 2 people"],
+    ["a verify", { s: "verified", n: 3, t: 1 }, "Verified by 3 people"],
+  ]) {
+    test(`a tree only other people have reported ${what} on has no ring on its Nearby row`, async ({ page }) => {
+      await seedLocal(page, {});
+      await overlay(page, { [`tree:${FIXTURE_TREE.recordNumber}`]: entry });
+      await setup(page, "/nearby");
+      await standAtTree(page);
+      const row = treeRow(page);
+      await expect(row.locator(CLUE)).toContainText(clue);
+      await expect(row).not.toHaveClass(/is-verified|is-reported/);
+      expect((await ring(row)).content).toBe("none");
+    });
+  }
+
+  test("a row on screen swaps its green ring for the amber one, and back, as your report changes", async ({ page }) => {
+    await seedLocal(page, { [`tree:${FIXTURE_TREE.recordNumber}`]: { id: "a", status: "VERIFIED", ts: Date.now() } });
+    await setup(page, "/nearby");
+    await standAtTree(page);
+    const row = treeRow(page);
+    await expect(row).toHaveClass(/is-verified/);
+    expect(await ring(row)).toEqual(RESTING_GREEN);
+    await row.evaluate((el) => { el.dataset.sameNode = "1"; });
+    for (const [status, clue, now, gone, expected] of [
+      ["NOT_HERE", "Problem reported by you", "is-reported", "is-verified", RESTING_AMBER],
+      ["VERIFIED", "Verified by you", "is-verified", "is-reported", RESTING_GREEN],
+    ]) {
+      await page.evaluate(({ rn, status }) => {
+        communityWriteLocal({ ...communityReadLocal(), [`tree:${rn}`]: { id: "a", status, ts: Date.now() } });
+        communityRefreshVerifiedSlots();
+      }, { rn: FIXTURE_TREE.recordNumber, status });
+      await expect(row.locator(CLUE)).toContainText(clue);
+      await expect(row).toHaveClass(new RegExp(now));
+      await expect(row).not.toHaveClass(new RegExp(gone));
+      expect(await ring(row)).toEqual(expected);
+    }
+    await expect(row).toHaveAttribute("data-same-node", "1");
+  });
 });
 
 test.describe("Optimistic score", () => {
@@ -1451,7 +1524,7 @@ test.describe("Reward on Nearby after a tree check", () => {
     await expect(page.locator(ROW)).toHaveClass(/is-verified/);
   });
 
-  test("the reward flashes a full-strength green border on a verified row and a neutral one on a report", async ({ page }) => {
+  test("the reward flashes a full-strength green border on a verified row", async ({ page }) => {
     await openTreeAtTree(page);
     await openCheck(page);
     await page.click("[data-action='community-report'][data-status='VERIFIED']");
@@ -1462,7 +1535,7 @@ test.describe("Reward on Nearby after a tree check", () => {
     expect(border.bg).toBe("rgba(0, 0, 0, 0)");
   });
 
-  test("a problem report returns to Nearby with a neutral pulse and no green tint", async ({ page }) => {
+  test("a problem report returns to Nearby with a pulse and the row keeps a resting amber ring, not the green one", async ({ page }) => {
     await openTreeAtTree(page);
     await openCheck(page);
     await page.click(".community-or");
@@ -1472,9 +1545,42 @@ test.describe("Reward on Nearby after a tree check", () => {
     await expect(page.locator(ROW)).not.toHaveClass(/is-verified|is-just-verified/);
     await expect(page.locator(`${ROW} .nearest-community-slot`)).toContainText("Problem reported by you");
     await expect(page.locator("#communityAnnounce")).toHaveText("Thanks, reported.");
+    // The flash is over, but the report stays marked: a quiet amber ring, the pair of a verified row's green one.
     await expect(page.locator(ROW)).not.toHaveClass(/is-just-reported/);
-    // No wash at rest for a report.
-    expect(await page.locator(ROW).evaluate((el) => getComputedStyle(el, "::before").content)).toBe("none");
+    await expect(page.locator(ROW)).toHaveClass(/is-reported/);
+    await expect(page.locator(ROW)).not.toHaveClass(/is-verified/);
+    const resting = await page.locator(ROW).evaluate((el) => { const cs = getComputedStyle(el, "::before"); return { opacity: Number(cs.opacity), border: cs.borderTopColor, width: cs.borderTopWidth, bg: cs.backgroundColor }; });
+    expect(resting).toEqual({ opacity: 0.55, border: "rgb(214, 138, 12)", width: "2px", bg: "rgba(0, 0, 0, 0)" });
+  });
+
+  test("the reward flashes an amber border on a row you reported, as heavy as the verified row's green one", async ({ page }) => {
+    await openTreeAtTree(page);
+    await openCheck(page);
+    await page.click(".community-or");
+    await page.click("[data-action='community-report'][data-status='NOT_HERE']");
+    await expect(page.locator(ROW)).toHaveClass(/is-just-reported/);
+    const border = await page.locator(ROW).evaluate((el) => { const cs = getComputedStyle(el, "::before"); return { color: cs.borderTopColor, width: cs.borderTopWidth, bg: cs.backgroundColor }; });
+    expect(border).toEqual({ color: "rgb(214, 138, 12)", width: "2px", bg: "rgba(0, 0, 0, 0)" });
+    // The row already carries the report's ring, so the flash ends on it instead of fading to nothing.
+    await expect(page.locator(ROW)).toHaveClass(/is-reported/);
+  });
+
+  test("with reduced motion a reported row gets a static amber border and then rests on its amber ring", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openTreeAtTree(page);
+    await openCheck(page);
+    await page.click(".community-or");
+    await page.click("[data-action='community-report'][data-status='NOT_HERE']");
+    await expect(page.locator(ROW)).toHaveClass(/is-just-reported/);
+    const motion = await page.locator(ROW).evaluate((el) => {
+      const cs = getComputedStyle(el, "::before");
+      return { row: getComputedStyle(el).animationName, ring: cs.animationName, opacity: Number(cs.opacity), border: cs.borderTopColor };
+    });
+    expect(motion).toEqual({ row: "none", ring: "none", opacity: 1, border: "rgb(214, 138, 12)" });
+    await expect(page.locator(ROW)).not.toHaveClass(/is-just-reported/, { timeout: 5000 });
+    await expect(page.locator(ROW)).toHaveClass(/is-reported/);
+    const resting = await page.locator(ROW).evaluate((el) => { const cs = getComputedStyle(el, "::before"); return { opacity: Number(cs.opacity), border: cs.borderTopColor }; });
+    expect(resting).toEqual({ opacity: 0.55, border: "rgb(214, 138, 12)" });
   });
 
   test("with reduced motion the verified row gets a static tint and no scale or badge animation", async ({ page }) => {

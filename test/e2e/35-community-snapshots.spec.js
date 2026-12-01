@@ -245,6 +245,7 @@ test.describe("Nearby row clue snapshots", () => {
 
   test("snapshot: Nearby clue, you reported a problem", async ({ page }) => {
     const row = await openRow(page, { local: { [treeKey]: mine("NOT_HERE") } });
+    await expect(row).toHaveClass(/is-reported/);
     await shoot(page, row, "nearby-clue-you-problem.png", "Problem reported by you");
   });
 
@@ -266,6 +267,12 @@ test.describe("Nearby row clue snapshots", () => {
   test("snapshot: Nearby clue, you confirmed a place", async ({ page }) => {
     const row = await openRow(page, { local: { [`place:id:${PLACE.id}`]: mine("OPEN_CONFIRMED") }, place: true });
     await shoot(page, row, "nearby-clue-place-confirmed.png", "Verified by you");
+  });
+
+  test("snapshot: Nearby clue, you reported a place problem", async ({ page }) => {
+    const row = await openRow(page, { local: { [`place:id:${PLACE.id}`]: mine("CLOSED") }, place: true });
+    await expect(row).toHaveClass(/is-reported/);
+    await shoot(page, row, "nearby-clue-place-problem.png", "Problem reported by you");
   });
 
   test("snapshot: Nearby clue, no report", async ({ page }) => {
