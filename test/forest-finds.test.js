@@ -893,6 +893,12 @@ globalThis.__forestFindsTest = {
   communityPlaceStatusChipHtml,
   communityPlaceStatusDetailHtml,
   communityOverlay,
+  communityWriteLocal,
+  communityHighValueKind,
+  communityTreeHighValue,
+  communityNearestRowStateClass,
+  communityNearestClueSlotHtml,
+  communityRefreshVerifiedSlots,
   communityPlaceIssueCache,
   appUpdateStatusHtml,
   loadTransportDepartures,
@@ -15638,6 +15644,127 @@ test("nudges: a card on any screen, a pulse on the tree's own page, and quiet ot
   assert.equal(decide({ seenAt: now - 25 * 60 * 60 * 1000 }), "card", "a day later it may ask again");
   assert.equal(decide({ lastCardAt: now - 60 * 1000 }), "none", "at most one card every ten minutes");
   assert.equal(decide({ onThisTree: true, lastCardAt: now - 60 * 1000 }), "pulse", "the pulse ignores the card limits");
+});
+
+// The overlay the app holds is replaced whole when one arrives; here it is edited in place (the exported object is
+// the one other tests also read), then refreshed the way the app refreshes everything that reads it.
+function setCommunityOverlay(generatedAt, entries) {
+  app.communityOverlay.generatedAt = generatedAt;
+  app.communityOverlay.entries = entries;
+  app.communityRefreshVerifiedSlots();
+}
+
+test("a tree is high value only while checking it could still earn this walker something", () => {
+  const base = { enabled: true, target: "tree:1", loaded: true, entry: undefined, reported: false };
+  const kind = (over) => app.communityHighValueKind({ ...base, ...over });
+  assert.equal(kind({}), "unchecked", "nobody has checked it yet");
+  assert.equal(kind({ entry: { s: "verified", n: 1 } }), "second", "one person has verified it, so it needs a second check");
+  assert.equal(kind({ entry: { s: "confirmed", n: 2 } }), "", "two people already agree");
+  assert.equal(kind({ entry: { s: "questioned", st: "NOT_HERE", n: 2 } }), "", "a questioned tree is not a place to earn a verify");
+  assert.equal(kind({ entry: { s: "something-new" } }), "", "an unfamiliar state is never guessed to be unchecked");
+  assert.equal(kind({ entry: { s: "new", n: 1 } }), "", "a walker-added tree is its own pin, not a register tree");
+  assert.equal(kind({ entry: { s: "new-confirmed", n: 2 } }), "");
+  assert.equal(kind({ reported: true }), "", "this device has already reported on it, and repeat reports earn nothing");
+  assert.equal(kind({ reported: true, entry: { s: "verified", n: 1 } }), "");
+  assert.equal(kind({ loaded: false }), "", "with no overlay yet nothing reads as unchecked");
+  assert.equal(kind({ loaded: false, entry: { s: "verified", n: 1 } }), "");
+  assert.equal(kind({ enabled: false }), "", "community checks are off");
+  assert.equal(kind({ target: null }), "", "a tree with no community target cannot be checked");
+});
+
+test("high-value trees follow the shared overlay and this device's own reports, and change as soon as either does", () => {
+  const trees = ["910001", "910002", "910003", "910004"].map((recordNumber) => ({ recordNumber }));
+  const kinds = () => trees.map((tree) => app.communityTreeHighValue(tree));
+  try {
+    app.communityWriteLocal({});
+    setCommunityOverlay(0, {});
+    assert.deepEqual(kinds(), ["", "", "", ""], "an overlay that has not arrived never reads as every tree being unchecked");
+
+    setCommunityOverlay(5, {
+      "tree:910002": { s: "verified", n: 1, t: 1 },
+      "tree:910003": { s: "confirmed", n: 2, t: 1 },
+      "tree:910004": { s: "questioned", st: "NOT_HERE", n: 2, t: 1 },
+    });
+    assert.deepEqual(kinds(), ["unchecked", "second", "", ""], "never checked and verified once stand out; confirmed and questioned do not");
+
+    app.communityWriteLocal({ "tree:910001": { id: "mine", status: "VERIFIED", ts: 1 } });
+    assert.deepEqual(kinds(), ["", "second", "", ""], "once this walker verifies a tree it stops standing out, with no overlay change");
+    app.communityWriteLocal({ "tree:910001": { id: "mine", status: "VERIFIED", ts: 1 }, "tree:910002": { id: "mine2", status: "NOT_HERE", ts: 2 } });
+    assert.deepEqual(kinds(), ["", "", "", ""], "a problem report from this walker ends it too");
+
+    app.communityWriteLocal({});
+    assert.deepEqual(kinds(), ["unchecked", "second", "", ""], "and it returns if the report goes");
+
+    setCommunityOverlay(6, {
+      "tree:910002": { s: "confirmed", n: 2, t: 1 },
+      "tree:910003": { s: "confirmed", n: 2, t: 1 },
+      "tree:910004": { s: "questioned", st: "NOT_HERE", n: 2, t: 1 },
+    });
+    assert.deepEqual(kinds(), ["unchecked", "", "", ""], "a fresh overlay is read at once: the second check has landed on the verified-once tree");
+  } finally {
+    app.communityWriteLocal({});
+    setCommunityOverlay(0, {});
+  }
+  assert.equal(app.communityTreeHighValue({ id: undefined, recordNumber: undefined }), "", "a tree with no id has no community target");
+  assert.equal(app.communityTreeHighValue(null), "");
+});
+
+test("a Nearby tree row stands out as high value, never together with the verified tint, and never on other kinds of row", () => {
+  const trees = ["910011", "910012", "910013"].map((recordNumber) => ({ recordNumber, commonName: "Oak" }));
+  const [unchecked, verifiedOnce, confirmed] = trees;
+  try {
+    app.communityWriteLocal({});
+    setCommunityOverlay(0, {});
+    assert.equal(app.communityNearestRowStateClass("tree", unchecked), "", "no overlay yet: no row stands out");
+    assert.ok(!app.communityNearestClueSlotHtml("tree", unchecked).includes("Not checked yet"), "...and the row says nothing about it");
+
+    setCommunityOverlay(5, { "tree:910012": { s: "verified", n: 1, t: 1 }, "tree:910013": { s: "confirmed", n: 2, t: 1 } });
+    assert.equal(app.communityNearestRowStateClass("tree", unchecked), " is-high-value");
+    assert.equal(app.communityNearestRowStateClass("tree", verifiedOnce), " is-high-value");
+    assert.equal(app.communityNearestRowStateClass("tree", confirmed), "");
+    const never = app.communityNearestClueSlotHtml("tree", unchecked);
+    const second = app.communityNearestClueSlotHtml("tree", verifiedOnce);
+    assert.ok(never.includes("Not checked yet"), "a never-checked tree says so in words, not only in colour");
+    assert.ok(second.includes("Needs a second check") && second.includes("Verified by 1 person"), "a verified-once tree says it needs a second check beside the community count");
+    assert.ok(!app.communityNearestClueSlotHtml("tree", confirmed).includes("check"), "a confirmed tree carries neither wording");
+
+    for (const type of ["cow", "path", "water"]) {
+      assert.equal(app.communityNearestRowStateClass(type, { id: "910011", recordNumber: "910011" }), "", `${type} rows never stand out`);
+    }
+
+    app.communityWriteLocal({ "tree:910011": { id: "mine", status: "VERIFIED", ts: 1 } });
+    assert.equal(app.communityNearestRowStateClass("tree", unchecked), " is-verified", "a tree this walker verified is tinted green instead");
+    assert.ok(!app.communityNearestClueSlotHtml("tree", unchecked).includes("Not checked yet"));
+  } finally {
+    app.communityWriteLocal({});
+    setCommunityOverlay(0, {});
+  }
+});
+
+test("the map asks which trees are high value without re-reading the saved reports for every tree on every frame", () => {
+  const trees = Array.from({ length: 60 }, (_, i) => ({ recordNumber: String(920000 + i) }));
+  const original = app.localStorage.getItem;
+  let reads = 0;
+  try {
+    app.communityWriteLocal({});
+    setCommunityOverlay(5, { "tree:920001": { s: "verified", n: 1, t: 1 } });
+    app.localStorage.getItem = function counted(key) { reads += 1; return original.call(this, key); };
+    let glowing = 0;
+    for (let frame = 0; frame < 30; frame += 1) {
+      glowing = 0;
+      for (const tree of trees) if (app.communityTreeHighValue(tree)) glowing += 1;
+    }
+    assert.equal(glowing, 60, "every unchecked or verified-once tree is answered");
+    assert.ok(reads <= 20, `thirty frames of sixty trees read storage ${reads} times; expected a handful`);
+    reads = 0;
+    app.communityWriteLocal({ "tree:920000": { id: "mine", status: "VERIFIED", ts: 1 } });
+    assert.equal(app.communityTreeHighValue(trees[0]), "", "a write is picked up on the next frame");
+    assert.equal(app.communityTreeHighValue(trees[1]), "second");
+  } finally {
+    app.localStorage.getItem = original;
+    app.communityWriteLocal({});
+    setCommunityOverlay(0, {});
+  }
 });
 
 test("the check card's proximity tier follows the walker, and GPS jitter at an edge cannot flap it", () => {

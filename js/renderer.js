@@ -157,12 +157,62 @@ function roundedPinPath(ctx, x, y, left, top, width, height, radius, pointerHalf
   ctx.closePath();
 }
 
-function drawMapPinShape(ctx, x, y, size) {
+// The cue for a high-value tree (see communityHighValueKind, js/community.js): a soft gold halo and a thin
+// gold edge behind the pin, in the same gold the Nearby row's edge uses (--gold-tint's rgb and --c-reward).
+// Static, and well below the first-location highlight's pulsing disc, which still paints over it.
+const HIGH_VALUE_GLOW_RING = "rgba(197, 139, 0, 0.85)";
+const HIGH_VALUE_GLOW_REACH = 2.1;      // halo radius, in pin-head radii (R)
+const HIGH_VALUE_GLOW_SPRITE_PX = 128;
+let _highValueGlowSprite;
+
+// The halo is painted once into a small canvas and stamped per pin: no gradient or other object is
+// built per pin per frame. Null where a canvas cannot be made (the thin edge still draws).
+function highValueGlowSprite() {
+  if (_highValueGlowSprite !== undefined) return _highValueGlowSprite;
+  _highValueGlowSprite = null;
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = HIGH_VALUE_GLOW_SPRITE_PX;
+    const g = canvas.getContext("2d");
+    if (g) {
+      const mid = HIGH_VALUE_GLOW_SPRITE_PX / 2;
+      const halo = g.createRadialGradient(mid, mid, 0, mid, mid, mid);
+      halo.addColorStop(0, "rgba(240, 184, 58, 0.5)");
+      halo.addColorStop(0.5, "rgba(240, 184, 58, 0.4)");
+      halo.addColorStop(0.75, "rgba(240, 184, 58, 0.16)");
+      halo.addColorStop(1, "rgba(240, 184, 58, 0)");
+      g.fillStyle = halo;
+      g.fillRect(0, 0, HIGH_VALUE_GLOW_SPRITE_PX, HIGH_VALUE_GLOW_SPRITE_PX);
+      _highValueGlowSprite = canvas;
+    }
+  } catch {}
+  return _highValueGlowSprite;
+}
+
+// Paints the cue behind a pin whose outline is the current path: the halo around the head, then a gold
+// stroke of the pin's own shape, whose inner half the pin's white fill covers.
+function drawHighValuePinGlow(ctx, cx, cy, R, size) {
+  const sprite = highValueGlowSprite();
+  if (sprite) {
+    const reach = R * HIGH_VALUE_GLOW_REACH;
+    ctx.drawImage(sprite, cx - reach, cy - reach, reach * 2, reach * 2);
+  }
+  // Round joins keep the pin's sharp tip from growing a spike; the pin's own outline is drawn after, as before.
+  const join = ctx.lineJoin;
+  ctx.strokeStyle = HIGH_VALUE_GLOW_RING;
+  ctx.lineWidth = Math.max(2, size * 0.1);
+  ctx.lineJoin = "round";
+  ctx.stroke();
+  ctx.lineJoin = join;
+}
+
+function drawMapPinShape(ctx, x, y, size, highValue = false) {
   const R = size * 0.32;
   const pH = R * 0.3;
   const cx = x;
   const cy = y - R - pH;
   roundedPinPath(ctx, x, y, x - R * 1.2, cy - R, R * 2.4, R * 2, R * 0.65, R * 0.3);
+  if (highValue) drawHighValuePinGlow(ctx, cx, cy, R, size);
   ctx.fillStyle = "white";
   ctx.fill();
   ctx.strokeStyle = "rgba(0,0,0,0.25)";
@@ -172,13 +222,13 @@ function drawMapPinShape(ctx, x, y, size) {
   return { cx, cy, R };
 }
 
-function drawPngMapIcon(ctx, src, x, y, size, motion = null) {
+function drawPngMapIcon(ctx, src, x, y, size, motion = null, highValue = false) {
   if (!src) return false;
   const img = getMapImage(src);
   if (!img.complete || !img.naturalWidth) return false;
 
   ctx.save();
-  const { cx, cy, R } = drawMapPinShape(ctx, x, y, size);
+  const { cx, cy, R } = drawMapPinShape(ctx, x, y, size, highValue);
   const iconSize = R * 1.85;
   let animated = false;
   if (motion) {
@@ -2896,7 +2946,11 @@ function drawClusterMarker(ctx, x, y, count, iconSources, dpr, scale = 1, overfl
 
 // What a lone pin draws for one item, at `size`.
 function drawItemPin(ctx, type, item, x, y, size) {
-  if (type === "tree") return drawPngMapIcon(ctx, clusterTreeIconSrc([item]), x, y, size);
+  // Only a lone tree pin carries the high-value cue (never a cluster badge or another kind of pin).
+  if (type === "tree") {
+    const highValue = typeof communityTreeHighValue === "function" && Boolean(communityTreeHighValue(item));
+    return drawPngMapIcon(ctx, clusterTreeIconSrc([item]), x, y, size, null, highValue);
+  }
   if (type === "landmark") return drawLandmarkIcon(ctx, item, x, y, size);
   if (type === "cow") return drawPngMapIcon(ctx, iconPath("cow"), x, y, size);
   if (type === "path") return drawPngMapIcon(ctx, iconPath("waymarked"), x, y, size);

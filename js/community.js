@@ -271,6 +271,8 @@ function communityReadLocal() {
 
 function communityWriteLocal(map) {
   try { localStorage.setItem(communityScoped(COMMUNITY_LOCAL_KEY), JSON.stringify(map)); } catch {}
+  // A report written or removed changes which trees are still worth checking.
+  communityHighValueChanged();
 }
 
 // Always numbers, whatever was stored: the score comes from the network.
@@ -586,6 +588,9 @@ function communityNearestClueInnerHtml(target) {
       html += `<span class="nearest-community-clue nearest-community-others${positive ? "" : " nearest-community-clue-problem"}">${communityIcon(positive ? "shield" : "alert")}<span class="nearest-community-count" aria-hidden="true">${n}</span><span class="nearest-community-text">${text}</span></span>`;
     }
   }
+  // A tree that could still earn this walker something carries its gold edge's meaning in words too.
+  const highValue = target.startsWith("tree:") ? communityHighValueKindForTarget(target) : "";
+  if (highValue) html += `<span class="nearest-community-text nearest-community-highvalue">${COMMUNITY_HIGH_VALUE_TEXT[highValue]}</span>`;
   return html;
 }
 
@@ -599,9 +604,70 @@ function communityNearestClueSlotHtml(type, item) {
 
 // A row for something the user has verified keeps a faint green tint (the class is rendered with the
 // row and kept in step by communityRefreshVerifiedSlots), so verified items stay marked on later visits.
+// A tree row that could still earn this walker something gets a faint gold edge instead (is-high-value);
+// the two never meet, because a tree they have reported on is no longer high value.
 function communityNearestRowStateClass(type, item) {
   const target = communityNearestTarget(type, item);
-  return target && communityNearestRowIsVerified(target) ? " is-verified" : "";
+  if (!target) return "";
+  if (communityNearestRowIsVerified(target)) return " is-verified";
+  return type === "tree" && communityHighValueKindForTarget(target) ? " is-high-value" : "";
+}
+
+// --- High-value trees: a quiet cue on the map and in the Nearby list ---
+// A tree is high value for this walker when checking it could still earn them something: nobody has
+// checked it yet, or one other person has and it needs a second. Own repeat reports earn nothing
+// (docs/community-points.md), so a tree this device has already reported on is not high value, and an
+// overlay that has not arrived says nothing about any tree, so absence of data never reads as "unchecked".
+// Returns "unchecked", "second" or "" (not high value). Pure: every input is passed in.
+const COMMUNITY_HIGH_VALUE_TEXT = { unchecked: "Not checked yet", second: "Needs a second check" };
+
+function communityHighValueKind({ enabled, target, loaded, entry, reported }) {
+  if (!enabled || !target || !loaded || reported) return "";
+  if (entry == null) return "unchecked";
+  return entry.s === "verified" ? "second" : "";
+}
+
+// The map asks this for up to 60 pins every frame and reading this device's reports parses storage, so the
+// answers are kept (by tree, then once for the device's reports and the gate) until something they depend on
+// changes: communityHighValueChanged() below, called when the overlay is applied, a report is written or
+// removed, the gate or the signed-in account changes. A lookup on a hit allocates nothing.
+function communityHighValueFreshMemo() {
+  return { enabled: null, local: null, kinds: new WeakMap() };
+}
+let communityHighValueMemo = communityHighValueFreshMemo();
+
+function communityHighValueKindForTarget(target) {
+  const memo = communityHighValueMemo;
+  if (memo.enabled === null) memo.enabled = communityEnabled();
+  if (!memo.enabled || !target) return "";
+  if (memo.local === null) memo.local = communityReadLocal();
+  const entries = communityOverlay.entries;
+  return communityHighValueKind({
+    enabled: true,
+    target,
+    loaded: communityOverlay.generatedAt > 0,
+    entry: entries ? entries[target] : undefined,
+    reported: Boolean(memo.local[target]),
+  });
+}
+
+// "unchecked", "second" or "" for a register tree, by identity.
+function communityTreeHighValue(tree) {
+  if (!tree) return "";
+  const kinds = communityHighValueMemo.kinds;
+  let kind = kinds.get(tree);
+  if (kind === undefined) {
+    kind = communityHighValueKindForTarget(communityTreeTarget(tree));
+    kinds.set(tree, kind);
+  }
+  return kind;
+}
+
+// Something the answer depends on changed: forget what was worked out and repaint the map, so a glow
+// appears or goes without waiting for a pan.
+function communityHighValueChanged() {
+  communityHighValueMemo = communityHighValueFreshMemo();
+  if (typeof requestDraw === "function") requestDraw();
 }
 
 function communityNearestRowIsVerified(target) {
@@ -611,10 +677,17 @@ function communityNearestRowIsVerified(target) {
 }
 
 function communityRefreshVerifiedSlots() {
+  // Whatever just changed (the overlay, a report, the gate, the account), the high-value answers are redone.
+  communityHighValueChanged();
   communityLiveAll(".nearest-community-slot").forEach((slot) => {
     slot.innerHTML = communityNearestClueInnerHtml(slot.dataset.communityClueTarget);
     const row = slot.closest(".nearest-item");
-    if (row) row.classList.toggle("is-verified", communityNearestRowIsVerified(slot.dataset.communityClueTarget));
+    if (row) {
+      const target = slot.dataset.communityClueTarget;
+      const verified = communityNearestRowIsVerified(target);
+      row.classList.toggle("is-verified", verified);
+      row.classList.toggle("is-high-value", !verified && target.startsWith("tree:") && Boolean(communityHighValueKindForTarget(target)));
+    }
   });
   // A tree detail can be rendered before the optimistic report has been written (or while the
   // feature gate is finishing). Keep the header slot in sync with the place flow so a newly
@@ -1931,6 +2004,14 @@ if (typeof document !== "undefined" && document.addEventListener) {
 }
 
 if (typeof window !== "undefined" && window.addEventListener) {
+  // Another tab of this app changed this device's reports, the gate or the signed-in account: the
+  // high-value answers kept here are stale, so redo them (a null key means the whole storage was cleared).
+  window.addEventListener("storage", (event) => {
+    const key = event.key;
+    if (key !== null && !key.startsWith(COMMUNITY_LOCAL_KEY) && key !== COMMUNITY_FEATURES_KEY
+      && key !== COMMUNITY_ACCOUNT_KEY && !key.startsWith(COMMUNITY_ACCOUNT_DEVICES_KEY)) return;
+    communityRefreshVerifiedSlots();
+  });
   if (typeof navigator !== "undefined" && navigator.serviceWorker) {
     navigator.serviceWorker.addEventListener("message", (event) => {
       if (event.data?.type === "COMMUNITY_UPDATED") communityApplyOverlay(event.data.data);
@@ -3129,6 +3210,8 @@ async function communityRefreshAccountOnce() {
         note = `${note ? `${note} ` : ""}This browser can't save your sign-in here, so history made on it won't be remembered after you close this page. Your account's other devices are not affected.`;
       }
     }
+    // Who is signed in decides whose device history the rows and pins read.
+    communityRefreshVerifiedSlots();
     communityRenderAccount(account, note);
     return "ok";
   } catch {
