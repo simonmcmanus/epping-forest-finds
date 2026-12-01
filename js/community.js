@@ -620,7 +620,14 @@ function communityNearestRowState(target) {
   if (!target || !communityEnabled()) return "";
   const mine = communityReadLocal()[target];
   if (!mine || !mine.status) return "";
-  return mine.status === "VERIFIED" || mine.status === "OPEN_CONFIRMED" ? "verified" : "reported";
+  return communityStatusRowState(mine.status);
+}
+
+// The one status split behind the ring on a Nearby row and on a Your Finds tile: "verified" for a verify or a
+// confirm, "reported" for any other status, "" for none.
+function communityStatusRowState(status) {
+  if (!status) return "";
+  return status === "VERIFIED" || status === "OPEN_CONFIRMED" ? "verified" : "reported";
 }
 
 function communityRefreshStatusSlots() {
@@ -2887,7 +2894,9 @@ async function communityRenderContributions() {
     const label = communityTargetLabel(key, entry);
     const catIcon = communityCategoryIconHtml(key);
     const name = label.href ? `<a href="${escapeHtml(label.href)}">${escapeHtml(label.text)}</a>` : escapeHtml(label.text);
-    return `<li class="community-log-item">
+    // Feedback is not a check of a tree or place, so it carries no ring.
+    const ringState = entry.kind === "feedback" ? "" : communityStatusRowState(entry.status);
+    return `<li class="community-log-item${ringState ? ` is-${ringState}` : ""}">
         <span class="community-log-icon">${catIcon ? `<span class="community-log-cat" aria-hidden="true">${catIcon}</span>${communityIcon(COMMUNITY_STATUS_ICON[entry.status] || "check", "community-icon community-log-badge")}` : communityIcon(COMMUNITY_STATUS_ICON[entry.status] || "check")}</span>
         <span class="community-log-main"><span class="community-log-name">${name}</span><span class="community-log-status">${escapeHtml(COMMUNITY_STATUS_TEXT[entry.status] || entry.status)}${entry.ts ? ` · ${escapeHtml(communityRelativeDay(entry.ts))}` : ""}</span></span>
         <span class="community-pill community-outcome-${outcome}">${communityIcon(COMMUNITY_OUTCOME_ICON[outcome])}${escapeHtml(COMMUNITY_OUTCOME_TEXT[outcome])}</span>${label.issueUrl && /^https:\/\/github\.com\//.test(label.issueUrl) ? `<a class="community-issue-link" href="${escapeHtml(label.issueUrl)}" target="_blank" rel="noopener">View on GitHub</a>` : ""}${entry.failed ? `<span class="community-log-error"><span>${escapeHtml(entry.failed)}</span> <button type="button" class="community-link" data-action="community-retry" data-id="${escapeHtml(entry.id)}">Send again</button></span>` : ""}
