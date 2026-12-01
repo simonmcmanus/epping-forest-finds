@@ -931,6 +931,71 @@ test("me keeps a provider name for people whose default was never stored, once a
   });
 });
 
+// Sessions made before the display name existed carry no `provided` flag. One with a real name is treated as provided,
+// so people already signed in get a default stored without signing in again; the "Walker" stand-in never is.
+test("me keeps the name of a session made before the display name existed, so nobody has to sign in again", async () => {
+  const key = account.accountKey("auth0|legacy");
+  const store = memoryStore();
+  await withNameStore(store, async () => {
+    const me = await callMe(signedInCookie("auth0|legacy", { name: "Legacy Lee", provided: undefined }));
+    assert.deepStrictEqual(me, { signedIn: true, name: "Legacy Lee", defaultName: "Legacy Lee", custom: false, account: key });
+    assert.strictEqual((await store.get(`accountdefault/${key}`)).name, "Legacy Lee");
+  });
+});
+
+test("me does not keep \"Walker\", an empty name, or the name of a session that says it was not the provider's", async () => {
+  const store = memoryStore();
+  await withNameStore(store, async () => {
+    const cases = [
+      ["legacy session named Walker", { name: "Walker", provided: undefined }],
+      ["legacy session with no name", { name: "", provided: undefined }],
+      ["legacy session with a blank name", { name: "   ", provided: undefined }],
+      ["session marked as not provided", { name: "Not A Provider Name", provided: false }],
+      ["session marked as not provided, named Walker", { name: "Walker", provided: false }],
+    ];
+    for (const [label, session] of cases) {
+      const res = await meHandler.handler({ headers: { cookie: signedInCookie("auth0|nobackfill", session) } });
+      assert.strictEqual(res.statusCode, 200, label);
+      assert.deepStrictEqual(await store.list("accountdefault/"), [], label);
+    }
+  });
+});
+
+test("me does not overwrite a stored default, whether the session is legacy or says it was provided", async () => {
+  const key = account.accountKey("auth0|9");
+  const store = countingStore(memoryStore({ [`accountdefault/${key}`]: { name: "Stored Sam", at: 1 } }));
+  await withNameStore(store, async () => {
+    for (const session of [{ name: "Legacy Lee", provided: undefined }, { name: "Provided Pat", provided: true }]) {
+      const me = await callMe(signedInCookie("auth0|9", session));
+      assert.strictEqual(me.defaultName, "Stored Sam");
+      assert.strictEqual(me.name, "Stored Sam");
+    }
+    assert.deepStrictEqual(store.puts, [], "nothing was written");
+    assert.strictEqual((await store.get(`accountdefault/${key}`)).at, 1);
+  });
+});
+
+test("me keeps a legacy session's name tidied, so the default can always be saved back as a chosen name", async () => {
+  const key = account.accountKey("auth0|odd");
+  const store = memoryStore();
+  await withNameStore(store, async () => {
+    await callMe(signedInCookie("auth0|odd", { name: "Sam\u202E  Odd\u200B", provided: undefined }));
+    assert.strictEqual((await store.get(`accountdefault/${key}`)).name, "Sam Odd");
+    const other = account.accountKey("auth0|onlyodd");
+    await callMe(signedInCookie("auth0|onlyodd", { name: "\u200B\u202E", provided: undefined }));
+    assert.strictEqual(await store.get(`accountdefault/${other}`), null, "a name with nothing left to show is not kept");
+  });
+});
+
+test("me still answers when keeping a legacy session's name fails", async () => {
+  const key = account.accountKey("auth0|legacy");
+  await withNameStore(flaky(memoryStore(), { put: () => true }), async () => {
+    const res = await meHandler.handler({ headers: { cookie: signedInCookie("auth0|legacy", { name: "Legacy Lee", provided: undefined }) } });
+    assert.strictEqual(res.statusCode, 200);
+    assert.deepStrictEqual(JSON.parse(res.body), { signedIn: true, name: "Legacy Lee", defaultName: "Legacy Lee", custom: false, account: key });
+  });
+});
+
 test("me does not fail when keeping the provider name fails, and still shows a name the person chose", async () => {
   const key = account.accountKey("auth0|9");
   await withNameStore(flaky(memoryStore(), { put: () => true }), async () => {
