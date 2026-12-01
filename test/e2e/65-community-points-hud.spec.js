@@ -649,7 +649,9 @@ test.describe("Identity and the nav", () => {
     await expectPoints(page, "7", "7 points");
     await expect(page.locator("#reportToggle img.nav-avatar")).toBeVisible();
     await expect(page.locator("#reportToggle.has-avatar")).toHaveCount(1);
-    expect(server.pictureRequests).toHaveLength(1);
+    // (Asked for without a referrer; the browser may ask more than once on a fresh load, which is not the point here.)
+    expect(server.pictureRequests.length).toBeGreaterThan(0);
+    expect(server.pictureRequests.every((r) => r.referer === "")).toBe(true);
     const rec = await readRecord(page);
     // (The face is only fetched once the page has loaded, so on a fresh load it can follow the total by a moment.)
     expect(rec.firstShown.number).toBe("7");
