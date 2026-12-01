@@ -602,7 +602,6 @@ test.describe("Community display name", () => {
     await page.evaluate(() => { document.getElementById("communityAccount").dataset.kept = "1"; });
     const { account, input } = await openEditor(page);
     await expect(input).toHaveValue("Sam Walker");
-    await expect(input).toHaveAttribute("maxlength", "40");
     await expect(account.getByText("Only the Epping Forest Finds team can see this, next to your points on their leaderboard.")).toBeVisible();
     await expect(account.getByRole("button", { name: "Save" })).toBeEnabled();
     await expect(account.getByRole("button", { name: "Cancel" })).toBeVisible();
@@ -1077,13 +1076,15 @@ test.describe("Community display name", () => {
   });
 
   // The screen is drawn once and later renders only fill it in: when a remembered signed-in account resolves, the
-  // account line takes the room it reserved, so the hero below it does not jump.
+  // account line takes exactly the room it reserved (it is the same height for any name or picture), so the hero
+  // below it does not jump.
   const LONG_NAME = "Bartholomew Featherstonehaugh-Cholmond";
   const TINY_PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
   const PICTURE_URL = "https://pictures.example.test/sam.png";
-  for (const [label, viewport] of [["360px phone", { width: 360, height: 740 }], ["393px phone", { width: 393, height: 851 }], ["desktop panel", { width: 1280, height: 720 }]]) {
-    for (const [what, extra, name] of [["a short name", {}, "Sam Walker"], ["a 40-character name", {}, LONG_NAME], ["a short name and a picture", { picture: PICTURE_URL }, "Sam Walker"], ["a 40-character name and a picture", { picture: PICTURE_URL }, LONG_NAME]]) {
-      test(`the hero does not move when a remembered signed-in account resolves: ${what}, ${label}`, async ({ page }) => {
+  const VIEWPORTS = [["360px phone", { width: 360, height: 740 }], ["393px phone", { width: 393, height: 851 }], ["desktop panel", { width: 1280, height: 720 }]];
+  for (const [label, viewport] of VIEWPORTS) {
+    for (const [what, extra, name] of [["a short name", {}, "Sam Walker"], ["a 40-character name and a picture", { picture: PICTURE_URL }, LONG_NAME], ["a 27-character name and a picture", { picture: PICTURE_URL }, "Alexandria Featherstone-Hol"]]) {
+      test(`the hero does not move when a remembered signed-in account resolves on a reload: ${what}, ${label}`, async ({ page }) => {
         const me = { signedIn: true, name, defaultName: name, custom: false, account: "acct-sam", ...extra };
         let release;
         const held = new Promise((resolve) => { release = resolve; });
@@ -1096,18 +1097,209 @@ test.describe("Community display name", () => {
         await page.route(ME_URL, async (route) => { await held; return route.fulfill(json(me)); });
         await page.setViewportSize(viewport);
         await page.goto("/community", { waitUntil: "domcontentloaded" });
-        const line = page.locator("#communityAccount [data-account='line']");
-        await expect(line).toHaveClass(/is-loading/);
+        await expect(page.locator("#communityAccount [data-account='line']")).toHaveClass(/is-loading/);
         const heroTop = () => page.locator("#communityContributions").evaluate((el) => el.getBoundingClientRect().top);
         const before = await heroTop();
         release();
         await expect(page.locator("#communityAccount")).toContainText("Signed in as");
         if (extra.picture) await expect(page.locator("#communityAccount img")).toBeVisible();
-        const after = await heroTop();
-        expect(Math.abs(after - before)).toBeLessThanOrEqual(1);
+        expect(Math.abs((await heroTop()) - before)).toBeLessThanOrEqual(1);
       });
     }
   }
+
+  // The same for many names, with and without a picture, at three widths and with the text at 200%: names that
+  // wrap early (with a picture), names that wrap late, one unbroken word. The screen goes back to loading with
+  // that person remembered, then their account arrives.
+  const SWEEP_NAMES = [16, 26, 27, 30, 40].map((n) => "Bartholomew Featherstonehaugh-Cholmondeley".slice(0, n).trim()).concat(["W".repeat(40)]);
+  for (const [label, viewport, rootSize] of [...VIEWPORTS.map(([l, v]) => [l, v, null]), ["360px phone with text at 200%", { width: 360, height: 740 }, "200%"]]) {
+    test(`the hero does not move whatever the name or picture: ${label}`, async ({ page }) => {
+      const server = await nameServer(page);
+      await page.route(PICTURE_URL, (route) => route.fulfill({ status: 200, contentType: "image/png", body: TINY_PNG }));
+      await page.setViewportSize(viewport);
+      await setup(page, "/community");
+      if (rootSize) await page.evaluate((size) => { document.documentElement.style.fontSize = size; }, rootSize);
+      const account = page.locator("#communityAccount");
+      await expect(account).toContainText("Signed in as");
+      const heroTop = () => page.locator("#communityContributions").evaluate((el) => el.getBoundingClientRect().top);
+      const moves = [];
+      for (const name of SWEEP_NAMES) {
+        for (const picture of [undefined, PICTURE_URL]) {
+          const me = { signedIn: true, name, defaultName: name, custom: false, account: "acct-sam", ...(picture ? { picture } : {}) };
+          server.me = me;
+          await page.evaluate((remembered) => { communityAccountMemory = remembered; communityResetAccount(); }, me);
+          await expect(page.locator("#communityAccount [data-account='line']")).toHaveClass(/is-loading/);
+          const before = await heroTop();
+          await page.evaluate(() => communityRefreshAccount());
+          await expect(account.locator(".community-account-sentence")).toContainText(name.slice(0, 8));
+          if (picture) await expect(account.locator("img")).toBeVisible();
+          const delta = (await heroTop()) - before;
+          moves.push(`${name.length}${picture ? "+pic" : ""}:${delta.toFixed(1)}`);
+          expect(Math.abs(delta), `${name.length} characters${picture ? " with a picture" : ""}`).toBeLessThanOrEqual(1);
+        }
+      }
+      console.log(`SWEEP ${label} ${moves.join(" ")}`);
+    });
+  }
+
+  test("a failed picture does not move the screen either: the line keeps its height when the picture removes itself", async ({ page }) => {
+    const server = await nameServer(page);
+    await page.route(PICTURE_URL, (route) => route.fulfill({ status: 404, body: "" }));
+    server.me = { signedIn: true, name: "Sam Walker", defaultName: "Sam Walker", custom: false, account: "acct-sam", picture: PICTURE_URL };
+    await setup(page, "/community");
+    const account = page.locator("#communityAccount");
+    await expect(account).toContainText("Signed in as Sam Walker");
+    await expect(account.locator("img")).toHaveCount(0);
+    const line = await account.locator("[data-account='line']").evaluate((el) => el.getBoundingClientRect().height);
+    // The same height as with a picture that loaded.
+    const WORKING_PICTURE = "https://pictures.example.test/sam-working.png";
+    await page.route(WORKING_PICTURE, (route) => route.fulfill({ status: 200, contentType: "image/png", body: TINY_PNG }));
+    server.me = { ...server.me, picture: WORKING_PICTURE };
+    await page.evaluate(() => communityRefreshAccount());
+    await expect(account.locator("img")).toBeVisible();
+    expect(await account.locator("[data-account='line']").evaluate((el) => el.getBoundingClientRect().height)).toBe(line);
+  });
+
+  test("with a chosen name Tab goes Cancel, Save, then Reset, which sits on its own row below the buttons", async ({ page }) => {
+    await nameServer(page, { custom: "Robin Hood" });
+    await setup(page, "/community");
+    const { account, input, save } = await openEditor(page);
+    const cancel = account.getByRole("button", { name: "Cancel" });
+    const reset = account.getByRole("button", { name: /^Reset to "/ });
+    await page.keyboard.press("Tab");
+    await expect(cancel).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(save).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(reset).toBeFocused();
+    const [c, s, r] = await Promise.all([cancel.boundingBox(), save.boundingBox(), reset.boundingBox()]);
+    expect(r.y).toBeGreaterThanOrEqual(s.y + s.height - 1);
+    expect(Math.abs(c.y + c.height / 2 - (s.y + s.height / 2))).toBeLessThan(2);
+    await expect(input).toHaveValue("Robin Hood");
+  });
+
+  test("Cancel and Save stay on one row even when the name to reset to is very long", async ({ page }) => {
+    const server = await nameServer(page, { custom: "Robin Hood" });
+    server.me = { signedIn: true, name: "Robin Hood", defaultName: "Maximilian Featherstonehaugh Smith-Jones", custom: true, account: "acct-sam" };
+    await page.setViewportSize({ width: 320, height: 640 });
+    await setup(page, "/community");
+    const { account, save } = await openEditor(page);
+    const cancel = account.getByRole("button", { name: "Cancel" });
+    const [c, s] = await Promise.all([cancel.boundingBox(), save.boundingBox()]);
+    expect(Math.abs(c.y + c.height / 2 - (s.y + s.height / 2))).toBeLessThan(2);
+    expect(c.x + c.width).toBeLessThanOrEqual(s.x);
+  });
+
+  test("while saving, Save stays legible on its pale fill and the cursor says it is working; an empty field is not dimmed twice", async ({ page }) => {
+    const server = await nameServer(page);
+    await setup(page, "/community");
+    const { account, input, save } = await openEditor(page);
+    const look = () => save.evaluate((el) => {
+      const rgb = (value) => value.match(/[\d.]+/g).slice(0, 3).map(Number);
+      const lum = (c) => { const [r, g, b] = c.map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+      const style = getComputedStyle(el);
+      const [a, b] = [lum(rgb(style.color)), lum(rgb(style.backgroundColor))].sort((x, y) => y - x);
+      return { opacity: style.opacity, cursor: style.cursor, contrast: (a + 0.05) / (b + 0.05) };
+    });
+    await input.fill("");
+    await expect(save).toBeDisabled();
+    expect((await look()).opacity).toBe("1");
+    await input.fill("Robin Hood");
+    let release;
+    const held = new Promise((resolve) => { release = resolve; });
+    server.next = async (route) => { await held; return route.fulfill(json({ ok: true, name: "Robin Hood", defaultName: PROVIDER_NAME, custom: true })); };
+    await save.click();
+    await expect(save).toHaveText("Saving…");
+    const saving = await look();
+    expect(saving.opacity).toBe("1");
+    expect(saving.contrast).toBeGreaterThanOrEqual(4.5);
+    expect(saving.cursor).toBe("progress");
+    release();
+    await expect(account).toContainText("Signed in as Robin Hood");
+  });
+
+  test("the name field shows a clear focus ring, valid or refused", async ({ page }) => {
+    const server = await nameServer(page);
+    await setup(page, "/community");
+    const { input, save, alert } = await openEditor(page);
+    const ring = () => input.evaluate((el) => { const style = getComputedStyle(el); return { style: style.outlineStyle, width: parseFloat(style.outlineWidth) }; });
+    expect(await ring()).toEqual({ style: "solid", width: 2 });
+    await input.fill("sam@example.com");
+    server.next = (route) => route.fulfill(json({ error: "Names can't contain @, so email addresses stay private." }, 400));
+    await save.click();
+    await expect(alert).not.toBeEmpty();
+    await expect(input).toBeFocused();
+    await expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(await ring()).toEqual({ style: "solid", width: 2 });
+  });
+
+  test("a lost sign-in draws the signed-out line once, with the note, and redraws the points and log for nobody", async ({ page }) => {
+    const server = await nameServer(page);
+    const LIST = /\/api\/community\/overlay\?me=[^&]*&list=1/;
+    const reports = [{ id: "sams-report-0001", kind: "tree", target: `tree:${FIXTURE_TREE.recordNumber}`, status: "VERIFIED", ts: Date.now() - 1000, outcome: "confirmed" }];
+    await page.route(LIST, (route) => route.fulfill(json({ generatedAt: 1, reports: server.me && !server.me.signedIn ? [] : reports })));
+    await setup(page, "/community");
+    await expect(page.locator(".community-log-item")).toHaveCount(1);
+    const { account, input, save } = await openEditor(page);
+    await input.fill("Robin Hood");
+    await page.evaluate(() => {
+      window.__lineRenders = 0;
+      new MutationObserver((records) => { window.__lineRenders += records.length; }).observe(document.querySelector("#communityAccount [data-account='line']"), { childList: true });
+    });
+    server.next = (route) => { server.me = { signedIn: false }; return route.fulfill(json({ error: "Sign in first." }, 401)); };
+    await save.click();
+    await expect(account.locator("[data-account='note'] [role='status']")).toHaveText("You've been signed out. Sign in again to change your name.");
+    await expect(account.getByRole("link", { name: "Sign in to take your points with you" })).toBeVisible();
+    await expect(page.locator(".community-log-item")).toHaveCount(0);
+    await expect(page.locator("#communityLog")).toContainText("No reports yet");
+    expect(await page.evaluate(() => window.__lineRenders)).toBe(1);
+  });
+
+  test("saving a name leaves the account's own note where it is instead of drawing it again", async ({ page }) => {
+    await nameServer(page);
+    await page.route(LINK_URL, (route) => route.fulfill(json({ error: "This device is already linked to another account." }, 409)));
+    await setup(page, "/community");
+    const { account, input, save } = await openEditor(page);
+    await page.evaluate(() => { document.querySelector("#communityAccount [data-account='note'] .community-account-note").dataset.kept = "1"; });
+    await input.fill("Robin Hood");
+    await save.click();
+    await expect(account).toContainText("Signed in as Robin Hood");
+    await expect(account.locator("[data-account='note'] [data-kept='1']")).toContainText("already linked to another account");
+    await expect(account.locator("[data-account='note']")).toContainText("Display name saved.");
+  });
+
+  test("a name of ZWJ emoji, which is longer in UTF-16 than in characters, can be typed and saved", async ({ page }) => {
+    const server = await nameServer(page);
+    await setup(page, "/community");
+    const { account, input, save } = await openEditor(page);
+    const family = "👨‍👩‍👧‍👦";
+    await input.fill(family);
+    await expect(input).toHaveValue(family);
+    await save.click();
+    await expect(account.locator(".community-account-sentence")).toContainText(family);
+    expect(server.posts).toEqual([{ name: family }]);
+  });
+
+  test("exactly 40 characters outside the basic plane save; 41 shows the server's sentence and sends nothing until corrected", async ({ page }) => {
+    const server = await nameServer(page);
+    await setup(page, "/community");
+    const { account, input, save, alert } = await openEditor(page);
+    const forty = "𝒜".repeat(40);
+    await input.fill(forty + "𝒜");
+    await expect(alert).toHaveText("Use 40 characters or fewer.");
+    await expect(input).toHaveAttribute("aria-invalid", "true");
+    await expect(save).toBeEnabled();
+    await save.click();
+    await expect(alert).toHaveText("Use 40 characters or fewer.");
+    await expect(input).toBeFocused();
+    expect(server.posts).toEqual([]);
+    await input.fill(forty);
+    await expect(alert).toBeEmpty();
+    await expect(input).not.toHaveAttribute("aria-invalid", "true");
+    await save.click();
+    await expect(account.locator(".community-account-sentence")).toContainText(forty.slice(0, 20));
+    expect(server.posts).toEqual([{ name: forty }]);
+  });
 
   test("on a 360px phone the editor fits with a long name, with 44px controls and a field that does not zoom", async ({ page }) => {
     const longName = "Bartholomew Featherstonehaugh-Cholmondeley";

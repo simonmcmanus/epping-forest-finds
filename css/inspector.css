@@ -2504,31 +2504,48 @@ dd {
 .community-badge-chip .community-icon { width: 12px; height: 12px; }
 
 /* Community top: quiet account line, prominent points, bigger medal-style badge chips, merged CTA card */
-.community-account-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; margin: 0 0 10px; font-size: 0.86rem; color: var(--muted); }
-.community-account-copy { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+/* The signed-in line is the same height for any name, with or without a picture, and at any text size: the sentence
+   block is at least two text lines (or the 36px picture, if taller) and the sentence is cut at two lines, so one line
+   and two take the same room (a one-line sentence is centred in it); then one row of two buttons, each at least 44px
+   or two text lines tall, so at large text a label wraps inside its button instead of the row wrapping. The row's
+   margins overlap the block. The loading skeleton of a remembered signed-in account reserves exactly that, from the
+   same properties. */
+.community-account-line { --account-pull: 6px; --account-row: 44px; display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; margin: 0 0 10px; font-size: 0.86rem; line-height: 1.3; color: var(--muted); }
+@supports (min-height: 1lh) { .community-account-line { --account-row: max(44px, 2lh); } }
+.community-account-copy { display: flex; align-items: center; flex: 1 1 100%; min-width: 0; min-height: 36px; min-height: max(2lh, 36px); }
+.community-account-sentence { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; min-width: 0; overflow: hidden; overflow-wrap: anywhere; }
 .account-avatar { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; flex: none; vertical-align: middle; margin-right: 10px; background: rgba(0, 0, 0, 0.06); }
 .community-account-line a { color: var(--tree); font-weight: 700; }
 /* Change name and Sign out sit together at the end of the line, each a 44px target. */
 /* On its own row under the sentence, so the line is the same height whatever the name (a short name would fit
    beside the buttons on one phone and wrap on another); its 44px targets overlap the empty margins around them. */
-.community-account-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; flex: 1 1 100%; margin: -6px 0 -6px -8px; }
-.community-account-actions a, .community-account-actions .community-link { min-height: 44px; display: inline-flex; align-items: center; padding: 0 8px; font: inherit; font-weight: 700; color: var(--tree); text-decoration: underline; }
+.community-account-actions { display: grid; grid-template-columns: repeat(2, minmax(0, max-content)); justify-content: start; gap: 0 4px; flex: 1 1 100%; margin: calc(-1 * var(--account-pull)) 0 calc(-1 * var(--account-pull)) -8px; }
+.community-account-actions a, .community-account-actions .community-link { min-height: var(--account-row); display: flex; align-items: center; padding: 0 8px; font: inherit; font-weight: 700; color: var(--tree); text-decoration: underline; }
 /* The inline display-name editor (its own slot in the account section) and its saved note. The card matches
    .community-account-card, and Save is the shared .community-send primary button. */
-.community-name-editor { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin: 0 0 10px; padding: 12px 14px; border: 1px solid var(--border-soft); border-radius: 12px; background: var(--surface); }
+.community-name-editor { --name-gap: 6px; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--name-gap); margin: 0 0 10px; padding: 12px 14px; border: 1px solid var(--border-soft); border-radius: 12px; background: var(--surface); }
 .community-name-label { font-size: 0.9rem; font-weight: 700; color: var(--ink); }
 .community-name-input { min-width: 0; min-height: 44px; box-sizing: border-box; font-size: 1rem; }
 .community-name-input[aria-invalid="true"] { border-color: #8a2c0d; }
 /* The alert stays rendered when empty (so a screen reader announces its text when it arrives); the next row
    pulls up by the grid gap so an empty alert leaves no gap. */
 .community-name-error { margin: 0; font-size: 0.82rem; font-weight: 600; line-height: 1.35; color: #8a2c0d; }
-.community-name-error:empty + .community-name-hint { margin-top: -6px; }
+.community-name-error:empty + .community-name-hint { margin-top: calc(-1 * var(--name-gap)); }
 .community-name-hint { margin: 0; font-size: 0.82rem; line-height: 1.4; color: var(--muted); }
-.community-name-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 10px; margin-top: 4px; font-size: 0.86rem; }
+/* Cancel and Save are their own group, right-aligned: a long name to reset to cannot push either onto another row
+   (the Reset link has its own row below). Only text enlarged past what the width holds lets them wrap. */
+.community-name-actions { display: flex; flex-direction: column; align-items: stretch; margin-top: 4px; font-size: 0.86rem; }
+.community-name-buttons { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 10px; }
 .community-name-actions .community-link { min-height: 44px; display: inline-flex; align-items: center; padding: 0 8px; font-size: inherit; }
 .community-name-actions .community-link:disabled { opacity: 0.45; cursor: not-allowed; }
 .community-name-actions .community-send { min-width: 6.5rem; }
-.community-name-default { max-width: 100%; min-width: 0; margin: 0 auto 0 -8px; }
+/* The shared disabled look is dimmed twice here (the global button:disabled and the fill); Saving... is the only
+   progress cue, so the label stays readable on the pale fill, and the cursor says it is working. */
+.community-name-save:disabled { opacity: 1; color: var(--ink); }
+.community-name-editor[data-saving="true"] button:disabled { cursor: progress; }
+/* The global rule hides the focus ring on report inputs behind a glow; the name field keeps a clear ring, valid or not. */
+.community-name-input:focus-visible { outline: 2px solid var(--tree); outline-offset: 2px; box-shadow: none; }
+.community-name-default { align-self: flex-start; max-width: 100%; min-width: 0; margin: 0 0 0 -8px; }
 .community-name-default span { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .community-account-note.is-success { background: #f1f7f2; border: 1px solid rgba(var(--forest-rgb), 0.18); }
 [data-account="note"] .community-account-note + .community-account-note { margin-top: 6px; }
@@ -2570,12 +2587,9 @@ dd {
 .community-hero.is-loading .community-hero-badges[data-hero="badges"][hidden] { display: block; min-height: 40px; visibility: hidden; }
 .community-skel-text { width: 220px; height: 0.9em; }
 .community-account-line.is-loading { min-height: 1.3em; }
-/* A remembered signed-in person: hold the height the resolved line will take (sentence, then the 44px row;
-   a picture makes the sentence row 36px, a long name wraps to a second line). */
-.community-account-line.is-loading.is-expecting-account { min-height: 48px; }
-.community-account-line.is-loading.is-expecting-account.has-long-name { min-height: 64px; }
-.community-account-line.is-loading.is-expecting-account.has-avatar { min-height: 68px; }
-.community-account-line.is-loading.is-expecting-account.has-avatar.has-long-name { min-height: 84px; }
+/* A remembered signed-in person: hold the height the resolved line will take (the block, then the 44px row less
+   the overlap), with the skeleton bar at the top. */
+.community-account-line.is-loading.is-expecting-account { align-items: flex-start; min-height: calc(36px + var(--account-row) - 2 * var(--account-pull)); min-height: calc(max(2lh, 36px) + var(--account-row) - 2 * var(--account-pull)); }
 .community-skel-rows span { height: 56px; border-radius: 12px; margin-top: 8px; }
 @media (prefers-reduced-motion: reduce) { .community-hero.is-loading [data-hero], .community-skel-text, .community-skel-rows span { animation: none; } }
 .community-hero-badges { margin-top: 12px; }

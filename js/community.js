@@ -2929,14 +2929,12 @@ function communityMarksChanged() {
 }
 
 // --- Sign-in: optional. Points work anonymously; an account lets them follow the person across devices ---
-// While the account is being found out, a browser that remembers a signed-in person reserves the room their
-// line will take (the sentence, then the Change name / Sign out row, and the picture when there is one), so the
-// screen below it does not move when the answer arrives.
+// While the account is being found out, a browser that remembers a signed-in person reserves the room their line
+// will take. That height is the same whatever the name or picture (see .community-account-copy), so the screen
+// below it does not move when the answer arrives.
 function communityLoadingLineClass() {
   const known = communityReadAccount();
-  if (!(known && known.signedIn) || Native.isNative) return "is-loading";
-  // A name long enough to wrap onto a second line on a phone takes one more line.
-  return `is-loading is-expecting-account${accountAvatarHtml(known) ? " has-avatar" : ""}${String(known.name || "").length > 27 ? " has-long-name" : ""}`;
+  return known && known.signedIn && !Native.isNative ? "is-loading is-expecting-account" : "is-loading";
 }
 
 function communityAccountHtml() {
@@ -2975,13 +2973,18 @@ function accountAvatarHtml(account) {
 
 // Writes into the account section drawn once by communityAccountHtml: the sentence, any note, and whether the
 // backup disclosure applies (signed out only). `null` puts it back to its loading state.
+// The polite status note under the account line.
+function communityShowAccountNote(host, text) {
+  host.querySelector('[data-account="note"]').innerHTML = text ? `<p class="community-account-note" role="status">${escapeHtml(text)}</p>` : "";
+}
+
+// `note` null leaves the note slot as it is.
 function communityRenderAccount(account, note = "") {
   const host = document.getElementById("communityAccount");
   if (!host) return;
   const line = host.querySelector('[data-account="line"]');
-  const noteEl = host.querySelector('[data-account="note"]');
   const recover = host.querySelector('[data-account="recover"]');
-  noteEl.innerHTML = note ? `<p class="community-account-note" role="status">${escapeHtml(note)}</p>` : "";
+  if (note !== null) communityShowAccountNote(host, note);
   line.classList.remove("is-loading");
   line.classList.remove("is-identity-failed");
   line.classList.toggle("community-account-quiet", !(account && account.signedIn));
@@ -2990,7 +2993,7 @@ function communityRenderAccount(account, note = "") {
   const editing = communityReconcileNameEditor(host, account);
   // No sign-in inside the native app: see settingsAccountHtml (js/app.js).
   line.innerHTML = account && account.signedIn
-    ? `<span class="community-account-copy">${accountAvatarHtml(account)}Signed in as <strong>${escapeHtml(account.name)}</strong>.</span><span class="community-account-actions"><button class="community-link" type="button" data-action="community-name-open" aria-expanded="${editing}">Change name</button><a class="community-link" href="/api/auth/logout?return=/community">Sign out</a></span>`
+    ? `<span class="community-account-copy">${accountAvatarHtml(account)}<span class="community-account-sentence">Signed in as <strong>${escapeHtml(account.name)}</strong>.</span></span><span class="community-account-actions"><button class="community-link" type="button" data-action="community-name-open" aria-expanded="${editing}">Change name</button><a class="community-link" href="/api/auth/logout?return=/community">Sign out</a></span>`
     : (Native.isNative ? "" : `<a href="/api/auth/login?return=/community">Sign in to take your points with you</a>`);
   recover.hidden = Boolean(account && account.signedIn);
 }
@@ -3039,6 +3042,11 @@ const COMMUNITY_NAME_SIGNED_OUT_ERROR = "Sign in again to change your name.";
 const COMMUNITY_NAME_SAVED_NOTE = "Display name saved.";
 const COMMUNITY_NAME_SIGNED_OUT_NOTE = "You've been signed out. Sign in again to change your name.";
 const COMMUNITY_NAME_TIMEOUT_MS = 15000;
+// The server counts characters as code points (an emoji outside the basic plane is one), so the field is not
+// capped by `maxlength` (which counts UTF-16 units); the same limit is checked here with the server's own sentence.
+const COMMUNITY_NAME_MAX = 40;
+const COMMUNITY_NAME_TOO_LONG = "Use 40 characters or fewer.";
+function communityNameTooLong(value) { return Array.from(String(value).trim()).length > COMMUNITY_NAME_MAX; }
 
 // Older answers carry only `name`: no chosen name, and the shown name is the default.
 function communityAccountNames(account) {
@@ -3055,13 +3063,15 @@ function communityNameEditorHtml(account) {
   const { name, defaultName, custom } = communityAccountNames(account);
   return `<form class="community-name-editor" id="communityNameEditor" data-account-key="${escapeHtml(account.account || "")}" data-initial="${escapeHtml(name)}" novalidate>
       <label class="community-name-label" for="communityNameInput">Display name</label>
-      <input class="report-input community-name-input" id="communityNameInput" name="displayName" type="text" value="${escapeHtml(name)}" maxlength="40" autocomplete="nickname" autocapitalize="words" spellcheck="false" enterkeyhint="done" aria-describedby="communityNameHint">
+      <input class="report-input community-name-input" id="communityNameInput" name="displayName" type="text" value="${escapeHtml(name)}" autocomplete="nickname" autocapitalize="words" spellcheck="false" enterkeyhint="done" aria-describedby="communityNameHint">
       <p class="community-name-error" id="communityNameError" role="alert"></p>
       <p class="community-name-hint" id="communityNameHint">${COMMUNITY_NAME_HINT}</p>
       <div class="community-name-actions">
+        <div class="community-name-buttons">
+          <button type="button" class="community-link" data-action="community-name-cancel">Cancel</button>
+          <button type="submit" class="community-send community-name-save">Save</button>
+        </div>
         ${custom ? communityNameResetHtml(defaultName) : ""}
-        <button type="button" class="community-link" data-action="community-name-cancel">Cancel</button>
-        <button type="submit" class="community-send community-name-save">Save</button>
       </div>
       <p class="community-sr" role="status" data-name="status"></p>
     </form>`;
@@ -3093,8 +3103,8 @@ function communityReconcileNameEditor(host, account) {
   const actions = form.querySelector(".community-name-actions");
   const reset = actions.querySelector('[data-action="community-name-default"]');
   if (custom && !reset) {
-    actions.insertAdjacentHTML("afterbegin", communityNameResetHtml(defaultName));
-    if (form.dataset.saving === "true") actions.firstElementChild.disabled = true;
+    actions.insertAdjacentHTML("beforeend", communityNameResetHtml(defaultName));
+    if (form.dataset.saving === "true") actions.lastElementChild.disabled = true;
   } else if (!custom && reset) {
     reset.remove();
   } else if (reset) {
@@ -3174,14 +3184,16 @@ function communitySettleNameEditor(form) {
   communitySetNameBusy(form, false);
 }
 
-// The saved name is shown in place, with the account's own note (a link conflict, unsaved sign-in) kept and
-// "Display name saved." added beside it; the next account render clears both.
+// The saved name is shown in place. The account's own note (a link conflict, an unsaved sign-in) is left exactly
+// where it is, so it is not read out again, and "Display name saved." is added beside it; the next account render
+// clears both.
 function communityShowNameSaved(host) {
   const line = host.querySelector('[data-account="line"]');
   if (!line || line.classList.contains("is-loading") || line.classList.contains("is-identity-failed")) return;
-  const kept = host.querySelector('[data-account="note"] .community-account-note:not(.is-success)');
-  communityRenderAccount(communityReadAccount(), kept ? kept.textContent : "");
-  host.querySelector('[data-account="note"]').insertAdjacentHTML("beforeend", `<p class="community-account-note is-success" role="status">${COMMUNITY_NAME_SAVED_NOTE}</p>`);
+  communityRenderAccount(communityReadAccount(), null);
+  const noteEl = host.querySelector('[data-account="note"]');
+  for (const old of noteEl.querySelectorAll(".is-success")) old.remove();
+  noteEl.insertAdjacentHTML("beforeend", `<p class="community-account-note is-success" role="status">${COMMUNITY_NAME_SAVED_NOTE}</p>`);
 }
 
 // `reset` sends an empty name, which the server reads as "use the default again".
@@ -3194,6 +3206,7 @@ async function communitySubmitName({ reset = false } = {}) {
   const { name, custom } = communityAccountNames(account);
   if (!reset && !typed && !custom) return;
   if (!reset && typed === name) { communityCloseNameEditor(); return; }
+  if (!reset && communityNameTooLong(typed)) { communitySetNameError(form, COMMUNITY_NAME_TOO_LONG); input.focus(); return; }
   const accountKey = account.account || "";
   communityNameSaving = true;
   communitySetNameError(form, "");
@@ -3237,10 +3250,15 @@ async function communitySubmitName({ reset = false } = {}) {
   if (unauthorised && !(current && current.signedIn)) {
     if (host) {
       const free = communityNameFocusFree(null);
-      communityRenderAccount(current || { signedIn: false }, COMMUNITY_NAME_SIGNED_OUT_NOTE);
+      // The identity check has already drawn the signed-out line and closed the editor; say why beside it.
+      communityShowAccountNote(host, COMMUNITY_NAME_SIGNED_OUT_NOTE);
       const signIn = host.querySelector('a[href^="/api/auth/login"]');
       if (signIn && free) signIn.focus();
     }
+    // The points and log below are redrawn for nobody signed in, as when the screen is opened signed out.
+    await communityRenderContributions();
+    await Promise.all([communityRefreshScore(), communityRefreshLog()]);
+    await communityRenderContributions();
     return;
   }
   if (saved && sameAccount) {
@@ -3288,7 +3306,7 @@ if (typeof document !== "undefined" && document.addEventListener) {
     if (!event.target || event.target.id !== "communityNameInput") return;
     const form = event.target.form;
     if (!form) return;
-    communitySetNameError(form, "");
+    communitySetNameError(form, communityNameTooLong(event.target.value) ? COMMUNITY_NAME_TOO_LONG : "");
     communitySyncNameSave(form);
   });
 }
