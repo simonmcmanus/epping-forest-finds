@@ -931,10 +931,18 @@ test.describe("Reporting from too far away", () => {
   test.describe("with location shared but not at the tree", () => {
     test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 8 }, permissions: ["geolocation"] });
 
+    test("an ordinary tree says how far away you are and that this check earns 0 points", async ({ page }) => {
+      await page.route(OVERLAY_URL, (route) =>
+        route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: { [`tree:${FIXTURE_TREE.recordNumber}`]: { s: "confirmed", n: 2, t: 1 } } }) }));
+      await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+      await expect(page.locator(".community-range")).toContainText("You'll get 0 points from this check");
+    });
+
     test("it says how far away you are, still lets you report, and notes that it will not earn points", async ({ page }) => {
       await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
       const note = page.locator(".community-range");
-      await expect(note).toContainText("You'll get 0 points from this check");
+      // A never-checked tree: the card's sentence carries the points, so the note only names the zone.
+      await expect(note).toContainText("Outside the 10 m check zone");
       await openCheck(page);
       await page.click("[data-action='community-report'][data-status='VERIFIED']");
       await page.goBack();
@@ -944,9 +952,17 @@ test.describe("Reporting from too far away", () => {
     });
   });
 
-  test("with no location it shows zero points until location is available", async ({ page }) => {
+  test("with no location an ordinary tree shows zero points until location is available", async ({ page }) => {
+    await page.route(OVERLAY_URL, (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: { [`tree:${FIXTURE_TREE.recordNumber}`]: { s: "confirmed", n: 2, t: 1 } } }) }));
     await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
     await expect(page.locator(".community-range")).toContainText("You'll get 0 points from this check");
+    await openCheck(page);
+  });
+
+  test("with no location a never-checked tree asks for location rather than quoting points", async ({ page }) => {
+    await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+    await expect(page.locator(".community-range")).toContainText("Turn on location to earn points");
     await openCheck(page);
     await page.click("[data-action='community-report'][data-status='VERIFIED']");
     // A check returns to Nearby; the browser's back goes to the tree again.

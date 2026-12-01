@@ -870,6 +870,7 @@ function communityRangeNoteText(status, rangeState, adventure, highValue) {
   if (highValue && !adventure && (!status || status === "VERIFIED")) {
     if (rangeState === "near") return `You're within ${COMMUNITY_NEAR_METRES} m of this tree`;
     if (rangeState === "far") return `Outside the ${COMMUNITY_NEAR_METRES} m check zone`;
+    if (rangeState === "none") return "Turn on location to earn points";
   }
   return communityPointsText(status, rangeState, adventure, highValue);
 }
