@@ -16565,6 +16565,37 @@ test("community endpoints refuse a request body of JSON null with a 400 instead 
   }
 });
 
+test("a community report cannot skip the 10 m check by leaving out the tree position, or send a bad accuracy", async () => {
+  const reportEndpoint = require("../netlify/functions/community-report");
+  const base = { id: "report-bypass-0001", deviceId: "device-bypass-1", kind: "tree", target: "tree:5", status: "VERIFIED", targetLat: 51.64, targetLon: 0.01, lat: 51.64, lon: 0.01 };
+  const post = async (overrides, drop = []) => {
+    const store = memoryStore();
+    reportEndpoint.setStore(store);
+    const body = { ...base, ...overrides };
+    for (const key of drop) delete body[key];
+    const result = await reportEndpoint.handler({ httpMethod: "POST", body: JSON.stringify(body), headers: {} });
+    return { result, store };
+  };
+  try {
+    const ok = await post({});
+    assert.equal(ok.result.statusCode, 200, "a complete report is still accepted");
+    assert.ok(await ok.store.get("reports/report-bypass-0001"));
+    const withAccuracy = await post({ accuracy: 12 });
+    assert.equal(withAccuracy.result.statusCode, 200, "a valid accuracy is still accepted");
+
+    for (const drop of [["targetLat"], ["targetLon"], ["targetLat", "targetLon"]]) {
+      const { result, store } = await post({}, drop);
+      assert.equal(result.statusCode, 400, `a tree report without ${drop.join(" and ")} is refused`);
+      assert.ok(!(await store.get("reports/report-bypass-0001")), "nothing is recorded");
+    }
+    for (const accuracy of [-5, true, false]) {
+      const { result, store } = await post({ accuracy });
+      assert.equal(result.statusCode, 400, `accuracy ${accuracy} is refused`);
+      assert.ok(!(await store.get("reports/report-bypass-0001")), "nothing is recorded");
+    }
+  } finally { reportEndpoint.setStore(null); }
+});
+
 test("the missing-data report refuses a request body of JSON null with a 400 instead of failing", async () => {
   const { handler } = require("../netlify/functions/report-missing-data");
   const result = await handler({ httpMethod: "POST", body: "null", headers: {} });
