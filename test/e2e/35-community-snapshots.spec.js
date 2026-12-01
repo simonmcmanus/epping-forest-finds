@@ -310,7 +310,7 @@ test.describe("Nearby row clue snapshots", () => {
   });
 
   test("snapshot: Nearby clue, you and others", async ({ page }) => {
-    const row = await openRow(page, { local: { [treeKey]: mine("VERIFIED") }, entries: { [treeKey]: { s: "verified", n: 3, t: 1 } } });
+    const row = await openRow(page, { local: { [treeKey]: mine("VERIFIED") }, entries: { [treeKey]: { s: "confirmed", n: 3, t: 1 } } });
     await shoot(page, row, "nearby-clue-you-and-others.png", "Verified by you");
   });
 
@@ -344,11 +344,13 @@ test.describe("Nearby row clue snapshots", () => {
     return row.locator("xpath=..");
   }
 
-  test("snapshot: Nearby row pressed", async ({ page }) => {
+  test("snapshot: Nearby row pressed, high value", async ({ page }) => {
     const row = await openRow(page, {});
+    // The shared overlay (empty) has been applied: this never-checked tree is a gold, high-value row.
+    await expect(row).toHaveClass(/is-high-value/);
+    await expect(row.locator(".nearest-community-slot")).toContainText("Not checked yet");
     const slot = await holdDown(page, row);
-    await expect(row.locator(".nearest-community-slot")).toBeEmpty();
-    await expect(slot).toHaveScreenshot("nearby-row-pressed.png");
+    await expect(slot).toHaveScreenshot("nearby-row-pressed-high-value.png");
   });
 
   test("snapshot: Nearby row pressed, verified", async ({ page }) => {

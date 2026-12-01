@@ -290,7 +290,7 @@ function communityReadScore() {
 // once a score computed after it (generatedAt) arrives, unless it is still in the outbox, because
 // that score cannot have seen it. Reports made from too far away or refused never count.
 // Mirrors POINTS in netlify/functions/lib/community-points.js (a unit test keeps them equal).
-const COMMUNITY_POINTS = { verify: 1, newTree: 1, adventure: 10 };
+const COMMUNITY_POINTS = { verify: 1, verifyConfirmed: 1, newTree: 1, adventure: 10 };
 
 function communityPendingScore(local, generatedAt = 0, waitingIds = new Set()) {
   const pending = { points: 0, verified: 0 };
@@ -696,6 +696,10 @@ function communityRefreshVerifiedSlots() {
       row.classList.toggle("is-high-value", !rowState && target.startsWith("tree:") && Boolean(communityHighValueKindForTarget(target)));
     }
   });
+  // A tree's check card carries the high-value border and sentence: redo it only if its state changed.
+  const staleCard = communityLiveAll(".community-check[data-community-target]").some((section) => section.dataset.kind !== "place"
+    && !section.dataset.pending && (section.dataset.hv || "") !== (communityReadLocal()[section.dataset.communityTarget] ? "" : communityHighValueKindForTarget(section.dataset.communityTarget)));
+  if (staleCard) communityRefreshSections({ keepOpenForms: true });
   // A tree detail can be rendered before the optimistic report has been written (or while the
   // feature gate is finishing). Keep the header slot in sync with the place flow so a newly
   // reported tree never leaves its status stranded in the check card.
@@ -793,25 +797,42 @@ function communityFixLatLon() {
 // The points a check earns, given where it was made (server rules: community-points.js). A verify
 // earns 1 now and 1 more when someone else confirms; a "this is wrong" report earns 2 only if others
 // agree; nothing counts from outside the zone.
-function communityPointsText(status, rangeState, adventure = false) {
+function communityPointsPhrase(n) {
+  return `${n} point${n === 1 ? "" : "s"}`;
+}
+
+// What a verify earns right away. A tree one other person has already verified pays the confirmation point at
+// once (the server pays it whenever a different person's near verify exists), so it is verify plus verifyConfirmed.
+function communityVerifyPoints(highValue = "") {
+  return COMMUNITY_POINTS.verify + (highValue === "second" ? COMMUNITY_POINTS.verifyConfirmed : 0);
+}
+
+// The one plain sentence on a high-value tree's check card.
+function communityHighValueNote(highValue) {
+  if (highValue === "unchecked") return `Nobody has checked this tree yet. Verify it within ${COMMUNITY_NEAR_METRES} m to earn ${communityPointsPhrase(COMMUNITY_POINTS.verify)}, plus ${COMMUNITY_POINTS.verifyConfirmed} more when someone else confirms it.`;
+  if (highValue === "second") return `One person has checked this tree. Verify it within ${COMMUNITY_NEAR_METRES} m to earn ${communityPointsPhrase(communityVerifyPoints("second"))}.`;
+  return "";
+}
+
+function communityPointsText(status, rangeState, adventure = false, highValue = "") {
   if (rangeState !== "near") return "You'll get 0 points from this check";
   if (adventure && (!status || status === "VERIFIED")) return `You'll get ${COMMUNITY_POINTS.adventure} points from this adventure`;
-  if (!status || status === "VERIFIED") return "You'll get 1 point from this check";
+  if (!status || status === "VERIFIED") return `You'll get ${communityPointsPhrase(communityVerifyPoints(highValue))} from this check`;
   return "You'll get up to 2 points from this check";
 }
 
 // The "+N" chip that goes with communityPointsText: what the check earns right now.
-function communityPointsChipFor(status, rangeState) {
+function communityPointsChipFor(status, rangeState, highValue = "") {
   if (rangeState !== "near") return communityPointsChipHtml(0);
-  return !status || status === "VERIFIED" ? communityPointsChipHtml(1) : communityPointsChipHtml(2, { upTo: true });
+  return !status || status === "VERIFIED" ? communityPointsChipHtml(communityVerifyPoints(highValue)) : communityPointsChipHtml(2, { upTo: true });
 }
 
-function communityRangeNoteHtml(lat, lon, status, adventure = false) {
+function communityRangeNoteHtml(lat, lon, status, adventure = false, highValue = "") {
   const range = communityRange(lat, lon);
   // Outside the zone the note also carries the live distance. It is shown while approaching (the card
   // header says it already when the card is quiet) and patched in place on every fix.
   const distance = range.state === "far" ? `<span class="community-range-distance" data-community-distance="tree">${escapeHtml(communityDistanceText(range.metres, "tree"))}</span>` : "";
-  return `<div class="community-range community-range-${range.state}" data-range-key="${range.state}|${status || ""}">${communityIcon(range.state === "near" ? "check" : "locate")}<div><strong>${escapeHtml(communityPointsText(status, range.state, adventure))}</strong>${distance}</div></div>`;
+  return `<div class="community-range community-range-${range.state}" data-range-key="${range.state}|${status || ""}|${highValue}">${communityIcon(range.state === "near" ? "check" : "locate")}<div><strong>${escapeHtml(communityPointsText(status, range.state, adventure, highValue))}</strong>${distance}</div></div>`;
 }
 
 // Called with each GPS fix so the note follows the reader as they walk up to the tree. The note is only
@@ -825,8 +846,9 @@ function communityUpdateRangeNotes() {
     const lat = Number(section.dataset.lat);
     const lon = Number(section.dataset.lon);
     const status = chosen ? chosen.dataset.status : null;
-    const key = `${communityRange(lat, lon).state}|${status || ""}`;
-    if (note.dataset.rangeKey !== key) note.outerHTML = communityRangeNoteHtml(lat, lon, status, section.dataset.adventure === "1");
+    const highValue = communityHighValueKindForTarget(section.dataset.communityTarget);
+    const key = `${communityRange(lat, lon).state}|${status || ""}|${highValue}`;
+    if (note.dataset.rangeKey !== key) note.outerHTML = communityRangeNoteHtml(lat, lon, status, section.dataset.adventure === "1", highValue);
   });
 }
 
@@ -853,10 +875,13 @@ function communitySectionInnerHtml(target, editing, lat, lon, more = false, adve
   }
   const [primary, ...others] = COMMUNITY_TREE_CHOICES;
   const chosen = local ? local.status : null;
+  const highValue = local ? "" : communityHighValueKindForTarget(target);
+  const highValueNote = highValue ? `<p class="community-high-value-note">${escapeHtml(communityHighValueNote(highValue))}</p>` : "";
   return `${communityBadgeHtml(remote)}
       ${communityChoiceHtml(primary, chosen === primary.status)}
       ${communityMoreHtml(others.map((c) => communityChoiceHtml(c, chosen === c.status)).join(""), Boolean(local) || more)}
-      ${communityRangeNoteHtml(lat, lon, chosen, adventureCheck)}
+      ${highValueNote}
+      ${communityRangeNoteHtml(lat, lon, chosen, adventureCheck, highValue)}
       <p class="report-note community-status" aria-live="polite"></p>`;
 }
 
@@ -972,9 +997,11 @@ function communityCardParts(kind, item) {
   const tier = communityInitialTier(target, Number(item.latitude), Number(item.longitude), "tree");
   const reported = Boolean(communityReadLocal()[target]);
   const adventure = typeof treeAdventureTargetIsActive === "function" && treeAdventureTargetIsActive(target);
+  const highValue = reported ? "" : communityHighValueKindForTarget(target);
   return { target, tier, kind, html: communityCardHtml({
     kind, target, lat: item.latitude, lon: item.longitude, tier, reported,
-    attrs: ` data-adventure="${adventure ? "1" : "0"}"`,
+    sectionClass: highValue ? " community-check-high-value" : "",
+    attrs: ` data-adventure="${adventure ? "1" : "0"}" data-hv="${highValue}"`,
     title: "Help check this tree", sub: "Is it where the map says it is?",
     body: communitySectionInnerHtml(target, false, Number(item.latitude), Number(item.longitude), false, adventure),
   }) };
@@ -1027,6 +1054,11 @@ function communityRefreshSections({ keepOpenForms = false } = {}) {
       ? communityPlaceInnerHtml(section)
       : communitySectionInnerHtml(target, editing, Number(section.dataset.lat), Number(section.dataset.lon), section.dataset.more === "1", section.dataset.adventure === "1");
     section.classList.toggle("community-check-reported", reported);
+    if (section.dataset.kind !== "place") {
+      const highValue = communityReadLocal()[target] ? "" : communityHighValueKindForTarget(target);
+      section.dataset.hv = highValue;
+      section.classList.toggle("community-check-high-value", Boolean(highValue));
+    }
     section.querySelector(".community-head")?.classList.toggle("community-head-reported", reported);
   });
   communityUpdatePresentation();
@@ -1724,6 +1756,7 @@ let communityOverlayRefreshBound = false;
 function communityApplyOverlay(data) {
   if (!data || typeof data.entries !== "object") return;
   communityOverlay = { generatedAt: data.generatedAt || 0, entries: data.entries };
+  communityHighValueChanged(); // the cards below read the high-value answers
   communityRefreshSections({ keepOpenForms: true });
   communityRefreshVerifiedSlots();
   if (typeof requestDraw === "function") requestDraw();
@@ -1989,7 +2022,7 @@ function communityNudgeShow(tree, metres) {
   const species = typeof treeSpeciesIconHtml === "function" ? treeSpeciesIconHtml(tree.commonName, tree.latinName, "community-nudge-art") : "";
   el.innerHTML = `<span class="community-nudge-icon">${species || communityIcon("shield")}</span>
     <div class="community-nudge-text"><em class="community-nudge-eyebrow">Nearby tree</em><strong>You're next to ${name}</strong><span>Tap to confirm · ${Math.max(1, Math.round(metres))} m away</span></div>
-    ${communityPointsChipHtml(1)}
+    ${communityPointsChipFor("VERIFIED", "near", communityTreeHighValue(tree))}
     <button type="button" class="community-nudge-go" data-community-nudge-go>Check it</button>
     <button type="button" class="community-nudge-close" data-community-nudge-close aria-label="Not now">${communityIcon("x")}</button>`;
   el.querySelector("[data-community-nudge-go]").addEventListener("click", () => {

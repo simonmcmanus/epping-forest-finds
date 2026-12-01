@@ -690,7 +690,7 @@ test.describe("Check card accuracy, focus and announcements", () => {
     await expect(card).toHaveAttribute("data-tier", "near");
     await page.evaluate(() => {
       document.querySelector("#inspectorBody .community-check").dataset.probe = "same-node";
-      const data = { generatedAt: Date.now(), entries: { "tree:17338": { s: "verified", n: 3 } } };
+      const data = { generatedAt: Date.now(), entries: { "tree:17338": { s: "confirmed", n: 3 } } };
       navigator.serviceWorker.dispatchEvent(new MessageEvent("message", { data: { type: "COMMUNITY_UPDATED", data } }));
     });
     await expect(page.locator(".detail-top-row .community-verified-chip")).toContainText("3");
@@ -809,7 +809,7 @@ test.describe("Check card layout across phone widths", () => {
     test(`at ${width} px a tree and a place fit their top row in far and near`, async ({ page, context }) => {
       await page.setViewportSize({ width, height: 700 });
       await page.route(OVERLAY_URL, (route) =>
-        route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: { [`tree:${FIXTURE_TREE.recordNumber}`]: { s: "verified", n: 3 } } }) }));
+        route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: { [`tree:${FIXTURE_TREE.recordNumber}`]: { s: "confirmed", n: 3 } } }) }));
       await setup(page, TREE_HASH);
       await expect(page.locator(".detail-top-row .community-verified-chip")).toBeVisible();
       const check = async (label, near) => {

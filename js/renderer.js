@@ -2908,12 +2908,12 @@ function drawClusterMorePlus(ctx, geometry) {
 }
 
 // One artwork fills the head; two (the two most common kinds) sit side by side in it.
-function drawClusterMarker(ctx, x, y, count, iconSources, dpr, scale = 1, overflowSources = []) {
+function drawClusterMarker(ctx, x, y, count, iconSources, dpr, scale = 1, overflowSources = [], highValue = false) {
   const sources = iconSources.slice(0, 2);
   const b = clusterBadgeGeometry(x, y, count, dpr, scale);
   const u = b.unit;
   ctx.save();
-  const { cx, cy, R } = drawMapPinShape(ctx, x, y, b.size);
+  const { cx, cy, R } = drawMapPinShape(ctx, x, y, b.size, highValue);
   const stackSources = overflowSources.slice(0, 2);
   stackSources.forEach((src, i) => {
     const chip = clusterStackChipGeometry(x, y, count, dpr, scale, i, stackSources.length);
@@ -2942,6 +2942,15 @@ function drawClusterMarker(ctx, x, y, count, iconSources, dpr, scale = 1, overfl
   ctx.font = `700 ${11 * u}px system-ui`;
   ctx.fillText(b.label, b.countX, b.countY);
   ctx.restore();
+}
+
+// A group carries the cue when any tree inside it is high value (other kinds never do). Memo hits only.
+function clusterHasHighValueTree(marker) {
+  if (typeof communityTreeHighValue !== "function") return false;
+  const trees = marker.itemsByType && marker.itemsByType.tree;
+  if (!trees) return false;
+  for (const tree of trees) if (communityTreeHighValue(tree)) return true;
+  return false;
 }
 
 // What a lone pin draws for one item, at `size`.
@@ -3079,7 +3088,7 @@ function drawMapMarkers(ctx, markers, toScreen, tilted = false, options = {}) {
       const kinds = clusterKindsByCategory(marker);
       const overflow = clusterOverflowEntries(marker, kinds);
       drawClusterMarker(ctx, screenPt.x, screenPt.y, items.length,
-        clusterPreviewEntries(marker, kinds).map(entry => entry.src), dpr, groupScale, overflow.map(entry => entry.src));
+        clusterPreviewEntries(marker, kinds).map(entry => entry.src), dpr, groupScale, overflow.map(entry => entry.src), clusterHasHighValueTree(marker));
     } else {
       const type = marker.itemType;
       const animation = filterPinAnimationFor(items[0]);

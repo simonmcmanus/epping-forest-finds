@@ -34,7 +34,7 @@ test.describe("Community tree verification", () => {
     await expect(page.getByLabel(/Verified by \d+ people/)).toHaveCount(0);
 
     await page.evaluate((recordNumber) => {
-      const data = { generatedAt: Date.now(), entries: { [`tree:${recordNumber}`]: { s: "verified", n: 3 } } };
+      const data = { generatedAt: Date.now(), entries: { [`tree:${recordNumber}`]: { s: "confirmed", n: 3 } } };
       navigator.serviceWorker.dispatchEvent(new MessageEvent("message", { data: { type: "COMMUNITY_UPDATED", data } }));
     }, FIXTURE_TREE.recordNumber);
 
@@ -1041,7 +1041,7 @@ test.describe("Reported clue on Nearby list rows", () => {
 
   test("a tree others verified shows a community clue, different from your own", async ({ page }) => {
     await seedLocal(page, {});
-    await overlay(page, { [`tree:${FIXTURE_TREE.recordNumber}`]: { s: "verified", n: 3, t: 1 } });
+    await overlay(page, { [`tree:${FIXTURE_TREE.recordNumber}`]: { s: "confirmed", n: 3, t: 1 } });
     await setup(page, "/nearby");
     await standAtTree(page);
     const clue = treeRow(page).locator(CLUE);
@@ -1068,7 +1068,7 @@ test.describe("Reported clue on Nearby list rows", () => {
 
   test("your own report keeps its text and the community count shows beside it", async ({ page }) => {
     await seedLocal(page, { [`tree:${FIXTURE_TREE.recordNumber}`]: { id: "a", status: "VERIFIED", ts: 1 } });
-    await overlay(page, { [`tree:${FIXTURE_TREE.recordNumber}`]: { s: "verified", n: 3, t: 1 } });
+    await overlay(page, { [`tree:${FIXTURE_TREE.recordNumber}`]: { s: "confirmed", n: 3, t: 1 } });
     await setup(page, "/nearby");
     await standAtTree(page);
     const clue = treeRow(page).locator(CLUE);
@@ -1087,7 +1087,7 @@ test.describe("Reported clue on Nearby list rows", () => {
 
   test("with community off an overlay entry shows no clue", async ({ page }) => {
     await seedLocal(page, {}, { enabled: false });
-    await overlay(page, { [`tree:${FIXTURE_TREE.recordNumber}`]: { s: "verified", n: 3, t: 1 } });
+    await overlay(page, { [`tree:${FIXTURE_TREE.recordNumber}`]: { s: "confirmed", n: 3, t: 1 } });
     await setup(page, "/nearby");
     await standAtTree(page);
     await expect(treeRow(page)).toBeVisible();

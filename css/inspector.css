@@ -1885,10 +1885,10 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
    pressed border turned the amber ring olive). A ring row therefore has no border colour of its own, at rest, hovered
    and pressed; its fill and shadow still change. The :is() forms out-rank the later .nearest-item:hover / :active and
    .out-of-radius rules in css/map-ui.css by specificity, with no !important. */
-.nearest-item:is(.is-verified, .is-reported, .is-just-verified, .is-just-reported),
-.nearest-item:is(.is-verified, .is-reported, .is-just-verified, .is-just-reported):is(:hover, :active),
-.nearest-item.out-of-radius:is(.is-verified, .is-reported, .is-just-verified, .is-just-reported),
-.nearest-item.out-of-radius:is(.is-verified, .is-reported, .is-just-verified, .is-just-reported):is(:hover, :active) { border-color: transparent; }
+.nearest-item:is(.is-high-value, .is-verified, .is-reported, .is-just-verified, .is-just-reported),
+.nearest-item:is(.is-high-value, .is-verified, .is-reported, .is-just-verified, .is-just-reported):is(:hover, :active),
+.nearest-item.out-of-radius:is(.is-high-value, .is-verified, .is-reported, .is-just-verified, .is-just-reported),
+.nearest-item.out-of-radius:is(.is-high-value, .is-verified, .is-reported, .is-just-verified, .is-just-reported):is(:hover, :active) { border-color: transparent; }
 .nearest-item.is-just-verified, .nearest-item.is-just-reported { animation: nearest-row-pulse 480ms ease-out; }
 .nearest-item.is-just-verified::before, .nearest-item.is-just-reported::before { animation: nearest-wash 2340ms ease-out; }
 .nearest-item.is-just-verified .nearest-community-clue, .nearest-item.is-just-reported .nearest-community-clue { position: relative; animation: nearest-badge-pulse 560ms 140ms cubic-bezier(0.34, 1.4, 0.64, 1) backwards; }
@@ -1916,6 +1916,10 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
   content: ""; position: absolute; inset: -1px; z-index: -1; border-radius: inherit; pointer-events: none;
   border: 1.5px solid var(--c-reward); opacity: 0.4; /* --c-reward is deliberately reused: it is the map halo's gold */
 }
+/* The check card of a high-value tree takes the same gold edge as its Nearby row (--c-reward again, deliberately),
+   and its one plain sentence reads as part of the card. Never on a tree the walker has reported, never on places. */
+.community-check.community-check-high-value, .community-check.community-check-high-value[data-tier] { border-color: var(--c-reward); }
+.community-high-value-note { margin: 0 0 8px; font-size: 0.86rem; line-height: 1.4; color: var(--ink); }
 .community-status-problem-chip { border-color: #d9a21b; background: var(--gold-tint); color: #5c4600; }
 .community-place-confirmed-marker { display: flex; align-items: center; gap: 7px; margin: 6px 0 12px; padding: 7px 9px; border: 1px solid rgba(var(--forest-rgb), 0.18); border-radius: 8px; background: #f1f7f2; color: var(--action-solid); font-size: 0.78rem; font-weight: 700; line-height: 1.25; }
 .community-place-confirmed-marker .community-icon { width: 16px; height: 16px; flex: none; }
