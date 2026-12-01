@@ -657,6 +657,7 @@ test.describe("High-value trees in the Nearby list", () => {
   });
 
   test("with reduced motion nothing animates on Verify, and its edge stays", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await page.setViewportSize({ width: 390, height: 844 });
     const rows = await openList(page);
     await openTreePage(page, rows[0].key);
