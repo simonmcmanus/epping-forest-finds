@@ -2,7 +2,6 @@
 // Central") needs "towards" in front of it. Bare compass points are not a direction the
 // stop is served in, so the transport lookup drops them before they reach here.
 const HAS_DIRECTIONAL_WORDING_REGEX = /bound|towards|via/i;
-const INSPECTOR_MINIMIZE_TRANSITION_TIMEOUT_MS = 180 + 40; // Inspector transition + buffer
 
 // --- Hit detection & map click ---
 
@@ -1366,67 +1365,6 @@ function focusOverviewItem(type, key) {
   }
 }
 
-function inspectorTransitionTimeMs() {
-  if (!els.inspector || typeof getComputedStyle !== "function") return null;
-  const computed = getComputedStyle(els.inspector);
-  const properties = String(computed.transitionProperty || "").split(",").map(value => value.trim());
-  const durations = String(computed.transitionDuration || "").split(",").map(value => value.trim());
-  const delays = String(computed.transitionDelay || "").split(",").map(value => value.trim());
-  if (!properties.length || properties[0] === "none") return 0;
-
-  const timeMs = (value) => {
-    if (value.endsWith("ms")) return Number.parseFloat(value) || 0;
-    if (value.endsWith("s")) return (Number.parseFloat(value) || 0) * 1000;
-    return 0;
-  };
-  let longest = 0;
-  for (let index = 0; index < properties.length; index += 1) {
-    const property = properties[index];
-    if (property !== "all" && property !== "max-height" && property !== "height") continue;
-    const duration = timeMs(durations[index % Math.max(1, durations.length)] || "0s");
-    const delay = timeMs(delays[index % Math.max(1, delays.length)] || "0s");
-    longest = Math.max(longest, duration + delay);
-  }
-  return longest;
-}
-
-// Runs `callback` once the inspector's own height transition has finished, or after a timeout
-// if it never fires (reduced motion, an interrupted transition, a panel that was already at the
-// target height). Fixed-height layouts have no height transition, so they only wait one frame for
-// the class change to be reflected in layout instead of holding the camera for the old 220ms window.
-//
-// transitionend bubbles, and the inspector is full of descendants with their own transitions --
-// row backgrounds (120ms), the drag handle (40ms), nearest-item reorder (150ms). A bare
-// `addEventListener("transitionend", ..., { once: true })` on #inspector therefore fired on
-// whichever of those happened to finish first, which is routinely *before* the 180ms max-height
-// transition this is actually waiting for. The camera fit then measured a half-transitioned
-// panel and framed the map against a footprint that no longer existed a moment later -- the
-// "screens don't settle properly on the map" symptom. Match the element and the property.
-function onInspectorHeightTransitionEnd(callback, timeoutMs = INSPECTOR_MINIMIZE_TRANSITION_TIMEOUT_MS) {
-  const transitionTime = inspectorTransitionTimeMs();
-  if (transitionTime === 0) {
-    requestAnimationFrame(callback);
-    return;
-  }
-  let fired = false;
-  const fire = () => {
-    if (fired) return;
-    fired = true;
-    els.inspector.removeEventListener("transitionend", onTransitionEnd);
-    callback();
-  };
-  function onTransitionEnd(event) {
-    if (event.target !== els.inspector) return;
-    if (event.propertyName !== "max-height" && event.propertyName !== "height") return;
-    fire();
-  }
-  els.inspector.addEventListener("transitionend", onTransitionEnd);
-  setTimeout(fire, Math.max(timeoutMs, (transitionTime || 0) + 40));
-}
-
-// Defers the selection camera zoom until after the inspector's max-height CSS
-// transition completes, so getBoundingClientRect() returns the correct
-// minimized height when bestVisibleCanvasRect() measures the focus rect.
 // Keeps the map in its selection state (the selected item's pins and route, not the Nearby pins and
 // walking ring) from the moment a selection starts until its camera move has landed. Every
 // selection entry point must call this: the renderer hides Nearby content while a selection is

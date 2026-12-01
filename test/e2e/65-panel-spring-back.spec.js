@@ -2,7 +2,7 @@
 // A reader who shrinks the panel to see more of the map gets it back at its default size as soon as
 // they pick a place or change screen, so what they chose is never left behind a sliver of panel.
 const { test, expect } = require("@playwright/test");
-const { setup, waitForUiToSettle, tapCanvasPoint } = require("./helpers");
+const { setup, waitForUiToSettle, tapCanvasPoint, FIXTURE_TREE } = require("./helpers");
 
 test.use({
   geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 10 },
@@ -271,5 +271,33 @@ test.describe("Panel and camera move together", () => {
     expect(open, "a group is on the map").not.toBeNull();
     expect(hidden.minimized, "the panel came back").toBe(false);
     expect(hidden.moves, "the same camera moves as with the panel already open").toBe(open.moves);
+  });
+
+  test("the Filters toggle on a shrunken panel opens it at its default size with no camera move after it settles", async ({ page }) => {
+    const defaultHeight = await heightOf(page);
+    await shrinkPanel(page);
+    await watchCamera(page);
+    await page.locator("#filterToggle").click();
+    await expectDefaultSize(page, defaultHeight);
+    await waitForUiToSettle(page);
+    const moves = await page.evaluate(() => ({ atEnd: window.__movesAtPanelEnd, total: window.__cameraMoves.length }));
+    expect(moves.total, "at most one camera move").toBeLessThanOrEqual(1);
+    expect(moves.total, "nothing re-fits once the panel has finished growing").toBe(moves.atEnd ?? moves.total);
+  });
+
+  test("a linked place opened while the panel is shrunken is framed once, in view above the default-size panel", async ({ page }) => {
+    const defaultHeight = await heightOf(page);
+    await shrinkPanel(page);
+    await watchCamera(page);
+    await page.evaluate((hash) => navigateInApp(`/nearby#tree=${hash}`), FIXTURE_TREE.hashKey);
+    await expect(page.locator("#inspectorTitle")).toContainText(FIXTURE_TREE.commonName);
+    await expectDefaultSize(page, defaultHeight);
+    await expectNoFitAfterPanelSettles(page);
+    const visible = await page.evaluate(() => {
+      const rect = bestVisibleCanvasRect();
+      const point = worldToScreen(selectedCompassTarget().point);
+      return point.x >= rect.x && point.x <= rect.x + rect.width && point.y >= rect.y && point.y <= rect.y + rect.height;
+    });
+    expect(visible, "the linked place is not left under the panel").toBe(true);
   });
 });

@@ -5534,7 +5534,7 @@ test("heading-up mode applies CSS delta rotation between redraws", () => {
   assert.match(app.els.canvas.style.transformOrigin, /px/, "canvas transform origin should follow user location");
 });
 
-test("returning to nearby starts the camera move with the inspector expansion, aimed at its settled footprint", () => {
+test("returning to nearby expands the inspector and starts the refit together", () => {
   resetData(app);
   app.state.userLocation = makePoint(app, 0, 0);
   app.state.trees.push({ id: "near-tree", commonName: "Near tree", ...makePoint(app, 0.001, 0) });
