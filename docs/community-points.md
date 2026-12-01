@@ -26,6 +26,7 @@ The first register check only records a baseline, so differences that already ex
 ## Points you do not earn
 
 - Confirming a place is still right earns nothing. It only hides that place's check card on your device.
+- Place reports (closed, renamed, wrong details, wrong type, a missing place) earn no points when others agree. They count as a check from within 40 m of the place (a tree needs 10 m) and feed the admin map only; the +3 comes later, when the issue they open is closed as completed.
 - Reports made from more than 10 m away (or with location off; you can still send them, the app says they won't earn points), and your own repeat reports about the same thing.
 
 ## Badges and streaks
