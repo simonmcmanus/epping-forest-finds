@@ -6,7 +6,9 @@ SVG, and the repository needs no imaging dependency for it).
 Same projection, forest outline, town dots and numbered category-coloured pins
 as svg_map.py, drawn at SCALE pixels per SVG unit with anti-aliased edges.
 
-Public entry point: render_map_png(forest_geojson, findings, projection=None, cow_icon_path=None) -> bytes
+Public entry points (both return bytes):
+  render_map_png(forest_geojson, findings, projection=None, cow_icon_path=None)  findings with lon/lat
+  render_pins_png(forest_geojson, pins, projection=None, cow_icon_path=None)     pins already in SVG space
 """
 import math
 
@@ -176,6 +178,18 @@ def _forest_rings(forest_geojson, projection):
 
 def render_map_png(forest_geojson, findings, projection=None, cow_icon_path=None):
     projection = projection or MapProjection()
+    pins = []
+    for finding in findings:
+        for lon, lat in svg_map.located_points(finding, projection):
+            x, y = projection.project(lon, lat)
+            pins.append({"number": finding.get("number", ""), "category": finding.get("category"), "x": x, "y": y})
+    return render_pins_png(forest_geojson, pins, projection=projection, cow_icon_path=cow_icon_path)
+
+
+def render_pins_png(forest_geojson, pins, projection=None, cow_icon_path=None):
+    """Same drawing from pins already placed in SVG space: dicts of {number, category, x, y}.
+    Used to redraw the image of a published edition from the pins on its page."""
+    projection = projection or MapProjection()
     height = projection.height or svg_map.VIEWBOX_HEIGHT_FALLBACK
     canvas = Canvas(int(projection.width * SCALE), round(height * SCALE), BACKGROUND)
 
@@ -191,21 +205,19 @@ def render_map_png(forest_geojson, findings, projection=None, cow_icon_path=None
         canvas.circle(x * SCALE, y * SCALE, 2.4 * SCALE, INK_SOFT)
         canvas.text(x * SCALE, (y + 12) * SCALE, town["name"], 2, INK_SOFT)
 
-    for finding in findings:
-        for lon, lat in svg_map.located_points(finding, projection):
-            x, y = projection.project(lon, lat)
-            cx, cy = x * SCALE, y * SCALE
-            category = finding.get("category")
-            colour = CATEGORY_RGB.get(category, CATEGORY_RGB["event"])
-            if category == "grazing" and cow_icon_path and cow_icon_path.exists():
-                cy -= 12 * SCALE
-                canvas.circle(cx, cy, 11 * SCALE, colour)
-                canvas.circle(cx, cy, 9.5 * SCALE, WHITE)
-                canvas.icon(cx, cy, 14 * SCALE, cow_icon_path)
-                continue
+    for pin in pins:
+        cx, cy = pin["x"] * SCALE, pin["y"] * SCALE
+        category = pin.get("category")
+        colour = CATEGORY_RGB.get(category, CATEGORY_RGB["event"])
+        if category == "grazing" and cow_icon_path and cow_icon_path.exists():
+            cy -= 12 * SCALE
+            canvas.circle(cx, cy, 11 * SCALE, colour)
             canvas.circle(cx, cy, 9.5 * SCALE, WHITE)
-            canvas.circle(cx, cy, 8 * SCALE, colour)
-            number = str(finding.get("number", ""))
-            ink = DARK_TEXT if style_for(category)["css_class"] == "warning" else WHITE
-            canvas.text(cx, cy, number, 3 if len(number) == 1 else 2, ink)
+            canvas.icon(cx, cy, 14 * SCALE, cow_icon_path)
+            continue
+        canvas.circle(cx, cy, 9.5 * SCALE, WHITE)
+        canvas.circle(cx, cy, 8 * SCALE, colour)
+        number = str(pin.get("number", ""))
+        ink = DARK_TEXT if style_for(category)["css_class"] == "warning" else WHITE
+        canvas.text(cx, cy, number, 3 if len(number) == 1 else 2, ink)
     return canvas.to_png()
