@@ -5,7 +5,7 @@
 // mocked at the boundary, and nothing here waits with a timer: the recorder below watches the nav from inside
 // the page, frame by frame, and the specs wait on what it saw.
 const { test, expect } = require("@playwright/test");
-const { setup, skipOnboarding, mockCowApi, denyGeolocationUnlessGranted, gotoAndWaitForMap, FIXTURE_TREE, waitForFrames, waitForUiToSettle, waitForStableBoundingBox, settleMapIconsAndDraw } = require("./helpers");
+const { setup, skipOnboarding, mockCowApi, denyGeolocationUnlessGranted, gotoAndWaitForMap, FIXTURE_TREE, waitForFrames, waitForUiToSettle, settleMapIconsAndDraw } = require("./helpers");
 
 const OVERLAY = "**/api/community/overlay**";
 const ME = "**/api/auth/me";
@@ -136,6 +136,9 @@ async function watchPoints(page) {
       numbers: [], // each different number the visible pill showed, in order
       avatarSrcs: [], // each different picture address the Community tab had on an image
       firstShown: null, // what the nav looked like the first time the pill was visible
+      pairs: [], // each different "total|picture" the visible pill and the Community tab showed together
+      firstShownAt: null, // when (performance.now) the pill was first visible
+      meStartedAt: null, // when (performance.now) the page first asked who is signed in
       sawChip: false,
       sawPiece: false,
       sawCelebrating: false,
@@ -149,6 +152,17 @@ async function watchPoints(page) {
       stop: false,
     };
     window.__pointsRec = rec;
+    // When the page asks who is signed in (the network boundary, noted and passed on untouched).
+    const realFetch = window.fetch.bind(window);
+    window.fetch = (input, init) => {
+      const url = typeof input === "string" ? input : input && input.url;
+      if (url && /\/api\/auth\/me/.test(url) && rec.meStartedAt === null) rec.meStartedAt = performance.now();
+      return realFetch(input, init);
+    };
+    document.addEventListener("click", (event) => {
+      const button = event.target && event.target.closest ? event.target.closest("button") : null;
+      if (button) window.__pressedButton = button;
+    }, true);
     const seenChips = new WeakSet();
     const note = () => {
       const root = document.getElementById("navPoints");
@@ -157,7 +171,12 @@ async function watchPoints(page) {
       if (root && !root.hidden) {
         const num = root.querySelector(".nav-points-num");
         if (num && rec.numbers[rec.numbers.length - 1] !== num.textContent) rec.numbers.push(num.textContent);
-        if (!rec.firstShown) rec.firstShown = { number: num ? num.textContent : null, avatarSrc: img ? img.getAttribute("src") : null };
+        if (!rec.firstShown) {
+          rec.firstShown = { number: num ? num.textContent : null, avatarSrc: img ? img.getAttribute("src") : null };
+          rec.firstShownAt = performance.now();
+        }
+        const pair = `${num ? num.textContent : ""}|${img ? img.getAttribute("src") || "" : ""}`;
+        if (rec.pairs[rec.pairs.length - 1] !== pair) rec.pairs.push(pair);
         if (root.dataset.celebrating) rec.sawCelebrating = true;
         if (root.classList.contains("is-reward")) rec.sawReward = true;
         if (root.querySelector(".nav-points-piece")) rec.sawPiece = true;
@@ -167,7 +186,21 @@ async function watchPoints(page) {
         if (seenChips.has(chip)) continue;
         seenChips.add(chip);
         const box = chip.getBoundingClientRect();
-        rec.chipOrigins.push({ text: chip.textContent, x: box.left + box.width / 2, y: box.top + box.height / 2, layer: chip.parentElement ? chip.parentElement.id : "" });
+        // Where the pressed button is at this very moment (the check card re-flows as the check is saved, so its
+        // position before the press is not where the chip is put).
+        const pressed = window.__pressedButton && window.__pressedButton.isConnected ? window.__pressedButton.getBoundingClientRect() : null;
+        rec.chipOrigins.push({
+          text: chip.textContent,
+          x: box.left + box.width / 2,
+          y: box.top + box.height / 2,
+          layer: chip.parentElement ? chip.parentElement.id : "",
+          pressed: pressed ? { x: pressed.left + pressed.width / 2, y: pressed.top + pressed.height / 2 } : null,
+        });
+        // A test can ask for the chip to be held at the start of its flight, to look at it at chosen moments.
+        if (window.__holdChip && !window.__heldChip) {
+          const animation = chip.getAnimations()[0];
+          if (animation) { animation.pause(); window.__heldChip = { chip, animation }; rec.held = true; }
+        }
       }
       for (const [key, id] of [["points", "pointsHudAnnounce"], ["community", "communityAnnounce"]]) {
         const el = document.getElementById(id);
@@ -566,9 +599,9 @@ test.describe("Identity and the nav", () => {
   };
   const scores = (device) => (device === PRIMARY ? scoreOf(5) : device === ADA_DEVICE ? scoreOf(40) : scoreOf(12));
 
-  async function openAsAda(page, answer, { refuseLinkFor = [], holdLink = false } = {}) {
+  async function openAsAda(page, answer, { refuseLinkFor = [], holdLink = false, path = "/nearby" } = {}) {
     await watchPoints(page);
-    const server = await openApp(page, { points: null, me: answer, stored: lastUsedByAda, holdMe: true, holdLink, quick: true });
+    const server = await openApp(page, { path, points: null, me: answer, stored: lastUsedByAda, holdMe: true, holdLink, quick: true });
     server.refuseLinkFor = new Set(refuseLinkFor);
     server.score = scores;
     await expect.poll(() => server.meRequests).toBeGreaterThan(0);
@@ -683,6 +716,66 @@ test.describe("Identity and the nav", () => {
     expect(server.pictureRequests.map((r) => r.url)).toEqual([BEN_PICTURE]);
   });
 
+  test.describe("a cold load of /community", () => {
+    // The Community screen starts asking who is signed in before the nav is set up, so the nav has to cope with a
+    // question that is already in flight when it first looks.
+    test("with nobody remembered, the total and the standard icon are on the nav before /api/auth/me answers, and the right total after", async ({ page }) => {
+      await watchPoints(page);
+      const server = await openApp(page, { path: "/community", points: 7, me: { signedIn: false }, holdMe: true, quick: true });
+      await expect.poll(() => server.meRequests).toBeGreaterThan(0);
+      await expectPoints(page, "7", "7 points");
+      await expect(page.locator("#reportToggle svg.nav-icon")).toBeVisible();
+      await expect(page.locator("#reportToggle img")).toHaveCount(0);
+      // It was there while the question was still open, not once the page had given up on it (after 6 s).
+      const before = await readRecord(page);
+      expect(before.meStartedAt).not.toBeNull();
+      expect(before.firstShownAt - before.meStartedAt).toBeLessThan(3000);
+      await answerIdentity(page, server);
+      await expect(page.locator("#communityAccount")).toContainText("Sign in to take your points with you");
+      await expectPoints(page, "7", "7 points");
+      await expect(page.locator("#reportToggle img")).toHaveCount(0);
+      expect((await readRecord(page)).numbers).toEqual(["7"]);
+    });
+
+    test("a remembered signed-in account shows no face and no total until /api/auth/me answers, then both appear together", async ({ page }) => {
+      await watchPoints(page);
+      const server = await openApp(page, { path: "/community", account: SAM, me: SAM, points: 7, holdMe: true, quick: true });
+      await expect.poll(() => server.meRequests).toBeGreaterThan(0);
+      await waitForFrames(page, 10);
+      await expectNeutral(page, server);
+      await answerIdentity(page, server);
+      await expectPoints(page, "7", "7 points");
+      await expect(page.locator("#reportToggle img.nav-avatar")).toBeVisible();
+      const rec = await readRecord(page);
+      expect(rec.firstShown).toEqual({ number: "7", avatarSrc: PICTURE });
+      expect(rec.numbers).toEqual(["7"]);
+    });
+
+    test("while another account is being linked, the nav keeps the last person's face and total together, then shows the new person's together", async ({ page }) => {
+      const server = await openAsAda(page, ADA, { holdLink: true, path: "/community" });
+      // Ada is confirmed: her face and her total are on the nav.
+      await answerIdentity(page, server);
+      await expectPoints(page, "40", "40 points");
+      const face = page.locator("#reportToggle img.nav-avatar");
+      await expect(face).toHaveAttribute("src", ADA_PICTURE);
+      await expect(face).toBeVisible();
+      // Someone else signs in on this browser; opening Community again asks, and Ben's device link waits.
+      server.me = BEN;
+      await page.click("#nearbyToggle");
+      await page.click("#reportToggle");
+      await expect.poll(() => server.links.length).toBeGreaterThan(0);
+      await waitForFrames(page, 10);
+      await expectPoints(page, "40", "40 points");
+      await expect(face).toHaveAttribute("src", ADA_PICTURE);
+      server.releaseLink();
+      await expectPoints(page, "5", "5 points");
+      await expect(page.locator("#reportToggle img.nav-avatar")).toHaveAttribute("src", BEN_PICTURE);
+      await expect(page.locator("#reportToggle img.nav-avatar")).toBeVisible();
+      // Never one person's face with the other's total.
+      expect((await readRecord(page)).pairs).toEqual([`40|${ADA_PICTURE}`, `5|${BEN_PICTURE}`]);
+    });
+  });
+
   test("a picture request that never answers leaves the standard icon, the map usable, and the page's own refreshes still running", async ({ page }) => {
     // The server's score is higher than the stored one, so the page's refresh after load shows whether load completed.
     const server = await openApp(page, { account: SAM, me: SAM, points: 7, serverPoints: 20, picture: "hang", freshScore: false });
@@ -710,26 +803,38 @@ test.describe("Earning points", () => {
     const server = await openApp(page, { path: TREE_PATH, points: 6 });
     await expectPoints(page, "6", "6 points");
     const verify = await readyToVerify(page);
-    const button = await waitForStableBoundingBox(verify);
+    // The chip is held at the start of its flight and looked at at chosen moments of it, so what is asserted does
+    // not depend on how fast this machine draws frames; then it is let land.
+    await page.evaluate(() => { window.__holdChip = true; });
     await verify.click();
+    await page.waitForFunction(() => window.__pointsRec.held);
+    const flight = await page.evaluate((times) => {
+      const { chip, animation } = window.__heldChip;
+      const centre = (el) => { const box = el.getBoundingClientRect(); return { x: box.left + box.width / 2, y: box.top + box.height / 2 }; };
+      const pill = centre(document.querySelector("#navPoints .nav-points-body"));
+      const at = times.map((t) => { animation.currentTime = t; return { t, ...centre(chip), text: chip.textContent, number: document.querySelector("#navPoints .nav-points-num").textContent }; });
+      return { pill, at };
+    }, [0, 160, 460, 760]);
+    await page.evaluate(() => window.__heldChip.animation.finish());
     const rec = await celebrationFinished(page);
 
-    // The chip popped up at the button that was pressed, in its own overlay, and ended at the points total.
+    // The chip popped up on the button that was pressed (where that button is as the chip is placed), in its own
+    // overlay, held still while it pops, then flew over to the points total and arrived on it.
     expect(rec.chipOrigins).toHaveLength(1);
     expect(rec.chipOrigins[0].text).toBe("+1");
     expect(rec.chipOrigins[0].layer).toBe("pointsHudLayer");
-    // (The check card re-flows the instant the check is saved, as the verified count appears above it, so the
-    // button has moved a line or so by the time the chip is placed on it: it starts on the button, not near the pill.)
-    expect(rec.chipOrigins[0].x).toBeGreaterThanOrEqual(button.x);
-    expect(rec.chipOrigins[0].x).toBeLessThanOrEqual(button.x + button.width);
-    expect(Math.abs(rec.chipOrigins[0].y - (button.y + button.height / 2))).toBeLessThan(60);
+    expect(rec.chipOrigins[0].pressed, "the pressed button is still on the page when the chip is placed").not.toBeNull();
+    expect(distance(rec.chipOrigins[0], rec.chipOrigins[0].pressed)).toBeLessThan(3);
+    const [start, popped, halfway, arrived] = flight.at;
+    expect(distance(start, rec.chipOrigins[0])).toBeLessThan(3);
+    expect(distance(popped, start)).toBeLessThan(3);
+    const total = distance(start, flight.pill);
+    expect(total).toBeGreaterThan(60);
+    expect(distance(halfway, flight.pill)).toBeGreaterThan(total * 0.3);
+    expect(distance(halfway, flight.pill)).toBeLessThan(total * 0.8);
+    expect(distance(arrived, flight.pill)).toBeLessThan(4);
+    expect(flight.at.every((point) => point.text === "+1" && point.number === "6")).toBe(true);
     const flying = rec.frames.filter((f) => f.chips.length);
-    expect(flying.length).toBeGreaterThan(0);
-    const pill = rec.frames[0].pill;
-    const first = distance(rec.chipOrigins[0], pill);
-    const last = distance(flying[flying.length - 1].chips[0], pill);
-    expect(first).toBeGreaterThan(60);
-    expect(last).toBeLessThan(first * 0.3);
 
     // The number waits for the chip: while it is in the air the total still says 6, and it ends on 7.
     expect(flying.every((f) => f.number === "6" && f.total === "6")).toBe(true);
@@ -1174,6 +1279,21 @@ test.describe("Nav snapshots", () => {
     await expectPoints(page, "7", "7 points");
     await settle(page);
     await expect(page).toHaveScreenshot("points-hud-signed-in-face.png", { clip: await navClip(page) });
+  });
+
+  test("snapshot: nav, signed in with face on the Community screen", async ({ page }) => {
+    // The Community tab is the current screen, so its face sits on the highlight with the active ring.
+    await openApp(page, { path: "/community", account: SAM, me: SAM, points: 7 });
+    const tab = page.locator("#reportToggle");
+    await expect(tab).toHaveClass(/screen-active/);
+    await expect(tab).toHaveClass(/has-avatar/);
+    const face = tab.locator("img.nav-avatar");
+    await expect(face).toBeVisible();
+    await expect.poll(() => face.evaluate((img) => /** @type {HTMLImageElement} */ (img).complete && /** @type {HTMLImageElement} */ (img).naturalWidth > 0)).toBe(true);
+    await expect(page.locator(".community-contributions")).toBeVisible();
+    await expectPoints(page, "7", "7 points");
+    await settle(page);
+    await expect(page).toHaveScreenshot("points-hud-signed-in-face-community.png", { clip: await navClip(page) });
   });
 
   test("snapshot: nav, identity pending (neutral)", async ({ page }) => {
