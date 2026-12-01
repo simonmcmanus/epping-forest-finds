@@ -81,6 +81,7 @@ async function mockServer(page, { points = 0, me = { signedIn: false }, communit
     if (server.holdLink) await server.holdLink;
     if (server.linkMode === "abort") return route.abort();
     if (server.linkMode === "full") return route.fulfill(json({ error: "This account already has the most devices it can link." }, 409));
+    if (server.linkMode === "503") return route.fulfill(json({ error: "Service unavailable" }, 503));
     return server.refuseLinkFor.has(deviceId)
       ? route.fulfill(json({ error: "This device is already linked to another account." }, 409))
       : route.fulfill(json({ ok: true }));
@@ -823,6 +824,40 @@ test.describe("Identity and the nav", () => {
     });
   });
 
+  test.describe("a different account takes over and its device link fails", () => {
+    const PRIMARY_ID = "primary".padEnd(24, "0");
+    const ADA_STORED = { signedIn: true, name: "Ada", account: "acct-ada", picture: "https://pictures.example.test/ada.png" };
+    const CEE = { signedIn: true, name: "Cee Walker", account: "acct-cee", picture: "https://pictures.example.test/cee.png" };
+    // Ada is remembered as signed in and linked here (on the browser's own device id); Cee is who /api/auth/me now says.
+    const adaLinkedHere = { "ff-community-linked-v1": `${PRIMARY_ID}|acct-ada` };
+
+    for (const [what, linkMode] of [["is refused because that account has the most devices it can link", "full"], ["cannot be reached", "abort"], ["gets a 503", "503"]]) {
+      test(`when the new account's link ${what}, the nav shows no face and no total on any screen, and when the link later works both appear`, async ({ page }) => {
+        const server = await openApp(page, { path: "/community", account: ADA_STORED, me: CEE, points: 7, linkMode, stored: adaLinkedHere });
+        await expect.poll(() => server.links.length).toBeGreaterThan(0);
+        if (linkMode !== "abort") {
+          await expect(page.locator("#communityAccount")).toContainText("Signed in as Cee Walker");
+          await expect(page.locator("#communityAccount .community-account-note")).toContainText(linkMode === "full" ? "already has the most devices it can link" : "Service unavailable");
+        }
+        for (const [label, tab, ready] of [["Community", null, ".community-contributions"], ["Nearby", "#nearbyToggle", "#inspectorTitle"], ["Search", "#searchToggle", "#mapSearchInput"], ["Settings", "#settingsToggle", "#settingsAccount"]]) {
+          if (tab) await page.click(tab);
+          await expect(page.locator(ready).first(), label).toBeVisible();
+          await waitForFrames(page, 5);
+          await expect(page.locator("#navPoints"), label).toBeHidden();
+          await expect(page.locator("#reportToggle img"), label).toHaveCount(0);
+          await expect(page.locator("#reportToggle svg.nav-icon"), label).toBeVisible();
+        }
+        // (The Community screen's own account card may show Cee's picture; it is the nav that must not.)
+        // A later load in which the link works: the new account's face and total are shown.
+        server.linkMode = "ok";
+        await page.reload();
+        await expectPoints(page, "7", "7 points");
+        await expect(page.locator("#reportToggle img.nav-avatar")).toHaveAttribute("src", CEE.picture);
+        await expect(page.locator("#reportToggle img.nav-avatar")).toBeVisible();
+      });
+    }
+  });
+
   test("a picture request that never answers leaves the standard icon, the map usable, and the page's own refreshes still running", async ({ page }) => {
     // The server's score is higher than the stored one, so the page's refresh after load shows whether load completed.
     const server = await openApp(page, { account: SAM, me: SAM, points: 7, serverPoints: 20, picture: "hang", freshScore: false });
@@ -1271,9 +1306,9 @@ test.describe("Identity retry and the phone sheet", () => {
     expect(server.pictureRequests).toEqual([]);
   }
 
-  for (const zoomed of [false, true]) {
-    test(`on a 390 px phone${zoomed ? " with the text at 200%" : ""} the sheet stays where it is whether the pill is shown or not, and the pill never meets it`, async ({ page }) => {
-      await page.setViewportSize({ width: 390, height: 844 });
+  for (const [width, height, zoomed] of [[390, 844, false], [390, 844, true], [320, 640, true]]) {
+    test(`on a ${width} px phone${zoomed ? " with the text at 200%" : ""} the sheet stays where it is whether the pill is shown or not, and the pill never meets it`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
       const server = await openApp(page, { points: 0 });
       if (zoomed) await page.addStyleTag({ content: "html { font-size: 200%; }" });
       await waitForUiToSettle(page);
