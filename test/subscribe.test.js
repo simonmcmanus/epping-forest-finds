@@ -89,6 +89,7 @@ test("a request body that is JSON but not an object is refused with a 400, not a
 const BREVO_ENV = {
   BREVO_API_KEY: "test-key-SECRET",
   BREVO_LIST_ID: "7",
+  BREVO_DOI_TEMPLATE_ID: "12",
 };
 function loadSubscribeWithUpstream() {
   const saved = {};
@@ -129,19 +130,20 @@ const signUp = (sub, email) => sub.handler({ httpMethod: "POST", body: JSON.stri
 const EMAIL = "walker@example.com";
 const UNAVAILABLE = { error: "Sign-up is temporarily unavailable. Please try again later." };
 
-test("Sign-up makes one create-contact call with the list and consent record, and never overwrites a contact", async () => {
+test("Sign-up asks Brevo for a double opt-in confirmation email and joins no list until it is confirmed", async () => {
   const sub = loadSubscribeWithUpstream();
   await withBrevo(201, async (calls) => {
     const result = await signUp(sub, EMAIL);
     assert.equal(result.statusCode, 200);
-    assert.deepEqual(JSON.parse(result.body), { ok: true });
+    assert.deepEqual(JSON.parse(result.body), { ok: true, confirmationRequired: true });
     assert.equal(calls.length, 1);
-    assert.equal(calls[0].url, "https://api.brevo.com/v3/contacts");
+    assert.equal(calls[0].url, "https://api.brevo.com/v3/contacts/doubleOptinConfirmation");
     assert.equal(calls[0].headers["api-key"], "test-key-SECRET");
     assert.equal(calls[0].body.email, EMAIL);
-    assert.deepEqual(calls[0].body.listIds, [7]);
-    assert.equal(calls[0].body.updateEnabled, false);
-    assert.equal(calls[0].body.templateId, undefined);
+    assert.deepEqual(calls[0].body.includeListIds, [7]);
+    assert.equal(calls[0].body.listIds, undefined);
+    assert.equal(calls[0].body.templateId, 12);
+    assert.equal(calls[0].body.redirectionUrl, "https://www.eppingforestfinds.uk/");
     assert.equal(calls[0].body.attributes.CONSENT_WORDING, sub.CONSENT_WORDING);
     assert.ok(!Number.isNaN(Date.parse(calls[0].body.attributes.CONSENT_AT)));
   });
@@ -206,6 +208,23 @@ test("Sign-up without consent is refused and Brevo is not called", async () => {
   await withBrevo(201, async (calls) => {
     const result = await sub.handler({ httpMethod: "POST", body: JSON.stringify({ email: EMAIL }) }, {});
     assert.equal(result.statusCode, 400);
+    assert.equal(calls.length, 0);
+  });
+});
+
+test("Sign-up reports unavailable, without calling Brevo, when the double opt-in template is not configured", async () => {
+  const saved = process.env.BREVO_DOI_TEMPLATE_ID;
+  const sub = loadSubscribeWithUpstream();
+  delete require.cache[require.resolve("../netlify/functions/subscribe.js")];
+  const savedKey = process.env.BREVO_API_KEY; const savedList = process.env.BREVO_LIST_ID;
+  process.env.BREVO_API_KEY = "k"; process.env.BREVO_LIST_ID = "7"; delete process.env.BREVO_DOI_TEMPLATE_ID;
+  const noTemplate = require("../netlify/functions/subscribe.js");
+  for (const [k, v] of [["BREVO_API_KEY", savedKey], ["BREVO_LIST_ID", savedList], ["BREVO_DOI_TEMPLATE_ID", saved]]) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+  assert.ok(sub);
+  await withBrevo(201, async (calls) => {
+    const result = await signUp(noTemplate, EMAIL);
+    assert.equal(result.statusCode, 500);
+    assert.deepEqual(JSON.parse(result.body), UNAVAILABLE);
     assert.equal(calls.length, 0);
   });
 });

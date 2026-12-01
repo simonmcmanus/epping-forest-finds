@@ -576,7 +576,7 @@ test.describe("the marketing homepage", () => {
   });
 
   for (const reducedMotion of ["reduce", "no-preference"]) {
-    test(`replaces the signup form with a focused "You’re on the list" confirmation (motion: ${reducedMotion})`, async ({ page }) => {
+    test(`replaces the signup form with a focused "Check your inbox" confirmation (motion: ${reducedMotion})`, async ({ page }) => {
       await page.emulateMedia({ reducedMotion });
       let payload;
       await page.route("**/api/subscribe", route => {
@@ -592,9 +592,10 @@ test.describe("the marketing homepage", () => {
       await expect(page.locator("#signupEntry")).toBeHidden();
       await expect(page.locator("#signupForm")).toBeHidden();
       await expect(page.locator("#confirmationHeading")).toBeFocused();
-      await expect(page.locator("#confirmationHeading")).toHaveText("You’re on the list");
-      await expect(confirmation).toContainText("subscribed");
-      await expect(confirmation).toContainText("unsubscribe from any email");
+      await expect(page.locator("#confirmationHeading")).toHaveText("Check your inbox");
+      await expect(confirmation).toContainText("confirmation email");
+      await expect(confirmation).not.toContainText("subscribed");
+      await expect(confirmation).not.toContainText("on the list");
       await expect(confirmation).not.toContainText("Step 2 of 2");
       await expect(confirmation).not.toContainText("Confirm my email");
       await expect(confirmation.locator("a")).toHaveCount(0);

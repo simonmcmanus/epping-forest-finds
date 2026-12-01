@@ -1,12 +1,14 @@
 /**
  * Mailing-list sign-up endpoint for the marketing homepage.
  *
- * The browser posts here; this function creates the contact in Brevo (single opt-in: the visitor is
- * added to the list straight away, with the consent wording and time recorded). The API key never
- * reaches the client, and the form never posts to a third party directly.
+ * The browser posts here; this function asks Brevo to start a double opt-in: Brevo emails the visitor
+ * the configured template, and the address joins the list only when they click its confirm link
+ * (DOIurl), so nobody can subscribe someone else's address. The consent wording and time are recorded
+ * as contact attributes. The API key never reaches the client, and the form never posts to a third
+ * party directly.
  *
  * An existing contact is answered with the same neutral success so the response does not reveal
- * membership. updateEnabled is false so a repeat sign-up can never overwrite an existing consent record.
+ * membership.
  *
  * See spec/spec-marketing.md section 9.
  */
@@ -17,6 +19,10 @@ const API_BASE = "https://api.brevo.com/v3";
 
 const API_KEY = process.env.BREVO_API_KEY || "";
 const LIST_ID = process.env.BREVO_LIST_ID || "";
+const DOI_TEMPLATE_ID = process.env.BREVO_DOI_TEMPLATE_ID || "";
+// Where Brevo sends the visitor after they click the confirm link in the double opt-in email.
+const REDIRECTION_URL = "https://www.eppingforestfinds.uk/";
+const NEUTRAL_SUCCESS = { ok: true, confirmationRequired: true };
 
 function requestId(context) {
   return (context && context.awsRequestId) || "unknown";
@@ -103,10 +109,17 @@ exports.handler = async (event, context) => {
     return response(200, { ok: true });
   }
 
-  if (!API_KEY || !LIST_ID || !Number.isInteger(Number(LIST_ID))) {
+  if (
+    !API_KEY ||
+    !LIST_ID ||
+    !Number.isInteger(Number(LIST_ID)) ||
+    !DOI_TEMPLATE_ID ||
+    !Number.isInteger(Number(DOI_TEMPLATE_ID))
+  ) {
     console.error(
       `subscribe [${(context && context.awsRequestId) || "unknown"}]: configuration unavailable ` +
-        `(apiKey=${API_KEY ? "present" : "missing"}, listId=${LIST_ID ? "present" : "missing"})`
+        `(apiKey=${API_KEY ? "present" : "missing"}, listId=${LIST_ID ? "present" : "missing"}, ` +
+        `doiTemplateId=${DOI_TEMPLATE_ID ? "present" : "missing"})`
     );
     return response(500, { error: "Sign-up is temporarily unavailable. Please try again later." });
   }
@@ -114,21 +127,22 @@ exports.handler = async (event, context) => {
   const email = payload.email.trim();
 
   try {
-    const upstream = await fetch(`${API_BASE}/contacts`, {
+    const upstream = await fetch(`${API_BASE}/contacts/doubleOptinConfirmation`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json", "api-key": API_KEY },
       body: JSON.stringify({
         email,
-        listIds: [Number(LIST_ID)],
+        includeListIds: [Number(LIST_ID)],
+        templateId: Number(DOI_TEMPLATE_ID),
+        redirectionUrl: REDIRECTION_URL,
         attributes: { CONSENT_WORDING, CONSENT_AT: new Date().toISOString() },
-        updateEnabled: false,
       }),
     });
 
     // Log the status code only: never the key, the address or Brevo's response text.
     if (upstream.ok) {
       log(`Brevo accepted the sign-up with status ${upstream.status}`);
-      return response(200, { ok: true });
+      return response(200, NEUTRAL_SUCCESS);
     }
 
     let code = "";
@@ -141,12 +155,12 @@ exports.handler = async (event, context) => {
     console.error(`subscribe [${requestId(context)}]: Brevo responded ${upstream.status}`);
 
     // UNVERIFIED: Brevo's real response for a contact that already exists is not confirmed. Create
-    // Contact documents 400 duplicate_parameter (with updateEnabled false), so that is treated as the
+    // Contact documents 400 duplicate_parameter; the double opt-in endpoint is assumed alike, so that is treated as the
     // existing-contact answer. It gets the same neutral success as a new address, so this endpoint
     // cannot be used to test whether an address is a member. Confirm against a live account.
     if (upstream.status === 400 && code === "duplicate_parameter") {
       log("Brevo reported an existing contact; existing record left untouched");
-      return response(200, { ok: true });
+      return response(200, NEUTRAL_SUCCESS);
     }
     // Brevo refusing the address itself is the visitor's to fix. Any other refusal (bad key, rate
     // limit, server fault) is ours or temporary, so it reads as unavailable.
