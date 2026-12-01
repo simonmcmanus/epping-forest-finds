@@ -455,6 +455,9 @@ function pointsHudAbort() {
 // remembered account is a signed-in one that /api/auth/me has not confirmed, no face and no total are shown, and
 // the face is not even requested.
 const pointsHudIdentityHeld = () => typeof communityHudIdentityHeld === "function" && communityHudIdentityHeld();
+// True only while an account switch is under way: /api/auth/me has answered and the device is not yet linked. It is
+// not true while the answer is merely awaited; for that, the fail-closed rule above is what keeps a remembered
+// signed-in account out of view, and a browser with nobody remembered shows its total at once.
 const pointsHudAccountPending = () => typeof communityHudAccountPending === "function" && communityHudAccountPending();
 
 // Re-read the total and who it belongs to, and show it quietly (no chip, no confetti): a score refresh, a sign-in

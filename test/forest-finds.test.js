@@ -426,6 +426,7 @@ globalThis.__forestFindsTest = {
     communityIdentityFailed = failed;
     communityAccountMemory = undefined;
     communityAccountInflight = null;
+    communityAccountSwitching = false;
     communityAccountDevicesMemory = {};
     communityAccountDevicesUnsaved = false;
   },
@@ -17457,6 +17458,102 @@ test("while one account is switching to another, one person's face is never show
     look();
     assert.equal(hudFace(fx).src, HUD_FACE_B, "then B's face");
     assert.equal(fx.shown(), "3", "with B's own total");
+  });
+});
+
+// A controllable network for the account calls: /api/auth/me waits until the test answers it, and the device link
+// until the test lets it finish. `asked` resolves once each call has been made.
+function hudHeldAccountNetwork(fx) {
+  const net = { meAnswer: { signedIn: false } };
+  const gate = () => { let open; const promise = new Promise((resolve) => { open = resolve; }); return { promise, open }; };
+  const me = gate();
+  const link = gate();
+  const meAsked = gate();
+  const linkAsked = gate();
+  net.meAsked = meAsked.promise;
+  net.linkAsked = linkAsked.promise;
+  net.answerMe = (account) => { net.meAnswer = account; me.open(); };
+  net.finishLink = () => link.open();
+  fx.useFetch(async (url) => {
+    if (url === "/api/auth/me") {
+      meAsked.open();
+      await me.promise;
+      return { ok: true, json: async () => net.meAnswer };
+    }
+    linkAsked.open();
+    await link.promise;
+    return { ok: true, status: 200, json: async () => ({}) };
+  });
+  return net;
+}
+
+test("while /api/auth/me has not answered, a browser with nobody remembered shows its total at once, and a remembered signed-in account stays neutral", async () => {
+  await withPointsHud(async (fx) => {
+    fx.setOnline(true);
+    fx.setScore(12);
+    const net = hudHeldAccountNetwork(fx);
+    const refreshing = app.communityRefreshAccount(); // in flight, and /me has not answered
+    await net.meAsked;
+    app.pointsHudSync();
+    assert.equal(fx.root.hidden, false, "nobody is remembered, so there is no one to be wrong about");
+    assert.equal(fx.shown(), "12");
+    fx.setScore(15);
+    app.pointsHudSync();
+    assert.equal(fx.shown(), "15", "and it follows changes while it waits");
+    net.answerMe({ signedIn: false });
+    await refreshing;
+    assert.equal(fx.shown(), "15");
+  });
+  await withPointsHud(async (fx) => {
+    hudRememberAccountA(app.localStorage);
+    fx.setOnline(true);
+    const net = hudHeldAccountNetwork(fx);
+    app.pointsHudSync();
+    const refreshing = app.communityRefreshAccount();
+    await net.meAsked;
+    app.pointsHudSync();
+    assert.equal(fx.root.hidden, true, "a remembered signed-in account nobody has confirmed shows no total");
+    assert.equal(hudFace(fx), undefined, "and no face");
+    net.answerMe({ signedIn: true, account: "acct-a", name: "A", picture: HUD_FACE_A });
+    await net.linkAsked; // answered, device link in flight
+    app.pointsHudSync();
+    assert.equal(fx.root.hidden, true, "still neutral until the account is settled");
+    assert.equal(hudFace(fx), undefined);
+    net.finishLink();
+    await refreshing;
+    assert.equal(fx.root.hidden, false);
+    assert.equal(fx.shown(), "9");
+    assert.equal(hudFace(fx).src, HUD_FACE_A);
+  });
+});
+
+test("the nav follows changes while a settled account's /api/auth/me is pending, and holds still only from its answer until the switch is done", async () => {
+  await withPointsHud(async (fx) => {
+    const storage = app.localStorage;
+    hudRememberAccountA(storage);
+    storage.setItem("ff-community-score-v1", JSON.stringify({ points: 3, verified: 0, confirmed: 0, generatedAt: 0 })); // this browser's own device
+    fx.setOnline(true);
+    app.setCommunityIdentityForTests({ settled: true });
+    app.pointsHudSync();
+    hudFace(fx).onload();
+    assert.equal(fx.shown(), "9");
+    const net = hudHeldAccountNetwork(fx);
+    const refreshing = app.communityRefreshAccount();
+    await net.meAsked;
+    // /me has not answered: nothing is in doubt yet, so a change to A's own total still shows.
+    storage.setItem(`ff-community-score-v1:${HUD_DEVICE_A}`, JSON.stringify({ points: 10, verified: 0, confirmed: 0, generatedAt: 0 }));
+    app.pointsHudSync();
+    assert.equal(fx.shown(), "10", "not frozen before the answer");
+    assert.equal(hudFace(fx).src, HUD_FACE_A);
+    // B is who is signed in now; the answer is in and the link is in flight: hold still, never B's face with A's total.
+    net.answerMe({ signedIn: true, account: "acct-b", name: "B", picture: HUD_FACE_B });
+    await net.linkAsked;
+    storage.setItem(`ff-community-score-v1:${HUD_DEVICE_A}`, JSON.stringify({ points: 11, verified: 0, confirmed: 0, generatedAt: 0 }));
+    app.pointsHudSync();
+    assert.deepEqual([hudFace(fx).src, fx.shown()], [HUD_FACE_A, "10"], "holds what it showed");
+    net.finishLink();
+    await refreshing;
+    assert.deepEqual([hudFace(fx).src, fx.shown()], [HUD_FACE_B, "3"], "then B's face with B's total");
   });
 });
 

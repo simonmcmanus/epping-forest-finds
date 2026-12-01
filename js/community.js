@@ -3086,6 +3086,9 @@ function communityResetAccount() {
 // One refresh at a time: the Community screen can be opened twice in quick succession, and two refreshes
 // would both see "not linked yet" and post the link twice.
 let communityAccountInflight = null;
+// True from the moment /api/auth/me has answered and the account is stored until the refresh is over (the device
+// may still be linking, which can change whose scope it is). Not while /me has simply not answered yet.
+let communityAccountSwitching = false;
 
 function communityRefreshAccount() {
   if (communityAccountInflight) return communityAccountInflight;
@@ -3095,7 +3098,8 @@ function communityRefreshAccount() {
     return result;
   }).finally(() => {
     communityAccountInflight = null;
-    // Answered or failed: the nav follows now that the flags say which (it holds still while this is in flight).
+    communityAccountSwitching = false;
+    // Answered or failed: the nav follows now that the flags say which (it holds still from the answer until here).
     communityPointsHudSync();
   });
   return communityAccountInflight;
@@ -3112,9 +3116,10 @@ function communityHudIdentityHeld() {
 }
 
 // The account is being switched (the answer is in, the device is not linked yet), so whose face and total
-// belong together is not decided: the nav keeps what it shows until it is.
+// belong together is not decided: the nav keeps what it shows until it is. This is not true while /api/auth/me is
+// merely waiting for its answer: then nothing is in doubt that communityHudIdentityHeld does not already cover.
 function communityHudAccountPending() {
-  return Boolean(communityAccountInflight);
+  return communityAccountSwitching;
 }
 
 // Until /api/auth/me has answered once on this page, the stored account may be a previous person's, so
@@ -3163,6 +3168,7 @@ async function communityRefreshAccountOnce() {
     if (switched) communityClearRemoteEntries();
     communityAccountMemory = account;
     try { localStorage.setItem(COMMUNITY_ACCOUNT_KEY, JSON.stringify(account)); } catch {}
+    communityAccountSwitching = true; // the answer is in: whose device this is may change until the link is done
     if (switched || !account.signedIn) localStorage.removeItem(COMMUNITY_LINKED_KEY);
 
     let note = "";
