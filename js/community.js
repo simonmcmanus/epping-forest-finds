@@ -2950,6 +2950,15 @@ function communityFindChipHtml(points) {
   return points.total === null ? `<span class="community-points-chip is-zero">?</span>` : communityPointsChipHtml(points.total);
 }
 
+// A row key made safe for an id and a data attribute. Distinct keys must stay distinct, so a short hash of the
+// original key is appended to the sanitised text.
+function communityFindKey(key) {
+  const text = String(key);
+  let hash = 5381;
+  for (let i = 0; i < text.length; i += 1) hash = ((hash * 33) ^ text.charCodeAt(i)) >>> 0;
+  return `${text.replace(/[^A-Za-z0-9_-]/g, "_")}-${hash.toString(36)}`;
+}
+
 let communityOpenFinds = new Set();
 function communityToggleFind(button) {
   const panel = document.getElementById(button.getAttribute("aria-controls"));
@@ -2999,10 +3008,10 @@ async function communityRenderContributions() {
     const ringState = entry.kind === "feedback" ? "" : communityStatusRowState(entry.status);
     const known = outcomes[entry.id] !== undefined;
     const findPoints = communityFindPoints(entry, outcome, known);
-    const safeKey = String(key).replace(/[^A-Za-z0-9_-]/g, "_");
+    const safeKey = communityFindKey(key);
     const panelId = `community-find-${safeKey}`;
     const isOpen = communityOpenFinds.has(safeKey);
-    const pointsName = findPoints.total === null ? "points not known yet" : `${findPoints.atLeast ? "at least " : ""}+${findPoints.total} ${findPoints.total === 1 ? "point" : "points"}`;
+    const pointsName = findPoints.total === null ? "? points not known" : `${findPoints.atLeast ? "at least " : ""}+${findPoints.total} ${findPoints.total === 1 ? "point" : "points"}`;
     const pointsHtml = `<button type="button" class="community-find-toggle" data-action="community-find-toggle" data-key="${escapeHtml(safeKey)}" aria-expanded="${isOpen}" aria-controls="${escapeHtml(panelId)}" aria-label="${escapeHtml(`${pointsName}, ${label.text}: why?`)}">${communityFindChipHtml(findPoints)}${communityIcon("chevron")}</button>${communityFindPointsHtml(findPoints, panelId, isOpen)}`;
     return `<li class="community-log-item${ringState ? ` is-${ringState}` : ""}">
         <span class="community-log-icon">${catIcon ? `<span class="community-log-cat" aria-hidden="true">${catIcon}</span>${communityIcon(COMMUNITY_STATUS_ICON[entry.status] || "check", "community-icon community-log-badge")}` : communityIcon(COMMUNITY_STATUS_ICON[entry.status] || "check")}</span>
