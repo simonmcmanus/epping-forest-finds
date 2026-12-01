@@ -4,7 +4,7 @@
 // forward) the end viewport is the same, the place is inside the visible map area above the inspector,
 // and the move never throws the place off screen and back.
 const { test, expect } = require("@playwright/test");
-const { setup, tapCanvasPoint, waitForUiToSettle, waitForFrames, waitForSelectionCameraSettled, holdRingFraming } = require("./helpers");
+const { setup, tapCanvasPoint, waitForUiToSettle, waitForFrames, waitForSelectionCameraSettled } = require("./helpers");
 
 const FOREST_LOCATION = { latitude: 51.6538, longitude: 0.0400, accuracy: 10 };
 
@@ -31,15 +31,41 @@ async function hold3d(page) {
  * south so the same place is behind them, as happens when a link or history entry is followed after
  * turning round: the list and the map hide what is behind in 3D, so those are only reachable ahead.
  */
-async function arrangeNearby(page, { behind }) {
+async function arrangeNearby(page, { behind, lonePin = false }) {
   await setup(page, "/nearby");
   await hold3d(page);
   await waitForUiToSettle(page);
-  const row = page.locator("#inspectorBody [data-overview-type]:not([data-overview-type=cow])[data-overview-key]").first();
-  await expect(row).toBeVisible();
-  const type = await row.getAttribute("data-overview-type");
-  const key = await row.getAttribute("data-overview-key");
-  await row.click();
+  let type;
+  let key;
+  if (lonePin) {
+    // For a test that taps the place's pin: the nearest tree or place whose pin the map draws on its own, ahead of the user
+    // and well inside the view. The nearest listed row may share a badge with trees a metre or two away.
+    const picked = await page.evaluate(() => {
+      const rect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
+      const markers = buildActiveMapMarkers(worldToScreenForOverlayTilted, true);
+      const keyOf = (item) => (state.trees.includes(item) ? ["tree", treeHashKey(item)] : ["landmark", placeHashKey(item)]);
+      const lone = markers
+        .filter((m) => m.items.length === 1 && (m.itemType === "tree" || m.itemType === "landmark"))
+        .filter((m) => !isBehindTiltHeading(m.items[0].point)
+          && m.screenPt.x > rect.x + 40 && m.screenPt.x < rect.x + rect.width - 40
+          && m.screenPt.y > rect.y + 80 && m.screenPt.y < rect.y + rect.height - 20)
+        .map((m) => ({ item: m.items[0], metres: distanceFromUser(m.items[0]) }))
+        .sort((a, b) => a.metres - b.metres);
+      const hit = lone.find(({ item }) => { const [kind, itemKey] = keyOf(item); return (kind === "tree" ? findTreeByHashKey(itemKey) : findPlaceByHashKey(itemKey)) === item; });
+      if (!hit) return null;
+      const [kind, itemKey] = keyOf(hit.item);
+      return { type: kind, key: itemKey };
+    });
+    expect(picked, "a pin ahead of the user is drawn on its own in the Nearby view").not.toBeNull();
+    ({ type, key } = picked);
+    await page.evaluate(({ pickedType, pickedKey }) => focusOverviewItem(pickedType, pickedKey), { pickedType: type, pickedKey: key });
+  } else {
+    const row = page.locator("#inspectorBody [data-overview-type]:not([data-overview-type=cow])[data-overview-key]").first();
+    await expect(row).toBeVisible();
+    type = await row.getAttribute("data-overview-type");
+    key = await row.getAttribute("data-overview-key");
+    await row.click();
+  }
   await page.waitForFunction(() => Boolean(state.selected));
   // The walking route a fit frames depends on whether the routing graph has finished building (selecting
   // a place starts it), so a comparison between routes only means something once it has.
@@ -207,7 +233,7 @@ for (const behind of [true, false]) {
     });
 
     if (!behind) test(`a tap on the place on the map ends on the same view as a deep link (${where})`, async ({ page }) => {
-      const place = await arrangeNearby(page, { behind });
+      const place = await arrangeNearby(page, { behind, lonePin: true });
       await page.evaluate((path) => navigateInApp(path), place.path);
       await page.waitForFunction(() => Boolean(state.selected));
       const deepLink = await endState(page);
@@ -215,9 +241,8 @@ for (const behind of [true, false]) {
       await page.waitForFunction(() => !state.selected);
       await waitForUiToSettle(page);
 
-      // Tap exactly where the pin for this place is drawn. The pin must be reachable from the ring view the user is
-      // looking at: the five-row frame is tighter and may fold the place into a badge, so take the ring by hand.
-      await holdRingFraming(page);
+      // Tap exactly where the pin for this place is drawn. Zoom the Nearby ring in the place's favour is
+      // not needed: the pin must be reachable from the ring view the user is looking at.
       const pin = await page.evaluate((path) => {
         const dpr = pixelRatio();
         const markers = buildActiveMapMarkers(worldToScreenForOverlayTilted, true);
