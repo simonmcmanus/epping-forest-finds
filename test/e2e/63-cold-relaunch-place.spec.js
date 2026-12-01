@@ -6,7 +6,7 @@
 const { test, expect } = require("@playwright/test");
 const path = require("node:path");
 const { generate: generateBusinessPages } = require("../../scripts/generate-business-pages.js");
-const { skipOnboarding, mockCowApi, denyGeolocationUnlessGranted, settleMapIconsAndDraw, waitForUiToSettle } = require("./helpers");
+const { skipOnboarding, mockCowApi, denyGeolocationUnlessGranted, settleMapIconsAndDraw, waitForNearbyDataLanded, waitForUiToSettle } = require("./helpers");
 
 // The /find/<slug>/ pages are gitignored build output (see 30-find-pages), so generate them, and keep
 // one worker so none is read while another rewrites it.
@@ -218,6 +218,7 @@ test.describe("a remembered place and a slow or failed data source", () => {
     await waitForBootToFinish(page);
     await expectNearbyShown(page);
     await expect(page.locator("#placeDataNote")).toBeVisible();
+    await waitForNearbyDataLanded(page); // the camera has taken its one snap onto the five-row frame
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("nearby-place-data-note.png", { fullPage: false });

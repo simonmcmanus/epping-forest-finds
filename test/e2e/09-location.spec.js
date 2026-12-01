@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, settleMapIconsAndDraw, waitForFrames, waitForUiToSettle, waitForStableBoundingBox } = require("./helpers");
+const { setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, settleMapIconsAndDraw, waitForNearbyDataLanded, waitForFrames, waitForUiToSettle, waitForStableBoundingBox } = require("./helpers");
 
 // A GPS fix inside Epping Forest
 const FOREST_LOCATION = { latitude: 51.6650, longitude: 0.0450, accuracy: 10 };
@@ -71,6 +71,7 @@ test.describe("Location and GPS — happy path", () => {
     });
 
     test("snapshot: map with user location active", async ({ page }) => {
+      await waitForNearbyDataLanded(page); // the camera has taken its one snap onto the five-row frame
       await waitForUiToSettle(page);
       await settleMapIconsAndDraw(page);
       await expect(page).toHaveScreenshot("map-with-location.png", { fullPage: false });
@@ -91,6 +92,7 @@ test.describe("Location and GPS — happy path", () => {
       await expect(adventure.locator(".adventure-age small")).toHaveText("Estimated age");
       await expect(adventure).toContainText("+10 points when verified");
       await expect(page.locator("#communityNudge")).toBeHidden();
+      await waitForNearbyDataLanded(page); // the map under the card has taken its one snap onto the five-row frame
       await waitForUiToSettle(page);
       const box = await waitForStableBoundingBox(adventure, { timeout: 3_000 });
       expect(box && box.width, "the adventure card should be fully laid out before capture").toBeGreaterThan(300);
@@ -455,6 +457,7 @@ test.describe("Location and GPS — happy path", () => {
 
     test("snapshot: far from the forest notice", async ({ page }) => {
       await expect(notice(page)).toBeVisible();
+      await waitForNearbyDataLanded(page); // the camera has taken its one snap onto the five-row frame
       await waitForUiToSettle(page);
       await settleMapIconsAndDraw(page);
       await expect(page).toHaveScreenshot("distance-warning.png", { fullPage: false });

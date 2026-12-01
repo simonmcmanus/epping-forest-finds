@@ -1021,4 +1021,14 @@ test.describe("Nearby auto zoom snapshots", () => {
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("nearby-free-view-zoom-button.png", { fullPage: false });
   });
+
+  test("snapshot: Nearby, zoom button with one row", async ({ page }) => {
+    await openNearby(page, { suppressAdventure: true });
+    await seedTrees(page, [60]);
+    await wheelZoom(page, 100);
+    await expect(zoomButton(page)).toHaveText("Zoom to nearest");
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(zoomButton(page)).toHaveScreenshot("nearby-zoom-button-one-row.png");
+  });
 });
