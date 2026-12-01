@@ -913,7 +913,7 @@ test.describe("Reporting from too far away", () => {
       await page.goBack();
       await expect(page.locator(".community-mine")).toContainText("You reported: Verified here");
       await page.click("#reportToggle");
-      await expect(page.locator(".community-log-item .community-pill")).toContainText("0 points: outside the 10 m check zone");
+      await expect(page.locator(".community-log-item .community-pill")).toContainText("Too far to count");
     });
   });
 

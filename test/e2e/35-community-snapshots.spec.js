@@ -547,21 +547,42 @@ const VERIFIED_CONFIRMED = [
   { key: "tree:900001", value: { id: "snap-points-far", kind: "tree", status: "VERIFIED", far: true } },
 ];
 const CONFIRMED_REPORT = [{ id: "snap-points-tree", kind: "tree", target: `tree:${FIXTURE_TREE.recordNumber}`, status: "VERIFIED", ts: 1, outcome: "confirmed" }];
+// A verify and a "not here" report the server has not ruled on yet: points that can still arrive later.
+const LATER_FINDS = [
+  { key: `tree:${FIXTURE_TREE.recordNumber}`, value: { id: "snap-later-verify", kind: "tree", status: "VERIFIED" } },
+  { key: "tree:900002", value: { id: "snap-later-nothere", kind: "tree", status: "NOT_HERE" } },
+];
+const LATER_REPORTS = LATER_FINDS.map((f) => ({ id: f.value.id, kind: "tree", target: f.key, status: f.value.status, ts: 1, outcome: "pending" }));
+// A find still waiting in the outbox and one that failed to send.
+const UNSENT_FINDS = [
+  { key: `tree:${FIXTURE_TREE.recordNumber}`, value: { id: "snap-unsent-fail", kind: "tree", status: "VERIFIED", failed: "That report was refused." } },
+  { key: `place:id:${PLACE.id}`, value: { id: "snap-unsent-place", kind: "place", status: "CLOSED", name: "Bald Faced Stag", issueUrl: "https://github.com/example/example/issues/1" } },
+];
+
+const rowFor = (page, text) => page.locator(".community-log-item").filter({ hasText: text });
+
+async function openRow(page, row) {
+  const toggle = row.locator(".community-find-toggle");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(row.locator(".community-find-points")).toBeVisible();
+  await settle(page);
+}
 
 test.describe("Your Finds points", () => {
   test("a find shows its points and explains them when opened and closed again", async ({ page }) => {
     await seedFinds(page, VERIFIED_CONFIRMED, CONFIRMED_REPORT);
     await openYourFindsLog(page, 2);
-    const row = page.locator(".community-log-item").filter({ hasText: "English Oak" });
+    const row = rowFor(page, "English Oak");
     await expect(row.locator(".community-points-chip")).toHaveText("+2");
-    const toggle = row.getByRole("button", { name: /Why 2 points/ });
+    const toggle = row.getByRole("button", { name: "+2 points, English Oak: why?" });
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
     await expect(row.locator(".community-find-points")).toBeHidden();
     await toggle.focus();
     await page.keyboard.press("Enter");
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
     const panel = row.locator(".community-find-points");
-    await expect(panel).toContainText("+2 points");
+    await expect(panel).toContainText("+2 points earned so far");
     await expect(panel).toContainText("Verified a tree you stood next to within 10 m");
     await expect(panel).toContainText("Another person confirmed the same tree");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -570,13 +591,64 @@ test.describe("Your Finds points", () => {
     await expect(panel).toBeHidden();
   });
 
-  test("a find made outside the check zone shows +0 and says why", async ({ page }) => {
+  test("a find made outside the check zone shows a short pill, +0 and the rule in its panel", async ({ page }) => {
     await seedFinds(page, VERIFIED_CONFIRMED, CONFIRMED_REPORT);
     await openYourFindsLog(page, 2);
-    const row = page.locator(".community-log-item").filter({ hasText: "0 points: outside the 10 m check zone" });
+    const row = rowFor(page, "Too far to count");
     await expect(row.locator(".community-points-chip")).toHaveText("+0");
-    await row.getByRole("button", { name: /Why 0 points/ }).click();
-    await expect(row.locator(".community-find-points")).toContainText("outside the 10 m check zone");
+    await row.locator(".community-find-toggle").click();
+    const panel = row.locator(".community-find-points");
+    await expect(panel).toContainText("outside the 10 m check zone");
+    await expect(panel).toContainText("+0 points");
+    await expect(panel).not.toContainText("earned so far");
+  });
+
+  test("a keyboard user keeps their place on a find's toggle when the list redraws", async ({ page }) => {
+    await seedFinds(page, VERIFIED_CONFIRMED, CONFIRMED_REPORT);
+    await openYourFindsLog(page, 2);
+    const toggle = rowFor(page, "English Oak").locator(".community-find-toggle");
+    await toggle.focus();
+    const key = await toggle.getAttribute("data-key");
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent("outbox:change", { detail: { pending: 0 } })));
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => document.activeElement && document.activeElement.dataset.key)).toBe(key);
+  });
+
+  test("an opened find stays open after the list redraws", async ({ page }) => {
+    await seedFinds(page, VERIFIED_CONFIRMED, CONFIRMED_REPORT);
+    await openYourFindsLog(page, 2);
+    await openRow(page, rowFor(page, "English Oak"));
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent("outbox:change", { detail: { pending: 0 } })));
+    await page.waitForTimeout(300);
+    await expect(rowFor(page, "English Oak").locator(".community-find-toggle")).toHaveAttribute("aria-expanded", "true");
+  });
+
+  test("a restored find with no outcome from the server does not claim points", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await mockCommunity(page, {
+      me: { signedIn: true, name: "Sam Walker", account: "acct-snapshot" },
+      reports: [{ id: "snap-report-9001", kind: "tree", target: "tree:900004", status: "VERIFIED", ts: 3000 }],
+    });
+    await setup(page, "/community");
+    const row = page.locator(".community-log-item");
+    await expect(row).toHaveCount(1);
+    await expect(row.locator(".community-points-chip")).toHaveText("?");
+    await row.locator(".community-find-toggle").click();
+    await expect(row.locator(".community-find-points")).toContainText("Confirmed by others: not known yet");
+    await expect(row.locator(".community-find-points")).not.toContainText("earned so far");
+  });
+
+  test("the points toggle does not overlap the View on GitHub link or the Send again button", async ({ page }) => {
+    await seedFinds(page, UNSENT_FINDS);
+    await page.route(REPORT_URL, (route) => route.abort());
+    await openYourFindsLog(page, 2);
+    for (const [text, target] of [["Bald Faced Stag", ".community-issue-link"], ["English Oak", ".community-log-error .community-link"]]) {
+      const row = rowFor(page, text);
+      const toggle = await row.locator(".community-find-toggle").boundingBox();
+      const other = await row.locator(target).boundingBox();
+      expect(toggle.y + toggle.height, `${target} starts below the toggle`).toBeLessThanOrEqual(other.y + 0.5);
+      expect(toggle.height).toBeGreaterThanOrEqual(43.5);
+    }
   });
 });
 
@@ -584,16 +656,32 @@ test.describe("Your Finds points snapshots", () => {
   test("snapshot: community screen, Your Finds row expanded with points", async ({ page }) => {
     await seedFinds(page, VERIFIED_CONFIRMED, CONFIRMED_REPORT);
     await openYourFindsLog(page, 2);
-    await page.locator(".community-log-item").filter({ hasText: "English Oak" }).getByRole("button", { name: /Why 2 points/ }).click();
-    await settle(page);
+    await openRow(page, rowFor(page, "English Oak"));
     await expect(page.locator("#communityLog")).toHaveScreenshot("community-your-finds-row-expanded.png");
   });
 
   test("snapshot: community screen, Your Finds row expanded with zero points", async ({ page }) => {
     await seedFinds(page, VERIFIED_CONFIRMED, CONFIRMED_REPORT);
     await openYourFindsLog(page, 2);
-    await page.locator(".community-log-item").filter({ hasText: "outside the 10 m" }).getByRole("button", { name: /Why 0 points/ }).click();
-    await settle(page);
+    await openRow(page, rowFor(page, "Too far to count"));
     await expect(page.locator("#communityLog")).toHaveScreenshot("community-your-finds-row-expanded-zero.png");
+  });
+
+  test("snapshot: community screen, Your Finds rows expanded with points that can still arrive", async ({ page }) => {
+    await seedFinds(page, LATER_FINDS, LATER_REPORTS);
+    await openYourFindsLog(page, 2);
+    await openRow(page, rowFor(page, "English Oak"));
+    await openRow(page, rowFor(page, "Tree #900002"));
+    await expect(rowFor(page, "Tree #900002").locator(".community-find-points")).toContainText("up to +10");
+    await expect(page.locator("#communityLog")).toHaveScreenshot("community-your-finds-rows-expanded-later.png");
+  });
+
+  test("snapshot: community screen, Your Finds rows expanded when not sent", async ({ page }) => {
+    await seedFinds(page, UNSENT_FINDS);
+    await page.route(REPORT_URL, (route) => route.abort());
+    await openYourFindsLog(page, 2);
+    await openRow(page, rowFor(page, "English Oak"));
+    await openRow(page, rowFor(page, "Bald Faced Stag"));
+    await expect(page.locator("#communityLog")).toHaveScreenshot("community-your-finds-rows-expanded-unsent.png");
   });
 });

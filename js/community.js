@@ -110,7 +110,7 @@ const COMMUNITY_OUTCOME_TEXT = {
   checked: "Checked",
   validated: "Confirmed by the City of London",
   fixed: "Fixed",
-  far: "0 points: outside the 10 m check zone",
+  far: "Too far to count",
   failed: "Couldn't send",
 };
 const COMMUNITY_OUTCOME_ICON = { waiting: "upload", pending: "clock", confirmed: "check", review: "alert", sent: "check", checked: "check", validated: "shield", fixed: "check", far: "alert", failed: "alert" };
@@ -2867,61 +2867,87 @@ function communityRelativeDay(ts, now = Date.now()) {
 // server (COMMUNITY_POINTS). `earned` lines add up to `total`; `later` lines are points that can still arrive and
 // are never counted. A rule the device cannot know is listed in `unknown`, never guessed.
 const COMMUNITY_REGISTER_STATUSES = ["NEW_TREE", "NOT_HERE", "MOVED"];
-function communityFindPoints(entry, outcome) {
+const COMMUNITY_CORRECTION_NAMES = { NOT_HERE: "not here", MOVED: "moved", DIFFERENT_TREE: "different tree", NO_TAG_UNSURE: "no tag", NO_TAG_LIKELY_SAME: "no tag" };
+// `known` is false when no outcome has come from the server for this find (outcome is then only a default).
+// `final` marks a find that can never earn (the panel says "+0 points", not "so far"); `atLeast` marks a total that
+// may already include bonuses the device cannot see (`maybe`), and `total` is null when nothing can be said.
+function communityFindPoints(entry, outcome, known = true) {
   const P = COMMUNITY_POINTS;
   const earned = [];
   const later = [];
   const unknown = [];
+  const maybe = [];
   let none = "";
+  let final = false;
+  let atLeast = false;
   const kind = entry.kind === "feedback" || entry.kind === "place" ? entry.kind : "tree";
   const done = ["confirmed", "validated", "fixed"].includes(outcome);
   if (outcome === "waiting") {
     none = "Still waiting to send. Points are counted once it is sent.";
   } else if (entry.failed || outcome === "failed") {
     none = "This could not be sent, so it has earned nothing yet.";
+    final = true;
   } else if (kind === "feedback") {
     if (outcome === "fixed") earned.push(["Your feedback was fixed", P.fix]);
     else { none = "Feedback earns a point once it is fixed."; later.push(["Feedback fixed", P.fix]); }
   } else if (kind === "place") {
-    if (entry.status === "OPEN_CONFIRMED") none = "Confirming a place earns no points.";
+    if (entry.status === "OPEN_CONFIRMED") { none = "Confirming a place earns no points."; final = true; }
     else if (outcome === "confirmed") earned.push(["A person confirmed your place report", P.placeConfirmed]);
     else { none = "A place report earns points only once it is confirmed."; later.push(["Place report confirmed", P.placeConfirmed]); }
   } else if (entry.far || outcome === "far") {
     none = `Made outside the ${COMMUNITY_NEAR_METRES} m check zone, so it earns 0 points.`;
+    final = true;
+  } else if (entry.remote && !known) {
+    unknown.push("Points for this find", "Confirmed by others");
   } else if (entry.status === "VERIFIED") {
     earned.push([entry.adventure ? "First nearby-tree adventure" : `Verified a tree you stood next to within ${COMMUNITY_NEAR_METRES} m`, entry.adventure ? P.adventure : P.verify]);
     if (outcome === "confirmed" || outcome === "validated") earned.push(["Another person confirmed the same tree", P.verifyConfirmed]);
-    else if (entry.remote && !outcome) unknown.push("Confirmed by others");
     else later.push(["Another person confirms the same tree", P.verifyConfirmed]);
   } else if (entry.status === "NEW_TREE") {
     earned.push(["Added a missing tree", P.newTree]);
     if (outcome === "confirmed") earned.push(["A second person found the same tree", P.newTreeSecondFinder]);
+    else if (outcome === "validated") maybe.push(["A second person found the same tree", P.newTreeSecondFinder]);
     else later.push(["A second person finds the same tree", P.newTreeSecondFinder]);
   } else if (outcome === "confirmed") {
     earned.push(["Others agreed with your report", P.correction]);
-  } else if (!done) {
-    none = "A report like this earns points only when others agree.";
-    later.push(["Others agree with your report", P.correction]);
+  } else if (outcome === "validated") {
+    maybe.push(["Others agreed with your report", P.correction]);
+  } else {
+    const name = COMMUNITY_CORRECTION_NAMES[entry.status] || "this kind of";
+    none = `A "${name}" report earns ${P.correction} points once another walker agrees.`;
+    later.push(["Another walker agrees with your report", P.correction]);
   }
-  if (kind === "tree" && !entry.far && COMMUNITY_REGISTER_STATUSES.includes(entry.status)) {
-    if (outcome === "validated") earned.push(["The City of London register agrees", P.register]);
+  if (kind === "tree" && !entry.far && COMMUNITY_REGISTER_STATUSES.includes(entry.status) && !unknown.length) {
+    if (outcome === "validated") { earned.push(["The City of London register agrees", P.register]); atLeast = maybe.length > 0; }
     else later.push(["The City of London register agrees", P.register, true]);
   }
-  const total = earned.reduce((sum, [, n]) => sum + n, 0);
-  return { total, earned, later, unknown, none };
+  const total = unknown.length ? null : earned.reduce((sum, [, n]) => sum + n, 0);
+  return { total, earned, later, unknown, maybe, none, final, atLeast };
 }
 
-function communityFindPointsHtml(points, id) {
-  const word = points.total === 1 ? "point" : "points";
+function communityFindPointsHtml(points, id, open) {
+  const total = points.total;
+  const word = total === 1 ? "point" : "points";
+  const heading = total === null ? "Points not known yet"
+    : points.final ? `+${total} points`
+    : points.atLeast ? `At least +${total} ${word} earned`
+    : `+${total} ${word} earned so far`;
   const list = points.earned.length
     ? `<ul class="community-find-reasons">${points.earned.map(([text, n]) => `<li><span>${escapeHtml(text)}</span> <strong>+${n}</strong></li>`).join("")}</ul>`
     : "";
   const none = points.none ? `<p class="community-find-none">${escapeHtml(points.none)}</p>` : "";
   const unknown = points.unknown.map((text) => `<p class="community-find-none">${escapeHtml(text)}: not known yet</p>`).join("");
+  const maybe = points.maybe.length
+    ? `<p class="community-find-later-title">May already be counted in your total</p><ul class="community-find-reasons is-later">${points.maybe.map(([text, n]) => `<li><span>${escapeHtml(text)}</span> <strong>+${n}</strong></li>`).join("")}</ul>`
+    : "";
   const later = points.later.length
     ? `<p class="community-find-later-title">Can still arrive later</p><ul class="community-find-reasons is-later">${points.later.map(([text, n, upTo]) => `<li><span>${escapeHtml(text)}</span> <strong>${upTo ? "up to " : ""}+${n}</strong></li>`).join("")}</ul>`
     : "";
-  return `<div class="community-find-points" id="${escapeHtml(id)}" hidden><p class="community-find-total"><strong>+${points.total} ${word}</strong> earned so far</p>${list}${none}${unknown}${later}</div>`;
+  return `<div class="community-find-points" id="${escapeHtml(id)}"${open ? "" : " hidden"}><p class="community-find-total"><strong>${escapeHtml(heading)}</strong></p>${list}${none}${unknown}${maybe}${later}</div>`;
+}
+
+function communityFindChipHtml(points) {
+  return points.total === null ? `<span class="community-points-chip is-zero">?</span>` : communityPointsChipHtml(points.total);
 }
 
 let communityOpenFinds = new Set();
@@ -2931,7 +2957,7 @@ function communityToggleFind(button) {
   const open = button.getAttribute("aria-expanded") !== "true";
   button.setAttribute("aria-expanded", String(open));
   panel.hidden = !open;
-  const id = button.dataset.id;
+  const id = button.dataset.key;
   if (open) communityOpenFinds.add(id); else communityOpenFinds.delete(id);
 }
 
@@ -2971,10 +2997,13 @@ async function communityRenderContributions() {
     const name = label.href ? `<a href="${escapeHtml(label.href)}">${escapeHtml(label.text)}</a>` : escapeHtml(label.text);
     // Feedback is not a check of a tree or place, so it carries no ring.
     const ringState = entry.kind === "feedback" ? "" : communityStatusRowState(entry.status);
-    const findPoints = communityFindPoints(entry, outcome);
-    const panelId = `community-find-${String(entry.id || key).replace(/[^A-Za-z0-9_-]/g, "")}`;
-    const isOpen = communityOpenFinds.has(String(entry.id));
-    const pointsHtml = `<button type="button" class="community-find-toggle" data-action="community-find-toggle" data-id="${escapeHtml(entry.id)}" aria-expanded="${isOpen}" aria-controls="${escapeHtml(panelId)}" aria-label="Why ${findPoints.total} ${findPoints.total === 1 ? "point" : "points"}?">${communityPointsChipHtml(findPoints.total)}${communityIcon("chevron")}</button>${communityFindPointsHtml(findPoints, panelId).replace(" hidden>", isOpen ? ">" : " hidden>")}`;
+    const known = outcomes[entry.id] !== undefined;
+    const findPoints = communityFindPoints(entry, outcome, known);
+    const safeKey = String(key).replace(/[^A-Za-z0-9_-]/g, "_");
+    const panelId = `community-find-${safeKey}`;
+    const isOpen = communityOpenFinds.has(safeKey);
+    const pointsName = findPoints.total === null ? "points not known yet" : `${findPoints.atLeast ? "at least " : ""}+${findPoints.total} ${findPoints.total === 1 ? "point" : "points"}`;
+    const pointsHtml = `<button type="button" class="community-find-toggle" data-action="community-find-toggle" data-key="${escapeHtml(safeKey)}" aria-expanded="${isOpen}" aria-controls="${escapeHtml(panelId)}" aria-label="${escapeHtml(`${pointsName}, ${label.text}: why?`)}">${communityFindChipHtml(findPoints)}${communityIcon("chevron")}</button>${communityFindPointsHtml(findPoints, panelId, isOpen)}`;
     return `<li class="community-log-item${ringState ? ` is-${ringState}` : ""}">
         <span class="community-log-icon">${catIcon ? `<span class="community-log-cat" aria-hidden="true">${catIcon}</span>${communityIcon(COMMUNITY_STATUS_ICON[entry.status] || "check", "community-icon community-log-badge")}` : communityIcon(COMMUNITY_STATUS_ICON[entry.status] || "check")}</span>
         <span class="community-log-main"><span class="community-log-name">${name}</span><span class="community-log-status">${escapeHtml(COMMUNITY_STATUS_TEXT[entry.status] || entry.status)}${entry.ts ? ` · ${escapeHtml(communityRelativeDay(entry.ts))}` : ""}</span></span>
@@ -3026,10 +3055,17 @@ async function communityRenderContributions() {
   if (countHost) countHost.textContent = entries.length ? ` (${entries.length})` : "";
   const logHost = document.getElementById("communityLog");
   if (logHost) {
+    // The list is rebuilt below; a keyboard user on a find's toggle keeps their place.
+    const held = document.activeElement;
+    const heldKey = held && held.matches && held.matches(".community-find-toggle") && logHost.contains(held) ? held.dataset.key : null;
     logHost.classList.remove("is-loading");
     logHost.querySelector('[data-log="legend"]').innerHTML = communityLegendHtml(communityMapMarks());
     logHost.querySelector('[data-log="filters"]').innerHTML = filters;
     logHost.querySelector('[data-log="body"]').innerHTML = rows ? `<ul class="community-log">${rows}</ul>` : entries.length ? `<p class="community-empty community-empty-filter">${filter === "attention" ? "Nothing needs attention. Reports that fail to send or wait for review show here." : "No completed reports yet. They appear once others agree or a report is fixed."}</p>` : empty;
+    if (heldKey) {
+      const again = [...logHost.querySelectorAll(".community-find-toggle")].find((el) => el.dataset.key === heldKey);
+      if (again) again.focus({ preventScroll: true });
+    }
   }
 }
 

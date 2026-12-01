@@ -2486,7 +2486,7 @@ dd {
 .community-outcome-far { background: var(--gold-tint, #fbf6e3); color: #6b4a00; }
 
 /* A report the server refused: say why, and offer to send it again. */
-.community-log-error { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; margin-top: 6px; color: #8a2c0d; font-size: .8rem; line-height: 1.35; }
+.community-log-error { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; margin-top: 8px; color: #8a2c0d; font-size: .8rem; line-height: 1.35; }
 .community-outcome-failed { background: #fbe9e4; color: #8a2c0d; }
 
 /* Optional sign-in card on the Community screen: the text and the button sit together in one card. */
@@ -2557,7 +2557,7 @@ dd {
 .community-log-item .community-find-toggle { grid-column: 3; grid-row: 2; align-self: center; margin: -10px 0; }
 .community-log-item .community-log-main { grid-column: 2 / -1; }
 .community-log-item .community-find-points { grid-column: 2 / -1; min-width: 0; }
-.community-issue-link { grid-column: 2 / -1; }
+.community-issue-link { grid-column: 2 / -1; margin-top: 8px; }
 .community-find-toggle { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; gap: 2px; min-width: 44px; min-height: 44px; padding: 0; border: 0; background: none; font: inherit; color: var(--muted); cursor: pointer; }
 .community-find-toggle > .community-icon { width: 16px; height: 16px; flex: none; transition: transform 160ms ease; }
 .community-find-toggle[aria-expanded="true"] > .community-icon { transform: rotate(90deg); }
