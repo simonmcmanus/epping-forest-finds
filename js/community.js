@@ -448,6 +448,30 @@ async function communitySubmitReport({ kind = "tree", target, status, targetLat,
   return local[key];
 }
 
+// A place report is also posted to the community ledger (the admin map's Reports layer reads it; nothing
+// is shown to other walkers). It travels beside the GitHub issue as its own outbox item: the same report
+// id (so the server de-duplicates a retry) under an outbox id the log never matches, so a ledger refusal
+// can never mark the visible report "Couldn't send". `place` is { target, lat, lon } for a listed place;
+// without a target it is a missing place (NEW_PLACE, positioned at the reporter's fix). MOVED needs the new
+// position and the form has none, so it stays an issue only.
+function communityQueuePlaceLedgerReport({ id, status, target, lat, lon }) {
+  if (status === "OPEN_CONFIRMED" || status === "MOVED") return;
+  const here = typeof hasRealLocation === "function" && hasRealLocation() ? communityFixLatLon() : null;
+  const fixLat = here ? Number(here.latitude.toFixed(6)) : undefined;
+  const fixLon = here ? Number(here.longitude.toFixed(6)) : undefined;
+  const isNew = status === "NEW_PLACE";
+  const payload = {
+    id,
+    deviceId: communityDeviceId(),
+    kind: "place",
+    status,
+    ...(isNew ? { lat, lon } : { target, targetLat: lat, targetLon: lon, lat: fixLat, lon: fixLon }),
+  };
+  outboxAdd({ id: `${id}-ledger`, url: COMMUNITY_REPORT_URL, payload })
+    .then(() => { if (navigator.onLine) outboxFlush(); })
+    .catch(() => {});
+}
+
 // --- "Help check this tree" on a tree's detail screen ---
 
 function communityBadgeHtml(entry) {
@@ -2197,6 +2221,7 @@ async function communitySubmitNewPlace() {
     requestId: id,
     ...(photo ? { photo } : {}),
   } }).then(() => { if (navigator.onLine) outboxFlush(); }).catch(() => {});
+  communityQueuePlaceLedgerReport({ id, status: "NEW_PLACE", lat, lon });
   clearInterval(communityPlaceLocationTimer);
   communityPlaceLocationTimer = null;
   const body = document.getElementById("communityAddBody");
@@ -2390,6 +2415,7 @@ async function communitySubmitPlace(section, status, note, photo = null) {
       requestId: id,
       ...(photo ? { photo } : {}),
     } }).then(() => { if (navigator.onLine) outboxFlush(); }).catch(() => {});
+    communityQueuePlaceLedgerReport({ id, status, target, lat, lon });
   }
   if (typeof requestDraw === "function") requestDraw();
 }
@@ -2689,7 +2715,7 @@ function communityContributionsHtml() {
         <div class="community-stats">
           <div>${communityIcon("shield")}<strong data-hero="verified"></strong><span>Verified</span></div>
           <div>${communityIcon("swap")}<strong data-hero="confirmed"></strong><span>Confirmed by others</span></div>
-          <div>${communityIcon("edit")}<strong data-hero="reports"></strong><span>Your reports</span></div>
+          <div>${communityIcon("edit")}<strong data-hero="reports"></strong><span>Your Finds</span></div>
         </div>
       </div>
     </section>`;

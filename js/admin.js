@@ -549,6 +549,7 @@ function render() {
   drawCurrentPositions(ctx, w, h);
   if (viewMode !== "heatmap") drawTrackEnds(ctx, w, h); // over the last-position dot, which would hide the stop marker
   drawClickMarkers(ctx, w, h);
+  drawReportPins(ctx, w, h);
 }
 
 function drawForestOutline(ctx, w, h) {
@@ -975,10 +976,24 @@ function setupMapViewportHandlers(canvas, zoomInBtn, zoomOutBtn, resetMapBtn) {
       return;
     }
     const point = eventCanvasPoint(canvas, event);
+    const touch = event.pointerType === "touch" || event.pointerType === "pen";
+    // Place report pins are drawn last, so they take the tap first.
+    const pin = findReportPinAt(canvas, point.x, point.y, touch ? 20 : 14);
+    if (pin) {
+      closeTrackDetails();
+      hideClickDetails();
+      selectedReportKey = pin.key;
+      reportOpenedFromList = false;
+      renderReportDetails(pin.key);
+      render();
+      document.getElementById("adminReportDetailsClose")?.focus();
+      return;
+    }
     const click = findClickMarkerAt(canvas, point.x, point.y);
     if (click) {
       // Tap markers win over a route line underneath them.
       closeTrackDetails();
+      hideReportDetails();
       selectedClickKey = clickTargetKey(click);
       renderClickDetails(selectedClickKey);
       render();
@@ -987,7 +1002,6 @@ function setupMapViewportHandlers(canvas, zoomInBtn, zoomOutBtn, resetMapBtn) {
       return;
     }
     if (viewMode !== "tracks" || activePage) return;
-    const touch = event.pointerType === "touch" || event.pointerType === "pen";
     const hit = findTrackAt(canvas, point.x, point.y, touch ? TRACK_TOLERANCE_TOUCH : TRACK_TOLERANCE_MOUSE);
     if (hit) openTrackDetails(hit.uid, false, hit.walk);
   });
@@ -1418,6 +1432,208 @@ function drawClickMarkers(ctx, w, h) {
   ctx.restore();
 }
 
+// ---- Reports layer: one diamond per place with reports (GET /api/admin/reports) ----
+
+const REPORT_STATUS_TEXT = { questioned: "Questioned", verified: "Verified", new: "New place", "new-confirmed": "New place, confirmed", conflict: "Conflicting reports", reported: "Reported" };
+const REPORT_OUTCOME_TEXT = { accepted: "Accepted", pending: "Waiting for more reports", conflicting: "Conflicting, held for review" };
+const REPORT_TYPE_TEXT = { CLOSED: "Closed", MOVED: "Moved", RENAMED: "Name changed", DETAILS_CHANGED: "Wrong details", WRONG_CATEGORY: "Wrong type", OPEN_CONFIRMED: "Confirmed open", NEW_PLACE: "Missing place" };
+const REPORT_PIN_COLOURS = { accepted: "#ff8a5c", pending: "#8ec5ff", conflicting: "#e58bff" };
+const REPORTS_STALE_MS = 5 * 60 * 1000; // switching the layer on again after this long asks the server again
+let adminReports = { on: false, status: "idle", pins: [], unplaced: 0, truncated: 0, retrying: false, generatedAt: 0, loadedAt: 0 }; // status: idle | loading | loaded | failed
+let selectedReportKey = null;
+let reportOpenedFromList = false; // so closing the sheet hands focus back to the list button that opened it
+
+const reportPlural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+function reportsNoteText() {
+  const r = adminReports;
+  if (!r.on) return "";
+  if (r.status === "loading") return r.retrying ? "Retrying…" : "Loading place reports…";
+  if (r.status === "failed") return "Couldn't load place reports.";
+  const missing = r.unplaced ? reportPlural(r.unplaced, "place has", "places have") + " reports but no known position" : "";
+  if (!r.pins.length && !r.unplaced) return "No place reports yet.";
+  const older = r.truncated ? ` Showing the most recent ${r.pins.length}; ${r.truncated} older not shown.` : "";
+  if (!r.pins.length) return `${missing}, so none are shown.${older}`;
+  const other = r.unplaced ? ` ${reportPlural(r.unplaced, "other place has", "other places have")} reports but no known position.` : "";
+  return `${reportPlural(r.pins.length, "place", "places")} with reports shown.${other}${older}`;
+}
+
+// The keyboard and screen-reader route to the pins: the same sheet a tap on the canvas opens.
+function reportPinLabel(pin) {
+  return `${REPORT_STATUS_TEXT[pin.status] || "Place report"}: ${REPORT_TYPE_TEXT[pin.st] || "place report"} (${pin.key})`;
+}
+
+// Rows are built when the disclosure is opened (and kept current while it is open), never for a closed list.
+function fillReportsList(force = false) {
+  const box = document.getElementById("adminReportsListBox");
+  const list = document.getElementById("adminReportsList");
+  if (!box || !list || (!box.open && force !== true) || box.hidden) return;
+  const stamp = `${adminReports.loadedAt}:${adminReports.pins.length}`;
+  if (list.dataset.generated === stamp && list.children.length === adminReports.pins.length) return;
+  list.dataset.generated = stamp;
+  list.textContent = "";
+  for (const pin of adminReports.pins) {
+    const li = document.createElement("li");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.reportKey = pin.key;
+    button.textContent = reportPinLabel(pin);
+    li.appendChild(button);
+    list.appendChild(li);
+  }
+}
+
+// A short spoken-only message in its own live region (the layer note's own words never change for it); it clears itself,
+// and when a report is opened or the sheet closes, so it can neither linger over a sheet nor clear a newer message early.
+let reportsNoticeTimer = null;
+function setReportsNotice(text) {
+  clearTimeout(reportsNoticeTimer);
+  reportsNoticeTimer = null;
+  const el = document.getElementById("adminReportsNotice");
+  if (!el) return;
+  el.textContent = text;
+  if (text) reportsNoticeTimer = setTimeout(() => setReportsNotice(""), 4000);
+}
+
+function syncReportsList() {
+  const box = document.getElementById("adminReportsListBox");
+  const list = document.getElementById("adminReportsList");
+  if (!box || !list) return;
+  const show = adminReports.on && adminReports.status === "loaded" && adminReports.pins.length > 0;
+  box.hidden = !show;
+  if (!show) { list.textContent = ""; delete list.dataset.generated; return; }
+  const summary = document.getElementById("adminReportsListSummary");
+  if (summary) summary.textContent = `Place list (${adminReports.pins.length})`;
+  fillReportsList();
+}
+
+// A phone sheet sits below the legend, the layers group and a showing layer note: measure the real bottom of those
+// (they change with the note, the list and the width) and hand it to the CSS, rather than guessing a fixed offset.
+function syncSheetClearance() {
+  const area = document.querySelector(".admin-map-area");
+  if (!area) return;
+  const top = area.getBoundingClientRect().top;
+  let bottom = 0;
+  for (const el of [document.querySelector(".admin-map-side"), document.querySelector("#adminLayerNote:not(.is-idle)")]) {
+    const rect = el && el.getBoundingClientRect();
+    if (rect && rect.width > 2 && rect.height > 2) bottom = Math.max(bottom, rect.bottom - top);
+  }
+  area.style.setProperty("--admin-sheet-top", `${Math.ceil(bottom)}px`);
+}
+
+// The toggle's pressed state, the note (a live region, written only when its words change), the Retry button, the list and the legend rows.
+function syncReportsUi() {
+  const r = adminReports;
+  document.getElementById("reportsToggleBtn")?.setAttribute("aria-pressed", String(r.on));
+  document.querySelectorAll(".admin-legend-report").forEach((row) => { row.hidden = !r.on; });
+  const text = reportsNoteText();
+  setStatusText(document.getElementById("adminReportsNote"), text);
+  document.getElementById("adminReportsNoteBox")?.classList.toggle("is-idle", !text);
+  const retry = document.getElementById("adminReportsRetry");
+  if (retry) {
+    // Stays in place (aria-disabled, not removed) while retrying, so keyboard focus is never lost.
+    const hide = !(r.on && (r.status === "failed" || (r.status === "loading" && r.retrying)));
+    if (hide && document.activeElement === retry) document.getElementById("reportsToggleBtn")?.focus(); // never drop focus to the page body
+    retry.hidden = hide;
+    retry.setAttribute("aria-disabled", String(r.status === "loading"));
+  }
+  syncReportsList();
+  syncSheetClearance();
+}
+
+function drawReportPins(ctx, w, h) {
+  if (!adminReports.on || adminReports.status !== "loaded") return;
+  ctx.save();
+  for (const pin of adminReports.pins) {
+    const { x, y } = latLngToCanvas(pin.lat, pin.lon, w, h);
+    const selected = pin.key === selectedReportKey;
+    const r = selected ? 9 : 6.5;
+    ctx.shadowColor = "rgba(0, 0, 0, 0.6)";
+    ctx.shadowBlur = selected ? 8 : 4;
+    ctx.beginPath();
+    // A shape per outcome, so colour is not the only cue: diamond accepted, square waiting, triangle conflicting.
+    if (pin.outcome === "conflicting") {
+      ctx.moveTo(x, y - r); ctx.lineTo(x + r, y + r * 0.8); ctx.lineTo(x - r, y + r * 0.8);
+    } else if (pin.outcome === "pending") {
+      const q = r * 0.8; ctx.rect(x - q, y - q, q * 2, q * 2);
+    } else {
+      ctx.moveTo(x, y - r); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r, y);
+    }
+    ctx.closePath();
+    ctx.fillStyle = REPORT_PIN_COLOURS[pin.outcome] || REPORT_PIN_COLOURS.pending;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.lineWidth = selected ? 3 : 1.5;
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.96)";
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function findReportPinAt(canvas, x, y, reach = 14) {
+  if (!adminReports.on || adminReports.status !== "loaded") return null;
+  const { width, height } = canvasCssSize(canvas);
+  if (!width || !height) return null;
+  let best = null;
+  let bestDistance = Infinity;
+  for (const pin of adminReports.pins) {
+    const point = latLngToCanvas(pin.lat, pin.lon, width, height);
+    const distance = Math.hypot(point.x - x, point.y - y);
+    if (distance <= reach && distance < bestDistance) { best = pin; bestDistance = distance; }
+  }
+  return best;
+}
+
+function renderReportDetails(key) {
+  setReportsNotice("");
+  const panel = document.getElementById("adminReportDetails");
+  const body = document.getElementById("adminReportDetailsBody");
+  const pin = adminReports.pins.find((p) => p.key === key);
+  if (!panel || !body) return;
+  if (!pin) { hideReportDetails(); return; }
+  const row = (label, value) => `<div class="admin-click-meta-row"><dt class="admin-click-meta-label">${escapeHtml(label)}</dt><dd class="admin-click-meta-value">${escapeHtml(value)}</dd></div>`;
+  body.innerHTML = `
+    <h2 id="adminReportDetailsTitle" class="admin-click-title">Place report: ${escapeHtml(REPORT_STATUS_TEXT[pin.status] || "Reported")}</h2>
+    <p class="admin-click-subtitle">${escapeHtml(REPORT_TYPE_TEXT[pin.st] || "Place report")}</p>
+    <dl class="admin-click-meta">
+      ${row("Outcome", REPORT_OUTCOME_TEXT[pin.outcome] || pin.outcome)}
+      ${row("Reporters nearby", String(pin.n))}
+      ${row("Last reported", pin.t ? formatEventTime(new Date(pin.t).toISOString()) : "Unknown time")}
+      ${row("Place ID", pin.key)}
+    </dl>
+  `;
+  panel.hidden = false;
+}
+
+function hideReportDetails() {
+  setReportsNotice("");
+  const key = selectedReportKey;
+  selectedReportKey = null;
+  const panel = document.getElementById("adminReportDetails");
+  if (panel) {
+    if (panel.contains(document.activeElement)) {
+      let opener = reportOpenedFromList && key ? document.querySelector(`#adminReportsList [data-report-key="${CSS.escape(key)}"]`) : null;
+      if (opener && !opener.closest("details")?.open) opener = document.getElementById("adminReportsListSummary"); // the list was folded
+      (opener || document.getElementById("adminCanvas"))?.focus();
+    }
+    panel.hidden = true;
+  }
+  reportOpenedFromList = false;
+  render();
+}
+
+// Back to the default (off, nothing kept): a new sign-in never sees the last session's pins.
+function resetReportsLayer() {
+  setReportsNotice("");
+  adminReports = { on: false, status: "idle", pins: [], unplaced: 0, truncated: 0, retrying: false, generatedAt: 0, loadedAt: 0 };
+  selectedReportKey = null;
+  const panel = document.getElementById("adminReportDetails");
+  if (panel) panel.hidden = true;
+  const body = document.getElementById("adminReportDetailsBody");
+  if (body) body.textContent = "";
+  syncReportsUi();
+}
+
 // The marker colours are CSS tokens (--track-start, --track-stop) so the canvas and the legend cannot drift apart.
 let _trackColours = null;
 function trackMarkerColours() {
@@ -1680,6 +1896,7 @@ function renderClickDetails(key) {
 // The tap details and the track details are the only overlays, over the map (one at a time). Closing one hands focus back when focus was inside.
 function closeClickDetails() {
   if (selectedClickKey || !document.getElementById("adminClickDetails")?.hidden) hideClickDetails();
+  if (selectedReportKey || !document.getElementById("adminReportDetails")?.hidden) hideReportDetails();
   closeTrackDetails();
 }
 
@@ -1782,6 +1999,9 @@ function openTrackDetails(uid, fromList, walk) {
   selectedClickKey = null;
   const tap = document.getElementById("adminClickDetails");
   if (tap) tap.hidden = true;
+  selectedReportKey = null;
+  const reportSheet = document.getElementById("adminReportDetails");
+  if (reportSheet) reportSheet.hidden = true;
   selectedTrackUid = uid;
   trackSheetFromList = !!fromList;
   const panel = document.getElementById("adminTrackDetails");
@@ -2337,6 +2557,7 @@ async function adminBoot() {
   const trackDetailsClose = document.getElementById("adminTrackDetailsClose");
 
   let signedIn = false;
+  let reportsToken = 0; // guards the Reports layer's request: only the newest answer lands
   const initialQuery = new URLSearchParams(location.search);
   requestedWindow = AdminTools.normaliseWindow(initialQuery.get("days"));
   betaOnly = initialQuery.get("beta") === "1";
@@ -2535,6 +2756,8 @@ async function adminBoot() {
     selectedClickKey = null;
     // Nothing from this session may reappear at the next sign-in: close the tap details and the track sheet (closeClickDetails closes both), leave the pages and empty what they held.
     closeClickDetails();
+    reportsToken++;
+    resetReportsLayer();
     resetView();
     resetBetaPanel();
     communityToken++;
@@ -3130,6 +3353,93 @@ async function adminBoot() {
   if (clickDetailsClose) {
     clickDetailsClose.addEventListener("click", hideClickDetails);
   }
+
+  // Reports layer: off by default, fetched the first time it is switched on (and again when switched on after a
+  // failure or after a while), never with the tracking data. A failure is said in words; the raw answer is not shown.
+  async function loadReportsLayer({ retry = false } = {}) {
+    const token = ++reportsToken;
+    const sid = sessionId;
+    adminReports.status = "loading";
+    adminReports.retrying = retry;
+    syncReportsUi();
+    // A request that never answers ends in the failed note with Retry, like a map layer.
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), ADMIN_LAYER_TIMEOUT_MS);
+    let outcome = "failed";
+    let data = null;
+    try {
+      const resp = await adminFetch("/api/admin/reports", { credentials: "same-origin", signal: controller.signal });
+      if (resp.status === 401) outcome = "unauthorised";
+      else if (resp.ok) { data = await resp.json(); if (data && Array.isArray(data.pins)) outcome = "loaded"; }
+    } catch { /* offline, timed out or a broken answer: the note says so */ } finally { clearTimeout(timer); }
+    if (token !== reportsToken || sid !== sessionId) return;
+    if (outcome === "unauthorised") { forgetSession("Admin session expired. Sign in again."); return; }
+    if (outcome === "loaded") {
+      adminReports.pins = data.pins
+        .map((p) => ({ key: String(p.key), lat: Number(p.lat), lon: Number(p.lon), status: String(p.status), st: String(p.st), outcome: String(p.outcome), n: Number(p.n) || 0, t: Number(p.t) || 0 }))
+        .filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lon));
+      adminReports.unplaced = Math.max(0, Number(data.unplaced) || 0);
+      adminReports.truncated = Math.max(0, Number(data.truncated) || 0);
+      adminReports.generatedAt = Number(data.generatedAt) || 0;
+      adminReports.loadedAt = Date.now();
+    } else {
+      adminReports.pins = [];
+      adminReports.unplaced = 0;
+      adminReports.truncated = 0;
+    }
+    adminReports.status = outcome;
+    adminReports.retrying = false;
+    syncReportsUi();
+    render();
+  }
+  function setReportsLayer(on) {
+    adminReports.on = on;
+    if (!on) {
+      reportsToken++; // an answer still on its way is ignored
+      if (adminReports.status === "loading") adminReports.status = "idle";
+      if (selectedReportKey || !document.getElementById("adminReportDetails")?.hidden) { hideReportDetails(); }
+      syncReportsUi();
+      render();
+      return;
+    }
+    const stale = adminReports.status !== "loaded" || Date.now() - adminReports.loadedAt > REPORTS_STALE_MS;
+    if (stale) loadReportsLayer();
+    else { syncReportsUi(); render(); }
+  }
+  if (typeof ResizeObserver === "function") {
+    const watch = new ResizeObserver(syncSheetClearance);
+    for (const el of [document.querySelector(".admin-map-area"), document.querySelector(".admin-map-side")]) if (el) watch.observe(el);
+    const layerNote = document.getElementById("adminLayerNote");
+    if (layerNote) watch.observe(layerNote);
+  }
+  syncSheetClearance();
+  document.getElementById("reportsToggleBtn")?.addEventListener("click", () => setReportsLayer(!adminReports.on));
+  document.getElementById("adminReportsRetry")?.addEventListener("click", () => { if (adminReports.on && adminReports.status === "failed") loadReportsLayer({ retry: true }); });
+  document.getElementById("adminReportsListBox")?.addEventListener("toggle", () => fillReportsList());
+  document.getElementById("adminReportsListSummary")?.addEventListener("click", () => {
+    const opening = !document.getElementById("adminReportsListBox").open; // the click comes before the toggle
+    if (opening) fillReportsList(true); // so the rows exist for the very next Tab
+    // On a phone the open list and the sheet cannot share the screen: opening the list puts the sheet away
+    // (and says so in a spoken-only notice); folding it leaves an open sheet alone.
+    if (opening && selectedReportKey && window.matchMedia("(max-width: 720px)").matches) {
+      hideReportDetails();
+      setReportsNotice("Place report closed.");
+    }
+  });
+  document.getElementById("adminReportsList")?.addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-report-key]");
+    if (!button) return;
+    closeTrackDetails();
+    hideClickDetails();
+    selectedReportKey = button.dataset.reportKey;
+    reportOpenedFromList = true;
+    // On a phone the open list and the sheet cannot both fit: fold the list, and focus returns to its summary on close.
+    if (window.matchMedia("(max-width: 720px)").matches) document.getElementById("adminReportsListBox").open = false;
+    renderReportDetails(selectedReportKey);
+    render();
+    document.getElementById("adminReportDetailsClose")?.focus();
+  });
+  document.getElementById("adminReportDetailsClose")?.addEventListener("click", hideReportDetails);
   if (trackDetailsClose) trackDetailsClose.addEventListener("click", closeTrackDetails);
   document.getElementById("adminTrackPrev")?.addEventListener("click", () => stepTrackWalk(-1));
   document.getElementById("adminTrackNext")?.addEventListener("click", () => stepTrackWalk(1));
