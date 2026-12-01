@@ -74,7 +74,7 @@ test("place reports never appear in the public overlay, while tree reports still
 test("the report endpoint stores a verify with the pin off, and refuses one without the position found", async () => {
   const store = memoryStore();
   report.setStore(store);
-  const offset = (id, deviceId, extra = {}) => ({ id, deviceId, kind: "tree", target: "tree:7", status: "VERIFIED_OFFSET", targetLat: 51.64, targetLon: 0.01, lat: 51.64003, lon: 0.01, newLat: 51.64003, newLon: 0.01, ...extra });
+  const offset = (id, deviceId, extra = {}) => ({ id, deviceId, kind: "tree", target: "tree:7", status: "VERIFIED_OFFSET", targetLat: 51.64, targetLon: 0.01, lat: 51.64003, lon: 0.01, newLat: 51.64003, newLon: 0.01, accuracy: 6, ...extra });
   const refused = await post(offset("offset-report-0001", "device-aaaa01", { newLat: undefined, newLon: undefined }));
   assert.strictEqual(refused.statusCode, 400);
   assert.strictEqual(JSON.parse(refused.body).error, "VERIFIED_OFFSET needs newLat/newLon");

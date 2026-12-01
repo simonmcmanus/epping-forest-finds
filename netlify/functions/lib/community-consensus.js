@@ -33,6 +33,8 @@ const { POINTS, NEAR_METRES, PLACE_NEAR_METRES } = require("./community-points")
 const REWARD_POINTS = { register: POINTS.register, fix: POINTS.fix, placeConfirmed: POINTS.placeConfirmed };
 
 const NEW_MATCH_DECIMALS = 4; // ~11 m grid for "the same new place"
+const OFFSET_MAX_ACCURACY_METRES = 10; // a pin-off report records where the reporter stands, so the fix must be tight
+const OFFSET_MAX_FIX_GAP_METRES = 15;  // ...and the position it carries must be the reporter's own
 const NEW_TREE_MAX_ACCURACY_METRES = 30; // a new tree is only as good as the GPS fix it was reported from
 
 // Own properties only: kind and status come from the caller, and "__proto__" or "constructor"
@@ -80,6 +82,11 @@ function validateReport(r) {
     if (Number.isFinite(r[name]) && Math.abs(r[name]) > limit) return "position out of range";
   }
   if ((r.status === "MOVED" || r.status === "VERIFIED_OFFSET") && (!Number.isFinite(r.newLat) || !Number.isFinite(r.newLon))) return `${r.status} needs newLat/newLon`;
+  if (r.status === "VERIFIED_OFFSET") {
+    if (!Number.isFinite(r.accuracy) || r.accuracy > OFFSET_MAX_ACCURACY_METRES) return "location is not accurate enough";
+    if (!Number.isFinite(r.lat) || !Number.isFinite(r.lon)) return "VERIFIED_OFFSET needs the reporter's position";
+    if (distanceMetres(r.lat, r.lon, r.newLat, r.newLon) > OFFSET_MAX_FIX_GAP_METRES) return "newLat/newLon must be where the reporter is";
+  }
   return null;
 }
 
@@ -380,4 +387,4 @@ function communityAdminStats(reports, state, now = Date.now()) {
   };
 }
 
-module.exports = { isPlaceTarget, canonicalTarget, isNear, isAdventureEligibleReport, REWARD_POINTS, normalizeTag, reportOutcome, communityAdminStats, STATUSES, NEAR_METRES, statusClass, validateReport, computeCommunityState, distanceMetres };
+module.exports = { isPlaceTarget, canonicalTarget, isNear, isAdventureEligibleReport, REWARD_POINTS, normalizeTag, reportOutcome, communityAdminStats, STATUSES, NEAR_METRES, OFFSET_MAX_ACCURACY_METRES, statusClass, validateReport, computeCommunityState, distanceMetres };

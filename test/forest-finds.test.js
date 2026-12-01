@@ -15294,7 +15294,7 @@ test("a MOVED report must carry the new position", () => {
 });
 
 // "It's there, but the pin is slightly off": a verification that also carries where the reporter found the tree.
-const offsetReport = (overrides) => communityReport({ status: "VERIFIED_OFFSET", newLat: 51.64, newLon: 0.01, ...overrides });
+const offsetReport = (overrides) => communityReport({ status: "VERIFIED_OFFSET", lat: 51.64, lon: 0.01, newLat: 51.64, newLon: 0.01, accuracy: 6, ...overrides });
 
 test("a verify with the pin slightly off must carry the position where the tree really is", () => {
   const v = communityConsensus.validateReport;
@@ -15304,6 +15304,17 @@ test("a verify with the pin slightly off must carry the position where the tree 
   assert.equal(v(offsetReport()), null);
   assert.equal(v(offsetReport({ newLat: 91 })), "position out of range");
   assert.equal(v(communityReport({ kind: "place", status: "VERIFIED_OFFSET", newLat: 51.64, newLon: 0.01 })), "unknown kind/status", "only trees can be off by a pin");
+});
+
+test("a verify with the pin slightly off needs a fix within 10 m and a position that is the reporter's own", () => {
+  const v = communityConsensus.validateReport;
+  assert.equal(v(offsetReport({ accuracy: undefined })), "location is not accurate enough");
+  assert.equal(v(offsetReport({ accuracy: 10.5 })), "location is not accurate enough");
+  assert.equal(v(offsetReport({ accuracy: 25 })), "location is not accurate enough");
+  assert.equal(v(offsetReport({ accuracy: 10 })), null);
+  assert.equal(v(offsetReport({ lat: undefined })), "VERIFIED_OFFSET needs the reporter's position");
+  assert.equal(v(offsetReport({ newLat: 51.64 + 0.0002 })), "newLat/newLon must be where the reporter is");
+  assert.equal(v(offsetReport({ newLat: 51.64 + 0.00008 })), null);
 });
 
 test("a verify with the pin slightly off is a verification of the tree, like any other verify", () => {
@@ -15334,7 +15345,7 @@ test("a verify and a verify with the pin off, from two devices, confirm the tree
 });
 
 test("a verify with the pin off made from far away is saved but counts for nothing", () => {
-  const far = offsetReport({ deviceId: "device-bbbb", lat: 51.7, lon: 0.1 });
+  const far = offsetReport({ deviceId: "device-bbbb", lat: 51.7, lon: 0.1, newLat: 51.7, newLon: 0.1 });
   const alone = communityConsensus.computeCommunityState([far]);
   assert.equal(Object.keys(alone.overlay).length, 0);
   assert.equal(alone.scores["device-bbbb"].reports, 1);
@@ -15377,7 +15388,7 @@ test("reporting a misplaced pin still earns the one-time adventure bonus, as lon
   assert.equal(communityConsensus.isAdventureEligibleReport(offsetReport({ adventure: true }), adventureTargets), true);
   assert.equal(communityConsensus.isAdventureEligibleReport(offsetReport({ adventure: true, target: "tree:999999" }), adventureTargets), false, "the target must be register-backed");
   assert.equal(communityConsensus.isAdventureEligibleReport(offsetReport({ adventure: true }), null), false, "and the register must be available");
-  assert.equal(communityConsensus.isAdventureEligibleReport(offsetReport({ adventure: true, lat: 51.7, lon: 0.1 }), adventureTargets), false, "and the reporter must be standing at it");
+  assert.equal(communityConsensus.isAdventureEligibleReport(offsetReport({ adventure: true, lat: 51.7, lon: 0.1, newLat: 51.7, newLon: 0.1 }), adventureTargets), false, "and the reporter must be standing at it");
   assert.equal(communityConsensus.isAdventureEligibleReport(offsetReport({ adventure: false }), adventureTargets), false);
   assert.equal(communityConsensus.isAdventureEligibleReport(communityReport({ status: "NOT_HERE", adventure: true }), adventureTargets), false);
   const { POINTS } = communityPointsConfig;

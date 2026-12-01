@@ -266,7 +266,7 @@ test.describe("Nearby row reward snapshots", () => {
     await page.locator("#inspectorBody .community-check").first().waitFor({ state: "attached" });
     const toggle = page.locator("#inspectorBody .community-quiet-toggle");
     if (await toggle.isVisible() && (await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
-    if (status === "VERIFIED") await verifyTree(page);
+    if (status === "VERIFIED" || status === "NOT_HERE") await verifyTree(page, status);
     else {
       await page.click(".community-or");
       await page.click(`[data-action='community-report'][data-status='${status}']`);
@@ -407,8 +407,8 @@ test.describe("Tree check step snapshots", () => {
   test("snapshot: tree check step 2, poor GPS after tapping the pin a little off", async ({ page }) => {
     await openTreeCheck(page, { fix: true, accuracy: 80 });
     await page.locator("[data-action='community-report'][data-status='VERIFIED_OFFSET']").click();
-    await expect(page.locator(".community-status")).toContainText("Wait for a better GPS fix");
-    await expect(page.locator("[data-action='community-report'][data-status='VERIFIED_OFFSET']")).toContainText("Needs a good GPS signal");
+    await expect(page.locator(".community-status")).toContainText("accurate to about 80 m right now; this needs 10 m or better");
+    await expect(page.locator("[data-action='community-report'][data-status='VERIFIED_OFFSET']")).toContainText("Needs a GPS fix within 10 m");
     await waitForUiToSettle(page);
     await expect(page.locator(CARD)).toHaveScreenshot("tree-check-step-two-poor-gps.png");
   });
@@ -430,7 +430,7 @@ test.describe("Tree check step snapshots", () => {
     await openTreeCheck(page, { fix: false });
     await page.locator("[data-action='community-report'][data-status='VERIFIED_OFFSET']").click();
     await expect(page.locator(".community-status")).toContainText("Turn on location and stand at the tree");
-    await expect(page.locator("[data-action='community-report'][data-status='VERIFIED_OFFSET']")).toContainText("Needs a good GPS signal");
+    await expect(page.locator("[data-action='community-report'][data-status='VERIFIED_OFFSET']")).toContainText("Needs a GPS fix within 10 m");
     await waitForUiToSettle(page);
     await expect(page.locator(CARD)).toHaveScreenshot("tree-check-step-two-location-needed.png");
   });

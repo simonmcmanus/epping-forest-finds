@@ -58,7 +58,6 @@ const COMMUNITY_TREE_CHOICES = [
   { status: "NO_TAG_LIKELY_SAME", label: "No tag", hint: "Looks right", icon: "tag" },
   { status: "NO_TAG_UNSURE", label: "No tag", hint: "Looks wrong", icon: "help" },
   { status: "DIFFERENT_TREE", label: "Different tree", hint: "Not the one shown", icon: "swap" },
-  { status: "NOT_HERE", label: "No tree", hint: "Nothing here", icon: "cross" },
   { status: "MOVED", label: "Tag is somewhere else", hint: "Records where the tag is", icon: "locate", needsPosition: true },
 ];
 // Step 2 of a tree check ("What did you find?"): the three answers that say whether the tree is there.
@@ -697,9 +696,12 @@ function communityMoreHtml(choicesHtml, open) {
 }
 
 // Step 2 of a tree check, in the card body: Back, "What did you find?" and the three answers.
-const COMMUNITY_NEEDS_GPS_HINT = "Needs a good GPS signal";
+// "There, but the pin is a little off" records where the reporter stands, so it needs a tighter fix.
+// Mirrors OFFSET_MAX_ACCURACY_METRES in netlify/functions/lib/community-consensus.js.
+const COMMUNITY_OFFSET_MAX_ACCURACY_METRES = 10;
+const COMMUNITY_NEEDS_GPS_HINT = `Needs a GPS fix within ${COMMUNITY_OFFSET_MAX_ACCURACY_METRES} m`;
 function communityFindStepHtml(chosen) {
-  const fixOk = communityCurrentFix().ok;
+  const fixOk = communityOffsetFix().ok;
   const choices = COMMUNITY_FIND_CHOICES.map((c) => {
     const hint = c.status === "VERIFIED_OFFSET" && !fixOk ? COMMUNITY_NEEDS_GPS_HINT : c.hint;
     const html = communityChoiceHtml({ ...c, hint, step2: true }, chosen === c.status).replace('class="community-chip', 'class="community-chip community-find-choice');
@@ -789,7 +791,7 @@ function communityUpdateRangeNotes() {
   communityLiveAll(".community-check[data-community-target]").forEach((section) => {
     const offsetHint = section.querySelector("[data-status='VERIFIED_OFFSET'] small");
     if (offsetHint) {
-      const want = communityCurrentFix().ok ? COMMUNITY_FIND_CHOICES[1].hint : COMMUNITY_NEEDS_GPS_HINT;
+      const want = communityOffsetFix().ok ? COMMUNITY_FIND_CHOICES[1].hint : COMMUNITY_NEEDS_GPS_HINT;
       if (offsetHint.textContent !== want) offsetHint.textContent = want;
     }
     const note = section.querySelector(".community-range");
@@ -1677,12 +1679,14 @@ async function communityHandleChoice(button, event) {
   let newLon;
   let accuracy;
   if (status === "VERIFIED_OFFSET") {
-    const fix = communityCurrentFix();
+    const fix = communityOffsetFix();
     if (!fix.ok) {
       if (statusEl) {
         const message = fix.reason === "none"
           ? "Turn on location and stand at the tree so we can record where the pin should be."
-          : "Wait for a better GPS fix, then try again. We need to be sure where you're standing.";
+          : fix.reason === "unknown"
+            ? `Waiting for a GPS fix. This needs one within ${COMMUNITY_OFFSET_MAX_ACCURACY_METRES} m.`
+            : `Your GPS is accurate to about ${Math.round(fix.accuracy)} m right now; this needs ${COMMUNITY_OFFSET_MAX_ACCURACY_METRES} m or better. Wait a moment, then try again.`;
         // Cleared first so a repeated refusal is announced again.
         statusEl.textContent = "";
         requestAnimationFrame(() => {
@@ -2124,6 +2128,13 @@ function communityCurrentFix() {
   if (!Number.isFinite(accuracy)) return { ok: false, reason: "unknown" };
   if (accuracy > COMMUNITY_MAX_ACCURACY_METRES) return { ok: false, reason: "poor", accuracy };
   return { ok: true, accuracy };
+}
+
+// The fix for a pin-off report: the ordinary fix rule, then the tighter offset limit.
+function communityOffsetFix() {
+  const fix = communityCurrentFix();
+  if (fix.ok && fix.accuracy > COMMUNITY_OFFSET_MAX_ACCURACY_METRES) return { ok: false, reason: "poor", accuracy: fix.accuracy };
+  return fix;
 }
 
 function communityUpdateAddTreeState() {
