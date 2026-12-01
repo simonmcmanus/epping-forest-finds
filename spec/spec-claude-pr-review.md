@@ -64,6 +64,7 @@ affected findings and dependencies. Uncertain impact still requires the full app
   comment (the API rejects it), so it is published as a note in the review body under
   "Findings on unchanged lines", giving its path, line, side and text. A result whose findings are
   all on unchanged lines is still `REQUEST_CHANGES`, with notes in the body and no inline comments.
+  The body points to inline comments only when there are some, otherwise to the unchanged-line notes.
   No model tool can publish, approve or resolve threads. Approval does not claim
   runtime/visual verification and never replaces the human `verified` label.
 

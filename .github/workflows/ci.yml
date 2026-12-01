@@ -338,11 +338,17 @@ jobs:
               return `${axis}: ${findings.length}` + (findings.length ? ` (${findings.map(f => `P${f.priority}`).join(', ')})` : '');
             }).join('\n');
             if (!applicable(await current())) { core.notice('Head changed before publication.'); return; }
+            // The body points only at what the review contains: inline comments, the notes
+            // section for unchanged lines, or both. A clean result carries the marker alone.
+            const pointer = comments.length && notes.length
+              ? 'See inline comments for details, and the findings on unchanged lines below.'
+              : comments.length ? 'See inline comments for details.'
+              : 'Findings are listed below under Findings on unchanged lines.';
             // A clean result is an agent APPROVE on this head. Auto-merge is armed only
             // when a human has also approved this head (see .github/workflows/auto-merge.yml).
             await github.rest.pulls.createReview({...request, commit_id: expected,
               event: result.findings.length ? 'REQUEST_CHANGES' : 'APPROVE',
-              body: marker + (result.findings.length ? `\n${index}\nSee inline comments for details.` : '') +
+              body: marker + (result.findings.length ? `\n${index}\n${pointer}` : '') +
                 (notes.length ? `\n\nFindings on unchanged lines:\n\n${notes.join('\n\n')}` : ''), comments});
             const session = /^[a-zA-Z0-9_-]{1,100}$/.test(process.env.REVIEW_SESSION || '')
               ? process.env.REVIEW_SESSION : 'unavailable';
