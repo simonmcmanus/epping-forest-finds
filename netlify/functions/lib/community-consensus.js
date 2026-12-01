@@ -28,7 +28,7 @@ const STATUSES = {
 // Points that arrive after the fact (community-validation.js): a City of London register update that
 // agrees with a report, a feedback / bug report that gets fixed, and a report that a business is
 // wrong once a person has confirmed it.
-const { POINTS, NEAR_METRES } = require("./community-points");
+const { POINTS, NEAR_METRES, PLACE_NEAR_METRES } = require("./community-points");
 const REWARD_POINTS = { register: POINTS.register, fix: POINTS.fix, placeConfirmed: POINTS.placeConfirmed };
 
 const NEW_MATCH_DECIMALS = 4; // ~11 m grid for "the same new place"
@@ -75,6 +75,9 @@ function validateReport(r) {
     // The server holds no trusted tree position, so the 10 m check needs the one the reporter sent.
     return "a tree report needs the tree's position";
   }
+  for (const [name, limit] of [["lat", 90], ["targetLat", 90], ["newLat", 90], ["lon", 180], ["targetLon", 180], ["newLon", 180]]) {
+    if (Number.isFinite(r[name]) && Math.abs(r[name]) > limit) return "position out of range";
+  }
   if (r.status === "MOVED" && (!Number.isFinite(r.newLat) || !Number.isFinite(r.newLon))) return "MOVED needs newLat/newLon";
   return null;
 }
@@ -86,7 +89,7 @@ function validateReport(r) {
 function isNear(r) {
   if (!Number.isFinite(r.targetLat) || !Number.isFinite(r.targetLon)) return true;
   if (!Number.isFinite(r.lat) || !Number.isFinite(r.lon)) return false;
-  return distanceMetres(r.lat, r.lon, r.targetLat, r.targetLon) <= NEAR_METRES;
+  return distanceMetres(r.lat, r.lon, r.targetLat, r.targetLon) <= (r.kind === "place" ? PLACE_NEAR_METRES : NEAR_METRES);
 }
 
 // The adventure flag is only a claim from the browser. The score pass must verify the claim against
@@ -117,6 +120,9 @@ function newKey(r) {
   if (tag) return `new:tree:tag:${tag}`;
   return `new:${r.kind}:${r.lat.toFixed(NEW_MATCH_DECIMALS)},${r.lon.toFixed(NEW_MATCH_DECIMALS)}`;
 }
+
+// Place targets (`place:<key>`) and walker-added places (`new:place:<lat>,<lon>`).
+const isPlaceTarget = (target) => /^(new:)?place:/.test(String(target || ""));
 
 function targetOf(r) {
   return statusClass(r.kind, r.status) === "new" ? newKey(r) : r.target;
@@ -203,6 +209,53 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
     }
   }
 
+  // One pin per place target for the admin map's Reports layer (spec-admin.md). Whitelisted fields only: no
+  // device, account, note, photo or report id ever goes in. The position is the place's own (the target
+  // position the reporters saw), or for a missing place the reporter's fix; null when the snapshot has none.
+  const adminPlaces = [];
+  const conflictSet = new Set(conflicts);
+  for (const [target, list] of byTarget) {
+    if (!isPlaceTarget(target)) continue;
+    const entry = overlay[target];
+    let status = "reported";
+    let outcome = "pending";
+    if (conflictSet.has(target)) { status = "conflict"; outcome = "conflicting"; }
+    else if (entry && entry.s === "questioned") { status = "questioned"; outcome = "accepted"; }
+    else if (entry && (entry.s === "verified" || entry.s === "confirmed")) { status = "verified"; outcome = entry.s === "confirmed" ? "accepted" : "pending"; }
+    else if (entry && entry.s === "new-confirmed") { status = "new-confirmed"; outcome = "accepted"; }
+    else if (entry && entry.s === "new") { status = "new"; }
+    const questions = list.filter((r) => statusClass(r.kind, r.status) !== "confirm");
+    const [st] = mostCommon((questions.length ? questions : list).map((r) => r.status));
+    // Deterministic whatever order the ledger came in: earliest report first (time, then id).
+    const ordered = [...list].sort((a, b) => (a.ts || 0) - (b.ts || 0) || String(a.id).localeCompare(String(b.id)));
+    let lat = null;
+    let lon = null;
+    if (target.startsWith("new:")) {
+      lat = ordered[0].lat;
+      lon = ordered[0].lon;
+    } else {
+      // The position most reporters saw for the place; a tie goes to the earliest report.
+      const tally = new Map();
+      for (const r of ordered) {
+        if (!Number.isFinite(r.targetLat) || !Number.isFinite(r.targetLon)) continue;
+        const k = `${r.targetLat.toFixed(6)},${r.targetLon.toFixed(6)}`;
+        tally.set(k, (tally.get(k) || 0) + 1);
+      }
+      const best = [...tally.entries()].sort((a, b) => b[1] - a[1])[0];
+      if (best) [lat, lon] = best[0].split(",").map(Number);
+    }
+    adminPlaces.push({
+      key: target,
+      lat: Number.isFinite(lat) ? Number(lat.toFixed(6)) : null,
+      lon: Number.isFinite(lon) ? Number(lon.toFixed(6)) : null,
+      status,
+      st,
+      outcome,
+      n: list.filter(isNear).length, // near reporters only, the ones the outcome is decided by
+      t: Math.max(...list.map((r) => r.ts || 0)),
+    });
+  }
+
   // Scores. Verify = 1 point at once; +1 when an independent device agrees. New find = 1,
   // +3 once a second device finds it. A question that the community upheld = 2.
   const scores = Object.create(null);
@@ -225,6 +278,9 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
       const score = ensure(r.deviceId);
       score.reports += 1;
       if (!isNear(r)) continue; // no points for a report made from far away
+      // A place report is recorded for the admin map and the reporter's log only. It earns no consensus
+      // points: the reward for a place report is the one paid when its issue is closed as completed.
+      if (r.kind === "place") continue;
       const cls = statusClass(r.kind, r.status);
       if (cls === "confirm" && r.kind === "place") {
         continue; // confirming a place scores nothing; only a confirmed report of a wrong business does
@@ -267,7 +323,7 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
       score.fixed += 1;
     }
   }
-  return { overlay, conflicts, conflictDetails, scores, rewards, adventureReports: [...adventureReports] };
+  return { overlay, conflicts, conflictDetails, scores, rewards, adventureReports: [...adventureReports], adminPlaces };
 }
 
 // What a contributor sees against one of their own reports, from the hourly snapshot.
@@ -304,7 +360,8 @@ function communityAdminStats(reports, state, now = Date.now()) {
     const day = new Date(r.ts || 0).toISOString().slice(0, 10);
     perDay[day] = (perDay[day] || 0) + 1;
   }
-  const entries = Object.values(state.overlay);
+  // Tree figures only: place reports are in the overlay too but are not trees.
+  const entries = Object.entries(state.overlay).filter(([key]) => !isPlaceTarget(key)).map(([, entry]) => entry);
   const points = Object.values(state.scores).map((s) => s.points);
   return {
     reports: valid.length,
@@ -317,9 +374,9 @@ function communityAdminStats(reports, state, now = Date.now()) {
     verified: entries.filter((e) => e.s === "verified" || e.s === "confirmed").length,
     newTreesUnconfirmed: entries.filter((e) => e.s === "new").length,
     newTreesConfirmed: entries.filter((e) => e.s === "new-confirmed").length,
-    conflicts: state.conflicts.length,
+    conflicts: state.conflicts.filter((key) => !isPlaceTarget(key)).length,
     totalPoints: points.reduce((a, b) => a + b, 0),
   };
 }
 
-module.exports = { canonicalTarget, isNear, isAdventureEligibleReport, REWARD_POINTS, normalizeTag, reportOutcome, communityAdminStats, STATUSES, NEAR_METRES, statusClass, validateReport, computeCommunityState, distanceMetres };
+module.exports = { isPlaceTarget, canonicalTarget, isNear, isAdventureEligibleReport, REWARD_POINTS, normalizeTag, reportOutcome, communityAdminStats, STATUSES, NEAR_METRES, statusClass, validateReport, computeCommunityState, distanceMetres };

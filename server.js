@@ -296,6 +296,7 @@ const server = http.createServer((req, res) => {
     "/api/track": "track",
     "/api/admin/tracks": "track",
     "/api/admin/me": "admin-me",
+    "/api/admin/reports": "admin-reports",
     "/api/admin/logout": "admin-logout",
   };
   if (COMMUNITY_FUNCTION_ROUTES[url.pathname]) {
