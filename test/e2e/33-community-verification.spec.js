@@ -534,6 +534,10 @@ test.describe("Community place checks", () => {
     await page.click(".community-check-place .community-or");
     await openCheck(page);
     await page.click("[data-action='community-place-choose'][data-status='RENAMED']");
+    // Sending only means something once the rename choice has been applied and its words box is
+    // open and focused; wait for that rather than racing the click.
+    await expect(page.locator(".community-note-input")).toHaveAttribute("placeholder", "What is it called now?");
+    await expect(page.locator(".community-note-input")).toBeFocused();
     await page.click("[data-action='community-send-place']");
     await expect(page.locator(".community-status")).toContainText("Please add a few words");
     expect(issues).toHaveLength(0);
@@ -666,14 +670,16 @@ test.describe("Community screen layout", () => {
     await expect(page.locator(".community-action-card .community-action-row")).toHaveAttribute("href", "/nearby/trees");
   });
 
-  test("the sheet opens taller than on other screens, leaving less map", async ({ page }) => {
+  test("the sheet opens at the same height as on other screens, so the map is not squeezed", async ({ page }) => {
     // The bottom sheet only exists in the phone layout; on desktop the inspector is a side panel.
     test.skip(page.viewportSize().width > 760, "phone layout only");
     await setup(page, "/settings");
     const settingsHeight = (await page.locator("#inspector").boundingBox()).height;
     await page.click("#reportToggle");
     await expect(page.locator(".community-action-card")).toBeVisible();
-    await expect.poll(async () => (await page.locator("#inspector").boundingBox()).height).toBeGreaterThan(settingsHeight);
+    // Every screen shares one expanded footprint (css/map-ui.css), so Community must not grow
+    // past Settings and take map away.
+    await expect.poll(async () => (await page.locator("#inspector").boundingBox()).height).toBeCloseTo(settingsHeight, 0);
   });
 });
 

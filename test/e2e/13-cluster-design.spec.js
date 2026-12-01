@@ -598,7 +598,9 @@ test.describe('Map markers: one compact pin per group, never overlapping', () =>
         const original = window[name];
         window[name] = function recordedPaint(...args) { window.__painted += 1; return original.apply(this, args); };
       }
-      const sample = () => {
+      // One reading of what is on screen now. The fade is wall-clock driven, so a frame loop alone can
+      // step over its low point on a slow frame; a caller that acts on the fade takes a reading itself.
+      window.__sampleFlight = () => {
         window.__flight.push({
           fade: mapPinFadeOpacity(),
           paused: markerGroupingPaused(),
@@ -607,6 +609,9 @@ test.describe('Map markers: one compact pin per group, never overlapping', () =>
           painted: window.__painted,
         });
         window.__painted = 0;
+      };
+      const sample = () => {
+        window.__sampleFlight();
         requestAnimationFrame(sample);
       };
       requestAnimationFrame(sample);
@@ -692,6 +697,8 @@ test.describe('Map markers: one compact pin per group, never overlapping', () =>
       // opacity, which is correct behaviour but means the pins never reached fully hidden).
       for (let i = 0; i < 4 || (mapPinFadeOpacity() > 0.01 && i < 120); i += 1) await new Promise((resolve) => requestAnimationFrame(resolve));
       const inFlight = markerGroupingPaused() && (state.viewportAnimationTo != null || nearbyOriginTransitionActive());
+      // Read the fade at the moment Back is pressed, so the recorded low point is the one acted on.
+      window.__sampleFlight();
       history.back();
       return { inFlight, expanded: state.clusterExpanded?.items.length };
     }, target.point);

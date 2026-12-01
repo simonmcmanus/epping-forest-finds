@@ -55,9 +55,10 @@ test.describe("the Ledger listing", () => {
     await expect(page).toHaveURL(/\/reports\/epping-forest-ledger-\d{4}-\d{2}-\d{2}\.html$/);
   });
 
-  test("invites sign-up for the community features and weekly Ledger updates", async ({ page }) => {
+  test("invites sign-up for the community features without promising Ledger updates", async ({ page }) => {
     await page.goto("/reports/");
-    await expect(page.locator("aside.note")).toContainText("community features and weekly Ledger updates");
+    await expect(page.locator("aside.note")).toContainText("Sign up to get access to the community features.");
+    await expect(page.locator("aside.note")).toContainText("Weekly Ledger updates are optional.");
   });
 
   test("fits a phone screen without sideways scrolling", async ({ page }) => {
