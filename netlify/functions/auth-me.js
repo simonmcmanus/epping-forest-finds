@@ -3,7 +3,7 @@
 const auth = require("./lib/auth-session");
 const { openStore } = require("./lib/community-store");
 const { accountOf } = require("./lib/community-account");
-const { describeNames, readAccountNames, saveProviderName, strictReads, tidyProviderName } = require("./lib/community-username");
+const { describeNames, hasAtSign, readAccountNames, saveProviderName, strictReads, tidyProviderName } = require("./lib/community-username");
 
 // Tests hand in a store of their own so nothing touches disk.
 let storeOverride = null;
@@ -16,7 +16,7 @@ exports.setStore = (store) => { storeOverride = store; };
 function providerNameOf(session) {
   const flag = session.provided;
   if (flag !== true && flag !== undefined) return "";
-  if (typeof session.name !== "string" || session.name.includes("@") || (flag === undefined && session.name === "Walker")) return "";
+  if (typeof session.name !== "string" || hasAtSign(session.name) || (flag === undefined && session.name === "Walker")) return "";
   return tidyProviderName(session.name);
 }
 

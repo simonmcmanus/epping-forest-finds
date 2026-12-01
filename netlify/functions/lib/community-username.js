@@ -28,6 +28,9 @@ const hasContent = (text) => text.replace(/[\u200C\u200D]/g, "").trim() !== "";
 // "@" and its fullwidth and small forms, so an email address cannot be written around the rule.
 const AT_SIGN = /[@\uFF20\uFE6B]/;
 
+// True for a text holding any form of "@": the same email-privacy rule for typed names and the provider's.
+const hasAtSign = (text) => AT_SIGN.test(text);
+
 const countCharacters = (text) => [...text].length;
 const cutCharacters = (text, max) => [...text].slice(0, max).join("");
 
@@ -37,7 +40,7 @@ function cleanUsername(raw) {
   if (raw === null) return { ok: true, name: "" };
   if (typeof raw !== "string") return { ok: false, error: USERNAME_ERRORS.unreadable };
   const trimmed = raw.normalize("NFC").trim();
-  if (AT_SIGN.test(trimmed)) return { ok: false, error: USERNAME_ERRORS.at };
+  if (hasAtSign(trimmed)) return { ok: false, error: USERNAME_ERRORS.at };
   if (UNSHOWABLE.test(trimmed) || (trimmed && !hasContent(trimmed))) return { ok: false, error: USERNAME_ERRORS.chars };
   const name = trimmed.replace(/\s+/g, " ");
   if (countCharacters(name) > USERNAME_MAX) return { ok: false, error: USERNAME_ERRORS.tooLong };
@@ -97,6 +100,7 @@ module.exports = {
   defaultKey,
   strictReads,
   cleanUsername,
+  hasAtSign,
   tidyProviderName,
   describeNames,
   readAccountNames,

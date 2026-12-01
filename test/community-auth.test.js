@@ -1459,3 +1459,42 @@ test("a retried merge through a chain of aliases sweeps only the key it was give
   assert.strictEqual(store.has(`accountname/${a}`), false, "the key it was given is swept");
   assert.strictEqual((await store.get(`accountname/${c}`)).name, "Chosen C", "the survivor's names are untouched");
 });
+
+// --- Round 3: the fullwidth and small @ apply to the provider's name too ---
+const FULLWIDTH_AT = String.fromCharCode(0xFF20);
+const SMALL_AT = String.fromCharCode(0xFE6B);
+
+test("a provider name containing a fullwidth or small @ is not usable, so it falls through like an email address", () => {
+  for (const at of ["@", FULLWIDTH_AT, SMALL_AT]) {
+    assert.strictEqual(auth.providerName({ name: `sam${at}example.com` }), "", `a name with ${JSON.stringify(at)} is no name`);
+    assert.strictEqual(auth.providerName({ name: `sam${at}example.com`, nickname: "sam" }), "sam", "the nickname is used instead");
+    assert.strictEqual(auth.providerName({ name: "Sam", nickname: `sam${at}example.com` }), "Sam", "and an email-like nickname is never used");
+    assert.strictEqual(auth.providerName({ name: `a${at}b`, nickname: `c${at}d` }), "", "neither is kept");
+    assert.strictEqual(auth.displayName({ name: `sam${at}example.com` }), "Walker", "the cookie falls back to Walker");
+  }
+});
+
+test("signing in with an email-like provider name using a fullwidth @ keeps no default and sets no provided flag", async () => {
+  for (const at of [FULLWIDTH_AT, SMALL_AT]) {
+    const store = memoryStore();
+    await withNameStore(store, async () => {
+      const { session } = await signInAs();
+      assert.strictEqual(session.name, "Walker");
+      assert.strictEqual("provided" in session, false);
+      assert.deepStrictEqual(await store.list("accountdefault/"), []);
+    }, { fetchImpl: providerOk({ sub: "auth0|e", name: `sam${at}example.com` }) });
+  }
+});
+
+test("me keeps no default for an older session whose name holds a fullwidth or small @", async () => {
+  for (const at of [FULLWIDTH_AT, SMALL_AT]) {
+    const store = memoryStore();
+    await withNameStore(store, async () => {
+      for (const session of [{ name: `sam${at}example`, provided: undefined }, { name: `sam${at}example`, provided: true }]) {
+        const res = await meHandler.handler({ headers: { cookie: signedInCookie("auth0|odd", session) } });
+        assert.strictEqual(res.statusCode, 200);
+        assert.deepStrictEqual(await store.list("accountdefault/"), [], "nothing is stored under the account");
+      }
+    });
+  }
+});

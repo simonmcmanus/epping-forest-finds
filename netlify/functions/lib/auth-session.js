@@ -2,7 +2,7 @@
 // we keep only a signed, HttpOnly cookie holding the provider's subject id and a display name.
 // No session store: the cookie is an HMAC over its own JSON, checked with AUTH_SECRET.
 const crypto = require("crypto");
-const { tidyProviderName } = require("./community-username");
+const { hasAtSign, tidyProviderName } = require("./community-username");
 
 const SESSION_COOKIE = "ff_session";
 const STATE_COOKIE = "ff_auth_state";
@@ -94,11 +94,12 @@ const mergeResultCookie = (outcome, secure = true) => `ff_merge_result=${outcome
 const readState = (event, key) => verify(parseCookies(header(event, "cookie"))[STATE_COOKIE], key);
 
 // The name the provider gave, or "" when it gave none we can use. Providers return the email address as `name`
-// for email logins; anything with an "@" is skipped, so an email is never shown or stored. The first usable of
-// name and nickname wins, trimmed and cut to 40 characters.
+// for email logins; anything with an "@" (or its fullwidth or small form, as a typed name is also refused) is
+// skipped, so an email is never shown or stored. The first usable of name and nickname wins, tidied and cut to
+// 40 characters.
 function providerName(user) {
   for (const candidate of [user && user.name, user && user.nickname]) {
-    if (typeof candidate !== "string" || candidate.includes("@")) continue;
+    if (typeof candidate !== "string" || hasAtSign(candidate)) continue;
     const name = tidyProviderName(candidate);
     if (name) return name;
   }
