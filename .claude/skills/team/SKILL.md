@@ -121,6 +121,11 @@ Right after the draft PR is opened, subscribe the session to its events with `su
 sticky ready-gate comment. Events then arrive as turns, so the lead can end a turn while CI runs and
 still handle the result. The hourly sweep in section 7 is the backstop when this session has ended.
 
+Also write the owner line into that same sticky comment: `<!-- pr-owner-session: <this session's id> -->`.
+The owner session is the agent that opened the PR. Section 7 sends repair work back to it first, so the
+agent that wrote the change is the one that fixes its review findings and failing checks. Update the line
+if a different session takes the PR over.
+
 Do not wait for the whole rollup. A single red required check is news on its own: on each wake-up
 (and on any check-run completion event) run `node scripts/pr-status.js` and act on the first failed
 required check at once, while the other jobs are still running. Record the failed job name and time
@@ -312,11 +317,18 @@ spends no LLM turn on a PR that is satisfied or waiting. Per open PR:
 - satisfied (the rules above): if still a draft, mark it ready with
   `gh api -X POST repos/{owner}/{repo}/pulls/{n}/ccr/ready_for_review`;
 - actionable (a merge conflict, a failed, cancelled or missing check, an unresolved thread, a
-  `CHANGES_REQUESTED` review, or a draft that is all green with no recorded outcome): if no session
-  tagged `pr-lead:<n>` is working or blocked (`list_sessions` with that tag), start a lead session with
-  `create_session`, tagged `pr-lead` and `pr-lead:<n>`. Its prompt tells it to act as the lead for that
-  PR under this playbook: repair round, local gates, sections 3 to 5a, then its own outcome in the
-  sticky comment. Repairs still go through the gates; the sweep never pushes;
+  `CHANGES_REQUESTED` review, or a draft that is all green with no recorded outcome), routed to the owner
+  first:
+  1. Read the `<!-- pr-owner-session: ... -->` line from the sticky comment. If it names a session, send it
+     the actionable items with `send_message`, asking it to act as the PR's lead under this playbook (repair
+     round, local gates, sections 3 to 5a, then its own outcome in the sticky comment). If that session is
+     archived, `unarchive_session` it first. If the session is already working on this PR (status working),
+     do nothing this run.
+  2. Only when no owner is recorded, or the owner cannot be reached, and no session tagged `pr-lead:<n>` is
+     working or blocked (`list_sessions` with that tag), start a lead session with `create_session`, tagged
+     `pr-lead` and `pr-lead:<n>`, with the same instructions. Record its id as the owner line in the sticky
+     comment, so the next run routes to it.
+  Repairs still go through the gates; the sweep never pushes;
 - green but awaiting the owner (not a draft, checks green, mergeable, no `verified` label): report it
   only, so the owner can apply `verified`;
 - waiting or unknown (pending checks, `mergeable: UNKNOWN`): no action this run.
