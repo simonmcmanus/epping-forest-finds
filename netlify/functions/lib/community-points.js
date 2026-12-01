@@ -23,5 +23,8 @@ const RANKS = [
 
 // A reporter further than this from the thing they report is not counted as an independent check.
 const NEAR_METRES = 10;
+// Places are buildings and GPS is poor beside them, so a place report counts from further away (the app's
+// place check zone is the same 40 m).
+const PLACE_NEAR_METRES = 40;
 
-module.exports = { POINTS, RANKS, NEAR_METRES };
+module.exports = { POINTS, RANKS, NEAR_METRES, PLACE_NEAR_METRES };
