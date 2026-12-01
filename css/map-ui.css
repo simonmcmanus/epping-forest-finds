@@ -223,6 +223,20 @@ a.nearest-item {
    own bottom offset leaves a gap above the bar so the two read as distinct panels. */
 @media (orientation: landscape) and (pointer: coarse) and (max-height: 500px),
 (max-width: 760px) {
+  /* The gap between the sheet and the bar. It is 10px, but the points pill (css/inspector.css) hangs above the
+     bar, so while it is shown the gap is at least what it needs to clear the sheet: its overhang over the bar's top
+     edge plus 1px, counted from the bar's real top. The bar grows with large labels while --nav-bar-h stays put, so
+     that growth is counted too. At the default text size this is still 10px (the pill hangs 8.1px), so nothing
+     moves; only large text opens the gap. The 8.1px is the pill's height less the 7px of it that sits below the
+     bar's top edge, from its own text size and padding (line-height 1.05, 1px padding), as in css/inspector.css. */
+  :root {
+    --nav-sheet-gap: 10px;
+  }
+
+  :root:has(#navPoints:not([hidden])) {
+    --nav-sheet-gap: max(10px, calc(min(0.78rem, 16px) * 1.05 + 2px - 6px + max(0px, 21px + 24px * var(--icon-scale) + 0.8125rem - 60px * var(--icon-scale))));
+  }
+
   .inspector-actions {
     position: fixed;
     top: auto;
@@ -233,24 +247,18 @@ a.nearest-item {
     width: auto;
   }
 
-  /* The points pill grows upward from the tabs; with the bar at the bottom there is room for it at any text size
-     (on desktop the card is near the top of the screen, so css/inspector.css caps it there). */
-  .nav-points .nav-points-body {
-    font-size: 0.78rem;
-  }
-
   .inspector {
     top: auto;
     left: 10px;
     right: 10px;
-    bottom: calc(10px + var(--safe-bottom) + var(--nav-bar-h) + 10px);
+    bottom: calc(10px + var(--safe-bottom) + var(--nav-bar-h) + var(--nav-sheet-gap));
     width: auto;
     /* Keep one expanded footprint for every screen and selection. The nav bar lives outside the
        sheet, so subtract its footprint from the available space. A manual drag stores its chosen
        height in --inspector-height and takes precedence over the default 50% footprint. */
-    height: min(var(--inspector-height, 50%), calc(100% - var(--nav-bar-h) - 10px - var(--safe-bottom)));
-    min-height: min(90px, calc(100% - var(--nav-bar-h) - 10px - var(--safe-bottom)));
-    max-height: calc(100% - var(--nav-bar-h) - 10px - var(--safe-bottom));
+    height: min(var(--inspector-height, 50%), calc(100% - var(--nav-bar-h) - var(--nav-sheet-gap) - var(--safe-bottom)));
+    min-height: min(90px, calc(100% - var(--nav-bar-h) - var(--nav-sheet-gap) - var(--safe-bottom)));
+    max-height: calc(100% - var(--nav-bar-h) - var(--nav-sheet-gap) - var(--safe-bottom));
     transition: height 420ms cubic-bezier(0.22, 0.61, 0.36, 1);
   }
 
@@ -302,7 +310,7 @@ a.nearest-item {
 (orientation: landscape) and (pointer: coarse) and (max-height: 500px) {
   .inspector.keyboard-avoiding {
     /* Keep the fixed panel height and only shift it above the keyboard. */
-    bottom: calc(10px + var(--safe-bottom) + var(--nav-bar-h) + 10px + var(--keyboard-inset, 0px));
+    bottom: calc(10px + var(--safe-bottom) + var(--nav-bar-h) + var(--nav-sheet-gap) + var(--keyboard-inset, 0px));
   }
 
 }

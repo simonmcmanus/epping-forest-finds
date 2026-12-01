@@ -760,6 +760,9 @@ button.settings-toggle.has-update::after {
   object-fit: cover;
   background: var(--surface-tint);
   box-shadow: 0 0 0 1.5px var(--border-soft);
+  /* The ring fades to the active tab's colour with the tab's own 140ms colour transition (which reduced motion
+     leaves alone too: a colour change, not movement). */
+  transition: box-shadow 140ms ease;
   pointer-events: none;
 }
 
@@ -798,10 +801,10 @@ button.settings-toggle.has-update::after {
   gap: 3px;
   margin: 0;
   padding: 1px 8px 1px 6px;
-  /* The chip's own 0.78rem, but never taller than the room above the card where the card is at the top of the
-     screen (desktop: its bottom edge is about 21px down, so at most ~18px of text leaves the pill on screen). At
-     the default size this is the chip's 0.78rem, unchanged; with large text it stops at 16px instead of growing
-     off the top. The bottom-bar layouts have room above and give the full size back (css/map-ui.css). */
+  /* The chip's own 0.78rem, but never larger than 16px, in every layout. The pill hangs above the nav card, and
+     on desktop the card is near the top of the screen (its tabs start about 21px down), so with large text a
+     bigger pill would be cut off by the top. On a phone the same pill would rise over the corner of the sheet
+     above the bar. At the default size this is the chip's 0.78rem (12.48px), unchanged. */
   font-size: min(0.78rem, 16px);
   line-height: 1.05;
   white-space: nowrap;
@@ -810,7 +813,20 @@ button.settings-toggle.has-update::after {
 
 /* Reduced motion's stand-in for the celebration: a brief static highlight (the class clears itself). */
 .nav-points.is-reward .nav-points-body {
-  box-shadow: inset 0 0 0 2px var(--c-reward);
+  box-shadow: inset 0 0 0 2px var(--c-reward-ink); /* 7.9:1 on the pill's tint; the gold --c-reward is 2.6:1 */
+}
+
+/* Forced colours drop box-shadow and backgrounds: keep the pill outlined, and the highlight visible, with outlines. */
+@media (forced-colors: active) {
+  .nav-points .nav-points-body {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+
+  .nav-points.is-reward .nav-points-body {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
 }
 
 /* Outline glyph in the nav icons' style (24px grid, 2px round stroke, currentColor). */

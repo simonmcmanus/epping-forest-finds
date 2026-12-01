@@ -437,7 +437,8 @@ columns keep all five labels visible on narrow phones. Charcoal icons become
 white on the solid charcoal current-screen tile. These navigation glyphs do
 not use the illustrated PNG registry assets; screen headings retain those
 illustrations. No external icon library is loaded. The nav's points total (`#navPoints`) carries a
-decorative outline star in the same style (24px viewBox, 2px round stroke, `currentColor`).
+decorative outline star in the same style (24px viewBox, `currentColor`, round stroke at 2.5 like the Back arrow,
+because at the pill's small size a 2px stroke looks weak beside its heavy digits).
 
 The inspector's Back arrow remains inline SVG, with a 30px glyph in a 44px
 target beside the title. The Search heading retains `searchIconHtml()` in
