@@ -9,8 +9,8 @@
 .nearest-item {
   width: 100%;
   text-align: left;
-  border: 1px solid rgba(0, 0, 0, 0.08);
-  border-radius: 14px;
+  border: 1px solid var(--tile-border);
+  border-radius: var(--tile-radius);
   background: var(--surface);
   color: var(--ink);
   padding: 9px 12px;
@@ -20,7 +20,7 @@
   align-items: center;
   column-gap: 10px;
   transition: all 140ms ease;
-  box-shadow: 0 2px 7px rgba(27, 65, 43, 0.06);
+  box-shadow: var(--tile-shadow);
 }
 
 /* .nearest-item is normally a <button> (the Nearby/Search lists), which carries no default
@@ -40,15 +40,28 @@ a.nearest-item {
 }
 
 .nearest-item:hover {
-  background: var(--surface-soft);
-  border-color: rgba(47, 121, 83, 0.32);
-  box-shadow: 0 7px 16px rgba(27, 65, 43, 0.11);
+  background: var(--tile-hover-bg);
+  border-color: var(--tile-hover-border);
+  box-shadow: var(--tile-hover-shadow);
   transform: translateY(-1px);
 }
 
+/* Pressed reads as engaged, not dimmed: the row sinks (scale, a smaller shadow) into a light green-tinted
+   fill with a border deeper than the hover's. A flat grey fill is how a disabled card looks, and it is the
+   fill the beyond-radius rows already have. These are plain (0,2,0) rules loaded after inspector.css, so they
+   also beat the detail panels' `box-shadow: none` on a related card. */
 .nearest-item:active {
-  background: var(--surface-selected);
-  transform: translateY(0);
+  background: var(--tile-press-bg);
+  border-color: var(--tile-press-border);
+  box-shadow: var(--tile-press-shadow);
+  transform: scale(var(--tile-press-scale));
+}
+
+/* No sinking for reduced motion: the pressed fill and border carry the feedback. */
+@media (prefers-reduced-motion: reduce) {
+  .nearest-item:active {
+    transform: none;
+  }
 }
 
 .nearest-item:focus-visible {
@@ -65,6 +78,14 @@ a.nearest-item {
 .nearest-item.out-of-radius:hover {
   background: var(--surface-neutral);
   border-color: rgba(0, 0, 0, 0.12);
+}
+
+/* Its own quieter pressed feedback (these two out-rank the generic :active fill, as the hover rule above
+   out-ranks the generic hover): a faint green tint and a lighter green border, still beneath the row's
+   0.85 opacity, so it responds but stays the quieter beyond-radius row. */
+.nearest-item.out-of-radius:active {
+  background: #ecf0eb;
+  border-color: rgba(var(--tile-accent-rgb), 0.28);
 }
 
 .nearest-header {
@@ -150,6 +171,12 @@ a.nearest-item {
 
 .nearest-item:hover .nearest-arrow {
   background: var(--surface-selected);
+}
+
+/* After the hover rule above, which it out-ranks by order: a pressed row's arrow circle takes a green tint
+   rather than the hover grey, so it reads against the pressed fill instead of sitting on it as a grey disc. */
+.nearest-item:active .nearest-arrow {
+  background: rgba(var(--tile-accent-rgb), 0.16);
 }
 
 .nearest-item.out-of-radius .nearest-arrow {

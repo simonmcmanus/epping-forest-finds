@@ -243,6 +243,58 @@ test.describe("Nearby row clue snapshots", () => {
     const row = await openRow(page, {});
     await shoot(page, row, "nearby-clue-none.png");
   });
+
+  // A row held down (a finger's press looks the same as the mouse's), shot as its list slot so the sink around it
+  // shows. Motion is on for these, because the pressed row sinks only for visitors who allow it.
+  async function holdDown(page, row) {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await expect(row).toBeVisible();
+    await row.hover();
+    await page.mouse.down();
+    await expect.poll(() => row.evaluate((el) => el.matches(":active"))).toBe(true);
+    await waitForUiToSettle(page);
+    return row.locator("xpath=..");
+  }
+
+  test("snapshot: Nearby row pressed", async ({ page }) => {
+    const row = await openRow(page, {});
+    const slot = await holdDown(page, row);
+    await expect(row.locator(".nearest-community-slot")).toBeEmpty();
+    await expect(slot).toHaveScreenshot("nearby-row-pressed.png");
+  });
+
+  test("snapshot: Nearby row pressed, verified", async ({ page }) => {
+    const row = await openRow(page, { local: { [treeKey]: mine("VERIFIED") } });
+    await expect(row).toHaveClass(/is-verified/);
+    const slot = await holdDown(page, row);
+    await expect(slot).toHaveScreenshot("nearby-row-pressed-verified.png");
+  });
+
+  test("snapshot: Nearby row pressed, beyond radius", async ({ page }) => {
+    await openRow(page, { place: true });
+    // Pubs in reach, then cows 4 km further out than the walking radius reaches: the cows are beyond-radius rows.
+    await page.evaluate(() => {
+      // Standing at the pub: the camera fit that follows needs the position's map point as well.
+      state.userLocation.point = projectLonLat(state.userLocation.longitude, state.userLocation.latitude);
+      const origin = nearbyOrigin();
+      state.cows = [0.04, 0.05, 0.06].map((offset, index) => {
+        const latitude = origin.latitude + offset;
+        const longitude = origin.longitude;
+        return { serialNo: `far-cow-${index}`, latitude, longitude, point: projectLonLat(longitude, latitude) };
+      });
+      state.walkingDistanceMinutes = 30;
+      state.showAllOutsideRadius = false;
+      state.nearestItemsCount = 1000;
+      setOverviewFilters(["pubs", "cows"]);
+      selectOverview();
+    });
+    const beyond = page.locator("#inspectorBody .nearest-item.out-of-radius");
+    await expect(beyond).toHaveCount(3);
+    const row = beyond.first();
+    await expect(row).toHaveCSS("opacity", "0.85");
+    const slot = await holdDown(page, row);
+    await expect(slot).toHaveScreenshot("nearby-row-pressed-beyond-radius.png");
+  });
 });
 
 // The reward a Nearby row plays after a tree check, frozen part-way through so the picture does not depend on

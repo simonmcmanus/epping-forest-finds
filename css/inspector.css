@@ -1867,7 +1867,9 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .nearest-community-others .community-icon { width: 12px; height: 12px; fill: none; }
 .nearest-community-text { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 /* Verified rows keep a quiet green border (a pseudo-element, so only opacity ever changes) under the row's
-   content. After a check the row plays a short reward: the border flashes bright green and settles to the
+   content, in --verified-green: the muted forest green of the row tiles' hover border (css/base.css), at 0.55
+   resting (the same 0.55 ends the wash-verified keyframes and the reduced-motion block below, keep the three in
+   step). After a check the row plays a short reward: the border flashes to the full green and settles to the
    resting border, the row pulses once, the badge pulses a beat later with one ring. Transform and opacity
    only. A report gets the same pulses with a neutral border that fades away and leaves no resting border. */
 .nearest-item.is-verified, .nearest-item.is-just-verified, .nearest-item.is-just-reported { position: relative; isolation: isolate; }

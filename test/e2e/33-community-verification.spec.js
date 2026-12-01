@@ -603,7 +603,7 @@ test.describe("Community place checks", () => {
     await expect(row).toHaveClass(/is-just-verified/, { timeout: 8000 });
     await expect(row).not.toHaveClass(/is-just-verified/, { timeout: 8000 });
     const resting = await row.evaluate((el) => { const cs = getComputedStyle(el, "::before"); return { opacity: Number(cs.opacity), border: cs.borderTopColor }; });
-    expect(resting).toEqual({ opacity: 0.55, border: "rgb(31, 168, 85)" });
+    expect(resting).toEqual({ opacity: 0.55, border: "rgb(47, 121, 83)" });
   });
 
   test("confirming a place earns nothing, sends nothing and hides its check card", async ({ page }) => {

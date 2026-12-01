@@ -35,8 +35,23 @@
   --paper: #e7e5e1;
   --panel: #ffffff;
   --forest: #4f8b62;
-  /* Bright green for a verified Nearby row's border (the reward and the resting mark). */
-  --verified-green: #1fa855;
+  /* The muted forest green of the row tiles' hover border, and so of a verified Nearby row's border
+     (the reward and the resting mark): one green family, no brighter green beside it. */
+  --tile-accent-rgb: 47, 121, 83;
+  --verified-green: rgb(var(--tile-accent-rgb));
+  /* The row tile: a Nearby row (.nearest-item) and a Your Finds row (.community-log-item) share these, so
+     the two lists cannot drift. Pressed sinks the tile (scale, a smaller shadow) into a light green-tinted
+     fill with a deeper green border: a grey fill reads as disabled, and the beyond-radius rows are grey. */
+  --tile-radius: 14px;
+  --tile-border: rgba(0, 0, 0, 0.08);
+  --tile-shadow: 0 2px 7px rgba(27, 65, 43, 0.06);
+  --tile-hover-bg: var(--surface-soft);
+  --tile-hover-border: rgba(var(--tile-accent-rgb), 0.32);
+  --tile-hover-shadow: 0 7px 16px rgba(27, 65, 43, 0.11);
+  --tile-press-bg: #e9f2ec;
+  --tile-press-border: rgba(var(--tile-accent-rgb), 0.5);
+  --tile-press-shadow: 0 1px 3px rgba(27, 65, 43, 0.12);
+  --tile-press-scale: 0.985;
   --buffer: #55a7a0;
   --tree: #2e3a46;
   --nav: #2c4f85;
