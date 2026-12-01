@@ -595,8 +595,11 @@ adds desktop no-JavaScript baselines for both server-rendered surfaces.
 
 A new Ledger edition is emailed to the Brevo mailing list automatically when it is merged. No issue and
 no manual step is involved. `.github/workflows/ledger-email.yml` runs `scripts/ledger-brevo-send.js` on
-a push to `main` that touches `reports/epping-forest-ledger-*.html`, or by hand with an `edition` input
-(`YYYY-MM-DD`, validated).
+a push to `main` that touches `reports/epping-forest-ledger-*.html`, or by hand with an optional `edition` input
+(`YYYY-MM-DD`, validated). Left blank (the default), the script sends the newest valid edition in
+`reports/` (file names strictly matching `epping-forest-ledger-YYYY-MM-DD.html` with a real calendar date)
+and logs which one it chose; with no edition files it fails with a clear error. A non-blank malformed value
+still fails. Gate, live wait and dedupe apply unchanged.
 
 - **Added files only.** The workflow diffs the push with `git diff --name-status` and only `A` lines (the diff runs with `--no-renames`, so a moved file is a delete plus an add, never an `R` line;
   an `R` line never sends)

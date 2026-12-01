@@ -4,8 +4,9 @@ name: Ledger email
 # Only a file ADDED to main counts: an edit to an existing edition never sends.
 # Sends happen only when the repository variable LEDGER_EMAIL_ENABLED is exactly "true";
 # otherwise the run logs a dry run and makes no Brevo call.
-# Manual run: give `edition` (YYYY-MM-DD). An edition that already has a Brevo campaign
-# named "Epping Forest Ledger YYYY-MM-DD" (any status) is skipped.
+# Manual run: give `edition` (YYYY-MM-DD), or leave it blank for the latest edition in
+# reports/. An edition that already has a Brevo campaign named
+# "Epping Forest Ledger YYYY-MM-DD" (any status) is skipped.
 
 on:
   push:
@@ -15,8 +16,9 @@ on:
   workflow_dispatch:
     inputs:
       edition:
-        description: "Edition date to send (YYYY-MM-DD)"
-        required: true
+        description: "Edition date to send (YYYY-MM-DD). Leave blank for the latest edition in reports/"
+        required: false
+        default: ""
         type: string
 
 permissions:

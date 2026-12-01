@@ -4,7 +4,7 @@
  *
  * Run by .github/workflows/ledger-email.yml after an edition file is ADDED to main. Usage:
  *   node scripts/ledger-brevo-send.js reports/epping-forest-ledger-2026-11-28.html [...]
- *   node scripts/ledger-brevo-send.js --edition=2026-11-28
+ *   node scripts/ledger-brevo-send.js --edition=2026-11-28   (a blank --edition= means the latest edition in reports/)
  *   node scripts/ledger-brevo-send.js --name-status-file=added.txt   (raw `git diff --name-status`; only A lines count)
  *
  * Sends only when LEDGER_EMAIL_ENABLED is exactly "true"; otherwise it logs a dry run and makes no call.
@@ -213,7 +213,16 @@ async function run(dates, deps = {}) {
   return result;
 }
 
-async function main(argv) {
+/** Newest valid edition date among the file names in reports/ (bare names or reports/-prefixed paths). */
+function latestEditionDate(names) {
+  const dates = editionDatesFromFiles(names.map((n) => (String(n).startsWith("reports/") ? n : `reports/${n}`)));
+  if (!dates.length) throw new Error("No Ledger editions found in reports/ to send");
+  return dates.sort()[dates.length - 1];
+}
+
+async function main(argv, deps = {}) {
+  const log = (deps.runOptions && deps.runOptions.log) || ((m) => console.log(m));
+  const listReports = deps.listReports || (() => require("node:fs").readdirSync("reports"));
   const dates = [];
   const files = [];
   for (const arg of argv) {
@@ -222,14 +231,21 @@ async function main(argv) {
     if (f) {
       for (const d of addedEditionDates(require("node:fs").readFileSync(f[1], "utf8"))) if (!dates.includes(d)) dates.push(d);
     } else if (m) {
-      if (!isRealDate(m[1])) throw new Error(`Invalid edition date "${m[1]}"; expected YYYY-MM-DD`);
-      dates.push(m[1]);
+      const value = m[1].trim();
+      if (value === "") {
+        const latest = latestEditionDate(listReports());
+        log(`no edition given; using the latest edition in reports/: ${latest}`);
+        if (!dates.includes(latest)) dates.push(latest);
+        continue;
+      }
+      if (!isRealDate(value)) throw new Error(`Invalid edition date "${value}"; expected YYYY-MM-DD`);
+      dates.push(value);
     } else {
       files.push(arg);
     }
   }
   for (const d of editionDatesFromFiles(files)) if (!dates.includes(d)) dates.push(d);
-  await run(dates);
+  return run(dates, deps.runOptions);
 }
 
 if (require.main === module) {
@@ -239,4 +255,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { editionDatesFromFiles, addedEditionDates, buildCampaign, campaignName, findCampaigns, waitUntilLive, run };
+module.exports = { editionDatesFromFiles, addedEditionDates, buildCampaign, campaignName, findCampaigns, waitUntilLive, run, main, latestEditionDate };
