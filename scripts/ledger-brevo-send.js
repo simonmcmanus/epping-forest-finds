@@ -15,6 +15,11 @@
 
 "use strict";
 
+const fs = require("node:fs");
+const path = require("node:path");
+const { buildEmailBody } = require("./ledger-email-body.js");
+
+const REPO_ROOT = path.join(__dirname, "..");
 const SITE_BASE_DEFAULT = "https://www.eppingforestfinds.uk";
 const API_BASE = "https://api.brevo.com/v3";
 const EDITION_FILE = /^reports\/epping-forest-ledger-(\d{4}-\d{2}-\d{2})\.html$/;
@@ -59,6 +64,9 @@ function formatDate(date) {
 }
 
 const editionUrl = (date, base) => `${base}/reports/epping-forest-ledger-${date}.html`;
+const editionPath = (date) => `reports/epping-forest-ledger-${date}.html`;
+const mapPath = (date) => `reports/epping-forest-ledger-${date}-map.png`;
+const mapUrlFor = (date, base) => `${base}/${mapPath(date)}`;
 const campaignName = (date) => `Epping Forest Ledger ${date}`;
 
 /**
@@ -66,16 +74,22 @@ const campaignName = (date) => `Epping Forest Ledger ${date}`;
  * UNVERIFIED: the unsubscribe tag. {{ unsubscribe }} is Brevo's merge tag as commonly documented in its
  * help centre, but the API reference pages do not name it. Check a test send shows a working link.
  */
-function buildCampaign(date, base, env) {
+function buildCampaign(date, base, env, extra = {}) {
   const url = editionUrl(date, base);
   const label = formatDate(date);
-  const htmlContent =
-    `<!doctype html><html lang="en"><body style="font-family:Arial,sans-serif;line-height:1.5">` +
-    `<p>The Epping Forest Ledger for ${label} is out. It covers local news for forest visitors: road and access changes, events, local finds and grazing.</p>` +
-    `<p><a href="${url}">Read the Ledger for ${label}</a></p>` +
-    `<p style="font-size:12px;color:#555">You receive this because you signed up to Epping Forest Finds updates. ` +
-    `<a href="{{ unsubscribe }}">Unsubscribe</a></p>` +
-    `</body></html>`;
+  let htmlContent = extra.editionHtml
+    ? buildEmailBody(extra.editionHtml, { pageUrl: url, label, base, mapUrl: extra.mapUrl || null })
+    : null;
+  if (!htmlContent) {
+    // The edition could not be read or is not recognisable: send the short intro and link.
+    htmlContent =
+      `<!doctype html><html lang="en"><body style="font-family:Arial,sans-serif;line-height:1.5">` +
+      `<p>The Epping Forest Ledger for ${label} is out. It covers local news for forest visitors: road and access changes, events, local finds and grazing.</p>` +
+      `<p><a href="${url}">Read the Ledger for ${label}</a></p>` +
+      `<p style="font-size:12px;color:#555">You receive this because you signed up to Epping Forest Finds updates. ` +
+      `<a href="{{ unsubscribe }}">Unsubscribe</a></p>` +
+      `</body></html>`;
+  }
   return {
     name: campaignName(date),
     subject: `Epping Forest Ledger: ${label}`,
@@ -85,8 +99,7 @@ function buildCampaign(date, base, env) {
   };
 }
 
-async function waitUntilLive(date, { fetch, sleep, now, base, timeoutMs, intervalMs, log }) {
-  const url = editionUrl(date, base);
+async function waitUntilLive(date, { fetch, sleep, now, base, timeoutMs, intervalMs, log, url = editionUrl(date, base) }) {
   const start = now();
   for (;;) {
     let status = 0;
@@ -153,6 +166,8 @@ async function run(dates, deps = {}) {
   const log = deps.log || ((m) => console.log(m));
   const sleep = deps.sleep || ((ms) => new Promise((r) => setTimeout(r, ms)));
   const now = deps.now || Date.now;
+  const readFile = deps.readFile || ((file) => fs.readFileSync(file, "utf8"));
+  const exists = deps.exists || ((file) => fs.existsSync(file));
   const result = { sent: [], skipped: [], dryRun: [] };
   dates = [...new Set(dates)];
 
@@ -181,6 +196,22 @@ async function run(dates, deps = {}) {
   for (const date of dates) {
     try {
       await waitUntilLive(date, { fetch: fetchImpl, sleep, now, base, timeoutMs, intervalMs, log });
+      // The email body is built from the committed edition page. The map image is used only when the
+      // edition has a map PNG beside it (editions before it was introduced have none); it must be live too.
+      const extra = { editionHtml: null, mapUrl: null };
+      try {
+        extra.editionHtml = readFile(path.join(REPO_ROOT, editionPath(date)));
+      } catch {
+        log(`edition ${date} file not readable; sending the short email`);
+      }
+      if (extra.editionHtml && exists(path.join(REPO_ROOT, mapPath(date)))) {
+        try {
+          await waitUntilLive(date, { fetch: fetchImpl, sleep, now, base, timeoutMs, intervalMs, log, url: mapUrlFor(date, base) });
+          extra.mapUrl = mapUrlFor(date, base);
+        } catch (error) {
+          log(`edition ${date} map image never went live; map omitted from the email (${error.message})`);
+        }
+      }
       const matches = await findCampaigns(campaignName(date), call);
       // A draft left by an earlier run whose send failed is sent as it is. If any campaign with the
       // name is not a draft (sent, in_process, queued...), the edition has gone out, so it is skipped
@@ -197,7 +228,7 @@ async function run(dates, deps = {}) {
         if (id === undefined) throw new Error("Brevo did not return the draft campaign id");
         log(`edition ${date} has an unsent draft campaign; sending it`);
       } else {
-        const created = await call("POST", "/emailCampaigns", buildCampaign(date, base, env));
+        const created = await call("POST", "/emailCampaigns", buildCampaign(date, base, env, extra));
         if (!created || created.id === undefined) throw new Error("Brevo did not return a campaign id");
         id = created.id;
       }
@@ -229,7 +260,7 @@ async function main(argv, deps = {}) {
     const m = /^--edition=(.*)$/.exec(arg);
     const f = /^--name-status-file=(.+)$/.exec(arg);
     if (f) {
-      for (const d of addedEditionDates(require("node:fs").readFileSync(f[1], "utf8"))) if (!dates.includes(d)) dates.push(d);
+      for (const d of addedEditionDates(fs.readFileSync(f[1], "utf8"))) if (!dates.includes(d)) dates.push(d);
     } else if (m) {
       const value = m[1].trim();
       if (value === "") {
