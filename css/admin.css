@@ -536,7 +536,6 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 
 /* The legend uses the same glass style as the map controls. */
 .admin-legend {
-  position: absolute;
   background: var(--surface-glass);
   border: 1px solid var(--border-dark);
   border-radius: var(--radius-md);
@@ -546,8 +545,7 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 }
 
 .admin-legend {
-  top: var(--sp-3);
-  right: var(--sp-3);
+  position: static;
   padding: 6px 10px;
   font-size: var(--fs-xs);
   line-height: 1.7;
@@ -839,7 +837,7 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 
 /* Any touch screen (coarse pointer), whatever its width, gets 44px tap targets, and so does a phone-width window with a mouse; wide fine-pointer desktops keep --control-h. */
 @media (pointer: coarse), (max-width: 720px) {
-  .admin-btn, .admin-select, .admin-seg-btn, .admin-track-btn, .admin-map-control { min-height: var(--tap); }
+  .admin-btn, .admin-select, .admin-seg-btn, .admin-track-btn, .admin-map-control, .admin-reports-list button, .admin-reports-listbox summary, .admin-reports-note .admin-layer-retry { min-height: var(--tap); }
   .admin-map-control { min-width: var(--tap); }
   .admin-click-details-close { width: var(--tap); height: var(--tap); top: 4px; right: 4px; }
   .admin-click-title { margin-right: 52px; }
@@ -927,7 +925,8 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
   .admin-map-control.reset { min-width: 64px; }
   .admin-map-controls { top: var(--sp-2); left: var(--sp-2); }
 
-  .admin-legend { top: var(--sp-2); right: var(--sp-2); padding: 4px 8px; line-height: 1.5; }
+  .admin-map-side { top: var(--sp-2); right: var(--sp-2); }
+  .admin-legend { padding: 4px 8px; line-height: 1.5; }
 
   .admin-click-details {
     left: var(--sp-2);
@@ -1098,8 +1097,74 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 }
 .admin-layer-retry:hover { background: var(--surface-raised-hover); }
 
+/* The legend and the layers group stack in one column at the top right, so the controls row at the top left never grows. */
+.admin-map-side {
+  position: absolute;
+  z-index: 2;
+  top: var(--sp-3);
+  right: var(--sp-3);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  max-width: 260px;
+  pointer-events: none;
+}
+.admin-map-layers {
+  pointer-events: auto;
+  background: var(--surface-glass);
+  border: 1px solid var(--border-dark);
+  border-radius: var(--radius-md);
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+  backdrop-filter: blur(var(--glass-blur));
+}
+/* Reports layer: the note under the toggle in the layers group, and the pins' legend swatches. */
+.admin-reports-note {
+  max-width: 240px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 2px 2px 0;
+  color: var(--text-hi);
+  font-size: var(--fs-xs);
+  line-height: 1.4;
+}
+.admin-reports-note.is-idle {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.admin-reports-listbox { flex: 1 0 100%; min-width: 0; }
+.admin-reports-listbox summary { cursor: pointer; min-height: 28px; font-weight: 700; }
+.admin-reports-list { list-style: none; margin: 4px 0 0; padding: 0; max-height: 30vh; overflow-y: auto; display: grid; gap: 4px; }
+.admin-reports-list button { width: 100%; min-height: 36px; text-align: left; padding: 4px 8px; border: 1px solid var(--border-dark); border-radius: var(--radius-sm); background: var(--surface-raised); color: var(--text-hi); font: inherit; cursor: pointer; }
+.admin-reports-list button:hover { background: var(--surface-raised-hover); }
+.admin-map-control.reports { padding: 0 10px; font-size: var(--fs-xs); }
+.admin-map-control.reports[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+.admin-map-control.reports[aria-pressed="true"]::before { content: "\2713" / ""; margin-right: 4px; }
+.admin-legend-report[hidden] { display: none; }
+.admin-legend-pin { display: inline-block; width: 8px; height: 8px; margin: 0 7px 0 1px; background: #ff8a5c; border: 1px solid #fff; vertical-align: middle; }
+.admin-legend-pin.accepted { transform: rotate(45deg); background: #ff8a5c; }
+.admin-legend-pin.pending { background: #8ec5ff; }
+.admin-legend-pin.conflicting { width: 10px; height: 9px; border: 0; background: #e58bff; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+
 /* On a phone the controls are taller (touch-sized): sit below them and left of the legend. */
 @media (max-width: 720px) {
-  .admin-layer-note { top: 76px; left: var(--sp-2); max-width: calc(100% - 140px); }
-  .admin-map-area:has(.admin-layer-note:not(.is-idle)) .admin-click-details { max-height: max(160px, calc(100% - 260px)); }
+  .admin-layer-note { top: 76px; left: var(--sp-2); }
+  .admin-map-side { max-width: 150px; }
+  .admin-layer-note { max-width: calc(100% - 172px); min-width: 0; }
+  /* The sheet stops below whatever the right column and a showing layer note measure (js/admin.js syncSheetClearance). */
+  .admin-map-area:has(#reportsToggleBtn[aria-pressed="true"]) .admin-click-details,
+  .admin-map-area:has(.admin-layer-note:not(.is-idle)) .admin-click-details { max-height: max(96px, calc(100% - var(--admin-sheet-top, 260px) - 14px)); }
 }
