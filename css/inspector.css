@@ -748,17 +748,22 @@ button.settings-toggle.has-update::after {
 }
 
 /* The signed-in person's face in the Community tab (js/points-hud.js): an <img> beside the tab's icon, shown (and
-   the icon hidden) only once the picture has loaded. It is a .nav-icon, so it is sized, pressed and highlighted with
-   the icon it replaces; the ring follows the tab's own colour. */
-.nav-avatar {
+   the icon hidden) only once the picture has loaded. It is a .nav-icon, so it is pressed and highlighted with the
+   icon it replaces; at 22px (a 1px margin keeps the tab's height) it reads the same size as the line icons. The
+   ring follows the tab's own colour while the tab is active. */
+.inspector-actions .nav-icon.nav-avatar {
   display: none;
+  width: calc(22px * var(--icon-scale));
+  height: calc(22px * var(--icon-scale));
+  margin: 1px;
   border-radius: 50%;
   object-fit: cover;
   background: var(--surface-tint);
-  box-shadow: 0 0 0 1.5px rgba(46, 58, 70, 0.28);
+  box-shadow: 0 0 0 1.5px var(--border-soft);
+  pointer-events: none;
 }
 
-.report-toggle.has-avatar .nav-avatar {
+.report-toggle.has-avatar .nav-icon.nav-avatar {
   display: block;
 }
 
@@ -766,17 +771,20 @@ button.settings-toggle.has-update::after {
   display: none;
 }
 
-.report-toggle.has-avatar.screen-active .nav-avatar,
-.report-toggle.has-avatar.nav-pressing .nav-avatar {
+.report-toggle.has-avatar.screen-active .nav-icon.nav-avatar,
+.report-toggle.has-avatar.nav-pressing .nav-icon.nav-avatar {
   box-shadow: 0 0 0 2px currentColor;
 }
 
-/* The points total (js/points-hud.js): a gold pill straddling the nav card's top-right corner, above the tabs and
-   the shared highlight. It is not a tab and never takes a tap. The ring and the confetti sit under the number
-   (inside this element's own stacking context), so the score stays readable while it celebrates. */
+/* The points total (js/points-hud.js): the Community points chip, on the nav card's top-right corner. Its bottom edge
+   sits 1px above the top edge of the tab boxes (the card's 1px border and 7px padding, and the 1px a hovered tab
+   rises), so it grows upward, into the gap
+   above the card, and never covers a tab box, its focus ring or the Settings update dot, whatever its size or digits.
+   It is not a tab and never takes a tap. The ring and the confetti sit under the number (inside this element's own
+   stacking context), so the score stays readable while it celebrates. */
 .nav-points {
   position: absolute;
-  top: -9px;
+  bottom: calc(100% - 6px);
   right: 10px;
   z-index: 3;
   display: inline-flex;
@@ -784,30 +792,27 @@ button.settings-toggle.has-update::after {
   font-variant-numeric: tabular-nums;
 }
 
-.nav-points-body {
+.nav-points .nav-points-body {
   position: relative;
   z-index: 1;
-  display: inline-flex;
-  align-items: center;
   gap: 3px;
-  height: 20px;
-  padding: 0 8px 0 6px;
-  border-radius: 999px;
-  background: var(--c-reward-tint);
-  color: var(--c-reward-ink);
-  box-shadow: inset 0 0 0 1px rgba(197, 139, 0, 0.55), 0 2px 6px rgba(20, 36, 28, 0.2);
-  font-size: 0.72rem;
-  font-weight: 800;
-  line-height: 1;
+  margin: 0;
+  padding: 1px 8px 1px 6px;
+  line-height: 1.05;
   white-space: nowrap;
   transform-origin: center;
 }
 
+/* Reduced motion's stand-in for the celebration: a brief static highlight (the class clears itself). */
+.nav-points.is-reward .nav-points-body {
+  box-shadow: inset 0 0 0 2px var(--c-reward);
+}
+
+/* Outline glyph in the nav icons' style (24px grid, 2px round stroke, currentColor). */
 .nav-points-star {
-  width: 11px;
-  height: 11px;
+  width: 0.95em;
+  height: 0.95em;
   flex: none;
-  color: var(--c-reward);
 }
 
 /* The accessible total ("12 points"); the digits beside it are aria-hidden while they count. */
@@ -818,12 +823,6 @@ button.settings-toggle.has-update::after {
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
-}
-
-/* Reduced motion's stand-in for the celebration: a brief static highlight (the class clears itself). */
-.nav-points.is-reward .nav-points-body {
-  background: #fff4c4;
-  box-shadow: inset 0 0 0 2px var(--c-reward), 0 2px 8px rgba(197, 139, 0, 0.35);
 }
 
 .nav-points-ring {
@@ -858,8 +857,14 @@ button.settings-toggle.has-update::after {
 .nav-points-piece[data-shape="dot"] { border-radius: 50%; }
 .nav-points-piece[data-tone="gold"] { background: var(--c-reward); }
 .nav-points-piece[data-tone="green"] { background: var(--forest); }
-.nav-points-piece[data-tone="cream"] { background: var(--c-reward-tint); box-shadow: 0 0 0 1px rgba(197, 139, 0, 0.5); }
-.nav-points-piece[data-tone="ember"] { background: var(--selected); }
+.nav-points-piece[data-tone="leaf"] { background: var(--verified-green); }
+.nav-points-piece[data-tone="cream"] { background: var(--c-reward-tint); box-shadow: 0 0 0 1px var(--c-reward-ring); }
+
+/* The card is almost opaque, and the confetti pieces are its children: while they animate, skip its backdrop blur. */
+.inspector-actions.is-celebrating {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
 
 @media (prefers-reduced-motion: reduce) {
   .nav-points-ring,
@@ -1738,6 +1743,7 @@ textarea.report-textarea {
   --c-reward: #c58b00;
   --c-reward-ink: #5c4600;
   --c-reward-tint: #fbf0c8;
+  --c-reward-ring: rgba(197, 139, 0, 0.45);
 }
 
 /* Shared visual polish: the inspector is the app's main reading surface, so every screen
@@ -1872,16 +1878,17 @@ textarea.report-textarea {
 .community-points-chip {
   display: inline-flex; align-items: center; margin-right: 6px; padding: 1px 8px; border-radius: 999px;
   font-size: 0.78rem; font-weight: 800; line-height: 1.5; color: var(--c-reward-ink);
-  background: var(--c-reward-tint); box-shadow: inset 0 0 0 1px rgba(197, 139, 0, 0.45);
+  background: var(--c-reward-tint); box-shadow: inset 0 0 0 1px var(--c-reward-ring);
 }
 .community-points-chip.is-zero { color: var(--muted); background: #eef1ec; box-shadow: inset 0 0 0 1px rgba(23, 34, 30, 0.12); }
 
-/* The "+N" chip that flies from the pressed button to the nav's points total (js/points-hud.js). The layer is a
-   fixed overlay above the sheet, the nav and the setup dialog; the chip is placed by its animation alone. */
+/* The "+N" chip that flies from the pressed button to the nav's points total (js/points-hud.js): the points chip,
+   larger. The layer is a fixed overlay above the sheet, the nav and the setup dialog; the chip is placed by its
+   animation alone. */
 .points-hud-layer { position: fixed; inset: 0; z-index: 130; overflow: hidden; pointer-events: none; }
 .points-hud-chip {
   position: absolute; left: 0; top: 0; margin: 0; padding: 4px 12px; font-size: 1rem; line-height: 1.4; opacity: 0;
-  box-shadow: inset 0 0 0 1px rgba(197, 139, 0, 0.55), 0 8px 18px rgba(20, 36, 28, 0.28); will-change: transform, opacity;
+  box-shadow: inset 0 0 0 1px var(--c-reward-ring), var(--c-lift); will-change: transform, opacity;
 }
 @media (prefers-reduced-motion: reduce) { .points-hud-layer { display: none; } }
 

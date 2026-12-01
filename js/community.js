@@ -285,8 +285,10 @@ function communityReadScore() {
 // Points the user has earned on this device that the server's score does not include yet. Only what
 // is certain at the moment of reporting is counted (a verify, a new tree); corrections and second
 // opinions pay out only when others agree, so they wait for the server. A report stops counting
-// once a score computed after it (generatedAt) arrives, unless it is still in the outbox, because
-// that score cannot have seen it. Reports made from too far away or refused never count.
+// once a score computed after it arrives, unless it is still in the outbox, because that score cannot
+// have seen it. "After it" is after it was made or, for a report that waited offline, after it was sent
+// (`sentAt`, stamped when the outbox delivers it): a snapshot rebuilt while it was still waiting cannot
+// include it. Reports made from too far away or refused never count.
 // Mirrors POINTS in netlify/functions/lib/community-points.js (a unit test keeps them equal).
 const COMMUNITY_POINTS = { verify: 1, newTree: 1, adventure: 10 };
 
@@ -294,7 +296,7 @@ function communityPendingScore(local, generatedAt = 0, waitingIds = new Set()) {
   const pending = { points: 0, verified: 0 };
   for (const entry of Object.values(local || {})) {
     if (!entry || entry.counted || entry.far || entry.failed || entry.kind === "place" || entry.kind === "feedback") continue;
-    if (!(Number(entry.ts) > generatedAt || waitingIds.has(entry.id))) continue;
+    if (!(Math.max(Number(entry.ts) || 0, Number(entry.sentAt) || 0) > generatedAt || waitingIds.has(entry.id))) continue;
     if (entry.status === "VERIFIED") {
       pending.points += entry.adventure ? COMMUNITY_POINTS.adventure : COMMUNITY_POINTS.verify;
       pending.verified += 1;
@@ -1126,6 +1128,20 @@ function communityAnnounceArrival(section, kind) {
 
 let communityAnnounceTimer = null;
 
+// A screen reader keeps reading a message for a while, and a second live region written in the meantime can cut
+// it off. So a message says when it should have been read; the nav's points announcement (js/points-hud.js)
+// waits for that instead of writing over it.
+let communityAnnounceBusyUntil = 0;
+const communityNowMs = () => (typeof performance !== "undefined" && performance && typeof performance.now === "function" ? performance.now() : Date.now());
+
+function communityAnnounceReadMs(text) {
+  return Math.min(6000, 1200 + 65 * String(text).length);
+}
+
+function communitySpeechWaitMs() {
+  return Math.max(0, communityAnnounceBusyUntil - communityNowMs());
+}
+
 function communityEnsureAnnouncer() {
   let el = document.getElementById("communityAnnounce");
   if (!el && document.body) {
@@ -1144,6 +1160,7 @@ function communityEnsureAnnouncer() {
 function communityAnnounce(text) {
   const el = communityEnsureAnnouncer();
   if (!el) return;
+  communityAnnounceBusyUntil = communityNowMs() + 60 + communityAnnounceReadMs(text);
   clearTimeout(communityAnnounceTimer);
   el.textContent = "";
   communityAnnounceTimer = setTimeout(() => {
@@ -1970,6 +1987,7 @@ if (typeof window !== "undefined" && window.addEventListener) {
     if (!key) return;
     if (detail.ok) {
       if (detail.response && detail.response.issueUrl) local[key].issueUrl = detail.response.issueUrl;
+      local[key].sentAt = Date.now(); // the next score can only include it if it was built after this
       delete local[key].failed;
       delete local[key].retry;
       communityWriteLocal(local);
@@ -3075,8 +3093,28 @@ function communityRefreshAccount() {
     communityIdentityFailed = result === "failed";
     if (!communityIdentityFailed) communityIdentitySettled = true;
     return result;
-  }).finally(() => { communityAccountInflight = null; });
+  }).finally(() => {
+    communityAccountInflight = null;
+    // Answered or failed: the nav follows now that the flags say which (it holds still while this is in flight).
+    communityPointsHudSync();
+  });
   return communityAccountInflight;
+}
+
+// While /api/auth/me has not answered (or cannot be reached) the remembered account may be a previous person's, so
+// the nav fails closed like the Community screen: no face and no total for a remembered signed-in account until
+// it is confirmed. Offline there is nothing to ask and the last known account stands; the native app has no
+// account; a browser with no one signed in has no one to show.
+function communityHudIdentityHeld() {
+  if (Native.isNative || !navigator.onLine) return false;
+  const known = communityReadAccount();
+  return Boolean(known && known.signedIn) && (!communityIdentitySettled || communityIdentityFailed);
+}
+
+// The account is being switched (the answer is in, the device is not linked yet), so whose face and total
+// belong together is not decided: the nav keeps what it shows until it is.
+function communityHudAccountPending() {
+  return Boolean(communityAccountInflight);
 }
 
 // Until /api/auth/me has answered once on this page, the stored account may be a previous person's, so
@@ -3126,8 +3164,6 @@ async function communityRefreshAccountOnce() {
     communityAccountMemory = account;
     try { localStorage.setItem(COMMUNITY_ACCOUNT_KEY, JSON.stringify(account)); } catch {}
     if (switched || !account.signedIn) localStorage.removeItem(COMMUNITY_LINKED_KEY);
-    // The face follows the answer at once; the total waits until the device is linked, which can change whose it is.
-    if (typeof pointsHudSyncAvatar === "function") pointsHudSyncAvatar();
 
     let note = "";
     if (account.signedIn && account.account) {
@@ -3157,7 +3193,6 @@ async function communityRefreshAccountOnce() {
     communityRenderAccount(account, note);
     return "ok";
   } catch {
-    communityPointsHudSync(); // the account may already have been stored before the failure
     return "failed";
   }
 }

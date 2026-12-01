@@ -436,7 +436,8 @@ icons and minimum 60px-tall targets, scaled by `--icon-scale`; equal-width
 columns keep all five labels visible on narrow phones. Charcoal icons become
 white on the solid charcoal current-screen tile. These navigation glyphs do
 not use the illustrated PNG registry assets; screen headings retain those
-illustrations. No external icon library is loaded.
+illustrations. No external icon library is loaded. The nav's points total (`#navPoints`) carries a
+decorative outline star in the same style (24px viewBox, 2px round stroke, `currentColor`).
 
 The inspector's Back arrow remains inline SVG, with a 30px glyph in a 44px
 target beside the title. The Search heading retains `searchIconHtml()` in

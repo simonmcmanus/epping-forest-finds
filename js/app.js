@@ -771,7 +771,7 @@ async function boot() {
     try { openCommunityOrFeedback(); } catch (error) { console.error(error); }
   }
   // The nav's points total and Community face paint from what is stored (below, with the gates), then follow it.
-  if (typeof pointsHudInit === "function") pointsHudInit();
+  try { if (typeof pointsHudInit === "function") pointsHudInit(); } catch (error) { console.error(error); }
   applyFeatureGates();
   communityRefreshFeatures();
 
