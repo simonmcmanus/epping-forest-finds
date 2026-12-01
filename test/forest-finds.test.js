@@ -714,6 +714,7 @@ globalThis.__forestFindsTest = {
   updateOverviewDirectionArrows,
   directionArrowAngleForWorldPoint,
   setNearbyAnchor,
+  applyNearbyAnchorFromRoute,
   clearNearbyAnchor,
   focusNearbyWithinWalkMinutes,
   roadNavTarget,
@@ -4169,6 +4170,52 @@ test("in 3D tilt a secondary screen still frames the walking ring, past its side
     assert.ok(Math.abs(app.maxNearbyHeadingUpScale(focus, rect) / (ringFit * app.NEARBY_TILT_FIT_ZOOM) - 1) < 1e-9,
       "and the first-person zoom past the ring's sides still applies there");
   });
+});
+
+test("Back onto a linked browse spot keeps the zoom the browse held, flat and in gentle tilt", () => {
+  for (const beta of [0, 35]) {
+    withTiltedNearby({ map3d: false, beta }, () => {
+      const label = beta ? "gentle tilt" : "flat";
+      const frame = app.nearbyFrameRadiusMetres();
+      refitNearbyCamera();
+      const spot = makePoint(app, 51.669, 0.049);
+      app.setNearbyAnchor(spot.latitude, spot.longitude, spot.point);
+      const held = app.state.nearbyZoomRatio;
+      assert.ok(Math.abs(app.nearbyCameraRadiusMetres() / frame - 1) < 1e-2, `${label}: the browse holds the frame the reader had`);
+      // A place opened by its link clears the browse point (showRoutedSelection) and the hold stays for Back.
+      app.state.selected = { type: "tree", item: app.state.trees[0] };
+      app.state.nearbyAnchor = null;
+      assert.equal(app.state.nearbyAutoZoomOff, true, `${label}: the hold survives opening a place`);
+      // Back lands on the entry's #near link: the route is applied afresh, selection cleared, anchor set.
+      app.applyNearbyAnchorFromRoute({ latitude: spot.latitude, longitude: spot.longitude });
+      assert.equal(app.state.nearbyAutoZoomOff, true, `${label}: still held on arriving back at the browse spot`);
+      assert.equal(app.state.nearbyZoomRatio, held, `${label}: the same held zoom`);
+      assert.ok(Math.abs(app.nearbyCameraRadiusMetres() / frame - 1) < 1e-2, `${label}: the browse is framed as it was, not as the ring`);
+    });
+  }
+});
+
+test("a pinch just past the tilt threshold carries the camera's zoom: a hold, no jump, no fall back to the ring", () => {
+  for (const minutes of [5, 1]) {
+    for (const beta of [12.05, 12.5, 14, 20]) {
+      withTiltedNearby({ map3d: false, beta: 0 }, () => {
+        app.state.walkingDistanceMinutes = minutes;
+        const label = `${minutes} min walk, phone at ${beta} degrees`;
+        const flat = refitNearbyCamera();
+        // The phone has just crossed the threshold and the camera has not followed yet: it is still on the flat fit.
+        app.state.tiltBetaSmoothed = beta;
+        app.state.tiltBetaTarget = beta;
+        app.markNearbyAutoZoomOff();
+        const ratio = app.state.nearbyZoomRatio;
+        assert.ok(ratio > 0 && ratio <= 1.05, `${label}: a hold was taken (${ratio})`);
+        const frame = app.nearbyFrameRadiusMetres();
+        const ring = app.walkingDistanceToMetres(minutes);
+        if (minutes === 1) assert.equal(frame, ring, "precondition: the frame is as wide as the ring, the case nearest the guard");
+        assert.ok(Math.abs(app.nearbyCameraRadiusMetres() / frame - 1) < 0.15, `${label}: about the frame the reader had`);
+        assert.ok(Math.abs(refitNearbyCamera() / flat - 1) < 0.005, `${label}: the next fit does not move the camera`);
+      });
+    }
+  }
 });
 
 test("in 3D a browse holds the zoom the reader had for the browse only, and a zoom made while browsing outlives it", () => {

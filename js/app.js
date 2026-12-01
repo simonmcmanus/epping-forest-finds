@@ -495,6 +495,8 @@ let _overlapRectCache = undefined;
 // points with _overlapRectCache — the camera distance is derived from the same visible
 // rect, so anything that invalidates one invalidates the other.
 let _tiltProjectionCache = undefined;
+// Set only while nearbyRingFitScale solves the tilt fit: the sheet counts as open for the tilt perspective too.
+let tiltFitAssumesInspectorOpen = false;
 // See flatProjectionFrame. Declared up here, not beside it: boot() runs before the script reaches the
 // bottom of this file, and a `let` that late would still be in its temporal dead zone.
 let _flatProjectionFrame = null;
@@ -5844,7 +5846,8 @@ function nearbyFrameRadiusMetres(reuse = false) {
 // phone does not ease the frame back to the ring and the radius has no step at the tilt threshold. The tilted
 // camera then solves where that circle lands in its own projection (maxNearbyHeadingUpScale). A nearest row
 // behind you still counts toward the radius -- which rows are behind changes as you turn, and the frame must
-// not -- though full 3D does not draw it and the tilted fit only has to hold the half of the circle ahead.
+// not. In gentle tilt, the only tilt on offer, the whole circle is fitted whatever its rows are. (Full 3D, off
+// for now, does not draw a row behind you and fits only the half of the circle ahead.)
 function nearbyCameraRadiusMetres(reuse = false) {
   if (!nearbyPlainFramingApplies()) return null;
   // Auto zoom is for your own position: a browse anchor never has it (setNearbyAnchor holds the zoom instead).
@@ -5926,7 +5929,13 @@ function nearbyFrameCount(reuse = false) {
 function markNearbyAutoZoomOff(byGesture = true, { carryScale = true } = {}) {
   if (!nearbyPlainFramingApplies()) return;
   if (byGesture) state.nearbyZoomOffByGesture = true;
-  if (state.nearbyAutoZoomOff) { syncNearbyZoomButton(); return; }
+  if (state.nearbyAutoZoomOff) {
+    // Already held. A browse mid-way through setting its anchor must not sync: with the anchor still clear that would
+    // read as a finished browse and give the hold back (Back onto a linked browse spot arrives this way, after the
+    // place that was open has cleared the anchor). The next draw syncs the button.
+    if (byGesture) syncNearbyZoomButton();
+    return;
+  }
   // carryScale false (tapping a group badge): the camera is about to frame the group, so there is no scale to carry;
   // the hold is the ring until a gesture over the group re-derives it from what is on screen.
   if (carryScale) holdNearbyZoomAtCurrentScale(); else state.nearbyZoomRatio = null;
@@ -5950,15 +5959,24 @@ function holdNearbyZoomAtCurrentScale(walkingMinutes = state.walkingDistanceMinu
 }
 
 // The scale (before the zoom buffer) at which the camera fits a circle of this world radius around you: the
-// bottom-edge frame when the phone is flat, the tilt solver's fit of the circle's half ahead when it is tilted. In
-// tilt it always takes the circle's zoom (see nearbyFirstPersonFitZoom): a hold means a circle will be framed.
+// bottom-edge frame when the phone is flat, the tilt solver's fit when it is tilted. In tilt it always takes the
+// circle's zoom (see nearbyFirstPersonFitZoom): a hold means a circle will be framed.
+//
+// The sheet is measured open, as the camera on screen was fitted: minimizing it does not refit the camera. The tilt
+// perspective inside the solver reads its own rect (tiltAvailableAheadCssPx), so it is told to assume the open sheet
+// too; measured as it stood, a pinch with the sheet minimized on a phone carried a circle about 10% too wide.
 function nearbyRingFitScale(worldRadius) {
   const rect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
   if (!tiltActive()) {
     const frame = bottomEdgeRadiusFrame(rect, 1, worldRadius);
     return frame ? frame.scale : null;
   }
-  return nearbyPivotFitScale(walkingRadiusCirclePoints(64, false, worldRadius), !tiltHidesWhatIsBehind(), rect, undefined, false, true);
+  tiltFitAssumesInspectorOpen = true;
+  try {
+    return nearbyPivotFitScale(walkingRadiusCirclePoints(64, false, worldRadius), !tiltHidesWhatIsBehind(), rect, undefined, false, true);
+  } finally {
+    tiltFitAssumesInspectorOpen = false;
+  }
 }
 
 // Browsing a spot holds the zoom the reader had -- except from an open place: the place's own zoom is not a Nearby
