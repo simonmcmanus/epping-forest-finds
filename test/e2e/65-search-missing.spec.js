@@ -176,24 +176,27 @@ test.describe("Search missing snapshots", () => {
       await released;
       await route.continue();
     });
-    await page.goto("/nearby");
-    await expect(page.locator('[data-load-step="trees"]')).toHaveClass(/loading/);
-    await page.click("#searchToggle");
-    await page.fill("#mapSearchInput", QUERY);
-    await expect(page.locator("#mapSearchResults")).toContainText("Still loading trees, results may be incomplete");
-    await expect(page.locator("#mapSearchResults")).not.toContainText("Nothing on the map matches");
-    // The location prompts are not what this snapshot is about (as in setup()).
-    await page.evaluate(() => {
-      for (const id of ["locationGate", "locationInviteBanner", "consentBanner", "compassCalibrationBanner", "adventureBanner"]) {
-        const el = document.getElementById(id);
-        if (el) el.hidden = true;
-      }
-    });
-    await toggle(page).scrollIntoViewIfNeeded();
-    await expect(toggle(page)).toBeVisible();
-    await page.locator("#mapSearchInput").blur();
-    await expect(page).toHaveScreenshot("search-loading-missing.png", { fullPage: false });
-    release();
+    try {
+      await page.goto("/nearby");
+      await expect(page.locator('[data-load-step="trees"]')).toHaveClass(/loading/);
+      await page.click("#searchToggle");
+      await page.fill("#mapSearchInput", QUERY);
+      await expect(page.locator("#mapSearchResults")).toContainText("Still loading trees, results may be incomplete");
+      await expect(page.locator("#mapSearchResults")).not.toContainText("Nothing on the map matches");
+      // The location prompts are not what this snapshot is about (as in setup()).
+      await page.evaluate(() => {
+        for (const id of ["locationGate", "locationInviteBanner", "consentBanner", "compassCalibrationBanner", "adventureBanner"]) {
+          const el = document.getElementById(id);
+          if (el) el.hidden = true;
+        }
+      });
+      await toggle(page).scrollIntoViewIfNeeded();
+      await expect(toggle(page)).toBeVisible();
+      await page.locator("#mapSearchInput").blur();
+      await expect(page).toHaveScreenshot("search-loading-missing.png", { fullPage: false });
+    } finally {
+      release();
+    }
   });
 
   test("snapshot: search missing form, no location", async ({ page }) => {

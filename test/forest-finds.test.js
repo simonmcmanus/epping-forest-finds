@@ -8009,6 +8009,26 @@ test("a Tree report opened from Search still needs an accurate fix", async () =>
   });
 });
 
+for (const [label, accuracy, expected] of [
+  ["unknown", undefined, /^Waiting for a GPS fix…$/],
+  ["poor", 80, /^GPS is only accurate to 80 m\. Step into the open and wait a moment\.$/],
+]) {
+  test(`a Tree report opened from Search keeps the live GPS guidance while the fix is ${label}`, async () => {
+    resetData(app);
+    app.state.userLocation = { ...makePoint(app, 51.6, 0.03), isDefault: false, accuracy };
+    const { wrapper, status, line } = nearbyMissingWrapper("tree", "");
+    wrapper.dataset.origin = "search";
+    wrapper.dataset.query = "oak cafe";
+    await withReportNetwork(app, okResponse, async (sent) => {
+      await app.submitNearbyMissingReport(wrapper);
+      assert.equal(sent.length, 0);
+      assert.match(line.textContent, expected);
+      assert.match(status.textContent, /accurate location/);
+      assert.doesNotMatch(status.textContent, /Choose Place/);
+    });
+  });
+}
+
 test("opened from Search the form starts on Place, says what it sends, and a Nearby form still starts on Tree", () => {
   const search = app.nearbyMissingFormHtml(true, "oak cafe");
   assert.match(search, /value="place" checked/);

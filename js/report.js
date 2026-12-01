@@ -467,7 +467,7 @@ function nearbyMissingLocationText(fix = nearbyMissingFix(), tree = nearbyMissin
     if (fix.ok) return `We'll include where you are now, accurate to about ${Math.max(1, Math.round(fix.accuracy))} m.`;
     return "You don't need to be there. Say where it is in the details.";
   }
-  if (search && !fix.ok) return "Trees need you to be standing at the tree. Choose Place if you're not there.";
+  if (search && !fix.ok && fix.reason === "none") return "Trees need you to be standing at the tree. Choose Place if you're not there.";
   if (fix.ok) {
     const m = Math.max(1, Math.round(fix.accuracy));
     return tree
