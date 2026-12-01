@@ -972,16 +972,20 @@ function communityHighValueLeadHtml(highValue, cls) {
 
 // Put the lead sentences in, or take them out, to match what the card is now.
 function communitySyncHighValueLead(section, highValue) {
-  const specs = [[".community-quiet-copy", "community-high-value-lead"], [".community-head > div", "community-high-value-note"]];
-  for (const [host, cls] of specs) {
-    const el = section.querySelector(host);
-    if (!el) continue;
-    const old = el.querySelector(`.${cls}`);
+  const quiet = section.querySelector(".community-quiet-copy");
+  if (quiet) {
+    const old = quiet.querySelector(".community-high-value-lead");
     if (old) old.remove();
-    if (highValue) el.insertAdjacentHTML("beforeend", communityHighValueLeadHtml(highValue, cls));
+    if (highValue) quiet.insertAdjacentHTML("beforeend", communityHighValueLeadHtml(highValue, "community-high-value-lead"));
   }
-  const sub = section.querySelector("[data-community-sub]");
-  if (sub) sub.textContent = communityQuietSub(communityMetresTo(Number(section.dataset.lat), Number(section.dataset.lon)), "tree", highValue);
+  // In the open header the sentence replaces the subtitle, so the card is no taller than an ordinary one.
+  const sub = section.querySelector(".community-head .community-sub");
+  if (sub) {
+    sub.classList.toggle("community-high-value-note", Boolean(highValue));
+    sub.textContent = highValue ? communityHighValueNote(highValue) : (sub.dataset.sub || sub.textContent);
+  }
+  const quietSub = section.querySelector("[data-community-sub]");
+  if (quietSub) quietSub.textContent = communityQuietSub(communityMetresTo(Number(section.dataset.lat), Number(section.dataset.lon)), "tree", highValue);
 }
 
 function communityCardHtml({ kind, target, lat, lon, tier, reported, sectionClass = "", attrs = "", title, sub, body, highValue = "" }) {
@@ -995,7 +999,7 @@ function communityCardHtml({ kind, target, lat, lon, tier, reported, sectionClas
       </button>
       <div class="community-head${reported ? " community-head-reported" : ""}">
         <span class="community-head-icon">${communityIcon("shield")}</span>
-        <div><span class="community-here-cue">You're at the ${kind === "place" ? "place" : "tree"}</span><h3 class="community-title">${escapeHtml(title)}</h3><p class="community-sub">${escapeHtml(sub)}</p>${communityHighValueLeadHtml(highValue, "community-high-value-note")}</div>
+        <div><span class="community-here-cue">You're at the ${kind === "place" ? "place" : "tree"}</span><h3 class="community-title">${escapeHtml(title)}</h3><p class="community-sub${highValue ? " community-high-value-note" : ""}" data-sub="${escapeHtml(sub)}">${escapeHtml(highValue ? communityHighValueNote(highValue) : sub)}</p></div>
       </div>
       <div class="community-fold" id="${foldId}"><div class="community-fold-inner"><div class="community-body">${body}</div></div></div>
     </section>`;

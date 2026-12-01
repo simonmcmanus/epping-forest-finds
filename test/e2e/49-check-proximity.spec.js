@@ -308,9 +308,6 @@ test.describe("Check card while walking up to a tree", () => {
   test("the subtle hint plays on Verify only when the user is at the tree and the button is on screen", async ({ page, context }) => {
     // A short window, so the detail's scroll range is large enough that scrolled to the bottom the promoted
     // Verify is truly out of the panel's view (the check below proves it rather than assuming it).
-    // A confirmed tree, so the card is the ordinary one (a high-value tree's card adds its sentence and is taller;
-    // its own layout is checked in 65-high-value-trees.spec.js).
-    await page.route("**/api/community/overlay", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: { "tree:17338": { s: "confirmed", n: 2, t: 1 } } }) }));
     await page.setViewportSize({ width: page.viewportSize().width, height: 680 });
     await setup(page, TREE_HASH);
     const scroller = page.locator(".inspector-scroll");
@@ -948,6 +945,9 @@ test.describe("Check chip and near cue layout on phones", () => {
 
       if (width >= 360) test(`at ${width} px the ${kind} near cue is an eyebrow above the title and the subtitle stays on one line`, async ({ page, context }) => {
         await page.setViewportSize({ width, height: 800 });
+        // The ordinary card's one-line subtitle is under test, so the tree is a confirmed one: a high-value tree's
+        // subtitle is replaced by its sentence (65-high-value-trees.spec.js covers that card).
+        if (kind === "tree") await page.route("**/api/community/overlay", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: { "tree:17338": { s: "confirmed", n: 2, t: 1 } } }) }));
         if (kind === "tree") { await setup(page, TREE_HASH); await walkTo(page, context, 4); }
         else { await setup(page); await openPlace(page); await walkTo(page, context, 20); }
         await expect(page.locator(CARD)).toHaveAttribute("data-tier", "near");
