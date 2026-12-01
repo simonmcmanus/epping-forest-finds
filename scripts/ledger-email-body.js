@@ -1,0 +1,234 @@
+/**
+ * Builds the HTML body of the Ledger email from a published edition page (reports/epping-forest-ledger-DATE.html).
+ *
+ * The edition page itself cannot be emailed (a <style> block, inline SVG, data: icons, 100KB+), so this reads
+ * its content (headlines, cards, stats, sources) and re-lays it out as concise email-safe HTML: one 600px column
+ * of tables, every style inline, absolute https links, a hosted PNG for the map. No dependencies.
+ *
+ * One fixed concise format, always: each card is its headline plus a lead of at most LEAD_SENTENCES whole
+ * sentences (about LEAD_MAX_CHARS characters; the first sentence is always kept), linked to its section on the
+ * edition page. The result must stay under EMAIL_SIZE_CAP bytes (Gmail clips near 102KB); if an edition has so
+ * many cards that it would not, the leads are dropped and only headlines and links are sent.
+ * See spec/spec-weekly-report.md "Ledger email".
+ */
+
+"use strict";
+
+const EMAIL_SIZE_CAP = 90000;
+const LEAD_SENTENCES = 2;
+const LEAD_MAX_CHARS = 300;
+
+const COLOURS = { warning: "#fab219", critical: "#d03b3b", event: "#4a3aa7", good: "#2e6b44", grazing: "#9c6b34" };
+const INK = "#181c11";
+const SOFT = "#52514e";
+const PAPER = "#f4f4ec";
+const CARD = "#ffffff";
+const FOREST = "#1d4a2f";
+const FONT = "font-family:Arial,Helvetica,sans-serif;";
+
+const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+/** Inner HTML reduced to text plus <a href> and <strong>, with links made absolute. */
+function cleanInline(html, base) {
+  return String(html)
+    .replace(/<(?!\/?(?:a|strong)\b)[^>]*>/gi, "")
+    .replace(/<a\b[^>]*?href="([^"]*)"[^>]*>/gi, (m, href) => {
+      const abs = /^https?:\/\//i.test(href) ? href : href.startsWith("/") ? base + href : href.startsWith("#") ? "" : "";
+      return abs ? `<a href="${abs}" style="color:${FOREST};">` : "<a>";
+    })
+    .replace(/<strong\b[^>]*>/gi, "<strong>")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+const plain = (html) =>
+  String(html)
+    .replace(/<[^>]*>/g, "")
+    .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#x27;|&#39;/g, "'").replace(/&nbsp;/g, " ")
+    .replace(/\s+/g, " ").trim();
+const first = (re, html) => { const m = re.exec(html); return m ? m[1] : ""; };
+
+function parseCards(inner) {
+  const out = [];
+  const re = /<h3 class="event-subgroup-title">([\s\S]*?)<\/h3>|<div class="card ([^"]*)">([\s\S]*?)(?=<div class="card |<h3 class="event-subgroup-title"|$)/g;
+  let m;
+  while ((m = re.exec(inner))) {
+    if (m[1] !== undefined) { out.push({ group: plain(m[1]) }); continue; }
+    const body = m[3];
+    const paragraphs = [];
+    let src = "";
+    const pre = /<p(?: class="([\w-]+)")?>([\s\S]*?)<\/p>/g;
+    let p;
+    let addr = "";
+    while ((p = pre.exec(body))) {
+      if (p[1] === "addr") addr = p[2];
+      else if (p[1] === "src") src = p[2];
+      else if (!p[1]) paragraphs.push(p[2]);
+    }
+    out.push({
+      kind: (m[2].split(/\s+/).find((c) => c !== "empty") || "event"),
+      empty: /\bempty\b/.test(m[2]),
+      title: first(/<h3>([\s\S]*?)<\/h3>/, body),
+      number: first(/<span class="pin-chip [^"]*">(\d+)<\/span>/, body),
+      status: first(/<span class="status-label [^"]*">([\s\S]*?)<\/span>/, body),
+      addr, paragraphs, src,
+    });
+  }
+  return out;
+}
+
+/** Reads the edition page into plain pieces. Returns null if it has none of the expected sections. */
+function parseEdition(html) {
+  const sections = [];
+  const re = /<section id="(businesses|road|event|grazing)"[^>]*>([\s\S]*?)<\/section>/g;
+  let m;
+  while ((m = re.exec(html))) {
+    sections.push({
+      id: m[1],
+      title: plain(first(/<h2 class="section-title">([\s\S]*?)<\/h2>/, m[2])),
+      sub: first(/<p class="section-sub">([\s\S]*?)<\/p>/, m[2]),
+      cards: parseCards(m[2]),
+    });
+  }
+  if (!sections.length) return null;
+  const mapSection = first(/<section id="map">([\s\S]*?)<\/section>/, html);
+  const stats = [];
+  const sre = /<div class="stat"><div class="n[^"]*">([\s\S]*?)<\/div><div class="lbl">([\s\S]*?)<\/div><\/div>/g;
+  while ((m = sre.exec(html))) stats.push({ n: plain(m[1]), label: plain(m[2]) });
+  const minis = [];
+  const mre = /<span class="badge ([\w-]+)"[^>]*>(\d+)<\/span><div class="txt"><strong>([\s\S]*?)<\/strong><span>([\s\S]*?)<\/span>/g;
+  while ((m = mre.exec(mapSection))) minis.push({ kind: m[1], n: m[2], title: m[3], place: m[4] });
+  const app = first(/<section id="app"[^>]*>([\s\S]*?)<\/section>/, html);
+  const appParas = [];
+  const pre = /<p(?: class="[\w-]+")?>([\s\S]*?)<\/p>/g;
+  while ((m = pre.exec(app))) appParas.push(m[1]);
+  const sources = [];
+  const srcBlock = first(/<footer class="sources">([\s\S]*?)<\/footer>/, html);
+  const lre = /<a href="([^"]+)">([\s\S]*?)<\/a>/g;
+  while ((m = lre.exec(srcBlock))) sources.push({ href: m[1], text: m[2] });
+  const aiNote = first(/<aside class="ai-note">([\s\S]*?)<\/aside>/, html);
+  const aiRe = /<p>([\s\S]*?)<\/p>/g;
+  const ai = [];
+  while ((m = aiRe.exec(aiNote))) ai.push(m[1]);
+  return {
+    heading: plain(first(/<h1 class="title">([\s\S]*?)<\/h1>/, html)),
+    banner: first(/<p class="banner">([\s\S]*?)<\/p>/, html),
+    stats, sections, mapSection: mapSection ? { title: plain(first(/<h2 class="section-title">([\s\S]*?)<\/h2>/, mapSection)), sub: first(/<p class="section-sub">([\s\S]*?)<\/p>/, mapSection), minis } : null,
+    app: { title: plain(first(/<h2 class="section-title">([\s\S]*?)<\/h2>/, app)), paras: appParas, cta: first(/<a class="app-link" href="([^"]+)">([\s\S]*?)<\/a>/, app) },
+    aboutNote: first(/<div class="about-note">([\s\S]*?)<\/div>/, html),
+    sources, ai,
+  };
+}
+
+/** The first LEAD_SENTENCES whole sentences, within LEAD_MAX_CHARS where possible (the first is always kept). */
+function lead(text) {
+  const t = plain(text);
+  const sentences = t.match(/[^.!?]+(?:[.!?]+(?=\s|$)|$)/g) || [t];
+  let out = "";
+  for (const s of sentences.slice(0, LEAD_SENTENCES)) {
+    if (out && (out + s).length > LEAD_MAX_CHARS) break;
+    out += s;
+  }
+  return out.trim();
+}
+
+function section(title, inner, link) {
+  return `<tr><td bgcolor="${PAPER}" style="background:${PAPER};padding:20px 16px 4px 16px;${FONT}">` +
+    `<h2 style="margin:0 0 6px 0;font-size:20px;line-height:1.25;color:${INK};${FONT}">${link ? `<a href="${link}" style="color:${INK};text-decoration:none;">${esc(title)}</a>` : esc(title)}</h2>${inner}</td></tr>`;
+}
+
+function renderCard(card, opts) {
+  if (card.group) return `<h3 style="margin:16px 0 4px 0;font-size:15px;color:${SOFT};${FONT}">${esc(card.group)}</h3>`;
+  const colour = COLOURS[card.kind] || COLOURS.event;
+  const chip = card.number
+    ? `<span style="display:inline-block;min-width:20px;padding:1px 6px;margin-right:6px;border-radius:10px;background:${colour};color:${card.kind === "warning" ? "#4a3200" : "#ffffff"};font-size:13px;font-weight:bold;text-align:center;">${esc(card.number)}</span>`
+    : "";
+  const status = card.status ? ` <span style="font-size:13px;color:${SOFT};">(${esc(plain(card.status))})</span>` : "";
+  const text = opts.headlinesOnly ? "" : lead(card.paragraphs.map(plain).join(" "));
+  const body = text ? `<p style="margin:6px 0 0 0;font-size:15px;line-height:1.5;color:${INK};${FONT}">${esc(text)}</p>` : "";
+  const link = `${opts.pageUrl}#${opts.sectionId}`;
+  const more = card.empty ? "" : `<p style="margin:6px 0 0 0;font-size:14px;${FONT}"><a href="${link}" style="color:${FOREST};">Read more</a></p>`;
+  const src = "";
+  const addr = card.addr ? `<p style="margin:2px 0 0 0;font-size:13px;color:${SOFT};${FONT}">${cleanInline(card.addr, opts.base)}</p>` : "";
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:10px 0;"><tr>` +
+    `<td width="5" bgcolor="${colour}" style="background:${colour};font-size:0;line-height:0;">&nbsp;</td>` +
+    `<td bgcolor="${CARD}" style="background:${CARD};padding:10px 12px;${FONT}">` +
+    `<h3 style="margin:0;font-size:17px;line-height:1.3;color:${INK};${FONT}">${chip}${card.empty ? esc(plain(card.title)) : `<a href="${opts.pageUrl}#${opts.sectionId}" style="color:${INK};text-decoration:none;">${esc(plain(card.title))}</a>`}${status}</h3>${addr}${body}${more}` +
+    `</td></tr></table>`;
+}
+
+function render(parsed, ctx, opts) {
+  const { pageUrl, label, base, mapUrl } = ctx;
+  const readOnline = `<a href="${pageUrl}" style="color:${FOREST};font-weight:bold;">Read online</a>`;
+  const button = `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:14px 0;"><tr><td bgcolor="${FOREST}" style="background:${FOREST};border-radius:6px;padding:12px 20px;${FONT}"><a href="${pageUrl}" style="color:#ffffff;font-size:17px;font-weight:bold;text-decoration:none;${FONT}">Read the full Ledger</a></td></tr></table>`;
+  const rows = [];
+  rows.push(`<tr><td bgcolor="${FOREST}" style="background:${FOREST};padding:20px 16px;${FONT}">` +
+    `<p style="margin:0;font-size:13px;letter-spacing:1px;text-transform:uppercase;color:#cfe3d4;${FONT}">Epping Forest Ledger</p>` +
+    `<h1 style="margin:4px 0 0 0;font-size:26px;line-height:1.2;color:#ffffff;${FONT}">${esc(parsed.heading || label)}</h1></td></tr>`);
+  const banner = parsed.banner ? `<p style="margin:0 0 12px 0;font-size:16px;line-height:1.5;color:${INK};${FONT}">${cleanInline(parsed.banner, base)}</p>` : "";
+  let stats = "";
+  if (parsed.stats.length) {
+    const cells = parsed.stats.map((s) => `<td width="33%" valign="top" bgcolor="${CARD}" style="background:${CARD};padding:8px;border:2px solid ${PAPER};text-align:center;${FONT}">` +
+      `<div style="font-size:20px;font-weight:bold;color:${INK};${FONT}">${esc(s.n)}</div><div style="font-size:12px;line-height:1.3;color:${SOFT};${FONT}">${esc(s.label)}</div></td>`);
+    const trs = [];
+    for (let i = 0; i < cells.length; i += 3) {
+      const row = cells.slice(i, i + 3);
+      while (row.length < 3) row.push("<td></td>");
+      trs.push(`<tr>${row.join("")}</tr>`);
+    }
+    stats = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${trs.join("")}</table>`;
+  }
+  rows.push(`<tr><td bgcolor="${PAPER}" style="background:${PAPER};padding:16px 16px 0 16px;${FONT}">${banner}${stats}` +
+    `<p style="margin:12px 0 0 0;font-size:14px;color:${SOFT};${FONT}">A short summary of each item. ${readOnline} for the full text, sources and the interactive map.</p>${button}</td></tr>`);
+
+  if (mapUrl && parsed.mapSection) {
+    const minis = parsed.mapSection.minis.map((x) =>
+      `<tr><td valign="top" style="padding:2px 8px 2px 0;font-size:14px;font-weight:bold;color:${INK};${FONT}">${esc(x.n)}</td>` +
+      `<td style="padding:2px 0;font-size:14px;line-height:1.4;color:${INK};${FONT}">${plain(x.title) ? esc(plain(x.title)) : ""} <span style="color:${SOFT};">${esc(plain(x.place))}</span></td></tr>`).join("");
+    const alt = "Map of Epping Forest and the surrounding towns with numbered pins for this week's items, listed below the map.";
+    rows.push(section(parsed.mapSection.title,
+      `<p style="margin:0 0 10px 0;font-size:14px;color:${SOFT};${FONT}">${cleanInline(parsed.mapSection.sub, base)}</p>` +
+      `<a href="${pageUrl}#map"><img src="${mapUrl}" width="568" alt="${esc(alt)}" style="display:block;width:100%;max-width:568px;height:auto;border:0;"></a>` +
+      (minis ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:10px;">${minis}</table>` : "") ));
+  }
+
+  for (const sec of parsed.sections) {
+    const cards = sec.cards.map((c) => renderCard(c, { ...opts, base, pageUrl, sectionId: sec.id })).join("");
+    rows.push(section(sec.title, `<p style="margin:0 0 6px 0;font-size:14px;color:${SOFT};${FONT}">${cleanInline(sec.sub, base)}</p>${cards}`, `${pageUrl}#${sec.id}`));
+  }
+
+  if (parsed.app.title) {
+    const cta = /^https?:/.test(parsed.app.cta) ? `<p style="margin:8px 0 0 0;font-size:15px;${FONT}"><a href="${parsed.app.cta}" style="color:${FOREST};font-weight:bold;">Get early access updates</a></p>` : "";
+    rows.push(section(parsed.app.title, parsed.app.paras.slice(0, 2).map((p) => `<p style="margin:6px 0 0 0;font-size:15px;line-height:1.5;color:${INK};${FONT}">${cleanInline(p, base)}</p>`).join("") + cta));
+  }
+  if (parsed.sources.length) {
+    const lis = parsed.sources.map((s) => `<li style="margin:3px 0;"><a href="${s.href}" style="color:${FOREST};">${s.text}</a></li>`).join("");
+    rows.push(section("Sources used in this report", `<ul style="margin:0 0 8px 0;padding-left:20px;font-size:13px;line-height:1.4;color:${INK};${FONT}">${lis}</ul>`));
+  }
+  const notes = [parsed.aboutNote, ...parsed.ai].filter(Boolean).map((p) => `<p style="margin:6px 0 0 0;font-size:13px;line-height:1.4;color:${SOFT};${FONT}">${cleanInline(p, base)}</p>`).join("");
+  rows.push(`<tr><td bgcolor="${PAPER}" style="background:${PAPER};padding:12px 16px;${FONT}">${notes}</td></tr>`);
+  rows.push(`<tr><td bgcolor="${PAPER}" style="background:${PAPER};padding:12px 16px 24px 16px;${FONT}">` +
+    `${button}<p style="margin:0;font-size:14px;${FONT}">${readOnline}: <a href="${pageUrl}" style="color:${FOREST};">${esc(label)}</a></p>` +
+    `<p style="margin:10px 0 0 0;font-size:12px;color:${SOFT};${FONT}">You receive this because you signed up to Epping Forest Finds updates. <a href="{{ unsubscribe }}" style="color:${FOREST};">Unsubscribe</a></p></td></tr>`);
+
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">` +
+    `<meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"><title>Epping Forest Ledger: ${esc(label)}</title></head>` +
+    `<body bgcolor="${PAPER}" style="margin:0;padding:0;background:${PAPER};">` +
+    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${PAPER}" style="background:${PAPER};"><tr><td align="center">` +
+    `<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" bgcolor="${PAPER}" style="width:100%;max-width:600px;background:${PAPER};">${rows.join("")}</table>` +
+    `</td></tr></table></body></html>`;
+}
+
+/**
+ * @param {string} editionHtml published edition page
+ * @param {{pageUrl:string,label:string,base:string,mapUrl?:string|null}} ctx
+ * @returns {string|null} email HTML, or null if the page is not a recognisable edition
+ */
+function buildEmailBody(editionHtml, ctx) {
+  const parsed = parseEdition(String(editionHtml));
+  if (!parsed) return null;
+  const full = render(parsed, ctx, {});
+  if (Buffer.byteLength(full) <= EMAIL_SIZE_CAP) return full;
+  return render(parsed, ctx, { headlinesOnly: true });
+}
+
+module.exports = { buildEmailBody, parseEdition, EMAIL_SIZE_CAP, LEAD_SENTENCES, LEAD_MAX_CHARS };

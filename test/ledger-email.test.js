@@ -334,3 +334,130 @@ test("an edition listed twice, by file or by name-status line, is sent once", as
   assert.strictEqual(world.calls.brevo.filter((c) => c.method === "POST" && c.path === "/emailCampaigns").length, 1);
   assert.strictEqual(world.sent.length, 1);
 });
+
+// ---- Email body: the whole edition is in the email ----
+const fsx = require("node:fs");
+const pathx = require("node:path");
+const EDITION = "2026-11-28";
+const editionHtml = fsx.readFileSync(pathx.join(__dirname, "..", "reports", `epping-forest-ledger-${EDITION}.html`), "utf8");
+const decode = (s) => s.replace(/&amp;/g, "&").replace(/&#x27;|&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"');
+const textOf = (html) => decode(html.replace(/<[^>]*>/g, " ")).replace(/\s+/g, " ");
+const headlines = () => [
+  ...[...editionHtml.matchAll(/<h2 class="section-title">([\s\S]*?)<\/h2>/g)].map((m) => decode(m[1].replace(/<[^>]*>/g, ""))),
+  ...[...editionHtml.matchAll(/<div class="card (?:warning|event|critical|good|grazing)">[\s\S]*?<h3>([\s\S]*?)<\/h3>/g)].map((m) => decode(m[1].replace(/<[^>]*>/g, ""))),
+];
+const campaign = (extra) => ledger.buildCampaign(EDITION, "https://site.test", { ...ENABLED, BREVO_LIST_ID: "7" }, extra);
+
+test("the email carries every section and card headline, the Read online link and the unsubscribe link", () => {
+  const html = campaign({ editionHtml, mapUrl: `https://site.test/reports/epping-forest-ledger-${EDITION}-map.png` }).htmlContent;
+  const text = textOf(html);
+  const wanted = headlines().filter((h) => !/^A little closer|^Take the forest/.test(h) || /Take the forest/.test(h));
+  assert.ok(wanted.length > 8);
+  for (const h of wanted) assert.ok(text.includes(h), `missing headline: ${h}`);
+  assert.ok(text.includes("Read online"));
+  assert.ok(html.includes(`href="https://site.test/reports/epping-forest-ledger-${EDITION}.html"`));
+  assert.strictEqual(html.split("{{ unsubscribe }}").length - 1, 1);
+  assert.ok(text.includes("Sources used in this report"));
+  assert.ok(text.includes("Epping Christmas Market"), "grazing/event cards are present");
+  assert.ok(text.includes("Where the cattle are grazing"));
+});
+
+test("the email is email-safe: no style block, svg, data: URIs, scripts or CSS variables, and images have alt text", () => {
+  const html = campaign({ editionHtml, mapUrl: "https://site.test/m.png" }).htmlContent;
+  assert.ok(!/<style|<svg|<script|data:|var\(--|<link/i.test(html));
+  const imgs = html.match(/<img\b[^>]*>/g) || [];
+  assert.ok(imgs.length >= 1);
+  for (const img of imgs) {
+    assert.ok(/ alt="[^"]+"/.test(img), img);
+    assert.ok(/ src="https:\/\//.test(img), img);
+  }
+  for (const href of html.match(/href="[^"]*"/g)) assert.ok(/^href="(https:\/\/|\{\{ unsubscribe \}\})/.test(href), href);
+});
+
+test("the map is an absolute-URL image placed in the email when the edition has one, and omitted otherwise", () => {
+  const withMap = campaign({ editionHtml, mapUrl: `https://site.test/reports/epping-forest-ledger-${EDITION}-map.png` }).htmlContent;
+  assert.ok(withMap.includes(`src="https://site.test/reports/epping-forest-ledger-${EDITION}-map.png"`));
+  const without = campaign({ editionHtml, mapUrl: null }).htmlContent;
+  assert.ok(!/<img\b/.test(without));
+  assert.ok(without.includes("Read online"));
+});
+
+test("the real 2026-11-28 edition fits well under the size cap", () => {
+  const body = require("../scripts/ledger-email-body.js");
+  const html = campaign({ editionHtml, mapUrl: "https://site.test/m.png" }).htmlContent;
+  assert.ok(Buffer.byteLength(html) < body.EMAIL_SIZE_CAP, `${Buffer.byteLength(html)} bytes`);
+  assert.ok(body.EMAIL_SIZE_CAP <= 90000);
+});
+
+test("each item is a headline and a one-to-two sentence summary linked to the edition, not its full text", () => {
+  const html = campaign({ editionHtml, mapUrl: null }).htmlContent;
+  const text = textOf(html);
+  // The long Thames Water card keeps its headline and first sentence but not its later detail.
+  assert.ok(text.includes("High Beech, Loughton water mains replacement"));
+  assert.ok(text.includes("A roughly 19km, three-year mains replacement across more than 60 roads in Loughton."));
+  assert.ok(!text.includes("England's Lane and Staples Road are scheduled"), "later detail stays on the edition page");
+  assert.ok(html.includes('href="https://site.test/reports/epping-forest-ledger-2026-11-28.html#road"'));
+  assert.ok(html.includes('href="https://site.test/reports/epping-forest-ledger-2026-11-28.html#event"'));
+  assert.ok(text.includes("Read the full Ledger"));
+  assert.ok(html.split("Read the full Ledger").length - 1 >= 2, "the full-Ledger link is at the top and the bottom");
+  assert.ok(text.includes("1311") && text.includes("Places to eat, drink & shop"), "the stat strip is kept");
+});
+
+test("an edition with very many items stays under the cap and keeps every headline", () => {
+  const body = require("../scripts/ledger-email-body.js");
+  const long = "This is a long sentence about works near the forest that goes on. Second sentence here. Third sentence is dropped. ".repeat(3);
+  const cards = Array.from({ length: 100 }, (_, n) =>
+    `<div class="card warning"><div class="card-head"><h3>Headline number ${n}</h3></div><p class="addr">Loughton</p><p>${long}</p><p class="src">Source: <a href="https://example.org/${n}">Org ${n}</a></p></div>`).join("");
+  const big = `<h1 class="title">Test</h1><section id="road"><h2 class="section-title">Road things</h2><div class="cards">${cards}</div></section>`;
+  const out = body.buildEmailBody(big, { pageUrl: "https://site.test/p.html", label: "x", base: "https://site.test", mapUrl: null });
+  assert.ok(Buffer.byteLength(out) <= body.EMAIL_SIZE_CAP, `${Buffer.byteLength(out)}`);
+  const text = textOf(out);
+  for (let n = 0; n < 100; n += 1) assert.ok(text.includes(`Headline number ${n}`));
+  const small = body.buildEmailBody(
+    `<h1 class="title">T</h1><section id="road"><h2 class="section-title">Road</h2><div class="cards">${cards.split('<div class="card ').slice(1, 4).map((c) => '<div class="card ' + c).join("")}</div></section>`,
+    { pageUrl: "https://site.test/p.html", label: "x", base: "https://site.test", mapUrl: null });
+  assert.ok(textOf(small).includes("Second sentence here."));
+  assert.ok(!textOf(small).includes("Third sentence"), "leads are at most two sentences");
+});
+
+test("a live send posts the concise body, adds the hosted map when the edition has one, and waits for it", async () => {
+  const world = fakeWorld({ siteStatus: (u, n) => (u.endsWith("-map.png") && n < 4 ? 404 : 200) });
+  const { options } = opts(world, {}, { readFile: () => editionHtml, exists: () => true });
+  await ledger.run([EDITION], options);
+  const c = world.created[0];
+  assert.ok(c.htmlContent.includes(`https://site.test/reports/epping-forest-ledger-${EDITION}-map.png`));
+  assert.ok(textOf(c.htmlContent).includes("Sources used in this report"));
+  assert.ok(world.calls.site.some((u) => u.endsWith("-map.png")), "the map image is polled before sending");
+});
+
+test("an edition without a map image is sent with the concise body and no image", async () => {
+  const world = fakeWorld();
+  const { options } = opts(world, {}, { readFile: () => editionHtml, exists: () => false });
+  await ledger.run([EDITION], options);
+  const c = world.created[0];
+  assert.ok(!/<img\b/.test(c.htmlContent));
+  assert.ok(textOf(c.htmlContent).includes("Where the cattle are grazing"));
+  assert.ok(!world.calls.site.some((u) => u.endsWith("-map.png")));
+});
+
+test("an unreadable edition file falls back to the short email with the link", async () => {
+  const world = fakeWorld();
+  const { options } = opts(world, {}, { readFile: () => { throw new Error("ENOENT"); }, exists: () => false });
+  await ledger.run([EDITION], options);
+  const c = world.created[0];
+  assert.ok(c.htmlContent.includes("Read the Ledger for 28 November 2026"));
+  assert.ok(c.htmlContent.includes("{{ unsubscribe }}"));
+});
+
+test("every published edition produces an email well under the cap with its headlines", () => {
+  const dir = pathx.join(__dirname, "..", "reports");
+  for (const f of fsx.readdirSync(dir).filter((n) => /^epping-forest-ledger-\d{4}-\d{2}-\d{2}\.html$/.test(n))) {
+    const html = fsx.readFileSync(pathx.join(dir, f), "utf8");
+    const out = ledger.buildCampaign(f.slice(22, 32), "https://site.test", { ...ENABLED, BREVO_LIST_ID: "7" }, { editionHtml: html, mapUrl: null }).htmlContent;
+    assert.ok(Buffer.byteLength(out) < 60000, f);
+    assert.ok(out.includes("{{ unsubscribe }}"), f);
+    for (const m of html.matchAll(/<section id="(?:road|event)"[\s\S]*?<h2 class="section-title">([\s\S]*?)<\/h2>/g)) {
+      assert.ok(textOf(out).includes(decode(m[1].replace(/<[^>]*>/g, ""))), `${f}: ${m[1]}`);
+    }
+  }
+});

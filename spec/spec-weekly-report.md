@@ -411,6 +411,7 @@ rejects a request past 22 comma-joined ids regardless of which ones.
 - `scripts/report/render_report.py` — entry point; renders the page
 - `scripts/report/template.py` — design system (CSS, font links)
 - `scripts/report/categories.py` — finding categories (opening/closing/road/event/grazing)
+- `scripts/report/png_map.py` — the same map as a static PNG for the Ledger email (standard library only; tests in `scripts/test_png_map.py`)
 - `scripts/report/svg_map.py`, `geo.py`, `places.py` — the "This week on the map" SVG
 - `scripts/report/png_icon.py` — dependency-free PNG reader/writer used to shrink an app icon to pin size and inline it
 - `scripts/report/jargon_guard.py` — refuses to write a report containing developer jargon
@@ -615,8 +616,36 @@ a push to `main` that touches `reports/epping-forest-ledger-*.html`, or by hand 
   never double-send. The list is read with only `limit` and `offset`, so no status filter hides a campaign. A
   campaign with a different name does not block. If the list cannot be read, nothing is sent.
 - **Send.** One campaign is created to the list `BREVO_LIST_ID` from `BREVO_SENDER_EMAIL` /
-  `BREVO_SENDER_NAME`, with subject `Epping Forest Ledger: D Month YYYY`, a short intro, the edition link
-  and an unsubscribe link, then sent immediately with `sendNow`. The copy is marked for owner review.
+  `BREVO_SENDER_NAME`, with subject `Epping Forest Ledger: D Month YYYY`, then sent immediately with
+  `sendNow`. The body is the whole edition (see "Email body"); the subject and fallback copy are marked
+  for owner review.
+- **Email body.** The email is a concise summary that links to the full edition, in one fixed format.
+  `scripts/ledger-email-body.js` reads the committed edition page
+  (`reports/epping-forest-ledger-YYYY-MM-DD.html` in the checkout; the structured report data is never
+  committed, so the page is the source) and lays it out as email-safe HTML: one 600px column of tables,
+  every style inline, no `<style>`, SVG, `data:` URIs, scripts or CSS variables, light colours set
+  explicitly on every block so dark-mode clients stay readable, absolute `https` links only, alt text on
+  every image. In order it has: the headline and intro, the stat strip, a prominent "Read the full Ledger"
+  button, the map image, every section (shops and pubs, road and access, events including "coming up",
+  grazing cattle) with every card, the app advert, the Sources list, the AI note, a second "Read the full
+  Ledger" button and the single `{{ unsubscribe }}` link. Each card is its headline, its place line and a
+  lead of at most two whole sentences (the first sentence is always kept; the second is dropped if the two
+  together pass 300 characters), never the full text. Headlines, section titles and "Read more" links go to
+  the section's anchor (`#road`, `#event`, ...) on the edition page; cards have no anchors of their own.
+  The empty "Nothing to report" card has no link. Per-card source links are not repeated; the Sources list
+  and the full text are on the edition page. If the file cannot be read or has none of the expected
+  sections the short intro-and-link email is sent instead, never a failure.
+- **Map image.** The map in the email is a hosted PNG, `reports/epping-forest-ledger-YYYY-MM-DD-map.png`,
+  linked by absolute URL (inline SVG cannot be emailed). `render_report.py` writes it beside the edition
+  page using `scripts/report/png_map.py`, which draws the forest outline, towns and numbered pins with the
+  standard library only (no imaging dependency), and the weekly Ledger commits it with the page. When the
+  PNG is in the checkout the script also waits for its public URL to return 200 before sending (same
+  interval and timeout as the page). Editions published before the PNG existed (for example 2026-11-28)
+  have none: the email then omits the image and keeps the full text and the "Read online" link.
+- **Size cap.** Gmail clips messages near 102KB, so the HTML is capped at `EMAIL_SIZE_CAP` (90,000 bytes).
+  The concise format is about 25-45KB for every current edition. If an edition ever had so many cards that
+  it would pass the cap, the leads are dropped and only headlines and links are sent. Sections and
+  headlines are never dropped.
 - **Concurrency.** All runs share one concurrency group (`ledger-send`) and are never cancelled, so runs
   serialise and each run's dedupe sees the campaign an earlier run created; a push and a manual dispatch
   for the same edition cannot both send. The trade-off is that GitHub keeps only one pending run per group,
