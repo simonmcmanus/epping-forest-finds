@@ -122,9 +122,11 @@ jobs:
             fail the original defect rather than mirror its implementation.
             Report only verified P0-P2 issues introduced by the PR. Anchor each
             finding on a changed line when one exists: RIGHT for additions, LEFT
-            for deletions. A finding on a line the PR did not change is still
-            published, in the review body, as long as it is in a file the PR
-            changes. A finding's line is its
+            for deletions. A finding on a line the PR did not change (for example
+            a caller the change breaks) is still published, in the review body, if
+            its file has a patch_file. A finding on a file whose patch_file is
+            null cannot be published: anchor it on a patched file or leave it out.
+            A finding's line is its
             line number in the changed file (the new file for RIGHT, the old file
             for LEFT), worked out from the hunk headers (@@ -a,b +c,d @@), not the
             line number shown when you read a patch file. A finding must explain
