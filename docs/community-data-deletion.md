@@ -27,7 +27,7 @@ From the Community store: the reports, the per-device index, the device's link a
 ## 4. What you have to do by hand
 - **Issues listed under `pending` or `failed`:** open each on GitHub and edit or close it. They contain no device id, but their text is the person's.
 - **Auth0:** if they signed in, delete their user in the Auth0 dashboard. The deletion above removes our link to it, not Auth0's record.
-- **Not covered here:** usage tracking events (privacy page section 1, own retention), Google Analytics, and the mailing list (EmailOctopus, section 12). Handle those through their own routes if the request includes them.
+- **Not covered here:** usage tracking events (privacy page section 1, own retention), Google Analytics, and the mailing list (Brevo, section 12). Handle those through their own routes if the request includes them.
 
 ## 5. Reply
 Tell the person it is done and what was and was not covered. Keep no copy of the recovery code.
