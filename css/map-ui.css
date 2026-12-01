@@ -199,7 +199,7 @@ a.nearest-item {
 /* A hovered beyond-radius row's arrow circle takes a quiet tint, so hovering it is not a dead spot: the rule above would
    otherwise win over .nearest-item:hover .nearest-arrow (same specificity, later). Quieter than the inside row's hover disc. */
 .nearest-item.out-of-radius:hover .nearest-arrow {
-  background: rgba(var(--tile-accent-rgb), 0.06);
+  background: rgba(var(--tile-accent-rgb), 0.08);
 }
 
 /* A pressed beyond-radius row's arrow circle takes a green tint too, but a quieter one than the in-radius row's

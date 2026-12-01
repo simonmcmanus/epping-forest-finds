@@ -2087,6 +2087,20 @@ test.describe("Your Finds tiles", () => {
       await letGo(page);
     });
   }
+
+  for (const [motion, expected] of [["no-preference", "matrix(1, 0, 0, 1, 0, -1)"], ["reduce", "none"]]) {
+    test(`a hovered Your Finds tile ${expected === "none" ? "keeps its hover fill and border but does not lift" : "lifts a pixel"} when the visitor's motion preference is ${motion}`, async ({ page }) => {
+      const { place } = await openYourFinds(page);
+      await page.emulateMedia({ reducedMotion: /** @type {"no-preference" | "reduce"} */ (motion) });
+      await place.scrollIntoViewIfNeeded();
+      const box = await place.boundingBox();
+      await page.mouse.move(box.x + 8, box.y + 8);
+      await expect(place).toHaveCSS("border-top-color", "rgba(47, 121, 83, 0.32)");
+      await waitForUiToSettle(page);
+      await expect(place).toHaveCSS("transform", expected);
+      await page.mouse.move(1, 1);
+    });
+  }
 });
 
 // A Your Finds tile is the Nearby row's shape: the icon beside the name, the status line and the outcome pill in one

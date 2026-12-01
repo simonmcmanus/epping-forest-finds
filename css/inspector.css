@@ -2547,6 +2547,7 @@ dd {
   background: var(--tile-press-bg); border-color: var(--tile-press-border); box-shadow: var(--tile-press-shadow); transform: scale(var(--tile-press-scale));
 }
 @media (prefers-reduced-motion: reduce) {
+  .community-log-item:has(.community-log-name a):hover { transform: none; }
   .community-log-item:has(.community-log-name a):active:not(:has(.community-issue-link:active, .community-link:active)) { transform: none; }
 }
 .community-log-item:has(.community-log-name a:focus-visible) { outline: 2px solid var(--tree); outline-offset: 2px; }

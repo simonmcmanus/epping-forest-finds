@@ -624,6 +624,12 @@ test.describe("Your Finds tile with a long name", () => {
     await openYourFindsLog(page, 2);
     const long = page.locator(".community-log-item").filter({ hasText: "Crossroads" });
     const short = page.locator(".community-log-item").filter({ hasText: "A note" });
+    await expect(long.locator(".community-log-name")).toContainText("The Old Windmill Public House");
+    await expect(long.locator(".community-pill")).toBeVisible();
+    await expect(short.locator(".community-pill")).toBeVisible();
+    await settle(page);
+    // The wrapped name is read once the geometry has stopped changing.
+    await expect.poll(async () => (await measure(long)).nameLines).toBeGreaterThan(1.5);
     const [l, sh] = [await measure(long), await measure(short)];
     expect(l.nameLines, "the name wraps onto more than one line").toBeGreaterThan(1.5);
     expect(l.height, "so the tile grows past the floor").toBeGreaterThan(l.floor + 4);
@@ -650,8 +656,7 @@ test.describe("Your Finds tile with a long name", () => {
     await setup(page, "/community");
     await page.addStyleTag({ content: "html { font-size: 24px; }" });
     await expect(page.locator("#communityLog.is-loading .community-skel-rows span").first()).toBeVisible();
-    const skeleton = await page.locator(".community-skel-rows span").first().evaluate((el) => el.getBoundingClientRect().height);
-    expect(skeleton, "a skeleton row stays at 5.5rem of the larger text").toBeCloseTo(5.5 * 24, 0);
+    await expect.poll(() => page.locator(".community-skel-rows span").first().evaluate((el) => el.getBoundingClientRect().height), "a skeleton row stays at 5.5rem of the larger text").toBeCloseTo(5.5 * 24, 0);
   });
 
   test("snapshot: community screen, Your Finds long name", async ({ page }) => {
