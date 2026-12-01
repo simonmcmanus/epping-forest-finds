@@ -2061,6 +2061,32 @@ test.describe("Your Finds tiles", () => {
     await expect.poll(() => place.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("solid");
     expect(await link.evaluate((el) => getComputedStyle(el).outlineStyle), "the name text carries no ring of its own").toBe("none");
   });
+
+  test("a keyboard-focused Your Finds tile's ring is 2px solid in the tree ink, 2px clear of the tile, the same as a focused Nearby row's", async ({ page }) => {
+    const { place } = await openYourFinds(page);
+    const link = place.locator(".community-log-name a");
+    await place.scrollIntoViewIfNeeded();
+    for (let i = 0; i < 80 && !(await link.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press("Tab");
+    await expect(link).toBeFocused();
+    const ring = (el) => { const cs = getComputedStyle(el); return { width: cs.outlineWidth, style: cs.outlineStyle, color: cs.outlineColor, offset: cs.outlineOffset }; };
+    await expect.poll(() => place.evaluate(ring)).toEqual({ width: "2px", style: "solid", color: "rgb(46, 58, 70)", offset: "2px" });
+    expect((await link.evaluate(ring)).style, "the link itself has no ring of its own").toBe("none");
+  });
+
+  for (const [motion, expected] of [["no-preference", "matrix(0.985, 0, 0, 0.985, 0, 0)"], ["reduce", "none"]]) {
+    test(`a pressed Your Finds tile ${expected === "none" ? "keeps its pressed fill and border but does not sink" : "sinks a little"} when the visitor's motion preference is ${motion}`, async ({ page }) => {
+      const { place } = await openYourFinds(page);
+      await page.emulateMedia({ reducedMotion: /** @type {"no-preference" | "reduce"} */ (motion) });
+      await page.mouse.move(1, 1);
+      await looks(page, place);
+      await holdDown(page, place, { x: 8, y: 8 });
+      await looks(page, place);
+      await expect(place).toHaveCSS("background-color", "rgb(233, 242, 236)");
+      await expect(place).toHaveCSS("border-top-color", "rgba(47, 121, 83, 0.5)");
+      await expect(place).toHaveCSS("transform", expected);
+      await letGo(page);
+    });
+  }
 });
 
 // A Your Finds tile is the Nearby row's shape: the icon beside the name, the status line and the outcome pill in one

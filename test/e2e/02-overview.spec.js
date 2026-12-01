@@ -1306,4 +1306,78 @@ test.describe("Pressing a Nearby row", () => {
     await expect(page.locator(".tree-detail")).toBeVisible();
     expectEngaged(await restHoverPressed(page, page.locator(".tree-detail a.nearest-item").first()));
   });
+
+  /** Held down, what the tile shows: the pressed fill, border, shadow and size, against the same tile at rest. */
+  async function restAndPressedFeel(page, row, motion) {
+    await page.emulateMedia({ reducedMotion: motion });
+    await expect(row).toBeVisible();
+    await page.mouse.move(1, 1);
+    const feel = () => row.evaluate((el) => { const cs = getComputedStyle(el); return { background: cs.backgroundColor, border: cs.borderTopColor, shadow: cs.boxShadow, transform: cs.transform }; });
+    await looks(page, row);
+    const rest = await feel();
+    await pressAndHold(page, row);
+    const pressed = await feel();
+    await letGo(page);
+    return { rest, pressed };
+  }
+
+  const PRESSED_FILL = "rgb(233, 242, 236)";
+  const PRESSED_BORDER = "rgba(47, 121, 83, 0.5)";
+  const SUNK = "matrix(0.985, 0, 0, 0.985, 0, 0)";
+
+  const TILES = {
+    "a search result": async (page) => {
+      await setup(page);
+      await page.click("#searchToggle");
+      await page.fill("#mapSearchInput", "Railway Bell");
+      return page.locator("#mapSearchResults .nearest-item").first();
+    },
+    "a related card on a place's page": async (page) => {
+      await setup(page);
+      await page.click("#searchToggle");
+      await page.fill("#mapSearchInput", "Railway Bell");
+      await page.locator("#mapSearchResults .nearest-item").first().click();
+      await expect(page.locator(".place-detail")).toBeVisible();
+      return page.locator(".place-detail a.nearest-item").first();
+    },
+    "a related card on a tree's page": async (page) => {
+      await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+      await expect(page.locator(".tree-detail")).toBeVisible();
+      return page.locator(".tree-detail a.nearest-item").first();
+    },
+  };
+  for (const [name, reach] of Object.entries(TILES)) {
+    test(`${name} pressed takes the green fill and border, gains a small shadow and sinks a little`, async ({ page }) => {
+      const row = await reach(page);
+      const { rest, pressed } = await restAndPressedFeel(page, row, "no-preference");
+      expect(pressed.background).toBe(PRESSED_FILL);
+      expect(pressed.border).toBe(PRESSED_BORDER);
+      expect(pressed.shadow, "a pressed tile has a shadow, even where it rests flat").not.toBe("none");
+      expect(pressed.shadow).not.toBe(rest.shadow);
+      expect(rest.transform).toBe("none");
+      expect(pressed.transform, "and sinks").toBe(SUNK);
+    });
+  }
+
+  test("a keyboard-focused Nearby row has a 2px solid ring in the tree ink, 2px clear of the row", async ({ page }) => {
+    await setup(page);
+    const row = page.locator("#inspectorBody .nearest-item:not(.out-of-radius)").first();
+    await expect(row).toBeVisible();
+    await row.focus();
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Tab");
+    await expect(row).toBeFocused();
+    await expect.poll(() => row.evaluate((el) => { const cs = getComputedStyle(el); return { width: cs.outlineWidth, style: cs.outlineStyle, color: cs.outlineColor, offset: cs.outlineOffset }; }))
+      .toEqual({ width: "2px", style: "solid", color: "rgb(46, 58, 70)", offset: "2px" });
+  });
+
+  test("a pressed Nearby row keeps its pressed fill, border and shadow for a visitor who asks for reduced motion, but does not sink", async ({ page }) => {
+    await setup(page);
+    const row = page.locator("#inspectorBody .nearest-item:not(.out-of-radius)").first();
+    const { rest, pressed } = await restAndPressedFeel(page, row, "reduce");
+    expect(pressed.background).toBe(PRESSED_FILL);
+    expect(pressed.border).toBe(PRESSED_BORDER);
+    expect(pressed.shadow).not.toBe(rest.shadow);
+    expect(pressed.transform, "no sink").toBe("none");
+  });
 });
