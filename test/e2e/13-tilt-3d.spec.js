@@ -920,33 +920,47 @@ test.describe("3D tilt marker during moves between two places (phone geometry)",
       state.compassLastEventAt = performance.now();
       state.tiltBetaTarget = 60;
       state.tiltBetaSmoothed = 60;
-      // A real compass keeps reporting while the user walks between two places; keep the reading fresh
-      // so the heading does not ease out during the moves being measured.
-      window.__compassKeepFresh = setInterval(() => { state.compassLastEventAt = performance.now(); }, 50);
     });
 
-    const settle = () => expect.poll(() => page.evaluate(() => state.viewportAnimationTo == null && !state.selectionTransition.viewportPending)).toBe(true);
-    const move = async (path) => {
-      await page.evaluate(() => {
-        window.__markerSamples = [];
-        window.__markerStop = false;
-        const sample = () => {
-          if (window.__markerStop) return;
-          window.__markerSamples.push(worldToScreen(projectLonLat(state.userLocation.longitude, state.userLocation.latitude)).y);
-          requestAnimationFrame(sample);
-        };
-        requestAnimationFrame(sample);
-      });
-      await page.evaluate((p) => navigateInApp(p), path);
-      await expect.poll(() => page.evaluate(() => state.selected?.type)).toBe("landmark");
-      await settle();
-      await page.evaluate(() => { window.__markerStop = true; });
-      return page.evaluate(() => window.__markerSamples);
-    };
+    // The first visit runs in real time; the sampled moves below run on a clock moved by hand, so how many
+    // frames a loaded runner manages to paint cannot change what is sampled (same approach as the
+    // far-browse-anchor test above).
+    await page.evaluate(() => navigateInApp("/find/the-plume-of-feathers/"));
+    await expect.poll(() => page.evaluate(() => state.selected?.type)).toBe("landmark");
+    await expect.poll(() => page.evaluate(() => state.viewportAnimationTo == null && !state.selectionTransition.viewportPending)).toBe(true);
+    await page.evaluate(() => {
+      window.__now = performance.now();
+      window.__frames = [];
+      window.requestAnimationFrame = (callback) => { window.__frames.push(callback); return window.__frames.length; };
+      performance.now = () => window.__now;
+    });
 
-    await move("/find/the-plume-of-feathers/");
+    // Navigates, then steps 16 ms frames until the move has landed, sampling the "You" marker on each.
+    // Timers (the selection's own holds) still fire between steps, so the loop yields to the event loop.
+    const move = (path) => page.evaluate(async (p) => {
+      const ys = [];
+      const sample = () => ys.push(worldToScreen(projectLonLat(state.userLocation.longitude, state.userLocation.latitude)).y);
+      const landed = () => state.selected?.type === "landmark" && location.pathname === p
+        && state.viewportAnimationTo == null && !state.selectionTransition.viewportPending && window.__frames.length === 0;
+      state.compassLastEventAt = performance.now();
+      sample();
+      navigateInApp(p);
+      sample();
+      for (let i = 0; i < 2000 && !landed(); i += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        window.__now += 16;
+        state.compassLastEventAt = window.__now;
+        const batch = window.__frames;
+        window.__frames = [];
+        for (const callback of batch) callback(window.__now);
+        sample();
+      }
+      return { ys, landed: landed() };
+    }, path);
+
     for (const path of ["/find/lidl/", "/find/the-plume-of-feathers/", "/find/lidl/"]) {
-      const ys = await move(path);
+      const { ys, landed } = await move(path);
+      expect(landed, `${path}: the move landed`).toBe(true);
       expect(ys.length, `${path}: the move is sampled over several frames, not a single snap`).toBeGreaterThan(8);
       const start = ys[0];
       const end = ys[ys.length - 1];
@@ -956,6 +970,5 @@ test.describe("3D tilt marker during moves between two places (phone geometry)",
       const worst = ys.reduce((acc, y) => (y < lo - tolerance || y > hi + tolerance ? Math.max(acc, Math.abs(y - (y < lo ? lo : hi))) : acc), 0);
       expect(worst, `${path}: the marker stayed between ${lo.toFixed(0)} and ${hi.toFixed(0)} (worst overshoot ${worst.toFixed(0)}px, range ${Math.min(...ys).toFixed(0)}..${Math.max(...ys).toFixed(0)})`).toBe(0);
     }
-    await page.evaluate(() => clearInterval(window.__compassKeepFresh));
   });
 });

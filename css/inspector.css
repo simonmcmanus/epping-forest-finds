@@ -1866,6 +1866,39 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .nearest-community-others { gap: 2px; margin-left: 4px; padding: 0 5px 0 3px; border: 1px solid currentColor; border-radius: 999px; background: transparent; opacity: 0.8; font-size: 11px; font-weight: 600; line-height: 16px; }
 .nearest-community-others .community-icon { width: 12px; height: 12px; fill: none; }
 .nearest-community-text { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+/* Verified rows keep a quiet green border (a pseudo-element, so only opacity ever changes) under the row's
+   content. After a check the row plays a short reward: the border flashes bright green and settles to the
+   resting border, the row pulses once, the badge pulses a beat later with one ring. Transform and opacity
+   only. A report gets the same pulses with a neutral border that fades away and leaves no resting border. */
+.nearest-item.is-verified, .nearest-item.is-just-verified, .nearest-item.is-just-reported { position: relative; isolation: isolate; }
+.nearest-item.is-verified::before, .nearest-item.is-just-verified::before, .nearest-item.is-just-reported::before {
+  content: ""; position: absolute; inset: -1px; z-index: -1; border-radius: inherit; pointer-events: none;
+  border: 2px solid var(--verified-green); opacity: 0.55;
+}
+.nearest-item.is-just-reported:not(.is-verified)::before { border-color: rgba(var(--forest-rgb), 0.7); opacity: 0; }
+.nearest-item.is-just-verified { animation: nearest-row-pulse 480ms ease-out; }
+.nearest-item.is-just-verified::before { animation: nearest-wash-verified 2340ms ease-out; }
+.nearest-item.is-just-reported { animation: nearest-row-pulse 480ms ease-out; }
+.nearest-item.is-just-reported::before { animation: nearest-wash-neutral 1600ms ease-out; }
+.nearest-item.is-just-verified .nearest-community-clue, .nearest-item.is-just-reported .nearest-community-clue { position: relative; animation: nearest-badge-pulse 560ms 140ms cubic-bezier(0.34, 1.4, 0.64, 1) backwards; }
+.nearest-item.is-just-verified .nearest-community-clue::after, .nearest-item.is-just-reported .nearest-community-clue::after {
+  content: ""; position: absolute; inset: -3px; border-radius: 50%; border: 2px solid currentColor; opacity: 0; pointer-events: none;
+  animation: nearest-badge-ring 620ms 140ms ease-out backwards;
+}
+@keyframes nearest-row-pulse { 0% { transform: none; } 40% { transform: scale(1.015); } 100% { transform: none; } }
+@keyframes nearest-wash-verified { 0% { opacity: 0; } 10% { opacity: 1; } 48% { opacity: 1; } 100% { opacity: 0.55; } }
+@keyframes nearest-wash-neutral { 0% { opacity: 0; } 15% { opacity: 0.9; } 100% { opacity: 0; } }
+@keyframes nearest-badge-pulse { 0% { transform: none; } 45% { transform: scale(1.3); } 75% { transform: scale(0.96); } 100% { transform: none; } }
+@keyframes nearest-badge-ring { 0% { opacity: 0.55; transform: scale(0.7); } 100% { opacity: 0; transform: scale(1.9); } }
+@media (prefers-reduced-motion: reduce) {
+  .nearest-item.is-just-verified, .nearest-item.is-just-reported { animation: none; }
+  .nearest-item.is-just-verified::before, .nearest-item.is-just-reported::before { animation: none; }
+  .nearest-item.is-just-verified::before, .nearest-item.is-just-reported::before { opacity: 1; }
+  .nearest-item.is-verified:not(.is-just-verified)::before { opacity: 0.55; }
+  .nearest-item.is-just-reported:not(.is-verified)::before { opacity: 1; }
+  .nearest-item.is-just-verified .nearest-community-clue, .nearest-item.is-just-reported .nearest-community-clue,
+  .nearest-item.is-just-verified .nearest-community-clue::after, .nearest-item.is-just-reported .nearest-community-clue::after { animation: none; }
+}
 .community-status-problem-chip { border-color: #d9a21b; background: var(--gold-tint); color: #5c4600; }
 .community-place-confirmed-marker { display: flex; align-items: center; gap: 7px; margin: 6px 0 12px; padding: 7px 9px; border: 1px solid rgba(var(--forest-rgb), 0.18); border-radius: 8px; background: #f1f7f2; color: var(--action-solid); font-size: 0.78rem; font-weight: 700; line-height: 1.25; }
 .community-place-confirmed-marker .community-icon { width: 16px; height: 16px; flex: none; }
@@ -1942,15 +1975,20 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-stats strong { font-size: 1.35rem; line-height: 1.1; color: var(--ink); }
 .community-stats span { grid-column: 2; font-size: 0.72rem; line-height: 1.2; color: var(--muted); }
 
-.community-log { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
+.community-log { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 0; }
 .community-log-item {
   display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center;
-  padding: 10px 12px; border: var(--c-hairline); border-radius: var(--c-radius); background: #fff;
+  padding: 10px 12px; border-top: var(--c-hairline); background: transparent;
 }
+.community-log-item:last-child { border-bottom: var(--c-hairline); }
 .community-log-item .community-log-main { flex: 1 1 120px; }
 .community-log-item .community-pill { margin-left: auto; }
 .community-log-item .community-log-error, .community-log-item .community-issue-link { flex: 1 0 100%; }
 .community-log-icon { width: 34px; height: 34px; flex-shrink: 0; border-radius: 10px; display: grid; place-items: center; color: var(--tree); background: rgba(var(--forest-rgb), 0.1); }
+.community-log-icon:has(.community-log-cat) { position: relative; background: transparent; }
+.community-log-icon .community-log-cat { width: 34px; height: 34px; display: grid; place-items: center; font-size: 1.4rem; line-height: 1; border-radius: 10px; background: rgba(var(--forest-rgb), 0.1); }
+.community-log-icon .community-log-cat-icon { width: 26px; height: 26px; object-fit: contain; }
+.community-log-icon .community-log-badge { position: absolute; right: -4px; bottom: -4px; width: 14px; height: 14px; padding: 2px; box-sizing: border-box; border-radius: 50%; color: #fff; background: var(--forest); box-shadow: 0 0 0 1.5px #fff; }
 .community-filter { display: flex; gap: 6px; margin-top: 10px; overflow-x: auto; }
 .community-filter-btn { flex: none; min-height: 36px; padding: 0 14px; border-radius: 999px; border: var(--c-hairline); background: #fff; font: inherit; font-size: 0.8rem; font-weight: 700; color: var(--muted); cursor: pointer; }
 .community-filter-btn.is-active { background: var(--tree); border-color: var(--tree); color: #fff; }
@@ -2887,7 +2925,6 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 
 .community-action-row,
 .community-feedback-link,
-.community-log-item,
 .community-account-card {
   box-shadow: var(--inspector-shadow-small);
 }
@@ -2902,7 +2939,6 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .community-badge-tile,
 .community-feedback-link,
 .community-account-card,
-.community-log-item,
 .community-action-row,
 .report-form {
   background: var(--surface);

@@ -23,6 +23,9 @@ const RANKS = [
 
 // A reporter further than this from the thing they report is not counted as an independent check.
 const NEAR_METRES = 10;
+// Places are buildings and GPS is poor beside them, so a place report counts from further away (the app's
+// place check zone is the same 40 m).
+const PLACE_NEAR_METRES = 40;
 
 // A tree MOVED correction ("I'm standing next to this tree") is made from the true spot, so it is
 // checked against the spot it claims, not the listed one: the reporter must be this close to it. The
@@ -40,4 +43,4 @@ const MOVED_MAX_METRES = 3000;
 // each side, so it rejects claims from elsewhere on Earth but never a real tree at the Forest's edge.
 const FOREST_BOX = { minLat: 51.5, maxLat: 51.79, minLon: -0.11, maxLon: 0.22 };
 
-module.exports = { POINTS, RANKS, NEAR_METRES, MOVED_TO_REPORTED_METRES, MOVED_MAX_METRES, FOREST_BOX };
+module.exports = { POINTS, RANKS, NEAR_METRES, PLACE_NEAR_METRES, MOVED_TO_REPORTED_METRES, MOVED_MAX_METRES, FOREST_BOX };

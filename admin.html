@@ -14,7 +14,8 @@
   <script src="/cookie-consent.js" defer></script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Admin — Epping Forest Finds</title>
-  <link rel="icon" href="data/icons/favicon.png" type="image/png">
+  <link rel="icon" href="data/icons/admin-favicon.png" type="image/png">
+  <link rel="apple-touch-icon" href="data/icons/admin-apple-touch-icon.png">
   <link rel="stylesheet" href="css/admin.css">
   <!-- With JavaScript the sign-in card stays out of sight until js/admin.js knows the answer (no flash for a signed-in admin). Without JavaScript this never runs, so the card is simply shown. If admin.js never starts, the card appears after 10 seconds. -->
   <script>
@@ -99,17 +100,42 @@
           <button id="resetMapBtn" class="admin-map-control reset" type="button">Reset</button>
         </div>
 
-        <div class="admin-legend">
-          <div><span class="admin-legend-dot" style="background:#4fc97e"></span>Location ping</div>
-          <div><span class="admin-legend-dot" style="background:rgba(255,200,50,0.8)"></span>Tap / click</div>
-          <div><span class="admin-legend-dot" style="background:rgba(47,111,78,0.4)"></span>Forest area</div>
-          <div class="admin-legend-track"><span class="admin-track-key admin-track-key-start" aria-hidden="true"></span>Track start</div>
-          <div class="admin-legend-track"><span class="admin-track-key admin-track-key-stop" aria-hidden="true"></span>Track stop</div>
+        <div class="admin-map-side">
+          <div class="admin-legend" role="group" aria-label="Map key">
+            <div><span class="admin-legend-dot" style="background:#4fc97e"></span>Location ping</div>
+            <div><span class="admin-legend-dot" style="background:rgba(255,200,50,0.8)"></span>Tap / click</div>
+            <div><span class="admin-legend-dot" style="background:rgba(47,111,78,0.4)"></span>Forest area</div>
+            <div class="admin-legend-report" hidden><span class="admin-legend-pin accepted" aria-hidden="true"></span><span class="sr-only">Report </span>Accepted</div>
+            <div class="admin-legend-report" hidden><span class="admin-legend-pin pending" aria-hidden="true"></span><span class="sr-only">Report </span>Waiting</div>
+            <div class="admin-legend-report" hidden><span class="admin-legend-pin conflicting" aria-hidden="true"></span><span class="sr-only">Report </span>Conflicting</div>
+            <div class="admin-legend-track"><span class="admin-track-key admin-track-key-start" aria-hidden="true"></span>Track start</div>
+            <div class="admin-legend-track"><span class="admin-track-key admin-track-key-stop" aria-hidden="true"></span>Track stop</div>
+          </div>
+
+          <div class="admin-map-layers" role="group" aria-label="Map layers">
+            <button id="reportsToggleBtn" class="admin-map-control reports" type="button" aria-pressed="false" aria-describedby="adminReportsNote">Place reports</button>
+
+            <!-- Reports layer note: always in the page (empty until the layer is switched on), so its messages are announced. It sits under the toggle. -->
+            <div id="adminReportsNoteBox" class="admin-reports-note is-idle">
+              <span id="adminReportsNote" role="status"></span>
+              <span id="adminReportsNotice" class="sr-only" role="status"></span>
+              <button id="adminReportsRetry" class="admin-layer-retry" type="button" hidden>Retry</button>
+              <details id="adminReportsListBox" class="admin-reports-listbox" hidden>
+                <summary id="adminReportsListSummary">Place list</summary>
+                <ul id="adminReportsList" class="admin-reports-list"></ul>
+              </details>
+            </div>
+          </div>
         </div>
 
         <section id="adminClickDetails" class="admin-click-details" role="region" aria-label="Tap details" hidden>
           <button id="adminClickDetailsClose" class="admin-click-details-close" type="button" aria-label="Close tap details (Esc)" title="Esc closes" aria-keyshortcuts="Escape">×</button>
           <div id="adminClickDetailsBody"></div>
+        </section>
+
+        <section id="adminReportDetails" class="admin-click-details" role="region" aria-labelledby="adminReportDetailsTitle" hidden>
+          <button id="adminReportDetailsClose" class="admin-click-details-close" type="button" aria-label="Close place report details (Esc)" title="Esc closes" aria-keyshortcuts="Escape">×</button>
+          <div id="adminReportDetailsBody"></div>
         </section>
 
         <section id="adminTrackDetails" class="admin-click-details" role="region" aria-labelledby="adminTrackDetailsTitle" hidden>
