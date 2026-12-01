@@ -38,6 +38,8 @@
   /* The muted forest green of the row tiles' hover border, and so of a verified Nearby row's border
      (the reward and the resting mark): one green family, no brighter green beside it. */
   --tile-accent-rgb: 47, 121, 83;
+  /* Deliberately NOT the map's verified marker green (#2f8a4f): the owner asked for a calmer sage than that brighter
+     green, so the Nearby ring (and the clue) sit a shade quieter than the marker. The amber below does equal the marker's. */
   --verified-green: rgb(var(--tile-accent-rgb));
   /* The amber of a Nearby row the user reported as a problem (its resting ring and the reward flash): the colour
      of the map's "Reported wrong" marker and the Your Finds legend dot (COMMUNITY_MARK_STYLE.questioned in
@@ -72,7 +74,7 @@
   --tile-press-border: rgba(var(--tile-accent-rgb), 0.5);
   --tile-press-shadow: 0 1px 3px rgba(27, 65, 43, 0.12);
   --tile-press-scale: 0.985;
-  /* The quieter pressed fill of a beyond-radius row, which is grey and 0.85 opaque, so it must stay quieter than --tile-press-bg. */
+  /* The quieter pressed fill of a beyond-radius row, which is grey, so it must stay quieter than --tile-press-bg. */
   --tile-press-bg-quiet: #e8efea;
   --buffer: #55a7a0;
   --tree: #2e3a46;
