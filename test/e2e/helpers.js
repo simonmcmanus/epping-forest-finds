@@ -323,7 +323,25 @@ async function waitForFrames(page, n) {
   }), n);
 }
 
+// A tree check is two steps: Verify opens "What did you find?", then one of its answers submits.
+async function verifyTree(page, status = "VERIFIED") {
+  await page.locator(".community-check .community-verify").click();
+  await page.locator(`.community-check [data-action='community-report'][data-status='${status}']`).click();
+}
+
+// The same by keyboard alone: Enter on Verify moves focus into step 2, Enter on the answer submits.
+async function verifyTreeByKeyboard(page, status = "VERIFIED") {
+  await page.locator(".community-check .community-verify").focus();
+  await page.keyboard.press("Enter");
+  const answer = page.locator(`.community-check [data-action='community-report'][data-status='${status}']`);
+  await expect(page.locator(".community-find-choice").first()).toBeFocused();
+  await answer.focus();
+  await page.keyboard.press("Enter");
+}
+
 module.exports = {
+  verifyTree,
+  verifyTreeByKeyboard,
   setup,
   waitForUiToSettle,
   waitForFrames,

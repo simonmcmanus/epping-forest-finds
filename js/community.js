@@ -60,8 +60,19 @@ const COMMUNITY_TREE_CHOICES = [
   { status: "NOT_HERE", label: "No tree", hint: "Nothing here", icon: "cross" },
   { status: "MOVED", label: "Tag found", hint: "Map is wrong", icon: "locate", needsPosition: true },
 ];
+// Step 2 of a tree check ("What did you find?"): the three answers that say whether the tree is there.
+const COMMUNITY_FIND_CHOICES = [
+  { status: "VERIFIED", label: "It's there", hint: "Right where the map shows it", icon: "check" },
+  { status: "VERIFIED_OFFSET", label: "There, but the pin is a little off", hint: "Records where you're standing", icon: "locate" },
+  { status: "NOT_HERE", label: "It's not there", hint: "Nothing here", icon: "cross" },
+];
+// A verified tree: it is there, whether or not the pin was a little off.
+function communityIsVerifyStatus(status) {
+  return status === "VERIFIED" || status === "VERIFIED_OFFSET";
+}
 const COMMUNITY_STATUS_TEXT = {
   VERIFIED: "Verified here",
+  VERIFIED_OFFSET: "Verified here, pin a little off",
   NO_TAG_LIKELY_SAME: "No tag found (looks right)",
   NO_TAG_UNSURE: "No tag found (doubtful)",
   DIFFERENT_TREE: "A different tree is here",
@@ -78,6 +89,7 @@ const COMMUNITY_STATUS_TEXT = {
 };
 const COMMUNITY_STATUS_ICON = {
   VERIFIED: "check",
+  VERIFIED_OFFSET: "locate",
   NO_TAG_LIKELY_SAME: "tag",
   NO_TAG_UNSURE: "help",
   DIFFERENT_TREE: "swap",
@@ -295,7 +307,7 @@ function communityPendingScore(local, generatedAt = 0, waitingIds = new Set()) {
   for (const entry of Object.values(local || {})) {
     if (!entry || entry.counted || entry.far || entry.failed || entry.kind === "place" || entry.kind === "feedback") continue;
     if (!(Number(entry.ts) > generatedAt || waitingIds.has(entry.id))) continue;
-    if (entry.status === "VERIFIED") {
+    if (communityIsVerifyStatus(entry.status)) {
       pending.points += entry.adventure ? COMMUNITY_POINTS.adventure : COMMUNITY_POINTS.verify;
       pending.verified += 1;
     } else if (entry.status === "NEW_TREE") {
@@ -496,7 +508,7 @@ function communityVerifiedEntry(target) {
   // A recognised questioned entry is rendered by communityProblemEntry() first. For any other
   // stale or unfamiliar entry, keep the reporter's own optimistic confirmation visible.
   if (entry && !shared && entry.s === "questioned") return null;
-  if (!mine || mine.status !== "VERIFIED") return shared;
+  if (!mine || !communityIsVerifyStatus(mine.status)) return shared;
   if (!shared) return { s: "verified", n: 1, optimistic: true };
   const pending = mine.ts > (communityOverlay.generatedAt || 0);
   return pending ? { ...shared, n: shared.n + 1, optimistic: true } : shared;
@@ -511,7 +523,7 @@ function communityProblemEntry(target) {
   // A recognised verified entry is rendered by communityVerifiedEntry() after this check. For
   // any other stale or unfamiliar entry, keep the reporter's own optimistic problem visible.
   if (entry && !shared && (entry.s === "verified" || entry.s === "confirmed")) return null;
-  if (!shared && mine && mine.status && mine.status !== "VERIFIED") {
+  if (!shared && mine && mine.status && !communityIsVerifyStatus(mine.status)) {
     return { s: "questioned", st: mine.status, n: 1, optimistic: true };
   }
   return shared;
@@ -572,7 +584,7 @@ function communityNearestClueInnerHtml(target) {
   const mine = communityReadLocal()[target];
   let html = "";
   if (mine && mine.status) {
-    const positive = mine.status === "VERIFIED" || mine.status === "OPEN_CONFIRMED";
+    const positive = communityIsVerifyStatus(mine.status) || mine.status === "OPEN_CONFIRMED";
     const text = positive ? "Verified by you" : "Problem reported by you";
     html += `<span class="nearest-community-clue${positive ? "" : " nearest-community-clue-problem"}">${communityIcon(positive ? "shield" : "alert")}<span class="nearest-community-text">${text}</span></span>`;
   }
@@ -607,7 +619,7 @@ function communityNearestRowStateClass(type, item) {
 function communityNearestRowIsVerified(target) {
   if (!target || !communityEnabled()) return false;
   const mine = communityReadLocal()[target];
-  return Boolean(mine && (mine.status === "VERIFIED" || mine.status === "OPEN_CONFIRMED"));
+  return Boolean(mine && (communityIsVerifyStatus(mine.status) || mine.status === "OPEN_CONFIRMED"));
 }
 
 function communityRefreshVerifiedSlots() {
@@ -665,9 +677,12 @@ if (typeof document !== "undefined" && document.addEventListener) {
 }
 
 function communityChoiceHtml(choice, chosen) {
-  const attrs = `data-action="community-report" data-status="${choice.status}"${choice.needsPosition ? ' data-needs-position="1"' : ""}`;
+  const opensStep = choice.status === "VERIFIED" && !choice.step2;
+  const attrs = opensStep
+    ? 'data-action="community-verify-open"'
+    : `data-action="community-report" data-status="${choice.status}"${choice.needsPosition ? ' data-needs-position="1"' : ""}`;
   const copy = `<span class="community-verify-copy"><strong>${escapeHtml(choice.label)}</strong>${choice.hint ? `<small>${escapeHtml(choice.hint)}</small>` : ""}</span>`;
-  if (choice.status === "VERIFIED") {
+  if (choice.status === "VERIFIED" && !choice.step2) {
     return `<button class="community-verify${chosen ? " is-chosen" : ""}" type="button" ${attrs}>${communityIcon(choice.icon, "community-icon community-verify-icon")}${copy}</button>`;
   }
   return `<button class="community-chip${chosen ? " is-chosen" : ""}" type="button" ${attrs}><span class="community-chip-icon">${communityIcon(choice.icon)}</span><span class="community-chip-label"><strong>${escapeHtml(choice.label)}</strong>${choice.hint ? `<small>${escapeHtml(choice.hint)}</small>` : ""}</span></button>`;
@@ -678,6 +693,32 @@ function communityChoiceHtml(choice, chosen) {
 function communityMoreHtml(choicesHtml, open) {
   return `<button type="button" class="community-or community-more" data-action="community-more" aria-expanded="${open}"><span>Something not right?</span>${communityIcon("chevron")}</button>
       <div class="community-choices"${open ? "" : " hidden"}>${choicesHtml}</div>`;
+}
+
+// Step 2 of a tree check, in the card body: Back, "What did you find?" and the three answers.
+function communityFindStepHtml(chosen) {
+  const choices = COMMUNITY_FIND_CHOICES.map((c) => communityChoiceHtml({ ...c, step2: true }, chosen === c.status).replace('class="community-chip', 'class="community-chip community-find-choice')).join("");
+  return `<button type="button" class="community-find-back" data-action="community-find-back">${communityIcon("chevron")}<span>Back</span></button>
+      <h4 class="community-find-title" id="communityFindTitle">What did you find?</h4>
+      <div class="community-find-choices" role="group" aria-labelledby="communityFindTitle">${choices}</div>`;
+}
+
+function communityOpenFindStep(button) {
+  const section = button.closest(".community-check");
+  if (!section) return;
+  const hadFocus = section.contains(document.activeElement);
+  section.dataset.step = "2";
+  communityRefreshSections();
+  if (hadFocus) communityFocusWhenReady(section.querySelector(".community-find-choice.is-chosen") || section.querySelector(".community-find-choice"));
+}
+
+function communityCloseFindStep(button) {
+  const section = button.closest(".community-check");
+  if (!section) return;
+  delete section.dataset.step;
+  communityRefreshSections();
+  communityFocusWhenReady(section.querySelector(".community-verify"));
+  communitySchedulePresentation();
 }
 
 function communityToggleMore(button) {
@@ -715,15 +756,15 @@ function communityFixLatLon() {
 // agree; nothing counts from outside the zone.
 function communityPointsText(status, rangeState, adventure = false) {
   if (rangeState !== "near") return "You'll get 0 points from this check";
-  if (adventure && (!status || status === "VERIFIED")) return `You'll get ${COMMUNITY_POINTS.adventure} points from this adventure`;
-  if (!status || status === "VERIFIED") return "You'll get 1 point from this check";
+  if (adventure && (!status || communityIsVerifyStatus(status))) return `You'll get ${COMMUNITY_POINTS.adventure} points from this adventure`;
+  if (!status || communityIsVerifyStatus(status)) return "You'll get 1 point from this check";
   return "You'll get up to 2 points from this check";
 }
 
 // The "+N" chip that goes with communityPointsText: what the check earns right now.
 function communityPointsChipFor(status, rangeState) {
   if (rangeState !== "near") return communityPointsChipHtml(0);
-  return !status || status === "VERIFIED" ? communityPointsChipHtml(1) : communityPointsChipHtml(2, { upTo: true });
+  return !status || communityIsVerifyStatus(status) ? communityPointsChipHtml(1) : communityPointsChipHtml(2, { upTo: true });
 }
 
 function communityRangeNoteHtml(lat, lon, status, adventure = false) {
@@ -752,7 +793,7 @@ function communityUpdateRangeNotes() {
 
 // "You reported: ..." as one quiet line; the thank-you and points detail opens on demand.
 function communityMineHtml(title, status, adventure = false) {
-  const confirmed = status === "VERIFIED" || status === "OPEN_CONFIRMED";
+  const confirmed = communityIsVerifyStatus(status) || status === "OPEN_CONFIRMED";
   const icon = COMMUNITY_STATUS_ICON[status] || (confirmed ? "check" : "alert");
   const reviewNote = !confirmed && (status === "CLOSED" || status === "MOVED" || status === "RENAMED" || status === "DETAILS_CHANGED" || status === "WRONG_CATEGORY")
     ? "A person will review this"
@@ -764,7 +805,7 @@ function communityMineHtml(title, status, adventure = false) {
     </div>`;
 }
 
-function communitySectionInnerHtml(target, editing, lat, lon, more = false, adventure = false) {
+function communitySectionInnerHtml(target, editing, lat, lon, more = false, adventure = false, step = "") {
   const local = communityReadLocal()[target];
   const remote = communityOverlay.entries[target];
   const adventureCheck = adventure || Boolean(local && local.adventure);
@@ -773,6 +814,12 @@ function communitySectionInnerHtml(target, editing, lat, lon, more = false, adve
   }
   const [primary, ...others] = COMMUNITY_TREE_CHOICES;
   const chosen = local ? local.status : null;
+  if (step === "2") {
+    return `${communityBadgeHtml(remote)}
+      ${communityFindStepHtml(chosen)}
+      ${communityRangeNoteHtml(lat, lon, chosen, adventureCheck)}
+      <p class="report-note community-status" aria-live="polite"></p>`;
+  }
   return `${communityBadgeHtml(remote)}
       ${communityChoiceHtml(primary, chosen === primary.status)}
       ${communityMoreHtml(others.map((c) => communityChoiceHtml(c, chosen === c.status)).join(""), Boolean(local) || more)}
@@ -945,7 +992,7 @@ function communityRefreshSections({ keepOpenForms = false } = {}) {
     const reported = Boolean(communityReadLocal()[target]) && !editing;
     body.innerHTML = section.dataset.kind === "place"
       ? communityPlaceInnerHtml(section)
-      : communitySectionInnerHtml(target, editing, Number(section.dataset.lat), Number(section.dataset.lon), section.dataset.more === "1", section.dataset.adventure === "1");
+      : communitySectionInnerHtml(target, editing, Number(section.dataset.lat), Number(section.dataset.lon), section.dataset.more === "1", section.dataset.adventure === "1", section.dataset.step || "");
     section.classList.toggle("community-check-reported", reported);
     section.querySelector(".community-head")?.classList.toggle("community-head-reported", reported);
   });
@@ -962,7 +1009,7 @@ function communityReducedMotion() {
 // button does not hold the card in place for ever.
 function communityCardBusy(section, answered = false) {
   if (section.dataset.pending) return true;
-  if (!answered && section.dataset.more === "1") return true;
+  if (!answered && (section.dataset.more === "1" || section.dataset.step === "2")) return true;
   const now = Date.now();
   if (now - Number(section.dataset.pressAt || 0) < COMMUNITY_CARD_PRESS_QUIET_MS) return true;
   const active = document.activeElement;
@@ -1608,7 +1655,20 @@ async function communityHandleChoice(button, event) {
   const targetLon = Number(section.dataset.lon);
   let newLat;
   let newLon;
-  if (button.dataset.needsPosition) {
+  let accuracy;
+  if (status === "VERIFIED_OFFSET") {
+    const fix = communityCurrentFix();
+    if (!fix.ok) {
+      if (statusEl) statusEl.textContent = fix.reason === "none"
+        ? "Turn on location and stand at the tree so we can record where the pin should be."
+        : "Wait for a better GPS fix, then try again. We need to be sure where you're standing.";
+      return;
+    }
+    const here = communityFixLatLon();
+    newLat = Number(here.latitude.toFixed(6));
+    newLon = Number(here.longitude.toFixed(6));
+    accuracy = Math.round(fix.accuracy);
+  } else if (button.dataset.needsPosition) {
     if (!(typeof hasRealLocation === "function" && hasRealLocation())) {
       if (statusEl) statusEl.textContent = "Turn on location and stand at the tag so we can record where it really is.";
       return;
@@ -1617,13 +1677,14 @@ async function communityHandleChoice(button, event) {
     newLat = Number(here.latitude.toFixed(6));
     newLon = Number(here.longitude.toFixed(6));
   }
-  await communitySubmitReport({ kind: "tree", target, status, targetLat, targetLon, newLat, newLon, adventure: section.dataset.adventure === "1" && status === "VERIFIED" });
+  await communitySubmitReport({ kind: "tree", target, status, targetLat, targetLon, newLat, newLon, accuracy, adventure: section.dataset.adventure === "1" && communityIsVerifyStatus(status) });
   delete section.dataset.editing;
+  delete section.dataset.step;
   communityRefreshSections();
   communityRefreshVerifiedSlots();
   // The first-location adventure keeps its own +10 card on this screen, so that check stays put.
   if (section.dataset.adventure !== "1" && communityTreeDetailIsOpen(target)) {
-    communityReturnToNearbyWithReward(target, status === "VERIFIED", keyboard);
+    communityReturnToNearbyWithReward(target, communityIsVerifyStatus(status), keyboard);
     return;
   }
   communityAnswered(section, hadFocus);
@@ -1633,6 +1694,8 @@ function communityHandleChange(button) {
   const section = button.closest(".community-check");
   if (!section) return;
   section.dataset.editing = "1";
+  const local = communityReadLocal()[section.dataset.communityTarget];
+  if (section.dataset.kind !== "place" && local && COMMUNITY_FIND_CHOICES.some((c) => c.status === local.status)) section.dataset.step = "2";
   const hadFocus = section.contains(document.activeElement);
   communityRefreshSections();
   if (hadFocus) communityFocusWhenReady(section.querySelector(".is-chosen") || section.querySelector(".community-verify"));
@@ -2513,7 +2576,7 @@ function communityRecordCoords(record) {
 
 function communityMarkKind(entry) {
   if (entry.status === "NEW_TREE") return "added";
-  return entry.status === "VERIFIED" || entry.status === "OPEN_CONFIRMED" ? "verified" : "questioned";
+  return communityIsVerifyStatus(entry.status) || entry.status === "OPEN_CONFIRMED" ? "verified" : "questioned";
 }
 
 // The shared verdict on the tree whose page is open (from the overlay, so everyone's reports show), drawn

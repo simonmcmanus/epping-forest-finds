@@ -126,7 +126,7 @@ function treeAdventureAlreadyVerified(tree) {
   if (remote && (remote.s === "verified" || remote.s === "confirmed")) return true;
   if (typeof communityReadLocal !== "function") return false;
   const local = communityReadLocal()[target];
-  return Boolean(local && local.status === "VERIFIED");
+  return Boolean(local && (local.status === "VERIFIED" || local.status === "VERIFIED_OFFSET"));
 }
 
 function treeAdventureAlreadyReported(tree) {

@@ -4,7 +4,7 @@
 // baselines are written by CI (never by hand). Everything the screen shows is mocked, so nothing here depends on time or
 // on the network.
 const { test, expect } = require("@playwright/test");
-const { setup, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle } = require("./helpers");
+const { setup, verifyTree, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle } = require("./helpers");
 
 const PLACE = require("../../data/business-slugs.json").entries.find((e) => e.key === "pubs" && e.lat != null);
 
@@ -266,8 +266,11 @@ test.describe("Nearby row reward snapshots", () => {
     await page.locator("#inspectorBody .community-check").first().waitFor({ state: "attached" });
     const toggle = page.locator("#inspectorBody .community-quiet-toggle");
     if (await toggle.isVisible() && (await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
-    if (status !== "VERIFIED") await page.click(".community-or");
-    await page.click(`[data-action='community-report'][data-status='${status}']`);
+    if (status === "VERIFIED") await verifyTree(page);
+    else {
+      await page.click(".community-or");
+      await page.click(`[data-action='community-report'][data-status='${status}']`);
+    }
     const row = page.locator(ROW);
     await expect(row).toHaveClass(new RegExp(rowState));
     // Hold the sequence at a fixed moment: the animations are paused, so the class stays too.
@@ -331,5 +334,56 @@ test.describe("Nearby place row snapshots", () => {
     // The same fixed point as the tree's reported frame.
     await row.evaluate((el) => el.getAnimations({ subtree: true }).forEach((a) => { a.pause(); a.currentTime = 360; }));
     await expect(row).toHaveScreenshot("nearby-place-row-just-reported.png", { animations: "allow" });
+  });
+});
+
+// The two-step tree check: "What did you find?", its location-needed message and the answered
+// "verified, pin a little off" card. Reached as a walker reaches them, on the tree's own screen.
+test.describe("Tree check step snapshots", () => {
+  const CARD = "#inspectorBody .community-check";
+
+  async function openTreeCheck(page, { fix }) {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await page.route(REPORT_URL, (route) => route.fulfill(json({ ok: true })));
+    await page.route(OVERLAY_ENTRIES, (route) => route.fulfill(json({ generatedAt: 1, entries: {} })));
+    await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+    if (fix) {
+      await page.evaluate((rn) => {
+        const tree = state.trees.find((t) => String(t.recordNumber ?? t.id) === rn);
+        const latitude = Number(tree.latitude);
+        const longitude = Number(tree.longitude);
+        state.userLocation = { latitude, longitude, accuracy: 5, isDefault: false, point: projectLonLat(longitude, latitude) };
+        state.overviewFilters = [];
+      }, FIXTURE_TREE.recordNumber);
+    }
+    await page.locator(`${CARD}`).first().waitFor({ state: "attached" });
+    const toggle = page.locator("#inspectorBody .community-quiet-toggle");
+    if (await toggle.isVisible() && (await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+    await page.locator(".community-verify").click();
+    await expect(page.getByRole("heading", { name: "What did you find?" })).toBeVisible();
+    await waitForUiToSettle(page);
+  }
+
+  test("snapshot: tree check step 2, what did you find", async ({ page }) => {
+    await openTreeCheck(page, { fix: true });
+    await expect(page.locator(".community-range-near")).toBeVisible();
+    await expect(page.locator(CARD)).toHaveScreenshot("tree-check-step-two.png");
+  });
+
+  test("snapshot: tree check step 2, location needed for a pin a little off", async ({ page }) => {
+    await openTreeCheck(page, { fix: false });
+    await page.locator("[data-action='community-report'][data-status='VERIFIED_OFFSET']").click();
+    await expect(page.locator(".community-status")).toContainText("Turn on location and stand at the tree");
+    await expect(page.locator(CARD)).toHaveScreenshot("tree-check-step-two-location-needed.png");
+  });
+
+  test("snapshot: tree check answered, verified with the pin a little off", async ({ page }) => {
+    await openTreeCheck(page, { fix: true });
+    await page.locator("[data-action='community-report'][data-status='VERIFIED_OFFSET']").click();
+    await expect(page.locator("#inspectorBody .tree-detail")).toHaveCount(0);
+    await page.goBack();
+    await expect(page.locator(".community-mine")).toContainText("You reported: Verified here, pin a little off");
+    await waitForUiToSettle(page);
+    await expect(page.locator(CARD)).toHaveScreenshot("tree-check-verified-pin-off.png");
   });
 });

@@ -1516,6 +1516,10 @@ function setupSearchAndNavHandlers() {
     if (placeSend) { communitySendPlace(placeSend, event); return; }
     const placeCancel = event.target.closest("[data-action='community-cancel-note']");
     if (placeCancel) { communityCancelNote(placeCancel); return; }
+    const findOpen = event.target.closest("[data-action='community-verify-open']");
+    if (findOpen) { communityOpenFindStep(findOpen); return; }
+    const findBack = event.target.closest("[data-action='community-find-back']");
+    if (findBack) { communityCloseFindStep(findBack); return; }
     const communityChange = event.target.closest("[data-action='community-change']");
     if (communityChange) { communityHandleChange(communityChange); return; }
     const communityChoice = event.target.closest("[data-action='community-report']");

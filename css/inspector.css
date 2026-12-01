@@ -1795,6 +1795,16 @@ textarea.report-textarea {
 .community-verify-copy small { color: #527064; font-size: 0.74rem; font-weight: 500; }
 .community-verify.is-chosen { outline: 2px solid rgba(var(--forest-rgb), 0.28); outline-offset: 2px; }
 
+/* Step 2 of a tree check: Back, a short heading and three full-width answers */
+.community-find-back { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; min-width: 44px; margin: -4px 0 0 -6px; padding: 0 10px 0 6px; border: 0; background: none; font: inherit; font-size: 0.82rem; font-weight: 650; color: var(--tree); cursor: pointer; border-radius: 8px; }
+.community-find-back > .community-icon { width: 16px; height: 16px; transform: rotate(180deg); }
+.community-find-back:focus-visible { outline: 2px solid var(--tree); outline-offset: 2px; }
+.community-find-title { margin: 0 0 8px; font-size: 0.92rem; font-weight: 700; color: var(--ink); }
+.community-find-choices { display: grid; gap: 8px; }
+.community-find-choice { width: 100%; min-height: 56px; }
+.community-find-choice .community-chip-label { min-width: 0; overflow-wrap: anywhere; display: grid; gap: 1px; }
+.community-find-choice small { color: var(--muted); font-size: 0.74rem; font-weight: 500; }
+
 .community-or {
   display: flex; align-items: center; gap: 10px; margin: 14px 0 10px;
   font-size: 0.74rem; font-weight: 600; letter-spacing: 0.025em; text-transform: uppercase; color: var(--muted);

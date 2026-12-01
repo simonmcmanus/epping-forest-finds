@@ -16656,6 +16656,13 @@ test("a fresh adventure verify adds ten points before the server knows", () => {
   assert.equal(JSON.stringify(app.communityPendingScore(local, 0)), JSON.stringify({ points: 10, verified: 1 }));
 });
 
+test("a verified tree with the pin a little off earns the same pending point and verified count as a plain verify", () => {
+  const local = { "tree:1": { id: "a", status: "VERIFIED_OFFSET", ts: 1000 }, "tree:2": { id: "b", status: "VERIFIED_OFFSET", adventure: true, ts: 1000 } };
+  assert.equal(JSON.stringify(app.communityPendingScore(local, 0)), JSON.stringify({ points: 11, verified: 2 }));
+  assert.equal(visibleTextOf(app.communityPointsChipFor("VERIFIED_OFFSET", "near")), "+1");
+  assertElementText(app.communityPointsChipFor("VERIFIED_OFFSET", "far"), ".is-zero", "+0");
+});
+
 test("a fresh verify adds a point and a verified count before the server knows", () => {
   const local = { "tree:1": { id: "a", status: "VERIFIED", ts: 1000 } };
   assert.equal(JSON.stringify(app.communityPendingScore(local, 0)), JSON.stringify({ points: 1, verified: 1 }));
