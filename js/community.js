@@ -3202,10 +3202,13 @@ function communityAccountLinked(known) {
 // Offline there is nothing to ask and the last known account stands; the native app has no account; a browser with no
 // one signed in has no one to show.
 function communityHudIdentityHeld() {
-  if (Native.isNative || !navigator.onLine) return false;
+  if (Native.isNative) return false;
   const known = communityReadAccount();
   if (!known || !known.signedIn) return false;
-  return !communityIdentityConfirmed || !communityAccountLinked(known);
+  // Offline there is nothing to ask, so confirmation is not required; but an account whose device was never linked
+  // here still has no scope of its own to show, offline or not.
+  if (!communityAccountLinked(known)) return true;
+  return navigator.onLine && !communityIdentityConfirmed;
 }
 
 // The account is being switched (the answer is in, the device is not linked yet), so whose face and total

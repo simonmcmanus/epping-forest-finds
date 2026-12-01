@@ -17256,6 +17256,7 @@ test("while Community is off a check shows no points and celebrates nothing", as
 test("the Community tab shows the signed-in face once it has loaded, and the standard icon for signed out, no picture, a bad address, or a picture that fails", async () => {
   await withPointsHud(async (fx) => {
     const storage = app.localStorage;
+    storage.setItem("ff-community-account-devices-v1", JSON.stringify({ "acct-a": HUD_DEVICE_A })); // linked on this browser
     const signIn = (picture) => storage.setItem("ff-community-account-v1", JSON.stringify({ signedIn: true, account: "acct-a", name: "A", ...(picture === undefined ? {} : { picture }) }));
     const picture = "https://lh3.googleusercontent.com/a/face=s96";
     const face = () => fx.content.children.find((c) => /nav-avatar/.test(c.className));
@@ -17788,6 +17789,33 @@ test("after a failed check, Try again keeps the nav neutral for the whole new wa
     await refreshing;
     assert.equal(fx.root.hidden, false, "the new answer brings it back");
     assert.equal(fx.shown(), "9");
+  });
+});
+
+test("offline, a remembered account that was never linked on this browser shows no face and no total, but a linked one does", async () => {
+  await withPointsHud(async (fx) => {
+    const storage = app.localStorage;
+    fx.setOnline(false);
+    // Remembered signed in, but no device was ever linked for it here (the link failed earlier).
+    storage.setItem("ff-community-account-v1", JSON.stringify({ signedIn: true, account: "acct-a", name: "A", picture: HUD_FACE_A }));
+    storage.setItem("ff-community-score-v1", JSON.stringify({ points: 5, verified: 0, confirmed: 0, generatedAt: 0 }));
+    app.pointsHudSync();
+    assert.equal(fx.root.hidden, true);
+    assert.equal(hudFace(fx), undefined);
+    // Linked the usual way: shown from the cache.
+    hudRememberAccountA(storage);
+    app.pointsHudSync();
+    assert.equal(fx.root.hidden, false);
+    assert.equal(fx.shown(), "9");
+    assert.equal(hudFace(fx).src, HUD_FACE_A);
+    // Linked by an older record only.
+    storage.removeItem("ff-community-account-devices-v1");
+    storage.setItem("ff-community-linked-v1", `${app.pointsHudState.scope || ""}|acct-a`);
+    const primary = storage.getItem("ff-community-device-v1");
+    storage.setItem("ff-community-linked-v1", `${primary}|acct-a`);
+    app.pointsHudSync();
+    assert.equal(fx.root.hidden, false);
+    assert.equal(fx.shown(), "5");
   });
 });
 

@@ -872,7 +872,6 @@ button.settings-toggle.has-update::after {
   border-radius: 1px;
   opacity: 0;
   pointer-events: none;
-  will-change: transform, opacity;
 }
 
 .nav-points-piece[data-shape="dot"] { border-radius: 50%; }
