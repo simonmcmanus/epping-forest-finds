@@ -35,14 +35,16 @@ affected findings and dependencies. Uncertain impact still requires the full app
 
 - The model uses Sonnet with a 60-turn limit and returns structured JSON with
   the reviewed head/base SHAs, a completeness flag and at most 20 P0–P2 findings. A
-  finding names its Standards/Spec axis and a changed line (RIGHT addition or LEFT deletion), and states
-  the concrete triggering state, wrong result and expected correction. A review
+  finding names its Standards/Spec axis, a file in the PR's patch, a side (LEFT/RIGHT) and a line, and states
+  the concrete triggering state, wrong result and expected correction. The line may be
+  a changed line (RIGHT addition or LEFT deletion) or an unchanged one. A review
   that cannot finish must return `complete: false`; truncation is not approval.
 - `claude-review`, named **Claude PR review** to retain the required-check name,
   validates the result in workflow-owned JavaScript. It has no repository
   checkout and never executes repository scripts with its write token. It
-  rejects malformed/incomplete results, invalid priorities, off-diff lines and
-  incomplete changed-file lists. Files and reviews are read with pagination.
+  rejects malformed/incomplete results, invalid priorities, unknown files, files
+  without a patch, malformed or duplicate locations and incomplete changed-file lists. A
+  line outside the changed lines is not rejected. Files and reviews are read with pagination.
 - Publication rechecks the current open PR (draft or ready) and its head SHA immediately
   and target base before creating one formal review pinned with `commit_id`. Superseded-head output
   is discarded. Base-only drift on a still-current head fails the required check;
@@ -51,8 +53,12 @@ affected findings and dependencies. Uncertain impact still requires the full app
   before invoking the model. It also rejects PR changes to either CI-owned
   cache marker, including deletion or rename, without spending a model call. The API call pins the review even if a new push races the final
   check. Identical publisher retries on the same head/base do not duplicate reviews.
-- A complete clean result produces an approval; findings produce one
-  `REQUEST_CHANGES` review with concise inline comments and a short axis index.
+- A complete clean result produces an approval; any finding, whether on a changed or an
+  unchanged line, produces one `REQUEST_CHANGES` review with a short axis index. A finding on a
+  changed line becomes an inline comment. A finding on an unchanged line cannot be an inline
+  comment (the API rejects it), so it is published as a note in the review body under
+  "Findings on unchanged lines", giving its path, line, side and text. A result whose findings are
+  all on unchanged lines is still `REQUEST_CHANGES`, with notes in the body and no inline comments.
   No model tool can publish, approve or resolve threads. Approval does not claim
   runtime/visual verification and never replaces the human `verified` label.
 
