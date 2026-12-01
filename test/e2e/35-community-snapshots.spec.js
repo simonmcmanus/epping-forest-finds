@@ -176,9 +176,9 @@ test.describe("Community display name snapshots", () => {
   const ME = { signedIn: true, name: "Sam Walker", defaultName: "Sam Walker", custom: false, account: "acct-snapshot" };
   const CHOSEN = { ...ME, name: "Robin Hood", custom: true };
 
-  async function openEditor(page, me) {
+  async function openEditor(page, me, options = {}) {
     await page.clock.setFixedTime(FROZEN_NOW);
-    await mockCommunity(page, { me });
+    await mockCommunity(page, { me, ...options });
     await setup(page, "/community");
     const account = page.locator("#communityAccount");
     await expect(account).toContainText(`Signed in as ${me.name}`);
@@ -222,6 +222,32 @@ test.describe("Community display name snapshots", () => {
     await expect(account.getByRole("button", { name: "Save" })).toBeDisabled();
     await expect(account.locator("#communityNameError")).toBeEmpty();
     await shoot(page, account, "community-name-empty.png");
+  });
+
+  test("snapshot: community screen, signed in, lost sign-in on save", async ({ page }) => {
+    let me = ME;
+    const { account, input } = await openEditor(page, ME);
+    // The session has ended: the save is refused and the next identity check says nobody is signed in.
+    await page.route(ME_URL, (route) => route.fulfill(json(me)));
+    await page.route(NAME_URL, (route) => { me = { signedIn: false }; return route.fulfill(json({ error: "Sign in first." }, 401)); });
+    await input.fill("Robin Hood");
+    await account.getByRole("button", { name: "Save" }).click();
+    await expect(account.getByRole("link", { name: "Sign in to take your points with you" })).toBeVisible();
+    await expect(account.getByText("You've been signed out. Sign in again to change your name.")).toBeVisible();
+    await expect(account.getByLabel("Display name")).toHaveCount(0);
+    await shoot(page, account, "community-name-signed-out.png");
+  });
+
+  test("snapshot: community screen, signed in, display name saved beside a note", async ({ page }) => {
+    await page.route(NAME_URL, (route) => route.fulfill(json({ ok: true, name: "Robin Hood", defaultName: "Sam Walker", custom: true })));
+    const { account, input } = await openEditor(page, ME, { link: { status: 409, body: { error: "This device is already linked to another account." } } });
+    await expect(account.getByText("This device is already linked to another account.")).toBeVisible();
+    await input.fill("Robin Hood");
+    await account.getByRole("button", { name: "Save" }).click();
+    await expect(account).toContainText("Signed in as Robin Hood");
+    await expect(account.getByText("This device is already linked to another account.")).toBeVisible();
+    await expect(account.getByText("Display name saved.")).toBeVisible();
+    await shoot(page, account, "community-name-saved-with-note.png");
   });
 
   test("snapshot: community screen, signed in, saving the display name", async ({ page }) => {
@@ -269,6 +295,49 @@ test.describe("Community display name snapshots", () => {
     await expect(account).toContainText("Signed in as Robin Hood");
     await expect(account.locator("[data-account='note'] [role='status']")).toHaveText("Display name saved.");
     await shoot(page, account, "community-name-saved.png");
+  });
+});
+
+// The account section while a remembered signed-in person is being checked (it holds the height their line will take),
+// and a resting signed-in card with the provider's picture.
+test.describe("Community account line snapshots", () => {
+  const REMEMBERED = { signedIn: true, name: "Sam Walker", defaultName: "Sam Walker", custom: false, account: "acct-snapshot" };
+  const PICTURE = "https://pictures.example.test/sam.png";
+  const TINY_PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
+
+  test("snapshot: community screen, loading with a remembered signed-in account", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await mockCommunity(page, { me: REMEMBERED });
+    await page.addInitScript((remembered) => {
+      localStorage.setItem("ff-community-account-v1", JSON.stringify(remembered));
+      // Who is signed in never answers (dropped, with no give-up signal of its own), so the account line stays
+      // on its loading skeleton for as long as the shot takes. Everything else runs as in production.
+      const realFetch = window.fetch.bind(window);
+      window.fetch = (input, init) => {
+        const url = typeof input === "string" ? input : input && input.url;
+        if (url && new URL(url, location.href).pathname === "/api/auth/me") return new Promise(() => {});
+        return realFetch(input, init);
+      };
+    }, REMEMBERED);
+    await setup(page, "/community");
+    const account = page.locator("#communityAccount");
+    await expect(account.locator("[data-account='line'].is-loading.is-expecting-account")).toBeVisible();
+    await expect(account.locator(".community-skel-text")).toBeVisible();
+    await expect(account).not.toContainText("Sam Walker");
+    await settle(page);
+    await expect(account).toHaveScreenshot("community-account-loading-remembered.png");
+  });
+
+  test("snapshot: community screen, signed in with a picture", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await page.route(PICTURE, (route) => route.fulfill({ status: 200, contentType: "image/png", body: TINY_PNG }));
+    await mockCommunity(page, { me: { ...REMEMBERED, picture: PICTURE } });
+    await setup(page, "/community");
+    const account = page.locator("#communityAccount");
+    await expect(account).toContainText("Signed in as Sam Walker");
+    await expect(account.locator("img")).toBeVisible();
+    await settle(page);
+    await expect(account).toHaveScreenshot("community-account-picture.png");
   });
 });
 
