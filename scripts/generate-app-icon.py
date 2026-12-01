@@ -22,8 +22,8 @@ GOLD_BOTTOM = (226, 161, 60)    # #e2a13c -- and ends bottom-right
 LEAF_HEIGHT = 0.62              # leaf height as a fraction of the tile
 MASKABLE_LEAF_HEIGHT = 0.50     # smaller, to clear Android's circular crop
 FAVICON_LEAF_HEIGHT = 0.92      # larger leaf: a tab draws this at 16 px
-ADMIN_TOP    = (47, 74, 61)     # #2f4a3d -- the admin dashboard's forest green
-ADMIN_BOTTOM = (26, 36, 32)     # #1a2420 -- fading to its map background
+ADMIN_TOP    = (155, 191, 168)  # #9bbfa8 -- a mid sage: the dark oak keeps 3:1+ at 16 px
+ADMIN_BOTTOM = (118, 163, 138)  # #76a38a -- fading to a deeper sage
 
 
 def gold_tile(size, top=GOLD_TOP, bottom=GOLD_BOTTOM):
@@ -102,7 +102,7 @@ if __name__ == "__main__":
     make_icon(128, os.path.join(OUT, "favicon.png"), shape="rounded",
               height_fraction=FAVICON_LEAF_HEIGHT)
 
-    # The admin dashboard gets the same oak on a dark green tile, so its tab
+    # The admin dashboard gets the same oak on a sage green tile, so its tab
     # and iOS home-screen icon are told apart from the app's at a glance.
     make_icon(128, os.path.join(OUT, "admin-favicon.png"), shape="rounded",
               height_fraction=FAVICON_LEAF_HEIGHT, top=ADMIN_TOP, bottom=ADMIN_BOTTOM)

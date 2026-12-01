@@ -63,19 +63,30 @@ for (const [admin, app, size, opaque] of [
   ["data/icons/admin-favicon.png", "data/icons/favicon.png", 128, false],
   ["data/icons/admin-apple-touch-icon.png", "data/icons/apple-touch-icon.png", 180, true],
 ]) {
-  test(`the admin ${path.basename(admin)} is the app icon on a clearly darker tile`, () => {
+  test(`the admin ${path.basename(admin)} is the app icon on a clearly different sage tile`, () => {
     assert.ok(fs.existsSync(path.join(ROOT, admin)), `${admin} exists`);
     const a = decodePng(read(admin));
     const g = decodePng(read(app));
     assert.equal(a.width, size);
     assert.equal(a.height, size);
-    // Noticeably different background: far apart in colour and much darker than the gold.
-    assert.ok(dist(tile(a), tile(g)) > 150, "background differs clearly from the gold app icon");
-    assert.ok(luma(tile(a)) < luma(tile(g)) - 100);
-    // The oak leaf still shows: the centre is light against the dark tile.
-    const mid = a.at(size >> 1, size >> 1);
-    const edge = tile(a);
-    assert.ok(dist(mid, edge) > 40 || luma(a.at(size >> 1, Math.round(size * 0.4))) !== luma(edge));
+    // Noticeably different background: far apart in colour and a sage green rather than gold.
+    assert.ok(dist(tile(a), tile(g)) > 100, "background differs clearly from the gold app icon");
+    assert.ok(tile(a).g > tile(a).r + 15 && tile(g).r > tile(g).b + 60, "sage green against gold");
+    // The oak leaf still shows: wherever the app icon draws the leaf's dark outline, the admin
+    // icon must be clearly darker than its own tile (3:1 at 16 px needs a light tile and a dark leaf).
+    let outline = 0, shown = 0;
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const p = g.at(x, y);
+        if (p.a < 255 || luma(p) > 80) continue;
+        outline++;
+        const q = a.at(x, y);
+        const bare = a.at(x, Math.min(size - 1, 3)); // tile colour in the corner-free top strip
+        if (luma(q) < luma(bare) - 40 || q.a === 255 && luma(q) < 90) shown++;
+      }
+    }
+    assert.ok(outline > size * size * 0.02, "the app icon has a leaf outline to compare");
+    assert.ok(shown / outline > 0.95, `leaf outline visible on the admin tile (${shown}/${outline})`);
     if (opaque) assert.equal(a.at(0, 0).a, 255, "iOS needs a fully opaque square");
     else assert.equal(a.at(0, 0).a, 0, "favicon corners are rounded");
   });
