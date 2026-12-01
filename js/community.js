@@ -838,7 +838,7 @@ function communityRangeNoteHtml(lat, lon, status, adventure = false, highValue =
   const range = communityRange(lat, lon);
   // Outside the zone the note also carries the live distance. It is shown while approaching (the card
   // header says it already when the card is quiet) and patched in place on every fix.
-  const distance = range.state === "far" ? `<span class="community-range-distance" data-community-distance="tree">${escapeHtml(communityDistanceText(range.metres, "tree"))}</span>` : "";
+  const distance = range.state === "far" ? `<span class="community-range-distance" data-community-distance="tree">${escapeHtml(communityDistanceText(range.metres, "tree", Boolean(highValue)))}</span>` : "";
   return `<div class="community-range community-range-${range.state}" data-range-key="${range.state}|${status || ""}|${highValue}">${communityIcon(range.state === "near" ? "check" : "locate")}<div><strong>${escapeHtml(communityRangeNoteText(status, range.state, adventure, highValue))}</strong>${distance}</div></div>`;
 }
 
@@ -883,11 +883,9 @@ function communitySectionInnerHtml(target, editing, lat, lon, more = false, adve
   const [primary, ...others] = COMMUNITY_TREE_CHOICES;
   const chosen = local ? local.status : null;
   const highValue = local ? "" : communityHighValueKindForTarget(target);
-  const highValueNote = highValue ? `<p class="community-high-value-note">${escapeHtml(communityHighValueNote(highValue))}</p>` : "";
   return `${communityBadgeHtml(remote)}
       ${communityChoiceHtml(primary, chosen === primary.status)}
       ${communityMoreHtml(others.map((c) => communityChoiceHtml(c, chosen === c.status)).join(""), Boolean(local) || more)}
-      ${highValueNote}
       ${communityRangeNoteHtml(lat, lon, chosen, adventureCheck, highValue)}
       <p class="report-note community-status" aria-live="polite"></p>`;
 }
@@ -938,14 +936,16 @@ function communityInitialTier(target, lat, lon, kind) {
   return communityProximityTier("far", communityMetresTo(lat, lon), kind, communityCurrentFix().ok);
 }
 
-function communityDistanceText(metres, kind = "place") {
+function communityDistanceText(metres, kind = "place", bare = false) {
   if (!Number.isFinite(metres)) return "";
   const away = `${formatDistance(metres)} away`;
-  return kind === "tree" ? `${away} \u00b7 get within ${COMMUNITY_NEAR_METRES} m for the point` : away;
+  return kind === "tree" && !bare ? `${away} \u00b7 get within ${COMMUNITY_NEAR_METRES} m for the point` : away;
 }
 
 // The supporting line of the far row. Verifying works from anywhere; only a tree's point needs closeness.
-function communityQuietSub(metres, kind = "tree") {
+function communityQuietSub(metres, kind = "tree", highValue = "") {
+  // The high-value sentence under the title already says points need the walker within 10 m.
+  if (highValue && kind !== "place") return Number.isFinite(metres) ? `${formatDistance(metres)} away` : "Turn on location to earn points";
   if (kind === "place") {
     return Number.isFinite(metres) ? `${formatDistance(metres)} away \u00b7 confirm it when you visit` : "Turn on location to see how far it is";
   }
@@ -965,18 +965,37 @@ function communityPlaceholderHtml(target, tier, kind = "tree") {
   return `<div class="community-placeholder${tier === "near" ? " is-shown" : ""}" data-placeholder-for="${escapeHtml(target)}"><div class="community-placeholder-inner"><button type="button" class="community-row-btn community-placeholder-btn" data-action="community-goto-check"><span class="community-head-icon">${communityIcon("shield")}</span><span class="community-quiet-copy"><strong class="community-quiet-title">Help check this ${noun}</strong><small>You're at the ${noun}</small></span>${communityIcon("chevron", "community-icon community-quiet-chevron")}</button></div></div>`;
 }
 
-function communityCardHtml({ kind, target, lat, lon, tier, reported, sectionClass = "", attrs = "", title, sub, body }) {
+// The high-value sentence as lead text under a card's title, in both the folded row and the open header.
+function communityHighValueLeadHtml(highValue, cls) {
+  return highValue ? `<small class="${cls}">${escapeHtml(communityHighValueNote(highValue))}</small>` : "";
+}
+
+// Put the lead sentences in, or take them out, to match what the card is now.
+function communitySyncHighValueLead(section, highValue) {
+  const specs = [[".community-quiet-copy", "community-high-value-lead"], [".community-head > div", "community-high-value-note"]];
+  for (const [host, cls] of specs) {
+    const el = section.querySelector(host);
+    if (!el) continue;
+    const old = el.querySelector(`.${cls}`);
+    if (old) old.remove();
+    if (highValue) el.insertAdjacentHTML("beforeend", communityHighValueLeadHtml(highValue, cls));
+  }
+  const sub = section.querySelector("[data-community-sub]");
+  if (sub) sub.textContent = communityQuietSub(communityMetresTo(Number(section.dataset.lat), Number(section.dataset.lon)), "tree", highValue);
+}
+
+function communityCardHtml({ kind, target, lat, lon, tier, reported, sectionClass = "", attrs = "", title, sub, body, highValue = "" }) {
   const foldId = `communityFold-${String(target).replace(/[^a-z0-9]/gi, "")}`;
   const tierAttrs = tier ? ` data-tier="${tier}" data-tier-raw="${tier}"` : "";
   return `<section class="community-check${sectionClass}${reported ? " community-check-reported" : ""}"${attrs} data-community-target="${escapeHtml(target)}" data-lat="${escapeHtml(lat)}" data-lon="${escapeHtml(lon)}"${tierAttrs}>
       <button type="button" class="community-row-btn community-quiet-toggle" data-action="community-fold" aria-expanded="false" aria-controls="${foldId}">
         <span class="community-head-icon">${communityIcon("shield")}</span>
-        <span class="community-quiet-copy"><strong class="community-quiet-title">${escapeHtml(title)}</strong><small data-community-sub>${escapeHtml(communityQuietSub(communityMetresTo(Number(lat), Number(lon)), kind))}</small></span>
+        <span class="community-quiet-copy"><strong class="community-quiet-title">${escapeHtml(title)}</strong><small data-community-sub>${escapeHtml(communityQuietSub(communityMetresTo(Number(lat), Number(lon)), kind, highValue))}</small>${communityHighValueLeadHtml(highValue, "community-high-value-lead")}</span>
         ${communityIcon("chevron", "community-icon community-quiet-chevron")}
       </button>
       <div class="community-head${reported ? " community-head-reported" : ""}">
         <span class="community-head-icon">${communityIcon("shield")}</span>
-        <div><span class="community-here-cue">You're at the ${kind === "place" ? "place" : "tree"}</span><h3 class="community-title">${escapeHtml(title)}</h3><p class="community-sub">${escapeHtml(sub)}</p></div>
+        <div><span class="community-here-cue">You're at the ${kind === "place" ? "place" : "tree"}</span><h3 class="community-title">${escapeHtml(title)}</h3><p class="community-sub">${escapeHtml(sub)}</p>${communityHighValueLeadHtml(highValue, "community-high-value-note")}</div>
       </div>
       <div class="community-fold" id="${foldId}"><div class="community-fold-inner"><div class="community-body">${body}</div></div></div>
     </section>`;
@@ -1007,6 +1026,7 @@ function communityCardParts(kind, item) {
   const highValue = reported ? "" : communityHighValueKindForTarget(target);
   return { target, tier, kind, html: communityCardHtml({
     kind, target, lat: item.latitude, lon: item.longitude, tier, reported,
+    highValue,
     sectionClass: highValue ? " community-check-high-value" : "",
     attrs: ` data-adventure="${adventure ? "1" : "0"}" data-hv="${highValue}"`,
     title: "Help check this tree", sub: "Is it where the map says it is?",
@@ -1065,6 +1085,7 @@ function communityRefreshSections({ keepOpenForms = false } = {}) {
       const highValue = communityReadLocal()[target] ? "" : communityHighValueKindForTarget(target);
       section.dataset.hv = highValue;
       section.classList.toggle("community-check-high-value", Boolean(highValue));
+      communitySyncHighValueLead(section, highValue);
     }
     section.querySelector(".community-head")?.classList.toggle("community-head-reported", reported);
   });
@@ -1184,11 +1205,11 @@ if (typeof window !== "undefined" && window.addEventListener) {
 
 function communityPatchDistance(section, metres) {
   section.querySelectorAll("[data-community-distance]").forEach((el) => {
-    const text = communityDistanceText(metres, el.dataset.communityDistance === "tree" ? "tree" : "place");
+    const text = communityDistanceText(metres, el.dataset.communityDistance === "tree" ? "tree" : "place", Boolean(section.dataset.hv));
     if (el.textContent !== text) el.textContent = text;
   });
   const sub = section.querySelector("[data-community-sub]");
-  const quiet = communityQuietSub(metres, section.dataset.kind === "place" ? "place" : "tree");
+  const quiet = communityQuietSub(metres, section.dataset.kind === "place" ? "place" : "tree", section.dataset.hv || "");
   if (sub && sub.textContent !== quiet) sub.textContent = quiet;
 }
 

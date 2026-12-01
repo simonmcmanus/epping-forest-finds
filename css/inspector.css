@@ -1919,7 +1919,10 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 /* The check card of a high-value tree takes the same gold edge as its Nearby row (--c-reward again, deliberately),
    and its one plain sentence reads as part of the card. Never on a tree the walker has reported, never on places. */
 .community-check.community-check-high-value, .community-check.community-check-high-value[data-tier] { border-color: var(--c-reward); }
-.community-high-value-note { margin: 0 0 8px; font-size: 0.86rem; line-height: 1.4; color: var(--ink); }
+/* The header normally clips to 80px; the sentence needs its lines. */
+.community-check-high-value .community-head { max-height: 220px; }
+.community-quiet-copy small.community-high-value-lead { font-size: 0.8rem; color: var(--ink); }
+.community-high-value-note, .community-high-value-lead { display: block; margin: 4px 0 0; font-size: 0.84rem; line-height: 1.35; font-weight: 500; color: var(--ink); }
 .community-status-problem-chip { border-color: #d9a21b; background: var(--gold-tint); color: #5c4600; }
 .community-place-confirmed-marker { display: flex; align-items: center; gap: 7px; margin: 6px 0 12px; padding: 7px 9px; border: 1px solid rgba(var(--forest-rgb), 0.18); border-radius: 8px; background: #f1f7f2; color: var(--action-solid); font-size: 0.78rem; font-weight: 700; line-height: 1.25; }
 .community-place-confirmed-marker .community-icon { width: 16px; height: 16px; flex: none; }
