@@ -4,7 +4,7 @@
 // forward) the end viewport is the same, the place is inside the visible map area above the inspector,
 // and the move never throws the place off screen and back.
 const { test, expect } = require("@playwright/test");
-const { setup, tapCanvasPoint, waitForUiToSettle, waitForFrames, waitForSelectionCameraSettled } = require("./helpers");
+const { setup, tapCanvasPoint, waitForUiToSettle, waitForFrames, waitForSelectionCameraSettled, holdRingFraming } = require("./helpers");
 
 const FOREST_LOCATION = { latitude: 51.6538, longitude: 0.0400, accuracy: 10 };
 
@@ -108,6 +108,9 @@ async function stopFrameTrace(page) {
 
 /** Where the camera ended and whether the place sits in the visible map area above the open inspector. */
 async function endState(page) {
+  // A selection's camera starts only after the outgoing pins have faded (selectionTransition.viewportPending), a gap in which
+  // the viewport is idle: waiting on the viewport alone read the camera before that move had begun.
+  await waitForSelectionCameraSettled(page);
   await waitForUiToSettle(page);
   // A browse-point slide has landed only on the frame that drops it (its final fit runs on that draw), so
   // read the camera after that frame, not merely after the slide's time is up. Waiting on the same
@@ -323,7 +326,8 @@ for (const behind of [true, false]) {
 
 test("leaving a place back to a browsed spot in 3D is one move that matches the browse view", async ({ page }) => {
   await setup(page, "/nearby");
-
+  // This is about the Back move, so both views frame the ring: the reader's own zoom, not the five-row frame.
+  await holdRingFraming(page);
   await hold3d(page);
   await startFrameTrace(page);
   await page.evaluate(() => navigateInApp("/nearby/pubs/#near=51.655204,0.065731&label=Far"));
