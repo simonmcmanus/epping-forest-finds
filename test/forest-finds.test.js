@@ -886,6 +886,7 @@ globalThis.__forestFindsTest = {
   communityStreaks,
   communityDisplayScore,
   COMMUNITY_POINTS,
+  communityFindPoints,
   communityParseRecoveryCode,
   communityBadgeHtml,
   communitySectionHtml,
@@ -16863,6 +16864,40 @@ test("optimistic points mirror the server's configured values for a verify and a
   assert.equal(app.COMMUNITY_POINTS.verifyConfirmed, communityPointsConfig.POINTS.verifyConfirmed);
   assert.equal(app.COMMUNITY_POINTS.newTree, communityPointsConfig.POINTS.newTree);
   assert.equal(app.COMMUNITY_POINTS.adventure, communityPointsConfig.POINTS.adventure);
+});
+
+test("every point value the Your Finds rows explain matches the server's configured values", () => {
+  for (const key of ["verifyConfirmed", "newTreeSecondFinder", "correction", "register", "fix", "placeConfirmed"]) {
+    assert.equal(app.COMMUNITY_POINTS[key], communityPointsConfig.POINTS[key], key);
+  }
+});
+
+test("a Your Finds row explains the points each kind of find earned and what can still arrive", () => {
+  const total = (entry, outcome) => app.communityFindPoints(entry, outcome).total;
+  assert.equal(total({ status: "VERIFIED", kind: "tree" }, "pending"), 1);
+  assert.equal(total({ status: "VERIFIED", kind: "tree" }, "confirmed"), 2);
+  assert.equal(total({ status: "VERIFIED", kind: "tree", adventure: true }, "pending"), 10);
+  assert.equal(total({ status: "VERIFIED", kind: "tree", far: true }, "far"), 0);
+  assert.equal(total({ status: "NEW_TREE", kind: "tree" }, "pending"), 1);
+  assert.equal(total({ status: "NOT_HERE", kind: "tree" }, "pending"), 0);
+  assert.equal(total({ status: "NOT_HERE", kind: "tree" }, "confirmed"), 2);
+  const validated = app.communityFindPoints({ status: "NOT_HERE", kind: "tree" }, "validated");
+  assert.equal(validated.total, 10);
+  assert.equal(validated.atLeast, true);
+  assert.equal(validated.maybe[0][1], 2);
+  assert.equal(app.communityFindPoints({ status: "NEW_TREE", kind: "tree" }, "validated").total, 11);
+  assert.equal(total({ status: "VERIFIED", kind: "tree", far: true }, "far"), 0);
+  assert.equal(app.communityFindPoints({ status: "VERIFIED", kind: "tree", far: true }, "far").final, true);
+  assert.equal(total({ status: "OPEN_CONFIRMED", kind: "place" }, "checked"), 0);
+  assert.equal(total({ status: "CLOSED", kind: "place" }, "confirmed"), 3);
+  assert.equal(total({ status: "FEEDBACK", kind: "feedback" }, "sent"), 0);
+  assert.equal(total({ status: "FEEDBACK", kind: "feedback" }, "fixed"), 1);
+  assert.equal(total({ status: "VERIFIED", kind: "tree" }, "waiting"), 0);
+  const later = app.communityFindPoints({ status: "NOT_HERE", kind: "tree" }, "pending").later.map((l) => l[1]);
+  assert.equal(JSON.stringify(later), "[2,10]");
+  const restored = app.communityFindPoints({ status: "VERIFIED", kind: "tree", remote: true }, "pending", false);
+  assert.equal(restored.total, null);
+  assert.equal(restored.unknown[1], "Confirmed by others");
 });
 
 test("a fresh adventure verify adds ten points before the server knows", () => {
