@@ -45,11 +45,21 @@
      as the verified green, so the two rings read as a pair. */
   --reported-amber-rgb: 214, 138, 12;
   --reported-amber: rgb(var(--reported-amber-rgb));
+  /* Deliberately separate from --c-reward (the reward gold): this one mirrors the map's "Reported wrong" marker, so
+     retuning the reward colour must never shift it. */
   /* The row tile: a Nearby row (.nearest-item) and a Your Finds row (.community-log-item) share these, so
      the two lists cannot drift. Pressed sinks the tile (scale, a smaller shadow) into a light green-tinted
      fill with a deeper green border: a grey fill reads as disabled, and the beyond-radius rows are grey. */
   --tile-radius: 14px;
   --tile-padding: 9px 12px;
+  /* A Your Finds tile (the icon beside the name, the status line and the outcome pill) is this tall, every one, and so
+     is its loading skeleton, so the rows do not shift when the list lands. */
+  --finds-tile-height: 5.5rem;
+  /* The name line and the transition both lists share (.nearest-name / .nearest-item, .community-log-name /
+     .community-log-item), so the two cannot drift. */
+  --tile-name-ink: #2d3b34;
+  --tile-name-size: 0.95rem;
+  --tile-transition: all 140ms ease;
   --tile-gap: 5px;
   --tile-border: rgba(0, 0, 0, 0.08);
   --tile-shadow: 0 2px 7px rgba(27, 65, 43, 0.06);
@@ -60,6 +70,8 @@
   --tile-press-border: rgba(var(--tile-accent-rgb), 0.5);
   --tile-press-shadow: 0 1px 3px rgba(27, 65, 43, 0.12);
   --tile-press-scale: 0.985;
+  /* The quieter pressed fill of a beyond-radius row, which is grey and 0.85 opaque, so it must stay quieter than --tile-press-bg. */
+  --tile-press-bg-quiet: #e8efea;
   --buffer: #55a7a0;
   --tree: #2e3a46;
   --nav: #2c4f85;

@@ -1195,6 +1195,9 @@ test.describe("Pressing a Nearby row", () => {
     expect(beyondLooks.pressed.border, "and its border").not.toBe(beyondLooks.rest.border);
     expect(rgba(beyondLooks.pressed.border).a, "but its border stays lighter than a pressed inside row's").toBeLessThan(rgba(insideLooks.pressed.border).a);
     expect(beyondLooks.pressed.opacity, "the row stays the quieter beyond-radius row, not dimmer or brighter").toBe(beyondLooks.rest.opacity);
+    expect(beyondLooks.pressed.arrowDisc, "its arrow circle takes a tint instead of staying the grey disc it rests as").not.toBe(beyondLooks.rest.arrowDisc);
+    expect(rgba(beyondLooks.pressed.arrowDisc).g, "a green one").toBeGreaterThan(rgba(beyondLooks.pressed.arrowDisc).r);
+    expect(rgba(beyondLooks.pressed.arrowDisc).a, "quieter than the circle of a pressed inside row").toBeLessThan(rgba(insideLooks.pressed.arrowDisc).a);
   });
 
   for (const [motion, label] of [["no-preference", "sinks a little"], ["reduce", "does not change size"]]) {

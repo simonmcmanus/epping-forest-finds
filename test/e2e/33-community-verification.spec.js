@@ -1155,6 +1155,43 @@ test.describe("Reported clue on Nearby list rows", () => {
     }
     await expect(row).toHaveAttribute("data-same-node", "1");
   });
+
+  // The ring is drawn over the row's own 1px border, so a coloured border underneath (the green hover and pressed
+  // border) would tint it: amber went olive. A ring row keeps no border colour of its own, so the ring shows as it rests.
+  for (const [what, status, cls, expected] of [
+    ["reported", "NOT_HERE", /is-reported/, RESTING_AMBER],
+    ["verified", "VERIFIED", /is-verified/, RESTING_GREEN],
+  ]) {
+    test(`a ${what} row's ring keeps its own colour while the row is hovered and pressed`, async ({ page }) => {
+      await seedLocal(page, { [`tree:${FIXTURE_TREE.recordNumber}`]: { id: "a", status, ts: Date.now() } });
+      await setup(page, "/nearby");
+      await standAtTree(page);
+      const row = treeRow(page);
+      await expect(row).toHaveClass(cls);
+      const look = () => row.evaluate((el) => ({ border: getComputedStyle(el).borderTopColor, background: getComputedStyle(el).backgroundColor }));
+      const NO_BORDER = "rgba(0, 0, 0, 0)";
+      await page.mouse.move(1, 1);
+      await waitForUiToSettle(page);
+      const rest = await look();
+      expect(rest.border).toBe(NO_BORDER);
+      expect(await ring(row)).toEqual(expected);
+      await row.hover();
+      await expect.poll(async () => (await look()).background, "hovering still changes the fill").not.toBe(rest.background);
+      await waitForUiToSettle(page);
+      const hovered = await look();
+      expect(hovered.border, "no coloured border under the ring while hovered").toBe(NO_BORDER);
+      expect(await ring(row)).toEqual(expected);
+      await page.mouse.down();
+      await expect.poll(() => row.evaluate((el) => el.matches(":active"))).toBe(true);
+      await waitForUiToSettle(page);
+      const pressed = await look();
+      expect(pressed.border, "no coloured border under the ring while pressed").toBe(NO_BORDER);
+      expect(pressed.background, "pressing still changes the fill again").not.toBe(hovered.background);
+      expect(await ring(row)).toEqual(expected);
+      await page.mouse.move(1, 1);
+      await page.mouse.up();
+    });
+  }
 });
 
 test.describe("Optimistic score", () => {
@@ -1895,5 +1932,96 @@ test.describe("Your Finds tiles", () => {
     await expect(link).toBeFocused();
     await expect.poll(() => place.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("solid");
     expect(await link.evaluate((el) => getComputedStyle(el).outlineStyle), "the name text carries no ring of its own").toBe("none");
+  });
+});
+
+// A Your Finds tile is the Nearby row's shape: the icon beside the name, the status line and the outcome pill in one
+// text column, so the status ("Verified here · Today") has the full width and never breaks beside a pill. Measured
+// from the rendered boxes at the project's own width (a phone and a desktop panel).
+test.describe("Your Finds tile layout", () => {
+  const json = (body, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
+  const REVIEW_ID = "lay-review-03";
+
+  async function openFinds(page, { holdSignIn = false } = {}) {
+    const now = Date.now();
+    await page.addInitScript(({ now }) => {
+      if (localStorage.getItem("seeded-tile-layout")) return;
+      localStorage.setItem("seeded-tile-layout", "1");
+      localStorage.setItem("ff-community-local-v1", JSON.stringify({
+        "tree:3": { id: "lay-review-03", kind: "tree", status: "VERIFIED", ts: now - 180_000 },
+        "tree:4": { id: "lay-pending-04", kind: "tree", status: "VERIFIED", ts: now - 86_400_000 },
+        "tree:5": { id: "lay-moved-05", kind: "tree", status: "MOVED", ts: now - 3 * 86_400_000 },
+        "tree:6": { id: "lay-closed-06", kind: "tree", status: "NOT_HERE", ts: now - 7 * 86_400_000 },
+      }));
+    }, { now });
+    await page.route(OVERLAY_URL, (route) => route.fulfill(json({ generatedAt: 1, entries: {} })));
+    await page.route("**/api/auth/me", (route) => route.fulfill(json({ signedIn: false })));
+    // Held: the sign-in request is left pending without the app's own few-seconds give-up (a route that waits is
+    // cut off by it on a slow machine), so the skeleton stays until the test lets it answer.
+    if (holdSignIn) {
+      await page.addInitScript(() => {
+        const realFetch = window.fetch.bind(window);
+        const waiting = [];
+        window.__answerSignIn = () => waiting.splice(0).forEach((answer) => answer());
+        window.fetch = (input, init) => {
+          const url = typeof input === "string" ? input : input && input.url;
+          if (url && new URL(url, location.href).pathname === "/api/auth/me") {
+            return new Promise((resolve) => waiting.push(() => resolve(new Response(JSON.stringify({ signedIn: false }), { status: 200, headers: { "content-type": "application/json" } }))));
+          }
+          return realFetch(input, init);
+        };
+      });
+    }
+    await page.route(/\/api\/community\/overlay\?me=/, (route) => {
+      const url = new URL(route.request().url());
+      return route.fulfill(json(url.searchParams.get("list")
+        ? { generatedAt: 1, reports: [{ id: REVIEW_ID, kind: "tree", target: "tree:3", status: "VERIFIED", ts: now - 180_000, outcome: "review" }] }
+        : { points: 1, reports: 4, verified: 2, confirmed: 0, validated: 0, fixed: 0, generatedAt: 1 }));
+    });
+    await setup(page, "/community");
+    return () => page.evaluate(() => window.__answerSignIn());
+  }
+
+  const boxes = (locator) => locator.evaluateAll((els) => els.map((el) => {
+    const r = el.getBoundingClientRect();
+    return { left: r.left, top: r.top, height: r.height, radius: getComputedStyle(el).borderTopLeftRadius };
+  }));
+
+  test("each Your Finds status line stays on one line beside its pill, and the pill sits under the text, not under the icon", async ({ page }) => {
+    await openFinds(page);
+    const tiles = page.locator(".community-log-item");
+    await expect(tiles).toHaveCount(4);
+    await expect(page.locator(".community-pill")).toHaveText(["Being reviewed", "Awaiting a second opinion", "Awaiting a second opinion", "Awaiting a second opinion"]);
+    await waitForUiToSettle(page);
+    const measured = await tiles.evaluateAll((els) => els.map((el) => {
+      const status = el.querySelector(".community-log-status");
+      const lineHeight = parseFloat(getComputedStyle(status).lineHeight);
+      const main = el.querySelector(".community-log-main").getBoundingClientRect();
+      const pill = el.querySelector(".community-pill").getBoundingClientRect();
+      const icon = el.querySelector(".community-log-icon").getBoundingClientRect();
+      return { text: status.textContent, lines: Math.round(status.getBoundingClientRect().height / lineHeight), pillLeft: pill.left, mainLeft: main.left, iconRight: icon.right, height: el.getBoundingClientRect().height };
+    }));
+    for (const tile of measured) {
+      expect(tile.lines, `"${tile.text}" is one line, so no "·" is left hanging at the end of a line`).toBe(1);
+      expect(Math.abs(tile.pillLeft - tile.mainLeft), `the pill lines up with the text of "${tile.text}"`).toBeLessThanOrEqual(1);
+      expect(tile.pillLeft, "and starts clear of the icon").toBeGreaterThan(tile.iconRight);
+    }
+    const heights = measured.map((tile) => tile.height);
+    expect(Math.max(...heights) - Math.min(...heights), "every tile is the same height").toBeLessThanOrEqual(1);
+  });
+
+  test("the Your Finds loading skeleton has the height, radius and spacing of a loaded tile", async ({ page }) => {
+    const release = await openFinds(page, { holdSignIn: true });
+    await expect(page.locator(".community-skel-rows span").first()).toBeVisible();
+    const skeleton = await boxes(page.locator(".community-skel-rows span"));
+    expect(skeleton).toHaveLength(2);
+    await release();
+    const tiles = page.locator(".community-log-item");
+    await expect(tiles).toHaveCount(4);
+    await waitForUiToSettle(page);
+    const loaded = await boxes(tiles);
+    expect(skeleton[0].height, "a placeholder row is as tall as a loaded tile").toBe(loaded[0].height);
+    expect(skeleton[0].radius, "with the same corners").toBe(loaded[0].radius);
+    expect(skeleton[1].top - skeleton[0].top, "and the same gap between rows").toBe(loaded[1].top - loaded[0].top);
   });
 });
