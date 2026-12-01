@@ -237,4 +237,39 @@ test.describe("Panel and camera move together", () => {
     await page.locator("#nearbyToggle").click();
     await expectNoFitAfterPanelSettles(page);
   });
+
+  /** Selects a place, then focuses a map group with the sheet open or hidden; returns the camera moves that call made. */
+  async function cameraMovesForGroupFocus(page, hidden) {
+    await setup(page, "/nearby");
+    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+    // The group is read while Nearby is up (a selection hides the group badges), then used after selecting.
+    await page.evaluate(() => {
+      window.__group = buildMapMarkers(activeIconLookup(), worldToScreen).find((marker) => marker.items.length >= 2) || null;
+    });
+    await page.locator("#inspectorBody .nearest-item").first().click();
+    await expect(page.locator("#inspectorTitle")).not.toHaveText("Nearby");
+    await waitForUiToSettle(page);
+    return page.evaluate((hide) => {
+      const group = window.__group;
+      if (!group) return null;
+      if (hide) setInspectorMinimized(true);
+      let moves = 0;
+      const original = window.moveCamera;
+      window.moveCamera = function counted(...args) { moves += 1; return original.apply(this, args); };
+      try {
+        focusNearbyOnClusterGroup(group);
+      } finally {
+        window.moveCamera = original;
+      }
+      return { moves, minimized: els.inspector.classList.contains("minimized") };
+    }, hidden);
+  }
+
+  test("expanding a hidden panel for a map group makes no extra camera move on the old selection", async ({ page }) => {
+    const open = await cameraMovesForGroupFocus(page, false);
+    const hidden = await cameraMovesForGroupFocus(page, true);
+    expect(open, "a group is on the map").not.toBeNull();
+    expect(hidden.minimized, "the panel came back").toBe(false);
+    expect(hidden.moves, "the same camera moves as with the panel already open").toBe(open.moves);
+  });
 });

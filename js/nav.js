@@ -1218,7 +1218,8 @@ function setupFilterPanelHandlers() {
       shakeInspectorSheet();
       return;
     }
-    springInspectorBack();
+    // The filter overlay makes no camera move of its own, so the expand must not re-centre on a selection.
+    springInspectorBack({ reframe: false });
     openFiltersScreen();
   });
 
@@ -1928,7 +1929,8 @@ function focusNearbyOnClusterGroup(cluster) {
 
   const { centerPoint, center, targetMinutes } = clusterFocusTarget(items);
 
-  springInspectorBack();
+  // The cluster focus below makes the one camera move, so the expand does not re-centre first.
+  springInspectorBack({ reframe: false });
   // Read before the tween is stopped: a wide-shot first leg paces the origin slide, so once its
   // tween is cleared the old slide reads as finished and the origin and the 3D pivot would snap to
   // the old group's final state instead of continuing from what is on screen.
@@ -2127,7 +2129,7 @@ function focusNearbyOnMapPoint(lonLat, worldPoint) {
     goToInitialView();
     updateNearbyAnchorBar();
   } else {
-    springInspectorBack();
+    springInspectorBack({ reframe: false });
     setNearbyAnchor(lonLat.latitude, lonLat.longitude, worldPoint);
   }
   return true;
