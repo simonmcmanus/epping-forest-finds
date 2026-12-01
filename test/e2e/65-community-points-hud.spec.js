@@ -36,10 +36,11 @@ const scoreOf = (points, extra = {}) => ({ generatedAt: 1, points, reports: 0, v
 // What the server answers: the feature gate, who is signed in, the score, and where reports land.
 // `score` is an object, or a function of the device id the page asked about. `me` can be held (the identity
 // answer waits for `releaseMe`), refused (500) or dropped (abort); the link request can be held too.
-async function mockServer(page, { points = 0, me = { signedIn: false }, community = true, picture = "face", holdMe = false, holdLink = false } = {}) {
+async function mockServer(page, { points = 0, me = { signedIn: false }, community = true, picture = "face", holdMe = false, holdLink = false, meMode = "answer", linkMode = "ok" } = {}) {
   const server = {
     me,
-    meMode: "answer",
+    meMode,
+    linkMode,
     community,
     score: scoreOf(points),
     posted: [],
@@ -78,6 +79,8 @@ async function mockServer(page, { points = 0, me = { signedIn: false }, communit
     const { deviceId } = route.request().postDataJSON();
     server.links.push(deviceId);
     if (server.holdLink) await server.holdLink;
+    if (server.linkMode === "abort") return route.abort();
+    if (server.linkMode === "full") return route.fulfill(json({ error: "This account already has the most devices it can link." }, 409));
     return server.refuseLinkFor.has(deviceId)
       ? route.fulfill(json({ error: "This device is already linked to another account." }, 409))
       : route.fulfill(json({ ok: true }));
@@ -111,8 +114,8 @@ async function seed(page, entries, { freshScore = true } = {}) {
 
 // The app, ready (map and data loaded). With `quick` only the page's load is waited for: for the journeys about
 // the moments before the identity answer, which a held request must not outlast (the page gives up on it after 6 s).
-async function openApp(page, { path = "/nearby", points = 7, serverPoints = points, community = true, account = null, me = { signedIn: false }, stored = {}, freshScore = true, picture = "face", holdMe = false, holdLink = false, quick = false, linked = true } = {}) {
-  const server = await mockServer(page, { points: serverPoints ?? 0, me, community, picture, holdMe, holdLink });
+async function openApp(page, { path = "/nearby", points = 7, serverPoints = points, community = true, account = null, me = { signedIn: false }, stored = {}, freshScore = true, picture = "face", holdMe = false, holdLink = false, quick = false, linked = true, meMode = "answer", linkMode = "ok" } = {}) {
+  const server = await mockServer(page, { points: serverPoints ?? 0, me, community, picture, holdMe, holdLink, meMode, linkMode });
   await seed(page, {
     "ff-features-v1": { community },
     ...(points === null ? {} : { "ff-community-score-v1": scoreOf(points) }),
@@ -673,13 +676,30 @@ test.describe("Identity and the nav", () => {
     expect(server.meRequests).toBe(0);
   });
 
-  test("offline, a remembered signed-in account that never linked a device here shows no face and no total", async ({ page }) => {
+  test("offline, a remembered signed-in account that never linked a device here still shows its face and total from the cache", async ({ page }) => {
     await page.addInitScript(() => Object.defineProperty(navigator, "onLine", { get: () => false, configurable: true }));
     const server = await openApp(page, { account: SAM, me: SAM, points: 7, quick: true, linked: false });
-    await waitForFrames(page, 10);
-    await expectNeutral(page, server);
+    await expectPoints(page, "7", "7 points");
+    await expect(page.locator("#reportToggle img.nav-avatar")).toBeVisible();
     expect(server.meRequests).toBe(0);
   });
+
+  for (const [what, linkMode] of [["refuses it because the account has the most devices it can link", "full"], ["cannot be reached", "abort"]]) {
+    test(`when the server ${what}, the nav still shows the confirmed person's face and total on every screen`, async ({ page }) => {
+      // The account is confirmed by /api/auth/me; only linking this device failed.
+      const server = await openApp(page, { path: "/community", account: SAM, me: SAM, points: 7, linked: false, linkMode });
+      await expect.poll(() => server.links.length).toBeGreaterThan(0);
+      if (linkMode === "full") await expect(page.locator("#communityAccount")).toContainText("already has the most devices it can link");
+      if (linkMode === "full") await expect(page.locator("#communityAccount")).toContainText("Signed in as Sam Walker");
+      const face = page.locator("#reportToggle img.nav-avatar");
+      for (const [label, tab, ready] of [["Community", null, ".community-contributions"], ["Nearby", "#nearbyToggle", "#inspectorTitle"], ["Search", "#searchToggle", "#mapSearchInput"], ["Settings", "#settingsToggle", "#settingsAccount"]]) {
+        if (tab) await page.click(tab);
+        await expect(page.locator(ready).first(), label).toBeVisible();
+        await expectPoints(page, "7", "7 points");
+        await expect(face, label).toBeVisible();
+      }
+    });
+  }
 
   test("with nobody remembered as signed in, the total is shown at once while /api/auth/me is still being asked", async ({ page }) => {
     const server = await openApp(page, { points: 7, me: SAM, holdMe: true, quick: true });
@@ -1050,6 +1070,31 @@ test.describe("Earning points", () => {
     expect(server.posted).toHaveLength(1);
   });
 
+  test.describe("adding a tree", () => {
+    test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
+
+    test("adding a missing tree from the Community screen celebrates: a +1 chip from Submit tree, the count-up and the announcement", async ({ page }) => {
+      await watchPoints(page);
+      const server = await openApp(page, { path: "/feedback", points: 6 });
+      await page.selectOption("#reportType", "tree");
+      await expect(page.locator("#communityLocationStatus")).toContainText("accurate to");
+      await page.fill("#communityTagInput", "T-9001");
+      const submit = page.locator("#communityAddTreeSubmit");
+      await expect(submit).toBeEnabled();
+      await submit.click();
+      const rec = await celebrationFinished(page);
+      expect(rec.chipOrigins.map((c) => c.text)).toEqual(["+1"]);
+      expect(rec.chipOrigins[0].layer).toBe("pointsHudLayer");
+      expect(Math.max(...rec.frames.map((f) => f.pieces))).toBe(40);
+      expect(rec.numbers).toEqual(["6", "7"]);
+      await expectCelebrationOver(page);
+      await expectPoints(page, "7", "7 points");
+      await expect.poll(() => server.posted.length).toBe(1);
+      expect(server.posted[0]).toMatchObject({ kind: "tree", status: "NEW_TREE" });
+      expect((await announcementsMade(page, 1)).announced.points).toEqual(["+1 point. You have 7 points."]);
+    });
+  });
+
   test.describe("checks that earn nothing", () => {
     test("verifying a tree you have already verified does not celebrate, and the total stays", async ({ page }) => {
       await watchPoints(page);
@@ -1192,6 +1237,70 @@ test.describe("Earning points with reduced motion", () => {
     const spoken = await announcementsMade(page, 2);
     expect(spoken.announced.points).toEqual(["+1 point. You have 7 points.", "+1 point. You have 8 points."]);
   });
+});
+
+test.describe("Identity retry and the phone sheet", () => {
+  test("after /api/auth/me failed, Try again keeps the nav neutral while it waits, even when something syncs it, then shows face and total", async ({ page }) => {
+    await watchPoints(page);
+    const server = await openApp(page, { path: "/community", account: SAM, me: SAM, points: 7, meMode: "500", quick: true });
+    await page.waitForFunction(() => communityIdentityFailed === true);
+    await expect(page.locator("#communityContributions")).toContainText("Couldn't check your sign-in");
+    await expectNeutral2(page, server);
+    // Try again, with the answer held.
+    const asked = server.meRequests;
+    server.meMode = "answer";
+    server.holdMe = new Promise((resolve) => { server.releaseMe = resolve; });
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect.poll(() => server.meRequests).toBeGreaterThan(asked);
+    await page.evaluate(() => {
+      window.dispatchEvent(new Event("online"));
+      window.dispatchEvent(new CustomEvent("outbox:change", { detail: { pending: 0, ids: [] } }));
+    });
+    await waitForFrames(page, 10);
+    await expectNeutral2(page, server);
+    server.releaseMe();
+    await expectPoints(page, "7", "7 points");
+    await expect(page.locator("#reportToggle img.nav-avatar")).toBeVisible();
+    expect((await readRecord(page)).numbers).toEqual(["7"]);
+  });
+
+  async function expectNeutral2(page, server) {
+    await expect(page.locator("#navPoints")).toBeHidden();
+    await expect(page.locator("#reportToggle img")).toHaveCount(0);
+    await expect(page.locator("#reportToggle svg.nav-icon")).toBeVisible();
+    expect(server.pictureRequests).toEqual([]);
+  }
+
+  for (const zoomed of [false, true]) {
+    test(`on a 390 px phone${zoomed ? " with the text at 200%" : ""} the sheet stays where it is whether the pill is shown or not, and the pill never meets it`, async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      const server = await openApp(page, { points: 0 });
+      if (zoomed) await page.addStyleTag({ content: "html { font-size: 200%; }" });
+      await waitForUiToSettle(page);
+      const rects = () => page.evaluate(() => {
+        const box = (el) => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, height: r.height }; };
+        const pill = document.querySelector("#navPoints");
+        return { sheet: box(document.getElementById("inspector")), pill: pill.hidden ? null : box(pill.querySelector(".nav-points-body")) };
+      });
+      for (const [total, digits, spoken] of [[0, "0", "0 points"], [1234567, "1,234,567", "1,234,567 points"]]) {
+        await page.evaluate((score) => { localStorage.setItem("ff-community-score-v1", JSON.stringify(score)); pointsHudSync(); }, scoreOf(total));
+        await expectPoints(page, digits, spoken);
+        await waitForUiToSettle(page);
+        const shown = await rects();
+        expect(shown.pill.top >= shown.sheet.bottom || shown.pill.bottom <= shown.sheet.top, `${digits}: the pill (${JSON.stringify(shown.pill)}) is clear of the sheet (${JSON.stringify(shown.sheet)})`).toBe(true);
+      }
+      const withPill = await rects();
+      // Community off: no pill at all.
+      server.community = false;
+      await page.evaluate(() => communityRefreshFeatures());
+      await expect(page.locator("#navPoints")).toBeHidden();
+      await waitForUiToSettle(page);
+      const without = await rects();
+      expect(without.sheet.top).toBeCloseTo(withPill.sheet.top, 0);
+      expect(without.sheet.bottom).toBeCloseTo(withPill.sheet.bottom, 0);
+      expect(without.sheet.height).toBeCloseTo(withPill.sheet.height, 0);
+    });
+  }
 });
 
 // ============================================================================================================
