@@ -71,6 +71,7 @@ test.describe("Location and GPS — happy path", () => {
     });
 
     test("snapshot: map with user location active", async ({ page }) => {
+    await page.waitForFunction(() => communityOverlay.generatedAt > 0); // the overlay has landed, so every tree already carries its cue
       await waitForUiToSettle(page);
       await settleMapIconsAndDraw(page);
       await expect(page).toHaveScreenshot("map-with-location.png", { fullPage: false });

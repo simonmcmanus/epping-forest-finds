@@ -134,6 +134,18 @@ test.describe("Check card while walking up to a tree", () => {
   // The suite default is reduced motion; the animated paths (slide, fade, hint) are what is under test here.
   test.beforeEach(async ({ page }) => { await page.emulateMedia({ reducedMotion: "no-preference" }); });
 
+  test("an ordinary tree's far row keeps its distance and the 10 m points rule, and its approaching card the plain distance line", async ({ page, context }) => {
+    await page.route("**/api/community/overlay", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: { "tree:17338": { s: "confirmed", n: 2, t: 1 } } }) }));
+    await setup(page, TREE_HASH);
+    const card = page.locator(CARD);
+    await expect(card).toHaveAttribute("data-tier", "far");
+    await expect(card.locator(".community-quiet-toggle")).toContainText(/\d+(\.\d)? (m|km) away/);
+    await expect(card.locator(".community-quiet-toggle")).toContainText("points need you within 10 m");
+    await walkTo(page, context, 120);
+    await expect(card).toHaveAttribute("data-tier", "approaching");
+    await expect(card.locator("[data-community-distance]:visible")).toContainText(/1[12]\d m away \u00b7 get within 10 m for the point/);
+  });
+
   test("far, approaching and near: the card wakes up, moves to the top, and leaves a pointer where it was", async ({ page, context }) => {
     await setup(page, TREE_HASH);
     const card = page.locator(CARD);

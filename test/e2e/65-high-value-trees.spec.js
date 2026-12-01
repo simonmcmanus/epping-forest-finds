@@ -433,7 +433,7 @@ test.describe("High-value trees in the Nearby list", () => {
     const card = page.locator("#inspectorBody .community-check").first();
     await expect(card).toHaveClass(/community-check-high-value/);
     await expect(card).toContainText("Not verified yet. Within 10 m you earn 1 point, plus 1 once confirmed.");
-    expect(await card.evaluate((el) => getComputedStyle(el).borderTopColor)).toBe("rgb(197, 139, 0)");
+    expect(await card.evaluate((el) => getComputedStyle(el).borderTopColor)).toBe("rgba(197, 139, 0, 0.45)");
     // The sentence leads the card, so it is on screen without scrolling.
     await expect(card.locator(".community-high-value-note")).toBeInViewport({ ratio: 1 });
     const toggle = page.locator("#inspectorBody .community-quiet-toggle");
@@ -511,18 +511,78 @@ test.describe("High-value trees in the Nearby list", () => {
     ["not checked yet", 0, "Not verified yet", "tree-detail-high-value-unchecked.png"],
     ["needs a second check", 1, "One person has checked this tree", "tree-detail-high-value-second.png"],
   ]) {
-    test(`snapshot: tree detail, high-value check card (${which})`, async ({ page }) => {
+    test(`snapshot: tree detail, high-value check card, near (${which})`, async ({ page }) => {
       await page.clock.setFixedTime(FROZEN_NOW);
       const rows = await openList(page);
       await openTreePage(page, rows[index].key);
       const card = page.locator("#inspectorBody .community-check").first();
       await expect(card).toHaveClass(/community-check-high-value/);
       await expect(card).toContainText(words);
+      await expect(card).toHaveAttribute("data-tier", "near");
+      await expect(card.locator(".community-range")).toContainText("You're within 10 m of this tree");
       await waitForUiToSettle(page);
       await settleMapIconsAndDraw(page);
       await expect(page).toHaveScreenshot(name, { fullPage: false });
     });
   }
+
+  test("the first-location adventure tree's card has no gold edge and no sentence, and the range note is its only points figure", async ({ page }) => {
+    const overlay = await mockOverlay(page);
+    overlay.available = true;
+    await setup(page, "/nearby");
+    await page.evaluate(() => localStorage.setItem("ff-tree-adventure-active-v1", JSON.stringify({ target: "tree:17338", shownAt: Date.now() })));
+    await page.goto("/nearby#tree=r17338");
+    await page.waitForFunction(() => state.selected && state.selected.type === "tree");
+    const card = page.locator("#inspectorBody .community-check").first();
+    await expect(card).toHaveAttribute("data-adventure", "1");
+    await expect(card).not.toHaveClass(/community-check-high-value/);
+    await expect(card.locator(".community-high-value-note, .community-high-value-lead")).toHaveCount(0);
+    const text = await card.evaluate((el) => el.textContent);
+    expect(text.match(/\d+ points?/g) || [], "exactly one points figure").toHaveLength(1);
+    // Far from the tree the one figure is the zone's 0; the +10 shows once the walker is within 10 m (unit-tested).
+    expect(text).not.toContain("Not verified yet");
+  });
+
+  test("at 200% text on a 360 px phone the sentence is never cut and Verify can be reached", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 640 });
+    const rows = await openList(page);
+    await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+    await openTreePage(page, rows[0].key);
+    const note = page.locator("#inspectorBody .community-check .community-head .community-high-value-note");
+    await expect(note).toBeVisible();
+    expect(await note.evaluate((el) => el.scrollHeight <= el.clientHeight + 1 && el.closest(".community-head").getBoundingClientRect().bottom >= el.getBoundingClientRect().bottom - 1)).toBe(true);
+    const verify = page.locator("#inspectorBody .community-check .community-verify");
+    await verify.scrollIntoViewIfNeeded();
+    await expect(verify).toBeInViewport();
+  });
+
+  test("snapshot: tree detail, high-value check card, far folded (not checked yet)", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.addInitScript(() => localStorage.setItem("ff-community-nudges-off-v1", "1"));
+    const overlay = await mockOverlay(page);
+    overlay.available = true;
+    await setup(page, "/nearby#tree=r17338");
+    const card = page.locator("#inspectorBody .community-check").first();
+    await expect(card).toHaveAttribute("data-tier", "far");
+    await expect(card.locator(".community-quiet-toggle")).toHaveAttribute("aria-expanded", "false");
+    const lead = card.locator(".community-high-value-lead");
+    await lead.scrollIntoViewIfNeeded();
+    await expect(lead).toBeInViewport({ ratio: 1 });
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("tree-detail-high-value-far-folded.png", { fullPage: false });
+  });
+
+  test("snapshot: map, high-value cluster glow", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    const { picks } = await openScene(page, { entries: roles });
+    expect(picks.map((p) => p.key), "the framed trees").toEqual(test.info().project.name === "mobile" ? ["r8155", "r2017", "r283"] : ["r10692", "r9950", "r2017"]);
+    await page.waitForFunction(() => buildActiveMapMarkers(worldToScreen).some((m) => m.items.length > 1 && clusterHasHighValueTree(m)));
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("map-high-value-cluster-glow.png", { fullPage: false });
+  });
 
   test("under forced colours the row's edge becomes a solid system-colour border, and its wording stays in its name", async ({ page }) => {
     await page.emulateMedia({ forcedColors: "active" });
@@ -535,7 +595,7 @@ test.describe("High-value trees in the Nearby list", () => {
     });
     expect(border.style).toBe("solid");
     expect(border.width).toBeGreaterThan(0);
-    expect(border.color, "the browser swaps the gold for a system colour").not.toBe("rgb(197, 139, 0)");
+    expect(border.color, "the browser swaps the gold for a system colour").not.toBe("rgba(197, 139, 0, 0.45)");
     await expect(page.getByRole("button", { name: /Not checked yet/ }).first()).toBeVisible();
   });
 

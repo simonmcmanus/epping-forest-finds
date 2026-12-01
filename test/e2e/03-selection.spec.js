@@ -195,6 +195,7 @@ test.describe("Selection and Inspector", () => {
     });
 
     test("snapshot: tree detail view", async ({ page }) => {
+    await page.waitForFunction(() => communityOverlay.generatedAt > 0); // the overlay has landed, so every tree already carries its cue
       await waitForUiToSettle(page);
       // Stop all canvas animations so Playwright's stability check can pass.
       // toHaveScreenshot() requires pixel-identical consecutive RAW screenshots.

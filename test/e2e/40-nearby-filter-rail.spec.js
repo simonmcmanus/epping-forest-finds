@@ -330,6 +330,7 @@ test.describe("Nearby filter rail", () => {
   });
 
   test("snapshot: nearby with a rail pick", async ({ page }) => {
+    await page.waitForFunction(() => communityOverlay.generatedAt > 0); // the overlay has landed, so every tree already carries its cue
     // A top-level pick saves the filter set, so the Nearby list and map show the picked categories.
     await pill(page, "nature").click();
     await waitForUiToSettle(page);

@@ -207,6 +207,7 @@ test.describe("Tree nudge snapshot", () => {
       window.nearestTreesTo = () => [{ tree, metres: 6 }];
       communityNudgeCheck();
     });
+    await page.waitForFunction(() => communityOverlay.generatedAt > 0); // the overlay has landed, so every tree already carries its cue
     await expect(page.locator("#communityNudge")).toContainText("You're next to");
     await settle(page);
     await expect(page.locator("#communityNudge")).toBeVisible();
