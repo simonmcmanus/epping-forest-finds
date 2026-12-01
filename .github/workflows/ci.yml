@@ -73,15 +73,31 @@ jobs:
             const stripGenerated = body => (body || '').replace(
               /<!-- (preview-links|visual-failures|native-builds):start -->[\s\S]*?<!-- \1:end -->/g, ''
             ).slice(0, 10000);
-            fs.writeFileSync('review-context.json', JSON.stringify({
-              number: pr.number, base_sha: pr.base.sha, head_sha: pr.head.sha,
-              title: pr.title, requirements: stripGenerated(pr.body),
-              files: files.map(f => ({
+            // review-context.json stays small metadata, however big the PR is. Each
+            // patch is its own real multi-line diff file, named by position (never by
+            // the PR-controlled path) so a line-range read can walk it.
+            fs.mkdirSync('review-patches', {recursive: true});
+            const entries = files.map((f, index) => {
+              let patchFile = null;
+              if (f.patch) {
+                patchFile = `review-patches/${String(index + 1).padStart(4, '0')}.patch`;
+                fs.writeFileSync(patchFile, f.patch);
+              }
+              return {
                 path: f.filename, previous_path: f.previous_filename,
                 status: f.status, additions: f.additions, deletions: f.deletions,
-                patch: f.patch || null
-              }))
-            }, null, 2));
+                patch_file: patchFile,
+                patch_bytes: patchFile ? Buffer.byteLength(f.patch) : 0,
+                patch_lines: patchFile ? f.patch.split('\n').length : 0
+              };
+            });
+            // One changed file per line, so line-range reads can page through the list.
+            const head = JSON.stringify({
+              number: pr.number, base_sha: pr.base.sha, head_sha: pr.head.sha,
+              title: pr.title, requirements: stripGenerated(pr.body)
+            }, null, 2).slice(0, -2);
+            fs.writeFileSync('review-context.json', head + ',\n  "files": [\n' +
+              entries.map(entry => '    ' + JSON.stringify(entry)).join(',\n') + '\n  ]\n}\n');
       - name: Inspect final head with Claude
         id: claude
         uses: anthropics/claude-code-action@v1
@@ -93,8 +109,10 @@ jobs:
           settings: '{"disableAllHooks":true}'
           prompt: |
             Independently review the final pushed PR head in review-context.json.
-            Read that file first. It pins the reviewed head and lists changed files
-            with their patches. The immutable head is under review-source/; the
+            Read that file first. It pins the reviewed head and lists the changed
+            files, one per line, each with its patch_file (a unified diff under
+            review-patches/, null when GitHub supplied no patch), patch_bytes and
+            patch_lines. The immutable head is under review-source/; the
             repository root is the base revision. Use base CODING_STANDARDS.md and
             the relevant spec sections, expanding only along affected dependencies.
 
@@ -112,8 +130,9 @@ jobs:
 
             Review every changed file even after finding a defect. A finding is
             not a reason to stop early or mark the review incomplete. Read the
-            context in bounded line ranges when needed; do not repeatedly load
-            the entire packet. Batch independent reads to stay within the turn limit.
+            patches in bounded line ranges (offset and limit) from each patch_file;
+            do not repeatedly reload review-context.json. Batch independent reads
+            to stay within the turn limit.
             Use the supplied patches as the starting point. For each changed
             behaviour, read the full spec section that governs it and the source
             ranges and callers it touches. Read the full changed file when a patch
