@@ -1108,12 +1108,13 @@ test.describe("Community display name", () => {
     }
   }
 
-  // The same for many names, with and without a picture, at three widths and with the text at 200%: names that
-  // wrap early (with a picture), names that wrap late, one unbroken word. The screen goes back to loading with
-  // that person remembered, then their account arrives.
+  // The same for many names, with and without a picture, at three widths and with the text at 200%. A name that fits
+  // in two lines (the ordinary case) leaves the hero where it was; a name that needs more (a wide unbroken word, large
+  // text) is never cut off, so the line grows to show all of it. The screen goes back to loading with that person
+  // remembered, then their account arrives.
   const SWEEP_NAMES = [16, 26, 27, 30, 40].map((n) => "Bartholomew Featherstonehaugh-Cholmondeley".slice(0, n).trim()).concat(["W".repeat(40)]);
   for (const [label, viewport, rootSize] of [...VIEWPORTS.map(([l, v]) => [l, v, null]), ["360px phone with text at 200%", { width: 360, height: 740 }, "200%"]]) {
-    test(`the hero does not move whatever the name or picture: ${label}`, async ({ page }) => {
+    test(`a name that fits in two lines leaves the hero still, and a longer one is shown in full: ${label}`, async ({ page }) => {
       const server = await nameServer(page);
       await page.route(PICTURE_URL, (route) => route.fulfill({ status: 200, contentType: "image/png", body: TINY_PNG }));
       await page.setViewportSize(viewport);
@@ -1123,6 +1124,8 @@ test.describe("Community display name", () => {
       await expect(account).toContainText("Signed in as");
       const heroTop = () => page.locator("#communityContributions").evaluate((el) => el.getBoundingClientRect().top);
       const moves = [];
+      let fits = 0;
+      let longer = 0;
       for (const name of SWEEP_NAMES) {
         for (const picture of [undefined, PICTURE_URL]) {
           const me = { signedIn: true, name, defaultName: name, custom: false, account: "acct-sam", ...(picture ? { picture } : {}) };
@@ -1131,14 +1134,26 @@ test.describe("Community display name", () => {
           await expect(page.locator("#communityAccount [data-account='line']")).toHaveClass(/is-loading/);
           const before = await heroTop();
           await page.evaluate(() => communityRefreshAccount());
-          await expect(account.locator(".community-account-sentence")).toContainText(name.slice(0, 8));
+          const sentence = account.locator(".community-account-sentence");
+          await expect(sentence).toContainText(name.slice(0, 8));
           if (picture) await expect(account.locator("img")).toBeVisible();
           const delta = (await heroTop()) - before;
-          moves.push(`${name.length}${picture ? "+pic" : ""}:${delta.toFixed(1)}`);
-          expect(Math.abs(delta), `${name.length} characters${picture ? " with a picture" : ""}`).toBeLessThanOrEqual(1);
+          const box = await sentence.evaluate((el) => ({ lines: Math.round(el.clientHeight / parseFloat(getComputedStyle(el).lineHeight)), hidden: el.scrollHeight - el.clientHeight, text: el.textContent }));
+          // Nothing is ever cut off.
+          expect(box.hidden, `${name.length} characters${picture ? " with a picture" : ""}: nothing hidden`).toBeLessThanOrEqual(0);
+          expect(box.text).toContain(name);
+          if (box.lines <= 2) {
+            fits += 1;
+            expect(Math.abs(delta), `${name.length} characters${picture ? " with a picture" : ""} in ${box.lines} line(s)`).toBeLessThanOrEqual(1);
+          } else {
+            longer += 1;
+          }
+          moves.push(`${name.length}${picture ? "+pic" : ""}:${box.lines}L:${delta.toFixed(1)}`);
         }
       }
-      console.log(`SWEEP ${label} ${moves.join(" ")}`);
+      test.info().annotations.push({ type: "sweep", description: moves.join(" ") });
+      expect(fits).toBeGreaterThan(0);
+      if (rootSize || label.startsWith("360") || label.startsWith("393")) expect(longer).toBeGreaterThan(0);
     });
   }
 
@@ -1173,7 +1188,7 @@ test.describe("Community display name", () => {
     await page.keyboard.press("Tab");
     await expect(reset).toBeFocused();
     const [c, s, r] = await Promise.all([cancel.boundingBox(), save.boundingBox(), reset.boundingBox()]);
-    expect(r.y).toBeGreaterThanOrEqual(s.y + s.height - 1);
+    expect(r.y - (s.y + s.height)).toBeGreaterThanOrEqual(4);
     expect(Math.abs(c.y + c.height / 2 - (s.y + s.height / 2))).toBeLessThan(2);
     await expect(input).toHaveValue("Robin Hood");
   });
@@ -1190,7 +1205,7 @@ test.describe("Community display name", () => {
     expect(c.x + c.width).toBeLessThanOrEqual(s.x);
   });
 
-  test("while saving, Save stays legible on its pale fill and the cursor says it is working; an empty field is not dimmed twice", async ({ page }) => {
+  test("while saving, Save stays legible on its pale fill with a progress cursor; for an empty field it looks plainly disabled", async ({ page }) => {
     const server = await nameServer(page);
     await setup(page, "/community");
     const { account, input, save } = await openEditor(page);
@@ -1203,7 +1218,9 @@ test.describe("Community display name", () => {
     });
     await input.fill("");
     await expect(save).toBeDisabled();
-    expect((await look()).opacity).toBe("1");
+    const empty = await look();
+    expect(Number(empty.opacity)).toBeLessThan(0.8);
+    expect(empty.cursor).toBe("not-allowed");
     await input.fill("Robin Hood");
     let release;
     const held = new Promise((resolve) => { release = resolve; });
@@ -1214,6 +1231,7 @@ test.describe("Community display name", () => {
     expect(saving.opacity).toBe("1");
     expect(saving.contrast).toBeGreaterThanOrEqual(4.5);
     expect(saving.cursor).toBe("progress");
+    expect(saving.opacity).not.toBe(empty.opacity);
     release();
     await expect(account).toContainText("Signed in as Robin Hood");
   });
@@ -1272,7 +1290,8 @@ test.describe("Community display name", () => {
     const server = await nameServer(page);
     await setup(page, "/community");
     const { account, input, save } = await openEditor(page);
-    const family = "👨‍👩‍👧‍👦";
+    // Four families: 28 characters but 44 UTF-16 units, which a 40-unit maxlength would have cut.
+    const family = "👨‍👩‍👧‍👦".repeat(4);
     await input.fill(family);
     await expect(input).toHaveValue(family);
     await save.click();
@@ -1299,6 +1318,131 @@ test.describe("Community display name", () => {
     await save.click();
     await expect(account.locator(".community-account-sentence")).toContainText(forty.slice(0, 20));
     expect(server.posts).toEqual([{ name: forty }]);
+  });
+
+  test("with nothing remembered and the identity check failing, the line offers Try again and Sign in, the anonymous screen carries on, and Try again recovers", async ({ page }) => {
+    let down = true;
+    await page.route(OVERLAY_URL, (route) => route.fulfill(json({ generatedAt: 1, entries: {} })));
+    await page.route(LINK_URL, (route) => route.fulfill(json({ ok: true })));
+    await page.route(ME_URL, (route) => down ? route.fulfill(json({ error: "down" }, 503)) : route.fulfill(json({ signedIn: true, name: PROVIDER_NAME, defaultName: PROVIDER_NAME, custom: false, account: "acct-sam" })));
+    await setup(page, "/community");
+    const account = page.locator("#communityAccount");
+    await expect(account.getByRole("button", { name: "Try again" })).toBeVisible();
+    await expect(account.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/api/auth/login?return=/community");
+    await expect(account).toContainText("Couldn't check your sign-in just now.");
+    await expect(account.locator("[data-account='line']")).not.toHaveClass(/is-loading/);
+    await expect(account.locator(".community-skel-text")).toHaveCount(0);
+    // Nobody is remembered here, so the contributions below carry on as anonymous.
+    await expect(page.locator("#communityContributions")).not.toHaveClass(/is-loading/);
+    await expect(page.locator("#communityContributions [data-hero='rank']")).toHaveText("Seedling");
+    down = false;
+    await account.getByRole("button", { name: "Try again" }).click();
+    await expect(account).toContainText("Signed in as Sam Walker");
+    await expect(account.getByRole("button", { name: "Try again" })).toHaveCount(0);
+  });
+
+  test("a score and log answer begun for the account that then lost its sign-in is not written under the signed-out person", async ({ page }) => {
+    const server = await nameServer(page);
+    const LIST = /\/api\/community\/overlay\?me=[^&]*&list=1/;
+    const SCORE = /\/api\/community\/overlay\?me=[^&]*$/;
+    const signedOut = () => Boolean(server.me && !server.me.signedIn);
+    const reports = [{ id: "sams-report-0001", kind: "tree", target: `tree:${FIXTURE_TREE.recordNumber}`, status: "VERIFIED", ts: Date.now() - 1000, outcome: "confirmed" }];
+    const seen = { score: false, log: false };
+    let hold = false;
+    let release;
+    const held = new Promise((resolve) => { release = resolve; });
+    // The first request of each kind begun after the hold is for the signed-in account, whatever happens meanwhile.
+    await page.route(LIST, async (route) => {
+      if (hold && !seen.log) { seen.log = true; await held; return route.fulfill(json({ generatedAt: 1, reports })); }
+      return route.fulfill(json({ generatedAt: 1, reports: signedOut() ? [] : reports }));
+    });
+    await page.route(SCORE, async (route) => {
+      if (hold && !seen.score) { seen.score = true; await held; return route.fulfill(json({ points: 99, reports: 1, verified: 1, confirmed: 0, validated: 0, fixed: 0, generatedAt: 1 })); }
+      return route.fulfill(json({ points: signedOut() ? 0 : 99, reports: 0, verified: 0, confirmed: 0, validated: 0, fixed: 0, generatedAt: 1 }));
+    });
+    await setup(page, "/community");
+    await expect(page.locator(".community-log-item")).toHaveCount(1);
+    await expect(page.locator(".community-rank-points")).toContainText("99 points");
+    // A refresh for the signed-in account is in flight (its answers are held) ...
+    hold = true;
+    await page.evaluate(() => { window.__pending = Promise.all([communityRefreshScore(true), communityRefreshLog()]); });
+    await expect.poll(() => seen.score && seen.log).toBe(true);
+    // ... when saving a name finds the session has ended.
+    const { account, input, save } = await openEditor(page);
+    await input.fill("Robin Hood");
+    server.next = (route) => { server.me = { signedIn: false }; return route.fulfill(json({ error: "Sign in first." }, 401)); };
+    await save.click();
+    await expect(account.getByRole("link", { name: "Sign in to take your points with you" })).toBeVisible();
+    await expect(page.locator(".community-log-item")).toHaveCount(0);
+    // The old answers now arrive: they belong to the person who is gone.
+    release();
+    await page.evaluate(() => window.__pending);
+    await page.evaluate(() => communityRenderContributions());
+    await expect(page.locator(".community-log-item")).toHaveCount(0);
+    await expect(page.locator(".community-rank-points")).toContainText("0 points");
+    await expect(page.locator(".community-rank-points")).not.toContainText("99");
+  });
+
+  test("30 accented letters typed as a letter plus a combining mark are 30 characters, so they save, sent in their normal form", async ({ page }) => {
+    const server = await nameServer(page);
+    await setup(page, "/community");
+    const { account, input, save, alert } = await openEditor(page);
+    await input.fill("e\u0301".repeat(30));
+    await expect(alert).toBeEmpty();
+    await save.click();
+    await expect(account.locator(".community-account-sentence")).toContainText("\u00e9".repeat(30));
+    expect(server.posts).toEqual([{ name: "\u00e9".repeat(30) }]);
+  });
+
+  test("long runs of spaces count as one, so a name of 40 characters or fewer after that is accepted and sent with single spaces", async ({ page }) => {
+    const server = await nameServer(page);
+    await setup(page, "/community");
+    const { account, input, save, alert } = await openEditor(page);
+    await input.fill(`Robin${" ".repeat(45)}Hood`);
+    await expect(alert).toBeEmpty();
+    await save.click();
+    await expect(account).toContainText("Signed in as Robin Hood");
+    expect(server.posts).toEqual([{ name: "Robin Hood" }]);
+  });
+
+  test("41 characters after normalising still shows the server's sentence and sends nothing", async ({ page }) => {
+    const server = await nameServer(page);
+    await setup(page, "/community");
+    const { input, save, alert } = await openEditor(page);
+    await input.fill("e\u0301".repeat(41));
+    await expect(alert).toHaveText("Use 40 characters or fewer.");
+    await save.click();
+    await expect(alert).toHaveText("Use 40 characters or fewer.");
+    expect(server.posts).toEqual([]);
+  });
+
+  test("typing past the limit writes the alert once, not on every key", async ({ page }) => {
+    await nameServer(page);
+    await setup(page, "/community");
+    const { input, alert } = await openEditor(page);
+    await input.fill("");
+    await page.evaluate(() => {
+      window.__alertWrites = 0;
+      new MutationObserver((records) => { window.__alertWrites += records.length; }).observe(document.getElementById("communityNameError"), { childList: true });
+    });
+    await input.pressSequentially("a".repeat(45));
+    await expect(alert).toHaveText("Use 40 characters or fewer.");
+    expect(await page.evaluate(() => window.__alertWrites)).toBeLessThanOrEqual(1);
+  });
+
+  test("opening the editor again removes a stale Display name saved but keeps the account's own note", async ({ page }) => {
+    await nameServer(page);
+    await page.route(LINK_URL, (route) => route.fulfill(json({ error: "This device is already linked to another account." }, 409)));
+    await setup(page, "/community");
+    const { account, input, save } = await openEditor(page);
+    await input.fill("Robin Hood");
+    await save.click();
+    const note = account.locator("[data-account='note']");
+    await expect(note).toContainText("Display name saved.");
+    await account.getByRole("button", { name: "Change name" }).click();
+    await expect(account.getByLabel("Display name")).toBeFocused();
+    await expect(note).not.toContainText("Display name saved.");
+    await expect(note).toContainText("already linked to another account");
   });
 
   test("on a 360px phone the editor fits with a long name, with 44px controls and a field that does not zoom", async ({ page }) => {

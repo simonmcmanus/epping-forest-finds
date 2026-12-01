@@ -1661,9 +1661,18 @@ function setupCommunityOverlayRefresh() {
 const COMMUNITY_SCORE_AT_KEY = "ff-community-score-at-v1";
 const COMMUNITY_SCORE_MAX_AGE_MS = 60 * 60 * 1000;
 
+// Who a score or log request is for: the device it names and the signed-in account (if any). An answer that comes
+// back after that has changed (a sign-out, another account) belongs to someone else and is dropped, never written
+// under the new person's scope.
+function communityRequestOwner() {
+  const account = communityReadAccount();
+  return `${communityDeviceId()}|${account && account.signedIn ? account.account || "" : ""}`;
+}
+
 async function communityRefreshScore(force = true) {
   if (!navigator.onLine) return;
   if (!(await communityWhenIdentityKnown())) return;
+  const owner = communityRequestOwner();
   try {
     if (!force) {
       const at = Number(localStorage.getItem(communityScoped(COMMUNITY_SCORE_AT_KEY))) || 0;
@@ -1673,6 +1682,7 @@ async function communityRefreshScore(force = true) {
     const response = await fetch(`${COMMUNITY_OVERLAY_URL}?me=${encodeURIComponent(communityDeviceId())}`);
     if (!response.ok) return;
     const score = await response.json();
+    if (communityRequestOwner() !== owner) return;
     localStorage.setItem(communityScoped(COMMUNITY_SCORE_KEY), JSON.stringify(score));
   } catch {}
 }
@@ -2902,14 +2912,17 @@ function communityClearRemoteEntries() {
 async function communityRefreshLog() {
   if (!navigator.onLine) return;
   if (!(await communityWhenIdentityKnown())) return;
+  const owner = communityRequestOwner();
   try {
     const response = await fetch(`${COMMUNITY_OVERLAY_URL}?me=${encodeURIComponent(communityDeviceId())}&list=1`);
     if (!response.ok) return;
     const data = await response.json();
+    if (communityRequestOwner() !== owner) return;
     const outcomes = {};
     for (const report of data.reports || []) outcomes[report.id] = report.outcome;
     localStorage.setItem(communityScoped(COMMUNITY_LOG_KEY), JSON.stringify(outcomes));
     const waiting = new Set((await outboxList()).map((item) => item.id));
+    if (communityRequestOwner() !== owner) return;
     const merged = communityMergeRemoteReports(communityReadLocal(), data.reports, waiting);
     if (merged.changed) {
       communityWriteLocal(merged.local);
@@ -3005,12 +3018,18 @@ const COMMUNITY_IDENTITY_FAILED_NOTE = "Couldn't check your sign-in just now.";
 function communityShowIdentityFailed() {
   communityResetHosts(COMMUNITY_IDENTITY_FAILED_NOTE);
   communityResetAccount();
+  communityShowIdentityFailedRow();
+}
+
+// The account line's way out of "checking": Try again and Sign in. Shared by both failed states; an anonymous
+// browser (nobody remembered) keeps its contributions below and gets the sentence beside the row instead.
+function communityShowIdentityFailedRow(note = "") {
   const host = document.getElementById("communityAccount");
   if (!host) return;
   const line = host.querySelector('[data-account="line"]');
-  line.classList.remove("is-loading");
-  line.classList.add("community-account-quiet", "is-identity-failed");
+  line.className = "community-account-line community-account-quiet is-identity-failed";
   line.innerHTML = `<button class="community-link" type="button" data-action="community-identity-retry">Try again</button>${Native.isNative ? "" : `<a class="community-link" href="/api/auth/login?return=/community">Sign in</a>`}`;
+  communityShowAccountNote(host, note);
 }
 
 async function communityIdentityRetry() {
@@ -3046,7 +3065,10 @@ const COMMUNITY_NAME_TIMEOUT_MS = 15000;
 // capped by `maxlength` (which counts UTF-16 units); the same limit is checked here with the server's own sentence.
 const COMMUNITY_NAME_MAX = 40;
 const COMMUNITY_NAME_TOO_LONG = "Use 40 characters or fewer.";
-function communityNameTooLong(value) { return Array.from(String(value).trim()).length > COMMUNITY_NAME_MAX; }
+// The server counts the name after Unicode (NFC) normalisation and with runs of whitespace collapsed, so the field
+// is measured, and sent, the same way.
+function communityNormaliseName(value) { return String(value).normalize("NFC").replace(/\s+/g, " ").trim(); }
+function communityNameTooLong(value) { return Array.from(communityNormaliseName(value)).length > COMMUNITY_NAME_MAX; }
 
 // Older answers carry only `name`: no chosen name, and the shown name is the default.
 function communityAccountNames(account) {
@@ -3119,6 +3141,8 @@ function communityOpenNameEditor() {
   const account = communityReadAccount();
   if (!host || Native.isNative || !account || !account.signedIn) return;
   const slot = host.querySelector('[data-account="name"]');
+  // A "Display name saved." left from the last save is stale once a new edit begins (the account's own note stays).
+  for (const saved of host.querySelectorAll('[data-account="note"] .is-success')) saved.remove();
   if (!slot.querySelector("form")) slot.innerHTML = communityNameEditorHtml(account);
   const button = host.querySelector('[data-action="community-name-open"]');
   if (button) button.setAttribute("aria-expanded", "true");
@@ -3142,15 +3166,18 @@ function communityCloseNameEditor() {
   button.focus();
 }
 
-function communitySetNameError(form, message) {
+// The alert is assertive, so its text is only written when it changes (typing while over the limit must not read the
+// same sentence out again on every key); `force` is for a press of Save, where saying it again is useful feedback.
+function communitySetNameError(form, message, force = false) {
   const input = form.querySelector("input");
-  form.querySelector("#communityNameError").textContent = message;
+  const alert = form.querySelector("#communityNameError");
+  if (force || alert.textContent !== message) alert.textContent = message;
   if (message) {
-    input.setAttribute("aria-invalid", "true");
-    input.setAttribute("aria-describedby", "communityNameError communityNameHint");
+    if (input.getAttribute("aria-invalid") !== "true") input.setAttribute("aria-invalid", "true");
+    if (input.getAttribute("aria-describedby") !== "communityNameError communityNameHint") input.setAttribute("aria-describedby", "communityNameError communityNameHint");
   } else {
-    input.removeAttribute("aria-invalid");
-    input.setAttribute("aria-describedby", "communityNameHint");
+    if (input.hasAttribute("aria-invalid")) input.removeAttribute("aria-invalid");
+    if (input.getAttribute("aria-describedby") !== "communityNameHint") input.setAttribute("aria-describedby", "communityNameHint");
   }
 }
 
@@ -3202,11 +3229,11 @@ async function communitySubmitName({ reset = false } = {}) {
   const account = communityReadAccount();
   if (!form || communityNameSaving || !account || !account.signedIn) return;
   const input = form.querySelector("input");
-  const typed = reset ? "" : input.value.trim();
+  const typed = reset ? "" : communityNormaliseName(input.value);
   const { name, custom } = communityAccountNames(account);
   if (!reset && !typed && !custom) return;
   if (!reset && typed === name) { communityCloseNameEditor(); return; }
-  if (!reset && communityNameTooLong(typed)) { communitySetNameError(form, COMMUNITY_NAME_TOO_LONG); input.focus(); return; }
+  if (!reset && communityNameTooLong(typed)) { communitySetNameError(form, COMMUNITY_NAME_TOO_LONG, true); input.focus(); return; }
   const accountKey = account.account || "";
   communityNameSaving = true;
   communitySetNameError(form, "");
@@ -3275,7 +3302,7 @@ async function communitySubmitName({ reset = false } = {}) {
   if (!mine) { communitySettleNameEditor(open); return; }
   const hadFocus = communityNameFocusFree(form);
   communitySetNameBusy(form, false);
-  communitySetNameError(form, message);
+  communitySetNameError(form, message, true);
   if (hadFocus) input.focus();
 }
 
@@ -3435,6 +3462,9 @@ async function communityOpenContributions() {
     communityShowIdentityFailed();
     return;
   }
+  // Nobody remembered on this browser (for instance the first load after a first sign-in): the line must not stay
+  // on its skeleton, so it offers Try again and Sign in while the anonymous contributions carry on below.
+  if (identity === "failed") communityShowIdentityFailedRow(COMMUNITY_IDENTITY_FAILED_NOTE);
   await communityRenderContributions();
   await Promise.all([communityRefreshScore(), communityRefreshLog()]);
   await communityRenderContributions();
