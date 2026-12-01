@@ -1610,10 +1610,11 @@ test.describe("Reward on Nearby after a tree check", () => {
     test("leaving Nearby mid-slide never leaves a stale reward class or a thanks line", async ({ page }) => {
       await openTreeAtTree(page);
       await openCheck(page);
-      await verifyTree(page);
+      // Open step 2, start watching for the slide, then give the answer that starts it.
+      await page.locator(".community-check .community-verify").click();
       // While the return slide is genuinely running (its outgoing screen is still on show), open Filters,
       // which also lists the rows. The screen-state guard must stop the reward playing on that screen.
-      const slideWasRunning = await page.evaluate(() => new Promise((resolve) => {
+      await page.evaluate(() => { window.__slide = new Promise((resolve) => {
         // Remember if a reward class or the thanks line ever appears, even briefly.
         window.__sawReward = false;
         new MutationObserver(() => {
@@ -1626,7 +1627,9 @@ test.describe("Reward on Nearby after a tree check", () => {
           else requestAnimationFrame(tick);
         };
         tick();
-      }));
+      }); });
+      await page.locator(".community-check [data-action='community-report'][data-status='VERIFIED']").click();
+      const slideWasRunning = await page.evaluate(() => window.__slide);
       expect(slideWasRunning).toBe(true);
       // The Filters screen really opened (so the guard, not a missing screen, is what is tested).
       await expect.poll(() => page.evaluate(() => state.filterScreenOpen)).toBe(true);
