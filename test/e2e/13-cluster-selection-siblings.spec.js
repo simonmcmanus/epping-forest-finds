@@ -181,6 +181,7 @@ test.describe("A place picked from an expanded group", () => {
   for (const motion of ["no-preference", "reduce"]) {
     test(`the group's other members stay on the map dimmed, and leave with Back or an outside pick (${motion} motion)`, async ({ page }) => {
       await setup(page);
+      await holdRingFraming(page); // the zoomed-out view where group members collide into badges (the default frame keeps the nearest five apart)
       await page.emulateMedia({ reducedMotion: /** @type {any} */ (motion) });
       const count = await expandSmallGroup(page);
       await page.locator("#inspectorBody .nearest-item").first().click();
@@ -326,6 +327,7 @@ test.describe("A place picked from an expanded group", () => {
 
   test("dimmed siblings are drawn on the overlay canvas, still dimmed, with the phone held up and tilted", async ({ page }) => {
     await setup(page);
+    await holdRingFraming(page); // the zoomed-out view where group members collide into badges (the default frame keeps the nearest five apart)
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await expandSmallGroup(page);
     await page.locator("#inspectorBody .nearest-item").first().click();
@@ -557,6 +559,7 @@ test.describe("The group record ends with the selection", () => {
 test.describe("Dimmed siblings with the phone held up and tilted", () => {
   test("draw on the overlay every frame, dimmed, without popping, and above the route line", async ({ page }) => {
     await setup(page);
+    await holdRingFraming(page); // the zoomed-out view where group members collide into badges (the default frame keeps the nearest five apart)
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await pickFromGroup(page);
     await holdPhoneTilted(page);
