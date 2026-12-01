@@ -97,12 +97,28 @@ test("linking a device is idempotent and a device belongs to one account only", 
   assert.strictEqual(other.status, 409);
 });
 
-test("an account stops taking devices at its cap", async () => {
+test("an account keeps linking devices past twenty and lists them all", async () => {
   const store = memoryStore();
-  for (let i = 0; i < account.MAX_DEVICES_PER_ACCOUNT; i++) await account.linkDevice(store, "a", `device-${i}-xxxx`);
-  const refused = await account.linkDevice(store, "a", "device-extra-xxxx");
-  assert.strictEqual(refused.ok, false);
-  assert.strictEqual(refused.status, 409);
+  const ids = [];
+  for (let i = 0; i < 25; i++) {
+    ids.push(`device-${i}-xxxx`);
+    assert.deepStrictEqual(await account.linkDevice(store, "a", ids[i]), { ok: true });
+  }
+  assert.strictEqual((await store.list("accountdevices/a/")).length, 25);
+  const session = { sub: "auth0|many" };
+  const key = account.accountKey(session.sub);
+  for (const id of ids) await account.linkDevice(store, key, id);
+  assert.deepStrictEqual((await account.devicesForRequest(store, ids[24], session)).sort(), [...ids].sort());
+});
+
+test("merging two sign-ins is never refused for the number of devices", async () => {
+  const store = memoryStore();
+  for (let i = 0; i < 15; i++) await account.linkDevice(store, "first", `first-${i}-xxxx`);
+  for (let i = 0; i < 15; i++) await account.linkDevice(store, "second", `second-${i}-xxxx`);
+  const result = await account.mergeAccounts(store, "second", "first");
+  assert.strictEqual(result.ok, true);
+  assert.strictEqual(result.moved, 15);
+  assert.strictEqual((await store.list("accountdevices/first/")).length, 30);
 });
 
 test("a request reads all of an account's devices only when it names one of them", async () => {
