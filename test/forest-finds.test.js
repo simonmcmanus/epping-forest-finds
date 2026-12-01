@@ -857,6 +857,7 @@ globalThis.__forestFindsTest = {
   canGoBackInApp,
   navigateBack,
   setupSearchAndNavHandlers,
+  setupMapCanvasHandlers,
   setupInspectorHandlers,
   roadHashKey,
   railwayHashKey,
@@ -4294,15 +4295,19 @@ test("the hold taken at a group tap carries no scale, and one re-derived from th
 });
 
 // Browse a spot (the hold keeps the zoom the reader had), tap a group, and leave the camera on the group's own tight fit.
-function browseThenTapGroupAtItsTightFit() {
+function browseThenTapGroupAtItsTightFit({ browse: browsing = true } = {}) {
   const { trees, key } = expandedGroupFixture();
   app.state.dataLoaded = true;
   app.state.overviewFilters = ["trees"];
+  // Five trees by the reader make the five-row frame much tighter than the ring.
+  for (let i = 0; i < 5; i++) app.state.trees.push({ id: `near${i}`, recordNumber: 9400 + i, commonName: "Oak", location: { britishNationalGrid: {} }, ...makePoint(app, 51.64 + (30 + 10 * i) / 111320, 0.04) });
   app.ensureOverviewTargetsVisible({ animate: false, force: true });
-  const spot = makePoint(app, 51.6452, 0.0452);
-  app.setNearbyAnchor(spot.latitude, spot.longitude, spot.point);
+  if (browsing) {
+    const spot = makePoint(app, 51.6452, 0.0452);
+    app.setNearbyAnchor(spot.latitude, spot.longitude, spot.point);
+  }
   const browse = app.nearbyCameraRadiusMetres();
-  assert.ok(browse > 0, "precondition: the browse holds a circle of its own");
+  assert.ok(browse > 0, "precondition: the camera holds a circle of its own");
   app.focusNearbyOnClusterGroup({ itemType: "tree", items: trees });
   assert.ok(app.state.clusterExpanded, "precondition: the group is open");
   app.state.viewport = { ...app.state.viewport, scale: app.state.viewport.scale * 4 };
@@ -4325,11 +4330,94 @@ test("tapping open ground from an expanded group keeps the zoom the browse had",
   assert.ok(Math.abs(app.nearbyCameraRadiusMetres() / browse - 1) < 1e-6, "the browse's own circle");
 });
 
-test("a wheel or pinch over an expanded group carries the zoom on screen, so its first tick does not jump", () => {
+test("a wheel over an expanded group carries the zoom on screen, where Back keeps the browse's: its first tick does not jump", () => {
   const { browse } = browseThenTapGroupAtItsTightFit();
-  app.exitClusterExpansion({ forgetInHistory: true, carryZoom: true });
-  const carried = app.nearbyCameraRadiusMetres();
-  assert.ok(carried > 0 && Math.abs(carried / browse - 1) > 0.5, "the circle on screen, not the browse's old one");
+  // The real wheel listener, with a zero delta: it leaves the group and changes nothing else.
+  const listeners = {};
+  const addEventListener = app.els.canvas.addEventListener;
+  app.els.canvas.addEventListener = (type, fn) => { listeners[type] = fn; };
+  app.setupMapCanvasHandlers();
+  app.els.canvas.addEventListener = addEventListener;
+  listeners.wheel({ preventDefault() {}, deltaY: 0, deltaMode: 0, ctrlKey: false, clientX: 0, clientY: 0 });
+  assert.equal(app.state.clusterExpanded, null, "the wheel leaves the group");
+  assert.ok(Math.abs(app.nearbyCameraRadiusMetres() / browse - 1) > 0.5, "the circle on screen, not the browse's old one");
+});
+
+// After the browse and the group are both gone: auto zoom is back and the camera is on the five-row frame.
+function assertAutoZoomBackOnTheFrame() {
+  assert.equal(app.state.clusterExpanded, null, "the group is left");
+  assert.equal(app.state.nearbyAutoZoomOff, false, "auto zoom is back");
+  assert.equal(app.state.nearbyZoomRatio, null, "with no held ratio");
+  const frame = app.nearbyFrameRadiusMetres();
+  assert.ok(frame < app.walkingDistanceToMetres(app.state.walkingDistanceMinutes), "precondition: the frame is tighter than the ring");
+  assert.equal(app.nearbyCameraRadiusMetres(), frame, "the camera is on the five-row frame");
+}
+
+test("the reset bar over a browse hold and an expanded group gives auto zoom back, on the five-row frame", () => {
+  browseThenTapGroupAtItsTightFit();
+  app.clearNearbyAnchor();
+  assertAutoZoomBackOnTheFrame();
+});
+
+for (const [label, leave] of [["Back", () => app.history.back()], ["the reset bar", () => app.clearNearbyAnchor()]]) {
+  test(`a group tapped from plain Nearby: ${label} ends with auto zoom on and the camera on the five-row frame`, () => {
+    browseThenTapGroupAtItsTightFit({ browse: false });
+    assert.equal(app.state.nearbyAutoZoomOff, true, "precondition: the tap holds a ring with no ratio");
+    leave();
+    assertAutoZoomBackOnTheFrame();
+  });
+}
+
+test("opening a place from an expanded group during a browse, then returning to Nearby, releases the hold", () => {
+  const { trees, key } = browseThenTapGroupAtItsTightFit();
+  app.focusOverviewItem("tree", key(trees[0]));
+  assert.ok(app.state.selected, "the place is open");
+  app.goToInitialView();
+  assert.equal(app.state.selected, null, "back on Nearby");
+  assertAutoZoomBackOnTheFrame();
+});
+
+test("the Settings slider leaving a group re-derives the hold against the previous radius: the circle on screen is unchanged", () => {
+  browseThenTapGroupAtItsTightFit();
+  // A wider group, so the camera's fit of it is a circle the radius can describe (a tiny group's fit is tighter than its floor radius).
+  const wide = [[51.6500, 0.0500], [51.6510, 0.0500], [51.6505, 0.0510]].map(([lat, lon], i) => ({
+    id: `wide${i}`, recordNumber: 9500 + i, commonName: "Oak", location: { britishNationalGrid: {} }, ...makePoint(app, lat, lon),
+  }));
+  app.state.trees.push(...wide);
+  app.focusNearbyOnClusterGroup({ itemType: "tree", items: wide });
+  app.ensureOverviewTargetsVisible({ animate: false, force: true }); // the camera on the group's own fit
+  const previous = app.state.walkingDistanceMinutes;
+  const held = app.state.nearbyZoomRatio;
+  app.holdNearbyZoomAtCurrentScale(previous);
+  const onScreen = app.state.nearbyZoomRatio * app.walkingDistanceToMetres(previous);
+  app.state.nearbyZoomRatio = held;
+  app.applyWalkingRadiusChange(previous * 2, { animate: false });
+  assert.equal(app.state.clusterExpanded, null, "the group is left");
+  assert.ok(onScreen > 0, "precondition: the zoom on screen is a hold of its own");
+  assert.ok(Math.abs(app.state.nearbyZoomRatio * app.walkingDistanceToMetres(previous) / onScreen - 1) < 1e-6, "the hold reproduces the zoom on screen");
+});
+
+test("dismissing the nearby-event banner offers the Nearby return button again when its fade ends", () => {
+  setUpPlainNearbyWithTrees();
+  withZoomButtonStub((button) => {
+    let fadeEnded;
+    const original = app.els.eventNearbyBanner;
+    // A notice over the corner the button sits in (the stub's button is at 10,600).
+    app.els.eventNearbyBanner = {
+      hidden: false, offsetLeft: 0, offsetTop: 590, offsetWidth: 300, offsetHeight: 80,
+      classList: { contains: () => false, add() {}, remove() {} }, addEventListener: (type, fn) => { fadeEnded = fn; },
+    };
+    try {
+      app.markNearbyAutoZoomOff(); // zoomed by hand: the button is due
+      assert.equal(button.hidden, true, "the notice covers the corner");
+      app.hideEventNearbyBanner();
+      assert.equal(button.hidden, true, "still fading: the corner is not free yet");
+      fadeEnded();
+      assert.equal(button.hidden, false, "the corner is free: the button is back with no draw");
+    } finally {
+      app.els.eventNearbyBanner = original;
+    }
+  });
 });
 
 test("the adoption waits while the sheet is being dragged", () => {
