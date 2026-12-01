@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from scripts.report import png_icon, png_map, render_report  # noqa: E402
+from scripts.report import backfill_map_png, png_icon, png_map, render_report  # noqa: E402
 from scripts.report.geo import MapProjection  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -61,6 +61,44 @@ class MapPngTests(unittest.TestCase):
             out = Path(d) / "reports" / "epping-forest-ledger-2026-01-01.html"
             render_report.write_report(sample, ROOT, out)
             self.assertTrue((Path(d) / "reports" / "epping-forest-ledger-2026-01-01-map.png").exists())
+
+
+class BackfillTests(unittest.TestCase):
+    """An edition published without its map picture gets one that matches the page's own map."""
+
+    def setUp(self):
+        self.sample = render_report.load_json(ROOT / "scripts/report/fixtures/sample-report-data.json")
+        self.page = render_report.render_report(self.sample, ROOT)
+
+    def test_the_picture_has_the_numbered_pins_in_the_colours_the_page_shows(self):
+        pins = backfill_map_png.pins_from_edition(self.page)
+        findings, _ = render_report.normalize_findings(self.sample)
+        numbers = sorted(str(f["number"]) for f in findings if render_report.is_pinned(f) and f["category"] != "grazing")
+        self.assertGreater(len(numbers), 0)
+        self.assertEqual(sorted(p["number"] for p in pins if p["category"] != "grazing"), numbers)
+        png = backfill_map_png.map_png_for_edition(self.page, ROOT)
+        for pin in pins:
+            if pin["category"] == "grazing":
+                continue
+            colour = png_map.CATEGORY_RGB[pin["category"]]
+            got = pixel(png, int(pin["x"] * png_map.SCALE) - 9, int(pin["y"] * png_map.SCALE) - 9)
+            self.assertEqual(got[:3], colour, f"pin {pin['number']} colour")
+
+    def test_the_picture_matches_the_one_publishing_draws(self):
+        published = render_report.render_map_image(self.sample, ROOT)
+        self.assertEqual(backfill_map_png.map_png_for_edition(self.page, ROOT), published)
+
+    def test_it_writes_the_picture_beside_the_page(self):
+        with tempfile.TemporaryDirectory() as d:
+            page = Path(d) / "epping-forest-ledger-2026-01-01.html"
+            page.write_text(self.page, encoding="utf-8")
+            out = backfill_map_png.backfill(page, ROOT)
+            self.assertEqual(out.name, "epping-forest-ledger-2026-01-01-map.png")
+            self.assertTrue(out.read_bytes().startswith(b"\x89PNG"))
+
+    def test_the_latest_published_edition_has_its_picture(self):
+        latest = sorted((ROOT / "reports").glob("epping-forest-ledger-????-??-??.html"))[-1]
+        self.assertTrue(latest.with_name(latest.stem + "-map.png").exists(), latest.name)
 
 
 if __name__ == "__main__":

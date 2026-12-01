@@ -239,7 +239,9 @@ function render(parsed, ctx, opts) {
       (minis ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:10px;">${minis}</table>` : "") ));
   }
 
-  for (const sec of parsed.sections) {
+  // Events lead the email (the page keeps its own order); the sort is stable, so the rest stay in page order.
+  const ordered = [...parsed.sections].sort((a, b) => (b.id === "event") - (a.id === "event"));
+  for (const sec of ordered) {
     const cards = (opts.maxCards === undefined ? sec.cards : keepFirst(sec.cards, opts.maxCards)).map((c) => renderCard(c, { ...opts, base, pageUrl, sectionId: sec.id })).join("");
     rows.push(section(sec.title, `<p style="margin:0 0 6px 0;font-size:14px;color:${SOFT};${FONT}">${opts.noSub ? "" : cleanInline(sec.sub, base)}</p>${cards}`, `${pageUrl}#${sec.id}`));
   }

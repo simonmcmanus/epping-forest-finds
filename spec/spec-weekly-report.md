@@ -412,6 +412,7 @@ rejects a request past 22 comma-joined ids regardless of which ones.
 - `scripts/report/template.py` — design system (CSS, font links)
 - `scripts/report/categories.py` — finding categories (opening/closing/road/event/grazing)
 - `scripts/report/png_map.py` — the same map as a static PNG for the Ledger email (standard library only; tests in `scripts/test_png_map.py`)
+- `scripts/report/backfill_map_png.py` — redraws that PNG from the pins on a published edition page
 - `scripts/report/svg_map.py`, `geo.py`, `places.py` — the "This week on the map" SVG
 - `scripts/report/png_icon.py` — dependency-free PNG reader/writer used to shrink an app icon to pin size and inline it
 - `scripts/report/jargon_guard.py` — refuses to write a report containing developer jargon
@@ -629,8 +630,8 @@ still fails. Gate, live wait and dedupe apply unchanged.
   every style inline, no `<style>`, SVG, `data:` URIs, scripts or CSS variables, light colours set
   explicitly on every block so dark-mode clients stay readable, absolute `https` links only, alt text on
   every image. In order it has: the headline and intro, the stat strip, a prominent "Read the full Ledger"
-  button, the map image, every section (shops and pubs, road and access, events including "coming up",
-  grazing cattle) with every card, the app advert, the Sources list, the AI note, a second "Read the full
+  button, the map image, every section with every card (events including "coming up" first, then shops and pubs, then road and
+  access, then grazing cattle; the edition page keeps its own order), the app advert, the Sources list, the AI note, a second "Read the full
   Ledger" button and the single `{{ unsubscribe }}` link. Each card is its headline, its place line and a
   lead of at most two whole sentences (the first sentence is always kept; the second is dropped if the two
   together pass 300 characters), never the full text. Headlines, section titles and "Read more" links go to
@@ -645,6 +646,9 @@ still fails. Gate, live wait and dedupe apply unchanged.
   PNG is in the checkout the script also waits for its public URL to return 200 before sending (same
   interval and timeout as the page). Editions published before the PNG existed (for example 2026-11-28)
   have none: the email then omits the image and keeps the full text and the "Read online" link.
+  `python3 scripts/report/backfill_map_png.py reports/epping-forest-ledger-YYYY-MM-DD.html` draws the
+  picture for such an edition from the pins on its own page (same drawing code, so it matches the page's
+  map); 2026-11-28, the newest edition when this was added, was backfilled. Older editions already sent are not.
 - **Size cap.** Gmail clips messages near 102KB, so the HTML is kept under `EMAIL_SIZE_CAP` (90,000
   bytes). The concise format is about 25-45KB for every current edition. If an edition ever passed the
   cap, reductions are applied in this fixed order until it fits: headlines only (no leads); then also no
