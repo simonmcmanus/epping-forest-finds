@@ -1793,7 +1793,7 @@ textarea.report-textarea {
   transition: background 120ms ease, border-color 120ms ease, transform 120ms ease;
 }
 .community-verify:hover { background: #e3efe7; }
-.community-verify:active { transform: translateY(1px); background: var(--tile-press-bg); }
+.community-verify:active { transform: translateY(1px); background: var(--tile-press-bg); border-color: var(--tile-press-border); box-shadow: inset 0 0 0 1px var(--tile-press-border); }
 .community-verify-icon { width: 20px; height: 20px; flex: none; }
 .community-verify-copy { min-width: 0; flex: 1; display: grid; gap: 1px; }
 .community-verify-copy strong { font-size: 0.88rem; font-weight: 650; }
