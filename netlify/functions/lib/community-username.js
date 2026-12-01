@@ -48,7 +48,10 @@ function cleanUsername(raw) {
 // the default can always be saved back unchanged as a chosen name.
 function tidyProviderName(raw) {
   const tidy = raw.normalize("NFC").replace(/\s+/g, " ").replace(new RegExp(UNSHOWABLE, "gu"), "").replace(/\s+/g, " ").trim();
-  return hasContent(tidy) ? cutCharacters(tidy, USERNAME_MAX).trim() : "";
+  // The content check is on the cut name: forty joiners followed by text would otherwise be kept as an invisible
+  // default that `cleanUsername` refuses.
+  const cut = cutCharacters(tidy, USERNAME_MAX).trim();
+  return hasContent(cut) ? cut : "";
 }
 
 // A view of the store whose reads throw on a storage error. The real adapter's `get` turns one into "nothing there",

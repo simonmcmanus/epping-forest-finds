@@ -57,6 +57,17 @@ async function canonicalAccount(store, key) {
 // The account a signed-in session acts for, after any merges.
 const accountOf = (store, session) => canonicalAccount(store, accountKey(session.sub));
 
+// Deletes the two display-name records of each given account, one failure at a time: a record that cannot be deleted is
+// logged once and returned, never thrown, so it cannot fail or undo a merge that has already happened.
+async function removeNames(store, accounts) {
+  const notRemoved = [];
+  for (const key of accounts.flatMap((account) => [nameKey(account), defaultKey(account)])) {
+    try { await store.delete(key); } catch { notRemoved.push(key); }
+  }
+  if (notRemoved.length) console.warn(`[community] merge left display-name record(s) of the merged-away account; delete by hand: ${notRemoved.join(", ")}`);
+  return notRemoved;
+}
+
 // Brings every device of one account under another, and aliases the first to the second. The caller is
 // responsible for having proved control of both logins. Order matters: devices are re-pointed and the alias
 // written before the old markers go, so a failure part-way never leaves a device without an owner.
@@ -64,10 +75,17 @@ const accountOf = (store, session) => canonicalAccount(store, accountKey(session
 // (nothing reads them once the alias exists, and data deletion only reaches the surviving account). A name that
 // cannot be deleted must not undo or fail a merge that has already happened, so it is logged and returned as
 // `namesNotRemoved` (present only then) for the caller or an operator to deal with.
+// A merge that failed after the alias was written (while the old markers were being removed) is finished by sending
+// it again: `fromKey` then resolves to `into`, so the retry takes the "same" return, which also removes the names of
+// `fromKey` itself when it is a real alias (never the surviving account's, and nothing when merging an account
+// into itself).
 async function mergeAccounts(store, fromKey, intoKey) {
   const from = await canonicalAccount(store, fromKey);
   const into = await canonicalAccount(store, intoKey);
-  if (from === into) return { ok: true, same: true, moved: 0 };
+  if (from === into) {
+    const left = fromKey !== from ? await removeNames(store, [fromKey]) : [];
+    return { ok: true, same: true, moved: 0, ...(left.length ? { namesNotRemoved: left } : {}) };
+  }
   const prefix = markerPrefix(from);
   const devices = [];
   for (const key of await store.list(prefix)) {
@@ -85,11 +103,7 @@ async function mergeAccounts(store, fromKey, intoKey) {
   }
   await store.put(`${ALIAS_PREFIX}${from}`, { to: into, at: Date.now() });
   for (const device of devices) await store.delete(`${prefix}${device}`);
-  const namesNotRemoved = [];
-  for (const key of [nameKey(from), defaultKey(from)]) {
-    try { await store.delete(key); } catch { namesNotRemoved.push(key); }
-  }
-  if (namesNotRemoved.length) console.warn(`[community] merge left display-name record(s) of the merged-away account; delete by hand: ${namesNotRemoved.join(", ")}`);
+  const namesNotRemoved = await removeNames(store, [from]);
   return { ok: true, same: false, moved: devices.length, ...(namesNotRemoved.length ? { namesNotRemoved } : {}) };
 }
 

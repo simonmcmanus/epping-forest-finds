@@ -2,7 +2,7 @@
 // an anonymous visitor.
 const auth = require("./lib/auth-session");
 const { openStore } = require("./lib/community-store");
-const { accountKey, accountOf } = require("./lib/community-account");
+const { accountOf } = require("./lib/community-account");
 const { describeNames, readAccountNames, saveProviderName, strictReads, tidyProviderName } = require("./lib/community-username");
 
 // Tests hand in a store of their own so nothing touches disk.
@@ -20,11 +20,15 @@ function providerNameOf(session) {
   return tidyProviderName(session.name);
 }
 
-// The account and the names to show. Reads go through strict reads (the real store's plain `get` turns a storage error
-// into "nothing there", which would show the wrong names or overwrite a stored default). When the account or its names
-// cannot be read the answer is still 200, with the session's own account key and name and `namesUnavailable: true`, so
-// the Community screen still knows who is signed in and can keep the names it already has. The flag is present only
-// then.
+// The account and the names to show, or null when the account cannot be found. Reads go through strict reads (the real
+// store's plain `get` turns a storage error into "nothing there", which would show the wrong names or overwrite a
+// stored default).
+//  - The account cannot be found (the alias read or the store failed): null, and the endpoint answers a retryable 503.
+//    Answering with the login's own account instead would show a merged login as a different account, and the page
+//    would treat that as an account switch.
+//  - The account is found but its names cannot be read: the answer is still 200 with the account (so it is the
+//    trustworthy canonical one), the session's own name as `name` and `defaultName`, `custom: false` and
+//    `namesUnavailable: true`, a field present only then so the page can keep the names it already has.
 async function resolveIdentity(event, session) {
   let store;
   let reads;
@@ -35,7 +39,7 @@ async function resolveIdentity(event, session) {
     reads = strictReads(store);
     account = await accountOf(reads, session);
   } catch {
-    return { account: accountKey(session.sub), ...describeNames(session), namesUnavailable: true };
+    return null;
   }
   try {
     const names = await readAccountNames(reads, account);
@@ -52,13 +56,16 @@ async function resolveIdentity(event, session) {
   }
 }
 
+const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
+
 exports.handler = async (event) => {
   const session = auth.sessionFrom(event);
   const identity = session ? await resolveIdentity(event, session) : null;
+  if (session && !identity) return { statusCode: 503, headers: JSON_HEADERS, body: JSON.stringify({ error: "Couldn't check who is signed in just now. Try again." }) };
   const picture = session ? auth.safePicture(session.picture) : "";
   return {
     statusCode: 200,
-    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
+    headers: JSON_HEADERS,
     body: JSON.stringify(session ? { signedIn: true, name: identity.name, defaultName: identity.defaultName, custom: identity.custom, ...(identity.namesUnavailable ? { namesUnavailable: true } : {}), ...(picture ? { picture } : {}), account: identity.account } : { signedIn: false }),
   };
 };

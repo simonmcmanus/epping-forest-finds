@@ -896,15 +896,19 @@ test("me gives the name to show, the provider default and whether the person cho
   });
 });
 
-test("me still answers with the session's own name when the store cannot be read", async () => {
+test("me cannot tell who is signed in when the store cannot be read, so it answers a retryable 503", async () => {
   const key = account.accountKey("auth0|9");
   const base = memoryStore({ [`accountname/${key}`]: { name: "Sunny", at: 2 } });
   await withNameStore(flaky(base, { get: () => true }), async () => {
     const res = await meHandler.handler({ headers: { cookie: signedInCookie("auth0|9", { name: "Session Sam" }) } });
-    assert.strictEqual(res.statusCode, 200);
-    assert.deepStrictEqual(JSON.parse(res.body), { signedIn: true, name: "Session Sam", defaultName: "Session Sam", custom: false, account: key, namesUnavailable: true });
+    assert.strictEqual(res.statusCode, 503);
+    assert.deepStrictEqual(JSON.parse(res.body), { error: "Couldn't check who is signed in just now. Try again." });
+    assert.strictEqual(res.headers["Cache-Control"], "no-store");
+    assert.match(res.headers["Content-Type"], /^application\/json/);
   });
-  // Only the names failing is not the same as the whole store failing: the merged account still resolves.
+});
+
+test("me still answers with the session's own name when only the names cannot be read, and the account is the merged one", async () => {
   const a = account.accountKey("auth0|a");
   const b = account.accountKey("auth0|b");
   const merged = flaky(memoryStore({ [`accountalias/${a}`]: { to: b }, [`accountname/${b}`]: { name: "Sunny", at: 2 } }), { get: (k) => k.startsWith("accountname/") || k.startsWith("accountdefault/") });
@@ -1311,15 +1315,20 @@ test("me never overwrites a stored default when it cannot read it, and still ans
   });
 });
 
-test("me does not guess the account, or backfill a name onto it, when a read that finds the account fails", async () => {
+test("me does not guess the account, or backfill a name onto it, when a read that finds the account fails (a 503)", async () => {
   const a = account.accountKey("auth0|a");
   const b = account.accountKey("auth0|b");
   const base = countingStore(memoryStore({ [`accountalias/${a}`]: { to: b }, [`accountname/${b}`]: { name: "Chosen B", at: 1 } }));
   await withNameStore(productionShape(base, (key) => key === `accountalias/${a}`), async () => {
     const res = await meHandler.handler({ headers: { cookie: signedInCookie("auth0|a", { name: "Session Ana" }) } });
-    assert.strictEqual(res.statusCode, 200);
-    assert.deepStrictEqual(JSON.parse(res.body), { signedIn: true, name: "Session Ana", defaultName: "Session Ana", custom: false, account: a, namesUnavailable: true });
+    assert.strictEqual(res.statusCode, 503, "not a 200 with the login's own account, which the page would take for a different account");
+    assert.deepStrictEqual(JSON.parse(res.body), { error: "Couldn't check who is signed in just now. Try again." });
+    assert.strictEqual(res.headers["Cache-Control"], "no-store");
     assert.deepStrictEqual(base.puts, [], "no default was written under the merged-away login's own key");
+  });
+  // A visitor who is not signed in never reaches the store, so the same outage is not an error for them.
+  await withNameStore(productionShape(base, () => true), async () => {
+    assert.deepStrictEqual(JSON.parse((await meHandler.handler({ headers: {} })).body), { signedIn: false });
   });
 });
 
@@ -1372,4 +1381,81 @@ test("the provider's name keeps joiners too, drops other format characters, and 
   assert.strictEqual(auth.providerName({ name: "\u200D\u200C", nickname: "sam" }), "sam", "joiners alone are not a name, so the nickname is used");
   assert.strictEqual(auth.providerName({ name: "\u200D" }), "");
   assert.strictEqual(usernames.cleanUsername(auth.providerName({ name: `${PERSIAN}\u200B\u202E` })).ok, true, "a kept provider name can always be saved back as a chosen name");
+});
+
+// --- Round 2: joiner-only cut, a merge finished on retry, and me refusing when it cannot find the account ---
+const ZWJ = String.fromCharCode(0x200D);
+const ZWNJ = String.fromCharCode(0x200C);
+
+test("a provider name whose first 40 characters are only joiners keeps nothing invisible", () => {
+  for (const joiners of [ZWJ.repeat(45), ZWNJ.repeat(40), (ZWJ + ZWNJ).repeat(30)]) {
+    const raw = `${joiners}Sam`;
+    assert.strictEqual(auth.providerName({ name: raw }), "", "the cut leaves no showable character, so there is no name");
+    assert.strictEqual(auth.providerName({ name: raw, nickname: "sam" }), "sam", "and the nickname is used instead");
+  }
+  const kept = auth.providerName({ name: `Sam${ZWJ.repeat(50)}` });
+  assert.strictEqual(kept.startsWith("Sam"), true);
+  assert.strictEqual([...kept].length, 40);
+  for (const raw of [`${ZWJ.repeat(39)}S${ZWJ}`, `${ZWNJ.repeat(45)}Sam`, `Sam${ZWJ.repeat(50)}`, `${ZWJ.repeat(40)} ${ZWNJ}`]) {
+    const name = auth.providerName({ name: raw });
+    assert.strictEqual(name === "" || usernames.cleanUsername(name).ok, true, `whatever is kept can be saved back as a chosen name: ${[...raw].length} code points`);
+  }
+});
+
+test("a merge that failed after the alias was written is finished by sending it again, and the retry removes the names", async () => {
+  const a = account.accountKey("auth0|a");
+  const b = account.accountKey("auth0|b");
+  const base = memoryStore(mergedNames(a, b));
+  await account.linkDevice(base, a, "device-of-a-0001");
+  let failed = false;
+  const failsOnce = { ...base, async delete(key) { if (!failed && key === `accountdevices/${a}/device-of-a-0001`) { failed = true; throw new Error("store down"); } return base.delete(key); } };
+  await assert.rejects(account.mergeAccounts(failsOnce, a, b), /store down/);
+  assert.strictEqual(await account.canonicalAccount(base, a), b, "the alias was already written");
+  assert.strictEqual(base.has(`accountname/${a}`), true, "the first attempt stopped before the names were removed");
+  assert.deepStrictEqual(await account.mergeAccounts(failsOnce, a, b), { ok: true, same: true, moved: 0 });
+  assert.strictEqual(base.has(`accountname/${a}`) || base.has(`accountdefault/${a}`), false, "the retry removed both names");
+  assert.strictEqual((await base.get(`accountname/${b}`)).name, "Chosen B", "the survivor's names are untouched");
+  assert.strictEqual((await base.get(`accountdefault/${b}`)).name, "Provider B");
+});
+
+test("a retried merge whose name cannot be removed still succeeds, returns namesNotRemoved and logs it once", async () => {
+  const a = account.accountKey("auth0|a");
+  const b = account.accountKey("auth0|b");
+  const base = memoryStore(mergedNames(a, b));
+  await base.put(`accountalias/${a}`, { to: b, at: 1 });
+  const store = flaky(base, { del: (key) => key === `accountdefault/${a}` });
+  const warnings = [];
+  const warn = console.warn;
+  console.warn = (...args) => warnings.push(args.join(" "));
+  let result;
+  try { result = await account.mergeAccounts(store, a, b); } finally { console.warn = warn; }
+  assert.deepStrictEqual(result, { ok: true, same: true, moved: 0, namesNotRemoved: [`accountdefault/${a}`] });
+  assert.strictEqual(base.has(`accountname/${a}`), false, "the other record was still removed");
+  assert.strictEqual(warnings.length, 1);
+  assert.ok(warnings[0].includes(`accountdefault/${a}`));
+});
+
+test("a merge of an account into itself, or of one that is not an alias, removes no names", async () => {
+  const a = account.accountKey("auth0|a");
+  const b = account.accountKey("auth0|b");
+  const c = account.accountKey("auth0|c");
+  const store = memoryStore({ ...mergedNames(a, b), [`accountname/${c}`]: { name: "Chosen C", at: 1 } });
+  assert.deepStrictEqual(await account.mergeAccounts(store, a, a), { ok: true, same: true, moved: 0 });
+  assert.deepStrictEqual(await account.mergeAccounts(store, b, b), { ok: true, same: true, moved: 0 });
+  // c is merged into b, so a retry through c is the alias case; a and b are strangers and keep theirs.
+  await account.mergeAccounts(store, c, b);
+  assert.deepStrictEqual(await account.mergeAccounts(store, c, b), { ok: true, same: true, moved: 0 });
+  for (const key of [`accountname/${a}`, `accountdefault/${a}`, `accountname/${b}`, `accountdefault/${b}`]) assert.strictEqual(store.has(key), true, key);
+  assert.strictEqual(store.has(`accountname/${c}`), false, "only the alias's own names were swept");
+});
+
+test("a retried merge through a chain of aliases sweeps only the key it was given, never the survivor's", async () => {
+  const a = account.accountKey("auth0|a");
+  const b = account.accountKey("auth0|b");
+  const c = account.accountKey("auth0|c");
+  // a was merged into b earlier and b into c; both aliases exist, and a retry arrives for a into c.
+  const store = memoryStore({ ...mergedNames(a, b), [`accountname/${c}`]: { name: "Chosen C", at: 1 }, [`accountalias/${a}`]: { to: b }, [`accountalias/${b}`]: { to: c } });
+  assert.deepStrictEqual(await account.mergeAccounts(store, a, c), { ok: true, same: true, moved: 0 });
+  assert.strictEqual(store.has(`accountname/${a}`), false, "the key it was given is swept");
+  assert.strictEqual((await store.get(`accountname/${c}`)).name, "Chosen C", "the survivor's names are untouched");
 });
