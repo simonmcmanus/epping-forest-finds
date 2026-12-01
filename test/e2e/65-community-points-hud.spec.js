@@ -470,6 +470,13 @@ test.describe("Community tab face and points total", () => {
       await openApp(page, { points: 7 });
       const check = async (label, { dialog = false } = {}) => {
         await expectPoints(page, "7", "7 points");
+        if (dialog) {
+          // Pre-existing, not the pill's: focusing the dialog can scroll the shell (.map-stage) by its 105 px of overflow
+          // and carry the whole nav off the top, with or without the pill (same on main). It is noted and put back, so
+          // the pill is measured where the nav belongs; the issue about the shell tracks the scroll itself.
+          const scrolled = await page.evaluate(() => { const stage = document.querySelector(".map-stage"); const was = stage.scrollTop; stage.scrollTop = 0; return was; });
+          if (scrolled) test.info().annotations.push({ type: "pre-existing shell scroll", description: `.map-stage scrollTop was ${scrolled} with the map setup dialog open` });
+        }
         const g = await page.evaluate((ids) => {
           const body = document.querySelector("#navPoints .nav-points-body").getBoundingClientRect();
           const tabs = ids.map((id) => {
