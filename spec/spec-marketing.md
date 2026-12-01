@@ -1041,8 +1041,7 @@ the same mailing scope.
 
 **Brevo**, called server-side from a Netlify function (create-contact endpoint
 `POST /v3/contacts`, single opt-in). Brevo is a French company. Its data-residency
-position is **to verify** before the privacy wording relies on it. 
-processor in the privacy wording. It provides the compliant unsubscribe that is the
+position is **to verify** before the privacy wording relies on it. It provides the compliant unsubscribe that is the
 actual requirement. The Ledger is sent to the
 same list by `.github/workflows/ledger-email.yml` (see `spec-weekly-report.md`,
 "Ledger email").
