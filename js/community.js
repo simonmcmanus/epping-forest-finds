@@ -58,15 +58,17 @@ const COMMUNITY_TREE_CHOICES = [
   { status: "NO_TAG_UNSURE", label: "No tag", hint: "Looks wrong", icon: "help" },
   { status: "DIFFERENT_TREE", label: "Different tree", hint: "Not the one shown", icon: "swap" },
   { status: "NOT_HERE", label: "No tree", hint: "Nothing here", icon: "cross" },
-  { status: "MOVED", label: "Tag found", hint: "Map is wrong", icon: "locate", needsPosition: true },
 ];
+// The "map is wrong" correction is its own visible action in the card (communityCorrectionHtml), not one of
+// the choices folded under "Something not right?". It needs the reporter's own accurate position.
+const COMMUNITY_MOVED_CHOICE = { status: "MOVED", label: "I'm standing next to this tree", hint: "It's not at the listed spot", icon: "locate", needsPosition: true };
 const COMMUNITY_STATUS_TEXT = {
   VERIFIED: "Verified here",
   NO_TAG_LIKELY_SAME: "No tag found (looks right)",
   NO_TAG_UNSURE: "No tag found (doubtful)",
   DIFFERENT_TREE: "A different tree is here",
   NOT_HERE: "No tree found here",
-  MOVED: "Tag found at a different spot",
+  MOVED: "Listed spot looks wrong",
   NEW_TREE: "Added from your location",
   FEEDBACK: "Feedback sent",
   OPEN_CONFIRMED: "Confirmed still right",
@@ -435,7 +437,13 @@ async function communitySubmitReport({ kind = "tree", target, status, targetLat,
   const markLat = Number.isFinite(Number(targetLat)) ? Number(targetLat) : payload.lat;
   const markLon = Number.isFinite(Number(targetLon)) ? Number(targetLon) : payload.lon;
   // Made from too far away (or with no position), it is still saved, but it will not score.
-  const far = kind === "tree" && Number.isFinite(Number(targetLat)) && Number.isFinite(Number(targetLon)) && communityRange(Number(targetLat), Number(targetLon)).state !== "near";
+  // A MOVED correction is made from the true spot, so it is checked against the spot it claims, not the
+  // listed one (server: isNear in community-consensus.js): it counts with an accurate fix.
+  const far = kind === "tree" && (status === "MOVED"
+    ? !(Number.isFinite(Number(accuracy)) && Number(accuracy) <= COMMUNITY_MAX_ACCURACY_METRES && payload.lat !== undefined && payload.lon !== undefined
+        && Number.isFinite(Number(newLat)) && Number.isFinite(Number(newLon))
+        && distanceMetres(payload.lat, payload.lon, Number(newLat), Number(newLon)) <= COMMUNITY_MOVED_REACH_METRES)
+    : Number.isFinite(Number(targetLat)) && Number.isFinite(Number(targetLon)) && communityRange(Number(targetLat), Number(targetLon)).state !== "near");
   local[key] = { id, status, ts: Date.now(), lat: markLat, lon: markLon, ...(adventure ? { adventure: true } : {}), ...(far ? { far: true } : {}), ...(tagNumber ? { name: `Tree ${tagNumber}` } : {}) };
   communityWriteLocal(local);
   communityRefreshVerifiedSlots();
@@ -597,24 +605,40 @@ function communityNearestClueSlotHtml(type, item) {
   return `<span class="nearest-community-slot" data-community-clue-target="${escapeHtml(target)}">${communityNearestClueInnerHtml(target)}</span>`;
 }
 
-// A row for something the user has verified keeps a faint green tint (the class is rendered with the
-// row and kept in step by communityRefreshVerifiedSlots), so verified items stay marked on later visits.
+// A row for something the user has checked keeps a quiet ring (the class is rendered with the row and kept in
+// step by communityRefreshVerifiedSlots), so checked items stay marked on later visits: green (is-verified) for
+// their own verify or confirm, amber (is-reported) for their own problem report. The two are mutually exclusive
+// because the own status is a single value. Only the user's own report marks a row: other people's overlay state
+// shows in the clue alone.
 function communityNearestRowStateClass(type, item) {
-  const target = communityNearestTarget(type, item);
-  return target && communityNearestRowIsVerified(target) ? " is-verified" : "";
+  const rowState = communityNearestRowState(communityNearestTarget(type, item));
+  return rowState ? ` is-${rowState}` : "";
 }
 
-function communityNearestRowIsVerified(target) {
-  if (!target || !communityEnabled()) return false;
+// "verified", "reported" (any other status: the same split as the clue's positive and problem variants) or "".
+function communityNearestRowState(target) {
+  if (!target || !communityEnabled()) return "";
   const mine = communityReadLocal()[target];
-  return Boolean(mine && (mine.status === "VERIFIED" || mine.status === "OPEN_CONFIRMED"));
+  if (!mine || !mine.status) return "";
+  return communityStatusRowState(mine.status);
+}
+
+// The one status split behind the ring on a Nearby row and on a Your Finds tile: "verified" for a verify or a
+// confirm, "reported" for any other status, "" for none.
+function communityStatusRowState(status) {
+  if (!status) return "";
+  return status === "VERIFIED" || status === "OPEN_CONFIRMED" ? "verified" : "reported";
 }
 
 function communityRefreshVerifiedSlots() {
   communityLiveAll(".nearest-community-slot").forEach((slot) => {
     slot.innerHTML = communityNearestClueInnerHtml(slot.dataset.communityClueTarget);
     const row = slot.closest(".nearest-item");
-    if (row) row.classList.toggle("is-verified", communityNearestRowIsVerified(slot.dataset.communityClueTarget));
+    if (row) {
+      const rowState = communityNearestRowState(slot.dataset.communityClueTarget);
+      row.classList.toggle("is-verified", rowState === "verified");
+      row.classList.toggle("is-reported", rowState === "reported");
+    }
   });
   // A tree detail can be rendered before the optimistic report has been written (or while the
   // feature gate is finishing). Keep the header slot in sync with the place flow so a newly
@@ -695,6 +719,7 @@ function communityToggleMore(button) {
 // earns points when it is made within COMMUNITY_NEAR_METRES (the server's NEAR_METRES) of the tree, but
 // reporting from anywhere is allowed.
 const COMMUNITY_NEAR_METRES = 10;
+const COMMUNITY_MOVED_REACH_METRES = 30; // the server's MOVED_TO_REPORTED_METRES: the fix must be this close to the claimed spot
 
 function communityRange(lat, lon) {
   if (!(typeof hasRealLocation === "function" && hasRealLocation()) || !Number.isFinite(lat) || !Number.isFinite(lon)) return { state: "none" };
@@ -726,8 +751,14 @@ function communityPointsChipFor(status, rangeState) {
   return !status || status === "VERIFIED" ? communityPointsChipHtml(1) : communityPointsChipHtml(2, { upTo: true });
 }
 
+// A MOVED correction counts from wherever the walker stands (their accurate fix is the evidence), so it
+// is never "outside the zone".
+function communityRangeFor(lat, lon, status) {
+  return status === "MOVED" ? { state: "near" } : communityRange(lat, lon);
+}
+
 function communityRangeNoteHtml(lat, lon, status, adventure = false) {
-  const range = communityRange(lat, lon);
+  const range = communityRangeFor(lat, lon, status);
   // Outside the zone the note also carries the live distance. It is shown while approaching (the card
   // header says it already when the card is quiet) and patched in place on every fix.
   const distance = range.state === "far" ? `<span class="community-range-distance" data-community-distance="tree">${escapeHtml(communityDistanceText(range.metres, "tree"))}</span>` : "";
@@ -745,7 +776,7 @@ function communityUpdateRangeNotes() {
     const lat = Number(section.dataset.lat);
     const lon = Number(section.dataset.lon);
     const status = chosen ? chosen.dataset.status : null;
-    const key = `${communityRange(lat, lon).state}|${status || ""}`;
+    const key = `${communityRangeFor(lat, lon, status).state}|${status || ""}`;
     if (note.dataset.rangeKey !== key) note.outerHTML = communityRangeNoteHtml(lat, lon, status, section.dataset.adventure === "1");
   });
 }
@@ -764,6 +795,35 @@ function communityMineHtml(title, status, adventure = false) {
     </div>`;
 }
 
+// What the correction action says under its label: its own line while there is a good fix, otherwise what to
+// do about the fix. The action stays visible either way; it only submits with a good fix.
+function communityCorrectionHint() {
+  const fix = communityCurrentFix();
+  if (fix.ok) return COMMUNITY_MOVED_CHOICE.hint;
+  if (fix.reason === "none") return "Turn on location, then stand next to the tree";
+  if (fix.reason === "poor") return `Waiting for a more accurate GPS fix (now ${Math.round(fix.accuracy)} m)`;
+  return "Waiting for a more accurate GPS fix";
+}
+
+// Available from any distance: the walker's own accurate position is the evidence, not closeness to the listed spot.
+function communityCorrectionHtml(chosen) {
+  const choice = COMMUNITY_MOVED_CHOICE;
+  const ready = communityCurrentFix().ok;
+  return `<button class="community-chip community-correct${chosen ? " is-chosen" : ""}" type="button" data-action="community-report" data-status="${choice.status}" data-needs-position="1" data-community-correct${ready ? "" : ' aria-disabled="true"'}><span class="community-chip-icon">${communityIcon(choice.icon)}</span><span class="community-chip-label"><strong>${escapeHtml(choice.label)}</strong><small data-community-correct-hint>${escapeHtml(communityCorrectionHint())}</small></span></button>`;
+}
+
+// Follows each fix so the action's line and state always match what a tap would do.
+function communityUpdateCorrections() {
+  if (typeof nearbyMissingUpdateLocation === "function") nearbyMissingUpdateLocation();
+  const ready = communityCurrentFix().ok;
+  const hint = communityCorrectionHint();
+  communityLiveAll("[data-community-correct]").forEach((button) => {
+    if (ready) button.removeAttribute("aria-disabled"); else button.setAttribute("aria-disabled", "true");
+    const line = button.querySelector("[data-community-correct-hint]");
+    if (line && line.textContent !== hint) line.textContent = hint;
+  });
+}
+
 function communitySectionInnerHtml(target, editing, lat, lon, more = false, adventure = false) {
   const local = communityReadLocal()[target];
   const remote = communityOverlay.entries[target];
@@ -775,6 +835,7 @@ function communitySectionInnerHtml(target, editing, lat, lon, more = false, adve
   const chosen = local ? local.status : null;
   return `${communityBadgeHtml(remote)}
       ${communityChoiceHtml(primary, chosen === primary.status)}
+      ${communityCorrectionHtml(chosen === COMMUNITY_MOVED_CHOICE.status)}
       ${communityMoreHtml(others.map((c) => communityChoiceHtml(c, chosen === c.status)).join(""), Boolean(local) || more)}
       ${communityRangeNoteHtml(lat, lon, chosen, adventureCheck)}
       <p class="report-note community-status" aria-live="polite"></p>`;
@@ -1017,6 +1078,7 @@ function communityUpdatePresentation(local = communityReadLocal()) {
   if (communitySlideWaiting()) { communitySchedulePresentation(60); return; }
   const accurate = communityCurrentFix().ok;
   communityLiveAll(".community-check[data-community-target]").forEach((section) => communityPresentSection(section, local, accurate));
+  communityUpdateCorrections();
   communityWatchPointerRows();
   communityHintSync();
 }
@@ -1608,16 +1670,19 @@ async function communityHandleChoice(button, event) {
   const targetLon = Number(section.dataset.lon);
   let newLat;
   let newLon;
+  let accuracy;
   if (button.dataset.needsPosition) {
-    if (!(typeof hasRealLocation === "function" && hasRealLocation())) {
-      if (statusEl) statusEl.textContent = "Turn on location and stand at the tag so we can record where it really is.";
+    const fix = communityCurrentFix();
+    if (!fix.ok) {
+      if (statusEl) statusEl.textContent = communityCorrectionHint();
       return;
     }
     const here = communityFixLatLon();
     newLat = Number(here.latitude.toFixed(6));
     newLon = Number(here.longitude.toFixed(6));
+    accuracy = fix.accuracy;
   }
-  await communitySubmitReport({ kind: "tree", target, status, targetLat, targetLon, newLat, newLon, adventure: section.dataset.adventure === "1" && status === "VERIFIED" });
+  await communitySubmitReport({ kind: "tree", target, status, targetLat, targetLon, newLat, newLon, accuracy, adventure: section.dataset.adventure === "1" && status === "VERIFIED" });
   delete section.dataset.editing;
   communityRefreshSections();
   communityRefreshVerifiedSlots();
@@ -2071,6 +2136,18 @@ function communityCancelAddTree() {
   communitySetReportType("feedback");
 }
 
+// The tag rules for a new tree, shared by the add-a-tree form and the Nearby "Something missing" panel.
+const COMMUNITY_TAG_UNUSABLE_TEXT = "That isn't a usable tag number. Look for the number printed on the tag.";
+function communityTagUnusable(tag) {
+  return normalizeTreeNumber(tag) === "0" || !normalizeTreeNumber(tag);
+}
+function communityKnownTreeForTag(tag) {
+  return (state.trees || []).find((tree) => tree.tagNumber != null && normalizeTreeNumber(tree.tagNumber) === normalizeTreeNumber(tag));
+}
+function communityTagKnownText(tag, known) {
+  return `Tag ${tag} is already on the map (${treeDisplayName(known)}). Open that tree and check it instead.`;
+}
+
 async function communitySubmitNewTree() {
   const statusEl = document.getElementById("communityAddTreeStatus");
   const say = (text) => { if (statusEl) statusEl.textContent = text; };
@@ -2083,14 +2160,12 @@ async function communitySubmitNewTree() {
   } catch (error) {
     return say(error.message || "Could not prepare that photo.");
   }
-  if (normalizeTreeNumber(tag) === "0" || !normalizeTreeNumber(tag)) return say("That isn't a usable tag number. Look for the number printed on the tag.");
+  if (communityTagUnusable(tag)) return say(COMMUNITY_TAG_UNUSABLE_TEXT);
   const fix = communityCurrentFix();
   const here = communityFixLatLon();
   if (!fix.ok || !here) return say("We need a close, accurate location. Stand next to the tree and wait for a better GPS fix.");
-  const known = (state.trees || []).find((tree) => tree.tagNumber != null && normalizeTreeNumber(tree.tagNumber) === normalizeTreeNumber(tag));
-  if (known) {
-    return say(`Tag ${tag} is already on the map (${treeDisplayName(known)}). Open that tree and check it instead.`);
-  }
+  const known = communityKnownTreeForTag(tag);
+  if (known) return say(communityTagKnownText(tag, known));
   const lat = Number(here.latitude.toFixed(6));
   const lon = Number(here.longitude.toFixed(6));
   await communitySubmitReport({ kind: "tree", status: "NEW_TREE", target: undefined, targetLat: lat, targetLon: lon, tagNumber: tag, accuracy: Math.round(fix.accuracy), note, photo });
@@ -2819,7 +2894,9 @@ async function communityRenderContributions() {
     const label = communityTargetLabel(key, entry);
     const catIcon = communityCategoryIconHtml(key);
     const name = label.href ? `<a href="${escapeHtml(label.href)}">${escapeHtml(label.text)}</a>` : escapeHtml(label.text);
-    return `<li class="community-log-item">
+    // Feedback is not a check of a tree or place, so it carries no ring.
+    const ringState = entry.kind === "feedback" ? "" : communityStatusRowState(entry.status);
+    return `<li class="community-log-item${ringState ? ` is-${ringState}` : ""}">
         <span class="community-log-icon">${catIcon ? `<span class="community-log-cat" aria-hidden="true">${catIcon}</span>${communityIcon(COMMUNITY_STATUS_ICON[entry.status] || "check", "community-icon community-log-badge")}` : communityIcon(COMMUNITY_STATUS_ICON[entry.status] || "check")}</span>
         <span class="community-log-main"><span class="community-log-name">${name}</span><span class="community-log-status">${escapeHtml(COMMUNITY_STATUS_TEXT[entry.status] || entry.status)}${entry.ts ? ` · ${escapeHtml(communityRelativeDay(entry.ts))}` : ""}</span></span>
         <span class="community-pill community-outcome-${outcome}">${communityIcon(COMMUNITY_OUTCOME_ICON[outcome])}${escapeHtml(COMMUNITY_OUTCOME_TEXT[outcome])}</span>${label.issueUrl && /^https:\/\/github\.com\//.test(label.issueUrl) ? `<a class="community-issue-link" href="${escapeHtml(label.issueUrl)}" target="_blank" rel="noopener">View on GitHub</a>` : ""}${entry.failed ? `<span class="community-log-error"><span>${escapeHtml(entry.failed)}</span> <button type="button" class="community-link" data-action="community-retry" data-id="${escapeHtml(entry.id)}">Send again</button></span>` : ""}

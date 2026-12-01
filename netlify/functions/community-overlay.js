@@ -77,9 +77,11 @@ exports.handler = async (event) => {
     const items = ((await store.get("validations")) || {}).items || [];
     const validatedKeys = new Set(items.filter((i) => i.kind === "register").map((i) => `${i.deviceId}|${i.target}|${i.status}`));
     const issueRewards = new Map(items.filter((i) => i.kind !== "register" && devices.includes(i.deviceId)).map((i) => [i.issue, i.kind]));
+    const movedUncounted = new Set(computed.movedUncounted || []);
+    const movedAgreed = Array.isArray(computed.movedAgreed) ? new Set(computed.movedAgreed) : null;
     const reports = mine.map((r) => {
       const entry = canonicalTarget(r) ? computed.overlay[canonicalTarget(r)] : null;
-      let outcome = reportOutcome(r, entry, computed.conflicts || [], validatedKeys);
+      let outcome = reportOutcome(r, entry, computed.conflicts || [], validatedKeys, movedUncounted, movedAgreed);
       if (r.issue && issueRewards.has(r.issue)) outcome = issueRewards.get(r.issue) === "fix" ? "fixed" : "confirmed";
       return { id: r.id, kind: r.kind, target: r.target || null, status: r.status, ts: r.ts, lat: r.lat, lon: r.lon, tagNumber: r.tagNumber, outcome };
     });

@@ -91,17 +91,22 @@ async function rebuildComputed(store, { strict = false, fetchJson = null } = {})
   const validations = ((await get("validations")) || {}).items || [];
   const owners = await loadDeviceOwners(store);
   const adventureClaims = reports.some((report) => report && report.adventure === true);
+  const movedClaims = reports.some((report) => report && report.kind === "tree" && report.status === "MOVED");
   let adventureTargets = null;
   let adventureReportIds = null;
-  if (adventureClaims) {
+  let registerTargets = null; // the register's own tree positions, for the MOVED reach check
+  if (adventureClaims || movedClaims) {
     adventureTargets = await loadAdventureTargets(fetchJson);
-    if (adventureTargets === null) {
+    registerTargets = adventureTargets;
+    if (adventureClaims && adventureTargets === null) {
       console.warn("[community] veteran tree register unavailable; keeping previously awarded adventure rewards only");
       adventureReportIds = new Set(Array.isArray(previous?.adventureReports) ? previous.adventureReports : []);
     }
   }
-  const state = computeCommunityState(reports, validations, owners, { adventureTargets, adventureReportIds });
-  const { overlay, conflicts, conflictDetails, scores, rewards, adventureReports, adminPlaces } = state;
+  // With the register unavailable, MOVED reports the previous snapshot agreed on keep counting.
+  const carriedMovedAgreed = movedClaims && registerTargets === null ? new Set(Array.isArray(previous?.movedAgreed) ? previous.movedAgreed : []) : null;
+  const state = computeCommunityState(reports, validations, owners, { adventureTargets, adventureReportIds, registerTargets, carriedMovedAgreed });
+  const { overlay, conflicts, conflictDetails, scores, rewards, adventureReports, movedUncounted, movedAgreed, adminPlaces } = state;
   const generatedAt = Date.now();
   const shards = {};
   for (const [id, score] of Object.entries(scores)) (shards[scoreShard(id)] ||= Object.create(null))[id] = score;
@@ -109,7 +114,7 @@ async function rebuildComputed(store, { strict = false, fetchJson = null } = {})
   await store.put(ADMIN_STATS_KEY, { generatedAt, ...communityAdminStats(reports, state, generatedAt) });
   await store.put(ADMIN_REPORTS_KEY, adminReportsBlob(adminPlaces, generatedAt));
   await store.put(LEADERBOARD_KEY, await buildLeaderboard(store, scores, owners, { generatedAt }));
-  const computed = { generatedAt, overlay, conflicts, conflictDetails, rewards, adventureReports, reportCount: reports.length };
+  const computed = { generatedAt, overlay, conflicts, conflictDetails, rewards, adventureReports, movedUncounted, movedAgreed, reportCount: reports.length };
   await store.put("computed", computed);
   return computed;
 }
