@@ -113,6 +113,9 @@
 html,
 body {
   height: 100%;
+  /* Stops double-tap zoom without cancelling taps; the map canvas and inspector keep their own
+     touch-action: none (the effective value is the intersection down the tree). */
+  touch-action: manipulation;
 }
 
 body {
