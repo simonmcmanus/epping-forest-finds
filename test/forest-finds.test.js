@@ -883,6 +883,28 @@ globalThis.__forestFindsTest = {
   communityMergeRemoteReports,
   communityStreaks,
   communityDisplayScore,
+  communitySubmitReport,
+  communityAvatarUrl,
+  communityReadScore,
+  pointsHudFormat,
+  pointsHudLabel,
+  pointsHudAnnouncement,
+  pointsHudDelta,
+  pointsHudAvatarUrl,
+  pointsHudCountStart,
+  pointsHudCountValue,
+  pointsHudCountRetarget,
+  pointsHudFlightKeyframes,
+  pointsHudBurstPlan,
+  pointsHudPieceKeyframes,
+  pointsHudState,
+  pointsHudTotal,
+  pointsHudSync,
+  pointsHudSyncAvatar,
+  pointsHudCelebrate,
+  pointsHudCancelAll,
+  pointsHudRefreshWaiting,
+  POINTS_HUD_MAX_PIECES,
   COMMUNITY_POINTS,
   communityParseRecoveryCode,
   communityBadgeHtml,
@@ -916,7 +938,7 @@ globalThis.__forestFindsTest = {
   vm.createContext(context);
 
   const rootDir = path.join(__dirname, "..");
-  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/community.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/settings.js", "js/report.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/inspector.js"];
+  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/community.js", "js/points-hud.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/settings.js", "js/report.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/inspector.js"];
   for (const externalSrc of externalScripts) {
     const externalPath = path.join(rootDir, externalSrc);
     if (fs.existsSync(externalPath)) {
@@ -16610,6 +16632,600 @@ test("several fresh reports add up, and an empty or missing record adds nothing"
   assert.equal(JSON.stringify(app.communityPendingScore({}, 0)), JSON.stringify({ points: 0, verified: 0 }));
   assert.equal(JSON.stringify(app.communityPendingScore(null, 0)), JSON.stringify({ points: 0, verified: 0 }));
   assert.equal(app.communityDisplayScore(null, {}, new Set()).points, 0);
+});
+
+// --- Nav avatar and points total (js/points-hud.js) ---
+// The DOM and the browser's animation API are the boundary here. The pill, the chip layer and the Community tab are
+// small fakes, and Element.animate returns animations the test finishes by hand with a clock and frame queue it
+// also drives, so each step of a celebration is observed in order and nothing sleeps.
+function pointsHudFixture(app, { reducedMotion = false } = {}) {
+  const doc = app.documentStub;
+  const win = app.windowStub;
+  const animations = [];
+  const fx = { animations, failAnimate: false };
+  const makeNode = (tag = "span") => {
+    const classes = new Set();
+    const node = {
+      tag, dataset: {}, style: {}, children: [], parent: null, hidden: false, className: "", textContent: "", attrs: {},
+      rect: { left: 0, top: 0, width: 0, height: 0 },
+      classList: {
+        add: (...names) => names.forEach((name) => classes.add(name)),
+        remove: (...names) => names.forEach((name) => classes.delete(name)),
+        contains: (name) => classes.has(name),
+      },
+      setAttribute(name, value) { node.attrs[name] = String(value); },
+      appendChild(child) { child.parent = node; node.children.push(child); return child; },
+      insertBefore(child) { child.parent = node; node.children.unshift(child); return child; },
+      remove() { if (node.parent) { node.parent.children = node.parent.children.filter((c) => c !== node); node.parent = null; } },
+      getBoundingClientRect() {
+        const r = node.rect;
+        return { left: r.left, top: r.top, width: r.width, height: r.height, right: r.left + r.width, bottom: r.top + r.height };
+      },
+      animate(keyframes, options) {
+        if (fx.failAnimate) throw new Error("animations are unavailable");
+        const animation = {
+          node, keyframes, options, state: "running", onfinish: null, oncancel: null,
+          finish() { if (animation.state !== "running") return; animation.state = "finished"; if (animation.onfinish) animation.onfinish(); },
+          cancel() { if (animation.state !== "running") return; animation.state = "cancelled"; if (animation.oncancel) animation.oncancel(); },
+        };
+        animations.push(animation);
+        return animation;
+      },
+    };
+    return node;
+  };
+  const root = makeNode();
+  root.hidden = true;
+  const parts = Object.fromEntries([".nav-points-num", ".nav-points-text", ".nav-points-body", ".nav-points-burst", ".nav-points-ring"].map((sel) => [sel, makeNode()]));
+  root.querySelector = (sel) => parts[sel] || null;
+  parts[".nav-points-body"].rect = { left: 300, top: 740, width: 56, height: 20 }; // bottom right of a phone
+  const layer = makeNode("div");
+  const announcer = makeNode("div");
+  const content = makeNode();
+  content.querySelector = (sel) => (sel === ".nav-avatar" ? content.children.find((c) => /\bnav-avatar\b/.test(c.className)) || null : null);
+  const tab = makeNode("a");
+  tab.querySelector = (sel) => (sel === ".nav-content" ? content : null);
+  const button = makeNode("button");
+  button.rect = { left: 40, top: 600, width: 200, height: 48 };
+  Object.assign(fx, { root, layer, tab, content, button, announcer });
+
+  const realGetById = doc.getElementById;
+  const realCreate = doc.createElement;
+  doc.getElementById = (id) => ({ navPoints: root, pointsHudLayer: layer, pointsHudAnnounce: announcer, reportToggle: tab })[id] || realGetById.call(doc, id);
+  doc.createElement = (tag) => makeNode(tag);
+  const realViewport = [win.innerWidth, win.innerHeight, win.matchMedia];
+  win.innerWidth = 390;
+  win.innerHeight = 800;
+  win.matchMedia = () => ({ matches: reducedMotion, addEventListener() {}, removeEventListener() {} });
+
+  let now = 10000;
+  const realNow = app.performance.now;
+  app.performance.now = () => now;
+  const frames = new Map();
+  const timers = new Map();
+  let nextId = 1;
+  const swapped = {
+    requestAnimationFrame: app.swapGlobalFunction("requestAnimationFrame", (cb) => { frames.set(nextId, cb); return nextId++; }),
+    cancelAnimationFrame: app.swapGlobalFunction("cancelAnimationFrame", (id) => { frames.delete(id); }),
+    setTimeout: app.swapGlobalFunction("setTimeout", (cb) => { timers.set(nextId, cb); return nextId++; }),
+    clearTimeout: app.swapGlobalFunction("clearTimeout", (id) => { timers.delete(id); }),
+    outboxAdd: app.swapGlobalFunction("outboxAdd", async () => ({})),
+    requestDraw: app.swapGlobalFunction("requestDraw", () => {}),
+  };
+
+  Object.assign(fx, {
+    frames,
+    timers,
+    shown: () => parts[".nav-points-num"].textContent,
+    shownNumber: () => Number(parts[".nav-points-num"].textContent.replace(/,/g, "")),
+    accessibleText: () => parts[".nav-points-text"].textContent,
+    chips: () => layer.children,
+    pieces: () => parts[".nav-points-burst"].children,
+    bump: () => animations.filter((a) => a.node === parts[".nav-points-body"]),
+    ring: () => animations.filter((a) => a.node === parts[".nav-points-ring"]),
+    celebrating: () => root.dataset.celebrating === "1",
+    step(ms) { now += ms; const due = [...frames.values()]; frames.clear(); due.forEach((cb) => cb(now)); },
+    runTimers() { const due = [...timers.values()]; timers.clear(); due.forEach((cb) => cb()); },
+    // The outbox has sent everything it held (the server's score now includes it).
+    async outboxDrained() {
+      const real = app.swapGlobalFunction("outboxList", async () => []);
+      try { await app.pointsHudRefreshWaiting(); } finally { app.swapGlobalFunction("outboxList", real); }
+    },
+    // Let everything that is running run to its end, including the count-up.
+    settle() {
+      for (let i = 0; i < 40; i += 1) {
+        const running = animations.filter((a) => a.state === "running");
+        if (!running.length && !frames.size) return;
+        running.forEach((a) => a.finish());
+        if (frames.size) fx.step(2000);
+      }
+      throw new Error("the celebration never settled");
+    },
+    restore() {
+      app.pointsHudCancelAll();
+      Object.assign(app.pointsHudState, { shown: null, total: 0, owed: 0, scope: "", waiting: new Set(), avatarUrl: "", avatarFailed: "" });
+      Object.entries(swapped).forEach(([name, fn]) => app.swapGlobalFunction(name, fn));
+      doc.getElementById = realGetById;
+      doc.createElement = realCreate;
+      [win.innerWidth, win.innerHeight, win.matchMedia] = realViewport;
+      app.performance.now = realNow;
+    },
+  });
+  return fx;
+}
+
+const POINTS_HUD_STORAGE_KEYS = ["ff-community-local-v1", "ff-community-score-v1", "ff-community-account-v1", "ff-community-account-devices-v1"];
+const HUD_TREE = { lat: 51.65, lon: 0.05 };
+
+// Runs the body on a clean Community device standing next to HUD_TREE, with the nav's pieces faked, and puts
+// everything back afterwards.
+async function withPointsHud(options, body) {
+  const fx = pointsHudFixture(app, typeof options === "function" ? {} : options);
+  const run = typeof options === "function" ? options : body;
+  const storage = app.localStorage;
+  const features = storage.getItem("ff-features-v1");
+  const saved = { location: app.state.userLocation, raw: app.state.rawUserLocation, glide: app.state.locationGlide };
+  POINTS_HUD_STORAGE_KEYS.forEach((key) => storage.removeItem(key));
+  storage.setItem("ff-features-v1", JSON.stringify({ community: true }));
+  app.state.userLocation = { latitude: HUD_TREE.lat, longitude: HUD_TREE.lon };
+  app.state.rawUserLocation = null;
+  app.state.locationGlide = false;
+  fx.setScore = (points, generatedAt = 0) => storage.setItem("ff-community-score-v1", JSON.stringify({ points, verified: 0, confirmed: 0, generatedAt }));
+  fx.submit = (request) => app.communitySubmitReport({ kind: "tree", targetLat: HUD_TREE.lat, targetLon: HUD_TREE.lon, sourceEl: fx.button, ...request });
+  try {
+    await run(fx);
+  } finally {
+    fx.restore();
+    POINTS_HUD_STORAGE_KEYS.forEach((key) => storage.removeItem(key));
+    if (features === null) storage.removeItem("ff-features-v1"); else storage.setItem("ff-features-v1", features);
+    Object.assign(app.state, { userLocation: saved.location, rawUserLocation: saved.raw, locationGlide: saved.glide });
+  }
+}
+
+const chipTexts = (fx) => fx.chips().map((chip) => chip.textContent);
+// The centre a chip's animation starts and ends on, read from its transform: where it pops, and where it lands.
+const chipPath = (fx, index = 0) => {
+  const frames = fx.animations.filter((a) => a.node.parent === fx.layer)[index].keyframes;
+  const at = (frame) => frame.transform.match(/^translate\(([\d.-]+)px, ([\d.-]+)px\)/).slice(1).map(Number);
+  return { from: at(frames[0]), to: at(frames[frames.length - 1]) };
+};
+
+test("the points total is shown from what is stored at once, without counting up from zero, and large totals are grouped", async () => {
+  await withPointsHud(async (fx) => {
+    fx.setScore(12);
+    app.pointsHudSync();
+    assert.equal(fx.root.hidden, false);
+    assert.equal(fx.shown(), "12");
+    assert.equal(fx.accessibleText(), "12 points");
+    assert.equal(fx.animations.length + fx.frames.size, 0, "first paint is not animated");
+    fx.setScore(1234);
+    app.pointsHudSync();
+    assert.equal(fx.shown(), "1,234", "a refresh that changes the total updates it quietly");
+    assert.equal(fx.accessibleText(), "1,234 points");
+    assert.equal(fx.animations.length + fx.frames.size + fx.chips().length, 0, "no chip, no confetti, no count-up for a refresh");
+    fx.setScore(1);
+    app.pointsHudSync();
+    assert.equal(fx.accessibleText(), "1 point");
+  });
+});
+
+test("the points total is shown at zero for a new walker, and gone while Community is off", async () => {
+  await withPointsHud(async (fx) => {
+    app.pointsHudSync();
+    assert.equal(fx.root.hidden, false);
+    assert.equal(fx.shown(), "0");
+    app.localStorage.setItem("ff-features-v1", JSON.stringify({ community: false }));
+    app.pointsHudSync();
+    assert.equal(fx.root.hidden, true, "Community off: no points pill");
+    fx.setScore(7);
+    app.localStorage.setItem("ff-features-v1", JSON.stringify({ community: true }));
+    app.pointsHudSync();
+    assert.equal(fx.root.hidden, false);
+    assert.equal(fx.shown(), "7", "back on, it shows the total without counting up");
+    assert.equal(fx.animations.length + fx.frames.size, 0);
+  });
+});
+
+test("a first verify within range flies a +1 chip from the pressed button to the total, which waits for it, then counts up", async () => {
+  await withPointsHud(async (fx) => {
+    fx.setScore(4);
+    app.pointsHudSync();
+    const entry = await fx.submit({ target: "tree:1", status: "VERIFIED" });
+    assert.equal(entry.status, "VERIFIED", "the report is saved whatever the celebration does");
+    assert.deepEqual(chipTexts(fx), ["+1"]);
+    const { from, to } = chipPath(fx);
+    assert.deepEqual(from, [140, 624], "the chip pops at the centre of the button that was pressed");
+    assert.deepEqual(to, [328, 750], "and lands on the points total");
+    assert.equal(fx.shown(), "4", "the total waits for the chip");
+    assert.ok(fx.celebrating());
+    assert.equal(fx.pieces().length, 0, "no confetti until the chip lands");
+    fx.animations.find((a) => a.node.parent === fx.layer).finish();
+    assert.equal(fx.chips().length, 0, "the chip is gone once it lands");
+    assert.equal(fx.bump().length, 1, "the total bumps");
+    assert.equal(fx.ring().length, 1, "a ring pulses behind it");
+    assert.equal(fx.pieces().length, 40, "confetti bursts behind the digits");
+    fx.runTimers();
+    assert.equal(fx.announcer.textContent, "+1 point. You have 5 points.", "announced once, in a live region of its own");
+    fx.step(600);
+    assert.equal(fx.shown(), "5");
+    fx.settle();
+    assert.equal(fx.accessibleText(), "5 points");
+    assert.equal(fx.pieces().length + fx.chips().length, 0, "nothing is left behind");
+    assert.equal(fx.celebrating(), false, "and the celebration is over");
+  });
+});
+
+test("the first-location adventure earns +10 with a bigger burst, and a new tree earns +1", async () => {
+  await withPointsHud(async (fx) => {
+    app.pointsHudSync();
+    await fx.submit({ target: "tree:1", status: "VERIFIED", adventure: true });
+    assert.deepEqual(chipTexts(fx), ["+10"]);
+    fx.animations.find((a) => a.node.parent === fx.layer).finish();
+    assert.equal(fx.pieces().length, 60, "a bigger burst than the +1's 40 pieces");
+    fx.settle();
+    assert.equal(fx.shown(), "10");
+    await fx.submit({ status: "NEW_TREE", target: undefined, tagNumber: "T9" });
+    assert.deepEqual(chipTexts(fx), ["+1"]);
+    fx.settle();
+    assert.equal(fx.shown(), "11");
+  });
+});
+
+test("checks that earn nothing do not celebrate: a repeat verify, one from too far away, a place confirmation", async () => {
+  await withPointsHud(async (fx) => {
+    app.pointsHudSync();
+    await fx.submit({ target: "tree:1", status: "VERIFIED" });
+    fx.settle();
+    assert.equal(fx.shown(), "1");
+    const animationsSoFar = fx.animations.length;
+    await fx.submit({ target: "tree:1", status: "VERIFIED" });
+    assert.equal(fx.chips().length, 0, "verifying the same tree again earns nothing");
+    await fx.submit({ target: "tree:2", status: "VERIFIED", targetLat: HUD_TREE.lat + 0.001 });
+    assert.equal(fx.chips().length, 0, "a check made 100 m away earns nothing");
+    await fx.submit({ kind: "place", target: "place:1", status: "OPEN_CONFIRMED" });
+    assert.equal(fx.chips().length, 0, "confirming a place earns nothing");
+    assert.equal(fx.animations.length, animationsSoFar, "and nothing else animates either");
+    assert.equal(fx.shown(), "1");
+  });
+});
+
+test("a report that lowers the total lowers it quietly instead of celebrating", async () => {
+  await withPointsHud(async (fx) => {
+    app.pointsHudSync();
+    await fx.submit({ target: "tree:1", status: "VERIFIED" });
+    fx.settle();
+    assert.equal(fx.shown(), "1");
+    const animationsSoFar = fx.animations.length;
+    await fx.submit({ target: "tree:1", status: "NOT_HERE" });
+    assert.equal(fx.shown(), "0");
+    assert.equal(fx.chips().length + fx.pieces().length, 0);
+    assert.equal(fx.animations.length, animationsSoFar);
+  });
+});
+
+test("a second check made while the first +1 is still in the air ends on the right total and leaves nothing behind", async () => {
+  await withPointsHud(async (fx) => {
+    fx.setScore(2);
+    app.pointsHudSync();
+    await fx.submit({ target: "tree:1", status: "VERIFIED" });
+    await fx.submit({ target: "tree:2", status: "VERIFIED" });
+    assert.deepEqual(chipTexts(fx), ["+1", "+1"]);
+    assert.equal(fx.shown(), "2", "both chips are in the air, so the number has not moved");
+    const [first, second] = fx.animations.filter((a) => a.node.parent === fx.layer);
+    first.finish();
+    fx.step(600);
+    assert.equal(fx.shown(), "3", "the first chip's point lands on its own");
+    second.finish();
+    fx.settle();
+    assert.equal(fx.shown(), "4");
+    assert.equal(fx.accessibleText(), "4 points");
+    assert.equal(fx.chips().length + fx.pieces().length, 0);
+    assert.equal(fx.celebrating(), false);
+    fx.runTimers(); // the announcement's own short timers run out by themselves
+    fx.runTimers();
+    assert.equal(fx.announcer.textContent, "", "the announcement clears itself");
+    assert.equal(fx.timers.size + fx.frames.size, 0, "no timer or frame request is left running");
+  });
+});
+
+test("a score refresh arriving mid-count carries the number on forward and never runs it backwards", async () => {
+  await withPointsHud(async (fx) => {
+    fx.setScore(5);
+    app.pointsHudSync();
+    await fx.submit({ target: "tree:1", status: "VERIFIED", adventure: true });
+    fx.animations.find((a) => a.node.parent === fx.layer).finish();
+    const seen = [fx.shownNumber()];
+    fx.step(100);
+    seen.push(fx.shownNumber());
+    fx.step(150);
+    seen.push(fx.shownNumber());
+    // The report is sent, and the server's score arrives with a total below the number on screen.
+    await fx.outboxDrained();
+    fx.setScore(12, Date.now() + 1e9);
+    app.pointsHudSync();
+    seen.push(fx.shownNumber());
+    fx.step(60);
+    seen.push(fx.shownNumber());
+    assert.deepEqual(seen, [...seen].sort((a, b) => a - b), `the digits only climb while counting: ${seen}`);
+    fx.settle();
+    assert.equal(fx.shown(), "12", "and it settles on the true total");
+  });
+});
+
+test("a score refresh arriving while the +1 is still in the air never dips the number, and the true total shows once it lands", async () => {
+  await withPointsHud(async (fx) => {
+    fx.setScore(5);
+    app.pointsHudSync();
+    await fx.submit({ target: "tree:1", status: "VERIFIED" });
+    await fx.outboxDrained();
+    fx.setScore(4, Date.now() + 1e9); // the server's total is below what the pill showed
+    app.pointsHudSync();
+    assert.equal(fx.shown(), "5", "no dip in the middle of the flight");
+    fx.animations.find((a) => a.node.parent === fx.layer).finish();
+    fx.settle();
+    assert.equal(fx.shown(), "4", "the true total once the chip has landed");
+  });
+});
+
+test("a check still waiting in the outbox counts and celebrates even when the server's last score is newer than the phone's clock", async () => {
+  await withPointsHud(async (fx) => {
+    fx.setScore(5, Date.now() + 1e9);
+    app.pointsHudSync();
+    await fx.submit({ target: "tree:1", status: "VERIFIED" });
+    assert.deepEqual(chipTexts(fx), ["+1"]);
+    fx.settle();
+    assert.equal(fx.shown(), "6", "the check counts while it waits to be sent");
+  });
+});
+
+test("a newer, higher total arriving mid-count is where the count ends", async () => {
+  await withPointsHud(async (fx) => {
+    fx.setScore(5, 0);
+    app.pointsHudSync();
+    await fx.submit({ target: "tree:1", status: "VERIFIED", adventure: true });
+    fx.animations.find((a) => a.node.parent === fx.layer).finish();
+    fx.step(100);
+    await fx.outboxDrained();
+    fx.setScore(40, Date.now() + 1e9);
+    app.pointsHudSync();
+    fx.settle();
+    assert.equal(fx.shown(), "40");
+  });
+});
+
+test("signing out or switching account mid-celebration drops it and never shows the other account's number", async () => {
+  await withPointsHud(async (fx) => {
+    const storage = app.localStorage;
+    fx.setScore(3);
+    app.pointsHudSync();
+    await fx.submit({ target: "tree:1", status: "VERIFIED" });
+    assert.equal(fx.chips().length, 1);
+    const shownBefore = fx.shown();
+    // Another account becomes the signed-in one on this browser, with a device (and so a score) of its own.
+    const other = "devicebbbbbbbbbbbbbbbbbbbb";
+    storage.setItem("ff-community-account-v1", JSON.stringify({ signedIn: true, account: "acct-b", name: "B" }));
+    storage.setItem("ff-community-account-devices-v1", JSON.stringify({ "acct-b": other }));
+    storage.setItem(`ff-community-score-v1:${other}`, JSON.stringify({ points: 40, verified: 0, confirmed: 0, generatedAt: 0 }));
+    app.pointsHudSync();
+    assert.equal(shownBefore, "3");
+    assert.equal(fx.shown(), "40", "the new account's own total");
+    assert.equal(fx.chips().length, 0, "the old account's chip is dropped");
+    assert.equal(fx.celebrating(), false);
+    fx.runTimers();
+    assert.equal(fx.announcer.textContent, "", "and nothing is announced for it");
+    fx.settle();
+    assert.equal(fx.shown(), "40", "nothing from the old account lands afterwards");
+    assert.equal(fx.pieces().length, 0);
+    // Signed out again: this browser's own total, which includes the check made before.
+    storage.removeItem("ff-community-account-v1");
+    app.pointsHudSync();
+    assert.equal(fx.shown(), "4");
+  });
+});
+
+test("with reduced motion the total updates at once with a brief highlight, no chip and no confetti, and the earn is still announced", async () => {
+  await withPointsHud({ reducedMotion: true }, async (fx) => {
+    fx.setScore(4);
+    app.pointsHudSync();
+    await fx.submit({ target: "tree:1", status: "VERIFIED" });
+    assert.equal(fx.shown(), "5", "the number is already there");
+    assert.equal(fx.chips().length + fx.pieces().length + fx.animations.length, 0, "nothing flies, bursts or bumps");
+    assert.ok(fx.root.classList.contains("is-reward"), "a static highlight instead");
+    assert.ok(fx.celebrating());
+    fx.runTimers();
+    assert.equal(fx.root.classList.contains("is-reward"), false, "the highlight clears itself");
+    assert.equal(fx.celebrating(), false);
+    assert.equal(fx.announcer.textContent, "+1 point. You have 5 points.");
+  });
+});
+
+test("the confetti never exceeds its cap of live pieces, however many bursts land together", async () => {
+  await withPointsHud(async (fx) => {
+    app.pointsHudSync();
+    for (const tree of ["tree:1", "tree:2", "tree:3"]) await fx.submit({ target: tree, status: "VERIFIED", adventure: true });
+    fx.animations.filter((a) => a.node.parent === fx.layer).forEach((a) => a.finish());
+    assert.equal(fx.pieces().length, app.POINTS_HUD_MAX_PIECES);
+    fx.settle();
+    assert.equal(fx.pieces().length, 0, "every piece removes itself");
+    assert.equal(fx.shown(), "30");
+  });
+});
+
+test("a celebration that cannot run never gets in the way of saving the report, and the total stays right", async () => {
+  await withPointsHud(async (fx) => {
+    fx.failAnimate = true;
+    app.pointsHudSync();
+    const entry = await fx.submit({ target: "tree:1", status: "VERIFIED" });
+    assert.equal(entry.status, "VERIFIED");
+    assert.equal(JSON.parse(app.localStorage.getItem("ff-community-local-v1"))["tree:1"].status, "VERIFIED", "the report was saved");
+    assert.equal(fx.shown(), "1", "the total is the true one");
+    assert.equal(fx.chips().length + fx.pieces().length, 0);
+    assert.equal(fx.celebrating(), false);
+  });
+});
+
+test("while Community is off a check shows no points and celebrates nothing", async () => {
+  await withPointsHud(async (fx) => {
+    app.localStorage.setItem("ff-features-v1", JSON.stringify({ community: false }));
+    app.pointsHudSync();
+    const entry = await fx.submit({ target: "tree:1", status: "VERIFIED" });
+    assert.equal(entry.status, "VERIFIED");
+    assert.equal(fx.root.hidden, true);
+    assert.equal(fx.chips().length + fx.animations.length, 0);
+  });
+});
+
+test("the Community tab shows the signed-in face once it has loaded, and the standard icon for signed out, no picture, a bad address, or a picture that fails", async () => {
+  await withPointsHud(async (fx) => {
+    const storage = app.localStorage;
+    const signIn = (picture) => storage.setItem("ff-community-account-v1", JSON.stringify({ signedIn: true, account: "acct-a", name: "A", ...(picture === undefined ? {} : { picture }) }));
+    const picture = "https://lh3.googleusercontent.com/a/face=s96";
+    const face = () => fx.content.children.find((c) => /nav-avatar/.test(c.className));
+    const showsFace = () => fx.tab.classList.contains("has-avatar");
+
+    app.pointsHudSync();
+    assert.equal(face(), undefined, "signed out: the standard icon");
+    for (const bad of [undefined, "", "http://example.com/a.png", "javascript:alert(1)", "data:image/png;base64,AAAA", `https://example.com/${"a".repeat(300)}`]) {
+      signIn(bad);
+      app.pointsHudSync();
+      assert.equal(face(), undefined, `no usable picture (${String(bad).slice(0, 30)}): the standard icon`);
+      assert.equal(showsFace(), false);
+    }
+
+    signIn(picture);
+    app.pointsHudSync();
+    assert.equal(face().src, picture);
+    assert.equal(face().alt, "", "the tab keeps its own name, Community");
+    assert.equal(face().referrerPolicy, "no-referrer");
+    assert.equal(showsFace(), false, "the icon stays until the picture has loaded");
+    face().onload();
+    assert.equal(showsFace(), true);
+
+    storage.removeItem("ff-community-account-v1");
+    app.pointsHudSync();
+    assert.equal(showsFace(), false, "signed out: back to the standard icon");
+    assert.equal(face(), undefined);
+
+    signIn(picture);
+    app.pointsHudSync();
+    face().onerror();
+    assert.equal(showsFace(), false, "a picture that fails to load leaves the standard icon");
+    assert.equal(face(), undefined);
+    app.pointsHudSync();
+    assert.equal(face(), undefined, "and the same failing picture is not retried over and over");
+
+    signIn("https://example.com/b.png");
+    app.pointsHudSync();
+    assert.equal(face().src, "https://example.com/b.png", "a different picture is tried");
+
+    app.localStorage.setItem("ff-features-v1", JSON.stringify({ community: false }));
+    app.pointsHudSync();
+    assert.equal(showsFace(), false, "Community off: the Feedback tab keeps its own icon");
+  });
+});
+
+test("a picture is only used when it is an https address of at most 300 characters", () => {
+  assert.equal(app.communityAvatarUrl({ picture: "https://example.com/a.png" }), "https://example.com/a.png");
+  assert.equal(app.communityAvatarUrl({ picture: `https://e.com/${"a".repeat(286)}` }).length, 300);
+  assert.equal(app.communityAvatarUrl({ picture: `https://e.com/${"a".repeat(287)}` }), "");
+  assert.equal(app.communityAvatarUrl({ picture: "http://example.com/a.png" }), "");
+  assert.equal(app.communityAvatarUrl({ picture: "javascript:alert(1)" }), "");
+  assert.equal(app.communityAvatarUrl({}), "");
+  assert.equal(app.communityAvatarUrl(null), "");
+  assert.equal(app.pointsHudAvatarUrl({ signedIn: false, picture: "https://example.com/a.png" }), "", "signed out");
+  assert.equal(app.pointsHudAvatarUrl({ signedIn: true, picture: "https://example.com/a.png" }, true), "", "the native app has no sign-in");
+  assert.equal(app.pointsHudAvatarUrl({ signedIn: true, picture: "https://example.com/a.png" }), "https://example.com/a.png");
+});
+
+test("points are written the way a person reads them, and an earn reads out what was won and what you have", () => {
+  assert.equal(app.pointsHudFormat(0), "0");
+  assert.equal(app.pointsHudFormat(999), "999");
+  assert.equal(app.pointsHudFormat(1234), "1,234");
+  assert.equal(app.pointsHudFormat(12345), "12,345");
+  assert.equal(app.pointsHudFormat(1234567), "1,234,567");
+  assert.equal(app.pointsHudFormat(-4), "0");
+  assert.equal(app.pointsHudFormat("nonsense"), "0");
+  assert.equal(app.pointsHudLabel(1), "1 point");
+  assert.equal(app.pointsHudLabel(12), "12 points");
+  assert.equal(app.pointsHudLabel(1234), "1,234 points");
+  assert.equal(app.pointsHudAnnouncement(1, 1), "+1 point. You have 1 point.");
+  assert.equal(app.pointsHudAnnouncement(10, 1234), "+10 points. You have 1,234 points.");
+});
+
+test("a check earns what the total rose by, never less than nothing", () => {
+  assert.equal(app.pointsHudDelta(4, 5), 1);
+  assert.equal(app.pointsHudDelta(4, 14), 10);
+  assert.equal(app.pointsHudDelta(4, 4), 0);
+  assert.equal(app.pointsHudDelta(5, 4), 0);
+  assert.equal(app.pointsHudDelta(null, 5), 0, "an unknown total earns nothing");
+  assert.equal(app.pointsHudDelta(4, undefined), 0);
+  assert.equal(app.pointsHudDelta(4, NaN), 0);
+});
+
+test("the count-up only climbs, lands on its target, and a lower total arriving mid-count waits for the count to end", () => {
+  const count = app.pointsHudCountStart(5, 15, 1000, 450);
+  const values = [0, 50, 100, 200, 300, 400, 449, 450, 800].map((ms) => app.pointsHudCountValue(count, 1000 + ms));
+  assert.deepEqual(values, [...values].sort((a, b) => a - b));
+  assert.equal(values[0], 5);
+  assert.equal(values[values.length - 1], 15);
+  const retargeted = app.pointsHudCountRetarget(count, 1300, 9);
+  const after = [0, 30, 60, 90, 119].map((ms) => app.pointsHudCountValue(retargeted, 1300 + ms));
+  assert.ok(after.every((v) => v >= app.pointsHudCountValue(count, 1300)), `never below where it was: ${after}`);
+  assert.deepEqual(after, [...after].sort((a, b) => a - b));
+  assert.equal(app.pointsHudCountValue(retargeted, 1300 + 5000), 9, "and the true, lower total is what it settles on");
+  const higher = app.pointsHudCountRetarget(count, 1300, 40);
+  assert.equal(app.pointsHudCountValue(higher, 1300 + 5000), 40);
+  assert.ok(app.pointsHudCountValue(higher, 1300) >= 5);
+});
+
+test("the +N chip pops at the button, arcs upward to the total and shrinks on the way", () => {
+  const from = { x: 140, y: 624 };
+  const to = { x: 328, y: 750 };
+  const { keyframes, duration } = app.pointsHudFlightKeyframes(from, to);
+  assert.ok(duration > 600 && duration < 1000);
+  const offsets = Array.from(keyframes, (k) => k.offset);
+  assert.deepEqual(offsets, [...offsets].sort((a, b) => a - b));
+  assert.equal(offsets[0], 0);
+  assert.equal(offsets[offsets.length - 1], 1);
+  const centre = (k) => k.transform.match(/^translate\(([\d.-]+)px, ([\d.-]+)px\)/).slice(1).map(Number);
+  const scale = (k) => Number(k.transform.match(/scale\(([\d.]+)\)$/)[1]);
+  assert.deepEqual(centre(keyframes[0]), [140, 624]);
+  assert.deepEqual(centre(keyframes[keyframes.length - 1]), [328, 750]);
+  assert.ok(Math.max(...keyframes.map(scale)) > 1.1, "it pops");
+  assert.ok(scale(keyframes[keyframes.length - 1]) < 0.75, "and shrinks as it arrives");
+  const middle = centre(keyframes[Math.floor(keyframes.length / 2) + 1]);
+  const straight = (from.y + to.y) / 2;
+  assert.ok(middle[1] < straight, `the path bows upward (${middle[1]} above the straight line at ${straight})`);
+  assert.ok(keyframes.every((k) => Number.isFinite(k.opacity) && !/NaN/.test(k.transform)));
+});
+
+test("the confetti plan is the same every time, bounded, bigger for an adventure, and bursts into the screen without leaving it", () => {
+  const phone = { points: 1, anchor: { x: 330, y: 700 }, viewport: { width: 390, height: 800 } };
+  const desktop = { points: 1, anchor: { x: 1190, y: 40 }, viewport: { width: 1280, height: 800 } };
+  const narrow = { points: 1, anchor: { x: 270, y: 480 }, viewport: { width: 320, height: 568 } };
+  assert.deepEqual(app.pointsHudBurstPlan(phone), app.pointsHudBurstPlan({ ...phone, anchor: { ...phone.anchor } }), "no randomness");
+  const small = app.pointsHudBurstPlan(phone);
+  const big = app.pointsHudBurstPlan({ ...phone, points: 10 });
+  assert.ok(small.length >= 36 && small.length <= 48, `${small.length} pieces`);
+  assert.ok(big.length > small.length && big.length <= app.POINTS_HUD_MAX_PIECES);
+  assert.ok(Math.max(...big.map((p) => p.duration)) > Math.max(...small.map((p) => p.duration)), "and it lasts longer");
+  assert.deepEqual([...new Set(small.map((p) => p.tone))].sort(), ["cream", "ember", "gold", "green"]);
+  assert.deepEqual([...new Set(small.map((p) => p.shape))].sort(), ["dot", "rect"]);
+  const mean = (plan, key) => plan.reduce((sum, p) => sum + p[key], 0) / plan.length;
+  for (const request of [phone, desktop, narrow, { ...phone, points: 10 }]) {
+    const plan = app.pointsHudBurstPlan(request);
+    for (const piece of plan) {
+      const x = request.anchor.x + piece.dx;
+      const y = request.anchor.y + piece.dy;
+      assert.ok(x >= 0 && x <= request.viewport.width && y >= 0 && y <= request.viewport.height, `piece ${piece.index} stays on screen at ${x},${y}`);
+      assert.ok([piece.width, piece.height, piece.dx, piece.dy, piece.spin, piece.delay, piece.duration].every(Number.isFinite));
+    }
+    assert.ok(mean(plan, "dx") < 0, "the burst heads left, into the screen");
+    const keyframes = app.pointsHudPieceKeyframes(plan[0]);
+    assert.equal(keyframes[keyframes.length - 1].opacity, 0, "every piece fades out");
+  }
+  assert.ok(mean(app.pointsHudBurstPlan(phone), "dy") < 0, "on a phone the total is at the bottom, so the burst goes up");
+  assert.ok(mean(app.pointsHudBurstPlan(desktop), "dy") > 0, "on desktop it is at the top, so the burst goes down");
 });
 
 test("badges are earned from the score and the local log, and the rest stay locked", () => {

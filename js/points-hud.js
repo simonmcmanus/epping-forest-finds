@@ -1,0 +1,692 @@
+// The nav's signed-in face and points total, and the celebration when points are earned (see
+// spec/spec-community.md, "Nav avatar and points total"). Loaded after community.js, whose score and
+// account helpers it reads. It is presentation only: nothing here may ever get in the way of saving or
+// sending a report, so every entry point is fire-and-forget and swallows its own failures.
+const POINTS_HUD_ID = "navPoints";
+const POINTS_HUD_LAYER_ID = "pointsHudLayer";
+const POINTS_HUD_CHIP_POP_MS = 160;
+const POINTS_HUD_CHIP_FLIGHT_MS = 600;
+const POINTS_HUD_COUNT_MS = 450;
+const POINTS_HUD_COUNT_BIG_MS = 700;
+const POINTS_HUD_BUMP_MS = 380;
+const POINTS_HUD_RING_MS = 650;
+const POINTS_HUD_HIGHLIGHT_MS = 1200;
+const POINTS_HUD_ANNOUNCE_DELAY_MS = 60;
+const POINTS_HUD_ANNOUNCE_CLEAR_MS = 8000;
+const POINTS_HUD_ANNOUNCER_ID = "pointsHudAnnounce";
+// A check worth this much or more (the first-location adventure) gets the bigger burst.
+const POINTS_HUD_BIG_DELTA = 10;
+const POINTS_HUD_PIECES = 40;
+const POINTS_HUD_BIG_PIECES = 60;
+const POINTS_HUD_MAX_PIECES = 80;
+const POINTS_HUD_TONES = ["gold", "green", "cream", "ember", "gold", "green", "ember"];
+
+// --- Pure helpers (no DOM, no storage) ---
+
+// 1234 -> "1,234". Whatever arrives, a whole number of at least zero.
+function pointsHudFormat(value) {
+  const n = Math.max(0, Math.floor(Number(value) || 0));
+  return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+}
+
+// What a screen reader says for the total: "1 point", "12 points", "1,234 points".
+function pointsHudLabel(value) {
+  const n = Math.max(0, Math.floor(Number(value) || 0));
+  return `${pointsHudFormat(n)} ${n === 1 ? "point" : "points"}`;
+}
+
+function pointsHudAnnouncement(points, total) {
+  const n = Math.max(0, Math.floor(Number(points) || 0));
+  return `+${n} ${n === 1 ? "point" : "points"}. You have ${pointsHudLabel(total)}.`;
+}
+
+// What a check earned: how far the total rose, never below zero (a re-check of a counted tree, a check from
+// too far away and a change that lowers the total all earn nothing). An unknown total earns nothing.
+function pointsHudDelta(before, after) {
+  const a = Number(before);
+  const b = Number(after);
+  if (before === null || after === null || !Number.isFinite(a) || !Number.isFinite(b)) return 0;
+  return Math.max(0, Math.floor(b - a));
+}
+
+// The face for the Community tab: the signed-in person's provider picture, or "" for the standard icon (signed
+// out, no picture, an unusable address, or the app in a native shell, which has no sign-in).
+function pointsHudAvatarUrl(account, native = false) {
+  if (native || !account || !account.signedIn) return "";
+  return communityAvatarUrl(account);
+}
+
+// The count-up is a small model so it can be reasoned about (and tested) without a clock or a screen:
+// { from, to, final, start, duration }. `to` never falls below where the number already is, so the digits only
+// ever climb while it runs; `final` is where it settles once it is done.
+function pointsHudCountStart(from, to, now, duration) {
+  const start = Math.max(0, Math.floor(Number(from) || 0));
+  const end = Math.max(start, Math.floor(Number(to) || 0));
+  return { from: start, to: end, final: end, start: now, duration };
+}
+
+function pointsHudCountValue(model, now) {
+  if (!model) return 0;
+  const t = model.duration > 0 ? Math.min(1, Math.max(0, (now - model.start) / model.duration)) : 1;
+  if (t >= 1) return model.final;
+  const eased = 1 - Math.pow(1 - t, 3);
+  return Math.min(model.to, Math.max(model.from, Math.round(model.from + (model.to - model.from) * eased)));
+}
+
+// A newer total arrived while counting: carry on from the number on screen towards it. A lower total waits
+// until the count is done (the digits do not run backwards mid-count) and is then shown as the final value.
+function pointsHudCountRetarget(model, now, final) {
+  const current = pointsHudCountValue(model, now);
+  const target = Math.max(0, Math.floor(Number(final) || 0));
+  const remaining = Math.max(120, model.duration - (now - model.start));
+  return { from: current, to: Math.max(current, target), final: target, start: now, duration: remaining };
+}
+
+// The "+N" chip's path: it pops where the button was, then arcs (bowing upward) to the points total and
+// shrinks a little on the way. Keyframes for one animation; positions are the chip's centre in viewport pixels.
+function pointsHudFlightKeyframes(from, to) {
+  const duration = POINTS_HUD_CHIP_POP_MS + POINTS_HUD_CHIP_FLIGHT_MS;
+  const popEnd = POINTS_HUD_CHIP_POP_MS / duration;
+  const at = (p, scale, opacity, offset) => ({
+    offset,
+    opacity,
+    transform: `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -50%) scale(${scale.toFixed(3)})`,
+  });
+  const keyframes = [at(from, 0.6, 0, 0), at(from, 1.15, 1, popEnd * 0.65), at(from, 1, 1, popEnd)];
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const distance = Math.hypot(dx, dy) || 1;
+  let nx = -dy / distance;
+  let ny = dx / distance;
+  if (ny > 0) { nx = -nx; ny = -ny; }
+  const lift = Math.min(90, distance * 0.22) * 2;
+  const cx = (from.x + to.x) / 2 + nx * lift;
+  const cy = (from.y + to.y) / 2 + ny * lift;
+  const steps = 8;
+  for (let i = 1; i <= steps; i += 1) {
+    const t = i / steps;
+    const e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    const u = 1 - e;
+    const p = { x: u * u * from.x + 2 * u * e * cx + e * e * to.x, y: u * u * from.y + 2 * u * e * cy + e * e * to.y };
+    keyframes.push(at(p, 1 - 0.3 * e, 1, popEnd + (1 - popEnd) * t));
+  }
+  return { keyframes, duration };
+}
+
+const pointsHudFrac = (x) => x - Math.floor(x);
+const pointsHudRound = (x, places = 1) => Math.round(x * 10 ** places) / 10 ** places;
+
+// The confetti: where each piece goes, from the total's centre. Fully determined by its inputs (golden-ratio
+// sequences on the index, no randomness), so a given earn always looks the same and snapshots stay stable.
+// The cone points at the middle of the screen (on a phone the total is bottom right, so the burst goes up and
+// left; on desktop it is top right, so down and left) and each piece is held back from the screen edge.
+function pointsHudBurstPlan({ points, anchor, viewport }) {
+  const big = Math.floor(Number(points) || 0) >= POINTS_HUD_BIG_DELTA;
+  const count = Math.min(POINTS_HUD_MAX_PIECES, big ? POINTS_HUD_BIG_PIECES : POINTS_HUD_PIECES);
+  const width = Math.max(1, Number(viewport && viewport.width) || 1);
+  const height = Math.max(1, Number(viewport && viewport.height) || 1);
+  const ax = Math.min(width, Math.max(0, Number(anchor && anchor.x) || 0));
+  const ay = Math.min(height, Math.max(0, Number(anchor && anchor.y) || 0));
+  const towardX = width / 2 - ax;
+  const towardY = height / 2 - ay;
+  const base = Math.abs(towardX) < 1 && Math.abs(towardY) < 1 ? -Math.PI / 2 : Math.atan2(towardY, towardX);
+  const spread = Math.PI * 1.15;
+  const pieces = [];
+  for (let i = 0; i < count; i += 1) {
+    const a = pointsHudFrac(i * 0.6180339887498949 + 0.15);
+    const b = pointsHudFrac(i * 0.7548776662466927 + 0.35);
+    const c = pointsHudFrac(i * 0.5698402909980532 + 0.65);
+    const angle = base + (a - 0.5) * spread;
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    const roomX = cos > 1e-6 ? (width - ax) / cos : cos < -1e-6 ? -ax / cos : Infinity;
+    const roomY = sin > 1e-6 ? (height - ay) / sin : sin < -1e-6 ? -ay / sin : Infinity;
+    const room = Math.max(24, Math.min(roomX, roomY) - 12);
+    const reach = big ? 150 + b * 150 : 105 + b * 110;
+    const distance = Math.min(reach, room);
+    const shape = i % 3 === 2 ? "dot" : "rect";
+    const size = 5 + c * 5;
+    pieces.push({
+      index: i,
+      shape,
+      tone: POINTS_HUD_TONES[i % POINTS_HUD_TONES.length],
+      width: pointsHudRound(size),
+      height: pointsHudRound(shape === "dot" ? size * 0.8 : size * 0.5),
+      dx: pointsHudRound(cos * distance),
+      dy: pointsHudRound(sin * distance),
+      spin: Math.round((c - 0.5) * 1440),
+      lift: Math.round(18 + a * 22),
+      fall: Math.round(30 + b * 40),
+      delay: Math.round(pointsHudFrac(i * 0.41) * 140),
+      duration: Math.round((big ? 1150 : 900) + c * 300),
+    });
+  }
+  return pieces;
+}
+
+function pointsHudPieceKeyframes(piece) {
+  const at = (x, y, rotate, scale) => `translate(-50%, -50%) translate(${x}px, ${y}px) rotate(${rotate}deg) scale(${scale})`;
+  return [
+    { offset: 0, opacity: 1, transform: at(0, 0, 0, 0.4), easing: "cubic-bezier(0.1, 0.8, 0.3, 1)" },
+    { offset: 0.38, opacity: 1, transform: at(pointsHudRound(piece.dx * 0.8), pointsHudRound(piece.dy * 0.8 - piece.lift), Math.round(piece.spin * 0.45), 1), easing: "cubic-bezier(0.45, 0, 0.9, 0.7)" },
+    { offset: 1, opacity: 0, transform: at(piece.dx, pointsHudRound(piece.dy + piece.fall), piece.spin, 0.85) },
+  ];
+}
+
+// --- State: the one number the pill shows, and everything animating it ---
+const pointsHudState = {
+  shown: null, // what the pill says now; null until first painted (so it never counts up from zero at boot)
+  total: 0, // the latest real total (server score plus what this device has earned and not yet been told about)
+  owed: 0, // points whose chip is still in the air: counted in `total` but held back from the number until it lands
+  scope: "", // whose total this is (the device id for the signed-in account, or this browser's own)
+  waiting: new Set(), // report ids still in the outbox: the server score cannot include them yet
+  waitingSeq: 0,
+  anim: null, // the count-up model while counting
+  raf: 0,
+  releaseCount: null,
+  holds: new Set(), // each running part of a celebration; data-celebrating stays while any is held
+  runs: new Set(), // running Web Animations (chip, bump, ring, confetti pieces)
+  pieces: 0,
+  highlightTimer: 0,
+  announceTimer: 0,
+  avatarUrl: "",
+  avatarFailed: "",
+  wired: false,
+};
+
+const pointsHudNow = () => (typeof performance !== "undefined" && performance && typeof performance.now === "function" ? performance.now() : Date.now());
+
+function pointsHudReducedMotion() {
+  try { return Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch { return false; }
+}
+
+// The total as every other screen computes it: the server's score plus what this device has earned that the
+// score does not include yet (communityDisplayScore). `waiting` is the set of reports still in the outbox.
+function pointsHudTotal(waiting = pointsHudState.waiting) {
+  const score = communityDisplayScore(communityReadScore(), communityReadLocal(), waiting);
+  return Math.max(0, Math.floor(Number(score.points) || 0));
+}
+
+function pointsHudHeldTarget() {
+  return Math.max(0, pointsHudState.total - pointsHudState.owed);
+}
+
+function pointsHudParts() {
+  if (typeof document === "undefined" || typeof document.getElementById !== "function") return null;
+  const root = document.getElementById(POINTS_HUD_ID);
+  if (!root || typeof root.querySelector !== "function") return null;
+  const num = root.querySelector(".nav-points-num");
+  const text = root.querySelector(".nav-points-text");
+  if (!num || !text) return null;
+  return {
+    root,
+    num,
+    text,
+    body: root.querySelector(".nav-points-body") || root,
+    burst: root.querySelector(".nav-points-burst"),
+    ring: root.querySelector(".nav-points-ring"),
+  };
+}
+
+function pointsHudLayer() {
+  let layer = document.getElementById(POINTS_HUD_LAYER_ID);
+  if (!layer && document.body) {
+    layer = document.createElement("div");
+    layer.id = POINTS_HUD_LAYER_ID;
+    layer.className = "points-hud-layer";
+    layer.setAttribute("aria-hidden", "true");
+    document.body.appendChild(layer);
+  }
+  return layer;
+}
+
+function pointsHudDetach(node) {
+  if (!node) return;
+  if (typeof node.remove === "function") node.remove();
+  else if (node.parentNode && typeof node.parentNode.removeChild === "function") node.parentNode.removeChild(node);
+}
+
+// data-celebrating on the pill says a celebration is running: set by the first part to start, removed when the
+// last part is done (or everything is cancelled).
+function pointsHudHold() {
+  const token = {};
+  pointsHudState.holds.add(token);
+  const parts = pointsHudParts();
+  if (parts) parts.root.dataset.celebrating = "1";
+  return () => {
+    if (!pointsHudState.holds.delete(token) || pointsHudState.holds.size) return;
+    const current = pointsHudParts();
+    if (current) delete current.root.dataset.celebrating;
+  };
+}
+
+// Starts a Web Animation on a node this module just added; if the browser refuses, the node does not stay behind.
+function pointsHudAnimate(node, keyframes, options) {
+  try {
+    return node.animate(keyframes, options);
+  } catch (error) {
+    pointsHudDetach(node);
+    throw error;
+  }
+}
+
+// Runs one Web Animation to its end. `done` runs when it finishes (not when it is cancelled); the node it
+// animated is removed either way, and the hold is released after `done` so a following part can take over
+// without the celebration flickering off in between.
+function pointsHudRun(animation, { node = null, release = null, done = null } = {}) {
+  const run = { animation, ended: false };
+  run.end = (completed) => {
+    if (run.ended) return;
+    run.ended = true;
+    pointsHudState.runs.delete(run);
+    pointsHudDetach(node);
+    try { if (completed && done) done(); } catch { pointsHudAbort(); }
+    if (release) release();
+  };
+  animation.onfinish = () => run.end(true);
+  animation.oncancel = () => run.end(false);
+  pointsHudState.runs.add(run);
+  return run;
+}
+
+// What is on screen, with no animation: the number, its accessible text, and the settled total for readers of
+// the DOM. While counting only the number's text changes (see pointsHudTick), so a screen reader hears the
+// settled total once.
+function pointsHudPaint(value) {
+  pointsHudState.shown = value;
+  const parts = pointsHudParts();
+  if (!parts) return;
+  parts.num.textContent = pointsHudFormat(value);
+  parts.text.textContent = pointsHudLabel(value);
+  parts.root.dataset.total = String(value);
+}
+
+function pointsHudStopCount() {
+  const state = pointsHudState;
+  if (state.raf && typeof cancelAnimationFrame === "function") cancelAnimationFrame(state.raf);
+  state.raf = 0;
+  state.anim = null;
+  if (state.releaseCount) { const release = state.releaseCount; state.releaseCount = null; release(); }
+}
+
+function pointsHudTick() {
+  const state = pointsHudState;
+  state.raf = 0;
+  const anim = state.anim;
+  if (!anim) return;
+  const now = pointsHudNow();
+  if (now - anim.start >= anim.duration) {
+    state.anim = null;
+    pointsHudPaint(anim.final);
+    if (state.releaseCount) { const release = state.releaseCount; state.releaseCount = null; release(); }
+    return;
+  }
+  const value = pointsHudCountValue(anim, now);
+  state.shown = value;
+  const parts = pointsHudParts();
+  if (parts) parts.num.textContent = pointsHudFormat(value);
+  state.raf = requestAnimationFrame(pointsHudTick);
+}
+
+// Count the number up to `target` (or on from where it is, towards a newer target).
+function pointsHudCountTo(target, big) {
+  const state = pointsHudState;
+  if (state.anim) {
+    state.anim = pointsHudCountRetarget(state.anim, pointsHudNow(), target);
+    return;
+  }
+  if (state.shown === null || target <= state.shown) { pointsHudPaint(target); return; }
+  state.anim = pointsHudCountStart(state.shown, target, pointsHudNow(), big ? POINTS_HUD_COUNT_BIG_MS : POINTS_HUD_COUNT_MS);
+  state.releaseCount = pointsHudHold();
+  state.raf = requestAnimationFrame(pointsHudTick);
+}
+
+// Stops everything the celebration started and leaves no node, timer or frame request behind.
+function pointsHudCancelAll() {
+  const state = pointsHudState;
+  pointsHudStopCount();
+  clearTimeout(state.highlightTimer);
+  clearTimeout(state.announceTimer);
+  state.highlightTimer = 0;
+  state.announceTimer = 0;
+  for (const run of [...state.runs]) {
+    run.end(false);
+    try { run.animation.cancel(); } catch {}
+  }
+  state.runs.clear();
+  state.holds.clear();
+  state.pieces = 0;
+  state.owed = 0;
+  const parts = pointsHudParts();
+  if (parts) {
+    delete parts.root.dataset.celebrating;
+    parts.root.classList.remove("is-reward");
+  }
+  // An earn announced for a total that is no longer the one shown must not linger in the live region.
+  const announcer = typeof document !== "undefined" && typeof document.getElementById === "function" ? document.getElementById(POINTS_HUD_ANNOUNCER_ID) : null;
+  if (announcer) announcer.textContent = "";
+}
+
+// Something went wrong mid-celebration: drop it and show the true number.
+function pointsHudAbort() {
+  try { pointsHudCancelAll(); pointsHudSync(); } catch {}
+}
+
+// --- Syncing the pill and the face with what is stored ---
+
+// Re-read the total and who it belongs to, and show it quietly (no chip, no confetti): a score refresh, a sign-in
+// or out, a report from another tab. A running celebration is respected: points whose chip is still in the air
+// stay out of the number, and a count-up carries on towards the newest total.
+function pointsHudSync() {
+  try {
+    const state = pointsHudState;
+    pointsHudSyncAvatar();
+    const parts = pointsHudParts();
+    if (!parts) return;
+    if (!communityEnabled()) {
+      pointsHudCancelAll();
+      state.shown = null;
+      state.scope = "";
+      parts.root.hidden = true;
+      return;
+    }
+    const scope = communityDeviceId();
+    const total = pointsHudTotal();
+    // Another account's (or device's) total: never carry the old number or its animation over.
+    if (scope !== state.scope) {
+      pointsHudCancelAll();
+      state.scope = scope;
+      state.shown = null;
+    }
+    state.total = total;
+    parts.root.hidden = false;
+    // While a chip is in the air the number only ever waits or climbs: a lower total (the server counting
+    // differently) is shown once the chip has landed, not as a dip in the middle of the flight.
+    const target = state.owed > 0 ? Math.max(pointsHudHeldTarget(), state.shown || 0) : pointsHudHeldTarget();
+    if (state.anim) state.anim = pointsHudCountRetarget(state.anim, pointsHudNow(), target);
+    else if (state.shown !== target) pointsHudPaint(target);
+  } catch {}
+}
+
+// The Community tab shows the signed-in person's face when Community is on and the cached (or fresh) account
+// has a usable picture; otherwise the standard icon. The picture is an <img> beside the icon: the icon stays
+// where applyFeatureGates draws it, and CSS swaps which of the two is visible (.has-avatar on the tab), only
+// once the picture has actually loaded and again for good if it fails.
+function pointsHudSyncAvatar() {
+  try {
+    const state = pointsHudState;
+    const tab = document.getElementById("reportToggle");
+    const content = tab && typeof tab.querySelector === "function" ? tab.querySelector(".nav-content") : null;
+    if (!content) return;
+    const url = communityEnabled() ? pointsHudAvatarUrl(communityReadAccount(), typeof Native !== "undefined" && Native.isNative) : "";
+    let img = content.querySelector(".nav-avatar");
+    if (!url || url === state.avatarFailed) {
+      state.avatarUrl = "";
+      tab.classList.remove("has-avatar");
+      pointsHudDetach(img);
+      return;
+    }
+    if (img && state.avatarUrl === url) return;
+    state.avatarUrl = url;
+    tab.classList.remove("has-avatar");
+    if (!img) {
+      img = document.createElement("img");
+      img.className = "nav-icon nav-avatar";
+      img.alt = "";
+      img.decoding = "async";
+      img.referrerPolicy = "no-referrer";
+      content.insertBefore(img, content.firstChild);
+    }
+    img.onload = () => { if (state.avatarUrl === url) tab.classList.add("has-avatar"); };
+    img.onerror = () => {
+      if (state.avatarUrl !== url) return;
+      state.avatarFailed = url;
+      state.avatarUrl = "";
+      tab.classList.remove("has-avatar");
+      pointsHudDetach(img);
+    };
+    img.src = url;
+    if (img.complete && img.naturalWidth > 0) tab.classList.add("has-avatar");
+  } catch {}
+}
+
+async function pointsHudRefreshWaiting() {
+  if (typeof outboxList !== "function") return;
+  const seq = ++pointsHudState.waitingSeq;
+  try {
+    const ids = new Set((await outboxList()).map((item) => item.id));
+    if (seq !== pointsHudState.waitingSeq) return;
+    pointsHudState.waiting = ids;
+    pointsHudSync();
+  } catch {}
+}
+
+// Called once at boot, after the feature gates have been applied (js/app.js): paints from what is stored, then
+// keeps the pill and the face in step with the network and other tabs.
+function pointsHudInit() {
+  if (pointsHudState.wired || typeof window === "undefined" || typeof window.addEventListener !== "function") return;
+  pointsHudState.wired = true;
+  pointsHudAnnouncer();
+  pointsHudSync();
+  pointsHudRefreshWaiting();
+  // A picture that failed (offline, blocked) is tried again once the network is back.
+  window.addEventListener("online", () => { pointsHudState.avatarFailed = ""; pointsHudSync(); });
+  window.addEventListener("outbox:change", pointsHudRefreshWaiting);
+  window.addEventListener("storage", (event) => {
+    if (!event || !event.key || /^ff-(community|features)/.test(event.key)) pointsHudSync();
+  });
+}
+
+// --- Earning points ---
+
+// Before a report is saved: bring the pill up to date and note the total, so what the report earns is the
+// difference. null when Community is off (nothing is shown, nothing to celebrate).
+function pointsHudBegin() {
+  try {
+    if (!communityEnabled()) return null;
+    pointsHudSync();
+    return pointsHudTotal();
+  } catch { return null; }
+}
+
+// After a report is saved on the device: if the total went up, celebrate exactly that much (a re-check of a
+// counted tree, a check from too far away, a place confirmation or a change that lowers the total earn nothing).
+// The report is in the outbox from here on, so it counts even if the server's last score is newer than the phone's clock.
+function pointsHudReported({ before, id, sourceEl = null } = {}) {
+  try {
+    if (before === null || before === undefined) return;
+    if (id) pointsHudState.waiting.add(id);
+    const points = pointsHudDelta(before, pointsHudTotal());
+    if (points > 0) pointsHudCelebrate({ points, sourceEl });
+    else pointsHudSync();
+  } catch {}
+}
+
+function pointsHudSourcePoint(sourceEl, width, height) {
+  try {
+    const rect = sourceEl && typeof sourceEl.getBoundingClientRect === "function" ? sourceEl.getBoundingClientRect() : null;
+    if (rect && (rect.width > 0 || rect.height > 0)) return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+  } catch {}
+  return { x: width / 2, y: height / 2 };
+}
+
+function pointsHudViewport() {
+  const doc = typeof document !== "undefined" && document.documentElement ? document.documentElement : null;
+  return {
+    width: (typeof window !== "undefined" && window.innerWidth) || (doc && doc.clientWidth) || 360,
+    height: (typeof window !== "undefined" && window.innerHeight) || (doc && doc.clientHeight) || 640,
+  };
+}
+
+// "+N" pops at the button, flies to the total, and when it lands the total bumps, a ring pulses behind it, the
+// number counts up and confetti bursts behind the digits. `points` is what was earned; the number shown is
+// always the real total (the chip carries the points the number is waiting for). Reduced motion: no chip, no
+// confetti, no bump; the number updates at once and the pill is highlighted briefly.
+function pointsHudCelebrate({ points, sourceEl = null } = {}) {
+  const n = Math.floor(Number(points));
+  if (!(n > 0)) return false;
+  try {
+    const state = pointsHudState;
+    const parts = pointsHudParts();
+    if (!parts || !communityEnabled()) { pointsHudSync(); return false; }
+    const total = pointsHudTotal();
+    const scope = communityDeviceId();
+    if (state.shown === null || scope !== state.scope) {
+      pointsHudCancelAll();
+      state.scope = scope;
+      state.total = Math.max(0, total - n);
+      pointsHudPaint(state.total);
+    }
+    parts.root.hidden = false;
+    // Only what the total actually grew by can be carried by the chip: a trigger that earned nothing real
+    // flies and bursts, but never moves the number.
+    const add = Math.min(n, Math.max(0, total - state.total));
+    state.total = total;
+    state.owed += add;
+    const big = n >= POINTS_HUD_BIG_DELTA;
+    const release = pointsHudHold();
+    if (pointsHudReducedMotion() || typeof parts.body.animate !== "function") {
+      state.owed = Math.max(0, state.owed - add);
+      pointsHudStopCount();
+      pointsHudPaint(pointsHudHeldTarget());
+      pointsHudHighlight(parts, release);
+      pointsHudAnnounce(n);
+      return true;
+    }
+    pointsHudFly(parts, { n, add, big, sourceEl, release });
+    return true;
+  } catch {
+    pointsHudAbort();
+    return false;
+  }
+}
+
+// The earn is announced in a polite live region of its own (#pointsHudAnnounce, the same visually hidden style as
+// the Community announcer), so it never replaces the "Verified. Thanks…" message another region has just made.
+// Like that one, the region exists (empty) before its first message and the text goes in on a later tick.
+function pointsHudAnnouncer() {
+  let el = document.getElementById(POINTS_HUD_ANNOUNCER_ID);
+  if (!el && document.body) {
+    el = document.createElement("div");
+    el.id = POINTS_HUD_ANNOUNCER_ID;
+    el.className = "community-announce";
+    el.setAttribute("role", "status");
+    el.setAttribute("aria-live", "polite");
+    document.body.appendChild(el);
+  }
+  return el;
+}
+
+function pointsHudAnnounce(points) {
+  const state = pointsHudState;
+  const el = pointsHudAnnouncer();
+  if (!el) return;
+  const text = pointsHudAnnouncement(points, state.total);
+  clearTimeout(state.announceTimer);
+  el.textContent = "";
+  state.announceTimer = setTimeout(() => {
+    el.textContent = text;
+    state.announceTimer = setTimeout(() => { state.announceTimer = 0; el.textContent = ""; }, POINTS_HUD_ANNOUNCE_CLEAR_MS);
+  }, POINTS_HUD_ANNOUNCE_DELAY_MS);
+}
+
+// Reduced motion: a static highlight that clears itself, the same pattern as the Nearby row's reward.
+function pointsHudHighlight(parts, release) {
+  const state = pointsHudState;
+  parts.root.classList.add("is-reward");
+  clearTimeout(state.highlightTimer);
+  state.highlightTimer = setTimeout(() => {
+    state.highlightTimer = 0;
+    const current = pointsHudParts();
+    if (current) current.root.classList.remove("is-reward");
+    if (release) release();
+  }, POINTS_HUD_HIGHLIGHT_MS);
+}
+
+function pointsHudFly(parts, { n, add, big, sourceEl, release }) {
+  const layer = pointsHudLayer();
+  const viewport = pointsHudViewport();
+  const rect = parts.body.getBoundingClientRect();
+  if (!layer || !(rect.width > 0)) {
+    pointsHudLand({ n, add, big });
+    release();
+    return;
+  }
+  const from = pointsHudSourcePoint(sourceEl, viewport.width, viewport.height);
+  const to = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+  const chip = document.createElement("span");
+  chip.className = "community-points-chip points-hud-chip";
+  chip.setAttribute("aria-hidden", "true");
+  chip.dataset.pointsChip = String(n);
+  chip.textContent = `+${n}`;
+  layer.appendChild(chip);
+  const { keyframes, duration } = pointsHudFlightKeyframes(from, to);
+  const animation = pointsHudAnimate(chip, keyframes, { duration, easing: "linear", fill: "both" });
+  pointsHudRun(animation, { node: chip, release, done: () => pointsHudLand({ n, add, big }) });
+}
+
+// The chip has arrived: the points it carried now count in the number.
+function pointsHudLand({ n, add, big }) {
+  const state = pointsHudState;
+  state.owed = Math.max(0, state.owed - add);
+  const parts = pointsHudParts();
+  if (!parts || parts.root.hidden) { pointsHudSync(); return; }
+  pointsHudBump(parts);
+  pointsHudRing(parts);
+  pointsHudBurst(parts, n);
+  pointsHudCountTo(pointsHudHeldTarget(), big);
+  pointsHudAnnounce(n);
+}
+
+function pointsHudBump(parts) {
+  if (typeof parts.body.animate !== "function") return;
+  const animation = parts.body.animate(
+    [{ transform: "scale(1)" }, { transform: "scale(1.25)", offset: 0.4 }, { transform: "scale(1)" }],
+    { duration: POINTS_HUD_BUMP_MS, easing: "cubic-bezier(0.2, 0.8, 0.3, 1)" },
+  );
+  pointsHudRun(animation, { release: pointsHudHold() });
+}
+
+function pointsHudRing(parts) {
+  if (!parts.ring || typeof parts.ring.animate !== "function") return;
+  const animation = parts.ring.animate(
+    [{ opacity: 0.75, transform: "scale(1)" }, { opacity: 0, transform: "scale(1.9)" }],
+    { duration: POINTS_HUD_RING_MS, easing: "ease-out" },
+  );
+  pointsHudRun(animation, { release: pointsHudHold() });
+}
+
+// Confetti pieces live inside the pill's own stacking context, under the number, so the score stays readable.
+// There is a hard cap on live pieces, and every piece removes itself when it finishes or is cancelled.
+function pointsHudBurst(parts, n) {
+  const state = pointsHudState;
+  if (!parts.burst || typeof document.createElement !== "function") return;
+  const rect = parts.body.getBoundingClientRect();
+  const plan = pointsHudBurstPlan({
+    points: n,
+    anchor: { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 },
+    viewport: pointsHudViewport(),
+  }).slice(0, Math.max(0, POINTS_HUD_MAX_PIECES - state.pieces));
+  if (!plan.length) return;
+  const releaseBurst = pointsHudHold();
+  let live = plan.length;
+  for (const piece of plan) {
+    const node = document.createElement("i");
+    node.className = "nav-points-piece";
+    node.dataset.shape = piece.shape;
+    node.dataset.tone = piece.tone;
+    node.style.width = `${piece.width}px`;
+    node.style.height = `${piece.height}px`;
+    parts.burst.appendChild(node);
+    state.pieces += 1;
+    const animation = pointsHudAnimate(node, pointsHudPieceKeyframes(piece), { duration: piece.duration, delay: piece.delay, easing: "linear", fill: "both" });
+    pointsHudRun(animation, {
+      node,
+      release: () => {
+        state.pieces = Math.max(0, state.pieces - 1);
+        live -= 1;
+        if (live === 0) releaseBurst();
+      },
+    });
+  }
+}

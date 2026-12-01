@@ -167,6 +167,9 @@
         <a id="searchToggle" href="/nearby/search" class="close search-screen-toggle" aria-label="Search" aria-current="false"><span class="nav-content"><svg class="app-icon nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg><span class="nav-label">Search</span></span></a>
         <a id="reportToggle" href="/community" class="close report-toggle" aria-label="Community" aria-current="false"><span class="nav-content"><svg class="app-icon nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20"/><circle cx="10" cy="8" r="3.5"/><path d="M20 20v-1.5a3.5 3.5 0 0 0-2.5-3.35M15.5 4.7a3.5 3.5 0 0 1 0 6.6"/></svg><span class="nav-label">Community</span></span></a>
         <a id="settingsToggle" href="/settings" class="close settings-toggle" aria-label="Settings" aria-current="false"><span class="nav-content"><svg class="app-icon nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span class="nav-label">Settings</span></span></a>
+        <!-- The points total, straddling the card's top-right corner: not a tab, and not interactive. Hidden until
+             js/points-hud.js decides (Community on); the confetti layer sits under the number. -->
+        <span id="navPoints" class="nav-points" hidden><span class="nav-points-ring" aria-hidden="true"></span><span class="nav-points-burst" aria-hidden="true"></span><span class="nav-points-body"><svg class="nav-points-star" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 2.6 2.9 6 6.5.9-4.7 4.6 1.1 6.5L12 17.5l-5.8 3.1 1.1-6.5-4.7-4.6 6.5-.9Z"/></svg><span class="nav-points-num" aria-hidden="true">0</span><span class="nav-points-text">0 points</span></span></span>
       </nav>
 
       <!-- First-location veteran tree invitation. It lives outside the inspector so the desktop
@@ -267,6 +270,7 @@
   <script src="js/tracker.js"></script>
   <script src="js/outbox.js"></script>
   <script src="js/community.js"></script>
+  <script src="js/points-hud.js"></script>
   <script src="js/adventure.js"></script>
   <script src="js/nav.js"></script>
   <script src="js/routing.js"></script>

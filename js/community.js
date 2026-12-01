@@ -408,8 +408,17 @@ function communityDisplayScore(score, local, waitingIds) {
   return { ...base, points: base.points + pending.points, verified: base.verified + pending.verified, pendingPoints: pending.points };
 }
 
+// The nav's points total and Community tab face (js/points-hud.js, loaded after this file) follow the score and
+// the account. Called wherever either changes, so they never trail the screens that show the same facts.
+function communityPointsHudSync() {
+  if (typeof pointsHudSync === "function") pointsHudSync();
+}
+
 // Builds, saves locally (optimistic) and queues one report. Resolves the stored local record.
-async function communitySubmitReport({ kind = "tree", target, status, targetLat, targetLon, newLat, newLon, note, tagNumber, accuracy, photo, adventure = false }) {
+// `sourceEl` is the button that was pressed: when the report earns points, the "+N" chip flies from it to the
+// nav's points total (js/points-hud.js). The celebration is fire-and-forget and never holds this up.
+async function communitySubmitReport({ kind = "tree", target, status, targetLat, targetLon, newLat, newLon, note, tagNumber, accuracy, photo, adventure = false, sourceEl = null }) {
+  const pointsBefore = typeof pointsHudBegin === "function" ? pointsHudBegin() : null;
   const here = typeof hasRealLocation === "function" && hasRealLocation() ? state.userLocation : null;
   const id = communityRandomId();
   const payload = {
@@ -439,6 +448,7 @@ async function communitySubmitReport({ kind = "tree", target, status, targetLat,
   local[key] = { id, status, ts: Date.now(), lat: markLat, lon: markLon, ...(adventure ? { adventure: true } : {}), ...(far ? { far: true } : {}), ...(tagNumber ? { name: `Tree ${tagNumber}` } : {}) };
   communityWriteLocal(local);
   communityRefreshVerifiedSlots();
+  if (typeof pointsHudReported === "function") pointsHudReported({ before: pointsBefore, id, sourceEl });
   // The local record above is what the screen shows; queueing (an IndexedDB write) can be slow, so it
   // never holds the optimistic state back.
   outboxAdd({ id, url: COMMUNITY_REPORT_URL, payload })
@@ -1617,7 +1627,7 @@ async function communityHandleChoice(button, event) {
     newLat = Number(here.latitude.toFixed(6));
     newLon = Number(here.longitude.toFixed(6));
   }
-  await communitySubmitReport({ kind: "tree", target, status, targetLat, targetLon, newLat, newLon, adventure: section.dataset.adventure === "1" && status === "VERIFIED" });
+  await communitySubmitReport({ kind: "tree", target, status, targetLat, targetLon, newLat, newLon, adventure: section.dataset.adventure === "1" && status === "VERIFIED", sourceEl: button });
   delete section.dataset.editing;
   communityRefreshSections();
   communityRefreshVerifiedSlots();
@@ -1698,6 +1708,7 @@ async function communityRefreshScore(force = true) {
     if (!response.ok) return;
     const score = await response.json();
     localStorage.setItem(communityScoped(COMMUNITY_SCORE_KEY), JSON.stringify(score));
+    communityPointsHudSync();
   } catch {}
 }
 
@@ -1710,6 +1721,7 @@ async function communityRetry(button) {
   delete local[key].failed;
   delete local[key].retry;
   communityWriteLocal(local);
+  communityPointsHudSync();
   await outboxAdd(item);
   communityOpenContributions();
   if (navigator.onLine) outboxFlush();
@@ -1767,6 +1779,7 @@ async function communityRestore() {
     localStorage.setItem(COMMUNITY_DEVICE_KEY, code);
     localStorage.removeItem(COMMUNITY_SCORE_KEY);
     localStorage.removeItem(COMMUNITY_LOG_KEY);
+    communityPointsHudSync(); // a different identity: the nav total follows it
     const message = adopted ? `Restored. ${adopted} ${adopted === 1 ? "report" : "reports"} found.` : "Restored. This code has no reports yet.";
     say(message);
     // The account card holds this section and is redrawn for the new id, so say it again once it is back
@@ -1966,6 +1979,7 @@ if (typeof window !== "undefined" && window.addEventListener) {
       local[key].failed = String((detail.response && detail.response.error) || "The server refused the report.").slice(0, 200);
       local[key].retry = { id: detail.item.id, url: detail.item.url, payload: detail.item.payload };
       communityWriteLocal(local);
+      communityPointsHudSync(); // a refused report stops counting towards the total
     }
   });
 }
@@ -2093,7 +2107,7 @@ async function communitySubmitNewTree() {
   }
   const lat = Number(here.latitude.toFixed(6));
   const lon = Number(here.longitude.toFixed(6));
-  await communitySubmitReport({ kind: "tree", status: "NEW_TREE", target: undefined, targetLat: lat, targetLon: lon, tagNumber: tag, accuracy: Math.round(fix.accuracy), note, photo });
+  await communitySubmitReport({ kind: "tree", status: "NEW_TREE", target: undefined, targetLat: lat, targetLon: lon, tagNumber: tag, accuracy: Math.round(fix.accuracy), note, photo, sourceEl: document.getElementById("communityAddTreeSubmit") });
   clearInterval(communityLocationTimer);
   communityLocationTimer = null;
   const body = document.getElementById("communityAddBody");
@@ -2939,6 +2953,7 @@ async function communityRefreshLog() {
     const merged = communityMergeRemoteReports(communityReadLocal(), data.reports, waiting);
     if (merged.changed) {
       communityWriteLocal(merged.local);
+      communityPointsHudSync();
       communityMarksChanged();
     }
   } catch {}
@@ -2979,18 +2994,26 @@ function communityDismissSignin() {
   communityRenderAccount(communityReadAccount());
 }
 
+// The one rule for a provider picture, shared by the account card and the nav tab (js/points-hud.js): an https
+// address of at most 300 characters, otherwise "".
+function communityAvatarUrl(account) {
+  const url = account && typeof account.picture === "string" ? account.picture : "";
+  return /^https:\/\//i.test(url) && url.length <= 300 ? url : "";
+}
+
 // The signed-in person's provider picture as a small round icon, or "" when there is none. Only an https address
 // is used (the server checks too), the image is loaded from the provider's host without sending a referrer, and
 // if it fails to load it removes itself so the text beside it stays.
 function accountAvatarHtml(account) {
-  const url = account && typeof account.picture === "string" ? account.picture : "";
-  if (!/^https:\/\//i.test(url) || url.length > 300) return "";
+  const url = communityAvatarUrl(account);
+  if (!url) return "";
   return `<img class="account-avatar" src="${escapeHtml(url)}" alt="" width="36" height="36" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`;
 }
 
 // Writes into the account section drawn once by communityAccountHtml: the sentence, any note, and whether the
 // backup disclosure applies (signed out only). `null` puts it back to its loading state.
 function communityRenderAccount(account, note = "") {
+  communityPointsHudSync(); // wherever the account is applied, the nav face and total follow it (the card may not be open)
   const host = document.getElementById("communityAccount");
   if (!host) return;
   const line = host.querySelector('[data-account="line"]');
@@ -3103,6 +3126,8 @@ async function communityRefreshAccountOnce() {
     communityAccountMemory = account;
     try { localStorage.setItem(COMMUNITY_ACCOUNT_KEY, JSON.stringify(account)); } catch {}
     if (switched || !account.signedIn) localStorage.removeItem(COMMUNITY_LINKED_KEY);
+    // The face follows the answer at once; the total waits until the device is linked, which can change whose it is.
+    if (typeof pointsHudSyncAvatar === "function") pointsHudSyncAvatar();
 
     let note = "";
     if (account.signedIn && account.account) {
@@ -3132,6 +3157,7 @@ async function communityRefreshAccountOnce() {
     communityRenderAccount(account, note);
     return "ok";
   } catch {
+    communityPointsHudSync(); // the account may already have been stored before the failure
     return "failed";
   }
 }

@@ -747,6 +747,125 @@ button.settings-toggle.has-update::after {
   height: calc(22px * var(--icon-scale));
 }
 
+/* The signed-in person's face in the Community tab (js/points-hud.js): an <img> beside the tab's icon, shown (and
+   the icon hidden) only once the picture has loaded. It is a .nav-icon, so it is sized, pressed and highlighted with
+   the icon it replaces; the ring follows the tab's own colour. */
+.nav-avatar {
+  display: none;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--surface-tint);
+  box-shadow: 0 0 0 1.5px rgba(46, 58, 70, 0.28);
+}
+
+.report-toggle.has-avatar .nav-avatar {
+  display: block;
+}
+
+.report-toggle.has-avatar .nav-content > .nav-icon:not(.nav-avatar) {
+  display: none;
+}
+
+.report-toggle.has-avatar.screen-active .nav-avatar,
+.report-toggle.has-avatar.nav-pressing .nav-avatar {
+  box-shadow: 0 0 0 2px currentColor;
+}
+
+/* The points total (js/points-hud.js): a gold pill straddling the nav card's top-right corner, above the tabs and
+   the shared highlight. It is not a tab and never takes a tap. The ring and the confetti sit under the number
+   (inside this element's own stacking context), so the score stays readable while it celebrates. */
+.nav-points {
+  position: absolute;
+  top: -9px;
+  right: 10px;
+  z-index: 3;
+  display: inline-flex;
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.nav-points-body {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 20px;
+  padding: 0 8px 0 6px;
+  border-radius: 999px;
+  background: var(--c-reward-tint);
+  color: var(--c-reward-ink);
+  box-shadow: inset 0 0 0 1px rgba(197, 139, 0, 0.55), 0 2px 6px rgba(20, 36, 28, 0.2);
+  font-size: 0.72rem;
+  font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
+  transform-origin: center;
+}
+
+.nav-points-star {
+  width: 11px;
+  height: 11px;
+  flex: none;
+  color: var(--c-reward);
+}
+
+/* The accessible total ("12 points"); the digits beside it are aria-hidden while they count. */
+.nav-points-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Reduced motion's stand-in for the celebration: a brief static highlight (the class clears itself). */
+.nav-points.is-reward .nav-points-body {
+  background: #fff4c4;
+  box-shadow: inset 0 0 0 2px var(--c-reward), 0 2px 8px rgba(197, 139, 0, 0.35);
+}
+
+.nav-points-ring {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: 999px;
+  border: 2px solid var(--c-reward);
+  opacity: 0;
+}
+
+.nav-points-burst {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 0;
+  width: 0;
+  height: 0;
+}
+
+.nav-points-piece {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: block;
+  border-radius: 1px;
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+.nav-points-piece[data-shape="dot"] { border-radius: 50%; }
+.nav-points-piece[data-tone="gold"] { background: var(--c-reward); }
+.nav-points-piece[data-tone="green"] { background: var(--forest); }
+.nav-points-piece[data-tone="cream"] { background: var(--c-reward-tint); box-shadow: 0 0 0 1px rgba(197, 139, 0, 0.5); }
+.nav-points-piece[data-tone="ember"] { background: var(--selected); }
+
+@media (prefers-reduced-motion: reduce) {
+  .nav-points-ring,
+  .nav-points-burst { display: none; }
+}
+
 /* Search screen. The query field is rendered once when the screen opens and only
    #mapSearchResults is re-rendered per keystroke, so the input keeps focus and the caret
    while results change underneath it (openSearchScreen/renderSearchResults, js/app.js). */
@@ -1756,6 +1875,15 @@ textarea.report-textarea {
   background: var(--c-reward-tint); box-shadow: inset 0 0 0 1px rgba(197, 139, 0, 0.45);
 }
 .community-points-chip.is-zero { color: var(--muted); background: #eef1ec; box-shadow: inset 0 0 0 1px rgba(23, 34, 30, 0.12); }
+
+/* The "+N" chip that flies from the pressed button to the nav's points total (js/points-hud.js). The layer is a
+   fixed overlay above the sheet, the nav and the setup dialog; the chip is placed by its animation alone. */
+.points-hud-layer { position: fixed; inset: 0; z-index: 130; overflow: hidden; pointer-events: none; }
+.points-hud-chip {
+  position: absolute; left: 0; top: 0; margin: 0; padding: 4px 12px; font-size: 1rem; line-height: 1.4; opacity: 0;
+  box-shadow: inset 0 0 0 1px rgba(197, 139, 0, 0.55), 0 8px 18px rgba(20, 36, 28, 0.28); will-change: transform, opacity;
+}
+@media (prefers-reduced-motion: reduce) { .points-hud-layer { display: none; } }
 
 .community-check {
   margin: 16px 0 4px; padding: 16px; border-radius: var(--c-radius);
