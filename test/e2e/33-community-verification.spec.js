@@ -1233,6 +1233,29 @@ test.describe("Reported clue on Nearby list rows", () => {
     await expect(row).toHaveAttribute("data-same-node", "1");
   });
 
+  // Your Finds tiles follow the Nearby convention: the same ring colour for the same status of the user's own check.
+  test("Your Finds tiles wear the same green and amber ring as the Nearby rows for the same status", async ({ page }) => {
+    await page.addInitScript(({ now }) => {
+      if (localStorage.getItem("seeded-finds-ring")) return;
+      localStorage.setItem("seeded-finds-ring", "1");
+      localStorage.setItem("ff-community-local-v1", JSON.stringify({
+        "tree:1": { id: "ring-verified", kind: "tree", status: "VERIFIED", ts: now - 60_000 },
+        "tree:2": { id: "ring-reported", kind: "tree", status: "NOT_HERE", ts: now - 120_000 },
+        "feedback:ring-fb": { id: "ring-fb", kind: "feedback", status: "FEEDBACK", name: "A note", ts: now - 180_000 },
+      }));
+    }, { now: Date.now() });
+    await setup(page, "/community");
+    const tiles = page.locator(".community-log-item");
+    await expect(tiles).toHaveCount(3);
+    const tileState = (tile) => tile.evaluate((el) => ({ own: getComputedStyle(el).borderTopColor, ring: getComputedStyle(el, "::before").content === "none" ? null : { opacity: Number(getComputedStyle(el, "::before").opacity), border: getComputedStyle(el, "::before").borderTopColor, width: getComputedStyle(el, "::before").borderTopWidth } }));
+    const expectRing = (state, nearby) => expect(state).toEqual({ own: "rgba(0, 0, 0, 0)", ring: { opacity: nearby.opacity, border: nearby.border, width: nearby.width } });
+    expectRing(await tileState(tiles.filter({ hasText: "Verified here" }).first()), RESTING_GREEN);
+    expectRing(await tileState(tiles.filter({ hasText: "No tree found here" })), RESTING_AMBER);
+    const note = await tileState(tiles.filter({ hasText: "A note" }));
+    expect(note.ring).toBeNull();
+    expect(note.own).not.toBe("rgba(0, 0, 0, 0)");
+  });
+
   // The ring is drawn over the row's own 1px border, so a coloured border underneath (the green hover and pressed
   // border) would tint it: amber went olive. A ring row keeps no border colour of its own, so the ring shows as it rests.
   for (const [what, status, cls, expected] of [

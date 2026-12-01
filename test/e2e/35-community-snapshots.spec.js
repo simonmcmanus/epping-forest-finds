@@ -147,6 +147,27 @@ test.describe("Community screen snapshots", () => {
     await expect(log).toHaveScreenshot("community-your-finds-category-icons.png");
   });
 
+  test("snapshot: community screen, Your Finds tiles ringed verified and reported", async ({ page }) => {
+    const now = FROZEN_NOW.getTime();
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await page.addInitScript(({ now }) => {
+      if (localStorage.getItem("seeded-finds-ring")) return;
+      localStorage.setItem("seeded-finds-ring", "1");
+      localStorage.setItem("ff-community-local-v1", JSON.stringify({
+        "tree:1": { id: "snap-ring-verified", kind: "tree", status: "VERIFIED", ts: now - 60_000 },
+        "tree:2": { id: "snap-ring-reported", kind: "tree", status: "NOT_HERE", ts: now - 120_000 },
+      }));
+    }, { now });
+    await mockCommunity(page, { me: { signedIn: false } });
+    await setup(page, "/community");
+    await expect(page.locator(".community-log-item.is-verified")).toHaveCount(1);
+    await expect(page.locator(".community-log-item.is-reported")).toHaveCount(1);
+    const log = page.locator("#communityLog");
+    await log.scrollIntoViewIfNeeded();
+    await settle(page);
+    await expect(log).toHaveScreenshot("community-your-finds-ringed.png");
+  });
+
   test("snapshot: community screen, Your Finds row pressed", async ({ page }) => {
     const now = FROZEN_NOW.getTime();
     await page.clock.setFixedTime(FROZEN_NOW);
