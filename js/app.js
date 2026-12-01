@@ -2538,6 +2538,25 @@ function fitCommunityOwnMarks(options = {}) {
   });
 }
 
+// A tap on a group of marks on the Community screen zooms the camera in on it, to at least the scale where
+// its members separate (clusterSplitScale, js/renderer.js), and stays on the screen: no selection, Nearby
+// anchor, walking radius, expanded group or URL change, unlike a Nearby group tap (focusNearbyOnClusterGroup).
+// `deliberate` snaps under reduced motion like every user-triggered move.
+function zoomToCommunityCluster(cluster) {
+  const points = expandedClusterFitPoints(cluster);
+  if (!points.length) return;
+  const base = state.baseFitScale > 0 ? state.baseFitScale : state.viewport.scale;
+  const split = clusterSplitScale(cluster, base, base * 220);
+  fitToPoints(points, false, {
+    focusVisibleArea: true,
+    animate: true,
+    deliberate: true,
+    durationMs: OVERVIEW_TARGETS_DEFAULT_ANIMATION_MS,
+    minScale: Math.max(state.viewport.scale, split || 0),
+    padding: OVERVIEW_FIT_PADDING_PX,
+  });
+}
+
 function communityScreenHtml() {
   return `${communityAccountHtml()}
     ${communityContributionsHtml()}

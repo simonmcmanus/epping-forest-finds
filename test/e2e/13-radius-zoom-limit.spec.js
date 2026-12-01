@@ -228,9 +228,9 @@ test.describe("Radius zoom limit feedback", () => {
       // This injected red mark reproduces that signature deterministically (red turning up on the
       // ring after the early reading, unrelated to the limit light).
       await page.evaluate(() => {
-        const drawCommunityMarksOriginal = window.drawCommunityMarks;
-        window.drawCommunityMarks = function (ctx, toScreen) {
-          drawCommunityMarksOriginal.call(this, ctx, toScreen);
+        const drawOverlayHookOriginal = window.drawAdventureHighlight;
+        window.drawAdventureHighlight = function (ctx, toScreen) {
+          drawOverlayHookOriginal.call(this, ctx, toScreen);
           const { center, radiusPx, tilted } = walkingRadiusScreenGeometry(true);
           const side = { x: center.x + radiusPx * Math.SQRT1_2, y: center.y - radiusPx * Math.SQRT1_2 };
           const point = tilted ? tiltProjectScreenPoint(side) : side;

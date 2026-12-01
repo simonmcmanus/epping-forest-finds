@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, FIXTURE_TREE, skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForFrames } = require("./helpers");
+const { setup, FIXTURE_TREE, skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForFrames, waitForUiToSettle, tapCanvasPoint } = require("./helpers");
 const businessIndex = require("../../data/business-slugs.json");
 const PLACE = businessIndex.entries.find((e) => e.key === "pubs" && e.lat != null);
 
@@ -415,8 +415,8 @@ test.describe("Community tree verification with location shared", () => {
     await expect(legend).toContainText("Added by you");
     expect(await page.evaluate(() => communityMapMarks().map((m) => m.kind).sort())).toEqual(["added", "questioned", "verified"]);
 
-    // The verified mark is a green disc on the overlay canvas; sample just beside its tick. Only that
-    // mark is drawn for this check, so a neighbour's disc can never sit over the sampled pixel.
+    // The verified mark is a green disc on the map; sample just beside its tick. Only that mark is drawn for
+    // this check, so a neighbour's disc can never sit over the sampled pixel.
     await page.evaluate(() => {
       const verified = communityMapMarks().filter((m) => m.kind === "verified");
       window.communityMapMarks = () => verified;
@@ -424,20 +424,147 @@ test.describe("Community tree verification with location shared", () => {
     });
     const sampleVerified = () => page.evaluate(() => {
       const mark = communityMapMarks().find((m) => m.kind === "verified");
-      const toScreen = typeof worldToScreenForOverlay === "function" ? worldToScreenForOverlay : worldToScreen;
-      const p = toScreen(projectLonLat(mark.lon, mark.lat));
+      const p = worldToScreen(projectLonLat(mark.lon, mark.lat));
       const dpr = pixelRatio();
-      const data = els.overlayCanvas.getContext("2d").getImageData(Math.round(p.x + 7 * dpr), Math.round(p.y), 1, 1).data;
+      const k = state.canvasMotion.scale;
+      const data = els.canvas.getContext("2d").getImageData(Math.round((p.x + 7 * dpr) * k), Math.round(p.y * k), 1, 1).data;
       return { r: data[0], g: data[1], b: data[2], a: data[3] };
     });
-    await expect.poll(async () => {
-      const c = await sampleVerified();
-      return c.a > 200 && c.g > c.r + 30 && c.g > c.b + 30;
-    }).toBe(true);
+    // The mark's own green (#2f8a4f), not the map's.
+    const isMarkGreen = (c) => Math.abs(c.r - 47) < 8 && Math.abs(c.g - 138) < 8 && Math.abs(c.b - 79) < 8;
+    await expect.poll(async () => isMarkGreen(await sampleVerified())).toBe(true);
 
     // ...and it is gone again once the user leaves the Community screen.
     await page.click("#nearbyToggle");
-    await expect.poll(async () => (await sampleVerified()).a).toBeLessThan(40);
+    await expect.poll(async () => isMarkGreen(await sampleVerified())).toBe(false);
+  });
+
+  test.describe("marks are grouped by the map's own clustering", () => {
+    // Six marks within a few hundred metres of each other, relative to the framing (all three kinds), and two single marks several kilometres
+    // either side, so the framing that shows all of them puts the six under one badge.
+    const SIX = [[0, 0, "VERIFIED"], [1, 0, "VERIFIED"], [0, 1, "NOT_HERE"], [1, 1, "NOT_HERE"], [2, 0.5, "NEW_TREE"], [-1, 0.5, "VERIFIED"]];
+    const seed = (extra) => {
+      const local = {};
+      SIX.forEach(([dLat, dLon, status], i) => {
+        local[status === "NEW_TREE" ? `new:T-${i}` : `tree:90010${i}`] = { id: `g${i}`, status, ts: 1, lat: 51.665 + dLat * 4e-3, lon: 0.045 + dLon * 4e-3 };
+      });
+      if (extra) {
+        local["tree:900200"] = { id: "n1", status: "VERIFIED", ts: 1, lat: 51.745, lon: 0.045 };
+        local["tree:900201"] = { id: "s1", status: "NOT_HERE", ts: 1, lat: 51.585, lon: 0.045 };
+      }
+      return local;
+    };
+    async function open(page, local) {
+      await page.addInitScript((value) => localStorage.setItem("ff-community-local-v1", JSON.stringify(value)), local);
+      await page.route(OVERLAY_URL, (route) =>
+        route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: {}, reports: [] }) }));
+      await setup(page, "/community");
+      await page.evaluate(() => fitCommunityOwnMarks({ animate: true }));
+      await waitForUiToSettle(page);
+      await expect.poll(() => markerSizes(page)).not.toEqual([]);
+    }
+    const markerSizes = (page) => page.evaluate(() =>
+      buildActiveMapMarkers(worldToScreen, false).map((m) => m.items.length).sort((a, b) => b - a));
+    // Where the biggest marker's face is, in canvas pixels.
+    const groupFace = (page) => page.evaluate(() => {
+      const group = buildActiveMapMarkers(worldToScreen, false).sort((a, b) => b.items.length - a.items.length)[0];
+      const g = clusterBadgeGeometry(group.screenPt.x, group.screenPt.y, group.items.length, pixelRatio(), 1);
+      return { x: g.left + g.width / 2, y: (g.top + g.bottom) / 2, count: group.items.length };
+    });
+    const clientOf = (page, p) => page.evaluate((pt) => {
+      const rect = (els.mapStage || els.canvas).getBoundingClientRect();
+      return { x: rect.left + (pt.x - state.canvasInsetX) / pixelRatio(), y: rect.top + (pt.y - state.canvasInsetY) / pixelRatio() };
+    }, p);
+
+    test("marks standing close together show as one group with their count, singles stay single", async ({ page }) => {
+      await open(page, seed(true));
+      expect(await markerSizes(page)).toEqual([6, 1, 1]);
+      const painted = await page.evaluate(() => {
+        const texts = [];
+        const original = CanvasRenderingContext2D.prototype.fillText;
+        CanvasRenderingContext2D.prototype.fillText = function (text, ...rest) { texts.push(String(text)); return original.call(this, text, ...rest); };
+        try { draw(); } finally { CanvasRenderingContext2D.prototype.fillText = original; }
+        return texts;
+      });
+      expect(painted).toContain("6");
+      const kinds = await page.evaluate(() => buildActiveMapMarkers(worldToScreen, false)
+        .find((m) => m.items.length === 6).items.map((i) => i.kind).sort().join());
+      expect(kinds).toBe("added,questioned,questioned,verified,verified,verified");
+    });
+
+    test("marks far apart stay individual discs", async ({ page }) => {
+      await open(page, { "tree:900300": { id: "f1", status: "VERIFIED", ts: 1, lat: 51.665, lon: 0.045 },
+        "tree:900301": { id: "f2", status: "NOT_HERE", ts: 1, lat: 51.675, lon: 0.045 },
+        "new:T-far": { id: "f3", status: "NEW_TREE", ts: 1, lat: 51.655, lon: 0.045 } });
+      expect(await markerSizes(page)).toEqual([1, 1, 1]);
+    });
+
+    test("panning moves the group with the map and never regroups it", async ({ page }) => {
+      await open(page, seed(true));
+      const before = await page.evaluate(() => {
+        window.__before = buildActiveMapMarkers(worldToScreen, false).map((m) => ({ items: m.items.slice(), x: m.screenPt.x, y: m.screenPt.y }));
+        return { tx: state.viewport.tx, ty: state.viewport.ty };
+      });
+      const face = await groupFace(page);
+      const at = await clientOf(page, face);
+      await page.mouse.move(at.x, at.y);
+      await page.mouse.down();
+      await page.mouse.move(at.x + 40, at.y + 24, { steps: 6 });
+      await page.mouse.up();
+      await expect.poll(() => page.evaluate((b) => state.viewport.tx !== b.tx, before)).toBe(true);
+      const result = await page.evaluate((b) => {
+        const dx = state.viewport.tx - b.tx, dy = state.viewport.ty - b.ty;
+        const now = buildActiveMapMarkers(worldToScreen, false);
+        return now.map((m, i) => ({
+          sameItems: m.items.length === window.__before[i].items.length && m.items.every((item, j) => item === window.__before[i].items[j]),
+          movedBy: [Math.round(m.screenPt.x - window.__before[i].x - dx), Math.round(m.screenPt.y - window.__before[i].y - dy)],
+        }));
+      }, before);
+      expect(result).toHaveLength(3);
+      for (const marker of result) {
+        expect(marker.sameItems).toBe(true);
+        expect(marker.movedBy).toEqual([0, 0]);
+      }
+    });
+
+    test("the pointer shows a hand over a group of marks", async ({ page }) => {
+      await open(page, seed(true));
+      const at = await clientOf(page, await groupFace(page));
+      await page.mouse.move(at.x, at.y);
+      await expect.poll(() => page.evaluate(() => els.canvas.style.cursor)).toBe("pointer");
+    });
+
+    async function tapGroupAndExpectItsMembersToSeparate(page) {
+      const before = await page.evaluate(() => ({ scale: state.viewport.scale, radius: state.walkingDistanceMinutes }));
+      const face = await groupFace(page);
+      expect(face.count).toBe(6);
+      await tapCanvasPoint(page, face);
+      await waitForUiToSettle(page);
+      await expect.poll(() => page.evaluate(() => {
+        const markers = buildActiveMapMarkers(worldToScreen, false);
+        return markers.length > 3 && markers.every((m) => m.items.length < 6);
+      })).toBe(true);
+      const after = await page.evaluate(() => ({
+        scale: state.viewport.scale, radius: state.walkingDistanceMinutes, path: location.pathname,
+        selected: state.selected && state.selected.type, anchor: state.nearbyAnchor, expanded: state.clusterExpanded,
+        title: document.getElementById("inspectorTitle").textContent,
+      }));
+      expect(after.scale).toBeGreaterThan(before.scale);
+      expect(after).toMatchObject({ radius: before.radius, path: "/community", selected: "community", anchor: null, expanded: null, title: "Community" });
+    }
+
+    test("tapping a group zooms in until its members separate and stays on the Community screen", async ({ page }) => {
+      await open(page, seed(true));
+      await tapGroupAndExpectItsMembersToSeparate(page);
+    });
+
+    test.describe("with motion", () => {
+      test.use({ reducedMotion: "no-preference" });
+      test("tapping a group glides in until its members separate and stays on the Community screen", async ({ page }) => {
+        await open(page, seed(true));
+        await tapGroupAndExpectItsMembersToSeparate(page);
+      });
+    });
   });
 
   test("a tag that is already on the map is not added again", async ({ page }) => {

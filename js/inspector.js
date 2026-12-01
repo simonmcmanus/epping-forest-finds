@@ -33,6 +33,11 @@ function handleMapClick(event) {
   // tap straight to findHit below, which then matched the selected item's own pin sitting behind
   // the badge instead of expanding the cluster the tap visibly landed on.
   const cluster = findClusterHit(screen);
+  // The Community screen keeps its place: a group of marks is zoomed in on, never browsed as a Nearby group.
+  if (cluster && communityScreenOpen()) {
+    zoomToCommunityCluster(cluster);
+    return;
+  }
   if (cluster) {
     if (state.selected) {
       state.selected = null;
