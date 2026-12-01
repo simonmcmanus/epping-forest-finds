@@ -537,7 +537,7 @@ function openSearchResult(type, key) {
     zoomToSelection();
   } else {
     const point = searchResultPoint(type, item);
-    if (point) fitToPoints([point], false, { animate: true, focusVisibleArea: true, deliberate: true });
+    if (point) fitToPoints([point], false, { animate: true, focusVisibleArea: true, deliberate: true, assumeInspectorOpen: true });
   }
   trackSelectionClick(type, item, "search");
   requestDraw();

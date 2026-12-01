@@ -191,7 +191,8 @@ test.describe("Panel and camera move together", () => {
 
   test.beforeEach(async ({ page }) => {
     await setup(page, "/nearby");
-    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+    // The list when there is a location, the empty prompt when there is not.
+    await expect(page.locator("#inspectorBody .nearest-item, #inspectorBody .empty").first()).toBeVisible();
     await waitForUiToSettle(page);
   });
 
@@ -299,5 +300,36 @@ test.describe("Panel and camera move together", () => {
       return point.x >= rect.x && point.x <= rect.x + rect.width && point.y >= rect.y && point.y <= rect.y + rect.height;
     });
     expect(visible, "the linked place is not left under the panel").toBe(true);
+  });
+
+  test.describe("without a location fix", () => {
+    test.use({ geolocation: undefined, permissions: [] });
+
+    test("a search pick made from a shrunken panel frames the place above the expanded panel, in one move", async ({ page }) => {
+      await page.evaluate(() => { state.userLocation = null; });
+      await page.locator("#searchToggle").click();
+      await page.fill("#mapSearchInput", "oak");
+      const result = page.locator("#mapSearchResults .nearest-item").first();
+      await expect(result).toBeVisible();
+      const defaultHeight = await heightOf(page);
+      await shrinkPanel(page);
+      await watchCamera(page);
+      await result.click();
+      await expect(page.locator("#inspectorTitle")).not.toHaveText("Search");
+      await expectDefaultSize(page, defaultHeight);
+      await expectNoFitAfterPanelSettles(page);
+      const framing = await page.evaluate(() => {
+        const rect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
+        const point = worldToScreen(selectedCompassTarget().point);
+        return {
+          noLocation: !state.userLocation,
+          offCentre: Math.hypot(point.x - (rect.x + rect.width / 2), point.y - (rect.y + rect.height / 2)),
+          inside: point.x >= rect.x && point.x <= rect.x + rect.width && point.y >= rect.y && point.y <= rect.y + rect.height,
+        };
+      });
+      expect(framing.noLocation, "the pick was made without a location fix").toBe(true);
+      expect(framing.inside, "the picked place sits above the expanded panel, not under it").toBe(true);
+      expect(framing.offCentre, "centred in the area the expanded panel leaves, not in the area the small panel left").toBeLessThan(40);
+    });
   });
 });
