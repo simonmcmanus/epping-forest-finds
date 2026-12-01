@@ -22,10 +22,12 @@ GOLD_BOTTOM = (226, 161, 60)    # #e2a13c -- and ends bottom-right
 LEAF_HEIGHT = 0.62              # leaf height as a fraction of the tile
 MASKABLE_LEAF_HEIGHT = 0.50     # smaller, to clear Android's circular crop
 FAVICON_LEAF_HEIGHT = 0.92      # larger leaf: a tab draws this at 16 px
+ADMIN_TOP    = (127, 209, 214)  # #7fd1d6 -- light teal, top-left
+ADMIN_BOTTOM = (74, 167, 181)   # #4aa7b5 -- fading to a deeper teal
 
 
-def gold_tile(size):
-    """A square of the gold gradient, top-left to bottom-right."""
+def gold_tile(size, top=GOLD_TOP, bottom=GOLD_BOTTOM):
+    """A square of a gradient (gold by default), top-left to bottom-right."""
     tile = Image.new("RGB", (size, size))
     pixels = tile.load()
     span = max(1, (size - 1) * 2)
@@ -33,7 +35,7 @@ def gold_tile(size):
         for x in range(size):
             t = (x + y) / span
             pixels[x, y] = tuple(
-                round(a + (b - a) * t) for a, b in zip(GOLD_TOP, GOLD_BOTTOM)
+                round(a + (b - a) * t) for a, b in zip(top, bottom)
             )
     return tile
 
@@ -68,14 +70,15 @@ def place_leaf(tile, height_fraction):
     return tile
 
 
-def make_icon(size, path, shape="rounded", height_fraction=LEAF_HEIGHT):
+def make_icon(size, path, shape="rounded", height_fraction=LEAF_HEIGHT,
+              top=GOLD_TOP, bottom=GOLD_BOTTOM):
     """Write one leaf-on-gold icon.
 
     shape="rounded" leaves the corners transparent, for the manifest icons.
     shape="square" bleeds the gold to the edge: Apple ignores transparency and
     Android crops the maskable icon to a circle, so neither wants corners.
     """
-    tile = gold_tile(size)
+    tile = gold_tile(size, top, bottom)
     if shape == "rounded":
         tile = round_corners(tile, max(4, int(size * 0.19)))
     else:
@@ -98,6 +101,13 @@ if __name__ == "__main__":
     make_icon(180, os.path.join(OUT, "apple-touch-icon.png"), shape="square")
     make_icon(128, os.path.join(OUT, "favicon.png"), shape="rounded",
               height_fraction=FAVICON_LEAF_HEIGHT)
+
+    # The admin dashboard gets the same oak on a teal tile, so its tab
+    # and iOS home-screen icon are told apart from the app's at a glance.
+    make_icon(128, os.path.join(OUT, "admin-favicon.png"), shape="rounded",
+              height_fraction=FAVICON_LEAF_HEIGHT, top=ADMIN_TOP, bottom=ADMIN_BOTTOM)
+    make_icon(180, os.path.join(OUT, "admin-apple-touch-icon.png"), shape="square",
+              top=ADMIN_TOP, bottom=ADMIN_BOTTOM)
 
     # The bare oak is the logo on the loading screen and onboarding welcome.
     shutil.copyfile(os.path.join(OUT, LEAF), os.path.join(OUT, "trees/logo.png"))

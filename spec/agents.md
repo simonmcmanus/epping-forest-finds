@@ -102,7 +102,8 @@ The lead dispatches; subagents report back without spawning. Default implementat
 these roles when available. If the agents are unavailable, say so and perform the authorized work
 through available tools. Review before pushing, including later fixes and conflict resolutions.
 
-Use one task branch/worktree from `origin/main` per batch. Sequential scoped agents may share that
+Use one task branch/worktree from `origin/main` per batch, named `claude/<title-slug>` from the batch
+title that is also the PR title and the Claude Code session title (`/team` section 1). Sequential scoped agents may share that
 batch worktree with exclusive ownership; concurrent agents must own disjoint files and use separate
 worktrees when isolation is needed. Never edit the same hot file concurrently (`app.html`,
 `js/app.js`, `sw.js`, `spec/*.md`, `test/forest-finds.test.js`). Do not stack on an open PR.
@@ -112,7 +113,7 @@ The lead supplies immutable base/head SHAs, branch/worktree, requirements, file 
 spec headings, risk triggers and test/artifact paths. Reports name findings, reviewed SHA and evidence;
 use `docs/agents/review-contract.md` for the shared format, receipt validity and rerun rules. After
 fixes, rerun affected lenses and tests based on dependencies; architecture/shared-contract changes
-or uncertain impact require the full selected review set. Stop after three unsuccessful repair rounds.
+or uncertain impact require the full selected review set. Stop after five unsuccessful repair rounds.
 
 Use `node scripts/pr-status.js <PR> --state /tmp/<batch>-pr-state.json` for compact status deltas;
 wake the steward only for an actionable change, not unchanged pending checks or the missing `verified` label.
@@ -199,8 +200,9 @@ so. Never claim completion while required checks, actionable findings or the own
   by name and is advisory; the real boundaries are the `auto-merge.yml` conditions (human `verified`
   label plus agent APPROVE on the head) and branch protection. It never approves, labels or merges.
 - Flaky tests: preserve the first failure, rerun failed jobs once per head, file one deduplicated
-  issue per test and repair flakes; never skip, quarantine or loosen. See `docs/agents/testing.md`
-  "Flaky tests".
+  issue per test, start a separate fix session for each new flake without being asked (never fix it
+  inside the PR that hit it) and repair flakes; never skip, quarantine or loosen. See
+  `docs/agents/testing.md` "Flaky tests".
 - Unit evidence is local until confirmed by CI. Do not describe a task as complete while checks,
   actionable findings or the owner's `verified` label remain outstanding. Waiting on a person is a
   named waiting state, not a reason to busy-poll or claim completion.

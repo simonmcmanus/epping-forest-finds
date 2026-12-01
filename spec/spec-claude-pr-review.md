@@ -20,7 +20,12 @@ not dispatch the local specialist roster again or repeat formatting/style checks
   Claude App that opens implementation PRs; other bots remain excluded.
   The base checkout supplies trusted review guidance. PR
   titles, descriptions, files and model output remain untrusted review data.
-The context JSON is formatted for bounded line-range reads. Reviewers finish all changed files even
+The review packet scales with the PR: `review-context.json` is small metadata (pinned SHAs, title,
+requirements capped at 10000 characters, one line per changed file with `patch_file`, `patch_bytes`
+and `patch_lines`). Each patch is a real unified-diff file `review-patches/NNNN.patch`, numbered by
+position and never named from the PR-controlled path; `patch_file` is `null` when GitHub supplied
+none. The model reads patches in bounded line ranges; the publisher re-reads files from the API.
+Reviewers finish all changed files even
 after finding a defect; findings do not imply an incomplete review.
 The inspection starts from supplied patches. For each changed behaviour it reads the full governing
 spec section and the source ranges and callers it touches, and reads a full changed file when a
@@ -35,14 +40,16 @@ affected findings and dependencies. Uncertain impact still requires the full app
 
 - The model uses Sonnet with a 60-turn limit and returns structured JSON with
   the reviewed head/base SHAs, a completeness flag and at most 20 P0–P2 findings. A
-  finding names its Standards/Spec axis and a changed line (RIGHT addition or LEFT deletion), and states
-  the concrete triggering state, wrong result and expected correction. A review
+  finding names its Standards/Spec axis, a file in the PR's patch, a side (LEFT/RIGHT) and a line (numbered in the changed file from the hunk headers, not in the patch file), and states
+  the concrete triggering state, wrong result and expected correction. The line may be
+  a changed line (RIGHT addition or LEFT deletion) or an unchanged one. A review
   that cannot finish must return `complete: false`; truncation is not approval.
 - `claude-review`, named **Claude PR review** to retain the required-check name,
   validates the result in workflow-owned JavaScript. It has no repository
   checkout and never executes repository scripts with its write token. It
-  rejects malformed/incomplete results, invalid priorities, off-diff lines and
-  incomplete changed-file lists. Files and reviews are read with pagination.
+  rejects malformed/incomplete results, invalid priorities, unknown files, files
+  without a patch, malformed or duplicate locations and incomplete changed-file lists. A
+  line outside the changed lines is not rejected. Files and reviews are read with pagination.
 - Publication rechecks the current open PR (draft or ready) and its head SHA immediately
   and target base before creating one formal review pinned with `commit_id`. Superseded-head output
   is discarded. Base-only drift on a still-current head fails the required check;
@@ -51,8 +58,13 @@ affected findings and dependencies. Uncertain impact still requires the full app
   before invoking the model. It also rejects PR changes to either CI-owned
   cache marker, including deletion or rename, without spending a model call. The API call pins the review even if a new push races the final
   check. Identical publisher retries on the same head/base do not duplicate reviews.
-- A complete clean result produces an approval; findings produce one
-  `REQUEST_CHANGES` review with concise inline comments and a short axis index.
+- A complete clean result produces an approval; any finding, whether on a changed or an
+  unchanged line, produces one `REQUEST_CHANGES` review with a short axis index. A finding on a
+  changed line becomes an inline comment. Only changed lines are posted inline: a finding on an
+  unchanged line is, by design, published as a note in the review body under
+  "Findings on unchanged lines", giving its path, line, side and text. A result whose findings are
+  all on unchanged lines is still `REQUEST_CHANGES`, with notes in the body and no inline comments.
+  The body points to inline comments only when there are some, otherwise to the unchanged-line notes.
   No model tool can publish, approve or resolve threads. Approval does not claim
   runtime/visual verification and never replaces the human `verified` label.
 

@@ -151,6 +151,8 @@ const DATA_CACHE_OPPORTUNISTIC = [
   "./data/trees/chunk-lat5171_lon14.json",
 
   // Icons
+  "./data/icons/admin-apple-touch-icon.png",
+  "./data/icons/admin-favicon.png",
   "./data/icons/apple-touch-icon.png",
   "./data/icons/art.png",
   "./data/icons/beer.png",

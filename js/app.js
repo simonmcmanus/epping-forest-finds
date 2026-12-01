@@ -3329,7 +3329,13 @@ function placeDataNoteHtml() {
   return `<p class="empty" id="placeDataNote" role="status">Couldn't load all place data. Showing Nearby.</p>`;
 }
 
+// The Nearby list always ends with a quiet "Something missing from here?" control (report.js), on
+// every view including the no-location one, since the walker may be where the list is wrong.
 function overviewNearestHtml() {
+  return `${overviewNearestListHtml()}${nearbyMissingToggleHtml()}`;
+}
+
+function overviewNearestListHtml() {
   const navigationHtml = `${placeDataNoteHtml()}${filterRailHtml()}`;
   if (!state.userLocation) {
     // A /nearby/<slug> category page -- a subfilter's own, or a whole group's -- lands here with
