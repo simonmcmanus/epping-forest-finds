@@ -1391,6 +1391,17 @@ test("Community groups stay together while zooming (seed memory), and start fres
   });
 });
 
+test("a new visit to the Community screen groups from scratch, not from the last visit's build", () => {
+  withCommunityMarks([communityMark("a", 0, "verified"), communityMark("b", 1, "questioned")], 60, (setScale) => {
+    app.resetMarkerGroupMemory();
+    app.buildActiveMapMarkers(app.worldToScreen, false);
+    setScale(70);
+    assert.equal(app.buildActiveMapMarkers(app.worldToScreen, false).length, 1, "fixture: held together by memory at 70px");
+    app.state.selected = { type: "community", item: null }; // leaving and opening the screen again
+    assert.equal(app.buildActiveMapMarkers(app.worldToScreen, false).length, 2, "the new visit shows them apart at 70px");
+  });
+});
+
 test("panning the Community marks moves them instead of regrouping every frame", () => {
   withCommunityMarks([communityMark("a", 0, "verified"), communityMark("b", 1, "questioned"), communityMark("c", 300, "added")], 3, () => {
     app.resetMarkerGroupMemory();

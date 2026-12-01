@@ -587,10 +587,10 @@ test.describe("Community tree verification with location shared", () => {
       await expect.poll(() => markerSizes(page)).toEqual([2]);
       await page.click("#nearbyToggle");
       await expect.poll(() => page.evaluate(() => state.selected)).toBeNull();
-      await page.click("#reportToggle");
-      await expect(page.locator(".community-action-card")).toBeVisible();
       // ...but a new visit at the same scale starts clean, and the two marks are separate.
       await frameTwoMarks(page, 70);
+      await page.click("#reportToggle");
+      await expect(page.locator(".community-action-card")).toBeVisible();
       await expect.poll(() => markerSizes(page)).toEqual([1, 1]);
     });
 
