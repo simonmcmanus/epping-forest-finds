@@ -1063,3 +1063,174 @@ test.describe("Nearby scroll position during live updates", () => {
     });
   }
 });
+
+// A Nearby row held down with the mouse looks the same as under a finger. The colours the browser has actually
+// resolved are read back, so these assert what a walker sees. A flat grey fill is how a disabled card looks, and the
+// beyond-radius rows are grey already, so a pressed row has to read as engaged instead: a green tint, a border
+// deeper than the hover's, and a small sink for visitors who allow motion.
+test.describe("Pressing a Nearby row", () => {
+  test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
+
+  const rgba = (css) => {
+    const [r, g, b, a = 1] = /** @type {string[]} */ (css.match(/[\d.]+/g)).map(Number);
+    return { r, g, b, a };
+  };
+  const over = (top, under) => ({
+    r: top.r * top.a + under.r * (1 - top.a),
+    g: top.g * top.a + under.g * (1 - top.a),
+    b: top.b * top.a + under.b * (1 - top.a),
+    a: 1,
+  });
+  const luminance = ({ r, g, b }) => {
+    const [lr, lg, lb] = [r, g, b].map((c) => { const s = c / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; });
+    return 0.2126 * lr + 0.7152 * lg + 0.0722 * lb;
+  };
+  const contrast = (a, b) => {
+    const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+    return (hi + 0.05) / (lo + 0.05);
+  };
+
+  /** What the row looks like right now: the values the browser has resolved, once its transitions have ended. */
+  async function looks(page, row) {
+    await waitForUiToSettle(page);
+    // The row's own transitions and entrance have ended, so the values are the ones a walker is left looking at.
+    await expect.poll(() => row.evaluate((el) => el.getAnimations().filter((a) => a.effect && a.effect.getComputedTiming().iterations !== Infinity).length)).toBe(0);
+    return row.evaluate((el) => {
+      const cs = getComputedStyle(el);
+      // Related cards on a place's page have no arrow; the Nearby list's rows do.
+      const arrowEl = el.querySelector(".nearest-arrow");
+      const arrow = arrowEl && getComputedStyle(arrowEl);
+      return {
+        background: cs.backgroundColor,
+        border: cs.borderTopColor,
+        opacity: Number(cs.opacity),
+        width: el.getBoundingClientRect().width,
+        name: getComputedStyle(el.querySelector(".nearest-name")).color,
+        meta: getComputedStyle(el.querySelector(".nearest-meta")).color,
+        arrowDisc: arrow && arrow.backgroundColor,
+        arrowGlyph: arrow && arrow.color,
+      };
+    });
+  }
+
+  async function pressAndHold(page, row) {
+    await row.hover();
+    await page.mouse.down();
+    await expect.poll(() => row.evaluate((el) => el.matches(":active"))).toBe(true);
+    return looks(page, row);
+  }
+
+  async function letGo(page) {
+    // Off the row first, so releasing does not open it.
+    await page.mouse.move(1, 1);
+    await page.mouse.up();
+  }
+
+  /** Rest, hover and held-down looks of one row. */
+  async function restHoverPressed(page, row) {
+    await expect(row).toBeVisible();
+    await page.mouse.move(1, 1);
+    const rest = await looks(page, row);
+    await row.hover();
+    const hover = await looks(page, row);
+    const pressed = await pressAndHold(page, row);
+    await letGo(page);
+    return { rest, hover, pressed };
+  }
+
+  function expectEngaged({ rest, hover, pressed }) {
+    expect(pressed.background, "pressing changes the fill").not.toBe(rest.background);
+    expect(pressed.background, "and it is not the hover fill").not.toBe(hover.background);
+    const fill = rgba(pressed.background);
+    expect(fill.g, "the pressed fill leans green, not the neutral grey of a disabled card").toBeGreaterThan(fill.r);
+    expect(fill.g).toBeGreaterThan(fill.b);
+    expect(rgba(pressed.border).a, "the pressed border is deeper than the hover border").toBeGreaterThan(rgba(hover.border).a);
+  }
+
+  const FAR_COWS = (page) => page.evaluate(() => {
+    const origin = nearbyOrigin();
+    state.cows = [0.04, 0.05, 0.06].map((offset, index) => {
+      const latitude = origin.latitude + offset;
+      const longitude = origin.longitude;
+      return { serialNo: `far-cow-${index}`, latitude, longitude, point: projectLonLat(longitude, latitude) };
+    });
+    state.walkingDistanceMinutes = 30;
+    state.showAllOutsideRadius = false;
+    setOverviewFilters(["cows"]);
+    selectOverview();
+  });
+
+  test("pressing a Nearby row fills it with a green tint and deepens its border, instead of greying it", async ({ page }) => {
+    await setup(page);
+    const row = page.locator("#inspectorBody .nearest-item:not(.out-of-radius)").first();
+    expectEngaged(await restHoverPressed(page, row));
+  });
+
+  test("a pressed Nearby row keeps its text and its arrow legible", async ({ page }) => {
+    await setup(page);
+    const row = page.locator("#inspectorBody .nearest-item:not(.out-of-radius)").first();
+    await expect(row).toBeVisible();
+    const { pressed } = await restHoverPressed(page, row);
+    const fill = rgba(pressed.background);
+    expect(contrast(rgba(pressed.name), fill), "the name on the pressed fill").toBeGreaterThanOrEqual(4.5);
+    expect(contrast(rgba(pressed.meta), fill), "the distance line on the pressed fill").toBeGreaterThanOrEqual(4.5);
+    const disc = over(rgba(pressed.arrowDisc), fill);
+    expect(contrast(disc, fill), "the arrow's disc shows against the pressed fill instead of vanishing into it").toBeGreaterThan(1.1);
+    expect(contrast(rgba(pressed.arrowGlyph), disc), "the arrow on its disc").toBeGreaterThanOrEqual(4.5);
+  });
+
+  test("pressing a beyond-radius row responds too, more quietly than a row inside the radius", async ({ page }) => {
+    await setup(page);
+    const inside = page.locator("#inspectorBody .nearest-item:not(.out-of-radius)").first();
+    const insideLooks = await restHoverPressed(page, inside);
+
+    await FAR_COWS(page);
+    const beyond = page.locator("#inspectorBody .nearest-item.out-of-radius").first();
+    await expect(page.locator("#inspectorBody .nearest-item.out-of-radius")).toHaveCount(3);
+    // Settled at the quieter beyond-radius look before it is read: the list swap fades its rows in.
+    await expect(beyond).toHaveCSS("opacity", "0.85");
+    const beyondLooks = await restHoverPressed(page, beyond);
+
+    expect(insideLooks.pressed.background, "an inside row does not take the beyond-radius fill when pressed").not.toBe(beyondLooks.rest.background);
+    expect(beyondLooks.pressed.background, "pressing a beyond-radius row changes its own fill").not.toBe(beyondLooks.rest.background);
+    expect(beyondLooks.pressed.border, "and its border").not.toBe(beyondLooks.rest.border);
+    expect(rgba(beyondLooks.pressed.border).a, "but its border stays lighter than a pressed inside row's").toBeLessThan(rgba(insideLooks.pressed.border).a);
+    expect(beyondLooks.pressed.opacity, "the row stays the quieter beyond-radius row, not dimmer or brighter").toBe(beyondLooks.rest.opacity);
+    expect(beyondLooks.pressed.arrowDisc, "its arrow circle takes a tint instead of staying the grey disc it rests as").not.toBe(beyondLooks.rest.arrowDisc);
+    expect(rgba(beyondLooks.pressed.arrowDisc).g, "a green one").toBeGreaterThan(rgba(beyondLooks.pressed.arrowDisc).r);
+    expect(rgba(beyondLooks.pressed.arrowDisc).a, "quieter than the circle of a pressed inside row").toBeLessThan(rgba(insideLooks.pressed.arrowDisc).a);
+  });
+
+  for (const [motion, label] of [["no-preference", "sinks a little"], ["reduce", "does not change size"]]) {
+    test(`a pressed Nearby row ${label} when the visitor's motion preference is ${motion}`, async ({ page }) => {
+      await setup(page);
+      await page.emulateMedia({ reducedMotion: /** @type {"no-preference" | "reduce"} */ (motion) });
+      const row = page.locator("#inspectorBody .nearest-item:not(.out-of-radius)").first();
+      const { rest, pressed } = await restHoverPressed(page, row);
+      if (motion === "reduce") expect(pressed.width).toBeCloseTo(rest.width, 1);
+      else expect(pressed.width).toBeLessThan(rest.width - 2);
+    });
+  }
+
+  test("pressing a search result responds like a Nearby row", async ({ page }) => {
+    await setup(page);
+    await page.click("#searchToggle");
+    await page.fill("#mapSearchInput", "Railway Bell");
+    expectEngaged(await restHoverPressed(page, page.locator("#mapSearchResults .nearest-item").first()));
+  });
+
+  test("pressing a related card on a place's page responds like a Nearby row, though the card rests flat", async ({ page }) => {
+    await setup(page);
+    await page.click("#searchToggle");
+    await page.fill("#mapSearchInput", "Railway Bell");
+    await page.locator("#mapSearchResults .nearest-item").first().click();
+    await expect(page.locator(".place-detail")).toBeVisible();
+    expectEngaged(await restHoverPressed(page, page.locator(".place-detail a.nearest-item").first()));
+  });
+
+  test("pressing a related card on a tree's page responds like a Nearby row, though the card rests flat", async ({ page }) => {
+    await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+    await expect(page.locator(".tree-detail")).toBeVisible();
+    expectEngaged(await restHoverPressed(page, page.locator(".tree-detail a.nearest-item").first()));
+  });
+});
