@@ -755,6 +755,8 @@ button.settings-toggle.has-update::after {
   gap: 10px;
 }
 
+.search-missing:empty { display: none; }
+
 .search-field {
   display: flex;
   align-items: center;

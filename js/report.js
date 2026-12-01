@@ -428,8 +428,9 @@ function cancelLocationIssueForm(wrapper) {
 }
 
 // "Something missing from here?" at the foot of the Nearby list (nearbyMissingToggleHtml, appended
-// by overviewNearestHtml in js/app.js). Opens its own panel (below), and files
-// at the walker's own accurate fix (the same 30 m rule as the community add-a-tree form). Place and
+// by overviewNearestHtml in js/app.js, and by map-search.js in #mapSearchMissing). Opens its own panel
+// (below). From Nearby it files at the walker's own accurate fix (the same 30 m rule as the community
+// add-a-tree form); from Search only Tree needs that fix, Place and Something else send without one. Place and
 // Something else are "missing-from-nearby" reports for review. Tree needs the printed tag number, the
 // same rules as the add-a-tree form (communityTagUnusable, communityKnownTreeForTag), and goes through
 // communitySubmitReport as a NEW_TREE so it reaches the same review pipeline and outbox.
@@ -463,9 +464,10 @@ function nearbyMissingFromSearch(root) {
 
 function nearbyMissingLocationText(fix = nearbyMissingFix(), tree = nearbyMissingIsTree(), search = false) {
   if (search && !tree) {
-    if (fix.ok) return `We'll include your current location, accurate to about ${Math.max(1, Math.round(fix.accuracy))} m.`;
+    if (fix.ok) return `We'll include where you are now, accurate to about ${Math.max(1, Math.round(fix.accuracy))} m.`;
     return "You don't need to be there. Say where it is in the details.";
   }
+  if (search && !fix.ok) return "Trees need you to be standing at the tree. Choose Place if you're not there.";
   if (fix.ok) {
     const m = Math.max(1, Math.round(fix.accuracy));
     return tree
@@ -491,7 +493,7 @@ function nearbyMissingUpdateLocation() {
 function nearbyMissingFormHtml(search = false, prefill = "") {
   const online = navigator.onLine;
   const choices = NEARBY_MISSING_KINDS.map((kind, index) =>
-    `<label class="nearby-missing-choice"><input type="radio" name="nearbyMissingKind" value="${kind.value}"${index === 0 ? " checked" : ""}> ${kind.label}</label>`).join("");
+    `<label class="nearby-missing-choice"><input type="radio" name="nearbyMissingKind" value="${kind.value}"${kind.value === (search ? "place" : "tree") ? " checked" : ""}> ${kind.label}</label>`).join("");
   return `<div class="report-form">
       <fieldset class="nearby-missing-kinds"><legend class="report-issue-question">What's missing?</legend>${choices}</fieldset>
       <div class="nearby-missing-tree">
@@ -500,9 +502,10 @@ function nearbyMissingFormHtml(search = false, prefill = "") {
           <input class="report-input nearby-missing-tag" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" maxlength="20" placeholder="Printed on the tree's tag, e.g. 11383" required>
         </label>
       </div>
-      <label>Details <span class="community-optional">(needed for Something else; optional for Tree and Place)</span>
+      <label>Details <span class="community-optional">${search ? "(optional: we send what you searched for)" : "(needed for Something else; optional for Tree and Place)"}</span>
         <textarea class="report-textarea" placeholder="What is it, and where exactly?">${escapeHtml(prefill)}</textarea>
       </label>
+      ${search ? `<p class="report-note nearby-missing-search-note">We'll send what you searched for with the report.</p>` : ""}
       ${reportPhotoFieldHtml("nearbyMissingPhoto", "A photo helps us check. Take one, or choose an existing picture.")}
       <p class="report-note nearby-missing-location">${escapeHtml(nearbyMissingLocationText(nearbyMissingFix(), false, search))}</p>
       <p class="report-note">We review every report. The map will not change straight away.</p>
@@ -536,7 +539,7 @@ function openNearbyMissingForm(toggleButton) {
   if (existing) existing.remove(); // a report still sliding out makes way for the new one
   // Opened from the Search results (not the Nearby list): the query pre-fills Details, taken once now so
   // later keystrokes in Search never change it, and Place / Something else need no GPS.
-  const fromSearch = !!(toggleButton && toggleButton.closest && toggleButton.closest("#mapSearchResults"));
+  const fromSearch = !!(toggleButton && toggleButton.closest && toggleButton.closest("#mapSearchMissing"));
   const query = fromSearch ? String(state.searchQuery || "").trim().slice(0, 120) : "";
   const overlay = document.createElement("div");
   overlay.className = "nearby-missing-overlay";
@@ -607,9 +610,9 @@ function cancelNearbyMissingForm(wrapper) {
   const finish = () => {
     if (overlay && !overlay.isConnected) return;
     if (overlay) overlay.remove();
-    // The Search control is re-rendered on every keystroke, so find it again rather than keep a reference.
+    // The Search control can disappear while the panel is open (query cleared), so find it again rather than keep a reference.
     const toggle = fromSearch
-      ? document.querySelector("#mapSearchResults [data-action='nearby-missing']")
+      ? document.querySelector("#mapSearchMissing [data-action='nearby-missing']")
       : document.querySelector("[data-action='nearby-missing']");
     if (toggle) toggle.focus();
   };
@@ -647,6 +650,14 @@ function nearbyMissingClearPhoto(wrapper) {
   if (status) status.textContent = "";
 }
 
+// The Details text as the walker's own note. From Search the query pre-fills Details and is already sent
+// as the details sentence and locationContext.name, so text equal to it (or cleared) is no note.
+function nearbyMissingNote(wrapper, textarea) {
+  const text = String(textarea.value || "").trim();
+  if (nearbyMissingFromSearch(wrapper) && text === String(wrapper.dataset.query || "").trim()) return "";
+  return text;
+}
+
 async function submitNearbyMissingReport(wrapper) {
   if (!wrapper || wrapper.dataset.submitting === "true" || wrapper.dataset.sent === "true") return;
   const textarea = wrapper.querySelector(".report-textarea");
@@ -665,7 +676,7 @@ async function submitNearbyMissingReport(wrapper) {
   const locationLine = wrapper.querySelector(".nearby-missing-location");
   if (locationLine) locationLine.textContent = nearbyMissingLocationText(fix, isTree, fromSearch);
   // From Search only a Tree needs the walker at the spot; Place and Something else send without a fix.
-  if (!fix.ok && (isTree || !fromSearch)) return fail("We need a close, accurate location to send this. " + nearbyMissingLocationText(fix, isTree));
+  if (!fix.ok && (isTree || !fromSearch)) return fail("We need a close, accurate location to send this. " + nearbyMissingLocationText(fix, isTree, fromSearch));
 
   if (isTree && tagInput) {
     const tag = String(tagInput.value || "").trim();
@@ -680,7 +691,7 @@ async function submitNearbyMissingReport(wrapper) {
     if (communityTagUnusable(tag)) return badTag(COMMUNITY_TAG_UNUSABLE_TEXT);
     const known = communityKnownTreeForTag(tag);
     if (known) return badTag(communityTagKnownText(tag, known));
-    const note = String(textarea.value || "").trim();
+    const note = nearbyMissingNote(wrapper, textarea);
     wrapper.dataset.submitting = "true";
     if (submitButton) submitButton.disabled = true;
     statusEl.textContent = "Sending report…";
@@ -717,8 +728,9 @@ async function submitNearbyMissingReport(wrapper) {
 
   const checked = wrapper.querySelector("input[name='nearbyMissingKind']:checked");
   const kind = NEARBY_MISSING_KINDS.find((item) => item.value === (checked && checked.value)) || NEARBY_MISSING_KINDS[0];
-  const note = String(textarea.value || "").trim();
-  if (kind.value === "other" && !note) {
+  const note = nearbyMissingNote(wrapper, textarea);
+  // From Search the query is sent with every report, so it alone says what is missing.
+  if (kind.value === "other" && !note && !fromSearch) {
     if (!statusEl.id) statusEl.id = "nearbyMissingStatus";
     textarea.setAttribute("aria-invalid", "true");
     textarea.setAttribute("aria-describedby", statusEl.id);
