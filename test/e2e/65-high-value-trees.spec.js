@@ -588,6 +588,92 @@ test.describe("High-value trees in the Nearby list", () => {
     await expect(page).toHaveScreenshot("map-high-value-cluster-glow.png", { fullPage: false });
   });
 
+  const verifyEdge = (page) => page.locator("#inspectorBody .community-check .community-verify").evaluate((el) => {
+    const style = getComputedStyle(el);
+    return { color: style.borderTopColor, width: style.borderTopWidth, shadow: style.boxShadow, height: Math.round(el.getBoundingClientRect().height) };
+  });
+
+  test("every Verify button has the darker green edge, on an ordinary card and a high-value one alike", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const rows = await openList(page);
+    await openTreePage(page, rows[0].key);
+    const gold = await verifyEdge(page);
+    await page.goBack();
+    await openTreePage(page, rows[2].key);
+    const plain = await verifyEdge(page);
+    for (const edge of [gold, plain]) {
+      expect(edge.color).toBe("rgb(47, 121, 83)");
+      expect(edge.width).toBe("1px");
+      expect(edge.shadow).toContain("rgb(47, 121, 83)");
+    }
+    expect(gold.height, "the edge adds no height").toBe(plain.height);
+  });
+
+  test.describe("the glint on Verify", () => {
+    test.use({ reducedMotion: "no-preference" });
+    const glint = (page) => page.locator("#inspectorBody .community-check .community-verify").evaluate((el) => getComputedStyle(el, "::before").animationName);
+
+    // The walker arrives at the open tree, as in the check-proximity journeys, and the card wakes up near.
+    const arriveAt = async (page, context, entries) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      const overlay = await mockOverlay(page);
+      overlay.entries = entries;
+      overlay.available = true;
+      await setup(page, "/nearby#tree=r17338");
+      const card = page.locator("#inspectorBody .community-check").first();
+      await expect(card).toHaveAttribute("data-tier", "far");
+      const spot = await page.evaluate(() => ({ latitude: state.selected.item.latitude + 5 / 111320, longitude: state.selected.item.longitude, accuracy: 5 }));
+      await context.setGeolocation(spot);
+      await page.waitForFunction((s) => state.rawUserLocation && Math.abs(state.rawUserLocation.latitude - s.latitude) < 1e-6 && state.userLocation.accuracy === s.accuracy, spot);
+      await expect(card).toHaveAttribute("data-tier", "near");
+      return card;
+    };
+
+    test("plays on a high-value tree in range", async ({ page, context }) => {
+      const card = await arriveAt(page, context, {});
+      await expect(card).toHaveClass(/community-check-high-value/);
+      await expect(card.locator(".community-verify")).toHaveClass(/community-verify-hint/);
+      expect(await glint(page)).toBe("community-verify-sheen");
+    });
+
+    test("never on an ordinary tree in range, which keeps the ring cue only", async ({ page, context }) => {
+      const card = await arriveAt(page, context, { "tree:17338": { s: "confirmed", n: 2, t: 1 } });
+      await expect(card).not.toHaveClass(/community-check-high-value/);
+      await expect(card.locator(".community-verify")).toHaveClass(/community-verify-hint/);
+      expect(await glint(page)).toBe("none");
+    });
+
+    test("is not there while the walker is still far away", async ({ page }) => {
+      const overlay = await mockOverlay(page);
+      overlay.available = true;
+      await setup(page, "/nearby#tree=r17338");
+      const card = page.locator("#inspectorBody .community-check").first();
+      await expect(card).toHaveAttribute("data-tier", "far");
+      await card.locator(".community-quiet-toggle").click();
+      await waitForUiToSettle(page);
+      expect(await glint(page)).toBe("none");
+      await expect(page.locator("#inspectorBody .community-check .community-verify")).not.toHaveClass(/community-verify-hint/);
+    });
+  });
+
+  test("with reduced motion nothing animates on Verify, and its edge stays", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const rows = await openList(page);
+    await openTreePage(page, rows[0].key);
+    await expect(page.locator("#inspectorBody .community-check")).toHaveAttribute("data-tier", "near");
+    await waitForUiToSettle(page);
+    const state = await page.locator("#inspectorBody .community-check .community-verify").evaluate((el) => ({
+      sheen: getComputedStyle(el, "::before").animationName, ring: getComputedStyle(el, "::after").animationName, hint: el.classList.contains("community-verify-hint"), edge: getComputedStyle(el).borderTopColor,
+    }));
+    expect(state).toEqual({ sheen: "none", ring: "none", hint: false, edge: "rgb(47, 121, 83)" });
+    // Even with the cue's class forced on, reduced motion leaves the button still.
+    const forced = await page.locator("#inspectorBody .community-check .community-verify").evaluate((el) => {
+      el.classList.add("community-verify-hint");
+      return { sheen: getComputedStyle(el, "::before").animationName, ring: getComputedStyle(el, "::after").animationName };
+    });
+    expect(forced).toEqual({ sheen: "none", ring: "none" });
+  });
+
   test("under forced colours the row's edge becomes a solid system-colour border, and its wording stays in its name", async ({ page }) => {
     await page.emulateMedia({ forcedColors: "active" });
     const rows = await openList(page);
