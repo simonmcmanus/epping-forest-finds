@@ -12,7 +12,7 @@ const handlerModule = require("../netlify/functions/admin-pin-corrections.js");
 const adminAuth = require("../netlify/functions/lib/admin-auth.js");
 const auth = require("../netlify/functions/lib/auth-session.js");
 const computed = require("../netlify/functions/lib/community-computed.js");
-const { computeCommunityState, distanceMetres } = require("../netlify/functions/lib/community-consensus.js");
+const { computeCommunityState } = require("../netlify/functions/lib/community-consensus.js");
 
 const KEY = "k".repeat(40);
 const AUTH_ENV = { AUTH0_DOMAIN: "tenant.example.auth0.test", AUTH0_CLIENT_ID: "client-id-1", AUTH0_CLIENT_SECRET: "client-secret-1", AUTH_SECRET: KEY };
@@ -66,7 +66,7 @@ test("a tree with a near pin-off report gets one row with the listed and mean re
   assert.equal(row.key, "tree:77");
   assert.equal(row.listedLat, 51.64); assert.equal(row.listedLon, 0.01);
   assert.equal(row.reportedLat, 51.64005); assert.equal(row.reportedLon, 0.01005);
-  assert.equal(row.offsetMetres, Math.round(distanceMetres(51.64, 0.01, 51.64005, 0.01005)));
+  assert.equal(row.offsetMetres, 7); // about 5.6 m north and 3.5 m east of the listed pin
   assert.equal(row.n, 2);
   assert.equal(row.verifiers, 1);
   assert.equal(row.accuracyMetres, 3);

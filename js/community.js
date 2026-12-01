@@ -422,7 +422,11 @@ function communityDisplayScore(score, local, waitingIds) {
 
 // Builds, saves locally (optimistic) and queues one report. Resolves the stored local record.
 async function communitySubmitReport({ kind = "tree", target, status, targetLat, targetLon, newLat, newLon, note, tagNumber, accuracy, photo, adventure = false }) {
-  const here = typeof hasRealLocation === "function" && hasRealLocation() ? state.userLocation : null;
+  // A pin-off report's lat/lon and newLat/newLon must be one and the same fix (the server checks they agree),
+  // so it takes the raw latest fix rather than the smoothed marker, which lags while it glides.
+  const here = typeof hasRealLocation === "function" && hasRealLocation()
+    ? (status === "VERIFIED_OFFSET" ? communityFixLatLon() : state.userLocation)
+    : null;
   const id = communityRandomId();
   const payload = {
     id,

@@ -180,7 +180,6 @@ test.describe("Community tree verification", () => {
     await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
     await context.setOffline(true);
     await openCheck(page);
-    await openCheck(page);
     await verifyTree(page, "NOT_HERE");
     // A check returns to Nearby; the browser's back goes to the tree again.
     await page.goBack();
@@ -270,7 +269,6 @@ test.describe("Community tree verification", () => {
       route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) })
     );
     await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
-    await openCheck(page);
     await openCheck(page);
     await verifyTree(page, "NOT_HERE");
     // A check returns to Nearby; the browser's back goes to the tree again.
@@ -1793,7 +1791,7 @@ test.describe("A tree check in two steps", () => {
     await expect(page.locator(".community-verify")).toHaveCount(0);
     await expect(page.locator(".community-or")).toHaveCount(0);
     await expect(page.locator(".tree-detail")).toBeVisible();
-    await page.waitForTimeout(300);
+    await expect(page.locator(".community-mine")).toHaveCount(0);
     expect(posted).toHaveLength(0);
   });
 
@@ -1832,7 +1830,6 @@ test.describe("A tree check in two steps", () => {
     await page.locator(`${FIND}[data-status='VERIFIED_OFFSET']`).click();
     await expect(page.locator(".community-status")).toContainText("Turn on location and stand at the tree");
     await expect(page.locator(".tree-detail")).toBeVisible();
-    await page.waitForTimeout(300);
     expect(posted).toHaveLength(0);
   });
 
@@ -1841,8 +1838,31 @@ test.describe("A tree check in two steps", () => {
     await page.locator(".community-verify").click();
     await page.locator(`${FIND}[data-status='VERIFIED_OFFSET']`).click();
     await expect(page.locator(".community-status")).toContainText("accurate to about 80 m right now; this needs 10 m or better");
-    await page.waitForTimeout(300);
     expect(posted).toHaveLength(0);
+  });
+
+  test("a fix with no accuracy figure yet is refused for a pin a little off", async ({ page }) => {
+    const posted = await openTree(page, { accuracy: NaN });
+    await page.locator(".community-verify").click();
+    await page.locator(`${FIND}[data-status='VERIFIED_OFFSET']`).click();
+    await expect(page.locator(".community-status")).toContainText("Waiting for a GPS fix. This needs one within 10 m.");
+    await expect(page.locator(".community-mine")).toHaveCount(0);
+    expect(posted).toHaveLength(0);
+  });
+
+  test("a pin a little off made while the You marker is still gliding sends one consistent fix the server accepts", async ({ page }) => {
+    const { validateReport } = require("../../netlify/functions/lib/community-consensus");
+    const posted = await openTree(page);
+    // The raw latest fix is about 40 m from the smoothed marker, which has not caught up.
+    await page.evaluate(() => {
+      state.rawUserLocation = { ...state.userLocation, latitude: state.userLocation.latitude + 0.00036, accuracy: 5 };
+      state.locationGlide = {};
+    });
+    await verifyTree(page, "VERIFIED_OFFSET");
+    await expect.poll(() => posted.length).toBe(1);
+    expect(posted[0].lat).toBe(posted[0].newLat);
+    expect(posted[0].lon).toBe(posted[0].newLon);
+    expect(validateReport(posted[0])).toBeNull();
   });
 
   test("a 25 m fix is refused for a pin a little off, an 8 m fix is accepted", async ({ page }) => {
@@ -1851,7 +1871,6 @@ test.describe("A tree check in two steps", () => {
     await expect(page.locator(`${FIND}[data-status='VERIFIED_OFFSET']`)).toContainText("Needs a GPS fix within 10 m");
     await page.locator(`${FIND}[data-status='VERIFIED_OFFSET']`).click();
     await expect(page.locator(".community-status")).toContainText("accurate to about 25 m right now; this needs 10 m or better");
-    await page.waitForTimeout(300);
     expect(posted).toHaveLength(0);
     await page.evaluate(() => { state.userLocation = { ...state.userLocation, accuracy: 8 }; communityUpdateRangeNotes(); });
     await expect(page.locator(`${FIND}[data-status='VERIFIED_OFFSET']`)).toContainText("The tree is here; the map pin is slightly off");
