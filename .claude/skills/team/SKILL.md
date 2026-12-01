@@ -121,6 +121,13 @@ Right after the draft PR is opened, subscribe the session to its events with `su
 sticky ready-gate comment. Events then arrive as turns, so the lead can end a turn while CI runs and
 still handle the result. The hourly sweep in section 7 is the backstop when this session has ended.
 
+Do not wait for the whole rollup. A single red required check is news on its own: on each wake-up
+(and on any check-run completion event) run `node scripts/pr-status.js` and act on the first failed
+required check at once, while the other jobs are still running. Record the failed job name and time
+in the sticky ready-gate comment straight away. If the subscription only delivers events when the whole
+run completes, poll `pr-status.js` on a bounded platform wait while jobs are pending, so a failure is
+still seen early. Never let a red check sit unread until the last job finishes.
+
 Every batch turn ends with the lead evaluating the ready gate and recording exactly one outcome:
 (a) gate satisfied: mark the PR ready (`update_pull_request` with `draft: false`); or (b) gate open:
 update the sticky Ready gate comment (below) naming the single blocker or waiting state (for
@@ -244,7 +251,8 @@ and human discussion, and prints only `{"changed":false}` when nothing moved sin
 `mergeable: UNKNOWN` means GitHub has not computed mergeability yet: retry later and never treat it as clean.
 Subscribe to events with `subscribe_pr_activity` (section 5 requires this right after the PR is opened)
 and record that the subscription is in place; otherwise use bounded platform waits and state that limitation.
-Dispatch `pr-steward` only for an actionable change:
+Dispatch `pr-steward` only for an actionable change. A failed, cancelled, timed-out or missing required
+check is actionable as soon as it completes, even while other checks on the head are still pending:
 
 - a failed, cancelled, timed-out or missing required check on the current head;
 - a head with no CI (only Netlify ran);
