@@ -177,6 +177,45 @@ test.describe("High-value trees on the map", () => {
     expect(gain[2], "confirmed by two people").toBeLessThan(NO_GAIN);
   });
 
+  test("a map group with a high-value tree in it glows too, and only once the overlay has arrived", async ({ page }) => {
+    const overlay = await mockOverlay(page);
+    await setup(page, "/nearby");
+    await frameThreeLoneTrees(page);
+    await page.evaluate(() => { settleClusterJoinAnimations(); });
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    const goldAroundClusters = () => page.evaluate(() => {
+      const ctx = els.canvas.getContext("2d");
+      const dpr = pixelRatio();
+      const scale = state.canvasMotion.scale || 1;
+      return buildActiveMapMarkers(worldToScreen).filter((m) => m.items.length > 1 && m.itemsByType.tree).map((m) => {
+        const size = clusterBadgeGeometry(m.screenPt.x, m.screenPt.y, m.items.length, dpr, 1).size;
+        const R = size * 0.32;
+        const cx = m.screenPt.x;
+        const cy = m.screenPt.y - R * 1.3;
+        const reach = Math.ceil(R * 1.8);
+        const side = Math.round(reach * 2 * scale);
+        const data = ctx.getImageData(Math.round((cx - reach) * scale), Math.round((cy - reach) * scale), side, side).data;
+        let gold = 0;
+        for (let y = 0; y < side; y += 1) for (let x = 0; x < side; x += 1) {
+          const dist = Math.hypot(x / scale - reach, y / scale - reach);
+          if (dist < R * 1.3 || dist > R * 1.8) continue;
+          const i = (y * side + x) * 4;
+          if (data[i] - data[i + 2] > 45 && data[i + 1] - data[i + 2] > 30 && data[i] > data[i + 1] - 6 && data[i + 3] > 200) gold += 1;
+        }
+        return gold;
+      });
+    });
+    const plain = await goldAroundClusters();
+    expect(plain.length, "the scene has map groups with trees in them").toBeGreaterThan(0);
+    overlay.available = true;
+    await page.evaluate(() => communityLoadOverlay());
+    await page.waitForFunction(() => communityOverlay.generatedAt > 0);
+    await settleMapIconsAndDraw(page);
+    const after = await goldAroundClusters();
+    expect(after.some((value, index) => value - plain[index] > GLOW_GAIN), "a group of never-checked trees glows").toBe(true);
+  });
+
   test("nothing glows while the community overlay has not arrived", async ({ page }) => {
     const { keys, plain } = await openScene(page, { loads: false });
     await page.evaluate(() => { requestDraw(); });
@@ -262,11 +301,11 @@ test.describe("High-value trees in the Nearby list", () => {
   const rowOf = (page, key) => page.locator(`.nearest-item[data-overview-type="tree"][data-overview-key="${key}"]`);
 
   // The first four tree rows, nearest first, as { key, target }.
-  async function firstFourRows(page) {
+  async function firstFiveRows(page) {
     await page.evaluate(() => { setOverviewFilters(["trees"]); selectOverview(); });
     const rows = page.locator('#inspectorBody .nearest-item[data-overview-type="tree"]');
-    await expect(rows.nth(3)).toBeAttached();
-    return rows.evaluateAll((els) => els.slice(0, 4).map((el) => {
+    await expect(rows.nth(4)).toBeAttached();
+    return rows.evaluateAll((els) => els.slice(0, 5).map((el) => {
       const key = el.getAttribute("data-overview-key");
       return { key, target: `tree:${key.slice(1)}` };
     }));
@@ -276,12 +315,13 @@ test.describe("High-value trees in the Nearby list", () => {
   async function openList(page, { loads = true } = {}) {
     const overlay = await mockOverlay(page, { loads });
     await setup(page, "/nearby");
-    const rows = await firstFourRows(page);
+    const rows = await firstFiveRows(page);
     overlay.entries = { [rows[1].target]: { s: "verified", n: 1, t: 1 }, [rows[2].target]: { s: "confirmed", n: 2, t: 1 } };
-    await page.evaluate((target) => {
+    await page.evaluate(([target, target5]) => {
       communityWriteLocal({ ...communityReadLocal(), [target]: { id: "mine-1", status: "VERIFIED", ts: Date.now() } });
       communityRefreshVerifiedSlots();
-    }, rows[3].target);
+      communityWriteLocal({ ...communityReadLocal(), [target5]: { id: "mine-2", status: "NOT_HERE", ts: Date.now() } });
+    }, [rows[3].target, rows[4].target]);
     overlay.available = true;
     if (loads) await page.evaluate(() => communityLoadOverlay());
     return rows;
@@ -313,6 +353,11 @@ test.describe("High-value trees in the Nearby list", () => {
     await expect(mine).toHaveClass(/is-verified/);
     await expect(mine).not.toHaveClass(/is-high-value/);
     await expect(mine).not.toContainText(/Not checked yet|second check/);
+    // A tree this walker reported a problem with is amber, never gold, and carries no high-value wording.
+    const reported = rowOf(page, rows[4].key);
+    await expect(reported).toHaveClass(/is-reported/);
+    await expect(reported).not.toHaveClass(/is-high-value/);
+    await expect(reported).not.toContainText(/Not checked yet|second check/);
     // The cue adds no height: the row is as tall as one with no cue.
     const heights = await Promise.all([never, once, confirmed].map(async (row) => (await row.boundingBox()).height));
     expect(Math.abs(heights[0] - heights[2])).toBeLessThan(1.5);
@@ -366,6 +411,61 @@ test.describe("High-value trees in the Nearby list", () => {
     await expect(page.locator("#inspectorBody .nearest-item[data-overview-type='tree'].is-high-value").first()).toBeAttached();
   });
 
+  async function openTreePage(page, key) {
+    const row = rowOf(page, key);
+    await row.scrollIntoViewIfNeeded();
+    await row.click();
+    await page.locator("#inspectorBody .community-check").first().waitFor({ state: "attached" });
+  }
+
+  test("tapping a cued tree shows a gold check card that says what a check earns, and verifying removes both", async ({ page }) => {
+    const rows = await openList(page);
+    await openTreePage(page, rows[0].key);
+    const card = page.locator("#inspectorBody .community-check").first();
+    await expect(card).toHaveClass(/community-check-high-value/);
+    await expect(card).toContainText("Nobody has checked this tree yet. Verify it within 10 m to earn 1 point, plus 1 more when someone else confirms it.");
+    expect(await card.evaluate((el) => getComputedStyle(el).borderTopColor)).toBe("rgb(197, 139, 0)");
+    const toggle = page.locator("#inspectorBody .community-quiet-toggle");
+    if (await toggle.isVisible() && (await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+    await page.click("[data-action='community-report'][data-status='VERIFIED']");
+    await expect(rowOf(page, rows[0].key)).toHaveClass(/is-verified/);
+    await openTreePage(page, rows[0].key);
+    await expect(page.locator("#inspectorBody .community-check").first()).not.toHaveClass(/community-check-high-value/);
+    await expect(page.locator("#inspectorBody .community-high-value-note")).toHaveCount(0);
+  });
+
+  test("a verified-once tree's card says one person has checked it and that a check earns 2 points", async ({ page }) => {
+    const rows = await openList(page);
+    await openTreePage(page, rows[1].key);
+    const card = page.locator("#inspectorBody .community-check").first();
+    await expect(card).toHaveClass(/community-check-high-value/);
+    await expect(card).toContainText("One person has checked this tree. Verify it within 10 m to earn 2 points.");
+  });
+
+  test("a confirmed tree's card has no gold edge and no sentence", async ({ page }) => {
+    const rows = await openList(page);
+    await openTreePage(page, rows[2].key);
+    await expect(page.locator("#inspectorBody .community-check").first()).not.toHaveClass(/community-check-high-value/);
+    await expect(page.locator("#inspectorBody .community-high-value-note")).toHaveCount(0);
+  });
+
+  for (const [which, index, words, name] of [
+    ["not checked yet", 0, "Nobody has checked this tree yet", "tree-detail-high-value-unchecked.png"],
+    ["needs a second check", 1, "One person has checked this tree", "tree-detail-high-value-second.png"],
+  ]) {
+    test(`snapshot: tree detail, high-value check card (${which})`, async ({ page }) => {
+      await page.clock.setFixedTime(FROZEN_NOW);
+      const rows = await openList(page);
+      await openTreePage(page, rows[index].key);
+      const card = page.locator("#inspectorBody .community-check").first();
+      await expect(card).toHaveClass(/community-check-high-value/);
+      await expect(card).toContainText(words);
+      await waitForUiToSettle(page);
+      await settleMapIconsAndDraw(page);
+      await expect(page).toHaveScreenshot(name, { fullPage: false });
+    });
+  }
+
   test("under forced colours the row's edge becomes a solid system-colour border, and its wording stays in its name", async ({ page }) => {
     await page.emulateMedia({ forcedColors: "active" });
     const rows = await openList(page);
@@ -388,7 +488,7 @@ test.describe("High-value trees in the Nearby list", () => {
     await expect(page.locator("#inspectorBody .nearest-item.is-high-value")).toHaveCount(0);
     await expect(rowOf(page, rows[3].key)).toHaveClass(/is-verified/);
     await page.evaluate(() => {
-      document.querySelectorAll("#inspectorBody .nearest-list > li").forEach((li, index) => { if (index > 3) li.style.display = "none"; });
+      document.querySelectorAll("#inspectorBody .nearest-list > li").forEach((li, index) => { if (index > 4) li.style.display = "none"; });
     });
     await rowOf(page, rows[0].key).scrollIntoViewIfNeeded();
     await waitForUiToSettle(page);
@@ -402,9 +502,10 @@ test.describe("High-value trees in the Nearby list", () => {
     await expect(rowOf(page, rows[0].key)).toHaveClass(/is-high-value/);
     await expect(rowOf(page, rows[1].key).locator(".nearest-community-slot")).toContainText("Needs a second check");
     await expect(rowOf(page, rows[3].key)).toHaveClass(/is-verified/);
-    // Only the four rows under test, so the picture does not depend on what else is nearby.
+    await expect(rowOf(page, rows[4].key)).toHaveClass(/is-reported/);
+    // Only the five rows under test, so the picture does not depend on what else is nearby.
     await page.evaluate(() => {
-      document.querySelectorAll("#inspectorBody .nearest-list > li").forEach((li, index) => { if (index > 3) li.style.display = "none"; });
+      document.querySelectorAll("#inspectorBody .nearest-list > li").forEach((li, index) => { if (index > 4) li.style.display = "none"; });
     });
     await rowOf(page, rows[0].key).scrollIntoViewIfNeeded();
     await waitForUiToSettle(page);
