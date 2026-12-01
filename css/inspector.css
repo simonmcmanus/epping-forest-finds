@@ -2543,8 +2543,9 @@ dd {
 .community-log-item:has(.community-log-name a:focus-visible) { outline: 2px solid var(--tree); outline-offset: 2px; }
 /* A Your Finds tile the user's own status marks wears the Nearby ring (see the ring rules by .nearest-item.is-verified):
    no border colour of its own, hovered or pressed either. Written with :has() to out-rank the link tile's states above.
+   The doubled class lifts it level with the pressed rule's :not(:has(...)), which would otherwise tint the ring green.
    There is no just-checked animation here; the resting ring shows with reduced motion too. */
-.community-log-item:is(.is-verified, .is-reported):has(.community-log-name a):is(:hover, :active) { border-color: transparent; }
+.community-log-item.community-log-item:is(.is-verified, .is-reported):has(.community-log-name a):is(:hover, :active) { border-color: transparent; }
 /* The link's own ring is dropped only where :has() lets the tile show its ring instead; a WebView without :has()
    keeps the link's own focus indicator. */
 @supports selector(:has(a)) {

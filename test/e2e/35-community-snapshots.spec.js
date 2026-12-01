@@ -195,6 +195,34 @@ test.describe("Community screen snapshots", () => {
     await expect(page.locator("#communityLog")).toHaveScreenshot("community-your-finds-row-pressed.png");
   });
 
+  test("snapshot: community screen, pressed reported Your Finds tile", async ({ page }) => {
+    const now = FROZEN_NOW.getTime();
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await page.addInitScript(({ now, treeKey, placeKey }) => {
+      if (localStorage.getItem("seeded-reported-pressed")) return;
+      localStorage.setItem("seeded-reported-pressed", "1");
+      localStorage.setItem("ff-community-local-v1", JSON.stringify({
+        [treeKey]: { id: "snap-rpressed-tree", kind: "tree", status: "NOT_HERE", ts: now - 60_000 },
+        [placeKey]: { id: "snap-rpressed-place", kind: "place", status: "OPEN_CONFIRMED", name: "Bald Faced Stag", ts: now - 120_000 },
+      }));
+    }, { now, treeKey: `tree:${FIXTURE_TREE.recordNumber}`, placeKey: `place:id:${PLACE.id}` });
+    await mockCommunity(page, { me: { signedIn: false } });
+    await openYourFindsLog(page, 2);
+    const rows = page.locator(".community-log-item");
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await settle(page);
+    const pressed = rows.filter({ hasText: "English Oak" });
+    await expect(pressed).toHaveClass(/is-reported/);
+    await expect(pressed.locator(".community-log-name a")).toBeVisible();
+    await pressed.hover({ position: { x: 8, y: 8 } });
+    await page.mouse.down();
+    await expect.poll(() => pressed.evaluate((el) => el.matches(":active"))).toBe(true);
+    // The amber ring stays untinted: the tile's own border is clear and the ring keeps its amber.
+    await expect.poll(() => pressed.evaluate((el) => getComputedStyle(el, "::before").borderTopColor)).toBe("rgb(214, 138, 12)");
+    await expect.poll(() => pressed.evaluate((el) => getComputedStyle(el).borderTopColor)).toBe("rgba(0, 0, 0, 0)");
+    await expect(page.locator("#communityLog")).toHaveScreenshot("community-your-finds-row-pressed-reported.png");
+  });
+
   test("snapshot: community screen, Your Finds row with View on GitHub", async ({ page }) => {
     const now = FROZEN_NOW.getTime();
     await page.clock.setFixedTime(FROZEN_NOW);
