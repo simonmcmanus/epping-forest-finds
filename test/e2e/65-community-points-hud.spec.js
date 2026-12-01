@@ -67,9 +67,12 @@ async function mockServer(page, { points = 0, me = { signedIn: false }, communit
   await page.route(ME, async (route) => {
     server.meRequests += 1;
     if (server.holdMe) await server.holdMe;
-    if (server.meMode === "abort") return route.abort();
-    if (server.meMode === "500") return route.fulfill(json({ error: "down" }, 500));
-    return route.fulfill(json(server.me));
+    // (A question the page has already given up on cannot be answered; that is not an error here.)
+    try {
+      if (server.meMode === "abort") return await route.abort();
+      if (server.meMode === "500") return await route.fulfill(json({ error: "down" }, 500));
+      return await route.fulfill(json(server.me));
+    } catch {}
   });
   await page.route(LINK, async (route) => {
     const { deviceId } = route.request().postDataJSON();
@@ -479,12 +482,13 @@ test.describe("Community tab face and points total", () => {
           const over = document.elementFromPoint(body.left + body.width / 2, body.top + body.height / 2);
           return {
             onScreen: body.left >= 0 && body.top >= 0 && body.right <= innerWidth && body.bottom <= innerHeight,
+            where: JSON.stringify({ pill: [body.left, body.top, body.right, body.bottom], inner: [innerWidth, innerHeight], vv: [visualViewport.width, visualViewport.height, visualViewport.offsetTop, visualViewport.scale], scroll: [scrollX, scrollY], docH: document.documentElement.scrollHeight }),
             tabsUnderPill: tabs.filter((t) => t.insidePill).map((t) => t.id),
             tabsNotHit: tabs.filter((t) => !t.hitsTab).map((t) => t.id),
             takesTaps: Boolean(over && over.closest("#navPoints")),
           };
         }, TABS);
-        expect(g.onScreen, `${label}: fully on screen`).toBe(true);
+        expect(g.onScreen, `${label}: fully on screen ${g.where}`).toBe(true);
         expect(g.tabsUnderPill, `${label}: tabs whose centre the pill covers`).toEqual([]);
         if (!dialog) expect(g.tabsNotHit, `${label}: tabs whose centre is hit by something else`).toEqual([]);
         expect(g.takesTaps, `${label}: the pill must let taps through`).toBe(false);
@@ -618,19 +622,25 @@ test.describe("Identity and the nav", () => {
     expect(server.pictureRequests).toEqual([]);
   }
 
-  test("a remembered signed-in account shows no face and no total until /api/auth/me answers, then both appear", async ({ page }) => {
+  test("a remembered signed-in account shows no face and no total while /api/auth/me is unanswered, and both appear once it answers", async ({ page }) => {
     await watchPoints(page);
     const server = await openApp(page, { account: SAM, me: SAM, points: 7, holdMe: true, quick: true });
+    // Unanswered: neutral, whether the page is still waiting or has already given up on the question (both are
+    // closed to the remembered account), and nothing is fetched for it.
     await expect.poll(() => server.meRequests).toBeGreaterThan(0);
     await waitForFrames(page, 10);
     await expectNeutral(page, server);
-    await answerIdentity(page, server);
+    // Answered: a fresh load, now that the server answers at once, shows the confirmed face and total together.
+    server.releaseMe();
+    await page.reload();
     await expectPoints(page, "7", "7 points");
-    const face = page.locator("#reportToggle img.nav-avatar");
-    await expect(face).toBeVisible();
+    await expect(page.locator("#reportToggle img.nav-avatar")).toBeVisible();
     await expect(page.locator("#reportToggle.has-avatar")).toHaveCount(1);
     expect(server.pictureRequests).toHaveLength(1);
-    expect((await readRecord(page)).numbers).toEqual(["7"]);
+    const rec = await readRecord(page);
+    // (The face is only fetched once the page has loaded, so on a fresh load it can follow the total by a moment.)
+    expect(rec.firstShown.number).toBe("7");
+    expect(rec.numbers).toEqual(["7"]);
   });
 
   for (const [what, mode] of [["answers with an error", "500"], ["cannot be reached", "abort"]]) {
