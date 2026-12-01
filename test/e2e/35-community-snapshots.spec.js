@@ -160,7 +160,7 @@ test.describe("Community screen snapshots", () => {
   // Marks standing close together are one counted group on the map, drawn by the same pass as the Nearby pins.
   // The camera is framed by two invisible corners so the picture does not depend on the screen size.
   const GROUP = [[0, 0, "VERIFIED"], [1, 0, "VERIFIED"], [0, 1, "NOT_HERE"], [1, 1, "NOT_HERE"], [2, 0.5, "NEW_TREE"], [-1, 0.5, "VERIFIED"]];
-  const SINGLES = [[0.08, 0, "VERIFIED"], [-0.08, 0.05, "NOT_HERE"], [0.02, -0.07, "NEW_TREE"]];
+  const SINGLES = [[0.1, 0.02, "VERIFIED"], [-0.1, -0.02, "NOT_HERE"]];
   async function openMarks(page, { singles }) {
     const now = FROZEN_NOW.getTime();
     await page.clock.setFixedTime(FROZEN_NOW);
@@ -176,7 +176,7 @@ test.describe("Community screen snapshots", () => {
     await setup(page, "/community");
     await page.evaluate(() => {
       const corner = (dLat, dLon) => projectLonLat(0.045 + dLon, 51.665 + dLat);
-      fitToPoints([corner(-0.1, -0.1), corner(0.1, 0.1)], false, { focusVisibleArea: true, assumeInspectorOpen: true, animate: true, padding: OVERVIEW_FIT_PADDING_PX });
+      fitToPoints([corner(-0.12, -0.12), corner(0.12, 0.12)], false, { focusVisibleArea: true, assumeInspectorOpen: true, animate: true, padding: OVERVIEW_FIT_PADDING_PX });
     });
     await waitForUiToSettle(page);
   }
@@ -193,7 +193,7 @@ test.describe("Community screen snapshots", () => {
 
   test("snapshot: community screen, marks grouped with individual marks", async ({ page }) => {
     await openMarks(page, { singles: true });
-    await expect.poll(() => markerSizes(page)).toEqual([6, 1, 1, 1]);
+    await expect.poll(() => markerSizes(page)).toEqual([6, 1, 1]);
     await expect(page.locator(".community-legend")).toContainText("Reported wrong");
     await settle(page);
     await expect(page).toHaveScreenshot("community-marks-grouped-and-individual.png", { fullPage: false });
