@@ -1044,7 +1044,6 @@ function resetData(app) {
   app.reconcileMarkerPauses();
   app.state.dataLoaded = true;
   app.state.selectionTransition.viewportPending = false;
-  app.state.inspectorMinimizeTransitionPending = false;
   app.state.selectionTransition.mapHeld = false;
   app.state.selectionTransition.startedAt = null;
   app.state.selectionTransition.outgoingIconLookup = null;

@@ -420,7 +420,6 @@ const state = {
     outgoingIconLookup: null,
     outgoingStartOpacity: 1,
   },
-  inspectorMinimizeTransitionPending: false,
   selectionMapTransitionToken: null,
   viewportAnimationFrame: null,
   viewportAnimationFrom: null,

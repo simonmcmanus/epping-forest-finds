@@ -1289,14 +1289,13 @@ function focusOverviewItem(type, key) {
   startCameraOriginTransition();
   state.nearbyAnchor = null;
 
-  // A list pick returns the panel to its expanded default, and the camera frames the place against that
-  // settled footprint in one zoom (zoomToSelection), started together with the panel's own expansion.
-  // reframe: false because the expand must not also re-centre the previous selection first.
-  springInspectorBack({ reframe: false });
   if (type === "tree") {
     const tree = findTreeByHashKey(key);
     if (!tree) return;
     const metres = distanceFromUser(tree);
+    // The item exists: the panel returns to its expanded default, and the one camera move below (zoomToSelection)
+    // is aimed at that settled footprint. reframe: false so the expand does not re-centre the old selection first.
+    springInspectorBack({ reframe: false });
     state.selected = { type: "tree", item: tree };
     syncHashFromSelection();
     showTreeDetails(tree, metres, "Nearest tree");
@@ -1311,6 +1310,7 @@ function focusOverviewItem(type, key) {
     const place = findPlaceByHashKey(key);
     if (!place) return;
     const metres = distanceFromUser(place);
+    springInspectorBack({ reframe: false });
     state.selected = { type: "landmark", item: place };
     syncHashFromSelection();
     showLandmarkDetails(place, metres);
@@ -1325,6 +1325,7 @@ function focusOverviewItem(type, key) {
     const cow = findCowByKey(key);
     if (!cow) return;
     const metres = distanceFromUser(cow);
+    springInspectorBack({ reframe: false });
     state.selected = { type: "cow", item: cow };
     syncHashFromSelection();
     showCowDetails(cow, metres);
@@ -1339,6 +1340,7 @@ function focusOverviewItem(type, key) {
     const path = findPathByHashKey(key);
     if (!path) return;
     const metres = distanceFromUserToPath(path);
+    springInspectorBack({ reframe: false });
     state.selected = { type: "path", item: path };
     syncHashFromSelection();
     showPathDetails(path, metres);
@@ -1353,6 +1355,7 @@ function focusOverviewItem(type, key) {
     const water = findWaterByHashKey(key);
     if (!water) return;
     const metres = distanceFromUser(water);
+    springInspectorBack({ reframe: false });
     state.selected = { type: "water", item: water };
     syncHashFromSelection();
     showWaterDetails(water, metres);
@@ -1462,7 +1465,6 @@ function holdSelectionMapUntilCameraSettles() {
 }
 
 function zoomToSelection() {
-  state.inspectorMinimizeTransitionPending = false;
   holdSelectionMapUntilCameraSettles();
   const startCamera = () => {
     state.selectionTransition.viewportPending = false;
