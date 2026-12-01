@@ -239,7 +239,7 @@ function communityRefreshFeatures() {
       communityFeaturesMemory = { community: Boolean(data && data.community), at: Date.now() };
       try { localStorage.setItem(COMMUNITY_FEATURES_KEY, JSON.stringify(communityFeaturesMemory)); } catch {}
       if (typeof applyFeatureGates === "function") applyFeatureGates();
-      communityRefreshVerifiedSlots();
+      communityRefreshStatusSlots();
       // A first location fix may have arrived while the feature response was in flight. Re-run
       // the location invitation now that the gate is known instead of relying on a timing-sensitive
       // retry from the location pipeline.
@@ -449,7 +449,7 @@ async function communitySubmitReport({ kind = "tree", target, status, targetLat,
     : Number.isFinite(Number(targetLat)) && Number.isFinite(Number(targetLon)) && communityRange(Number(targetLat), Number(targetLon)).state !== "near");
   local[key] = { id, status, ts: Date.now(), lat: markLat, lon: markLon, ...(adventure ? { adventure: true } : {}), ...(far ? { far: true } : {}), ...(tagNumber ? { name: `Tree ${tagNumber}` } : {}) };
   communityWriteLocal(local);
-  communityRefreshVerifiedSlots();
+  communityRefreshStatusSlots();
   // The local record above is what the screen shows; queueing (an IndexedDB write) can be slow, so it
   // never holds the optimistic state back.
   outboxAdd({ id, url: COMMUNITY_REPORT_URL, payload })
@@ -496,7 +496,7 @@ function communityBadgeHtml(entry) {
 
 // The verified marker for a tree sits in its top row, beside the walking-distance pill. Its detail
 // opens in flow under that row when tapped (never over the page). Both are rendered into slots that
-// communityRefreshVerifiedSlots() fills once the overlay arrives.
+// communityRefreshStatusSlots() fills once the overlay arrives.
 function communityVerifiedEntry(target) {
   const entry = target && communityOverlay.entries[target];
   const shared = entry && (entry.s === "verified" || entry.s === "confirmed") ? entry : null;
@@ -609,7 +609,7 @@ function communityNearestClueSlotHtml(type, item) {
 }
 
 // A row for something the user has checked keeps a quiet ring (the class is rendered with the row and kept in
-// step by communityRefreshVerifiedSlots), so checked items stay marked on later visits: green (is-verified) for
+// step by communityRefreshStatusSlots), so checked items stay marked on later visits: green (is-verified) for
 // their own verify or confirm, amber (is-reported) for their own problem report. The two are mutually exclusive
 // because the own status is a single value. Only the user's own report marks a row: other people's overlay state
 // shows in the clue alone.
@@ -633,7 +633,7 @@ function communityStatusRowState(status) {
   return status === "VERIFIED" || status === "OPEN_CONFIRMED" ? "verified" : "reported";
 }
 
-function communityRefreshVerifiedSlots() {
+function communityRefreshStatusSlots() {
   communityLiveAll(".nearest-community-slot").forEach((slot) => {
     slot.innerHTML = communityNearestClueInnerHtml(slot.dataset.communityClueTarget);
     const row = slot.closest(".nearest-item");
@@ -1688,7 +1688,7 @@ async function communityHandleChoice(button, event) {
   await communitySubmitReport({ kind: "tree", target, status, targetLat, targetLon, newLat, newLon, accuracy, adventure: section.dataset.adventure === "1" && status === "VERIFIED" });
   delete section.dataset.editing;
   communityRefreshSections();
-  communityRefreshVerifiedSlots();
+  communityRefreshStatusSlots();
   // The first-location adventure keeps its own +10 card on this screen, so that check stays put.
   if (section.dataset.adventure !== "1" && communityTreeDetailIsOpen(target)) {
     communityReturnToNearbyWithReward(target, status === "VERIFIED", keyboard);
@@ -1713,7 +1713,7 @@ function communityApplyOverlay(data) {
   if (!data || typeof data.entries !== "object") return;
   communityOverlay = { generatedAt: data.generatedAt || 0, entries: data.entries };
   communityRefreshSections({ keepOpenForms: true });
-  communityRefreshVerifiedSlots();
+  communityRefreshStatusSlots();
   if (typeof requestDraw === "function") requestDraw();
 }
 
@@ -2502,7 +2502,7 @@ async function communityHandlePlaceChoice(button, event) {
     delete section.dataset.editing;
     communityRefreshSections();
     communityRefreshPlaceConfirmation(section.dataset.communityTarget);
-    communityRefreshVerifiedSlots();
+    communityRefreshStatusSlots();
     if (communityPlaceDetailIsOpen(section.dataset.communityTarget)) {
       communityReturnToNearbyWithReward(section.dataset.communityTarget, true, keyboard);
       return;
@@ -2543,7 +2543,7 @@ async function communitySendPlace(button, event) {
   delete section.dataset.editing;
   communityRefreshSections();
   communityRefreshPlaceConfirmation(section.dataset.communityTarget);
-  communityRefreshVerifiedSlots();
+  communityRefreshStatusSlots();
   if (communityPlaceDetailIsOpen(section.dataset.communityTarget)) {
     communityReturnToNearbyWithReward(section.dataset.communityTarget, false, keyboard);
     return;
