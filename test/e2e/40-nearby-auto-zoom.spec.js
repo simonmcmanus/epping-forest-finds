@@ -67,11 +67,14 @@ async function framing(page) {
       .sort((a, b) => a.metres - b.metres)
       .slice(0, 5);
     const user = worldToScreen(origin.point);
-    const shown = rows.map((entry) => ({ ...worldToScreen(nearestFitPointForEntry(entry, origin.point)) }));
+    // Full 3D does not draw a row behind you (isBehindTiltHeading is false whenever the phone is flat).
+    const shown = rows.map((entry) => nearestFitPointForEntry(entry, origin.point))
+      .filter((point) => !isBehindTiltHeading(point))
+      .map((point) => ({ ...worldToScreen(point) }));
     const inside = (s) => s.x >= rect.x && s.x <= rect.x + rect.width && s.y >= rect.y && s.y <= rect.y + rect.height;
     const ringPx = walkingRadiusWorldUnits() * state.viewport.scale;
     return {
-      total: rows.length,
+      total: shown.length,
       visible: shown.filter(inside).length,
       farthestPx: Math.max(0, ...shown.map((s) => Math.hypot(s.x - user.x, s.y - user.y))),
       halfVisiblePx: Math.min(rect.width, rect.height) / 2,
@@ -148,6 +151,26 @@ async function browseNearbySpot(page) {
 
 const zoomButton = (page) => page.getByRole("button", { name: /^Zoom to nearest/ });
 
+// Holds the phone up facing north at `beta` degrees of pitch: full 3D (first-person pivot, what is behind you not drawn)
+// or, with map3d false as in production, the gentle tilt. The compass reads as live, as it does on a phone.
+async function holdPhoneUp(page, { map3d, beta }) {
+  await page.evaluate(({ map3d: full, beta: pitch }) => {
+    state.map3dEnabled = full;
+    state.compassHeadingTarget = 0; state.compassHeading = 0; state.renderedNavigationHeading = 0;
+    state.compassLastEventAt = performance.now();
+    window.__keepCompassFresh = setInterval(() => { state.compassLastEventAt = performance.now(); }, 50);
+    state.tiltBetaTarget = pitch; state.tiltBetaSmoothed = pitch;
+    requestDraw();
+  }, { map3d, beta });
+  await page.waitForFunction(() => tiltActive());
+  await waitForUiToSettle(page);
+}
+
+// The camera's circle, in metres, the five-row frame's, and the scale: one reading of "what is framed now".
+const framedNow = (page) => page.evaluate(() => ({
+  radius: nearbyCameraRadiusMetres(), frame: nearbyFrameRadiusMetres(), scale: state.viewport.scale,
+}));
+
 test.describe("Nearby auto zoom", () => {
   test("Nearby opens on the five-row frame once its data has landed, with no action from the reader", async ({ page }) => {
     await openNearby(page);
@@ -219,6 +242,37 @@ test.describe("Nearby auto zoom", () => {
       return opened / state.viewport.scale;
     });
     expect(ratio, "the camera is on the five-row frame, not the walking ring").toBeGreaterThan(0.97);
+    expect(ratio).toBeLessThan(1.03);
+  });
+
+  test("Nearby opens on the five-row frame when the phone is already tilted at load", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    // The trees are held until the phone is up, so the data lands on a tilted camera.
+    let release;
+    const held = new Promise((resolve) => { release = resolve; });
+    await page.route("**/data/trees/index.json*", async (route) => { await held; await route.continue().catch(() => {}); });
+    await page.addInitScript(() => localStorage.setItem("ff-tree-adventure-seen-v1", "1"));
+    try {
+      await page.goto("/nearby");
+      await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded && Boolean(state.userLocation), null, { timeout: 20_000 });
+      await holdPhoneUp(page, { map3d: true, beta: 60 });
+      expect(await page.evaluate(() => state.nearbyInitialAdoptionDone), "precondition: the data has not landed yet").toBe(false);
+    } finally {
+      release();
+    }
+    await page.waitForFunction(
+      () => state.nearbyInitialAdoptionDone && !state.nearbyDataLanded && state.viewportAnimationFrame == null,
+      null, { timeout: 20_000 },
+    );
+    const ratio = await page.evaluate(() => {
+      const opened = state.viewport.scale;
+      stopViewportAnimation();
+      ensureOverviewTargetsVisible({ animate: false, force: true });
+      return opened / state.viewport.scale;
+    });
+    expect(await page.evaluate(() => tiltActive()), "still tilted").toBe(true);
+    expect(ratio, "the tilted camera it opened on is the five-row frame, not the walking ring").toBeGreaterThan(0.97);
     expect(ratio).toBeLessThan(1.03);
   });
 
@@ -415,24 +469,34 @@ test.describe("Nearby auto zoom", () => {
     await expect(zoomButton(page)).toBeVisible();
   });
 
-  test("under 3D tilt a wheel zoom does not offer the button until the phone is lowered", async ({ page }) => {
-    await openNearby(page);
-    await seedTrees(page, [60, 70, 80, 90, 100, 150]);
-    await page.evaluate(() => {
-      state.map3dEnabled = true;
-      state.compassHeadingTarget = 0; state.compassHeading = 0; state.renderedNavigationHeading = 0;
-      state.tiltBetaTarget = 60; state.tiltBetaSmoothed = 60;
-      state.compassLastEventAt = performance.now();
-      window.__keepCompassFresh = setInterval(() => { state.compassLastEventAt = performance.now(); }, 50);
+  for (const [name, map3d] of [["full 3D", true], ["the production gentle tilt", false]]) {
+    test(`in ${name} a wheel zoom offers the button, and one tap eases the tilted camera back onto the nearest five`, async ({ page }) => {
+      await openNearby(page);
+      await seedTrees(page, [60, 70, 80, 90, 100, 150]);
+      await holdPhoneUp(page, { map3d, beta: 60 });
+      await page.evaluate(() => { stopViewportAnimation(); ensureOverviewTargetsVisible({ animate: false, force: true }); });
+      await waitForUiToSettle(page);
+      const framed = await framing(page);
+      expect(framed.total, "precondition: the tilted view draws some of the five").toBeGreaterThan(0);
+      expect(framed.visible, "and they are all on screen").toBe(framed.total);
+      await wheelZoom(page, 300);
+      await waitForUiToSettle(page);
+      await expect(zoomButton(page), "offered under tilt exactly as flat").toBeVisible();
+      await expect(zoomButton(page)).toHaveText("Zoom to nearest 5");
+      expect((await framing(page)).scale, "precondition: the wheel moved the tilted camera").toBeLessThan(framed.scale * 0.8);
+      const moved = await intermediateScalesWhenButtonPressed(page);
+      expect(moved.end / moved.start, "the tap really moves the tilted camera").toBeGreaterThan(1.3);
+      expect(moved.between, "in one eased move, not a cut").toBeGreaterThan(0);
+      await expect(zoomButton(page)).toBeHidden();
+      await expect(page.locator("#nearbyZoomStatus")).toHaveText(/^Zoomed to the nearest 5/);
+      await expect(page.locator("#inspectorTitle")).toBeFocused();
+      await waitForUiToSettle(page);
+      const after = await framing(page);
+      expect(after.visible, "every row the view draws is on screen").toBe(after.total);
+      expect(after.scale / framed.scale, "back on the frame").toBeGreaterThan(0.9);
+      expect(after.scale / framed.scale).toBeLessThan(1.1);
     });
-    await expect.poll(() => page.evaluate(() => tiltActive())).toBe(true);
-    await wheelZoom(page, 100);
-    await waitForUiToSettle(page);
-    await expect(zoomButton(page)).toBeHidden();
-    await page.evaluate(() => { state.tiltBetaTarget = 0; state.tiltBetaSmoothed = 0; requestDraw(); });
-    await expect.poll(() => page.evaluate(() => tiltActive())).toBe(false);
-    await expect(zoomButton(page)).toBeVisible();
-  });
+  }
 
   test("the button names how many rows it will frame when fewer than five are in the radius", async ({ page }) => {
     await openNearby(page);
@@ -707,41 +771,37 @@ test.describe("Nearby auto zoom", () => {
     expect((await page.evaluate(() => state.viewport.scale)) / before, "the browse's zoom survives Settings").toBeCloseTo(1, 2);
   });
 
-  test("a pinch while the phone is tilted a little carries the zoom on screen, with no single-frame step", async ({ page }) => {
-    await openNearby(page);
-    await seedTrees(page, [60, 70, 80, 90, 100, 150]);
-    await page.evaluate(() => {
-      state.map3dEnabled = true;
-      state.compassHeadingTarget = 0; state.compassHeading = 0; state.renderedNavigationHeading = 0;
-      state.compassLastEventAt = performance.now();
-      window.__keepCompassFresh = setInterval(() => { state.compassLastEventAt = performance.now(); }, 50);
-      state.tiltBetaTarget = 20; state.tiltBetaSmoothed = 20; // inside the first 30 degrees of rotateX
+  for (const [name, map3d, beta] of [["a little", false, 20], ["in full 3D", true, 60]]) {
+    test(`a pinch while the phone is tilted ${name} carries the zoom on screen, with no single-frame step`, async ({ page }) => {
+      await openNearby(page);
+      await seedTrees(page, [60, 70, 80, 90, 100, 150]);
+      await holdPhoneUp(page, { map3d, beta });
+      const before = await framedNow(page);
+      expect(before.radius, "precondition: the tilted camera is on the five-row frame").toBe(before.frame);
+      const scales = await page.evaluate(() => new Promise((resolve) => {
+        const out = [];
+        const rect = els.canvas.getBoundingClientRect();
+        let frame = 0;
+        const tick = () => {
+          if (frame === 3) {
+            // A tiny wheel step: it changes the radius, which is the moment auto zoom turns off.
+            els.canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: 8, clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height * 0.2, bubbles: true, cancelable: true }));
+          }
+          alignHeadingUpNavigationViewport();
+          draw();
+          out.push(state.viewport.scale);
+          frame += 1;
+          if (frame < 30) requestAnimationFrame(tick); else resolve(out);
+        };
+        requestAnimationFrame(tick);
+      }));
+      // Precondition: the wheel really took the zoom (a wheel that changed nothing could not fail this test).
+      expect(await page.evaluate(() => state.nearbyAutoZoomOff), "the wheel turned auto zoom off").toBe(true);
+      let largest = 1;
+      for (let i = 1; i < scales.length; i++) largest = Math.max(largest, scales[i] / scales[i - 1], scales[i - 1] / scales[i]);
+      expect(largest, "the largest single-frame step across the flip").toBeLessThan(1.2);
     });
-    await page.waitForFunction(() => tiltActive() && tiltRotateXDeg() < NEARBY_TILT_FRAME_BLEND_DEG * 0.9);
-    await waitForUiToSettle(page);
-    const scales = await page.evaluate(() => new Promise((resolve) => {
-      const out = [];
-      const rect = els.canvas.getBoundingClientRect();
-      let frame = 0;
-      const tick = () => {
-        if (frame === 3) {
-          // A tiny wheel step: it changes the radius, which is the moment auto zoom turns off.
-          els.canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: 8, clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height * 0.2, bubbles: true, cancelable: true }));
-        }
-        alignHeadingUpNavigationViewport();
-        draw();
-        out.push(state.viewport.scale);
-        frame += 1;
-        if (frame < 30) requestAnimationFrame(tick); else resolve(out);
-      };
-      requestAnimationFrame(tick);
-    }));
-    // Precondition: the wheel really took the zoom (a wheel that changed nothing could not fail this test).
-    expect(await page.evaluate(() => state.nearbyAutoZoomOff), "the wheel turned auto zoom off").toBe(true);
-    let largest = 1;
-    for (let i = 1; i < scales.length; i++) largest = Math.max(largest, scales[i] / scales[i - 1], scales[i - 1] / scales[i]);
-    expect(largest, "the largest single-frame step across the flip").toBeLessThan(1.2);
-  });
+  }
 
   test("the button never overlaps the sheet's handle while the sheet is dragged tall, and returns after un-minimizing", async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== "mobile", "the bottom-sheet layout is the phone layout");
@@ -800,19 +860,12 @@ test.describe("Nearby auto zoom", () => {
     const status = page.locator("#nearbyZoomStatus");
     await expect(status).toHaveText("Zoom to nearest 5");
     await zoomButton(page).focus();
-    // Tilt the phone: the button goes while it has focus.
-    await page.evaluate(() => {
-      state.map3dEnabled = true;
-      state.compassHeadingTarget = 0; state.compassHeading = 0; state.renderedNavigationHeading = 0;
-      state.tiltBetaTarget = 60; state.tiltBetaSmoothed = 60;
-      state.compassLastEventAt = performance.now();
-      window.__keepCompassFresh = setInterval(() => { state.compassLastEventAt = performance.now(); }, 50);
-      requestDraw();
-    });
+    // Minimize the sheet: the button goes while it has focus.
+    await page.evaluate(() => { setInspectorMinimized(true); syncNearbyZoomButton(); });
     await expect(zoomButton(page)).toBeHidden();
     expect(await page.evaluate(() => document.activeElement && document.activeElement !== document.body), "focus did not fall to the page").toBe(true);
     await expect(status).toHaveText("");
-    await page.evaluate(() => { state.tiltBetaTarget = 0; state.tiltBetaSmoothed = 0; requestDraw(); });
+    await page.evaluate(() => { setInspectorMinimized(false); syncNearbyZoomButton(); });
     await expect(zoomButton(page)).toBeVisible();
     await expect(status, "announced again on re-appearing").toHaveText("Zoom to nearest 5");
   });
@@ -856,37 +909,43 @@ test.describe("Nearby auto zoom", () => {
     expect(visible, "the focus target lies inside the scroller's visible box").toBe(true);
   });
 
-  test("raising the phone with auto zoom on never steps the zoom in a single frame", async ({ page }) => {
-    await openNearby(page);
-    await seedTrees(page, [60, 70, 80, 90, 100, 150]);
-    await page.evaluate(() => {
-      state.map3dEnabled = true;
-      state.compassHeadingTarget = 0; state.compassHeading = 0; state.renderedNavigationHeading = 0;
-      state.compassLastEventAt = performance.now();
-      window.__keepCompassFresh = setInterval(() => { state.compassLastEventAt = performance.now(); }, 50);
+  for (const [name, map3d, top] of [["the production gentle tilt", false, 40], ["full 3D", true, 85]]) {
+    test(`raising the phone in ${name} with auto zoom on never steps the zoom in a single frame, and the frame stays the circle`, async ({ page }) => {
+      await openNearby(page);
+      await seedTrees(page, [60, 70, 80, 90, 100, 150]);
+      await page.evaluate((full) => {
+        state.map3dEnabled = full;
+        state.compassHeadingTarget = 0; state.compassHeading = 0; state.renderedNavigationHeading = 0;
+        state.compassLastEventAt = performance.now();
+        window.__keepCompassFresh = setInterval(() => { state.compassLastEventAt = performance.now(); }, 50);
+      }, map3d);
+      await waitForUiToSettle(page);
+      const sweep = await page.evaluate((peak) => new Promise((resolve) => {
+        const betas = [];
+        for (let b = 0; b <= peak; b += 1) betas.push(b);
+        for (let b = peak; b >= 0; b -= 1) betas.push(b);
+        const scales = [];
+        const radii = [];
+        let i = 0;
+        const next = () => {
+          if (i >= betas.length) { resolve({ scales, radii, frame: nearbyFrameRadiusMetres() }); return; }
+          state.tiltBetaTarget = betas[i]; state.tiltBetaSmoothed = betas[i];
+          // What the compass tick does each frame while the phone is held up: re-solve the camera, un-forced.
+          alignHeadingUpNavigationViewport();
+          draw();
+          radii.push(nearbyCameraRadiusMetres());
+          i += 1;
+          requestAnimationFrame(() => { scales.push(state.viewport.scale); next(); });
+        };
+        next();
+      }), top);
+      let largest = 1;
+      for (let i = 1; i < sweep.scales.length; i++) largest = Math.max(largest, sweep.scales[i] / sweep.scales[i - 1], sweep.scales[i - 1] / sweep.scales[i]);
+      expect(largest, `the largest single-frame step across a 0 to ${top} to 0 degree sweep (${sweep.scales.length} frames)`).toBeLessThan(1.2);
+      expect(new Set(sweep.radii).size, "the camera's circle is the same at every angle, crossing the tilt threshold both ways").toBe(1);
+      expect(sweep.radii[0]).toBe(sweep.frame);
     });
-    await waitForUiToSettle(page);
-    const steps = await page.evaluate(() => new Promise((resolve) => {
-      const betas = [];
-      for (let b = 0; b <= 30; b += 1) betas.push(b);
-      for (let b = 30; b >= 0; b -= 1) betas.push(b);
-      const scales = [];
-      let i = 0;
-      const next = () => {
-        if (i >= betas.length) { resolve(scales); return; }
-        state.tiltBetaTarget = betas[i]; state.tiltBetaSmoothed = betas[i];
-        // What the compass tick does each frame while the phone is held up: re-solve the camera, un-forced.
-        alignHeadingUpNavigationViewport();
-        draw();
-        i += 1;
-        requestAnimationFrame(() => { scales.push(state.viewport.scale); next(); });
-      };
-      next();
-    }));
-    let largest = 1;
-    for (let i = 1; i < steps.length; i++) largest = Math.max(largest, steps[i] / steps[i - 1], steps[i - 1] / steps[i]);
-    expect(largest, `the largest single-frame step across a 0 to 30 to 0 degree sweep (${steps.length} frames)`).toBeLessThan(1.2);
-  });
+  }
 
   // Presses the button in-page and counts the scales the camera shows strictly between where it started and where it
   // lands: easing shows some, a cut shows none.
@@ -1108,40 +1167,60 @@ test.describe("Nearby auto zoom", () => {
     expect(after / browse).toBeLessThan(1.05);
   });
 
-  test("at the production tilt mapping the camera eases from the frame to the ring by 35 degrees and the button stays away", async ({ page }) => {
+  test("at the production tilt mapping the camera keeps the five-row frame at every pitch and the button stays offered", async ({ page }) => {
     await openNearby(page);
     await seedTrees(page, [60, 70, 80, 90, 100, 150]);
     await wheelZoom(page, 100);
     await expect(zoomButton(page)).toBeVisible(); // flat: the reader has zoomed, the button is offered
+    // map3dEnabled stays false, as in production: gentle tilt, rotateX = 64 x (beta - 12) / 48.
     const results = await page.evaluate(async () => {
-      // map3dEnabled stays false, as in production: gentle tilt, rotateX = 64 x (beta - 12) / 48.
       state.compassHeadingTarget = 0; state.compassHeading = 0; state.renderedNavigationHeading = 0;
       state.compassLastEventAt = performance.now();
       window.__keepCompassFresh = setInterval(() => { state.compassLastEventAt = performance.now(); }, 50);
       // Auto zoom on again for the measurement (the reader's zoom is not what is being measured).
       resetNearbyAutoZoom();
       const out = [];
-      out.push({ beta: 0, radius: nearbyCameraRadiusMetres(), frame: nearbyFrameRadiusMetres(), ring: walkingDistanceToMetres(state.walkingDistanceMinutes) });
-      for (const beta of [15, 25, 35]) {
+      for (const beta of [0, 15, 25, 35, 60]) {
         state.tiltBetaTarget = beta; state.tiltBetaSmoothed = beta;
         alignHeadingUpNavigationViewport();
         draw();
         await new Promise((r) => requestAnimationFrame(() => r()));
-        out.push({ beta, radius: nearbyCameraRadiusMetres(), rotateX: tiltRotateXDeg() });
+        out.push({ beta, radius: nearbyCameraRadiusMetres(), frame: nearbyFrameRadiusMetres(), rotateX: tiltRotateXDeg() });
       }
       return out;
     });
-    const [flat, b15, b25, b35] = results;
-    const ring = flat.ring;
-    const eff = (r) => (r == null ? ring : r);
-    expect(eff(flat.radius)).toBeCloseTo(flat.frame, 3);
-    expect(eff(b15.radius), "15 degrees: almost the frame").toBeGreaterThanOrEqual(flat.frame);
-    expect(eff(b25.radius), "25 degrees: further towards the ring").toBeGreaterThanOrEqual(eff(b15.radius));
-    expect(b35.radius, "35 degrees: the ring exactly").toBeNull();
-    expect(b35.rotateX).toBeGreaterThanOrEqual(30);
-    // Tilted above 12 degrees the button is not offered (flat Nearby only), even for a reader who has zoomed.
+    for (const reading of results) expect(reading.radius, `${reading.beta} degrees: the frame, not the ring`).toBe(reading.frame);
+    expect(results.at(-1).rotateX, "precondition: the last reading is well into the tilt").toBeGreaterThan(30);
+    // Tilted, a reader who has zoomed is offered the way back, as flat.
     await page.evaluate(() => { state.nearbyAutoZoomOff = true; state.nearbyZoomOffByGesture = true; state.nearbyZoomRatio = null; requestDraw(); });
-    await expect(zoomButton(page)).toBeHidden();
+    await expect(zoomButton(page)).toBeVisible();
+  });
+
+  test("turning the heading round in 3D leaves the framing alone, whichever of the nearest five are behind you", async ({ page }) => {
+    await openNearby(page);
+    await seedTrees(page, [60, 70, 80, 90, 100, 150]);
+    await holdPhoneUp(page, { map3d: true, beta: 60 });
+    const readings = await page.evaluate(() => {
+      const out = [];
+      for (const heading of [0, 90, 180, 270]) {
+        state.compassHeading = heading; state.compassHeadingTarget = heading; state.renderedNavigationHeading = heading;
+        stopViewportAnimation();
+        ensureOverviewTargetsVisible({ animate: false, force: true });
+        draw();
+        const origin = nearbyOrigin();
+        const behind = overviewItemsForActiveFilter()
+          .filter((entry) => !entry.outOfRadius).sort((a, b) => a.metres - b.metres).slice(0, 5)
+          .filter((entry) => isBehindTiltHeading(entry.item.point)).length;
+        out.push({ heading, scale: state.viewport.scale, radius: nearbyCameraRadiusMetres(), frame: nearbyFrameRadiusMetres(), behind, origin: Boolean(origin) });
+      }
+      return out;
+    });
+    expect(new Set(readings.map((r) => r.behind)).size, "precondition: which of the five are behind you changes as you turn").toBeGreaterThan(1);
+    expect(Math.max(...readings.map((r) => r.behind)), "precondition: full 3D hides a nearest row behind you").toBeGreaterThan(0);
+    for (const reading of readings) {
+      expect(reading.radius, `facing ${reading.heading}: a hidden nearest row still counts toward the frame`).toBe(reading.frame);
+      expect(reading.scale / readings[0].scale, `facing ${reading.heading}`).toBeCloseTo(1, 2);
+    }
   });
 
   test("the 'Zoomed to the nearest N' announcement is cleared after a few seconds", async ({ page }) => {
@@ -1167,6 +1246,37 @@ test.describe("Nearby auto zoom snapshots", () => {
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("nearby-free-view-zoom-button.png", { fullPage: false });
+  });
+
+  // Full 3D facing north, the camera on its tilted fit and the compass steady, so the frame is the same every run.
+  async function holdPhoneUpAndSettle(page) {
+    await holdPhoneUp(page, { map3d: true, beta: 60 });
+    await page.evaluate(() => {
+      clearInterval(window.__keepCompassFresh);
+      stopViewportAnimation();
+      ensureOverviewTargetsVisible({ animate: false, force: true });
+    });
+    await waitForUiToSettle(page);
+  }
+
+  test("snapshot: Nearby, tilted with the framed map", async ({ page }) => {
+    await openNearby(page, { suppressAdventure: true });
+    await holdPhoneUpAndSettle(page);
+    const framed = await framedNow(page);
+    expect(framed.radius, "the tilted camera is on the five-row frame").toBe(framed.frame);
+    await expect(zoomButton(page)).toBeHidden();
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("nearby-tilted-framed-map.png", { fullPage: false });
+  });
+
+  test("snapshot: Nearby, tilted with zoom button", async ({ page }) => {
+    await openNearby(page, { suppressAdventure: true });
+    await holdPhoneUpAndSettle(page);
+    await wheelZoom(page, 100);
+    await expect(zoomButton(page)).toHaveText("Zoom to nearest 5");
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("nearby-tilted-zoom-button.png", { fullPage: false });
   });
 
   test("snapshot: Nearby, zoom button with one row", async ({ page }) => {
