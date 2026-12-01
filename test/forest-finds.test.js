@@ -922,6 +922,8 @@ globalThis.__forestFindsTest = {
   pointsHudAbort,
   pointsHudRefreshWaiting,
   pointsHudOnOutboxChange,
+  pointsHudOnOutboxSent,
+  pointsHudInit,
   pointsHudResolveIdentity,
   pointsHudRingScale,
   communityRefreshAccount,
@@ -17866,6 +17868,37 @@ test("a check made between the account answer and the end of the link celebrates
     await refreshing;
     assert.deepEqual([hudFace(fx).src, fx.shown()], [HUD_FACE_B, "21"], "then B's face with B's total, which has the check in it");
     assert.equal(fx.chips().length + fx.animations.length, 0, "shown quietly");
+  });
+});
+
+test("a report the outbox has just delivered is not counted again when a score that already includes it arrives before the queue's next change event", async () => {
+  await withPointsHud(async (fx) => {
+    fx.setScore(6);
+    app.pointsHudSync();
+    const entry = await fx.submit({ target: "tree:1", status: "VERIFIED" });
+    fx.settle();
+    assert.equal(fx.shown(), "7");
+    // The outbox sends it: the Community handler stamps sentAt, the nav is told too.
+    const detail = { item: { id: entry.id, url: "/api/community/report" }, ok: true, response: {} };
+    app.windowStub.dispatchEvent("outbox:sent", detail);
+    app.pointsHudOnOutboxSent({ detail });
+    // The refreshed score (built after the send) includes it, before the queue says anything.
+    fx.setScore(7, Date.now() + 60000);
+    app.pointsHudSync();
+    assert.equal(fx.shown(), "7", "not 8");
+  });
+});
+
+test("a held nav follows the browser going offline, where the last known linked account stands", async () => {
+  await withPointsHud(async (fx) => {
+    hudRememberAccountA(app.localStorage);
+    fx.setOnline(true);
+    app.pointsHudInit(); // wires the page's listeners
+    assert.equal(fx.root.hidden, true, "online and unconfirmed: neutral");
+    fx.setOnline(false);
+    app.windowStub.dispatchEvent("offline");
+    assert.equal(fx.root.hidden, false, "offline: nobody to ask, the linked account's total shows");
+    assert.equal(fx.shown(), "9");
   });
 });
 

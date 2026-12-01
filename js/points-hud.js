@@ -592,6 +592,14 @@ function pointsHudOnOutboxChange(event) {
   return pointsHudRefreshWaiting();
 }
 
+// A report the outbox has just delivered is no longer waiting: it counts through `sentAt` (stamped by the Community
+// handler of the same event) until a score built after it arrives. Waiting for the queue's next change event to say so
+// would leave a window in which a refreshed score that already includes it is added to it a second time.
+function pointsHudOnOutboxSent(event) {
+  const item = event && event.detail && event.detail.item;
+  if (item && item.id && pointsHudState.waiting.delete(item.id)) pointsHudSync();
+}
+
 // A remembered signed-in account the server has not confirmed yet: ask (the same one /api/auth/me request the score
 // refresh would make a moment later, shared by communityRefreshAccount), and the nav follows the answer.
 function pointsHudResolveIdentity() {
@@ -612,6 +620,9 @@ function pointsHudInit() {
   // not be confirmed offline is confirmed now.
   window.addEventListener("online", () => { pointsHudState.avatarFailed = ""; pointsHudSync(); pointsHudResolveIdentity(); });
   window.addEventListener("outbox:change", pointsHudOnOutboxChange);
+  window.addEventListener("outbox:sent", pointsHudOnOutboxSent);
+  // Going offline ends the wait for an answer nobody can give: the last known account stands (or stays closed if it was never linked).
+  window.addEventListener("offline", () => pointsHudSync());
   window.addEventListener("storage", (event) => {
     if (!event || !event.key || /^ff-(community|features)/.test(event.key)) pointsHudSync();
   });
