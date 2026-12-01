@@ -160,8 +160,8 @@ function roundedPinPath(ctx, x, y, left, top, width, height, radius, pointerHalf
 // The cue for a high-value tree (see communityHighValueKind, js/community.js): a soft gold halo and a thin
 // gold edge behind the pin, in the same gold the Nearby row's edge uses (--gold-tint's rgb and --c-reward).
 // Static, and well below the first-location highlight's pulsing disc, which still paints over it.
-const HIGH_VALUE_GLOW_RING = "rgba(197, 139, 0, 0.5)";
-const HIGH_VALUE_GLOW_REACH = 1.8;      // halo radius, in pin-head radii (R)
+const HIGH_VALUE_GLOW_RING = "rgba(197, 139, 0, 0.7)";
+const HIGH_VALUE_GLOW_REACH = 2.0;      // halo radius, in pin-head radii (R)
 const HIGH_VALUE_GLOW_SPRITE_PX = 128;
 let _highValueGlowSprite;
 
@@ -177,9 +177,9 @@ function highValueGlowSprite() {
     if (g) {
       const mid = HIGH_VALUE_GLOW_SPRITE_PX / 2;
       const halo = g.createRadialGradient(mid, mid, 0, mid, mid, mid);
-      halo.addColorStop(0, "rgba(240, 184, 58, 0.28)");
-      halo.addColorStop(0.5, "rgba(240, 184, 58, 0.2)");
-      halo.addColorStop(0.75, "rgba(240, 184, 58, 0.08)");
+      halo.addColorStop(0, "rgba(240, 184, 58, 0.45)");
+      halo.addColorStop(0.5, "rgba(240, 184, 58, 0.33)");
+      halo.addColorStop(0.75, "rgba(240, 184, 58, 0.14)");
       halo.addColorStop(1, "rgba(240, 184, 58, 0)");
       g.fillStyle = halo;
       g.fillRect(0, 0, HIGH_VALUE_GLOW_SPRITE_PX, HIGH_VALUE_GLOW_SPRITE_PX);
@@ -200,7 +200,7 @@ function drawHighValuePinGlow(ctx, cx, cy, R, size) {
   // Round joins keep the pin's sharp tip from growing a spike; the pin's own outline is drawn after, as before.
   const join = ctx.lineJoin;
   ctx.strokeStyle = HIGH_VALUE_GLOW_RING;
-  ctx.lineWidth = Math.max(1.5, size * 0.06);
+  ctx.lineWidth = Math.max(1.75, size * 0.07);
   ctx.lineJoin = "round";
   ctx.stroke();
   ctx.lineJoin = join;

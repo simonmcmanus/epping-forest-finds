@@ -1786,11 +1786,14 @@ textarea.report-textarea {
   display: flex; align-items: center; justify-content: flex-start; gap: 9px;
   font: inherit; font-size: 0.88rem; font-weight: 600; line-height: 1.25; text-align: left;
   color: #205b3c; background: #edf5ef; cursor: pointer;
-  box-shadow: none;
+  /* A darker, 2px-looking edge that reads as a button (the app's solid tile green on the pale fill is about 4.9:1): the
+     1px border keeps the box size, the inset shadow adds the second pixel. */
+  border-color: rgb(var(--tile-accent-rgb));
+  box-shadow: inset 0 0 0 1px rgb(var(--tile-accent-rgb));
   transition: background 120ms ease, border-color 120ms ease, transform 120ms ease;
 }
-.community-verify:hover { background: #e3efe7; border-color: rgba(var(--forest-rgb), 0.62); }
-.community-verify:active { transform: translateY(1px); background: var(--tile-press-bg); border-color: var(--tile-press-border); }
+.community-verify:hover { background: #e3efe7; }
+.community-verify:active { transform: translateY(1px); background: var(--tile-press-bg); }
 .community-verify-icon { width: 20px; height: 20px; flex: none; }
 .community-verify-copy { min-width: 0; flex: 1; display: grid; gap: 1px; }
 .community-verify-copy strong { font-size: 0.88rem; font-weight: 650; }
@@ -3477,7 +3480,15 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   content: ""; position: absolute; inset: -1px; border: 2px solid rgba(var(--forest-rgb), 0.5); border-radius: inherit; pointer-events: none;
   animation: community-verify-hint 1.5s ease-out 2;
 }
-.community-check.community-nudge-pulse .community-verify-hint::after { animation: none; display: none; }
+.community-check.community-nudge-pulse .community-verify-hint::after, .community-check.community-nudge-pulse .community-verify-hint::before { animation: none; display: none; }
+/* On a high-value tree, in range, the same two cycles carry a soft glint across the button: a pseudo-element's
+   opacity only, in step with the ring, so there is one timeline, not two. Nothing here runs under reduced motion. */
+.community-check-high-value .community-verify.community-verify-hint::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, 0.75) 50%, transparent 70%);
+  animation: community-verify-sheen 1.5s ease-in-out 2;
+}
+@keyframes community-verify-sheen { 0%, 100% { opacity: 0; } 50% { opacity: 0.85; } }
 @keyframes community-verify-hint { 0% { opacity: 0.7; transform: scale(1); } 100% { opacity: 0; transform: scale(1.07, 1.28); } }
 
 /* A move or fold that must happen at once (first render, reduced motion, content above the reader). */
@@ -3493,7 +3504,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   .community-check[data-tier] .community-here-cue, .community-pointer-slot, .community-pointer-slot.is-shown,
   .community-placeholder, .community-placeholder.is-shown, .community-check .community-quiet-chevron { transition: none !important; }
   .community-check.community-highlight { animation: none; outline: 2px solid var(--tree); outline-offset: 2px; }
-  .community-verify.community-verify-hint::after { animation: none; display: none; }
+  .community-verify.community-verify-hint::after, .community-check-high-value .community-verify.community-verify-hint::before { animation: none; display: none; }
 }
 .community-body .community-correct { width: 100%; margin-top: 8px; }
 /* Unavailable is shown by the dashed border, flat background and grey icon, never by dimming the

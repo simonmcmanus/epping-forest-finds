@@ -125,8 +125,8 @@ function goldAroundPins(page, keys) {
 
 // Gold pixels around a pin, compared with the same pin before the overlay reached it (the ground under each pin
 // differs, so a pin is only ever compared with itself): a glowing pin gains hundreds, a plain one next to none.
-// Measured: a glowing pin gains about 146 gold pixels at desktop dpr and about 1000 at phone dpr, a plain or confirmed one 0.
-const GLOW_GAIN = 40;
+// Measured at the current strength: a glowing pin gains about 210 to 230 gold pixels at desktop dpr and about 1400 to 1650 at phone dpr, a plain or confirmed one 0; the bar is about half the smallest.
+const GLOW_GAIN = 100;
 const NO_GAIN = 20;
 
 async function goldGain(page, keys, plain) {
