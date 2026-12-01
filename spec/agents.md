@@ -102,7 +102,8 @@ The lead dispatches; subagents report back without spawning. Default implementat
 these roles when available. If the agents are unavailable, say so and perform the authorized work
 through available tools. Review before pushing, including later fixes and conflict resolutions.
 
-Use one task branch/worktree from `origin/main` per batch. Sequential scoped agents may share that
+Use one task branch/worktree from `origin/main` per batch, named `claude/<title-slug>` from the batch
+title that is also the PR title and the Claude Code session title (`/team` section 1). Sequential scoped agents may share that
 batch worktree with exclusive ownership; concurrent agents must own disjoint files and use separate
 worktrees when isolation is needed. Never edit the same hot file concurrently (`app.html`,
 `js/app.js`, `sw.js`, `spec/*.md`, `test/forest-finds.test.js`). Do not stack on an open PR.
