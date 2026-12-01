@@ -418,6 +418,9 @@ test.describe("A place picked from an expanded group", () => {
     await page.locator("#inspectorBack").click();
     await expect.poll(() => page.evaluate(() => state.selected)).toBeNull();
     await waitForUiToSettle(page);
+    // The restored group's pins fade back in on the wall clock after Back; sample once that has finished,
+    // so an alpha below 1 can only be a dimmed sibling and never a pin still fading in.
+    await expect.poll(() => page.evaluate(() => mapPinFadeOpacity())).toBe(1);
     await startTrace(page);
     await page.evaluate(() => { requestDraw(); });
     await expect.poll(() => page.evaluate(() => window.__pins.length)).toBeGreaterThan(0);

@@ -1909,6 +1909,10 @@ function moveCamera(targetViewport, durationMs, onComplete, options = {}) {
   // follows its eased path while the origin slides under it. Easing a pivot that starts off the canvas
   // in raw space (assuming origin = pivot and no rotation) swung the whole map during that slide: the
   // selected place flew off the top of the screen and back.
+  // options.keepOnScreenPoints: world points (a selected place) that must stay on the canvas for the
+  // whole of a pivoted move.
+  const keepOnScreen = pivot && Array.isArray(options.keepOnScreenPoints)
+    ? options.keepOnScreenPoints.filter((point) => point && Number.isFinite(point.x) && Number.isFinite(point.y)) : [];
   const pivotRotation = pivot ? headingUpRotationFor(pivot) : null;
   const pivotFromScreen = pivot ? worldToScreen(pivot) : null;
   const pivotToScreen = pivot
@@ -1991,6 +1995,20 @@ function moveCamera(targetViewport, durationMs, onComplete, options = {}) {
         );
         state.viewport.tx = translation.x;
         state.viewport.ty = translation.y;
+        // The pivot's eased path is straight, but a far place drawn relative to it scales with the
+        // zoom, so a deep zoom-out can carry the place itself across and off the canvas mid-move.
+        // Nudge the whole frame by the least amount that keeps each such point on screen.
+        if (keepOnScreen.length && els.canvas) {
+          const margin = 16 * pixelRatio();
+          const live = cameraOriginPoint();
+          for (const point of keepOnScreen) {
+            const drawn = headingUpScreenPointAt(state.viewport, point, pivotRotation, live);
+            const shiftX = Math.max(margin - drawn.x, 0) + Math.min(els.canvas.width - margin - drawn.x, 0);
+            const shiftY = Math.max(margin - drawn.y, 0) + Math.min(els.canvas.height - margin - drawn.y, 0);
+            state.viewport.tx += shiftX;
+            state.viewport.ty += shiftY;
+          }
+        }
       } else {
         const centreX = fromCenter.x + (targetCenter.x - fromCenter.x) * eased;
         const centreY = fromCenter.y + (targetCenter.y - fromCenter.y) * eased;
@@ -6284,7 +6302,8 @@ function animateToHeadingUpNavigationViewport(durationMs = HEADING_UP_NAV_ANIMAT
     scale: targetScale,
     tx: focus.x - userPoint.x * targetScale,
     ty: focusY - userPoint.y * targetScale,
-  }, safeDuration, undefined, { deliberate: Boolean(options.deliberate), pivotWorldPoint: userPoint });
+  }, safeDuration, undefined, { deliberate: Boolean(options.deliberate), pivotWorldPoint: userPoint,
+    keepOnScreenPoints: selectedNavigationTargetPoints() });
 }
 
 function prepareCanvasForDraw() {
