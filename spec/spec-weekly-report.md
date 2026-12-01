@@ -642,10 +642,20 @@ a push to `main` that touches `reports/epping-forest-ledger-*.html`, or by hand 
   PNG is in the checkout the script also waits for its public URL to return 200 before sending (same
   interval and timeout as the page). Editions published before the PNG existed (for example 2026-11-28)
   have none: the email then omits the image and keeps the full text and the "Read online" link.
-- **Size cap.** Gmail clips messages near 102KB, so the HTML is capped at `EMAIL_SIZE_CAP` (90,000 bytes).
-  The concise format is about 25-45KB for every current edition. If an edition ever had so many cards that
-  it would pass the cap, the leads are dropped and only headlines and links are sent. Sections and
-  headlines are never dropped.
+- **Size cap.** Gmail clips messages near 102KB, so the HTML is always under `EMAIL_SIZE_CAP` (90,000
+  bytes). The concise format is about 25-45KB for every current edition. If an edition ever passed the
+  cap, reductions are applied in this fixed order until it fits: headlines only (no leads); then also no
+  stat strip; then also no Sources list; then also no AI note and no map key list; and as a last resort
+  only the first N cards of each section (the largest N that fits). Section titles, their links, both
+  "Read the full Ledger" buttons and the unsubscribe link are never dropped. The map image is kept.
+- **Safety of extracted text.** Edition text is reduced to plain text plus `https` links. Any non-https
+  link (`javascript:`, `data:`, `http:`) is dropped and its label kept as text, and `{{ ... }}` and
+  `{% ... %}` sequences are stripped from everything taken from the edition, because Brevo would render
+  them. The one `{{ unsubscribe }}` tag is the only template tag in the email. Sentence leads do not end
+  at abbreviations such as St., Rd., Dr., Mt., Ave., Mr., Mrs. or No.
+- **Map wait failure.** If the map PNG exists but its public URL does not return 200 within the wait, the
+  run logs that the map is omitted and sends the email without the image. Only the edition page failing to
+  go live fails the edition.
 - **Concurrency.** All runs share one concurrency group (`ledger-send`) and are never cancelled, so runs
   serialise and each run's dedupe sees the campaign an earlier run created; a push and a manual dispatch
   for the same edition cannot both send. The trade-off is that GitHub keeps only one pending run per group,

@@ -867,7 +867,8 @@ jobs:
                  python3 scripts/report/render_report.py /tmp/report-data.json
                Only the rendered HTML and its map picture (the matching
                -map.png beside it, which the Ledger email embeds) this
-               produces get committed, as part
+               produces get committed (before pushing, check `git status`
+               shows no untracked reports/*-map.png left behind), as part
                of the same branch/PR as the data change (or, if the
                changeset was empty, on a small standalone branch/PR of its
                own, same merge rule). Never commit a Markdown copy, working

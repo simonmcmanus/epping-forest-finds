@@ -205,8 +205,12 @@ async function run(dates, deps = {}) {
         log(`edition ${date} file not readable; sending the short email`);
       }
       if (extra.editionHtml && exists(path.join(REPO_ROOT, mapPath(date)))) {
-        await waitUntilLive(date, { fetch: fetchImpl, sleep, now, base, timeoutMs, intervalMs, log, url: mapUrlFor(date, base) });
-        extra.mapUrl = mapUrlFor(date, base);
+        try {
+          await waitUntilLive(date, { fetch: fetchImpl, sleep, now, base, timeoutMs, intervalMs, log, url: mapUrlFor(date, base) });
+          extra.mapUrl = mapUrlFor(date, base);
+        } catch (error) {
+          log(`edition ${date} map image never went live; map omitted from the email (${error.message})`);
+        }
       }
       const matches = await findCampaigns(campaignName(date), call);
       // A draft left by an earlier run whose send failed is sent as it is. If any campaign with the

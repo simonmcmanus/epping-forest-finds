@@ -461,3 +461,66 @@ test("every published edition produces an email well under the cap with its head
     }
   }
 });
+
+// ---- Repair round ----
+const mini = (cardInner, extra = "") =>
+  `<h1 class="title">T</h1><section id="road"><h2 class="section-title">Road</h2><div class="cards"><div class="card warning"><div class="card-head"><h3>Head one</h3></div>${cardInner}</div></div></section>${extra}`;
+const clock = () => { let t = 0; return { now: () => t, sleep: async (ms) => { t += ms; } }; };
+const ctx = { pageUrl: "https://site.test/p.html", label: "x", base: "https://site.test", mapUrl: null };
+
+test("a map image that never goes live is omitted and the edition is still sent", async () => {
+  const world = fakeWorld({ siteStatus: (u) => (u.endsWith("-map.png") ? 404 : 200) });
+  const { options, logs } = opts(world, {}, { readFile: () => editionHtml, exists: () => true, ...clock() });
+  const result = await ledger.run([EDITION], options);
+  assert.deepStrictEqual(result.sent, [EDITION]);
+  assert.strictEqual(world.created.length, 1);
+  assert.ok(!/<img\b/.test(world.created[0].htmlContent));
+  assert.ok(logs.some((l) => /map/i.test(l) && /omitted/i.test(l)));
+});
+
+test("an edition page that never goes live still fails the edition", async () => {
+  const world = fakeWorld({ siteStatus: 404 });
+  const { options } = opts(world, {}, { readFile: () => editionHtml, exists: () => true, ...clock() });
+  await assert.rejects(() => ledger.run([EDITION], options), /never went live/);
+  assert.strictEqual(world.created.length, 0);
+});
+
+test("an edition too large even for headlines is cut down to fit the cap, keeping unsubscribe and the full-Ledger link", () => {
+  const body = require("../scripts/ledger-email-body.js");
+  const secs = ["road", "event"].map((id) => {
+    const cards = Array.from({ length: 700 }, (_, n) => `<div class="card warning"><div class="card-head"><h3>${id} headline ${n}</h3></div><p>Body.</p></div>`).join("");
+    return `<section id="${id}"><h2 class="section-title">Section ${id}</h2><div class="cards">${cards}</div></section>`;
+  }).join("");
+  const sources = `<footer class="sources"><h4>Sources</h4><ul>${Array.from({ length: 300 }, (_, n) => `<li><a href="https://e.org/${n}">S ${n}</a></li>`).join("")}</ul></footer>`;
+  const out = body.buildEmailBody(`<h1 class="title">T</h1>${secs}${sources}`, ctx);
+  assert.ok(Buffer.byteLength(out) <= body.EMAIL_SIZE_CAP, `${Buffer.byteLength(out)}`);
+  assert.ok(out.includes("{{ unsubscribe }}"));
+  assert.ok(out.includes("Read the full Ledger"));
+  assert.ok(textOf(out).includes("Section road") && textOf(out).includes("Section event"));
+});
+
+test("a lead does not split after St., Rd., Mr. and similar abbreviations", () => {
+  const out = textOf(require("../scripts/ledger-email-body.js").buildEmailBody(mini("<p>Closure on St. Mary Rd. near Epping. Second sentence. Third one.</p>"), ctx));
+  assert.ok(out.includes("Closure on St. Mary Rd. near Epping. Second sentence."));
+  assert.ok(!out.includes("Third one"));
+  const out2 = textOf(require("../scripts/ledger-email-body.js").buildEmailBody(mini("<p>Ask Mr. Smith at No. 5 Ave. Road today. Next. After.</p>"), ctx));
+  assert.ok(out2.includes("Ask Mr. Smith at No. 5 Ave. Road today. Next."));
+});
+
+test("source links with a non-https scheme are dropped but keep their label as text", () => {
+  const sources = `<footer class="sources"><ul><li><a href="javascript:alert(1)">Bad JS</a></li><li><a href="data:text/html,x">Bad data</a></li><li><a href="http://plain.example/x">Plain http</a></li><li><a href="https://ok.example/x">Good</a></li></ul></footer>`;
+  const out = require("../scripts/ledger-email-body.js").buildEmailBody(mini("<p>A.</p>", sources), ctx);
+  assert.ok(!/javascript:|data:|http:\/\//i.test(out));
+  const text = textOf(out);
+  assert.ok(text.includes("Bad JS") && text.includes("Bad data") && text.includes("Good"));
+  assert.ok(out.includes('href="https://ok.example/x"'));
+});
+
+test("template tags in edition text never reach Brevo, but the unsubscribe tag stays", () => {
+  const out = require("../scripts/ledger-email-body.js").buildEmailBody(
+    mini('<p>Hello {{ contact.EMAIL }} there {% if x %}shown{% endif %}. Next.</p>', `<footer class="sources"><ul><li><a href="https://e.org/{{ contact.EMAIL }}">Src {{ contact.FIRSTNAME }}</a></li></ul></footer>`), ctx);
+  assert.ok(!/contact\.|\{%|%\}/.test(out));
+  assert.ok(textOf(out).includes("Hello"));
+  assert.strictEqual(out.split("{{").length - 1, 1);
+  assert.ok(out.includes("{{ unsubscribe }}"));
+});

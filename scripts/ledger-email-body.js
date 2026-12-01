@@ -18,6 +18,9 @@ const EMAIL_SIZE_CAP = 90000;
 const LEAD_SENTENCES = 2;
 const LEAD_MAX_CHARS = 300;
 
+// A full stop after one of these is not the end of a sentence.
+const ABBREVIATION = /(?:^|\s)(?:St|Rd|Dr|Mt|Ave|Mr|Mrs|No)\.$/;
+
 const COLOURS = { warning: "#fab219", critical: "#d03b3b", event: "#4a3aa7", good: "#2e6b44", grazing: "#9c6b34" };
 const INK = "#181c11";
 const SOFT = "#52514e";
@@ -28,12 +31,22 @@ const FONT = "font-family:Arial,Helvetica,sans-serif;";
 
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
+/** An absolute https link, or "" (relative site links are made absolute; any other scheme is dropped). */
+function safeHref(href, base) {
+  const h = String(href).trim();
+  if (/^https:\/\//i.test(h)) return h;
+  return h.startsWith("/") && !h.startsWith("//") ? base + h : "";
+}
+
+/** Brevo renders {{ ... }} and {% ... %} in the HTML, so none of the edition's text may carry them. */
+const neutralise = (html) => String(html).replace(/\{\{[\s\S]*?\}\}|\{%[\s\S]*?%\}/g, "").replace(/\{\{|\}\}|\{%|%\}/g, "");
+
 /** Inner HTML reduced to text plus <a href> and <strong>, with links made absolute. */
 function cleanInline(html, base) {
   return String(html)
     .replace(/<(?!\/?(?:a|strong)\b)[^>]*>/gi, "")
     .replace(/<a\b[^>]*?href="([^"]*)"[^>]*>/gi, (m, href) => {
-      const abs = /^https?:\/\//i.test(href) ? href : href.startsWith("/") ? base + href : href.startsWith("#") ? "" : "";
+      const abs = safeHref(href, base);
       return abs ? `<a href="${abs}" style="color:${FOREST};">` : "<a>";
     })
     .replace(/<strong\b[^>]*>/gi, "<strong>")
@@ -77,7 +90,8 @@ function parseCards(inner) {
 }
 
 /** Reads the edition page into plain pieces. Returns null if it has none of the expected sections. */
-function parseEdition(html) {
+function parseEdition(rawHtml) {
+  const html = neutralise(rawHtml);
   const sections = [];
   const re = /<section id="(businesses|road|event|grazing)"[^>]*>([\s\S]*?)<\/section>/g;
   let m;
@@ -122,11 +136,18 @@ function parseEdition(html) {
 /** The first LEAD_SENTENCES whole sentences, within LEAD_MAX_CHARS where possible (the first is always kept). */
 function lead(text) {
   const t = plain(text);
-  const sentences = t.match(/[^.!?]+(?:[.!?]+(?=\s|$)|$)/g) || [t];
+  const parts = t.split(/(?<=[.!?])\s+/);
+  const sentences = [];
+  for (const part of parts) {
+    const prev = sentences[sentences.length - 1];
+    if (prev !== undefined && ABBREVIATION.test(prev)) sentences[sentences.length - 1] = `${prev} ${part}`;
+    else sentences.push(part);
+  }
   let out = "";
   for (const s of sentences.slice(0, LEAD_SENTENCES)) {
-    if (out && (out + s).length > LEAD_MAX_CHARS) break;
-    out += s;
+    const next = out ? `${out} ${s}` : s;
+    if (out && next.length > LEAD_MAX_CHARS) break;
+    out = next;
   }
   return out.trim();
 }
@@ -166,7 +187,7 @@ function render(parsed, ctx, opts) {
     `<h1 style="margin:4px 0 0 0;font-size:26px;line-height:1.2;color:#ffffff;${FONT}">${esc(parsed.heading || label)}</h1></td></tr>`);
   const banner = parsed.banner ? `<p style="margin:0 0 12px 0;font-size:16px;line-height:1.5;color:${INK};${FONT}">${cleanInline(parsed.banner, base)}</p>` : "";
   let stats = "";
-  if (parsed.stats.length) {
+  if (parsed.stats.length && !opts.noStats) {
     const cells = parsed.stats.map((s) => `<td width="33%" valign="top" bgcolor="${CARD}" style="background:${CARD};padding:8px;border:2px solid ${PAPER};text-align:center;${FONT}">` +
       `<div style="font-size:20px;font-weight:bold;color:${INK};${FONT}">${esc(s.n)}</div><div style="font-size:12px;line-height:1.3;color:${SOFT};${FONT}">${esc(s.label)}</div></td>`);
     const trs = [];
@@ -181,7 +202,7 @@ function render(parsed, ctx, opts) {
     `<p style="margin:12px 0 0 0;font-size:14px;color:${SOFT};${FONT}">A short summary of each item. ${readOnline} for the full text, sources and the interactive map.</p>${button}</td></tr>`);
 
   if (mapUrl && parsed.mapSection) {
-    const minis = parsed.mapSection.minis.map((x) =>
+    const minis = (opts.noAi ? [] : parsed.mapSection.minis).map((x) =>
       `<tr><td valign="top" style="padding:2px 8px 2px 0;font-size:14px;font-weight:bold;color:${INK};${FONT}">${esc(x.n)}</td>` +
       `<td style="padding:2px 0;font-size:14px;line-height:1.4;color:${INK};${FONT}">${plain(x.title) ? esc(plain(x.title)) : ""} <span style="color:${SOFT};">${esc(plain(x.place))}</span></td></tr>`).join("");
     const alt = "Map of Epping Forest and the surrounding towns with numbered pins for this week's items, listed below the map.";
@@ -192,7 +213,7 @@ function render(parsed, ctx, opts) {
   }
 
   for (const sec of parsed.sections) {
-    const cards = sec.cards.map((c) => renderCard(c, { ...opts, base, pageUrl, sectionId: sec.id })).join("");
+    const cards = (opts.maxCards === undefined ? sec.cards : sec.cards.filter((c) => !c.group).slice(0, opts.maxCards)).map((c) => renderCard(c, { ...opts, base, pageUrl, sectionId: sec.id })).join("");
     rows.push(section(sec.title, `<p style="margin:0 0 6px 0;font-size:14px;color:${SOFT};${FONT}">${cleanInline(sec.sub, base)}</p>${cards}`, `${pageUrl}#${sec.id}`));
   }
 
@@ -200,11 +221,15 @@ function render(parsed, ctx, opts) {
     const cta = /^https?:/.test(parsed.app.cta) ? `<p style="margin:8px 0 0 0;font-size:15px;${FONT}"><a href="${parsed.app.cta}" style="color:${FOREST};font-weight:bold;">Get early access updates</a></p>` : "";
     rows.push(section(parsed.app.title, parsed.app.paras.slice(0, 2).map((p) => `<p style="margin:6px 0 0 0;font-size:15px;line-height:1.5;color:${INK};${FONT}">${cleanInline(p, base)}</p>`).join("") + cta));
   }
-  if (parsed.sources.length) {
-    const lis = parsed.sources.map((s) => `<li style="margin:3px 0;"><a href="${s.href}" style="color:${FOREST};">${s.text}</a></li>`).join("");
+  if (parsed.sources.length && !opts.noSources) {
+    const lis = parsed.sources.map((s) => {
+      const href = safeHref(s.href, base);
+      const label = esc(plain(s.text));
+      return `<li style="margin:3px 0;">${href ? `<a href="${href}" style="color:${FOREST};">${label}</a>` : label}</li>`;
+    }).join("");
     rows.push(section("Sources used in this report", `<ul style="margin:0 0 8px 0;padding-left:20px;font-size:13px;line-height:1.4;color:${INK};${FONT}">${lis}</ul>`));
   }
-  const notes = [parsed.aboutNote, ...parsed.ai].filter(Boolean).map((p) => `<p style="margin:6px 0 0 0;font-size:13px;line-height:1.4;color:${SOFT};${FONT}">${cleanInline(p, base)}</p>`).join("");
+  const notes = (opts.noAi ? [] : [parsed.aboutNote, ...parsed.ai]).filter(Boolean).map((p) => `<p style="margin:6px 0 0 0;font-size:13px;line-height:1.4;color:${SOFT};${FONT}">${cleanInline(p, base)}</p>`).join("");
   rows.push(`<tr><td bgcolor="${PAPER}" style="background:${PAPER};padding:12px 16px;${FONT}">${notes}</td></tr>`);
   rows.push(`<tr><td bgcolor="${PAPER}" style="background:${PAPER};padding:12px 16px 24px 16px;${FONT}">` +
     `${button}<p style="margin:0;font-size:14px;${FONT}">${readOnline}: <a href="${pageUrl}" style="color:${FOREST};">${esc(label)}</a></p>` +
@@ -226,9 +251,26 @@ function render(parsed, ctx, opts) {
 function buildEmailBody(editionHtml, ctx) {
   const parsed = parseEdition(String(editionHtml));
   if (!parsed) return null;
-  const full = render(parsed, ctx, {});
-  if (Buffer.byteLength(full) <= EMAIL_SIZE_CAP) return full;
-  return render(parsed, ctx, { headlinesOnly: true });
+  // Fixed order of reductions, stopping at the first that fits: full concise format; headlines only;
+  // then also drop the stat strip, the Sources list and the AI note; and as a last resort keep only the
+  // first N cards of each section (the largest N that fits; sections, their links, the Read the full
+  // Ledger buttons and unsubscribe always stay).
+  const fits = (html) => Buffer.byteLength(html) <= EMAIL_SIZE_CAP;
+  const steps = [{}, { headlinesOnly: true }, { headlinesOnly: true, noStats: true }, { headlinesOnly: true, noStats: true, noSources: true }, { headlinesOnly: true, noStats: true, noSources: true, noAi: true }];
+  let last;
+  for (const step of steps) {
+    last = render(parsed, ctx, step);
+    if (fits(last)) return last;
+  }
+  const base = steps[steps.length - 1];
+  let lo = 0;
+  let hi = Math.max(0, ...parsed.sections.map((sec) => sec.cards.length));
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (fits(render(parsed, ctx, { ...base, maxCards: mid }))) lo = mid;
+    else hi = mid - 1;
+  }
+  return render(parsed, ctx, { ...base, maxCards: lo });
 }
 
 module.exports = { buildEmailBody, parseEdition, EMAIL_SIZE_CAP, LEAD_SENTENCES, LEAD_MAX_CHARS };
