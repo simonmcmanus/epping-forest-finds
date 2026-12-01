@@ -524,3 +524,53 @@ test("template tags in edition text never reach Brevo, but the unsubscribe tag s
   assert.strictEqual(out.split("{{").length - 1, 1);
   assert.ok(out.includes("{{ unsubscribe }}"));
 });
+
+// ---- Repair round 2 ----
+test("template delimiters split by tags in edition text never become live Brevo tags", () => {
+  const b = require("../scripts/ledger-email-body.js");
+  for (const inner of ["a {<b></b>{ contact.EMAIL }<i></i>} b.", "{<em>{ contact.EMAIL }</em>} b.", "x {%<b></b> if y %<b></b>} b.", "{<strong>{ contact.EMAIL }</strong>} b."]) {
+    const out = b.buildEmailBody(mini(`<p>${inner}</p>`, `<footer class="sources"><ul><li><a href="https://e.org/x">S {<b></b>{ contact.EMAIL }}</a></li></ul></footer>`), ctx);
+    assert.strictEqual(out.split("{{").length - 1, 1, inner);
+    assert.ok(out.includes("{{ unsubscribe }}"), inner);
+    assert.ok(!/\{%|%\}|contact\.EMAIL \}/.test(out.replace(/<[^>]*>/g, "")), inner);
+  }
+  const ok = textOf(b.buildEmailBody(mini("<p>Single {braces} and 100% off today. Next.</p>"), ctx));
+  assert.ok(ok.includes("Single {braces} and 100% off today."), "ordinary braces and percent survive");
+});
+
+function hugeEdition() {
+  const secs = ["road", "event"].map((id) => {
+    const cards = Array.from({ length: 700 }, (_, n) => `<div class="card warning"><div class="card-head"><h3>${id} headline ${n}</h3></div><p>Body.</p></div>`).join("");
+    const grp = id === "event" ? '<h3 class="event-subgroup-title">Coming up group</h3>' : "";
+    return `<section id="${id}"><h2 class="section-title">Section ${id}</h2><p class="section-sub">Sub ${id}</p><div class="cards">${grp}${cards}</div></section>`;
+  }).join("");
+  const map = `<section id="map"><h2 class="section-title">Map</h2><p class="section-sub">m</p><div class="find-mini"><span class="badge warning" style="x">1</span><div class="txt"><strong>Pin</strong><span>Here</span></div></div></section>`;
+  const sources = `<footer class="sources"><ul>${Array.from({ length: 300 }, (_, n) => `<li><a href="https://e.org/${n}">S ${n}</a></li>`).join("")}</ul></footer>`;
+  return `<h1 class="title">T</h1>${map}${secs}${sources}`;
+}
+
+test("a huge edition with a map keeps the image, both buttons, event group headings, and the largest card count that fits", () => {
+  const b = require("../scripts/ledger-email-body.js");
+  const ctxMap = { ...ctx, mapUrl: "https://site.test/m.png" };
+  const result = b.reduceToFit(b.parseEdition(hugeEdition()), ctxMap);
+  assert.ok(Buffer.byteLength(result.html) <= b.EMAIL_SIZE_CAP);
+  assert.ok(result.html.includes('src="https://site.test/m.png"'));
+  assert.ok(result.html.split("Read the full Ledger").length - 1 >= 2);
+  assert.ok(textOf(result.html).includes("Coming up group"), "subgroup headings survive truncation");
+  assert.ok(Number.isInteger(result.maxCards) && result.maxCards > 0);
+  const parsed = b.parseEdition(hugeEdition());
+  assert.ok(Buffer.byteLength(b.render(parsed, ctxMap, { ...result.options, maxCards: result.maxCards + 1 })) > b.EMAIL_SIZE_CAP, "N+1 would not fit");
+  // Earlier reductions all ran first and none fitted.
+  assert.ok(result.tried.length >= 4);
+  for (const step of result.tried) assert.ok(Buffer.byteLength(b.render(parsed, ctxMap, step)) > b.EMAIL_SIZE_CAP);
+  assert.ok(result.tried[0] && Object.keys(result.tried[0]).length === 0, "the full concise format is tried first");
+});
+
+test("when even zero cards is too large the section sub text is dropped as a final guard", () => {
+  const b = require("../scripts/ledger-email-body.js");
+  const secs = Array.from({ length: 400 }, (_, n) => `<section id="road"><h2 class="section-title">Sec ${n}</h2><p class="section-sub">${"sub text ".repeat(30)}</p><div class="cards"></div></section>`).join("");
+  const out = b.buildEmailBody(`<h1 class="title">T</h1>${secs}`, ctx);
+  assert.ok(Buffer.byteLength(out) <= b.EMAIL_SIZE_CAP || !out.includes("sub text"), "sub text is dropped in the last resort");
+  assert.ok(!out.includes("sub text"));
+  assert.ok(out.includes("{{ unsubscribe }}"));
+});

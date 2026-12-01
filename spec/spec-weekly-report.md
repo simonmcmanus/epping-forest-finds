@@ -642,17 +642,27 @@ a push to `main` that touches `reports/epping-forest-ledger-*.html`, or by hand 
   PNG is in the checkout the script also waits for its public URL to return 200 before sending (same
   interval and timeout as the page). Editions published before the PNG existed (for example 2026-11-28)
   have none: the email then omits the image and keeps the full text and the "Read online" link.
-- **Size cap.** Gmail clips messages near 102KB, so the HTML is always under `EMAIL_SIZE_CAP` (90,000
+- **Size cap.** Gmail clips messages near 102KB, so the HTML is kept under `EMAIL_SIZE_CAP` (90,000
   bytes). The concise format is about 25-45KB for every current edition. If an edition ever passed the
   cap, reductions are applied in this fixed order until it fits: headlines only (no leads); then also no
-  stat strip; then also no Sources list; then also no AI note and no map key list; and as a last resort
-  only the first N cards of each section (the largest N that fits). Section titles, their links, both
-  "Read the full Ledger" buttons and the unsubscribe link are never dropped. The map image is kept.
+  stat strip; then also no Sources list; then also no AI note and no map key list; then only the first N
+  cards of each section (the largest N that fits; the event "This week" / "Coming up" subgroup headings
+  are kept); and as a final guard no section sub text. Section titles and their links, both "Read the full
+  Ledger" buttons, the map image and the unsubscribe link are never dropped. The cap is guaranteed for any
+  realistic edition and best-effort beyond that (an edition whose section titles alone exceed it would
+  still be sent oversize).
 - **Safety of extracted text.** Edition text is reduced to plain text plus `https` links. Any non-https
-  link (`javascript:`, `data:`, `http:`) is dropped and its label kept as text, and `{{ ... }}` and
-  `{% ... %}` sequences are stripped from everything taken from the edition, because Brevo would render
-  them. The one `{{ unsubscribe }}` tag is the only template tag in the email. Sentence leads do not end
-  at abbreviations such as St., Rd., Dr., Mt., Ave., Mr., Mrs. or No.
+  link (`javascript:`, `data:`, `http:`) is dropped and its label kept as text. Brevo would render
+  `{{ ... }}` and `{% ... %}`, so whole template blocks and stray delimiter pairs (`{{`, `{%`, `%}`, `}}`)
+  are removed from everything taken from the edition, including when tags sit between the two characters
+  (`{<b></b>{ x }}`), and again over the finished HTML before the hard-coded `{{ unsubscribe }}` is
+  added; that is the only template tag in the email. Single braces and a lone `%` ("100% off") are
+  ordinary text and survive. Sentence leads do not end at the abbreviations St., Rd., Dr., Mt., Ave., Mr.,
+  Mrs. or No.; the accepted trade-off is that a sentence that really ends in "No." merges with the next
+  one. The splitter only ends a sentence at a full stop followed by a space, so times such as "5.30pm" and
+  addresses such as "tfl.gov.uk" no longer cut a lead short. The first version of the splitter did cut
+  them (leads in the 2026-10-31, 2026-11-19, 2026-11-21 and 2026-11-22 editions began mid-sentence); this
+  is corrected, and the edition pages themselves were never affected.
 - **Map wait failure.** If the map PNG exists but its public URL does not return 200 within the wait, the
   run logs that the map is omitted and sends the email without the image. Only the edition page failing to
   go live fails the edition.

@@ -21,6 +21,8 @@ const LEAD_MAX_CHARS = 300;
 // A full stop after one of these is not the end of a sentence.
 const ABBREVIATION = /(?:^|\s)(?:St|Rd|Dr|Mt|Ave|Mr|Mrs|No)\.$/;
 
+const UNSUBSCRIBE = "\u0000UNSUBSCRIBE\u0000";
+
 const COLOURS = { warning: "#fab219", critical: "#d03b3b", event: "#4a3aa7", good: "#2e6b44", grazing: "#9c6b34" };
 const INK = "#181c11";
 const SOFT = "#52514e";
@@ -38,12 +40,26 @@ function safeHref(href, base) {
   return h.startsWith("/") && !h.startsWith("//") ? base + h : "";
 }
 
-/** Brevo renders {{ ... }} and {% ... %} in the HTML, so none of the edition's text may carry them. */
-const neutralise = (html) => String(html).replace(/\{\{[\s\S]*?\}\}|\{%[\s\S]*?%\}/g, "").replace(/\{\{|\}\}|\{%|%\}/g, "");
+/**
+ * Brevo renders {{ ... }} and {% ... %} in the HTML, so none of the edition's text may carry them. Removes a
+ * whole template block, and any stray delimiter pair (`{{`, `{%`, `%}`, `}}`) even when tags sit between its two characters, repeating
+ * until none is left. Single braces and a lone "%" are ordinary text and stay.
+ */
+function neutralise(html) {
+  let s = String(html);
+  for (let prev = null; prev !== s;) {
+    prev = s;
+    s = s
+      .replace(/\{(?:<[^>]*>)*\{[\s\S]*?\}(?:<[^>]*>)*\}/g, "")
+      .replace(/\{(?:<[^>]*>)*%[\s\S]*?%(?:<[^>]*>)*\}/g, "")
+      .replace(/\{((?:<[^>]*>)*)[{%]/g, "$1").replace(/[}%]((?:<[^>]*>)*)\}/g, "$1");
+  }
+  return s;
+}
 
 /** Inner HTML reduced to text plus <a href> and <strong>, with links made absolute. */
 function cleanInline(html, base) {
-  return String(html)
+  return neutralise(String(html)
     .replace(/<(?!\/?(?:a|strong)\b)[^>]*>/gi, "")
     .replace(/<a\b[^>]*?href="([^"]*)"[^>]*>/gi, (m, href) => {
       const abs = safeHref(href, base);
@@ -51,13 +67,13 @@ function cleanInline(html, base) {
     })
     .replace(/<strong\b[^>]*>/gi, "<strong>")
     .replace(/\s+/g, " ")
-    .trim();
+    .trim());
 }
 const plain = (html) =>
-  String(html)
+  neutralise(String(html)
     .replace(/<[^>]*>/g, "")
     .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#x27;|&#39;/g, "'").replace(/&nbsp;/g, " ")
-    .replace(/\s+/g, " ").trim();
+    .replace(/\s+/g, " ").trim());
 const first = (re, html) => { const m = re.exec(html); return m ? m[1] : ""; };
 
 function parseCards(inner) {
@@ -177,6 +193,12 @@ function renderCard(card, opts) {
     `</td></tr></table>`;
 }
 
+/** The first `n` cards, keeping the subgroup headings that sit among them. */
+function keepFirst(cards, n) {
+  let taken = 0;
+  return cards.filter((c) => c.group || taken++ < n);
+}
+
 function render(parsed, ctx, opts) {
   const { pageUrl, label, base, mapUrl } = ctx;
   const readOnline = `<a href="${pageUrl}" style="color:${FOREST};font-weight:bold;">Read online</a>`;
@@ -213,8 +235,8 @@ function render(parsed, ctx, opts) {
   }
 
   for (const sec of parsed.sections) {
-    const cards = (opts.maxCards === undefined ? sec.cards : sec.cards.filter((c) => !c.group).slice(0, opts.maxCards)).map((c) => renderCard(c, { ...opts, base, pageUrl, sectionId: sec.id })).join("");
-    rows.push(section(sec.title, `<p style="margin:0 0 6px 0;font-size:14px;color:${SOFT};${FONT}">${cleanInline(sec.sub, base)}</p>${cards}`, `${pageUrl}#${sec.id}`));
+    const cards = (opts.maxCards === undefined ? sec.cards : keepFirst(sec.cards, opts.maxCards)).map((c) => renderCard(c, { ...opts, base, pageUrl, sectionId: sec.id })).join("");
+    rows.push(section(sec.title, `<p style="margin:0 0 6px 0;font-size:14px;color:${SOFT};${FONT}">${opts.noSub ? "" : cleanInline(sec.sub, base)}</p>${cards}`, `${pageUrl}#${sec.id}`));
   }
 
   if (parsed.app.title) {
@@ -233,7 +255,7 @@ function render(parsed, ctx, opts) {
   rows.push(`<tr><td bgcolor="${PAPER}" style="background:${PAPER};padding:12px 16px;${FONT}">${notes}</td></tr>`);
   rows.push(`<tr><td bgcolor="${PAPER}" style="background:${PAPER};padding:12px 16px 24px 16px;${FONT}">` +
     `${button}<p style="margin:0;font-size:14px;${FONT}">${readOnline}: <a href="${pageUrl}" style="color:${FOREST};">${esc(label)}</a></p>` +
-    `<p style="margin:10px 0 0 0;font-size:12px;color:${SOFT};${FONT}">You receive this because you signed up to Epping Forest Finds updates. <a href="{{ unsubscribe }}" style="color:${FOREST};">Unsubscribe</a></p></td></tr>`);
+    `<p style="margin:10px 0 0 0;font-size:12px;color:${SOFT};${FONT}">You receive this because you signed up to Epping Forest Finds updates. <a href="${UNSUBSCRIBE}" style="color:${FOREST};">Unsubscribe</a></p></td></tr>`);
 
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">` +
     `<meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"><title>Epping Forest Ledger: ${esc(label)}</title></head>` +
@@ -241,6 +263,11 @@ function render(parsed, ctx, opts) {
     `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${PAPER}" style="background:${PAPER};"><tr><td align="center">` +
     `<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" bgcolor="${PAPER}" style="width:100%;max-width:600px;background:${PAPER};">${rows.join("")}</table>` +
     `</td></tr></table></body></html>`;
+}
+
+/** The finished email: everything derived from the edition is neutralised, then the one Brevo tag is added. */
+function renderEmail(parsed, ctx, opts) {
+  return neutralise(render(parsed, ctx, opts)).replace(UNSUBSCRIBE, "{{ unsubscribe }}");
 }
 
 /**
@@ -251,26 +278,41 @@ function render(parsed, ctx, opts) {
 function buildEmailBody(editionHtml, ctx) {
   const parsed = parseEdition(String(editionHtml));
   if (!parsed) return null;
-  // Fixed order of reductions, stopping at the first that fits: full concise format; headlines only;
-  // then also drop the stat strip, the Sources list and the AI note; and as a last resort keep only the
-  // first N cards of each section (the largest N that fits; sections, their links, the Read the full
-  // Ledger buttons and unsubscribe always stay).
+  return reduceToFit(parsed, ctx).html;
+}
+
+/**
+ * Fixed order of reductions, stopping at the first that fits the cap: the full concise format; headlines
+ * only; then also no stat strip; then also no Sources list; then also no AI note and no map key list; then
+ * the first N cards of each section (the largest N that fits; subgroup headings, section titles and links,
+ * the Read the full Ledger buttons, the map image and unsubscribe stay); and as a final guard no section sub
+ * text. The cap is guaranteed for any realistic edition and best-effort beyond that.
+ * @returns {{html:string, options:object, maxCards?:number, tried:object[]}} `tried` lists the steps that did not fit
+ */
+function reduceToFit(parsed, ctx) {
   const fits = (html) => Buffer.byteLength(html) <= EMAIL_SIZE_CAP;
   const steps = [{}, { headlinesOnly: true }, { headlinesOnly: true, noStats: true }, { headlinesOnly: true, noStats: true, noSources: true }, { headlinesOnly: true, noStats: true, noSources: true, noAi: true }];
-  let last;
-  for (const step of steps) {
-    last = render(parsed, ctx, step);
-    if (fits(last)) return last;
+  const tried = [];
+  for (const options of steps) {
+    const html = renderEmail(parsed, ctx, options);
+    if (fits(html)) return { html, options, tried };
+    tried.push(options);
   }
   const base = steps[steps.length - 1];
   let lo = 0;
   let hi = Math.max(0, ...parsed.sections.map((sec) => sec.cards.length));
   while (lo < hi) {
     const mid = Math.ceil((lo + hi) / 2);
-    if (fits(render(parsed, ctx, { ...base, maxCards: mid }))) lo = mid;
+    if (fits(renderEmail(parsed, ctx, { ...base, maxCards: mid }))) lo = mid;
     else hi = mid - 1;
   }
-  return render(parsed, ctx, { ...base, maxCards: lo });
+  let options = { ...base, maxCards: lo };
+  let html = renderEmail(parsed, ctx, options);
+  if (!fits(html)) {
+    options = { ...options, noSub: true };
+    html = renderEmail(parsed, ctx, options);
+  }
+  return { html, options, maxCards: lo, tried };
 }
 
-module.exports = { buildEmailBody, parseEdition, EMAIL_SIZE_CAP, LEAD_SENTENCES, LEAD_MAX_CHARS };
+module.exports = { buildEmailBody, reduceToFit, render, parseEdition, EMAIL_SIZE_CAP, LEAD_SENTENCES, LEAD_MAX_CHARS };
