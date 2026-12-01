@@ -1218,9 +1218,7 @@ function setupFilterPanelHandlers() {
       shakeInspectorSheet();
       return;
     }
-    if (els.inspector.classList.contains("minimized")) {
-      setInspectorMinimized(false);
-    }
+    springInspectorBack();
     openFiltersScreen();
   });
 
@@ -1729,7 +1727,7 @@ function setNearbyAnchor(latitude, longitude, point, label = null) {
 function focusNearbyWithinWalkMinutes(latitude, longitude, minutes, label = null) {
   state.selected = null;
   clearSelectionClusterRecord();
-  setInspectorMinimized(false);
+  springInspectorBack();
   startNearbyOriginTransition(nearbyRenderOriginPoint());
   state.nearbyAnchor = { latitude, longitude, point: projectLonLat(longitude, latitude), label };
   state.walkingDistanceMinutes = minutes;
@@ -1757,7 +1755,7 @@ function focusNearbyWithinWalkMinutes(latitude, longitude, minutes, label = null
 function applyNearbyAnchorFromRoute(anchor) {
   state.selected = null;
   clearSelectionClusterRecord();
-  setInspectorMinimized(false);
+  springInspectorBack();
   setNearbyAnchor(anchor.latitude, anchor.longitude, projectLonLat(anchor.longitude, anchor.latitude), anchor.label || null);
 }
 
@@ -1807,7 +1805,7 @@ function restoreNearbyAnchorFromHistory() {
       if (mapSetupModalActive()) dismissOnboarding();
       state.filterScreenOpen = false;
       state.searchScreenOpen = false;
-      setInspectorMinimized(false);
+      springInspectorBack();
     } else {
       startNearbyOriginTransition(nearbyRenderOriginPoint());
     }
@@ -1930,7 +1928,7 @@ function focusNearbyOnClusterGroup(cluster) {
 
   const { centerPoint, center, targetMinutes } = clusterFocusTarget(items);
 
-  setInspectorMinimized(false);
+  springInspectorBack();
   // Read before the tween is stopped: a wide-shot first leg paces the origin slide, so once its
   // tween is cleared the old slide reads as finished and the origin and the 3D pivot would snap to
   // the old group's final state instead of continuing from what is on screen.
@@ -2129,7 +2127,7 @@ function focusNearbyOnMapPoint(lonLat, worldPoint) {
     goToInitialView();
     updateNearbyAnchorBar();
   } else {
-    setInspectorMinimized(false);
+    springInspectorBack();
     setNearbyAnchor(lonLat.latitude, lonLat.longitude, worldPoint);
   }
   return true;
@@ -3061,17 +3059,36 @@ function setupInspectorDragResize() {
   });
 }
 
-function setInspectorMinimized(minimized) {
+// Puts a sheet the reader has dragged smaller (or larger) back at its default footprint. The height
+// transition starts here; every camera move that follows is aimed at the settled footprint
+// (assumeInspectorOpen, js/app.js), so it does not need to wait for the transition to end.
+function restoreInspectorDefaultHeight() {
+  if (state.inspectorHeightPercent === null) return;
+  els.inspector.style.removeProperty("--inspector-height");
+  state.inspectorHeightPercent = null;
+  if (els.inspectorDragHandle) els.inspectorDragHandle.setAttribute("aria-valuenow", "50");
+}
+
+// A screen change or a place selection returns the sheet to its expanded default: not minimised, and
+// not left at a height the reader dragged it to. With { reframe: false } the caller makes its own single
+// camera move (a selection's zoomToSelection), so the expand does not also re-centre the old selection.
+function springInspectorBack(options = {}) {
+  restoreInspectorDefaultHeight();
+  setInspectorMinimized(false, options);
+}
+
+function setInspectorMinimized(minimized, options = {}) {
+  const reframe = options.reframe !== false;
   const wasMinimized = els.inspector.classList.contains("minimized");
   state.inspectorMinimizeTransitionPending = wasMinimized !== Boolean(minimized);
   els.inspector.classList.toggle("minimized", minimized);
-  if (wasMinimized && !minimized) {
+  if (wasMinimized && !minimized && reframe) {
     // Expanding the inspector is the app's one sanctioned re-frame for an existing selection
     // ("Expand from minimized: recenter once", spec-data-rendering.md), so it takes the camera
     // back from any manual pan the user made while the panel was collapsed.
     clearManualCameraOverride();
   }
-  if (wasMinimized && !minimized && state.userLocation && selectedCompassTarget()) {
+  if (wasMinimized && !minimized && reframe && state.userLocation && selectedCompassTarget()) {
     if (typeof selectedNavigationHeadingUpActive === "function" && selectedNavigationHeadingUpActive()) {
       // Heading-up navigation has its own scale-fit machinery (alignHeadingUpNavigationViewport),
       // which measures the *actual* current inspector footprint via bestVisibleCanvasRect() --
@@ -3112,9 +3129,9 @@ function setInspectorMinimized(minimized) {
 // re-tap can use it without the rest of goToInitialView()'s resets.
 function refitNearbyRingView() {
   if (state.userLocation) {
-    ensureOverviewTargetsVisible({ animate: true, durationMs: HEADING_UP_NAV_ANIMATION_MS, force: true, deliberate: true });
+    ensureOverviewTargetsVisible({ animate: true, durationMs: HEADING_UP_NAV_ANIMATION_MS, force: true, deliberate: true, assumeInspectorOpen: true });
   } else {
-    fitToBounds(false, { animate: true, durationMs: HEADING_UP_NAV_ANIMATION_MS, deliberate: true });
+    fitToBounds(false, { animate: true, durationMs: HEADING_UP_NAV_ANIMATION_MS, deliberate: true, assumeInspectorOpen: true });
   }
 }
 
@@ -3128,9 +3145,11 @@ function nearbyRetap() {
   // still the reader declining the launch place that data is about to open.
   if (routerBooting && routeApplyDepth === 0) readerLeftLaunchScreen = true;
   if (els.inspector.classList.contains("minimized")) {
-    setInspectorMinimized(false);
+    springInspectorBack();
     selectOverview(false);
-    onInspectorHeightTransitionEnd(refitNearbyRingView);
+    // One camera move, aimed at the settled footprint from the start: it runs with the sheet's own
+    // expansion rather than after it.
+    refitNearbyRingView();
     return;
   }
   shakeInspectorSheet();
@@ -3188,7 +3207,6 @@ function goToInitialView(updateHash = true, { enterAnimated = true } = {}) {
     }
   }
 
-  const wasMinimized = els.inspector.classList.contains("minimized");
   clearSelectionForNearby();
   state.clusterZoomed = false;
   exitClusterExpansion();
@@ -3216,15 +3234,10 @@ function goToInitialView(updateHash = true, { enterAnimated = true } = {}) {
   // while the reader is still on that landing (selectOverview's own check), so clear it here.
   _serverRenderedNearbyList = false;
   selectOverview(enterAnimated);
-  setInspectorMinimized(false);
-  const refitOverview = () => refitNearbyRingView();
-  if (wasMinimized) {
-    // Wait for the panel's own height transition, not whichever descendant transition happens
-    // to end first -- see onInspectorHeightTransitionEnd (js/inspector.js).
-    onInspectorHeightTransitionEnd(refitOverview);
-  } else {
-    refitOverview();
-  }
+  springInspectorBack();
+  // The sheet expands and the camera moves together, the camera aimed at the sheet's settled
+  // footprint (assumeInspectorOpen) rather than refitting once its height transition ends.
+  refitNearbyRingView();
   updateCompassOverlay();
   // syncHashFromSelection(), not a bare "": state.selected is cleared above but state.nearbyAnchor
   // is deliberately left alone (the Nearby nav button re-centres the current browse anchor rather

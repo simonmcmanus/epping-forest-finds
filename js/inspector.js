@@ -94,7 +94,7 @@ function handleMapClick(event) {
   // A real selection replaces the Nearby view entirely, so any custom browse point -- and its
   // map dot (drawNearbyAnchorMarker, js/renderer.js) -- goes back to the user's own location
   // rather than lingering for whenever Nearby is next shown.
-  setInspectorMinimized(false);
+  springInspectorBack({ reframe: false });
   // Before state.selected changes below -- see startCameraOriginTransition (js/app.js).
   startCameraOriginTransition();
   state.nearbyAnchor = null;
@@ -1289,9 +1289,10 @@ function focusOverviewItem(type, key) {
   startCameraOriginTransition();
   state.nearbyAnchor = null;
 
-  // Selecting from a list leaves the panel as it is (open), and the camera frames the place against it
-  // in one zoom. It used to minimise here and be reopened by the panel's own tap handler on the same tap,
-  // which re-centred the camera at the old scale and then cut across it into the zoom.
+  // A list pick returns the panel to its expanded default, and the camera frames the place against that
+  // settled footprint in one zoom (zoomToSelection), started together with the panel's own expansion.
+  // reframe: false because the expand must not also re-centre the previous selection first.
+  springInspectorBack({ reframe: false });
   if (type === "tree") {
     const tree = findTreeByHashKey(key);
     if (!tree) return;
@@ -1461,7 +1462,6 @@ function holdSelectionMapUntilCameraSettles() {
 }
 
 function zoomToSelection() {
-  const waitForInspectorTransition = state.inspectorMinimizeTransitionPending;
   state.inspectorMinimizeTransitionPending = false;
   holdSelectionMapUntilCameraSettles();
   const startCamera = () => {
@@ -1473,9 +1473,9 @@ function zoomToSelection() {
       state.cameraOriginTransition.held = true;
     }
     if (typeof animateToHeadingUpNavigationViewport === "function" && selectedNavigationHeadingUpActive()) {
-      animateToHeadingUpNavigationViewport(500, { deliberate: true });
+      animateToHeadingUpNavigationViewport(500, { deliberate: true, assumeInspectorOpen: true });
     } else {
-      ensureUserAndSelectionVisible({ animate: true, force: true, durationMs: HEADING_UP_NAV_ANIMATION_MS, deliberate: true });
+      ensureUserAndSelectionVisible({ animate: true, force: true, durationMs: HEADING_UP_NAV_ANIMATION_MS, deliberate: true, assumeInspectorOpen: true });
     }
   };
   const doZoom = () => {
@@ -1497,24 +1497,9 @@ function zoomToSelection() {
     }, delay);
   };
 
-  if (!els.inspector.classList.contains("minimized")) {
-    doZoom();
-    return;
-  }
-  if (!waitForInspectorTransition) {
-    // The class change has already happened by the time this path runs. Force the panel's
-    // layout once so the camera fit reads its new footprint, then continue immediately. A
-    // requestAnimationFrame here looks tidy but can be delayed by a busy/backgrounded mobile
-    // tab for hundreds of milliseconds, turning a no-op transition into visible selection
-    // latency. Real inspector toggles still take the transition-aware path above.
-    void els.inspector.offsetHeight;
-    doZoom();
-    return;
-  }
-  state.selectionTransition.viewportPending = true;
-  // The helper follows the inspector's current CSS. This remains correct if a height transition
-  // is restored later, while fixed-height panels proceed on the next layout frame.
-  onInspectorHeightTransitionEnd(doZoom);
+  // The camera is aimed at the sheet's settled footprint (assumeInspectorOpen), so it starts now,
+  // together with the sheet's own expansion, and nothing corrects it when that transition ends.
+  doZoom();
 }
 
 // --- HTML helpers ---

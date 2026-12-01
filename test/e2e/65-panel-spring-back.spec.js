@@ -1,0 +1,240 @@
+// @ts-check
+// A reader who shrinks the panel to see more of the map gets it back at its default size as soon as
+// they pick a place or change screen, so what they chose is never left behind a sliver of panel.
+const { test, expect } = require("@playwright/test");
+const { setup, waitForUiToSettle, tapCanvasPoint } = require("./helpers");
+
+test.use({
+  geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 10 },
+  permissions: ["geolocation"],
+  viewport: { width: 390, height: 844 },
+});
+
+const inspector = (page) => page.locator("#inspector");
+const heightOf = async (page) => (await inspector(page).boundingBox())?.height ?? 0;
+
+/** Drags the sheet's own handle down to its smallest, as a reader does to see the map. */
+async function shrinkPanel(page) {
+  const handle = await page.locator("#inspectorDragHandle").boundingBox();
+  if (!handle) throw new Error("drag handle is not on screen");
+  const x = handle.x + handle.width / 2;
+  const y = handle.y + handle.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y + 200, { steps: 8 });
+  await page.mouse.move(x, y + 600, { steps: 8 });
+  await page.mouse.up();
+  await waitForUiToSettle(page);
+}
+
+async function expectDefaultSize(page, defaultHeight) {
+  await expect.poll(() => heightOf(page), { message: "the panel is back at its default size" })
+    .toBeGreaterThan(defaultHeight - 4);
+  await expect.poll(() => heightOf(page)).toBeLessThan(defaultHeight + 4);
+  await expect(inspector(page)).not.toHaveClass(/minimized/);
+  await expect(page.locator("#inspectorBody")).toBeVisible();
+}
+
+test.describe("Panel springs back to its default size", () => {
+  let defaultHeight = 0;
+
+  test.beforeEach(async ({ page }) => {
+    await setup(page, "/nearby");
+    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+    await waitForUiToSettle(page);
+    defaultHeight = await heightOf(page);
+    await shrinkPanel(page);
+    expect(await heightOf(page), "the panel was shrunk").toBeLessThan(defaultHeight - 100);
+  });
+
+  for (const [name, selector, url] of [
+    ["Search", "#searchToggle", /\/nearby\/search$/],
+    ["Community", "#reportToggle", /\/community/],
+    ["Settings", "#settingsToggle", /\/settings/],
+  ]) {
+    test(`opening ${name} from the nav returns the panel to its default size`, async ({ page }) => {
+      await page.locator(selector).click();
+      await expect(page).toHaveURL(url);
+      await expectDefaultSize(page, defaultHeight);
+    });
+  }
+
+  test("returning to Nearby from another screen returns the panel to its default size", async ({ page }) => {
+    await page.locator("#settingsToggle").click();
+    await expectDefaultSize(page, defaultHeight);
+    await shrinkPanel(page);
+    await page.locator("#nearbyToggle").click();
+    await expect(page.locator("#inspectorTitle")).toHaveText("Nearby");
+    await expectDefaultSize(page, defaultHeight);
+  });
+
+  test("going back to an earlier screen returns the panel to its default size", async ({ page }) => {
+    await page.locator("#settingsToggle").click();
+    await expectDefaultSize(page, defaultHeight);
+    await shrinkPanel(page);
+    await page.goBack();
+    await expect(page.locator("#inspectorTitle")).toHaveText("Nearby");
+    await expectDefaultSize(page, defaultHeight);
+  });
+
+  test("picking a place from the Nearby list returns the panel to its default size", async ({ page }) => {
+    await page.locator("#inspectorBody .nearest-item").first().click();
+    await expect(page.locator("#inspectorTitle")).not.toHaveText("Nearby");
+    await expectDefaultSize(page, defaultHeight);
+  });
+
+  test("picking a search result returns the panel to its default size", async ({ page }) => {
+    await page.locator("#searchToggle").click();
+    await expectDefaultSize(page, defaultHeight);
+    await page.fill("#mapSearchInput", "oak");
+    const result = page.locator("#mapSearchResults .nearest-item").first();
+    await expect(result).toBeVisible();
+    await shrinkPanel(page);
+    await result.click();
+    await expect(page.locator("#inspectorTitle")).not.toHaveText("Search");
+    await expectDefaultSize(page, defaultHeight);
+  });
+
+  test("tapping a place on the map returns the panel to its default size", async ({ page }) => {
+    // A single pin that is clear of the shrunken sheet.
+    const target = await page.evaluate(() => {
+      stopViewportAnimation();
+      const sheetTop = els.inspector.getBoundingClientRect().top;
+      const canvasTop = els.canvas.getBoundingClientRect().top;
+      const markers = buildMapMarkers(activeIconLookup(), worldToScreen);
+      const pin = markers.find((marker) => marker.items.length === 1
+        && (canvasTop + marker.screenPt.y / pixelRatio()) < sheetTop - 40
+        && marker.screenPt.y > 80 && marker.screenPt.x > 40);
+      return pin ? { x: pin.screenPt.x, y: pin.screenPt.y } : null;
+    });
+    expect(target, "a single pin is visible above the shrunken sheet").not.toBeNull();
+    await tapCanvasPoint(page, target);
+    await expect(page.locator("#inspectorTitle")).not.toHaveText("Nearby");
+    await expectDefaultSize(page, defaultHeight);
+  });
+
+  test("a hidden panel is brought back by a list pick, once, with the place in view", async ({ page }) => {
+    await page.evaluate(() => setInspectorMinimized(true));
+    await expect(inspector(page)).toHaveClass(/minimized/);
+    const key = await page.evaluate(() => {
+      const button = document.querySelector("#inspectorBody .nearest-item");
+      return { type: button.dataset.overviewType, key: button.dataset.overviewKey };
+    });
+    await page.evaluate(({ type, key: hashKey }) => focusOverviewItem(type, hashKey), key);
+    await expectDefaultSize(page, defaultHeight);
+    await waitForUiToSettle(page);
+    expect(await inspector(page).evaluate((el) => el.classList.contains("minimized"))).toBe(false);
+    const visible = await page.evaluate(() => {
+      const rect = bestVisibleCanvasRect();
+      const point = worldToScreen(selectedCompassTarget().point);
+      return point.x >= rect.x && point.x <= rect.x + rect.width && point.y >= rect.y && point.y <= rect.y + rect.height;
+    });
+    expect(visible, "the selected place is not left under the panel").toBe(true);
+  });
+
+  test("a hidden panel is brought back by a search result pick", async ({ page }) => {
+    await page.locator("#searchToggle").click();
+    await page.fill("#mapSearchInput", "oak");
+    await expect(page.locator("#mapSearchResults .nearest-item").first()).toBeVisible();
+    const pick = await page.evaluate(() => {
+      const button = document.querySelector("#mapSearchResults [data-search-type]");
+      return { type: button.dataset.searchType, key: button.dataset.searchKey };
+    });
+    await page.evaluate(() => setInspectorMinimized(true));
+    await expect(inspector(page)).toHaveClass(/minimized/);
+    await page.evaluate(({ type, key }) => openSearchResult(type, key), pick);
+    await expectDefaultSize(page, defaultHeight);
+  });
+});
+
+// The panel's height transition only runs with motion allowed, so these opt out of the suite-wide
+// reduced-motion default. The camera must head for its final framing from the first frame, in step
+// with the panel growing, not be fitted again once the panel has finished.
+test.describe("Panel and camera move together", () => {
+  test.use({ reducedMotion: "no-preference" });
+
+  /** Counts camera moves and notes how many had been made when the sheet's height transition ended. */
+  async function watchCamera(page) {
+    await page.evaluate(() => {
+      window.__cameraMoves = [];
+      window.__movesAtPanelEnd = null;
+      window.__panelTransitions = 0;
+      const original = window.moveCamera;
+      window.moveCamera = function patchedMoveCamera(target, ...rest) {
+        window.__cameraMoves.push({ scale: target.scale, tx: target.tx, ty: target.ty });
+        return original.call(this, target, ...rest);
+      };
+      els.inspector.addEventListener("transitionend", (event) => {
+        if (event.target !== els.inspector || event.propertyName !== "height") return;
+        window.__panelTransitions += 1;
+        window.__movesAtPanelEnd = window.__cameraMoves.length;
+      });
+    });
+  }
+
+  async function expectNoFitAfterPanelSettles(page) {
+    await expect.poll(() => page.evaluate(() => window.__panelTransitions), { message: "the panel's height transition ran" })
+      .toBeGreaterThan(0);
+    await waitForUiToSettle(page);
+    const result = await page.evaluate(() => ({
+      atEnd: window.__movesAtPanelEnd,
+      total: window.__cameraMoves.length,
+      last: window.__cameraMoves[window.__cameraMoves.length - 1],
+      viewport: { scale: state.viewport.scale, tx: state.viewport.tx, ty: state.viewport.ty },
+    }));
+    expect(result.total, "the camera was moved for the selection").toBeGreaterThan(0);
+    expect(result.total, "no camera move was made after the panel finished growing").toBe(result.atEnd);
+    expect(result.viewport.scale).toBeCloseTo(result.last.scale, 6);
+    expect(Math.abs(result.viewport.tx - result.last.tx)).toBeLessThan(1);
+    expect(Math.abs(result.viewport.ty - result.last.ty)).toBeLessThan(1);
+  }
+
+  test.beforeEach(async ({ page }) => {
+    await setup(page, "/nearby");
+    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+    await waitForUiToSettle(page);
+  });
+
+  test("a list pick made from a shrunken panel is framed once, for the panel's final size", async ({ page }) => {
+    await shrinkPanel(page);
+    await watchCamera(page);
+    await page.locator("#inspectorBody .nearest-item").first().click();
+    await expectNoFitAfterPanelSettles(page);
+  });
+
+  test("a search pick made from a shrunken panel is framed once, for the panel's final size", async ({ page }) => {
+    await page.locator("#searchToggle").click();
+    await page.fill("#mapSearchInput", "oak");
+    const result = page.locator("#mapSearchResults .nearest-item").first();
+    await expect(result).toBeVisible();
+    await shrinkPanel(page);
+    await watchCamera(page);
+    await result.click();
+    await expectNoFitAfterPanelSettles(page);
+  });
+
+  test("a map tap made with a shrunken panel is framed once, for the panel's final size", async ({ page }) => {
+    await shrinkPanel(page);
+    const target = await page.evaluate(() => {
+      stopViewportAnimation();
+      const sheetTop = els.inspector.getBoundingClientRect().top;
+      const canvasTop = els.canvas.getBoundingClientRect().top;
+      const pin = buildMapMarkers(activeIconLookup(), worldToScreen).find((marker) => marker.items.length === 1
+        && (canvasTop + marker.screenPt.y / pixelRatio()) < sheetTop - 40 && marker.screenPt.y > 80 && marker.screenPt.x > 40);
+      return pin ? { x: pin.screenPt.x, y: pin.screenPt.y } : null;
+    });
+    expect(target).not.toBeNull();
+    await watchCamera(page);
+    await tapCanvasPoint(page, target);
+    await expectNoFitAfterPanelSettles(page);
+  });
+
+  test("a Nearby tap on a shrunken panel refits once, for the panel's final size", async ({ page }) => {
+    await page.locator("#settingsToggle").click();
+    await waitForUiToSettle(page);
+    await shrinkPanel(page);
+    await watchCamera(page);
+    await page.locator("#nearbyToggle").click();
+    await expectNoFitAfterPanelSettles(page);
+  });
+});
