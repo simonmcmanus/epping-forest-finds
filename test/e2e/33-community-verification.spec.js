@@ -2099,7 +2099,7 @@ test.describe("Your Finds tiles", () => {
   });
 
   for (const [motion, expected] of [["no-preference", "matrix(0.985, 0, 0, 0.985, 0, 0)"], ["reduce", "none"]]) {
-    test(`a pressed Your Finds tile ${expected === "none" ? "keeps its pressed fill and border but does not sink" : "sinks a little"} when the visitor's motion preference is ${motion}`, async ({ page }) => {
+    test(`a pressed Your Finds tile ${expected === "none" ? "keeps its pressed fill and ring but does not sink" : "sinks a little"} when the visitor's motion preference is ${motion}`, async ({ page }) => {
       const { place } = await openYourFinds(page);
       await page.emulateMedia({ reducedMotion: /** @type {"no-preference" | "reduce"} */ (motion) });
       await page.mouse.move(1, 1);
@@ -2107,20 +2107,23 @@ test.describe("Your Finds tiles", () => {
       await holdDown(page, place, { x: 8, y: 8 });
       await looks(page, place);
       await expect(place).toHaveCSS("background-color", "rgb(233, 242, 236)");
-      await expect(place).toHaveCSS("border-top-color", "rgba(47, 121, 83, 0.5)");
+      // The place is a reported row, so it wears the amber ring and its own border stays transparent while pressed.
+      await expect(place).toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)");
       await expect(place).toHaveCSS("transform", expected);
       await letGo(page);
     });
   }
 
   for (const [motion, expected] of [["no-preference", "matrix(1, 0, 0, 1, 0, -1)"], ["reduce", "none"]]) {
-    test(`a hovered Your Finds tile ${expected === "none" ? "keeps its hover fill and border but does not lift" : "lifts a pixel"} when the visitor's motion preference is ${motion}`, async ({ page }) => {
+    test(`a hovered Your Finds tile ${expected === "none" ? "keeps its ring but does not lift" : "lifts a pixel"} when the visitor's motion preference is ${motion}`, async ({ page }) => {
       const { place } = await openYourFinds(page);
       await page.emulateMedia({ reducedMotion: /** @type {"no-preference" | "reduce"} */ (motion) });
       await place.scrollIntoViewIfNeeded();
       const box = await place.boundingBox();
       await page.mouse.move(box.x + 8, box.y + 8);
-      await expect(place).toHaveCSS("border-top-color", "rgba(47, 121, 83, 0.32)");
+      // The tile is hovered, and being a ringed (reported) tile its own border stays transparent so the ring shows.
+      await expect.poll(() => place.evaluate((el) => el.matches(":hover"))).toBe(true);
+      await expect(place).toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)");
       await waitForUiToSettle(page);
       await expect(place).toHaveCSS("transform", expected);
       await page.mouse.move(1, 1);
