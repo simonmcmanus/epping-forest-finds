@@ -13,6 +13,17 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     window.__itemKey = (item) => (item == null ? undefined
       : item.recordNumber != null && item.recordNumber !== "" ? `tree-${item.recordNumber}` : item.id ?? item.name);
+    // A badge a reader can tap: its whole box lies inside the map the open sheet leaves visible, and nothing but the map
+    // is under the tap point (the map also runs on, hidden, under the sheet and beside it).
+    window.__badgeIsTappable = (box, point) => {
+      const rect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
+      if (box.left < rect.x || box.left + box.width > rect.x + rect.width
+        || box.top < rect.y || box.top + box.height > rect.y + rect.height) return false;
+      const stage = (els.mapStage || els.canvas).getBoundingClientRect();
+      const dpr = pixelRatio();
+      const under = document.elementFromPoint(stage.left + (point.x - state.canvasInsetX) / dpr, stage.top + (point.y - state.canvasInsetY) / dpr);
+      return under === els.canvas || under === els.overlayCanvas;
+    };
   });
 });
 
@@ -23,6 +34,7 @@ const FIND_SMALL_GROUP = `(() => {
     if (marker.items.length < 2) continue;
     const box = clusterBadgeGeometry(marker.screenPt.x, marker.screenPt.y, marker.items.length, dpr);
     const point = { x: box.left + 8 * dpr, y: box.top + box.height / 2 };
+    if (!window.__badgeIsTappable(box, point)) continue;
     const hit = findClusterHit(point);
     if (hit && hit.items.length === marker.items.length && hit.items[0] === marker.items[0]) return { point, count: marker.items.length };
   }
@@ -506,6 +518,7 @@ test.describe("The group record ends with the selection", () => {
           if (marker.items.length < 2) continue;
           const box = clusterBadgeGeometry(marker.screenPt.x, marker.screenPt.y, marker.items.length, dpr);
           const point = { x: box.left + 8 * dpr, y: box.top + box.height / 2 };
+          if (!window.__badgeIsTappable(box, point)) continue;
           const hit = findClusterHit(point);
           if (hit && hit.items[0] === marker.items[0]) return { point, count: marker.items.length };
         }
