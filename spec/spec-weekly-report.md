@@ -617,8 +617,11 @@ a push to `main` that touches `reports/epping-forest-ledger-*.html`, or by hand 
 - **Send.** One campaign is created to the list `BREVO_LIST_ID` from `BREVO_SENDER_EMAIL` /
   `BREVO_SENDER_NAME`, with subject `Epping Forest Ledger: D Month YYYY`, a short intro, the edition link
   and an unsubscribe link, then sent immediately with `sendNow`. The copy is marked for owner review.
-- **Concurrency.** Each push (or manual edition) has its own concurrency group and runs are never
-  cancelled, so a push during a long wait cannot drop another push's editions. Editions in one run are
+- **Concurrency.** All runs share one concurrency group (`ledger-send`) and are never cancelled, so runs
+  serialise and each run's dedupe sees the campaign an earlier run created; a push and a manual dispatch
+  for the same edition cannot both send. The trade-off is that GitHub keeps only one pending run per group,
+  so if two runs queue behind a running one the older pending run is replaced and that edition needs a
+  manual dispatch; this is rare (a new edition merged while another is still waiting for its page to go live). Editions in one run are
   isolated: one failing does not stop the others, and the run then fails naming only the failed ones.
 - **Secrets.** `BREVO_API_KEY` is a secret; the other values are repository variables. Logs and errors
   carry HTTP status codes only, never the key, an address or Brevo's response text. The workflow has

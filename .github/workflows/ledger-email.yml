@@ -22,11 +22,11 @@ on:
 permissions:
   contents: read
 
-# No single serialising group: GitHub keeps only one pending run per group, so a third push during a
-# long wait could drop the second push's editions. Each push (or manual edition) gets its own group
-# and runs are never cancelled; the script's per-edition campaign-name check prevents duplicates.
+# One group for every run, never cancelled, so runs serialise and each run's campaign-name dedupe
+# sees the campaign an earlier run created (a push and a manual dispatch cannot both send an edition).
+# GitHub keeps only one pending run per group; see spec-weekly-report.md "Ledger email".
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && inputs.edition || github.sha }}
+  group: ledger-send
   cancel-in-progress: false
 
 jobs:
