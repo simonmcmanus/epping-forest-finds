@@ -502,6 +502,81 @@ test.describe("Community place checks", () => {
     expect(issues[0]).toMatchObject({ reportType: "place-check", placeCheck: { status: "CLOSED" }, details: "Shutters down since September" });
   });
 
+  test("a closure is also sent to the community ledger once, with the place's position and no note", async ({ page }) => {
+    const ledger = [];
+    await page.route(REPORT_URL, (route) => { ledger.push(route.request().postDataJSON()); return route.fulfill({ status: 200, contentType: "application/json", body: "{}" }); });
+    await page.route(ISSUE_URL, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) }));
+    await openCheck(page);
+    await page.click(".community-check-place .community-or");
+    await openCheck(page);
+    await page.click("[data-action='community-place-choose'][data-status='CLOSED']");
+    await page.fill(".community-note-input", "Shutters down since September");
+    await page.click("[data-action='community-send-place']");
+    await expect.poll(() => ledger.length).toBe(1);
+    expect(ledger[0]).toMatchObject({ kind: "place", status: "CLOSED" });
+    expect(ledger[0].target).toMatch(/^place:/);
+    expect(typeof ledger[0].targetLat).toBe("number");
+    expect(typeof ledger[0].targetLon).toBe("number");
+    expect(ledger[0].note).toBeUndefined();
+    // No reporter location here, so none is sent (a missing fix is never turned into 0,0).
+    expect(ledger[0].lat).toBeUndefined();
+    expect(ledger[0].lon).toBeUndefined();
+  });
+
+  test("a closure made offline sends one issue and one ledger report when the connection returns", async ({ page }) => {
+    const ledger = [];
+    const issues = [];
+    await page.route(REPORT_URL, (route) => { ledger.push(route.request().postDataJSON()); return route.fulfill({ status: 200, contentType: "application/json", body: "{}" }); });
+    await page.route(ISSUE_URL, (route) => { issues.push(route.request().postDataJSON()); return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) }); });
+    await openCheck(page);
+    await page.click(".community-check-place .community-or");
+    await openCheck(page);
+    await page.click("[data-action='community-place-choose'][data-status='CLOSED']");
+    await page.context().setOffline(true);
+    await page.click("[data-action='community-send-place']");
+    // Both copies are held in the outbox (nothing reached the network).
+    await expect.poll(() => page.evaluate(async () => (await outboxList()).length)).toBe(2);
+    expect(issues).toHaveLength(0);
+    expect(ledger).toHaveLength(0);
+    await page.context().setOffline(false);
+    await expect.poll(() => issues.length).toBe(1);
+    await expect.poll(() => ledger.length).toBe(1);
+    expect(ledger[0].id).toBe(issues[0].requestId);
+  });
+
+  test("a ledger copy the server refuses leaves the visible report as sent for review, never failed", async ({ page }) => {
+    const ledger = [];
+    await page.route(REPORT_URL, (route) => { ledger.push(1); return route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ error: "bad target" }) }); });
+    await page.route(ISSUE_URL, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, issueUrl: "https://github.com/x/y/issues/1" }) }));
+    await openCheck(page);
+    await page.click(".community-check-place .community-or");
+    await openCheck(page);
+    await page.click("[data-action='community-place-choose'][data-status='CLOSED']");
+    await page.click("[data-action='community-send-place']");
+    await expect.poll(() => ledger.length).toBe(1);
+    await page.click("#reportToggle");
+    // The Your Finds section is always open, so the rows show without a click.
+    await expect(page.getByRole("heading", { name: /Your Finds/ })).toBeVisible();
+    const row = page.locator(".community-log-item").first();
+    await expect(row).toBeVisible();
+    await expect(row).toContainText("Sent for review");
+    await expect(row).not.toContainText("Couldn't send");
+  });
+
+  test("a place move stays an issue only, because the form has no new position for the ledger", async ({ page }) => {
+    const ledger = [];
+    const issues = [];
+    await page.route(REPORT_URL, (route) => { ledger.push(1); return route.fulfill({ status: 200, body: "{}" }); });
+    await page.route(ISSUE_URL, (route) => { issues.push(route.request().postDataJSON()); return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) }); });
+    await openCheck(page);
+    await page.click(".community-check-place .community-or");
+    await openCheck(page);
+    await page.click("[data-action='community-place-choose'][data-status='MOVED']");
+    await page.click("[data-action='community-send-place']");
+    await expect.poll(() => issues.length).toBe(1);
+    expect(ledger).toHaveLength(0);
+  });
+
   test("a report the server refuses is shown as not sent, with the reason, and can be sent again", async ({ page }) => {
     let refuse = true;
     const calls = [];
@@ -1172,6 +1247,8 @@ test.describe("Add a missing place", () => {
     await page.route(OVERLAY_URL, (route) =>
       route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: {} }) }));
     const posted = [];
+    const ledger = [];
+    await page.route(REPORT_URL, (route) => { ledger.push(route.request().postDataJSON()); return route.fulfill({ status: 200, contentType: "application/json", body: "{}" }); });
     await page.route("**/.netlify/functions/report-missing-data", async (route) => {
       posted.push(route.request().postDataJSON());
       await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, issueUrl: "https://github.com/x/y/issues/1" }) });
@@ -1190,6 +1267,11 @@ test.describe("Add a missing place", () => {
     await expect.poll(() => posted.length).toBe(1);
     expect(posted[0].placeCheck).toMatchObject({ status: "NEW_PLACE", name: "The Test Tavern", category: "Pub" });
     expect(posted[0].placeCheck.key).toMatch(/^new:51\.665\d*,0\.045\d*$/);
+    // It is also filed in the community ledger, positioned at the reporter's fix, under the same request id.
+    await expect.poll(() => ledger.length).toBe(1);
+    expect(ledger[0]).toMatchObject({ kind: "place", status: "NEW_PLACE", id: posted[0].requestId });
+    expect(ledger[0].lat).toBeCloseTo(51.665, 3);
+    expect(ledger[0].lon).toBeCloseTo(0.045, 3);
     // The report shows in the log on the Community screen.
     await page.click("#reportToggle");
     await expect(page.getByRole("heading", { name: /Your Finds/ })).toBeVisible();

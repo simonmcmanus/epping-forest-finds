@@ -56,7 +56,7 @@ function buildReportData(computed, lookup = {}, origin = "") {
       lastReported: isoDay(e.t),
     }))
     .sort((a, b) => Number(b.confirmed) - Number(a.confirmed) || String(a.tagNumber).localeCompare(String(b.tagNumber), "en", { numeric: true }));
-  const conflicts = (computed.conflictDetails || []).map((c) => treeRow(c.target, {
+  const conflicts = (computed.conflictDetails || []).filter((c) => String(c.target).startsWith("tree:")).map((c) => treeRow(c.target, {
     counts: c.counts,
     lastReported: isoDay(c.t),
     listedLat: c.tlat ?? "",
