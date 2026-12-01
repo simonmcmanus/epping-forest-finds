@@ -226,11 +226,11 @@ test.describe("Community display name snapshots", () => {
   });
 
   test("snapshot: community screen, signed in, display name refused", async ({ page }) => {
-    await page.route(NAME_URL, (route) => route.fulfill(json({ error: "A display name can't contain @." }, 400)));
+    await page.route(NAME_URL, (route) => route.fulfill(json({ error: "Names can't contain @, so email addresses stay private." }, 400)));
     const { account, input } = await openEditor(page, ME);
     await input.fill("sam@example.com");
     await account.getByRole("button", { name: "Save" }).click();
-    await expect(account.getByRole("alert")).toHaveText("A display name can't contain @.");
+    await expect(account.getByRole("alert")).toHaveText("Names can't contain @, so email addresses stay private.");
     await expect(input).toHaveAttribute("aria-invalid", "true");
     await shoot(page, account, "community-name-refused.png");
   });

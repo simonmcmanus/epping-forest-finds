@@ -3028,6 +3028,7 @@ const COMMUNITY_NAME_HINT = "Shown next to your points on the leaderboard. For n
 const COMMUNITY_NAME_GENERIC_ERROR = "Couldn't save your name. Check your connection and try again.";
 const COMMUNITY_NAME_SIGNED_OUT_ERROR = "Sign in again to change your name.";
 const COMMUNITY_NAME_SAVED_NOTE = "Display name saved.";
+const COMMUNITY_NAME_SIGNED_OUT_NOTE = "You've been signed out. Sign in again to change your name.";
 const COMMUNITY_NAME_TIMEOUT_MS = 15000;
 
 // Older answers carry only `name`: no chosen name, and the shown name is the default.
@@ -3043,7 +3044,7 @@ function communityNameResetHtml(defaultName) {
 
 function communityNameEditorHtml(account) {
   const { name, defaultName, custom } = communityAccountNames(account);
-  return `<form class="community-name-editor" id="communityNameEditor" data-account-key="${escapeHtml(account.account || "")}" novalidate>
+  return `<form class="community-name-editor" id="communityNameEditor" data-account-key="${escapeHtml(account.account || "")}" data-initial="${escapeHtml(name)}" novalidate>
       <label class="community-name-label" for="communityNameInput">Display name</label>
       <input class="report-input community-name-input" id="communityNameInput" name="displayName" type="text" value="${escapeHtml(name)}" maxlength="40" autocomplete="nickname" autocapitalize="words" spellcheck="false" enterkeyhint="done" aria-describedby="communityNameHint">
       <p class="community-name-error" id="communityNameError" role="alert"></p>
@@ -3103,7 +3104,10 @@ function communityOpenNameEditor() {
   const button = host.querySelector('[data-action="community-name-open"]');
   if (button) button.setAttribute("aria-expanded", "true");
   const input = slot.querySelector("input");
-  communitySyncNameSave(slot.querySelector("form"));
+  const form = slot.querySelector("form");
+  communitySyncNameSave(form);
+  // A save that was started from an earlier editor is still in flight: this one shows it too, and settles with it.
+  if (communityNameSaving) communitySetNameBusy(form, true);
   input.focus();
   input.select();
 }
@@ -3133,7 +3137,6 @@ function communitySetNameError(form, message) {
 
 function communitySetNameBusy(form, busy) {
   form.dataset.saving = String(busy);
-  form.setAttribute("aria-busy", String(busy));
   form.querySelector("input").readOnly = busy;
   for (const button of form.querySelectorAll(".community-name-actions button")) button.disabled = busy;
   form.querySelector(".community-name-save").textContent = busy ? "Saving…" : "Save";
@@ -3141,8 +3144,36 @@ function communitySetNameBusy(form, busy) {
   if (!busy) communitySyncNameSave(form);
 }
 
-// One request at a time: a second press while a save is in flight is ignored.
+// One request at a time, for the whole page: a second press while a save is in flight is ignored, and an editor
+// opened meanwhile shows the save as in progress until it ends.
 let communityNameSaving = false;
+
+// True when focus is inside the form or nowhere in particular (a button that was just disabled drops it), so the
+// outcome of a save may move it; false when the person has moved on to something else.
+function communityNameFocusFree(form) {
+  const active = document.activeElement;
+  return !active || active === document.body || Boolean(form && form.contains(active));
+}
+
+// An editor that did not start the save (it was opened while the save was in flight) settles when the save ends:
+// the buttons come back, and an untouched prefill follows the name that was just saved.
+function communitySettleNameEditor(form) {
+  const input = form.querySelector("input");
+  const { name } = communityAccountNames(communityReadAccount());
+  if (input.value === form.dataset.initial) input.value = name;
+  form.dataset.initial = name;
+  communitySetNameBusy(form, false);
+}
+
+// The saved name is shown in place, with the account's own note (a link conflict, unsaved sign-in) kept and
+// "Display name saved." added beside it; the next account render clears both.
+function communityShowNameSaved(host) {
+  const line = host.querySelector('[data-account="line"]');
+  if (!line || line.classList.contains("is-loading") || line.classList.contains("is-identity-failed")) return;
+  const kept = host.querySelector('[data-account="note"] .community-account-note:not(.is-success)');
+  communityRenderAccount(communityReadAccount(), kept ? kept.textContent : "");
+  host.querySelector('[data-account="note"]').insertAdjacentHTML("beforeend", `<p class="community-account-note is-success" role="status">${COMMUNITY_NAME_SAVED_NOTE}</p>`);
+}
 
 // `reset` sends an empty name, which the server reads as "use the default again".
 async function communitySubmitName({ reset = false } = {}) {
@@ -3160,6 +3191,7 @@ async function communitySubmitName({ reset = false } = {}) {
   communitySetNameBusy(form, true);
   let message = COMMUNITY_NAME_GENERIC_ERROR;
   let saved = null;
+  let unauthorised = false;
   try {
     const response = await fetch("/api/auth/name", {
       method: "POST",
@@ -3174,10 +3206,14 @@ async function communitySubmitName({ reset = false } = {}) {
       message = data.error.trim();
     } else if (response.status === 401) {
       message = COMMUNITY_NAME_SIGNED_OUT_ERROR;
+      unauthorised = true;
     }
   } catch {}
+  // A 401 usually means the session has ended: find out, so the card stops saying someone is signed in.
+  if (unauthorised) { try { await communityRefreshAccount(); } catch {} }
   communityNameSaving = false;
 
+  const host = document.getElementById("communityAccount");
   const current = communityReadAccount();
   const sameAccount = Boolean(current && current.signedIn && (current.account || "") === accountKey);
   if (saved && sameAccount) {
@@ -3185,25 +3221,35 @@ async function communitySubmitName({ reset = false } = {}) {
     communityAccountMemory = updated;
     try { localStorage.setItem(COMMUNITY_ACCOUNT_KEY, JSON.stringify(updated)); } catch {}
   }
-  // The editor may have been closed meanwhile (the screen was reset or left, or the account changed): then
-  // there is nothing to update on screen.
+  // The editor may have been closed meanwhile (the screen was reset or left, or the account changed), and
+  // another one opened in its place.
   const open = communityNameForm();
-  if (!open || open !== form || !form.isConnected) return;
+  const mine = Boolean(open && open === form && form.isConnected);
+  if (unauthorised && !(current && current.signedIn)) {
+    if (host) {
+      const free = communityNameFocusFree(null);
+      communityRenderAccount(current || { signedIn: false }, COMMUNITY_NAME_SIGNED_OUT_NOTE);
+      const signIn = host.querySelector('a[href^="/api/auth/login"]');
+      if (signIn && free) signIn.focus();
+    }
+    return;
+  }
   if (saved && sameAccount) {
-    // Focus goes back to Change name unless the person has already moved on to something else.
-    const hadFocus = !document.activeElement || document.activeElement === document.body || form.contains(document.activeElement);
-    form.parentElement.innerHTML = "";
-    communityRenderAccount(communityReadAccount(), COMMUNITY_NAME_SAVED_NOTE);
-    const host = document.getElementById("communityAccount");
-    const noteEl = host.querySelector(".community-account-note");
-    if (noteEl) noteEl.classList.add("is-success");
-    const button = host.querySelector('[data-action="community-name-open"]');
+    const hadFocus = mine && communityNameFocusFree(form);
+    if (mine) form.parentElement.innerHTML = "";
+    if (host) communityShowNameSaved(host);
+    const another = communityNameForm();
+    if (another) communitySettleNameEditor(another);
+    const button = host && host.querySelector('[data-action="community-name-open"]');
     if (button && hadFocus) button.focus();
     return;
   }
+  if (!open) return;
+  if (!mine) { communitySettleNameEditor(open); return; }
+  const hadFocus = communityNameFocusFree(form);
   communitySetNameBusy(form, false);
   communitySetNameError(form, message);
-  input.focus();
+  if (hadFocus) input.focus();
 }
 
 if (typeof document !== "undefined" && document.addEventListener) {
@@ -3292,6 +3338,17 @@ async function communityRefreshAccountOnce() {
     if (!response.ok) return "failed";
     const account = await response.json();
     const previous = communityReadAccount();
+    // The server could not read the chosen names (`namesUnavailable`): what came is the sign-in name. For the same
+    // account keep the names already known, so a passing failure never makes a chosen name vanish from the card and
+    // Settings; the flag itself is never stored.
+    if (account.namesUnavailable === true) {
+      if (account.signedIn && previous && previous.signedIn && previous.account && previous.account === account.account) {
+        if (typeof previous.name === "string" && previous.name) account.name = previous.name;
+        if (typeof previous.defaultName === "string" && previous.defaultName) account.defaultName = previous.defaultName;
+        if (typeof previous.custom === "boolean") account.custom = previous.custom;
+      }
+      delete account.namesUnavailable;
+    }
     // Signed out, or a different account on this browser: nothing of the last account's server history or
     // link stays behind. Cleared while the stored account still names the previous one, so it is that
     // account's own device scope that is cleaned.

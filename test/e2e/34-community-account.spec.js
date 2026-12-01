@@ -566,7 +566,7 @@ test.describe("Community display name", () => {
         server.next = null;
         return answer(route);
       }
-      if (String(name).includes("@")) return route.fulfill(json({ error: "A display name can't contain @." }, 400));
+      if (String(name).includes("@")) return route.fulfill(json({ error: "Names can't contain @, so email addresses stay private." }, 400));
       server.custom = name.trim() || null;
       return route.fulfill(json({ ok: true, name: server.custom || PROVIDER_NAME, defaultName: PROVIDER_NAME, custom: Boolean(server.custom) }));
     });
@@ -748,8 +748,8 @@ test.describe("Community display name", () => {
     const { account, input, save, alert } = await openEditor(page);
     await input.fill("sam@example.com");
     await save.click();
-    await expect(alert).toHaveText("A display name can't contain @.");
-    await expect(account.getByRole("alert")).toHaveText("A display name can't contain @.");
+    await expect(alert).toHaveText("Names can't contain @, so email addresses stay private.");
+    await expect(account.getByRole("alert")).toHaveText("Names can't contain @, so email addresses stay private.");
     await expect(input).toHaveValue("sam@example.com");
     await expect(input).toHaveAttribute("aria-invalid", "true");
     await expect(input).toHaveAccessibleDescription(/can't contain @/);
@@ -882,6 +882,125 @@ test.describe("Community display name", () => {
     await expect(account).toContainText("Signed in as Sam Walker");
     const reopened = await openEditor(page);
     await expect(reopened.input).toHaveValue("Sam Walker");
+  });
+
+  test("a 401 on save, when the session has ended, closes the editor and offers Sign in with a note", async ({ page }) => {
+    const server = await nameServer(page);
+    await setup(page, "/community");
+    const { account, input, save } = await openEditor(page);
+    await input.fill("Robin Hood");
+    server.next = (route) => { server.me = { signedIn: false }; return route.fulfill(json({ error: "Sign in first." }, 401)); };
+    await save.click();
+    await expect(account.getByLabel("Display name")).toHaveCount(0);
+    await expect(account.getByRole("button", { name: "Change name" })).toHaveCount(0);
+    await expect(account.getByRole("link", { name: "Sign in to take your points with you" })).toBeVisible();
+    await expect(account.locator("[data-account='note'] [role='status']")).toHaveText("You've been signed out. Sign in again to change your name.");
+    expect(server.posts).toHaveLength(1);
+  });
+
+  test("saving a name keeps the account's own note and adds Display name saved beside it", async ({ page }) => {
+    await nameServer(page);
+    await page.route(LINK_URL, (route) => route.fulfill(json({ error: "This device is already linked to another account." }, 409)));
+    await setup(page, "/community");
+    const { account, input, save } = await openEditor(page);
+    await expect(account.locator("[data-account='note']")).toContainText("already linked to another account");
+    await input.fill("Robin Hood");
+    await save.click();
+    await expect(account).toContainText("Signed in as Robin Hood");
+    const note = account.locator("[data-account='note']");
+    await expect(note).toContainText("already linked to another account");
+    await expect(note).toContainText("Display name saved.");
+    // The next account render clears them together.
+    await page.evaluate(() => communityRenderAccount(communityReadAccount()));
+    await expect(note.locator("p")).toHaveCount(0);
+  });
+
+  test("a failed save leaves focus alone when the person has moved on", async ({ page }) => {
+    const server = await nameServer(page);
+    await setup(page, "/community");
+    const { account, input, save, alert } = await openEditor(page);
+    await input.fill("Robin Hood");
+    let release;
+    const held = new Promise((resolve) => { release = resolve; });
+    server.next = async (route) => { await held; return route.fulfill(json({ error: "down" }, 503)); };
+    await save.click();
+    await expect(save).toHaveText("Saving…");
+    await account.getByRole("link", { name: "Sign out" }).focus();
+    release();
+    await expect(alert).toHaveText("Couldn't save your name. Check your connection and try again.");
+    await expect(account.getByRole("link", { name: "Sign out" })).toBeFocused();
+    await expect(input).toHaveValue("Robin Hood");
+  });
+
+  test("a failed save puts focus back in the field when it was still in the editor", async ({ page }) => {
+    const server = await nameServer(page);
+    await setup(page, "/community");
+    const { input, save, alert } = await openEditor(page);
+    await input.fill("Robin Hood");
+    server.next = (route) => route.fulfill(json({ error: "down" }, 503));
+    await save.click();
+    await expect(alert).not.toBeEmpty();
+    await expect(input).toBeFocused();
+  });
+
+  test("when the server cannot read the chosen names, the name already known for that account stays", async ({ page }) => {
+    const server = await nameServer(page);
+    server.me = { signedIn: true, name: PROVIDER_NAME, defaultName: PROVIDER_NAME, custom: false, namesUnavailable: true, account: "acct-sam" };
+    await page.addInitScript(() => {
+      localStorage.setItem("ff-community-account-v1", JSON.stringify({ signedIn: true, name: "Robin Hood", defaultName: "Sam Walker", custom: true, account: "acct-sam" }));
+    });
+    await setup(page, "/community");
+    const account = page.locator("#communityAccount");
+    await expect(account).toContainText("Signed in as Robin Hood");
+    const cached = await page.evaluate(() => JSON.parse(localStorage.getItem("ff-community-account-v1")));
+    expect(cached).toMatchObject({ name: "Robin Hood", defaultName: "Sam Walker", custom: true, account: "acct-sam" });
+    expect(cached).not.toHaveProperty("namesUnavailable");
+    await page.click("#settingsToggle");
+    await expect(page.locator("#settingsAccount")).toContainText("Signed in as Robin Hood");
+  });
+
+  test("when the server cannot read the chosen names for an account not seen before, the sign-in name is used", async ({ page }) => {
+    const server = await nameServer(page);
+    server.me = { signedIn: true, name: PROVIDER_NAME, defaultName: PROVIDER_NAME, custom: false, namesUnavailable: true, account: "acct-sam" };
+    await page.addInitScript(() => {
+      localStorage.setItem("ff-community-account-v1", JSON.stringify({ signedIn: true, name: "Alex Quinn", defaultName: "Alex Quinn", custom: true, account: "acct-alex" }));
+    });
+    await setup(page, "/community");
+    await expect(page.locator("#communityAccount")).toContainText("Signed in as Sam Walker");
+    const cached = await page.evaluate(() => JSON.parse(localStorage.getItem("ff-community-account-v1")));
+    expect(cached).not.toHaveProperty("namesUnavailable");
+    expect(cached.custom).toBe(false);
+  });
+
+  test("an editor opened while a save is still in flight shows it busy and settles when the save ends", async ({ page }) => {
+    const server = await nameServer(page);
+    await setup(page, "/community");
+    const { account, input, save } = await openEditor(page);
+    await input.fill("Robin Hood");
+    let release;
+    const held = new Promise((resolve) => { release = resolve; });
+    server.next = async (route) => {
+      await held;
+      server.custom = "Robin Hood";
+      return route.fulfill(json({ ok: true, name: "Robin Hood", defaultName: PROVIDER_NAME, custom: true }));
+    };
+    await save.click();
+    await expect(save).toHaveText("Saving…");
+    // The screen goes back to loading (which closes the editor) and is drawn again; a new editor is opened.
+    await page.evaluate(() => communityResetAccount());
+    await expect(account.getByLabel("Display name")).toHaveCount(0);
+    await page.evaluate(() => communityRefreshAccount());
+    const reopened = await openEditor(page);
+    await expect(reopened.save).toHaveText("Saving…");
+    await expect(reopened.save).toBeDisabled();
+    await expect(account.getByRole("button", { name: "Cancel" })).toBeDisabled();
+    release();
+    await expect(reopened.save).toHaveText("Save");
+    await expect(reopened.save).toBeEnabled();
+    await expect(account.getByRole("button", { name: "Cancel" })).toBeEnabled();
+    await expect(account).toContainText("Signed in as Robin Hood");
+    await expect(reopened.input).toHaveValue("Robin Hood");
+    expect(server.posts).toEqual([{ name: "Robin Hood" }]);
   });
 
   test("on a 360px phone the editor fits with a long name, with 44px controls and a field that does not zoom", async ({ page }) => {
