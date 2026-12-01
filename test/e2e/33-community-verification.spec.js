@@ -1196,7 +1196,7 @@ test.describe("Reported clue on Nearby list rows", () => {
 
   for (const [what, entry, clue] of [
     ["a problem", { s: "questioned", st: "NOT_HERE", n: 2, t: 1 }, "Problem reported by 2 people"],
-    ["a verify", { s: "verified", n: 3, t: 1 }, "Verified by 3 people"],
+    ["a verify", { s: "confirmed", n: 3, t: 1 }, "Verified by 3 people"],
   ]) {
     test(`a tree only other people have reported ${what} on has no ring on its Nearby row`, async ({ page }) => {
       await seedLocal(page, {});
