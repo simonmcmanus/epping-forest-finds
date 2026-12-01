@@ -397,8 +397,9 @@ function searchResultsHtml(query) {
   const results = searchMapFeatures(query);
   updateSearchHighlight(results);
   if (!results.length) {
-    if (loading) return loadingHtml;
-    return `<p class="empty">Nothing on the map matches “${escapeHtml(query.trim())}”.</p>`;
+    // Still loading: the miss may be only the data arriving, but the control stays so the screen always ends the same way.
+    if (loading) return `${loadingHtml}${nearbyMissingToggleHtml()}`;
+    return `<p class="empty">Nothing on the map matches “${escapeHtml(query.trim())}”.</p>${nearbyMissingToggleHtml()}`;
   }
 
   const itemsHtml = results.map((result) => {
@@ -424,7 +425,7 @@ function searchResultsHtml(query) {
   const countLabel = results.length >= SEARCH_RESULT_LIMIT
     ? `Closest ${SEARCH_RESULT_LIMIT} matches`
     : `${results.length} match${results.length === 1 ? "" : "es"}`;
-  return `${loadingHtml}<div class="nearby-heading"><strong>${escapeHtml(countLabel)}</strong></div><ul class="nearest-list">${itemsHtml}</ul>`;
+  return `${loadingHtml}<div class="nearby-heading"><strong>${escapeHtml(countLabel)}</strong></div><ul class="nearest-list">${itemsHtml}</ul>${nearbyMissingToggleHtml()}`;
 }
 
 // The nav button's magnifier again, at title size. There is no search PNG in the icon

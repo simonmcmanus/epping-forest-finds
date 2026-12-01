@@ -538,6 +538,15 @@ nothing to do with the Nearby view underneath them. Implemented by the router in
 - Without an accurate fix the form says what to do (turn on location, wait for GPS, step into the open)
   and does not send; the line under the form follows each new fix while the form is open (without
   pressing Send), and is not itself a live region, so a failure is announced once, by the status line.
+- **Opened from Search** (the control in "Search Screen") it is the same panel, and Close or Escape returns focus
+  to the Search control. The panel knows its origin (`data-origin="search"` on its wrapper), not global state, so
+  a later Nearby open is unaffected. Details start pre-filled with the search text, taken once when it opens (typing
+  in Search behind it changes nothing). **Place and Something else need no GPS**: they send without a fix, with
+  `location` attached only when there is a good one; the line says *We'll include your current location,
+  accurate to about N m.* or *You don't need to be there. Say where it is in the details.* The report is still
+  `missing-from-nearby`, its details read *Place missing, searched for “query”.* plus the note, and its
+  `locationContext` is `{ type: "search", name: query }`. **Tree keeps the Nearby rules** (tag required,
+  unusable or known tag refused, accurate fix within 30 m required).
   A "Something else" report with no details focuses the details box and marks it invalid, pointing at
   the status line.
 - After a successful send (sent or queued) Send stays disabled and Cancel is replaced by the header **Close**, so a second
@@ -583,6 +592,11 @@ the only one.
   OpenStreetMap as many separate ways, so a line feature (road, trail, water, railway) is listed
   once — the nearest piece of it. Points are capped rather than collapsed: the eight bus stops
   called "Forest Road" are three rows, leaving room for the street itself. At most 30 results.
+- **Search ends with the same quiet "Something missing from here?" control as every Nearby view** (see "Nearby
+  list footer"), whenever the query is long enough to search: after the matches, after the "Nothing on the map
+  matches" line, and while trees or places are still loading with no match yet. Not on the empty prompt or the
+  "Keep typing" prompt. It survives the per-keystroke re-render, and the panel it opens is pre-filled with the
+  query and needs no GPS for Place or Something else (see "Nearby list footer").
 - **It works with no location fix**: matches are still listed, without distances or walk times.
 - **Results while data is still arriving:** while the tree or place layer is still loading, the screen shows "Still loading trees, results may be incomplete" in place of "Nothing on the map matches", and the results re-run when that data lands while the screen is open.
 - Typing only re-renders the results list, never the field, so focus and the caret survive; the

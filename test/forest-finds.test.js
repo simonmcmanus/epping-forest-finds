@@ -6037,6 +6037,26 @@ test("search says what to type before it has enough to go on", () => {
   assertShowsText(app.searchResultsHtml("zzzznothing"), "Nothing on the map matches");
 });
 
+test("Search ends with the quiet 'Something missing from here?' control once a query can be searched, and not before", () => {
+  resetSearchData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  addSearchFixtures(app);
+  const control = /Something missing from here\?/g;
+
+  const matches = app.searchResultsHtml("royal forest");
+  assert.equal((matches.match(control) || []).length, 1, "exactly one with matches");
+  assert.ok(matches.indexOf("Something missing from here?") > matches.lastIndexOf("nearest-item"), "after the list");
+  assertHasElement(matches, ".nearby-missing-footer");
+
+  const none = app.searchResultsHtml("zzzznothing");
+  assert.equal((none.match(control) || []).length, 1, "exactly one when nothing matches");
+  assert.ok(none.indexOf("Something missing from here?") > none.indexOf("Nothing on the map matches"), "after the no-match line");
+
+  assert.equal(control.test(app.searchResultsHtml("")), false, "not on the empty prompt");
+  control.lastIndex = 0;
+  assert.equal(control.test(app.searchResultsHtml("a")), false, "not on the keep-typing prompt");
+});
+
 test("search works with no location fix, listing matches without distances", () => {
   resetSearchData(app);
   app.state.userLocation = null;
@@ -7932,6 +7952,55 @@ test("a missing-from-here report with no accurate fix explains itself and is not
       assert.match(status.textContent, /accurate location/);
     });
   }
+});
+
+test("a missing report opened from Search is sent without a fix, as a Search report, and without a location", async () => {
+  resetData(app);
+  app.state.userLocation = null;
+  for (const kind of ["place", "other"]) {
+    const { wrapper, status, line } = nearbyMissingWrapper(kind, "Round the back of the church");
+    wrapper.dataset.origin = "search";
+    wrapper.dataset.query = "oak cafe";
+    await withReportNetwork(app, okResponse, async (sent) => {
+      await app.submitNearbyMissingReport(wrapper);
+      assert.equal(sent.length, 1, kind);
+      const { body } = sent[0];
+      assert.equal(body.reportType, "missing-from-nearby");
+      assert.equal("location" in body, false, "no location without a fix");
+      assert.deepEqual(body.locationContext, { type: "search", name: "oak cafe" });
+      assert.match(body.details, /searched for “oak cafe”/);
+      assert.match(body.details, /Round the back of the church/);
+      assert.match(line.textContent, /don't need to be there/i);
+      assert.match(status.textContent, /review/i);
+    });
+  }
+});
+
+test("a missing report opened from Search attaches the location when there is a good fix", async () => {
+  resetData(app);
+  app.state.userLocation = Object.assign(makePoint(app, 51.6512345678, 0.0312345678), { accuracy: 8 });
+  const { wrapper, line } = nearbyMissingWrapper("place", "");
+  wrapper.dataset.origin = "search";
+  wrapper.dataset.query = "oak cafe";
+  await withReportNetwork(app, okResponse, async (sent) => {
+    await app.submitNearbyMissingReport(wrapper);
+    assert.equal(sent.length, 1);
+    assert.deepEqual(sent[0].body.location, { latitude: 51.651235, longitude: 0.031235 });
+    assert.match(line.textContent, /include your current location, accurate to about 8 m/);
+  });
+});
+
+test("a Tree report opened from Search still needs an accurate fix", async () => {
+  resetData(app);
+  app.state.userLocation = null;
+  const { wrapper, status } = nearbyMissingWrapper("tree", "");
+  wrapper.dataset.origin = "search";
+  wrapper.dataset.query = "oak cafe";
+  await withReportNetwork(app, okResponse, async (sent) => {
+    await app.submitNearbyMissingReport(wrapper);
+    assert.equal(sent.length, 0);
+    assert.match(status.textContent, /accurate location/);
+  });
 });
 
 test("Something else needs a note before a missing-from-here report is sent", async () => {

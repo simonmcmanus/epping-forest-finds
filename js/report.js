@@ -455,7 +455,17 @@ function nearbyMissingIsTree(root = typeof document !== "undefined" ? document.q
   return !!checked && checked.value === "tree";
 }
 
-function nearbyMissingLocationText(fix = nearbyMissingFix(), tree = nearbyMissingIsTree()) {
+// The panel knows where it was opened from (data-origin on its wrapper, set by openNearbyMissingForm):
+// "search" when the toggle sat in the Search results, otherwise the Nearby list.
+function nearbyMissingFromSearch(root) {
+  return !!(root && root.dataset && root.dataset.origin === "search");
+}
+
+function nearbyMissingLocationText(fix = nearbyMissingFix(), tree = nearbyMissingIsTree(), search = false) {
+  if (search && !tree) {
+    if (fix.ok) return `We'll include your current location, accurate to about ${Math.max(1, Math.round(fix.accuracy))} m.`;
+    return "You don't need to be there. Say where it is in the details.";
+  }
   if (fix.ok) {
     const m = Math.max(1, Math.round(fix.accuracy));
     return tree
@@ -471,13 +481,14 @@ function nearbyMissingLocationText(fix = nearbyMissingFix(), tree = nearbyMissin
 // location" or "Waiting for a GPS fix" sees it change without pressing Send.
 function nearbyMissingUpdateLocation() {
   if (typeof document === "undefined" || !document.querySelectorAll) return;
-  const text = nearbyMissingLocationText();
   document.querySelectorAll(".nearby-missing .nearby-missing-location").forEach((line) => {
+    const wrapper = line.closest(".nearby-missing");
+    const text = nearbyMissingLocationText(nearbyMissingFix(), nearbyMissingIsTree(wrapper), nearbyMissingFromSearch(wrapper));
     if (line.textContent !== text) line.textContent = text;
   });
 }
 
-function nearbyMissingFormHtml() {
+function nearbyMissingFormHtml(search = false, prefill = "") {
   const online = navigator.onLine;
   const choices = NEARBY_MISSING_KINDS.map((kind, index) =>
     `<label class="nearby-missing-choice"><input type="radio" name="nearbyMissingKind" value="${kind.value}"${index === 0 ? " checked" : ""}> ${kind.label}</label>`).join("");
@@ -490,10 +501,10 @@ function nearbyMissingFormHtml() {
         </label>
       </div>
       <label>Details <span class="community-optional">(needed for Something else; optional for Tree and Place)</span>
-        <textarea class="report-textarea" placeholder="What is it, and where exactly?"></textarea>
+        <textarea class="report-textarea" placeholder="What is it, and where exactly?">${escapeHtml(prefill)}</textarea>
       </label>
       ${reportPhotoFieldHtml("nearbyMissingPhoto", "A photo helps us check. Take one, or choose an existing picture.")}
-      <p class="report-note nearby-missing-location">${escapeHtml(nearbyMissingLocationText())}</p>
+      <p class="report-note nearby-missing-location">${escapeHtml(nearbyMissingLocationText(nearbyMissingFix(), false, search))}</p>
       <p class="report-note">We review every report. The map will not change straight away.</p>
       <p class="report-status" aria-live="polite"></p>
       <p class="report-note report-offline-note"${online ? " hidden" : ""}>You're offline. Your report will be saved and sent automatically when you're back online.</p>
@@ -523,8 +534,13 @@ function openNearbyMissingForm(toggleButton) {
   const existing = nearbyMissingPanel();
   if (existing && !existing.classList.contains("is-closing")) return;
   if (existing) existing.remove(); // a report still sliding out makes way for the new one
+  // Opened from the Search results (not the Nearby list): the query pre-fills Details, taken once now so
+  // later keystrokes in Search never change it, and Place / Something else need no GPS.
+  const fromSearch = !!(toggleButton && toggleButton.closest && toggleButton.closest("#mapSearchResults"));
+  const query = fromSearch ? String(state.searchQuery || "").trim().slice(0, 120) : "";
   const overlay = document.createElement("div");
   overlay.className = "nearby-missing-overlay";
+  overlay.dataset.origin = fromSearch ? "search" : "nearby";
   overlay.setAttribute("role", "dialog");
   overlay.setAttribute("aria-modal", "true");
   overlay.setAttribute("aria-label", "Report something missing from here");
@@ -532,7 +548,12 @@ function openNearbyMissingForm(toggleButton) {
       <h2 class="nearby-missing-title" id="nearbyMissingTitle">Report missing</h2>
       <button class="nearby-missing-close" type="button" data-action="cancel-nearby-missing" aria-label="Close">${typeof communityIcon === "function" ? communityIcon("x", "nearby-missing-close-icon") : ""}</button>
     </header>
-    <div class="nearby-missing">${nearbyMissingFormHtml()}</div>`;
+    <div class="nearby-missing">${nearbyMissingFormHtml(fromSearch, query)}</div>`;
+  if (fromSearch) {
+    const wrapper = overlay.querySelector(".nearby-missing");
+    wrapper.dataset.origin = "search";
+    wrapper.dataset.query = query;
+  }
   overlay.setAttribute("aria-labelledby", "nearbyMissingTitle");
   overlay.removeAttribute("aria-label");
   overlay.addEventListener("click", (event) => {
@@ -573,19 +594,23 @@ function nearbyMissingSyncKind(wrapper) {
   const tag = wrapper.querySelector(".nearby-missing-tag");
   if (tag) { tag.disabled = !tree; if (!tree) { tag.removeAttribute("aria-invalid"); tag.removeAttribute("aria-describedby"); } }
   const line = wrapper.querySelector(".nearby-missing-location");
-  if (line) line.textContent = nearbyMissingLocationText(nearbyMissingFix(), tree);
+  if (line) line.textContent = nearbyMissingLocationText(nearbyMissingFix(), tree, nearbyMissingFromSearch(wrapper));
 }
 
 function cancelNearbyMissingForm(wrapper) {
   if (!wrapper) return;
   const overlay = wrapper.closest(".nearby-missing-overlay");
   if (overlay && overlay.classList.contains("is-closing")) return;
+  const fromSearch = nearbyMissingFromSearch(wrapper);
   document.documentElement.classList.remove("nearby-missing-open");
   document.body.classList.remove("nearby-missing-open");
   const finish = () => {
     if (overlay && !overlay.isConnected) return;
     if (overlay) overlay.remove();
-    const toggle = document.querySelector("[data-action='nearby-missing']");
+    // The Search control is re-rendered on every keystroke, so find it again rather than keep a reference.
+    const toggle = fromSearch
+      ? document.querySelector("#mapSearchResults [data-action='nearby-missing']")
+      : document.querySelector("[data-action='nearby-missing']");
     if (toggle) toggle.focus();
   };
   if (!overlay) { finish(); return; }
@@ -635,10 +660,12 @@ async function submitNearbyMissingReport(wrapper) {
   if (tagInput) { tagInput.removeAttribute("aria-invalid"); tagInput.removeAttribute("aria-describedby"); }
 
   const isTree = nearbyMissingIsTree(wrapper);
+  const fromSearch = nearbyMissingFromSearch(wrapper);
   const fix = nearbyMissingFix();
   const locationLine = wrapper.querySelector(".nearby-missing-location");
-  if (locationLine) locationLine.textContent = nearbyMissingLocationText(fix, isTree);
-  if (!fix.ok) return fail("We need a close, accurate location to send this. " + nearbyMissingLocationText(fix, isTree));
+  if (locationLine) locationLine.textContent = nearbyMissingLocationText(fix, isTree, fromSearch);
+  // From Search only a Tree needs the walker at the spot; Place and Something else send without a fix.
+  if (!fix.ok && (isTree || !fromSearch)) return fail("We need a close, accurate location to send this. " + nearbyMissingLocationText(fix, isTree));
 
   if (isTree && tagInput) {
     const tag = String(tagInput.value || "").trim();
@@ -701,14 +728,15 @@ async function submitNearbyMissingReport(wrapper) {
   }
 
   if (!wrapper.dataset.requestId) wrapper.dataset.requestId = generateRequestId();
+  const query = String(wrapper.dataset.query || "");
   const payload = {
     reportType: "missing-from-nearby",
-    details: `${kind.label} missing from the Nearby list.${note ? `\n\n${note}` : ""}`,
-    location: {
+    details: `${fromSearch ? `${kind.label} missing, searched for “${query}”.` : `${kind.label} missing from the Nearby list.`}${note ? `\n\n${note}` : ""}`,
+    ...(fix.ok ? { location: {
       latitude: Number(fix.here.latitude.toFixed(6)),
       longitude: Number(fix.here.longitude.toFixed(6)),
-    },
-    locationContext: { type: "nearby", name: nearbyMissingFilterName() },
+    } } : {}),
+    locationContext: fromSearch ? { type: "search", name: query } : { type: "nearby", name: nearbyMissingFilterName() },
     appVersion: state.swVersion || APP_VERSION,
     userAgent: navigator.userAgent,
     pageUrl: window.location.href,
