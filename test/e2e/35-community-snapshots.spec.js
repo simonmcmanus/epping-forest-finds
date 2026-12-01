@@ -208,6 +208,22 @@ test.describe("Community display name snapshots", () => {
     await shoot(page, account, "community-name-editing-chosen.png");
   });
 
+  test("snapshot: community screen, signed in, editing a long display name", async ({ page }) => {
+    const longName = "Bartholomew Featherstonehaugh-Cholmond";
+    const { account, input } = await openEditor(page, { ...CHOSEN, name: longName, defaultName: "Maximilian Featherstonehaugh Smith-Jones" });
+    await expect(input).toHaveValue(longName);
+    await expect(account.getByRole("button", { name: /^Reset to "Maximilian/ })).toBeVisible();
+    await shoot(page, account, "community-name-editing-long.png");
+  });
+
+  test("snapshot: community screen, signed in, display name empty, Save disabled", async ({ page }) => {
+    const { account, input } = await openEditor(page, ME);
+    await input.fill("");
+    await expect(account.getByRole("button", { name: "Save" })).toBeDisabled();
+    await expect(account.locator("#communityNameError")).toBeEmpty();
+    await shoot(page, account, "community-name-empty.png");
+  });
+
   test("snapshot: community screen, signed in, saving the display name", async ({ page }) => {
     let release;
     const held = new Promise((resolve) => { release = resolve; });

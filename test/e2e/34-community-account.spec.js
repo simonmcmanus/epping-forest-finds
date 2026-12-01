@@ -766,6 +766,20 @@ test.describe("Community display name", () => {
     expect(server.posts).toEqual([{ name: "sam@example.com" }, { name: "Sam W" }]);
   });
 
+  for (const sentence of ["Use 40 characters or fewer.", "Names can't contain @, so email addresses stay private.", "That name has characters we can't show.", "We couldn't read that name. Try again."]) {
+    test(`a refusal reads as the server says it: ${sentence}`, async ({ page }) => {
+      const server = await nameServer(page);
+      await setup(page, "/community");
+      const { account, input, save, alert } = await openEditor(page);
+      await input.fill("Robin Hood");
+      server.next = (route) => route.fulfill(json({ error: sentence }, 400));
+      await save.click();
+      await expect(alert).toHaveText(sentence);
+      await expect(account.getByLabel("Display name")).toHaveValue("Robin Hood");
+      await expect(input).toHaveAttribute("aria-invalid", "true");
+    });
+  }
+
   test("when the name cannot be sent, the editor stays with a generic message and a retry saves", async ({ page }) => {
     const server = await nameServer(page);
     await setup(page, "/community");

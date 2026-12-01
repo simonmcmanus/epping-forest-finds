@@ -2528,7 +2528,7 @@ dd {
 .community-name-actions .community-link { min-height: 44px; display: inline-flex; align-items: center; padding: 0 8px; font-size: inherit; }
 .community-name-actions .community-link:disabled { opacity: 0.45; cursor: not-allowed; }
 .community-name-actions .community-send { min-width: 6.5rem; }
-.community-name-default { max-width: 100%; min-width: 0; margin-right: auto; }
+.community-name-default { max-width: 100%; min-width: 0; margin: 0 auto 0 -8px; }
 .community-name-default span { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .community-account-note.is-success { background: #f1f7f2; border: 1px solid rgba(var(--forest-rgb), 0.18); }
 [data-account="note"] .community-account-note + .community-account-note { margin-top: 6px; }
