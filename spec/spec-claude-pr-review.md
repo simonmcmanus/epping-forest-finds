@@ -60,8 +60,8 @@ affected findings and dependencies. Uncertain impact still requires the full app
   check. Identical publisher retries on the same head/base do not duplicate reviews.
 - A complete clean result produces an approval; any finding, whether on a changed or an
   unchanged line, produces one `REQUEST_CHANGES` review with a short axis index. A finding on a
-  changed line becomes an inline comment. A finding on an unchanged line cannot be an inline
-  comment (the API rejects it), so it is published as a note in the review body under
+  changed line becomes an inline comment. Only changed lines are posted inline: a finding on an
+  unchanged line is, by design, published as a note in the review body under
   "Findings on unchanged lines", giving its path, line, side and text. A result whose findings are
   all on unchanged lines is still `REQUEST_CHANGES`, with notes in the body and no inline comments.
   The body points to inline comments only when there are some, otherwise to the unchanged-line notes.

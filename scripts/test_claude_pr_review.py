@@ -205,6 +205,9 @@ class ClaudeReviewPublicationTests(unittest.TestCase):
                 self.assertIn("[P1] Denied permission replaces setup", review["body"])
                 self.assertIn("Preserve the setup card.", review["body"])
                 self.assertIn("Spec: 1 (P1)", review["body"])
+                shown, other = (("base", "head") if update.get("side") == "LEFT" else ("head", "base"))
+                self.assertIn(f"({shown} side, unchanged line)", review["body"])
+                self.assertNotIn(f"{other} side", review["body"])
 
     def test_unchanged_line_findings_do_not_displace_inline_findings(self):
         output = self.run_publisher(result=self.result(

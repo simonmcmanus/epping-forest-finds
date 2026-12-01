@@ -120,13 +120,14 @@ jobs:
             Check actionable correctness/security regressions and the regression
             test contract. Consider adjacent state transitions and whether tests
             fail the original defect rather than mirror its implementation.
-            Report only verified P0-P2 issues introduced by the PR, on changed
-            lines: RIGHT for additions, LEFT for deletions. A finding's line is its
+            Report only verified P0-P2 issues introduced by the PR. Anchor each
+            finding on a changed line when one exists: RIGHT for additions, LEFT
+            for deletions. A finding on a line the PR did not change is still
+            published, in the review body, as long as it is in a file the PR
+            changes. A finding's line is its
             line number in the changed file (the new file for RIGHT, the old file
             for LEFT), worked out from the hunk headers (@@ -a,b +c,d @@), not the
-            line number shown when you read a patch file, because the publisher
-            rejects any line outside a changed hunk and that fails the required
-            check. A finding must explain
+            line number shown when you read a patch file. A finding must explain
             the triggering state/input,
             the wrong user-visible result and the expected correction. Label its
             axis Standards or Spec. Do not repeat formatting preferences, broad
@@ -301,9 +302,9 @@ jobs:
               return [file.filename, lines];
             }));
             const seen = new Set();
-            // A finding on a line outside the changed lines cannot be an inline comment (the API
-            // rejects it), so it is published as a note in the review body with its path and line.
-            // Unknown files, files without a patch and malformed locations still fail closed.
+            // Only a finding on a changed line is posted inline. By design a finding on any other
+            // line is published as a note in the review body with its path and line. Unknown
+            // files, files without a patch and malformed locations or fields still fail closed.
             const notes = [];
             const comments = result.findings.map(f => {
               if (!f || !['Standards', 'Spec'].includes(f.axis) ||
@@ -313,7 +314,7 @@ jobs:
                   !f.path || !changedLines.get(f.path)?.patched || f.line < 1 ||
                   typeof f.title !== 'string' || !f.title.trim() || f.title.length > 120 ||
                   typeof f.body !== 'string' || !f.body.trim() || f.body.length > 1600) {
-                throw new Error('Invalid finding or location outside changed lines');
+                throw new Error('Invalid finding: unknown or unpatched file, bad location or malformed field');
               }
               const key = JSON.stringify([f.path, f.side, f.line, f.title]);
               if (seen.has(key)) throw new Error('Duplicate finding');
