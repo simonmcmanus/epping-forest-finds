@@ -3187,28 +3187,15 @@ function communityRefreshAccount() {
   return communityAccountInflight;
 }
 
-// Whether the device this browser acts as is linked to the remembered account: the account has a device recorded
-// for it here (also kept in memory when storage cannot hold it), or the link record names the device in use (what
-// browsers that linked before the per-account record have).
-function communityAccountLinked(known) {
-  if (!known || !known.account) return true;
-  if (communityAccountDevices()[known.account]) return true;
-  try { return localStorage.getItem(COMMUNITY_LINKED_KEY) === `${communityDeviceId()}|${known.account}`; } catch { return false; }
-}
-
-// While /api/auth/me has not answered on this page (or the last attempt failed), or its answer could not be linked to a
-// device here, the remembered account's face and total may belong to someone else's scope: the nav fails closed like
-// the Community screen, with no face and no total for a remembered signed-in account until it is confirmed and linked.
-// Offline there is nothing to ask and the last known account stands; the native app has no account; a browser with no
-// one signed in has no one to show.
+// While /api/auth/me has not answered on this page (or the last attempt failed) the remembered account's face and total
+// may be a previous person's: the nav fails closed like the Community screen, with no face and no total for a
+// remembered signed-in account until it is confirmed. Offline there is nothing to ask and the last known account
+// stands; the native app has no account; a browser with no one signed in has no one to show. A device link that
+// fails after the answer does not hold the nav: the Community screen shows the same scope (and says so in a note).
 function communityHudIdentityHeld() {
-  if (Native.isNative) return false;
+  if (Native.isNative || !navigator.onLine) return false;
   const known = communityReadAccount();
-  if (!known || !known.signedIn) return false;
-  // Offline there is nothing to ask, so confirmation is not required; but an account whose device was never linked
-  // here still has no scope of its own to show, offline or not.
-  if (!communityAccountLinked(known)) return true;
-  return navigator.onLine && !communityIdentityConfirmed;
+  return Boolean(known && known.signedIn) && !communityIdentityConfirmed;
 }
 
 // The account is being switched (the answer is in, the device is not linked yet), so whose face and total
@@ -3252,6 +3239,7 @@ async function communityRefreshAccountOnce() {
     return "ok";
   }
   if (!navigator.onLine) return "offline";
+  let answered = false;
   try {
     const response = await fetch("/api/auth/me", { cache: "no-store", signal: AbortSignal.timeout(6000) });
     if (!response.ok) { communityIdentityConfirmed = false; return "failed"; }
@@ -3266,6 +3254,7 @@ async function communityRefreshAccountOnce() {
     try { localStorage.setItem(COMMUNITY_ACCOUNT_KEY, JSON.stringify(account)); } catch {}
     communityAccountSwitching = true; // the answer is in: whose device this is may change until the link is done
     communityIdentityConfirmed = true;
+    answered = true;
     if (switched || !account.signedIn) localStorage.removeItem(COMMUNITY_LINKED_KEY);
 
     let note = "";
@@ -3296,7 +3285,8 @@ async function communityRefreshAccountOnce() {
     communityRenderAccount(account, note);
     return "ok";
   } catch {
-    communityIdentityConfirmed = false;
+    // A failure before the answer closes the nav; one after it (the device link throwing) does not take the answer back.
+    if (!answered) communityIdentityConfirmed = false;
     return "failed";
   }
 }

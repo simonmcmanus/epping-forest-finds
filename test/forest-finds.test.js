@@ -17692,7 +17692,7 @@ test("a celebration cut short after the digits arrived still leaves the accessib
 const hudAnswer = (account) => ({ ok: true, json: async () => account });
 const hudLinkOk = { ok: true, status: 200, json: async () => ({}) };
 
-test("a device link that fails leaves the nav neutral, and a later successful link brings the face and the total together", async () => {
+test("a device link that fails after /api/auth/me confirms the account still shows the face and the total (the scope the Community screen shows), and a later link keeps both", async () => {
   const failures = [
     ["a refused link", [{ ok: false, status: 503 }]],
     ["a taken id and then a second link that also fails", [{ ok: false, status: 409 }, { ok: false, status: 503 }]],
@@ -17713,15 +17713,31 @@ test("a device link that fails leaves the nav neutral, and a later successful li
       app.pointsHudSync();
       assert.equal(fx.shown(), "3", `${label}: nobody is remembered, so the total shows`);
       assert.equal(await app.communityRefreshAccount(), "ok", `${label}: /me answered; only the link failed`);
-      assert.equal(fx.root.hidden, true, `${label}: C's face with this browser's total is never shown`);
-      assert.equal(hudFace(fx), undefined, `${label}: no face either`);
+      assert.equal(fx.root.hidden, false, `${label}: the account is confirmed, so the nav shows`);
+      assert.equal(hudFace(fx).src, HUD_FACE_B, `${label}: with its face`);
+      assert.equal(fx.shown(), "3", `${label}: and the total of the scope the Community screen shows`);
       linking = "ok";
       await app.communityRefreshAccount(); // the next refresh runs the link again
-      assert.equal(fx.root.hidden, false, `${label}: once linked, both appear`);
+      assert.equal(fx.root.hidden, false, `${label}: once linked, still shown`);
       assert.equal(hudFace(fx).src, HUD_FACE_B);
       assert.equal(fx.shown(), "3");
     });
   }
+});
+
+test("a device link that throws after /api/auth/me answered does not take the confirmation back", async () => {
+  await withPointsHud(async (fx) => {
+    fx.setOnline(true);
+    fx.setScore(3);
+    fx.useFetch(async (url) => {
+      if (url === "/api/auth/me") return hudAnswer({ signedIn: true, account: "acct-c", name: "C", picture: HUD_FACE_B });
+      throw new Error("the link endpoint is unreachable");
+    });
+    assert.equal(await app.communityRefreshAccount(), "failed");
+    assert.equal(fx.root.hidden, false, "the account was confirmed");
+    assert.equal(hudFace(fx).src, HUD_FACE_B);
+    assert.equal(fx.shown(), "3");
+  });
 });
 
 test("a browser whose sign-in is already linked, a linked sign-in kept only in memory, and a legacy link record are not held", async () => {
@@ -17794,30 +17810,16 @@ test("after a failed check, Try again keeps the nav neutral for the whole new wa
   });
 });
 
-test("offline, a remembered account that was never linked on this browser shows no face and no total, but a linked one does", async () => {
+test("offline, a remembered account shows its face and total from the cache whether or not a device was ever linked here", async () => {
   await withPointsHud(async (fx) => {
     const storage = app.localStorage;
     fx.setOnline(false);
-    // Remembered signed in, but no device was ever linked for it here (the link failed earlier).
     storage.setItem("ff-community-account-v1", JSON.stringify({ signedIn: true, account: "acct-a", name: "A", picture: HUD_FACE_A }));
     storage.setItem("ff-community-score-v1", JSON.stringify({ points: 5, verified: 0, confirmed: 0, generatedAt: 0 }));
     app.pointsHudSync();
-    assert.equal(fx.root.hidden, true);
-    assert.equal(hudFace(fx), undefined);
-    // Linked the usual way: shown from the cache.
-    hudRememberAccountA(storage);
-    app.pointsHudSync();
-    assert.equal(fx.root.hidden, false);
-    assert.equal(fx.shown(), "9");
-    assert.equal(hudFace(fx).src, HUD_FACE_A);
-    // Linked by an older record only.
-    storage.removeItem("ff-community-account-devices-v1");
-    storage.setItem("ff-community-linked-v1", `${app.pointsHudState.scope || ""}|acct-a`);
-    const primary = storage.getItem("ff-community-device-v1");
-    storage.setItem("ff-community-linked-v1", `${primary}|acct-a`);
-    app.pointsHudSync();
     assert.equal(fx.root.hidden, false);
     assert.equal(fx.shown(), "5");
+    assert.equal(hudFace(fx).src, HUD_FACE_A);
   });
 });
 
