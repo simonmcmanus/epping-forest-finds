@@ -16446,6 +16446,56 @@ test("deleting with the account removes every device on it and the account's rec
   assert.equal(again.reports, 0, "deleting twice is harmless");
 });
 
+// The display names (`accountname/<account>` chosen, `accountdefault/<account>` from the sign-in provider) belong to the
+// account, so they go with it and only with it.
+async function namedDeletionFixture() {
+  const store = await deletionFixture();
+  for (const account of ["acct-a", "acct-b"]) {
+    await store.put(`accountname/${account}`, { name: `Chosen ${account}`, at: 1 });
+    await store.put(`accountdefault/${account}`, { name: `Provider ${account}`, at: 1 });
+  }
+  return store;
+}
+
+test("deleting with the account also removes the account's display names, and no other account's", async () => {
+  const store = await namedDeletionFixture();
+  const summary = await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1", includeAccount: true });
+  assert.equal(summary.names, 2);
+  assert.equal(JSON.stringify(keysWith(store, "accountname/")), JSON.stringify(["accountname/acct-b"]));
+  assert.equal(JSON.stringify(keysWith(store, "accountdefault/")), JSON.stringify(["accountdefault/acct-b"]));
+  const board = store.data.get("admin-leaderboard");
+  assert.ok(!JSON.stringify(board).includes("Chosen acct-a") && !JSON.stringify(board).includes("Provider acct-a"), "the rebuilt leaderboard no longer carries the name");
+  const again = await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1", includeAccount: true });
+  assert.equal(again.names, 0, "deleting twice is harmless");
+});
+
+test("deleting one device leaves the account's display names alone", async () => {
+  const store = await namedDeletionFixture();
+  const summary = await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1" });
+  assert.equal(summary.names, 0);
+  assert.equal(JSON.stringify(keysWith(store, "accountname/")), JSON.stringify(["accountname/acct-a", "accountname/acct-b"]));
+  assert.equal(JSON.stringify(keysWith(store, "accountdefault/")), JSON.stringify(["accountdefault/acct-a", "accountdefault/acct-b"]));
+});
+
+test("deleting a device that has no account with includeAccount removes no display names", async () => {
+  const store = await namedDeletionFixture();
+  const summary = await communityDelete.deleteCommunityData(store, { deviceId: "other-device-b1", includeAccount: true });
+  assert.equal(summary.names, 0);
+  assert.equal(keysWith(store, "accountname/").length, 2);
+  assert.equal(keysWith(store, "accountdefault/").length, 2);
+});
+
+test("a storage failure while removing the display names stops the deletion instead of reporting it done", async () => {
+  for (const key of ["accountname/acct-a", "accountdefault/acct-a"]) {
+    const store = await namedDeletionFixture();
+    const cannotDelete = { ...store, delete: async (k) => { if (k === key) throw new Error("blobs down"); return store.delete(k); } };
+    await assert.rejects(communityDelete.deleteCommunityData(cannotDelete, { deviceId: "phone-device-a1", includeAccount: true }), /blobs down/, key);
+    const other = await namedDeletionFixture();
+    const cannotRead = { ...other, getStrict: async (k) => { if (k === key) throw new Error("read failed"); return other.get(k); } };
+    await assert.rejects(communityDelete.deleteCommunityData(cannotRead, { deviceId: "phone-device-a1", includeAccount: true }), /read failed/, key);
+  }
+});
+
 test("public issues are redacted and closed only when an editor is supplied and asked for, and a failure is reported not hidden", async () => {
   const edits = [];
   const editor = async (number, changes) => { if (number === 42) throw new Error("boom"); edits.push({ number, changes }); };

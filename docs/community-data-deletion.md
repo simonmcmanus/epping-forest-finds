@@ -22,11 +22,11 @@ curl -X POST https://<site>/api/community/delete \
 The recovery code is shown with dashes in the app; remove them (and lowercase it) before sending.
 
 ## 3. What it removes
-From the Community store: the reports, the per-device index, the device's link and the account's membership markers, the per-day counters, the reporter references that credit rewards, the reward records, and the device's entry in its score shard. It then rebuilds the snapshot, so the overlay (the combined results other people see) and the scores no longer include them. The response is a count of each, plus `issues.redacted`, `issues.pending` and `issues.failed`.
+From the Community store: the reports, the per-device index, the device's link and the account's membership markers, and (with `includeAccount`) the account's display-name records (`accountname/` for the name they chose, `accountdefault/` for the name their sign-in provider gave; deleting one device leaves them), the per-day counters, the reporter references that credit rewards, the reward records, and the device's entry in its score shard. It then rebuilds the snapshot, so the overlay (the combined results other people see) and the scores no longer include them. The response is a count of each (`names` is how many of the two display-name records were removed), plus `issues.redacted`, `issues.pending` and `issues.failed`.
 
 ## 4. What you have to do by hand
 - **Issues listed under `pending` or `failed`:** open each on GitHub and edit or close it. They contain no device id, but their text is the person's.
-- **Auth0:** if they signed in, delete their user in the Auth0 dashboard. The deletion above removes our link to it, not Auth0's record.
+- **Auth0:** if they signed in, delete their user in the Auth0 dashboard. The deletion above removes our link to it, not Auth0's record. If they are still signed in, their next visit to the Community screen stores the provider's name as the default display name again from their session cookie; signing out, or the end of the 30-day session, stops that.
 - **Not covered here:** usage tracking events (privacy page section 1, own retention), Google Analytics, and the mailing list (EmailOctopus, section 12). Handle those through their own routes if the request includes them.
 
 ## 5. Reply

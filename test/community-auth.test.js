@@ -16,8 +16,8 @@ const account = require("../netlify/functions/lib/community-account.js");
 
 const KEY = "k".repeat(40);
 
-function memoryStore() {
-  const data = new Map();
+function memoryStore(initial = {}) {
+  const data = new Map(Object.entries(initial));
   return {
     async get(key) { return data.has(key) ? JSON.parse(JSON.stringify(data.get(key))) : null; },
     async put(key, value) { data.set(key, JSON.parse(JSON.stringify(value))); },
@@ -274,6 +274,13 @@ const callback = require("../netlify/functions/auth-callback.js");
 const logout = require("../netlify/functions/auth-logout.js");
 const linkHandler = require("../netlify/functions/auth-link.js");
 const meHandler = require("../netlify/functions/auth-me.js");
+const nameHandler = require("../netlify/functions/auth-name.js");
+const usernames = require("../netlify/functions/lib/community-username.js");
+
+// The handlers that now keep a display name never touch disk in these tests: each one reads and writes this
+// store unless a test hands in its own.
+const ambientStore = memoryStore();
+for (const handler of [callback, meHandler, nameHandler]) handler.setStore(ambientStore);
 
 const AUTH_ENV = { AUTH0_DOMAIN: "tenant.example.auth0.test", AUTH0_CLIENT_ID: "client-id-1", AUTH0_CLIENT_SECRET: "client-secret-1", AUTH_SECRET: KEY };
 
@@ -388,7 +395,7 @@ test("callback: a good sign-in exchanges the code, sets a signed session cookie 
     assert.strictEqual(payload.sub, "auth0|abc123");
     assert.strictEqual(payload.name, "Sam Walker");
     assert.ok(payload.exp > Date.now() && payload.exp <= Date.now() + auth.SESSION_MS + 1000);
-    assert.deepStrictEqual(Object.keys(payload).sort(), ["exp", "name", "sub"], "nothing else, such as an email address, is kept in the cookie");
+    assert.deepStrictEqual(Object.keys(payload).sort(), ["exp", "name", "provided", "sub"], "nothing else, such as an email address, is kept in the cookie");
     assert.ok(cookieNamed(result, "ff_auth_state").includes("Max-Age=0"), "the one-time state cookie is cleared");
   }, { fetchImpl: providerOk() });
 });
@@ -403,7 +410,8 @@ test("callback: an email address from the provider never becomes the display nam
 
 async function signInWith(profile) {
   let result;
-  await withAuthEnv(async () => {
+  // A store of its own, so one sign-in's saved name never decides what the next one shows.
+  await withNameStore(memoryStore(), async () => {
     const { state, stateCookie } = await startLogin();
     const cb = await callback.handler(callbackEvent({ code: "c", state }, `ff_auth_state=${encodeURIComponent(cookieValue(stateCookie))}`));
     const cookie = `ff_session=${encodeURIComponent(cookieValue(cookieNamed(cb, "ff_session")))}`;
@@ -531,7 +539,7 @@ test("me reports who is signed in and never an error for a visitor; link refuses
   await withAuthEnv(async () => {
     const token = auth.sign({ sub: "auth0|9", name: "Sam", exp: Date.now() + 60000 }, KEY);
     const signedIn = await meHandler.handler({ headers: { cookie: `ff_session=${encodeURIComponent(token)}` } });
-    assert.deepStrictEqual(JSON.parse(signedIn.body), { signedIn: true, name: "Sam", account: account.accountKey("auth0|9") });
+    assert.deepStrictEqual(JSON.parse(signedIn.body), { signedIn: true, name: "Sam", defaultName: "Sam", custom: false, account: account.accountKey("auth0|9") });
     assert.strictEqual(signedIn.body.includes("auth0|9"), false, "the provider id is not sent to the page");
     const anonymous = await meHandler.handler({ headers: {} });
     assert.strictEqual(anonymous.statusCode, 200);
@@ -695,7 +703,7 @@ test("the callback merges the second login into the signed-in account and leaves
       assert.strictEqual(cookieNamed(result, "ff_session"), undefined, "the session is not replaced by the second login");
       assert.strictEqual(await account.canonicalAccount(store, a), b);
       assert.strictEqual((await store.get("devicelink/device-of-a-0001")).account, b);
-    } finally { login.setStore(null); callback.setStore(null); }
+    } finally { login.setStore(null); callback.setStore(ambientStore); }
   }, { fetchImpl: providerOk({ sub: "auth0|a", name: "Sam" }) });
 });
 
@@ -717,6 +725,380 @@ test("the callback refuses to merge when the person is no longer signed in as th
         assert.strictEqual(await account.canonicalAccount(store, a), a, "nothing was merged");
         assert.strictEqual((await store.get("devicelink/device-of-a-0001")).account, a);
       }
-    } finally { login.setStore(null); callback.setStore(null); }
+    } finally { login.setStore(null); callback.setStore(ambientStore); }
   }, { fetchImpl: providerOk({ sub: "auth0|a", name: "Sam" }) });
+});
+
+// --- A display name for each signed-in account ---
+// The provider's name is the default; the person can choose another in the Community screen. Both live against the
+// canonical account key (so merged logins share one name) and neither is ever an email address.
+
+// What the callback seals for a login whose provider gave a name (`provided`), as a browser would send it back.
+const signedInCookie = (sub, session = {}) => `ff_session=${encodeURIComponent(auth.sign({ sub, name: "Sam Walker", provided: true, exp: Date.now() + 60000, ...session }, KEY))}`;
+
+// Runs `run` with the auth environment set and `store` behind the sign-in, me and name handlers.
+async function withNameStore(store, run, options) {
+  for (const handler of [callback, meHandler, nameHandler]) handler.setStore(store);
+  try {
+    return await withAuthEnv(run, options);
+  } finally {
+    for (const handler of [callback, meHandler, nameHandler]) handler.setStore(ambientStore);
+  }
+}
+
+// A store that fails the calls `rules` name, to prove a storage outage never breaks what must keep working.
+const flaky = (store, { get = () => false, put = () => false, del = () => false } = {}) => ({
+  ...store,
+  async get(key) { if (get(key)) throw new Error("store down"); return store.get(key); },
+  async put(key, value) { if (put(key)) throw new Error("store down"); return store.put(key, value); },
+  async delete(key) { if (del(key)) throw new Error("store down"); return store.delete(key); },
+});
+
+// A store that remembers every write, to check what was and was not stored.
+function countingStore(store) {
+  const puts = [];
+  return { ...store, puts, async put(key, value) { puts.push(key); return store.put(key, value); } };
+}
+
+const callMe = async (cookie) => JSON.parse((await meHandler.handler({ headers: cookie ? { cookie } : {} })).body);
+const postName = (cookie, body) => nameHandler.handler({ httpMethod: "POST", headers: cookie ? { cookie } : {}, body: typeof body === "string" ? body : JSON.stringify(body) });
+
+// Signs in through the real login and callback handlers; returns the sealed session and the cookie to send back.
+async function signInAs() {
+  const { state, stateCookie } = await startLogin();
+  const result = await callback.handler(callbackEvent({ code: "c", state }, `ff_auth_state=${encodeURIComponent(cookieValue(stateCookie))}`));
+  const sealed = cookieNamed(result, "ff_session");
+  return { result, session: sealed ? auth.verify(cookieValue(sealed), KEY) : null, cookie: sealed ? `ff_session=${encodeURIComponent(cookieValue(sealed))}` : "" };
+}
+
+test("the provider's name is tidied, capped at 40 characters, never an email, and empty when it gave none", () => {
+  assert.strictEqual(auth.providerName({ name: "  Zoë   Walker " }), "Zoë Walker");
+  assert.strictEqual(auth.providerName({ name: "sam@example.com", nickname: "sam" }), "sam", "an email is skipped for the nickname");
+  assert.strictEqual(auth.providerName({ name: "sam@example.com" }), "", "no usable name is empty, not the Walker fallback");
+  assert.strictEqual(auth.providerName({ name: "   ", nickname: 7 }), "");
+  assert.strictEqual(auth.providerName({}), "");
+  assert.strictEqual(auth.providerName({ name: "Walker" }), "Walker", "a person who really is called Walker is still a provided name");
+  assert.strictEqual(auth.displayName({ name: "sam@example.com" }), "Walker", "the cookie still falls back to Walker");
+  const long = auth.providerName({ name: "😀".repeat(50) });
+  assert.strictEqual([...long].length, 40, "40 characters, so a pair of code units is never cut in half");
+  assert.strictEqual(auth.providerName({ name: "Sam‮evil\u0000" }), "Samevil", "characters we cannot show are dropped, so the default can always be saved back as a chosen name");
+});
+
+test("a chosen name is tidied and checked: one space between words, 1 to 40 characters, no @ and nothing we cannot show", () => {
+  const clean = usernames.cleanUsername;
+  assert.deepStrictEqual(clean("  Sunny \t"), { ok: true, name: "Sunny" });
+  assert.deepStrictEqual(clean("Sunny    Sam  Walker"), { ok: true, name: "Sunny Sam Walker" }, "runs of spaces collapse to one");
+  assert.deepStrictEqual(clean("Zoë"), { ok: true, name: "Zoë" }, "a letter and its accent become one character");
+  for (const empty of [null, "", "   ", "\n\t "]) assert.deepStrictEqual(clean(empty), { ok: true, name: "" }, `${JSON.stringify(empty)} clears the chosen name`);
+  for (const name of ["Zoë", "李雷", "O'Brien-Smith", "Jean‑Luc", "Mary-Jane O’Neil", "x"]) assert.strictEqual(clean(name).ok, true, name);
+  assert.strictEqual(clean("a".repeat(40)).ok, true);
+  assert.strictEqual(clean("a".repeat(41)).error, usernames.USERNAME_ERRORS.tooLong);
+  assert.strictEqual(clean("𠮷".repeat(40)).ok, true, "40 characters outside the basic plane still count as 40");
+  assert.strictEqual(clean("𠮷".repeat(41)).error, usernames.USERNAME_ERRORS.tooLong);
+  for (const bad of ["sam@example.com", "@sam", "sam＠example", "sam﹫example"]) assert.strictEqual(clean(bad).error, usernames.USERNAME_ERRORS.at, bad);
+  // Control, format (including bidi overrides and zero-width characters) and line or paragraph separators.
+  for (const bad of ["Sam\u0000", "Sa\tm", "Sa\nm", "Sa‮m", "Sa​m", "Sa‍m", "Sa m", "Sa m", "Sa﻿m", "Sa\u007fm"]) {
+    assert.strictEqual(clean(bad).error, usernames.USERNAME_ERRORS.chars, JSON.stringify(bad));
+  }
+  for (const notText of [undefined, 42, true, {}, ["Sam"]]) assert.strictEqual(clean(notText).error, usernames.USERNAME_ERRORS.unreadable, JSON.stringify(notText));
+  assert.strictEqual(new Set(Object.values(usernames.USERNAME_ERRORS)).size, 4, "each failure has its own message");
+  for (const message of Object.values(usernames.USERNAME_ERRORS)) assert.ok(message.endsWith("."), message);
+});
+
+test("signing in keeps the provider's name as the account's default, and the session says the name was really the provider's", async () => {
+  const store = memoryStore();
+  await withNameStore(store, async () => {
+    const { result, session, cookie } = await signInAs();
+    assert.strictEqual(result.headers.Location, "/community");
+    assert.strictEqual(session.name, "Sam Walker");
+    assert.strictEqual(session.provided, true);
+    const key = account.accountKey("auth0|abc123");
+    const kept = await store.get(`accountdefault/${key}`);
+    assert.strictEqual(kept.name, "Sam Walker");
+    assert.ok(kept.at > 0 && kept.at <= Date.now());
+    assert.deepStrictEqual(await store.list("accountdefault/"), [`accountdefault/${key}`], "one record, under the hashed account key");
+    assert.strictEqual(await store.get(`accountname/${key}`), null, "signing in never creates a chosen name");
+    assert.deepStrictEqual(await callMe(cookie), { signedIn: true, name: "Sam Walker", defaultName: "Sam Walker", custom: false, account: key });
+  }, { fetchImpl: providerOk() });
+});
+
+test("a provider that gave only an email address stores no default, so no Walker name is ever kept for a person", async () => {
+  const store = memoryStore();
+  await withNameStore(store, async () => {
+    const { session, cookie } = await signInAs();
+    assert.strictEqual(session.name, "Walker", "the cookie still shows Walker");
+    assert.strictEqual("provided" in session, false);
+    assert.deepStrictEqual(await store.list("accountdefault/"), []);
+    const me = await callMe(cookie);
+    assert.strictEqual(me.name, "Walker");
+    assert.strictEqual(me.custom, false);
+    assert.deepStrictEqual(await store.list("accountdefault/"), [], "me does not backfill a Walker default either");
+  }, { fetchImpl: providerOk({ sub: "auth0|e", name: "sam@example.com", email: "sam@example.com" }) });
+});
+
+test("a person whose real name is Walker still has it kept as their default", async () => {
+  const store = memoryStore();
+  await withNameStore(store, async () => {
+    const { session } = await signInAs();
+    assert.strictEqual(session.provided, true);
+    assert.strictEqual((await store.get(`accountdefault/${account.accountKey("auth0|w")}`)).name, "Walker");
+  }, { fetchImpl: providerOk({ sub: "auth0|w", name: "Walker" }) });
+});
+
+test("a storage failure while keeping the default never stops the sign-in", async () => {
+  const down = flaky(memoryStore(), { get: () => true, put: () => true });
+  await withNameStore(down, async () => {
+    const { result, session } = await signInAs();
+    assert.strictEqual(result.headers.Location, "/community", "still lands back on the Community screen");
+    assert.strictEqual(session.sub, "auth0|abc123");
+    assert.strictEqual(session.name, "Sam Walker");
+  }, { fetchImpl: providerOk() });
+});
+
+test("a merged-away login keeps its provider name as the default of the account it was merged into", async () => {
+  const a = account.accountKey("auth0|a");
+  const b = account.accountKey("auth0|b");
+  const store = memoryStore({ [`accountalias/${a}`]: { to: b } });
+  await withNameStore(store, async () => {
+    await signInAs();
+    assert.strictEqual((await store.get(`accountdefault/${b}`)).name, "Ana");
+    assert.strictEqual(await store.get(`accountdefault/${a}`), null);
+  }, { fetchImpl: providerOk({ sub: "auth0|a", name: "Ana" }) });
+});
+
+test("a merge sign-in does not store the second login's provider name", async () => {
+  const store = memoryStore();
+  const b = account.accountKey("auth0|b");
+  await account.linkDevice(store, b, "device-of-b-0001");
+  await withNameStore(store, async () => {
+    login.setStore(store);
+    try {
+      const started = await login.handler({ queryStringParameters: { return: "/settings", merge: "1" }, headers: { ...HOST, cookie: sessionCookieFor("auth0|b") } });
+      const state = new URL(started.headers.Location).searchParams.get("state");
+      const cookie = `${cookieNamed(started, "ff_auth_state").split(";")[0]}; ${sessionCookieFor("auth0|b")}`;
+      await callback.handler(callbackEvent({ code: "c", state }, cookie));
+      assert.deepStrictEqual(await store.list("accountdefault/"), []);
+    } finally { login.setStore(null); }
+  }, { fetchImpl: providerOk({ sub: "auth0|a", name: "Ana" }) });
+});
+
+test("me gives the name to show, the provider default and whether the person chose one", async () => {
+  const key = account.accountKey("auth0|9");
+  const cookie = signedInCookie("auth0|9", { name: "Session Sam" });
+  const store = memoryStore({ [`accountdefault/${key}`]: { name: "Provider Sam", at: 1 }, [`accountname/${key}`]: { name: "Sunny", at: 2 } });
+  await withNameStore(store, async () => {
+    assert.deepStrictEqual(await callMe(cookie), { signedIn: true, name: "Sunny", defaultName: "Provider Sam", custom: true, account: key });
+    await store.delete(`accountname/${key}`);
+    assert.deepStrictEqual(await callMe(cookie), { signedIn: true, name: "Provider Sam", defaultName: "Provider Sam", custom: false, account: key }, "without a chosen name the stored default shows");
+    await store.delete(`accountdefault/${key}`);
+    assert.deepStrictEqual(await callMe(signedInCookie("auth0|9", { name: "Session Sam", provided: undefined })), { signedIn: true, name: "Session Sam", defaultName: "Session Sam", custom: false, account: key }, "with neither, the name in the session shows");
+    assert.deepStrictEqual(JSON.parse((await meHandler.handler({ headers: {} })).body), { signedIn: false }, "a visitor is still just signed out");
+  });
+});
+
+test("me still answers with the session's own name when the store cannot be read", async () => {
+  const key = account.accountKey("auth0|9");
+  const base = memoryStore({ [`accountname/${key}`]: { name: "Sunny", at: 2 } });
+  await withNameStore(flaky(base, { get: () => true }), async () => {
+    const res = await meHandler.handler({ headers: { cookie: signedInCookie("auth0|9", { name: "Session Sam" }) } });
+    assert.strictEqual(res.statusCode, 200);
+    assert.deepStrictEqual(JSON.parse(res.body), { signedIn: true, name: "Session Sam", defaultName: "Session Sam", custom: false, account: key });
+  });
+  // Only the names failing is not the same as the whole store failing: the merged account still resolves.
+  const a = account.accountKey("auth0|a");
+  const b = account.accountKey("auth0|b");
+  const merged = flaky(memoryStore({ [`accountalias/${a}`]: { to: b }, [`accountname/${b}`]: { name: "Sunny", at: 2 } }), { get: (k) => k.startsWith("accountname/") || k.startsWith("accountdefault/") });
+  await withNameStore(merged, async () => {
+    const me = await callMe(signedInCookie("auth0|a", { name: "Session Ana" }));
+    assert.deepStrictEqual(me, { signedIn: true, name: "Session Ana", defaultName: "Session Ana", custom: false, account: b });
+  });
+});
+
+test("me keeps a provider name for people whose default was never stored, once and only when the provider really gave one", async () => {
+  const key = account.accountKey("auth0|9");
+  const store = countingStore(memoryStore());
+  await withNameStore(store, async () => {
+    await callMe(signedInCookie("auth0|9", { name: "Provider Sam" }));
+    assert.strictEqual((await store.get(`accountdefault/${key}`)).name, "Provider Sam");
+    assert.deepStrictEqual(store.puts, [`accountdefault/${key}`]);
+    await callMe(signedInCookie("auth0|9", { name: "Another Login Name" }));
+    assert.strictEqual((await store.get(`accountdefault/${key}`)).name, "Provider Sam", "an existing default is left alone");
+    assert.strictEqual(store.puts.length, 1, "and not rewritten");
+    // The Walker fallback is not a provider name: a session without the flag stores nothing.
+    const other = account.accountKey("auth0|10");
+    await callMe(signedInCookie("auth0|10", { name: "Walker", provided: undefined }));
+    assert.strictEqual(await store.get(`accountdefault/${other}`), null);
+  });
+});
+
+test("me does not fail when keeping the provider name fails, and still shows a name the person chose", async () => {
+  const key = account.accountKey("auth0|9");
+  await withNameStore(flaky(memoryStore(), { put: () => true }), async () => {
+    const res = await meHandler.handler({ headers: { cookie: signedInCookie("auth0|9", { name: "Provider Sam" }) } });
+    assert.strictEqual(res.statusCode, 200);
+    assert.deepStrictEqual(JSON.parse(res.body), { signedIn: true, name: "Provider Sam", defaultName: "Provider Sam", custom: false, account: key });
+  });
+  const chose = flaky(memoryStore({ [`accountname/${key}`]: { name: "Sunny", at: 1 } }), { put: () => true });
+  await withNameStore(chose, async () => {
+    assert.deepStrictEqual(await callMe(signedInCookie("auth0|9", { name: "Provider Sam" })), { signedIn: true, name: "Sunny", defaultName: "Provider Sam", custom: true, account: key });
+  });
+});
+
+test("naming: only signed-in POSTs are accepted, and the answers are never cached", async () => {
+  await withNameStore(memoryStore(), async () => {
+    const wrongMethod = await nameHandler.handler({ httpMethod: "GET", headers: { cookie: signedInCookie("auth0|9") } });
+    assert.strictEqual(wrongMethod.statusCode, 405);
+    assert.deepStrictEqual(JSON.parse(wrongMethod.body), { error: "POST only" });
+    const anonymous = await postName(null, { name: "Sunny" });
+    assert.strictEqual(anonymous.statusCode, 401);
+    assert.deepStrictEqual(JSON.parse(anonymous.body), { error: "Sign in first." });
+    const expired = await postName(`ff_session=${auth.sign({ sub: "auth0|9", name: "Sam", exp: Date.now() - 1000 }, KEY)}`, { name: "Sunny" });
+    assert.strictEqual(expired.statusCode, 401);
+    const ok = await postName(signedInCookie("auth0|9"), { name: "Sunny" });
+    for (const response of [wrongMethod, anonymous, ok]) {
+      assert.strictEqual(response.headers["Cache-Control"], "no-store");
+      assert.match(response.headers["Content-Type"], /^application\/json/);
+    }
+  });
+});
+
+test("naming: a name that cannot be used is refused with a reason, and nothing is stored", async () => {
+  const store = memoryStore();
+  await withNameStore(store, async () => {
+    const cookie = signedInCookie("auth0|9");
+    const refused = async (body, message) => {
+      const res = await postName(cookie, body);
+      assert.strictEqual(res.statusCode, 400, JSON.stringify(body));
+      assert.deepStrictEqual(JSON.parse(res.body), { error: message }, JSON.stringify(body));
+    };
+    await refused({ name: "a".repeat(41) }, "Use 40 characters or fewer.");
+    await refused({ name: "sam@example.com" }, "Names can't contain @, so email addresses stay private.");
+    await refused({ name: "Sam‮evil" }, "That name has characters we can't show.");
+    await refused({ name: "Sam​Walker" }, "That name has characters we can't show.");
+    await refused("{not json", "We couldn't read that name. Try again.");
+    await refused("null", "We couldn't read that name. Try again.");
+    await refused({}, "We couldn't read that name. Try again.");
+    await refused({ name: 42 }, "We couldn't read that name. Try again.");
+    assert.deepStrictEqual(await store.list("accountname/"), []);
+  });
+});
+
+test("naming: a chosen name is tidied, kept against the account, and shown by me in place of the default", async () => {
+  const key = account.accountKey("auth0|9");
+  const store = memoryStore({ [`accountdefault/${key}`]: { name: "Provider Sam", at: 1 } });
+  await withNameStore(store, async () => {
+    const cookie = signedInCookie("auth0|9");
+    const res = await postName(cookie, { name: "  Zoë   Sunny " });
+    assert.strictEqual(res.statusCode, 200);
+    assert.deepStrictEqual(JSON.parse(res.body), { ok: true, name: "Zoë Sunny", defaultName: "Provider Sam", custom: true });
+    assert.deepStrictEqual(await store.list("accountname/"), [`accountname/${key}`], "one record under the hashed account key");
+    const kept = await store.get(`accountname/${key}`);
+    assert.strictEqual(kept.name, "Zoë Sunny");
+    assert.ok(kept.at > 0);
+    assert.deepStrictEqual(await callMe(cookie), { signedIn: true, name: "Zoë Sunny", defaultName: "Provider Sam", custom: true, account: key });
+    assert.strictEqual((await store.get(`accountdefault/${key}`)).name, "Provider Sam", "choosing a name leaves the provider's default alone");
+    const again = await postName(cookie, { name: "Sam" });
+    assert.strictEqual(JSON.parse(again.body).name, "Sam", "a second choice replaces the first");
+  });
+});
+
+test("naming: 40 characters are fine, 41 are not, and letters from any language are accepted", async () => {
+  await withNameStore(memoryStore(), async () => {
+    const cookie = signedInCookie("auth0|9");
+    for (const name of ["a".repeat(40), "李".repeat(40), "𠮷".repeat(40), "Zoë", "李雷", "O'Brien-Smith"]) {
+      const res = await postName(cookie, { name });
+      assert.strictEqual(res.statusCode, 200, name);
+      assert.strictEqual(JSON.parse(res.body).name, name);
+    }
+    for (const name of ["a".repeat(41), "𠮷".repeat(41)]) assert.strictEqual((await postName(cookie, { name })).statusCode, 400);
+  });
+});
+
+test("naming: clearing the name, with null or only spaces, goes back to the provider's default", async () => {
+  const key = account.accountKey("auth0|9");
+  const store = memoryStore({ [`accountdefault/${key}`]: { name: "Provider Sam", at: 1 } });
+  await withNameStore(store, async () => {
+    const cookie = signedInCookie("auth0|9");
+    for (const cleared of [null, "", "   "]) {
+      await postName(cookie, { name: "Sunny" });
+      assert.strictEqual((await callMe(cookie)).name, "Sunny");
+      const res = await postName(cookie, { name: cleared });
+      assert.strictEqual(res.statusCode, 200);
+      assert.deepStrictEqual(JSON.parse(res.body), { ok: true, name: "Provider Sam", defaultName: "Provider Sam", custom: false });
+      assert.strictEqual(await store.get(`accountname/${key}`), null, "the chosen name is removed");
+      assert.deepStrictEqual(await callMe(cookie), { signedIn: true, name: "Provider Sam", defaultName: "Provider Sam", custom: false, account: key });
+    }
+    assert.ok(await store.get(`accountdefault/${key}`), "the default stays");
+  });
+});
+
+test("naming: with no stored default the answer falls back to the name in the session", async () => {
+  await withNameStore(memoryStore(), async () => {
+    const cookie = signedInCookie("auth0|9", { name: "Session Sam", provided: undefined });
+    assert.deepStrictEqual(JSON.parse((await postName(cookie, { name: null })).body), { ok: true, name: "Session Sam", defaultName: "Session Sam", custom: false });
+  });
+});
+
+test("naming: a merged-away login reads and writes the account it was merged into", async () => {
+  const a = account.accountKey("auth0|a");
+  const b = account.accountKey("auth0|b");
+  const store = memoryStore({ [`accountalias/${a}`]: { to: b }, [`accountname/${b}`]: { name: "Sunny", at: 1 } });
+  await withNameStore(store, async () => {
+    assert.strictEqual((await callMe(signedInCookie("auth0|a"))).name, "Sunny", "the old login sees the survivor's name");
+    const res = await postName(signedInCookie("auth0|a"), { name: "Moonlit" });
+    assert.strictEqual(JSON.parse(res.body).name, "Moonlit");
+    assert.strictEqual((await store.get(`accountname/${b}`)).name, "Moonlit");
+    assert.strictEqual(await store.get(`accountname/${a}`), null, "nothing is written under the merged-away key");
+    assert.strictEqual((await callMe(signedInCookie("auth0|b"))).name, "Moonlit", "and the survivor sees it too");
+  });
+});
+
+test("naming: two accounts keep their own names", async () => {
+  await withNameStore(memoryStore(), async () => {
+    await postName(signedInCookie("auth0|1"), { name: "One" });
+    await postName(signedInCookie("auth0|2"), { name: "Two" });
+    assert.strictEqual((await callMe(signedInCookie("auth0|1"))).name, "One");
+    assert.strictEqual((await callMe(signedInCookie("auth0|2"))).name, "Two");
+  });
+});
+
+test("naming: a storage failure is reported as one the person can retry, and changes nothing", async () => {
+  const key = account.accountKey("auth0|9");
+  const base = memoryStore({ [`accountname/${key}`]: { name: "Sunny", at: 1 } });
+  const cookie = signedInCookie("auth0|9");
+  for (const [label, store] of [["write", flaky(base, { put: () => true })], ["clear", flaky(base, { del: () => true })], ["account lookup", flaky(base, { get: () => true })]]) {
+    await withNameStore(store, async () => {
+      const res = await postName(cookie, { name: label === "clear" ? null : "Moonlit" });
+      assert.strictEqual(res.statusCode, 503, label);
+      assert.deepStrictEqual(JSON.parse(res.body), { error: "Couldn't save your name just now. Try again." }, label);
+      assert.strictEqual(res.headers["Cache-Control"], "no-store");
+    });
+    assert.strictEqual((await base.get(`accountname/${key}`)).name, "Sunny", `${label}: the earlier name is still there`);
+  }
+});
+
+test("naming: a saved name still reports success when only the default cannot be read back", async () => {
+  const key = account.accountKey("auth0|9");
+  const base = memoryStore();
+  await withNameStore(flaky(base, { get: (k) => k.startsWith("accountdefault/") }), async () => {
+    const res = await postName(signedInCookie("auth0|9", { name: "Session Sam" }), { name: "Sunny" });
+    assert.strictEqual(res.statusCode, 200);
+    assert.deepStrictEqual(JSON.parse(res.body), { ok: true, name: "Sunny", defaultName: "Session Sam", custom: true });
+    assert.strictEqual((await base.get(`accountname/${key}`)).name, "Sunny");
+  });
+});
+
+// Shipped-config invariant: a route added to one place and not the other works on Netlify but not locally, or the reverse.
+test("every /api/auth route reaches the same existing function on Netlify and on the local dev server", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const root = path.join(__dirname, "..");
+  const toml = fs.readFileSync(path.join(root, "netlify.toml"), "utf8");
+  const server = fs.readFileSync(path.join(root, "server.js"), "utf8");
+  const pairs = (text, pattern) => Object.fromEntries([...text.matchAll(pattern)].map((m) => [m[1], m[2]]));
+  const netlify = pairs(toml, /from = "(\/api\/auth\/[a-z]+)"\s+to = "\/\.netlify\/functions\/([a-z-]+)"/g);
+  const local = pairs(server, /"(\/api\/auth\/[a-z]+)": "([a-z-]+)"/g);
+  assert.strictEqual(netlify["/api/auth/name"], "auth-name", "the display-name route is declared in netlify.toml");
+  assert.deepStrictEqual(local, netlify);
+  for (const fn of Object.values(netlify)) assert.ok(fs.existsSync(path.join(root, "netlify", "functions", `${fn}.js`)), `${fn} exists`);
 });

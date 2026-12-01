@@ -255,3 +255,127 @@ test("if the leaderboard cannot be loaded the admin figures still come back, wit
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// --- Display names on the board ---
+// Chosen name > the note on the beta code > the name the sign-in provider gave > a Community ID. Names are looked up
+// only for the rows that are returned, and a lookup that fails only means the next source is used.
+
+// A store that fails the reads `failGet` names, and remembers every read.
+function watchedStore(initial, failGet = () => false) {
+  const store = memoryStore(initial);
+  const reads = [];
+  return {
+    ...store,
+    reads,
+    async get(key) { reads.push(key); if (failGet(key)) throw new Error("store down"); return store.get(key); },
+  };
+}
+
+const NAMING_FIXTURE = {
+  "accountname/acct-1": { name: "Chosen Cher", at: 1 },
+  "accountdefault/acct-1": { name: "Provider Dee", at: 1 },
+  "beta-code/a234e": { note: "Note Nina", claimedBy: "acct-1" },
+  "accountdefault/acct-2": { name: "Provider Dee Two", at: 1 },
+  "beta-code/b345f": { note: "Note Nell", claimedBy: "acct-2" },
+  "accountdefault/acct-3": { name: "Provider Pat", at: 1 },
+};
+const NAMING_SCORES = { "device-1": { points: 4 }, "device-2": { points: 3 }, "device-3": { points: 2 }, "device-4": { points: 1 } };
+const NAMING_OWNERS = { "device-1": "acct-1", "device-2": "acct-2", "device-3": "acct-3", "device-4": "acct-4" };
+const namesOf = (board) => board.rows.map((r) => r.name);
+
+test("a row is named by the chosen name, then the beta code note, then the provider's name, then a Community ID", async () => {
+  const board = await buildLeaderboard(memoryStore(NAMING_FIXTURE), NAMING_SCORES, NAMING_OWNERS);
+  const names = namesOf(board);
+  assert.deepEqual(names.slice(0, 3), ["Chosen Cher", "Note Nell", "Provider Pat"]);
+  assert.match(names[3], /^Community ID [0-9a-f]{8}$/);
+  assert.deepEqual(board.rows.map((r) => Object.keys(r)), board.rows.map(() => ["rank", "name", "points", "rankName", "reports", "verified", "confirmed", "validated"]), "the row shape is unchanged");
+  assert.ok(!JSON.stringify(board).includes("acct-"), "no account key is shown");
+});
+
+test("a name that cannot be looked up falls through to the next source, and the board is still built", async () => {
+  const noChosen = await buildLeaderboard(watchedStore(NAMING_FIXTURE, (k) => k.startsWith("accountname/")), NAMING_SCORES, NAMING_OWNERS);
+  assert.deepEqual(namesOf(noChosen).slice(0, 3), ["Note Nina", "Note Nell", "Provider Pat"], "no chosen name: the note names the first person");
+  const noNames = await buildLeaderboard(watchedStore(NAMING_FIXTURE, (k) => k.startsWith("accountname/") || k.startsWith("accountdefault/")), NAMING_SCORES, NAMING_OWNERS);
+  assert.deepEqual(namesOf(noNames).slice(0, 2), ["Note Nina", "Note Nell"]);
+  assert.match(namesOf(noNames)[2], /^Community ID /, "no provider name either: a Community ID");
+  const noDefault = await buildLeaderboard(watchedStore(NAMING_FIXTURE, (k) => k.startsWith("accountdefault/")), NAMING_SCORES, NAMING_OWNERS);
+  assert.deepEqual(namesOf(noDefault).slice(0, 2), ["Chosen Cher", "Note Nell"], "a failed provider-name read does not hide a chosen name");
+  assert.equal(noDefault.rows.length, 4);
+});
+
+test("a snapshot rebuild is not failed by names that cannot be read", async () => {
+  const base = memoryStore({ "devicelink/phone-device": { account: "acct-1" }, "accountname/acct-1": { name: "Chosen Cher", at: 1 } });
+  await seed(base, [report("phone-device")]);
+  const store = { ...base, async get(key) { if (key.startsWith("accountname/") || key.startsWith("accountdefault/")) throw new Error("store down"); return base.get(key); } };
+  await rebuildComputed(store);
+  const board = await loadAdminLeaderboard(store);
+  assert.equal(board.rows.length, 1);
+  assert.match(board.rows[0].name, /^Community ID /);
+});
+
+test("names are looked up only for the rows that are returned, and only for accounts", async () => {
+  const scores = {};
+  const owners = {};
+  const initial = {};
+  for (let i = 1; i <= 5; i += 1) {
+    scores[`device-${i}`] = { points: 10 - i };
+    owners[`device-${i}`] = `acct-${i}`;
+    initial[`accountname/acct-${i}`] = { name: `Chosen ${i}`, at: 1 };
+  }
+  // An unlinked device is its own key on the board; a name record that happens to share its id is not a name.
+  scores["device-solo-1"] = { points: 9 };
+  initial["accountname/device-solo-1"] = { name: "Planted", at: 1 };
+  const store = watchedStore(initial);
+  const board = await buildLeaderboard(store, scores, owners, { limit: 3 });
+  assert.deepEqual(namesOf(board).slice(0, 1), ["Chosen 1"]);
+  assert.equal(board.rows.length, 3);
+  const looked = store.reads.filter((k) => k.startsWith("accountname/") || k.startsWith("accountdefault/"));
+  assert.deepEqual([...new Set(looked)].sort(), ["accountdefault/acct-1", "accountdefault/acct-2", "accountname/acct-1", "accountname/acct-2"], "the two returned accounts only; not acct-3 to acct-5 and not the unlinked device");
+  assert.ok(!namesOf(board).includes("Planted"));
+  assert.match(board.rows[1].name, /^Community ID /, "an unlinked device is named by Community ID");
+});
+
+test("a chosen name reaches the admin leaderboard at the next rebuild, not before", async () => {
+  const store = memoryStore({ "devicelink/phone-device": { account: "acct-1" } });
+  await seed(store, [report("phone-device")]);
+  await rebuildComputed(store);
+  assert.match((await loadAdminLeaderboard(store)).rows[0].name, /^Community ID /);
+  await store.put("accountdefault/acct-1", { name: "Provider Pat", at: 1 });
+  await store.put("accountname/acct-1", { name: "Chosen Cher", at: 2 });
+  assert.match((await loadAdminLeaderboard(store)).rows[0].name, /^Community ID /, "the stored board is as of the last rebuild");
+  await rebuildComputed(store);
+  assert.equal((await loadAdminLeaderboard(store)).rows[0].name, "Chosen Cher");
+  await store.delete("accountname/acct-1");
+  await rebuildComputed(store);
+  assert.equal((await loadAdminLeaderboard(store)).rows[0].name, "Provider Pat", "clearing the chosen name returns to the provider's");
+});
+
+test("two linked devices of one account show the account's chosen name once", async () => {
+  const store = memoryStore({ "devicelink/phone-device": { account: "acct-1" }, "devicelink/laptop-device": { account: "acct-1" }, "accountname/acct-1": { name: "Chosen Cher", at: 1 } });
+  await seed(store, [report("phone-device"), report("laptop-device")]);
+  await rebuildComputed(store);
+  const board = await loadAdminLeaderboard(store);
+  assert.deepEqual(board.rows.map((r) => [r.name, r.points]), [["Chosen Cher", 2]]);
+});
+
+test("a chosen or provider name appears on no public overlay response, only on the admin one", async () => {
+  const dir = communityLocalDir();
+  fs.rmSync(dir, { recursive: true, force: true });
+  try {
+    const store = openStore({});
+    await seed(store, [report("device-public-view")]);
+    await store.put("devicelink/device-public-view", { account: "acct-pub" });
+    await store.put("accountname/acct-pub", { name: "Chosen Secret", at: 1 });
+    await store.put("accountdefault/acct-pub", { name: "Provider Secret", at: 1 });
+    await rebuildComputed(store);
+    for (const query of [{}, { me: "device-public-view" }, { me: "device-public-view", list: "1" }]) {
+      const res = await call(query);
+      assert.equal(res.statusCode, 200);
+      assert.ok(!/Chosen Secret|Provider Secret/.test(res.body), JSON.stringify(query));
+    }
+    const admin = await call({ admin: "1" }, { authorization: `Bearer ${process.env.ADMIN_PASSWORD}` });
+    assert.equal(JSON.parse(admin.body).leaderboard.rows[0].name, "Chosen Secret");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

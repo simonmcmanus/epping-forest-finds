@@ -6,8 +6,9 @@
 //
 // What is removed from the store: the reports, the per-device index (`mine/`), the device's link and the
 // account's membership markers, the per-day counters, the reporter-ref records that credit rewards to the
-// device, the reward records (`validations`), and the device's entry in its score shard. The snapshot is then
-// rebuilt, so the overlay and scores no longer include it.
+// device, the reward records (`validations`), and the device's entry in its score shard. With `includeAccount` the
+// account's display names (`accountname/`, `accountdefault/`) go too; deleting a single device leaves them. The
+// snapshot is then rebuilt, so the overlay, scores and leaderboard no longer include it.
 //
 // What is only *reported*: the public GitHub issues filed from the person's place changes and feedback. They
 // hold no device id (only an opaque reporter reference, which is deleted above), but their text is the
@@ -15,6 +16,7 @@
 // for a person to handle by hand.
 const { rebuildComputed, scoreShard } = require("./community-computed");
 const { mapLimit } = require("./map-limit");
+const { nameKey, defaultKey } = require("./community-username");
 
 const READ_CONCURRENCY = 25;
 
@@ -31,7 +33,7 @@ const strict = (store, key) => (store.getStrict ? store.getStrict(key) : store.g
 // report is kept and the request can be sent again, the same as any other storage failure here.
 async function deleteCommunityData(store, { deviceId, includeAccount = false, github = null, redactIssues = false, photos = null, fetchJson = null } = {}) {
   if (typeof deviceId !== "string" || !/^[A-Za-z0-9_-]{8,64}$/.test(deviceId)) throw new Error("a device id is required");
-  const summary = { devices: 0, reports: 0, links: 0, refs: 0, rewards: 0, counters: 0, issues: { redacted: [], pending: [], failed: [] } };
+  const summary = { devices: 0, reports: 0, links: 0, refs: 0, rewards: 0, counters: 0, names: 0, issues: { redacted: [], pending: [], failed: [] } };
 
   // 1. Which devices: the one asked about, and (if asked) every device on its account.
   const devices = new Set([deviceId]);
@@ -71,7 +73,13 @@ async function deleteCommunityData(store, { deviceId, includeAccount = false, gi
     if (link) { await store.delete(`devicelink/${device}`); summary.links += 1; if (link.account) await store.delete(`accountdevices/${link.account}/${device}`); }
     for (const key of await listAll(store, `devices/${device}-`)) { await store.delete(key); summary.counters += 1; }
   }
-  if (includeAccount && account) for (const key of await listAll(store, `accountdevices/${account}/`)) await store.delete(key);
+  if (includeAccount && account) {
+    for (const key of await listAll(store, `accountdevices/${account}/`)) await store.delete(key);
+    // The account's display names (the one it chose and the one its sign-in provider gave) go with the account.
+    for (const key of [nameKey(account), defaultKey(account)]) {
+      if (await strict(store, key)) { await store.delete(key); summary.names += 1; }
+    }
+  }
 
   // 5. Reporter references (they credit rewards to a device) and reward records.
   const refKeys = await listAll(store, "refs/");

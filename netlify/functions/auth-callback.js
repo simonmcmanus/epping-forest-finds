@@ -5,6 +5,7 @@ const auth = require("./lib/auth-session");
 const adminAuth = require("./lib/admin-auth");
 const { openStore } = require("./lib/community-store");
 const { accountKey, accountOf, mergeAccounts } = require("./lib/community-account");
+const { saveProviderName } = require("./lib/community-username");
 
 // Tests hand in a store of their own so nothing touches disk.
 let storeOverride = null;
@@ -63,9 +64,20 @@ exports.handler = async (event) => {
       } catch { outcome = "failed"; }
       return back(event, pending.ret, [auth.mergeResultCookie(outcome, secure), cleared]);
     }
+    const provided = auth.providerName(user);
     const session = { sub: String(user.sub), name: auth.displayName(user), exp: Date.now() + auth.SESSION_MS };
+    // `provided` tells the account's name logic that `name` is the provider's own, not the "Walker" stand-in.
+    if (provided) session.provided = true;
     const picture = auth.safePicture(user.picture);
     if (picture) session.picture = picture;
+    if (provided) {
+      // The account's default display name. Best effort and awaited (a serverless function may stop once it has
+      // answered): a store failure must never fail the sign-in, and /api/auth/me retries it.
+      try {
+        const store = getStore(event);
+        await saveProviderName(store, await accountOf(store, session), provided);
+      } catch { /* the sign-in itself stands */ }
+    }
     return back(event, pending.ret, [auth.sessionCookie(session, secure), cleared]);
   } catch {
     return back(event, failedTo, [cleared]);

@@ -2,6 +2,7 @@
 // we keep only a signed, HttpOnly cookie holding the provider's subject id and a display name.
 // No session store: the cookie is an HMAC over its own JSON, checked with AUTH_SECRET.
 const crypto = require("crypto");
+const { tidyProviderName } = require("./community-username");
 
 const SESSION_COOKIE = "ff_session";
 const STATE_COOKIE = "ff_auth_state";
@@ -92,11 +93,20 @@ const clearStateCookie = (secure = true) => cookie(STATE_COOKIE, "", 0, secure);
 const mergeResultCookie = (outcome, secure = true) => `ff_merge_result=${outcome}; Path=/;${secure ? " Secure;" : ""} SameSite=Lax; Max-Age=120`;
 const readState = (event, key) => verify(parseCookies(header(event, "cookie"))[STATE_COOKIE], key);
 
-// Providers return the email address as `name` for email logins; never show or store it.
-function displayName(user) {
-  const usable = [user.name, user.nickname].find((n) => typeof n === "string" && n.trim() && !n.includes("@"));
-  return (usable || "Walker").trim().slice(0, 40);
+// The name the provider gave, or "" when it gave none we can use. Providers return the email address as `name`
+// for email logins; anything with an "@" is skipped, so an email is never shown or stored. The first usable of
+// name and nickname wins, trimmed and cut to 40 characters.
+function providerName(user) {
+  for (const candidate of [user && user.name, user && user.nickname]) {
+    if (typeof candidate !== "string" || candidate.includes("@")) continue;
+    const name = tidyProviderName(candidate);
+    if (name) return name;
+  }
+  return "";
 }
+
+// What the session cookie shows when the provider gave no name. It is never kept as an account's default name.
+const displayName = (user) => providerName(user) || "Walker";
 
 // The provider's profile picture is an image address the page will load, so only a short https URL is kept.
 // Anything else (http, javascript:, data:, too long, not a string) is dropped: "" means no picture.
@@ -124,5 +134,6 @@ module.exports = {
   stateCookie,
   clearStateCookie,
   readState,
+  providerName,
   displayName,
 };

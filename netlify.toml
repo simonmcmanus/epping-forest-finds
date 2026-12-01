@@ -241,6 +241,12 @@
   force = true
 
 [[redirects]]
+  from = "/api/auth/name"
+  to = "/.netlify/functions/auth-name"
+  status = 200
+  force = true
+
+[[redirects]]
   from = "/api/auth/logout"
   to = "/.netlify/functions/auth-logout"
   status = 200

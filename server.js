@@ -288,6 +288,7 @@ const server = http.createServer((req, res) => {
     "/api/auth/callback": "auth-callback",
     "/api/auth/me": "auth-me",
     "/api/auth/link": "auth-link",
+    "/api/auth/name": "auth-name",
     "/api/auth/logout": "auth-logout",
     "/api/features": "features",
     "/api/beta/codes": "beta-codes",
