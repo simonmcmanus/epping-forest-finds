@@ -220,8 +220,8 @@ test.describe("Nearby row clue snapshots", () => {
   });
 
   test("snapshot: Nearby clue, others verified a tree", async ({ page }) => {
-    const row = await openRow(page, { entries: { [treeKey]: { s: "verified", n: 3, t: 1 } } });
-    await shoot(page, row, "nearby-clue-others-verified.png", "Needs a second check");
+    const row = await openRow(page, { entries: { [treeKey]: { s: "confirmed", n: 3, t: 1 } } });
+    await shoot(page, row, "nearby-clue-others-verified.png", "Verified by 3 people");
   });
 
   test("snapshot: Nearby clue, others reported a problem", async ({ page }) => {

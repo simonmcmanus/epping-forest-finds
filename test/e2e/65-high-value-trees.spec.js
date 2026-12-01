@@ -248,9 +248,10 @@ test.describe("High-value trees on the map", () => {
 
   test("snapshot: map, no glow before the community overlay loads", async ({ page }) => {
     await page.clock.setFixedTime(FROZEN_NOW);
-    const { keys, plain } = await openScene(page, { loads: false });
+    const { picks, keys, plain } = await openScene(page, { loads: false });
     expect(await page.evaluate(() => communityOverlay.generatedAt)).toBe(0);
     for (const gain of await goldGain(page, keys, plain)) expect(gain).toBeLessThan(NO_GAIN);
+    expect(picks.map((p) => p.key), "the framed trees").toEqual(test.info().project.name === "mobile" ? ["r1948", "r283", "r2883"] : ["r10692", "r1948", "r12647"]);
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("map-no-glow-before-overlay.png", { fullPage: false });
@@ -311,7 +312,7 @@ test.describe("High-value trees in the Nearby list", () => {
     // A tree this walker verified is green instead: never both.
     await expect(mine).toHaveClass(/is-verified/);
     await expect(mine).not.toHaveClass(/is-high-value/);
-    await expect(mine.locator(".nearest-community-slot")).not.toContainText("Not checked yet");
+    await expect(mine).not.toContainText(/Not checked yet|second check/);
     // The cue adds no height: the row is as tall as one with no cue.
     const heights = await Promise.all([never, once, confirmed].map(async (row) => (await row.boundingBox()).height));
     expect(Math.abs(heights[0] - heights[2])).toBeLessThan(1.5);
@@ -365,13 +366,19 @@ test.describe("High-value trees in the Nearby list", () => {
     await expect(page.locator("#inspectorBody .nearest-item[data-overview-type='tree'].is-high-value").first()).toBeAttached();
   });
 
-  test("the cue survives forced colours: the gold edge is not the only signal", async ({ page }) => {
+  test("under forced colours the row's edge becomes a solid system-colour border, and its wording stays in its name", async ({ page }) => {
     await page.emulateMedia({ forcedColors: "active" });
     const rows = await openList(page);
     const never = rowOf(page, rows[0].key);
     await expect(never).toHaveClass(/is-high-value/);
+    const border = await never.evaluate((el) => {
+      const style = getComputedStyle(el, "::before");
+      return { color: style.borderTopColor, style: style.borderTopStyle, width: parseFloat(style.borderTopWidth) };
+    });
+    expect(border.style).toBe("solid");
+    expect(border.width).toBeGreaterThan(0);
+    expect(border.color, "the browser swaps the gold for a system colour").not.toBe("rgb(197, 139, 0)");
     await expect(page.getByRole("button", { name: /Not checked yet/ }).first()).toBeVisible();
-    expect(await edge(never), "the edge is still there").not.toBeNull();
   });
 
   test("snapshot: nearby list, no cue before the community overlay loads", async ({ page }) => {
