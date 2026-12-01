@@ -111,12 +111,14 @@ async function seed(page, entries, { freshScore = true } = {}) {
 
 // The app, ready (map and data loaded). With `quick` only the page's load is waited for: for the journeys about
 // the moments before the identity answer, which a held request must not outlast (the page gives up on it after 6 s).
-async function openApp(page, { path = "/nearby", points = 7, serverPoints = points, community = true, account = null, me = { signedIn: false }, stored = {}, freshScore = true, picture = "face", holdMe = false, holdLink = false, quick = false } = {}) {
+async function openApp(page, { path = "/nearby", points = 7, serverPoints = points, community = true, account = null, me = { signedIn: false }, stored = {}, freshScore = true, picture = "face", holdMe = false, holdLink = false, quick = false, linked = true } = {}) {
   const server = await mockServer(page, { points: serverPoints ?? 0, me, community, picture, holdMe, holdLink });
   await seed(page, {
     "ff-features-v1": { community },
     ...(points === null ? {} : { "ff-community-score-v1": scoreOf(points) }),
     ...(account ? { "ff-community-account-v1": account } : {}),
+    // A remembered signed-in account is one whose device was linked here: that link saved its device record.
+    ...(account && account.signedIn && account.account && linked ? { "ff-community-device-v1": "primary".padEnd(24, "0"), "ff-community-account-devices-v1": { [account.account]: "primary".padEnd(24, "0") } } : {}),
     ...stored,
   }, { freshScore });
   if (quick) {
@@ -668,6 +670,14 @@ test.describe("Identity and the nav", () => {
     await expectPoints(page, "7", "7 points");
     await expect(page.locator("#reportToggle img.nav-avatar")).toBeVisible();
     await expect(page.locator("#reportToggle svg.nav-icon")).toBeHidden();
+    expect(server.meRequests).toBe(0);
+  });
+
+  test("offline, a remembered signed-in account that never linked a device here shows no face and no total", async ({ page }) => {
+    await page.addInitScript(() => Object.defineProperty(navigator, "onLine", { get: () => false, configurable: true }));
+    const server = await openApp(page, { account: SAM, me: SAM, points: 7, quick: true, linked: false });
+    await waitForFrames(page, 10);
+    await expectNeutral(page, server);
     expect(server.meRequests).toBe(0);
   });
 
