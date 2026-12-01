@@ -22,12 +22,12 @@ from urllib.parse import quote
 
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
-    from scripts.report import business_links, places, png_icon, svg_map, template  # noqa: E402
+    from scripts.report import business_links, places, png_icon, png_map, svg_map, template  # noqa: E402
     from scripts.report.categories import CATEGORY_STYLES, style_for  # noqa: E402
     from scripts.report.jargon_guard import assert_reader_friendly  # noqa: E402
     from scripts.report.text_utils import oxford_comma_join, pluralize_label  # noqa: E402
 else:
-    from . import business_links, places, png_icon, svg_map, template
+    from . import business_links, places, png_icon, png_map, svg_map, template
     from .categories import CATEGORY_STYLES, style_for
     from .jargon_guard import assert_reader_friendly
     from .text_utils import oxford_comma_join, pluralize_label
@@ -864,11 +864,22 @@ def default_output_path(repo_root, report_data):
     return Path(repo_root) / "reports" / f"epping-forest-ledger-{date}.html"
 
 
+def render_map_image(report_data, repo_root):
+    """The map as a static PNG (bytes) for the Ledger email; same pins as the page's SVG map."""
+    repo_root = Path(repo_root)
+    forest_geojson = load_json(repo_root / "data" / "epping-forest-land.geojson")
+    findings, _ = normalize_findings(report_data)
+    pinned = [f for f in findings if is_pinned(f)]
+    return png_map.render_map_png(forest_geojson, pinned, cow_icon_path=repo_root / COW_ICON_SOURCE)
+
+
 def write_report(report_data, repo_root, out_path=None):
+    """Writes the edition page and, beside it, `<edition>-map.png` for the Ledger email."""
     html = render_report(report_data, repo_root)
     out_path = Path(out_path) if out_path else default_output_path(repo_root, report_data)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(html, encoding="utf-8")
+    out_path.with_name(out_path.stem + "-map.png").write_bytes(render_map_image(report_data, repo_root))
     return out_path
 
 
