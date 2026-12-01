@@ -558,19 +558,19 @@ test.describe("Nearby auto zoom", () => {
   test("changing the filters is one camera move, not several", async ({ page }) => {
     await openNearby(page);
     await seedTrees(page, [60, 70, 80, 90, 100, 150]);
-    const moves = await page.evaluate(async () => {
-      let count = 0;
-      const original = window.moveCamera;
+    await page.evaluate(() => {
+      window.__moveCount = 0;
+      window.__movedBy = window.moveCamera;
       window.moveCamera = function counted(...args) {
-        const result = original.apply(this, args);
-        if (result !== "ignored") count += 1;
+        const result = window.__movedBy.apply(this, args);
+        if (result !== "ignored") window.__moveCount += 1;
         return result;
       };
       setOverviewFilters(["trees", "cows"], { persist: false });
-      await new Promise((resolve) => setTimeout(resolve, 900));
-      window.moveCamera = original;
-      return count;
     });
+    // Until the camera has landed and a queued refit, if any, has had its turn.
+    await waitForUiToSettle(page);
+    const moves = await page.evaluate(() => { window.moveCamera = window.__movedBy; return window.__moveCount; });
     expect(moves).toBeLessThanOrEqual(1);
   });
 
@@ -1315,6 +1315,13 @@ test.describe("Nearby auto zoom in a dense stretch of the forest", () => {
         lone: rows.filter((entry) => marker(entry) && marker(entry).items.length === 1).length,
         onScreen: rows.map((entry) => worldToScreen(entry.item.point))
           .filter((p) => p.x >= rect.x && p.x <= rect.x + rect.width && p.y >= rect.y && p.y <= rect.y + rect.height).length,
+        // The pin as drawn (its marker's own position, or the badge it is in), not only its centre: about 22 css px each side
+        // and 44 css px of height above the point.
+        pinsInside: rows.map(marker).filter(Boolean).filter((m) => {
+          const dpr = pixelRatio();
+          return m.screenPt.x - 22 * dpr >= rect.x && m.screenPt.x + 22 * dpr <= rect.x + rect.width
+            && m.screenPt.y - 44 * dpr >= rect.y && m.screenPt.y <= rect.y + rect.height;
+        }).length,
       };
     });
   }
@@ -1329,10 +1336,13 @@ test.describe("Nearby auto zoom in a dense stretch of the forest", () => {
       expect(shown.rows, "precondition: five rows to frame").toBe(5);
       expect(shown.radius, "framed tight: the farthest is 38 m, not the 75 m the old step gave").toBeLessThanOrEqual(50);
       expect(shown.onScreen, "none of the five is cropped").toBe(5);
+      expect(shown.pinsInside, "and each pin, not only its centre, sits inside the visible map").toBe(5);
       expect(shown.drawn, "each of the five is on the map, not left out of the pins the map draws").toBe(5);
       // A phone with its sheet open leaves a small map: pins 12 m apart cannot be 44 px apart there, so the five can still
       // share badges (measured: two badges flat, a lone pin and a badge tilted). They are not all folded into one, as the
-      // old 75 m frame folded them. The desktop map has the room for separate pins.
+      // old 75 m frame folded them. The desktop map has the room for separate pins: all five flat, at least three tilted
+      // (the tilt compresses what is ahead). Those counts hold for the live tree data at DENSE_SPOT: five rows present, the
+      // farthest of them within 50 m, the closest pair 12 m apart.
       if (testInfo.project.name === "desktop") expect(shown.lone, "separate pins, not badges").toBeGreaterThanOrEqual(tilted ? 3 : 5);
       else expect(shown.markers, "the five are not all folded into one badge").toBeGreaterThanOrEqual(2);
     });

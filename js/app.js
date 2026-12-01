@@ -5806,10 +5806,11 @@ const NEARBY_FRAME_STEP_METRES = 5;
 const NEARBY_FRAME_PIN_MARGIN_RATIO = 1.27;
 
 // True on the plain Nearby screen: no find selected, no expanded group, no secondary screen
-// (Filters, Settings, Report, Search).
+// (Filters, Settings, Report, Search). Not while the walk chip is on "All": that shows everything beyond the walk, so
+// there is no ring-sized frame to hug, and finding the five rows would scan the whole dataset on every camera fit.
 function nearbyPlainFramingApplies() {
   return Boolean(state.userLocation) && state.dataLoaded && isOverviewScreenActive()
-    && !state.clusterExpanded && !secondaryScreenActive();
+    && !state.clusterExpanded && !secondaryScreenActive() && !state.showAllOutsideRadius;
 }
 
 // The rows the frame holds: the five nearest by distance among those inside the walking radius.

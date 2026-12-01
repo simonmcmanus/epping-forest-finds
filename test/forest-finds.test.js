@@ -3855,6 +3855,41 @@ test("Nearby auto zoom never frames the farthest of the five closer than a pin's
   assert.equal(app.nearbyFrameRadiusMetres(), app.walkingDistanceToMetres(5), "rows near the ring's edge never frame wider than the ring");
 });
 
+test("Nearby auto zoom on a ring smaller than 45 m frames the 45 m floor, wider than the ring", () => {
+  setUpFiveTreesAt([10, 14, 600]);
+  app.state.walkingDistanceMinutes = 0.25; // about 21 m, as a pinch can leave it
+  const ring = app.walkingDistanceToMetres(0.25);
+  assert.ok(ring < 45, "precondition: the ring is under the floor");
+  assert.equal(app.nearbyFrameRows().length, 2, "the rows are the ones inside the ring");
+  assert.equal(app.nearbyFrameRadiusMetres(), 45, "the floor wins: one tree is never a street-level close-up");
+});
+
+test("with the walk chip on All the camera frames the ring: no five-row frame, no Zoom to nearest button, no pin top-up", () => {
+  const metres = [];
+  for (let i = 0; i < 200; i += 1) metres.push(20 + i * 1.5);
+  setUpFiveTreesAt(metres);
+  assert.ok(app.nearbyCameraRadiusMetres() > 0, "precondition: on the walk the camera frames the five rows");
+  withZoomButtonStub((button) => {
+    app.state.showAllOutsideRadius = true;
+    try {
+      assert.equal(app.nearbyCameraRadiusMetres(), null, "All shows everything beyond the walk, so the ring is framed");
+      assert.equal(app.cameraRadiusWorldUnits(), app.walkingRadiusWorldUnits());
+      app.markNearbyAutoZoomOff(); // a zoom gesture
+      app.syncNearbyZoomButton();
+      assert.equal(button.hidden, true, "no way back to a frame that is not there");
+      app.state.nearbyAutoZoomOff = true; // even with a hold on
+      app.syncNearbyZoomButton();
+      assert.equal(button.hidden, true);
+      assert.ok(app.activeIconLookup().tree.size <= 60, "the pins are the map's plain sample, with no framed rows added");
+    } finally {
+      app.state.showAllOutsideRadius = false;
+      app.resetNearbyAutoZoom();
+    }
+    assert.equal(app.nearbyCameraRadiusMetres(), app.nearbyFrameRadiusMetres(), "back on the walk the frame returns");
+    for (const entry of app.nearbyFrameRows()) assert.ok(app.activeIconLookup().tree.has(entry.item), "and its rows are drawn again");
+  });
+});
+
 test("the pin sample holds the nearest five once plain Nearby frames them, not only if it was first built before it did", () => {
   const metres = [];
   for (let i = 0; i < 200; i += 1) metres.push(20 + i * 1.5);

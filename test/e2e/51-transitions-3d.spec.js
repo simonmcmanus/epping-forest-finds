@@ -241,8 +241,8 @@ for (const behind of [true, false]) {
       await page.waitForFunction(() => !state.selected);
       await waitForUiToSettle(page);
 
-      // Tap exactly where the pin for this place is drawn. Zoom the Nearby ring in the place's favour is
-      // not needed: the pin must be reachable from the ring view the user is looking at.
+      // Tap exactly where the pin for this place is drawn in the Nearby view the user is looking at (the five-row frame).
+      // arrangeNearby chose a place whose pin is alone there, so the tap reaches the place and not a group.
       const pin = await page.evaluate((path) => {
         const dpr = pixelRatio();
         const markers = buildActiveMapMarkers(worldToScreenForOverlayTilted, true);
