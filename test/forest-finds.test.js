@@ -898,6 +898,7 @@ globalThis.__forestFindsTest = {
   communityOverlay,
   communityWriteLocal,
   communityHighValueKind,
+  communityHighValueNote,
   communitySectionInnerHtml,
   clusterHasHighValueTree,
   communityPointsText,
@@ -15856,7 +15857,12 @@ test("a high-value tree's check card says plainly what a check earns, only while
     assert.ok(!card("930001").includes("Nobody has checked"));
     assert.equal(app.communityRangeNoteText(null, "near", false, "second"), "You're within 10 m of this tree", "the sentence carries the points, so the note only places the walker");
     assert.equal(app.communityRangeNoteText(null, "near", false, ""), "You'll get 1 point from this check", "an ordinary card is unchanged");
-    assert.equal(app.communityRangeNoteText(null, "far", false, "unchecked"), "You'll get 0 points from this check");
+    assert.equal(app.communityRangeNoteText(null, "far", false, "unchecked"), "Outside the 10 m check zone", "the sentence carries the points, so the far note never shows a figure that disagrees with it");
+    assert.equal(app.communityRangeNoteText(null, "far", false, ""), "You'll get 0 points from this check", "an ordinary far card is unchanged");
+    assert.equal(app.communityHighValueNote("unchecked", "near"), "Not verified yet. Verify it to earn 1 point, plus 1 once confirmed.");
+    assert.equal(app.communityHighValueNote("unchecked", "approaching"), "Not verified yet. Within 10 m you earn 1 point, plus 1 once confirmed.");
+    assert.equal(app.communityHighValueNote("second", "near"), "One person has checked this tree. Verify it to earn 2 points.");
+    assert.equal(app.communityHighValueNote("second", "far"), "One person has checked this tree. Verify it within 10 m to earn 2 points.");
     assert.equal(app.communityRangeNoteText("NOT_HERE", "near", false, "unchecked"), "You'll get up to 2 points from this check");
     assert.ok(never.includes('aria-label="up to 2 points if you verify it"') && never.includes(">up to +2<"), "the folded row shows only the most a check could earn");
     assert.ok(second.includes('aria-label="2 points if you verify it"') && second.includes(">+2<"));

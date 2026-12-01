@@ -1617,6 +1617,9 @@ textarea.report-textarea {
   --c-hairline: 1px solid rgba(23, 34, 30, 0.1);
   --c-lift: 0 1px 2px rgba(20, 36, 28, 0.06), 0 10px 24px rgba(20, 36, 28, 0.09);
   --c-reward: #c58b00;
+  /* The same golds as comma-separated channels, so CSS and the canvas (js/renderer.js reads these) share one source. */
+  --c-reward-rgb: 197, 139, 0;
+  --c-reward-halo-rgb: 240, 184, 58;
   --c-reward-ink: #5c4600;
   --c-reward-tint: #fbf0c8;
 }
@@ -1755,7 +1758,7 @@ textarea.report-textarea {
 .community-points-chip {
   display: inline-flex; align-items: center; margin-right: 6px; padding: 1px 8px; border-radius: 999px;
   font-size: 0.78rem; font-weight: 800; line-height: 1.5; color: var(--c-reward-ink);
-  background: var(--c-reward-tint); box-shadow: inset 0 0 0 1px rgba(197, 139, 0, 0.45);
+  background: var(--c-reward-tint); box-shadow: inset 0 0 0 1px rgba(var(--c-reward-rgb), 0.45);
 }
 .community-points-chip.is-zero { color: var(--muted); background: #eef1ec; box-shadow: inset 0 0 0 1px rgba(23, 34, 30, 0.12); }
 
@@ -1786,7 +1789,7 @@ textarea.report-textarea {
   display: flex; align-items: center; justify-content: flex-start; gap: 9px;
   font: inherit; font-size: 0.88rem; font-weight: 600; line-height: 1.25; text-align: left;
   color: #205b3c; background: #edf5ef; cursor: pointer;
-  /* A darker, 2px-looking edge that reads as a button (the app's solid tile green on the pale fill is about 4.9:1): the
+  /* A darker, 2px-looking edge that reads as a button (the app's solid tile green on the pale fill is about 4.75:1, 5.3:1 on white): the
      1px border keeps the box size, the inset shadow adds the second pixel. */
   border-color: rgb(var(--tile-accent-rgb));
   box-shadow: inset 0 0 0 1px rgb(var(--tile-accent-rgb));
@@ -1927,14 +1930,16 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .nearest-item.is-high-value:not(.is-verified, .is-reported, .is-just-verified, .is-just-reported)::before {
   content: ""; position: absolute; inset: -1px; z-index: -1; border-radius: inherit; pointer-events: none;
   /* The same cue as the map pin: its ring (--c-reward's gold at the pin ring's strength) and its soft gold glow. */
-  border: 1.75px solid rgba(197, 139, 0, 0.7); box-shadow: 0 0 6px 1px rgba(240, 184, 58, 0.45);
+  border: 1.75px solid rgba(var(--c-reward-rgb), 0.7); box-shadow: 0 0 6px 1px rgba(var(--c-reward-halo-rgb), 0.45);
 }
 /* The check card of a high-value tree takes the same gold edge as its Nearby row (--c-reward again, deliberately),
    and its one plain sentence reads as part of the card. Never on a tree the walker has reported, never on places. */
-.community-check.community-check-high-value, .community-check.community-check-high-value[data-tier] { border-color: rgba(197, 139, 0, 0.45); } /* --c-reward at 45%, quieter than the row ring it matches */
+.community-check.community-check-high-value, .community-check.community-check-high-value[data-tier] { border-color: rgba(var(--c-reward-rgb), 0.45); } /* the row ring's gold, quieter on a large card */
 /* The header clips to 80px; the sentence replaces a one-line subtitle and must never be cut, whatever the text size. */
-.community-check-high-value .community-head:not(.community-head-reported) { max-height: none; overflow: visible; margin-bottom: 10px; }
+.community-check-high-value .community-head:not(.community-head-reported) { max-height: 20rem; overflow: visible; margin-bottom: 10px; }
 .community-high-value-note { color: var(--ink); line-height: 1.3; }
+.community-high-value-far-note { margin: 0 0 8px; font-size: 0.82rem; line-height: 1.3; font-weight: 500; color: var(--ink); }
+.community-check:not([data-tier="far"]) .community-high-value-far-note { display: none; }
 .community-quiet-subrow { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
 .community-quiet-subrow .community-high-value-lead { display: inline-flex; }
 .community-status-problem-chip { border-color: #d9a21b; background: var(--gold-tint); color: #5c4600; }
@@ -3507,10 +3512,10 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
    opacity only, in step with the ring, so there is one timeline, not two. Nothing here runs under reduced motion. */
 .community-check-high-value .community-verify.community-verify-hint::before {
   content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
-  background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, 0.75) 50%, transparent 70%);
+  background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, 0.45) 50%, transparent 70%);
   animation: community-verify-sheen 1.5s ease-in-out 2;
 }
-@keyframes community-verify-sheen { 0%, 100% { opacity: 0; } 50% { opacity: 0.85; } }
+@keyframes community-verify-sheen { 0%, 100% { opacity: 0; } 50% { opacity: 0.5; } }
 @keyframes community-verify-hint { 0% { opacity: 0.7; transform: scale(1); } 100% { opacity: 0; transform: scale(1.07, 1.28); } }
 
 /* A move or fold that must happen at once (first render, reduced motion, content above the reader). */

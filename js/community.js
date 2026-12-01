@@ -580,9 +580,9 @@ function communityNearestTarget(type, item) {
   return null;
 }
 
-function communityNearestClueInnerHtml(target) {
+function communityNearestClueInnerHtml(target, localReports) {
   if (!target || !communityEnabled()) return "";
-  const mine = communityReadLocal()[target];
+  const mine = (localReports || communityReadLocal())[target];
   let html = "";
   if (mine && mine.status) {
     const positive = mine.status === "VERIFIED" || mine.status === "OPEN_CONFIRMED";
@@ -692,9 +692,9 @@ function communityHighValueChanged() {
 }
 
 // "verified", "reported" (any other status: the same split as the clue's positive and problem variants) or "".
-function communityNearestRowState(target) {
+function communityNearestRowState(target, localReports) {
   if (!target || !communityEnabled()) return "";
-  const mine = communityReadLocal()[target];
+  const mine = (localReports || communityReadLocal())[target];
   if (!mine || !mine.status) return "";
   return communityStatusRowState(mine.status);
 }
@@ -709,13 +709,14 @@ function communityStatusRowState(status) {
 function communityRefreshStatusSlots() {
   // Whatever just changed (the overlay, a report, the gate, the account), the high-value answers are redone.
   communityHighValueChanged();
+  const slotLocal = communityReadLocal();
   communityLiveAll(".nearest-community-slot").forEach((slot) => {
-    const html = communityNearestClueInnerHtml(slot.dataset.communityClueTarget);
+    const html = communityNearestClueInnerHtml(slot.dataset.communityClueTarget, slotLocal);
     if (slot.innerHTML !== html) slot.innerHTML = html;
     const row = slot.closest(".nearest-item");
     if (row) {
       const target = slot.dataset.communityClueTarget;
-      const rowState = communityNearestRowState(target);
+      const rowState = communityNearestRowState(target, slotLocal);
       row.classList.toggle("is-verified", rowState === "verified");
       row.classList.toggle("is-reported", rowState === "reported");
       row.classList.toggle("is-high-value", !rowState && target.startsWith("tree:") && Boolean(communityHighValueKindForTarget(target)));
@@ -834,10 +835,19 @@ function communityVerifyPoints(highValue = "") {
   return COMMUNITY_POINTS.verify + (highValue === "second" ? COMMUNITY_POINTS.verifyConfirmed : 0);
 }
 
-// The one plain sentence on a high-value tree's check card.
-function communityHighValueNote(highValue) {
-  if (highValue === "unchecked") return `Not verified yet. Within ${COMMUNITY_NEAR_METRES} m you earn ${communityPointsPhrase(COMMUNITY_POINTS.verify)}, plus ${COMMUNITY_POINTS.verifyConfirmed} once confirmed.`;
-  if (highValue === "second") return `One person has checked this tree. Verify it within ${COMMUNITY_NEAR_METRES} m to earn ${communityPointsPhrase(communityVerifyPoints("second"))}.`;
+// The most a check on a high-value tree could earn: the verify point plus the confirmation point.
+function communityMaxVerifyPoints() {
+  return COMMUNITY_POINTS.verify + COMMUNITY_POINTS.verifyConfirmed;
+}
+
+// The one plain sentence on a high-value tree's check card. Already within range it says "Verify it"; otherwise
+// (far, approaching) it states the 10 m rule.
+function communityHighValueNote(highValue, tier = "") {
+  const within = tier === "near" ? "" : ` within ${COMMUNITY_NEAR_METRES} m`;
+  if (highValue === "unchecked") return tier === "near"
+    ? `Not verified yet. Verify it to earn ${communityPointsPhrase(COMMUNITY_POINTS.verify)}, plus ${COMMUNITY_POINTS.verifyConfirmed} once confirmed.`
+    : `Not verified yet. Within ${COMMUNITY_NEAR_METRES} m you earn ${communityPointsPhrase(COMMUNITY_POINTS.verify)}, plus ${COMMUNITY_POINTS.verifyConfirmed} once confirmed.`;
+  if (highValue === "second") return `One person has checked this tree. Verify it${within} to earn ${communityPointsPhrase(communityVerifyPoints("second"))}.`;
   return "";
 }
 
@@ -857,7 +867,10 @@ function communityPointsChipFor(status, rangeState, highValue = "") {
 // On a high-value tree the card's own sentence carries the points, so a near verify's note only says where the
 // walker is; everything else (far, a problem report, the adventure) keeps its points line.
 function communityRangeNoteText(status, rangeState, adventure, highValue) {
-  if (highValue && !adventure && rangeState === "near" && (!status || status === "VERIFIED")) return `You're within ${COMMUNITY_NEAR_METRES} m of this tree`;
+  if (highValue && !adventure && (!status || status === "VERIFIED")) {
+    if (rangeState === "near") return `You're within ${COMMUNITY_NEAR_METRES} m of this tree`;
+    if (rangeState === "far") return `Outside the ${COMMUNITY_NEAR_METRES} m check zone`;
+  }
   return communityPointsText(status, rangeState, adventure, highValue);
 }
 
@@ -946,7 +959,9 @@ function communitySectionInnerHtml(target, editing, lat, lon, more = false, adve
   const [primary, ...others] = COMMUNITY_TREE_CHOICES;
   const chosen = local ? local.status : null;
   const highValue = communityCardHighValue(target, adventureCheck, local ? { [target]: local } : {});
-  return `${communityBadgeHtml(remote)}
+  // In the far tier the header is hidden, so the open body leads with the sentence (hidden by CSS in other tiers).
+  const farNote = highValue ? `<p class="community-high-value-far-note">${escapeHtml(communityHighValueNote(highValue, "far"))}</p>` : "";
+  return `${farNote}${communityBadgeHtml(remote)}
       ${communityChoiceHtml(primary, chosen === primary.status)}
       ${communityCorrectionHtml(chosen === COMMUNITY_MOVED_CHOICE.status)}
       ${communityMoreHtml(others.map((c) => communityChoiceHtml(c, chosen === c.status)).join(""), Boolean(local) || more)}
@@ -1033,7 +1048,7 @@ function communityPlaceholderHtml(target, tier, kind = "tree") {
 // The folded row shows only the most a check could earn, as the gold points chip; the sentence waits for the open card.
 function communityHighValueMaxChipHtml(highValue) {
   if (!highValue) return "";
-  const max = COMMUNITY_POINTS.verify + COMMUNITY_POINTS.verifyConfirmed;
+  const max = communityMaxVerifyPoints();
   const label = highValue === "unchecked" ? `up to ${communityPointsPhrase(max)} if you verify it` : `${communityPointsPhrase(max)} if you verify it`;
   return `<span class="community-high-value-lead"><span class="community-points-chip" role="img" aria-label="${escapeHtml(label)}">${highValue === "unchecked" ? "up to " : ""}+${max}</span></span>`;
 }
@@ -1050,7 +1065,7 @@ function communitySyncHighValueLead(section, highValue) {
   const sub = section.querySelector(".community-head .community-sub");
   if (sub) {
     sub.classList.toggle("community-high-value-note", Boolean(highValue));
-    sub.textContent = highValue ? communityHighValueNote(highValue) : (sub.dataset.sub || sub.textContent);
+    sub.textContent = highValue ? communityHighValueNote(highValue, section.dataset.tier || "") : (sub.dataset.sub || sub.textContent);
   }
   const quietSub = section.querySelector("[data-community-sub]");
   if (quietSub) quietSub.textContent = communityQuietSub(communityMetresTo(Number(section.dataset.lat), Number(section.dataset.lon)), "tree", highValue);
@@ -1067,7 +1082,7 @@ function communityCardHtml({ kind, target, lat, lon, tier, reported, sectionClas
       </button>
       <div class="community-head${reported ? " community-head-reported" : ""}">
         <span class="community-head-icon">${communityIcon("shield")}</span>
-        <div><span class="community-here-cue">You're at the ${kind === "place" ? "place" : "tree"}</span><h3 class="community-title">${escapeHtml(title)}</h3><p class="community-sub${highValue ? " community-high-value-note" : ""}" data-sub="${escapeHtml(sub)}">${escapeHtml(highValue ? communityHighValueNote(highValue) : sub)}</p></div>
+        <div><span class="community-here-cue">You're at the ${kind === "place" ? "place" : "tree"}</span><h3 class="community-title">${escapeHtml(title)}</h3><p class="community-sub${highValue ? " community-high-value-note" : ""}" data-sub="${escapeHtml(sub)}">${escapeHtml(highValue ? communityHighValueNote(highValue, tier) : sub)}</p></div>
       </div>
       <div class="community-fold" id="${foldId}"><div class="community-fold-inner"><div class="community-body">${body}</div></div></div>
     </section>`;
@@ -1425,6 +1440,8 @@ function communityApplyTier(section, want) {
   const opening = have === "far" && want !== "far" && !unfolded;
   const apply = () => {
     if (want) section.dataset.tier = want; else delete section.dataset.tier;
+    const hvSub = section.dataset.hv && section.querySelector(".community-head .community-sub");
+    if (hvSub) hvSub.textContent = communityHighValueNote(section.dataset.hv, want || "");
     if (needsMove) {
       // Moving a node drops focus from inside it; put it back where it was.
       const held = document.activeElement;
@@ -2118,6 +2135,12 @@ function communityNudgeCheck(now = Date.now(), slideWaited = 0) {
   try { localStorage.setItem(COMMUNITY_NUDGE_SEEN_KEY, JSON.stringify(seen)); } catch {}
 }
 
+// The toast shows the same figure as the folded card: the most the tree could earn.
+function communityNudgeChipHtml(tree) {
+  const kind = communityTreeHighValue(tree);
+  return kind ? communityPointsChipHtml(communityMaxVerifyPoints(), { upTo: kind === "unchecked" }) : communityPointsChipFor("VERIFIED", "near", "");
+}
+
 function communityNudgeShow(tree, metres) {
   communityNudgeDismiss();
   const tag = typeof treeTagLabel === "function" ? treeTagLabel(tree) : null;
@@ -2130,7 +2153,7 @@ function communityNudgeShow(tree, metres) {
   const species = typeof treeSpeciesIconHtml === "function" ? treeSpeciesIconHtml(tree.commonName, tree.latinName, "community-nudge-art") : "";
   el.innerHTML = `<span class="community-nudge-icon">${species || communityIcon("shield")}</span>
     <div class="community-nudge-text"><em class="community-nudge-eyebrow">Nearby tree</em><strong>You're next to ${name}</strong><span>Tap to confirm · ${Math.max(1, Math.round(metres))} m away</span></div>
-    ${communityPointsChipFor("VERIFIED", "near", communityTreeHighValue(tree))}
+    ${communityNudgeChipHtml(tree)}
     <button type="button" class="community-nudge-go" data-community-nudge-go>Check it</button>
     <button type="button" class="community-nudge-close" data-community-nudge-close aria-label="Not now">${communityIcon("x")}</button>`;
   el.querySelector("[data-community-nudge-go]").addEventListener("click", () => {
