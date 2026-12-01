@@ -1498,3 +1498,35 @@ test("me keeps no default for an older session whose name holds a fullwidth or s
     });
   }
 });
+
+// --- Signing in again keeps a chosen name and refreshes the provider's default ---
+test("signing in again leaves the chosen name untouched and refreshes the provider default to the latest name", async () => {
+  const key = account.accountKey("auth0|abc123");
+  const store = memoryStore({ [`accountname/${key}`]: { name: "Sunny", at: 111 }, [`accountdefault/${key}`]: { name: "Old Provider Name", at: 222 } });
+  await withNameStore(store, async () => {
+    const { result, session, cookie } = await signInAs();
+    assert.strictEqual(result.headers.Location, "/community");
+    assert.strictEqual(session.name, "New Provider Name");
+    assert.deepStrictEqual(await store.get(`accountname/${key}`), { name: "Sunny", at: 111 }, "the chosen name and its time are exactly as they were");
+    const refreshed = await store.get(`accountdefault/${key}`);
+    assert.strictEqual(refreshed.name, "New Provider Name", "the default is the latest provider name");
+    assert.ok(refreshed.at > 222 && refreshed.at <= Date.now(), "and was written now");
+    assert.deepStrictEqual(await callMe(cookie), { signedIn: true, name: "Sunny", defaultName: "New Provider Name", custom: true, account: key });
+    assert.deepStrictEqual((await store.list("accountname/")).concat(await store.list("accountdefault/")).sort(), [`accountdefault/${key}`, `accountname/${key}`], "no other record was created");
+  }, { fetchImpl: providerOk({ sub: "auth0|abc123", name: "New Provider Name" }) });
+});
+
+test("a merged-away login signing in again leaves the surviving account's chosen name alone and refreshes its default", async () => {
+  const a = account.accountKey("auth0|abc123");
+  const b = account.accountKey("auth0|b");
+  const store = memoryStore({ [`accountalias/${a}`]: { to: b }, [`accountname/${b}`]: { name: "Sunny", at: 111 }, [`accountdefault/${b}`]: { name: "Old Provider Name", at: 222 } });
+  await withNameStore(store, async () => {
+    const { session, cookie } = await signInAs();
+    assert.strictEqual(session.sub, "auth0|abc123");
+    assert.deepStrictEqual(await store.get(`accountname/${b}`), { name: "Sunny", at: 111 }, "the survivor's chosen name is untouched");
+    assert.strictEqual((await store.get(`accountdefault/${b}`)).name, "Merged Login Name", "the survivor's default is refreshed");
+    assert.strictEqual(await store.get(`accountname/${a}`), null, "nothing is written under the merged-away login's own key");
+    assert.strictEqual(await store.get(`accountdefault/${a}`), null);
+    assert.deepStrictEqual(await callMe(cookie), { signedIn: true, name: "Sunny", defaultName: "Merged Login Name", custom: true, account: b });
+  }, { fetchImpl: providerOk({ sub: "auth0|abc123", name: "Merged Login Name" }) });
+});
