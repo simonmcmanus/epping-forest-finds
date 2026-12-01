@@ -44,7 +44,12 @@ async function frameThreeLoneTrees(page) {
     for (let step = 0; step < 60; step += 1) {
       state.emojiScaleAnimated = zoomEmojiScaleTarget();
       resetMarkerGroupMemory();
-      const lone = buildActiveMapMarkers(worldToScreen).filter((m) => m.items.length === 1 && m.itemType === "tree");
+      const all = buildActiveMapMarkers(worldToScreen);
+      // Stand-alone pins whose surroundings hold no other marker, so a neighbouring group's own cue cannot
+      // reach the ring that is measured around them.
+      const clear = MAP_PNG_ICON_SIZE * pixelRatio() * mapEmojiScale() * MAP_ICON_SCALE_UNSELECTED * 0.32 * 5;
+      const lone = all.filter((m) => m.items.length === 1 && m.itemType === "tree"
+        && all.every((o) => o === m || Math.hypot(o.screenPt.x - m.screenPt.x, o.screenPt.y - m.screenPt.y) > clear));
       let best = null;
       for (let i = 0; i < lone.length; i += 1) {
         for (let j = i + 1; j < lone.length; j += 1) {
@@ -120,7 +125,8 @@ function goldAroundPins(page, keys) {
 
 // Gold pixels around a pin, compared with the same pin before the overlay reached it (the ground under each pin
 // differs, so a pin is only ever compared with itself): a glowing pin gains hundreds, a plain one next to none.
-const GLOW_GAIN = 100;
+// Measured: a glowing pin gains about 146 gold pixels at desktop dpr and about 1000 at phone dpr, a plain or confirmed one 0.
+const GLOW_GAIN = 40;
 const NO_GAIN = 20;
 
 async function goldGain(page, keys, plain) {
@@ -169,7 +175,7 @@ const roles = (picks) => ({
 
 test.describe("High-value trees on the map", () => {
   test("a never-checked tree and a verified-once tree glow, a confirmed tree does not", async ({ page }) => {
-    const { keys, plain } = await openScene(page, { entries: roles });
+    const { picks, keys, plain } = await openScene(page, { entries: roles });
     await expect.poll(async () => (await goldGain(page, keys, plain))[0]).toBeGreaterThan(GLOW_GAIN);
     const gain = await goldGain(page, keys, plain);
     expect(gain[0], "never checked").toBeGreaterThan(GLOW_GAIN);
@@ -254,12 +260,14 @@ test.describe("High-value trees on the map", () => {
     await waitForUiToSettle(page);
 
     // Back on the map as it was framed before: this pin no longer glows; the other three still do.
-    await page.evaluate((vp) => { stopViewportAnimation(); Object.assign(state.viewport, vp); state.emojiScaleAnimated = zoomEmojiScaleTarget(); resetMarkerGroupMemory(); }, camera);
+    await page.evaluate((vp) => { stopViewportAnimation(); Object.assign(state.viewport, vp); state.emojiScaleAnimated = zoomEmojiScaleTarget(); resetMarkerGroupMemory(); settleClusterJoinAnimations(); }, camera);
+    await page.waitForFunction(() => !mapPinFadeInProgress());
+    await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect.poll(async () => (await goldGain(page, keys, plain))[0]).toBeLessThan(NO_GAIN);
-    const gain = await goldGain(page, keys, plain);
-    expect(gain[1]).toBeGreaterThan(GLOW_GAIN);
-    expect(gain[2]).toBeLessThan(NO_GAIN);
+    // The pins fade back in after the walker's return, so the others are read once they have settled.
+    await expect.poll(async () => (await goldGain(page, keys, plain))[1]).toBeGreaterThan(GLOW_GAIN);
+    expect((await goldGain(page, keys, plain))[2]).toBeLessThan(NO_GAIN);
   });
 
   test("a tree verified in another tab stops glowing here without a pan", async ({ page, context }) => {
@@ -279,7 +287,7 @@ test.describe("High-value trees on the map", () => {
     const { picks, keys, plain } = await openScene(page, { entries: roles });
     await expect.poll(async () => (await goldGain(page, keys, plain))[0]).toBeGreaterThan(GLOW_GAIN);
     // The picture must not shift silently if the tree data changes: the framed trees are pinned per project.
-    expect(picks.map((p) => p.key), "the framed trees").toEqual(test.info().project.name === "mobile" ? ["r1948", "r283", "r2883"] : ["r10692", "r1948", "r12647"]);
+    expect(picks.map((p) => p.key), "the framed trees").toEqual(test.info().project.name === "mobile" ? ["r8155", "r2017", "r283"] : ["r10692", "r9950", "r2017"]);
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("map-high-value-glow.png", { fullPage: false });
@@ -290,7 +298,7 @@ test.describe("High-value trees on the map", () => {
     const { picks, keys, plain } = await openScene(page, { loads: false });
     expect(await page.evaluate(() => communityOverlay.generatedAt)).toBe(0);
     for (const gain of await goldGain(page, keys, plain)) expect(gain).toBeLessThan(NO_GAIN);
-    expect(picks.map((p) => p.key), "the framed trees").toEqual(test.info().project.name === "mobile" ? ["r1948", "r283", "r2883"] : ["r10692", "r1948", "r12647"]);
+    expect(picks.map((p) => p.key), "the framed trees").toEqual(test.info().project.name === "mobile" ? ["r8155", "r2017", "r283"] : ["r10692", "r9950", "r2017"]);
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("map-no-glow-before-overlay.png", { fullPage: false });
@@ -432,6 +440,28 @@ test.describe("High-value trees in the Nearby list", () => {
     await openTreePage(page, rows[0].key);
     await expect(page.locator("#inspectorBody .community-check").first()).not.toHaveClass(/community-check-high-value/);
     await expect(page.locator("#inspectorBody .community-high-value-note")).toHaveCount(0);
+  });
+
+  test("a tree page already open picks up the gold card when the overlay arrives", async ({ page }) => {
+    const overlay = await mockOverlay(page);
+    await setup(page, "/nearby#tree=r17338");
+    const card = page.locator("#inspectorBody .community-check").first();
+    await expect(card).toBeAttached();
+    await expect(card).not.toHaveClass(/community-check-high-value/);
+    overlay.available = true;
+    await page.evaluate(() => communityLoadOverlay());
+    await expect(card).toHaveClass(/community-check-high-value/);
+    await expect(card).toContainText("Nobody has checked this tree yet");
+  });
+
+  test("a hovered gold row keeps its own border clear so the ring is not tinted", async ({ page }) => {
+    const rows = await openList(page);
+    const never = rowOf(page, rows[0].key);
+    await expect(never).toHaveClass(/is-high-value/);
+    await never.scrollIntoViewIfNeeded();
+    await never.hover();
+    await expect.poll(() => never.evaluate((el) => el.matches(":hover"))).toBe(true);
+    expect(await never.evaluate((el) => getComputedStyle(el).borderTopColor)).toBe("rgba(0, 0, 0, 0)");
   });
 
   test("a verified-once tree's card says one person has checked it and that a check earns 2 points", async ({ page }) => {
