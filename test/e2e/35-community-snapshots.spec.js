@@ -4,7 +4,7 @@
 // baselines are written by CI (never by hand). Everything the screen shows is mocked, so nothing here depends on time or
 // on the network.
 const { test, expect } = require("@playwright/test");
-const { setup, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle } = require("./helpers");
+const { setup, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle, tapCanvasPoint } = require("./helpers");
 
 const PLACE = require("../../data/business-slugs.json").entries.find((e) => e.key === "pubs" && e.lat != null);
 
@@ -189,6 +189,24 @@ test.describe("Community screen snapshots", () => {
     await expect(page.locator(".community-legend")).toContainText("Added by you");
     await settle(page);
     await expect(page).toHaveScreenshot("community-marks-grouped.png", { fullPage: false });
+  });
+
+  test("snapshot: community screen, zoomed in on a tapped group", async ({ page }) => {
+    await openMarks(page, { singles: false });
+    await expect.poll(() => markerSizes(page)).toEqual([6]);
+    const face = await page.evaluate(() => {
+      const group = buildActiveMapMarkers(worldToScreen, false)[0];
+      const g = clusterBadgeGeometry(group.screenPt.x, group.screenPt.y, group.items.length, pixelRatio(), 1);
+      return { x: g.left + g.width / 2, y: (g.top + g.bottom) / 2 };
+    });
+    await tapCanvasPoint(page, face);
+    await waitForUiToSettle(page);
+    await expect.poll(() => page.evaluate(() => {
+      const markers = buildActiveMapMarkers(worldToScreen, false);
+      return markers.length > 3 && markers.every((m) => m.items.length < 6);
+    })).toBe(true);
+    await settle(page);
+    await expect(page).toHaveScreenshot("community-marks-zoomed-on-group.png", { fullPage: false });
   });
 
   test("snapshot: community screen, marks grouped with individual marks", async ({ page }) => {

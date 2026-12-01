@@ -3266,6 +3266,8 @@ function communityIconLookup() {
   if (_communityVisit !== state.selected) {
     _communityVisit = state.selected;
     _markerMemory.delete("community");
+    // The last build may be this screen's own from the previous visit, with that visit's grouping.
+    _panMarkerCache = null;
   }
   const marks = typeof communityMapMarks === "function" ? communityMapMarks() : [];
   const cache = _communityLookupCache;

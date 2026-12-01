@@ -2553,6 +2553,8 @@ function zoomToCommunityCluster(cluster) {
     deliberate: true,
     durationMs: OVERVIEW_TARGETS_DEFAULT_ANIMATION_MS,
     minScale: Math.max(state.viewport.scale, split || 0),
+    // The usual 220x ceiling, but never below where the camera already is, so a tap cannot zoom out.
+    maxScale: Math.max(base * 220, state.viewport.scale),
     padding: OVERVIEW_FIT_PADDING_PX,
   });
 }
