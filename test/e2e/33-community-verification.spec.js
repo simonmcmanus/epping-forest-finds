@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, FIXTURE_TREE, skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForFrames } = require("./helpers");
+const { setup, FIXTURE_TREE, skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForFrames, waitForUiToSettle } = require("./helpers");
 const businessIndex = require("../../data/business-slugs.json");
 const PLACE = businessIndex.entries.find((e) => e.key === "pubs" && e.lat != null);
 
@@ -680,7 +680,7 @@ test.describe("Community place checks", () => {
     await expect(row).toHaveClass(/is-just-verified/, { timeout: 8000 });
     await expect(row).not.toHaveClass(/is-just-verified/, { timeout: 8000 });
     const resting = await row.evaluate((el) => { const cs = getComputedStyle(el, "::before"); return { opacity: Number(cs.opacity), border: cs.borderTopColor }; });
-    expect(resting).toEqual({ opacity: 0.55, border: "rgb(31, 168, 85)" });
+    expect(resting).toEqual({ opacity: 0.55, border: "rgb(47, 121, 83)" });
   });
 
   test("confirming a place earns nothing, sends nothing and hides its check card", async ({ page }) => {
@@ -1159,6 +1159,116 @@ test.describe("Reported clue on Nearby list rows", () => {
     await expect(row.locator(CLUE)).toContainText("Verified by you");
     await expect(row).toHaveAttribute("data-same-node", "1");
   });
+
+  // The ring marks the user's OWN report only: green for a verify or a confirm, amber for a problem report.
+  // The ::before the browser has resolved is read back, so these assert the ring a walker sees.
+  const ring = (row) => row.evaluate((el) => {
+    const cs = getComputedStyle(el, "::before");
+    return { content: cs.content, opacity: Number(cs.opacity), border: cs.borderTopColor, width: cs.borderTopWidth, background: cs.backgroundColor };
+  });
+  const RESTING_GREEN = { content: '""', opacity: 0.55, border: "rgb(47, 121, 83)", width: "2px", background: "rgba(0, 0, 0, 0)" };
+  const RESTING_AMBER = { ...RESTING_GREEN, border: "rgb(214, 138, 12)" };
+  const placeRow = (page) => page.locator(`.nearest-item[data-overview-type="landmark"][data-overview-key="id:${PLACE.id}"]`);
+
+  test("a tree you reported as a problem earlier shows the resting amber ring on its Nearby row, with no reward", async ({ page }) => {
+    await seedLocal(page, { [`tree:${FIXTURE_TREE.recordNumber}`]: { id: "a", status: "NOT_HERE", ts: Date.now() } });
+    await setup(page, "/nearby");
+    await standAtTree(page);
+    const row = treeRow(page);
+    await expect(row.locator(CLUE)).toContainText("Problem reported by you");
+    await expect(row).toHaveClass(/is-reported/);
+    await expect(row).not.toHaveClass(/is-verified|is-just-/);
+    expect(await ring(row)).toEqual(RESTING_AMBER);
+    await expect(page.locator("#communityThanks")).toHaveCount(0);
+  });
+
+  test("a place you reported closed earlier shows the resting amber ring on its Nearby row", async ({ page }) => {
+    await seedLocal(page, { [`place:id:${PLACE.id}`]: { id: "p", status: "CLOSED", ts: Date.now() } });
+    await setup(page, "/nearby");
+    await standAt(page, PLACE.lat, PLACE.lon);
+    const row = placeRow(page);
+    await expect(row.locator(CLUE)).toContainText("Problem reported by you");
+    await expect(row).toHaveClass(/is-reported/);
+    await expect(row).not.toHaveClass(/is-verified|is-just-/);
+    expect(await ring(row)).toEqual(RESTING_AMBER);
+  });
+
+  for (const [what, entry, clue] of [
+    ["a problem", { s: "questioned", st: "NOT_HERE", n: 2, t: 1 }, "Problem reported by 2 people"],
+    ["a verify", { s: "verified", n: 3, t: 1 }, "Verified by 3 people"],
+  ]) {
+    test(`a tree only other people have reported ${what} on has no ring on its Nearby row`, async ({ page }) => {
+      await seedLocal(page, {});
+      await overlay(page, { [`tree:${FIXTURE_TREE.recordNumber}`]: entry });
+      await setup(page, "/nearby");
+      await standAtTree(page);
+      const row = treeRow(page);
+      await expect(row.locator(CLUE)).toContainText(clue);
+      await expect(row).not.toHaveClass(/is-verified|is-reported/);
+      expect((await ring(row)).content).toBe("none");
+    });
+  }
+
+  test("a row on screen swaps its green ring for the amber one, and back, as your report changes", async ({ page }) => {
+    await seedLocal(page, { [`tree:${FIXTURE_TREE.recordNumber}`]: { id: "a", status: "VERIFIED", ts: Date.now() } });
+    await setup(page, "/nearby");
+    await standAtTree(page);
+    const row = treeRow(page);
+    await expect(row).toHaveClass(/is-verified/);
+    expect(await ring(row)).toEqual(RESTING_GREEN);
+    await row.evaluate((el) => { el.dataset.sameNode = "1"; });
+    for (const [status, clue, now, gone, expected] of [
+      ["NOT_HERE", "Problem reported by you", "is-reported", "is-verified", RESTING_AMBER],
+      ["VERIFIED", "Verified by you", "is-verified", "is-reported", RESTING_GREEN],
+    ]) {
+      await page.evaluate(({ rn, status }) => {
+        communityWriteLocal({ ...communityReadLocal(), [`tree:${rn}`]: { id: "a", status, ts: Date.now() } });
+        communityRefreshVerifiedSlots();
+      }, { rn: FIXTURE_TREE.recordNumber, status });
+      await expect(row.locator(CLUE)).toContainText(clue);
+      await expect(row).toHaveClass(new RegExp(now));
+      await expect(row).not.toHaveClass(new RegExp(gone));
+      expect(await ring(row)).toEqual(expected);
+    }
+    await expect(row).toHaveAttribute("data-same-node", "1");
+  });
+
+  // The ring is drawn over the row's own 1px border, so a coloured border underneath (the green hover and pressed
+  // border) would tint it: amber went olive. A ring row keeps no border colour of its own, so the ring shows as it rests.
+  for (const [what, status, cls, expected] of [
+    ["reported", "NOT_HERE", /is-reported/, RESTING_AMBER],
+    ["verified", "VERIFIED", /is-verified/, RESTING_GREEN],
+  ]) {
+    test(`a ${what} row's ring keeps its own colour while the row is hovered and pressed`, async ({ page }) => {
+      await seedLocal(page, { [`tree:${FIXTURE_TREE.recordNumber}`]: { id: "a", status, ts: Date.now() } });
+      await setup(page, "/nearby");
+      await standAtTree(page);
+      const row = treeRow(page);
+      await expect(row).toHaveClass(cls);
+      const look = () => row.evaluate((el) => ({ border: getComputedStyle(el).borderTopColor, background: getComputedStyle(el).backgroundColor }));
+      const NO_BORDER = "rgba(0, 0, 0, 0)";
+      await page.mouse.move(1, 1);
+      await waitForUiToSettle(page);
+      const rest = await look();
+      expect(rest.border).toBe(NO_BORDER);
+      expect(await ring(row)).toEqual(expected);
+      await row.hover();
+      await expect.poll(async () => (await look()).background, "hovering still changes the fill").not.toBe(rest.background);
+      await waitForUiToSettle(page);
+      const hovered = await look();
+      expect(hovered.border, "no coloured border under the ring while hovered").toBe(NO_BORDER);
+      expect(await ring(row)).toEqual(expected);
+      await page.mouse.down();
+      await expect.poll(() => row.evaluate((el) => el.matches(":active"))).toBe(true);
+      await waitForUiToSettle(page);
+      const pressed = await look();
+      expect(pressed.border, "no coloured border under the ring while pressed").toBe(NO_BORDER);
+      expect(pressed.background, "pressing still changes the fill again").not.toBe(hovered.background);
+      expect(await ring(row)).toEqual(expected);
+      await page.mouse.move(1, 1);
+      await page.mouse.up();
+    });
+  }
 });
 
 test.describe("Optimistic score", () => {
@@ -1535,18 +1645,18 @@ test.describe("Reward on Nearby after a tree check", () => {
     await expect(page.locator(ROW)).toHaveClass(/is-verified/);
   });
 
-  test("the reward flashes a bright green border on a verified row and a neutral one on a report", async ({ page }) => {
+  test("the reward flashes a full-strength green border on a verified row", async ({ page }) => {
     await openTreeAtTree(page);
     await openCheck(page);
     await page.click("[data-action='community-report'][data-status='VERIFIED']");
     await expect(page.locator(ROW)).toHaveClass(/is-just-verified/);
     const border = await page.locator(ROW).evaluate((el) => { const cs = getComputedStyle(el, "::before"); return { color: cs.borderTopColor, width: cs.borderTopWidth, bg: cs.backgroundColor }; });
-    expect(border.color).toBe("rgb(31, 168, 85)");
+    expect(border.color).toBe("rgb(47, 121, 83)");
     expect(border.width).toBe("2px");
     expect(border.bg).toBe("rgba(0, 0, 0, 0)");
   });
 
-  test("a problem report returns to Nearby with a neutral pulse and no green tint", async ({ page }) => {
+  test("a problem report returns to Nearby with a pulse and the row keeps a resting amber ring, not the green one", async ({ page }) => {
     await openTreeAtTree(page);
     await openCheck(page);
     await page.click(".community-or");
@@ -1556,9 +1666,42 @@ test.describe("Reward on Nearby after a tree check", () => {
     await expect(page.locator(ROW)).not.toHaveClass(/is-verified|is-just-verified/);
     await expect(page.locator(`${ROW} .nearest-community-slot`)).toContainText("Problem reported by you");
     await expect(page.locator("#communityAnnounce")).toHaveText("Thanks, reported.");
+    // The flash is over, but the report stays marked: a quiet amber ring, the pair of a verified row's green one.
     await expect(page.locator(ROW)).not.toHaveClass(/is-just-reported/);
-    // No wash at rest for a report.
-    expect(await page.locator(ROW).evaluate((el) => getComputedStyle(el, "::before").content)).toBe("none");
+    await expect(page.locator(ROW)).toHaveClass(/is-reported/);
+    await expect(page.locator(ROW)).not.toHaveClass(/is-verified/);
+    const resting = await page.locator(ROW).evaluate((el) => { const cs = getComputedStyle(el, "::before"); return { opacity: Number(cs.opacity), border: cs.borderTopColor, width: cs.borderTopWidth, bg: cs.backgroundColor }; });
+    expect(resting).toEqual({ opacity: 0.55, border: "rgb(214, 138, 12)", width: "2px", bg: "rgba(0, 0, 0, 0)" });
+  });
+
+  test("the reward flashes an amber border on a row you reported, as heavy as the verified row's green one", async ({ page }) => {
+    await openTreeAtTree(page);
+    await openCheck(page);
+    await page.click(".community-or");
+    await page.click("[data-action='community-report'][data-status='NOT_HERE']");
+    await expect(page.locator(ROW)).toHaveClass(/is-just-reported/);
+    const border = await page.locator(ROW).evaluate((el) => { const cs = getComputedStyle(el, "::before"); return { color: cs.borderTopColor, width: cs.borderTopWidth, bg: cs.backgroundColor }; });
+    expect(border).toEqual({ color: "rgb(214, 138, 12)", width: "2px", bg: "rgba(0, 0, 0, 0)" });
+    // The row already carries the report's ring, so the flash ends on it instead of fading to nothing.
+    await expect(page.locator(ROW)).toHaveClass(/is-reported/);
+  });
+
+  test("with reduced motion a reported row gets a static amber border and then rests on its amber ring", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openTreeAtTree(page);
+    await openCheck(page);
+    await page.click(".community-or");
+    await page.click("[data-action='community-report'][data-status='NOT_HERE']");
+    await expect(page.locator(ROW)).toHaveClass(/is-just-reported/);
+    const motion = await page.locator(ROW).evaluate((el) => {
+      const cs = getComputedStyle(el, "::before");
+      return { row: getComputedStyle(el).animationName, ring: cs.animationName, opacity: Number(cs.opacity), border: cs.borderTopColor };
+    });
+    expect(motion).toEqual({ row: "none", ring: "none", opacity: 1, border: "rgb(214, 138, 12)" });
+    await expect(page.locator(ROW)).not.toHaveClass(/is-just-reported/, { timeout: 5000 });
+    await expect(page.locator(ROW)).toHaveClass(/is-reported/);
+    const resting = await page.locator(ROW).evaluate((el) => { const cs = getComputedStyle(el, "::before"); return { opacity: Number(cs.opacity), border: cs.borderTopColor }; });
+    expect(resting).toEqual({ opacity: 0.55, border: "rgb(214, 138, 12)" });
   });
 
   test("with reduced motion the verified row gets a static tint and no scale or badge animation", async ({ page }) => {
@@ -1583,7 +1726,7 @@ test.describe("Reward on Nearby after a tree check", () => {
     await expect(page.locator(ROW)).toHaveClass(/is-verified/);
     const resting = await page.locator(ROW).evaluate((el) => { const cs = getComputedStyle(el, "::before"); return { opacity: Number(cs.opacity), border: cs.borderTopColor, width: cs.borderTopWidth, bg: cs.backgroundColor }; });
     expect(resting.opacity).toBe(0.55);
-    expect(resting.border).toBe("rgb(31, 168, 85)");
+    expect(resting.border).toBe("rgb(47, 121, 83)");
     expect(resting.width).toBe("2px");
     expect(resting.bg).toBe("rgba(0, 0, 0, 0)");
     await expect(page.locator("#communityAnnounce")).toHaveText("Verified. Thanks, that's one more checked.");
@@ -1743,5 +1886,226 @@ test.describe("Reward on Nearby after a tree check", () => {
     await expect(page.locator("#inspectorBody .tree-detail")).toHaveCount(0);
     await expect(page.locator("#communityAnnounce")).toHaveText("Verified. No points from this distance.");
     expect(errors).toEqual([]);
+  });
+});
+
+// Each find under "Your Finds" is its own tile in the Nearby list's style, with the same hover, pressed and focus states.
+// Only a tile with a link reacts: a tile with nothing to open does not pretend to be a button. The colours the browser has
+// resolved are read back, so these assert what a walker sees.
+test.describe("Your Finds tiles", () => {
+  const rgba = (css) => {
+    const [r, g, b, a = 1] = /** @type {string[]} */ (css.match(/[\d.]+/g)).map(Number);
+    return { r, g, b, a };
+  };
+
+  async function openYourFinds(page) {
+    const json = (body) => ({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+    await page.route(OVERLAY_URL, (route) => route.fulfill(json({ generatedAt: 1, entries: {} })));
+    await page.route("**/api/auth/me", (route) => route.fulfill(json({ signedIn: false })));
+    await page.route(/\/api\/community\/overlay\?me=/, (route) => {
+      const url = new URL(route.request().url());
+      return route.fulfill(json(url.searchParams.get("list") ? { generatedAt: 1, reports: [] } : { points: 1, reports: 1, verified: 1, confirmed: 0, validated: 0, fixed: 0, generatedAt: 1 }));
+    });
+    // A refused report, so the tree's tile has "Send again"; nothing is ever really sent.
+    await page.route(REPORT_URL, (route) => route.abort());
+    const now = Date.now();
+    await page.addInitScript(({ now, treeKey, placeKey }) => {
+      if (localStorage.getItem("seeded-finds-tiles")) return;
+      localStorage.setItem("seeded-finds-tiles", "1");
+      localStorage.setItem("ff-community-local-v1", JSON.stringify({
+        [treeKey]: { id: "tile-tree", kind: "tree", status: "NOT_HERE", ts: now - 60_000, failed: "That report was refused." },
+        [placeKey]: { id: "tile-place", kind: "place", status: "CLOSED", name: "Bald Faced Stag", ts: now - 120_000, issueUrl: "https://github.com/example/example/issues/1" },
+        "feedback:tile-note": { id: "tile-note", kind: "feedback", status: "FEEDBACK", name: "A note", ts: now - 180_000 },
+      }));
+    }, { now, treeKey: `tree:${FIXTURE_TREE.recordNumber}`, placeKey: `place:id:${PLACE.id}` });
+    // The tree's page first, so the tree and place data are loaded and the tiles link; then the Community screen.
+    await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+    // The screen redraws its list when the score and the report list land, so let both land before a tile is pressed.
+    const landed = Promise.all([
+      page.waitForResponse((r) => /community\/overlay\?me=/.test(r.url()) && !r.url().includes("list=")),
+      page.waitForResponse((r) => /community\/overlay\?me=/.test(r.url()) && r.url().includes("list=")),
+    ]);
+    await page.click("#reportToggle");
+    await landed;
+    await expect(page.locator(".community-log-item")).toHaveCount(3);
+    await waitForUiToSettle(page);
+    await waitForFrames(page, 10);
+    return {
+      tree: page.locator(".community-log-item").filter({ hasText: "Couldn't send" }),
+      place: page.locator(".community-log-item").filter({ hasText: "Bald Faced Stag" }),
+      note: page.locator(".community-log-item").filter({ hasText: "A note" }),
+    };
+  }
+
+  /** What the tile looks like right now, once its transitions have ended. */
+  async function looks(page, tile) {
+    await waitForUiToSettle(page);
+    await expect.poll(() => tile.evaluate((el) => el.getAnimations().length)).toBe(0);
+    return tile.evaluate((el) => {
+      const cs = getComputedStyle(el);
+      return { background: cs.backgroundColor, border: cs.borderTopColor, width: el.getBoundingClientRect().width };
+    });
+  }
+
+  async function holdDown(page, target, position) {
+    await target.hover(position ? { position } : undefined);
+    await page.mouse.down();
+    await expect.poll(() => target.evaluate((el) => el.matches(":active"))).toBe(true);
+  }
+
+  async function letGo(page) {
+    // Off the tile first, so releasing does not open or send anything.
+    await page.mouse.move(1, 1);
+    await page.mouse.up();
+  }
+
+  test("a Your Finds tile with a link fills with a green tint and deepens its border while pressed, as a Nearby row does", async ({ page }) => {
+    const { place } = await openYourFinds(page);
+    await page.mouse.move(1, 1);
+    const rest = await looks(page, place);
+    await place.hover({ position: { x: 8, y: 8 } });
+    const hover = await looks(page, place);
+    await holdDown(page, place, { x: 8, y: 8 });
+    const pressed = await looks(page, place);
+    await letGo(page);
+    expect(hover.background, "hovering changes the fill").not.toBe(rest.background);
+    expect(pressed.background, "pressing changes it again").not.toBe(hover.background);
+    const fill = rgba(pressed.background);
+    expect(fill.g, "the pressed fill leans green").toBeGreaterThan(fill.r);
+    expect(fill.g).toBeGreaterThan(fill.b);
+    expect(rgba(pressed.border).a, "the pressed border is deeper than the hover border").toBeGreaterThan(rgba(hover.border).a);
+  });
+
+  test("a Your Finds tile with no link does not react to hover or pressing", async ({ page }) => {
+    const { note } = await openYourFinds(page);
+    await expect(note.locator("a")).toHaveCount(0);
+    await page.mouse.move(1, 1);
+    const rest = await looks(page, note);
+    await note.hover();
+    expect(await looks(page, note), "hovering it changes nothing").toEqual(rest);
+    await holdDown(page, note);
+    expect(await looks(page, note), "pressing it changes nothing").toEqual(rest);
+    await letGo(page);
+  });
+
+  test("pressing a tile's Send again or View on GitHub does not press the tile itself", async ({ page }) => {
+    const { tree, place } = await openYourFinds(page);
+    // Pressing the tile's body is what presses it.
+    await holdDown(page, tree, { x: 8, y: 8 });
+    const pressedFill = (await looks(page, tree)).background;
+    await letGo(page);
+    // Pressing the secondary controls is not: the tile stays as hovered, and neither control is activated.
+    await tree.hover();
+    const hoverFill = (await looks(page, tree)).background;
+    expect(hoverFill).not.toBe(pressedFill);
+    await holdDown(page, tree.getByRole("button", { name: "Send again" }));
+    expect((await looks(page, tree)).background, "Send again held down").toBe(hoverFill);
+    await letGo(page);
+    await place.hover();
+    const placeHover = (await looks(page, place)).background;
+    await holdDown(page, place.getByRole("link", { name: "View on GitHub" }));
+    expect((await looks(page, place)).background, "View on GitHub held down").toBe(placeHover);
+    await letGo(page);
+  });
+
+  test("keyboard focus on a tile's link outlines the whole tile, not just the name", async ({ page }) => {
+    const { place } = await openYourFinds(page);
+    const link = place.locator(".community-log-name a");
+    await place.scrollIntoViewIfNeeded();
+    for (let i = 0; i < 80 && !(await link.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press("Tab");
+    await expect(link).toBeFocused();
+    await expect.poll(() => place.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("solid");
+    expect(await link.evaluate((el) => getComputedStyle(el).outlineStyle), "the name text carries no ring of its own").toBe("none");
+  });
+});
+
+// A Your Finds tile is the Nearby row's shape: the icon beside the name, the status line and the outcome pill in one
+// text column, so the status ("Verified here · Today") has the full width and never breaks beside a pill. Measured
+// from the rendered boxes at the project's own width (a phone and a desktop panel).
+test.describe("Your Finds tile layout", () => {
+  const json = (body, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
+  const REVIEW_ID = "lay-review-03";
+
+  async function openFinds(page, { holdSignIn = false } = {}) {
+    const now = Date.now();
+    await page.addInitScript(({ now }) => {
+      if (localStorage.getItem("seeded-tile-layout")) return;
+      localStorage.setItem("seeded-tile-layout", "1");
+      localStorage.setItem("ff-community-local-v1", JSON.stringify({
+        "tree:3": { id: "lay-review-03", kind: "tree", status: "VERIFIED", ts: now - 180_000 },
+        "tree:4": { id: "lay-pending-04", kind: "tree", status: "VERIFIED", ts: now - 86_400_000 },
+        "tree:5": { id: "lay-moved-05", kind: "tree", status: "MOVED", ts: now - 3 * 86_400_000 },
+        "tree:6": { id: "lay-closed-06", kind: "tree", status: "NOT_HERE", ts: now - 7 * 86_400_000 },
+      }));
+    }, { now });
+    await page.route(OVERLAY_URL, (route) => route.fulfill(json({ generatedAt: 1, entries: {} })));
+    await page.route("**/api/auth/me", (route) => route.fulfill(json({ signedIn: false })));
+    // Held: the sign-in request is left pending without the app's own few-seconds give-up (a route that waits is
+    // cut off by it on a slow machine), so the skeleton stays until the test lets it answer.
+    if (holdSignIn) {
+      await page.addInitScript(() => {
+        const realFetch = window.fetch.bind(window);
+        const waiting = [];
+        window.__answerSignIn = () => waiting.splice(0).forEach((answer) => answer());
+        window.fetch = (input, init) => {
+          const url = typeof input === "string" ? input : input && input.url;
+          if (url && new URL(url, location.href).pathname === "/api/auth/me") {
+            return new Promise((resolve) => waiting.push(() => resolve(new Response(JSON.stringify({ signedIn: false }), { status: 200, headers: { "content-type": "application/json" } }))));
+          }
+          return realFetch(input, init);
+        };
+      });
+    }
+    await page.route(/\/api\/community\/overlay\?me=/, (route) => {
+      const url = new URL(route.request().url());
+      return route.fulfill(json(url.searchParams.get("list")
+        ? { generatedAt: 1, reports: [{ id: REVIEW_ID, kind: "tree", target: "tree:3", status: "VERIFIED", ts: now - 180_000, outcome: "review" }] }
+        : { points: 1, reports: 4, verified: 2, confirmed: 0, validated: 0, fixed: 0, generatedAt: 1 }));
+    });
+    await setup(page, "/community");
+    return () => page.evaluate(() => window.__answerSignIn());
+  }
+
+  const boxes = (locator) => locator.evaluateAll((els) => els.map((el) => {
+    const r = el.getBoundingClientRect();
+    return { left: r.left, top: r.top, height: r.height, radius: getComputedStyle(el).borderTopLeftRadius };
+  }));
+
+  test("each Your Finds status line stays on one line beside its pill, and the pill sits under the text, not under the icon", async ({ page }) => {
+    await openFinds(page);
+    const tiles = page.locator(".community-log-item");
+    await expect(tiles).toHaveCount(4);
+    await expect(page.locator(".community-pill")).toHaveText(["Being reviewed", "Awaiting a second opinion", "Awaiting a second opinion", "Awaiting a second opinion"]);
+    await waitForUiToSettle(page);
+    const measured = await tiles.evaluateAll((els) => els.map((el) => {
+      const status = el.querySelector(".community-log-status");
+      const lineHeight = parseFloat(getComputedStyle(status).lineHeight);
+      const main = el.querySelector(".community-log-main").getBoundingClientRect();
+      const pill = el.querySelector(".community-pill").getBoundingClientRect();
+      const icon = el.querySelector(".community-log-icon").getBoundingClientRect();
+      return { text: status.textContent, lines: Math.round(status.getBoundingClientRect().height / lineHeight), pillLeft: pill.left, mainLeft: main.left, iconRight: icon.right, height: el.getBoundingClientRect().height };
+    }));
+    for (const tile of measured) {
+      expect(tile.lines, `"${tile.text}" is one line, so no "·" is left hanging at the end of a line`).toBe(1);
+      expect(Math.abs(tile.pillLeft - tile.mainLeft), `the pill lines up with the text of "${tile.text}"`).toBeLessThanOrEqual(1);
+      expect(tile.pillLeft, "and starts clear of the icon").toBeGreaterThan(tile.iconRight);
+    }
+    const heights = measured.map((tile) => tile.height);
+    expect(Math.max(...heights) - Math.min(...heights), "every tile is the same height").toBeLessThanOrEqual(1);
+  });
+
+  test("the Your Finds loading skeleton has the height, radius and spacing of a loaded tile", async ({ page }) => {
+    const release = await openFinds(page, { holdSignIn: true });
+    await expect(page.locator(".community-skel-rows span").first()).toBeVisible();
+    const skeleton = await boxes(page.locator(".community-skel-rows span"));
+    expect(skeleton).toHaveLength(2);
+    await release();
+    const tiles = page.locator(".community-log-item");
+    await expect(tiles).toHaveCount(4);
+    await waitForUiToSettle(page);
+    const loaded = await boxes(tiles);
+    expect(skeleton[0].height, "a placeholder row is as tall as a loaded tile").toBe(loaded[0].height);
+    expect(skeleton[0].radius, "with the same corners").toBe(loaded[0].radius);
+    expect(skeleton[1].top - skeleton[0].top, "and the same gap between rows").toBe(loaded[1].top - loaded[0].top);
   });
 });
