@@ -914,6 +914,7 @@ globalThis.__forestFindsTest = {
   pointsHudSyncAvatar,
   pointsHudCelebrate,
   pointsHudCancelAll,
+  pointsHudAbort,
   pointsHudRefreshWaiting,
   pointsHudOnOutboxChange,
   pointsHudResolveIdentity,
@@ -16676,6 +16677,8 @@ function pointsHudFixture(app, { reducedMotion = false } = {}) {
         toggle: (name, force) => { if (force === undefined ? !classes.has(name) : force) classes.add(name); else classes.delete(name); },
       },
       setAttribute(name, value) { node.attrs[name] = String(value); },
+      removeAttribute(name) { delete node.attrs[name]; },
+      getAttribute(name) { return name in node.attrs ? node.attrs[name] : null; },
       appendChild(child) { child.parent = node; node.children.push(child); return child; },
       insertBefore(child) { child.parent = node; node.children.unshift(child); return child; },
       remove() { if (node.parent) { node.parent.children = node.parent.children.filter((c) => c !== node); node.parent = null; } },
@@ -16722,7 +16725,7 @@ function pointsHudFixture(app, { reducedMotion = false } = {}) {
   const accountHost = makeNode();
   const accountParts = { '[data-account="line"]': makeNode(), '[data-account="note"]': makeNode(), '[data-account="recover"]': makeNode() };
   accountHost.querySelector = (sel) => accountParts[sel] || null;
-  Object.assign(fx, { root, nav, layer, tab, content, button, announcer, communityAnnouncer, body: parts[".nav-points-body"], num: parts[".nav-points-num"], ring: parts[".nav-points-ring"], burst: parts[".nav-points-burst"] });
+  Object.assign(fx, { root, nav, layer, tab, content, button, announcer, communityAnnouncer, body: parts[".nav-points-body"], textNode: parts[".nav-points-text"], num: parts[".nav-points-num"], ring: parts[".nav-points-ring"], burst: parts[".nav-points-burst"] });
 
   const realGetById = doc.getElementById;
   const realCreate = doc.createElement;
@@ -17554,6 +17557,46 @@ test("the nav follows changes while a settled account's /api/auth/me is pending,
     net.finishLink();
     await refreshing;
     assert.deepEqual([hudFace(fx).src, fx.shown()], [HUD_FACE_B, "3"], "then B's face with B's total");
+  });
+});
+
+test("the Community tab is described by the points total while the pill shows, and by nothing otherwise", async () => {
+  await withPointsHud(async (fx) => {
+    fx.setScore(12);
+    assert.equal(fx.tab.attrs["aria-describedby"], undefined, "nothing before the nav has been drawn");
+    app.pointsHudSync();
+    assert.equal(fx.root.hidden, false);
+    assert.equal(fx.textNode.id, fx.tab.attrs["aria-describedby"], "the tab is described by the accessible total");
+    assert.ok(fx.textNode.id);
+    assert.equal(fx.accessibleText(), "12 points");
+    // Community off: the tab is Feedback and must not carry points.
+    app.localStorage.setItem("ff-features-v1", JSON.stringify({ community: false }));
+    app.pointsHudSync();
+    assert.equal(fx.tab.attrs["aria-describedby"], undefined);
+    app.localStorage.setItem("ff-features-v1", JSON.stringify({ community: true }));
+    app.pointsHudSync();
+    assert.ok(fx.tab.attrs["aria-describedby"]);
+    // A remembered signed-in account nobody has confirmed: neutral, no points on the tab either.
+    hudRememberAccountA(app.localStorage);
+    fx.setOnline(true);
+    app.pointsHudSync();
+    assert.equal(fx.root.hidden, true);
+    assert.equal(fx.tab.attrs["aria-describedby"], undefined);
+  });
+});
+
+test("a celebration cut short after the digits arrived still leaves the accessible total true", async () => {
+  await withPointsHud(async (fx) => {
+    fx.setScore(5);
+    app.pointsHudSync();
+    await fx.submit({ target: "tree:1", status: "VERIFIED", adventure: true });
+    fx.animations.find((a) => a.node.parent === fx.layer).finish();
+    fx.step(650); // the digits have reached 15 a moment before the count would have written the accessible text
+    assert.equal(fx.shown(), "15");
+    assert.equal(fx.accessibleText(), "5 points");
+    app.pointsHudAbort();
+    assert.equal(fx.shown(), "15");
+    assert.equal(fx.accessibleText(), "15 points", "the accessible total is repainted, not left at the old one");
   });
 });
 

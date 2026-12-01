@@ -15,6 +15,7 @@ const POINTS_HUD_ANNOUNCE_DELAY_MS = 60;
 const POINTS_HUD_ANNOUNCE_GAP_MS = 600;
 const POINTS_HUD_ANNOUNCE_CLEAR_MS = 8000;
 const POINTS_HUD_ANNOUNCER_ID = "pointsHudAnnounce";
+const POINTS_HUD_TEXT_ID = "navPointsText";
 // A check worth this much or more (the first-location adventure) gets the bigger burst.
 const POINTS_HUD_BIG_DELTA = 10;
 const POINTS_HUD_PIECES = 40;
@@ -477,7 +478,7 @@ function pointsHudSync() {
       pointsHudCancelAll();
       state.shown = null;
       state.scope = "";
-      parts.root.hidden = true;
+      pointsHudSetShown(parts, false);
       return;
     }
     const scope = communityDeviceId();
@@ -489,14 +490,30 @@ function pointsHudSync() {
       state.shown = null;
     }
     state.total = total;
-    parts.root.hidden = false;
+    pointsHudSetShown(parts, true);
     // While a chip is in the air the number only ever waits or climbs: a lower total (the server counting
     // differently) is shown once the chip has landed, not as a dip in the middle of the flight.
     const target = state.owed > 0 ? Math.max(pointsHudHeldTarget(), state.shown || 0) : pointsHudHeldTarget();
     if (state.anim) {
       if (target !== state.anim.final) state.anim = pointsHudCountRetarget(state.anim, pointsHudNow(), target);
-    } else if (state.shown !== target) pointsHudPaint(target);
+    } else if (state.shown !== target || parts.num.textContent !== pointsHudFormat(target) || parts.text.textContent !== pointsHudLabel(target)) {
+      // Also when only what is drawn is behind (a celebration cut short after the digits arrived but before the
+      // accessible total was written), not just when the number differs.
+      pointsHudPaint(target);
+    }
   } catch {}
+}
+
+// Shows or hides the pill, and keeps the Community tab's accessible description in step: while the pill is shown the
+// tab is described by its total, so a screen reader reads it with the tab; hidden (Community off, so the tab is
+// Feedback, or the nav held neutral) the tab carries no points.
+function pointsHudSetShown(parts, shown) {
+  parts.root.hidden = !shown;
+  if (!parts.text.id) parts.text.id = POINTS_HUD_TEXT_ID;
+  const tab = typeof document !== "undefined" && typeof document.getElementById === "function" ? document.getElementById("reportToggle") : null;
+  if (!tab || typeof tab.setAttribute !== "function") return;
+  if (shown) tab.setAttribute("aria-describedby", parts.text.id);
+  else if (typeof tab.removeAttribute === "function") tab.removeAttribute("aria-describedby");
 }
 
 // The Community tab shows the signed-in person's face when Community is on and the cached (or fresh) account
@@ -660,7 +677,7 @@ function pointsHudCelebrate({ points, sourceEl = null } = {}) {
       state.total = Math.max(0, total - n);
       pointsHudPaint(state.total);
     }
-    parts.root.hidden = false;
+    pointsHudSetShown(parts, true);
     // Only what the total actually grew by can be carried by the chip: a trigger that earned nothing real
     // flies and bursts, but never moves the number.
     const add = Math.min(n, Math.max(0, total - state.total));
