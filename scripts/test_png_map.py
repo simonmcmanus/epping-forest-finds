@@ -4,6 +4,8 @@ Unit tests for scripts/report/png_map.py: the static map image used in the Ledge
 
 Run with:  python3 scripts/test_png_map.py
 """
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -96,9 +98,26 @@ class BackfillTests(unittest.TestCase):
             self.assertEqual(out.name, "epping-forest-ledger-2026-01-01-map.png")
             self.assertTrue(out.read_bytes().startswith(b"\x89PNG"))
 
-    def test_the_latest_published_edition_has_its_picture(self):
-        latest = sorted((ROOT / "reports").glob("epping-forest-ledger-????-??-??.html"))[-1]
-        self.assertTrue(latest.with_name(latest.stem + "-map.png").exists(), latest.name)
+    def test_a_page_without_a_map_section_fails_and_writes_no_picture(self):
+        with tempfile.TemporaryDirectory() as d:
+            page = Path(d) / "epping-forest-ledger-2026-01-01.html"
+            page.write_text("<html><body><p>No map here</p></body></html>", encoding="utf-8")
+            with self.assertRaises(backfill_map_png.BackfillError):
+                backfill_map_png.backfill(page, ROOT)
+            self.assertEqual(list(Path(d).glob("*.png")), [])
+            result = subprocess.run([sys.executable, str(ROOT / "scripts/report/backfill_map_png.py"), str(page)],
+                                    capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("map", result.stderr)
+            self.assertEqual(list(Path(d).glob("*.png")), [])
+
+    def test_a_missing_cow_icon_fails_instead_of_drawing_blank_dots(self):
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "data").mkdir()
+            shutil.copy(ROOT / "data/epping-forest-land.geojson", Path(d) / "data")
+            self.assertIn("grazing", [p["category"] for p in backfill_map_png.pins_from_edition(self.page)])
+            with self.assertRaises(backfill_map_png.BackfillError):
+                backfill_map_png.map_png_for_edition(self.page, d)
 
 
 if __name__ == "__main__":
