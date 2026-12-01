@@ -1926,7 +1926,8 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .nearest-item.is-high-value:not(.is-verified, .is-reported, .is-just-verified, .is-just-reported) { position: relative; isolation: isolate; }
 .nearest-item.is-high-value:not(.is-verified, .is-reported, .is-just-verified, .is-just-reported)::before {
   content: ""; position: absolute; inset: -1px; z-index: -1; border-radius: inherit; pointer-events: none;
-  border: 1.5px solid var(--c-reward); opacity: 0.4; /* --c-reward is deliberately reused: it is the map halo's gold */
+  /* The same cue as the map pin: its ring (--c-reward's gold at the pin ring's strength) and its soft gold glow. */
+  border: 1.75px solid rgba(197, 139, 0, 0.7); box-shadow: 0 0 6px 1px rgba(240, 184, 58, 0.45);
 }
 /* The check card of a high-value tree takes the same gold edge as its Nearby row (--c-reward again, deliberately),
    and its one plain sentence reads as part of the card. Never on a tree the walker has reported, never on places. */

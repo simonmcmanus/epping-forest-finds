@@ -337,7 +337,7 @@ test.describe("High-value trees in the Nearby list", () => {
 
   const edge = (row) => row.evaluate((el) => {
     const style = getComputedStyle(el, "::before");
-    return style.content === "none" ? null : { color: style.borderTopColor, thin: parseFloat(style.borderTopWidth) >= 1 && parseFloat(style.borderTopWidth) <= 2 };
+    return style.content === "none" ? null : { color: style.borderTopColor, thin: parseFloat(style.borderTopWidth) >= 1 && parseFloat(style.borderTopWidth) <= 2, glow: style.boxShadow !== "none" };
   });
 
   test("rows for a never-checked and a verified-once tree carry a gold edge and say so, a confirmed one does not", async ({ page }) => {
@@ -353,7 +353,7 @@ test.describe("High-value trees in the Nearby list", () => {
     await expect(confirmed.locator(".nearest-community-slot")).not.toContainText(/Not checked yet|Needs a second check/);
     for (const row of [never, once]) {
       await expect(row).toHaveClass(/is-high-value/);
-      expect(await edge(row), "a thin gold edge").toEqual({ color: "rgb(197, 139, 0)", thin: true });
+      expect(await edge(row), "a thin gold edge").toEqual({ color: "rgba(197, 139, 0, 0.7)", thin: true, glow: true });
     }
     await expect(confirmed).not.toHaveClass(/is-high-value/);
     expect(await edge(confirmed)).toBeNull();
