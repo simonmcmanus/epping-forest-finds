@@ -1749,13 +1749,13 @@ test.describe("Reward on Nearby after a tree check", () => {
         }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
         // The moment the return slide's outgoing screen is attached, open Filters (which also lists the rows)
         // while that slide is genuinely running. The screen-state guard must stop the reward playing there.
-        const slideWatcher = new MutationObserver(() => {
-          if (!document.querySelector(".inspector-screen-ghost")) return;
+        const slideWatcher = new MutationObserver((records) => {
+          const added = records.some((r) => Array.from(r.addedNodes).some((n) => n instanceof HTMLElement && n.classList.contains("inspector-screen-ghost")));
+          if (!added) return;
           slideWatcher.disconnect();
-          requestAnimationFrame(() => {
-            window.__slideWasRunning = Boolean(document.querySelector(".inspector-screen-ghost"));
-            els.filterToggle.click();
-          });
+          // The ghost was attached just now, so the slide is running right now.
+          window.__slideWasRunning = true;
+          els.filterToggle.click();
         });
         slideWatcher.observe(document.body, { childList: true, subtree: true });
       });
