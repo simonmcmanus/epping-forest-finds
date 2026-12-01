@@ -139,14 +139,16 @@ test.describe("Check card while walking up to a tree", () => {
     const card = page.locator(CARD);
     await expect(card).toHaveAttribute("data-tier", "far");
     await expect(card.locator(".community-quiet-toggle")).toContainText(/\d+(\.\d)? (m|km) away/);
-    await expect(card.locator(".community-quiet-toggle")).toContainText("points need you within 10 m");
+    // Nobody has checked this tree (the real overlay is empty), so it leads with the high-value sentence, which
+    // carries the 10 m rule in place of the usual "points need you within 10 m".
+    await expect(card.locator(".community-quiet-toggle")).toContainText("Verify it within 10 m to earn 1 point");
     await expect(card.locator(".community-quiet-toggle")).not.toContainText(/walk up to it/i);
 
     await walkTo(page, context, 120);
     await expect(card).toHaveAttribute("data-tier", "approaching");
     await expect(page.locator(USUAL_CARD)).toHaveCount(1);
     await expect(card.locator(".community-verify")).toBeVisible();
-    await expect(card.locator("[data-community-distance]:visible")).toContainText(/1[12]\d m away \u00b7 get within 10 m for the point/);
+    await expect(card.locator("[data-community-distance]:visible")).toContainText(/1[12]\d m away/);
     await expect(card.locator("[data-community-distance]:visible")).toHaveCount(1);
     await expect(page.locator(POINTER)).toBeVisible();
     await expect(card.locator(".community-verify-hint")).toHaveCount(0);
@@ -306,6 +308,9 @@ test.describe("Check card while walking up to a tree", () => {
   test("the subtle hint plays on Verify only when the user is at the tree and the button is on screen", async ({ page, context }) => {
     // A short window, so the detail's scroll range is large enough that scrolled to the bottom the promoted
     // Verify is truly out of the panel's view (the check below proves it rather than assuming it).
+    // A confirmed tree, so the card is the ordinary one (a high-value tree's card adds its sentence and is taller;
+    // its own layout is checked in 65-high-value-trees.spec.js).
+    await page.route("**/api/community/overlay", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: { "tree:17338": { s: "confirmed", n: 2, t: 1 } } }) }));
     await page.setViewportSize({ width: page.viewportSize().width, height: 680 });
     await setup(page, TREE_HASH);
     const scroller = page.locator(".inspector-scroll");
