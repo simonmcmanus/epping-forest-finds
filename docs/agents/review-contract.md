@@ -69,7 +69,7 @@ the original requirements. Do not resend unchanged diffs or rerun unaffected spe
 reviewer without the previous evidence, or uncertain impact, requires the full applicable range.
 
 Batch validated findings into one repair round. The lead records an attempt before dispatching;
-count real repair attempts, not prose comments. Stop after three unsuccessful rounds on one batch
+count real repair attempts, not prose comments. Stop after five unsuccessful rounds on one batch
 and report the remaining issues. Never push to use CI as a substitute for the local gate.
 
 ## PR status and one repair owner
