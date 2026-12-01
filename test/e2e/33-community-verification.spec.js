@@ -248,6 +248,8 @@ test.describe("Community tree verification", () => {
     await expect(page.locator("#inspectorBody .tree-detail")).toHaveCount(0);
     await page.click("#reportToggle");
     await expect(page.getByRole("heading", { name: /Your Finds/ })).toBeVisible();
+    // The hero stat tile uses the same name as the section.
+    await expect(page.locator("#communityContributions").getByText("Your Finds", { exact: true })).toBeVisible();
     await expect(page.locator("#communityLog")).not.toHaveClass(/is-loading/);
     const tile = page.locator(".community-log-item").first();
     await expect(tile).toBeVisible();
