@@ -1982,7 +1982,7 @@ test.describe("Your Finds tiles", () => {
     await page.mouse.up();
   }
 
-  test("a Your Finds tile with a link fills with a green tint and deepens its border while pressed, as a Nearby row does", async ({ page }) => {
+  test("a Your Finds tile with a link fills with a green tint and keeps its ring while pressed, as a Nearby row does", async ({ page }) => {
     const { place } = await openYourFinds(page);
     await page.mouse.move(1, 1);
     const rest = await looks(page, place);
@@ -1996,7 +1996,10 @@ test.describe("Your Finds tiles", () => {
     const fill = rgba(pressed.background);
     expect(fill.g, "the pressed fill leans green").toBeGreaterThan(fill.r);
     expect(fill.g).toBeGreaterThan(fill.b);
-    expect(rgba(pressed.border).a, "the pressed border is deeper than the hover border").toBeGreaterThan(rgba(hover.border).a);
+    // The place is a reported row, so it wears the amber ring: its own border stays transparent while pressed, as a
+    // ringed Nearby row's does, and the ring (not the border) carries the colour.
+    expect(rgba(pressed.border).a, "the pressed border is transparent, so the ring shows").toBe(0);
+    expect(rgba(hover.border).a, "the hovered border is transparent, so the ring shows").toBe(0);
   });
 
   test("a Your Finds tile with no link does not react to hover or pressing", async ({ page }) => {
