@@ -275,16 +275,14 @@ a.nearest-item {
 @media (orientation: landscape) and (pointer: coarse) and (max-height: 500px),
 (max-width: 760px) {
   /* The gap between the sheet and the bar. It is 10px, but the points pill (css/inspector.css) hangs above the
-     bar, so while it is shown the gap is at least what it needs to clear the sheet: its overhang over the bar's top
-     edge plus 1px, counted from the bar's real top. The bar grows with large labels while --nav-bar-h stays put, so
-     that growth is counted too. At the default text size this is still 10px (the pill hangs 8.1px), so nothing
-     moves; only large text opens the gap. The 8.1px is the pill's height less the 7px of it that sits below the
-     bar's top edge, from its own text size and padding (line-height 1.05, 1px padding), as in css/inspector.css. */
+     bar, so the gap is at least what the pill needs to clear the sheet: its overhang over the bar's top edge plus
+     1px, counted from the bar's real top. The bar grows with large labels while --nav-bar-h stays put, so that growth
+     is counted too. It does not depend on whether the pill is shown, so the sheet never moves when the pill appears
+     or goes (a boot, a held identity resolving, Community switched off). At the default text size it is 10px (the
+     pill hangs 8.1px), so nothing moves; only large text opens the gap, and then also with Community off. The 8.1px
+     is the pill's height less the 7px of it that sits below the bar's top edge, from its own text size and padding
+     (line-height 1.05, 1px padding), as in css/inspector.css. */
   :root {
-    --nav-sheet-gap: 10px;
-  }
-
-  :root:has(#navPoints:not([hidden])) {
     --nav-sheet-gap: max(10px, calc(min(0.78rem, 16px) * 1.05 + 2px - 6px + max(0px, 21px + 24px * var(--icon-scale) + 0.8125rem - 60px * var(--icon-scale))));
   }
 
