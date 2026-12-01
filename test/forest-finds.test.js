@@ -3855,6 +3855,22 @@ test("Nearby auto zoom never frames the farthest of the five closer than a pin's
   assert.equal(app.nearbyFrameRadiusMetres(), app.walkingDistanceToMetres(5), "rows near the ring's edge never frame wider than the ring");
 });
 
+test("the pin sample holds the nearest five once plain Nearby frames them, not only if it was first built before it did", () => {
+  const metres = [];
+  for (let i = 0; i < 200; i += 1) metres.push(20 + i * 1.5);
+  setUpFiveTreesAt(metres);
+  app.state.dataLoaded = false; // Nearby is not framing anything yet: the pins are drawn from the plain sample
+  const before = app.activeIconLookup();
+  const framed = app.nearbyFrameRows();
+  assert.ok(framed.some((entry) => !before.tree.has(entry.item)), "precondition: the plain sample leaves some of the five out");
+  app.state.dataLoaded = true;
+  const after = app.activeIconLookup();
+  for (const entry of framed) assert.ok(after.tree.has(entry.item), `the framed tree at ${Math.round(entry.metres)} m is drawn`);
+  app.state.selected = { type: "settings" };
+  assert.ok(app.activeIconLookup().tree.size <= 60, "a secondary screen draws the plain sample again, not the extras");
+  app.state.selected = null;
+});
+
 test("Nearby auto zoom never frames the nearest five out of the map: a dense area's pin sample always holds them", () => {
   // 200 trees from 20 m out: far more than the map's tree budget, which draws an even sample of them.
   const metres = [];

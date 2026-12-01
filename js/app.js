@@ -5799,8 +5799,10 @@ const NEARBY_FRAME_ROWS = 5;
 // Half of the ~90 m floor: however close the rows are, the view never gets tighter than this.
 const NEARBY_FRAME_MIN_RADIUS_METRES = 45;
 const NEARBY_FRAME_STEP_METRES = 5;
-// The room a pin needs beyond the farthest of the five: about a pin's half width (22 px) of the ~100 px circle
-// radius a phone with its sheet open leaves, so the farthest pin sits inside the view rather than on its edge.
+// The room a pin needs beyond the farthest of the five: its half width (22 px) is about a fifth of the ~130 px circle
+// radius a 390x844 phone with its sheet open leaves, so the farthest pin sits inside the view rather than on its edge.
+// A wider map has more room than that (the frame is a little loose there); on a 320x568 phone the margin is thinner
+// and the farthest pin can touch the edge.
 const NEARBY_FRAME_PIN_MARGIN_RATIO = 1.27;
 
 // True on the plain Nearby screen: no find selected, no expanded group, no secondary screen

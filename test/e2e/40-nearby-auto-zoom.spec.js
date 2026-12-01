@@ -1310,6 +1310,7 @@ test.describe("Nearby auto zoom in a dense stretch of the forest", () => {
       return {
         rows: rows.length,
         radius: nearbyCameraRadiusMetres(),
+        markers: new Set(rows.map(marker).filter(Boolean)).size,
         drawn: rows.filter((entry) => marker(entry)).length,
         lone: rows.filter((entry) => marker(entry) && marker(entry).items.length === 1).length,
         onScreen: rows.map((entry) => worldToScreen(entry.item.point))
@@ -1320,6 +1321,8 @@ test.describe("Nearby auto zoom in a dense stretch of the forest", () => {
 
   for (const [name, tilted] of [["flat", false], ["in the gentle tilt", true]]) {
     test(`the five nearest finds are all drawn, framed tight, and as separate pins where the screen has room, ${name}`, async ({ page }, testInfo) => {
+      // The phone case is the owner's: about 390x844 with the Nearby sheet at its default height.
+      if (testInfo.project.name === "mobile") await page.setViewportSize({ width: 390, height: 844 });
       await openNearby(page);
       if (tilted) await holdPhoneUp(page, { map3d: false, beta: 35 });
       const shown = await fiveNearestOnTheMap(page);
@@ -1327,8 +1330,11 @@ test.describe("Nearby auto zoom in a dense stretch of the forest", () => {
       expect(shown.radius, "framed tight: the farthest is 38 m, not the 75 m the old step gave").toBeLessThanOrEqual(50);
       expect(shown.onScreen, "none of the five is cropped").toBe(5);
       expect(shown.drawn, "each of the five is on the map, not left out of the pins the map draws").toBe(5);
-      // A phone with its sheet open leaves a small map: pins 12 m apart cannot be 44 px apart there. The desktop map can.
+      // A phone with its sheet open leaves a small map: pins 12 m apart cannot be 44 px apart there, so the five can still
+      // share badges (measured: two badges flat, a lone pin and a badge tilted). They are not all folded into one, as the
+      // old 75 m frame folded them. The desktop map has the room for separate pins.
       if (testInfo.project.name === "desktop") expect(shown.lone, "separate pins, not badges").toBeGreaterThanOrEqual(tilted ? 3 : 5);
+      else expect(shown.markers, "the five are not all folded into one badge").toBeGreaterThanOrEqual(2);
     });
   }
 });

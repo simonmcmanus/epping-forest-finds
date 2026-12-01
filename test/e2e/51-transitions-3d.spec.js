@@ -4,7 +4,7 @@
 // forward) the end viewport is the same, the place is inside the visible map area above the inspector,
 // and the move never throws the place off screen and back.
 const { test, expect } = require("@playwright/test");
-const { setup, tapCanvasPoint, waitForUiToSettle, waitForFrames, waitForSelectionCameraSettled } = require("./helpers");
+const { setup, tapCanvasPoint, waitForUiToSettle, waitForFrames, waitForSelectionCameraSettled, holdRingFraming } = require("./helpers");
 
 const FOREST_LOCATION = { latitude: 51.6538, longitude: 0.0400, accuracy: 10 };
 
@@ -215,8 +215,9 @@ for (const behind of [true, false]) {
       await page.waitForFunction(() => !state.selected);
       await waitForUiToSettle(page);
 
-      // Tap exactly where the pin for this place is drawn. Zoom the Nearby ring in the place's favour is
-      // not needed: the pin must be reachable from the ring view the user is looking at.
+      // Tap exactly where the pin for this place is drawn. The pin must be reachable from the ring view the user is
+      // looking at: the five-row frame is tighter and may fold the place into a badge, so take the ring by hand.
+      await holdRingFraming(page);
       const pin = await page.evaluate((path) => {
         const dpr = pixelRatio();
         const markers = buildActiveMapMarkers(worldToScreenForOverlayTilted, true);
