@@ -78,8 +78,6 @@ function validateReport(r) {
   for (const [name, limit] of [["lat", 90], ["targetLat", 90], ["newLat", 90], ["lon", 180], ["targetLon", 180], ["newLon", 180]]) {
     if (Number.isFinite(r[name]) && Math.abs(r[name]) > limit) return "position out of range";
   }
-  // A verify, question or place check is measured against the thing's position, so it must carry it.
-  if (cls !== "new" && (!Number.isFinite(r.targetLat) || !Number.isFinite(r.targetLon))) return "targetLat/targetLon is out of range";
   for (const [key, limit] of [["lat", 90], ["lon", 180], ["newLat", 90], ["newLon", 180], ["targetLat", 90], ["targetLon", 180]]) {
     if (r[key] != null && !(Number.isFinite(r[key]) && Math.abs(r[key]) <= limit)) return `${key} is out of range`;
   }

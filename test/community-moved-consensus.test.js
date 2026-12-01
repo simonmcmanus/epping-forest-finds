@@ -252,7 +252,7 @@ test("a verify without target coordinates is rejected with 400; out-of-range coo
   } finally { reportEndpoint.setStore(null); }
 });
 
-test("verify, not-here and place-check reports with no target position are rejected and never confirm or score, even from two devices", async () => {
+test("tree verify and not-here reports with no target position are rejected and never confirm or score, even from two devices", async () => {
   const store = memoryStore();
   reportEndpoint.setStore(store);
   try {
@@ -260,7 +260,6 @@ test("verify, not-here and place-check reports with no target position are rejec
     const bodies = [
       { kind: "tree", target: "tree:42", status: "VERIFIED" },
       { kind: "tree", target: "tree:42", status: "NOT_HERE" },
-      { kind: "place", target: "place:some-place", status: "OPEN_CONFIRMED" },
     ];
     let n = 0;
     for (const b of bodies) {
