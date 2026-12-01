@@ -57,6 +57,33 @@ test.describe("Community tree verification", () => {
     expect(errors).toEqual([]);
   });
 
+  // The verify button and the problem chips press with the shared press look (the Nearby row's pressed fill and border)
+  // while their labels stay readable on it.
+  test("pressing the verify button and a problem chip uses the shared pressed look and keeps the label legible", async ({ page }) => {
+    await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+    await openCheck(page);
+    await page.locator(".community-check .community-more").click();
+    const channel = (css) => (css.match(/[\d.]+/g) || []).map(Number);
+    const lum = ([r, g, b]) => { const [x, y, z] = [r, g, b].map((c) => { const v = c / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * x + 0.7152 * y + 0.0722 * z; };
+    for (const selector of [".community-check .community-verify", ".community-check .community-chip"]) {
+      const control = page.locator(selector).first();
+      await expect(control).toBeVisible();
+      await control.scrollIntoViewIfNeeded();
+      const box = await control.boundingBox();
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      await expect.poll(() => control.evaluate((el) => el.matches(":active"))).toBe(true);
+      await waitForUiToSettle(page);
+      await expect.poll(() => control.evaluate((el) => getComputedStyle(el).backgroundColor), `${selector} pressed fill`).toBe("rgb(233, 242, 236)");
+      const look = await control.evaluate((el) => ({ border: getComputedStyle(el).borderTopColor, text: getComputedStyle(el.querySelector("strong")).color }));
+      expect(look.border, `${selector} pressed border`).toBe("rgba(47, 121, 83, 0.5)");
+      const [hi, lo] = [lum(channel(look.text)), lum([233, 242, 236])].sort((x, y) => y - x);
+      expect((hi + 0.05) / (lo + 0.05), `${selector} label on the pressed fill`).toBeGreaterThanOrEqual(4.5);
+      await page.mouse.move(1, 1);
+      await page.mouse.up();
+    }
+  });
+
   test("the check block is one box and sits above the Nearest section", async ({ page }) => {
     await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
     const box = page.locator(".community-check");
@@ -1154,7 +1181,7 @@ test.describe("Reported clue on Nearby list rows", () => {
     await row.evaluate((el) => { el.dataset.sameNode = "1"; });
     await page.evaluate((rn) => {
       communityWriteLocal({ ...communityReadLocal(), [`tree:${rn}`]: { id: "a", status: "VERIFIED", ts: Date.now() } });
-      communityRefreshVerifiedSlots();
+      communityRefreshStatusSlots();
     }, FIXTURE_TREE.recordNumber);
     await expect(row.locator(CLUE)).toContainText("Verified by you");
     await expect(row).toHaveAttribute("data-same-node", "1");
@@ -1223,7 +1250,7 @@ test.describe("Reported clue on Nearby list rows", () => {
     ]) {
       await page.evaluate(({ rn, status }) => {
         communityWriteLocal({ ...communityReadLocal(), [`tree:${rn}`]: { id: "a", status, ts: Date.now() } });
-        communityRefreshVerifiedSlots();
+        communityRefreshStatusSlots();
       }, { rn: FIXTURE_TREE.recordNumber, status });
       await expect(row.locator(CLUE)).toContainText(clue);
       await expect(row).toHaveClass(new RegExp(now));
@@ -1232,6 +1259,23 @@ test.describe("Reported clue on Nearby list rows", () => {
     }
     await expect(row).toHaveAttribute("data-same-node", "1");
   });
+
+  // A report that could not be sent is still the user's own answer, saved on the device, so its row keeps ringing in the
+  // colour of its clue: amber for a failed problem report, green for a failed verify. The row is not left unmarked.
+  for (const [what, status, cls, expected, clue] of [
+    ["problem report", "NOT_HERE", /is-reported/, RESTING_AMBER, "Problem reported by you"],
+    ["verify", "VERIFIED", /is-verified/, RESTING_GREEN, "Verified by you"],
+  ]) {
+    test(`a failed ${what} still rings its Nearby row in the colour of its clue`, async ({ page }) => {
+      await seedLocal(page, { [`tree:${FIXTURE_TREE.recordNumber}`]: { id: "a", status, ts: Date.now(), failed: "That report was refused." } });
+      await setup(page, "/nearby");
+      await standAtTree(page);
+      const row = treeRow(page);
+      await expect(row.locator(CLUE)).toContainText(clue);
+      await expect(row).toHaveClass(cls);
+      expect(await ring(row)).toEqual(expected);
+    });
+  }
 
   // The ring is drawn over the row's own 1px border, so a coloured border underneath (the green hover and pressed
   // border) would tint it: amber went olive. A ring row keeps no border colour of its own, so the ring shows as it rests.

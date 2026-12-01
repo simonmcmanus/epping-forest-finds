@@ -1246,6 +1246,23 @@ test.describe("Pressing a Nearby row", () => {
     expect(looksOf.rest.background, "it rests on the neutral surface, not the inside row's white").not.toBe(insideLooks.rest.background);
   });
 
+  test("hovering a beyond-radius row tints its arrow circle, more quietly than a row inside the radius, and the arrow stays legible", async ({ page }) => {
+    await setup(page);
+    const inside = page.locator("#inspectorBody .nearest-item:not(.out-of-radius)").first();
+    const insideLooks = await restHoverPressed(page, inside);
+    await FAR_COWS(page);
+    const beyond = page.locator("#inspectorBody .nearest-item.out-of-radius").first();
+    await expect(page.locator("#inspectorBody .nearest-item.out-of-radius")).toHaveCount(3);
+    const beyondLooks = await restHoverPressed(page, beyond);
+    expect(beyondLooks.hover.arrowDisc, "hovering changes the beyond-radius arrow circle").not.toBe(beyondLooks.rest.arrowDisc);
+    const fillOf = (look) => over(rgba(look.background), rgba(look.panel));
+    const discOf = (look) => over(rgba(look.arrowDisc), fillOf(look));
+    expect(contrast(discOf(beyondLooks.hover), fillOf(beyondLooks.hover)), "the beyond-radius hover disc is quieter than the inside row's")
+      .toBeLessThan(contrast(discOf(insideLooks.hover), fillOf(insideLooks.hover)));
+    const disc = discOf(beyondLooks.hover);
+    expect(contrast(over(rgba(beyondLooks.hover.arrowGlyph), disc), disc), "the arrow on its hovered disc").toBeGreaterThanOrEqual(3);
+  });
+
   for (const [motion, expected] of [["no-preference", "matrix(1, 0, 0, 1, 0, -1)"], ["reduce", "none"]]) {
     test(`a hovered Nearby tile ${expected === "none" ? "stays put" : "lifts 1px"} when the visitor's motion preference is ${motion}`, async ({ page }) => {
       await setup(page);

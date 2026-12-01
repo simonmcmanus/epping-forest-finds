@@ -1703,6 +1703,8 @@ textarea.report-textarea {
   gap: 12px;
 }
 
+/* Draws a card around every .settings-section. A section that holds tiles instead (.community-reports, Your Finds) must
+   reset overflow, padding, border, border-radius, background and box-shadow, or its tiles sit in a card (see that rule). */
 .settings-section {
   gap: 9px;
   padding: 14px;
@@ -1788,7 +1790,7 @@ textarea.report-textarea {
   transition: background 120ms ease, border-color 120ms ease, transform 120ms ease;
 }
 .community-verify:hover { background: #e3efe7; border-color: rgba(var(--forest-rgb), 0.62); }
-.community-verify:active { transform: translateY(1px); background: #dcebe1; }
+.community-verify:active { transform: translateY(1px); background: var(--tile-press-bg); border-color: var(--tile-press-border); }
 .community-verify-icon { width: 20px; height: 20px; flex: none; }
 .community-verify-copy { min-width: 0; flex: 1; display: grid; gap: 1px; }
 .community-verify-copy strong { font-size: 0.88rem; font-weight: 650; }
@@ -1818,7 +1820,9 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
   transition: background 120ms ease, border-color 120ms ease, transform 120ms ease;
 }
 .community-chip:hover { background: #f7faf7; border-color: rgba(var(--forest-rgb), 0.25); }
-.community-chip:active { transform: scale(0.985); background: #eff5ee; }
+/* The pressed fill and border are the shared press tokens (css/base.css), so a chip, a verify button and a Nearby row
+   press alike. A chip is not a tile: it keeps its own small sink and takes no tile shadow. */
+.community-chip:active { transform: scale(var(--tile-press-scale)); background: var(--tile-press-bg); border-color: var(--tile-press-border); }
 .community-chip.is-chosen { border-color: var(--tree); background: #f1f7f2; }
 .community-chip-icon {
   width: 16px; height: 16px; flex-shrink: 0; border-radius: 6px;
@@ -1920,7 +1924,7 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 
 @keyframes community-pop { from { opacity: 0; transform: translateY(4px) scale(0.98); } to { opacity: 1; transform: none; } }
 @keyframes community-status-badge-in { from { opacity: 0; transform: translateY(-3px) scale(0.86); box-shadow: 0 0 0 0 rgba(var(--forest-rgb), 0); } 65% { opacity: 1; transform: translateY(0) scale(1.05); box-shadow: 0 0 0 4px rgba(var(--forest-rgb), 0.12); } to { transform: none; box-shadow: 0 0 0 0 rgba(var(--forest-rgb), 0); } }
-@media (prefers-reduced-motion: reduce) { .community-mine, .community-mine .community-points-chip { animation: none; } button.community-more > .community-icon { transition: none; } .community-verify, .community-chip, .community-verified-detail, .community-place-confirmed-marker-attention, .community-verified-chip { animation: none; transition: none; } .community-head { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .community-mine, .community-mine .community-points-chip { animation: none; } button.community-more > .community-icon { transition: none; } .community-verify, .community-chip, .community-verified-detail, .community-place-confirmed-marker-attention, .community-verified-chip { animation: none; transition: none; } .community-verify:active, .community-chip:active { transform: none; } .community-head { transition: none; } }
 
 /* Feedback screen: add a missing tree */
 .community-new-tree {
@@ -2495,7 +2499,9 @@ dd {
 .community-mine-details summary strong { flex: 1; min-width: 0; }
 .community-mine-details p { margin: 8px 0 2px 32px; }
 /* Your Finds is a list of tiles like Nearby's, so it has no card around it: tiles inside a card would be cards inside a
-   card. The heading and the filter pills stay above the tiles, which sit on the panel as the Nearby rows do. */
+   card. The heading and the filter pills stay above the tiles, which sit on the panel as the Nearby rows do. The generic
+   .settings-section card rule (above, near the top of this file) draws a card around any section that does not reset it,
+   so this section must reset overflow, padding, border, border-radius, background and box-shadow: keep the two in step. */
 .community-reports { overflow: visible; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
 .community-reports > .settings-section-title { display: flex; align-items: center; gap: 4px; margin: 0; padding: 10px 2px; font-size: 1.05rem; font-weight: 800; color: var(--ink); }
 .community-reports > #communityLog { padding: 0; }
