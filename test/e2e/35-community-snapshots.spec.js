@@ -336,8 +336,29 @@ test.describe("Community account line snapshots", () => {
     const account = page.locator("#communityAccount");
     await expect(account).toContainText("Signed in as Sam Walker");
     await expect(account.locator("img")).toBeVisible();
+    await expect.poll(() => account.locator("img").evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
     await settle(page);
     await expect(account).toHaveScreenshot("community-account-picture.png");
+  });
+
+  // A name is never cut off: with wide letters and a picture beside it the sentence takes several lines and the line
+  // grows (the picture stays centred beside the block). It wraps at the phone width and at the desktop panel's.
+  test("snapshot: community screen, signed in with a long name and a picture", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await page.route(PICTURE, (route) => route.fulfill({ status: 200, contentType: "image/png", body: TINY_PNG }));
+    const name = "W".repeat(40);
+    await mockCommunity(page, { me: { ...REMEMBERED, name, defaultName: name, picture: PICTURE } });
+    await setup(page, "/community");
+    const account = page.locator("#communityAccount");
+    await expect(account).toContainText(`Signed in as ${name}`);
+    await expect(account.locator("img")).toBeVisible();
+    await expect.poll(() => account.locator("img").evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
+    // Precondition: the sentence really does wrap onto several lines, and none of it is hidden.
+    const sentence = await account.locator(".community-account-sentence").evaluate((el) => ({ height: el.clientHeight, line: parseFloat(getComputedStyle(el).lineHeight), hidden: el.scrollHeight - el.clientHeight }));
+    expect(sentence.height).toBeGreaterThan(sentence.line * 1.5);
+    expect(sentence.hidden).toBeLessThanOrEqual(0);
+    await settle(page);
+    await expect(account).toHaveScreenshot("community-account-long-name-picture.png");
   });
 });
 
