@@ -527,3 +527,73 @@ test.describe("Nearby place row snapshots", () => {
     await expect(row).toHaveScreenshot("nearby-place-row-just-reported.png", { animations: "allow" });
   });
 });
+
+// Your Finds rows say how many points each find earned, and explain it when opened.
+async function seedFinds(page, entries, reports = []) {
+  const now = FROZEN_NOW.getTime();
+  await page.clock.setFixedTime(FROZEN_NOW);
+  await page.addInitScript(({ now, entries }) => {
+    if (localStorage.getItem("seeded-find-points")) return;
+    localStorage.setItem("seeded-find-points", "1");
+    const local = {};
+    entries.forEach((entry, i) => { local[entry.key] = { ...entry.value, ts: now - (i + 1) * 60_000 }; });
+    localStorage.setItem("ff-community-local-v1", JSON.stringify(local));
+  }, { now, entries });
+  await mockCommunity(page, { me: { signedIn: false }, reports });
+}
+
+const VERIFIED_CONFIRMED = [
+  { key: `tree:${FIXTURE_TREE.recordNumber}`, value: { id: "snap-points-tree", kind: "tree", status: "VERIFIED" } },
+  { key: "tree:900001", value: { id: "snap-points-far", kind: "tree", status: "VERIFIED", far: true } },
+];
+const CONFIRMED_REPORT = [{ id: "snap-points-tree", kind: "tree", target: `tree:${FIXTURE_TREE.recordNumber}`, status: "VERIFIED", ts: 1, outcome: "confirmed" }];
+
+test.describe("Your Finds points", () => {
+  test("a find shows its points and explains them when opened and closed again", async ({ page }) => {
+    await seedFinds(page, VERIFIED_CONFIRMED, CONFIRMED_REPORT);
+    await openYourFindsLog(page, 2);
+    const row = page.locator(".community-log-item").filter({ hasText: "English Oak" });
+    await expect(row.locator(".community-points-chip")).toHaveText("+2");
+    const toggle = row.getByRole("button", { name: /Why 2 points/ });
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(row.locator(".community-find-points")).toBeHidden();
+    await toggle.focus();
+    await page.keyboard.press("Enter");
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    const panel = row.locator(".community-find-points");
+    await expect(panel).toContainText("+2 points");
+    await expect(panel).toContainText("Verified a tree you stood next to within 10 m");
+    await expect(panel).toContainText("Another person confirmed the same tree");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(panel).toBeHidden();
+  });
+
+  test("a find made outside the check zone shows +0 and says why", async ({ page }) => {
+    await seedFinds(page, VERIFIED_CONFIRMED, CONFIRMED_REPORT);
+    await openYourFindsLog(page, 2);
+    const row = page.locator(".community-log-item").filter({ hasText: "0 points: outside the 10 m check zone" });
+    await expect(row.locator(".community-points-chip")).toHaveText("+0");
+    await row.getByRole("button", { name: /Why 0 points/ }).click();
+    await expect(row.locator(".community-find-points")).toContainText("outside the 10 m check zone");
+  });
+});
+
+test.describe("Your Finds points snapshots", () => {
+  test("snapshot: community screen, Your Finds row expanded with points", async ({ page }) => {
+    await seedFinds(page, VERIFIED_CONFIRMED, CONFIRMED_REPORT);
+    await openYourFindsLog(page, 2);
+    await page.locator(".community-log-item").filter({ hasText: "English Oak" }).getByRole("button", { name: /Why 2 points/ }).click();
+    await settle(page);
+    await expect(page.locator("#communityLog")).toHaveScreenshot("community-your-finds-row-expanded.png");
+  });
+
+  test("snapshot: community screen, Your Finds row expanded with zero points", async ({ page }) => {
+    await seedFinds(page, VERIFIED_CONFIRMED, CONFIRMED_REPORT);
+    await openYourFindsLog(page, 2);
+    await page.locator(".community-log-item").filter({ hasText: "outside the 10 m" }).getByRole("button", { name: /Why 0 points/ }).click();
+    await settle(page);
+    await expect(page.locator("#communityLog")).toHaveScreenshot("community-your-finds-row-expanded-zero.png");
+  });
+});
