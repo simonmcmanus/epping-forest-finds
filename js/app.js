@@ -253,7 +253,7 @@ const state = {
   // than held as a flag so picking a different location hands the camera straight back,
   // with nothing to remember to reset.
   manualCameraOverrideFor: null,
-  // Nearby's auto zoom (see nearbyFrameRadiusMetres): the flat camera frames you plus the five nearest
+  // Nearby's auto zoom (see nearbyFrameRadiusMetres): the camera, flat or tilted, frames you plus the five nearest
   // rows until the reader zooms the map by hand (pinch, wheel, trackpad), which sets
   // nearbyAutoZoomOff. nearbyZoomRatio is then the frame/ring radius ratio at that moment, so the
   // camera carries on from the scale it had. A fresh visit to Nearby turns auto zoom on again.
@@ -264,7 +264,7 @@ const state = {
   nearbyZoomRoomCache: null,
   nearbyZoomStatusTimer: null,
   // The initial load finishing can change which rows are nearest after the camera has fitted. nearbyFitScale is
-  // the scale of the app's own last plain-flat-Nearby fit; nearbyDataLanded says the adoption is due (see
+  // the scale of the app's own last plain-Nearby fit (flat or tilted); nearbyDataLanded says the adoption is due (see
   // adoptNearbyFrameOnce) and nearbyInitialAdoptionDone that it has been asked for, once per page load.
   nearbyFitScale: null,
   nearbyDataLanded: false,
@@ -5700,8 +5700,8 @@ function nearestSelectedFilterPoints() {
 //
 // On the plain Nearby screen this is a circle around nearbyOrigin() that holds you and the first
 // five nearest rows (nearbyFrameRadiusMetres), with a floor so one tree is never a street-level
-// close-up, in flat (non-tilted) view. In 3D tilt, on any other screen, and for an expanded group it
-// is the walking-radius ring as before; after a zoom gesture (state.nearbyAutoZoomOff) the ring scaled
+// close-up, flat or tilted alike. On any other screen, and for an expanded group, it is the
+// walking-radius ring as before; after a zoom gesture (state.nearbyAutoZoomOff) the ring scaled
 // by the ratio the frame had. Either way it is perfectly circular -- so the fit does not depend on
 // the compass heading at all, and the camera stops moving as soon as the circle does. The radius is a
 // pure function of where you are and the five nearest rows, rounded up to a step, so it holds still.
@@ -5765,7 +5765,7 @@ function expandedClusterMinScale() {
 function nearbyCameraFitPoints(useFinalBrowseState = false) {
   if (state.clusterExpanded) return expandedClusterFitPoints(state.clusterExpanded);
   const ring = walkingRadiusCirclePoints(64, useFinalBrowseState);
-  // Nearby is framed by a circle around you (the five-row auto-zoom frame in plain flat Nearby, the
+  // Nearby is framed by a circle around you (the five-row auto-zoom frame on plain Nearby, the
   // configured walking radius otherwise). In particular, don't append out-of-radius fallback
   // matches here: selecting a category can name a distant nearest item
   // in the list, but that must not pull the camera out to it. The secondary Filter/Settings/
@@ -5778,7 +5778,7 @@ function nearbyCameraFitPoints(useFinalBrowseState = false) {
 }
 
 // --- Nearby auto zoom -------------------------------------------------------------------------
-// The plain, flat Nearby camera frames you plus the five NEAREST in-radius rows, not the whole
+// The plain Nearby camera, flat or tilted, frames you plus the five NEAREST in-radius rows, not the whole
 // walking-radius ring. The frame is a circle around nearbyOrigin() just big enough for those rows, so
 // the fit stays heading-independent (see nearbyCameraFitPoints) and the pins are all in view.
 //
@@ -5834,36 +5834,23 @@ function nearbyFrameRadiusMetres(reuse = false) {
   return Math.max(NEARBY_FRAME_MIN_RADIUS_METRES, Math.min(stepped, walking));
 }
 
-// The radius the camera frames in plain flat Nearby, or null when something else frames (the
-// walking-radius ring then: 3D tilt keeps the first-person ring framing it always had, as do
-// selections and secondary screens). While the reader has taken the
+// The radius the camera frames on plain Nearby, flat or tilted, or null when something else frames (the
+// walking-radius ring then: selections and secondary screens). While the reader has taken the
 // camera with a zoom gesture (state.nearbyAutoZoomOff) it is the walking radius scaled by the same
 // ratio the frame had at that moment, so the camera carries on from the scale it had instead of
 // jumping to the ring.
+//
+// The rule is the same at every pitch: a pure function of the data, never of the phone's angle, so raising the
+// phone does not ease the frame back to the ring and the radius has no step at the tilt threshold. The tilted
+// camera then solves where that circle lands in its own projection (maxNearbyHeadingUpScale). A nearest row
+// behind you still counts toward the radius -- which rows are behind changes as you turn, and the frame must
+// not -- though full 3D does not draw it and the tilted fit only has to hold the half of the circle ahead.
 function nearbyCameraRadiusMetres(reuse = false) {
   if (!nearbyPlainFramingApplies()) return null;
-  // Under tilt, blend first: at full tilt it is the ring (null) before any scan, as it was before the frame existed.
-  const blend = tiltActive() ? nearbyTiltBlend() : 0;
-  if (blend >= 1) return null;
   // Auto zoom is for your own position: a browse anchor never has it (setNearbyAnchor holds the zoom instead).
-  let base;
-  if (!state.nearbyAutoZoomOff) base = state.nearbyAnchor ? null : nearbyFrameRadiusMetres(reuse);
-  else base = state.nearbyZoomRatio > 0 ? walkingDistanceToMetres(state.walkingDistanceMinutes) * state.nearbyZoomRatio : null;
-  if (!base) return null;
-  if (blend <= 0) return base;
-  // Raising the phone eases the framing from that circle to the ring over the first NEARBY_TILT_FRAME_BLEND_DEG
-  // of tilt, so there is no single-frame step at the tilt threshold.
-  const ring = walkingDistanceToMetres(state.walkingDistanceMinutes);
-  return Math.exp(Math.log(base) * (1 - blend) + Math.log(ring) * blend);
+  if (!state.nearbyAutoZoomOff) return state.nearbyAnchor ? null : nearbyFrameRadiusMetres(reuse);
+  return state.nearbyZoomRatio > 0 ? walkingDistanceToMetres(state.walkingDistanceMinutes) * state.nearbyZoomRatio : null;
 }
-
-// 0 flat .. 1 from NEARBY_TILT_FRAME_BLEND_DEG degrees of rotateX: how far the camera's circle has eased to the ring.
-function nearbyTiltBlend() {
-  return clamp(tiltRotateXDeg() / NEARBY_TILT_FRAME_BLEND_DEG, 0, 1);
-}
-
-// rotateX degrees of tilt over which the camera's circle eases from the five-row frame to the ring.
-const NEARBY_TILT_FRAME_BLEND_DEG = 30;
 
 // The app often opens before the nearest rows have landed (trees, cows and places arrive after the first fit),
 // so it opens on the walking ring. The frame is a pure function of the data, so once the initial load has
@@ -5871,9 +5858,9 @@ const NEARBY_TILT_FRAME_BLEND_DEG = 30;
 // (the camera must not cut again while the reader looks at it). It is deterministic, never an animation:
 //  - a snap (un-animated), never a tween, and never while a camera move, slide or gesture is running
 //    (it waits for the camera to be idle, from the next draw);
-//  - only while the camera is still on the fit the app itself last made (nearbyFitScale), on plain flat
-//    Nearby with auto zoom on and no browse anchor, with the sheet open. A gesture, a selection, a browse,
-//    a tilt, a minimized sheet or a deliberate fit that moved the camera ends it for good; the next fit
+//  - only while the camera is still on the fit the app itself last made (nearbyFitScale), on plain
+//    Nearby, flat or tilted, with auto zoom on and no browse anchor, with the sheet open. A gesture, a selection,
+//    a browse, a minimized sheet or a deliberate fit that moved the camera ends it for good; the next fit
 //    (a Nearby tap, a GPS fix, a compass tick) then picks the data up like any other.
 // The load steps that decide which rows are nearest, for the point filters the reader has on: trees (once assigned),
 // cows, and places (the loader's "landmarksAssigned" mark: landmarks, folklore and events assigned, which does not wait
@@ -5911,7 +5898,7 @@ function maybeAdoptInitialNearbyFrame() {
 
 function adoptNearbyFrameOnce() {
   if (!state.nearbyDataLanded) return;
-  if (!nearbyPlainFramingApplies() || tiltActive() || state.nearbyAutoZoomOff || state.nearbyAnchor
+  if (!nearbyPlainFramingApplies() || state.nearbyAutoZoomOff || state.nearbyAnchor
     || els.inspector.classList.contains("minimized")) {
     state.nearbyDataLanded = false;
     return;
@@ -5949,31 +5936,29 @@ function markNearbyAutoZoomOff(byGesture = true, { carryScale = true } = {}) {
 }
 
 // Stores nearbyZoomRatio so the camera circle (ratio x walking radius) reproduces the zoom on screen right now, in
-// the same terms the flat fit uses: the radius whose bottom-edge frame (with the fit's zoom buffer) has the current
-// scale. It carries on from where the camera is whatever it was framing (the frame, the ring, a group's fit, a glide
-// in flight) rather than jumping.
+// the same terms the fit uses: the radius whose fit (with the fit's zoom buffer) has the current scale. It carries on
+// from where the camera is whatever it was framing (the frame, the ring, a group's fit, a glide in flight) rather than
+// jumping. Flat or tilted, a fit's scale is inversely proportional to the circle's radius, so the ratio is the ring's own
+// fit scale over the scale on screen.
 function holdNearbyZoomAtCurrentScale(walkingMinutes = state.walkingDistanceMinutes) {
-  const walking = walkingDistanceToMetres(walkingMinutes);
-  if (tiltActive()) {
-    // Under tilt the circle on screen is the frame eased towards the ring (nearbyCameraRadiusMetres). Carry exactly
-    // that across the flip: store the base that, blended the same way, gives it again (null when it already is the
-    // ring), so a pinch while the phone is tilted does not jump the zoom out to the ring in one frame.
-    const onScreen = nearbyCameraRadiusMetres(true);
-    const blend = nearbyTiltBlend();
-    state.nearbyZoomRatio = onScreen && walking > 0 && blend < 1
-      ? Math.exp((Math.log(onScreen) - blend * Math.log(walking)) / (1 - blend)) / walking
-      : null;
-    return;
-  }
-  const unit = bottomEdgeRadiusFrame(bestVisibleCanvasRect({ assumeInspectorOpen: true }), 1, 1);
-  const worldPerMetre = walkingRadiusWorldUnits(1);
+  const ringScale = nearbyRingFitScale(walkingRadiusWorldUnits(walkingDistanceToMetres(walkingMinutes)));
   const current = state.viewport.scale;
-  const ratio = unit && walking > 0 && worldPerMetre > 0 && current > 0
-    ? (unit.scale * (1 - HEADING_UP_SCALE_BUFFER_RATIO) / current / worldPerMetre) / walking
-    : null;
+  const ratio = ringScale > 0 && current > 0 ? ringScale * (1 - HEADING_UP_SCALE_BUFFER_RATIO) / current : null;
   // A hold is never wider than the ring itself: a scale that is not a Nearby framing at all (the whole-forest view a cold
   // link opens on before the first fit) is not worth carrying, so it frames the ring.
   state.nearbyZoomRatio = ratio > 0 && ratio <= 1.05 ? ratio : null;
+}
+
+// The scale (before the zoom buffer) at which the camera fits a circle of this world radius around you: the
+// bottom-edge frame when the phone is flat, the tilt solver's fit of the circle's half ahead when it is tilted. In
+// tilt it always takes the circle's zoom (see nearbyFirstPersonFitZoom): a hold means a circle will be framed.
+function nearbyRingFitScale(worldRadius) {
+  const rect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
+  if (!tiltActive()) {
+    const frame = bottomEdgeRadiusFrame(rect, 1, worldRadius);
+    return frame ? frame.scale : null;
+  }
+  return nearbyPivotFitScale(walkingRadiusCirclePoints(64, false, worldRadius), !tiltHidesWhatIsBehind(), rect, undefined, false, true);
 }
 
 // Browsing a spot holds the zoom the reader had -- except from an open place: the place's own zoom is not a Nearby
@@ -6016,8 +6001,7 @@ function releaseBrowseNearbyZoom() {
 // "Zoom to nearest N": turns auto zoom back on and fits you plus the nearest rows in one move.
 // Focus moves to the Nearby heading (the button is about to disappear) and the new state is announced.
 function zoomToNearestRows() {
-  // Under 3D tilt the ring framing stays whatever auto zoom says, so there is nothing for the button to do.
-  if (!nearbyPlainFramingApplies() || tiltActive()) return;
+  if (!nearbyPlainFramingApplies()) return;
   const count = nearbyFrameCount();
   resetNearbyAutoZoom();
   syncNearbyZoomButton();
@@ -6070,8 +6054,8 @@ function nearbyZoomButtonHasRoom(button) {
   return room;
 }
 
-// Shows the return button only on plain, flat Nearby, while auto zoom is off, a row can be framed, the sheet is open
-// and there is clear map to put it on. Cheap and idempotent: runs from draw().
+// Shows the return button only on plain Nearby, flat or tilted, while auto zoom is off, a row can be framed, the sheet
+// is open and there is clear map to put it on. Cheap and idempotent: runs from draw().
 function syncNearbyZoomButton() {
   // Data landed while the camera was busy: put it on the frame now that it is idle.
   if (state.nearbyDataLanded) adoptNearbyFrameOnce();
@@ -6082,10 +6066,7 @@ function syncNearbyZoomButton() {
   releaseBrowseNearbyZoom();
   const button = els.nearbyZoomButton;
   if (!button) return;
-  // The button is for plain flat Nearby: under 3D tilt the ring framing stays, so a zoom the reader made
-  // while tilted waits (their gesture state is kept) and the button shows once the phone is lowered.
-  const offered = state.nearbyAutoZoomOff && !state.nearbyAnchor && !tiltActive()
-    && !els.inspector.classList.contains("minimized");
+  const offered = state.nearbyAutoZoomOff && !state.nearbyAnchor && !els.inspector.classList.contains("minimized");
   // From the rows selectOverview last warmed: a draw never rescans the list (nearbyFrameRows).
   const count = offered ? nearbyFrameCount(true) : 0;
   // The label is set before the room is measured: the verdict (and its cache) is for the label being shown.
@@ -6231,8 +6212,9 @@ function maxNearbyHeadingUpScale(focus, focusRect, useFinalBrowseState = false) 
 // (nearbyPivotAnchorFraction) solved under that end's own behind-the-pivot rule. `focus` is
 // passed only by the plain, non-blended call, which must keep using the focus point its
 // caller already computed rather than re-deriving it. useFinalBrowseState: see
-// cameraOriginPoint's comment -- only the non-blended call passes it through.
-function nearbyPivotFitScale(points, browsing, focusRect, focus, useFinalBrowseState = false) {
+// cameraOriginPoint's comment -- only the non-blended call passes it through. framesCircle: the points are
+// the circle plain Nearby frames (see nearbyFirstPersonFitZoom); by default whether they are.
+function nearbyPivotFitScale(points, browsing, focusRect, focus, useFinalBrowseState = false, framesCircle = nearbyCameraRadiusMetres() != null) {
   const pivotFocus = focus || {
     x: focusRect.x + focusRect.width / 2,
     y: focusRect.y + focusRect.height * nearbyPivotAnchorFraction(browsing),
@@ -6244,7 +6226,7 @@ function nearbyPivotFitScale(points, browsing, focusRect, focus, useFinalBrowseS
     excludeBehindDuringTilt: !browsing,
   });
   if (maxScale == null) return maxScale;
-  return maxScale * nearbyFirstPersonFitZoom(browsing);
+  return maxScale * nearbyFirstPersonFitZoom(browsing, framesCircle);
 }
 
 // How much tighter than "the whole ahead half of the walking-radius ring fits on screen" the
@@ -6260,11 +6242,14 @@ function nearbyPivotFitScale(points, browsing, focusRect, focus, useFinalBrowseS
 // phone eases the zoom in rather than stepping it.
 const NEARBY_TILT_FIT_ZOOM = 1.6;
 
-function nearbyFirstPersonFitZoom(browsing) {
+function nearbyFirstPersonFitZoom(browsing, framesCircle = false) {
   // Browsing a spot away from yourself has no "ahead" to zoom into: that pivot exists to
   // show the whole nearest area around the tapped point (see tiltHidesWhatIsBehind), so it
   // keeps the plain fit.
   if (browsing) return 1;
+  // The circle plain Nearby frames (the five nearest rows, or a held zoom) is just big enough for what it is
+  // about: framing past its edges would cut the farther rows off, so its whole half ahead is fitted.
+  if (framesCircle) return 1;
   return 1 + (NEARBY_TILT_FIT_ZOOM - 1) * tiltAnchorFraction();
 }
 
@@ -6418,12 +6403,8 @@ function alignHeadingUpNavigationViewport(options = {}) {
   // The plain Nearby view (nothing selected, no tilt, no expanded cluster, no secondary screen)
   // pins the ring to the bottom edge instead of centring it -- see bottomEdgeRadiusFrame. The
   // ring is a circle around the user, so this is the same framing at every compass heading.
-  const bottomFrame = !selectedNavigationHeadingUpActive()
-    && !tiltActive()
-    && !state.clusterExpanded
-    && !secondaryScreenActive()
-    ? bottomEdgeRadiusFrame(focusRect)
-    : null;
+  const plainNearby = !selectedNavigationHeadingUpActive() && !state.clusterExpanded && !secondaryScreenActive();
+  const bottomFrame = plainNearby && !tiltActive() ? bottomEdgeRadiusFrame(focusRect) : null;
   const focus = bottomFrame
     ? { x: bottomFrame.centreX, y: bottomFrame.centreY }
     : selectedNavigationHeadingUpActive()
@@ -6573,8 +6554,8 @@ function alignHeadingUpNavigationViewport(options = {}) {
     state.viewport.tx = targetViewport.tx;
     state.viewport.ty = targetViewport.ty;
   }
-  // What the app itself last fitted on plain flat Nearby, so late data can tell whether the camera is still there.
-  state.nearbyFitScale = bottomFrame ? targetViewport.scale : null;
+  // What the app itself last fitted on plain Nearby, flat or tilted, so late data can tell whether the camera is still there.
+  state.nearbyFitScale = plainNearby ? targetViewport.scale : null;
   return Math.abs(previousScale - targetViewport.scale) > HEADING_UP_SCALE_EPSILON
     || Math.abs(previousTx - targetViewport.tx) > HEADING_UP_POSITION_PX_THRESHOLD
     || Math.abs(previousTy - targetViewport.ty) > HEADING_UP_POSITION_PX_THRESHOLD;
@@ -7092,13 +7073,12 @@ function bottomEdgeRadiusFrame(focusRect, scaleFactor = 1, worldRadius = cameraR
 // as the ring rotates, by roughly (1 - cos(pi/count)): 1.9% at 16 samples, 0.12% at 64. The
 // extra points cost one cheap arithmetic pass each in a fit that runs once per compass
 // frame, and buy a fit that no longer wobbles (and a circle no longer clipped by up to 2%).
-function walkingRadiusCirclePoints(count = 64, useFinalBrowseState = false) {
+function walkingRadiusCirclePoints(count = 64, useFinalBrowseState = false, worldRadius = cameraRadiusWorldUnits()) {
   const point = useFinalBrowseState
     ? ((nearbyOrigin() && nearbyOrigin().point) || null)
     : nearbyRenderOriginPoint();
   if (!point) return [];
-  const worldRadius = cameraRadiusWorldUnits();
-  if (worldRadius <= 0) return [];
+  if (!(worldRadius > 0)) return [];
   const points = [];
   for (let i = 0; i < count; i++) {
     const theta = (i / count) * Math.PI * 2;

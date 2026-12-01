@@ -3915,23 +3915,91 @@ test("a zoom gesture made while browsing outlives the browse: the button shows o
   });
 });
 
-test("under 3D tilt a zoom gesture is kept for later but the button waits for the phone to be lowered", () => {
-  enterNearby3D(app);
+// Plain Nearby with a real fix and the phone held up facing north, over seven trees 60 to 200 m out spread round the
+// compass (so the nearest five are not all ahead). map3d is full 3D (first-person pivot, what is behind you culled);
+// off is the production default, a gentle tilt. Puts the shared app back flat afterwards.
+function withTiltedNearby({ map3d = true, beta = 60, heading = 0 } = {}, run) {
+  resetData(app);
   app.state.dataLoaded = true;
-  withZoomButtonStub((button, status) => {
-    app.markNearbyAutoZoomOff();
-    app.syncNearbyZoomButton();
-    assert.equal(app.state.nearbyAutoZoomOff, true);
-    assert.equal(button.hidden, true, "no button while tilted: the ring framing stays");
-    app.zoomToNearestRows();
-    assert.equal(app.state.nearbyAutoZoomOff, true, "the button does nothing under tilt");
-    assert.equal(status.textContent, "", "and announces nothing");
-    // The phone is lowered: the reader's zoom is theirs, so the way back appears.
+  app.state.map3dEnabled = map3d;
+  app.state.userLocation = { ...makePoint(app, 51.665, 0.045), isDefault: false };
+  app.state.overviewFilters = ["trees"];
+  [60, 70, 80, 90, 100, 150, 200].forEach((metres, i) => {
+    const angle = i * 2.1;
+    const latitude = 51.665 + (metres * Math.cos(angle)) / 111320;
+    const longitude = 0.045 + (metres * Math.sin(angle)) / (111320 * Math.cos(51.665 * Math.PI / 180));
+    app.state.trees.push({ id: `tilt-${i}`, recordNumber: `${9700 + i}`, commonName: `Tilt ${i}`, ...makePoint(app, latitude, longitude) });
+  });
+  for (const key of ["compassHeading", "compassHeadingTarget", "renderedNavigationHeading"]) app.state[key] = heading;
+  app.state.tiltBetaSmoothed = beta;
+  app.state.tiltBetaTarget = beta;
+  app.selectOverview();
+  try { return run(); } finally {
     app.state.tiltBetaSmoothed = 0;
     app.state.tiltBetaTarget = 0;
-    assert.equal(app.tiltActive(), false);
-    app.syncNearbyZoomButton();
-    assert.equal(button.hidden, false, "the button shows once the phone is level");
+    app.state.map3dEnabled = false;
+    for (const key of ["compassHeading", "compassHeadingTarget", "renderedNavigationHeading"]) app.state[key] = 0;
+  }
+}
+
+// What a forced Nearby refit settles the camera on, un-animated, at the phone's current angle.
+function refitNearbyCamera() {
+  app.stopViewportAnimation();
+  app.prepareCanvasForDraw();
+  app.ensureOverviewTargetsVisible({ animate: false, force: true });
+  app.stopViewportAnimation();
+  app.prepareCanvasForDraw();
+  return app.state.viewport.scale;
+}
+
+// The five framed rows the tilted view actually draws (not the ones behind you in full 3D), where they land on screen.
+function nearbyRowsDrawnOnScreen() {
+  const rect = app.bestVisibleCanvasRect({ assumeInspectorOpen: true });
+  const origin = app.nearbyOrigin();
+  const shown = app.nearbyFrameRows()
+    .map((entry) => entry.item.point)
+    .filter((point) => !app.isBehindTiltHeading(point))
+    .map((point) => app.worldToScreen(point));
+  const inside = (p) => p.x >= rect.x && p.x <= rect.x + rect.width && p.y >= rect.y && p.y <= rect.y + rect.height;
+  const user = app.worldToScreen(origin.point);
+  return {
+    drawn: shown.length,
+    visible: shown.filter(inside).length,
+    reach: Math.max(0, ...shown.map((p) => Math.hypot(p.x - user.x, p.y - user.y))) / Math.min(rect.width, rect.height),
+  };
+}
+
+test("under 3D tilt a zoom gesture offers the button, and one tap eases the tilted camera back onto the nearest five", () => {
+  withTiltedNearby({ map3d: true, beta: 60 }, () => {
+    const framed = refitNearbyCamera();
+    withZoomButtonStub((button, status) => {
+      app.markNearbyAutoZoomOff(); // what a pinch or wheel does as it takes the zoom
+      app.state.walkingDistanceMinutes = 10; // ...and the reader zooms out
+      const zoomedOut = refitNearbyCamera();
+      assert.ok(zoomedOut < framed * 0.8, "precondition: the reader's zoom moved the tilted camera");
+      app.syncNearbyZoomButton();
+      assert.equal(button.hidden, false, "the way back is offered under tilt, as it is flat");
+      assert.equal(button.querySelector().textContent, "Zoom to nearest 5");
+      // The unit DOM's heading has no focus handling: stand one in at the boundary.
+      const heading = app.els.inspectorTitle;
+      let focused = 0;
+      heading.hasAttribute = () => true;
+      heading.focus = () => { focused += 1; };
+      try { app.zoomToNearestRows(); } finally { delete heading.hasAttribute; delete heading.focus; }
+      assert.equal(focused, 1, "focus moves to the Nearby heading");
+      assert.equal(app.state.nearbyAutoZoomOff, false, "auto zoom is back");
+      assert.equal(button.hidden, true, "and the button goes");
+      assert.equal(status.textContent, "Zoomed to the nearest 5", "announced");
+      const move = app.state.viewportAnimationTo;
+      assert.ok(move, "one eased camera move, not a cut");
+      assert.equal(app.state.viewport.scale, zoomedOut, "it starts from where the reader left the camera");
+      assert.ok(Math.abs(move.scale / framed - 1) < 0.01, `and lands on the tilted frame (${move.scale} vs ${framed})`);
+      app.state.viewport = { ...move };
+      app.stopViewportAnimation();
+      app.prepareCanvasForDraw();
+      const rows = nearbyRowsDrawnOnScreen();
+      assert.ok(rows.drawn > 0 && rows.visible === rows.drawn, "every framed row the tilted view draws is on screen");
+    });
   });
 });
 
@@ -3992,7 +4060,6 @@ test("a camera the reader has moved is not touched, and the gates leave nothing 
   assert.equal(app.state.nearbyDataLanded, false, "and no longer due");
 
   const gates = {
-    tilt: () => { app.state.tiltBetaSmoothed = 60; },
     selection: () => { app.state.selected = { type: "settings" }; },
     "browse anchor": () => { app.state.nearbyAnchor = { ...makePoint(app, 0.01, 0.01) }; },
     "auto zoom off": () => { app.state.nearbyAutoZoomOff = true; },
@@ -4005,27 +4072,116 @@ test("a camera the reader has moved is not touched, and the gates leave nothing 
     app.maybeAdoptInitialNearbyFrame();
     assert.equal(app.state.nearbyDataLanded, false, `${name}: the flag is cleared, never left stuck`);
     assert.equal(app.state.viewport.scale, before, `${name}: the camera is not touched`);
-    app.state.tiltBetaSmoothed = 0;
   }
 });
 
-test("raising the phone eases the camera's circle from the five-row frame to the ring, with no step", () => {
-  setUpPlainNearbyWithTrees();
-  app.state.userLocation = { ...app.state.userLocation, isDefault: false };
-  const frame = app.nearbyFrameRadiusMetres();
-  const ring = app.walkingDistanceToMetres(app.state.walkingDistanceMinutes);
-  assert.ok(frame < ring);
-  const radii = [];
-  for (const beta of [0, 13, 15, 20, 25, 30, 40, 60]) {
-    app.state.tiltBetaSmoothed = beta;
-    radii.push(app.nearbyCameraRadiusMetres());
+test("the initial load finishing while the phone is already tilted snaps the tilted camera onto the frame, once", () => {
+  for (const map3d of [true, false]) {
+    withTiltedNearby({ map3d, beta: 60 }, () => {
+      const rows = app.state.trees;
+      app.state.trees = [];
+      app.state.nearbyInitialAdoptionDone = false;
+      const ring = refitNearbyCamera(); // opened on the walking ring, before the trees landed
+      assert.ok(app.state.nearbyFitScale > 0, `${map3d}: the app's own tilted fit is remembered`);
+      app.state.trees = rows;
+      finishInitialLoad();
+      app.maybeAdoptInitialNearbyFrame();
+      assert.equal(app.state.viewportAnimationFrame == null, true, "adopting the frame starts no animation");
+      const framed = app.state.viewport.scale;
+      assert.ok(framed > ring * 1.5, `${map3d}: the tilted camera is on the tighter five-row frame (${framed} vs ${ring})`);
+      assert.ok(Math.abs(framed / refitNearbyCamera() - 1) < 1e-6, "exactly where a fresh tilted fit puts it");
+      app.state.trees = [...rows, { id: "tilt-later", recordNumber: "9799", commonName: "Later", ...makePoint(app, 51.6651, 0.045) }];
+      app.maybeAdoptInitialNearbyFrame();
+      assert.equal(app.state.viewport.scale, framed, `${map3d}: once per page load`);
+    });
   }
-  app.state.tiltBetaSmoothed = 0;
-  assert.equal(radii[0], frame, "flat: the five-row frame");
-  assert.ok(radii[1] > frame * 0.99 && radii[1] < frame * 1.1, "just past the tilt threshold it is still almost the frame, not the ring");
-  const effective = radii.map((r) => r ?? ring);
-  for (let i = 1; i < effective.length; i++) assert.ok(effective[i] >= effective[i - 1], "it only ever grows towards the ring as the phone rises");
-  assert.equal(radii[radii.length - 1], null, "full tilt is the ring exactly");
+});
+
+test("the camera's circle is the five-row frame at every phone angle, flat to full 3D, never easing back to the ring", () => {
+  for (const map3d of [false, true]) {
+    withTiltedNearby({ map3d, beta: 0 }, () => {
+      const frame = app.nearbyFrameRadiusMetres();
+      const ring = app.walkingDistanceToMetres(app.state.walkingDistanceMinutes);
+      assert.ok(frame < ring * 0.5, "precondition: the frame is much tighter than the ring");
+      for (const beta of [0, 11.9, 12.05, 13, 15, 25, 35, 45, 60, 85]) {
+        app.state.tiltBetaSmoothed = beta;
+        assert.equal(app.nearbyCameraRadiusMetres(), frame, `3D ${map3d}, phone at ${beta} degrees`);
+      }
+    });
+  }
+});
+
+test("a tilted camera fills the map with the nearest five instead of huddling them inside the ring", () => {
+  for (const [map3d, beta, heading] of [[false, 25, 0], [false, 60, 0], [true, 35, 90], [true, 60, 90]]) {
+    withTiltedNearby({ map3d, beta, heading }, () => {
+      refitNearbyCamera();
+      const rows = nearbyRowsDrawnOnScreen();
+      const label = `3D ${map3d}, phone at ${beta} degrees`;
+      assert.ok(rows.drawn > 0 && rows.visible === rows.drawn, `${label}: every framed row the view draws is on screen`);
+      assert.ok(rows.reach > 0.2, `${label}: the farthest of them sits well out from you (${rows.reach.toFixed(2)} of the short side)`);
+    });
+  }
+});
+
+test("a nearest row behind you still counts toward the frame, so turning on the spot never re-zooms the tilted camera", () => {
+  withTiltedNearby({ map3d: true, beta: 60, heading: 0 }, () => {
+    const frame = app.nearbyFrameRadiusMetres();
+    const scales = [];
+    const hidden = [];
+    for (const heading of [0, 90, 180, 270]) {
+      for (const key of ["compassHeading", "compassHeadingTarget", "renderedNavigationHeading"]) app.state[key] = heading;
+      scales.push(refitNearbyCamera());
+      assert.equal(app.nearbyCameraRadiusMetres(), frame, `facing ${heading}: the circle holds all five rows, whichever are behind`);
+      const rows = nearbyRowsDrawnOnScreen();
+      assert.equal(rows.visible, rows.drawn, `facing ${heading}: every row the view draws is on screen`);
+      hidden.push(5 - rows.drawn);
+    }
+    assert.ok(Math.min(...hidden) < Math.max(...hidden), "precondition: which rows are behind you changes as you turn");
+    assert.ok(Math.max(...hidden) > 0, "precondition: full 3D really hides a nearest row behind you");
+    for (const scale of scales) assert.ok(Math.abs(scale / scales[0] - 1) < 0.005, `the zoom is the same at every heading (${scales.join(", ")})`);
+  });
+});
+
+test("in 3D tilt a secondary screen still frames the walking ring, past its sides, as it did", () => {
+  withTiltedNearby({ map3d: true, beta: 85 }, () => {
+    const plain = app.nearbyCameraRadiusMetres();
+    assert.ok(plain > 0, "precondition: plain Nearby frames a circle");
+    app.state.selected = { type: "settings" };
+    assert.equal(app.nearbyCameraRadiusMetres(), null, "a secondary screen frames the ring");
+    assert.equal(app.cameraRadiusWorldUnits(), app.walkingRadiusWorldUnits());
+    const rect = app.bestVisibleCanvasRect();
+    const focus = app.nearbyNavigationFocusPoint(rect);
+    const ringFit = app.maxScaleForHeadingUpPoints(app.nearbyCameraFitPoints(), focus, rect, { projectTilt: true });
+    assert.ok(Math.abs(app.maxNearbyHeadingUpScale(focus, rect) / (ringFit * app.NEARBY_TILT_FIT_ZOOM) - 1) < 1e-9,
+      "and the first-person zoom past the ring's sides still applies there");
+  });
+});
+
+test("in 3D a browse holds the zoom the reader had for the browse only, and a zoom made while browsing outlives it", () => {
+  withTiltedNearby({ map3d: true, beta: 60 }, () => {
+    const frame = app.nearbyFrameRadiusMetres();
+    refitNearbyCamera();
+    withZoomButtonStub((button) => {
+      const anchor = makePoint(app, 51.669, 0.049);
+      app.setNearbyAnchor(anchor.latitude, anchor.longitude, anchor.point);
+      app.syncNearbyZoomButton();
+      assert.equal(app.state.nearbyAutoZoomOff, true, "browsing keeps the zoom the reader had");
+      assert.ok(Math.abs(app.nearbyCameraRadiusMetres() / frame - 1) < 1e-3, "the circle on screen, carried exactly");
+      assert.equal(button.hidden, true, "and no return button while browsing");
+      app.clearNearbyAnchor();
+      app.syncNearbyZoomButton();
+      assert.equal(app.state.nearbyAutoZoomOff, false, "back on your own position, auto zoom is back");
+      assert.equal(button.hidden, true, "and the button never showed");
+      assert.equal(app.nearbyCameraRadiusMetres(), frame);
+      // A zoom gesture made while browsing is the reader's own: the button shows once the browse point is cleared.
+      app.setNearbyAnchor(anchor.latitude, anchor.longitude, anchor.point);
+      app.markNearbyAutoZoomOff();
+      app.clearNearbyAnchor();
+      app.syncNearbyZoomButton();
+      assert.equal(app.state.nearbyAutoZoomOff, true, "the reader's own zoom stays");
+      assert.equal(button.hidden, false, "so the way back is offered");
+    });
+  });
 });
 
 test("dismissing a browse that has a group expanded gives auto zoom back before the refit, not after", () => {
@@ -4188,17 +4344,19 @@ test("the adoption waits while the sheet is being dragged", () => {
   assert.ok(app.state.viewport.scale > ring * 1.5, "once the drag has ended");
 });
 
-test("a pinch under a slight tilt carries the circle on screen across the flip", () => {
-  setUpPlainNearbyWithTrees();
-  app.state.userLocation = { ...app.state.userLocation, isDefault: false };
-  app.state.map3dEnabled = true;
-  app.state.tiltBetaSmoothed = 20;
-  assert.ok(app.tiltActive() && app.tiltRotateXDeg() < 30, "precondition: inside the blend");
-  const before = app.nearbyCameraRadiusMetres();
-  assert.ok(before > app.nearbyFrameRadiusMetres() && before < app.walkingDistanceToMetres(app.state.walkingDistanceMinutes));
-  app.markNearbyAutoZoomOff();
-  assert.ok(Math.abs(app.nearbyCameraRadiusMetres() - before) < before * 1e-6, "no step as the reader takes the zoom");
-  app.state.map3dEnabled = false;
+test("a pinch while the phone is tilted carries the zoom on screen exactly, at a slight tilt and in full 3D", () => {
+  for (const [map3d, beta] of [[false, 20], [false, 60], [true, 20], [true, 60]]) {
+    withTiltedNearby({ map3d, beta }, () => {
+      const label = `3D ${map3d}, phone at ${beta} degrees`;
+      const frame = app.nearbyFrameRadiusMetres();
+      const before = refitNearbyCamera();
+      assert.equal(app.nearbyCameraRadiusMetres(), frame, `${label}: the camera is on the frame`);
+      app.markNearbyAutoZoomOff(); // the first tick of a pinch or wheel
+      assert.equal(app.state.nearbyAutoZoomOff, true);
+      assert.ok(Math.abs(app.nearbyCameraRadiusMetres() / frame - 1) < 1e-3, `${label}: the held circle is the frame, not the ring`);
+      assert.ok(Math.abs(refitNearbyCamera() / before - 1) < 1e-3, `${label}: the camera does not jump as the reader takes the zoom`);
+    });
+  }
 });
 
 test("a browse hold survives a selection, and Back to your own position gives auto zoom back before the refit", () => {
@@ -14134,6 +14292,11 @@ test("in 3D, moving the nearby point eases the zoom across the whole slide inste
 
 test("in 3D, returning to your own position eases the zoom back the same way", () => {
   enterNearby3D(app);
+  // On the fit it has on the phone, so the browse holds the frame the reader was looking at.
+  app.prepareCanvasForDraw();
+  app.ensureOverviewTargetsVisible({ animate: false, force: true });
+  app.stopViewportAnimation();
+  app.prepareCanvasForDraw();
   const anchor = makePoint(app, 51.6605, 0.0335);
   app.setNearbyAnchor(anchor.latitude, anchor.longitude, anchor.point);
   settleNearbySlide(app);
@@ -14409,12 +14572,16 @@ test("in 3D the pivot eases across a slide instead of popping, and holds still b
 });
 
 test("in 3D the nearby zoom eases across a browse slide instead of switching framings", () => {
-  // The first-person camera frames past the walking radius (NEARBY_TILT_FIT_ZOOM) while a
-  // browsed spot frames the whole area around it, so the two ends of a slide now sit further
-  // apart in zoom than they used to. The scale has to travel between them on the slide's own
+  // The first-person camera frames only the half of the circle ahead of you (and past the ring's own
+  // sides, NEARBY_TILT_FIT_ZOOM, when no frame is held) while a browsed spot frames the whole circle around
+  // it, so the two ends of a slide sit apart in zoom. The scale has to travel between them on the slide's own
   // easing: solving either end outright on the frame the tap lands is the "it jumps instead of
   // sliding" report, and it is the only thing the e2e frame sampling cannot see for itself.
   enterNearby3D(app);
+  // On the fit it has on the phone, so the browse holds the frame the reader was looking at.
+  app.prepareCanvasForDraw();
+  app.ensureOverviewTargetsVisible({ animate: false, force: true });
+  app.stopViewportAnimation();
   app.prepareCanvasForDraw();
   const focusRect = app.bestVisibleCanvasRect();
   const firstPersonScale = app.maxNearbyHeadingUpScale(app.nearbyNavigationFocusPoint(focusRect), focusRect);
