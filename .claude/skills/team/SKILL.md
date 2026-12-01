@@ -86,7 +86,7 @@ contracts, broad conflict resolutions or uncertain impact require the full selec
 Use the contract's repair brief (previous/current SHA, delta, affected findings and dependencies)
 instead of repeating the initial briefing. Retain the original requirements and evidence references.
 
-The lead records attempts before dispatch. Stop after three unsuccessful repair rounds for the batch
+The lead records attempts before dispatch. Stop after five unsuccessful repair rounds for the batch
 and report open findings. A code change is not verified merely because a model completed its turn.
 
 ## 4. Verify the aggregate head

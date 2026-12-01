@@ -113,7 +113,7 @@ The lead supplies immutable base/head SHAs, branch/worktree, requirements, file 
 spec headings, risk triggers and test/artifact paths. Reports name findings, reviewed SHA and evidence;
 use `docs/agents/review-contract.md` for the shared format, receipt validity and rerun rules. After
 fixes, rerun affected lenses and tests based on dependencies; architecture/shared-contract changes
-or uncertain impact require the full selected review set. Stop after three unsuccessful repair rounds.
+or uncertain impact require the full selected review set. Stop after five unsuccessful repair rounds.
 
 Use `node scripts/pr-status.js <PR> --state /tmp/<batch>-pr-state.json` for compact status deltas;
 wake the steward only for an actionable change, not unchanged pending checks or the missing `verified` label.
