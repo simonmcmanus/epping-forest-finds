@@ -3936,7 +3936,7 @@ test("under 3D tilt a zoom gesture is kept for later but the button waits for th
 });
 
 function finishInitialLoad() {
-  for (const key of ["trees", "treesAssigned", "places", "paths", "roads", "environment", "forest", "cows"]) app.loadStepStatus.set(key, "done");
+  for (const key of ["trees", "treesAssigned", "landmarksAssigned", "places", "paths", "roads", "environment", "forest", "cows"]) app.loadStepStatus.set(key, "done");
 }
 
 // Opens plain Nearby with no trees (the ring), then lands one: the five-row frame is now tighter than the camera.
@@ -4075,8 +4075,19 @@ test("the camera waits only for the data steps that decide which rows are neares
   assert.equal(app.nearbyInitialDataComplete(), false, "that layer is still loading");
   app.loadStepStatus.set("environment", "error");
   assert.equal(app.nearbyInitialDataComplete(), true, "done or failed both count");
+  // A place filter waits for the landmarks to be assigned, not for the user-visible "places" step, which only finishes
+  // once roads, paths, the environment file and the forest layers are in as well.
   app.state.overviewFilters = ["pubs", "cows"];
-  assert.equal(JSON.stringify([...app.nearbyInitialDataSteps()].sort()), JSON.stringify(["cows", "places"]));
+  assert.equal(JSON.stringify([...app.nearbyInitialDataSteps()].sort()), JSON.stringify(["cows", "landmarksAssigned"]));
+  app.loadStepStatus.delete("landmarksAssigned");
+  app.loadStepStatus.set("cows", "done");
+  app.loadStepStatus.set("places", "done");
+  assert.equal(app.nearbyInitialDataComplete(), false, "the places step being done is not the landmarks being assigned");
+  app.loadStepStatus.set("places", "loading");
+  app.loadStepStatus.set("landmarksAssigned", "done");
+  assert.equal(app.nearbyInitialDataComplete(), true, "the landmarks assigned is enough, whatever roads and the environment file are doing");
+  app.loadStepStatus.set("landmarksAssigned", "error");
+  assert.equal(app.nearbyInitialDataComplete(), true, "and so is a failed load");
 });
 
 test("browsing from an open place follows one rule: the ring, dropping a browse-only hold, keeping the reader's own zoom", () => {
@@ -4124,6 +4135,45 @@ test("the hold taken at a group tap carries no scale, and one re-derived from th
   app.holdNearbyZoomAtCurrentScale();
   assert.ok(Math.abs(app.state.nearbyZoomRatio * app.walkingDistanceToMetres(app.state.walkingDistanceMinutes) - frame * 2) < frame * 1e-6,
     "half the scale on screen is twice the circle");
+});
+
+// Browse a spot (the hold keeps the zoom the reader had), tap a group, and leave the camera on the group's own tight fit.
+function browseThenTapGroupAtItsTightFit() {
+  const { trees, key } = expandedGroupFixture();
+  app.state.dataLoaded = true;
+  app.state.overviewFilters = ["trees"];
+  app.ensureOverviewTargetsVisible({ animate: false, force: true });
+  const spot = makePoint(app, 51.6452, 0.0452);
+  app.setNearbyAnchor(spot.latitude, spot.longitude, spot.point);
+  const browse = app.nearbyCameraRadiusMetres();
+  assert.ok(browse > 0, "precondition: the browse holds a circle of its own");
+  app.focusNearbyOnClusterGroup({ itemType: "tree", items: trees });
+  assert.ok(app.state.clusterExpanded, "precondition: the group is open");
+  app.state.viewport = { ...app.state.viewport, scale: app.state.viewport.scale * 4 };
+  return { trees, key, browse };
+}
+
+test("Back from an expanded group gives the browse view the zoom it had, not the group's tight fit", () => {
+  const { browse } = browseThenTapGroupAtItsTightFit();
+  app.history.back();
+  assert.equal(app.state.clusterExpanded, null, "the group is left");
+  assert.ok(app.state.nearbyAnchor, "on the browse view");
+  assert.ok(Math.abs(app.nearbyCameraRadiusMetres() / browse - 1) < 1e-6, "the browse's own circle");
+});
+
+test("tapping open ground from an expanded group keeps the zoom the browse had", () => {
+  const { browse } = browseThenTapGroupAtItsTightFit();
+  const elsewhere = makePoint(app, 51.6460, 0.0440);
+  app.focusNearbyOnMapPoint({ latitude: elsewhere.latitude, longitude: elsewhere.longitude }, elsewhere.point);
+  assert.equal(app.state.clusterExpanded, null, "the group is left");
+  assert.ok(Math.abs(app.nearbyCameraRadiusMetres() / browse - 1) < 1e-6, "the browse's own circle");
+});
+
+test("a wheel or pinch over an expanded group carries the zoom on screen, so its first tick does not jump", () => {
+  const { browse } = browseThenTapGroupAtItsTightFit();
+  app.exitClusterExpansion({ forgetInHistory: true, carryZoom: true });
+  const carried = app.nearbyCameraRadiusMetres();
+  assert.ok(carried > 0 && Math.abs(carried / browse - 1) > 0.5, "the circle on screen, not the browse's old one");
 });
 
 test("the adoption waits while the sheet is being dragged", () => {

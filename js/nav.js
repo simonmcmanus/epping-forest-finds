@@ -1934,7 +1934,11 @@ function clusterFocusTarget(items) {
 // rewritten without the group, so a later Back/Forward onto it shows the plain view the reader
 // was last on instead of re-expanding a group they had left. Callers that navigate to a *new*
 // entry (picking a place, opening a screen) must not: the entry being left keeps its group.
-function exitClusterExpansion({ restoreRadius = true, forgetInHistory = false } = {}) {
+//
+// carryZoom: true only for a wheel (or trackpad) zoom over the group, the reader taking the zoom while the camera is on
+// the group's own fit. Every other exit (Back, the reset bar, a tap on open ground, opening a place) keeps the hold the
+// browse already had. The pinch and the radius slider re-derive the hold themselves, against the radius they apply.
+function exitClusterExpansion({ restoreRadius = true, forgetInHistory = false, carryZoom = false } = {}) {
   if (!state.clusterExpanded) return;
   state.clusterExpanded = null;
   const previousRadius = state.preClusterWalkingDistanceMinutes;
@@ -1942,10 +1946,10 @@ function exitClusterExpansion({ restoreRadius = true, forgetInHistory = false } 
   if (restoreRadius && previousRadius != null) {
     state.walkingDistanceMinutes = previousRadius;
   }
-  // The hold taken at the group tap carries no scale (the camera was about to frame the group). Leaving the group on a
-  // browse that goes on, re-derive it from the zoom on screen now, against the radius that applies from here, so the camera
-  // carries on from what the reader sees (a pinch, wheel or drag over the group would otherwise jump it).
-  if (state.nearbyAutoZoomOff && state.nearbyAnchor) holdNearbyZoomAtCurrentScale(state.walkingDistanceMinutes);
+  // The hold taken at a group tap from plain Nearby carries no scale (the camera was about to frame the group). A wheel
+  // over the group on a browse that goes on re-derives it from the zoom on screen now, against the radius that applies
+  // from here, so the camera carries on from what the reader sees instead of jumping on the first tick.
+  if (carryZoom && state.nearbyAutoZoomOff && state.nearbyAnchor) holdNearbyZoomAtCurrentScale(state.walkingDistanceMinutes);
   // With the group gone, a browse that has no browse point left gives its held zoom back before whatever refit follows
   // (a no-op while a browse point remains).
   releaseBrowseNearbyZoom();
@@ -2930,7 +2934,7 @@ function setupMapCanvasHandlers() {
     // the ring and list with the refit blocked, and nothing would put the camera right afterwards.
     if (state.anchoredDragHold) return;
     state.clusterZoomed = false;
-    exitClusterExpansion({ forgetInHistory: true });
+    exitClusterExpansion({ forgetInHistory: true, carryZoom: true });
     if (zoomInputResizesNearbyRadius()) {
       updateNearbyRadiusWheel(event);
       return;

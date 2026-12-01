@@ -4084,7 +4084,8 @@ function showCompassCalibrationPrompt() {
 function hideCompassCalibrationPrompt() {
   state.compassCalibrationPromptVisible = false;
   if (!els.compassCalibrationBanner) return;
-  hideWithFade(els.compassCalibrationBanner);
+  // When the fade ends the corner is free again: the Nearby return button it withheld comes back without waiting for a draw.
+  hideWithFade(els.compassCalibrationBanner, syncNearbyZoomButton);
 }
 
 // --- Nearby-event alert ---
@@ -5874,10 +5875,12 @@ const NEARBY_TILT_FRAME_BLEND_DEG = 30;
 //    Nearby with auto zoom on and no browse anchor, with the sheet open. A gesture, a selection, a browse,
 //    a tilt, a minimized sheet or a deliberate fit that moved the camera ends it for good; the next fit
 //    (a Nearby tap, a GPS fix, a compass tick) then picks the data up like any other.
-// The load steps that decide which rows are nearest, for the point filters the reader has on: trees, cows, and
-// places; waymarked trails come from the paths layer and ponds & streams from the environment layer. Roads and the
-// forest outline feed no row, so a slow decorative layer never holds the camera on the ring. (With no filters every
-// point filter counts, as the list does.)
+// The load steps that decide which rows are nearest, for the point filters the reader has on: trees (once assigned),
+// cows, and places (the loader's "landmarksAssigned" mark: landmarks, folklore and events assigned, which does not wait
+// for the user-visible "places" step, itself held until roads, paths, the environment file and the forest layers are
+// in); waymarked trails come from the paths layer and ponds & streams from the environment layer. Roads and the forest
+// outline feed no row, so a slow decorative layer never holds the camera on the ring. (With no filters every point
+// filter counts, as the list does.)
 function nearbyInitialDataSteps() {
   const steps = new Set();
   for (const key of pointFilterKeysForNearestFallback()) {
@@ -5885,7 +5888,7 @@ function nearbyInitialDataSteps() {
     else if (key === "cows") steps.add("cows");
     else if (key === "waymarked_trails") steps.add("paths");
     else if (key === "ponds_streams") steps.add("environment");
-    else steps.add("places");
+    else steps.add("landmarksAssigned");
   }
   return steps;
 }

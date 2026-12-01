@@ -45,7 +45,8 @@ function showEventNearbyBanner(event, metres) {
 
 function hideEventNearbyBanner() {
   if (!els.eventNearbyBanner) return;
-  hideWithFade(els.eventNearbyBanner);
+  // When the fade ends the corner is free again: the Nearby return button it withheld comes back without waiting for a draw.
+  hideWithFade(els.eventNearbyBanner, typeof syncNearbyZoomButton === "function" ? syncNearbyZoomButton : undefined);
 }
 
 // Bound to the banner's own body (not just the dismiss "x") -- tapping the alert should open

@@ -120,6 +120,11 @@ async function seedGroupAndFindBadge(page) {
     ensureOverviewTargetsVisible({ animate: false, force: true });
   });
   await waitForUiToSettle(page);
+  return findGroupBadge(page);
+}
+
+// The tap point and member count of a group badge on screen now, or null.
+async function findGroupBadge(page) {
   return page.evaluate(() => {
     const dpr = pixelRatio();
     const m = buildMapMarkers(activeIconLookup(), worldToScreen).find((marker) => marker.items.length > 1);
@@ -127,6 +132,18 @@ async function seedGroupAndFindBadge(page) {
     const box = clusterBadgeGeometry(m.screenPt.x, m.screenPt.y, m.items.length, dpr);
     return { point: { x: box.left + 8 * dpr, y: box.top + box.height / 2 }, count: m.items.length };
   });
+}
+
+// Browses a spot a few metres from you (the zoom the reader had is held) and returns the scale on screen once settled.
+async function browseNearbySpot(page) {
+  await page.evaluate(() => {
+    const origin = nearbyOrigin();
+    const latitude = origin.latitude + 15 / 111320;
+    setNearbyAnchor(latitude, origin.longitude, projectLonLat(origin.longitude, latitude));
+  });
+  await waitForUiToSettle(page);
+  await page.waitForFunction(() => state.viewportAnimationFrame == null && !state.nearbyOriginTransition);
+  return page.evaluate(() => state.viewport.scale);
 }
 
 const zoomButton = (page) => page.getByRole("button", { name: /^Zoom to nearest/ });
@@ -144,6 +161,65 @@ test.describe("Nearby auto zoom", () => {
     expect(ratio, "the opening camera is the five-row frame, not the walking ring").toBeGreaterThan(0.97);
     expect(ratio).toBeLessThan(1.03);
     await expect(zoomButton(page)).toBeHidden();
+  });
+
+  test("with the default filters, a slow roads or environment file does not hold the camera on the ring", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    // Roads and the environment file are the slow decorative layers; held until the test lets them go.
+    let release;
+    const held = new Promise((resolve) => { release = resolve; });
+    for (const url of ["**/data/local-roads.geojson*", "**/data/local-environment.geojson*"]) {
+      await page.route(url, async (route) => { await held; await route.continue().catch(() => {}); });
+    }
+    await page.addInitScript(() => localStorage.setItem("ff-tree-adventure-seen-v1", "1"));
+    try {
+      await page.goto("/nearby");
+      await page.waitForFunction(
+        () => typeof state !== "undefined" && state.nearbyInitialAdoptionDone && !state.nearbyDataLanded && state.viewportAnimationFrame == null,
+        null, { timeout: 20_000 },
+      );
+      // The nearest rows are in and the camera is on them while both slow layers are still on their way.
+      for (const key of ["roads", "environment"]) {
+        await expect(page.locator(`[data-load-step='${key}']`), `${key} is still loading`).not.toHaveClass(/done|error/);
+      }
+      const ratio = await page.evaluate(() => {
+        const opened = state.viewport.scale;
+        stopViewportAnimation();
+        ensureOverviewTargetsVisible({ animate: false, force: true });
+        return opened / state.viewport.scale;
+      });
+      expect(ratio, "the camera is on the five-row frame, not the walking ring").toBeGreaterThan(0.97);
+      expect(ratio).toBeLessThan(1.03);
+    } finally {
+      release();
+    }
+  });
+
+  test("a failure while the trees are being put on the map still lets the camera land on the nearest rows", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    // A malformed story entry makes the rest of the trees' arrival throw, after the trees themselves are in.
+    await page.route("**/data/trees/index.json*", async (route) => {
+      const response = await route.fetch();
+      const index = await response.json();
+      index.historicalNamedTreeEnrichment = { namedTreeStories: [{ name: { toString: 1 } }] };
+      await route.fulfill({ response, json: index });
+    });
+    await page.addInitScript(() => localStorage.setItem("ff-tree-adventure-seen-v1", "1"));
+    await page.goto("/nearby");
+    await page.waitForFunction(
+      () => typeof state !== "undefined" && state.nearbyInitialAdoptionDone && !state.nearbyDataLanded && state.viewportAnimationFrame == null,
+      null, { timeout: 20_000 },
+    );
+    const ratio = await page.evaluate(() => {
+      const opened = state.viewport.scale;
+      stopViewportAnimation();
+      ensureOverviewTargetsVisible({ animate: false, force: true });
+      return opened / state.viewport.scale;
+    });
+    expect(ratio, "the camera is on the five-row frame, not the walking ring").toBeGreaterThan(0.97);
+    expect(ratio).toBeLessThan(1.03);
   });
 
   test("a cow refresh that changes the nearest five does not cut the camera again", async ({ page }) => {
@@ -937,6 +1013,21 @@ test.describe("Nearby auto zoom", () => {
     expect(overlap).toBe(false);
   });
 
+  test("dismissing the notice that withheld the button brings it back, with no other input", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "mobile", "the bottom-sheet layout is the phone layout");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openNearby(page);
+    await seedTrees(page, [60, 70, 80, 90, 100, 150]);
+    await wheelZoom(page, 100);
+    await pressHandle(page, "ArrowUp", 6); // about 80%: the button is pushed up into the corner
+    await expect(zoomButton(page), "with nothing else in the corner it is shown").toBeVisible();
+    await page.evaluate(() => showCompassCalibrationPrompt());
+    await expect(zoomButton(page), "the calibration notice is in that corner").toBeHidden();
+    await page.locator("#compassCalibrationBannerDismiss").click();
+    await expect(page.locator("#compassCalibrationBanner")).toBeHidden();
+    await expect(zoomButton(page), "the corner is free again: the button is back without any other input").toBeVisible();
+  });
+
   test("tapping a group badge and then zooming does not jump the camera in one frame", async ({ page }) => {
     await openNearby(page);
     const badge = await seedGroupAndFindBadge(page);
@@ -959,6 +1050,62 @@ test.describe("Nearby auto zoom", () => {
     let largest = 1;
     for (let i = 1; i < scales.length; i++) largest = Math.max(largest, scales[i] / scales[i - 1], scales[i - 1] / scales[i]);
     expect(largest, "the largest single-frame step across the first frames of the gesture").toBeLessThan(1.2);
+  });
+
+  test("browse a spot, tap a group, press Back: the browse view has the zoom it had, in one camera move", async ({ page }) => {
+    await openNearby(page);
+    const first = await seedGroupAndFindBadge(page);
+    expect(first, "a group badge is on screen at the five-row frame").not.toBeNull();
+    const browse = await browseNearbySpot(page);
+    const badge = await findGroupBadge(page);
+    expect(badge, "the group is still a badge on the browse view").not.toBeNull();
+    await tapCanvasPoint(page, badge.point);
+    await expect.poll(() => page.evaluate(() => state.clusterExpanded?.items.length)).toBe(badge.count);
+    await waitForUiToSettle(page);
+    const grouped = await page.evaluate(() => state.viewport.scale);
+    expect(grouped / browse, "sanity: the group's own fit is a different zoom from the browse's").toBeGreaterThan(1.3);
+    await page.evaluate(() => {
+      window.__moves = 0;
+      const original = window.moveCamera;
+      window.moveCamera = function counted(...args) {
+        const result = original.apply(this, args);
+        if (result !== "ignored") window.__moves += 1;
+        return result;
+      };
+    });
+    await page.goBack();
+    await page.waitForFunction(() => !state.clusterExpanded);
+    await waitForUiToSettle(page);
+    await page.waitForFunction(() => state.viewportAnimationFrame == null && !state.nearbyOriginTransition);
+    const back = await page.evaluate(() => ({ scale: state.viewport.scale, anchored: Boolean(state.nearbyAnchor), moves: window.__moves }));
+    expect(back.anchored, "Back is on the browse view").toBe(true);
+    expect(back.scale / browse, "the browse keeps the zoom it had, not the group's tight fit").toBeGreaterThan(0.95);
+    expect(back.scale / browse).toBeLessThan(1.05);
+    expect(back.moves, "the Back is one camera move").toBeLessThanOrEqual(1);
+  });
+
+  test("tapping open ground from an expanded group keeps the zoom the browse had", async ({ page }) => {
+    await openNearby(page);
+    const first = await seedGroupAndFindBadge(page);
+    expect(first, "a group badge is on screen at the five-row frame").not.toBeNull();
+    const browse = await browseNearbySpot(page);
+    const badge = await findGroupBadge(page);
+    expect(badge, "the group is still a badge on the browse view").not.toBeNull();
+    await tapCanvasPoint(page, badge.point);
+    await expect.poll(() => page.evaluate(() => state.clusterExpanded?.items.length)).toBe(badge.count);
+    await waitForUiToSettle(page);
+    await page.evaluate(() => {
+      // The map tap's own route (handleMapClick -> focusNearbyOnMapPoint), at a spot away from every marker.
+      const origin = nearbyOrigin();
+      const latitude = origin.latitude - 20 / 111320;
+      focusNearbyOnMapPoint({ latitude, longitude: origin.longitude }, projectLonLat(origin.longitude, latitude));
+    });
+    await expect.poll(() => page.evaluate(() => state.clusterExpanded)).toBeNull();
+    await waitForUiToSettle(page);
+    await page.waitForFunction(() => state.viewportAnimationFrame == null && !state.nearbyOriginTransition);
+    const after = await page.evaluate(() => state.viewport.scale);
+    expect(after / browse, "the browse's zoom carries on, not the group's tight fit").toBeGreaterThan(0.95);
+    expect(after / browse).toBeLessThan(1.05);
   });
 
   test("at the production tilt mapping the camera eases from the frame to the ring by 35 degrees and the button stays away", async ({ page }) => {
