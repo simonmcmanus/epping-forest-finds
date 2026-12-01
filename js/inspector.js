@@ -360,7 +360,8 @@ function findHit(screen, world) {
 
 // The group marker under the tap, or null (a lone pin, or open ground). Built by the same pass
 // the renderer draws from (buildMapMarkers, js/renderer.js), so a drawn group is a tappable group;
-// faces never overlap, and where a tail or chip does, the marker lower on screen is the one on top.
+// a group beats any lone pin under it (this runs before findHit), and where two group faces overlap
+// the marker lower on screen is the one drawn on top, so it wins the tap.
 function findClusterHit(screen) {
   const dpr = pixelRatio();
   const isTilted = tiltActive();
