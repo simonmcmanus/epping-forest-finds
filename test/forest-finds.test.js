@@ -823,6 +823,8 @@ globalThis.__forestFindsTest = {
   settingsFormHtml,
   submitReportForm,
   submitLocationIssueReport,
+  submitNearbyMissingReport,
+  nearbyMissingFormHtml,
   applyReportStatusContent,
   refreshCachedState,
   applySwUpdate,
@@ -8414,6 +8416,86 @@ test("a report with no details is not sent", async () => {
     await app.submitLocationIssueReport({ dataset: { reportLat: "51.6", reportLon: "0.03" }, querySelector: (s) => nodes[s] || null });
     assert.equal(sent.length, 0);
     assert.match(nodes[".report-status"].textContent, /describe the problem/i);
+  });
+});
+
+function nearbyMissingWrapper(kind, note) {
+  const status = app.documentStub.createElement("p");
+  const line = app.documentStub.createElement("p");
+  const nodes = {
+    ".report-textarea": Object.assign(app.documentStub.createElement("textarea"), { value: note, removeAttribute() {}, setAttribute() {}, focus() {} }),
+    ".report-status": status,
+    ".nearby-missing-location": line,
+    "[data-action='submit-nearby-missing']": app.documentStub.createElement("button"),
+    "input[name='nearbyMissingKind']:checked": { value: kind },
+  };
+  return { status, line, wrapper: { dataset: {}, querySelector: (selector) => nodes[selector] || null } };
+}
+
+test("every Nearby view ends with a quiet 'Something missing from here?' control, with or without a location", () => {
+  resetData(app);
+  app.state.userLocation = null;
+  assert.match(app.overviewNearestHtml(), /Something missing from here\?/, "no-location view");
+  app.state.userLocation = makePoint(app, 51.65, 0.05);
+  app.state.userLocation.accuracy = 10;
+  const html = app.overviewNearestHtml();
+  assert.match(html, /Something missing from here\?/, "located view");
+  assert.equal((html.match(/Something missing from here\?/g) || []).length, 1);
+  assert.ok(html.indexOf("Something missing from here?") > html.lastIndexOf("nearest-list"), "it sits after the list");
+  assert.equal(html.slice(html.indexOf("Something missing from here?")).includes("nearest-item"), false, "no place rows follow it");
+});
+
+test("the missing-from-here form offers Tree, Place and Something else and says what happens next", () => {
+  const html = app.nearbyMissingFormHtml();
+  for (const label of ["Tree", "Place", "Something else", "What's missing?"]) assert.ok(html.includes(label), label);
+  assert.match(html, /We review every report/);
+});
+
+test("a missing-from-here report is filed at the walker's accurate fix with the Nearby context", async () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 51.6512345678, 0.0312345678);
+  app.state.userLocation.accuracy = 8;
+  const { wrapper, status, line } = nearbyMissingWrapper("tree", "Big oak by the gate");
+  await withReportNetwork(app, okResponse, async (sent) => {
+    await app.submitNearbyMissingReport(wrapper);
+    assert.equal(sent.length, 1);
+    const { body } = sent[0];
+    assert.equal(body.reportType, "missing-from-nearby");
+    assert.deepEqual(body.location, { latitude: 51.651235, longitude: 0.031235 });
+    assert.equal(body.locationContext.type, "nearby");
+    assert.match(body.locationContext.name, /\S/);
+    assert.match(body.details, /^Tree missing from the Nearby list\./);
+    assert.match(body.details, /Big oak by the gate/);
+    assert.match(line.textContent, /accurate to about 8 m/);
+    assert.match(status.textContent, /review/i);
+  });
+});
+
+test("a missing-from-here report with no accurate fix explains itself and is not sent", async () => {
+  resetData(app);
+  for (const [location, expected] of [
+    [null, /Turn on location/],
+    [Object.assign(makePoint(app, 51.65, 0.05), { accuracy: 120 }), /only accurate to 120 m/],
+  ]) {
+    app.state.userLocation = location;
+    const { wrapper, status, line } = nearbyMissingWrapper("tree", "");
+    await withReportNetwork(app, okResponse, async (sent) => {
+      await app.submitNearbyMissingReport(wrapper);
+      assert.equal(sent.length, 0);
+      assert.match(line.textContent, expected);
+      assert.match(status.textContent, /accurate location/);
+    });
+  }
+});
+
+test("Something else needs a note before a missing-from-here report is sent", async () => {
+  resetData(app);
+  app.state.userLocation = Object.assign(makePoint(app, 51.65, 0.05), { accuracy: 5 });
+  const { wrapper, status } = nearbyMissingWrapper("other", "  ");
+  await withReportNetwork(app, okResponse, async (sent) => {
+    await app.submitNearbyMissingReport(wrapper);
+    assert.equal(sent.length, 0);
+    assert.match(status.textContent, /say what is missing/i);
   });
 });
 

@@ -411,6 +411,7 @@ rejects a request past 22 comma-joined ids regardless of which ones.
 - `scripts/report/render_report.py` — entry point; renders the page
 - `scripts/report/template.py` — design system (CSS, font links)
 - `scripts/report/categories.py` — finding categories (opening/closing/road/event/grazing)
+- `scripts/report/png_map.py` — the same map as a static PNG for the Ledger email (standard library only; tests in `scripts/test_png_map.py`)
 - `scripts/report/svg_map.py`, `geo.py`, `places.py` — the "This week on the map" SVG
 - `scripts/report/png_icon.py` — dependency-free PNG reader/writer used to shrink an app icon to pin size and inline it
 - `scripts/report/jargon_guard.py` — refuses to write a report containing developer jargon
@@ -590,6 +591,96 @@ scrolling.
 `test/e2e/31-public-snapshots.spec.js` visually covers the archive index and a
 published edition on desktop and mobile. `test/e2e/32-public-nojs-snapshots.spec.js`
 adds desktop no-JavaScript baselines for both server-rendered surfaces.
+
+## Ledger email
+
+A new Ledger edition is emailed to the Brevo mailing list automatically when it is merged. No issue and
+no manual step is involved. `.github/workflows/ledger-email.yml` runs `scripts/ledger-brevo-send.js` on
+a push to `main` that touches `reports/epping-forest-ledger-*.html`, or by hand with an optional `edition` input
+(`YYYY-MM-DD`, validated). Left blank (the default), the script sends the newest valid edition in
+`reports/` (file names strictly matching `epping-forest-ledger-YYYY-MM-DD.html` with a real calendar date)
+and logs which one it chose; with no edition files it fails with a clear error. A non-blank malformed value
+still fails. Gate, live wait and dedupe apply unchanged.
+
+- **Added files only.** The workflow diffs the push with `git diff --name-status` and only `A` lines (the diff runs with `--no-renames`, so a moved file is a delete plus an add, never an `R` line;
+  an `R` line never sends)
+  whose names strictly match `reports/epping-forest-ledger-YYYY-MM-DD.html` (a real calendar date) send.
+  Edits and deletions never send. A null or all-zero before-SHA (a new branch) is a no-op.
+- **Gate.** Sends happen only when the repository variable `LEDGER_EMAIL_ENABLED` is exactly `true`. Any
+  other value (unset, `false`, `TRUE`, `1`) is a dry run: the edition is logged and no Brevo call is made.
+- **Live wait.** The script polls the public edition URL every 30 seconds for up to 10 minutes and sends
+  only once it returns 200, so subscribers never get a link to a page that is not deployed yet. An edition
+  that never goes live fails the run and the failure names it; no campaign is created.
+- **Exact-name dedupe.** The campaign is named `Epping Forest Ledger YYYY-MM-DD`. Before creating one the
+  script reads the Brevo campaign list and skips the edition if a campaign with exactly that name exists
+  in a non-draft status (sent, sending, queued...). If any campaign with that name is not a draft, the edition is skipped even when a draft with the same
+  name is also listed. Only when every match is a draft is the first draft, left by a run whose send
+  failed, sent by its id rather than skipped or re-created. Reruns and manual dispatches therefore
+  never double-send. The list is read with only `limit` and `offset`, so no status filter hides a campaign. A
+  campaign with a different name does not block. If the list cannot be read, nothing is sent.
+- **Send.** One campaign is created to the list `BREVO_LIST_ID` from `BREVO_SENDER_EMAIL` /
+  `BREVO_SENDER_NAME`, with subject `Epping Forest Ledger: D Month YYYY`, then sent immediately with
+  `sendNow`. The body is the whole edition (see "Email body"); the subject and fallback copy are marked
+  for owner review.
+- **Email body.** The email is a concise summary that links to the full edition, in one fixed format.
+  `scripts/ledger-email-body.js` reads the committed edition page
+  (`reports/epping-forest-ledger-YYYY-MM-DD.html` in the checkout; the structured report data is never
+  committed, so the page is the source) and lays it out as email-safe HTML: one 600px column of tables,
+  every style inline, no `<style>`, SVG, `data:` URIs, scripts or CSS variables, light colours set
+  explicitly on every block so dark-mode clients stay readable, absolute `https` links only, alt text on
+  every image. In order it has: the headline and intro, the stat strip, a prominent "Read the full Ledger"
+  button, the map image, every section (shops and pubs, road and access, events including "coming up",
+  grazing cattle) with every card, the app advert, the Sources list, the AI note, a second "Read the full
+  Ledger" button and the single `{{ unsubscribe }}` link. Each card is its headline, its place line and a
+  lead of at most two whole sentences (the first sentence is always kept; the second is dropped if the two
+  together pass 300 characters), never the full text. Headlines, section titles and "Read more" links go to
+  the section's anchor (`#road`, `#event`, ...) on the edition page; cards have no anchors of their own.
+  The empty "Nothing to report" card has no link. Per-card source links are not repeated; the Sources list
+  and the full text are on the edition page. If the file cannot be read or has none of the expected
+  sections the short intro-and-link email is sent instead, never a failure.
+- **Map image.** The map in the email is a hosted PNG, `reports/epping-forest-ledger-YYYY-MM-DD-map.png`,
+  linked by absolute URL (inline SVG cannot be emailed). `render_report.py` writes it beside the edition
+  page using `scripts/report/png_map.py`, which draws the forest outline, towns and numbered pins with the
+  standard library only (no imaging dependency), and the weekly Ledger commits it with the page. When the
+  PNG is in the checkout the script also waits for its public URL to return 200 before sending (same
+  interval and timeout as the page). Editions published before the PNG existed (for example 2026-11-28)
+  have none: the email then omits the image and keeps the full text and the "Read online" link.
+- **Size cap.** Gmail clips messages near 102KB, so the HTML is kept under `EMAIL_SIZE_CAP` (90,000
+  bytes). The concise format is about 25-45KB for every current edition. If an edition ever passed the
+  cap, reductions are applied in this fixed order until it fits: headlines only (no leads); then also no
+  stat strip; then also no Sources list; then also no AI note and no map key list; then only the first N
+  cards of each section (the largest N that fits; the event "This week" / "Coming up" subgroup headings
+  are kept unless no card is left under them); and as a final guard no section sub text. Section titles and their links, both "Read the full
+  Ledger" buttons, the map image and the unsubscribe link are never dropped. The cap is guaranteed for any
+  realistic edition and best-effort beyond that (an edition whose section titles alone exceed it would
+  still be sent oversize).
+- **Safety of extracted text.** Edition text is reduced to plain text plus `https` links. Any non-https
+  link (`javascript:`, `data:`, `http:`) is dropped and its label kept as text. Brevo would render
+  `{{ ... }}` and `{% ... %}`, so whole template blocks and stray delimiter pairs (`{{`, `{%`, `%}`, `}}`)
+  are removed from everything taken from the edition, including when tags sit between the two characters
+  (`{<b></b>{ x }}`), control characters (including NUL) are stripped from edition text so the internal unsubscribe placeholder cannot be forged, and again over the finished HTML before the hard-coded `{{ unsubscribe }}` is
+  added; that is the only template tag in the email. If the placeholder is not present exactly once, no body is built and the short intro-and-link email is sent instead. Single braces and a lone `%` ("100% off") are
+  ordinary text and survive. Sentence leads do not end at the abbreviations St., Rd., Dr., Mt., Ave., Mr.,
+  Mrs. or No.; the accepted trade-off is that a sentence that really ends in "No." merges with the next
+  one. The splitter only ends a sentence at a full stop followed by a space, so times such as "5.30pm" and
+  addresses such as "tfl.gov.uk" no longer cut a lead short. The first version of the splitter did cut
+  them (leads in the 2026-10-31, 2026-11-19, 2026-11-21 and 2026-11-22 editions began mid-sentence); this
+  is corrected, and the edition pages themselves were never affected.
+- **Map wait failure.** If the map PNG exists but its public URL does not return 200 within the wait, the
+  run logs that the map is omitted and sends the email without the image. Only the edition page failing to
+  go live fails the edition.
+- **Concurrency.** All runs share one concurrency group (`ledger-send`) and are never cancelled, so runs
+  serialise and each run's dedupe sees the campaign an earlier run created; a push and a manual dispatch
+  for the same edition cannot both send. The trade-off is that GitHub keeps only one pending run per group,
+  so if two runs queue behind a running one the older pending run is replaced and that edition needs a
+  manual dispatch; this is rare (a new edition merged while another is still waiting for its page to go live). Editions in one run are
+  isolated: one failing does not stop the others, and the run then fails naming only the failed ones.
+- **Secrets.** `BREVO_API_KEY` is a secret; the other values are repository variables. Logs and errors
+  carry HTTP status codes only, never the key, an address or Brevo's response text. The workflow has
+  `contents: read` and no issues permission.
+
+Unverified against a live Brevo account: that an unfiltered campaign list returns every status, and that
+`{{ unsubscribe }}` is the right unsubscribe tag. See the comments in `scripts/ledger-brevo-send.js`.
 
 ## Inventory utilities
 

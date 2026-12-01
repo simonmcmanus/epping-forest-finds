@@ -508,6 +508,54 @@ nothing to do with the Nearby view underneath them. Implemented by the router in
 
 - The nearby list shows only the nearest items and the walking-radius summary header.
 - The walking distance selector and app version are **not** shown in the nearby list.
+- Every Nearby view ends with a quiet **Something missing from here?** control (the no-location view too,
+  since the walker may be standing where the list is wrong). It never changes row order or counts and
+  survives the in-place list patch. The control is at least 48px tall. It is not part of the list's
+  change check.
+- Tapping it opens the report as a **full-screen modal** (fixed, covering the whole viewport on a solid
+  surface, scrollable when tall, respecting the phone safe-area insets), still launched from that footer
+  control. Nothing of the Nearby list or the map shows behind it. It sits outside the list, so the list's
+  GPS-driven rebuilds and reorders (rail tap, location or radius change) cannot move it and typed text,
+  the chosen kind and focus survive them. Page scroll behind it is locked while it is open and restored on
+  close. Its header shows the short title **Report missing** (the dialog's accessible name) and an icon-only
+  **X** close button (at least 44px square, accessible name **Close**, visible focus ring). Escape, Close or Cancel closes it and returns focus to the footer control; focus starts on
+  the first field and Tab stays inside while it is open, wrapping between the first and last control
+  that can take focus (disabled controls and hidden ones, such as Cancel after a send, are skipped). Like the other secondary screens it adds no
+  history entry, so browser Back does not close it. It is styled like the other secondary screens: a soft page
+  surface, a white header with the forest-green rule and a bold title, and the form as one white card with a
+  16px side gutter, 48px fields and buttons, a green focus ring and green radio controls; the Tree rule sits in
+  a tinted callout and the location line in a soft green strip. It fits 320 to 414px wide phones and desktop
+  (the form is capped at 560px) with no sideways scroll. **Motion:** it rises 28px and fades in over 280ms
+  (`cubic-bezier(0.22, 0.8, 0.24, 1)`, the Community card curve) and sinks and fades out over 200ms on Close,
+  Cancel or Escape, using transform and opacity only. While it leaves it ignores pointer input, page scroll is
+  already restored, and it is removed from the page (and focus returned to the footer control) when the exit
+  finishes. With reduced motion it only fades (120ms), with no transform. The body holds **What's missing?** (Tree, Place,
+  Something else), a details box (required for Something else), an **optional photo** field for every kind (the same size and
+  type limits and error messages as the other report forms), a status line saying the report will use
+  the current accurate GPS fix (within 30 m), and Cancel.
+- **Tree** (the default choice) shows a short rule and a required **Tag number** field. The rule says we
+  only want trees that have a tag, that the walker must stand next to the tree before sending, and that
+  their location is recorded with the report; it does not promise the map will change. The location line
+  says the report is taken from where the walker is standing. Send does not file without a tag number
+  (the field is focused and marked invalid, with a message that a tag number is needed), and a tag the
+  add-a-tree form would refuse (an unusable tag such as 0, or a tag already on the map) is refused with
+  the same message. Place and Something else show no tag field or rule.
+- Without an accurate fix the form says what to do (turn on location, wait for GPS, step into the open)
+  and does not send; the line under the form follows each new fix while the form is open (without
+  pressing Send), and is not itself a live region, so a failure is announced once, by the status line.
+  A "Something else" report with no details focuses the details box and marks it invalid, pointing at
+  the status line.
+- After a successful send (sent or queued) Send stays disabled and Cancel is replaced by the header **Close**, so a second
+  tap cannot file the same report again; Close then lets the walker report another item.
+- A photo, when chosen, is sent with the report: Place and Something else reports carry it to `report-missing-data`,
+  and a Tree report carries it on the community new-tree request (kept privately for the review, as on the
+  add-a-tree form). Offline, a report with a photo is queued like any other. Without a photo nothing changes.
+- A Place or Something else report files a `missing-from-nearby` report via `report-missing-data` (a reviewed GitHub issue labelled
+  `missing-data`) at the walker's position, with the active filter titles (or "all") as context, and
+  queues it in the outbox when offline. A **Tree** report instead goes through the community add-a-tree
+  path as a new tree (tag number, the walker's fix and its accuracy, and the details as the note), so it
+  reaches the same review as a tree added from the Community screen and a second finder confirms it. The
+  confirmation says it will be reviewed and the map will not change straight away.
 
 ## Search Screen
 
