@@ -1139,6 +1139,10 @@ test.describe("Tree check card chip snapshots", () => {
     await walkTo(page, context, 5, 5);
     await expect(page.locator(CHIP)).not.toHaveAttribute("aria-disabled", "true");
     await page.locator(CHIP).click();
+    // A check made on the tree's own screen returns to Nearby; go back to see the saved summary.
+    await expect(page.locator("#inspectorBody .tree-detail")).toHaveCount(0);
+    await page.goBack();
+    await expect(page.locator("#inspectorBody .tree-detail")).toBeVisible();
     await expect(page.locator(`${CARD} .community-mine`)).toContainText("Listed spot looks wrong");
     await settleCheckCard(page, `${CARD} .community-mine`);
     await expect(page).toHaveScreenshot("tree-check-chip-saved.png", { fullPage: false });
