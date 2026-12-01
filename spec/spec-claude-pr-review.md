@@ -40,7 +40,7 @@ affected findings and dependencies. Uncertain impact still requires the full app
 
 - The model uses Sonnet with a 60-turn limit and returns structured JSON with
   the reviewed head/base SHAs, a completeness flag and at most 20 P0–P2 findings. A
-  finding names its Standards/Spec axis and a changed line (RIGHT addition or LEFT deletion), and states
+  finding names its Standards/Spec axis and a changed line (RIGHT addition or LEFT deletion, numbered in the changed file from the hunk headers, not in the patch file), and states
   the concrete triggering state, wrong result and expected correction. A review
   that cannot finish must return `complete: false`; truncation is not approval.
 - `claude-review`, named **Claude PR review** to retain the required-check name,

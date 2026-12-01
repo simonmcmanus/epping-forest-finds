@@ -285,7 +285,14 @@ const fakeRequire = name => {
   if (name !== 'node:fs') throw new Error('Unexpected module');
   return {
     mkdirSync: (path, options) => dirs.push({path, recursive: options?.recursive === true}),
-    writeFileSync: (path, body) => writes.push({path, body: String(body)})
+    // Like the real fs: a file cannot be written into a directory that does not exist yet.
+    writeFileSync: (path, body) => {
+      const parent = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
+      if (parent && !dirs.some(dir => dir.path === parent)) {
+        throw new Error(`ENOENT: no such file or directory, open '${path}'`);
+      }
+      writes.push({path, body: String(body)});
+    }
   };
 };
 (async () => {
@@ -339,6 +346,7 @@ class ClaudeReviewPreparationTests(unittest.TestCase):
                          ("js/example.js", "js/before.js", "renamed", 1, 1))
         self.assertNotIn("patch", entry)
         self.assertEqual(entry["patch_bytes"], len(patch.encode("utf-8")))
+        self.assertEqual(entry["patch_lines"], 5)
         self.assertEqual(self.patches(output), {entry["patch_file"]: patch})
         self.assertEqual(self.patches(output)[entry["patch_file"]].count("\n"), 4)
         self.assertEqual(output["dirs"], [{"path": "review-patches", "recursive": True}])
@@ -351,6 +359,23 @@ class ClaudeReviewPreparationTests(unittest.TestCase):
         entry = self.context(output)["files"][0]
         self.assertEqual(self.patches(output)[entry["patch_file"]], patch)
         self.assertEqual(entry["patch_bytes"], len(patch.encode("utf-8")))
+
+    def test_a_pull_request_with_no_changed_files_still_produces_valid_context(self):
+        output = self.prepare(files=[])
+        self.assertIsNone(output["error"])
+        packet = self.context(output)
+        self.assertEqual((packet["head_sha"], packet["base_sha"], packet["files"]), (HEAD, BASE, []))
+        self.assertEqual(self.patches(output), {})
+
+    def test_hostile_title_and_description_cannot_break_the_context_json(self):
+        title = 'Fix "quotes" \\ back\\slash }]\r\n{"files": [] }\u2028\u2029 lone \ud800 end'
+        body = ('Line one\r\nline "two" \\n not-a-newline\n}\n]\n,"files":[{"patch_file":"/etc/passwd"}]\n'
+                '\u2028sep\u2029sep \ud83d lone \ud800 tail')
+        output = self.prepare(pr={"title": title}, body=body)
+        self.assertIsNone(output["error"])
+        packet = self.context(output)
+        self.assertEqual((packet["title"], packet["requirements"]), (title, body))
+        self.assertEqual([entry["path"] for entry in packet["files"]], ["js/example.js"])
 
     def test_files_without_a_patch_have_no_patch_file(self):
         files = [{"filename": "assets/logo.png", "status": "added"},

@@ -121,7 +121,12 @@ jobs:
             test contract. Consider adjacent state transitions and whether tests
             fail the original defect rather than mirror its implementation.
             Report only verified P0-P2 issues introduced by the PR, on changed
-            lines: RIGHT for additions, LEFT for deletions. A finding must explain
+            lines: RIGHT for additions, LEFT for deletions. A finding's line is its
+            line number in the changed file (the new file for RIGHT, the old file
+            for LEFT), worked out from the hunk headers (@@ -a,b +c,d @@), not the
+            line number shown when you read a patch file, because the publisher
+            rejects any line outside a changed hunk and that fails the required
+            check. A finding must explain
             the triggering state/input,
             the wrong user-visible result and the expected correction. Label its
             axis Standards or Spec. Do not repeat formatting preferences, broad
@@ -130,8 +135,9 @@ jobs:
 
             Review every changed file even after finding a defect. A finding is
             not a reason to stop early or mark the review incomplete. Read the
-            patches in bounded line ranges (offset and limit) from each patch_file;
-            do not repeatedly reload review-context.json. Batch independent reads
+            patches in bounded line ranges (offset and limit) from each patch_file,
+            and read review-context.json itself in bounded ranges when it is long;
+            do not repeatedly reload it. Batch independent reads
             to stay within the turn limit.
             Use the supplied patches as the starting point. For each changed
             behaviour, read the full spec section that governs it and the source
