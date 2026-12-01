@@ -169,6 +169,93 @@ test.describe("Community screen snapshots", () => {
   });
 });
 
+// A signed-in person changing the name shown next to their points: the inline editor in the account section and
+// every state it reaches. Each shot is the account section itself, so the line, the editor and any note show.
+test.describe("Community display name snapshots", () => {
+  const NAME_URL = "**/api/auth/name";
+  const ME = { signedIn: true, name: "Sam Walker", defaultName: "Sam Walker", custom: false, account: "acct-snapshot" };
+  const CHOSEN = { ...ME, name: "Robin Hood", custom: true };
+
+  async function openEditor(page, me) {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await mockCommunity(page, { me });
+    await setup(page, "/community");
+    const account = page.locator("#communityAccount");
+    await expect(account).toContainText(`Signed in as ${me.name}`);
+    await account.getByRole("button", { name: "Change name" }).click();
+    const input = account.getByLabel("Display name");
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue(me.name);
+    return { account, input };
+  }
+
+  async function shoot(page, account, name) {
+    await settle(page);
+    await expect(account).toHaveScreenshot(name);
+  }
+
+  test("snapshot: community screen, signed in, editing the display name", async ({ page }) => {
+    const { account } = await openEditor(page, ME);
+    await expect(account.getByText("Shown next to your points on the leaderboard. For now only the Epping Forest Finds team can see it.")).toBeVisible();
+    await expect(account.getByRole("button", { name: "Save" })).toBeEnabled();
+    await expect(account.getByRole("button", { name: /^Use "/ })).toHaveCount(0);
+    await shoot(page, account, "community-name-editing.png");
+  });
+
+  test("snapshot: community screen, signed in, editing a chosen display name", async ({ page }) => {
+    const { account } = await openEditor(page, CHOSEN);
+    await expect(account.getByRole("button", { name: 'Use "Sam Walker"' })).toBeVisible();
+    await shoot(page, account, "community-name-editing-chosen.png");
+  });
+
+  test("snapshot: community screen, signed in, saving the display name", async ({ page }) => {
+    let release;
+    const held = new Promise((resolve) => { release = resolve; });
+    await page.route(NAME_URL, async (route) => {
+      await held;
+      return route.fulfill(json({ ok: true, name: "Robin Hood", defaultName: "Sam Walker", custom: true }));
+    });
+    const { account, input } = await openEditor(page, ME);
+    await input.fill("Robin Hood");
+    await account.getByRole("button", { name: "Save" }).click();
+    await expect(account.getByRole("button", { name: "Saving…" })).toBeDisabled();
+    await expect(account.getByRole("button", { name: "Cancel" })).toBeDisabled();
+    await shoot(page, account, "community-name-saving.png");
+    release();
+    await expect(account).toContainText("Signed in as Robin Hood");
+  });
+
+  test("snapshot: community screen, signed in, display name refused", async ({ page }) => {
+    await page.route(NAME_URL, (route) => route.fulfill(json({ error: "A display name can't contain @." }, 400)));
+    const { account, input } = await openEditor(page, ME);
+    await input.fill("sam@example.com");
+    await account.getByRole("button", { name: "Save" }).click();
+    await expect(account.getByRole("alert")).toHaveText("A display name can't contain @.");
+    await expect(input).toHaveAttribute("aria-invalid", "true");
+    await shoot(page, account, "community-name-refused.png");
+  });
+
+  test("snapshot: community screen, signed in, display name not saved", async ({ page }) => {
+    await page.route(NAME_URL, (route) => route.abort("failed"));
+    const { account, input } = await openEditor(page, ME);
+    await input.fill("Robin Hood");
+    await account.getByRole("button", { name: "Save" }).click();
+    await expect(account.getByRole("alert")).toHaveText("Couldn't save your name. Check your connection and try again.");
+    await expect(account.getByRole("button", { name: "Save" })).toBeEnabled();
+    await shoot(page, account, "community-name-not-saved.png");
+  });
+
+  test("snapshot: community screen, signed in, display name saved", async ({ page }) => {
+    await page.route(NAME_URL, (route) => route.fulfill(json({ ok: true, name: "Robin Hood", defaultName: "Sam Walker", custom: true })));
+    const { account, input } = await openEditor(page, ME);
+    await input.fill("Robin Hood");
+    await account.getByRole("button", { name: "Save" }).click();
+    await expect(account).toContainText("Signed in as Robin Hood");
+    await expect(account.locator("[data-account='note'] [role='status']")).toHaveText("Display name saved.");
+    await shoot(page, account, "community-name-saved.png");
+  });
+});
+
 // Every Nearby row clue state, shown as the clue's own row so the name, the clue and the row layout all show.
 test.describe("Nearby row clue snapshots", () => {
   const treeKey = `tree:${FIXTURE_TREE.recordNumber}`;

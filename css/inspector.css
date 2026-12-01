@@ -2504,11 +2504,30 @@ dd {
 .community-badge-chip .community-icon { width: 12px; height: 12px; }
 
 /* Community top: quiet account line, prominent points, bigger medal-style badge chips, merged CTA card */
-.community-account-line { display: flex; align-items: center; gap: 12px; margin: 0 0 10px; font-size: 0.86rem; color: var(--muted); }
-.community-account-copy { min-width: 0; }
+.community-account-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; margin: 0 0 10px; font-size: 0.86rem; color: var(--muted); }
+.community-account-copy { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .account-avatar { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; flex: none; vertical-align: middle; margin-right: 10px; background: rgba(0, 0, 0, 0.06); }
 .community-account-line a { color: var(--tree); font-weight: 700; }
-.community-account-copy + a { margin-left: auto; white-space: nowrap; }
+/* Change name and Sign out sit together at the end of the line, each a 44px target. */
+.community-account-actions { display: flex; align-items: center; gap: 4px; flex: none; margin-left: auto; white-space: nowrap; }
+.community-account-actions a, .community-account-actions .community-link { min-height: 44px; display: inline-flex; align-items: center; padding: 0 8px; font: inherit; font-weight: 700; color: var(--tree); text-decoration: underline; }
+/* The inline display-name editor (its own slot in the account section) and its saved note. */
+.community-name-editor { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin: 0 0 10px; padding: 12px 14px; border: var(--c-hairline); border-radius: var(--c-radius-sm); background: var(--surface); box-shadow: var(--inspector-shadow-small); }
+.community-name-label { font-size: 0.9rem; font-weight: 700; color: var(--ink); }
+.community-name-input { min-width: 0; min-height: 44px; box-sizing: border-box; font-size: 1rem; }
+.community-name-input[aria-invalid="true"] { border-color: #8a2c0d; }
+.community-name-input:focus-visible, .community-name-save:focus-visible { outline: 2px solid var(--tree); outline-offset: 2px; }
+.community-name-error { margin: 0; font-size: 0.82rem; font-weight: 600; line-height: 1.35; color: #8a2c0d; }
+.community-name-error:empty { display: none; }
+.community-name-hint { margin: 0; font-size: 0.8rem; line-height: 1.4; color: var(--muted); }
+.community-name-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 4px; }
+.community-name-actions .community-link { min-height: 44px; display: inline-flex; align-items: center; padding: 0 8px; font-size: 0.86rem; }
+.community-name-actions .community-link:disabled, .community-name-save:disabled { opacity: 0.45; cursor: not-allowed; }
+.community-name-save { min-width: 7rem; min-height: 44px; padding: 0 20px; border: 1px solid rgba(var(--forest-rgb), 0.42); border-radius: 10px; font: inherit; font-size: 0.9rem; font-weight: 700; color: #205b3c; background: #edf5ef; cursor: pointer; }
+.community-name-save:hover:not(:disabled) { background: #e3efe7; border-color: rgba(var(--forest-rgb), 0.62); }
+.community-name-default { max-width: 100%; min-width: 0; }
+.community-name-default span { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.community-account-note.is-success { background: #f1f7f2; }
 .community-account { margin-top: 0; }
 .community-account .community-recover { margin: 0 0 10px; }
 .community-rank-text { flex: 1; min-width: 0; }

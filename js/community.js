@@ -2932,6 +2932,7 @@ function communityMarksChanged() {
 function communityAccountHtml() {
   return `<section class="community-account" id="communityAccount" aria-live="polite">
       <p class="community-account-line is-loading" data-account="line"><span class="community-skel-text" aria-hidden="true"></span></p>
+      <div data-account="name" aria-live="off"></div>
       <div data-account="note"></div>
       <div data-account="recover" hidden>${communityRecoveryHtml()}</div>
     </section>`;
@@ -2974,9 +2975,12 @@ function communityRenderAccount(account, note = "") {
   line.classList.remove("is-loading");
   line.classList.remove("is-identity-failed");
   line.classList.toggle("community-account-quiet", !(account && account.signedIn));
+  // An open name editor survives a background render (the typed text and focus are not touched) unless the
+  // person signed out or is now a different account.
+  const editing = communityReconcileNameEditor(host, account);
   // No sign-in inside the native app: see settingsAccountHtml (js/app.js).
   line.innerHTML = account && account.signedIn
-    ? `<span class="community-account-copy">${accountAvatarHtml(account)}Signed in as <strong>${escapeHtml(account.name)}</strong>.</span><a href="/api/auth/logout?return=/community">Sign out</a>`
+    ? `<span class="community-account-copy">${accountAvatarHtml(account)}Signed in as <strong>${escapeHtml(account.name)}</strong>.</span><span class="community-account-actions"><button class="community-link" type="button" data-action="community-name-open" aria-expanded="${editing}">Change name</button><a href="/api/auth/logout?return=/community">Sign out</a></span>`
     : (Native.isNative ? "" : `<a href="/api/auth/login?return=/community">Sign in to take your points with you</a>`);
   recover.hidden = Boolean(account && account.signedIn);
 }
@@ -3012,7 +3016,226 @@ function communityResetAccount() {
   line.classList.remove("community-account-quiet", "is-identity-failed");
   line.innerHTML = `<span class="community-skel-text" aria-hidden="true"></span>`;
   host.querySelector('[data-account="note"]').innerHTML = "";
+  host.querySelector('[data-account="name"]').innerHTML = "";
   host.querySelector('[data-account="recover"]').hidden = true;
+}
+
+// --- Display name: a signed-in person can change how their name is shown (the leaderboard, for now seen only by
+// the team). The sign-in provider's name is the default; a chosen name is kept on the server. The editor lives in
+// its own slot, `[data-account="name"]`, inside the account section that is drawn once: opening, closing and
+// saving only write into that slot and the line, never replace the section. ---
+const COMMUNITY_NAME_HINT = "Shown next to your points on the leaderboard. For now only the Epping Forest Finds team can see it.";
+const COMMUNITY_NAME_GENERIC_ERROR = "Couldn't save your name. Check your connection and try again.";
+const COMMUNITY_NAME_SIGNED_OUT_ERROR = "Sign in again to change your name.";
+const COMMUNITY_NAME_SAVED_NOTE = "Display name saved.";
+const COMMUNITY_NAME_TIMEOUT_MS = 15000;
+
+// Older answers carry only `name`: no chosen name, and the shown name is the default.
+function communityAccountNames(account) {
+  const name = account && typeof account.name === "string" ? account.name : "";
+  const defaultName = account && typeof account.defaultName === "string" && account.defaultName ? account.defaultName : name;
+  return { name, defaultName, custom: Boolean(account && account.custom === true) };
+}
+
+function communityNameResetHtml(defaultName) {
+  return `<button type="button" class="community-link community-name-default" data-action="community-name-default"><span>Use "${escapeHtml(defaultName)}"</span></button>`;
+}
+
+function communityNameEditorHtml(account) {
+  const { name, defaultName, custom } = communityAccountNames(account);
+  return `<form class="community-name-editor" id="communityNameEditor" data-account-key="${escapeHtml(account.account || "")}" novalidate>
+      <label class="community-name-label" for="communityNameInput">Display name</label>
+      <input class="report-input community-name-input" id="communityNameInput" name="displayName" type="text" value="${escapeHtml(name)}" maxlength="40" autocomplete="nickname" autocapitalize="words" spellcheck="false" enterkeyhint="done" aria-describedby="communityNameHint">
+      <p class="community-name-error" id="communityNameError" role="alert"></p>
+      <p class="community-name-hint" id="communityNameHint">${COMMUNITY_NAME_HINT}</p>
+      <div class="community-name-actions">
+        <button type="submit" class="community-name-save">Save</button>
+        <button type="button" class="community-link" data-action="community-name-cancel">Cancel</button>
+        ${custom ? communityNameResetHtml(defaultName) : ""}
+      </div>
+      <p class="community-sr" role="status" data-name="status"></p>
+    </form>`;
+}
+
+function communityNameForm() {
+  return document.querySelector('#communityAccount [data-account="name"] form');
+}
+
+// Save is blocked for an empty value unless a chosen name exists (empty then means "use the default").
+function communitySyncNameSave(form) {
+  const input = form.querySelector("input");
+  const save = form.querySelector(".community-name-save");
+  const { custom } = communityAccountNames(communityReadAccount());
+  save.disabled = form.dataset.saving === "true" || (!input.value.trim() && !custom);
+}
+
+// Brings an open editor in line with the latest account (the "Use ..." button follows whether a chosen name
+// exists) without touching what was typed or where focus is. Returns whether an editor stays open.
+function communityReconcileNameEditor(host, account) {
+  const slot = host.querySelector('[data-account="name"]');
+  const form = slot && slot.querySelector("form");
+  if (!form) return false;
+  if (!account || !account.signedIn || (form.dataset.accountKey || "") !== (account.account || "")) {
+    slot.innerHTML = "";
+    return false;
+  }
+  const { defaultName, custom } = communityAccountNames(account);
+  const actions = form.querySelector(".community-name-actions");
+  const reset = actions.querySelector('[data-action="community-name-default"]');
+  if (custom && !reset) {
+    actions.insertAdjacentHTML("beforeend", communityNameResetHtml(defaultName));
+    if (form.dataset.saving === "true") actions.lastElementChild.disabled = true;
+  } else if (!custom && reset) {
+    reset.remove();
+  } else if (reset) {
+    reset.firstElementChild.textContent = `Use "${defaultName}"`;
+  }
+  communitySyncNameSave(form);
+  return true;
+}
+
+function communityOpenNameEditor() {
+  const host = document.getElementById("communityAccount");
+  const account = communityReadAccount();
+  if (!host || Native.isNative || !account || !account.signedIn) return;
+  const slot = host.querySelector('[data-account="name"]');
+  if (!slot.querySelector("form")) slot.innerHTML = communityNameEditorHtml(account);
+  const button = host.querySelector('[data-action="community-name-open"]');
+  if (button) button.setAttribute("aria-expanded", "true");
+  const input = slot.querySelector("input");
+  communitySyncNameSave(slot.querySelector("form"));
+  input.focus();
+  input.select();
+}
+
+// Cancel, Escape, or an unchanged Save: the editor goes and focus returns to Change name.
+function communityCloseNameEditor() {
+  const host = document.getElementById("communityAccount");
+  if (!host) return;
+  host.querySelector('[data-account="name"]').innerHTML = "";
+  const button = host.querySelector('[data-action="community-name-open"]');
+  if (!button) return;
+  button.setAttribute("aria-expanded", "false");
+  button.focus();
+}
+
+function communitySetNameError(form, message) {
+  const input = form.querySelector("input");
+  form.querySelector("#communityNameError").textContent = message;
+  if (message) {
+    input.setAttribute("aria-invalid", "true");
+    input.setAttribute("aria-describedby", "communityNameError communityNameHint");
+  } else {
+    input.removeAttribute("aria-invalid");
+    input.setAttribute("aria-describedby", "communityNameHint");
+  }
+}
+
+function communitySetNameBusy(form, busy) {
+  form.dataset.saving = String(busy);
+  form.setAttribute("aria-busy", String(busy));
+  form.querySelector("input").readOnly = busy;
+  for (const button of form.querySelectorAll(".community-name-actions button")) button.disabled = busy;
+  form.querySelector(".community-name-save").textContent = busy ? "Saving…" : "Save";
+  form.querySelector('[data-name="status"]').textContent = busy ? "Saving your display name…" : "";
+  if (!busy) communitySyncNameSave(form);
+}
+
+// One request at a time: a second press while a save is in flight is ignored.
+let communityNameSaving = false;
+
+// `reset` sends an empty name, which the server reads as "use the default again".
+async function communitySubmitName({ reset = false } = {}) {
+  const form = communityNameForm();
+  const account = communityReadAccount();
+  if (!form || communityNameSaving || !account || !account.signedIn) return;
+  const input = form.querySelector("input");
+  const typed = reset ? "" : input.value.trim();
+  const { name, custom } = communityAccountNames(account);
+  if (!reset && !typed && !custom) return;
+  if (!reset && typed === name) { communityCloseNameEditor(); return; }
+  const accountKey = account.account || "";
+  communityNameSaving = true;
+  communitySetNameError(form, "");
+  communitySetNameBusy(form, true);
+  let message = COMMUNITY_NAME_GENERIC_ERROR;
+  let saved = null;
+  try {
+    const response = await fetch("/api/auth/name", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: typed }),
+      signal: AbortSignal.timeout(COMMUNITY_NAME_TIMEOUT_MS),
+    });
+    const data = await response.json().catch(() => null);
+    if (response.ok) {
+      if (data && typeof data.name === "string" && data.name) saved = data;
+    } else if (response.status === 400 && data && typeof data.error === "string" && data.error.trim()) {
+      message = data.error.trim();
+    } else if (response.status === 401) {
+      message = COMMUNITY_NAME_SIGNED_OUT_ERROR;
+    }
+  } catch {}
+  communityNameSaving = false;
+
+  const current = communityReadAccount();
+  const sameAccount = Boolean(current && current.signedIn && (current.account || "") === accountKey);
+  if (saved && sameAccount) {
+    const updated = { ...current, name: saved.name, defaultName: typeof saved.defaultName === "string" && saved.defaultName ? saved.defaultName : saved.name, custom: saved.custom === true };
+    communityAccountMemory = updated;
+    try { localStorage.setItem(COMMUNITY_ACCOUNT_KEY, JSON.stringify(updated)); } catch {}
+  }
+  // The editor may have been closed meanwhile (the screen was reset or left, or the account changed): then
+  // there is nothing to update on screen.
+  const open = communityNameForm();
+  if (!open || open !== form || !form.isConnected) return;
+  if (saved && sameAccount) {
+    // Focus goes back to Change name unless the person has already moved on to something else.
+    const hadFocus = !document.activeElement || document.activeElement === document.body || form.contains(document.activeElement);
+    form.parentElement.innerHTML = "";
+    communityRenderAccount(communityReadAccount(), COMMUNITY_NAME_SAVED_NOTE);
+    const host = document.getElementById("communityAccount");
+    const noteEl = host.querySelector(".community-account-note");
+    if (noteEl) noteEl.classList.add("is-success");
+    const button = host.querySelector('[data-action="community-name-open"]');
+    if (button && hadFocus) button.focus();
+    return;
+  }
+  communitySetNameBusy(form, false);
+  communitySetNameError(form, message);
+  input.focus();
+}
+
+if (typeof document !== "undefined" && document.addEventListener) {
+  document.addEventListener("click", (event) => {
+    const nameAction = event.target && event.target.closest
+      ? event.target.closest("[data-action='community-name-open'], [data-action='community-name-cancel'], [data-action='community-name-default']")
+      : null;
+    if (!nameAction) return;
+    const action = nameAction.dataset.action;
+    if (action === "community-name-open") communityOpenNameEditor();
+    else if (action === "community-name-cancel") communityCloseNameEditor();
+    else communitySubmitName({ reset: true });
+  });
+  // Enter submits (the form's own Save button), Escape cancels, and typing clears an old error.
+  document.addEventListener("submit", (event) => {
+    if (!event.target || event.target.id !== "communityNameEditor") return;
+    event.preventDefault();
+    communitySubmitName();
+  });
+  document.addEventListener("keydown", (event) => {
+    const form = event.target && event.target.closest ? event.target.closest("#communityNameEditor") : null;
+    if (!form || event.key !== "Escape") return;
+    event.preventDefault();
+    if (form.dataset.saving !== "true") communityCloseNameEditor();
+  });
+  document.addEventListener("input", (event) => {
+    if (!event.target || event.target.id !== "communityNameInput") return;
+    const form = event.target.form;
+    if (!form) return;
+    communitySetNameError(form, "");
+    communitySyncNameSave(form);
+  });
 }
 
 // Learn who is signed in, and link this device to that account once. A 409 is shown, not retried.
