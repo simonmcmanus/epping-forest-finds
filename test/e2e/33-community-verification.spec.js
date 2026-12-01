@@ -1451,13 +1451,13 @@ test.describe("Reward on Nearby after a tree check", () => {
     await expect(page.locator(ROW)).toHaveClass(/is-verified/);
   });
 
-  test("the reward flashes a bright green border on a verified row and a neutral one on a report", async ({ page }) => {
+  test("the reward flashes a full-strength green border on a verified row and a neutral one on a report", async ({ page }) => {
     await openTreeAtTree(page);
     await openCheck(page);
     await page.click("[data-action='community-report'][data-status='VERIFIED']");
     await expect(page.locator(ROW)).toHaveClass(/is-just-verified/);
     const border = await page.locator(ROW).evaluate((el) => { const cs = getComputedStyle(el, "::before"); return { color: cs.borderTopColor, width: cs.borderTopWidth, bg: cs.backgroundColor }; });
-    expect(border.color).toBe("rgb(31, 168, 85)");
+    expect(border.color).toBe("rgb(47, 121, 83)");
     expect(border.width).toBe("2px");
     expect(border.bg).toBe("rgba(0, 0, 0, 0)");
   });
@@ -1499,7 +1499,7 @@ test.describe("Reward on Nearby after a tree check", () => {
     await expect(page.locator(ROW)).toHaveClass(/is-verified/);
     const resting = await page.locator(ROW).evaluate((el) => { const cs = getComputedStyle(el, "::before"); return { opacity: Number(cs.opacity), border: cs.borderTopColor, width: cs.borderTopWidth, bg: cs.backgroundColor }; });
     expect(resting.opacity).toBe(0.55);
-    expect(resting.border).toBe("rgb(31, 168, 85)");
+    expect(resting.border).toBe("rgb(47, 121, 83)");
     expect(resting.width).toBe("2px");
     expect(resting.bg).toBe("rgba(0, 0, 0, 0)");
     await expect(page.locator("#communityAnnounce")).toHaveText("Verified. Thanks, that's one more checked.");
