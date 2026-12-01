@@ -26,6 +26,18 @@ Sequential agents may share the batch worktree. For independent parallel work us
 and integrate locally before aggregate review. Never stack a branch on an unmerged PR. At most three
 implementers run at once; the lead owns integration and all pushes.
 
+Name the batch before creating the branch: a short sentence-case title with no type prefix, in the
+style of existing PR titles ("Raise repair-round cap from three to five"). The same words name three
+things: the Claude Code session title (rename the session if it differs; `set_session_title` in a
+cloud session), the PR title, and the branch, `claude/<slug>`. The slug is the title lowercased with
+each run of non-alphanumerics collapsed to one hyphen, cut to 50 characters at a word boundary (add
+`-2` if the name is taken). Choose the title once. If it changes after the branch is pushed, retitle
+the session and the PR and keep the branch: renaming a branch under an open PR closes the PR. When
+the platform has already assigned the branch and limits pushes to it (cloud sessions), keep that
+branch and make the session and PR titles match each other; never push to a second branch without the
+owner's permission. CI's issue agent keeps `claude/issue-<number>`, which it uses to find an existing
+PR.
+
 ## 2. Implement locally
 
 Dispatch scoped work with base SHA, branch/worktree, owned files, requirements, neighboring journeys,
@@ -98,7 +110,8 @@ compare CI-to-CI, rerun only the failed jobs at most once per head, file or upda
 ## 5. One push and PR per reviewed batch
 
 Once the batch is implemented and applicable local checks pass, push from the lead and open one
-draft PR by default so the preview deploys. Do not push partial items just to get CI. Keep pushing
+draft PR by default so the preview deploys, titled exactly with the batch title from section 1 (the
+branch slug and session title come from the same words). Do not push partial items just to get CI. Keep pushing
 repairs to that draft (each round batched into one push). Include one consolidated verification
 report and representative preview flow. CI must still finish on its exact current head. Never
 rebase, amend, force-push, approve or merge the PR.
