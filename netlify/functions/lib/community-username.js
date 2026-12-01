@@ -19,8 +19,12 @@ const USERNAME_ERRORS = {
   unreadable: "We couldn't read that name. Try again.",
 };
 
-// Control, format (zero-width and bidi-override characters among them) and line or paragraph separators.
-const UNSHOWABLE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+// Control, format (zero-width space, word joiner, byte order mark and bidi-override characters among them) and line
+// or paragraph separators. The zero-width non-joiner and joiner (U+200C, U+200D) are format characters too but are
+// allowed: Persian and Indic spellings need the first and emoji sequences the second.
+const UNSHOWABLE = /(?![\u200C\u200D])[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+// What is left of a name once the joiners, which show nothing alone, are taken out.
+const hasContent = (text) => text.replace(/[\u200C\u200D]/g, "").trim() !== "";
 // "@" and its fullwidth and small forms, so an email address cannot be written around the rule.
 const AT_SIGN = /[@\uFF20\uFE6B]/;
 
@@ -34,7 +38,7 @@ function cleanUsername(raw) {
   if (typeof raw !== "string") return { ok: false, error: USERNAME_ERRORS.unreadable };
   const trimmed = raw.normalize("NFC").trim();
   if (AT_SIGN.test(trimmed)) return { ok: false, error: USERNAME_ERRORS.at };
-  if (UNSHOWABLE.test(trimmed)) return { ok: false, error: USERNAME_ERRORS.chars };
+  if (UNSHOWABLE.test(trimmed) || (trimmed && !hasContent(trimmed))) return { ok: false, error: USERNAME_ERRORS.chars };
   const name = trimmed.replace(/\s+/g, " ");
   if (countCharacters(name) > USERNAME_MAX) return { ok: false, error: USERNAME_ERRORS.tooLong };
   return { ok: true, name };
@@ -44,7 +48,7 @@ function cleanUsername(raw) {
 // the default can always be saved back unchanged as a chosen name.
 function tidyProviderName(raw) {
   const tidy = raw.normalize("NFC").replace(/\s+/g, " ").replace(new RegExp(UNSHOWABLE, "gu"), "").replace(/\s+/g, " ").trim();
-  return cutCharacters(tidy, USERNAME_MAX).trim();
+  return hasContent(tidy) ? cutCharacters(tidy, USERNAME_MAX).trim() : "";
 }
 
 // A view of the store whose reads throw on a storage error. The real adapter's `get` turns one into "nothing there",

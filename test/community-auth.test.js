@@ -781,7 +781,7 @@ test("the provider's name is tidied, capped at 40 characters, never an email, an
   assert.strictEqual(auth.displayName({ name: "sam@example.com" }), "Walker", "the cookie still falls back to Walker");
   const long = auth.providerName({ name: "😀".repeat(50) });
   assert.strictEqual([...long].length, 40, "40 characters, so a pair of code units is never cut in half");
-  assert.strictEqual(auth.providerName({ name: "Sam‮evil\u0000" }), "Samevil", "characters we cannot show are dropped, so the default can always be saved back as a chosen name");
+  assert.strictEqual(auth.providerName({ name: "Sam\u202Eevil\u0000" }), "Samevil", "characters we cannot show are dropped, so the default can always be saved back as a chosen name");
 });
 
 test("a chosen name is tidied and checked: one space between words, 1 to 40 characters, no @ and nothing we cannot show", () => {
@@ -797,7 +797,7 @@ test("a chosen name is tidied and checked: one space between words, 1 to 40 char
   assert.strictEqual(clean("𠮷".repeat(41)).error, usernames.USERNAME_ERRORS.tooLong);
   for (const bad of ["sam@example.com", "@sam", "sam＠example", "sam﹫example"]) assert.strictEqual(clean(bad).error, usernames.USERNAME_ERRORS.at, bad);
   // Control, format (including bidi overrides and zero-width characters) and line or paragraph separators.
-  for (const bad of ["Sam\u0000", "Sa\tm", "Sa\nm", "Sa‮m", "Sa​m", "Sa‍m", "Sa m", "Sa m", "Sa﻿m", "Sa\u007fm"]) {
+  for (const bad of ["Sam\u0000", "Sa\tm", "Sa\nm", "Sa\u202Em", "Sa\u200Bm", "Sa\u2028m", "Sa\u2029m", "Sa\uFEFFm", "Sa\u007fm"]) {
     assert.strictEqual(clean(bad).error, usernames.USERNAME_ERRORS.chars, JSON.stringify(bad));
   }
   for (const notText of [undefined, 42, true, {}, ["Sam"]]) assert.strictEqual(clean(notText).error, usernames.USERNAME_ERRORS.unreadable, JSON.stringify(notText));
@@ -1038,8 +1038,8 @@ test("naming: a name that cannot be used is refused with a reason, and nothing i
     };
     await refused({ name: "a".repeat(41) }, "Use 40 characters or fewer.");
     await refused({ name: "sam@example.com" }, "Names can't contain @, so email addresses stay private.");
-    await refused({ name: "Sam‮evil" }, "That name has characters we can't show.");
-    await refused({ name: "Sam​Walker" }, "That name has characters we can't show.");
+    await refused({ name: "Sam\u202Eevil" }, "That name has characters we can't show.");
+    await refused({ name: "Sam\u200BWalker" }, "That name has characters we can't show.");
     await refused("{not json", "We couldn't read that name. Try again.");
     await refused("null", "We couldn't read that name. Try again.");
     await refused({}, "We couldn't read that name. Try again.");
@@ -1333,4 +1333,43 @@ test("signing in does not keep the default under the wrong account when a read t
     assert.strictEqual(session.sub, "auth0|a");
     assert.deepStrictEqual(await base.list("accountdefault/"), [], "nothing was stored under either key; me keeps it on a later visit");
   }, { fetchImpl: providerOk({ sub: "auth0|a", name: "Ana" }) });
+});
+
+// --- Joiners in names ---
+// Persian and Indic spellings need the zero-width non-joiner and emoji sequences the zero-width joiner. They are the only
+// format characters a name may hold; every other (bidi controls, zero-width space, word joiner, byte order mark) is refused.
+const PERSIAN = "\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645"; // "mi-khaham", spelt with a ZWNJ
+const FAMILY = "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}\u200D\u{1F466}"; // man, woman, girl, boy joined: 7 code points
+
+test("a name may hold a zero-width non-joiner or joiner, so Persian, Indic and emoji-sequence names are accepted", async () => {
+  assert.deepStrictEqual(usernames.cleanUsername(PERSIAN), { ok: true, name: PERSIAN }, "the non-joiner is kept");
+  assert.deepStrictEqual(usernames.cleanUsername(FAMILY), { ok: true, name: FAMILY });
+  assert.strictEqual(usernames.cleanUsername(FAMILY.repeat(5)).ok, true, "35 code points");
+  assert.strictEqual(usernames.cleanUsername(FAMILY.repeat(6)).error, usernames.USERNAME_ERRORS.tooLong, "42 code points count joiners too");
+  assert.strictEqual(usernames.cleanUsername("\u0915\u094D\u200D\u0937").ok, true, "a Devanagari conjunct with a joiner");
+  await withNameStore(memoryStore(), async () => {
+    for (const name of [PERSIAN, FAMILY]) {
+      const res = await postName(signedInCookie("auth0|9"), { name });
+      assert.strictEqual(res.statusCode, 200);
+      assert.strictEqual(JSON.parse(res.body).name, name);
+    }
+  });
+});
+
+test("every other format character is still refused, and so is a name with nothing but joiners in it", () => {
+  const refused = ["\u202E", "\u202A", "\u2066", "\u200E", "\u200F", "\u061C", "\u200B", "\u2060", "\uFEFF", "\u00AD", "\u2028", "\u0000"];
+  for (const character of refused) {
+    assert.strictEqual(usernames.cleanUsername(`Sa${character}m`).error, usernames.USERNAME_ERRORS.chars, JSON.stringify(character));
+    assert.strictEqual(usernames.cleanUsername(`${PERSIAN}${character}${PERSIAN}`).error, usernames.USERNAME_ERRORS.chars, `${JSON.stringify(character)} beside a name with a joiner`);
+  }
+  for (const nothing of ["\u200C", "\u200D", "\u200D\u200C\u200D", " \u200D "]) assert.strictEqual(usernames.cleanUsername(nothing).error, usernames.USERNAME_ERRORS.chars, JSON.stringify(nothing));
+});
+
+test("the provider's name keeps joiners too, drops other format characters, and is empty when only joiners are left", () => {
+  assert.strictEqual(auth.providerName({ name: PERSIAN }), PERSIAN);
+  assert.strictEqual(auth.providerName({ name: FAMILY }), FAMILY);
+  assert.strictEqual(auth.providerName({ name: "Sa\u200Bm\u202E" }), "Sam");
+  assert.strictEqual(auth.providerName({ name: "\u200D\u200C", nickname: "sam" }), "sam", "joiners alone are not a name, so the nickname is used");
+  assert.strictEqual(auth.providerName({ name: "\u200D" }), "");
+  assert.strictEqual(usernames.cleanUsername(auth.providerName({ name: `${PERSIAN}\u200B\u202E` })).ok, true, "a kept provider name can always be saved back as a chosen name");
 });
