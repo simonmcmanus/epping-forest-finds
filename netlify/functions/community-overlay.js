@@ -5,14 +5,27 @@
 // community-rebuild-scheduled.js, which is what makes other users' reports take about an hour to appear. It lives
 // outside data/**, so it never moves the data cache version.
 const { openStore } = require("./lib/community-store");
-const { reportOutcome, canonicalTarget } = require("./lib/community-consensus");
-const { loadComputed, loadAdminStats, loadScore } = require("./lib/community-computed");
+const { reportOutcome, canonicalTarget, isPlaceTarget } = require("./lib/community-consensus");
+const { loadComputed, loadAdminStats, loadAdminLeaderboard, loadScore } = require("./lib/community-computed");
 const { makeFetchJson } = require("./lib/community-fetch");
 const { sessionFrom } = require("./lib/auth-session");
 const { devicesForRequest, mergeScores } = require("./lib/community-account");
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "";
 const { isAdminRequest } = require("./lib/admin-auth");
+
+// Tests swap the store so nothing lands on disk.
+let storeOverride = null;
+exports.setStore = (store) => { storeOverride = store; };
+const open = (event) => storeOverride || openStore(event);
+
+// Place reports are kept in the snapshot for the admin map and a reporter's own log, but there is no public
+// overlay for places (spec-community.md): the app never gets their entries.
+function publicEntries(overlay) {
+  const entries = Object.create(null);
+  for (const [key, entry] of Object.entries(overlay || {})) if (!isPlaceTarget(key)) entries[key] = entry;
+  return entries;
+}
 
 function queryParam(event, name) {
   return event.queryStringParameters?.[name] || new URLSearchParams(event.rawQuery || "").get(name);
@@ -24,11 +37,20 @@ async function adminStats(event) {
   if (!isAdminRequest(event, ADMIN_PASSWORD)) {
     return { statusCode: 401, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ error: "Unauthorized" }) };
   }
-  const stats = await loadAdminStats(openStore(event), { fetchJson: makeFetchJson(event) });
+  const store = open(event);
+  const fetchJson = makeFetchJson(event);
+  const stats = await loadAdminStats(store, { fetchJson });
+  let leaderboard = null;
+  try {
+    leaderboard = await loadAdminLeaderboard(store, { fetchJson });
+  } catch (error) {
+    // The usual figures still go out; the panel says the leaderboard could not load.
+    console.error("admin leaderboard failed", error && error.message);
+  }
   return {
     statusCode: 200,
     headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
-    body: JSON.stringify(stats),
+    body: JSON.stringify({ ...stats, leaderboard }),
   };
 }
 
@@ -38,7 +60,7 @@ exports.handler = async (event) => {
   const me = queryParam(event, "me");
   // "My score" reads one small shard; only the other views need the whole snapshot.
   if (me && !queryParam(event, "list")) {
-    const store = openStore(event);
+    const store = open(event);
     const devices = await devicesForRequest(store, me, sessionFrom(event));
     const score = mergeScores(await Promise.all(devices.map((d) => loadScore(store, d))));
     return {
@@ -47,9 +69,9 @@ exports.handler = async (event) => {
       body: JSON.stringify(score),
     };
   }
-  const computed = await loadComputed(openStore(event), { fetchJson: makeFetchJson(event) });
+  const computed = await loadComputed(open(event), { fetchJson: makeFetchJson(event) });
   if (me && queryParam(event, "list")) {
-    const store = openStore(event);
+    const store = open(event);
     const devices = await devicesForRequest(store, me, sessionFrom(event));
     const mine = (await Promise.all(devices.map(async (d) => ((await store.get(`mine/${d}`)) || []).map((r) => ({ ...r, deviceId: d }))))).flat().sort((a, b) => b.ts - a.ts);
     const items = ((await store.get("validations")) || {}).items || [];
@@ -77,6 +99,6 @@ exports.handler = async (event) => {
       "Netlify-CDN-Cache-Control": "public, s-maxage=300, stale-while-revalidate=3600",
       ETag: `"c${computed.generatedAt}"`,
     },
-    body: JSON.stringify({ generatedAt: computed.generatedAt, entries: computed.overlay }),
+    body: JSON.stringify({ generatedAt: computed.generatedAt, entries: publicEntries(computed.overlay) }),
   };
 };
