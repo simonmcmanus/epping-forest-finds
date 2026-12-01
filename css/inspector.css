@@ -1977,29 +1977,30 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-stats strong { font-size: 1.35rem; line-height: 1.1; color: var(--ink); }
 .community-stats span { grid-column: 2; font-size: 0.72rem; line-height: 1.2; color: var(--muted); }
 
-.community-log { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 0; }
+/* Each find is its own tile, in the Nearby list's style: the same radius, border, surface, shadow, gap and padding
+   (the shared --tile-* tokens, css/base.css), and the same hover, pressed and focus states below. */
+.community-log { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: var(--tile-gap); }
 .community-log-item {
-  display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center;
-  padding: 10px 12px; border-top: var(--c-hairline); background: transparent;
+  position: relative; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center;
+  padding: var(--tile-padding); border: 1px solid var(--tile-border); border-radius: var(--tile-radius);
+  background: var(--surface); box-shadow: var(--tile-shadow); transition: all 140ms ease;
 }
-.community-log-item:last-child { border-bottom: var(--c-hairline); }
 .community-log-item .community-log-main { flex: 1 1 120px; }
 .community-log-item .community-pill { margin-left: auto; }
 .community-log-item .community-log-error, .community-log-item .community-issue-link { flex: 1 0 100%; }
-.community-log-icon { width: 34px; height: 34px; flex-shrink: 0; border-radius: 10px; display: grid; place-items: center; color: var(--tree); background: rgba(var(--forest-rgb), 0.1); }
+.community-log-icon { width: 44px; height: 44px; flex-shrink: 0; border-radius: 12px; display: grid; place-items: center; color: var(--tree); background: rgba(var(--forest-rgb), 0.1); }
 .community-log-icon:has(.community-log-cat) { position: relative; background: transparent; }
-.community-log-icon .community-log-cat { width: 34px; height: 34px; display: grid; place-items: center; font-size: 1.4rem; line-height: 1; border-radius: 10px; background: rgba(var(--forest-rgb), 0.1); }
-.community-log-icon .community-log-cat-icon { width: 26px; height: 26px; object-fit: contain; }
-.community-log-icon .community-log-badge { position: absolute; right: -4px; bottom: -4px; width: 14px; height: 14px; padding: 2px; box-sizing: border-box; border-radius: 50%; color: #fff; background: var(--forest); box-shadow: 0 0 0 1.5px #fff; }
+.community-log-icon .community-log-cat { width: 44px; height: 44px; display: grid; place-items: center; font-size: 2.2rem; line-height: 1; }
+.community-log-icon .community-log-cat-icon { width: 40px; height: 40px; object-fit: contain; }
+.community-log-icon .community-log-badge { position: absolute; right: -3px; bottom: -3px; width: 16px; height: 16px; padding: 2px; box-sizing: border-box; border-radius: 50%; color: #fff; background: var(--forest); box-shadow: 0 0 0 1.5px #fff; }
 .community-filter { display: flex; gap: 6px; margin-top: 10px; overflow-x: auto; }
 .community-filter-btn { flex: none; min-height: 36px; padding: 0 14px; border-radius: 999px; border: var(--c-hairline); background: #fff; font: inherit; font-size: 0.8rem; font-weight: 700; color: var(--muted); cursor: pointer; }
 .community-filter-btn.is-active { background: var(--tree); border-color: var(--tree); color: #fff; }
 .community-filter-btn:focus-visible { outline: 2px solid var(--tree); outline-offset: 2px; }
 .community-log-main { display: grid; min-width: 0; }
-.community-log-name { font-weight: 800; font-size: 0.92rem; overflow-wrap: anywhere; }
-.community-log-name a { color: var(--ink); text-decoration: none; }
-.community-log-name a:hover { color: var(--tree); text-decoration: underline; }
-.community-log-status { font-size: 0.82rem; color: var(--muted); }
+.community-log-name { font-weight: 800; font-size: 0.95rem; color: #2d3b34; overflow-wrap: anywhere; }
+.community-log-name a { color: inherit; text-decoration: none; }
+.community-log-status { font-size: 0.82rem; font-weight: 600; line-height: 1.35; color: var(--muted); }
 .community-pill {
   justify-self: start; display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px 3px 6px;
   border-radius: 999px; font-size: 0.74rem; font-weight: 800; background: #eef1ed; color: #4f5b53;
@@ -2483,12 +2484,26 @@ dd {
 .community-mine-compact .community-mine-icon .community-icon { width: 14px; height: 14px; }
 .community-mine-details summary strong { flex: 1; min-width: 0; }
 .community-mine-details p { margin: 8px 0 2px 32px; }
-.community-reports { overflow: hidden; border: var(--c-hairline); border-radius: var(--c-radius); background: #fff; box-shadow: var(--c-lift); }
-.community-reports > .settings-section-title { display: flex; align-items: center; gap: 4px; margin: 0; min-height: 52px; padding: 10px 14px; font-size: 1.05rem; font-weight: 800; color: var(--ink); background: #f6f9f5; border-bottom: var(--c-hairline); }
-.community-reports > #communityLog { padding: 0 14px 14px; }
-.community-log-item { position: relative; }
-.community-log-item:hover { background: #f7faf7; }
-.community-log-name a::after { content: ""; position: absolute; inset: 0; border-radius: 12px; }
+/* Your Finds is a list of tiles like Nearby's, so it has no card around it: tiles inside a card would be cards inside a
+   card. The heading and the filter pills stay above the tiles, which sit on the panel as the Nearby rows do. */
+.community-reports { overflow: visible; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.community-reports > .settings-section-title { display: flex; align-items: center; gap: 4px; margin: 0; padding: 10px 2px; font-size: 1.05rem; font-weight: 800; color: var(--ink); }
+.community-reports > #communityLog { padding: 0; }
+.community-log-name a::after { content: ""; position: absolute; inset: -1px; border-radius: var(--tile-radius); }
+/* Only a tile with a link reacts (a feedback row is not a button, so it does not pretend to be one). Hover,
+   pressed and focus are the Nearby rows' states, from the same --tile-* tokens. Pressing "View on GitHub" or
+   "Send again" does not press the tile, since the tile's own link is not what is being activated. */
+.community-log-item:has(.community-log-name a):hover {
+  background: var(--tile-hover-bg); border-color: var(--tile-hover-border); box-shadow: var(--tile-hover-shadow); transform: translateY(-1px);
+}
+.community-log-item:has(.community-log-name a):active:not(:has(.community-issue-link:active, .community-link:active)) {
+  background: var(--tile-press-bg); border-color: var(--tile-press-border); box-shadow: var(--tile-press-shadow); transform: scale(var(--tile-press-scale));
+}
+@media (prefers-reduced-motion: reduce) {
+  .community-log-item:has(.community-log-name a):active:not(:has(.community-issue-link:active, .community-link:active)) { transform: none; }
+}
+.community-log-item:has(.community-log-name a:focus-visible) { outline: 2px solid var(--tree); outline-offset: 2px; }
+.community-log-name a:focus-visible { outline: none; }
 .community-issue-link, .community-log-item .community-link { position: relative; z-index: 1; }
 .community-empty-filter { display: block; margin-top: 12px; padding: 18px 16px; text-align: center; font-size: 0.86rem; line-height: 1.4; color: var(--muted); }
 .community-account-card .community-recover { margin: 0; padding: 8px 0 0; border: 0; border-top: 1px solid rgba(0, 0, 0, 0.08); border-radius: 0; background: none; }

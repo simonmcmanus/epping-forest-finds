@@ -133,6 +133,35 @@ test.describe("Community screen snapshots", () => {
     await expect(log).toHaveScreenshot("community-your-finds-category-icons.png");
   });
 
+  test("snapshot: community screen, Your Finds row pressed", async ({ page }) => {
+    const now = FROZEN_NOW.getTime();
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await page.addInitScript(({ now, treeKey, placeKey }) => {
+      if (localStorage.getItem("seeded-row-pressed")) return;
+      localStorage.setItem("seeded-row-pressed", "1");
+      localStorage.setItem("ff-community-local-v1", JSON.stringify({
+        [treeKey]: { id: "snap-pressed-tree", kind: "tree", status: "VERIFIED", ts: now - 60_000 },
+        [placeKey]: { id: "snap-pressed-place", kind: "place", status: "OPEN_CONFIRMED", name: "Bald Faced Stag", ts: now - 120_000 },
+        "feedback:snap-pressed-fb": { id: "snap-pressed-fb", kind: "feedback", status: "FEEDBACK", name: "A note", ts: now - 180_000 },
+      }));
+    }, { now, treeKey: `tree:${FIXTURE_TREE.recordNumber}`, placeKey: `place:id:${PLACE.id}` });
+    await mockCommunity(page, { me: { signedIn: false } });
+    await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+    await page.click("#reportToggle");
+    const rows = page.locator(".community-log-item");
+    await expect(rows).toHaveCount(3);
+    // The pressed tile sinks only for visitors who allow motion, so motion is on for this one.
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    // Held down (a finger's press looks the same): the tree's tile, with the other two at rest around it.
+    const pressed = rows.filter({ hasText: "English Oak" });
+    await pressed.hover({ position: { x: 8, y: 8 } });
+    await page.mouse.down();
+    await expect.poll(() => pressed.evaluate((el) => el.matches(":active"))).toBe(true);
+    expect(await rows.filter({ hasText: "A note" }).evaluate((el) => el.matches(":active")), "only the pressed tile is held down").toBe(false);
+    await settle(page);
+    await expect(page.locator("#communityLog")).toHaveScreenshot("community-your-finds-row-pressed.png");
+  });
+
   test("snapshot: community screen, Your Finds loading", async ({ page }) => {
     await page.clock.setFixedTime(FROZEN_NOW);
     await mockCommunity(page, { me: { signedIn: false } });

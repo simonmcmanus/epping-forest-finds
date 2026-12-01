@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, FIXTURE_TREE, skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForFrames } = require("./helpers");
+const { setup, FIXTURE_TREE, skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForFrames, waitForUiToSettle } = require("./helpers");
 const businessIndex = require("../../data/business-slugs.json");
 const PLACE = businessIndex.entries.find((e) => e.key === "pubs" && e.lat != null);
 
@@ -1659,5 +1659,135 @@ test.describe("Reward on Nearby after a tree check", () => {
     await expect(page.locator("#inspectorBody .tree-detail")).toHaveCount(0);
     await expect(page.locator("#communityAnnounce")).toHaveText("Verified. No points from this distance.");
     expect(errors).toEqual([]);
+  });
+});
+
+// Each find under "Your Finds" is its own tile in the Nearby list's style, with the same hover, pressed and focus states.
+// Only a tile with a link reacts: a tile with nothing to open does not pretend to be a button. The colours the browser has
+// resolved are read back, so these assert what a walker sees.
+test.describe("Your Finds tiles", () => {
+  const rgba = (css) => {
+    const [r, g, b, a = 1] = /** @type {string[]} */ (css.match(/[\d.]+/g)).map(Number);
+    return { r, g, b, a };
+  };
+
+  async function openYourFinds(page) {
+    const json = (body) => ({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+    await page.route(OVERLAY_URL, (route) => route.fulfill(json({ generatedAt: 1, entries: {} })));
+    await page.route("**/api/auth/me", (route) => route.fulfill(json({ signedIn: false })));
+    await page.route(/\/api\/community\/overlay\?me=/, (route) => {
+      const url = new URL(route.request().url());
+      return route.fulfill(json(url.searchParams.get("list") ? { generatedAt: 1, reports: [] } : { points: 1, reports: 1, verified: 1, confirmed: 0, validated: 0, fixed: 0, generatedAt: 1 }));
+    });
+    // A refused report, so the tree's tile has "Send again"; nothing is ever really sent.
+    await page.route(REPORT_URL, (route) => route.abort());
+    const now = Date.now();
+    await page.addInitScript(({ now, treeKey, placeKey }) => {
+      if (localStorage.getItem("seeded-finds-tiles")) return;
+      localStorage.setItem("seeded-finds-tiles", "1");
+      localStorage.setItem("ff-community-local-v1", JSON.stringify({
+        [treeKey]: { id: "tile-tree", kind: "tree", status: "NOT_HERE", ts: now - 60_000, failed: "That report was refused." },
+        [placeKey]: { id: "tile-place", kind: "place", status: "CLOSED", name: "Bald Faced Stag", ts: now - 120_000, issueUrl: "https://github.com/example/example/issues/1" },
+        "feedback:tile-note": { id: "tile-note", kind: "feedback", status: "FEEDBACK", name: "A note", ts: now - 180_000 },
+      }));
+    }, { now, treeKey: `tree:${FIXTURE_TREE.recordNumber}`, placeKey: `place:id:${PLACE.id}` });
+    // The tree's page first, so the tree and place data are loaded and the tiles link; then the Community screen.
+    await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+    // The screen redraws its list when the score and the report list land, so let both land before a tile is pressed.
+    const landed = Promise.all([
+      page.waitForResponse((r) => /community\/overlay\?me=/.test(r.url()) && !r.url().includes("list=")),
+      page.waitForResponse((r) => /community\/overlay\?me=/.test(r.url()) && r.url().includes("list=")),
+    ]);
+    await page.click("#reportToggle");
+    await landed;
+    await expect(page.locator(".community-log-item")).toHaveCount(3);
+    await waitForUiToSettle(page);
+    await waitForFrames(page, 10);
+    return {
+      tree: page.locator(".community-log-item").filter({ hasText: "Couldn't send" }),
+      place: page.locator(".community-log-item").filter({ hasText: "Bald Faced Stag" }),
+      note: page.locator(".community-log-item").filter({ hasText: "A note" }),
+    };
+  }
+
+  /** What the tile looks like right now, once its transitions have ended. */
+  async function looks(page, tile) {
+    await waitForUiToSettle(page);
+    await expect.poll(() => tile.evaluate((el) => el.getAnimations().length)).toBe(0);
+    return tile.evaluate((el) => {
+      const cs = getComputedStyle(el);
+      return { background: cs.backgroundColor, border: cs.borderTopColor, width: el.getBoundingClientRect().width };
+    });
+  }
+
+  async function holdDown(page, target, position) {
+    await target.hover(position ? { position } : undefined);
+    await page.mouse.down();
+    await expect.poll(() => target.evaluate((el) => el.matches(":active"))).toBe(true);
+  }
+
+  async function letGo(page) {
+    // Off the tile first, so releasing does not open or send anything.
+    await page.mouse.move(1, 1);
+    await page.mouse.up();
+  }
+
+  test("a Your Finds tile with a link fills with a green tint and deepens its border while pressed, as a Nearby row does", async ({ page }) => {
+    const { place } = await openYourFinds(page);
+    await page.mouse.move(1, 1);
+    const rest = await looks(page, place);
+    await place.hover({ position: { x: 8, y: 8 } });
+    const hover = await looks(page, place);
+    await holdDown(page, place, { x: 8, y: 8 });
+    const pressed = await looks(page, place);
+    await letGo(page);
+    expect(hover.background, "hovering changes the fill").not.toBe(rest.background);
+    expect(pressed.background, "pressing changes it again").not.toBe(hover.background);
+    const fill = rgba(pressed.background);
+    expect(fill.g, "the pressed fill leans green").toBeGreaterThan(fill.r);
+    expect(fill.g).toBeGreaterThan(fill.b);
+    expect(rgba(pressed.border).a, "the pressed border is deeper than the hover border").toBeGreaterThan(rgba(hover.border).a);
+  });
+
+  test("a Your Finds tile with no link does not react to hover or pressing", async ({ page }) => {
+    const { note } = await openYourFinds(page);
+    await expect(note.locator("a")).toHaveCount(0);
+    await page.mouse.move(1, 1);
+    const rest = await looks(page, note);
+    await note.hover();
+    expect(await looks(page, note), "hovering it changes nothing").toEqual(rest);
+    await holdDown(page, note);
+    expect(await looks(page, note), "pressing it changes nothing").toEqual(rest);
+    await letGo(page);
+  });
+
+  test("pressing a tile's Send again or View on GitHub does not press the tile itself", async ({ page }) => {
+    const { tree, place } = await openYourFinds(page);
+    // Pressing the tile's body is what presses it.
+    await holdDown(page, tree, { x: 8, y: 8 });
+    const pressedFill = (await looks(page, tree)).background;
+    await letGo(page);
+    // Pressing the secondary controls is not: the tile stays as hovered, and neither control is activated.
+    await tree.hover();
+    const hoverFill = (await looks(page, tree)).background;
+    expect(hoverFill).not.toBe(pressedFill);
+    await holdDown(page, tree.getByRole("button", { name: "Send again" }));
+    expect((await looks(page, tree)).background, "Send again held down").toBe(hoverFill);
+    await letGo(page);
+    await place.hover();
+    const placeHover = (await looks(page, place)).background;
+    await holdDown(page, place.getByRole("link", { name: "View on GitHub" }));
+    expect((await looks(page, place)).background, "View on GitHub held down").toBe(placeHover);
+    await letGo(page);
+  });
+
+  test("keyboard focus on a tile's link outlines the whole tile, not just the name", async ({ page }) => {
+    const { place } = await openYourFinds(page);
+    const link = place.locator(".community-log-name a");
+    await place.scrollIntoViewIfNeeded();
+    for (let i = 0; i < 80 && !(await link.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press("Tab");
+    await expect(link).toBeFocused();
+    await expect.poll(() => place.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("solid");
+    expect(await link.evaluate((el) => getComputedStyle(el).outlineStyle), "the name text carries no ring of its own").toBe("none");
   });
 });

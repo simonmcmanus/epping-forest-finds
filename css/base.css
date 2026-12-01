@@ -43,6 +43,8 @@
      the two lists cannot drift. Pressed sinks the tile (scale, a smaller shadow) into a light green-tinted
      fill with a deeper green border: a grey fill reads as disabled, and the beyond-radius rows are grey. */
   --tile-radius: 14px;
+  --tile-padding: 9px 12px;
+  --tile-gap: 5px;
   --tile-border: rgba(0, 0, 0, 0.08);
   --tile-shadow: 0 2px 7px rgba(27, 65, 43, 0.06);
   --tile-hover-bg: var(--surface-soft);
