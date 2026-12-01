@@ -15761,7 +15761,7 @@ test("a high-value tree's check card says plainly what a check earns, only while
     setCommunityOverlay(5, { "tree:930002": { s: "verified", n: 1, t: 1 }, "tree:930003": { s: "confirmed", n: 2, t: 1 } });
     const never = card("930001");
     assert.ok(never.includes("community-check-high-value"));
-    assert.ok(never.includes("Nobody has checked this tree yet. Verify it within 10 m to earn 1 point, plus 1 more when someone else confirms it."));
+    assert.ok(never.includes("Not verified yet. Within 10 m you earn 1 point, plus 1 once confirmed."));
     const second = card("930002");
     assert.ok(second.includes("community-check-high-value"));
     assert.ok(second.includes("One person has checked this tree. Verify it within 10 m to earn 2 points."));

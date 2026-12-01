@@ -432,7 +432,7 @@ test.describe("High-value trees in the Nearby list", () => {
     await openTreePage(page, rows[0].key);
     const card = page.locator("#inspectorBody .community-check").first();
     await expect(card).toHaveClass(/community-check-high-value/);
-    await expect(card).toContainText("Nobody has checked this tree yet. Verify it within 10 m to earn 1 point, plus 1 more when someone else confirms it.");
+    await expect(card).toContainText("Not verified yet. Within 10 m you earn 1 point, plus 1 once confirmed.");
     expect(await card.evaluate((el) => getComputedStyle(el).borderTopColor)).toBe("rgb(197, 139, 0)");
     // The sentence leads the card, so it is on screen without scrolling.
     await expect(card.locator(".community-high-value-note")).toBeInViewport({ ratio: 1 });
@@ -454,7 +454,7 @@ test.describe("High-value trees in the Nearby list", () => {
     overlay.available = true;
     await page.evaluate(() => communityLoadOverlay());
     await expect(card).toHaveClass(/community-check-high-value/);
-    await expect(card).toContainText("Nobody has checked this tree yet");
+    await expect(card).toContainText("Not verified yet");
   });
 
   test("a hovered gold row keeps its own border clear so the ring is not tinted", async ({ page }) => {
@@ -468,7 +468,7 @@ test.describe("High-value trees in the Nearby list", () => {
   });
 
   for (const [name, entries, words] of [
-    ["unchecked", {}, "Nobody has checked this tree yet. Verify it within 10 m to earn 1 point, plus 1 more when someone else confirms it."],
+    ["unchecked", {}, "Not verified yet. Within 10 m you earn 1 point, plus 1 once confirmed."],
     ["verified once", { "tree:17338": { s: "verified", n: 1, t: 1 } }, "One person has checked this tree. Verify it within 10 m to earn 2 points."],
   ]) {
     test(`far away at 320 px the folded card still shows the ${name} sentence without scrolling or clipping`, async ({ page }) => {
@@ -508,7 +508,7 @@ test.describe("High-value trees in the Nearby list", () => {
   });
 
   for (const [which, index, words, name] of [
-    ["not checked yet", 0, "Nobody has checked this tree yet", "tree-detail-high-value-unchecked.png"],
+    ["not checked yet", 0, "Not verified yet", "tree-detail-high-value-unchecked.png"],
     ["needs a second check", 1, "One person has checked this tree", "tree-detail-high-value-second.png"],
   ]) {
     test(`snapshot: tree detail, high-value check card (${which})`, async ({ page }) => {

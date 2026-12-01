@@ -141,7 +141,7 @@ test.describe("Check card while walking up to a tree", () => {
     await expect(card.locator(".community-quiet-toggle")).toContainText(/\d+(\.\d)? (m|km) away/);
     // Nobody has checked this tree (the real overlay is empty), so it leads with the high-value sentence, which
     // carries the 10 m rule in place of the usual "points need you within 10 m".
-    await expect(card.locator(".community-quiet-toggle")).toContainText("Verify it within 10 m to earn 1 point");
+    await expect(card.locator(".community-quiet-toggle")).toContainText("Within 10 m you earn 1 point");
     await expect(card.locator(".community-quiet-toggle")).not.toContainText(/walk up to it/i);
 
     await walkTo(page, context, 120);

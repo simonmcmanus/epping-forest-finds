@@ -809,7 +809,7 @@ function communityVerifyPoints(highValue = "") {
 
 // The one plain sentence on a high-value tree's check card.
 function communityHighValueNote(highValue) {
-  if (highValue === "unchecked") return `Nobody has checked this tree yet. Verify it within ${COMMUNITY_NEAR_METRES} m to earn ${communityPointsPhrase(COMMUNITY_POINTS.verify)}, plus ${COMMUNITY_POINTS.verifyConfirmed} more when someone else confirms it.`;
+  if (highValue === "unchecked") return `Not verified yet. Within ${COMMUNITY_NEAR_METRES} m you earn ${communityPointsPhrase(COMMUNITY_POINTS.verify)}, plus ${COMMUNITY_POINTS.verifyConfirmed} once confirmed.`;
   if (highValue === "second") return `One person has checked this tree. Verify it within ${COMMUNITY_NEAR_METRES} m to earn ${communityPointsPhrase(communityVerifyPoints("second"))}.`;
   return "";
 }
