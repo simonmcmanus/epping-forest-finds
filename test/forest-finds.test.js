@@ -3919,14 +3919,16 @@ test("a zoom gesture made while browsing outlives the browse: the button shows o
 // Plain Nearby with a real fix and the phone held up facing north, over seven trees 60 to 200 m out spread round the
 // compass (so the nearest five are not all ahead). map3d is full 3D (first-person pivot, what is behind you culled);
 // off is the production default, a gentle tilt. Puts the shared app back flat afterwards.
-function withTiltedNearby({ map3d = true, beta = 60, heading = 0 } = {}, run) {
+// `ahead` puts all seven in front of a north-facing phone instead of round the compass: the farther of the nearest five
+// out to its left and right, the rest close to straight ahead.
+function withTiltedNearby({ map3d = true, beta = 60, heading = 0, ahead = false } = {}, run) {
   resetData(app);
   app.state.dataLoaded = true;
   app.state.map3dEnabled = map3d;
   app.state.userLocation = { ...makePoint(app, 51.665, 0.045), isDefault: false };
   app.state.overviewFilters = ["trees"];
   [60, 70, 80, 90, 100, 150, 200].forEach((metres, i) => {
-    const angle = i * 2.1;
+    const angle = ahead ? [0, 0.3, -0.3, 1.45, -1.45, 0.1, 0.2][i] : i * 2.1;
     const latitude = 51.665 + (metres * Math.cos(angle)) / 111320;
     const longitude = 0.045 + (metres * Math.sin(angle)) / (111320 * Math.cos(51.665 * Math.PI / 180));
     app.state.trees.push({ id: `tilt-${i}`, recordNumber: `${9700 + i}`, commonName: `Tilt ${i}`, ...makePoint(app, latitude, longitude) });
@@ -4120,6 +4122,17 @@ test("a tilted camera fills the map with the nearest five instead of huddling th
       const label = `3D ${map3d}, phone at ${beta} degrees`;
       assert.ok(rows.drawn > 0 && rows.visible === rows.drawn, `${label}: every framed row the view draws is on screen`);
       assert.ok(rows.reach > 0.2, `${label}: the farthest of them sits well out from you (${rows.reach.toFixed(2)} of the short side)`);
+    });
+  }
+});
+
+test("full 3D never crops the farther of the nearest five: all of them ahead of you stay on screen", () => {
+  for (const beta of [35, 60, 85]) {
+    withTiltedNearby({ map3d: true, beta, heading: 0, ahead: true }, () => {
+      refitNearbyCamera();
+      const rows = nearbyRowsDrawnOnScreen();
+      assert.equal(rows.drawn, 5, "precondition: all five are ahead, so full 3D draws them all");
+      assert.equal(rows.visible, 5, `phone at ${beta} degrees: none of the five is cut off by the zoom`);
     });
   }
 });
