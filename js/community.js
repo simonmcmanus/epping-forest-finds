@@ -2929,9 +2929,19 @@ function communityMarksChanged() {
 }
 
 // --- Sign-in: optional. Points work anonymously; an account lets them follow the person across devices ---
+// While the account is being found out, a browser that remembers a signed-in person reserves the room their
+// line will take (the sentence, then the Change name / Sign out row, and the picture when there is one), so the
+// screen below it does not move when the answer arrives.
+function communityLoadingLineClass() {
+  const known = communityReadAccount();
+  if (!(known && known.signedIn) || Native.isNative) return "is-loading";
+  // A name long enough to wrap onto a second line on a phone takes one more line.
+  return `is-loading is-expecting-account${accountAvatarHtml(known) ? " has-avatar" : ""}${String(known.name || "").length > 27 ? " has-long-name" : ""}`;
+}
+
 function communityAccountHtml() {
   return `<section class="community-account" id="communityAccount" aria-live="polite">
-      <p class="community-account-line is-loading" data-account="line"><span class="community-skel-text" aria-hidden="true"></span></p>
+      <p class="${"community-account-line " + communityLoadingLineClass()}" data-account="line"><span class="community-skel-text" aria-hidden="true"></span></p>
       <div data-account="name" aria-live="off"></div>
       <div data-account="note"></div>
       <div data-account="recover" hidden>${communityRecoveryHtml()}</div>
@@ -3012,8 +3022,7 @@ function communityResetAccount() {
   const host = document.getElementById("communityAccount");
   if (!host) return;
   const line = host.querySelector('[data-account="line"]');
-  line.classList.add("is-loading");
-  line.classList.remove("community-account-quiet", "is-identity-failed");
+  line.className = `community-account-line ${communityLoadingLineClass()}`;
   line.innerHTML = `<span class="community-skel-text" aria-hidden="true"></span>`;
   host.querySelector('[data-account="note"]').innerHTML = "";
   host.querySelector('[data-account="name"]').innerHTML = "";

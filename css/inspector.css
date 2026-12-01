@@ -2509,7 +2509,9 @@ dd {
 .account-avatar { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; flex: none; vertical-align: middle; margin-right: 10px; background: rgba(0, 0, 0, 0.06); }
 .community-account-line a { color: var(--tree); font-weight: 700; }
 /* Change name and Sign out sit together at the end of the line, each a 44px target. */
-.community-account-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0 4px; flex: none; max-width: 100%; margin-left: auto; }
+/* On its own row under the sentence, so the line is the same height whatever the name (a short name would fit
+   beside the buttons on one phone and wrap on another); its 44px targets overlap the empty margins around them. */
+.community-account-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; flex: 1 1 100%; margin: -6px 0 -6px -8px; }
 .community-account-actions a, .community-account-actions .community-link { min-height: 44px; display: inline-flex; align-items: center; padding: 0 8px; font: inherit; font-weight: 700; color: var(--tree); text-decoration: underline; }
 /* The inline display-name editor (its own slot in the account section) and its saved note. The card matches
    .community-account-card, and Save is the shared .community-send primary button. */
@@ -2568,6 +2570,12 @@ dd {
 .community-hero.is-loading .community-hero-badges[data-hero="badges"][hidden] { display: block; min-height: 40px; visibility: hidden; }
 .community-skel-text { width: 220px; height: 0.9em; }
 .community-account-line.is-loading { min-height: 1.3em; }
+/* A remembered signed-in person: hold the height the resolved line will take (sentence, then the 44px row;
+   a picture makes the sentence row 36px, a long name wraps to a second line). */
+.community-account-line.is-loading.is-expecting-account { min-height: 48px; }
+.community-account-line.is-loading.is-expecting-account.has-long-name { min-height: 64px; }
+.community-account-line.is-loading.is-expecting-account.has-avatar { min-height: 68px; }
+.community-account-line.is-loading.is-expecting-account.has-avatar.has-long-name { min-height: 84px; }
 .community-skel-rows span { height: 56px; border-radius: 12px; margin-top: 8px; }
 @media (prefers-reduced-motion: reduce) { .community-hero.is-loading [data-hero], .community-skel-text, .community-skel-rows span { animation: none; } }
 .community-hero-badges { margin-top: 12px; }

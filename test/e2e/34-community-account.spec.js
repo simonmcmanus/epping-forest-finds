@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, FIXTURE_TREE, waitForFrames } = require("./helpers");
+const { setup, FIXTURE_TREE, waitForFrames, skipOnboarding, mockCowApi } = require("./helpers");
 
 const OVERLAY_URL = "**/api/community/overlay**";
 const ME_URL = "**/api/auth/me";
@@ -1061,6 +1061,39 @@ test.describe("Community display name", () => {
     await expect(account.getByLabel("Display name")).toBeFocused();
     expect(await sideways()).toEqual({ outside: 0, scrolls: 0 });
   });
+
+  // The screen is drawn once and later renders only fill it in: when a remembered signed-in account resolves, the
+  // account line takes the room it reserved, so the hero below it does not jump.
+  const LONG_NAME = "Bartholomew Featherstonehaugh-Cholmond";
+  const TINY_PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
+  const PICTURE_URL = "https://pictures.example.test/sam.png";
+  for (const [label, viewport] of [["360px phone", { width: 360, height: 740 }], ["393px phone", { width: 393, height: 851 }], ["desktop panel", { width: 1280, height: 720 }]]) {
+    for (const [what, extra, name] of [["a short name", {}, "Sam Walker"], ["a 40-character name", {}, LONG_NAME], ["a short name and a picture", { picture: PICTURE_URL }, "Sam Walker"], ["a 40-character name and a picture", { picture: PICTURE_URL }, LONG_NAME]]) {
+      test(`the hero does not move when a remembered signed-in account resolves: ${what}, ${label}`, async ({ page }) => {
+        const me = { signedIn: true, name, defaultName: name, custom: false, account: "acct-sam", ...extra };
+        let release;
+        const held = new Promise((resolve) => { release = resolve; });
+        await skipOnboarding(page);
+        await mockCowApi(page);
+        await page.addInitScript((remembered) => localStorage.setItem("ff-community-account-v1", JSON.stringify(remembered)), me);
+        await page.route(OVERLAY_URL, (route) => route.fulfill(json({ generatedAt: 1, entries: {} })));
+        await page.route(LINK_URL, (route) => route.fulfill(json({ ok: true })));
+        await page.route(PICTURE_URL, (route) => route.fulfill({ status: 200, contentType: "image/png", body: TINY_PNG }));
+        await page.route(ME_URL, async (route) => { await held; return route.fulfill(json(me)); });
+        await page.setViewportSize(viewport);
+        await page.goto("/community", { waitUntil: "domcontentloaded" });
+        const line = page.locator("#communityAccount [data-account='line']");
+        await expect(line).toHaveClass(/is-loading/);
+        const heroTop = () => page.locator("#communityContributions").evaluate((el) => el.getBoundingClientRect().top);
+        const before = await heroTop();
+        release();
+        await expect(page.locator("#communityAccount")).toContainText("Signed in as");
+        if (extra.picture) await expect(page.locator("#communityAccount img")).toBeVisible();
+        const after = await heroTop();
+        expect(Math.abs(after - before)).toBeLessThanOrEqual(1);
+      });
+    }
+  }
 
   test("on a 360px phone the editor fits with a long name, with 44px controls and a field that does not zoom", async ({ page }) => {
     const longName = "Bartholomew Featherstonehaugh-Cholmondeley";
