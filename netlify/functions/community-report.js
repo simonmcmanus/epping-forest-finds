@@ -41,7 +41,8 @@ exports.handler = async (event) => {
     lat: input.lat == null ? undefined : Number(input.lat),
     lon: input.lon == null ? undefined : Number(input.lon),
     tagNumber: typeof input.tagNumber === "string" || typeof input.tagNumber === "number" ? String(input.tagNumber).trim().slice(0, 20) : undefined,
-    accuracy: input.accuracy == null ? undefined : Number(input.accuracy),
+    // A boolean must not become 0 or 1, so it is passed on unconverted for validateReport to refuse.
+    accuracy: input.accuracy == null ? undefined : typeof input.accuracy === "boolean" ? input.accuracy : Number(input.accuracy),
     newLat: input.newLat == null ? undefined : Number(input.newLat),
     newLon: input.newLon == null ? undefined : Number(input.newLon),
     adventure: input.adventure === true,

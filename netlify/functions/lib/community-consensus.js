@@ -60,6 +60,8 @@ function validateReport(r) {
   if (!/^[A-Za-z0-9_-]{8,64}$/.test(String(r.deviceId || "")) || RESERVED_KEYS.has(r.deviceId)) return "bad deviceId";
   const cls = statusClass(r.kind, r.status);
   if (!cls) return "unknown kind/status";
+  // Accuracy is optional, but when sent it is a finite, non-negative number (never a boolean).
+  if (r.accuracy !== undefined && (typeof r.accuracy !== "number" || !Number.isFinite(r.accuracy) || r.accuracy < 0)) return "bad accuracy";
   if (cls === "new") {
     if (!Number.isFinite(r.lat) || !Number.isFinite(r.lon)) return "new reports need a position";
     if (r.kind === "tree") {
@@ -69,6 +71,9 @@ function validateReport(r) {
     }
   } else if (typeof r.target !== "string" || !/^(tree|place):\S{1,74}$/.test(r.target)) {
     return "bad target";
+  } else if (r.kind === "tree" && (!Number.isFinite(r.targetLat) || !Number.isFinite(r.targetLon))) {
+    // The server holds no trusted tree position, so the 10 m check needs the one the reporter sent.
+    return "a tree report needs the tree's position";
   }
   if (r.status === "MOVED" && (!Number.isFinite(r.newLat) || !Number.isFinite(r.newLon))) return "MOVED needs newLat/newLon";
   return null;

@@ -145,4 +145,22 @@ async function betaMember(store, session) {
   }
 }
 
-module.exports = { ALPHABET, CODE_RE, normalizeCode, generateCode, createCode, listCodes, revokeCode, redeem, betaMember };
+// account key -> the note on the beta code that account claimed, for the admin leaderboard. Revoked codes still
+// name their claimant. A claim by a since-merged sign-in is followed to the account it became. When one account
+// holds several codes the oldest claim wins, then the lower code, so the name never depends on listing order.
+async function loadBetaNotes(store) {
+  const { canonicalAccount } = require("./community-account");
+  const claims = [];
+  for (const key of await store.list(CODE_PREFIX)) {
+    const code = normalizeCode(String(key).slice(-5));
+    const record = code && (await store.get(`${CODE_PREFIX}${code}`));
+    if (!record || !record.claimedBy || !String(record.note || "").trim()) continue;
+    claims.push({ code, at: Number(record.claimedAt) || 0, note: String(record.note).trim(), account: await canonicalAccount(store, record.claimedBy) });
+  }
+  claims.sort((x, y) => x.at - y.at || (x.code < y.code ? -1 : x.code > y.code ? 1 : 0));
+  const notes = new Map();
+  for (const c of claims) if (!notes.has(c.account)) notes.set(c.account, c.note);
+  return notes;
+}
+
+module.exports = { loadBetaNotes, ALPHABET, CODE_RE, normalizeCode, generateCode, createCode, listCodes, revokeCode, redeem, betaMember };

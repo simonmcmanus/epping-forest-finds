@@ -573,9 +573,24 @@ function communityNearestClueSlotHtml(type, item) {
   return `<span class="nearest-community-slot" data-community-clue-target="${escapeHtml(target)}">${communityNearestClueInnerHtml(target)}</span>`;
 }
 
+// A row for something the user has verified keeps a faint green tint (the class is rendered with the
+// row and kept in step by communityRefreshVerifiedSlots), so verified items stay marked on later visits.
+function communityNearestRowStateClass(type, item) {
+  const target = communityNearestTarget(type, item);
+  return target && communityNearestRowIsVerified(target) ? " is-verified" : "";
+}
+
+function communityNearestRowIsVerified(target) {
+  if (!target || !communityEnabled()) return false;
+  const mine = communityReadLocal()[target];
+  return Boolean(mine && (mine.status === "VERIFIED" || mine.status === "OPEN_CONFIRMED"));
+}
+
 function communityRefreshVerifiedSlots() {
   communityLiveAll(".nearest-community-slot").forEach((slot) => {
     slot.innerHTML = communityNearestClueInnerHtml(slot.dataset.communityClueTarget);
+    const row = slot.closest(".nearest-item");
+    if (row) row.classList.toggle("is-verified", communityNearestRowIsVerified(slot.dataset.communityClueTarget));
   });
   // A tree detail can be rendered before the optimistic report has been written (or while the
   // feature gate is finishing). Keep the header slot in sync with the place flow so a newly
@@ -1464,10 +1479,104 @@ function communityAnswered(section, hadFocus) {
   if (entry) communityAnnounce(`Saved. You reported: ${COMMUNITY_STATUS_TEXT[entry.status] || entry.status}. Thanks for checking.`);
 }
 
-async function communityHandleChoice(button) {
+// Whether this tree check was made on that tree's own detail screen, which is the one a check leaves.
+function communityTreeDetailIsOpen(target) {
+  const sel = typeof state !== "undefined" ? state.selected : null;
+  return Boolean(sel && sel.type === "tree" && sel.item && communityTreeTarget(sel.item) === target);
+}
+
+// What the visible thank-you says: the same text as the announcement.
+function communityThanksText(target, positive) {
+  if (!positive) return "Thanks, reported.";
+  const mine = communityReadLocal()[target];
+  // A confirmed place never leaves the device, so there is nothing to send later.
+  if (mine && mine.kind === "place") return "Confirmed. Thanks, that's one more checked.";
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return "Saved on this device. It will send when you're back online.";
+  if (mine && mine.far) return "Verified. No points from this distance.";
+  return "Verified. Thanks, that's one more checked.";
+}
+
+let communityThanksTimer = null;
+
+// One line above the Nearby list, empty (and so hidden) when there is nothing to say.
+function communityShowThanks(text) {
+  const list = document.querySelector("#inspectorBody .nearest-list");
+  if (!list || !list.parentNode) return;
+  let el = document.getElementById("communityThanks");
+  if (!el || !el.isConnected) {
+    el = document.createElement("p");
+    el.id = "communityThanks";
+    el.className = "community-status community-thanks";
+    el.setAttribute("aria-hidden", "true"); // announced once by communityAnnounce
+  }
+  list.parentNode.insertBefore(el, list);
+  el.textContent = text;
+  clearTimeout(communityThanksTimer);
+  communityThanksTimer = setTimeout(() => { el.textContent = ""; el.remove(); }, 7000);
+}
+
+// Whether this place check was made on that place's own detail screen.
+function communityPlaceDetailIsOpen(target) {
+  const sel = typeof state !== "undefined" ? state.selected : null;
+  return Boolean(sel && sel.type === "landmark" && sel.item && communityNearestTarget("landmark", sel.item) === target);
+}
+
+// After a tree check the user goes back to Nearby by the ordinary return (same slide), and the row for the
+// tree just checked plays its reward once that slide has finished. The announcement is made at once.
+function communityReturnToNearbyWithReward(target, positive, keyboard = false) {
+  const text = communityThanksText(target, positive);
+  communityAnnounce(text);
+  if (typeof goToInitialView !== "function") return;
+  goToInitialView();
+  const slide = typeof _transitionAnimation !== "undefined" ? _transitionAnimation : null;
+  const play = () => communityPlayRowReward(target, positive, text, keyboard);
+  // A slide that is cancelled (Back, another tree) never plays the reward: its screen is gone.
+  if (slide && slide.finished) slide.finished.then(play, () => {});
+  else requestAnimationFrame(play);
+}
+
+function communityPlayRowReward(target, positive, text, keyboard = false) {
+  // Only if Nearby is what is on screen now (not a selection, Filters or Search opened meanwhile).
+  if (typeof state !== "undefined" && (state.selected || state.filterScreenOpen || state.searchScreenOpen)) return;
+  if (text) communityShowThanks(text);
+  const slot = communityLiveAll(".nearest-community-slot").find((el) => el.dataset.communityClueTarget === target);
+  const row = slot && slot.closest(".nearest-item");
+  if (keyboard) {
+    // The screen the keyboard user was on is gone: land on the row, or failing that the Nearby heading.
+    const heading = document.getElementById("inspectorTitle");
+    if (row) row.focus({ preventScroll: true });
+    else if (heading) { heading.setAttribute("tabindex", "-1"); heading.focus({ preventScroll: true }); }
+  }
+  if (!row) return;
+  // Bring the row into view so the reward is never played unseen.
+  row.scrollIntoView({ block: "nearest", behavior: "auto" });
+  const cls = positive ? "is-just-verified" : "is-just-reported";
+  row.classList.remove("is-just-verified", "is-just-reported");
+  void row.offsetWidth; // restart this row's sequence from the top
+  row.classList.add(cls);
+  // Nothing animating (reduced motion): the static border is shown briefly, then the class is cleared.
+  setTimeout(() => {
+    if (row.isConnected && !row.getAnimations({ subtree: true }).length) row.classList.remove(cls);
+  }, 1200);
+}
+
+if (typeof document !== "undefined" && document.addEventListener) {
+  // The row's wash is the longest part of the sequence; when it ends or is cancelled the celebration is over.
+  const endReward = (event) => {
+    const row = event.target;
+    if (!row || !row.classList || !/^nearest-wash/.test(event.animationName)) return;
+    row.classList.remove("is-just-verified", "is-just-reported");
+  };
+  document.addEventListener("animationend", endReward);
+  document.addEventListener("animationcancel", endReward);
+}
+
+// `event` is the click itself: detail 0 is a keyboard or assistive-technology activation, 1 or more a pointer click.
+async function communityHandleChoice(button, event) {
   const section = button.closest(".community-check");
   if (!section) return;
   const hadFocus = section.contains(document.activeElement);
+  const keyboard = hadFocus && Boolean(event) && event.detail === 0;
   const statusEl = section.querySelector(".community-status");
   const status = button.dataset.status;
   const target = section.dataset.communityTarget;
@@ -1488,6 +1597,11 @@ async function communityHandleChoice(button) {
   delete section.dataset.editing;
   communityRefreshSections();
   communityRefreshVerifiedSlots();
+  // The first-location adventure keeps its own +10 card on this screen, so that check stays put.
+  if (section.dataset.adventure !== "1" && communityTreeDetailIsOpen(target)) {
+    communityReturnToNearbyWithReward(target, status === "VERIFIED", keyboard);
+    return;
+  }
   communityAnswered(section, hadFocus);
 }
 
@@ -2270,11 +2384,12 @@ async function communitySubmitPlace(section, status, note, photo = null) {
   if (typeof requestDraw === "function") requestDraw();
 }
 
-async function communityHandlePlaceChoice(button) {
+async function communityHandlePlaceChoice(button, event) {
   const section = button.closest(".community-check");
   if (!section) return;
   const status = button.dataset.status;
   const hadFocus = section.contains(document.activeElement);
+  const keyboard = hadFocus && Boolean(event) && event.detail === 0;
   if (status === "OPEN_CONFIRMED") {
     await communitySubmitPlace(section, status, "");
     // Confirming again from Change is idempotent: replace the local record, then leave edit mode
@@ -2283,6 +2398,11 @@ async function communityHandlePlaceChoice(button) {
     delete section.dataset.editing;
     communityRefreshSections();
     communityRefreshPlaceConfirmation(section.dataset.communityTarget);
+    communityRefreshVerifiedSlots();
+    if (communityPlaceDetailIsOpen(section.dataset.communityTarget)) {
+      communityReturnToNearbyWithReward(section.dataset.communityTarget, true, keyboard);
+      return;
+    }
     communityAnswered(section, hadFocus);
     return;
   } else {
@@ -2293,7 +2413,7 @@ async function communityHandlePlaceChoice(button) {
   if (input) input.focus();
 }
 
-async function communitySendPlace(button) {
+async function communitySendPlace(button, event) {
   const section = button.closest(".community-check");
   if (!section) return;
   const choice = COMMUNITY_PLACE_CHOICES.find((c) => c.status === section.dataset.pending);
@@ -2302,6 +2422,7 @@ async function communitySendPlace(button) {
   const note = input ? input.value.trim() : "";
   const statusEl = section.querySelector(".community-status");
   const hadFocus = section.contains(document.activeElement);
+  const keyboard = hadFocus && Boolean(event) && event.detail === 0;
   if (choice.noteRequired && !note) {
     if (statusEl) statusEl.textContent = "Please add a few words so we can check it.";
     return;
@@ -2318,6 +2439,11 @@ async function communitySendPlace(button) {
   delete section.dataset.editing;
   communityRefreshSections();
   communityRefreshPlaceConfirmation(section.dataset.communityTarget);
+  communityRefreshVerifiedSlots();
+  if (communityPlaceDetailIsOpen(section.dataset.communityTarget)) {
+    communityReturnToNearbyWithReward(section.dataset.communityTarget, false, keyboard);
+    return;
+  }
   communityAnswered(section, hadFocus);
 }
 
@@ -2510,6 +2636,24 @@ function communityTargetLabel(key, entry) {
   return { text: (entry && entry.name) || "New tree", href: null };
 }
 
+// The find's own category icon for a "Your Finds" row: a tree shows its species icon (or the plain tree),
+// a place found on the map shows its category icon. Anything else (feedback, unknown places) shows none.
+function communityCategoryIconHtml(key) {
+  let html = "";
+  if (key.startsWith("tree:")) {
+    const tree = typeof findTreeByHashKey === "function" ? findTreeByHashKey(`r${key.slice(5)}`) : null;
+    if (tree && typeof treeSpeciesIconHtml === "function") html = treeSpeciesIconHtml(tree.commonName, tree.latinName, "app-icon community-log-cat-icon");
+    if (!html && typeof appIconHtml === "function") html = appIconHtml("tree", "app-icon community-log-cat-icon");
+  } else if (key.startsWith("place:id:") && typeof findPlaceByHashKey === "function" && typeof landmarkEmoji === "function") {
+    const place = findPlaceByHashKey(key.slice("place:".length));
+    if (place) {
+      const icon = landmarkEmoji(place);
+      html = icon.startsWith("<img") ? icon.replace('class="app-icon"', 'class="app-icon community-log-cat-icon"') : escapeHtml(icon);
+    }
+  }
+  return html;
+}
+
 // The whole screen is drawn once, as a skeleton with every element in place and empty values that shimmer
 // while `is-loading`. The functions below only write text, attributes and classes into it, so nothing
 // moves when the data arrives.
@@ -2647,9 +2791,10 @@ async function communityRenderContributions() {
   const shown = entries.filter((e) => filter === "all" || (filter === "attention" ? COMMUNITY_ATTENTION_OUTCOMES : COMMUNITY_DONE_OUTCOMES).includes(e.outcome));
   const rows = shown.map(({ key, entry, outcome }) => {
     const label = communityTargetLabel(key, entry);
+    const catIcon = communityCategoryIconHtml(key);
     const name = label.href ? `<a href="${escapeHtml(label.href)}">${escapeHtml(label.text)}</a>` : escapeHtml(label.text);
     return `<li class="community-log-item">
-        <span class="community-log-icon">${communityIcon(COMMUNITY_STATUS_ICON[entry.status] || "check")}</span>
+        <span class="community-log-icon">${catIcon ? `<span class="community-log-cat" aria-hidden="true">${catIcon}</span>${communityIcon(COMMUNITY_STATUS_ICON[entry.status] || "check", "community-icon community-log-badge")}` : communityIcon(COMMUNITY_STATUS_ICON[entry.status] || "check")}</span>
         <span class="community-log-main"><span class="community-log-name">${name}</span><span class="community-log-status">${escapeHtml(COMMUNITY_STATUS_TEXT[entry.status] || entry.status)}${entry.ts ? ` · ${escapeHtml(communityRelativeDay(entry.ts))}` : ""}</span></span>
         <span class="community-pill community-outcome-${outcome}">${communityIcon(COMMUNITY_OUTCOME_ICON[outcome])}${escapeHtml(COMMUNITY_OUTCOME_TEXT[outcome])}</span>${label.issueUrl && /^https:\/\/github\.com\//.test(label.issueUrl) ? `<a class="community-issue-link" href="${escapeHtml(label.issueUrl)}" target="_blank" rel="noopener">View on GitHub</a>` : ""}${entry.failed ? `<span class="community-log-error"><span>${escapeHtml(entry.failed)}</span> <button type="button" class="community-link" data-action="community-retry" data-id="${escapeHtml(entry.id)}">Send again</button></span>` : ""}
       </li>`;

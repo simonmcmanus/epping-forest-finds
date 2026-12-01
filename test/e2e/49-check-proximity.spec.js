@@ -83,6 +83,9 @@ test.describe("Check card with no location", () => {
 
     // Verifying from there still works, and the pointers go away once it is answered.
     await verify.click();
+    // A tree check returns to Nearby; the browser's back goes to the tree again, now answered.
+    await page.goBack();
+    await expect(page.locator("#inspectorBody .tree-detail")).toBeVisible();
     await expect(card.locator(".community-mine")).toContainText("You reported: Verified here");
     await expect(pointer).toBeHidden();
     await expect(card).not.toHaveAttribute("data-tier", /.+/);
@@ -280,28 +283,24 @@ test.describe("Check card while walking up to a tree", () => {
     await expect(card.locator(".community-quiet-toggle")).toBeHidden();
   });
 
-  test("verifying at the tree leaves the answered summary at the top and removes the pointers; the next render puts it in its usual place", async ({ page, context }) => {
+  test("verifying at the tree returns to Nearby; the tree then shows the answered summary with no pointers", async ({ page, context }) => {
     await setup(page, TREE_HASH);
     await walkTo(page, context, 4);
     const card = page.locator(CARD);
     await expect(card).toHaveAttribute("data-tier", "near");
-    await page.evaluate(() => { document.querySelector("#inspectorBody .community-check").dataset.probe = "same-node"; });
     await card.locator(".community-verify").click();
+    await expect(page.locator("#inspectorBody .tree-detail")).toHaveCount(0);
+    // A tree check returns to Nearby; the browser's back goes to the tree again, now answered.
+    await page.goBack();
+    await expect(page.locator("#inspectorBody .tree-detail")).toBeVisible();
     await expect(card.locator(".community-mine")).toContainText("You reported: Verified here");
-    await expect(page.locator(TOP_CARD)).toHaveCount(1);
-    await expect(card).toHaveAttribute("data-probe", "same-node");
     await expect(card).not.toHaveAttribute("data-tier", /.+/);
     await expect(page.locator(PLACEHOLDER)).toBeHidden();
     await expect(page.locator(POINTER)).toBeHidden();
     await waitForUiToSettle(page);
-    // The placeholder is gone without leaving a gap, and later fixes do not move the summary.
-    expect((await page.locator('#inspectorBody [data-community-slot="usual"]').boundingBox()).height).toBeLessThan(1);
     await walkTo(page, context, 30);
-    await expect(page.locator(TOP_CARD)).toHaveCount(1);
-    // Rendering the detail again is the only thing that puts it in the usual slot.
-    await page.evaluate(() => showTreeDetails(state.selected.item, 4, "Tree record"));
-    await expect(page.locator(USUAL_CARD)).toHaveCount(1);
-    await expect(page.locator(TOP_CARD)).toHaveCount(0);
+    await expect(page.locator(CARD)).toHaveCount(1);
+    await expect(page.locator(CARD).locator(".community-mine")).toContainText("You reported: Verified here");
   });
 
   test("the subtle hint plays on Verify only when the user is at the tree and the button is on screen", async ({ page, context }) => {
@@ -354,7 +353,11 @@ test.describe("Check card while walking up to a tree", () => {
     await expect(card).toHaveAttribute("data-tier", "near");
     await card.locator(".community-verify").focus();
     await page.keyboard.press("Enter");
-    await expect(card.locator("[data-action='community-change']")).toBeFocused();
+    await expect(page.locator("#inspectorBody .tree-detail")).toHaveCount(0);
+    // A tree check returns to Nearby; the browser's back goes to the tree again, now answered.
+    await page.goBack();
+    await expect(page.locator("#inspectorBody .tree-detail")).toBeVisible();
+    await card.locator("[data-action='community-change']").focus();
     await page.keyboard.press("Enter");
     await expect(card.locator(".is-chosen")).toBeFocused();
   });
@@ -529,8 +532,10 @@ test.describe("Place check by proximity", () => {
     await page.locator(PLACEHOLDER).click();
     await expect(card.locator(".community-verify")).toBeFocused();
     await card.locator(".community-verify").click();
+    await page.goBack();
+    await expect(card).toBeVisible();
     await expect(card.locator(".community-mine")).toContainText("You reported: Confirmed still right");
-    await expect(page.locator('#inspectorBody [data-community-slot="top"] .community-check')).toHaveCount(1);
+    await expect(page.locator('#inspectorBody [data-community-slot="usual"] .community-check')).toHaveCount(1);
     await expect(page.locator(PLACEHOLDER)).toBeHidden();
     await expect(page.locator(POINTER)).toBeHidden();
     await expect(page.locator(".detail-top-row .community-verified-chip")).toContainText("1");
@@ -598,7 +603,7 @@ test.describe("Check card accuracy, focus and announcements", () => {
     expect(await page.evaluate(() => window.__announced)).toEqual(["You're at this tree. You can verify it now."]);
   });
 
-  test("keyboard-only verify at the tree puts focus on Change, leaves the card at the top and announces the save once", async ({ page, context }) => {
+  test("keyboard-only verify at the tree returns to Nearby with focus on its row and announces the thanks once", async ({ page, context }) => {
     await setup(page, TREE_HASH);
     await walkTo(page, context, 5);
     const card = page.locator(CARD);
@@ -611,12 +616,12 @@ test.describe("Check card accuracy, focus and announcements", () => {
     });
     await card.locator(".community-verify").focus();
     await page.keyboard.press("Enter");
-    await expect(card.locator(".community-mine")).toContainText("You reported: Verified here");
-    await expect(card.locator("[data-action='community-change']")).toBeFocused();
-    await expect(page.locator(TOP_CARD)).toHaveCount(1);
+    await expect(page.locator("#inspectorBody .tree-detail")).toHaveCount(0);
+    // Focus lands on the checked tree's row rather than being lost with the screen it was on.
+    await expect(page.locator(`.nearest-item[data-overview-key="${FIXTURE_TREE.hashKey}"]`)).toBeFocused();
     await waitForFrames(page, 20);
-    expect(await page.evaluate(() => window.__announced.filter((t) => /Saved/.test(t)))).toHaveLength(1);
-    await expect(page.locator("#communityAnnounce")).toContainText(/Saved.*Verified here/);
+    expect(await page.evaluate(() => window.__announced.filter((t) => /Verified\. Thanks/.test(t)))).toHaveLength(1);
+    expect(await page.evaluate(() => window.__announced.filter((t) => /Saved/.test(t)))).toHaveLength(0);
   });
 
   test("a pointer that has keyboard focus is never hidden under the user", async ({ page, context }) => {
@@ -714,9 +719,9 @@ test.describe("Check card accuracy, focus and announcements", () => {
     await expect(page.locator('#inspectorBody [data-community-slot="top"] .community-check')).toHaveCount(1);
     await card.locator(".community-note-input").fill("It has closed down");
     await card.locator("[data-action='community-send-place']").click();
+    await page.goBack();
+    await expect(card).toBeVisible();
     await expect(card.locator(".community-mine")).toContainText("You reported");
-    await expect(page.locator('#inspectorBody [data-community-slot="top"] .community-check')).toHaveCount(1);
-    await expect(card.locator("[data-action='community-change']")).toBeFocused();
     await expect.poll(() => sent.length).toBeGreaterThan(0);
   });
 
@@ -962,6 +967,9 @@ test.describe("Check chip and near cue layout on phones", () => {
     await walkTo(page, context, 4);
     await expect(page.locator(CARD)).toHaveAttribute("data-tier", "near");
     await page.locator(CARD).locator(".community-verify").click();
+    // A tree check returns to Nearby; the browser's back goes to the tree again, now answered.
+    await page.goBack();
+    await expect(page.locator("#inspectorBody .tree-detail")).toBeVisible();
     await expect(page.locator(CARD).locator(".community-mine")).toContainText("You reported: Verified here");
     await page.waitForFunction(() => document.getAnimations().length === 0);
     const g = await page.evaluate(() => {
@@ -1062,11 +1070,10 @@ test.describe("Nudge pulse and Verify ring never stack", () => {
       await expect(page.locator(CARD)).toHaveAttribute("data-tier", "near");
       await waitForUiToSettle(page);
       await installNudgeHere(page);
-      // Freeze time: an installed clock still runs in real time until paused, so on a slow runner the first
-      // pulse's 2.6 s could elapse between steps and the test would be measuring the machine, not the pulse.
-      const start = Date.now();
-      await page.clock.install({ time: start });
-      await page.clock.pauseAt(start + 60000); // well past any real time spent getting here
+      await page.clock.install();
+      // An installed clock still runs in real time, so a slow runner would let the pulse's 2.6 s elapse on its own
+      // between two steps. Hold it: time now moves only when the test fast-forwards it.
+      await page.clock.pauseAt(Date.now() + 1000);
       await page.evaluate(() => {
         localStorage.removeItem("ff-community-nudge-seen-v1");
         nudgeHere();
