@@ -1821,6 +1821,39 @@ function headingUpTranslationFor(point, rotation, scale, origin, screen) {
   return { x: originScreen.x - o.x * scale, y: originScreen.y - o.y * scale };
 }
 
+// How much of a keep-on-screen shift (moveCamera) applies at eased progress `p`: none on the first and
+// last frames, full through the middle, smoothly ramped over this fraction of the move at each end.
+const KEEP_ON_SCREEN_FADE_PROGRESS = 0.15;
+function keepOnScreenWeight(p) {
+  const ramp = (t) => { const c = clamp(t, 0, 1); return c * c * (3 - 2 * c); };
+  return ramp(p / KEEP_ON_SCREEN_FADE_PROGRESS) * ramp((1 - p) / KEEP_ON_SCREEN_FADE_PROGRESS);
+}
+
+// The smallest {x, y} shift that brings drawn points back inside `rect` (the visible area, margin `m`
+// in from each edge). One bounding box of all the points is moved, never each point in turn, so the
+// result does not depend on their order. If that box is larger than the room the rect leaves, the
+// selected place alone (`primary`) is held instead; if even that cannot fit, or the rect is smaller than
+// its margins, that axis is left unshifted rather than summing two clamps that contradict each other.
+function keepOnScreenShift(drawnPoints, primary, rect, m) {
+  const shiftAxis = (values, lo, hi) => {
+    if (!(hi > lo) || !values.length) return null;
+    const min = Math.min(...values), max = Math.max(...values);
+    if (max - min > hi - lo) return null;
+    return min < lo ? lo - min : max > hi ? hi - max : 0;
+  };
+  const bounds = { x0: rect.x + m, x1: rect.x + rect.width - m, y0: rect.y + m, y1: rect.y + rect.height - m };
+  const fit = (list) => ({
+    x: shiftAxis(list.map((p) => p.x), bounds.x0, bounds.x1),
+    y: shiftAxis(list.map((p) => p.y), bounds.y0, bounds.y1),
+  });
+  let shift = fit(drawnPoints);
+  if ((shift.x == null || shift.y == null) && primary) {
+    const own = fit([primary]);
+    shift = { x: shift.x == null ? own.x : shift.x, y: shift.y == null ? own.y : shift.y };
+  }
+  return { x: shift.x || 0, y: shift.y || 0 };
+}
+
 // The single owner of an in-flight camera move. Every tween goes through here: it decides whether the
 // request is a repeat of the move already running (ignored), and otherwise replaces that move.
 // The queueing of animated Nearby refits that arrive mid-move stays with the refit path
@@ -1909,10 +1942,13 @@ function moveCamera(targetViewport, durationMs, onComplete, options = {}) {
   // follows its eased path while the origin slides under it. Easing a pivot that starts off the canvas
   // in raw space (assuming origin = pivot and no rotation) swung the whole map during that slide: the
   // selected place flew off the top of the screen and back.
-  // options.keepOnScreenPoints: world points (a selected place) that must stay on the canvas for the
-  // whole of a pivoted move.
-  const keepOnScreen = pivot && Array.isArray(options.keepOnScreenPoints)
-    ? options.keepOnScreenPoints.filter((point) => point && Number.isFinite(point.x) && Number.isFinite(point.y)) : [];
+  // options.keepOnScreenPoints (with keepOnScreenRect, canvas px, the visible area the fit used, and
+  // keepOnScreenPrimary, the selected place itself): world points that must stay visible for the whole
+  // of a pivoted move. See keepOnScreenShift for how they are held.
+  const finitePoint = (point) => point && Number.isFinite(point.x) && Number.isFinite(point.y);
+  const keepOnScreen = pivot && Array.isArray(options.keepOnScreenPoints) ? options.keepOnScreenPoints.filter(finitePoint) : [];
+  const keepOnScreenPrimary = pivot && finitePoint(options.keepOnScreenPrimary) ? options.keepOnScreenPrimary : null;
+  const keepRect = pivot ? options.keepOnScreenRect || null : null;
   const pivotRotation = pivot ? headingUpRotationFor(pivot) : null;
   const pivotFromScreen = pivot ? worldToScreen(pivot) : null;
   const pivotToScreen = pivot
@@ -1996,17 +2032,22 @@ function moveCamera(targetViewport, durationMs, onComplete, options = {}) {
         state.viewport.tx = translation.x;
         state.viewport.ty = translation.y;
         // The pivot's eased path is straight, but a far place drawn relative to it scales with the
-        // zoom, so a deep zoom-out can carry the place itself across and off the canvas mid-move.
-        // Nudge the whole frame by the least amount that keeps each such point on screen.
-        if (keepOnScreen.length && els.canvas) {
-          const margin = 16 * pixelRatio();
-          const live = cameraOriginPoint();
-          for (const point of keepOnScreen) {
-            const drawn = headingUpScreenPointAt(state.viewport, point, pivotRotation, live);
-            const shiftX = Math.max(margin - drawn.x, 0) + Math.min(els.canvas.width - margin - drawn.x, 0);
-            const shiftY = Math.max(margin - drawn.y, 0) + Math.min(els.canvas.height - margin - drawn.y, 0);
-            state.viewport.tx += shiftX;
-            state.viewport.ty += shiftY;
+        // zoom, so a deep zoom-out can carry the place itself across and off the visible area
+        // mid-move. Shift the whole frame by the least amount that brings the kept points back
+        // inside it. The shift is faded in from nothing at the start and out to nothing at the end
+        // (KEEP_ON_SCREEN_FADE_PROGRESS of the move each), so the first frame is the unshifted path
+        // and the last frame is exactly the target fit.
+        if (keepOnScreen.length && keepRect) {
+          const weight = keepOnScreenWeight(eased);
+          if (weight > 0) {
+            const live = cameraOriginPoint();
+            const shift = keepOnScreenShift(
+              keepOnScreen.map((point) => headingUpScreenPointAt(state.viewport, point, pivotRotation, live)),
+              keepOnScreenPrimary && headingUpScreenPointAt(state.viewport, keepOnScreenPrimary, pivotRotation, live),
+              keepRect, 16 * pixelRatio(),
+            );
+            state.viewport.tx += shift.x * weight;
+            state.viewport.ty += shift.y * weight;
           }
         }
       } else {
@@ -6298,12 +6339,17 @@ function animateToHeadingUpNavigationViewport(durationMs = HEADING_UP_NAV_ANIMAT
   // settled (it also seeds state for the compass-follow frames that come after this one).
   const focusY = dampedHeadingUpFocusY(focus, focusRect, true);
   const userPoint = state.userLocation.point;
+  // The selected place itself is what must stay visible (a path has no single point, so its own points do).
+  const keepPlace = selectedCompassTarget() && selectedCompassTarget().point ? selectedCompassTarget().point : null;
   moveCamera({
     scale: targetScale,
     tx: focus.x - userPoint.x * targetScale,
     ty: focusY - userPoint.y * targetScale,
-  }, safeDuration, undefined, { deliberate: Boolean(options.deliberate), pivotWorldPoint: userPoint,
-    keepOnScreenPoints: selectedNavigationTargetPoints() });
+  }, safeDuration, undefined, {
+    deliberate: Boolean(options.deliberate), pivotWorldPoint: userPoint,
+    keepOnScreenPoints: keepPlace ? [keepPlace] : selectedNavigationTargetPoints(),
+    keepOnScreenPrimary: keepPlace, keepOnScreenRect: focusRect,
+  });
 }
 
 function prepareCanvasForDraw() {
