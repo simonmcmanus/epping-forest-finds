@@ -16496,6 +16496,32 @@ test("a storage failure while removing the display names stops the deletion inst
   }
 });
 
+test("a deletion that fails part-way and is sent again with the same code still removes the account's display names", async () => {
+  // Fails once while clearing the second device, after the first device's link (the only way to find the account) is gone.
+  const store = await namedDeletionFixture();
+  let failed = false;
+  const failsOnce = { ...store, delete: async (k) => { if (!failed && k === "mine/laptop-device-a2") { failed = true; throw new Error("blobs down"); } return store.delete(k); } };
+  await assert.rejects(communityDelete.deleteCommunityData(failsOnce, { deviceId: "phone-device-a1", includeAccount: true }), /blobs down/);
+  assert.equal(store.data.has("devicelink/phone-device-a1"), false, "the failure came after the link was removed");
+  assert.equal(JSON.stringify(keysWith(store, "accountname/")), JSON.stringify(["accountname/acct-b"]), "the names did not wait for the links");
+  assert.equal(JSON.stringify(keysWith(store, "accountdefault/")), JSON.stringify(["accountdefault/acct-b"]));
+  await communityDelete.deleteCommunityData(failsOnce, { deviceId: "phone-device-a1", includeAccount: true });
+  assert.equal(JSON.stringify(keysWith(store, "accountname/")), JSON.stringify(["accountname/acct-b"]), "and the other account's name is untouched");
+});
+
+test("a display-name read that fails stops the deletion before anything is removed, and sending it again removes both names and counts them", async () => {
+  const store = await namedDeletionFixture();
+  let failed = false;
+  const failsOnce = { ...store, getStrict: async (k) => { if (!failed && k === "accountname/acct-a") { failed = true; throw new Error("read failed"); } return store.get(k); } };
+  await assert.rejects(communityDelete.deleteCommunityData(failsOnce, { deviceId: "phone-device-a1", includeAccount: true }), /read failed/);
+  assert.equal(store.data.has("devicelink/phone-device-a1"), true, "nothing was removed, so the account can still be found");
+  assert.equal(keysWith(store, "accountname/").length, 2);
+  const retry = await communityDelete.deleteCommunityData(failsOnce, { deviceId: "phone-device-a1", includeAccount: true });
+  assert.equal(retry.names, 2);
+  assert.equal(JSON.stringify(keysWith(store, "accountname/")), JSON.stringify(["accountname/acct-b"]));
+  assert.equal(JSON.stringify(keysWith(store, "accountdefault/")), JSON.stringify(["accountdefault/acct-b"]));
+});
+
 test("public issues are redacted and closed only when an editor is supplied and asked for, and a failure is reported not hidden", async () => {
   const edits = [];
   const editor = async (number, changes) => { if (number === 42) throw new Error("boom"); edits.push({ number, changes }); };

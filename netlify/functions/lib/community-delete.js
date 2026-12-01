@@ -7,7 +7,8 @@
 // What is removed from the store: the reports, the per-device index (`mine/`), the device's link and the
 // account's membership markers, the per-day counters, the reporter-ref records that credit rewards to the
 // device, the reward records (`validations`), and the device's entry in its score shard. With `includeAccount` the
-// account's display names (`accountname/`, `accountdefault/`) go too; deleting a single device leaves them. The
+// account's display names (`accountname/`, `accountdefault/`) go too, first of all and before any link is removed so a retry still finds the account;
+// deleting a single device leaves them. The
 // snapshot is then rebuilt, so the overlay, scores and leaderboard no longer include it.
 //
 // What is only *reported*: the public GitHub issues filed from the person's place changes and feedback. They
@@ -39,7 +40,13 @@ async function deleteCommunityData(store, { deviceId, includeAccount = false, gi
   const devices = new Set([deviceId]);
   const owner = await strict(store, `devicelink/${deviceId}`);
   const account = owner && owner.account ? owner.account : null;
+  // The account's display names (the one it chose and the one its sign-in provider gave) go first, as soon as the
+  // account is known: the device link is the only way to find it, and step 4 removes that link. A deletion that
+  // fails after that point and is sent again with the same code would otherwise find no account and keep them.
   if (includeAccount && account) {
+    for (const key of [nameKey(account), defaultKey(account)]) {
+      if (await strict(store, key)) { await store.delete(key); summary.names += 1; }
+    }
     const prefix = `accountdevices/${account}/`;
     for (const key of await listAll(store, prefix)) devices.add(key.slice(prefix.length));
   }
@@ -73,13 +80,7 @@ async function deleteCommunityData(store, { deviceId, includeAccount = false, gi
     if (link) { await store.delete(`devicelink/${device}`); summary.links += 1; if (link.account) await store.delete(`accountdevices/${link.account}/${device}`); }
     for (const key of await listAll(store, `devices/${device}-`)) { await store.delete(key); summary.counters += 1; }
   }
-  if (includeAccount && account) {
-    for (const key of await listAll(store, `accountdevices/${account}/`)) await store.delete(key);
-    // The account's display names (the one it chose and the one its sign-in provider gave) go with the account.
-    for (const key of [nameKey(account), defaultKey(account)]) {
-      if (await strict(store, key)) { await store.delete(key); summary.names += 1; }
-    }
-  }
+  if (includeAccount && account) for (const key of await listAll(store, `accountdevices/${account}/`)) await store.delete(key);
 
   // 5. Reporter references (they credit rewards to a device) and reward records.
   const refKeys = await listAll(store, "refs/");

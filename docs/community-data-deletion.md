@@ -3,7 +3,7 @@
 The privacy page (`/terms.html`, section 13) says a person can ask us to delete their Community reports, score and account link. This is the procedure. The code is `netlify/functions/community-delete.js` and `lib/community-delete.js`; it is covered by unit tests.
 
 ## 1. Check who is asking
-Email requests come to the address on the privacy page with "Privacy request" in the subject. Ask for the **recovery code** shown on their Community screen (Back up or restore your progress). Possession of the code is the proof, the same trust the app itself uses. If they are signed in and have several devices, one code is enough: use `includeAccount` below.
+Email requests come to the address on the privacy page with "Privacy request" in the subject. Ask for the **recovery code** shown on their Community screen (Back up or restore your progress). Possession of the code is the proof, the same trust the app itself uses. If they are signed in, even with only one linked device, send `"includeAccount": true` below: one code is then enough for every device on the account, and it is the only way their display name records (the name they chose and the one their sign-in provider gave) are removed.
 
 ## 2. Run the deletion
 `ADMIN_PASSWORD` is the same one the admin dashboard uses. Use the production site for real requests.
@@ -16,13 +16,13 @@ curl -X POST https://<site>/api/community/delete \
 ```
 
 - `confirm` must be `"delete"`: this cannot be undone.
-- `includeAccount: true` also removes every other device on the same account and its link records. Leave it out to remove only the one device.
+- `includeAccount: true` is what a signed-in person's request needs, even with one linked device. It also removes every other device on the same account, its link records and the account's display name records (`accountname/`, `accountdefault/`). Leave it out only for someone who never signed in: without it only the one device goes and the display names stay.
 - `redactIssues: true` edits and closes the public GitHub issues filed from their place changes and feedback (the body becomes "The reporter asked for this report to be removed."). It is honoured only on the production deploy and needs `GITHUB_TOKEN`; otherwise the issue numbers are returned under `issues.pending`.
 
 The recovery code is shown with dashes in the app; remove them (and lowercase it) before sending.
 
 ## 3. What it removes
-From the Community store: the reports, the per-device index, the device's link and the account's membership markers, and (with `includeAccount`) the account's display-name records (`accountname/` for the name they chose, `accountdefault/` for the name their sign-in provider gave; deleting one device leaves them), the per-day counters, the reporter references that credit rewards, the reward records, and the device's entry in its score shard. It then rebuilds the snapshot, so the overlay (the combined results other people see) and the scores no longer include them. The response is a count of each (`names` is how many of the two display-name records were removed), plus `issues.redacted`, `issues.pending` and `issues.failed`.
+From the Community store: the reports, the per-device index, the device's link and the account's membership markers, and, only with `includeAccount`, the account's display-name records (`accountname/` for the name they chose, `accountdefault/` for the name their sign-in provider gave; these are removed first, so a retry still finds them, and deleting one device without `includeAccount` leaves them), the per-day counters, the reporter references that credit rewards, the reward records, and the device's entry in its score shard. It then rebuilds the snapshot, so the overlay (the combined results other people see) and the scores no longer include them. The response is a count of each (`names` is how many of the two display-name records were removed), plus `issues.redacted`, `issues.pending` and `issues.failed`.
 
 ## 4. What you have to do by hand
 - **Issues listed under `pending` or `failed`:** open each on GitHub and edit or close it. They contain no device id, but their text is the person's.
