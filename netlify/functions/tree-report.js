@@ -21,7 +21,7 @@ exports.handler = async (event) => {
 
   const rows = [
     ...Object.entries(computed.overlay || {}).filter(([k, e]) => k.startsWith("tree:") && e.s === "questioned").map(([k, e]) => ({ recordNumber: k.slice(5), tlat: e.tlat, tlon: e.tlon })),
-    ...(computed.conflictDetails || []).map((c) => ({ recordNumber: String(c.target).replace(/^tree:/, ""), tlat: c.tlat, tlon: c.tlon })),
+    ...(computed.conflictDetails || []).filter((c) => String(c.target).startsWith("tree:")).map((c) => ({ recordNumber: String(c.target).replace(/^tree:/, ""), tlat: c.tlat, tlon: c.tlon })),
   ];
   const fetchJson = makeFetchJson(event);
   const lookup = await lookupRegisterRecords(rows, fetchJson);

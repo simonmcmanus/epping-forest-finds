@@ -36,6 +36,18 @@ test('a completed failure wakes the steward but a new pending head waits', () =>
   assert.equal(failed.notify, true);
   assert.equal(failed.counts.failed, 1);
 });
+test('one failed required check wakes the steward while sibling checks are still running', () => {
+  const data = response();
+  const nodes = pr(data).commits.nodes[0].commit.statusCheckRollup.contexts.nodes;
+  nodes.push({ __typename: 'CheckRun', name: 'E2E tests', status: 'IN_PROGRESS', conclusion: null, checkSuite: { app: { slug: 'actions' } } });
+  const before = changedStatus(data);
+  assert.equal(before.notify, false, 'pending checks alone stay quiet');
+  nodes[0].status = 'COMPLETED'; nodes[0].conclusion = 'FAILURE';
+  const early = changedStatus(data, before);
+  assert.equal(early.counts.failed, 1);
+  assert.equal(early.counts.pending, 1);
+  assert.equal(early.notify, true, 'a red check must not wait for the rest of the rollup');
+});
 test('outdated unresolved findings remain visible and new threads change state', () => {
   const data = response();
   const before = changedStatus(data);
@@ -70,17 +82,86 @@ test('legacy preview URLs and check-list ordering are stable', () => {
   assert.equal(summarize(data).fingerprint, before.fingerprint);
   assert.equal(before.snapshot.preview, 'https://preview.example/');
 });
-test('collector uses a read-only API with validated positional inputs', () => {
-  const expected = response();
-  const actual = collect({ number: 5, repository: 'example/repo', run: (command, args) => {
+// A fake GitHub REST API: routes each `gh api <path>` call to a canned body and records every call.
+function fakeGitHub({ headAfterFirstRead, pull: pullOverrides = {} } = {}) {
+  const calls = [];
+  let pullReads = 0;
+  const pull = {
+    number: 5, html_url: 'https://github.com/example/repo/pull/5', state: 'open', draft: false,
+    head: { sha: 'head1' }, base: { sha: 'base1' }, mergeable: false, mergeable_state: 'dirty', ...pullOverrides,
+  };
+  const routes = [
+    [/^repos\/example\/repo\/pulls\/5$/, () => {
+      pullReads += 1;
+      const head = headAfterFirstRead && pullReads > 1 ? headAfterFirstRead : 'head1';
+      return { ...pull, head: { sha: head } };
+    }],
+    [/^repos\/example\/repo\/commits\/head1\/check-runs$/, () => ({ check_runs: [
+      { name: 'E2E tests (desktop, shard 1)', status: 'completed', conclusion: 'failure', app: { slug: 'github-actions' }, html_url: 'https://ci.example/1' },
+      { name: 'Unit tests', status: 'completed', conclusion: 'success', app: { slug: 'github-actions' }, html_url: 'https://ci.example/2' },
+    ] })],
+    [/^repos\/example\/repo\/commits\/head1\/statuses$/, () => [
+      { context: 'deploy/netlify', state: 'success', target_url: 'https://preview.example/', creator: { login: 'netlify[bot]' } },
+    ]],
+    [/^repos\/example\/repo\/pulls\/5\/reviews$/, () => [
+      { id: 1, user: { login: 'github-actions[bot]', type: 'Bot' }, state: 'CHANGES_REQUESTED', commit_id: 'head1', submitted_at: '2026-11-07T07:00:00Z' },
+    ]],
+    [/^repos\/example\/repo\/issues\/5\/comments$/, () => [
+      { id: 9, user: { login: 'simonmcmanus', type: 'User' }, updated_at: '2026-11-07T08:00:00Z' },
+    ]],
+    [/^repos\/example\/repo\/pulls\/5\/comments$/, () => [
+      { id: 77, user: { login: 'simonmcmanus', type: 'User' }, updated_at: '2026-11-07T08:30:00Z' },
+    ]],
+    [/^repos\/example\/repo\/pulls\/5\/ccr\/review_threads$/, () => [
+      { resolved: false, outdated: false, path: 'js/app.js', line: 4, comment_ids: [77] },
+    ]],
+  ];
+  const run = (command, args) => {
     assert.equal(command, 'gh');
-    assert.deepEqual(args.slice(0, 2), ['api', 'graphql']);
-    assert.ok(args.includes('number=5'));
-    assert.ok(args.includes('owner=example'));
-    return JSON.stringify(expected);
-  } });
-  assert.deepEqual(actual, expected);
-  assert.throws(() => collect({ number: 0, repository: 'example/repo' }), /positive/);
+    assert.equal(args[0], 'api');
+    const [path, query = ''] = args[1].split('?');
+    calls.push({ args, path, query });
+    const route = routes.find(([pattern]) => pattern.test(path));
+    if (!route) throw new Error(`unexpected GitHub call ${path}`);
+    return JSON.stringify(route[1]());
+  };
+  return { run, calls };
+}
+
+test('collector only issues read requests and builds a full status from REST data', () => {
+  const { run, calls } = fakeGitHub();
+  const status = changedStatus(collect({ number: 5, repository: 'example/repo', run }));
+  for (const call of calls) {
+    assert.ok(!call.args.some(arg => /^(-X|--method|-f|-F|--field|--raw-field)$/.test(arg)), `write flag in ${call.path}`);
+    assert.ok(!call.path.includes('graphql'), 'GraphQL must not be used');
+  }
+  assert.equal(status.notify, true);
+  assert.equal(status.needsAttention, true);
+  assert.equal(status.counts.failed, 1);
+  assert.equal(status.counts.unresolvedThreads, 1);
+  assert.equal(status.snapshot.mergeable, 'CONFLICTING');
+  assert.equal(status.snapshot.reviewDecision, 'CHANGES_REQUESTED');
+  assert.equal(status.snapshot.preview, 'https://preview.example/');
+  assert.deepEqual(status.snapshot.reviews, [{ author: 'github-actions[bot]', bot: true, state: 'CHANGES_REQUESTED', currentHead: true }]);
+  assert.ok(status.snapshot.discussion.some(item => item.kind === 'comment' && item.author === 'simonmcmanus'));
+  assert.ok(status.snapshot.discussion.some(item => item.kind === 'thread-reply' && item.id === '77'));
+});
+
+test('a pull request GitHub has not finished computing is merged-clean when its state says so', () => {
+  const { run } = fakeGitHub({ pull: { mergeable: null, mergeable_state: 'clean' } });
+  assert.equal(collect({ number: 5, repository: 'example/repo', run }).data.repository.pullRequest.mergeable, 'MERGEABLE');
+});
+
+test('a head that moves during collection is never reported as a settled status', () => {
+  const { run } = fakeGitHub({ headAfterFirstRead: 'head2' });
+  assert.throws(() => collect({ number: 5, repository: 'example/repo', run }), /Head changed/);
+});
+
+test('collector validates positional inputs before calling GitHub', () => {
+  const { run, calls } = fakeGitHub();
+  assert.throws(() => collect({ number: 0, repository: 'example/repo', run }), /positive/);
+  assert.throws(() => collect({ number: 5, repository: 'example', run }), /owner\/repository/);
+  assert.equal(calls.length, 0);
 });
 
 test('a new human request wakes the steward while checks are still pending', () => {

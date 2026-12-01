@@ -22,6 +22,9 @@ function respond(statusCode, body) {
 let storeOverride = null;
 exports.setStore = (store) => { storeOverride = store; };
 
+// null and "" mean "not given" (Number(null) is 0, a point in the Atlantic), so they stay missing.
+const given = (v) => (v == null || v === "" ? undefined : Number(v));
+
 exports.handler = async (event) => {
   if (event.httpMethod !== "POST") return respond(405, { error: "POST only" });
   const raw = event.isBase64Encoded ? Buffer.from(event.body || "", "base64").toString("utf8") : (event.body || "");
@@ -36,15 +39,15 @@ exports.handler = async (event) => {
     kind: input.kind,
     target: input.target,
     status: input.status,
-    targetLat: Number(input.targetLat),
-    targetLon: Number(input.targetLon),
-    lat: input.lat == null ? undefined : Number(input.lat),
-    lon: input.lon == null ? undefined : Number(input.lon),
+    targetLat: given(input.targetLat),
+    targetLon: given(input.targetLon),
+    lat: given(input.lat),
+    lon: given(input.lon),
     tagNumber: typeof input.tagNumber === "string" || typeof input.tagNumber === "number" ? String(input.tagNumber).trim().slice(0, 20) : undefined,
     // A boolean must not become 0 or 1, so it is passed on unconverted for validateReport to refuse.
-    accuracy: input.accuracy == null ? undefined : typeof input.accuracy === "boolean" ? input.accuracy : Number(input.accuracy),
-    newLat: input.newLat == null ? undefined : Number(input.newLat),
-    newLon: input.newLon == null ? undefined : Number(input.newLon),
+    accuracy: typeof input.accuracy === "boolean" ? input.accuracy : given(input.accuracy),
+    newLat: given(input.newLat),
+    newLon: given(input.newLon),
     adventure: input.adventure === true,
     note: typeof input.note === "string" ? input.note.slice(0, 500) : undefined,
     ts: Date.now(),
@@ -84,7 +87,9 @@ exports.handler = async (event) => {
   // Per-device index so a contributor can read their own log back without scanning the ledger.
   const mineKey = `mine/${report.deviceId}`;
   const mine = (await store.get(mineKey)) || [];
-  mine.push({ id: report.id, kind: report.kind, target: report.target, status: report.status, ts: report.ts, lat: report.lat, lon: report.lon, targetLat: report.targetLat, targetLon: report.targetLon, tagNumber: report.tagNumber });
+  // A MOVED correction is judged against the spot it claims, so its own record keeps that spot and the fix.
+  const movedFields = report.status === "MOVED" ? { newLat: report.newLat, newLon: report.newLon, accuracy: report.accuracy } : {};
+  mine.push({ id: report.id, kind: report.kind, target: report.target, status: report.status, ts: report.ts, lat: report.lat, lon: report.lon, targetLat: report.targetLat, targetLon: report.targetLon, tagNumber: report.tagNumber, ...movedFields });
   await store.put(mineKey, mine.slice(-MINE_LOG_MAX));
   return respond(200, { ok: true });
 };

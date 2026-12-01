@@ -1,0 +1,124 @@
+#!/usr/bin/env python3
+"""
+Unit tests for scripts/report/png_map.py: the static map image used in the Ledger email.
+
+Run with:  python3 scripts/test_png_map.py
+"""
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from scripts.report import backfill_map_png, png_icon, png_map, render_report  # noqa: E402
+from scripts.report.geo import MapProjection  # noqa: E402
+
+ROOT = Path(__file__).resolve().parent.parent
+SQUARE = {"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {}, "geometry": {
+    "type": "Polygon", "coordinates": [[[0.02, 51.60], [0.06, 51.60], [0.06, 51.64], [0.02, 51.64], [0.02, 51.60]]]}}]}
+
+
+def pixel(png, x, y):
+    w, h, rgba = png_icon.load_rgba(png)
+    i = (y * w + x) * 4
+    return tuple(rgba[i:i + 4])
+
+
+class MapPngTests(unittest.TestCase):
+    def setUp(self):
+        self.proj = MapProjection()
+        self.finding = {"number": 3, "category": "road", "lon": 0.04, "lat": 51.62, "title": "x"}
+
+    def test_it_is_a_png_at_twice_the_svg_size(self):
+        png = png_map.render_map_png(SQUARE, [self.finding], projection=self.proj)
+        w, h, _ = png_icon.load_rgba(png)
+        self.assertEqual(w, self.proj.width * png_map.SCALE)
+        self.assertEqual(h, round(self.proj.height * png_map.SCALE))
+
+    def test_forest_is_green_and_pin_uses_the_category_colour(self):
+        png = png_map.render_map_png(SQUARE, [self.finding], projection=self.proj)
+        px, py = self.proj.project(0.03, 51.61)
+        inside = pixel(png, int(px * png_map.SCALE), int(py * png_map.SCALE))
+        outside = pixel(png, 5, 5)
+        self.assertLess(inside[0], outside[0], "forest area is darker than the background")
+        self.assertGreater(inside[1], inside[0], "forest area is green")
+        cx, cy = self.proj.project(0.04, 51.62)
+        pin = pixel(png, int(cx * png_map.SCALE) - 9, int(cy * png_map.SCALE) - 9)
+        self.assertEqual(pin[:3], (0xfa, 0xb2, 0x19), "road pins are the warning colour")
+
+    def test_no_pins_still_renders(self):
+        png = png_map.render_map_png(SQUARE, [], projection=self.proj)
+        self.assertTrue(png.startswith(b"\x89PNG"))
+
+    def test_real_forest_renders_small_enough_for_email(self):
+        data = render_report.load_json(ROOT / "data" / "epping-forest-land.geojson")
+        png = png_map.render_map_png(data, [self.finding], projection=self.proj)
+        self.assertLess(len(png), 400_000)
+
+    def test_write_report_publishes_the_map_next_to_the_edition(self):
+        sample = render_report.load_json(ROOT / "scripts/report/fixtures/sample-report-data.json")
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / "reports" / "epping-forest-ledger-2026-01-01.html"
+            render_report.write_report(sample, ROOT, out)
+            self.assertTrue((Path(d) / "reports" / "epping-forest-ledger-2026-01-01-map.png").exists())
+
+
+class BackfillTests(unittest.TestCase):
+    """An edition published without its map picture gets one that matches the page's own map."""
+
+    def setUp(self):
+        self.sample = render_report.load_json(ROOT / "scripts/report/fixtures/sample-report-data.json")
+        self.page = render_report.render_report(self.sample, ROOT)
+
+    def test_the_picture_has_the_numbered_pins_in_the_colours_the_page_shows(self):
+        pins = backfill_map_png.pins_from_edition(self.page)
+        findings, _ = render_report.normalize_findings(self.sample)
+        numbers = sorted(str(f["number"]) for f in findings if render_report.is_pinned(f) and f["category"] != "grazing")
+        self.assertGreater(len(numbers), 0)
+        self.assertEqual(sorted(p["number"] for p in pins if p["category"] != "grazing"), numbers)
+        png = backfill_map_png.map_png_for_edition(self.page, ROOT)
+        for pin in pins:
+            if pin["category"] == "grazing":
+                continue
+            colour = png_map.CATEGORY_RGB[pin["category"]]
+            got = pixel(png, int(pin["x"] * png_map.SCALE) - 9, int(pin["y"] * png_map.SCALE) - 9)
+            self.assertEqual(got[:3], colour, f"pin {pin['number']} colour")
+
+    def test_the_picture_matches_the_one_publishing_draws(self):
+        published = render_report.render_map_image(self.sample, ROOT)
+        self.assertEqual(backfill_map_png.map_png_for_edition(self.page, ROOT), published)
+
+    def test_it_writes_the_picture_beside_the_page(self):
+        with tempfile.TemporaryDirectory() as d:
+            page = Path(d) / "epping-forest-ledger-2026-01-01.html"
+            page.write_text(self.page, encoding="utf-8")
+            out = backfill_map_png.backfill(page, ROOT)
+            self.assertEqual(out.name, "epping-forest-ledger-2026-01-01-map.png")
+            self.assertTrue(out.read_bytes().startswith(b"\x89PNG"))
+
+    def test_a_page_without_a_map_section_fails_and_writes_no_picture(self):
+        with tempfile.TemporaryDirectory() as d:
+            page = Path(d) / "epping-forest-ledger-2026-01-01.html"
+            page.write_text("<html><body><p>No map here</p></body></html>", encoding="utf-8")
+            with self.assertRaises(backfill_map_png.BackfillError):
+                backfill_map_png.backfill(page, ROOT)
+            self.assertEqual(list(Path(d).glob("*.png")), [])
+            result = subprocess.run([sys.executable, str(ROOT / "scripts/report/backfill_map_png.py"), str(page)],
+                                    capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("map", result.stderr)
+            self.assertEqual(list(Path(d).glob("*.png")), [])
+
+    def test_a_missing_cow_icon_fails_instead_of_drawing_blank_dots(self):
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "data").mkdir()
+            shutil.copy(ROOT / "data/epping-forest-land.geojson", Path(d) / "data")
+            self.assertIn("grazing", [p["category"] for p in backfill_map_png.pins_from_edition(self.page)])
+            with self.assertRaises(backfill_map_png.BackfillError):
+                backfill_map_png.map_png_for_edition(self.page, d)
+
+
+if __name__ == "__main__":
+    unittest.main()

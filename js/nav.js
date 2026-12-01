@@ -999,15 +999,6 @@ function setupUiZoomLock() {
   document.addEventListener("touchmove", (event) => {
     if (event.touches.length > 1) event.preventDefault();
   }, { passive: false });
-
-  let lastTouchEnd = 0;
-  document.addEventListener("touchend", (event) => {
-    const now = Date.now();
-    if (now - lastTouchEnd <= 320) {
-      event.preventDefault();
-    }
-    lastTouchEnd = now;
-  }, { passive: false });
 }
 
 function showFilterHintIfFirstVisit() {
@@ -1484,6 +1475,8 @@ function setupSearchAndNavHandlers() {
     }
     const moreToggle = event.target.closest("[data-action='community-more']");
     if (moreToggle) { communityToggleMore(moreToggle); return; }
+    const findToggle = event.target.closest("[data-action='community-find-toggle']");
+    if (findToggle) { communityToggleFind(findToggle); return; }
     const badgeTile = event.target.closest("[data-action='community-badge']");
     if (badgeTile) { communityShowBadgeDetail(badgeTile); return; }
     const logFilter = event.target.closest("[data-action='community-log-filter']");
@@ -1526,6 +1519,8 @@ function setupSearchAndNavHandlers() {
     if (cancelIssueBtn) { cancelLocationIssueForm(cancelIssueBtn.closest(".report-issue")); return; }
     const submitIssueBtn = event.target.closest("[data-action='submit-location-issue']");
     if (submitIssueBtn) { submitLocationIssueReport(submitIssueBtn.closest(".report-issue")); return; }
+    const nearbyMissingToggle = event.target.closest("[data-action='nearby-missing']");
+    if (nearbyMissingToggle) { openNearbyMissingForm(nearbyMissingToggle); return; }
     const resetAnchorBtn = event.target.closest("[data-action='reset-nearby-anchor']");
     if (resetAnchorBtn) { clearNearbyAnchor(); return; }
     // Server-rendered Nearby pills are anchors. Only the hydrated button rail is an in-place

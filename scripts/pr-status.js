@@ -5,29 +5,114 @@ const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const QUERY = `query($owner:String!,$name:String!,$number:Int!) {
-  repository(owner:$owner,name:$name) {
-    pullRequest(number:$number) {
-      number url state isDraft headRefOid baseRefOid mergeable reviewDecision
-      commits(last:1) { nodes { commit { oid statusCheckRollup { contexts(first:100) {
-        pageInfo { hasNextPage }
-        nodes {
-          __typename
-          ... on CheckRun { name status conclusion detailsUrl checkSuite { app { slug } } }
-          ... on StatusContext { context state targetUrl creator { login } }
-        }
-      } } } } }
-      reviews(last:100) { pageInfo { hasPreviousPage } nodes {
-        id updatedAt author { login __typename } state commit { oid }
-      } }
-      comments(last:100) { pageInfo { hasPreviousPage } nodes { id updatedAt author { login __typename } } }
-      reviewThreads(first:100) { pageInfo { hasNextPage } nodes {
-        id isResolved isOutdated path line
-        comments(first:100) { pageInfo { hasNextPage } nodes { id updatedAt author { login __typename } } }
-      } }
-    }
+// Read-only REST collection. GraphQL (`gh api graphql`) is refused in Claude Code sessions, so every
+// read goes through `gh api <path>` and is shaped into the same pull-request object summarize() reads.
+const REPOSITORY_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+const PAGE_SIZE = 100;
+const MAX_PAGES = 10;
+
+function api(run, endpoint) {
+  return JSON.parse(run('gh', ['api', endpoint], { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 }));
+}
+
+// Walks every page; throws rather than returning a partial list, because a partial list looks clean.
+function listAll(run, endpoint, pick = body => body) {
+  const items = [];
+  for (let page = 1; page <= MAX_PAGES; page += 1) {
+    const separator = endpoint.includes('?') ? '&' : '?';
+    const batch = pick(api(run, `${endpoint}${separator}per_page=${PAGE_SIZE}&page=${page}`));
+    items.push(...batch);
+    if (batch.length < PAGE_SIZE) return items;
   }
-}`;
+  throw new Error(`${endpoint} exceeds ${MAX_PAGES * PAGE_SIZE} items; status is incomplete.`);
+}
+
+const upper = value => (value ? String(value).toUpperCase() : value);
+const author = user => ({ login: user?.login || 'ghost', __typename: user?.type === 'Bot' ? 'Bot' : 'User' });
+
+// GitHub leaves `mergeable` null until it has computed it; mergeable_state still says whether the branch merges.
+function mergeability(pull) {
+  if (pull.mergeable === false || pull.mergeable_state === 'dirty') return 'CONFLICTING';
+  if (pull.mergeable === true) return 'MERGEABLE';
+  if (pull.mergeable === null && ['clean', 'unstable', 'has_hooks', 'blocked', 'behind'].includes(pull.mergeable_state)) return 'MERGEABLE';
+  return 'UNKNOWN';
+}
+
+// Approximation of GraphQL reviewDecision: branch protection is not consulted, so treat it as a hint.
+function reviewDecisionFrom(reviews) {
+  const latest = new Map();
+  for (const review of reviews) {
+    if (review.author && !['COMMENTED', 'PENDING', 'DISMISSED'].includes(review.state)) latest.set(review.author.login, review.state);
+  }
+  const states = [...latest.values()];
+  if (states.includes('CHANGES_REQUESTED')) return 'CHANGES_REQUESTED';
+  if (states.includes('APPROVED')) return 'APPROVED';
+  return 'REVIEW_REQUIRED';
+}
+
+function collect({ number, repository, run = execFileSync }) {
+  const [owner, name, extra] = String(repository).split('/');
+  if (!REPOSITORY_PATTERN.test(String(repository)) || extra || !Number.isSafeInteger(number) || number < 1) {
+    throw new Error('Use a positive PR number and owner/repository.');
+  }
+  const base = `repos/${owner}/${name}`;
+  const readPull = () => api(run, `${base}/pulls/${number}`);
+  const pull = readPull();
+  const head = pull.head.sha;
+
+  const checkRuns = listAll(run, `${base}/commits/${head}/check-runs`, body => body.check_runs || []);
+  const statuses = listAll(run, `${base}/commits/${head}/statuses`);
+  const contexts = [
+    ...checkRuns.map(check => ({
+      __typename: 'CheckRun', name: check.name, status: upper(check.status), conclusion: upper(check.conclusion),
+      detailsUrl: check.html_url, checkSuite: { app: { slug: check.app?.slug || '' } },
+    })),
+    ...statuses.map(status => ({
+      __typename: 'StatusContext', context: status.context, state: upper(status.state),
+      targetUrl: status.target_url, creator: { login: status.creator?.login || '' },
+    })),
+  ];
+  // Statuses are listed newest first; keep the latest per context so a re-run replaces the failure.
+  const seenStatus = new Set();
+  const latestContexts = contexts.filter(context => {
+    if (context.__typename !== 'StatusContext') return true;
+    if (seenStatus.has(context.context)) return false;
+    seenStatus.add(context.context);
+    return true;
+  });
+
+  const reviews = listAll(run, `${base}/pulls/${number}/reviews`).map(review => ({
+    id: String(review.id), updatedAt: review.submitted_at, author: review.user ? author(review.user) : null,
+    state: upper(review.state), commit: { oid: review.commit_id },
+  }));
+  const comments = listAll(run, `${base}/issues/${number}/comments`).map(comment => ({
+    id: String(comment.id), updatedAt: comment.updated_at, author: author(comment.user),
+  }));
+  const reviewComments = listAll(run, `${base}/pulls/${number}/comments`);
+  const commentsById = new Map(reviewComments.map(comment => [comment.id, comment]));
+  const threads = api(run, `${base}/pulls/${number}/ccr/review_threads`).map(thread => {
+    const ids = thread.comment_ids || [];
+    return {
+      id: `thread:${ids.join(',')}`, isResolved: Boolean(thread.resolved), isOutdated: Boolean(thread.outdated),
+      path: thread.path, line: thread.line,
+      comments: { pageInfo: { hasNextPage: false }, nodes: ids.map(id => commentsById.get(id)).filter(Boolean).map(comment => ({
+        id: String(comment.id), updatedAt: comment.updated_at, author: author(comment.user),
+      })) },
+    };
+  });
+
+  // Re-read the pull request: if the head moved while collecting, the snapshot mixes two heads.
+  if (readPull().head.sha !== head) throw new Error('Head changed during collection; collect again.');
+
+  return { data: { repository: { pullRequest: {
+    number: pull.number, url: pull.html_url, state: pull.merged_at ? 'MERGED' : upper(pull.state), isDraft: Boolean(pull.draft),
+    headRefOid: head, baseRefOid: pull.base.sha, mergeable: mergeability(pull), reviewDecision: reviewDecisionFrom(reviews),
+    commits: { nodes: [{ commit: { oid: head, statusCheckRollup: { contexts: { pageInfo: { hasNextPage: false }, nodes: latestContexts } } } }] },
+    reviews: { pageInfo: { hasPreviousPage: false }, nodes: reviews },
+    comments: { pageInfo: { hasPreviousPage: false }, nodes: comments },
+    reviewThreads: { pageInfo: { hasNextPage: false }, nodes: threads },
+  } } } };
+}
 
 function summarize(data) {
   if (data.errors?.length) throw new Error('GitHub returned GraphQL errors; status is incomplete.');
@@ -90,10 +175,12 @@ function changedStatus(data, previous) {
   return { changed, notify: changed && (result.needsAttention || result.checksSettled || feedbackChanged || result.snapshot.state !== 'OPEN'), ...result };
 }
 
-function collect({ number, repository, run = execFileSync }) {
-  const [owner, name, extra] = repository.split('/');
-  if (!owner || !name || extra || !Number.isSafeInteger(number) || number < 1) throw new Error('Use a positive PR number and owner/repository.');
-  return JSON.parse(run('gh', ['api', 'graphql', '-f', `query=${QUERY}`, '-F', `owner=${owner}`, '-F', `name=${name}`, '-F', `number=${number}`], { encoding: 'utf8', maxBuffer: 2 * 1024 * 1024 }));
+// `gh repo view` uses GraphQL, so take owner/repository from the checkout's origin remote instead.
+function repositoryFromOrigin() {
+  const remote = execFileSync('git', ['remote', 'get-url', 'origin'], { encoding: 'utf8' }).trim();
+  const match = remote.replace(/\.git$/, '').match(/([^/:]+\/[^/:]+)$/);
+  if (!match || !REPOSITORY_PATTERN.test(match[1])) throw new Error('Cannot infer owner/repository from the origin remote; pass --repo owner/repo.');
+  return match[1];
 }
 
 function main(args) {
@@ -107,7 +194,7 @@ function main(args) {
     else throw new Error('Usage: node scripts/pr-status.js <PR> [--repo owner/repo] [--state /tmp/pr-state.json]');
     if (!repository && option === '--repo' || !stateFile && option === '--state') throw new Error(`Missing value for ${option}`);
   }
-  if (!repository) repository = JSON.parse(execFileSync('gh', ['repo', 'view', '--json', 'nameWithOwner'], { encoding: 'utf8' })).nameWithOwner;
+  if (!repository) repository = repositoryFromOrigin();
   let previous;
   if (stateFile && fs.existsSync(stateFile)) previous = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
   const result = changedStatus(collect({ number, repository }), previous);

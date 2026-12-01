@@ -15,6 +15,8 @@ const { mapLimit } = require("./map-limit");
 const DEFAULT_TTL_MINUTES = 60;
 const SCORE_SHARDS = 256;
 const ADMIN_STATS_KEY = "admin-stats";
+const ADMIN_REPORTS_KEY = "admin-reports";
+const ADMIN_REPORTS_MAX_PINS = 2000;
 
 function ttlMs() {
   const minutes = Number(process.env.COMMUNITY_TTL_MINUTES);
@@ -26,6 +28,25 @@ function scoreShard(deviceId) {
   let h = 0;
   for (const ch of String(deviceId)) h = (h * 31 + ch.charCodeAt(0)) % SCORE_SHARDS;
   return h.toString(16).padStart(2, "0");
+}
+
+// The admin map's Reports layer: one pin per place target, stored apart from the public overlay and built
+// at rebuild time from the snapshot state. Every field is named here, so nothing about a reporter (device,
+// account, note, photo, report id) can reach the stored blob or the response.
+function adminReportsBlob(places, generatedAt) {
+  const pins = [];
+  let unplaced = 0;
+  for (const place of places || []) {
+    if (!Number.isFinite(place.lat) || !Number.isFinite(place.lon)) { unplaced += 1; continue; }
+    pins.push({
+      key: String(place.key), lat: place.lat, lon: place.lon, status: String(place.status), st: String(place.st),
+      outcome: String(place.outcome), n: Number(place.n) || 0, t: Number(place.t) || 0,
+    });
+  }
+  pins.sort((a, b) => b.t - a.t || a.key.localeCompare(b.key));
+  // A bounded blob however many places are reported: the most recent pins, and how many were left off.
+  const truncated = Math.max(0, pins.length - ADMIN_REPORTS_MAX_PINS);
+  return { generatedAt, pins: pins.slice(0, ADMIN_REPORTS_MAX_PINS), unplaced, truncated };
 }
 
 const EMPTY_SCORE = { points: 0, reports: 0, verified: 0, confirmed: 0, validated: 0, fixed: 0 };
@@ -70,24 +91,30 @@ async function rebuildComputed(store, { strict = false, fetchJson = null } = {})
   const validations = ((await get("validations")) || {}).items || [];
   const owners = await loadDeviceOwners(store);
   const adventureClaims = reports.some((report) => report && report.adventure === true);
+  const movedClaims = reports.some((report) => report && report.kind === "tree" && report.status === "MOVED");
   let adventureTargets = null;
   let adventureReportIds = null;
-  if (adventureClaims) {
+  let registerTargets = null; // the register's own tree positions, for the MOVED reach check
+  if (adventureClaims || movedClaims) {
     adventureTargets = await loadAdventureTargets(fetchJson);
-    if (adventureTargets === null) {
+    registerTargets = adventureTargets;
+    if (adventureClaims && adventureTargets === null) {
       console.warn("[community] veteran tree register unavailable; keeping previously awarded adventure rewards only");
       adventureReportIds = new Set(Array.isArray(previous?.adventureReports) ? previous.adventureReports : []);
     }
   }
-  const state = computeCommunityState(reports, validations, owners, { adventureTargets, adventureReportIds });
-  const { overlay, conflicts, conflictDetails, scores, rewards, adventureReports } = state;
+  // With the register unavailable, MOVED reports the previous snapshot agreed on keep counting.
+  const carriedMovedAgreed = movedClaims && registerTargets === null ? new Set(Array.isArray(previous?.movedAgreed) ? previous.movedAgreed : []) : null;
+  const state = computeCommunityState(reports, validations, owners, { adventureTargets, adventureReportIds, registerTargets, carriedMovedAgreed });
+  const { overlay, conflicts, conflictDetails, scores, rewards, adventureReports, movedUncounted, movedAgreed, adminPlaces } = state;
   const generatedAt = Date.now();
   const shards = {};
   for (const [id, score] of Object.entries(scores)) (shards[scoreShard(id)] ||= Object.create(null))[id] = score;
   await mapLimit(Object.entries(shards), 25, ([shard, map]) => store.put(`scores/${shard}`, { generatedAt, scores: map }));
   await store.put(ADMIN_STATS_KEY, { generatedAt, ...communityAdminStats(reports, state, generatedAt) });
+  await store.put(ADMIN_REPORTS_KEY, adminReportsBlob(adminPlaces, generatedAt));
   await store.put(LEADERBOARD_KEY, await buildLeaderboard(store, scores, owners, { generatedAt }));
-  const computed = { generatedAt, overlay, conflicts, conflictDetails, rewards, adventureReports, reportCount: reports.length };
+  const computed = { generatedAt, overlay, conflicts, conflictDetails, rewards, adventureReports, movedUncounted, movedAgreed, reportCount: reports.length };
   await store.put("computed", computed);
   return computed;
 }
@@ -116,6 +143,15 @@ async function loadAdminStats(store, { fetchJson = null } = {}) {
   return store.get(ADMIN_STATS_KEY);
 }
 
+// The admin map's pins, as of the last rebuild. Like loadAdminStats, a missing blob (a store that has not
+// rebuilt since this layer shipped) is rebuilt once rather than answered empty.
+async function loadAdminReports(store, { fetchJson = null } = {}) {
+  const stored = await store.get(ADMIN_REPORTS_KEY);
+  if (stored) return stored;
+  await rebuildComputed(store, { fetchJson });
+  return store.get(ADMIN_REPORTS_KEY);
+}
+
 // The admin leaderboard, as of the last rebuild. Names are personal data: only the admin path may serve it.
 async function loadAdminLeaderboard(store, { fetchJson = null } = {}) {
   const stored = await store.get(LEADERBOARD_KEY);
@@ -129,4 +165,4 @@ async function loadScore(store, deviceId) {
   return { ...EMPTY_SCORE, ...((shard && shard.scores && shard.scores[deviceId]) || {}), generatedAt: shard ? shard.generatedAt : 0 };
 }
 
-module.exports = { loadComputed, rebuildComputed, loadAdminStats, loadAdminLeaderboard, loadScore, scoreShard, EMPTY_SCORE, loadAdventureTargets };
+module.exports = { ADMIN_REPORTS_MAX_PINS, loadComputed, rebuildComputed, loadAdminStats, loadAdminReports, adminReportsBlob, loadAdminLeaderboard, loadScore, scoreShard, EMPTY_SCORE, loadAdventureTargets };
