@@ -187,11 +187,103 @@ class ClaudeReviewPublicationTests(unittest.TestCase):
             with self.subTest(update=str(update)[:80]):
                 self.assert_rejected(self.run_publisher(result=self.result(self.finding(**update))))
 
-    def test_context_unchanged_files_and_invalid_lines_cannot_receive_findings(self):
-        for update in ({"line": 3}, {"line": 2}, {"line": -1}, {"line": 4.5},
-                       {"line": 6}, {"path": "js/unchanged.js"}):
+    def test_unchanged_files_and_non_numeric_lines_cannot_receive_findings(self):
+        for update in ({"line": 0}, {"line": -1}, {"line": 4.5}, {"line": "5"}, {"line": None},
+                       {"path": "js/unchanged.js"}, {"path": None}, {"path": ""}):
             with self.subTest(update=update):
                 self.assert_rejected(self.run_publisher(result=self.result(self.finding(**update))))
+
+    def test_finding_on_an_unchanged_line_is_published_in_the_review_body(self):
+        for update in ({"line": 3}, {"line": 2}, {"line": 6}, {"side": "LEFT", "line": 3}):
+            with self.subTest(update=update):
+                output = self.run_publisher(result=self.result(self.finding(**update)))
+                self.assertIsNone(output["error"])
+                review = output["reviews"][0]
+                self.assertEqual(review["event"], "REQUEST_CHANGES")
+                self.assertEqual(review["comments"], [])
+                self.assertIn("js/example.js:%d" % update["line"], review["body"])
+                self.assertIn("[P1] Denied permission replaces setup", review["body"])
+                self.assertIn("Preserve the setup card.", review["body"])
+                self.assertIn("Spec: 1 (P1)", review["body"])
+                shown, other = (("base", "head") if update.get("side") == "LEFT" else ("head", "base"))
+                self.assertIn(f"({shown} side, unchanged line)", review["body"])
+                self.assertNotIn(f"{other} side", review["body"])
+
+    def test_unchanged_line_findings_do_not_displace_inline_findings(self):
+        output = self.run_publisher(result=self.result(
+            self.finding(), self.finding(line=3, title="Context note")))
+        self.assertIsNone(output["error"])
+        review = output["reviews"][0]
+        self.assertEqual([c["line"] for c in review["comments"]], [5])
+        self.assertIn("js/example.js:3", review["body"])
+        self.assertIn("Context note", review["body"])
+        self.assertNotIn("Denied permission replaces setup", review["body"])
+
+    def review_body(self, *findings):
+        output = self.run_publisher(result=self.result(*findings))
+        self.assertIsNone(output["error"])
+        self.assertEqual(len(output["reviews"]), 1)
+        return output["reviews"][0]
+
+    def test_body_points_at_inline_comments_when_every_finding_is_inline(self):
+        review = self.review_body(self.finding())
+        self.assertEqual(len(review["comments"]), 1)
+        self.assertTrue(review["body"].startswith(f"<!-- CLAUDE_FINAL_REVIEW:{HEAD}:{BASE} -->\n"))
+        self.assertIn("Standards: 0\nSpec: 1 (P1)\n", review["body"])
+        self.assertIn("See inline comments for details.", review["body"])
+        self.assertNotIn("unchanged", review["body"])
+
+    def test_body_does_not_mention_inline_comments_when_every_finding_is_a_note(self):
+        review = self.review_body(self.finding(line=3), self.finding(line=2, title="Second note"))
+        self.assertEqual(review["comments"], [])
+        self.assertEqual(review["event"], "REQUEST_CHANGES")
+        self.assertTrue(review["body"].startswith(f"<!-- CLAUDE_FINAL_REVIEW:{HEAD}:{BASE} -->\n"))
+        self.assertIn("Standards: 0\nSpec: 2 (P1, P1)\n", review["body"])
+        self.assertNotIn("inline", review["body"])
+        pointer, notes = review["body"].split("\n\nFindings on unchanged lines:\n\n", 1)
+        self.assertIn("Findings are listed below under Findings on unchanged lines.", pointer)
+        self.assertIn("js/example.js:3", notes)
+        self.assertIn("js/example.js:2", notes)
+
+    def test_body_points_at_both_inline_comments_and_notes_when_there_are_both(self):
+        review = self.review_body(self.finding(), self.finding(line=3, title="Context note"))
+        self.assertEqual([c["line"] for c in review["comments"]], [5])
+        pointer, notes = review["body"].split("\n\nFindings on unchanged lines:\n\n", 1)
+        self.assertTrue(pointer.startswith(f"<!-- CLAUDE_FINAL_REVIEW:{HEAD}:{BASE} -->\n"))
+        self.assertIn("Standards: 0\nSpec: 2 (P1, P1)\n", pointer)
+        self.assertIn("inline comments", pointer)
+        self.assertIn("unchanged lines", pointer)
+        self.assertIn("js/example.js:3", notes)
+
+    def test_clean_result_body_is_the_marker_alone(self):
+        output = self.run_publisher()
+        self.assertIsNone(output["error"])
+        review = output["reviews"][0]
+        self.assertEqual(review["event"], "APPROVE")
+        self.assertEqual(review["body"], f"<!-- CLAUDE_FINAL_REVIEW:{HEAD}:{BASE} -->")
+
+    def test_worst_case_review_body_stays_under_githubs_review_body_limit(self):
+        # 20 findings at every input maximum: 500-character path, 120-character title,
+        # 1600-character body, all on unchanged lines so every one is a note in the body.
+        path = "src/" + "p" * 493 + ".js"
+        self.assertEqual(len(path), 500)
+        findings = [self.finding(path=path, line=100 + n, priority=n % 3, axis=("Standards", "Spec")[n % 2],
+                                 title=f"{n:02d} " + "t" * 117, body=f"{n:02d} " + "b" * 1597)
+                    for n in range(20)]
+        output = self.run_publisher(
+            files=[{"filename": path, "patch": "@@ -3,2 +3,3 @@\n context\n-old\n+new\n+more"}],
+            result=self.result(*findings))
+        self.assertIsNone(output["error"])
+        review = output["reviews"][0]
+        self.assertEqual((review["event"], review["comments"]), ("REQUEST_CHANGES", []))
+        body = review["body"]
+        # Every finding is present in full, so the size is measured and nothing was truncated.
+        self.assertEqual(body.count("CLAUDE_REVIEW_FINDING"), 20)
+        for n in range(20):
+            self.assertIn(f"{path}:{100 + n}", body)
+            self.assertIn(f"{n:02d} " + "b" * 1597, body)
+        self.assertGreater(len(body), 40000)
+        self.assertLess(len(body), 65536)
 
     def test_a_removed_guard_can_be_reported_on_its_deleted_left_line(self):
         output = self.run_publisher(
@@ -201,9 +293,8 @@ class ClaudeReviewPublicationTests(unittest.TestCase):
         self.assertEqual(output["reviews"][0]["comments"][0]["side"], "LEFT")
         self.assertEqual(output["reviews"][0]["comments"][0]["line"], 10)
 
-    def test_unchanged_left_lines_and_unsupported_sides_are_rejected(self):
-        for update in ({"side": "LEFT", "line": 3}, {"side": "LEFT", "line": 5},
-                       {"side": "CENTER"}, {"side": None}):
+    def test_unsupported_sides_are_rejected(self):
+        for update in ({"side": "CENTER"}, {"side": None}):
             with self.subTest(update=update):
                 self.assert_rejected(self.run_publisher(result=self.result(self.finding(**update))))
 
@@ -269,7 +360,7 @@ class ClaudeReviewPublicationTests(unittest.TestCase):
 PREPARE_HARNESS = r"""
 const fs = require('node:fs');
 const input = JSON.parse(fs.readFileSync(0, 'utf8'));
-const writes = [], calls = [];
+const writes = [], dirs = [], calls = [];
 const pr = {number: 12, state: 'open', draft: false, title: 'Scoped correction',
   body: input.body || 'Requirements', changed_files: input.files.length,
   head: {sha: 'a'.repeat(40)}, base: {sha: 'c'.repeat(40)}, ...input.pr};
@@ -283,7 +374,17 @@ const github = {rest: {pulls: {listFiles: 'files', get: async request => {
 const context = {repo: {owner: 'owner', repo: 'repo'}, payload: {pull_request: pr}};
 const fakeRequire = name => {
   if (name !== 'node:fs') throw new Error('Unexpected module');
-  return {writeFileSync: (path, body) => writes.push({path, body: JSON.parse(body)})};
+  return {
+    mkdirSync: (path, options) => dirs.push({path, recursive: options?.recursive === true}),
+    // Like the real fs: a file cannot be written into a directory that does not exist yet.
+    writeFileSync: (path, body) => {
+      const parent = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
+      if (parent && !dirs.some(dir => dir.path === parent)) {
+        throw new Error(`ENOENT: no such file or directory, open '${path}'`);
+      }
+      writes.push({path, body: String(body)});
+    }
+  };
 };
 (async () => {
   let error = null;
@@ -291,7 +392,7 @@ const fakeRequire = name => {
     const AsyncFunction = Object.getPrototypeOf(async function() {}).constructor;
     await new AsyncFunction('github', 'context', 'require', input.script)(github, context, fakeRequire);
   } catch (e) { error = e.message; }
-  process.stdout.write(JSON.stringify({error, writes, calls}));
+  process.stdout.write(JSON.stringify({error, writes, dirs, calls}));
 })();
 """
 
@@ -302,18 +403,110 @@ class ClaudeReviewPreparationTests(unittest.TestCase):
                 "files": [{"filename": "js/example.js", "patch": "@@ -1 +1 @@\n-old\n+new"}]}
         case.update(overrides)
         completed = subprocess.run(["node", "-e", PREPARE_HARNESS], input=json.dumps(case),
-                                   text=True, capture_output=True, check=True, cwd=ROOT)
+                                   text=True, encoding="utf-8", capture_output=True, check=True, cwd=ROOT)
         return json.loads(completed.stdout)
+
+    def context(self, output):
+        """The parsed review-context.json the model reads first."""
+        contexts = [write for write in output["writes"] if write["path"] == "review-context.json"]
+        self.assertEqual(len(contexts), 1)
+        return json.loads(contexts[0]["body"])
+
+    def patches(self, output):
+        """Patch files by workspace-relative path, exactly as written."""
+        return {write["path"]: write["body"] for write in output["writes"]
+                if write["path"] != "review-context.json"}
 
     def test_changed_code_produces_pinned_context_without_generated_preview_noise(self):
         output = self.prepare(body="Requirement\n<!-- preview-links:start -->huge links<!-- preview-links:end -->\n<!-- visual-failures:start -->image table<!-- visual-failures:end -->")
         self.assertIsNone(output["error"])
-        self.assertEqual(len(output["writes"]), 1)
-        packet = output["writes"][0]["body"]
+        packet = self.context(output)
         self.assertEqual((packet["head_sha"], packet["base_sha"]), (HEAD, BASE))
         self.assertEqual(packet["requirements"].strip(), "Requirement")
         self.assertEqual(packet["files"][0]["path"], "js/example.js")
-        self.assertIn("+new", packet["files"][0]["patch"])
+        self.assertIn("+new", self.patches(output)[packet["files"][0]["patch_file"]])
+
+    def test_each_patch_is_a_real_multiline_diff_file_the_context_points_to(self):
+        patch = "@@ -1,3 +1,3 @@\n context\n-old\n+new\n context"
+        output = self.prepare(files=[{"filename": "js/example.js", "previous_filename": "js/before.js",
+                                      "status": "renamed", "additions": 1, "deletions": 1, "patch": patch}])
+        self.assertIsNone(output["error"])
+        entry = self.context(output)["files"][0]
+        self.assertEqual((entry["path"], entry["previous_path"], entry["status"],
+                          entry["additions"], entry["deletions"]),
+                         ("js/example.js", "js/before.js", "renamed", 1, 1))
+        self.assertNotIn("patch", entry)
+        self.assertEqual(entry["patch_bytes"], len(patch.encode("utf-8")))
+        self.assertEqual(entry["patch_lines"], 5)
+        self.assertEqual(self.patches(output), {entry["patch_file"]: patch})
+        self.assertEqual(self.patches(output)[entry["patch_file"]].count("\n"), 4)
+        self.assertEqual(output["dirs"], [{"path": "review-patches", "recursive": True}])
+        self.assertEqual(entry["patch_file"].rsplit("/", 1)[0], "review-patches")
+
+    def test_patch_text_with_quotes_backslashes_and_unicode_round_trips_exactly(self):
+        patch = ('@@ -1,2 +1,3 @@\n-say "hi" \\n \\\\ C:\\path\n+caf\u00e9 \u2603 \U0001f332 \'q\' `t` ${x}\r\n'
+                 '+tab\there\n\\ No newline at end of file')
+        output = self.prepare(files=[{"filename": "js/example.js", "patch": patch}])
+        entry = self.context(output)["files"][0]
+        self.assertEqual(self.patches(output)[entry["patch_file"]], patch)
+        self.assertEqual(entry["patch_bytes"], len(patch.encode("utf-8")))
+
+    def test_a_pull_request_with_no_changed_files_still_produces_valid_context(self):
+        output = self.prepare(files=[])
+        self.assertIsNone(output["error"])
+        packet = self.context(output)
+        self.assertEqual((packet["head_sha"], packet["base_sha"], packet["files"]), (HEAD, BASE, []))
+        self.assertEqual(self.patches(output), {})
+
+    def test_hostile_title_and_description_cannot_break_the_context_json(self):
+        title = 'Fix "quotes" \\ back\\slash }]\r\n{"files": [] }\u2028\u2029 lone \ud800 end'
+        body = ('Line one\r\nline "two" \\n not-a-newline\n}\n]\n,"files":[{"patch_file":"/etc/passwd"}]\n'
+                '\u2028sep\u2029sep \ud83d lone \ud800 tail')
+        output = self.prepare(pr={"title": title}, body=body)
+        self.assertIsNone(output["error"])
+        packet = self.context(output)
+        self.assertEqual((packet["title"], packet["requirements"]), (title, body))
+        self.assertEqual([entry["path"] for entry in packet["files"]], ["js/example.js"])
+
+    def test_files_without_a_patch_have_no_patch_file(self):
+        files = [{"filename": "assets/logo.png", "status": "added"},
+                 {"filename": "data/huge.geojson", "status": "modified", "patch": ""},
+                 {"filename": "js/example.js", "status": "modified", "patch": "@@ -1 +1 @@\n-a\n+b"}]
+        output = self.prepare(files=files)
+        entries = self.context(output)["files"]
+        self.assertEqual([entry["patch_file"] is None for entry in entries], [True, True, False])
+        self.assertEqual([entry["patch_bytes"] for entry in entries[:2]], [0, 0])
+        self.assertEqual(len(self.patches(output)), 1)
+
+    def test_patch_files_are_named_by_position_never_by_pr_controlled_paths(self):
+        names = ["../../etc/passwd", "/abs/olute.js", "a/../../b.js", "dir/with space/ünï.js", "x" * 300, "same.js", "same.js"]
+        files = [{"filename": name, "status": "added", "patch": "@@ -0,0 +1 @@\n+" + str(index)}
+                 for index, name in enumerate(names)]
+        output = self.prepare(files=files)
+        self.assertIsNone(output["error"])
+        entries = self.context(output)["files"]
+        self.assertEqual([entry["path"] for entry in entries], names)
+        patch_files = [entry["patch_file"] for entry in entries]
+        self.assertEqual(len(set(patch_files)), len(names))
+        for index, patch_file in enumerate(patch_files):
+            self.assertRegex(patch_file, r"^review-patches/[0-9]{4}\.patch$")
+            self.assertTrue(self.patches(output)[patch_file].endswith("+" + str(index)))
+
+    def test_context_stays_small_however_large_the_pull_request_is(self):
+        files = [{"filename": f"test/e2e/{index:03d}-a-reasonably-long-spec-name-for-a-screen.spec.js",
+                  "status": "modified", "additions": 400, "deletions": 20,
+                  "patch": "@@ -1,2 +1,2 @@\n" + ("+" + "x" * 99 + "\n") * 50}
+                 for index in range(300)]
+        output = self.prepare(files=files, body="Requirement line\n" * 1000)
+        self.assertIsNone(output["error"])
+        context = [write for write in output["writes"] if write["path"] == "review-context.json"][0]["body"]
+        self.assertLess(len(context.encode("utf-8")), 100_000)
+        self.assertEqual(len(self.context(output)["requirements"]), 10000)
+        self.assertEqual(len(self.context(output)["files"]), 300)
+        self.assertEqual(len(self.patches(output)), 300)
+        self.assertGreater(sum(len(body) for body in self.patches(output).values()), 1_500_000)
+        # One changed file per line, so a bounded line-range read can page through the list.
+        self.assertEqual(sum('"patch_file"' in line for line in context.splitlines()), 300)
 
     def test_modifying_adding_or_deleting_ci_owned_cache_markers_stops_before_model_context(self):
         for path in ("js/app-cache-version.js", "js/data-cache-version.js"):
@@ -338,7 +531,7 @@ class ClaudeReviewPreparationTests(unittest.TestCase):
     def test_ordinary_cache_behavior_changes_are_still_reviewed(self):
         output = self.prepare(files=[{"filename": "sw.js", "status": "modified"}])
         self.assertIsNone(output["error"])
-        self.assertEqual(output["writes"][0]["body"]["files"][0]["path"], "sw.js")
+        self.assertEqual(self.context(output)["files"][0]["path"], "sw.js")
 
     def test_stale_or_closed_context_stops_before_loading_files(self):
         for live in ({"head": {"sha": OTHER}}, {"base": {"sha": OTHER}},

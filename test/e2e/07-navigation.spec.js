@@ -220,4 +220,28 @@ test.describe("URL navigation", () => {
       expect(outline).toMatch(/^rgb\(/);
     });
   });
+  test.describe("quick taps on the nav tabs", () => {
+    test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+
+    test("a second tap on a different tab right after the first still changes screen", async ({ page }) => {
+      await setup(page);
+      const settings = page.locator("#settingsToggle");
+      const search = page.locator("#searchToggle");
+      const [sBox, qBox] = await Promise.all([settings.boundingBox(), search.boundingBox()]);
+      // Back-to-back taps with no wait between them, well inside the old 320ms double-tap window.
+      const cdp = await page.context().newCDPSession(page);
+      const tapAt = (box) => {
+        const touchPoints = [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }];
+        return [
+          cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints }),
+          cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }),
+        ];
+      };
+      // Queue both taps at once so they land well inside the old 320ms double-tap window.
+      await Promise.all([...tapAt(sBox), ...tapAt(qBox)]);
+      await expect(search).toHaveClass(/screen-active/);
+      await expect(settings).not.toHaveClass(/screen-active/);
+      await expect(page).toHaveURL(/\/search/);
+    });
+  });
 });
