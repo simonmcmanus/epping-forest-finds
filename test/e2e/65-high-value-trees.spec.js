@@ -327,7 +327,7 @@ test.describe("High-value trees in the Nearby list", () => {
     overlay.entries = { [rows[1].target]: { s: "verified", n: 1, t: 1 }, [rows[2].target]: { s: "confirmed", n: 2, t: 1 } };
     await page.evaluate(([target, target5]) => {
       communityWriteLocal({ ...communityReadLocal(), [target]: { id: "mine-1", status: "VERIFIED", ts: Date.now() } });
-      communityRefreshVerifiedSlots();
+      communityRefreshStatusSlots();
       communityWriteLocal({ ...communityReadLocal(), [target5]: { id: "mine-2", status: "NOT_HERE", ts: Date.now() } });
     }, [rows[3].target, rows[4].target]);
     overlay.available = true;

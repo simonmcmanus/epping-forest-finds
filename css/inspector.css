@@ -1703,6 +1703,8 @@ textarea.report-textarea {
   gap: 12px;
 }
 
+/* Draws a card around every .settings-section. A section that holds tiles instead (.community-reports, Your Finds) must
+   reset overflow, padding, border, border-radius, background and box-shadow, or its tiles sit in a card (see that rule). */
 .settings-section {
   gap: 9px;
   padding: 14px;
@@ -1788,7 +1790,7 @@ textarea.report-textarea {
   transition: background 120ms ease, border-color 120ms ease, transform 120ms ease;
 }
 .community-verify:hover { background: #e3efe7; border-color: rgba(var(--forest-rgb), 0.62); }
-.community-verify:active { transform: translateY(1px); background: #dcebe1; }
+.community-verify:active { transform: translateY(1px); background: var(--tile-press-bg); border-color: var(--tile-press-border); }
 .community-verify-icon { width: 20px; height: 20px; flex: none; }
 .community-verify-copy { min-width: 0; flex: 1; display: grid; gap: 1px; }
 .community-verify-copy strong { font-size: 0.88rem; font-weight: 650; }
@@ -1818,7 +1820,9 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
   transition: background 120ms ease, border-color 120ms ease, transform 120ms ease;
 }
 .community-chip:hover { background: #f7faf7; border-color: rgba(var(--forest-rgb), 0.25); }
-.community-chip:active { transform: scale(0.985); background: #eff5ee; }
+/* The pressed fill and border are the shared press tokens (css/base.css), so a chip, a verify button and a Nearby row
+   press alike. A chip is not a tile: it keeps its own small sink and takes no tile shadow. */
+.community-chip:active { transform: scale(var(--tile-press-scale)); background: var(--tile-press-bg); border-color: var(--tile-press-border); }
 .community-chip.is-chosen { border-color: var(--tree); background: #f1f7f2; }
 .community-chip-icon {
   width: 16px; height: 16px; flex-shrink: 0; border-radius: 6px;
@@ -1875,16 +1879,17 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
    in step. After a check the row plays a short reward: the border flashes to full strength and settles to the
    resting border, the row pulses once, the badge pulses a beat later with one ring. Transform and opacity only. A
    report gets the same reward in amber and keeps its resting ring for as long as it stands. */
-.nearest-item.is-verified, .nearest-item.is-reported, .nearest-item.is-just-verified, .nearest-item.is-just-reported { position: relative; isolation: isolate; }
-.nearest-item.is-verified::before, .nearest-item.is-reported::before, .nearest-item.is-just-verified::before, .nearest-item.is-just-reported::before {
+.nearest-item.is-verified, .nearest-item.is-reported, .nearest-item.is-just-verified, .nearest-item.is-just-reported, .community-log-item.is-verified, .community-log-item.is-reported { position: relative; isolation: isolate; }
+.nearest-item.is-verified::before, .nearest-item.is-reported::before, .nearest-item.is-just-verified::before, .nearest-item.is-just-reported::before, .community-log-item.is-verified::before, .community-log-item.is-reported::before {
   content: ""; position: absolute; inset: -1px; z-index: -1; border-radius: inherit; pointer-events: none;
   border: 2px solid var(--verified-green); opacity: 0.55;
 }
-.nearest-item.is-reported::before, .nearest-item.is-just-reported::before { border-color: var(--reported-amber); }
+.nearest-item.is-reported::before, .nearest-item.is-just-reported::before, .community-log-item.is-reported::before { border-color: var(--reported-amber); }
 /* The ring sits over the row's own 1px border, so a coloured border underneath would tint it (the green hover and
    pressed border turned the amber ring olive). A ring row therefore has no border colour of its own, at rest, hovered
    and pressed; its fill and shadow still change. The :is() forms out-rank the later .nearest-item:hover / :active and
    .out-of-radius rules in css/map-ui.css by specificity, with no !important. */
+.community-log-item:is(.is-verified, .is-reported),
 .nearest-item:is(.is-high-value, .is-verified, .is-reported, .is-just-verified, .is-just-reported),
 .nearest-item:is(.is-high-value, .is-verified, .is-reported, .is-just-verified, .is-just-reported):is(:hover, :active),
 .nearest-item.out-of-radius:is(.is-high-value, .is-verified, .is-reported, .is-just-verified, .is-just-reported),
@@ -1900,6 +1905,10 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 @keyframes nearest-wash { 0% { opacity: 0; } 10% { opacity: 1; } 48% { opacity: 1; } 100% { opacity: 0.55; } }
 @keyframes nearest-badge-pulse { 0% { transform: none; } 45% { transform: scale(1.3); } 75% { transform: scale(0.96); } 100% { transform: none; } }
 @keyframes nearest-badge-ring { 0% { opacity: 0.55; transform: scale(0.7); } 100% { opacity: 0; transform: scale(1.9); } }
+/* A beyond-radius row no longer carries row opacity (0.85), which used to dim its ring along with everything else:
+   its resting ring keeps the same rendered strength (0.55 x 0.85) so it looks as it did. */
+.nearest-item.out-of-radius.is-verified:not(.is-just-verified)::before,
+.nearest-item.out-of-radius.is-reported:not(.is-just-reported)::before { opacity: 0.4675; }
 @media (prefers-reduced-motion: reduce) {
   .nearest-item.is-just-verified, .nearest-item.is-just-reported { animation: none; }
   .nearest-item.is-just-verified::before, .nearest-item.is-just-reported::before { animation: none; opacity: 1; }
@@ -1935,7 +1944,7 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 
 @keyframes community-pop { from { opacity: 0; transform: translateY(4px) scale(0.98); } to { opacity: 1; transform: none; } }
 @keyframes community-status-badge-in { from { opacity: 0; transform: translateY(-3px) scale(0.86); box-shadow: 0 0 0 0 rgba(var(--forest-rgb), 0); } 65% { opacity: 1; transform: translateY(0) scale(1.05); box-shadow: 0 0 0 4px rgba(var(--forest-rgb), 0.12); } to { transform: none; box-shadow: 0 0 0 0 rgba(var(--forest-rgb), 0); } }
-@media (prefers-reduced-motion: reduce) { .community-mine, .community-mine .community-points-chip { animation: none; } button.community-more > .community-icon { transition: none; } .community-verify, .community-chip, .community-verified-detail, .community-place-confirmed-marker-attention, .community-verified-chip { animation: none; transition: none; } .community-head { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .community-mine, .community-mine .community-points-chip { animation: none; } button.community-more > .community-icon { transition: none; } .community-verify, .community-chip, .community-verified-detail, .community-place-confirmed-marker-attention, .community-verified-chip { animation: none; transition: none; } .community-verify:active, .community-chip:active { transform: none; } .community-head { transition: none; } }
 
 /* Feedback screen: add a missing tree */
 .community-new-tree {
@@ -2125,6 +2134,37 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 
 .report-issue-toggle:hover {
   color: var(--ink);
+}
+
+/* The Nearby footer control is a primary touch target at the foot of a long list. */
+.nearby-missing-footer > .report-issue-toggle {
+  min-height: 48px;
+  padding: 12px 8px;
+  margin-left: -8px;
+}
+
+.nearby-missing-tag { min-height: 44px; }
+
+.nearby-missing-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.nearby-missing-kinds legend {
+  padding: 0;
+  margin-bottom: 6px;
+}
+
+.report-form label.nearby-missing-choice {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  font-weight: 600;
 }
 
 .report-issue-question {
@@ -2510,7 +2550,9 @@ dd {
 .community-mine-details summary strong { flex: 1; min-width: 0; }
 .community-mine-details p { margin: 8px 0 2px 32px; }
 /* Your Finds is a list of tiles like Nearby's, so it has no card around it: tiles inside a card would be cards inside a
-   card. The heading and the filter pills stay above the tiles, which sit on the panel as the Nearby rows do. */
+   card. The heading and the filter pills stay above the tiles, which sit on the panel as the Nearby rows do. The generic
+   .settings-section card rule (above, near the top of this file) draws a card around any section that does not reset it,
+   so this section must reset overflow, padding, border, border-radius, background and box-shadow: keep the two in step. */
 .community-reports { overflow: visible; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
 .community-reports > .settings-section-title { display: flex; align-items: center; gap: 4px; margin: 0; padding: 10px 2px; font-size: 1.05rem; font-weight: 800; color: var(--ink); }
 .community-reports > #communityLog { padding: 0; }
@@ -2525,9 +2567,15 @@ dd {
   background: var(--tile-press-bg); border-color: var(--tile-press-border); box-shadow: var(--tile-press-shadow); transform: scale(var(--tile-press-scale));
 }
 @media (prefers-reduced-motion: reduce) {
+  .community-log-item:has(.community-log-name a):hover { transform: none; }
   .community-log-item:has(.community-log-name a):active:not(:has(.community-issue-link:active, .community-link:active)) { transform: none; }
 }
 .community-log-item:has(.community-log-name a:focus-visible) { outline: 2px solid var(--tree); outline-offset: 2px; }
+/* A Your Finds tile the user's own status marks wears the Nearby ring (see the ring rules by .nearest-item.is-verified):
+   no border colour of its own, hovered or pressed either. Written with :has() to out-rank the link tile's states above.
+   The doubled class lifts it level with the pressed rule's :not(:has(...)), which would otherwise tint the ring green.
+   There is no just-checked animation here; the resting ring shows with reduced motion too. */
+.community-log-item.community-log-item:is(.is-verified, .is-reported):has(.community-log-name a):is(:hover, :active) { border-color: transparent; }
 /* The link's own ring is dropped only where :has() lets the tile show its ring instead; a WebView without :has()
    keeps the link's own focus indicator. */
 @supports selector(:has(a)) {
@@ -3447,3 +3495,101 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   .community-check.community-highlight { animation: none; outline: 2px solid var(--tree); outline-offset: 2px; }
   .community-verify.community-verify-hint::after { animation: none; display: none; }
 }
+.community-body .community-correct { width: 100%; margin-top: 8px; }
+/* Unavailable is shown by the dashed border, flat background and grey icon, never by dimming the
+   text: the label and the hint that says what to do stay at full contrast. */
+.community-correct[aria-disabled="true"] { border-style: dashed; border-color: #8a8e94; background: #f5f5f5; cursor: not-allowed; }
+.community-correct[aria-disabled="true"]:hover, .community-correct[aria-disabled="true"]:active { background: #f5f5f5; border-color: #8a8e94; transform: none; }
+.community-correct[aria-disabled="true"] .community-chip-icon { color: #62666d; background: rgba(98, 102, 109, 0.14); }
+.community-correct[aria-disabled="true"] .community-chip-label small { color: #4f535a; }
+
+/* The missing-from-here report is a full-screen modal opened from the Nearby footer. It sits outside the
+   Nearby list, on a solid surface, so nothing of the list or map shows through. */
+html.nearby-missing-open,
+body.nearby-missing-open { overflow: hidden; }
+
+.nearby-missing-overlay {
+  --nm-ease: cubic-bezier(0.22, 0.8, 0.24, 1);
+  position: fixed;
+  inset: 0;
+  z-index: 115;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-soft);
+  overscroll-behavior: contain;
+  padding-top: var(--safe-top);
+  animation: nearby-missing-in 280ms var(--nm-ease) both;
+}
+.nearby-missing-overlay.is-closing {
+  pointer-events: none;
+  animation: nearby-missing-out 200ms var(--nm-ease) both;
+}
+/* Enter and leave with transform and opacity only (never layout). Reduced motion: opacity only. */
+@keyframes nearby-missing-in { from { opacity: 0; transform: translateY(28px); } to { opacity: 1; transform: none; } }
+@keyframes nearby-missing-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(28px); } }
+@media (prefers-reduced-motion: reduce) {
+  .nearby-missing-overlay { animation: nearby-missing-fade-in 120ms linear both; }
+  .nearby-missing-overlay.is-closing { animation: nearby-missing-fade-out 120ms linear both; }
+}
+@keyframes nearby-missing-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes nearby-missing-fade-out { from { opacity: 1; } to { opacity: 0; } }
+
+.nearby-missing-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 16px;
+  background: var(--surface);
+  border-bottom: 3px solid var(--forest);
+}
+
+.nearby-missing-title { margin: 0; font-size: 1.2rem; font-weight: 800; line-height: 1.25; color: var(--ink); }
+
+.nearby-missing-close {
+  flex: none; display: inline-grid; place-items: center; box-sizing: border-box;
+  width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; color: var(--ink); cursor: pointer;
+}
+.nearby-missing-close:hover { background: rgba(36, 56, 47, 0.08); }
+.nearby-missing-close:focus-visible { outline: 3px solid var(--forest); outline-offset: 2px; }
+.nearby-missing-close-icon { width: 24px; height: 24px; }
+
+.nearby-missing-overlay > .nearby-missing {
+  box-sizing: border-box;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px 16px calc(24px + var(--safe-bottom));
+}
+
+.nearby-missing > .report-form {
+  gap: 18px;
+  padding: 16px;
+  border-radius: var(--c-radius);
+  border: var(--c-hairline);
+  background: var(--surface);
+  box-shadow: 0 1px 3px rgba(20, 20, 20, 0.06);
+}
+.nearby-missing .report-form label { gap: 8px; font-size: 0.95rem; }
+.nearby-missing .report-input, .nearby-missing .report-textarea { font-weight: 400; }
+.nearby-missing .community-optional { font-weight: 400; color: var(--muted); }
+.nearby-missing .report-input { min-height: 48px; padding: 0 12px; border-radius: 10px; border-color: var(--line); }
+.nearby-missing .report-textarea { min-height: 110px; padding: 12px; border-radius: 10px; border-color: var(--line); }
+.nearby-missing .report-input:focus-visible,
+.nearby-missing .report-textarea:focus-visible { outline: 2px solid var(--forest); outline-offset: 1px; border-color: var(--forest); }
+.nearby-missing-choice input { width: 22px; height: 22px; accent-color: var(--forest); flex: none; }
+.nearby-missing-choice input:focus-visible { outline: 2px solid var(--forest); outline-offset: 2px; }
+.nearby-missing .report-note { margin: 0; font-size: 0.9rem; line-height: 1.5; color: var(--muted); }
+.nearby-missing .nearby-missing-tree { display: grid; gap: 12px; padding: 12px; border-radius: 12px; background: var(--surface-soft); border-left: 4px solid var(--forest); }
+.nearby-missing .nearby-missing-tree[hidden] { display: none; }
+.nearby-missing .nearby-missing-location { padding: 10px 12px; border-radius: 10px; background: rgba(var(--forest-rgb), 0.07); color: var(--ink); }
+.nearby-missing .report-form-actions { gap: 10px; padding-top: 2px; }
+.nearby-missing .report-form-actions .button { min-height: 48px; padding: 0 20px; }
+@media (max-width: 600px) { .nearby-missing .report-form-actions .button { flex: 1 1 0; } }

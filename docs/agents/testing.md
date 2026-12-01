@@ -206,6 +206,13 @@ for the fade to reach zero).
 - **One deduplicated issue per intermittent test**, titled `Flaky test: <spec>:<line> <title>`, holding
   the signatures, run URLs and occurrence count. Search first and comment on the existing issue on
   repeats; never file one per PR.
+- **Dispatch a fix session every time.** As soon as a test failure is filed as a `Flaky test:` issue, the
+  lead starts a new session for the repair (`mcp__claude-code-remote__create_session` in cloud sessions,
+  tagged `flaky-test`, with the issue link, first-failure run URL and this section in its prompt) without
+  waiting to be asked, and links the issue and the session on the PR. The repair never goes into the PR
+  that happened to hit the flake. The new session runs the `/team` playbook on its own branch from
+  `main`. If a session for that issue already exists (`list_sessions` with the tag), message it with the
+  new occurrence instead of starting a second one.
 - **Repair flakes.** On a second occurrence, or when a flake blocks a PR, the lead batches flake issues
   by subsystem into a repair batch through the normal `/team` playbook. Fix the cause: wait on
   observable state instead of fixed frame counts, sleeps or timeouts; settle async loads; remove

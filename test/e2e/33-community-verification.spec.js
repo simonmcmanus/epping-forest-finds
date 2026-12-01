@@ -57,6 +57,33 @@ test.describe("Community tree verification", () => {
     expect(errors).toEqual([]);
   });
 
+  // The verify button and the problem chips press with the shared press look (the Nearby row's pressed fill and border)
+  // while their labels stay readable on it.
+  test("pressing the verify button and a problem chip uses the shared pressed look and keeps the label legible", async ({ page }) => {
+    await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+    await openCheck(page);
+    await page.locator(".community-check .community-more").click();
+    const channel = (css) => (css.match(/[\d.]+/g) || []).map(Number);
+    const lum = ([r, g, b]) => { const [x, y, z] = [r, g, b].map((c) => { const v = c / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * x + 0.7152 * y + 0.0722 * z; };
+    for (const selector of [".community-check .community-verify", ".community-check .community-choices .community-chip"]) {
+      const control = page.locator(selector).first();
+      await expect(control).toBeVisible();
+      await control.scrollIntoViewIfNeeded();
+      const box = await control.boundingBox();
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      await expect.poll(() => control.evaluate((el) => el.matches(":active"))).toBe(true);
+      await waitForUiToSettle(page);
+      await expect.poll(() => control.evaluate((el) => getComputedStyle(el).backgroundColor), `${selector} pressed fill`).toBe("rgb(233, 242, 236)");
+      const look = await control.evaluate((el) => ({ border: getComputedStyle(el).borderTopColor, text: getComputedStyle(el.querySelector("strong")).color }));
+      expect(look.border, `${selector} pressed border`).toBe("rgba(47, 121, 83, 0.5)");
+      const [hi, lo] = [lum(channel(look.text)), lum([233, 242, 236])].sort((x, y) => y - x);
+      expect((hi + 0.05) / (lo + 0.05), `${selector} label on the pressed fill`).toBeGreaterThanOrEqual(4.5);
+      await page.mouse.move(1, 1);
+      await page.mouse.up();
+    }
+  });
+
   test("the check block is one box and sits above the Nearest section", async ({ page }) => {
     await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
     const box = page.locator(".community-check");
@@ -1155,7 +1182,7 @@ test.describe("Reported clue on Nearby list rows", () => {
     await row.evaluate((el) => { el.dataset.sameNode = "1"; });
     await page.evaluate((rn) => {
       communityWriteLocal({ ...communityReadLocal(), [`tree:${rn}`]: { id: "a", status: "VERIFIED", ts: Date.now() } });
-      communityRefreshVerifiedSlots();
+      communityRefreshStatusSlots();
     }, FIXTURE_TREE.recordNumber);
     await expect(row.locator(CLUE)).toContainText("Verified by you");
     await expect(row).toHaveAttribute("data-same-node", "1");
@@ -1224,7 +1251,7 @@ test.describe("Reported clue on Nearby list rows", () => {
     ]) {
       await page.evaluate(({ rn, status }) => {
         communityWriteLocal({ ...communityReadLocal(), [`tree:${rn}`]: { id: "a", status, ts: Date.now() } });
-        communityRefreshVerifiedSlots();
+        communityRefreshStatusSlots();
       }, { rn: FIXTURE_TREE.recordNumber, status });
       await expect(row.locator(CLUE)).toContainText(clue);
       await expect(row).toHaveClass(new RegExp(now));
@@ -1234,6 +1261,45 @@ test.describe("Reported clue on Nearby list rows", () => {
     await expect(row).toHaveAttribute("data-same-node", "1");
   });
 
+  // A report that could not be sent is still the user's own answer, saved on the device, so its row keeps ringing in the
+  // colour of its clue: amber for a failed problem report, green for a failed verify. The row is not left unmarked.
+  for (const [what, status, cls, expected, clue] of [
+    ["problem report", "NOT_HERE", /is-reported/, RESTING_AMBER, "Problem reported by you"],
+    ["verify", "VERIFIED", /is-verified/, RESTING_GREEN, "Verified by you"],
+  ]) {
+    test(`a failed ${what} still rings its Nearby row in the colour of its clue`, async ({ page }) => {
+      await seedLocal(page, { [`tree:${FIXTURE_TREE.recordNumber}`]: { id: "a", status, ts: Date.now(), failed: "That report was refused." } });
+      await setup(page, "/nearby");
+      await standAtTree(page);
+      const row = treeRow(page);
+      await expect(row.locator(CLUE)).toContainText(clue);
+      await expect(row).toHaveClass(cls);
+      expect(await ring(row)).toEqual(expected);
+    });
+  }
+
+  // Your Finds tiles follow the Nearby convention: the same ring colour for the same status of the user's own check.
+  test("Your Finds tiles wear the same green and amber ring as the Nearby rows for the same status", async ({ page }) => {
+    await page.addInitScript(({ now }) => {
+      if (localStorage.getItem("seeded-finds-ring")) return;
+      localStorage.setItem("seeded-finds-ring", "1");
+      localStorage.setItem("ff-community-local-v1", JSON.stringify({
+        "tree:1": { id: "ring-verified", kind: "tree", status: "VERIFIED", ts: now - 60_000 },
+        "tree:2": { id: "ring-reported", kind: "tree", status: "NOT_HERE", ts: now - 120_000 },
+        "feedback:ring-fb": { id: "ring-fb", kind: "feedback", status: "FEEDBACK", name: "A note", ts: now - 180_000 },
+      }));
+    }, { now: Date.now() });
+    await setup(page, "/community");
+    const tiles = page.locator(".community-log-item");
+    await expect(tiles).toHaveCount(3);
+    const tileState = (tile) => tile.evaluate((el) => ({ own: getComputedStyle(el).borderTopColor, ring: getComputedStyle(el, "::before").content === "none" ? null : { opacity: Number(getComputedStyle(el, "::before").opacity), border: getComputedStyle(el, "::before").borderTopColor, width: getComputedStyle(el, "::before").borderTopWidth } }));
+    const expectRing = (state, nearby) => expect(state).toEqual({ own: "rgba(0, 0, 0, 0)", ring: { opacity: nearby.opacity, border: nearby.border, width: nearby.width } });
+    expectRing(await tileState(tiles.filter({ hasText: "Verified here" }).first()), RESTING_GREEN);
+    expectRing(await tileState(tiles.filter({ hasText: "No tree found here" })), RESTING_AMBER);
+    const note = await tileState(tiles.filter({ hasText: "A note" }));
+    expect(note.ring).toBeNull();
+    expect(note.own).not.toBe("rgba(0, 0, 0, 0)");
+  });
   // The ring is drawn over the row's own 1px border, so a coloured border underneath (the green hover and pressed
   // border) would tint it: amber went olive. A ring row keeps no border colour of its own, so the ring shows as it rests.
   for (const [what, status, cls, expected] of [
@@ -1739,23 +1805,23 @@ test.describe("Reward on Nearby after a tree check", () => {
     test("leaving Nearby mid-slide never leaves a stale reward class or a thanks line", async ({ page }) => {
       await openTreeAtTree(page);
       await openCheck(page);
-      await page.click("[data-action='community-report'][data-status='VERIFIED']");
-      // While the return slide is genuinely running (its outgoing screen is still on show), open Filters,
-      // which also lists the rows. The screen-state guard must stop the reward playing on that screen.
-      const slideWasRunning = await page.evaluate(() => new Promise((resolve) => {
+      // Arm before the click so the short slide cannot finish unseen: the moment the outgoing ghost is on
+      // show (the return slide is genuinely running), open Filters, which also lists the rows. The
+      // screen-state guard must stop the reward playing on that screen.
+      await page.evaluate(() => {
         // Remember if a reward class or the thanks line ever appears, even briefly.
         window.__sawReward = false;
+        window.__ghostSeen = false;
         new MutationObserver(() => {
           if (document.getElementById("communityThanks") || document.querySelector(".is-just-verified, .is-just-reported")) window.__sawReward = true;
         }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
-        const start = performance.now();
-        const tick = () => {
-          if (document.querySelector(".inspector-screen-ghost")) { els.filterToggle.click(); resolve(true); }
-          else if (performance.now() - start > 3000) resolve(false);
-          else requestAnimationFrame(tick);
-        };
-        tick();
-      }));
+        const ghostWatch = new MutationObserver(() => {
+          if (document.querySelector(".inspector-screen-ghost")) { ghostWatch.disconnect(); window.__ghostSeen = true; els.filterToggle.click(); }
+        });
+        ghostWatch.observe(document.body, { childList: true, subtree: true });
+      });
+      await page.click("[data-action='community-report'][data-status='VERIFIED']");
+      const slideWasRunning = await page.waitForFunction(() => window.__ghostSeen === true, null, { timeout: 3000 }).then(() => true, () => false);
       expect(slideWasRunning).toBe(true);
       // The Filters screen really opened (so the guard, not a missing screen, is what is tested).
       await expect.poll(() => page.evaluate(() => state.filterScreenOpen)).toBe(true);
@@ -1960,7 +2026,7 @@ test.describe("Your Finds tiles", () => {
     await page.mouse.up();
   }
 
-  test("a Your Finds tile with a link fills with a green tint and deepens its border while pressed, as a Nearby row does", async ({ page }) => {
+  test("a Your Finds tile with a link fills with a green tint and keeps its ring while pressed, as a Nearby row does", async ({ page }) => {
     const { place } = await openYourFinds(page);
     await page.mouse.move(1, 1);
     const rest = await looks(page, place);
@@ -1974,7 +2040,10 @@ test.describe("Your Finds tiles", () => {
     const fill = rgba(pressed.background);
     expect(fill.g, "the pressed fill leans green").toBeGreaterThan(fill.r);
     expect(fill.g).toBeGreaterThan(fill.b);
-    expect(rgba(pressed.border).a, "the pressed border is deeper than the hover border").toBeGreaterThan(rgba(hover.border).a);
+    // The place is a reported row, so it wears the amber ring: its own border stays transparent while pressed, as a
+    // ringed Nearby row's does, and the ring (not the border) carries the colour.
+    expect(rgba(pressed.border).a, "the pressed border is transparent, so the ring shows").toBe(0);
+    expect(rgba(hover.border).a, "the hovered border is transparent, so the ring shows").toBe(0);
   });
 
   test("a Your Finds tile with no link does not react to hover or pressing", async ({ page }) => {
@@ -2018,6 +2087,49 @@ test.describe("Your Finds tiles", () => {
     await expect.poll(() => place.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("solid");
     expect(await link.evaluate((el) => getComputedStyle(el).outlineStyle), "the name text carries no ring of its own").toBe("none");
   });
+
+  test("a keyboard-focused Your Finds tile's ring is 2px solid in the tree ink, 2px clear of the tile, the same as a focused Nearby row's", async ({ page }) => {
+    const { place } = await openYourFinds(page);
+    const link = place.locator(".community-log-name a");
+    await place.scrollIntoViewIfNeeded();
+    for (let i = 0; i < 80 && !(await link.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press("Tab");
+    await expect(link).toBeFocused();
+    const ring = (el) => { const cs = getComputedStyle(el); return { width: cs.outlineWidth, style: cs.outlineStyle, color: cs.outlineColor, offset: cs.outlineOffset }; };
+    await expect.poll(() => place.evaluate(ring)).toEqual({ width: "2px", style: "solid", color: "rgb(46, 58, 70)", offset: "2px" });
+    expect((await link.evaluate(ring)).style, "the link itself has no ring of its own").toBe("none");
+  });
+
+  for (const [motion, expected] of [["no-preference", "matrix(0.985, 0, 0, 0.985, 0, 0)"], ["reduce", "none"]]) {
+    test(`a pressed Your Finds tile ${expected === "none" ? "keeps its pressed fill and ring but does not sink" : "sinks a little"} when the visitor's motion preference is ${motion}`, async ({ page }) => {
+      const { place } = await openYourFinds(page);
+      await page.emulateMedia({ reducedMotion: /** @type {"no-preference" | "reduce"} */ (motion) });
+      await page.mouse.move(1, 1);
+      await looks(page, place);
+      await holdDown(page, place, { x: 8, y: 8 });
+      await looks(page, place);
+      await expect(place).toHaveCSS("background-color", "rgb(233, 242, 236)");
+      // The place is a reported row, so it wears the amber ring and its own border stays transparent while pressed.
+      await expect(place).toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)");
+      await expect(place).toHaveCSS("transform", expected);
+      await letGo(page);
+    });
+  }
+
+  for (const [motion, expected] of [["no-preference", "matrix(1, 0, 0, 1, 0, -1)"], ["reduce", "none"]]) {
+    test(`a hovered Your Finds tile ${expected === "none" ? "keeps its ring but does not lift" : "lifts a pixel"} when the visitor's motion preference is ${motion}`, async ({ page }) => {
+      const { place } = await openYourFinds(page);
+      await page.emulateMedia({ reducedMotion: /** @type {"no-preference" | "reduce"} */ (motion) });
+      await place.scrollIntoViewIfNeeded();
+      const box = await place.boundingBox();
+      await page.mouse.move(box.x + 8, box.y + 8);
+      // The tile is hovered, and being a ringed (reported) tile its own border stays transparent so the ring shows.
+      await expect.poll(() => place.evaluate((el) => el.matches(":hover"))).toBe(true);
+      await expect(place).toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)");
+      await waitForUiToSettle(page);
+      await expect(place).toHaveCSS("transform", expected);
+      await page.mouse.move(1, 1);
+    });
+  }
 });
 
 // A Your Finds tile is the Nearby row's shape: the icon beside the name, the status line and the outcome pill in one

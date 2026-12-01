@@ -3,7 +3,7 @@
 // always left in the slot it moved from (spec/spec-community.md, "Check card by proximity").
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, FIXTURE_TREE, waitForFrames, waitForUiToSettle } = require("./helpers");
+const { setup, FIXTURE_TREE, waitForFrames, waitForUiToSettle, settleMapIconsAndDraw } = require("./helpers");
 
 const OVERLAY_URL = "**/api/community/overlay";
 const REPORT_URL = "**/api/community/report";
@@ -1093,4 +1093,84 @@ test.describe("Nudge pulse and Verify ring never stack", () => {
       await expect(page.locator(`${CARD}.community-nudge-pulse`)).toHaveCount(0);
     });
   }
+});
+
+// Visual snapshots of the "I'm standing next to this tree" chip in each state a walker can see it in.
+// Desktop and mobile; the baselines are written by CI, never by hand. The community endpoints are mocked
+// (beforeEach above), the clock is fixed and the fix is a fixed position and accuracy.
+const SNAPSHOT_NOW = new Date("2026-06-13T11:00:00Z");
+const CHIP = `${CARD} [data-community-correct]`;
+
+async function settleCheckCard(page, target = CHIP) {
+  // Bring the target to the middle of the inspector's own scroll area, so the sheet (not the page) shows it in full.
+  await page.locator(target).evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await expect(page.locator(target)).toBeInViewport({ ratio: 1 });
+  await waitForUiToSettle(page);
+  await settleMapIconsAndDraw(page);
+}
+
+test.describe("Tree check card chip snapshots", () => {
+  test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 5 }, permissions: ["geolocation"] });
+
+  test.beforeEach(async ({ page }) => {
+    await page.clock.setFixedTime(SNAPSHOT_NOW);
+    // These shots are of the check card; the next-to-a-tree nudge has its own snapshot and would cover the card.
+    await page.addInitScript(() => localStorage.setItem("ff-community-nudges-off-v1", "1"));
+  });
+
+  test("snapshot: tree check card, standing-next-to chip ready", async ({ page, context }) => {
+    await setup(page, TREE_HASH);
+    await walkTo(page, context, 5, 5);
+    await expect(page.locator(CARD)).toHaveAttribute("data-tier", "near");
+    await expect(page.locator(CHIP)).toBeVisible();
+    await expect(page.locator(CHIP)).not.toHaveAttribute("aria-disabled", "true");
+    await expect(page.locator(`${CHIP} small`)).toHaveText("It's not at the listed spot");
+    await settleCheckCard(page);
+    await expect(page).toHaveScreenshot("tree-check-chip-ready.png", { fullPage: false });
+  });
+
+  test("snapshot: tree check card, chip waiting for accurate fix", async ({ page, context }) => {
+    await setup(page, TREE_HASH);
+    await walkTo(page, context, 5, 120);
+    await expect(page.locator(CHIP)).toBeVisible();
+    await expect(page.locator(CHIP)).toHaveAttribute("aria-disabled", "true");
+    await expect(page.locator(`${CHIP} small`)).toHaveText("Waiting for a more accurate GPS fix (now 120 m)");
+    await settleCheckCard(page);
+    await expect(page).toHaveScreenshot("tree-check-chip-poor-fix.png", { fullPage: false });
+  });
+
+  test("snapshot: tree check card, listed spot looks wrong saved", async ({ page, context }) => {
+    await setup(page, TREE_HASH);
+    await walkTo(page, context, 5, 5);
+    await expect(page.locator(CHIP)).not.toHaveAttribute("aria-disabled", "true");
+    await page.locator(CHIP).click();
+    // A check made on the tree's own screen returns to Nearby; go back to see the saved summary.
+    await expect(page.locator("#inspectorBody .tree-detail")).toHaveCount(0);
+    await page.goBack();
+    await expect(page.locator("#inspectorBody .tree-detail")).toBeVisible();
+    await expect(page.locator(`${CARD} .community-mine`)).toContainText("Listed spot looks wrong");
+    await settleCheckCard(page, `${CARD} .community-mine`);
+    await expect(page).toHaveScreenshot("tree-check-chip-saved.png", { fullPage: false });
+  });
+});
+
+test.describe("Tree check card chip snapshot without location", () => {
+  test.use({ geolocation: undefined, permissions: [] });
+
+  test.beforeEach(async ({ page }) => {
+    await page.clock.setFixedTime(SNAPSHOT_NOW);
+    // These shots are of the check card; the next-to-a-tree nudge has its own snapshot and would cover the card.
+    await page.addInitScript(() => localStorage.setItem("ff-community-nudges-off-v1", "1"));
+  });
+
+  test("snapshot: tree check card, chip waiting for location", async ({ page }) => {
+    await setup(page, TREE_HASH);
+    await expect(page.locator(CARD)).toHaveAttribute("data-tier", "far");
+    await page.locator(`${CARD} .community-quiet-toggle`).click();
+    await expect(page.locator(CHIP)).toBeVisible();
+    await expect(page.locator(CHIP)).toHaveAttribute("aria-disabled", "true");
+    await expect(page.locator(`${CHIP} small`)).toHaveText("Turn on location, then stand next to the tree");
+    await settleCheckCard(page);
+    await expect(page).toHaveScreenshot("tree-check-chip-no-location.png", { fullPage: false });
+  });
 });

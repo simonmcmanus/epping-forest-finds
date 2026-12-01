@@ -27,4 +27,20 @@ const NEAR_METRES = 10;
 // place check zone is the same 40 m).
 const PLACE_NEAR_METRES = 40;
 
-module.exports = { POINTS, RANKS, NEAR_METRES, PLACE_NEAR_METRES };
+// A tree MOVED correction ("I'm standing next to this tree") is made from the true spot, so it is
+// checked against the spot it claims, not the listed one: the reporter must be this close to it. The
+// register validation uses the same reach for a moved record (community-validation.js).
+const MOVED_TO_REPORTED_METRES = 30;
+
+// A tree MOVED claim must also stay within this distance of the tree's position in the register
+// (the server looks the position up itself; the browser's own copy of it is never trusted). This is a
+// product parameter for the owner to confirm: 3000 m admits a tree the register placed in the wrong
+// part of a wood but not a claim from the other side of the Forest.
+const MOVED_MAX_METRES = 3000;
+
+// Where a tree MOVED claim (newLat/newLon) may be at all: a box around the Forest. The extent is that of
+// data/epping-forest-land.geojson (about 51.553 to 51.738 N, -0.034 to 0.143 E) padded by roughly 5 km
+// each side, so it rejects claims from elsewhere on Earth but never a real tree at the Forest's edge.
+const FOREST_BOX = { minLat: 51.5, maxLat: 51.79, minLon: -0.11, maxLon: 0.22 };
+
+module.exports = { POINTS, RANKS, NEAR_METRES, PLACE_NEAR_METRES, MOVED_TO_REPORTED_METRES, MOVED_MAX_METRES, FOREST_BOX };
