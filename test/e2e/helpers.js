@@ -214,11 +214,11 @@ async function waitForNearbyDataLanded(page, { timeout = 30_000 } = {}) {
     const step = document.querySelector("[data-load-step='cows']");
     return !step || step.classList.contains("done") || step.classList.contains("error");
   }, null, { timeout });
-  // The camera's one snap onto the five-row frame (once per page load, when the initial load has finished) has been
-  // taken, or is not going to be: nothing is waiting and nothing is moving.
+  // The initial data has landed and the camera's one snap onto the five-row frame has been taken, or declined for good
+  // (adoption is spent when the data completes, whether or not it could happen: no location, a place open), and
+  // nothing is moving.
   await page.waitForFunction(
-    () => (state.nearbyInitialAdoptionDone || !nearbyInitialDataComplete())
-      && !state.nearbyDataLanded && state.viewportAnimationFrame == null,
+    () => state.nearbyInitialAdoptionDone && !state.nearbyDataLanded && state.viewportAnimationFrame == null,
     null, { timeout },
   );
 }

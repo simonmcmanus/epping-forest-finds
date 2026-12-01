@@ -543,6 +543,9 @@ globalThis.__forestFindsTest = {
   syncNearbyZoomButton,
   zoomToNearestRows,
   maybeAdoptInitialNearbyFrame,
+  nearbyInitialDataSteps,
+  holdZoomForBrowse,
+  holdNearbyZoomAtCurrentScale,
   focusNearbyWithinWalkMinutes,
   tiltRotateXDeg,
   nearbyInitialDataComplete,
@@ -3933,7 +3936,7 @@ test("under 3D tilt a zoom gesture is kept for later but the button waits for th
 });
 
 function finishInitialLoad() {
-  for (const key of ["trees", "places", "paths", "roads", "environment", "forest", "cows"]) app.loadStepStatus.set(key, "done");
+  for (const key of ["trees", "treesAssigned", "places", "paths", "roads", "environment", "forest", "cows"]) app.loadStepStatus.set(key, "done");
 }
 
 // Opens plain Nearby with no trees (the ring), then lands one: the five-row frame is now tighter than the camera.
@@ -4058,6 +4061,69 @@ test("the initial load finishing while a place is open spends the one snap, so a
   app.maybeAdoptInitialNearbyFrame(); // what a later landing would ask for
   app.syncNearbyZoomButton();
   assert.equal(app.state.viewport.scale, ring, "the camera did not move");
+});
+
+test("the camera waits only for the data steps that decide which rows are nearest, not roads or the forest outline", () => {
+  setUpPlainNearbyWithTrees(); // filters: trees only
+  assert.equal(JSON.stringify([...app.nearbyInitialDataSteps()]), JSON.stringify(["trees"]));
+  for (const key of ["trees", "places", "paths", "roads", "environment", "forest", "cows"]) app.loadStepStatus.set(key, "loading");
+  app.loadStepStatus.set("trees", "done");
+  app.loadStepStatus.set("treesAssigned", "done");
+  assert.equal(app.nearbyInitialDataComplete(), true, "a slow roads layer, forest outline or environment layer does not hold the camera");
+  app.state.overviewFilters = ["trees", "ponds_streams"];
+  assert.equal(JSON.stringify([...app.nearbyInitialDataSteps()].sort()), JSON.stringify(["environment", "trees"]), "water rows come from the environment layer");
+  assert.equal(app.nearbyInitialDataComplete(), false, "that layer is still loading");
+  app.loadStepStatus.set("environment", "error");
+  assert.equal(app.nearbyInitialDataComplete(), true, "done or failed both count");
+  app.state.overviewFilters = ["pubs", "cows"];
+  assert.equal(JSON.stringify([...app.nearbyInitialDataSteps()].sort()), JSON.stringify(["cows", "places"]));
+});
+
+test("browsing from an open place follows one rule: the ring, dropping a browse-only hold, keeping the reader's own zoom", () => {
+  // Starting states: a browse-only hold, a gesture hold, no hold.
+  const hold = (browseOnly) => {
+    app.resetNearbyAutoZoom();
+    app.state.nearbyAutoZoomOff = true;
+    app.state.nearbyZoomRatio = 0.4;
+    app.state.nearbyZoomOffByGesture = !browseOnly;
+  };
+  hold(true);
+  app.holdZoomForBrowse(true);
+  assert.equal(app.state.nearbyAutoZoomOff, false, "from a place, a browse-only hold is dropped");
+  hold(false);
+  app.holdZoomForBrowse(true);
+  assert.equal(app.state.nearbyAutoZoomOff, true, "from a place, the reader's own zoom is kept");
+  assert.equal(app.state.nearbyZoomRatio, 0.4);
+  // The same through the two real ways of browsing from a place.
+  for (const browse of [
+    () => app.focusNearbyWithinWalkMinutes(0.004, 0.004, app.state.walkingDistanceMinutes, "Elsewhere"),
+    () => app.focusNearbyOnMapPoint({ latitude: 0.004, longitude: 0.004 }, makePoint(app, 0.004, 0.004).point),
+  ]) {
+    setUpPlainNearbyWithTrees();
+    app.state.selected = { type: "tree", item: app.state.trees[0] };
+    hold(true);
+    browse();
+    assert.equal(app.state.nearbyAutoZoomOff, false, "browse-only hold dropped");
+    setUpPlainNearbyWithTrees();
+    app.state.selected = { type: "tree", item: app.state.trees[0] };
+    hold(false);
+    browse();
+    assert.equal(app.state.nearbyAutoZoomOff, true, "the reader's own zoom kept");
+  }
+});
+
+test("the hold taken at a group tap carries no scale, and one re-derived from the scale on screen reproduces it", () => {
+  setUpPlainNearbyWithTrees();
+  app.ensureOverviewTargetsVisible({ animate: false, force: true });
+  const frame = app.nearbyFrameRadiusMetres();
+  app.holdNearbyZoomAtCurrentScale();
+  assert.ok(Math.abs(app.state.nearbyZoomRatio * app.walkingDistanceToMetres(app.state.walkingDistanceMinutes) - frame) < frame * 1e-6,
+    "with the camera on the frame, the held circle is the frame");
+  // A scale that is not the frame's (a group's fit, say): the hold reproduces it, not the frame.
+  app.state.viewport = { ...app.state.viewport, scale: app.state.viewport.scale * 0.5 };
+  app.holdNearbyZoomAtCurrentScale();
+  assert.ok(Math.abs(app.state.nearbyZoomRatio * app.walkingDistanceToMetres(app.state.walkingDistanceMinutes) - frame * 2) < frame * 1e-6,
+    "half the scale on screen is twice the circle");
 });
 
 test("the adoption waits while the sheet is being dragged", () => {

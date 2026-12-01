@@ -1612,6 +1612,8 @@ function refreshNearbyRadiusView(options = {}) {
 
 function applyWalkingRadiusChange(minutes, options = {}) {
   if (state.walkingDistanceMinutes === minutes) return;
+  const previousMinutes = state.walkingDistanceMinutes;
+  const leavingGroup = Boolean(state.clusterExpanded);
   state.walkingDistanceMinutes = minutes;
   state.nearbyFilterChangeOrigin = null;
   syncLiveQueryStringForScreen();
@@ -1625,6 +1627,9 @@ function applyWalkingRadiusChange(minutes, options = {}) {
   // ensureWalkingRadiusCoversNearest) already refuses to run in that case, so this never fires
   // mid-expansion on its own.
   exitClusterExpansion({ restoreRadius: false, forgetInHistory: true });
+  // A hold taken at the group tap described the zoom before the camera framed the group: re-derive it from what is on
+  // screen, against the radius it had, so closing Settings lands on that zoom scaled by the new radius, not a stale one.
+  if (leavingGroup && state.nearbyAutoZoomOff) holdNearbyZoomAtCurrentScale(previousMinutes);
   state.outOfRadiusRevealFilters = [];
   refreshNearbyRadiusView(options);
 }
@@ -1744,7 +1749,7 @@ function focusNearbyWithinWalkMinutes(latitude, longitude, minutes, label = null
   startNearbyOriginTransition(nearbyRenderOriginPoint());
   // A browse view holds the zoom the reader had -- but not the zoom of a place that was open (that is not a Nearby
   // framing, and the radius is about to change): browsing from a place frames the walking ring, as it always did.
-  if (hadSelection) { if (!state.nearbyZoomOffByGesture) resetNearbyAutoZoom(); } else markNearbyAutoZoomOff(false);
+  holdZoomForBrowse(hadSelection);
   state.nearbyAnchor = { latitude, longitude, point: projectLonLat(longitude, latitude), label };
   state.walkingDistanceMinutes = minutes;
   state.outOfRadiusRevealFilters = [];
@@ -1937,6 +1942,10 @@ function exitClusterExpansion({ restoreRadius = true, forgetInHistory = false } 
   if (restoreRadius && previousRadius != null) {
     state.walkingDistanceMinutes = previousRadius;
   }
+  // The hold taken at the group tap carries no scale (the camera was about to frame the group). Leaving the group on a
+  // browse that goes on, re-derive it from the zoom on screen now, against the radius that applies from here, so the camera
+  // carries on from what the reader sees (a pinch, wheel or drag over the group would otherwise jump it).
+  if (state.nearbyAutoZoomOff && state.nearbyAnchor) holdNearbyZoomAtCurrentScale(state.walkingDistanceMinutes);
   // With the group gone, a browse that has no browse point left gives its held zoom back before whatever refit follows
   // (a no-op while a browse point remains).
   releaseBrowseNearbyZoom();
@@ -1984,7 +1993,7 @@ function focusNearbyOnClusterGroup(cluster) {
   // grows into the ring, and like every programmatic move the old set fades out once and the fresh
   // set reveals once after the last leg lands (markerGroupingPaused).
   startNearbyOriginTransition(drawnOrigin, drawnPivot);
-  markNearbyAutoZoomOff(false); // a browse view holds the zoom, however the reader arrived at it
+  markNearbyAutoZoomOff(false, { carryScale: false }); // the camera frames the group: nothing to carry
   state.nearbyAnchor = { latitude: center.latitude, longitude: center.longitude, point: centerPoint };
   state.walkingDistanceMinutes = targetMinutes;
   state.outOfRadiusRevealFilters = [];
@@ -2148,7 +2157,7 @@ function focusNearbyOnMapPoint(lonLat, worldPoint) {
     // Without this, the anchor snapped to the new point while the camera refit started from the
     // old origin, producing a brief jump when leaving a selected location.
     startNearbyOriginTransition(nearbyRenderOriginPoint());
-    markNearbyAutoZoomOff(false); // (a no-op while a place is selected: the hold, if any, survives the selection)
+    holdZoomForBrowse(hasRealSelection());
     state.nearbyAnchor = { latitude: lonLat.latitude, longitude: lonLat.longitude, point: worldPoint };
     refreshNearestTreeForNearbyOrigin();
     goToInitialView();
@@ -2446,11 +2455,19 @@ function applyWalkingRadiusGesture(rawMinutes) {
   // cluster changed state.walkingDistanceMinutes (and the ring's own drawn size) while
   // nearbyCameraFitPoints/overviewItemsForActiveFilter kept fitting and listing the cluster's
   // own members regardless -- the camera and list silently stopped tracking the gesture.
+  const leavingGroup = Boolean(state.clusterExpanded);
   exitClusterExpansion({ restoreRadius: false, forgetInHistory: true });
   // The gesture really changes the radius, so the reader has taken the zoom on plain Nearby: auto zoom stands down,
   // here and not when the gesture starts (two fingers resting on the map, or a wheel pinned against the floor,
   // change nothing). Before the radius moves, so the camera carries on from the scale it has.
-  markNearbyAutoZoomOff();
+  if (leavingGroup && state.nearbyAutoZoomOff && nearbyPlainFramingApplies()) {
+    // The hold was taken at the group tap, before the camera framed the group: re-derive it from the zoom on screen now.
+    state.nearbyZoomOffByGesture = true;
+    holdNearbyZoomAtCurrentScale(minutes); // the radius jumps to `minutes` now (the floor can clamp it): keep what is on screen
+    syncNearbyZoomButton();
+  } else {
+    markNearbyAutoZoomOff();
+  }
   state.walkingDistanceMinutes = minutes;
   // No URL write here: it happens once, when the gesture ends (finishRadiusGesture).
   if (flagChanged) patchFloorNoticeInPlace();
@@ -3009,9 +3026,15 @@ function setupInspectorDragResize() {
     const clamped = Math.max(20, Math.min(85, percent));
     state.inspectorHeightPercent = clamped;
     els.inspector.style.setProperty("--inspector-height", `${clamped}%`);
+    // The Nearby return button is a sibling of the sheet, not a child: it reads the same height from the stage.
+    if (els.mapStage) els.mapStage.style.setProperty("--inspector-height", `${clamped}%`);
     dragHandle.setAttribute("aria-valuenow", String(Math.round(clamped)));
-    // A tall sheet can leave the Nearby return button no clear map: re-check it as the sheet moves (a drag asks for no draw).
-    if (typeof syncNearbyZoomButton === "function") syncNearbyZoomButton();
+    // A tall sheet can leave the Nearby return button no clear map: re-check it as the sheet moves (a drag asks for no
+    // draw), and again once the height transition (a keyboard resize animates) has settled.
+    if (typeof syncNearbyZoomButton === "function") {
+      syncNearbyZoomButton();
+      if (!state.inspectorDragging) onInspectorHeightTransitionEnd(() => syncNearbyZoomButton());
+    }
   }
 
   function recenterMap(options = {}) {
@@ -3044,6 +3067,8 @@ function setupInspectorDragResize() {
     dragHandle.classList.remove("dragging");
     if (event && event.pointerId != null) releasePointerSafely(dragHandle, event.pointerId);
     recenterMap({ animate: true, durationMs: 240 });
+    // The height settles after the drag: re-check the Nearby return button against the settled sheet.
+    onInspectorHeightTransitionEnd(() => { if (typeof syncNearbyZoomButton === "function") syncNearbyZoomButton(); });
   }
 
   dragHandle.addEventListener("pointerdown", (event) => {
@@ -3068,6 +3093,8 @@ function setupInspectorDragResize() {
 
   dragHandle.addEventListener("pointerup", finishResize);
   dragHandle.addEventListener("pointercancel", finishResize);
+  // A lost capture (the pointer taken by the system) ends the drag too: a stale flag would hold off the load snap for good.
+  dragHandle.addEventListener("lostpointercapture", finishResize);
 
   dragHandle.addEventListener("keydown", (event) => {
     if (!isBottomSheetLayout()) return;
@@ -3086,6 +3113,7 @@ function setupInspectorDragResize() {
   window.addEventListener("resize", () => {
     if (!isBottomSheetLayout() && state.inspectorHeightPercent !== null) {
       els.inspector.style.removeProperty("--inspector-height");
+      if (els.mapStage) els.mapStage.style.removeProperty("--inspector-height");
       state.inspectorHeightPercent = null;
       dragHandle.setAttribute("aria-valuenow", "50");
     }

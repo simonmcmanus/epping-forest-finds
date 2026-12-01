@@ -40,6 +40,7 @@ function showEventNearbyBanner(event, metres) {
   }
   els.eventNearbyBanner.classList.remove("fading-out");
   els.eventNearbyBanner.hidden = false;
+  if (typeof syncNearbyZoomButton === "function") syncNearbyZoomButton(); // it may now cover where the Nearby return button sits
 }
 
 function hideEventNearbyBanner() {

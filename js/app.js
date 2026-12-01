@@ -262,6 +262,7 @@ const state = {
   nearbyZoomOffByGesture: false,
   nearbyZoomButtonShown: false,
   nearbyZoomRoomCache: null,
+  nearbyZoomStatusTimer: null,
   // The initial load finishing can change which rows are nearest after the camera has fitted. nearbyFitScale is
   // the scale of the app's own last plain-flat-Nearby fit; nearbyDataLanded says the adoption is due (see
   // adoptNearbyFrameOnce) and nearbyInitialAdoptionDone that it has been asked for, once per page load.
@@ -4077,6 +4078,7 @@ function showCompassCalibrationPrompt() {
   }
   els.compassCalibrationBanner.classList.remove("fading-out");
   els.compassCalibrationBanner.hidden = false;
+  syncNearbyZoomButton(); // the banner may now cover where the Nearby return button sits
 }
 
 function hideCompassCalibrationPrompt() {
@@ -5872,14 +5874,29 @@ const NEARBY_TILT_FRAME_BLEND_DEG = 30;
 //    Nearby with auto zoom on and no browse anchor, with the sheet open. A gesture, a selection, a browse,
 //    a tilt, a minimized sheet or a deliberate fit that moved the camera ends it for good; the next fit
 //    (a Nearby tap, a GPS fix, a compass tick) then picks the data up like any other.
-const NEARBY_INITIAL_DATA_STEPS = ["trees", "places", "paths", "roads", "environment", "forest", "cows"];
+// The load steps that decide which rows are nearest, for the point filters the reader has on: trees, cows, and
+// places; waymarked trails come from the paths layer and ponds & streams from the environment layer. Roads and the
+// forest outline feed no row, so a slow decorative layer never holds the camera on the ring. (With no filters every
+// point filter counts, as the list does.)
+function nearbyInitialDataSteps() {
+  const steps = new Set();
+  for (const key of pointFilterKeysForNearestFallback()) {
+    if (key === "trees") steps.add("trees");
+    else if (key === "cows") steps.add("cows");
+    else if (key === "waymarked_trails") steps.add("paths");
+    else if (key === "ponds_streams") steps.add("environment");
+    else steps.add("places");
+  }
+  return steps;
+}
 
 function nearbyInitialDataComplete() {
   if (typeof loadStepStatus === "undefined") return false;
+  const steps = nearbyInitialDataSteps();
   const finished = (key) => { const step = loadStepStatus.get(key); return step === "done" || step === "error"; };
-  if (!NEARBY_INITIAL_DATA_STEPS.every(finished)) return false;
-  // The trees step is marked done a moment before the trees are assigned.
-  return state.trees.length > 0 || loadStepStatus.get("trees") === "error";
+  for (const key of steps) if (!finished(key)) return false;
+  // The trees step is marked done a moment before the trees are assigned (the loader then marks "treesAssigned").
+  return !steps.has("trees") || loadStepStatus.get("treesAssigned") === "done" || loadStepStatus.get("trees") === "error";
 }
 
 function maybeAdoptInitialNearbyFrame() {
@@ -5916,16 +5933,24 @@ function nearbyFrameCount(reuse = false) {
 // byGesture says who ended auto zoom: the reader's own zoom (the default) or browsing a spot (setNearbyAnchor),
 // which only holds the zoom for the length of the browse. The two are tracked apart, so clearing the browse
 // point gives auto zoom back unless the reader also zoomed (nearbyZoomOffByGesture).
-function markNearbyAutoZoomOff(byGesture = true) {
+function markNearbyAutoZoomOff(byGesture = true, { carryScale = true } = {}) {
   if (!nearbyPlainFramingApplies()) return;
   if (byGesture) state.nearbyZoomOffByGesture = true;
   if (state.nearbyAutoZoomOff) { syncNearbyZoomButton(); return; }
-  const frame = nearbyFrameRadiusMetres(true);
-  const walking = walkingDistanceToMetres(state.walkingDistanceMinutes);
-  // The ratio that reproduces the scale on screen right now: the frame's own scale (with the fit's
-  // zoom buffer) over the current one. When the camera is sitting on the frame this is exactly
-  // frame / walking; when it has not caught up yet (data just landed, a glide in flight) it carries
-  // on from where it is rather than jumping to the frame.
+  // carryScale false (tapping a group badge): the camera is about to frame the group, so there is no scale to carry;
+  // the hold is the ring until a gesture over the group re-derives it from what is on screen.
+  if (carryScale) holdNearbyZoomAtCurrentScale(); else state.nearbyZoomRatio = null;
+  state.nearbyAutoZoomOff = true;
+  // A browse (byGesture false) is mid-way through setting its anchor: the next draw syncs the button.
+  if (byGesture) syncNearbyZoomButton();
+}
+
+// Stores nearbyZoomRatio so the camera circle (ratio x walking radius) reproduces the zoom on screen right now, in
+// the same terms the flat fit uses: the radius whose bottom-edge frame (with the fit's zoom buffer) has the current
+// scale. It carries on from where the camera is whatever it was framing (the frame, the ring, a group's fit, a glide
+// in flight) rather than jumping.
+function holdNearbyZoomAtCurrentScale(walkingMinutes = state.walkingDistanceMinutes) {
+  const walking = walkingDistanceToMetres(walkingMinutes);
   if (tiltActive()) {
     // Under tilt the circle on screen is the frame eased towards the ring (nearbyCameraRadiusMetres). Carry exactly
     // that across the flip: store the base that, blended the same way, gives it again (null when it already is the
@@ -5935,16 +5960,29 @@ function markNearbyAutoZoomOff(byGesture = true) {
     state.nearbyZoomRatio = onScreen && walking > 0 && blend < 1
       ? Math.exp((Math.log(onScreen) - blend * Math.log(walking)) / (1 - blend)) / walking
       : null;
-  } else {
-    const frameFit = frame ? bottomEdgeRadiusFrame(bestVisibleCanvasRect({ assumeInspectorOpen: true }), 1, walkingRadiusWorldUnits(frame)) : null;
-    const current = state.viewport.scale;
-    state.nearbyZoomRatio = frame && walking > 0 && frameFit && current > 0
-      ? (frame * frameFit.scale * (1 - HEADING_UP_SCALE_BUFFER_RATIO)) / current / walking
-      : null;
+    return;
   }
-  state.nearbyAutoZoomOff = true;
-  // A browse (byGesture false) is mid-way through setting its anchor: the next draw syncs the button.
-  if (byGesture) syncNearbyZoomButton();
+  const unit = bottomEdgeRadiusFrame(bestVisibleCanvasRect({ assumeInspectorOpen: true }), 1, 1);
+  const worldPerMetre = walkingRadiusWorldUnits(1);
+  const current = state.viewport.scale;
+  const ratio = unit && walking > 0 && worldPerMetre > 0 && current > 0
+    ? (unit.scale * (1 - HEADING_UP_SCALE_BUFFER_RATIO) / current / worldPerMetre) / walking
+    : null;
+  // A hold is never wider than the ring itself: a scale that is not a Nearby framing at all (the whole-forest view a cold
+  // link opens on before the first fit) is not worth carrying, so it frames the ring.
+  state.nearbyZoomRatio = ratio > 0 && ratio <= 1.05 ? ratio : null;
+}
+
+// Browsing a spot holds the zoom the reader had -- except from an open place: the place's own zoom is not a Nearby
+// framing, so a browse that starts there frames the walking ring and drops any browse-only hold, while a zoom the
+// reader made by gesture is kept. One rule for every way of browsing from a place (tapping the map outside the ring,
+// "Everything within N min walk").
+function holdZoomForBrowse(fromPlace) {
+  if (fromPlace) {
+    if (!state.nearbyZoomOffByGesture) resetNearbyAutoZoom();
+    return;
+  }
+  markNearbyAutoZoomOff(false);
 }
 
 // A fresh visit to Nearby: auto zoom is on again.
@@ -5980,10 +6018,20 @@ function zoomToNearestRows() {
   const count = nearbyFrameCount();
   resetNearbyAutoZoom();
   syncNearbyZoomButton();
-  if (els.nearbyZoomStatus) els.nearbyZoomStatus.textContent = count > 1 ? `Zoomed to the nearest ${count}` : "Zoomed to the nearest";
+  if (els.nearbyZoomStatus) {
+    const done = count > 1 ? `Zoomed to the nearest ${count}` : "Zoomed to the nearest";
+    els.nearbyZoomStatus.textContent = done;
+    // Said once, not left in the page for a screen reader to meet again later (a browse, say): cleared after a moment.
+    clearTimeout(state.nearbyZoomStatusTimer);
+    state.nearbyZoomStatusTimer = setTimeout(() => {
+      if (els.nearbyZoomStatus && els.nearbyZoomStatus.textContent === done) els.nearbyZoomStatus.textContent = "";
+    }, NEARBY_ZOOM_STATUS_CLEAR_MS);
+  }
   focusNearbyHeading();
   ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS, force: true, deliberate: true });
 }
+
+const NEARBY_ZOOM_STATUS_CLEAR_MS = 3000;
 
 function nearbyZoomButtonLabel(count) {
   return count > 1 ? `Zoom to nearest ${count}` : "Zoom to nearest";
@@ -5996,20 +6044,25 @@ function nearbyZoomButtonLabel(count) {
 // from the real layout; a hidden button is briefly un-hidden to be measured, in the same task.
 function nearbyZoomButtonHasRoom(button) {
   const sheet = els.inspector;
+  // The notices that float at the top-left of the map (the compass prompt, the nearby-event card) share the corner the
+  // button is pushed to when the sheet is tall: while one is showing, its box is occupied space too.
+  const banners = [els.compassCalibrationBanner, els.eventNearbyBanner].filter((el) => el && !el.hidden);
+  const bannerKey = banners.map((el) => `${el.offsetLeft},${el.offsetTop},${el.offsetWidth},${el.offsetHeight}`).join(";");
   // Offset geometry in the stage's own coordinates: unaffected by the button's 180 ms entrance transform. The
   // answer is cached on everything it depends on, so a button withheld for lack of room is not un-hidden and laid
   // out again on every draw.
   const key = [sheet.offsetLeft, sheet.offsetTop, sheet.offsetWidth, sheet.offsetHeight, window.innerWidth, window.innerHeight,
-    els.mapStage ? els.mapStage.clientHeight : 0, button.dataset.roomLabel || ""].join("|");
+    els.mapStage ? els.mapStage.clientHeight : 0, button.dataset.roomLabel || "", bannerKey].join("|");
   const cache = state.nearbyZoomRoomCache;
   if (cache && cache.key === key) return cache.room;
   const wasHidden = button.hidden;
   if (wasHidden) button.hidden = false;
   const own = { left: button.offsetLeft, top: button.offsetTop, right: button.offsetLeft + button.offsetWidth, bottom: button.offsetTop + button.offsetHeight };
   if (wasHidden) button.hidden = true;
-  const overSheet = own.right > sheet.offsetLeft && own.left < sheet.offsetLeft + sheet.offsetWidth
-    && own.bottom > sheet.offsetTop && own.top < sheet.offsetTop + sheet.offsetHeight;
-  const room = !overSheet && own.top >= 0;
+  const overlaps = (box) => own.right > box.left && own.left < box.right && own.bottom > box.top && own.top < box.bottom;
+  const overSheet = overlaps({ left: sheet.offsetLeft, top: sheet.offsetTop, right: sheet.offsetLeft + sheet.offsetWidth, bottom: sheet.offsetTop + sheet.offsetHeight });
+  const overBanner = banners.some((el) => overlaps({ left: el.offsetLeft, top: el.offsetTop, right: el.offsetLeft + el.offsetWidth, bottom: el.offsetTop + el.offsetHeight }));
+  const room = !overSheet && !overBanner && own.top >= 0;
   state.nearbyZoomRoomCache = { key, room };
   return room;
 }
@@ -6032,13 +6085,14 @@ function syncNearbyZoomButton() {
     && !els.inspector.classList.contains("minimized");
   // From the rows selectOverview last warmed: a draw never rescans the list (nearbyFrameRows).
   const count = offered ? nearbyFrameCount(true) : 0;
-  if (offered && count > 0) button.dataset.roomLabel = nearbyZoomButtonLabel(count); // the label sets the button's width
-  const show = offered && count > 0 && nearbyZoomButtonHasRoom(button);
-  if (show) {
+  // The label is set before the room is measured: the verdict (and its cache) is for the label being shown.
+  if (offered && count > 0) {
     const label = nearbyZoomButtonLabel(count);
     const text = button.querySelector(".nearby-zoom-label");
     if (text && text.textContent !== label) text.textContent = label;
+    button.dataset.roomLabel = label;
   }
+  const show = offered && count > 0 && nearbyZoomButtonHasRoom(button);
   if (show === state.nearbyZoomButtonShown) return;
   state.nearbyZoomButtonShown = show;
   // Focus never falls to the page when the button goes: it moves to the heading, as when it is used.
@@ -6047,6 +6101,7 @@ function syncNearbyZoomButton() {
   if (els.nearbyZoomStatus) {
     // Announced when it appears; cleared when it goes, so a re-appearance announces again. (Using the button
     // sets its own "Zoomed to the nearest N" after this.)
+    clearTimeout(state.nearbyZoomStatusTimer);
     els.nearbyZoomStatus.textContent = show ? nearbyZoomButtonLabel(count) : "";
   }
 }

@@ -104,6 +104,31 @@ async function wheelZoom(page, deltaY) {
   await page.waitForFunction(() => !zoomGestureLive() && state.wheelRadiusSettleTimer == null);
 }
 
+// A tight group of three about 100 m out (a badge at the five-row frame) among single trees; returns the badge's tap point.
+async function seedGroupAndFindBadge(page) {
+  await page.evaluate(() => {
+    const origin = nearbyOrigin();
+    const mk = (north, east, i) => {
+      const latitude = origin.latitude + north / 111320;
+      const longitude = origin.longitude + east / (111320 * Math.cos(origin.latitude * Math.PI / 180));
+      return { id: `g-${i}`, recordNumber: `${96000 + i}`, tagNumber: `${96000 + i}`, commonName: "Group oak", latitude, longitude, point: projectLonLat(longitude, latitude) };
+    };
+    state.trees = [[100, 0], [101, 1], [102, 0], [-70, 60], [-60, -70], [30, 90]].map(([n, e], i) => mk(n, e, i));
+    state.cows = []; state.landmarks = [];
+    setOverviewFilters(["trees"], { persist: false });
+    selectOverview();
+    ensureOverviewTargetsVisible({ animate: false, force: true });
+  });
+  await waitForUiToSettle(page);
+  return page.evaluate(() => {
+    const dpr = pixelRatio();
+    const m = buildMapMarkers(activeIconLookup(), worldToScreen).find((marker) => marker.items.length > 1);
+    if (!m) return null;
+    const box = clusterBadgeGeometry(m.screenPt.x, m.screenPt.y, m.items.length, dpr);
+    return { point: { x: box.left + 8 * dpr, y: box.top + box.height / 2 }, count: m.items.length };
+  });
+}
+
 const zoomButton = (page) => page.getByRole("button", { name: /^Zoom to nearest/ });
 
 test.describe("Nearby auto zoom", () => {
@@ -521,7 +546,7 @@ test.describe("Nearby auto zoom", () => {
     expect(ratio).toBeLessThan(1.03);
   });
 
-  test("a cold-open #near= link starts on a sensible browse zoom, not a transient one", async ({ page }) => {
+  test("a cold-open #near= link frames the walking ring: no transient scale is held", async ({ page }) => {
     await skipOnboarding(page);
     await mockCowApi(page);
     await gotoAndWaitForMap(page, "/nearby#near=51.655204,0.065731&label=Far", { suppressAdventure: true });
@@ -533,10 +558,12 @@ test.describe("Nearby auto zoom", () => {
       ring: walkingRadiusWorldUnits() * state.viewport.scale,
       across: Math.min(bestVisibleCanvasRect({ assumeInspectorOpen: true }).width, bestVisibleCanvasRect({ assumeInspectorOpen: true }).height),
     }));
-    // Whatever zoom the browse holds, the ring (walking radius) must be a legible size on screen: neither a speck nor
-    // enormous. A transient reveal scale would be well outside that.
-    expect(view.ring / view.across, "the ring is a sensible size on screen").toBeGreaterThan(0.1);
-    expect(view.ring / view.across).toBeLessThan(6);
+    // A cold link has made no Nearby framing yet, so there is no zoom to hold: the browse frames the walking ring, which
+    // measures about 0.4 of the map's shorter side here (0.39 on the phone, 0.45 on desktop). A hold taken from the
+    // whole-forest scale the app opens on measured 0.002; a held five-row frame would be above 2.
+    expect(view.ring / view.across, "the ring frames the browse").toBeGreaterThan(0.3);
+    expect(view.ring / view.across).toBeLessThan(0.6);
+    expect(view.ratio, "no transient zoom is held").toBeNull();
   });
 
   test("from a place, 'Everything within N min walk' frames the walking ring, not the place's zoom", async ({ page }) => {
@@ -559,28 +586,7 @@ test.describe("Nearby auto zoom", () => {
 
   test("dismissing a browse that expanded a group gives the five-row frame back, with no button", async ({ page }) => {
     await openNearby(page);
-    // A tight group of three about 100 m out (a badge at the five-row frame) among single trees.
-    await page.evaluate(() => {
-      const origin = nearbyOrigin();
-      const mk = (north, east, i) => {
-        const latitude = origin.latitude + north / 111320;
-        const longitude = origin.longitude + east / (111320 * Math.cos(origin.latitude * Math.PI / 180));
-        return { id: `g-${i}`, recordNumber: `${96000 + i}`, tagNumber: `${96000 + i}`, commonName: "Group oak", latitude, longitude, point: projectLonLat(longitude, latitude) };
-      };
-      state.trees = [[100, 0], [101, 1], [102, 0], [-70, 60], [-60, -70], [30, 90]].map(([n, e], i) => mk(n, e, i));
-      state.cows = []; state.landmarks = [];
-      setOverviewFilters(["trees"], { persist: false });
-      selectOverview();
-      ensureOverviewTargetsVisible({ animate: false, force: true });
-    });
-    await waitForUiToSettle(page);
-    const badge = await page.evaluate(() => {
-      const dpr = pixelRatio();
-      const m = buildMapMarkers(activeIconLookup(), worldToScreen).find((marker) => marker.items.length > 1);
-      if (!m) return null;
-      const box = clusterBadgeGeometry(m.screenPt.x, m.screenPt.y, m.items.length, dpr);
-      return { point: { x: box.left + 8 * dpr, y: box.top + box.height / 2 }, count: m.items.length };
-    });
+    const badge = await seedGroupAndFindBadge(page);
     expect(badge, "a group badge is on screen at the five-row frame").not.toBeNull();
     await tapCanvasPoint(page, badge.point);
     await expect.poll(() => page.evaluate(() => state.clusterExpanded?.items.length)).toBe(badge.count);
@@ -654,6 +660,8 @@ test.describe("Nearby auto zoom", () => {
       };
       requestAnimationFrame(tick);
     }));
+    // Precondition: the wheel really took the zoom (a wheel that changed nothing could not fail this test).
+    expect(await page.evaluate(() => state.nearbyAutoZoomOff), "the wheel turned auto zoom off").toBe(true);
     let largest = 1;
     for (let i = 1; i < scales.length; i++) largest = Math.max(largest, scales[i] / scales[i - 1], scales[i - 1] / scales[i]);
     expect(largest, "the largest single-frame step across the flip").toBeLessThan(1.2);
@@ -698,7 +706,7 @@ test.describe("Nearby auto zoom", () => {
     expect(await page.evaluate(() => { window.__sampling = false; return window.__overlaps; }), "never over the handle").toBe(0);
     await expect(zoomButton(page)).toBeHidden();
     // Minimize, then open again on plain Nearby with a short sheet: the button comes back with no other event.
-    await page.evaluate(() => els.inspector.style.removeProperty("--inspector-height"));
+    await page.evaluate(() => { els.inspector.style.removeProperty("--inspector-height"); els.mapStage.style.removeProperty("--inspector-height"); });
     await page.evaluate(() => setInspectorMinimized(true));
     await waitForUiToSettle(page);
     await page.evaluate(() => syncNearbyZoomButton());
@@ -852,6 +860,19 @@ test.describe("Nearby auto zoom", () => {
     await context.close();
   });
 
+  // Sets the sheet's height through the real handle: focus it and press keys (ArrowUp/ArrowDown move 5 points, End is 85%).
+  async function pressHandle(page, key, times = 1) {
+    await page.locator("#inspectorDragHandle").focus();
+    for (let i = 0; i < times; i++) await page.keyboard.press(key);
+    await waitForUiToSettle(page); // the sheet's 420 ms height transition has finished; the app re-checks the button then
+  }
+  const rectsOf = (page) => page.evaluate(() => {
+    const b = document.getElementById("nearbyZoomButton");
+    const r = b && !b.hidden ? b.getBoundingClientRect() : null;
+    const h = els.inspector.getBoundingClientRect();
+    return { button: r && { top: r.top, bottom: r.bottom, height: r.height }, sheetTop: h.top };
+  });
+
   test("the button never covers the sheet's drag handle: hidden at a tall sheet and while minimized", async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== "mobile", "the bottom-sheet layout is the phone layout");
     await page.setViewportSize({ width: 390, height: 844 });
@@ -860,9 +881,7 @@ test.describe("Nearby auto zoom", () => {
     await wheelZoom(page, 100);
     await expect(zoomButton(page)).toBeVisible();
     // The sheet at 85% of the screen (the handle's End key): no clear map above it.
-    await page.evaluate(() => { els.inspector.style.setProperty("--inspector-height", "85%"); });
-    await waitForUiToSettle(page); // the sheet's height transition has finished
-    await page.evaluate(() => requestDraw());
+    await pressHandle(page, "End");
     await expect(zoomButton(page)).toBeHidden();
     const grip = await page.evaluate(() => {
       const rect = document.getElementById("inspectorDragHandle").getBoundingClientRect();
@@ -870,9 +889,7 @@ test.describe("Nearby auto zoom", () => {
       return hit && hit.closest("#inspectorDragHandle") != null;
     });
     expect(grip, "the drag handle is what is at its own centre, not the button").toBe(true);
-    await page.evaluate(() => { els.inspector.style.removeProperty("--inspector-height"); });
-    await waitForUiToSettle(page);
-    await page.evaluate(() => requestDraw());
+    await pressHandle(page, "Home"); // 20%
     await expect(zoomButton(page)).toBeVisible();
     // Minimized: the sheet is a strip, and the button would float in the middle of the map.
     await page.evaluate(() => { setInspectorMinimized(true); });
@@ -880,6 +897,117 @@ test.describe("Nearby auto zoom", () => {
     await page.evaluate(() => requestDraw());
     await expect(zoomButton(page)).toBeHidden();
   });
+
+  test("the button follows the sheet's height: just above it at about 60% and at about 30%, not left at the 50% line", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "mobile", "the bottom-sheet layout is the phone layout");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openNearby(page);
+    await seedTrees(page, [60, 70, 80, 90, 100, 150]);
+    await wheelZoom(page, 100);
+    await expect(zoomButton(page)).toBeVisible();
+    await pressHandle(page, "ArrowUp", 2); // about 60%
+    await expect(zoomButton(page), "plenty of map above a 60% sheet").toBeVisible();
+    let layout = await rectsOf(page);
+    expect(layout.button.bottom, "clear above the sheet").toBeLessThanOrEqual(layout.sheetTop - 4);
+    expect(layout.sheetTop - layout.button.bottom, "and just above it").toBeLessThan(24);
+    await pressHandle(page, "ArrowDown", 6); // about 30%
+    await expect(zoomButton(page)).toBeVisible();
+    layout = await rectsOf(page);
+    expect(layout.button.bottom, "clear above the sheet").toBeLessThanOrEqual(layout.sheetTop - 4);
+    expect(layout.sheetTop - layout.button.bottom, "just above a 30% sheet, not floating at the 50% line").toBeLessThan(24);
+  });
+
+  test("a notice at the top-left of the map counts as occupied space: the button gives way to it", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "mobile", "the bottom-sheet layout is the phone layout");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openNearby(page);
+    await seedTrees(page, [60, 70, 80, 90, 100, 150]);
+    await wheelZoom(page, 100);
+    await pressHandle(page, "ArrowUp", 6); // about 80%: the button is pushed up into the corner
+    await expect(zoomButton(page), "with nothing else in the corner it is shown").toBeVisible();
+    await page.evaluate(() => showCompassCalibrationPrompt());
+    await expect(zoomButton(page), "the calibration notice is in that corner").toBeHidden();
+    const overlap = await page.evaluate(() => {
+      const banner = els.compassCalibrationBanner.getBoundingClientRect();
+      const b = document.getElementById("nearbyZoomButton");
+      if (b.hidden) return false;
+      const r = b.getBoundingClientRect();
+      return r.right > banner.left && r.left < banner.right && r.bottom > banner.top && r.top < banner.bottom;
+    });
+    expect(overlap).toBe(false);
+  });
+
+  test("tapping a group badge and then zooming does not jump the camera in one frame", async ({ page }) => {
+    await openNearby(page);
+    const badge = await seedGroupAndFindBadge(page);
+    expect(badge, "a group badge is on screen at the five-row frame").not.toBeNull();
+    await tapCanvasPoint(page, badge.point);
+    await expect.poll(() => page.evaluate(() => state.clusterExpanded?.items.length)).toBe(badge.count);
+    await waitForUiToSettle(page);
+    const scales = await page.evaluate(() => new Promise((resolve) => {
+      const out = [state.viewport.scale];
+      const rect = els.canvas.getBoundingClientRect();
+      els.canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: 8, clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height * 0.2, bubbles: true, cancelable: true }));
+      let frame = 0;
+      const tick = () => {
+        out.push(state.viewport.scale);
+        frame += 1;
+        if (frame < 30) requestAnimationFrame(tick); else resolve(out);
+      };
+      requestAnimationFrame(tick);
+    }));
+    let largest = 1;
+    for (let i = 1; i < scales.length; i++) largest = Math.max(largest, scales[i] / scales[i - 1], scales[i - 1] / scales[i]);
+    expect(largest, "the largest single-frame step across the first frames of the gesture").toBeLessThan(1.2);
+  });
+
+  test("at the production tilt mapping the camera eases from the frame to the ring by 35 degrees and the button stays away", async ({ page }) => {
+    await openNearby(page);
+    await seedTrees(page, [60, 70, 80, 90, 100, 150]);
+    await wheelZoom(page, 100);
+    await expect(zoomButton(page)).toBeVisible(); // flat: the reader has zoomed, the button is offered
+    const results = await page.evaluate(async () => {
+      // map3dEnabled stays false, as in production: gentle tilt, rotateX = 64 x (beta - 12) / 48.
+      state.compassHeadingTarget = 0; state.compassHeading = 0; state.renderedNavigationHeading = 0;
+      state.compassLastEventAt = performance.now();
+      window.__keepCompassFresh = setInterval(() => { state.compassLastEventAt = performance.now(); }, 50);
+      // Auto zoom on again for the measurement (the reader's zoom is not what is being measured).
+      resetNearbyAutoZoom();
+      const out = [];
+      out.push({ beta: 0, radius: nearbyCameraRadiusMetres(), frame: nearbyFrameRadiusMetres(), ring: walkingDistanceToMetres(state.walkingDistanceMinutes) });
+      for (const beta of [15, 25, 35]) {
+        state.tiltBetaTarget = beta; state.tiltBetaSmoothed = beta;
+        alignHeadingUpNavigationViewport();
+        draw();
+        await new Promise((r) => requestAnimationFrame(() => r()));
+        out.push({ beta, radius: nearbyCameraRadiusMetres(), rotateX: tiltRotateXDeg() });
+      }
+      return out;
+    });
+    const [flat, b15, b25, b35] = results;
+    const ring = flat.ring;
+    const eff = (r) => (r == null ? ring : r);
+    expect(eff(flat.radius)).toBeCloseTo(flat.frame, 3);
+    expect(eff(b15.radius), "15 degrees: almost the frame").toBeGreaterThanOrEqual(flat.frame);
+    expect(eff(b25.radius), "25 degrees: further towards the ring").toBeGreaterThanOrEqual(eff(b15.radius));
+    expect(b35.radius, "35 degrees: the ring exactly").toBeNull();
+    expect(b35.rotateX).toBeGreaterThanOrEqual(30);
+    // Tilted above 12 degrees the button is not offered (flat Nearby only), even for a reader who has zoomed.
+    await page.evaluate(() => { state.nearbyAutoZoomOff = true; state.nearbyZoomOffByGesture = true; state.nearbyZoomRatio = null; requestDraw(); });
+    await expect(zoomButton(page)).toBeHidden();
+  });
+
+  test("the 'Zoomed to the nearest N' announcement is cleared after a few seconds", async ({ page }) => {
+    await openNearby(page);
+    await seedTrees(page, [60, 70, 80, 90, 100, 150]);
+    await wheelZoom(page, 100);
+    await expect(zoomButton(page)).toBeVisible();
+    await zoomButton(page).click();
+    const status = page.locator("#nearbyZoomStatus");
+    await expect(status).toHaveText("Zoomed to the nearest 5");
+    await expect(status, "not left in the page for a screen reader to meet later").toHaveText("", { timeout: 10_000 });
+  });
+
 });
 
 test.describe("Nearby auto zoom snapshots", () => {

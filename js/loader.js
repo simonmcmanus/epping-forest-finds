@@ -228,6 +228,7 @@ async function loadMapData() {
       }
       requestDraw();
     }
+    loadStepStatus.set("treesAssigned", "done");
     // The trees are assigned: if every other data step is already done this completes the initial load, and the camera's
     // one snap onto the five-row frame is taken or, with a place or screen open, declined for good. Whatever the route
     // that got here, the one-shot is spent now, so a later cow refresh can never move the camera.
