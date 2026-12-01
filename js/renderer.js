@@ -2231,7 +2231,7 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false) {
             // its own pin and may draw over the face.
             if (other.claimed) continue;
             const offX = other.sp.x - seed.sp.x, offY = other.sp.y - seed.sp.y;
-            if (offX < -groupBox.left || offX > groupBox.right || offY < -groupBox.top || offY > 0) continue;
+            if (offX < -groupBox.left || offX > groupBox.right || offY < -groupBox.top || offY > groupBox.top) continue;
             other.claimed = true;
             members.push(other);
           }

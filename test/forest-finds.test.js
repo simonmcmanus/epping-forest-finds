@@ -1256,11 +1256,19 @@ test("a map group's members all stand inside its face footprint", () => {
     for (const marker of markers) {
       for (const item of marker.items) {
         const dx = item.point.x - marker.screenPt.x, dy = item.point.y - marker.screenPt.y;
-        assert.ok(dx >= -box.left && dx <= box.right && dy >= -box.top && dy <= 0,
+        assert.ok(dx >= -box.left && dx <= box.right && dy >= -box.top && dy <= box.top,
           `${name}: a member stands ${dx.toFixed(1)},${dy.toFixed(1)} from its group, outside the face`);
       }
     }
   }
+});
+
+test("a neighbour standing below a map group's anchor still joins it", () => {
+  const items = [markerItem("tree", "a", 0, 0), markerItem("tree", "below", 5, 30), markerItem("tree", "above", 5, -30)];
+  app.resetMarkerGroupMemory();
+  const markers = app.buildMapMarkers(markerLookup(items), markerScreen);
+  assert.equal(markers.length, 1, "pins above and below the anchor are one group");
+  assert.equal(markers[0].items.length, 3);
 });
 
 test("two well-separated dense patches never merge into one map group", () => {
@@ -1285,7 +1293,7 @@ test("a map group stays small in a wide dense scatter instead of swallowing its 
   for (const m of markers) {
     const xs = m.items.map((i) => i.point.x), ys = m.items.map((i) => i.point.y);
     assert.ok(Math.max(...xs) - Math.min(...xs) <= box.width + 0.01, "a group is no wider than its face");
-    assert.ok(Math.max(...ys) - Math.min(...ys) <= box.top + 0.01, "a group is no taller than its face");
+    assert.ok(Math.max(...ys) - Math.min(...ys) <= 2 * box.top + 0.01, "a group is no taller than its face");
   }
 });
 
