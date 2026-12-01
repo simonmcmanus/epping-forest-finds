@@ -574,3 +574,31 @@ test("when even zero cards is too large the section sub text is dropped as a fin
   assert.ok(!out.includes("sub text"));
   assert.ok(out.includes("{{ unsubscribe }}"));
 });
+
+// ---- Repair round 3 ----
+test("a literal placeholder-like sequence in edition text cannot hijack the unsubscribe substitution", () => {
+  const b = require("../scripts/ledger-email-body.js");
+  const evil = "\u0000UNSUBSCRIBE\u0000";
+  const tampered = editionHtml
+    .replace("<h3>High Beech, Loughton water mains replacement</h3>", `<h3>High Beech${evil}</h3>`)
+    .replace('<div class="lbl">Local finds</div>', `<div class="lbl">Local finds${evil}</div>`);
+  assert.notStrictEqual(tampered, editionHtml);
+  const out = b.buildEmailBody(tampered, { pageUrl: "https://site.test/p.html", label: "x", base: "https://site.test", mapUrl: null });
+  assert.strictEqual(out.split("{{ unsubscribe }}").length - 1, 1);
+  assert.ok(/<a href="\{\{ unsubscribe \}\}"[^>]*>Unsubscribe<\/a>/.test(out), "the real footer link carries the tag");
+  assert.ok(!out.includes("\u0000"));
+  assert.ok(textOf(out).includes("High Beech"));
+});
+
+test("if the unsubscribe placeholder is not present exactly once, no email body is built", () => {
+  const b = require("../scripts/ledger-email-body.js");
+  assert.strictEqual(b.buildEmailBody(editionHtml, { pageUrl: "https://site.test/p.html", label: "\u0000UNSUBSCRIBE\u0000", base: "https://site.test", mapUrl: null }), null);
+});
+
+test("with no cards kept, event subgroup headings are dropped too", () => {
+  const b = require("../scripts/ledger-email-body.js");
+  const parsed = b.parseEdition(hugeEdition());
+  const html = b.render(parsed, ctx, { maxCards: 0 });
+  assert.ok(!textOf(html).includes("Coming up group"));
+  assert.ok(textOf(b.render(parsed, ctx, { maxCards: 2 })).includes("Coming up group"));
+});

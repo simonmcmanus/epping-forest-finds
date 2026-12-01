@@ -40,6 +40,9 @@ function safeHref(href, base) {
   return h.startsWith("/") && !h.startsWith("//") ? base + h : "";
 }
 
+/** Control characters (NUL included) never belong in edition text; stripping them keeps the unsubscribe placeholder unforgeable. */
+const stripControl = (s) => String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "");
+
 /**
  * Brevo renders {{ ... }} and {% ... %} in the HTML, so none of the edition's text may carry them. Removes a
  * whole template block, and any stray delimiter pair (`{{`, `{%`, `%}`, `}}`) even when tags sit between its two characters, repeating
@@ -107,7 +110,7 @@ function parseCards(inner) {
 
 /** Reads the edition page into plain pieces. Returns null if it has none of the expected sections. */
 function parseEdition(rawHtml) {
-  const html = neutralise(rawHtml);
+  const html = neutralise(stripControl(rawHtml));
   const sections = [];
   const re = /<section id="(businesses|road|event|grazing)"[^>]*>([\s\S]*?)<\/section>/g;
   let m;
@@ -196,7 +199,9 @@ function renderCard(card, opts) {
 /** The first `n` cards, keeping the subgroup headings that sit among them. */
 function keepFirst(cards, n) {
   let taken = 0;
-  return cards.filter((c) => c.group || taken++ < n);
+  const kept = cards.filter((c) => c.group || taken++ < n);
+  // A heading with no card after it (before the next heading or the end) is dropped.
+  return kept.filter((c, i) => !c.group || (kept[i + 1] && !kept[i + 1].group));
 }
 
 function render(parsed, ctx, opts) {
@@ -267,7 +272,10 @@ function render(parsed, ctx, opts) {
 
 /** The finished email: everything derived from the edition is neutralised, then the one Brevo tag is added. */
 function renderEmail(parsed, ctx, opts) {
-  return neutralise(render(parsed, ctx, opts)).replace(UNSUBSCRIBE, "{{ unsubscribe }}");
+  const html = neutralise(render(parsed, ctx, opts));
+  // Fail safe: exactly one placeholder (the footer link), or no body (the caller sends the short email).
+  if (html.split(UNSUBSCRIBE).length !== 2) throw new Error("unsubscribe placeholder not present exactly once");
+  return html.replace(UNSUBSCRIBE, "{{ unsubscribe }}");
 }
 
 /**
@@ -278,7 +286,11 @@ function renderEmail(parsed, ctx, opts) {
 function buildEmailBody(editionHtml, ctx) {
   const parsed = parseEdition(String(editionHtml));
   if (!parsed) return null;
-  return reduceToFit(parsed, ctx).html;
+  try {
+    return reduceToFit(parsed, ctx).html;
+  } catch {
+    return null; // the caller sends the short email, which has its own unsubscribe link
+  }
 }
 
 /**

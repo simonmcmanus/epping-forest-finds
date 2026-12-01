@@ -647,7 +647,7 @@ a push to `main` that touches `reports/epping-forest-ledger-*.html`, or by hand 
   cap, reductions are applied in this fixed order until it fits: headlines only (no leads); then also no
   stat strip; then also no Sources list; then also no AI note and no map key list; then only the first N
   cards of each section (the largest N that fits; the event "This week" / "Coming up" subgroup headings
-  are kept); and as a final guard no section sub text. Section titles and their links, both "Read the full
+  are kept unless no card is left under them); and as a final guard no section sub text. Section titles and their links, both "Read the full
   Ledger" buttons, the map image and the unsubscribe link are never dropped. The cap is guaranteed for any
   realistic edition and best-effort beyond that (an edition whose section titles alone exceed it would
   still be sent oversize).
@@ -655,8 +655,8 @@ a push to `main` that touches `reports/epping-forest-ledger-*.html`, or by hand 
   link (`javascript:`, `data:`, `http:`) is dropped and its label kept as text. Brevo would render
   `{{ ... }}` and `{% ... %}`, so whole template blocks and stray delimiter pairs (`{{`, `{%`, `%}`, `}}`)
   are removed from everything taken from the edition, including when tags sit between the two characters
-  (`{<b></b>{ x }}`), and again over the finished HTML before the hard-coded `{{ unsubscribe }}` is
-  added; that is the only template tag in the email. Single braces and a lone `%` ("100% off") are
+  (`{<b></b>{ x }}`), control characters (including NUL) are stripped from edition text so the internal unsubscribe placeholder cannot be forged, and again over the finished HTML before the hard-coded `{{ unsubscribe }}` is
+  added; that is the only template tag in the email. If the placeholder is not present exactly once, no body is built and the short intro-and-link email is sent instead. Single braces and a lone `%` ("100% off") are
   ordinary text and survive. Sentence leads do not end at the abbreviations St., Rd., Dr., Mt., Ave., Mr.,
   Mrs. or No.; the accepted trade-off is that a sentence that really ends in "No." merges with the next
   one. The splitter only ends a sentence at a full stop followed by a space, so times such as "5.30pm" and
