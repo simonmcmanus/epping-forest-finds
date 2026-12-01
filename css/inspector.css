@@ -1994,7 +1994,7 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
    (the shared --tile-* tokens, css/base.css), and the same hover, pressed and focus states below. */
 .community-log { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: var(--tile-gap); }
 .community-log-item {
-  position: relative; display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 4px 10px; align-items: center;
+  position: relative; display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 4px 10px; align-items: center;
   padding: var(--tile-padding); border: 1px solid var(--tile-border); border-radius: var(--tile-radius);
   background: var(--surface); box-shadow: var(--tile-shadow); transition: var(--tile-transition); min-height: var(--finds-tile-height);
 }
@@ -2494,7 +2494,7 @@ dd {
 .community-outcome-far { background: var(--gold-tint, #fbf6e3); color: #6b4a00; }
 
 /* A report the server refused: say why, and offer to send it again. */
-.community-log-error { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; margin-top: 6px; color: #8a2c0d; font-size: .8rem; line-height: 1.35; }
+.community-log-error { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; margin-top: 12px; color: #8a2c0d; font-size: .8rem; line-height: 1.35; }
 .community-outcome-failed { background: #fbe9e4; color: #8a2c0d; }
 
 /* Optional sign-in card on the Community screen: the text and the button sit together in one card. */
@@ -2544,12 +2544,12 @@ dd {
 .community-log-item:has(.community-log-name a):hover {
   background: var(--tile-hover-bg); border-color: var(--tile-hover-border); box-shadow: var(--tile-hover-shadow); transform: translateY(-1px);
 }
-.community-log-item:has(.community-log-name a):active:not(:has(.community-issue-link:active, .community-link:active)) {
+.community-log-item:has(.community-log-name a):active:not(:has(.community-issue-link:active, .community-link:active, .community-find-toggle:active)) {
   background: var(--tile-press-bg); border-color: var(--tile-press-border); box-shadow: var(--tile-press-shadow); transform: scale(var(--tile-press-scale));
 }
 @media (prefers-reduced-motion: reduce) {
   .community-log-item:has(.community-log-name a):hover { transform: none; }
-  .community-log-item:has(.community-log-name a):active:not(:has(.community-issue-link:active, .community-link:active)) { transform: none; }
+  .community-log-item:has(.community-log-name a):active:not(:has(.community-issue-link:active, .community-link:active, .community-find-toggle:active)) { transform: none; }
 }
 .community-log-item:has(.community-log-name a:focus-visible) { outline: 2px solid var(--tree); outline-offset: 2px; }
 /* A Your Finds tile the user's own status marks wears the Nearby ring (see the ring rules by .nearest-item.is-verified):
@@ -2563,6 +2563,27 @@ dd {
   .community-log-name a:focus-visible { outline: none; }
 }
 .community-issue-link, .community-log-item .community-link { position: relative; z-index: 1; }
+/* Points on a find: a 44px-tall disclosure (chip and chevron) at the right of the pill row, its target reaching down into the
+   tile's padding so the tile keeps its height, opening a plain explanation under the text column. */
+.community-log-item .community-find-toggle { grid-column: 3; grid-row: 2; align-self: center; margin: -4px 0 -16px; }
+.community-log-item .community-log-main { grid-column: 2 / -1; }
+.community-log-item .community-find-points { grid-column: 2 / -1; min-width: 0; }
+.community-issue-link { grid-column: 2 / -1; margin-top: 12px; }
+.community-find-toggle { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; gap: 2px; min-width: 44px; min-height: 44px; padding: 0; border: 0; background: none; font: inherit; color: var(--muted); cursor: pointer; }
+.community-find-toggle > .community-icon { width: 16px; height: 16px; flex: none; transition: transform 160ms ease; }
+.community-find-toggle[aria-expanded="true"] > .community-icon { transform: rotate(90deg); }
+.community-find-toggle:focus-visible { outline: 2px solid var(--tree); outline-offset: 2px; border-radius: 8px; }
+.community-find-points { position: relative; z-index: 1; margin-top: 12px; font-size: 0.82rem; line-height: 1.4; color: var(--ink); overflow-wrap: anywhere; }
+.community-find-points[hidden] { display: none; }
+.community-find-points p { margin: 0 0 4px; }
+.community-find-total strong { font-size: 0.95rem; }
+.community-find-none, .community-find-later-title { color: var(--muted); }
+.community-find-later-title { font-weight: 700; margin-top: 6px; }
+.community-find-reasons { list-style: none; margin: 0 0 4px; padding: 0; display: grid; gap: 3px; }
+.community-find-reasons li { display: flex; justify-content: space-between; gap: 10px; }
+.community-find-reasons strong { flex: none; white-space: nowrap; }
+.community-find-reasons.is-later { color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .community-find-toggle > .community-icon { transition: none; } }
 .community-empty-filter { display: block; margin-top: 12px; padding: 18px 16px; text-align: center; font-size: 0.86rem; line-height: 1.4; color: var(--muted); }
 .community-account-card .community-recover { margin: 0; padding: 8px 0 0; border: 0; border-top: 1px solid rgba(0, 0, 0, 0.08); border-radius: 0; background: none; }
 .community-account-card .community-recover summary { font-weight: 600; font-size: 0.86rem; color: var(--muted); }
