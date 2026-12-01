@@ -2218,7 +2218,23 @@ function renderCommunityFigures(stats) {
     <div class="nav-grid">
       <section class="nav-panel"><h3>By report type</h3><table class="nav-trend-table">${statusRows || row("None yet", "")}</table></section>
       <section class="nav-panel"><h3>Last 7 days with reports</h3><table class="nav-trend-table">${days || row("None yet", "")}</table></section>
-    </div>`;
+    </div>
+    <div class="nav-grid">${renderCommunityLeaderboard(stats.leaderboard)}</div>`;
+}
+
+// Admin-only: the top contributors by all-time points, from the last snapshot. Every value is escaped.
+function renderCommunityLeaderboard(board) {
+  if (!board || !Array.isArray(board.rows)) return `<section class="nav-panel nav-panel-wide admin-leaderboard"><h3>Leaderboard</h3><p class="admin-leaderboard-empty">Could not load the leaderboard.</p></section>`;
+  const rows = board.rows;
+  const total = Number(board.total) || 0;
+  const head = `<h3>Leaderboard</h3>`;
+  if (!rows.length) return `<section class="nav-panel nav-panel-wide admin-leaderboard">${head}<p class="admin-leaderboard-empty">No points yet.</p></section>`;
+  const body = rows.map((r) => `<tr><td>${escapeHtml(String(r.rank))}</td><th scope="row">${escapeHtml(r.name)}</th><td>${escapeHtml(String(r.points))}</td><td>${escapeHtml(r.rankName)}</td><td>${escapeHtml(String(r.reports))}</td><td>${escapeHtml(String(r.verified))}</td><td>${escapeHtml(String(r.confirmed))}</td><td>${escapeHtml(String(r.validated))}</td></tr>`).join("");
+  const note = total > rows.length ? `Top ${rows.length} of ${total} contributors.` : `${total} ${total === 1 ? "contributor" : "contributors"}.`;
+  return `<section class="nav-panel nav-panel-wide admin-leaderboard">${head}<p class="admin-community-asof">${escapeHtml(note)} All-time points, as of the last snapshot.</p>
+    <div class="nav-table-wrap" tabindex="0" role="region" aria-label="Leaderboard, scrollable"><table class="nav-trend-table admin-leaderboard-table"><caption class="sr-only">Community leaderboard by all-time points</caption>
+    <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Points</th><th scope="col">Title</th><th scope="col">Reports</th><th scope="col">Verified</th><th scope="col">Confirmed</th><th scope="col">Register validated</th></tr></thead>
+    <tbody>${body}</tbody></table></div></section>`;
 }
 
 function renderCommunityStats(stats) {

@@ -641,6 +641,13 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 .admin-panel-links { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); }
 .admin-page a { color: var(--tree-dark); text-underline-offset: 2px; }
 .admin-community-asof { color: var(--muted); font-size: var(--fs-xs); }
+.admin-leaderboard-empty { margin: 0; color: var(--ink); font-size: var(--fs-sm); }
+/* Prefixed `.admin-page` so these beat the shared .nav-trend-table rules (white-space, sticky first column) whatever the order.
+   The # column scrolls with the table; Name and Title are text, so left-aligned; Name stays on one line (the region scrolls). */
+.admin-page .admin-leaderboard-table th:nth-child(2), .admin-page .admin-leaderboard-table td:nth-child(2),
+.admin-page .admin-leaderboard-table th:nth-child(4), .admin-page .admin-leaderboard-table td:nth-child(4) { text-align: left; }
+.admin-page .admin-leaderboard-table th:nth-child(2), .admin-page .admin-leaderboard-table td:nth-child(2) { white-space: nowrap; }
+.admin-page .admin-leaderboard-table th:first-child, .admin-page .admin-leaderboard-table td:first-child { position: static; text-align: right; }
 
 /* Buttons on a light page: the dark shell's translucent white would vanish on paper. */
 .admin-page .admin-btn { background: var(--card); border-color: var(--line-strong); color: var(--ink); }

@@ -498,19 +498,29 @@ test.describe("Back after a deliberate camera arc with the phone held up (motion
         return outcome;
       };
     });
-    await page.locator("#inspectorBody .nearest-item").first().click();
-    await expect.poll(() => page.evaluate(() => state.viewportAnimationTo != null), { message: "the pick's arc is in flight" }).toBe(true);
-    const arc = await page.evaluate(() => window.__moves.slice());
-    expect(arc.some((move) => move.deliberate), "the pick made a deliberate move").toBe(true);
+    // Watch every frame for the arc from before the pick, and press Back in the very task that sees it in
+    // flight. Polling from the test process can step over a short arc entirely on a loaded runner, so Back
+    // would never land mid-arc.
     await page.evaluate(() => {
       const restore = window.restoreNearbyAnchorFromHistory;
-      window.restoreNearbyAnchorFromHistory = function () {
-        window.__moves = [];
-        window.restoreNearbyAnchorFromHistory = restore;
-        return restore.apply(this, arguments);
-      };
-      history.back();
+      window.__arcAtBack = new Promise((resolve) => {
+        const watch = () => {
+          if (state.viewportAnimationTo == null || !window.__moves.some((move) => move.deliberate)) { requestAnimationFrame(watch); return; }
+          const moves = window.__moves.slice();
+          window.restoreNearbyAnchorFromHistory = function () {
+            window.__moves = [];
+            window.restoreNearbyAnchorFromHistory = restore;
+            return restore.apply(this, arguments);
+          };
+          history.back();
+          resolve(moves);
+        };
+        watch();
+      });
     });
+    await page.locator("#inspectorBody .nearest-item").first().click();
+    const arc = await page.evaluate(() => window.__arcAtBack);
+    expect(arc.some((move) => move.deliberate), "the pick made a deliberate move").toBe(true);
     await expect.poll(() => page.evaluate(() => state.selected)).toBeNull();
     await waitForUiToSettle(page);
     await expect.poll(() => page.evaluate(() => state.viewportAnimationTo == null)).toBe(true);
