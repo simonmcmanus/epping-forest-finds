@@ -52,8 +52,10 @@
      fill with a deeper green border: a grey fill reads as disabled, and the beyond-radius rows are grey. */
   --tile-radius: 14px;
   --tile-padding: 9px 12px;
-  /* A Your Finds tile (the icon beside the name, the status line and the outcome pill) is this tall, every one, and so
-     is its loading skeleton, so the rows do not shift when the list lands. */
+  /* A Your Finds tile (the icon beside the name, the status line and the outcome pill) is at least this tall (a
+     min-height floor: a tile whose name wraps, or that renders under a larger text size, grows past it), and its
+     loading skeleton rows keep the floor, so an ordinary tile does not shift when the list lands. Used only by the
+     Your Finds tiles and their skeleton, not by Nearby. */
   --finds-tile-height: 5.5rem;
   /* The name line and the transition both lists share (.nearest-name / .nearest-item, .community-log-name /
      .community-log-item), so the two cannot drift. */
