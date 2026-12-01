@@ -3797,7 +3797,7 @@ test("the Zoom to nearest button names how many rows it will frame, and drops th
   assert.equal(app.nearbyZoomButtonLabel(1), "Zoom to nearest");
 });
 
-test("Nearby auto zoom frames the five nearest rows, rounded up to a step, never tighter than 90 m across", () => {
+test("Nearby auto zoom frames the five nearest rows with a pin's room, rounded up to a step, never tighter than 90 m across", () => {
   resetData(app);
   app.state.dataLoaded = true;
   app.state.userLocation = makePoint(app, 0, 0);
@@ -3813,11 +3813,56 @@ test("Nearby auto zoom frames the five nearest rows, rounded up to a step, never
   assert.equal(rows.length, 5, "five rows are framed");
   const framed = rows.map((entry) => Math.round(entry.metres)).sort((a, b) => a - b);
   assert.equal(JSON.stringify(framed), "[60,70,80,90,100]", "the five nearest by distance are picked");
-  // Farthest of the five is ~100 m: rounded up to the next 25 m step (100) plus the 25 m slack.
-  assert.equal(app.nearbyFrameRadiusMetres(), 125);
+  // Farthest of the five is ~100 m: a pin's room beyond it (x1.27 is 127 m) rounded up to the next 5 m step.
+  assert.equal(app.nearbyFrameRadiusMetres(), 130);
   // Asking again, or after the camera moved, gives the same answer: nothing is remembered.
   app.state.viewport = { scale: 7, tx: 3, ty: 4 };
-  assert.equal(app.nearbyFrameRadiusMetres(), 125);
+  assert.equal(app.nearbyFrameRadiusMetres(), 130);
+});
+
+// Five trees due north of you at the given distances (and, optionally, more beyond), on plain Nearby.
+function setUpFiveTreesAt(metresList) {
+  resetData(app);
+  app.state.dataLoaded = true;
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.selected = null;
+  app.state.overviewFilters = ["trees"];
+  metresList.forEach((m, i) => {
+    app.state.trees.push({ id: `rule-${i}`, recordNumber: `${9800 + i}`, commonName: `Rule ${i}`, ...makePoint(app, m / 111320, 0) });
+  });
+}
+
+test("Nearby auto zoom hugs the farthest of the five with a pin's room: 38 m frames about 50 m, not 75 m", () => {
+  setUpFiveTreesAt([34, 35, 37, 37, 38, 120, 200]);
+  const radius = app.nearbyFrameRadiusMetres();
+  assert.equal(radius, 50, "38 m with room for the pin, rounded up to the next 5 m");
+  assert.ok(radius < 75, "tighter than the old 25 m step plus 25 m slack gave");
+});
+
+test("Nearby auto zoom never frames the farthest of the five closer than a pin's room, nor wider than the ring", () => {
+  const ring = 5; // minutes
+  for (const farthest of [38, 60, 99, 100, 160, 205, 300]) {
+    setUpFiveTreesAt([farthest * 0.4, farthest * 0.6, farthest * 0.8, farthest * 0.9, farthest]);
+    app.state.walkingDistanceMinutes = ring;
+    const radius = app.nearbyFrameRadiusMetres();
+    const exact = app.nearbyFrameRows().reduce((max, entry) => Math.max(max, entry.metres), 0);
+    assert.ok(radius >= exact * 1.27 - 1e-6, `${farthest} m: the pin's room is kept (${radius} for ${exact})`);
+    assert.ok(radius < exact * 1.27 + 5, `${farthest} m: hugged to within one 5 m step (${radius} for ${exact})`);
+  }
+  setUpFiveTreesAt([300, 330, 360, 390, 405]);
+  assert.equal(app.nearbyFrameRadiusMetres(), app.walkingDistanceToMetres(5), "rows near the ring's edge never frame wider than the ring");
+});
+
+test("Nearby auto zoom never frames the nearest five out of the map: a dense area's pin sample always holds them", () => {
+  // 200 trees from 20 m out: far more than the map's tree budget, which draws an even sample of them.
+  const metres = [];
+  for (let i = 0; i < 200; i += 1) metres.push(20 + i * 1.5);
+  setUpFiveTreesAt(metres);
+  const lookup = app.activeIconLookup();
+  assert.ok(lookup.tree.size < metres.length, "precondition: the map draws a sample, not every tree");
+  const rows = app.nearbyFrameRows();
+  assert.equal(rows.length, 5);
+  for (const entry of rows) assert.ok(lookup.tree.has(entry.item), `the framed tree at ${Math.round(entry.metres)} m is drawn`);
 });
 
 test("Nearby auto zoom never frames tighter than 90 m across however close the rows are", () => {
@@ -3827,7 +3872,7 @@ test("Nearby auto zoom never frames tighter than 90 m across however close the r
   app.state.selected = null;
   app.state.overviewFilters = ["trees"];
   app.state.trees.push({ id: "t1", recordNumber: "9100", commonName: "T1", ...makePoint(app, 0.00002, 0) });
-  assert.ok(app.nearbyFrameRadiusMetres() >= 45, "at least 90 m across");
+  assert.equal(app.nearbyFrameRadiusMetres(), 45, "a row at your feet frames the 45 m floor: 90 m across");
 });
 
 test("Nearby auto zoom frames plain Nearby only: selections and secondary screens keep the walking-radius ring", () => {

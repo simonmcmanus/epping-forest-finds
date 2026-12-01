@@ -5792,8 +5792,10 @@ function nearbyCameraFitPoints(useFinalBrowseState = false) {
 const NEARBY_FRAME_ROWS = 5;
 // Half of the ~90 m floor: however close the rows are, the view never gets tighter than this.
 const NEARBY_FRAME_MIN_RADIUS_METRES = 45;
-const NEARBY_FRAME_STEP_METRES = 25;
-const NEARBY_FRAME_SLACK_METRES = 25;
+const NEARBY_FRAME_STEP_METRES = 5;
+// The room a pin needs beyond the farthest of the five: about a pin's half width (22 px) of the ~100 px circle
+// radius a phone with its sheet open leaves, so the farthest pin sits inside the view rather than on its edge.
+const NEARBY_FRAME_PIN_MARGIN_RATIO = 1.27;
 
 // True on the plain Nearby screen: no find selected, no expanded group, no secondary screen
 // (Filters, Settings, Report, Search).
@@ -5830,7 +5832,7 @@ function nearbyFrameRadiusMetres(reuse = false) {
   const rows = nearbyFrameRows(reuse);
   if (!rows.length) return null;
   const farthest = rows.reduce((max, entry) => Math.max(max, entry.metres), 0);
-  const stepped = Math.ceil(farthest / NEARBY_FRAME_STEP_METRES) * NEARBY_FRAME_STEP_METRES + NEARBY_FRAME_SLACK_METRES;
+  const stepped = Math.ceil(farthest * NEARBY_FRAME_PIN_MARGIN_RATIO / NEARBY_FRAME_STEP_METRES) * NEARBY_FRAME_STEP_METRES;
   const walking = walkingDistanceToMetres(state.walkingDistanceMinutes);
   // Rows inside the ring never need more than the ring itself (the floor still wins for a tiny ring).
   return Math.max(NEARBY_FRAME_MIN_RADIUS_METRES, Math.min(stepped, walking));

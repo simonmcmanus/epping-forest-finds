@@ -3421,6 +3421,10 @@ function buildFullNearbyIconLookup() {
     else if (entry.type === "water" && entry.item.point) water.add(entry.item);
   }
   const tree = new Set(sampleSpread(treeCandidates, MAX_MAP_TREES));
+  // The rows plain Nearby frames are the pins the camera is zoomed on: the sample must not drop them.
+  if (typeof nearbyPlainFramingApplies === "function" && nearbyPlainFramingApplies()) {
+    for (const entry of nearbyFrameRows()) if (entry.type === "tree") tree.add(entry.item);
+  }
   const result = { tree, landmark, cow, path, water, outOfRadius };
   if (reachesPastRing) addNearestSelectedFilterReach(result);
   _nearbyIconLookupCache = {
