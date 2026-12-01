@@ -28,6 +28,7 @@ const COMMUNITY_ICONS = {
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   upload: '<path d="M17.5 18a4 4 0 0 0 .5-7.97A6 6 0 0 0 6.4 9.04 4.5 4.5 0 0 0 7 18"/><path d="M12 12v7m0-7-2.5 2.5M12 12l2.5 2.5"/>',
   sprout: '<path d="M12 21v-9"/><path d="M12 12C12 8 9 6 4 6c0 4 3 6 8 6Z"/><path d="M12 14c0-3 2.5-5 8-5 0 3.5-3 5-8 5Z"/>',
+  pinOff: '<path d="M12 21s-6-5.5-6-10a6 6 0 0 1 12 0c0 4.5-6 10-6 10Z"/><circle cx="12" cy="11" r="2"/>',
   chevron: '<path d="m9 6 6 6-6 6"/>',
   arrowUp: '<path d="M12 19V5"/><path d="m6 11 6-6 6 6"/>',
   edit: '<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16Z"/><path d="m13.5 6.5 4 4"/>',
@@ -53,17 +54,17 @@ function communityPointsChipHtml(points, { upTo = false } = {}) {
 
 // `needsPosition` reports use the reporter's own GPS as the corrected / new spot.
 const COMMUNITY_TREE_CHOICES = [
-  { status: "VERIFIED", label: "Verify", hint: "The tree and tag match", icon: "check" },
+  { status: "VERIFIED", label: "Verify", hint: "Next: say what you found", icon: "check" },
   { status: "NO_TAG_LIKELY_SAME", label: "No tag", hint: "Looks right", icon: "tag" },
   { status: "NO_TAG_UNSURE", label: "No tag", hint: "Looks wrong", icon: "help" },
   { status: "DIFFERENT_TREE", label: "Different tree", hint: "Not the one shown", icon: "swap" },
   { status: "NOT_HERE", label: "No tree", hint: "Nothing here", icon: "cross" },
-  { status: "MOVED", label: "Tag found", hint: "Map is wrong", icon: "locate", needsPosition: true },
+  { status: "MOVED", label: "Tag is somewhere else", hint: "Records where the tag is", icon: "locate", needsPosition: true },
 ];
 // Step 2 of a tree check ("What did you find?"): the three answers that say whether the tree is there.
 const COMMUNITY_FIND_CHOICES = [
   { status: "VERIFIED", label: "It's there", hint: "Right where the map shows it", icon: "check" },
-  { status: "VERIFIED_OFFSET", label: "There, but the pin is a little off", hint: "Records where you're standing", icon: "locate" },
+  { status: "VERIFIED_OFFSET", label: "There, but the pin is a little off", hint: "The tree is here; the map pin is slightly off", icon: "pinOff" },
   { status: "NOT_HERE", label: "It's not there", hint: "Nothing here", icon: "cross" },
 ];
 // A verified tree: it is there, whether or not the pin was a little off.
@@ -89,7 +90,7 @@ const COMMUNITY_STATUS_TEXT = {
 };
 const COMMUNITY_STATUS_ICON = {
   VERIFIED: "check",
-  VERIFIED_OFFSET: "locate",
+  VERIFIED_OFFSET: "pinOff",
   NO_TAG_LIKELY_SAME: "tag",
   NO_TAG_UNSURE: "help",
   DIFFERENT_TREE: "swap",
@@ -696,8 +697,14 @@ function communityMoreHtml(choicesHtml, open) {
 }
 
 // Step 2 of a tree check, in the card body: Back, "What did you find?" and the three answers.
+const COMMUNITY_NEEDS_GPS_HINT = "Needs a good GPS signal";
 function communityFindStepHtml(chosen) {
-  const choices = COMMUNITY_FIND_CHOICES.map((c) => communityChoiceHtml({ ...c, step2: true }, chosen === c.status).replace('class="community-chip', 'class="community-chip community-find-choice')).join("");
+  const fixOk = communityCurrentFix().ok;
+  const choices = COMMUNITY_FIND_CHOICES.map((c) => {
+    const hint = c.status === "VERIFIED_OFFSET" && !fixOk ? COMMUNITY_NEEDS_GPS_HINT : c.hint;
+    const html = communityChoiceHtml({ ...c, hint, step2: true }, chosen === c.status).replace('class="community-chip', 'class="community-chip community-find-choice');
+    return chosen === c.status ? html.replace('type="button"', 'type="button" aria-pressed="true"') : html;
+  }).join("");
   return `<button type="button" class="community-find-back" data-action="community-find-back">${communityIcon("chevron")}<span>Back</span></button>
       <h4 class="community-find-title" id="communityFindTitle">What did you find?</h4>
       <div class="community-find-choices" role="group" aria-labelledby="communityFindTitle">${choices}</div>`;
@@ -780,6 +787,11 @@ function communityRangeNoteHtml(lat, lon, status, adventure = false) {
 // is patched in place by communityPatchDistance.
 function communityUpdateRangeNotes() {
   communityLiveAll(".community-check[data-community-target]").forEach((section) => {
+    const offsetHint = section.querySelector("[data-status='VERIFIED_OFFSET'] small");
+    if (offsetHint) {
+      const want = communityCurrentFix().ok ? COMMUNITY_FIND_CHOICES[1].hint : COMMUNITY_NEEDS_GPS_HINT;
+      if (offsetHint.textContent !== want) offsetHint.textContent = want;
+    }
     const note = section.querySelector(".community-range");
     if (!note || section.dataset.kind === "place") return;
     const chosen = section.querySelector(".is-chosen");
@@ -798,9 +810,10 @@ function communityMineHtml(title, status, adventure = false) {
   const reviewNote = !confirmed && (status === "CLOSED" || status === "MOVED" || status === "RENAMED" || status === "DETAILS_CHANGED" || status === "WRONG_CATEGORY")
     ? "A person will review this"
     : "";
+  const offsetNote = status === "VERIFIED_OFFSET" ? "We'll look at the pin. The official map doesn't change." : "";
   const placeConfirmedNote = status === "OPEN_CONFIRMED" ? "You have verified this location" : "";
   return `<div class="community-mine community-mine-compact community-local-status${confirmed ? " community-local-status-confirmed" : " community-local-status-problem"}${status === "OPEN_CONFIRMED" ? " community-place-confirmed-marker" : ""}">
-      <div class="community-place-status-summary"><span class="community-mine-icon">${communityIcon(icon)}</span><span class="community-place-status-copy"><strong>${placeConfirmedNote || "Your report"}</strong><small>You reported: ${escapeHtml(title)}</small>${adventure && confirmed ? `<small>Adventure complete · +${COMMUNITY_POINTS.adventure} points</small>` : ""}${reviewNote ? `<small>${reviewNote}</small>` : ""}</span></div>
+      <div class="community-place-status-summary"><span class="community-mine-icon">${communityIcon(icon)}</span><span class="community-place-status-copy"><strong>${placeConfirmedNote || "Your report"}</strong><small>You reported: ${escapeHtml(title)}</small>${adventure && confirmed ? `<small>Adventure complete · +${COMMUNITY_POINTS.adventure} points</small>` : ""}${reviewNote ? `<small>${reviewNote}</small>` : ""}${offsetNote ? `<small>${offsetNote}</small>` : ""}</span></div>
       <button class="community-link" type="button" data-action="community-change">Change</button>
     </div>`;
 }
@@ -987,12 +1000,19 @@ function communityRefreshSections({ keepOpenForms = false } = {}) {
     if (keepOpenForms && section.dataset.pending) return;
     const body = section.querySelector(".community-body");
     if (!body) return;
+    const active = document.activeElement;
+    const focusKey = active && body.contains(active) ? (active.dataset.action || "") + "|" + (active.dataset.status || "") : "";
     const target = section.dataset.communityTarget;
     const editing = section.dataset.editing === "1";
     const reported = Boolean(communityReadLocal()[target]) && !editing;
     body.innerHTML = section.dataset.kind === "place"
       ? communityPlaceInnerHtml(section)
       : communitySectionInnerHtml(target, editing, Number(section.dataset.lat), Number(section.dataset.lon), section.dataset.more === "1", section.dataset.adventure === "1", section.dataset.step || "");
+    if (focusKey && focusKey !== "|" && (!document.activeElement || !body.contains(document.activeElement))) {
+      const [action, status] = focusKey.split("|");
+      const again = [...body.querySelectorAll("[data-action]")].find((el) => el.dataset.action === action && (el.dataset.status || "") === status);
+      if (again) again.focus({ preventScroll: true });
+    }
     section.classList.toggle("community-check-reported", reported);
     section.querySelector(".community-head")?.classList.toggle("community-head-reported", reported);
   });
@@ -1659,9 +1679,17 @@ async function communityHandleChoice(button, event) {
   if (status === "VERIFIED_OFFSET") {
     const fix = communityCurrentFix();
     if (!fix.ok) {
-      if (statusEl) statusEl.textContent = fix.reason === "none"
-        ? "Turn on location and stand at the tree so we can record where the pin should be."
-        : "Wait for a better GPS fix, then try again. We need to be sure where you're standing.";
+      if (statusEl) {
+        const message = fix.reason === "none"
+          ? "Turn on location and stand at the tree so we can record where the pin should be."
+          : "Wait for a better GPS fix, then try again. We need to be sure where you're standing.";
+        // Cleared first so a repeated refusal is announced again.
+        statusEl.textContent = "";
+        requestAnimationFrame(() => {
+          statusEl.textContent = message;
+          if (statusEl.scrollIntoView) statusEl.scrollIntoView({ block: "nearest", behavior: communityReducedMotion() ? "auto" : "smooth" });
+        });
+      }
       return;
     }
     const here = communityFixLatLon();

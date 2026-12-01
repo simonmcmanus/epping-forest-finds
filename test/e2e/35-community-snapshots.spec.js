@@ -342,27 +342,71 @@ test.describe("Nearby place row snapshots", () => {
 test.describe("Tree check step snapshots", () => {
   const CARD = "#inspectorBody .community-check";
 
-  async function openTreeCheck(page, { fix }) {
+  async function openTreeCheck(page, { fix, accuracy = 5, metresAway = 0, adventure = false, open = true }) {
     await page.clock.setFixedTime(FROZEN_NOW);
     await page.route(REPORT_URL, (route) => route.fulfill(json({ ok: true })));
     await page.route(OVERLAY_ENTRIES, (route) => route.fulfill(json({ generatedAt: 1, entries: {} })));
     await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
     if (fix) {
-      await page.evaluate((rn) => {
+      await page.evaluate((a) => {
+        const rn = a.rn;
         const tree = state.trees.find((t) => String(t.recordNumber ?? t.id) === rn);
-        const latitude = Number(tree.latitude);
+        const tl = Number(tree.latitude);
         const longitude = Number(tree.longitude);
-        state.userLocation = { latitude, longitude, accuracy: 5, isDefault: false, point: projectLonLat(longitude, latitude) };
+        const latitude = tl + a.metresAway / 111320;
+        state.userLocation = { latitude, longitude, accuracy: a.accuracy, isDefault: false, point: projectLonLat(longitude, latitude) };
         state.overviewFilters = [];
-      }, FIXTURE_TREE.recordNumber);
+      }, { rn: FIXTURE_TREE.recordNumber, accuracy, metresAway });
     }
     await page.locator(`${CARD}`).first().waitFor({ state: "attached" });
     const toggle = page.locator("#inspectorBody .community-quiet-toggle");
     if (await toggle.isVisible() && (await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+    if (adventure) await page.evaluate(() => { document.querySelector(".community-check").dataset.adventure = "1"; communityRefreshSections(); });
     await page.locator(".community-verify").click();
     await expect(page.getByRole("heading", { name: "What did you find?" })).toBeVisible();
     await waitForUiToSettle(page);
   }
+
+  async function answerThenChange(page, status) {
+    await page.locator(`[data-action='community-report'][data-status='${status}']`).click();
+    await expect(page.locator("#inspectorBody .tree-detail")).toHaveCount(0);
+    await page.goBack();
+    await page.click("[data-action='community-change']");
+    await expect(page.locator(`[data-action='community-report'][data-status='${status}']`)).toHaveClass(/is-chosen/);
+    await waitForUiToSettle(page);
+  }
+
+  test("snapshot: tree check step 2, Change after a pin a little off", async ({ page }) => {
+    await openTreeCheck(page, { fix: true });
+    await answerThenChange(page, "VERIFIED_OFFSET");
+    await expect(page.locator(CARD)).toHaveScreenshot("tree-check-step-two-change-pin-off.png");
+  });
+
+  test("snapshot: tree check step 2, Change after not there", async ({ page }) => {
+    await openTreeCheck(page, { fix: true });
+    await answerThenChange(page, "NOT_HERE");
+    await expect(page.locator(CARD)).toHaveScreenshot("tree-check-step-two-change-not-there.png");
+  });
+
+  test("snapshot: tree check step 2, adventure card", async ({ page }) => {
+    await openTreeCheck(page, { fix: true, adventure: true });
+    await expect(page.locator(".community-range")).toContainText("10 points from this adventure");
+    await expect(page.locator(CARD)).toHaveScreenshot("tree-check-step-two-adventure.png");
+  });
+
+  test("snapshot: tree check step 2, poor GPS after tapping the pin a little off", async ({ page }) => {
+    await openTreeCheck(page, { fix: true, accuracy: 80 });
+    await page.locator("[data-action='community-report'][data-status='VERIFIED_OFFSET']").click();
+    await expect(page.locator(".community-status")).toContainText("Wait for a better GPS fix");
+    await expect(page.locator(CARD)).toHaveScreenshot("tree-check-step-two-poor-gps.png");
+  });
+
+  test("snapshot: tree check step 2, far from the tree", async ({ page }) => {
+    await openTreeCheck(page, { fix: true, metresAway: 120 });
+    await expect(page.locator(".community-range-far")).toBeVisible();
+    await expect(page.locator(CARD)).not.toHaveAttribute("data-tier", "near");
+    await expect(page.locator(CARD)).toHaveScreenshot("tree-check-step-two-far.png");
+  });
 
   test("snapshot: tree check step 2, what did you find", async ({ page }) => {
     await openTreeCheck(page, { fix: true });

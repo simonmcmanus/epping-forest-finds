@@ -1903,5 +1903,48 @@ test.describe("A tree check in two steps", () => {
     await expect.poll(() => posted.length).toBe(1);
     expect(posted[0]).toMatchObject({ status: "VERIFIED_OFFSET" });
   });
-});
 
+  test("step 2 hints that a good GPS signal is needed, and marks the chosen answer for assistive tech", async ({ page }) => {
+    await openTree(page, { accuracy: 80 });
+    await page.locator(".community-verify").click();
+    await expect(page.locator(`${FIND}[data-status='VERIFIED_OFFSET']`)).toContainText("Needs a good GPS signal");
+    await page.evaluate(() => { state.userLocation = { ...state.userLocation, accuracy: 4 }; communityUpdateRangeNotes(); });
+    await expect(page.locator(`${FIND}[data-status='VERIFIED_OFFSET']`)).toContainText("The tree is here; the map pin is slightly off");
+  });
+
+  test("the answer being changed is announced as pressed", async ({ page }) => {
+    await openTree(page);
+    await verifyTree(page, "VERIFIED_OFFSET");
+    await page.goBack();
+    await page.click("[data-action='community-change']");
+    await expect(page.locator(`${FIND}[data-status='VERIFIED_OFFSET']`)).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator(`${FIND}[data-status='NOT_HERE']`)).not.toHaveAttribute("aria-pressed", "true");
+  });
+
+  test("a repeated refusal is announced again", async ({ page }) => {
+    await openTree(page, { fix: false });
+    await page.locator(".community-verify").click();
+    await page.evaluate(() => {
+      window.__said = [];
+      new MutationObserver(() => { window.__said.push(document.querySelector(".community-status").textContent); })
+        .observe(document.querySelector(".community-status"), { childList: true, characterData: true, subtree: true });
+    });
+    const off = page.locator(`${FIND}[data-status='VERIFIED_OFFSET']`);
+    await off.click();
+    await expect(page.locator(".community-status")).toContainText("Turn on location");
+    await page.evaluate(() => { window.__said = []; });
+    await off.click();
+    // The text is cleared, then set again, so assistive tech announces it a second time.
+    await expect.poll(() => page.evaluate(() => window.__said.join("|"))).toMatch(/^\|?.*Turn on location/);
+    expect(await page.evaluate(() => window.__said[0])).toBe("");
+  });
+
+  test("focus on a step 2 button survives an overlay refresh", async ({ page }) => {
+    await openTree(page);
+    await page.locator(".community-verify").click();
+    const choice = page.locator(`${FIND}[data-status='VERIFIED_OFFSET']`);
+    await choice.focus();
+    await page.evaluate(() => { communityApplyOverlay({ generatedAt: 2, entries: {} }); communityRefreshSections(); });
+    await expect(page.locator(`${FIND}[data-status='VERIFIED_OFFSET']`)).toBeFocused();
+  });
+});
