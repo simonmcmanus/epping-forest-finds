@@ -237,8 +237,10 @@ test.describe("High-value trees on the map", () => {
 
   test("snapshot: map, high-value tree glow", async ({ page }) => {
     await page.clock.setFixedTime(FROZEN_NOW);
-    const { keys, plain } = await openScene(page, { entries: roles });
+    const { picks, keys, plain } = await openScene(page, { entries: roles });
     await expect.poll(async () => (await goldGain(page, keys, plain))[0]).toBeGreaterThan(GLOW_GAIN);
+    // The picture must not shift silently if the tree data changes: the framed trees are pinned per project.
+    expect(picks.map((p) => p.key), "the framed trees").toEqual(test.info().project.name === "mobile" ? ["r1948", "r283", "r2883"] : ["r10692", "r1948", "r12647"]);
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("map-high-value-glow.png", { fullPage: false });
@@ -277,6 +279,7 @@ test.describe("High-value trees in the Nearby list", () => {
     overlay.entries = { [rows[1].target]: { s: "verified", n: 1, t: 1 }, [rows[2].target]: { s: "confirmed", n: 2, t: 1 } };
     await page.evaluate((target) => {
       communityWriteLocal({ ...communityReadLocal(), [target]: { id: "mine-1", status: "VERIFIED", ts: Date.now() } });
+      communityRefreshVerifiedSlots();
     }, rows[3].target);
     overlay.available = true;
     if (loads) await page.evaluate(() => communityLoadOverlay());
@@ -294,6 +297,9 @@ test.describe("High-value trees in the Nearby list", () => {
     await expect(never.locator(".nearest-community-slot")).toContainText("Not checked yet");
     await expect(once.locator(".nearest-community-slot")).toContainText("Needs a second check");
     await expect(once.locator(".nearest-community-slot")).toContainText("Verified by 1 person");
+    // The row's spoken name reads on from the community count rather than contradicting it.
+    await expect(page.getByRole("button", { name: /Verified by 1 person\s*\.\s*Needs a second check/ })).toHaveCount(1);
+    await expect(page.getByRole("button", { name: /Not checked yet/ }).first()).toBeVisible();
     await expect(confirmed.locator(".nearest-community-slot")).toContainText("Verified by 2 people");
     await expect(confirmed.locator(".nearest-community-slot")).not.toContainText(/Not checked yet|Needs a second check/);
     for (const row of [never, once]) {
@@ -357,6 +363,30 @@ test.describe("High-value trees in the Nearby list", () => {
     await expect(place).not.toHaveClass(/is-high-value/);
     await expect(place.locator(".nearest-community-slot")).not.toContainText(/Not checked yet|Needs a second check/);
     await expect(page.locator("#inspectorBody .nearest-item[data-overview-type='tree'].is-high-value").first()).toBeAttached();
+  });
+
+  test("the cue survives forced colours: the gold edge is not the only signal", async ({ page }) => {
+    await page.emulateMedia({ forcedColors: "active" });
+    const rows = await openList(page);
+    const never = rowOf(page, rows[0].key);
+    await expect(never).toHaveClass(/is-high-value/);
+    await expect(page.getByRole("button", { name: /Not checked yet/ }).first()).toBeVisible();
+    expect(await edge(never), "the edge is still there").not.toBeNull();
+  });
+
+  test("snapshot: nearby list, no cue before the community overlay loads", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    const rows = await openList(page, { loads: false });
+    expect(await page.evaluate(() => communityOverlay.generatedAt)).toBe(0);
+    await expect(page.locator("#inspectorBody .nearest-item.is-high-value")).toHaveCount(0);
+    await expect(rowOf(page, rows[3].key)).toHaveClass(/is-verified/);
+    await page.evaluate(() => {
+      document.querySelectorAll("#inspectorBody .nearest-list > li").forEach((li, index) => { if (index > 3) li.style.display = "none"; });
+    });
+    await rowOf(page, rows[0].key).scrollIntoViewIfNeeded();
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("nearby-list-no-cue-before-overlay.png", { fullPage: false });
   });
 
   test("snapshot: nearby list, high-value tree rows", async ({ page }) => {

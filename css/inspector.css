@@ -1908,7 +1908,7 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .nearest-item.is-high-value:not(.is-verified, .is-just-verified, .is-just-reported) { position: relative; isolation: isolate; }
 .nearest-item.is-high-value:not(.is-verified, .is-just-verified, .is-just-reported)::before {
   content: ""; position: absolute; inset: -1px; z-index: -1; border-radius: inherit; pointer-events: none;
-  border: 1.5px solid var(--c-reward); opacity: 0.55; box-shadow: 0 0 6px rgba(240, 184, 58, 0.3);
+  border: 1.5px solid var(--c-reward); opacity: 0.4; /* --c-reward is deliberately reused: it is the map halo's gold */
 }
 .community-status-problem-chip { border-color: #d9a21b; background: var(--gold-tint); color: #5c4600; }
 .community-place-confirmed-marker { display: flex; align-items: center; gap: 7px; margin: 6px 0 12px; padding: 7px 9px; border: 1px solid rgba(var(--forest-rgb), 0.18); border-radius: 8px; background: #f1f7f2; color: var(--action-solid); font-size: 0.78rem; font-weight: 700; line-height: 1.25; }

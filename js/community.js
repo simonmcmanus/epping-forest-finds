@@ -590,7 +590,8 @@ function communityNearestClueInnerHtml(target) {
   }
   // A tree that could still earn this walker something carries its gold edge's meaning in words too.
   const highValue = target.startsWith("tree:") ? communityHighValueKindForTarget(target) : "";
-  if (highValue) html += `<span class="nearest-community-text nearest-community-highvalue">${COMMUNITY_HIGH_VALUE_TEXT[highValue]}</span>`;
+  // The leading full stop keeps the row's spoken name sensible after "Verified by 1 person".
+  if (highValue) html += `<span class="nearest-community-text nearest-community-highvalue">. ${COMMUNITY_HIGH_VALUE_TEXT[highValue]}</span>`;
   return html;
 }
 
@@ -680,7 +681,8 @@ function communityRefreshVerifiedSlots() {
   // Whatever just changed (the overlay, a report, the gate, the account), the high-value answers are redone.
   communityHighValueChanged();
   communityLiveAll(".nearest-community-slot").forEach((slot) => {
-    slot.innerHTML = communityNearestClueInnerHtml(slot.dataset.communityClueTarget);
+    const html = communityNearestClueInnerHtml(slot.dataset.communityClueTarget);
+    if (slot.innerHTML !== html) slot.innerHTML = html;
     const row = slot.closest(".nearest-item");
     if (row) {
       const target = slot.dataset.communityClueTarget;

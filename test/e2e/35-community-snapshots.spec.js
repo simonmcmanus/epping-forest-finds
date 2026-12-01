@@ -221,7 +221,7 @@ test.describe("Nearby row clue snapshots", () => {
 
   test("snapshot: Nearby clue, others verified a tree", async ({ page }) => {
     const row = await openRow(page, { entries: { [treeKey]: { s: "verified", n: 3, t: 1 } } });
-    await shoot(page, row, "nearby-clue-others-verified.png", "Verified by 3 people");
+    await shoot(page, row, "nearby-clue-others-verified.png", "Needs a second check");
   });
 
   test("snapshot: Nearby clue, others reported a problem", async ({ page }) => {
@@ -241,6 +241,8 @@ test.describe("Nearby row clue snapshots", () => {
 
   test("snapshot: Nearby clue, no report", async ({ page }) => {
     const row = await openRow(page, {});
+    // The shared overlay has been applied (an empty answer leaves this tree never checked), so the frame cannot precede the cue.
+    await expect(row.locator(".nearest-community-slot")).toContainText("Not checked yet");
     await shoot(page, row, "nearby-clue-none.png");
   });
 });

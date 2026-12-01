@@ -91,6 +91,8 @@ test.describe("Location and GPS — happy path", () => {
       await expect(adventure.locator(".adventure-age small")).toHaveText("Estimated age");
       await expect(adventure).toContainText("+10 points when verified");
       await expect(page.locator("#communityNudge")).toBeHidden();
+      // The mocked overlay has been applied, so the map frame cannot precede any high-value cue.
+      await page.waitForFunction(() => communityOverlay.generatedAt > 0);
       await waitForUiToSettle(page);
       const box = await waitForStableBoundingBox(adventure, { timeout: 3_000 });
       expect(box && box.width, "the adventure card should be fully laid out before capture").toBeGreaterThan(300);
