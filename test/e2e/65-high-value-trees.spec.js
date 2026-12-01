@@ -1,0 +1,377 @@
+// @ts-check
+// A tree this walker could still earn something from checking (nobody has checked it, or one other person
+// has and it needs a second check) is picked out very subtly: a soft gold halo and thin gold edge behind its
+// lone map pin, and a thin gold edge plus quiet wording on its Nearby row. Nothing shows until the shared
+// overlay has loaded, and a tree the walker has verified stops showing it at once. The map is a canvas, so the
+// pin's cue is read from its pixels; the overlay is mocked at the network boundary.
+const { test, expect } = require("@playwright/test");
+const { setup, settleMapIconsAndDraw, waitForUiToSettle, tapCanvasPoint } = require("./helpers");
+const PLACE = require("../../data/business-slugs.json").entries.find((e) => e.key === "pubs" && e.lat != null);
+
+const FOREST_LOCATION = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
+const OVERLAY_URL = "**/api/community/overlay";
+const REPORT_URL = "**/api/community/report";
+const FROZEN_NOW = new Date("2026-06-15T10:00:00Z");
+const json = (body, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
+
+test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
+
+// The shared overlay as the server would answer it. `loads: false` is an overlay that never arrives (offline,
+// slow, failing); otherwise it fails until a test sets `available`, so a scene can be measured before the overlay
+// reaches it. Entries are read at request time, so a test can change what the next fetch answers.
+async function mockOverlay(page, { loads = true } = {}) {
+  const overlay = { entries: {}, available: false };
+  await page.route(OVERLAY_URL, (route) => (loads && overlay.available
+    ? route.fulfill(json({ generatedAt: 1750000000000, entries: overlay.entries }))
+    : route.abort("failed")));
+  await page.route(REPORT_URL, (route) => route.fulfill(json({ ok: true })));
+  return overlay;
+}
+
+// Frame the trees near the walker so three of them stand alone as pins in the part of the map the sheet leaves
+// visible, and return those three (left to right) as { key, target }. The same data gives the same three.
+async function frameThreeLoneTrees(page) {
+  const picks = await page.evaluate(() => {
+    setOverviewFilters(["trees"]);
+    selectOverview();
+    stopViewportAnimation();
+    const points = [...buildNearbyIconLookup().tree].map((tree) => tree.point);
+    fitToPoints(points, false, { focusVisibleArea: true, assumeInspectorOpen: true, padding: 60 });
+    const rect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
+    const margin = 56 * pixelRatio();
+    const fitsWidth = rect.width - margin * 2;
+    const fitsHeight = rect.height - margin * 2.4;
+    for (let step = 0; step < 60; step += 1) {
+      state.emojiScaleAnimated = zoomEmojiScaleTarget();
+      resetMarkerGroupMemory();
+      const lone = buildActiveMapMarkers(worldToScreen).filter((m) => m.items.length === 1 && m.itemType === "tree");
+      let best = null;
+      for (let i = 0; i < lone.length; i += 1) {
+        for (let j = i + 1; j < lone.length; j += 1) {
+          for (let k = j + 1; k < lone.length; k += 1) {
+            const trio = [lone[i], lone[j], lone[k]];
+            const xs = trio.map((m) => m.screenPt.x);
+            const ys = trio.map((m) => m.screenPt.y);
+            const width = Math.max(...xs) - Math.min(...xs);
+            const height = Math.max(...ys) - Math.min(...ys);
+            if (width > fitsWidth || height > fitsHeight) continue;
+            if (!best || width * height > best.area) best = { trio, area: width * height, cx: (Math.max(...xs) + Math.min(...xs)) / 2, cy: (Math.max(...ys) + Math.min(...ys)) / 2 };
+          }
+        }
+      }
+      if (best) {
+        // The widest trio that fits, centred in the visible part of the map.
+        state.viewport.tx += rect.x + rect.width / 2 - best.cx;
+        state.viewport.ty += rect.y + rect.height * 0.55 - best.cy;
+        resetMarkerGroupMemory();
+        const kept = best.trio.map((m) => m.items[0]);
+        const still = buildActiveMapMarkers(worldToScreen).filter((m) => m.items.length === 1 && kept.includes(m.items[0]));
+        if (still.length === 3) {
+          still.sort((a, b) => a.screenPt.x - b.screenPt.x);
+          return still.map((m) => ({ key: treeHashKey(m.items[0]), target: communityTreeTarget(m.items[0]) }));
+        }
+      }
+      const centre = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+      const world = screenToWorld(centre.x, centre.y);
+      state.viewport.scale *= 1.15;
+      for (let i = 0; i < 2; i += 1) {
+        const now = worldToScreen(world);
+        state.viewport.tx += centre.x - now.x;
+        state.viewport.ty += centre.y - now.y;
+      }
+    }
+    return [];
+  });
+  expect(picks, "three trees stand alone in the visible part of the map").toHaveLength(3);
+  return picks;
+}
+
+// How much gold the canvas shows in a ring around each tree's lone pin (just outside its outline, where the
+// halo and edge sit). Read from the pixels the user sees; the same pin is compared with itself before and after.
+function goldAroundPins(page, keys) {
+  return page.evaluate((treeKeys) => {
+    const ctx = els.canvas.getContext("2d");
+    const dpr = pixelRatio();
+    const scale = state.canvasMotion.scale || 1;
+    const R = MAP_PNG_ICON_SIZE * dpr * mapEmojiScale() * MAP_ICON_SCALE_UNSELECTED * 0.32;
+    const markers = buildActiveMapMarkers(worldToScreen);
+    return treeKeys.map((key) => {
+      const marker = markers.find((m) => m.items.length === 1 && m.itemType === "tree" && treeHashKey(m.items[0]) === key);
+      if (!marker) return -1;
+      const cx = marker.screenPt.x;
+      const cy = marker.screenPt.y - R * 1.3;
+      const reach = Math.ceil(R * 2.1);
+      const data = ctx.getImageData(Math.round((cx - reach) * scale), Math.round((cy - reach) * scale), Math.round(reach * 2 * scale), Math.round(reach * 2 * scale)).data;
+      const side = Math.round(reach * 2 * scale);
+      let gold = 0;
+      for (let y = 0; y < side; y += 1) {
+        for (let x = 0; x < side; x += 1) {
+          const dist = Math.hypot(x / scale - reach, y / scale - reach);
+          if (dist < R * 1.3 || dist > R * 2) continue;
+          const i = (y * side + x) * 4;
+          const r = data[i], g = data[i + 1], b = data[i + 2];
+          if (r - b > 45 && g - b > 30 && r > g - 6 && data[i + 3] > 200) gold += 1;
+        }
+      }
+      return gold;
+    });
+  }, keys);
+}
+
+// Gold pixels around a pin, compared with the same pin before the overlay reached it (the ground under each pin
+// differs, so a pin is only ever compared with itself): a glowing pin gains hundreds, a plain one next to none.
+const GLOW_GAIN = 100;
+const NO_GAIN = 20;
+
+async function goldGain(page, keys, plain) {
+  const now = await goldAroundPins(page, keys);
+  return now.map((value, index) => value - plain[index]);
+}
+
+async function openScene(page, { loads = true, entries = () => ({}) } = {}) {
+  const overlay = await mockOverlay(page, { loads });
+  await setup(page, "/nearby");
+  const picks = await frameThreeLoneTrees(page);
+  const keys = picks.map((p) => p.key);
+  // Let the camera, the pin fade and any clusters still joining come to rest, so what is measured is the picture
+  // the walker is left with.
+  await page.evaluate(() => { settleClusterJoinAnimations(); });
+  await waitForUiToSettle(page);
+  await page.waitForFunction(() => !mapPinFadeInProgress());
+  await settleMapIconsAndDraw(page);
+  expect(await page.evaluate(() => communityOverlay.generatedAt), "the overlay has not reached the map yet").toBe(0);
+  let previous = null;
+  await expect.poll(async () => {
+    await settleMapIconsAndDraw(page);
+    const reading = JSON.stringify(await goldAroundPins(page, keys));
+    const steady = reading === previous;
+    previous = reading;
+    return steady;
+  }).toBe(true);
+  const plain = JSON.parse(previous);
+  expect(plain.every((value) => value >= 0), "every picked tree is a lone pin").toBe(true);
+  // The overlay arrives after the map has painted, the way it does for a walker.
+  overlay.entries = entries(picks);
+  overlay.available = true;
+  if (loads) {
+    await page.evaluate(() => communityLoadOverlay());
+    await page.waitForFunction(() => communityOverlay.generatedAt > 0);
+  }
+  await settleMapIconsAndDraw(page);
+  return { picks, keys, plain };
+}
+
+// [never checked, verified once, confirmed] left to right.
+const roles = (picks) => ({
+  [picks[1].target]: { s: "verified", n: 1, t: 1 },
+  [picks[2].target]: { s: "confirmed", n: 2, t: 1 },
+});
+
+test.describe("High-value trees on the map", () => {
+  test("a never-checked tree and a verified-once tree glow, a confirmed tree does not", async ({ page }) => {
+    const { keys, plain } = await openScene(page, { entries: roles });
+    await expect.poll(async () => (await goldGain(page, keys, plain))[0]).toBeGreaterThan(GLOW_GAIN);
+    const gain = await goldGain(page, keys, plain);
+    expect(gain[0], "never checked").toBeGreaterThan(GLOW_GAIN);
+    expect(gain[1], "verified once, so it needs a second check").toBeGreaterThan(GLOW_GAIN);
+    expect(gain[2], "confirmed by two people").toBeLessThan(NO_GAIN);
+  });
+
+  test("nothing glows while the community overlay has not arrived", async ({ page }) => {
+    const { keys, plain } = await openScene(page, { loads: false });
+    await page.evaluate(() => { requestDraw(); });
+    await settleMapIconsAndDraw(page);
+    expect(await page.evaluate(() => communityOverlay.generatedAt)).toBe(0);
+    for (const gain of await goldGain(page, keys, plain)) expect(gain, "an overlay that never arrives marks no tree").toBeLessThan(NO_GAIN);
+  });
+
+  test("with community checks off nothing glows, and turning them off removes the glow at once", async ({ page }) => {
+    const { keys, plain } = await openScene(page, { entries: roles });
+    await expect.poll(async () => (await goldGain(page, keys, plain))[0]).toBeGreaterThan(GLOW_GAIN);
+    await page.waitForFunction(() => communityFeaturesInflight === null);
+    await page.route("**/api/features**", (route) => route.fulfill(json({ community: false })));
+    await page.evaluate(() => communityRefreshFeatures());
+    await expect.poll(async () => Math.max(...(await goldGain(page, keys, plain)))).toBeLessThan(NO_GAIN);
+  });
+
+  test("the glow goes as soon as the walker verifies that tree, and the other trees keep theirs", async ({ page }) => {
+    const { keys, plain } = await openScene(page, { entries: roles });
+    await expect.poll(async () => (await goldGain(page, keys, plain))[0]).toBeGreaterThan(GLOW_GAIN);
+    const camera = await page.evaluate(() => ({ ...state.viewport }));
+
+    // Verify the first tree the way a walker does: tap its pin, then Verify.
+    const head = await page.evaluate((key) => {
+      const marker = buildActiveMapMarkers(worldToScreen).find((m) => m.items.length === 1 && treeHashKey(m.items[0]) === key);
+      const R = MAP_PNG_ICON_SIZE * pixelRatio() * mapEmojiScale() * MAP_ICON_SCALE_UNSELECTED * 0.32;
+      return { x: marker.screenPt.x, y: marker.screenPt.y - R * 1.3 };
+    }, keys[0]);
+    await tapCanvasPoint(page, head);
+    await page.waitForFunction((key) => state.selected && state.selected.type === "tree" && treeHashKey(state.selected.item) === key, keys[0]);
+    const toggle = page.locator("#inspectorBody .community-quiet-toggle");
+    await page.locator("#inspectorBody .community-check").first().waitFor({ state: "attached" });
+    if (await toggle.isVisible() && (await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+    await page.click("[data-action='community-report'][data-status='VERIFIED']");
+    await expect(page.locator("#inspectorBody .tree-detail")).toHaveCount(0);
+    await waitForUiToSettle(page);
+
+    // Back on the map as it was framed before: this pin no longer glows; the other three still do.
+    await page.evaluate((vp) => { stopViewportAnimation(); Object.assign(state.viewport, vp); state.emojiScaleAnimated = zoomEmojiScaleTarget(); resetMarkerGroupMemory(); }, camera);
+    await settleMapIconsAndDraw(page);
+    await expect.poll(async () => (await goldGain(page, keys, plain))[0]).toBeLessThan(NO_GAIN);
+    const gain = await goldGain(page, keys, plain);
+    expect(gain[1]).toBeGreaterThan(GLOW_GAIN);
+    expect(gain[2]).toBeLessThan(NO_GAIN);
+  });
+
+  test("a tree verified in another tab stops glowing here without a pan", async ({ page, context }) => {
+    const { picks, keys, plain } = await openScene(page, { entries: roles });
+    await expect.poll(async () => (await goldGain(page, keys, plain))[0]).toBeGreaterThan(GLOW_GAIN);
+    const other = await context.newPage();
+    await other.goto("/nearby");
+    await other.evaluate((target) => localStorage.setItem("ff-community-local-v1", JSON.stringify({ [target]: { id: "other-tab-1", status: "VERIFIED", ts: Date.now() } })), picks[0].target);
+    await other.close();
+    // Back to this tab, as the walker is: a hidden tab does not paint.
+    await page.bringToFront();
+    await expect.poll(async () => (await goldGain(page, keys, plain))[0]).toBeLessThan(NO_GAIN);
+  });
+
+  test("snapshot: map, high-value tree glow", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    const { keys, plain } = await openScene(page, { entries: roles });
+    await expect.poll(async () => (await goldGain(page, keys, plain))[0]).toBeGreaterThan(GLOW_GAIN);
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("map-high-value-glow.png", { fullPage: false });
+  });
+
+  test("snapshot: map, no glow before the community overlay loads", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    const { keys, plain } = await openScene(page, { loads: false });
+    expect(await page.evaluate(() => communityOverlay.generatedAt)).toBe(0);
+    for (const gain of await goldGain(page, keys, plain)) expect(gain).toBeLessThan(NO_GAIN);
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("map-no-glow-before-overlay.png", { fullPage: false });
+  });
+});
+
+test.describe("High-value trees in the Nearby list", () => {
+  const rowOf = (page, key) => page.locator(`.nearest-item[data-overview-type="tree"][data-overview-key="${key}"]`);
+
+  // The first four tree rows, nearest first, as { key, target }.
+  async function firstFourRows(page) {
+    await page.evaluate(() => { setOverviewFilters(["trees"]); selectOverview(); });
+    const rows = page.locator('#inspectorBody .nearest-item[data-overview-type="tree"]');
+    await expect(rows.nth(3)).toBeAttached();
+    return rows.evaluateAll((els) => els.slice(0, 4).map((el) => {
+      const key = el.getAttribute("data-overview-key");
+      return { key, target: `tree:${key.slice(1)}` };
+    }));
+  }
+
+  // [never checked, verified once, confirmed, verified by this walker]
+  async function openList(page, { loads = true } = {}) {
+    const overlay = await mockOverlay(page, { loads });
+    await setup(page, "/nearby");
+    const rows = await firstFourRows(page);
+    overlay.entries = { [rows[1].target]: { s: "verified", n: 1, t: 1 }, [rows[2].target]: { s: "confirmed", n: 2, t: 1 } };
+    await page.evaluate((target) => {
+      communityWriteLocal({ ...communityReadLocal(), [target]: { id: "mine-1", status: "VERIFIED", ts: Date.now() } });
+    }, rows[3].target);
+    overlay.available = true;
+    if (loads) await page.evaluate(() => communityLoadOverlay());
+    return rows;
+  }
+
+  const edge = (row) => row.evaluate((el) => {
+    const style = getComputedStyle(el, "::before");
+    return style.content === "none" ? null : { color: style.borderTopColor, thin: parseFloat(style.borderTopWidth) >= 1 && parseFloat(style.borderTopWidth) <= 2 };
+  });
+
+  test("rows for a never-checked and a verified-once tree carry a gold edge and say so, a confirmed one does not", async ({ page }) => {
+    const rows = await openList(page);
+    const [never, once, confirmed, mine] = rows.map((r) => rowOf(page, r.key));
+    await expect(never.locator(".nearest-community-slot")).toContainText("Not checked yet");
+    await expect(once.locator(".nearest-community-slot")).toContainText("Needs a second check");
+    await expect(once.locator(".nearest-community-slot")).toContainText("Verified by 1 person");
+    await expect(confirmed.locator(".nearest-community-slot")).toContainText("Verified by 2 people");
+    await expect(confirmed.locator(".nearest-community-slot")).not.toContainText(/Not checked yet|Needs a second check/);
+    for (const row of [never, once]) {
+      await expect(row).toHaveClass(/is-high-value/);
+      expect(await edge(row), "a thin gold edge").toEqual({ color: "rgb(197, 139, 0)", thin: true });
+    }
+    await expect(confirmed).not.toHaveClass(/is-high-value/);
+    expect(await edge(confirmed)).toBeNull();
+    // A tree this walker verified is green instead: never both.
+    await expect(mine).toHaveClass(/is-verified/);
+    await expect(mine).not.toHaveClass(/is-high-value/);
+    await expect(mine.locator(".nearest-community-slot")).not.toContainText("Not checked yet");
+    // The cue adds no height: the row is as tall as one with no cue.
+    const heights = await Promise.all([never, once, confirmed].map(async (row) => (await row.boundingBox()).height));
+    expect(Math.abs(heights[0] - heights[2])).toBeLessThan(1.5);
+    expect(Math.abs(heights[1] - heights[2])).toBeLessThan(1.5);
+  });
+
+  test("no row stands out before the community overlay has arrived, and a place row never does", async ({ page }) => {
+    const rows = await openList(page, { loads: false });
+    expect(await page.evaluate(() => communityOverlay.generatedAt)).toBe(0);
+    for (const row of rows.slice(0, 3)) {
+      await expect(rowOf(page, row.key)).not.toHaveClass(/is-high-value/);
+      await expect(rowOf(page, row.key).locator(".nearest-community-slot")).not.toContainText(/Not checked yet|Needs a second check/);
+    }
+    await expect(page.locator("#inspectorBody .nearest-item.is-high-value")).toHaveCount(0);
+  });
+
+  test("a row picks the cue up when the overlay arrives after the list, and loses it when the walker verifies the tree", async ({ page }) => {
+    const rows = await openList(page, { loads: true });
+    const never = rowOf(page, rows[0].key);
+    await expect(never).toHaveClass(/is-high-value/);
+    await never.evaluate((el) => { el.dataset.sameNode = "1"; });
+    await never.scrollIntoViewIfNeeded();
+    await never.click();
+    const toggle = page.locator("#inspectorBody .community-quiet-toggle");
+    await page.locator("#inspectorBody .community-check").first().waitFor({ state: "attached" });
+    if (await toggle.isVisible() && (await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+    await page.click("[data-action='community-report'][data-status='VERIFIED']");
+    const after = rowOf(page, rows[0].key);
+    await expect(after).toHaveClass(/is-verified/);
+    await expect(after).not.toHaveClass(/is-high-value/);
+    await expect(after.locator(".nearest-community-slot")).toContainText("Verified by you");
+    await expect(after.locator(".nearest-community-slot")).not.toContainText("Not checked yet");
+    // The next row still stands out.
+    await expect(rowOf(page, rows[1].key)).toHaveClass(/is-high-value/);
+  });
+
+  test("a place row has no high-value cue even when nobody has checked it", async ({ page }) => {
+    await mockOverlay(page).then((overlay) => { overlay.available = true; });
+    await setup(page, "/nearby");
+    await page.evaluate(({ lat, lon }) => {
+      state.userLocation = { latitude: lat, longitude: lon, accuracy: 5, isDefault: false };
+      state.overviewFilters = [];
+      selectOverview();
+    }, { lat: PLACE.lat, lon: PLACE.lon });
+    await page.evaluate(() => communityLoadOverlay());
+    await page.waitForFunction(() => communityOverlay.generatedAt > 0);
+    const place = page.locator(`#inspectorBody .nearest-item[data-overview-type="landmark"][data-overview-key="id:${PLACE.id}"]`);
+    await expect(place).toBeVisible();
+    await expect(place).not.toHaveClass(/is-high-value/);
+    await expect(place.locator(".nearest-community-slot")).not.toContainText(/Not checked yet|Needs a second check/);
+    await expect(page.locator("#inspectorBody .nearest-item[data-overview-type='tree'].is-high-value").first()).toBeAttached();
+  });
+
+  test("snapshot: nearby list, high-value tree rows", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    const rows = await openList(page);
+    await expect(rowOf(page, rows[0].key)).toHaveClass(/is-high-value/);
+    await expect(rowOf(page, rows[1].key).locator(".nearest-community-slot")).toContainText("Needs a second check");
+    await expect(rowOf(page, rows[3].key)).toHaveClass(/is-verified/);
+    // Only the four rows under test, so the picture does not depend on what else is nearby.
+    await page.evaluate(() => {
+      document.querySelectorAll("#inspectorBody .nearest-list > li").forEach((li, index) => { if (index > 3) li.style.display = "none"; });
+    });
+    await rowOf(page, rows[0].key).scrollIntoViewIfNeeded();
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("nearby-list-high-value-rows.png", { fullPage: false });
+  });
+});

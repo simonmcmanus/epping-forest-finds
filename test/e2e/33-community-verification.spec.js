@@ -1009,7 +1009,8 @@ test.describe("Reported clue on Nearby list rows", () => {
     await expect(row).toBeVisible();
     await expect(row.locator(CLUE)).toContainText("Verified by you");
     await expect(row.locator("button")).toHaveCount(0);
-    await expect(page.locator(`.nearest-item ${CLUE}:not(:empty)`)).toHaveCount(1);
+    // Only the one tree carries a report clue (the others may carry the quiet high-value wording, which is not one).
+    await expect(page.locator(".nearest-item .nearest-community-clue")).toHaveCount(1);
   });
 
   test("a tree you reported a problem with shows a problem clue", async ({ page }) => {
@@ -1024,7 +1025,7 @@ test.describe("Reported clue on Nearby list rows", () => {
     await setup(page, "/nearby");
     await standAtTree(page);
     await expect(treeRow(page)).toBeVisible();
-    await expect(page.locator(`.nearest-item ${CLUE}:not(:empty)`)).toHaveCount(0);
+    await expect(page.locator(".nearest-item .nearest-community-clue")).toHaveCount(0);
   });
 
   test("with community off there is no clue even with a saved report", async ({ page }) => {
@@ -1150,7 +1151,7 @@ test.describe("Reported clue on Nearby list rows", () => {
     await standAtTree(page);
     const row = treeRow(page);
     await expect(row).toBeVisible();
-    await expect(row.locator(CLUE)).toHaveText("");
+    await expect(row.locator(".nearest-community-clue")).toHaveCount(0);
     await row.evaluate((el) => { el.dataset.sameNode = "1"; });
     await page.evaluate((rn) => {
       communityWriteLocal({ ...communityReadLocal(), [`tree:${rn}`]: { id: "a", status: "VERIFIED", ts: Date.now() } });
