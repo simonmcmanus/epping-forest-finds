@@ -1027,17 +1027,21 @@ function communityPlaceholderHtml(target, tier, kind = "tree") {
 }
 
 // The high-value sentence as lead text under a card's title, in both the folded row and the open header.
-function communityHighValueLeadHtml(highValue, cls) {
-  return highValue ? `<small class="${cls}">${escapeHtml(communityHighValueNote(highValue))}</small>` : "";
+// The folded row shows only the most a check could earn, as the gold points chip; the sentence waits for the open card.
+function communityHighValueMaxChipHtml(highValue) {
+  if (!highValue) return "";
+  const max = COMMUNITY_POINTS.verify + COMMUNITY_POINTS.verifyConfirmed;
+  const label = highValue === "unchecked" ? `up to ${communityPointsPhrase(max)} if you verify it` : `${communityPointsPhrase(max)} if you verify it`;
+  return `<span class="community-high-value-lead"><span class="community-points-chip" role="img" aria-label="${escapeHtml(label)}">${highValue === "unchecked" ? "up to " : ""}+${max}</span></span>`;
 }
 
 // Put the lead sentences in, or take them out, to match what the card is now.
 function communitySyncHighValueLead(section, highValue) {
-  const quiet = section.querySelector(".community-quiet-copy");
+  const quiet = section.querySelector(".community-quiet-subrow");
   if (quiet) {
     const old = quiet.querySelector(".community-high-value-lead");
     if (old) old.remove();
-    if (highValue) quiet.insertAdjacentHTML("beforeend", communityHighValueLeadHtml(highValue, "community-high-value-lead"));
+    if (highValue) quiet.insertAdjacentHTML("beforeend", communityHighValueMaxChipHtml(highValue));
   }
   // In the open header the sentence replaces the subtitle, so the card is no taller than an ordinary one.
   const sub = section.querySelector(".community-head .community-sub");
@@ -1055,7 +1059,7 @@ function communityCardHtml({ kind, target, lat, lon, tier, reported, sectionClas
   return `<section class="community-check${sectionClass}${reported ? " community-check-reported" : ""}"${attrs} data-community-target="${escapeHtml(target)}" data-lat="${escapeHtml(lat)}" data-lon="${escapeHtml(lon)}"${tierAttrs}>
       <button type="button" class="community-row-btn community-quiet-toggle" data-action="community-fold" aria-expanded="false" aria-controls="${foldId}">
         <span class="community-head-icon">${communityIcon("shield")}</span>
-        <span class="community-quiet-copy"><strong class="community-quiet-title">${escapeHtml(title)}</strong><small data-community-sub>${escapeHtml(communityQuietSub(communityMetresTo(Number(lat), Number(lon)), kind, highValue))}</small>${communityHighValueLeadHtml(highValue, "community-high-value-lead")}</span>
+        <span class="community-quiet-copy"><strong class="community-quiet-title">${escapeHtml(title)}</strong><span class="community-quiet-subrow"><small data-community-sub>${escapeHtml(communityQuietSub(communityMetresTo(Number(lat), Number(lon)), kind, highValue))}</small>${communityHighValueMaxChipHtml(highValue)}</span></span>
         ${communityIcon("chevron", "community-icon community-quiet-chevron")}
       </button>
       <div class="community-head${reported ? " community-head-reported" : ""}">

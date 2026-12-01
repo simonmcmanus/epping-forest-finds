@@ -151,9 +151,9 @@ test.describe("Check card while walking up to a tree", () => {
     const card = page.locator(CARD);
     await expect(card).toHaveAttribute("data-tier", "far");
     await expect(card.locator(".community-quiet-toggle")).toContainText(/\d+(\.\d)? (m|km) away/);
-    // Nobody has checked this tree (the real overlay is empty), so it leads with the high-value sentence, which
-    // carries the 10 m rule in place of the usual "points need you within 10 m".
-    await expect(card.locator(".community-quiet-toggle")).toContainText("Within 10 m you earn 1 point");
+    // Nobody has checked this tree (the real overlay is empty), so the folded row shows the most it could earn
+    // as a chip in place of the usual "points need you within 10 m".
+    await expect(card.locator(".community-quiet-toggle .community-points-chip")).toHaveText("up to +2");
     await expect(card.locator(".community-quiet-toggle")).not.toContainText(/walk up to it/i);
 
     await walkTo(page, context, 120);
