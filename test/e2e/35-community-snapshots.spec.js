@@ -196,15 +196,15 @@ test.describe("Community display name snapshots", () => {
 
   test("snapshot: community screen, signed in, editing the display name", async ({ page }) => {
     const { account } = await openEditor(page, ME);
-    await expect(account.getByText("Shown next to your points on the leaderboard. For now only the Epping Forest Finds team can see it.")).toBeVisible();
+    await expect(account.getByText("Only the Epping Forest Finds team can see this, next to your points on their leaderboard.")).toBeVisible();
     await expect(account.getByRole("button", { name: "Save" })).toBeEnabled();
-    await expect(account.getByRole("button", { name: /^Use "/ })).toHaveCount(0);
+    await expect(account.getByRole("button", { name: /^Reset to "/ })).toHaveCount(0);
     await shoot(page, account, "community-name-editing.png");
   });
 
   test("snapshot: community screen, signed in, editing a chosen display name", async ({ page }) => {
     const { account } = await openEditor(page, CHOSEN);
-    await expect(account.getByRole("button", { name: 'Use "Sam Walker"' })).toBeVisible();
+    await expect(account.getByRole("button", { name: 'Reset to "Sam Walker"' })).toBeVisible();
     await shoot(page, account, "community-name-editing-chosen.png");
   });
 

@@ -2980,7 +2980,7 @@ function communityRenderAccount(account, note = "") {
   const editing = communityReconcileNameEditor(host, account);
   // No sign-in inside the native app: see settingsAccountHtml (js/app.js).
   line.innerHTML = account && account.signedIn
-    ? `<span class="community-account-copy">${accountAvatarHtml(account)}Signed in as <strong>${escapeHtml(account.name)}</strong>.</span><span class="community-account-actions"><button class="community-link" type="button" data-action="community-name-open" aria-expanded="${editing}">Change name</button><a href="/api/auth/logout?return=/community">Sign out</a></span>`
+    ? `<span class="community-account-copy">${accountAvatarHtml(account)}Signed in as <strong>${escapeHtml(account.name)}</strong>.</span><span class="community-account-actions"><button class="community-link" type="button" data-action="community-name-open" aria-expanded="${editing}">Change name</button><a class="community-link" href="/api/auth/logout?return=/community">Sign out</a></span>`
     : (Native.isNative ? "" : `<a href="/api/auth/login?return=/community">Sign in to take your points with you</a>`);
   recover.hidden = Boolean(account && account.signedIn);
 }
@@ -3024,7 +3024,7 @@ function communityResetAccount() {
 // the team). The sign-in provider's name is the default; a chosen name is kept on the server. The editor lives in
 // its own slot, `[data-account="name"]`, inside the account section that is drawn once: opening, closing and
 // saving only write into that slot and the line, never replace the section. ---
-const COMMUNITY_NAME_HINT = "Shown next to your points on the leaderboard. For now only the Epping Forest Finds team can see it.";
+const COMMUNITY_NAME_HINT = "Only the Epping Forest Finds team can see this, next to your points on their leaderboard.";
 const COMMUNITY_NAME_GENERIC_ERROR = "Couldn't save your name. Check your connection and try again.";
 const COMMUNITY_NAME_SIGNED_OUT_ERROR = "Sign in again to change your name.";
 const COMMUNITY_NAME_SAVED_NOTE = "Display name saved.";
@@ -3039,7 +3039,7 @@ function communityAccountNames(account) {
 }
 
 function communityNameResetHtml(defaultName) {
-  return `<button type="button" class="community-link community-name-default" data-action="community-name-default"><span>Use "${escapeHtml(defaultName)}"</span></button>`;
+  return `<button type="button" class="community-link community-name-default" data-action="community-name-default"><span>Reset to "${escapeHtml(defaultName)}"</span></button>`;
 }
 
 function communityNameEditorHtml(account) {
@@ -3050,9 +3050,9 @@ function communityNameEditorHtml(account) {
       <p class="community-name-error" id="communityNameError" role="alert"></p>
       <p class="community-name-hint" id="communityNameHint">${COMMUNITY_NAME_HINT}</p>
       <div class="community-name-actions">
-        <button type="submit" class="community-name-save">Save</button>
-        <button type="button" class="community-link" data-action="community-name-cancel">Cancel</button>
         ${custom ? communityNameResetHtml(defaultName) : ""}
+        <button type="button" class="community-link" data-action="community-name-cancel">Cancel</button>
+        <button type="submit" class="community-send community-name-save">Save</button>
       </div>
       <p class="community-sr" role="status" data-name="status"></p>
     </form>`;
@@ -3084,12 +3084,12 @@ function communityReconcileNameEditor(host, account) {
   const actions = form.querySelector(".community-name-actions");
   const reset = actions.querySelector('[data-action="community-name-default"]');
   if (custom && !reset) {
-    actions.insertAdjacentHTML("beforeend", communityNameResetHtml(defaultName));
-    if (form.dataset.saving === "true") actions.lastElementChild.disabled = true;
+    actions.insertAdjacentHTML("afterbegin", communityNameResetHtml(defaultName));
+    if (form.dataset.saving === "true") actions.firstElementChild.disabled = true;
   } else if (!custom && reset) {
     reset.remove();
   } else if (reset) {
-    reset.firstElementChild.textContent = `Use "${defaultName}"`;
+    reset.firstElementChild.textContent = `Reset to "${defaultName}"`;
   }
   communitySyncNameSave(form);
   return true;

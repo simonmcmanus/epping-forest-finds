@@ -603,11 +603,11 @@ test.describe("Community display name", () => {
     const { account, input } = await openEditor(page);
     await expect(input).toHaveValue("Sam Walker");
     await expect(input).toHaveAttribute("maxlength", "40");
-    await expect(account.getByText("Shown next to your points on the leaderboard. For now only the Epping Forest Finds team can see it.")).toBeVisible();
+    await expect(account.getByText("Only the Epping Forest Finds team can see this, next to your points on their leaderboard.")).toBeVisible();
     await expect(account.getByRole("button", { name: "Save" })).toBeEnabled();
     await expect(account.getByRole("button", { name: "Cancel" })).toBeVisible();
     // No chosen name yet, so there is nothing to go back to.
-    await expect(account.getByRole("button", { name: /^Use "/ })).toHaveCount(0);
+    await expect(account.getByRole("button", { name: /^Reset to "/ })).toHaveCount(0);
     await expect(account.getByRole("button", { name: "Change name" })).toHaveAttribute("aria-expanded", "true");
     // The name is selected, so typing replaces it.
     await page.keyboard.type("Rob");
@@ -683,12 +683,12 @@ test.describe("Community display name", () => {
     expect(server.posts).toEqual([{ name: "Robin" }]);
   });
 
-  test("with a chosen name, Use the default sends an empty name and brings the default back", async ({ page }) => {
+  test("with a chosen name, Reset to the default sends an empty name and brings the default back", async ({ page }) => {
     const server = await nameServer(page, { custom: "Robin Hood" });
     await setup(page, "/community");
     const { account } = await openEditor(page);
     await expect(account.getByLabel("Display name")).toHaveValue("Robin Hood");
-    const reset = account.getByRole("button", { name: 'Use "Sam Walker"' });
+    const reset = account.getByRole("button", { name: 'Reset to "Sam Walker"' });
     await expect(reset).toBeVisible();
     await reset.click();
     await expect(account).toContainText("Signed in as Sam Walker");
@@ -699,7 +699,7 @@ test.describe("Community display name", () => {
     // And now there is no chosen name to go back to.
     await openEditor(page);
     await expect(account.getByLabel("Display name")).toHaveValue("Sam Walker");
-    await expect(account.getByRole("button", { name: /^Use "/ })).toHaveCount(0);
+    await expect(account.getByRole("button", { name: /^Reset to "/ })).toHaveCount(0);
   });
 
   test("clearing the field and saving, when a name was chosen, goes back to the default", async ({ page }) => {
@@ -841,12 +841,12 @@ test.describe("Community display name", () => {
     // A chosen name appearing elsewhere is reflected (the way back to the default shows) without touching the text.
     server.custom = "Robin Hood";
     await page.evaluate(() => communityRefreshAccount());
-    await expect(account.getByRole("button", { name: 'Use "Sam Walker"' })).toBeVisible();
+    await expect(account.getByRole("button", { name: 'Reset to "Sam Walker"' })).toBeVisible();
     await expect(input).toHaveValue("Rob");
     await expect(input).toBeFocused();
     server.custom = null;
     await page.evaluate(() => communityRefreshAccount());
-    await expect(account.getByRole("button", { name: /^Use "/ })).toHaveCount(0);
+    await expect(account.getByRole("button", { name: /^Reset to "/ })).toHaveCount(0);
     await expect(input).toHaveValue("Rob");
   });
 
@@ -1003,6 +1003,65 @@ test.describe("Community display name", () => {
     expect(server.posts).toEqual([{ name: "Robin Hood" }]);
   });
 
+  test("the editor ends with Cancel then Save, right-aligned, and a field with no error leaves no gap before the hint", async ({ page }) => {
+    await nameServer(page);
+    await setup(page, "/community");
+    const { account, input, save } = await openEditor(page);
+    const cancel = account.getByRole("button", { name: "Cancel" });
+    const [s, c, f, hint, form] = await Promise.all([save.boundingBox(), cancel.boundingBox(), input.boundingBox(), account.locator("#communityNameHint").boundingBox(), account.locator("#communityNameEditor").boundingBox()]);
+    expect(c.x + c.width).toBeLessThanOrEqual(s.x);
+    expect(Math.abs(c.y + c.height / 2 - (s.y + s.height / 2))).toBeLessThan(2);
+    expect(form.x + form.width - (s.x + s.width)).toBeLessThan(20);
+    // The alert exists (empty) so its text is announced when it arrives, but it takes no room.
+    await expect(account.getByRole("alert")).toHaveCount(1);
+    expect(hint.y - (f.y + f.height)).toBeLessThanOrEqual(8);
+    // Tab order follows the picture: field, Cancel, Save.
+    await page.keyboard.press("Tab");
+    await expect(cancel).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(save).toBeFocused();
+  });
+
+  test("Change name and Sign out show the same visible focus ring", async ({ page }) => {
+    await nameServer(page);
+    await setup(page, "/community");
+    const account = page.locator("#communityAccount");
+    const change = account.getByRole("button", { name: "Change name" });
+    const ring = (locator) => locator.evaluate((el) => { const s = getComputedStyle(el); return `${s.outlineStyle} ${s.outlineWidth} ${s.outlineColor} ${s.outlineOffset}`; });
+    await change.focus();
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Tab");
+    await expect(change).toBeFocused();
+    const first = await ring(change);
+    await page.keyboard.press("Tab");
+    const signOut = account.getByRole("link", { name: "Sign out" });
+    await expect(signOut).toBeFocused();
+    expect(first).toMatch(/^solid 2px/);
+    expect(await ring(signOut)).toBe(first);
+  });
+
+  test("on a 320px phone with text at 200% the account line and editor do not scroll sideways", async ({ page }) => {
+    const server = await nameServer(page, { custom: "Bartholomew Featherstonehaugh-Cholmond" });
+    server.me = { signedIn: true, name: "Bartholomew Featherstonehaugh-Cholmond", defaultName: "Maximilian Featherstonehaugh Smith-Jones", custom: true, account: "acct-sam" };
+    await page.setViewportSize({ width: 320, height: 640 });
+    await setup(page, "/community");
+    await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+    const account = page.locator("#communityAccount");
+    await expect(account.getByRole("button", { name: "Change name" })).toBeVisible();
+    // The account section (not the rest of the screen, which has its own text at this size) stays inside the
+    // panel's visible edge: nothing of it sits past the right edge, and it needs no sideways scrolling of its own.
+    const sideways = () => account.evaluate((host) => {
+      const edge = host.closest(".inspector-scroll").getBoundingClientRect().right;
+      const outside = [host, ...host.querySelectorAll("*")].filter((el) => el.getClientRects().length).filter((el) => { const b = el.getBoundingClientRect(); return b.right > edge + 0.5 || b.left < -0.5; }).length;
+      const scrolls = [host, ...host.querySelectorAll("*")].filter((el) => el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX === "visible").length;
+      return { outside, scrolls };
+    });
+    expect(await sideways()).toEqual({ outside: 0, scrolls: 0 });
+    await account.getByRole("button", { name: "Change name" }).click();
+    await expect(account.getByLabel("Display name")).toBeFocused();
+    expect(await sideways()).toEqual({ outside: 0, scrolls: 0 });
+  });
+
   test("on a 360px phone the editor fits with a long name, with 44px controls and a field that does not zoom", async ({ page }) => {
     const longName = "Bartholomew Featherstonehaugh-Cholmondeley";
     const server = await nameServer(page, { custom: longName.slice(0, 40) });
@@ -1010,7 +1069,7 @@ test.describe("Community display name", () => {
     await page.setViewportSize({ width: 360, height: 740 });
     await setup(page, "/community");
     const { account, input, save } = await openEditor(page);
-    const reset = account.getByRole("button", { name: /^Use "/ });
+    const reset = account.getByRole("button", { name: /^Reset to "/ });
     await expect(reset).toBeVisible();
     const cancel = account.getByRole("button", { name: "Cancel" });
     for (const control of [save, cancel, reset, input]) {
