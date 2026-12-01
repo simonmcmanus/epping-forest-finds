@@ -1950,4 +1950,14 @@ test.describe("A tree check in two steps", () => {
     await page.evaluate(() => { communityApplyOverlay({ generatedAt: 2, entries: {} }); communityRefreshSections(); });
     await expect(page.locator(`${FIND}[data-status='VERIFIED_OFFSET']`)).toBeFocused();
   });
+
+  test("the answer being changed in the open disclosure is announced as pressed", async ({ page }) => {
+    await openTree(page);
+    await page.locator(".community-or").click();
+    await page.locator(`${FIND}[data-status='DIFFERENT_TREE']`).click();
+    await page.goBack();
+    await page.click("[data-action='community-change']");
+    await expect(page.locator(`${FIND}[data-status='DIFFERENT_TREE']`)).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator(`${FIND}[data-status='NO_TAG_UNSURE']`)).not.toHaveAttribute("aria-pressed", "true");
+  });
 });

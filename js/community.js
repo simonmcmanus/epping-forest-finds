@@ -28,7 +28,7 @@ const COMMUNITY_ICONS = {
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   upload: '<path d="M17.5 18a4 4 0 0 0 .5-7.97A6 6 0 0 0 6.4 9.04 4.5 4.5 0 0 0 7 18"/><path d="M12 12v7m0-7-2.5 2.5M12 12l2.5 2.5"/>',
   sprout: '<path d="M12 21v-9"/><path d="M12 12C12 8 9 6 4 6c0 4 3 6 8 6Z"/><path d="M12 14c0-3 2.5-5 8-5 0 3.5-3 5-8 5Z"/>',
-  pinOff: '<path d="M12 21s-6-5.5-6-10a6 6 0 0 1 12 0c0 4.5-6 10-6 10Z"/><circle cx="12" cy="11" r="2"/>',
+  pinOff: '<path d="M10 20s-5-4.6-5-8.5a5 5 0 0 1 10 0C15 15.4 10 20 10 20Z"/><circle cx="10" cy="11.5" r="1.6"/><circle cx="19" cy="19" r="2" stroke-dasharray="2 2"/>',
   chevron: '<path d="m9 6 6 6-6 6"/>',
   arrowUp: '<path d="M12 19V5"/><path d="m6 11 6-6 6 6"/>',
   edit: '<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16Z"/><path d="m13.5 6.5 4 4"/>',
@@ -686,7 +686,7 @@ function communityChoiceHtml(choice, chosen) {
   if (choice.status === "VERIFIED" && !choice.step2) {
     return `<button class="community-verify${chosen ? " is-chosen" : ""}" type="button" ${attrs}>${communityIcon(choice.icon, "community-icon community-verify-icon")}${copy}</button>`;
   }
-  return `<button class="community-chip${chosen ? " is-chosen" : ""}" type="button" ${attrs}><span class="community-chip-icon">${communityIcon(choice.icon)}</span><span class="community-chip-label"><strong>${escapeHtml(choice.label)}</strong>${choice.hint ? `<small>${escapeHtml(choice.hint)}</small>` : ""}</span></button>`;
+  return `<button class="community-chip${chosen ? " is-chosen" : ""}" type="button"${chosen ? ' aria-pressed="true"' : ""} ${attrs}><span class="community-chip-icon">${communityIcon(choice.icon)}</span><span class="community-chip-label"><strong>${escapeHtml(choice.label)}</strong>${choice.hint ? `<small>${escapeHtml(choice.hint)}</small>` : ""}</span></button>`;
 }
 
 // "Something not right?" is a disclosure: the alternatives stay folded until asked for (or while changing an
@@ -703,7 +703,7 @@ function communityFindStepHtml(chosen) {
   const choices = COMMUNITY_FIND_CHOICES.map((c) => {
     const hint = c.status === "VERIFIED_OFFSET" && !fixOk ? COMMUNITY_NEEDS_GPS_HINT : c.hint;
     const html = communityChoiceHtml({ ...c, hint, step2: true }, chosen === c.status).replace('class="community-chip', 'class="community-chip community-find-choice');
-    return chosen === c.status ? html.replace('type="button"', 'type="button" aria-pressed="true"') : html;
+    return html;
   }).join("");
   return `<button type="button" class="community-find-back" data-action="community-find-back">${communityIcon("chevron")}<span>Back</span></button>
       <h4 class="community-find-title" id="communityFindTitle">What did you find?</h4>

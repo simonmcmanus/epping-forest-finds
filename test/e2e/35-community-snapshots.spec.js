@@ -362,6 +362,7 @@ test.describe("Tree check step snapshots", () => {
     const toggle = page.locator("#inspectorBody .community-quiet-toggle");
     if (await toggle.isVisible() && (await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
     if (adventure) await page.evaluate(() => { document.querySelector(".community-check").dataset.adventure = "1"; communityRefreshSections(); });
+    if (!open) { await waitForUiToSettle(page); return; }
     await page.locator(".community-verify").click();
     await expect(page.getByRole("heading", { name: "What did you find?" })).toBeVisible();
     await waitForUiToSettle(page);
@@ -375,6 +376,15 @@ test.describe("Tree check step snapshots", () => {
     await expect(page.locator(`[data-action='community-report'][data-status='${status}']`)).toHaveClass(/is-chosen/);
     await waitForUiToSettle(page);
   }
+
+  test("snapshot: tree check step 1, Verify and the open disclosure", async ({ page }) => {
+    await openTreeCheck(page, { fix: true, open: false });
+    await page.locator(".community-or").click();
+    await expect(page.locator(".community-verify")).toContainText("Next: say what you found");
+    await expect(page.locator("[data-action='community-report'][data-status='MOVED']")).toContainText("Tag is somewhere else");
+    await waitForUiToSettle(page);
+    await expect(page.locator(CARD)).toHaveScreenshot("tree-check-step-one-open.png");
+  });
 
   test("snapshot: tree check step 2, Change after a pin a little off", async ({ page }) => {
     await openTreeCheck(page, { fix: true });
@@ -398,6 +408,8 @@ test.describe("Tree check step snapshots", () => {
     await openTreeCheck(page, { fix: true, accuracy: 80 });
     await page.locator("[data-action='community-report'][data-status='VERIFIED_OFFSET']").click();
     await expect(page.locator(".community-status")).toContainText("Wait for a better GPS fix");
+    await expect(page.locator("[data-action='community-report'][data-status='VERIFIED_OFFSET']")).toContainText("Needs a good GPS signal");
+    await waitForUiToSettle(page);
     await expect(page.locator(CARD)).toHaveScreenshot("tree-check-step-two-poor-gps.png");
   });
 
@@ -418,6 +430,8 @@ test.describe("Tree check step snapshots", () => {
     await openTreeCheck(page, { fix: false });
     await page.locator("[data-action='community-report'][data-status='VERIFIED_OFFSET']").click();
     await expect(page.locator(".community-status")).toContainText("Turn on location and stand at the tree");
+    await expect(page.locator("[data-action='community-report'][data-status='VERIFIED_OFFSET']")).toContainText("Needs a good GPS signal");
+    await waitForUiToSettle(page);
     await expect(page.locator(CARD)).toHaveScreenshot("tree-check-step-two-location-needed.png");
   });
 
@@ -427,6 +441,7 @@ test.describe("Tree check step snapshots", () => {
     await expect(page.locator("#inspectorBody .tree-detail")).toHaveCount(0);
     await page.goBack();
     await expect(page.locator(".community-mine")).toContainText("You reported: Verified here, pin a little off");
+    await expect(page.locator(".community-mine")).toContainText("We'll look at the pin. The official map doesn't change.");
     await waitForUiToSettle(page);
     await expect(page.locator(CARD)).toHaveScreenshot("tree-check-verified-pin-off.png");
   });
