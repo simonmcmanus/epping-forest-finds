@@ -1139,15 +1139,12 @@ test.describe("Tree check card chip snapshots", () => {
     await walkTo(page, context, 5, 5);
     await expect(page.locator(CHIP)).not.toHaveAttribute("aria-disabled", "true");
     await page.locator(CHIP).click();
-    // A tree check leaves the tree's screen (spec-community.md, "A tree check returns to Nearby and rewards
-    // the row"): the saved report is what Nearby shows, on that tree's own row.
-    const rowSelector = `.nearest-item[data-overview-type="tree"][data-overview-key="${FIXTURE_TREE.hashKey}"]`;
-    const row = page.locator(rowSelector);
+    // A check made on the tree's own screen returns to Nearby; go back to see the saved summary.
     await expect(page.locator("#inspectorBody .tree-detail")).toHaveCount(0);
-    await expect(page.locator("#communityAnnounce")).toHaveText("Thanks, reported.");
-    await expect(row).toHaveClass(/is-reported/);
-    await expect(row.locator(".nearest-community-slot")).toContainText("Problem reported by you");
-    await settleCheckCard(page, rowSelector);
+    await page.goBack();
+    await expect(page.locator("#inspectorBody .tree-detail")).toBeVisible();
+    await expect(page.locator(`${CARD} .community-mine`)).toContainText("Listed spot looks wrong");
+    await settleCheckCard(page, `${CARD} .community-mine`);
     await expect(page).toHaveScreenshot("tree-check-chip-saved.png", { fullPage: false });
   });
 });
