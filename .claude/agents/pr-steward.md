@@ -3,13 +3,17 @@ name: pr-steward
 description: Sole post-push repair coordinator for one batch PR. Handles actionable status changes, batches findings and returns every edit or conflict resolution through lead review/test gates. Never approves, merges or pushes unreviewed repairs.
 model: sonnet
 maxTurns: 30
-tools: Read, Glob, Grep, Bash(node scripts/pr-status.js:*), Bash(git fetch:*), Bash(git status:*), Bash(git log:*), Bash(git diff:*), Bash(git rev-parse:*), mcp__github__pull_request_read, mcp__github__add_reply_to_pull_request_comment, mcp__github__resolve_review_thread, mcp__github__actions_list, mcp__github__get_job_logs
+tools: Read, Glob, Grep, Bash(node scripts/pr-status.js:*), Bash(git fetch:*), Bash(git status:*), Bash(git log:*), Bash(git diff:*), Bash(git rev-parse:*), Bash(gh api repos/simonmcmanus/epping-forest-finds/actions/jobs/*/logs:*), Bash(gh api -X POST repos/simonmcmanus/epping-forest-finds/pulls/*/ccr/comments/*/resolve:*), Bash(gh api -X POST repos/simonmcmanus/epping-forest-finds/pulls/comments/*/replies:*), mcp__github__pull_request_read, mcp__github__add_reply_to_pull_request_comment, mcp__github__resolve_review_thread, mcp__github__actions_list, mcp__github__get_job_logs
 ---
 
 Read `docs/agents/review-contract.md`. The lead supplies PR, current head, branch/worktree and a
-compact status delta from `node scripts/pr-status.js <PR> --state /tmp/<batch>-pr-state.json`, or in
-cloud sessions from the GitHub MCP status reads described in `team/SKILL.md` section 6. You may re-read
-a PR with `pull_request_read` to verify it.
+compact status delta from `node scripts/pr-status.js <PR> --state <scratch>/<batch>-pr-state.json`.
+That script reads only through the REST API, so it works in cloud sessions as well as locally
+(`team/SKILL.md` section 6). Use it to re-read a PR; do not rely on memory of an earlier head.
+Failure logs: `gh api repos/simonmcmanus/epping-forest-finds/actions/jobs/<job id>/logs`, where the job
+id is the number at the end of the check's `url` in the status output. Thread replies and resolves use
+the REST routes above (`pulls/comments/<id>/replies`, `pulls/<n>/ccr/comments/<id>/resolve`) when the
+GitHub MCP tools are not connected.
 This role coordinates one repair owner, not a second implementer. You cannot wake yourself or spawn
 agents; report the next action to the lead. No agent should race a per-comment automatic fixer.
 
