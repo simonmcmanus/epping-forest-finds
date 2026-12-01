@@ -63,17 +63,17 @@ for (const [admin, app, size, opaque] of [
   ["data/icons/admin-favicon.png", "data/icons/favicon.png", 128, false],
   ["data/icons/admin-apple-touch-icon.png", "data/icons/apple-touch-icon.png", 180, true],
 ]) {
-  test(`the admin ${path.basename(admin)} is the app icon on a clearly different sage tile`, () => {
+  test(`the admin ${path.basename(admin)} is the app icon on a clearly different teal tile`, () => {
     assert.ok(fs.existsSync(path.join(ROOT, admin)), `${admin} exists`);
     const a = decodePng(read(admin));
     const g = decodePng(read(app));
     assert.equal(a.width, size);
     assert.equal(a.height, size);
-    // Noticeably different background: far apart in colour and a sage green rather than gold.
+    // Noticeably different background: far apart in colour and a green-blue (teal) rather than gold.
     assert.ok(dist(tile(a), tile(g)) > 100, "background differs clearly from the gold app icon");
-    assert.ok(tile(a).g > tile(a).r + 15 && tile(g).r > tile(g).b + 60, "sage green against gold");
+    assert.ok(tile(a).g > tile(a).r + 15 && tile(a).b > tile(a).r + 15 && tile(g).r > tile(g).b + 60, "green-blue tile against gold");
     // The oak leaf still shows: wherever the app icon draws the leaf's dark outline, the admin
-    // icon must be clearly darker than its own tile (3:1 at 16 px needs a light tile and a dark leaf).
+    // icon must be clearly darker than its own tile (a dark leaf on a light enough tile).
     let outline = 0, shown = 0;
     for (let y = 0; y < size; y++) {
       for (let x = 0; x < size; x++) {
