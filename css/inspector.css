@@ -2108,6 +2108,37 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
   color: var(--ink);
 }
 
+/* The Nearby footer control is a primary touch target at the foot of a long list. */
+.nearby-missing-footer > .report-issue-toggle {
+  min-height: 48px;
+  padding: 12px 8px;
+  margin-left: -8px;
+}
+
+.nearby-missing-tag { min-height: 44px; }
+
+.nearby-missing-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.nearby-missing-kinds legend {
+  padding: 0;
+  margin-bottom: 6px;
+}
+
+.report-form label.nearby-missing-choice {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  font-weight: 600;
+}
+
 .report-issue-question {
   margin: 0;
   font-size: 0.9rem;
@@ -3428,3 +3459,101 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   .community-check.community-highlight { animation: none; outline: 2px solid var(--tree); outline-offset: 2px; }
   .community-verify.community-verify-hint::after { animation: none; display: none; }
 }
+.community-body .community-correct { width: 100%; margin-top: 8px; }
+/* Unavailable is shown by the dashed border, flat background and grey icon, never by dimming the
+   text: the label and the hint that says what to do stay at full contrast. */
+.community-correct[aria-disabled="true"] { border-style: dashed; border-color: #8a8e94; background: #f5f5f5; cursor: not-allowed; }
+.community-correct[aria-disabled="true"]:hover, .community-correct[aria-disabled="true"]:active { background: #f5f5f5; border-color: #8a8e94; transform: none; }
+.community-correct[aria-disabled="true"] .community-chip-icon { color: #62666d; background: rgba(98, 102, 109, 0.14); }
+.community-correct[aria-disabled="true"] .community-chip-label small { color: #4f535a; }
+
+/* The missing-from-here report is a full-screen modal opened from the Nearby footer. It sits outside the
+   Nearby list, on a solid surface, so nothing of the list or map shows through. */
+html.nearby-missing-open,
+body.nearby-missing-open { overflow: hidden; }
+
+.nearby-missing-overlay {
+  --nm-ease: cubic-bezier(0.22, 0.8, 0.24, 1);
+  position: fixed;
+  inset: 0;
+  z-index: 115;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-soft);
+  overscroll-behavior: contain;
+  padding-top: var(--safe-top);
+  animation: nearby-missing-in 280ms var(--nm-ease) both;
+}
+.nearby-missing-overlay.is-closing {
+  pointer-events: none;
+  animation: nearby-missing-out 200ms var(--nm-ease) both;
+}
+/* Enter and leave with transform and opacity only (never layout). Reduced motion: opacity only. */
+@keyframes nearby-missing-in { from { opacity: 0; transform: translateY(28px); } to { opacity: 1; transform: none; } }
+@keyframes nearby-missing-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(28px); } }
+@media (prefers-reduced-motion: reduce) {
+  .nearby-missing-overlay { animation: nearby-missing-fade-in 120ms linear both; }
+  .nearby-missing-overlay.is-closing { animation: nearby-missing-fade-out 120ms linear both; }
+}
+@keyframes nearby-missing-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes nearby-missing-fade-out { from { opacity: 1; } to { opacity: 0; } }
+
+.nearby-missing-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 16px;
+  background: var(--surface);
+  border-bottom: 3px solid var(--forest);
+}
+
+.nearby-missing-title { margin: 0; font-size: 1.2rem; font-weight: 800; line-height: 1.25; color: var(--ink); }
+
+.nearby-missing-close {
+  flex: none; display: inline-grid; place-items: center; box-sizing: border-box;
+  width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; color: var(--ink); cursor: pointer;
+}
+.nearby-missing-close:hover { background: rgba(36, 56, 47, 0.08); }
+.nearby-missing-close:focus-visible { outline: 3px solid var(--forest); outline-offset: 2px; }
+.nearby-missing-close-icon { width: 24px; height: 24px; }
+
+.nearby-missing-overlay > .nearby-missing {
+  box-sizing: border-box;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px 16px calc(24px + var(--safe-bottom));
+}
+
+.nearby-missing > .report-form {
+  gap: 18px;
+  padding: 16px;
+  border-radius: var(--c-radius);
+  border: var(--c-hairline);
+  background: var(--surface);
+  box-shadow: 0 1px 3px rgba(20, 20, 20, 0.06);
+}
+.nearby-missing .report-form label { gap: 8px; font-size: 0.95rem; }
+.nearby-missing .report-input, .nearby-missing .report-textarea { font-weight: 400; }
+.nearby-missing .community-optional { font-weight: 400; color: var(--muted); }
+.nearby-missing .report-input { min-height: 48px; padding: 0 12px; border-radius: 10px; border-color: var(--line); }
+.nearby-missing .report-textarea { min-height: 110px; padding: 12px; border-radius: 10px; border-color: var(--line); }
+.nearby-missing .report-input:focus-visible,
+.nearby-missing .report-textarea:focus-visible { outline: 2px solid var(--forest); outline-offset: 1px; border-color: var(--forest); }
+.nearby-missing-choice input { width: 22px; height: 22px; accent-color: var(--forest); flex: none; }
+.nearby-missing-choice input:focus-visible { outline: 2px solid var(--forest); outline-offset: 2px; }
+.nearby-missing .report-note { margin: 0; font-size: 0.9rem; line-height: 1.5; color: var(--muted); }
+.nearby-missing .nearby-missing-tree { display: grid; gap: 12px; padding: 12px; border-radius: 12px; background: var(--surface-soft); border-left: 4px solid var(--forest); }
+.nearby-missing .nearby-missing-tree[hidden] { display: none; }
+.nearby-missing .nearby-missing-location { padding: 10px 12px; border-radius: 10px; background: rgba(var(--forest-rgb), 0.07); color: var(--ink); }
+.nearby-missing .report-form-actions { gap: 10px; padding-top: 2px; }
+.nearby-missing .report-form-actions .button { min-height: 48px; padding: 0 20px; }
+@media (max-width: 600px) { .nearby-missing .report-form-actions .button { flex: 1 1 0; } }

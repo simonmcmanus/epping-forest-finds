@@ -187,11 +187,103 @@ class ClaudeReviewPublicationTests(unittest.TestCase):
             with self.subTest(update=str(update)[:80]):
                 self.assert_rejected(self.run_publisher(result=self.result(self.finding(**update))))
 
-    def test_context_unchanged_files_and_invalid_lines_cannot_receive_findings(self):
-        for update in ({"line": 3}, {"line": 2}, {"line": -1}, {"line": 4.5},
-                       {"line": 6}, {"path": "js/unchanged.js"}):
+    def test_unchanged_files_and_non_numeric_lines_cannot_receive_findings(self):
+        for update in ({"line": 0}, {"line": -1}, {"line": 4.5}, {"line": "5"}, {"line": None},
+                       {"path": "js/unchanged.js"}, {"path": None}, {"path": ""}):
             with self.subTest(update=update):
                 self.assert_rejected(self.run_publisher(result=self.result(self.finding(**update))))
+
+    def test_finding_on_an_unchanged_line_is_published_in_the_review_body(self):
+        for update in ({"line": 3}, {"line": 2}, {"line": 6}, {"side": "LEFT", "line": 3}):
+            with self.subTest(update=update):
+                output = self.run_publisher(result=self.result(self.finding(**update)))
+                self.assertIsNone(output["error"])
+                review = output["reviews"][0]
+                self.assertEqual(review["event"], "REQUEST_CHANGES")
+                self.assertEqual(review["comments"], [])
+                self.assertIn("js/example.js:%d" % update["line"], review["body"])
+                self.assertIn("[P1] Denied permission replaces setup", review["body"])
+                self.assertIn("Preserve the setup card.", review["body"])
+                self.assertIn("Spec: 1 (P1)", review["body"])
+                shown, other = (("base", "head") if update.get("side") == "LEFT" else ("head", "base"))
+                self.assertIn(f"({shown} side, unchanged line)", review["body"])
+                self.assertNotIn(f"{other} side", review["body"])
+
+    def test_unchanged_line_findings_do_not_displace_inline_findings(self):
+        output = self.run_publisher(result=self.result(
+            self.finding(), self.finding(line=3, title="Context note")))
+        self.assertIsNone(output["error"])
+        review = output["reviews"][0]
+        self.assertEqual([c["line"] for c in review["comments"]], [5])
+        self.assertIn("js/example.js:3", review["body"])
+        self.assertIn("Context note", review["body"])
+        self.assertNotIn("Denied permission replaces setup", review["body"])
+
+    def review_body(self, *findings):
+        output = self.run_publisher(result=self.result(*findings))
+        self.assertIsNone(output["error"])
+        self.assertEqual(len(output["reviews"]), 1)
+        return output["reviews"][0]
+
+    def test_body_points_at_inline_comments_when_every_finding_is_inline(self):
+        review = self.review_body(self.finding())
+        self.assertEqual(len(review["comments"]), 1)
+        self.assertTrue(review["body"].startswith(f"<!-- CLAUDE_FINAL_REVIEW:{HEAD}:{BASE} -->\n"))
+        self.assertIn("Standards: 0\nSpec: 1 (P1)\n", review["body"])
+        self.assertIn("See inline comments for details.", review["body"])
+        self.assertNotIn("unchanged", review["body"])
+
+    def test_body_does_not_mention_inline_comments_when_every_finding_is_a_note(self):
+        review = self.review_body(self.finding(line=3), self.finding(line=2, title="Second note"))
+        self.assertEqual(review["comments"], [])
+        self.assertEqual(review["event"], "REQUEST_CHANGES")
+        self.assertTrue(review["body"].startswith(f"<!-- CLAUDE_FINAL_REVIEW:{HEAD}:{BASE} -->\n"))
+        self.assertIn("Standards: 0\nSpec: 2 (P1, P1)\n", review["body"])
+        self.assertNotIn("inline", review["body"])
+        pointer, notes = review["body"].split("\n\nFindings on unchanged lines:\n\n", 1)
+        self.assertIn("Findings are listed below under Findings on unchanged lines.", pointer)
+        self.assertIn("js/example.js:3", notes)
+        self.assertIn("js/example.js:2", notes)
+
+    def test_body_points_at_both_inline_comments_and_notes_when_there_are_both(self):
+        review = self.review_body(self.finding(), self.finding(line=3, title="Context note"))
+        self.assertEqual([c["line"] for c in review["comments"]], [5])
+        pointer, notes = review["body"].split("\n\nFindings on unchanged lines:\n\n", 1)
+        self.assertTrue(pointer.startswith(f"<!-- CLAUDE_FINAL_REVIEW:{HEAD}:{BASE} -->\n"))
+        self.assertIn("Standards: 0\nSpec: 2 (P1, P1)\n", pointer)
+        self.assertIn("inline comments", pointer)
+        self.assertIn("unchanged lines", pointer)
+        self.assertIn("js/example.js:3", notes)
+
+    def test_clean_result_body_is_the_marker_alone(self):
+        output = self.run_publisher()
+        self.assertIsNone(output["error"])
+        review = output["reviews"][0]
+        self.assertEqual(review["event"], "APPROVE")
+        self.assertEqual(review["body"], f"<!-- CLAUDE_FINAL_REVIEW:{HEAD}:{BASE} -->")
+
+    def test_worst_case_review_body_stays_under_githubs_review_body_limit(self):
+        # 20 findings at every input maximum: 500-character path, 120-character title,
+        # 1600-character body, all on unchanged lines so every one is a note in the body.
+        path = "src/" + "p" * 493 + ".js"
+        self.assertEqual(len(path), 500)
+        findings = [self.finding(path=path, line=100 + n, priority=n % 3, axis=("Standards", "Spec")[n % 2],
+                                 title=f"{n:02d} " + "t" * 117, body=f"{n:02d} " + "b" * 1597)
+                    for n in range(20)]
+        output = self.run_publisher(
+            files=[{"filename": path, "patch": "@@ -3,2 +3,3 @@\n context\n-old\n+new\n+more"}],
+            result=self.result(*findings))
+        self.assertIsNone(output["error"])
+        review = output["reviews"][0]
+        self.assertEqual((review["event"], review["comments"]), ("REQUEST_CHANGES", []))
+        body = review["body"]
+        # Every finding is present in full, so the size is measured and nothing was truncated.
+        self.assertEqual(body.count("CLAUDE_REVIEW_FINDING"), 20)
+        for n in range(20):
+            self.assertIn(f"{path}:{100 + n}", body)
+            self.assertIn(f"{n:02d} " + "b" * 1597, body)
+        self.assertGreater(len(body), 40000)
+        self.assertLess(len(body), 65536)
 
     def test_a_removed_guard_can_be_reported_on_its_deleted_left_line(self):
         output = self.run_publisher(
@@ -201,9 +293,8 @@ class ClaudeReviewPublicationTests(unittest.TestCase):
         self.assertEqual(output["reviews"][0]["comments"][0]["side"], "LEFT")
         self.assertEqual(output["reviews"][0]["comments"][0]["line"], 10)
 
-    def test_unchanged_left_lines_and_unsupported_sides_are_rejected(self):
-        for update in ({"side": "LEFT", "line": 3}, {"side": "LEFT", "line": 5},
-                       {"side": "CENTER"}, {"side": None}):
+    def test_unsupported_sides_are_rejected(self):
+        for update in ({"side": "CENTER"}, {"side": None}):
             with self.subTest(update=update):
                 self.assert_rejected(self.run_publisher(result=self.result(self.finding(**update))))
 

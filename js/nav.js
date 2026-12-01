@@ -1526,6 +1526,8 @@ function setupSearchAndNavHandlers() {
     if (cancelIssueBtn) { cancelLocationIssueForm(cancelIssueBtn.closest(".report-issue")); return; }
     const submitIssueBtn = event.target.closest("[data-action='submit-location-issue']");
     if (submitIssueBtn) { submitLocationIssueReport(submitIssueBtn.closest(".report-issue")); return; }
+    const nearbyMissingToggle = event.target.closest("[data-action='nearby-missing']");
+    if (nearbyMissingToggle) { openNearbyMissingForm(nearbyMissingToggle); return; }
     const resetAnchorBtn = event.target.closest("[data-action='reset-nearby-anchor']");
     if (resetAnchorBtn) { clearNearbyAnchor(); return; }
     // Server-rendered Nearby pills are anchors. Only the hydrated button rail is an in-place
