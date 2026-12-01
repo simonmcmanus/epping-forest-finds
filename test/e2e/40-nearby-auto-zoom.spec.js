@@ -1284,6 +1284,55 @@ test.describe("Nearby auto zoom", () => {
 
 });
 
+// A dense stretch of the forest (trilaterated from a reported screenshot): oaks 34 to 38 m away, the closest pair 12 m apart,
+// 21 trees inside 60 m. With the Nature filters on, the nearest five should be readable pins, not folded into badges.
+const DENSE_SPOT = { latitude: 51.653164, longitude: 0.055194, accuracy: 10 };
+
+test.describe("Nearby auto zoom in a dense stretch of the forest", () => {
+  test.use({ geolocation: DENSE_SPOT });
+
+  // The five framed rows against the markers the map actually draws.
+  async function fiveNearestOnTheMap(page) {
+    await page.evaluate(() => {
+      setOverviewFilters(["trees", "cows", "ponds_streams"], { persist: false });
+      selectOverview();
+      stopViewportAnimation();
+      ensureOverviewTargetsVisible({ animate: false, force: true });
+    });
+    await waitForUiToSettle(page);
+    await page.evaluate(() => { requestDraw(); });
+    await page.waitForFunction(() => !markerGroupingPaused() && mapPinFadeOpacity() === 1);
+    return page.evaluate(() => {
+      const rect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
+      const rows = nearbyFrameRows();
+      const markers = _lastMarkerBuild;
+      const marker = (entry) => markers.find((m) => m.items.includes(entry.item));
+      return {
+        rows: rows.length,
+        radius: nearbyCameraRadiusMetres(),
+        drawn: rows.filter((entry) => marker(entry)).length,
+        lone: rows.filter((entry) => marker(entry) && marker(entry).items.length === 1).length,
+        onScreen: rows.map((entry) => worldToScreen(entry.item.point))
+          .filter((p) => p.x >= rect.x && p.x <= rect.x + rect.width && p.y >= rect.y && p.y <= rect.y + rect.height).length,
+      };
+    });
+  }
+
+  for (const [name, tilted] of [["flat", false], ["in the gentle tilt", true]]) {
+    test(`the five nearest finds are all drawn, framed tight, and as separate pins where the screen has room, ${name}`, async ({ page }, testInfo) => {
+      await openNearby(page);
+      if (tilted) await holdPhoneUp(page, { map3d: false, beta: 35 });
+      const shown = await fiveNearestOnTheMap(page);
+      expect(shown.rows, "precondition: five rows to frame").toBe(5);
+      expect(shown.radius, "framed tight: the farthest is 38 m, not the 75 m the old step gave").toBeLessThanOrEqual(50);
+      expect(shown.onScreen, "none of the five is cropped").toBe(5);
+      expect(shown.drawn, "each of the five is on the map, not left out of the pins the map draws").toBe(5);
+      // A phone with its sheet open leaves a small map: pins 12 m apart cannot be 44 px apart there. The desktop map can.
+      if (testInfo.project.name === "desktop") expect(shown.lone, "separate pins, not badges").toBeGreaterThanOrEqual(tilted ? 3 : 5);
+    });
+  }
+});
+
 test.describe("Nearby auto zoom snapshots", () => {
   test.use({ reducedMotion: "reduce" });
 
