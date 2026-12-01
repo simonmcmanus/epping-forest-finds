@@ -35,8 +35,45 @@
   --paper: #e7e5e1;
   --panel: #ffffff;
   --forest: #4f8b62;
-  /* Bright green for a verified Nearby row's border (the reward and the resting mark). */
-  --verified-green: #1fa855;
+  /* The muted forest green of the row tiles' hover border, and so of a verified Nearby row's border
+     (the reward and the resting mark): one green family, no brighter green beside it. */
+  --tile-accent-rgb: 47, 121, 83;
+  --verified-green: rgb(var(--tile-accent-rgb));
+  /* The amber of a Nearby row the user reported as a problem (its resting ring and the reward flash): the colour
+     of the map's "Reported wrong" marker and the Your Finds legend dot (COMMUNITY_MARK_STYLE.questioned in
+     js/community.js), the gold "needs attention" role and never red, which is for errors. Drawn at the same 0.55
+     as the verified green, so the two rings read as a pair. */
+  --reported-amber-rgb: 214, 138, 12;
+  --reported-amber: rgb(var(--reported-amber-rgb));
+  /* Deliberately separate from --c-reward (the reward gold): this one mirrors the map's "Reported wrong" marker, so
+     retuning the reward colour must never shift it. */
+  /* The row tile: a Nearby row (.nearest-item) and a Your Finds row (.community-log-item) share these, so
+     the two lists cannot drift. Pressed sinks the tile (scale, a smaller shadow) into a light green-tinted
+     fill with a deeper green border: a grey fill reads as disabled, and the beyond-radius rows are grey. */
+  --tile-radius: 14px;
+  --tile-padding: 9px 12px;
+  /* A Your Finds tile (the icon beside the name, the status line and the outcome pill) is at least this tall (a
+     min-height floor: a tile whose name wraps, or that renders under a larger text size, grows past it), and its
+     loading skeleton rows keep the floor, so an ordinary tile does not shift when the list lands. Used only by the
+     Your Finds tiles and their skeleton, not by Nearby. */
+  --finds-tile-height: 5.5rem;
+  /* The name line and the transition both lists share (.nearest-name / .nearest-item, .community-log-name /
+     .community-log-item), so the two cannot drift. */
+  --tile-name-ink: #2d3b34;
+  --tile-name-size: 0.95rem;
+  --tile-transition: all 140ms ease;
+  --tile-gap: 5px;
+  --tile-border: rgba(0, 0, 0, 0.08);
+  --tile-shadow: 0 2px 7px rgba(27, 65, 43, 0.06);
+  --tile-hover-bg: var(--surface-soft);
+  --tile-hover-border: rgba(var(--tile-accent-rgb), 0.32);
+  --tile-hover-shadow: 0 7px 16px rgba(27, 65, 43, 0.11);
+  --tile-press-bg: #e9f2ec;
+  --tile-press-border: rgba(var(--tile-accent-rgb), 0.5);
+  --tile-press-shadow: 0 1px 3px rgba(27, 65, 43, 0.12);
+  --tile-press-scale: 0.985;
+  /* The quieter pressed fill of a beyond-radius row, which is grey and 0.85 opaque, so it must stay quieter than --tile-press-bg. */
+  --tile-press-bg-quiet: #e8efea;
   --buffer: #55a7a0;
   --tree: #2e3a46;
   --nav: #2c4f85;

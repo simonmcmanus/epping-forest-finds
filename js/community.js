@@ -605,24 +605,33 @@ function communityNearestClueSlotHtml(type, item) {
   return `<span class="nearest-community-slot" data-community-clue-target="${escapeHtml(target)}">${communityNearestClueInnerHtml(target)}</span>`;
 }
 
-// A row for something the user has verified keeps a faint green tint (the class is rendered with the
-// row and kept in step by communityRefreshVerifiedSlots), so verified items stay marked on later visits.
+// A row for something the user has checked keeps a quiet ring (the class is rendered with the row and kept in
+// step by communityRefreshVerifiedSlots), so checked items stay marked on later visits: green (is-verified) for
+// their own verify or confirm, amber (is-reported) for their own problem report. The two are mutually exclusive
+// because the own status is a single value. Only the user's own report marks a row: other people's overlay state
+// shows in the clue alone.
 function communityNearestRowStateClass(type, item) {
-  const target = communityNearestTarget(type, item);
-  return target && communityNearestRowIsVerified(target) ? " is-verified" : "";
+  const rowState = communityNearestRowState(communityNearestTarget(type, item));
+  return rowState ? ` is-${rowState}` : "";
 }
 
-function communityNearestRowIsVerified(target) {
-  if (!target || !communityEnabled()) return false;
+// "verified", "reported" (any other status: the same split as the clue's positive and problem variants) or "".
+function communityNearestRowState(target) {
+  if (!target || !communityEnabled()) return "";
   const mine = communityReadLocal()[target];
-  return Boolean(mine && (mine.status === "VERIFIED" || mine.status === "OPEN_CONFIRMED"));
+  if (!mine || !mine.status) return "";
+  return mine.status === "VERIFIED" || mine.status === "OPEN_CONFIRMED" ? "verified" : "reported";
 }
 
 function communityRefreshVerifiedSlots() {
   communityLiveAll(".nearest-community-slot").forEach((slot) => {
     slot.innerHTML = communityNearestClueInnerHtml(slot.dataset.communityClueTarget);
     const row = slot.closest(".nearest-item");
-    if (row) row.classList.toggle("is-verified", communityNearestRowIsVerified(slot.dataset.communityClueTarget));
+    if (row) {
+      const rowState = communityNearestRowState(slot.dataset.communityClueTarget);
+      row.classList.toggle("is-verified", rowState === "verified");
+      row.classList.toggle("is-reported", rowState === "reported");
+    }
   });
   // A tree detail can be rendered before the optimistic report has been written (or while the
   // feature gate is finishing). Keep the header slot in sync with the place flow so a newly
