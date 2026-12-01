@@ -827,12 +827,19 @@ function communityPointsChipFor(status, rangeState, highValue = "") {
   return !status || status === "VERIFIED" ? communityPointsChipHtml(communityVerifyPoints(highValue)) : communityPointsChipHtml(2, { upTo: true });
 }
 
+// On a high-value tree the card's own sentence carries the points, so a near verify's note only says where the
+// walker is; everything else (far, a problem report, the adventure) keeps its points line.
+function communityRangeNoteText(status, rangeState, adventure, highValue) {
+  if (highValue && !adventure && rangeState === "near" && (!status || status === "VERIFIED")) return `You're within ${COMMUNITY_NEAR_METRES} m of this tree`;
+  return communityPointsText(status, rangeState, adventure, highValue);
+}
+
 function communityRangeNoteHtml(lat, lon, status, adventure = false, highValue = "") {
   const range = communityRange(lat, lon);
   // Outside the zone the note also carries the live distance. It is shown while approaching (the card
   // header says it already when the card is quiet) and patched in place on every fix.
   const distance = range.state === "far" ? `<span class="community-range-distance" data-community-distance="tree">${escapeHtml(communityDistanceText(range.metres, "tree"))}</span>` : "";
-  return `<div class="community-range community-range-${range.state}" data-range-key="${range.state}|${status || ""}|${highValue}">${communityIcon(range.state === "near" ? "check" : "locate")}<div><strong>${escapeHtml(communityPointsText(status, range.state, adventure, highValue))}</strong>${distance}</div></div>`;
+  return `<div class="community-range community-range-${range.state}" data-range-key="${range.state}|${status || ""}|${highValue}">${communityIcon(range.state === "near" ? "check" : "locate")}<div><strong>${escapeHtml(communityRangeNoteText(status, range.state, adventure, highValue))}</strong>${distance}</div></div>`;
 }
 
 // Called with each GPS fix so the note follows the reader as they walk up to the tree. The note is only

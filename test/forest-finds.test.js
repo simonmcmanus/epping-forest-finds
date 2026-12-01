@@ -897,6 +897,7 @@ globalThis.__forestFindsTest = {
   communityHighValueKind,
   clusterHasHighValueTree,
   communityPointsText,
+  communityRangeNoteText,
   communityTreeHighValue,
   communityNearestRowStateClass,
   communityNearestClueSlotHtml,
@@ -15769,6 +15770,10 @@ test("a high-value tree's check card says plainly what a check earns, only while
     app.communityWriteLocal({ "tree:930001": { id: "mine", status: "NOT_HERE", ts: 1 } });
     assert.ok(!card("930001").includes("community-check-high-value"), "a tree this walker reported on is not");
     assert.ok(!card("930001").includes("Nobody has checked"));
+    assert.equal(app.communityRangeNoteText(null, "near", false, "second"), "You're within 10 m of this tree", "the sentence carries the points, so the note only places the walker");
+    assert.equal(app.communityRangeNoteText(null, "near", false, ""), "You'll get 1 point from this check", "an ordinary card is unchanged");
+    assert.equal(app.communityRangeNoteText(null, "far", false, "unchecked"), "You'll get 0 points from this check");
+    assert.equal(app.communityRangeNoteText("NOT_HERE", "near", false, "unchecked"), "You'll get up to 2 points from this check");
     assert.equal(app.communityPointsText("VERIFIED", "near", false, "second"), "You'll get 2 points from this check");
     assert.equal(app.communityPointsText("VERIFIED", "near", false, "unchecked"), "You'll get 1 point from this check");
     assert.equal(app.communityPointsText("VERIFIED", "near", false, ""), "You'll get 1 point from this check");
