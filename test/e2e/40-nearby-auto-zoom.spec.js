@@ -4,7 +4,7 @@
 // it back. A drag alone is not a zoom: the anchored map still slides back.
 const { test, expect } = require("@playwright/test");
 const {
-  skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw, waitForNearbyDataLanded, tapCanvasPoint,
+  skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw, waitForNearbyDataLanded, tapCanvasPoint, waitForSelectionCameraSettled,
 } = require("./helpers");
 
 // Inside the forest, with trees, cows and places around.
@@ -256,7 +256,7 @@ test.describe("Nearby auto zoom", () => {
     try {
       await page.goto("/nearby");
       await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded && Boolean(state.userLocation), null, { timeout: 20_000 });
-      await holdPhoneUp(page, { map3d: true, beta: 60 });
+      await holdPhoneUp(page, { map3d: false, beta: 35 });
       expect(await page.evaluate(() => state.nearbyInitialAdoptionDone), "precondition: the data has not landed yet").toBe(false);
     } finally {
       release();
@@ -803,6 +803,54 @@ test.describe("Nearby auto zoom", () => {
     });
   }
 
+  for (const [name, tilted] of [["flat", false], ["in the gentle tilt", true]]) {
+    test(`Back from a place onto a browse spot reached by its link keeps the browse zoom, ${name}`, async ({ page }) => {
+      await openNearby(page);
+      if (tilted) await holdPhoneUp(page, { map3d: false, beta: 35 });
+      await page.evaluate(() => navigateInApp("/nearby/pubs/#near=51.655204,0.065731&label=Far"));
+      await page.waitForFunction(() => state.nearbyAnchor != null && !state.nearbyOriginTransition);
+      await waitForUiToSettle(page);
+      expect(await page.evaluate(() => state.nearbyAutoZoomOff), "precondition: the browse holds the zoom the reader had").toBe(true);
+      const browse = await page.evaluate(() => state.viewport.scale);
+      await page.evaluate(() => navigateInApp("/find/onest/"));
+      await page.waitForFunction(() => state.selected?.type === "landmark");
+      await page.waitForFunction(() => state.routingGraphReady === true, null, { timeout: 30000 });
+      await waitForSelectionCameraSettled(page);
+      await page.goBack();
+      await page.waitForFunction(() => !state.selected && !state.nearbyOriginTransition, null, { polling: "raf" });
+      await waitForSelectionCameraSettled(page);
+      await waitForUiToSettle(page);
+      const back = await page.evaluate(() => ({ scale: state.viewport.scale, anchored: Boolean(state.nearbyAnchor) }));
+      expect(back.anchored, "Back is on the browse spot").toBe(true);
+      expect(back.scale / browse, "the browse keeps the zoom it had, not the walking ring").toBeGreaterThan(0.97);
+      expect(back.scale / browse).toBeLessThan(1.03);
+    });
+  }
+
+  test("the zoom a pinch carries in the tilted view is the same circle whether the sheet is open or minimized", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "mobile", "the bottom sheet only changes the map's height on the phone layout");
+    await openNearby(page);
+    await seedTrees(page, [60, 70, 80, 90, 100, 150]);
+    await holdPhoneUp(page, { map3d: false, beta: 35 });
+    await page.evaluate(() => { stopViewportAnimation(); ensureOverviewTargetsVisible({ animate: false, force: true }); });
+    await waitForUiToSettle(page);
+    // The circle a pinch would hold on the camera as it is (what holdNearbyZoomAtCurrentScale stores as the ratio).
+    const held = () => page.evaluate(() => {
+      resetNearbyAutoZoom();
+      holdNearbyZoomAtCurrentScale();
+      const ratio = state.nearbyZoomRatio;
+      resetNearbyAutoZoom();
+      return ratio;
+    });
+    const open = await held();
+    const openHeight = await page.evaluate(() => bestVisibleCanvasRect().height);
+    await page.evaluate(() => setInspectorMinimized(true));
+    await page.waitForFunction((height) => bestVisibleCanvasRect().height > height * 1.5, openHeight);
+    const minimized = await held();
+    expect(open, "precondition: a hold is taken").toBeGreaterThan(0);
+    expect(minimized / open, "minimizing the sheet does not change the circle the camera on screen frames").toBeCloseTo(1, 2);
+  });
+
   test("the button never overlaps the sheet's handle while the sheet is dragged tall, and returns after un-minimizing", async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== "mobile", "the bottom-sheet layout is the phone layout");
     await page.setViewportSize({ width: 390, height: 844 });
@@ -1248,9 +1296,10 @@ test.describe("Nearby auto zoom snapshots", () => {
     await expect(page).toHaveScreenshot("nearby-free-view-zoom-button.png", { fullPage: false });
   });
 
-  // Full 3D facing north, the camera on its tilted fit and the compass steady, so the frame is the same every run.
+  // The gentle tilt users get (full 3D is not offered), facing north at 35 degrees of pitch, inside the range so
+  // the limit bounce never runs; the camera on its tilted fit and the compass steady, so the frame is the same every run.
   async function holdPhoneUpAndSettle(page) {
-    await holdPhoneUp(page, { map3d: true, beta: 60 });
+    await holdPhoneUp(page, { map3d: false, beta: 35 });
     await page.evaluate(() => {
       clearInterval(window.__keepCompassFresh);
       stopViewportAnimation();

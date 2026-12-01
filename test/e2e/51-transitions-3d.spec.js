@@ -4,7 +4,7 @@
 // forward) the end viewport is the same, the place is inside the visible map area above the inspector,
 // and the move never throws the place off screen and back.
 const { test, expect } = require("@playwright/test");
-const { setup, tapCanvasPoint, waitForUiToSettle, waitForFrames, waitForSelectionCameraSettled, holdRingFraming } = require("./helpers");
+const { setup, tapCanvasPoint, waitForUiToSettle, waitForFrames, waitForSelectionCameraSettled } = require("./helpers");
 
 const FOREST_LOCATION = { latitude: 51.6538, longitude: 0.0400, accuracy: 10 };
 
@@ -326,8 +326,7 @@ for (const behind of [true, false]) {
 
 test("leaving a place back to a browsed spot in 3D is one move that matches the browse view", async ({ page }) => {
   await setup(page, "/nearby");
-  // This is about the Back move, so both views frame the ring: the reader's own zoom, not the five-row frame.
-  await holdRingFraming(page);
+
   await hold3d(page);
   await startFrameTrace(page);
   await page.evaluate(() => navigateInApp("/nearby/pubs/#near=51.655204,0.065731&label=Far"));
