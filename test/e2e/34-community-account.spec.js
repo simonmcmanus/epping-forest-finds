@@ -758,12 +758,12 @@ test.describe("Community display name", () => {
     await expect(save).toBeEnabled();
     await expect(account.getByLabel("Display name")).toBeVisible();
     // Typing again clears the complaint; the corrected name goes through.
-    await input.fill("Sam W");
+    await input.fill("Robin W");
     await expect(alert).toBeEmpty();
     await expect(input).not.toHaveAttribute("aria-invalid", "true");
     await save.click();
-    await expect(account).toContainText("Signed in as Sam W");
-    expect(server.posts).toEqual([{ name: "sam@example.com" }, { name: "Sam W" }]);
+    await expect(account).toContainText("Signed in as Robin W");
+    expect(server.posts).toEqual([{ name: "sam@example.com" }, { name: "Robin W" }]);
   });
 
   for (const sentence of ["Use 40 characters or fewer.", "Names can't contain @, so email addresses stay private.", "That name has characters we can't show.", "We couldn't read that name. Try again."]) {
