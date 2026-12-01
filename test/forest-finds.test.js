@@ -418,12 +418,15 @@ globalThis.__forestFindsTest = {
   // Replaces a top-level app function (a global in this sandbox) and returns the original, so a
   // test can count how often a hot path reaches an expensive helper. Restore it with the return.
   swapGlobalFunction(name, fn) { const previous = globalThis[name]; globalThis[name] = fn; return previous; },
+  // What "Try again" does first (communityIdentityRetry): forgets that the last check failed.
+  communityRetryStartsForTests() { communityIdentityFailed = false; },
   setFindLandingSelectionPending(value) { findLandingSelectionPending = Boolean(value); },
   // Back to "this page has not yet heard from /api/auth/me" (or to the answer a test wants to be in), with the
   // remembered account and device links cleared from memory.
-  setCommunityIdentityForTests({ settled = false, failed = false } = {}) {
+  setCommunityIdentityForTests({ settled = false, failed = false, confirmed = false } = {}) {
     communityIdentitySettled = settled;
     communityIdentityFailed = failed;
+    communityIdentityConfirmed = confirmed;
     communityAccountMemory = undefined;
     communityAccountInflight = null;
     communityAccountSwitching = false;
@@ -17355,7 +17358,7 @@ test("a remembered signed-in account that /api/auth/me has not confirmed shows n
     assert.equal(hudFace(fx), undefined, "no picture is requested");
     assert.equal(fx.tab.classList.contains("has-avatar"), false);
     // The answer comes back: the same person.
-    app.setCommunityIdentityForTests({ settled: true });
+    app.setCommunityIdentityForTests({ settled: true, confirmed: true });
     app.pointsHudSync();
     assert.equal(fx.root.hidden, false);
     assert.equal(fx.shown(), "9");
@@ -17431,7 +17434,7 @@ test("while one account is switching to another, one person's face is never show
     hudRememberAccountA(storage);
     storage.setItem("ff-community-score-v1", JSON.stringify({ points: 3, verified: 0, confirmed: 0, generatedAt: 0 })); // this browser's own device
     fx.setOnline(true);
-    app.setCommunityIdentityForTests({ settled: true });
+    app.setCommunityIdentityForTests({ settled: true, confirmed: true });
     app.pointsHudSync();
     hudFace(fx).onload();
     assert.equal(hudFace(fx).src, HUD_FACE_A);
@@ -17536,7 +17539,7 @@ test("the nav follows changes while a settled account's /api/auth/me is pending,
     hudRememberAccountA(storage);
     storage.setItem("ff-community-score-v1", JSON.stringify({ points: 3, verified: 0, confirmed: 0, generatedAt: 0 })); // this browser's own device
     fx.setOnline(true);
-    app.setCommunityIdentityForTests({ settled: true });
+    app.setCommunityIdentityForTests({ settled: true, confirmed: true });
     app.pointsHudSync();
     hudFace(fx).onload();
     assert.equal(fx.shown(), "9");
@@ -17597,6 +17600,162 @@ test("a celebration cut short after the digits arrived still leaves the accessib
     app.pointsHudAbort();
     assert.equal(fx.shown(), "15");
     assert.equal(fx.accessibleText(), "15 points", "the accessible total is repainted, not left at the old one");
+  });
+});
+
+// --- The nav's identity rule, hardened ---
+const hudAnswer = (account) => ({ ok: true, json: async () => account });
+const hudLinkOk = { ok: true, status: 200, json: async () => ({}) };
+
+test("a device link that fails leaves the nav neutral, and a later successful link brings the face and the total together", async () => {
+  const failures = [
+    ["a refused link", [{ ok: false, status: 503 }]],
+    ["a taken id and then a second link that also fails", [{ ok: false, status: 409 }, { ok: false, status: 503 }]],
+  ];
+  for (const [label, answers] of failures) {
+    await withPointsHud(async (fx) => {
+      fx.setOnline(true);
+      fx.setScore(3); // this browser's own device, before anyone signs in
+      let linking = "fail";
+      let attempt = 0;
+      fx.useFetch(async (url) => {
+        if (url === "/api/auth/me") return hudAnswer({ signedIn: true, account: "acct-c", name: "C", picture: HUD_FACE_B });
+        if (linking === "ok") return hudLinkOk;
+        const answer = answers[Math.min(attempt, answers.length - 1)];
+        attempt += 1;
+        return { ...answer, json: async () => ({ error: "no" }) };
+      });
+      app.pointsHudSync();
+      assert.equal(fx.shown(), "3", `${label}: nobody is remembered, so the total shows`);
+      assert.equal(await app.communityRefreshAccount(), "ok", `${label}: /me answered; only the link failed`);
+      assert.equal(fx.root.hidden, true, `${label}: C's face with this browser's total is never shown`);
+      assert.equal(hudFace(fx), undefined, `${label}: no face either`);
+      linking = "ok";
+      await app.communityRefreshAccount(); // the next refresh runs the link again
+      assert.equal(fx.root.hidden, false, `${label}: once linked, both appear`);
+      assert.equal(hudFace(fx).src, HUD_FACE_B);
+      assert.equal(fx.shown(), "3");
+    });
+  }
+});
+
+test("a browser whose sign-in is already linked, a linked sign-in kept only in memory, and a legacy link record are not held", async () => {
+  await withPointsHud(async (fx) => {
+    const storage = app.localStorage;
+    fx.setOnline(true);
+    app.setCommunityIdentityForTests({ settled: true, confirmed: true });
+    // Linked and remembered the usual way.
+    hudRememberAccountA(storage);
+    app.pointsHudSync();
+    assert.equal(fx.root.hidden, false);
+    // An older record: this browser's own device linked, with no per-account device mapping.
+    storage.removeItem("ff-community-account-devices-v1");
+    storage.setItem("ff-community-device-v1", "primary".padEnd(24, "0"));
+    storage.setItem("ff-community-linked-v1", `${"primary".padEnd(24, "0")}|acct-a`);
+    storage.setItem("ff-community-score-v1", JSON.stringify({ points: 4, verified: 0, confirmed: 0, generatedAt: 0 }));
+    app.pointsHudSync();
+    assert.equal(fx.root.hidden, false, "linked, as that record says");
+    assert.equal(fx.shown(), "4");
+    // Linked, but this browser cannot keep the record: the mapping lives in memory for the page.
+    storage.removeItem("ff-community-linked-v1");
+    let unsaved = 0;
+    const realSet = storage.setItem;
+    storage.setItem = (key, value) => { if (key === "ff-community-account-devices-v1" || key === "ff-community-linked-v1") { unsaved += 1; throw new Error("storage is full"); } return realSet.call(storage, key, value); };
+    try {
+      fx.useFetch(async (url) => (url === "/api/auth/me" ? hudAnswer({ signedIn: true, account: "acct-a", name: "A", picture: HUD_FACE_A }) : hudLinkOk));
+      assert.equal(await app.communityRefreshAccount(), "ok");
+      assert.ok(unsaved > 0);
+      assert.equal(fx.root.hidden, false, "linked in memory");
+    } finally {
+      storage.setItem = realSet;
+    }
+  });
+});
+
+test("after a failed check, Try again keeps the nav neutral for the whole new wait, whatever else triggers a sync", async () => {
+  await withPointsHud(async (fx) => {
+    hudRememberAccountA(app.localStorage);
+    fx.setOnline(true);
+    let mode = "answer";
+    let askedAgain;
+    const asked = new Promise((resolve) => { askedAgain = resolve; });
+    let releaseMe;
+    const held = new Promise((resolve) => { releaseMe = resolve; });
+    fx.useFetch(async (url) => {
+      if (url !== "/api/auth/me") return hudLinkOk;
+      if (mode === "fail") throw new Error("down");
+      if (mode === "hold") { askedAgain(); await held; }
+      return hudAnswer({ signedIn: true, account: "acct-a", name: "A", picture: HUD_FACE_A });
+    });
+    await app.communityRefreshAccount();
+    assert.equal(fx.shown(), "9", "answered, so A shows");
+    assert.equal(hudFace(fx).src, HUD_FACE_A);
+    mode = "fail";
+    assert.equal(await app.communityRefreshAccount(), "failed");
+    assert.equal(fx.root.hidden, true, "a failed check closes the nav");
+    app.communityRetryStartsForTests(); // Try again begins by forgetting the failure
+    app.pointsHudSync();
+    assert.equal(fx.root.hidden, true, "still closed: there is no new answer");
+    mode = "hold";
+    const refreshing = app.communityRefreshAccount();
+    await asked;
+    app.pointsHudSync(); // an outbox change, a storage event, the feature gate or a score refresh
+    assert.equal(fx.root.hidden, true);
+    assert.equal(hudFace(fx), undefined, "no face while the new answer is awaited");
+    releaseMe();
+    await refreshing;
+    assert.equal(fx.root.hidden, false, "the new answer brings it back");
+    assert.equal(fx.shown(), "9");
+  });
+});
+
+test("a sign-in remembered while offline is confirmed when the network returns, and the nav is neutral until it is", async () => {
+  await withPointsHud(async (fx) => {
+    hudRememberAccountA(app.localStorage);
+    fx.useFetch(async (url) => (url === "/api/auth/me" ? hudAnswer({ signedIn: true, account: "acct-a", name: "A", picture: HUD_FACE_A }) : hudLinkOk));
+    fx.setOnline(false);
+    app.pointsHudSync();
+    assert.equal(fx.shown(), "9", "offline the last known account stands");
+    assert.equal(await app.communityRefreshAccount(), "offline");
+    assert.equal(fx.root.hidden, false);
+    fx.setOnline(true); // the network is back: the online handler syncs, then asks
+    app.pointsHudSync();
+    assert.equal(fx.root.hidden, true, "nothing has confirmed the account yet");
+    assert.equal(hudFace(fx) && hudFace(fx).src, undefined);
+    app.pointsHudResolveIdentity();
+    await app.communityRefreshAccount();
+    assert.equal(fx.root.hidden, false);
+    assert.equal(fx.shown(), "9");
+    assert.equal(hudFace(fx).src, HUD_FACE_A);
+  });
+});
+
+test("a check made between the account answer and the end of the link celebrates nothing, and its point shows quietly afterwards", async () => {
+  await withPointsHud(async (fx) => {
+    const storage = app.localStorage;
+    const deviceB = "devicebbbbbbbbbbbbbbbbbbbb";
+    hudRememberAccountA(storage);
+    // B has used this browser before, so B's own device (and its score) is known as soon as B's answer is in.
+    storage.setItem("ff-community-account-devices-v1", JSON.stringify({ "acct-a": HUD_DEVICE_A, "acct-b": deviceB }));
+    storage.setItem(`ff-community-score-v1:${deviceB}`, JSON.stringify({ points: 20, verified: 0, confirmed: 0, generatedAt: 0 }));
+    fx.setOnline(true);
+    app.setCommunityIdentityForTests({ settled: true, confirmed: true });
+    app.pointsHudSync();
+    hudFace(fx).onload();
+    assert.equal(fx.shown(), "9");
+    const net = hudHeldAccountNetwork(fx);
+    const refreshing = app.communityRefreshAccount();
+    await net.meAsked;
+    net.answerMe({ signedIn: true, account: "acct-b", name: "B", picture: HUD_FACE_B });
+    await net.linkAsked; // B is signed in, B's device is already known, and the link is still in flight
+    const entry = await fx.submit({ target: "tree:1", status: "VERIFIED" });
+    assert.equal(entry.status, "VERIFIED", "the check is saved as always");
+    assert.equal(fx.chips().length + fx.animations.length, 0, "no chip into a nav that is mid-switch");
+    assert.deepEqual([hudFace(fx).src, fx.shown()], [HUD_FACE_A, "9"], "and the nav keeps what it showed, not B's total with A's face");
+    net.finishLink();
+    await refreshing;
+    assert.deepEqual([hudFace(fx).src, fx.shown()], [HUD_FACE_B, "21"], "then B's face with B's total, which has the check in it");
+    assert.equal(fx.chips().length + fx.animations.length, 0, "shown quietly");
   });
 });
 

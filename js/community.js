@@ -3089,6 +3089,11 @@ let communityAccountInflight = null;
 // True from the moment /api/auth/me has answered and the account is stored until the refresh is over (the device
 // may still be linking, which can change whose scope it is). Not while /me has simply not answered yet.
 let communityAccountSwitching = false;
+// True once /api/auth/me has actually ANSWERED on this page; false again whenever an attempt fails (a refused or
+// unreadable answer, a thrown request, a timeout). Not touched by "offline" (nothing to ask) nor by Try again. The
+// nav, which shows the remembered account's face and total on every screen, trusts only this, not
+// communityIdentitySettled (which an offline pass also sets) or communityIdentityFailed (which Try again clears).
+let communityIdentityConfirmed = false;
 
 function communityRefreshAccount() {
   if (communityAccountInflight) return communityAccountInflight;
@@ -3105,14 +3110,25 @@ function communityRefreshAccount() {
   return communityAccountInflight;
 }
 
-// While /api/auth/me has not answered (or cannot be reached) the remembered account may be a previous person's, so
-// the nav fails closed like the Community screen: no face and no total for a remembered signed-in account until
-// it is confirmed. Offline there is nothing to ask and the last known account stands; the native app has no
-// account; a browser with no one signed in has no one to show.
+// Whether the device this browser acts as is linked to the remembered account: the account has a device recorded
+// for it here (also kept in memory when storage cannot hold it), or the link record names the device in use (what
+// browsers that linked before the per-account record have).
+function communityAccountLinked(known) {
+  if (!known || !known.account) return true;
+  if (communityAccountDevices()[known.account]) return true;
+  try { return localStorage.getItem(COMMUNITY_LINKED_KEY) === `${communityDeviceId()}|${known.account}`; } catch { return false; }
+}
+
+// While /api/auth/me has not answered on this page (or the last attempt failed), or its answer could not be linked to a
+// device here, the remembered account's face and total may belong to someone else's scope: the nav fails closed like
+// the Community screen, with no face and no total for a remembered signed-in account until it is confirmed and linked.
+// Offline there is nothing to ask and the last known account stands; the native app has no account; a browser with no
+// one signed in has no one to show.
 function communityHudIdentityHeld() {
   if (Native.isNative || !navigator.onLine) return false;
   const known = communityReadAccount();
-  return Boolean(known && known.signedIn) && (!communityIdentitySettled || communityIdentityFailed);
+  if (!known || !known.signedIn) return false;
+  return !communityIdentityConfirmed || !communityAccountLinked(known);
 }
 
 // The account is being switched (the answer is in, the device is not linked yet), so whose face and total
@@ -3158,7 +3174,7 @@ async function communityRefreshAccountOnce() {
   if (!navigator.onLine) return "offline";
   try {
     const response = await fetch("/api/auth/me", { cache: "no-store", signal: AbortSignal.timeout(6000) });
-    if (!response.ok) return "failed";
+    if (!response.ok) { communityIdentityConfirmed = false; return "failed"; }
     const account = await response.json();
     const previous = communityReadAccount();
     // Signed out, or a different account on this browser: nothing of the last account's server history or
@@ -3169,6 +3185,7 @@ async function communityRefreshAccountOnce() {
     communityAccountMemory = account;
     try { localStorage.setItem(COMMUNITY_ACCOUNT_KEY, JSON.stringify(account)); } catch {}
     communityAccountSwitching = true; // the answer is in: whose device this is may change until the link is done
+    communityIdentityConfirmed = true;
     if (switched || !account.signedIn) localStorage.removeItem(COMMUNITY_LINKED_KEY);
 
     let note = "";
@@ -3199,6 +3216,7 @@ async function communityRefreshAccountOnce() {
     communityRenderAccount(account, note);
     return "ok";
   } catch {
+    communityIdentityConfirmed = false;
     return "failed";
   }
 }

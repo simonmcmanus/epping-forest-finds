@@ -623,7 +623,7 @@ function pointsHudInit() {
 // difference. null when Community is off (nothing is shown, nothing to celebrate).
 function pointsHudBegin() {
   try {
-    if (!communityEnabled() || pointsHudIdentityHeld()) return null;
+    if (!communityEnabled() || pointsHudIdentityHeld() || pointsHudAccountPending()) return null;
     pointsHudSync();
     return pointsHudTotal();
   } catch { return null; }
@@ -668,7 +668,7 @@ function pointsHudCelebrate({ points, sourceEl = null } = {}) {
   try {
     const state = pointsHudState;
     const parts = pointsHudParts();
-    if (!parts || !communityEnabled() || pointsHudIdentityHeld()) { pointsHudSync(); return false; }
+    if (!parts || !communityEnabled() || pointsHudIdentityHeld() || pointsHudAccountPending()) { pointsHudSync(); return false; }
     const total = pointsHudTotal();
     const scope = communityDeviceId();
     if (state.shown === null || scope !== state.scope) {
