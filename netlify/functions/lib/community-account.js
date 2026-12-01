@@ -4,6 +4,7 @@
 const crypto = require("crypto");
 const { EMPTY_SCORE } = require("./community-computed");
 const { loadDeviceOwners } = require("./community-links");
+const { nameKey, defaultKey } = require("./community-username");
 
 const MAX_DEVICES_PER_ACCOUNT = 20;
 
@@ -59,6 +60,10 @@ const accountOf = (store, session) => canonicalAccount(store, accountKey(session
 // Brings every device of one account under another, and aliases the first to the second. The caller is
 // responsible for having proved control of both logins. Order matters: devices are re-pointed and the alias
 // written before the old markers go, so a failure part-way never leaves a device without an owner.
+// No display name moves: `into` keeps its own, and the merged-away account's two name records are deleted last
+// (nothing reads them once the alias exists, and data deletion only reaches the surviving account). A name that
+// cannot be deleted must not undo or fail a merge that has already happened, so it is logged and returned as
+// `namesNotRemoved` (present only then) for the caller or an operator to deal with.
 async function mergeAccounts(store, fromKey, intoKey) {
   const from = await canonicalAccount(store, fromKey);
   const into = await canonicalAccount(store, intoKey);
@@ -80,7 +85,12 @@ async function mergeAccounts(store, fromKey, intoKey) {
   }
   await store.put(`${ALIAS_PREFIX}${from}`, { to: into, at: Date.now() });
   for (const device of devices) await store.delete(`${prefix}${device}`);
-  return { ok: true, same: false, moved: devices.length };
+  const namesNotRemoved = [];
+  for (const key of [nameKey(from), defaultKey(from)]) {
+    try { await store.delete(key); } catch { namesNotRemoved.push(key); }
+  }
+  if (namesNotRemoved.length) console.warn(`[community] merge left display-name record(s) of the merged-away account; delete by hand: ${namesNotRemoved.join(", ")}`);
+  return { ok: true, same: false, moved: devices.length, ...(namesNotRemoved.length ? { namesNotRemoved } : {}) };
 }
 
 // The devices that really belong to the signed-in account: each marker is checked against the authoritative

@@ -1167,3 +1167,70 @@ test("every /api/auth route reaches the same existing function on Netlify and on
   assert.deepStrictEqual(local, netlify);
   for (const fn of Object.values(netlify)) assert.ok(fs.existsSync(path.join(root, "netlify", "functions", `${fn}.js`)), `${fn} exists`);
 });
+
+// --- Display names and merging two sign-ins ---
+// A merge moves no name: the account that survives keeps its own, and the one merged away is deleted with it, so nothing
+// is left keyed by an account that nothing reads and that data deletion could never reach.
+const mergedNames = (a, b) => ({
+  [`accountname/${a}`]: { name: "Chosen A", at: 1 }, [`accountdefault/${a}`]: { name: "Provider A", at: 1 },
+  [`accountname/${b}`]: { name: "Chosen B", at: 1 }, [`accountdefault/${b}`]: { name: "Provider B", at: 1 },
+});
+
+test("merging removes the merged-away sign-in's display names, keeps the surviving account's, and the old login then shows the survivor's", async () => {
+  const a = account.accountKey("auth0|a");
+  const b = account.accountKey("auth0|b");
+  const store = memoryStore(mergedNames(a, b));
+  await account.linkDevice(store, a, "device-of-a-0001");
+  await account.linkDevice(store, b, "device-of-b-0001");
+  assert.deepStrictEqual(await account.mergeAccounts(store, a, b), { ok: true, same: false, moved: 1 });
+  assert.deepStrictEqual(await store.list("accountname/"), [`accountname/${b}`], "the merged-away chosen name is gone");
+  assert.deepStrictEqual(await store.list("accountdefault/"), [`accountdefault/${b}`], "and so is its provider name");
+  assert.strictEqual((await store.get(`accountname/${b}`)).name, "Chosen B", "the survivor's names are unchanged");
+  assert.strictEqual((await store.get(`accountdefault/${b}`)).name, "Provider B");
+  await withNameStore(store, async () => {
+    assert.deepStrictEqual(await callMe(signedInCookie("auth0|a")), { signedIn: true, name: "Chosen B", defaultName: "Provider B", custom: true, account: b });
+  });
+});
+
+test("merging an account into itself, or a second time, keeps its display names", async () => {
+  const a = account.accountKey("auth0|a");
+  const b = account.accountKey("auth0|b");
+  const store = memoryStore(mergedNames(a, b));
+  assert.deepStrictEqual(await account.mergeAccounts(store, a, a), { ok: true, same: true, moved: 0 });
+  assert.strictEqual(store.has(`accountname/${a}`), true, "merged with itself, nothing is removed");
+  await account.mergeAccounts(store, a, b);
+  assert.deepStrictEqual(await account.mergeAccounts(store, a, b), { ok: true, same: true, moved: 0 });
+  assert.strictEqual((await store.get(`accountname/${b}`)).name, "Chosen B", "a repeat of a merge does not touch the survivor");
+});
+
+test("a merge that is refused for being too big removes no display names", async () => {
+  const a = account.accountKey("auth0|a");
+  const b = account.accountKey("auth0|b");
+  const store = memoryStore(mergedNames(a, b));
+  for (let i = 0; i < 12; i++) await account.linkDevice(store, a, `a-device-${i}-xxxx`);
+  for (let i = 0; i < 12; i++) await account.linkDevice(store, b, `b-device-${i}-xxxx`);
+  assert.strictEqual((await account.mergeAccounts(store, a, b)).ok, false);
+  assert.strictEqual(store.has(`accountname/${a}`) && store.has(`accountdefault/${a}`), true);
+});
+
+test("a display name that cannot be removed in a merge does not fail or undo it, and the merge reports and logs what was left", async () => {
+  const a = account.accountKey("auth0|a");
+  const b = account.accountKey("auth0|b");
+  const base = memoryStore(mergedNames(a, b));
+  await account.linkDevice(base, a, "device-of-a-0001");
+  const store = flaky(base, { del: (key) => key === `accountname/${a}` });
+  const warnings = [];
+  const warn = console.warn;
+  console.warn = (...args) => warnings.push(args.join(" "));
+  let result;
+  try { result = await account.mergeAccounts(store, a, b); } finally { console.warn = warn; }
+  assert.strictEqual(result.ok, true, "the merge still happened");
+  assert.strictEqual(result.moved, 1);
+  assert.deepStrictEqual(result.namesNotRemoved, [`accountname/${a}`], "and says which record is left behind");
+  assert.strictEqual(await account.canonicalAccount(base, a), b, "the alias stands");
+  assert.strictEqual((await base.get("devicelink/device-of-a-0001")).account, b, "the device moved");
+  assert.strictEqual(base.has(`accountdefault/${a}`), false, "the other record was still removed");
+  assert.strictEqual(warnings.length, 1);
+  assert.ok(warnings[0].includes(`accountname/${a}`), "the log names the record to remove by hand");
+  assert.strictEqual("namesNotRemoved" in (await account.mergeAccounts(base, account.accountKey("auth0|c"), b)), false, "a clean merge carries no such field");
+});
