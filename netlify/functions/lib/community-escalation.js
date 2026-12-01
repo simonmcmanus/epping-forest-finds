@@ -6,6 +6,7 @@ const MAX_PER_RUN = 10;
 
 const STATUS_TEXT = {
   VERIFIED: "verified it is right",
+  VERIFIED_OFFSET: "verified it, with the pin slightly off",
   NO_TAG_LIKELY_SAME: "found no tag but it looks right",
   NO_TAG_UNSURE: "found no tag and doubt it",
   DIFFERENT_TREE: "found a different tree",

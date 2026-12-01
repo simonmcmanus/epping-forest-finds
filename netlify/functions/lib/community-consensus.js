@@ -2,11 +2,12 @@
 // same code runs in the Netlify functions and in the unit tests.
 //
 // A report: { id, deviceId, kind: "tree"|"place", target, status, targetLat, targetLon,
-//             lat, lon (reporter's GPS, optional), newLat, newLon (MOVED), ts }
+//             lat, lon (reporter's GPS, optional), newLat, newLon (MOVED, VERIFIED_OFFSET), ts }
 
 const STATUSES = {
   tree: {
     VERIFIED: "confirm",
+    VERIFIED_OFFSET: "confirm", // there, but the listed pin is slightly off; carries newLat/newLon (the reporter's fix)
     NO_TAG_LIKELY_SAME: "question",
     NO_TAG_UNSURE: "question",
     DIFFERENT_TREE: "question",
@@ -78,7 +79,7 @@ function validateReport(r) {
   for (const [name, limit] of [["lat", 90], ["targetLat", 90], ["newLat", 90], ["lon", 180], ["targetLon", 180], ["newLon", 180]]) {
     if (Number.isFinite(r[name]) && Math.abs(r[name]) > limit) return "position out of range";
   }
-  if (r.status === "MOVED" && (!Number.isFinite(r.newLat) || !Number.isFinite(r.newLon))) return "MOVED needs newLat/newLon";
+  if ((r.status === "MOVED" || r.status === "VERIFIED_OFFSET") && (!Number.isFinite(r.newLat) || !Number.isFinite(r.newLon))) return `${r.status} needs newLat/newLon`;
   return null;
 }
 
@@ -96,7 +97,7 @@ function isNear(r) {
 // the tree register, and always requires a real nearby GPS report. If the register is unavailable,
 // fail closed: report coordinates are never a substitute for register-backed target data.
 function isAdventureEligibleReport(r, adventureTargets = null) {
-  if (!r || r.kind !== "tree" || r.status !== "VERIFIED" || r.adventure !== true) return false;
+  if (!r || r.kind !== "tree" || (r.status !== "VERIFIED" && r.status !== "VERIFIED_OFFSET") || r.adventure !== true) return false;
   if (!/^tree:\d+$/.test(String(r.target || ""))) return false;
   if (!Number.isFinite(r.lat) || !Number.isFinite(r.lon)) return false;
   if (!(adventureTargets instanceof Map)) return false;
