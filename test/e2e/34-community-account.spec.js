@@ -819,6 +819,8 @@ test.describe("Community display name", () => {
     await expect(account.locator("#communityNameEditor [role='status']")).toHaveText("Saving your display name…");
     await input.press("Enter");
     await page.keyboard.press("Escape");
+    // A second Save that reaches the page anyway (a double tap, a script) is ignored too.
+    await page.evaluate(() => communitySubmitName());
     await expect(account.getByLabel("Display name")).toBeVisible();
     release();
     await expect(account).toContainText("Signed in as Robin Hood");
