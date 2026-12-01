@@ -647,6 +647,13 @@ function communityHighValueFreshMemo() {
 }
 let communityHighValueMemo = communityHighValueFreshMemo();
 
+// What a tree's check card shows: nothing for the first-location adventure (its +10 is the only points figure
+// there) or for a tree this device has reported on; otherwise the tree's high-value kind.
+function communityCardHighValue(target, adventure, local) {
+  if (adventure || (local || communityReadLocal())[target]) return "";
+  return communityHighValueKindForTarget(target);
+}
+
 function communityHighValueKindForTarget(target) {
   const memo = communityHighValueMemo;
   if (memo.enabled === null) memo.enabled = communityEnabled();
@@ -712,8 +719,9 @@ function communityRefreshStatusSlots() {
     }
   });
   // A tree's check card carries the high-value border and sentence: redo it only if its state changed.
+  const cardLocal = communityReadLocal();
   const staleCard = communityLiveAll(".community-check[data-community-target]").some((section) => section.dataset.kind !== "place"
-    && !section.dataset.pending && (section.dataset.hv || "") !== (communityReadLocal()[section.dataset.communityTarget] ? "" : communityHighValueKindForTarget(section.dataset.communityTarget)));
+    && !section.dataset.pending && (section.dataset.hv || "") !== communityCardHighValue(section.dataset.communityTarget, section.dataset.adventure === "1", cardLocal));
   if (staleCard) communityRefreshSections({ keepOpenForms: true });
   // A tree detail can be rendered before the optimistic report has been written (or while the
   // feature gate is finishing). Keep the header slot in sync with the place flow so a newly
@@ -868,6 +876,7 @@ function communityRangeNoteHtml(lat, lon, status, adventure = false, highValue =
 // rebuilt when what it says changes (inside or outside the zone, or the points); the distance inside it
 // is patched in place by communityPatchDistance.
 function communityUpdateRangeNotes() {
+  const local = communityReadLocal();
   communityLiveAll(".community-check[data-community-target]").forEach((section) => {
     const note = section.querySelector(".community-range");
     if (!note || section.dataset.kind === "place") return;
@@ -875,7 +884,7 @@ function communityUpdateRangeNotes() {
     const lat = Number(section.dataset.lat);
     const lon = Number(section.dataset.lon);
     const status = chosen ? chosen.dataset.status : null;
-    const highValue = communityHighValueKindForTarget(section.dataset.communityTarget);
+    const highValue = communityCardHighValue(section.dataset.communityTarget, section.dataset.adventure === "1", local);
     const key = `${communityRangeFor(lat, lon, status).state}|${status || ""}|${highValue}`;
     if (note.dataset.rangeKey !== key) note.outerHTML = communityRangeNoteHtml(lat, lon, status, section.dataset.adventure === "1", highValue);
   });
@@ -933,7 +942,7 @@ function communitySectionInnerHtml(target, editing, lat, lon, more = false, adve
   }
   const [primary, ...others] = COMMUNITY_TREE_CHOICES;
   const chosen = local ? local.status : null;
-  const highValue = local ? "" : communityHighValueKindForTarget(target);
+  const highValue = communityCardHighValue(target, adventureCheck, local ? { [target]: local } : {});
   return `${communityBadgeHtml(remote)}
       ${communityChoiceHtml(primary, chosen === primary.status)}
       ${communityCorrectionHtml(chosen === COMMUNITY_MOVED_CHOICE.status)}
@@ -1079,7 +1088,7 @@ function communityCardParts(kind, item) {
   const tier = communityInitialTier(target, Number(item.latitude), Number(item.longitude), "tree");
   const reported = Boolean(communityReadLocal()[target]);
   const adventure = typeof treeAdventureTargetIsActive === "function" && treeAdventureTargetIsActive(target);
-  const highValue = reported ? "" : communityHighValueKindForTarget(target);
+  const highValue = communityCardHighValue(target, adventure, reported ? { [target]: true } : {});
   return { target, tier, kind, html: communityCardHtml({
     kind, target, lat: item.latitude, lon: item.longitude, tier, reported,
     highValue,
@@ -1124,6 +1133,7 @@ function communitySlideActive() {
 }
 
 function communityRefreshSections({ keepOpenForms = false } = {}) {
+  const allLocal = communityReadLocal();
   communityLiveAll(".community-check").forEach((section) => {
     // A background refresh (the overlay arriving) must not rebuild a note form someone is filling in:
     // that would wipe their words and any message such as "Please add a few words".
@@ -1132,16 +1142,18 @@ function communityRefreshSections({ keepOpenForms = false } = {}) {
     if (!body) return;
     const target = section.dataset.communityTarget;
     const editing = section.dataset.editing === "1";
-    const reported = Boolean(communityReadLocal()[target]) && !editing;
+    const reported = Boolean(allLocal[target]) && !editing;
     body.innerHTML = section.dataset.kind === "place"
       ? communityPlaceInnerHtml(section)
       : communitySectionInnerHtml(target, editing, Number(section.dataset.lat), Number(section.dataset.lon), section.dataset.more === "1", section.dataset.adventure === "1");
     section.classList.toggle("community-check-reported", reported);
     if (section.dataset.kind !== "place") {
-      const highValue = communityReadLocal()[target] ? "" : communityHighValueKindForTarget(target);
-      section.dataset.hv = highValue;
+      const highValue = communityCardHighValue(target, section.dataset.adventure === "1", allLocal);
       section.classList.toggle("community-check-high-value", Boolean(highValue));
-      communitySyncHighValueLead(section, highValue);
+      if ((section.dataset.hv || "") !== highValue) {
+        section.dataset.hv = highValue;
+        communitySyncHighValueLead(section, highValue);
+      }
     }
     section.querySelector(".community-head")?.classList.toggle("community-head-reported", reported);
   });
@@ -1954,6 +1966,7 @@ async function communityAdoptServerReports(deviceId) {
     local[key] = { id: r.id, status: r.status, ts: r.ts, lat: r.lat, lon: r.lon, counted: true, ...(r.kind === "place" ? { kind: "place" } : {}), ...(r.tagNumber ? { name: `Tree ${r.tagNumber}` } : {}) };
   }
   communityWriteLocal({ ...local, ...communityReadLocal() });
+  communityRefreshStatusSlots();
   return Object.keys(local).length;
 }
 
@@ -3160,6 +3173,7 @@ async function communityRefreshLog() {
     const merged = communityMergeRemoteReports(communityReadLocal(), data.reports, waiting);
     if (merged.changed) {
       communityWriteLocal(merged.local);
+      communityRefreshStatusSlots();
       communityMarksChanged();
     }
   } catch {}

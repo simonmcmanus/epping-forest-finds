@@ -897,6 +897,7 @@ globalThis.__forestFindsTest = {
   communityOverlay,
   communityWriteLocal,
   communityHighValueKind,
+  communitySectionInnerHtml,
   clusterHasHighValueTree,
   communityPointsText,
   communityRangeNoteText,
@@ -15865,6 +15866,35 @@ test("a high-value tree's check card says plainly what a check earns, only while
     assert.equal(visibleTextOf(app.communityPointsChipFor("VERIFIED", "near", "unchecked")), "+1");
     assertElementText(app.communityPointsChipFor("VERIFIED", "far", "second"), ".is-zero", "+0");
     assert.ok(!app.communityPlaceSectionHtml({ name: "A pub", latitude: 51.66, longitude: 0.04 }).includes("community-check-high-value"), "places never");
+  } finally {
+    app.communityWriteLocal({});
+    setCommunityOverlay(0, {});
+  }
+});
+
+test("the first-location adventure card carries no high-value sentence, so its +10 is the only points figure", () => {
+  try {
+    app.communityWriteLocal({});
+    setCommunityOverlay(5, {});
+    const html = app.communitySectionInnerHtml("tree:950001", false, 51.66, 0.04, false, true);
+    assert.ok(!html.includes("community-high-value-note") && !html.includes("Not verified yet"), "no sentence on the adventure tree");
+    assert.equal((html.match(/\d+ points?/g) || []).length <= 1, true, "at most one points figure");
+    assert.equal(app.communityPointsText("VERIFIED", "near", true, ""), "You'll get 10 points from this adventure");
+    const ordinary = app.communitySectionInnerHtml("tree:950001", false, 51.66, 0.04, false, false);
+    assert.ok(ordinary.includes("community-high-value-note") === false, "the sentence lives in the card header, not the body");
+  } finally {
+    setCommunityOverlay(0, {});
+  }
+});
+
+test("a MOVED report on a high-value tree ends the high-value state and leaves the ordinary range note", () => {
+  try {
+    setCommunityOverlay(5, {});
+    const tree = { recordNumber: "950002" };
+    assert.equal(app.communityTreeHighValue(tree), "unchecked");
+    app.communityWriteLocal({ "tree:950002": { id: "m", status: "MOVED", ts: 1 } });
+    assert.equal(app.communityTreeHighValue(tree), "", "a local report exists");
+    assert.equal(app.communityRangeNoteText("MOVED", "near", false, ""), "You'll get up to 2 points from this check");
   } finally {
     app.communityWriteLocal({});
     setCommunityOverlay(0, {});
