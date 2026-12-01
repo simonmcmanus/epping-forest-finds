@@ -14,7 +14,7 @@ const FIND_GROUP = `(() => {
   return null;
 })()`;
 
-test.describe('Map markers: one compact pin per group, never overlapping', () => {
+test.describe('Map markers: one compact pin per group, members inside its footprint', () => {
   test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 10 }, permissions: ['geolocation'] });
 
   test('group markers show the exact count, capped at 99+, on a compact pin with a short pointer', async ({ page }) => {
@@ -134,8 +134,10 @@ test.describe('Map markers: one compact pin per group, never overlapping', () =>
     test.skip(!isMobile, 'this before/after measurement is phone-specific');
     await setup(page);
     const result = await page.evaluate(() => {
-      const item = (type, id, x) => ({ type, item: { id, commonName: 'Oak', point: { x, y: 100 } } });
-      const items = [item('tree', 'a', 0), item('tree', 'b', 145)];
+      // One below the other, 145 px apart: inside a group face's reach (up to its height either way),
+      // yet far enough that two zoomed-out lone pins do not touch.
+      const item = (type, id, y) => ({ type, item: { id, commonName: 'Oak', point: { x: 0, y } } });
+      const items = [item('tree', 'a', 100), item('tree', 'b', 245)];
       const lookup = { tree: new Set(), landmark: new Set(), cow: new Set(), path: new Set(), water: new Set() };
       items.forEach(({ type, item: markerItem }) => lookup[type].add(markerItem));
     const canvas = document.createElement('canvas');
@@ -212,7 +214,48 @@ test.describe('Map markers: one compact pin per group, never overlapping', () =>
     return { markers: drawn.length, groups: drawn.filter(m => m.count > 1).length, overlaps };
   })()`;
 
-  test('no two drawn markers overlap, at the default view and after zooming in and out', async ({ page }) => {
+  // The rule every group marker keeps: each member stands inside the group face's footprint around
+  // its anchor (the face's width and height, either way up or down), and every place is in exactly
+  // one marker. Built fresh on its own memory key, so remembered members (kept up to a wider box
+  // while zooming) do not blur it. Separate pins may be drawn over a neighbouring group's face, so
+  // overlap is not asserted; a tap on any group's face must still open a group, never a pin under it.
+  const MEASURE_FOOTPRINT = `(() => {
+    const dpr = pixelRatio();
+    const toScreen = tiltActive() ? worldToScreenForOverlayTilted
+      : nearbyHeadingUpActive() ? worldToScreenForOverlay : worldToScreen;
+    const box = markerCollisionBox(dpr);
+    const markers = buildMapMarkers(activeIconLookup(), toScreen, 'e2e-footprint', tiltActive() || nearbyHeadingUpActive());
+    _markerMemory.delete('e2e-footprint');
+    let outside = 0, members = 0, groups = 0, unopenable = 0;
+    const seen = new Set();
+    for (const marker of markers) {
+      for (const item of marker.items) {
+        members++;
+        seen.add(item);
+        const p = toScreen(item.point);
+        const dx = p.x - marker.screenPt.x, dy = p.y - marker.screenPt.y;
+        if (marker.items.length > 1 && (dx < -box.left - 1e-6 || dx > box.right + 1e-6 || dy < -box.top - 1e-6 || dy > box.top + 1e-6)) outside++;
+      }
+      if (marker.items.length > 1) groups++;
+    }
+    // The tap check runs on the markers the map is really drawn from (with their memory).
+    for (const marker of mapMarkersForHit(toScreen, tiltActive() || nearbyHeadingUpActive())) {
+      if (marker.items.length < 2) continue;
+      const scale = tiltActive() ? Math.max(0.65, tiltPinScale(marker.worldPt)) : 1;
+      const face = clusterBadgeGeometry(marker.screenPt.x, marker.screenPt.y, marker.items.length, dpr, scale);
+      const hit = findClusterHit({ x: face.left + face.width / 2, y: face.top + face.height / 2 });
+      if (!hit || hit.items.length < 2) unopenable++;
+    }
+    return { markers: markers.length, groups, members, distinct: seen.size, outside, unopenable };
+  })()`;
+
+  function expectFootprintRule(view, label) {
+    expect(view.outside, `${label}: group members outside their group's footprint`).toBe(0);
+    expect(view.members, `${label}: every place is in exactly one marker`).toBe(view.distinct);
+    expect(view.unopenable, `${label}: a tap on a group's face opens a group, not a pin under it`).toBe(0);
+  }
+
+  test('every group keeps its members inside its footprint, at the default view and after zooming in and out', async ({ page }) => {
     await setup(page);
     await expect(page.locator('#inspectorBody .nearest-item').first()).toBeVisible();
     await waitForUiToSettle(page);
@@ -229,16 +272,16 @@ test.describe('Map markers: one compact pin per group, never overlapping', () =>
           state.viewport.ty += centre.y - now.y;
         }
         state.emojiScaleAnimated = zoomEmojiScaleTarget();
-        return ${MEASURE_OVERLAPS};
+        return { ...${MEASURE_OVERLAPS}, ...${MEASURE_FOOTPRINT} };
       })(${factor})`);
       seen.push(view);
-      expect(view.overlaps, `zoom x${factor}: drawn markers overlapping`).toBe(0);
+      expectFootprintRule(view, `zoom x${factor}`);
       expect(view.markers, `zoom x${factor}: something is drawn`).toBeGreaterThan(0);
     }
     expect(seen.some(view => view.groups > 0), 'the busy views do group things').toBe(true);
   });
 
-  test('no two drawn markers overlap in the heading-up 3D view', async ({ page }) => {
+  test('every group keeps its members inside its footprint in the heading-up 3D view', async ({ page }) => {
     await setup(page);
     await expect(page.locator('#inspectorBody .nearest-item').first()).toBeVisible();
     const view = await page.evaluate(`(() => {
@@ -248,12 +291,12 @@ test.describe('Map markers: one compact pin per group, never overlapping', () =>
       state.map3dEnabled = true;
       state.tiltBetaSmoothed = state.tiltBetaTarget = 65;
       alignHeadingUpNavigationViewport({ force: true });
-      const result = ${MEASURE_OVERLAPS};
+      const result = { ...${MEASURE_OVERLAPS}, ...${MEASURE_FOOTPRINT} };
       return { ...result, tilted: tiltActive() };
     })()`);
     expect(view.tilted).toBe(true);
     expect(view.markers, 'something is drawn').toBeGreaterThan(0);
-    expect(view.overlaps, 'drawn markers overlapping').toBe(0);
+    expectFootprintRule(view, 'heading-up 3D');
   });
 
   // Paints one flat frame, recording every marker rectangle and the real extent of the "You" text.
@@ -307,6 +350,26 @@ test.describe('Map markers: one compact pin per group, never overlapping', () =>
         }
         state.emojiScaleAnimated = zoomEmojiScaleTarget();
         resetMarkerGroupMemory();
+        if (${factor} === 1) {
+          // Pins may now stand beside the dot instead of being absorbed into a group, so the spot
+          // the reader happens to be on can be hemmed in on all four sides. This test is about the
+          // label's placement, so stand the user on the nearest spot with a pin-free margin around
+          // it (the crowded-dot case has its own tests below).
+          const dpr = pixelRatio();
+          const rects = buildMapMarkers(activeIconLookup(), worldToScreen).flatMap((m) =>
+            markerPaintedRects(m.screenPt.x, m.screenPt.y, m.items.length, dpr, m.items.length > 1 ? 1 : mapEmojiScale()));
+          const home = worldToScreen(state.userLocation.point);
+          const margin = 45 * dpr;
+          const clear = (x, y) => !rects.some((r) => x + margin > r.left && x - margin < r.right && y + margin > r.top && y - margin < r.bottom);
+          let best = null;
+          for (let dx = -300; dx <= 300; dx += 15) for (let dy = -300; dy <= 300; dy += 15) {
+            const x = home.x + dx * dpr, y = home.y + dy * dpr;
+            if (x < margin || y < margin || x > state.canvasLogicalWidth - margin || y > state.canvasLogicalHeight - margin || !clear(x, y)) continue;
+            const d = Math.hypot(dx, dy);
+            if (!best || d < best.d) best = { x, y, d };
+          }
+          if (best) state.userLocation = { ...state.userLocation, point: screenToWorld(best.x, best.y) };
+        }
         return ${MEASURE_YOU_LABEL};
       })(${factor})`);
       if (factor === 1) expect(view.labelDrawn, 'a free side exists at the default view, so the label is drawn').toBe(true);

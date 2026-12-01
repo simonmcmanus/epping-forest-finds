@@ -21,6 +21,17 @@ const FIND_SMALL_GROUP = `(() => {
   const markers = buildMapMarkers(activeIconLookup(), worldToScreen).sort((a, b) => a.items.length - b.items.length);
   for (const marker of markers) {
     if (marker.items.length < 2) continue;
+    // A group's members are only a footprint apart, so the smallest ones can be a few metres apart:
+    // fitting the camera to them stops at its zoom ceiling (state.baseFitScale * 220) with the
+    // members still touching, and a sibling could not be tapped apart from the selected pin. The
+    // Nearby list also shows at most state.nearestItemsCount rows, which these tests count against
+    // the group. Take the smallest group within that cap whose members, at the ceiling, stand at
+    // least __MIN_APART__ of a face width apart (about a pin's width, so their pins are separate
+    // targets). Tests that tap a sibling ask for a wider spread and no row cap (spread: true).
+    if (marker.items.length > __MAX_ROWS__) continue;
+    const xs = marker.items.map((item) => item.point.x), ys = marker.items.map((item) => item.point.y);
+    const apart = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) * state.baseFitScale * 220;
+    if (apart < __MIN_APART__ * markerCollisionBox(dpr).width) continue;
     const box = clusterBadgeGeometry(marker.screenPt.x, marker.screenPt.y, marker.items.length, dpr);
     const point = { x: box.left + 8 * dpr, y: box.top + box.height / 2 };
     const hit = findClusterHit(point);
@@ -29,10 +40,13 @@ const FIND_SMALL_GROUP = `(() => {
   return null;
 })()`;
 
-async function expandSmallGroup(page, { largest = false } = {}) {
+async function expandSmallGroup(page, { largest = false, spread = false } = {}) {
   await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
   await waitForUiToSettle(page);
-  const find = largest ? FIND_SMALL_GROUP.replace("a.items.length - b.items.length", "b.items.length - a.items.length") : FIND_SMALL_GROUP;
+  let find = FIND_SMALL_GROUP
+    .replace("__MAX_ROWS__", spread ? "Infinity" : "state.nearestItemsCount")
+    .replaceAll("__MIN_APART__", spread ? "1.1" : "0.7");
+  if (largest) find = find.replace("a.items.length - b.items.length", "b.items.length - a.items.length");
   const target = await page.evaluate(`(() => { stopViewportAnimation(); return ${find}; })()`);
   expect(target, "a group badge is on screen at the default view").not.toBeNull();
   await tapCanvasPoint(page, target.point);
@@ -176,7 +190,7 @@ test.describe("A place picked from an expanded group", () => {
   test("tapping a dimmed sibling steps to it with the group kept, in one continuous move; the selected pin keeps its own taps", async ({ page }) => {
     await setup(page);
     await page.emulateMedia({ reducedMotion: "no-preference" });
-    await expandSmallGroup(page);
+    await expandSmallGroup(page, { spread: true });
     await page.locator("#inspectorBody .nearest-item").first().click();
     await expect.poll(() => page.evaluate(() => state.selectionCluster != null)).toBe(true);
     await waitForUiToSettle(page);
@@ -332,7 +346,7 @@ test.describe("A place picked from an expanded group", () => {
   test("a real tap on a dimmed sibling pushes one plain history entry, keeps the group, and is one continuous move", async ({ page }) => {
     await setup(page);
     await page.emulateMedia({ reducedMotion: "no-preference" });
-    await expandSmallGroup(page);
+    await expandSmallGroup(page, { spread: true });
     await page.locator("#inspectorBody .nearest-item").first().click();
     await expect.poll(() => page.evaluate(() => selectionClusterGroup() != null)).toBe(true);
     await waitForUiToSettle(page);
@@ -531,7 +545,7 @@ test.describe("Dimmed siblings with the phone held up and tilted", () => {
   test("draw on the overlay every frame, dimmed, without popping, and above the route line", async ({ page }) => {
     await setup(page);
     await page.emulateMedia({ reducedMotion: "no-preference" });
-    await pickFromGroup(page);
+    await pickFromGroup(page, { spread: true });
     await holdPhoneTilted(page);
     await page.evaluate(() => {
       window.__frames = [];
