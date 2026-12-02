@@ -3838,7 +3838,7 @@ function drawSelectedOverlay(ctx, toScreen) {
       const selectedTree = state.selected.item;
       const selectedTreeSrc = treeSpeciesIconPath(selectedTree.commonName, selectedTree.latinName) || iconPath("tree");
       // The tree being opened or headed to keeps its gold ring and glow while it is still worth checking.
-      const highValue = typeof communityTreeHighValue === "function" && Boolean(communityTreeHighValue(selectedTree));
+      const highValue = typeof communitySelectedTreeHighValue === "function" && Boolean(communitySelectedTreeHighValue(selectedTree));
       drawDestinationIcon(ctx, selectedTreeSrc, point.x, point.y, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale, highValue);
     }
     ctx.restore();
