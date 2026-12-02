@@ -577,6 +577,7 @@ globalThis.__forestFindsTest = {
   ceilWalkingMinutes,
   formatWalkingRadius,
   ensureWalkingRadiusCoversNearest,
+  resumeWalkingRadiusGrowBackAfterTrees,
   nearbyRadiusIsEmpty,
   syncSettingsWalkSlider,
   applyWalkingRadiusGesture,
@@ -7155,6 +7156,45 @@ test("the automatic grow-back stands off gestures and open selections", () => {
   const midSlide = app.state.walkingDistanceMinutes;
   assert.equal(app.ensureWalkingRadiusCoversNearest(), false, "a browse slide holds the ring still");
   assert.equal(app.state.walkingDistanceMinutes, midSlide);
+});
+
+test("the walking radius is not grown back while trees are still loading", () => {
+  // The ring looks empty only because the nearest tree chunk has not arrived: growing it then
+  // would leave the Nearby ring and map framing wider for good once the trees land.
+  resetData(app);
+  app.state.trees.push({ id: "far-tree", commonName: "Far tree", ...makePoint(app, 0.009, 0) }); // ~1km away
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.walkingDistanceMinutes = 0.5;
+  const original = app.swapGlobalFunction("treesLoading", () => true);
+  try {
+    assert.equal(app.nearbyRadiusIsEmpty(), true, "sanity: the ring holds nothing yet");
+    assert.equal(app.ensureWalkingRadiusCoversNearest(), false, "data is still arriving");
+    assert.equal(app.state.walkingDistanceMinutes, 0.5);
+  } finally {
+    app.swapGlobalFunction("treesLoading", original);
+  }
+  assert.equal(app.ensureWalkingRadiusCoversNearest(), true, "once loading ends the next fix grows it");
+});
+
+test("the walking radius grows once trees land, without another fix", () => {
+  // A fix that landed while the nearest tree chunk was missing was skipped; a stationary reader
+  // must not wait for the next fix to get the ring back.
+  resetData(app);
+  app.state.trees.push({ id: "far-tree", commonName: "Far tree", ...makePoint(app, 0.009, 0) });
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.walkingDistanceMinutes = 0.5;
+  assert.equal(app.resumeWalkingRadiusGrowBackAfterTrees(), true);
+  assert.ok(app.state.walkingDistanceMinutes > 0.5, "the ring grows when the trees land");
+});
+
+test("the walking radius is left alone when trees land and no fix has been seen", () => {
+  // Without a fix the ring is centred on the default origin and nothing ever grew it.
+  resetData(app);
+  app.state.trees.push({ id: "far-tree", commonName: "Far tree", ...makePoint(app, 0.009, 0) });
+  app.state.userLocation = null;
+  app.state.walkingDistanceMinutes = 0.5;
+  assert.equal(app.resumeWalkingRadiusGrowBackAfterTrees(), false);
+  assert.equal(app.state.walkingDistanceMinutes, 0.5);
 });
 
 // A wheel event as the canvas handler reads it: deltaY in whichever unit deltaMode names, plus

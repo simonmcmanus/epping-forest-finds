@@ -632,8 +632,24 @@ test.describe("Nearby place row snapshots", () => {
     if (await toggle.isVisible() && (await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
   }
 
+  // Pause the row's sequence in the same task that adds the reward class. Waiting for the class and pausing
+  // afterwards races the 2340 ms wash: a runner starved for that long ends the sequence (which removes the class)
+  // before the test looks, and the row is never seen.
+  async function holdRewardWhenAdded(page, state, time) {
+    await page.evaluate(({ state, time }) => {
+      const observer = new MutationObserver(() => {
+        const row = document.querySelector(`.nearest-item[data-overview-type='landmark'].${state}`);
+        if (!row) return;
+        row.getAnimations({ subtree: true }).forEach((a) => { a.pause(); a.currentTime = time; });
+        observer.disconnect();
+      });
+      observer.observe(document.body, { attributes: true, attributeFilter: ["class"], subtree: true, childList: true });
+    }, { state, time });
+  }
+
   test("snapshot: Nearby place row just confirmed", async ({ page }) => {
     await openPlacePage(page);
+    await holdRewardWhenAdded(page, "is-just-verified", 700);
     await page.click("[data-action='community-place-choose'][data-status='OPEN_CONFIRMED']");
     const row = page.locator(`${PLACE_ROW}.is-just-verified`);
     await expect(row).toHaveCount(1);
@@ -647,6 +663,7 @@ test.describe("Nearby place row snapshots", () => {
     await page.click(".community-check-place .community-or");
     await page.click("[data-action='community-place-choose'][data-status='CLOSED']");
     await page.fill(".community-note-input", "Shutters down since September");
+    await holdRewardWhenAdded(page, "is-just-reported", 360);
     await page.click("[data-action='community-send-place']");
     const row = page.locator(`${PLACE_ROW}.is-just-reported`);
     await expect(row).toHaveCount(1);
