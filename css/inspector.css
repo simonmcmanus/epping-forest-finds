@@ -1396,11 +1396,22 @@ textarea.report-textarea {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: -14px -16px 12px;
-  padding: 12px 16px;
+  margin: -14px -16px 6px;
+  padding: 6px 16px;
   border-top: 1px solid var(--border-soft);
   border-bottom: 1px solid var(--border-soft);
   background: var(--panel);
+}
+
+/* The Nearby header is kept tight on mobile and desktop alike: less padding round the title, and the same two-line
+   subtitle reserve, so the rail still does not move when the summary changes length. */
+.inspector.nearby-overview .inspector-title-section {
+  padding-top: 12px;
+  padding-bottom: 8px;
+}
+
+.inspector.nearby-overview .type {
+  margin-top: 3px;
 }
 
 /* The title's own bottom rule would double the band's top rule where the two meet. */
