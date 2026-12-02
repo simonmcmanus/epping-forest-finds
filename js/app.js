@@ -2282,6 +2282,15 @@ function prefersReducedMotion() {
   return Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 }
 
+// True when the Nearby sheet is the bottom sheet (phones, and a phone turned on its side): the same query as the CSS rules in
+// css/map-ui.css that make it one. One cached MediaQueryList, which stays live as the window resizes or turns.
+let _bottomSheetLayoutQuery = null;
+function isBottomSheetLayout() {
+  if (!window.matchMedia) return false;
+  if (!_bottomSheetLayoutQuery) _bottomSheetLayoutQuery = window.matchMedia("(max-width: 760px), (orientation: landscape) and (pointer: coarse) and (max-height: 500px)");
+  return _bottomSheetLayoutQuery.matches;
+}
+
 function setOverviewFilters(nextFilters, { persist = true, render = true, railTap = false } = {}) {
   const previousFilters = state.overviewFilters;
   const sanitizedFilters = sanitizeOverviewFilters(nextFilters);
@@ -6122,8 +6131,7 @@ function inspectorLengthPx(expression) {
 function inspectorSettledBox() {
   const sheet = els.inspector;
   const box = { top: sheet.offsetTop, height: sheet.offsetHeight };
-  const bottomSheet = window.innerWidth <= 760 || window.matchMedia("(orientation: landscape) and (pointer: coarse) and (max-height: 500px)").matches;
-  if (!bottomSheet || typeof sheet.getAnimations !== "function") return box;
+  if (!isBottomSheetLayout() || typeof sheet.getAnimations !== "function") return box;
   const settled = {};
   for (const animation of sheet.getAnimations()) {
     if (animation.playState === "finished" || !animation.effect || typeof animation.effect.getKeyframes !== "function") continue;

@@ -3062,11 +3062,6 @@ function afterInspectorHeightSettles(callback) {
 function setupInspectorDragResize() {
   const dragHandle = els.inspectorDragHandle;
   if (!dragHandle) return;
-  function isBottomSheetLayout() {
-    return window.innerWidth <= 760
-      || window.matchMedia("(orientation: landscape) and (pointer: coarse) and (max-height: 500px)").matches;
-  }
-
   function setInspectorHeight(percent) {
     if (!isBottomSheetLayout()) return;
     const clamped = Math.max(20, Math.min(85, percent));
