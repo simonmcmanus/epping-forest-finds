@@ -99,6 +99,14 @@ test.describe("Admin pin corrections behaviour", () => {
     expect(await page.evaluate(() => document.activeElement && document.activeElement.closest(".admin-pins") !== null)).toBe(true);
   });
 
+  test("a 401 on the pin corrections alone keeps the Community figures and offers Retry instead of signing out", async ({ page }) => {
+    await openCommunity(page, (route) => json(route, 401, { error: "Unauthorized" }));
+    await expect(page.locator("#adminPinsStatus")).toHaveText("Could not load pin corrections.");
+    await expect(page.locator("#adminPinsRetry")).toBeVisible();
+    await expect(page.locator("#communityFigures")).toContainText("Verified, pin a little off");
+    await expect(page.locator("#adminApp")).toBeVisible();
+  });
+
   test("on a phone the section fits the page and its links are at least 44px tall", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await openCommunity(page, (route) => json(route, 200, { generatedAt: NOW, rows: ROWS, truncated: 0 }));

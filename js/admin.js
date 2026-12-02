@@ -2959,8 +2959,7 @@ async function adminBoot() {
     try {
       const resp = await adminFetch("/api/admin/pin-corrections", { credentials: "same-origin" });
       if (stale()) return;
-      if (resp.status === 401) { forgetSession("Admin session expired. Sign in again."); return; }
-      if (!resp.ok) throw new Error(`Server error ${resp.status}`);
+      if (!resp.ok) throw new Error(`Server error ${resp.status}`); // a 401 here too: the figures loaded, so only this section shows the error
       const html = renderPinCorrectionRows(await resp.json());
       if (stale()) return;
       status.textContent = "";

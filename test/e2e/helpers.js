@@ -339,7 +339,13 @@ async function verifyTreeByKeyboard(page, status = "VERIFIED") {
   await page.keyboard.press("Enter");
 }
 
+// Admin pages that open the Community panel also ask for the pin corrections; stub it so specs never reach the dev server.
+async function mockAdminPinCorrections(page) {
+  await page.route(/\/api\/admin\/pin-corrections/, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 0, rows: [], truncated: 0 }) }));
+}
+
 module.exports = {
+  mockAdminPinCorrections,
   verifyTree,
   verifyTreeByKeyboard,
   setup,
