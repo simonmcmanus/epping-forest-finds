@@ -223,10 +223,10 @@ test.describe("Wheel and trackpad input on the Nearby screen", () => {
   });
 });
 
-// Dragging the map while it is anchored on the user (the Nearby view with a GPS fix, or heading-up
-// navigation) is there to show the map is not broken: it follows the pointer 1:1, and once it is
-// let go it eases back to the framing it is anchored on. Neither a GPS fix nor a compass tick may
-// pull it back while it is still held.
+// Dragging the map while it is anchored on the user (the Nearby view with a GPS fix) follows the
+// pointer 1:1 and, once let go, stays where it was left (free pan, see 66-map-free-pan.spec.js);
+// the recentre button eases it back. Neither a GPS fix nor a compass tick may pull it back while
+// it is still held.
 test.describe("Dragging an anchored map", () => {
   test.use({
     geolocation: FOREST_LOCATION,
@@ -295,7 +295,7 @@ test.describe("Dragging an anchored map", () => {
       await page.mouse.up();
     });
 
-    test(`the ${mode} Nearby map eases back to its anchor on release and stays there`, async ({ page, context }) => {
+    test(`the ${mode} Nearby map stays where it is released until the recentre button eases it back`, async ({ page, context }) => {
       const box = await openNearby(page, { headingUp });
       const anchor = await userOnScreen(page);
 
@@ -305,21 +305,25 @@ test.describe("Dragging an anchored map", () => {
       expect(Math.abs(away.x - anchor.x)).toBeGreaterThan(50);
       await page.mouse.up();
 
-      await expect.poll(async () => {
-        const now = await userOnScreen(page);
-        return Math.hypot(now.x - anchor.x, now.y - anchor.y);
-      }).toBeLessThan(4);
-      await viewportAtRest(page);
-
-      // A later GPS fix moves the user a few metres; it must not send the camera back to where the
-      // drag left it (well over a hundred pixels away).
+      // Free pan: it does not ease home by itself, and a later GPS fix leaves it where it is.
+      await waitForFrames(page, 20);
+      const released = await userOnScreen(page);
+      expect(Math.hypot(released.x - away.x, released.y - away.y)).toBeLessThan(4);
       const fixBefore = await page.evaluate(() => state.userLocation.point.y);
       await context.setGeolocation({ ...FOREST_LOCATION, latitude: FOREST_LOCATION.latitude + 0.0003 });
       await expect.poll(() => page.evaluate(() => state.userLocation.point.y)).not.toBe(fixBefore);
-      await waitForFrames(page, 4);
+      await waitForFrames(page, 10);
+      const afterFix = await userOnScreen(page);
+      const dpr = await page.evaluate(() => pixelRatio());
+      expect(Math.hypot(afterFix.x - away.x, afterFix.y - away.y) / dpr, "the fix does not move the camera").toBeLessThan(60);
+      expect(Math.hypot(afterFix.x - anchor.x, afterFix.y - anchor.y)).toBeGreaterThan(50);
+
+      await page.getByRole("button", { name: "Recentre map" }).click();
+      await expect.poll(async () => {
+        const now = await userOnScreen(page);
+        return Math.hypot(now.x - anchor.x, now.y - anchor.y);
+      }).toBeLessThan(60);
       await viewportAtRest(page);
-      const after = await userOnScreen(page);
-      expect(Math.hypot(after.x - anchor.x, after.y - anchor.y)).toBeLessThan(60);
     });
 
     test(`a GPS fix does not pull the ${mode} map back while it is held`, async ({ page, context }) => {
@@ -453,9 +457,9 @@ test.describe("Anchored drag edge cases", () => {
       const afterSecond = state.anchoredDragHold;
       fire("pointerup", 4002, 80);
       fire("pointerup", 4001, 30);
-      return { whileDragging, afterSecond, finally: state.anchoredDragHold };
+      return { whileDragging, afterSecond, finally: state.anchoredDragHold, free: state.freePan };
     });
-    expect(held).toEqual({ whileDragging: true, afterSecond: false, finally: false });
+    expect(held).toEqual({ whileDragging: true, afterSecond: false, finally: false, free: false });
   });
 
   test("a tap leaves no drag hold behind on the anchored map (leak guard)", async ({ page }) => {

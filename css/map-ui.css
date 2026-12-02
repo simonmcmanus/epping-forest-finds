@@ -511,3 +511,47 @@ a.nearest-item {
   0%, 100% { transform: rotate(-18deg); }
   50% { transform: rotate(18deg); }
 }
+
+/* The way back from a free-panned Nearby map (#recentreMapButton, js/nav.js recentreMap). A round
+   44px control over the map: bottom-left on desktop, where the side panel fills the right, and
+   top-right on the phone layouts, where the sheet fills the bottom. Under the banners (z-index 3). */
+.recentre-map-button {
+  position: absolute;
+  bottom: calc(24px + var(--safe-bottom));
+  left: 14px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid rgba(36, 56, 47, 0.15);
+  border-radius: 50%;
+  background: var(--panel);
+  color: var(--accent-ink);
+  box-shadow: var(--shadow);
+  cursor: pointer;
+}
+
+.recentre-map-button[hidden] {
+  display: none;
+}
+
+.recentre-map-button:hover {
+  background: var(--hover-surface);
+}
+
+.recentre-map-button:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (orientation: landscape) and (pointer: coarse) and (max-height: 500px),
+(max-width: 760px) {
+  .recentre-map-button {
+    top: calc(14px + var(--safe-top));
+    right: 14px;
+    bottom: auto;
+    left: auto;
+  }
+}

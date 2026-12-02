@@ -459,6 +459,8 @@ globalThis.__forestFindsTest = {
   walkInfoExpandableHtml,
   formatWalkTime,
   overviewItemsForActiveFilter,
+  scanOverviewItemsAround,
+  panReachFromViewport,
   overviewNearestHtml,
   filterRailHtml,
   railSelection,
@@ -3780,6 +3782,59 @@ test("nearest list falls back to one closest item for each active type outside t
   assert.equal(app.state.overviewOutsideRadiusFallback, true);
   assert.equal(JSON.stringify(entries.map((entry) => entry.kind).sort()), JSON.stringify(["bus", "cafes", "cow", "pubs", "tree"]));
   assert.ok(entries.every((entry) => entry.metres > app.walkingDistanceToMetres(app.state.walkingDistanceMinutes)));
+});
+
+test("scanning around a point finds what is within reach of that point, not of the user", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.overviewFilters = ["trees", "pubs"];
+  addFixtureData(app);
+  const far = makePoint(app, 0.1, 0);
+  app.state.landmarks.push({ id: "pub-near-far", name: "Pub out there", category: "pub", ...makePoint(app, 0.1005, 0) });
+
+  const around = app.scanOverviewItemsAround(far.latitude, far.longitude, 300);
+  const ids = around.entries.map((entry) => entry.item.id).sort();
+  assert.equal(JSON.stringify(ids), JSON.stringify(["pub-near-far", "tree-1"]));
+  assert.equal(around.outsideRadiusFallback, false);
+  assert.ok(around.entries.every((entry) => !entry.outOfRadius && entry.metres <= 300));
+  // Nothing was cached or written: the list's own scan from the user is unchanged.
+  const list = app.overviewItemsForActiveFilter();
+  assert.ok(list.every((entry) => entry.outOfRadius), "from the user only fallbacks are out of range");
+  assert.equal(app.state.overviewOutsideRadiusFallback, true);
+});
+
+test("scanning where an active filter has nothing marks its nearest few as outside the radius", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.overviewFilters = ["cows"];
+  addFixtureData(app);
+  const near = makePoint(app, 0, 0);
+
+  const around = app.scanOverviewItemsAround(near.latitude, near.longitude, 200);
+  assert.equal(around.outsideRadiusFallback, true);
+  assert.equal(around.entries.length, 1);
+  assert.equal(around.entries[0].outOfRadius, true);
+});
+
+test("the pan-reach scan covers the visible map from its centre and is capped when zoomed far out", () => {
+  resetData(app);
+  const here = makePoint(app, 0, 0);
+  app.state.userLocation = here;
+  app.state.canvasLogicalWidth = 800;
+  app.state.canvasLogicalHeight = 600;
+  const centreOn = (scale) => {
+    app.state.viewport.scale = scale;
+    app.state.viewport.tx = 400 - here.point.x * scale;
+    app.state.viewport.ty = 300 - here.point.y * scale;
+  };
+
+  centreOn(app.state.viewport.scale || 1);
+  const near = app.panReachFromViewport();
+  assert.ok(Math.abs(near.latitude - here.latitude) < 0.0001 && Math.abs(near.longitude - here.longitude) < 0.0001);
+  const zoomedIn = (() => { centreOn(app.state.viewport.scale * 40); return app.panReachFromViewport().metres; })();
+  const zoomedOut = (() => { centreOn(1e-4); return app.panReachFromViewport().metres; })();
+  assert.ok(zoomedIn > 0 && zoomedIn < zoomedOut, "a wider view reaches further");
+  assert.equal(zoomedOut, 3500, "and never past the cap");
 });
 
 test("nearest list uses in-radius matches before fallback", () => {

@@ -14,6 +14,14 @@ function itemLonLatForTap(item, tapLonLat) {
   return tapLonLat;
 }
 
+// A pin a free-panned map draws past the walking ring is a real, highlighted location: a tap on it
+// opens it like one inside the ring rather than moving the browse point.
+function isPanReachPin(hit) {
+  if (!panReachActive() || !hit.item) return false;
+  const set = activeIconLookup()[hit.type === "addedtree" ? "tree" : hit.type];
+  return Boolean(set && set.has(hit.item));
+}
+
 function handleMapClick(event) {
   const screen = canvasPoint(event);
 
@@ -78,7 +86,7 @@ function handleMapClick(event) {
   // ring does not decide what is worth opening: every location on screen is selectable there.
   const isLocationHit = ["tree", "addedtree", "cow", "landmark", "path", "water", "environment"].includes(hit.type);
   const onHighlightedLocation = isLocationHit
-    && (isFarFromForest() || !isOutsideNearestArea(itemLonLatForTap(hit.item, lonLat)));
+    && (isFarFromForest() || !isOutsideNearestArea(itemLonLatForTap(hit.item, lonLat)) || isPanReachPin(hit));
   if (hit.type === "none" || (isOverviewScreenActive() && !onHighlightedLocation)) {
     focusNearbyOnMapPoint(lonLat, world);
     return;
@@ -90,6 +98,7 @@ function handleMapClick(event) {
   const pickGroup = state.clusterExpanded || selectionClusterGroup();
   exitClusterExpansion();
   state.selectionCluster = clusterGroupHasItem(pickGroup, hit.item) ? pickGroup : null;
+  endFreePan();
   // A real selection replaces the Nearby view entirely, so any custom browse point -- and its
   // map dot (drawNearbyAnchorMarker, js/renderer.js) -- goes back to the user's own location
   // rather than lingering for whenever Nearby is next shown.

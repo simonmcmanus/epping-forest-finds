@@ -213,3 +213,23 @@ test.describe("Tree nudge snapshot", () => {
     await expect(page).toHaveScreenshot("tree-nudge.png", { fullPage: false });
   });
 });
+
+test.describe("Free-panned map snapshot", () => {
+  test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
+
+  test("snapshot: nearby map panned away with the recentre button", async ({ page }) => {
+    await setup(page, "/nearby");
+    await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault && state.trees.length > 0);
+    await waitForUiToSettle(page);
+    const box = await page.locator("#mapCanvas").boundingBox();
+    await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.25);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.3, { steps: 6 });
+    await page.mouse.up();
+    await expect(page.getByRole("button", { name: "Recentre map" })).toBeVisible();
+    // Pins are drawn for the area the map settled on, past the walking radius.
+    await page.waitForFunction(() => state.freePan && !markerGroupingPaused() && mapPinFadeOpacity() === 1 && state.panReach != null);
+    await settle(page);
+    await expect(page).toHaveScreenshot("map-free-pan.png", { fullPage: false });
+  });
+});

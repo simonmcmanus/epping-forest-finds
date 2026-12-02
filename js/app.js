@@ -323,6 +323,13 @@ const state = {
   // the drag owns the camera until release, so GPS fixes, compass ticks and refits must not
   // re-anchor it underneath the finger. See alignHeadingUpNavigationViewport.
   anchoredDragHold: false,
+  // Free pan: the Nearby map has been dragged and stays where the finger left it (js/nav.js,
+  // beginFreePan). Passive camera follow stands down until it ends. freePanHeading is the map
+  // heading it is held at, panReach the scan area ({latitude, longitude, metres}) the pins use
+  // once the map has settled.
+  freePan: false,
+  freePanHeading: null,
+  panReach: null,
   // The pan ({dx, dy}) the current press has applied to the viewport so far (js/nav.js).
   dragApplied: null,
   // The map-scale wheel zoom in flight (zoomAt): { target, screenPoint, world, frame, last }.
@@ -2786,14 +2793,22 @@ function overviewItemsForActiveFilter() {
     return _overviewItemsCache.result;
   }
 
-  state.overviewOutsideRadiusFallback = false;
   const maxMetres = walkingDistanceToMetres(state.walkingDistanceMinutes);
+  const scanned = scanOverviewItemsAround(latitude, longitude, maxMetres);
+  state.overviewOutsideRadiusFallback = scanned.outsideRadiusFallback;
+  return storeOverviewItemsCache(cacheKey, scanned.entries);
+}
 
+// The scan behind the Nearby list and the map pins: every match of the active filters within maxMetres
+// of a point, nearest first, with the nearest few of any filter that has none marked outOfRadius.
+// The list scans around the browse origin at the walking radius; the pins of a free-panned map
+// scan around what is on screen (panReachEntries). Pure: no cache, no state written.
+function scanOverviewItemsAround(latitude, longitude, maxMetres) {
   const hasFilters = state.overviewFilters.length > 0;
   if (hasFilters) {
     const activePointFilters = getActivePointFilterKeys();
     if (!activePointFilters.length) {
-      return storeOverviewItemsCache(cacheKey, []);
+      return { entries: [], outsideRadiusFallback: false };
     }
     const selectedEntries = [];
     const filterTypesWithResults = new Set();
@@ -2857,9 +2872,7 @@ function overviewItemsForActiveFilter() {
 
     const sortedEntries = uniqueSortedOverviewEntries(selectedEntries);
     const hasAnyFallback = sortedEntries.some(entry => entry.outOfRadius);
-    state.overviewOutsideRadiusFallback = hasAnyFallback && filterTypesWithResults.size === 0;
-
-    return storeOverviewItemsCache(cacheKey, sortedEntries);
+    return { entries: sortedEntries, outsideRadiusFallback: hasAnyFallback && filterTypesWithResults.size === 0 };
   }
 
   const entries = [];
@@ -2906,10 +2919,9 @@ function overviewItemsForActiveFilter() {
   const sortedEntries = entries.sort((a, b) => a.metres - b.metres);
   if (!sortedEntries.length) {
     const fallbackEntries = nearestFallbackEntriesForActiveFilter(latitude, longitude);
-    state.overviewOutsideRadiusFallback = fallbackEntries.length > 0;
-    return storeOverviewItemsCache(cacheKey, fallbackEntries);
+    return { entries: fallbackEntries, outsideRadiusFallback: fallbackEntries.length > 0 };
   }
-  return storeOverviewItemsCache(cacheKey, sortedEntries);
+  return { entries: sortedEntries, outsideRadiusFallback: false };
 }
 
 // --- Heads-up ordering ---------------------------------------------------------------
@@ -4004,7 +4016,7 @@ function startCalibrationViewportSync() {
       return;
     }
 
-    if (navigationAnchorActive()) {
+    if (navigationAnchorActive() && !state.freePan) {
       // force: true bypasses resolveHeadingUpTargetScale's "compass sensor is actively
       // firing, defer non-urgent zoom changes" deferral. That deferral exists to stop
       // zoom fighting an in-progress rotation -- but calibration holds rotation at 0
@@ -5046,7 +5058,10 @@ function navigationMapRotationDegrees() {
 }
 
 function currentNavigationMapRotationDegrees() {
-  return headingUpActive() ? -normalizeDegrees(state.compassHeading) : 0;
+  if (!headingUpActive()) return 0;
+  // A free-panned map keeps the heading it was explored at, so the compass cannot swing it round the origin.
+  if (state.freePan && Number.isFinite(state.freePanHeading)) return -state.freePanHeading;
+  return -normalizeDegrees(state.compassHeading);
 }
 
 function selectionCameraTransitionActive() {
@@ -5963,7 +5978,7 @@ function deferAnimatedNearbyRefit(options) {
     const next = pendingNearbyRefitOptions;
     pendingNearbyRefitOptions = null;
     // A queued GPS follow holds still under a secondary screen, as a plain fix does.
-    if (next.queuedGpsFollow && (secondaryScreenActive() || state.searchScreenOpen)) return;
+    if (next.queuedGpsFollow && (secondaryScreenActive() || state.searchScreenOpen || state.freePan)) return;
     alignHeadingUpNavigationViewport(next);
   };
   pendingNearbyRefitFrame = requestAnimationFrame(retry);
@@ -6037,6 +6052,12 @@ function alignHeadingUpNavigationViewport(options = {}) {
   // A finger is dragging the anchored map: nothing re-anchors it until release, which asks for
   // the return itself with releaseDrag (js/nav.js, returnAnchoredMapAfterDrag).
   if (state.anchoredDragHold && !options.releaseDrag) return false;
+  // A free-panned map stays where it was left: only a deliberate refit (force/animate) moves it,
+  // and that is the camera going back, so it ends free pan.
+  if (state.freePan) {
+    if ((!options.force && !options.animate) || options.queuedGpsFollow) return false;
+    endFreePan();
+  }
   if (selectionCameraTransitionActive()) {
     // An animated refit that lands while another camera tween is running (tapping a place and
     // then Nearby quickly, or a filter pill mid-ease) used to be dropped here, so the camera
@@ -6325,6 +6346,7 @@ function prepareCanvasForDraw() {
   _nearbyRenderOriginCache = undefined;
   _flatProjectionEpoch++;
   clearHeadingUpCanvasTransform();
+  reconcileFreePan();
   // A browse-origin slide is driven from here rather than by moveCamera: the camera
   // is re-derived from the interpolated origin every frame (see nearbyRenderOriginPoint),
   // which is what holds the walking-radius circle still while the map moves behind it.
@@ -6351,7 +6373,10 @@ function prepareCanvasForDraw() {
   // The canvas size no longer depends on heading-up or tilt (see resizeCanvas), so nothing here
   // resizes it.
   if (headingUpActive()) {
-    if (state.headingUpEntryAnim != null) {
+    if (state.freePan && Number.isFinite(state.freePanHeading)) {
+      state.headingUpEntryAnim = null;
+      state.renderedNavigationHeading = state.freePanHeading;
+    } else if (state.headingUpEntryAnim != null) {
       const elapsed = performance.now() - state.headingUpEntryAnim.startTime;
       const progress = Math.min(1, elapsed / state.headingUpEntryAnim.duration);
       const eased = progress < 0.5
@@ -6816,6 +6841,7 @@ function centerOverviewOnUserLocation(options = {}) {
 }
 
 function keepOverviewCenteredOnUser(previousPoint) {
+  if (state.freePan) return;
   if (!overviewFollowsUser()) return;
 
   const previousScreen = previousPoint ? worldToScreen(previousPoint) : null;

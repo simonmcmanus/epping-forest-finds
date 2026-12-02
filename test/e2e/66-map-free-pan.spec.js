@@ -1,0 +1,281 @@
+// @ts-check
+const { test, expect } = require("@playwright/test");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForFrames, waitForUiToSettle, tapCanvasPoint } = require("./helpers");
+
+// Free pan: on the Nearby map, a drag moves the map and it stays where the finger left it (no
+// easing home). A recentre button appears for the way back, the pins are paused while the map is
+// moving, and once it has settled they are drawn for what is on screen, past the walking radius.
+// js/nav.js (beginFreePan, settlePan, recentreMap), js/renderer.js (buildFullNearbyIconLookup).
+const FOREST_LOCATION = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
+
+test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
+
+async function openNearby(page, { headingUp = false } = {}) {
+  await skipOnboarding(page);
+  await mockCowApi(page);
+  await gotoAndWaitForMap(page, "/nearby", { suppressAdventure: true });
+  await expect(page.locator("[data-load-step='location']")).toHaveClass(/done/);
+  if (headingUp) {
+    await page.evaluate(() => {
+      state.compassHeading = 90;
+      state.compassHeadingTarget = 90;
+      alignHeadingUpNavigationViewport({ force: true });
+    });
+    await waitForFrames(page, 3);
+  }
+  await waitForUiToSettle(page);
+  await page.evaluate(() => {
+    // The first-location prompts are not what these journeys are about, and can sit over the map.
+    for (const id of ["adventureBanner", "compassCalibrationBanner", "locationInviteBanner", "consentBanner"]) {
+      const el = document.getElementById(id);
+      if (el && !el.hidden) el.hidden = true;
+    }
+  });
+  return page.locator("#mapCanvas").boundingBox();
+}
+
+const userOnScreen = (page) => page.evaluate(() => {
+  const p = worldToScreen(state.userLocation.point);
+  return { x: p.x, y: p.y };
+});
+
+// Presses on the map, drags by (dx, dy) in CSS pixels and lets go.
+async function dragMap(page, box, dx, dy, { release = true } = {}) {
+  const from = { x: box.x + box.width * 0.5, y: box.y + box.height * 0.25 };
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  for (let i = 1; i <= 8; i++) await page.mouse.move(from.x + (dx * i) / 8, from.y + (dy * i) / 8);
+  if (release) await page.mouse.up();
+}
+
+// The pins are drawn again for the new view: the pan has settled and the reveal has finished.
+const waitForPanSettled = (page) => expect.poll(() => page.evaluate(() => (
+  state.freePan && !markerGroupingPaused() && mapPinFadeOpacity() === 1 && state.panReach != null
+))).toBe(true);
+
+// Pins on screen that sit beyond the walking ring, as the map would draw them.
+const pinsBeyondRing = (page) => page.evaluate(() => {
+  const outside = activeIconLookup().outOfRadius;
+  const markers = buildActiveMapMarkers(worldToScreen, false);
+  return markers.filter((marker) => marker.items.some((item) => outside.has(item))).length;
+});
+
+for (const headingUp of [false, true]) {
+  const mode = headingUp ? "heading-up" : "north-up";
+
+  test.describe(`Free pan, ${mode}`, () => {
+    test(`the map stays where it was released, whatever follows (${mode})`, async ({ page, context }) => {
+      const box = await openNearby(page, { headingUp });
+      const anchor = await userOnScreen(page);
+
+      await dragMap(page, box, -140, -90);
+      const released = await page.evaluate(() => ({ ...state.viewport }));
+      await waitForFrames(page, 20);
+      const away = await userOnScreen(page);
+      expect(Math.hypot(away.x - anchor.x, away.y - anchor.y), "the map did not ease home").toBeGreaterThan(80);
+      expect(await page.evaluate(() => state.freePan)).toBe(true);
+
+      // Neither a GPS fix, a plain refit nor a heading change moves the camera while it is being explored.
+      const fixBefore = await page.evaluate(() => state.userLocation.point.y);
+      await context.setGeolocation({ ...FOREST_LOCATION, latitude: FOREST_LOCATION.latitude + 0.0004 });
+      await expect.poll(() => page.evaluate(() => state.userLocation.point.y)).not.toBe(fixBefore);
+      const rotationBefore = await page.evaluate(() => navigationMapRotationDegrees());
+      await page.evaluate(() => {
+        if (Number.isFinite(state.compassHeading)) { state.compassHeading += 40; state.compassHeadingTarget += 40; }
+        alignHeadingUpNavigationViewport();
+        ensureOverviewTargetsVisible({ animate: false });
+        requestDraw();
+      });
+      await waitForFrames(page, 20);
+
+      const after = await page.evaluate(() => ({ ...state.viewport, rotation: navigationMapRotationDegrees(), free: state.freePan }));
+      expect(after.free).toBe(true);
+      // The GPS fix itself moves the user a few metres on the map; the camera does not move.
+      expect(Math.abs(after.scale / released.scale - 1)).toBeLessThan(0.001);
+      expect(Math.abs(after.tx - released.tx)).toBeLessThan(2);
+      expect(Math.abs(after.ty - released.ty)).toBeLessThan(2);
+      expect(after.rotation, "the map keeps the heading it was explored at").toBeCloseTo(rotationBefore, 3);
+    });
+
+    test(`a drag shows the recentre button, and using it eases back and hides it (${mode})`, async ({ page }) => {
+      const box = await openNearby(page, { headingUp });
+      const anchor = await userOnScreen(page);
+      const button = page.getByRole("button", { name: "Recentre map" });
+      await expect(button).toBeHidden();
+
+      await dragMap(page, box, 150, 100);
+      await expect(button).toBeVisible();
+      const size = await button.boundingBox();
+      expect(size.width).toBeGreaterThanOrEqual(44);
+      expect(size.height).toBeGreaterThanOrEqual(44);
+      const panel = await page.locator("#inspector").boundingBox();
+      const clear = !panel
+        || size.y + size.height <= panel.y || size.y >= panel.y + panel.height
+        || size.x + size.width <= panel.x || size.x >= panel.x + panel.width;
+      expect(clear, "the button does not sit under the sheet").toBe(true);
+
+      await button.click();
+      await expect(button).toBeHidden();
+      await expect.poll(async () => {
+        const now = await userOnScreen(page);
+        return Math.hypot(now.x - anchor.x, now.y - anchor.y);
+      }).toBeLessThan(4);
+      expect(await page.evaluate(() => state.freePan)).toBe(false);
+      await expect.poll(() => page.evaluate(() => !markerGroupingPaused() && mapPinFadeOpacity() === 1)).toBe(true);
+      expect(await page.evaluate(() => state.panReach), "the ring's own pins are back").toBeNull();
+    });
+  });
+}
+
+test.describe("Free pan, pins and the Nearby view", () => {
+  test("a tap does not enter free pan or pause the pins for a pan", async ({ page }) => {
+    const box = await openNearby(page);
+    await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.25);
+    await waitForFrames(page, 6);
+    expect(await page.evaluate(() => ({ free: state.freePan, panPause: _markerPauseSources.has("pan") }))).toEqual({ free: false, panPause: false });
+    await expect(page.getByRole("button", { name: "Recentre map" })).toBeHidden();
+  });
+
+  test("no pins are built or painted while the map is moving, and the fresh set arrives once it stops", async ({ page }) => {
+    const box = await openNearby(page);
+    await dragMap(page, box, -300, 40, { release: false });
+    await waitForFrames(page, 4);
+    const moving = await page.evaluate(() => ({
+      paused: markerGroupingPaused(),
+      opacity: mapPinFadeOpacity(),
+      markers: buildActiveMapMarkers(worldToScreen, false).length,
+    }));
+    expect(moving).toEqual({ paused: true, opacity: 0, markers: 0 });
+
+    await page.mouse.up();
+    // Held for the settle after release, not revealed the instant the finger lifts.
+    expect(await page.evaluate(() => markerGroupingPaused())).toBe(true);
+    await waitForPanSettled(page);
+    expect(await page.evaluate(() => buildActiveMapMarkers(worldToScreen, false).length)).toBeGreaterThan(0);
+  });
+
+  test("pins past the walking radius are drawn once the map has settled out there", async ({ page }) => {
+    const box = await openNearby(page);
+    expect(await pinsBeyondRing(page), "inside the ring nothing is beyond it").toBe(0);
+    await dragMap(page, box, -Math.round(box.width * 0.45), Math.round(box.height * 0.2));
+    await waitForPanSettled(page);
+    expect(await pinsBeyondRing(page), "pins out there are on the map").toBeGreaterThan(0);
+    const total = await page.evaluate(() => buildActiveMapMarkers(worldToScreen, false).reduce((sum, marker) => sum + marker.items.length, 0));
+    expect(total, "the tree budget still bounds what is drawn").toBeLessThanOrEqual(400);
+  });
+
+  test("free pan leaves the walking ring, the Nearby list and the URL alone", async ({ page }) => {
+    const box = await openNearby(page);
+    const read = () => page.evaluate(() => ({
+      minutes: state.walkingDistanceMinutes,
+      origin: nearbyOrigin() && [nearbyOrigin().latitude, nearbyOrigin().longitude],
+      anchor: state.nearbyAnchor,
+      list: [...document.querySelectorAll("#inspectorBody .nearest-item")].map((el) => el.textContent.replace(/\s+/g, " ").trim()),
+      heading: document.querySelector("#inspectorBody .overview-heading, #inspectorBody h2")?.textContent ?? "",
+      entries: overviewItemsForActiveFilter().length,
+      search: location.search,
+    }));
+    const before = await read();
+    expect(before.list.length).toBeGreaterThan(0);
+    await dragMap(page, box, -Math.round(box.width * 0.45), Math.round(box.height * 0.2));
+    await waitForPanSettled(page);
+    expect(await read()).toEqual(before);
+  });
+
+  test("tapping a pin out there selects it instead of moving the Nearby view", async ({ page }) => {
+    const box = await openNearby(page);
+    await dragMap(page, box, -Math.round(box.width * 0.45), Math.round(box.height * 0.2));
+    await waitForPanSettled(page);
+    // A single far pin on screen, clear of the sheet, and the point that hits it.
+    const findTarget = () => page.evaluate(() => {
+      const outside = activeIconLookup().outOfRadius;
+      const rect = bestVisibleCanvasRect();
+      const stage = (els.mapStage || els.canvas).getBoundingClientRect();
+      const dpr = pixelRatio();
+      const edge = 30 * dpr;
+      const centre = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+      let nearest = null;
+      for (const marker of buildActiveMapMarkers(worldToScreen, false)) {
+        if (marker.items.length !== 1 || !outside.has(marker.items[0])) continue;
+        const { x, y } = marker.screenPt;
+        const distance = Math.hypot(x - centre.x, y - centre.y);
+        if (!nearest || distance < nearest.distance) nearest = { distance, dx: centre.x - x, dy: centre.y - y };
+        if (x < rect.x + edge || x > rect.x + rect.width - edge || y < rect.y + 2 * edge || y > rect.y + rect.height - edge) continue;
+        // The pin's head sits above its tip: find the point that actually hits it.
+        for (let dy = 0; dy <= 80 * dpr; dy += 4) {
+          const screen = { x, y: y - dy };
+          const hit = findHit(screen, screenToWorld(screen.x, screen.y));
+          if (hit.item === marker.items[0]) {
+            return { target: { clientX: stage.left + screen.x / dpr, clientY: stage.top + screen.y / dpr, type: hit.type } };
+          }
+        }
+      }
+      return { nearest: nearest && { dx: nearest.dx / dpr, dy: nearest.dy / dpr } };
+    });
+    let found = await findTarget();
+    // None happens to be clear of the sheet: pan the nearest one to the middle of the open map.
+    for (let attempt = 0; attempt < 3 && !found.target && found.nearest; attempt += 1) {
+      await dragMap(page, box, found.nearest.dx, found.nearest.dy);
+      await waitForPanSettled(page);
+      found = await findTarget();
+    }
+    expect(found.target, "a far pin is on screen and tappable").toBeTruthy();
+    await tapCanvasPoint(page, found.target, { alreadyClient: true });
+    await expect.poll(() => page.evaluate(() => state.selected?.type ?? null)).toBe(found.target.type);
+    expect(await page.evaluate(() => ({ anchor: state.nearbyAnchor, free: state.freePan }))).toEqual({ anchor: null, free: false });
+    await expect(page.getByRole("button", { name: "Recentre map" })).toBeHidden();
+  });
+
+  test("tapping open ground while exploring moves the Nearby view and ends free pan", async ({ page }) => {
+    const box = await openNearby(page);
+    await dragMap(page, box, -Math.round(box.width * 0.3), 20);
+    await waitForPanSettled(page);
+    await page.evaluate(() => { focusNearbyOnMapPoint(unprojectPoint(screenToWorld(40, 200)), screenToWorld(40, 200)); });
+    await expect.poll(() => page.evaluate(() => Boolean(state.nearbyAnchor))).toBe(true);
+    await expect.poll(() => page.evaluate(() => state.freePan)).toBe(false);
+    await expect(page.getByRole("button", { name: "Recentre map" })).toBeHidden();
+  });
+
+  test("a second finger ends free pan and leaves the pins to the zoom gesture", async ({ page }) => {
+    const box = await openNearby(page);
+    await dragMap(page, box, 120, 60);
+    await waitForPanSettled(page);
+    await page.evaluate(() => {
+      const canvas = els.canvas;
+      canvas.setPointerCapture = () => {};
+      canvas.releasePointerCapture = () => {};
+      const rect = canvas.getBoundingClientRect();
+      const fire = (type, id, dx) => canvas.dispatchEvent(new PointerEvent(type, {
+        pointerId: id, clientX: rect.left + rect.width / 2 + dx, clientY: rect.top + rect.height * 0.3,
+        bubbles: true, cancelable: true, pointerType: "touch",
+      }));
+      fire("pointerdown", 5001, -40);
+      fire("pointerdown", 5002, 40);
+      fire("pointermove", 5002, 70);
+      fire("pointerup", 5002, 70);
+      fire("pointerup", 5001, -40);
+    });
+    expect(await page.evaluate(() => state.freePan)).toBe(false);
+    await expect.poll(() => page.evaluate(() => !markerGroupingPaused() && mapPinFadeOpacity() === 1)).toBe(true);
+    await expect(page.getByRole("button", { name: "Recentre map" })).toBeHidden();
+  });
+
+  test("losing the page mid-drag does not leave the pins hidden", async ({ page }) => {
+    const box = await openNearby(page);
+    await dragMap(page, box, -200, 50, { release: false });
+    expect(await page.evaluate(() => markerGroupingPaused())).toBe(true);
+    await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+    await expect.poll(() => page.evaluate(() => !markerGroupingPaused() && mapPinFadeOpacity() === 1)).toBe(true);
+    await page.mouse.up();
+  });
+
+  test("opening a screen ends free pan", async ({ page }) => {
+    const box = await openNearby(page);
+    await dragMap(page, box, -200, 50);
+    await waitForPanSettled(page);
+    await page.locator("#settingsToggle").click();
+    await expect.poll(() => page.evaluate(() => state.freePan)).toBe(false);
+    await expect(page.getByRole("button", { name: "Recentre map" })).toBeHidden();
+    await expect.poll(() => page.evaluate(() => !markerGroupingPaused())).toBe(true);
+  });
+});

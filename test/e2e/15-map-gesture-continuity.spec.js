@@ -636,10 +636,10 @@ test.describe("The map-scale wheel zoom hides the pins the same way", () => {
   });
 });
 
-test.describe("Panning keeps the pins and does not recalculate them", () => {
+test.describe("Panning the map pauses the pins until it settles", () => {
   test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
 
-  test("dragging the map moves the existing pins with the ground and never regroups them", async ({ page }) => {
+  test("dragging the map hides the pins without regrouping them, and a fresh set arrives once it settles", async ({ page }) => {
     await setup(page);
     await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
     await waitForUiToSettle(page);
@@ -649,32 +649,31 @@ test.describe("Panning keeps the pins and does not recalculate them", () => {
 
     const box = await page.locator("#mapCanvas").boundingBox();
     await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.3);
-    await page.evaluate(() => { window.__markerBuilds = 0; window.__pins.length = 0; });
     await page.mouse.down();
     for (let i = 1; i <= 12; i += 1) {
       await page.mouse.move(box.x + box.width * 0.5 - i * 6, box.y + box.height * 0.3 + i * 3);
       await waitForFrames(page, 1);
     }
-    const dragging = await page.evaluate(() => {
-      const markers = buildActiveMapMarkers(worldToScreen, false);
-      return {
-        builds: window.__markerBuilds,
-        painted: window.__pins.length,
-        live: zoomGestureLive(),
-        offsets: markers.map((marker) => {
-          const ground = worldToScreen(marker.worldPt);
-          return Math.hypot(marker.screenPt.x - ground.x, marker.screenPt.y - ground.y);
-        }),
-        count: markers.length,
-      };
-    });
+    await page.evaluate(() => { window.__markerBuilds = 0; window.__pins.length = 0; });
+    await waitForFrames(page, 4);
+    const dragging = await page.evaluate(() => ({
+      builds: window.__markerBuilds,
+      painted: window.__pins.length,
+      live: zoomGestureLive(),
+      paused: markerGroupingPaused(),
+      markers: buildActiveMapMarkers(worldToScreen, false).length,
+    }));
     await page.mouse.up();
 
     expect(dragging.live, "a pan is not a zoom gesture").toBe(false);
-    expect(dragging.painted, "pins stay visible while panning").toBeGreaterThan(0);
-    expect(dragging.builds, "panning translates the existing marker layout instead of rebuilding it").toBe(0);
-    expect(dragging.count).toBeGreaterThan(0);
-    for (const offset of dragging.offsets) expect(offset, "each pin sits on its own ground after the pan").toBeLessThan(0.01);
+    expect(dragging.paused, "but the free-panned map's pins are paused while it moves").toBe(true);
+    expect(dragging.painted, "no pins are painted while the map is dragged").toBe(0);
+    expect(dragging.builds, "and none are built").toBe(0);
+    expect(dragging.markers).toBe(0);
+
+    await expect.poll(() => page.evaluate(() => !markerGroupingPaused() && mapPinFadeOpacity() === 1)).toBe(true);
+    await waitForFrames(page, 3);
+    expect(await page.evaluate(() => window.__pins.length), "the pins are drawn again once it settles").toBeGreaterThan(0);
   });
 });
 

@@ -117,16 +117,17 @@ test.describe("Deliberate camera moves", () => {
     expect(dipBelowEndpoints(scales)).toBeLessThan(0.005);
   });
 
-  test("the drag return stays a plain ease", async ({ page }) => {
+  test("the recentre button's return after a drag stays a plain ease", async ({ page }) => {
     await setup(page, "/nearby");
     await camerasAtRest(page);
     const box = await page.locator("#mapCanvas").boundingBox();
     await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.4);
     await page.mouse.down();
     await page.mouse.move(box.x + box.width * 0.8, box.y + box.height * 0.4, { steps: 6 });
+    await page.mouse.up();
     await waitForFrames(page, 2);
     await startSampling(page);
-    await page.mouse.up();
+    await page.getByRole("button", { name: "Recentre map" }).click();
     await camerasAtRest(page);
     const scales = await stopSampling(page);
     expect(dipBelowEndpoints(scales)).toBeLessThan(0.005);

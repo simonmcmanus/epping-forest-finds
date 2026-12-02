@@ -3161,6 +3161,22 @@ function selectedIconScale(minScale = 1.05, maxScale = 1.17) {
 // same way, on the same inputs.
 let _nearbyIconLookupCache = null;
 
+// The free-panned map's scan area (state.panReach, js/nav.js), in the lookup's cache key so settling
+// somewhere new rebuilds the pins and leaving free pan brings the ring's set back.
+function panReachKey() {
+  if (!panReachActive()) return "-";
+  const reach = state.panReach;
+  return `${reach.latitude},${reach.longitude},${reach.metres}`;
+}
+
+// The pins of a free-panned map reach past the ring only on the plain Nearby map: not with the
+// radius filter off (the ring's set is already everything), nor over an expanded group or a
+// secondary screen.
+function panReachActive() {
+  return Boolean(state.freePan && state.panReach && !state.showAllOutsideRadius
+    && !state.clusterExpanded && !secondaryScreenActive());
+}
+
 function nearbyIconLookupCacheKey(reachesPastRing) {
   const origin = typeof nearbyOrigin === "function" ? nearbyOrigin() : state.userLocation;
   if (!origin) {
@@ -3175,7 +3191,7 @@ function nearbyIconLookupCacheKey(reachesPastRing) {
   // this. The old filter-screen key named neither the radius nor the active filters, which is
   // exactly why resizing the ring from those screens left the same pins on the map.
   const scope = reachesPastRing ? "reach" : "ring";
-  return `${scope}|${origin.latitude}|${origin.longitude}|${state.walkingDistanceMinutes}|${state.overviewFilters.join(",")}|${state.showAllOutsideRadius}|${state.cowLastUpdatedAt}`;
+  return `${scope}|${panReachKey()}|${origin.latitude}|${origin.longitude}|${state.walkingDistanceMinutes}|${state.overviewFilters.join(",")}|${state.showAllOutsideRadius}|${state.cowLastUpdatedAt}`;
 }
 
 // Mirrors overviewItemsDatasetsUnchanged in index.html: a key built from primitives alone
@@ -3402,11 +3418,22 @@ function buildFullNearbyIconLookup() {
   // map drew no pins at all for a /nearby/<slug> page -- the list showed every match, the map
   // showed none of them. Gated the same way that fallback is -- see
   // activeFiltersShowFullListWithoutLocation's comment (js/app.js).
+  const reach = panReachActive() ? state.panReach : null;
   const sourceEntries = (!state.userLocation && activeFiltersShowFullListWithoutLocation())
     ? allEntriesForActiveFilters()
-    : overviewItemsForActiveFilter();
+    : reach
+      ? scanOverviewItemsAround(reach.latitude, reach.longitude, reach.metres).entries
+      : overviewItemsForActiveFilter();
+  const ringOrigin = reach ? nearbyOrigin() : null;
+  const ringMetres = walkingDistanceToMetres(state.walkingDistanceMinutes);
   for (const entry of sourceEntries) {
     if (!entry || !entry.item) continue;
+    // A free-panned map draws what is on screen past the ring too; only the ring's own set is "in radius".
+    if (ringOrigin && entry.outOfRadius) continue;
+    if (ringOrigin) {
+      const at = entry.item.point ? unprojectPoint(entry.item.point) : entry.item;
+      if (distanceMetres(ringOrigin.latitude, ringOrigin.longitude, at.latitude, at.longitude) > ringMetres) outOfRadius.add(entry.item);
+    }
     if (entry.outOfRadius) {
       outOfRadius.add(entry.item);
       if (!state.showAllOutsideRadius) continue;
