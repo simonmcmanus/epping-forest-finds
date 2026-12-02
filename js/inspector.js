@@ -34,7 +34,9 @@ function handleMapClick(event) {
   // nearby mega cluster to browse the rest. Gating this on "nothing selected" used to send that
   // tap straight to findHit below, which then matched the selected item's own pin sitting behind
   // the badge instead of expanding the cluster the tap visibly landed on.
-  const cluster = findClusterHit(screen);
+  // A numbered dot sits above every badge and pin, so a tap that lands on one is that find, not the badge beneath.
+  const dotHit = findDotHit(screen);
+  const cluster = dotHit ? null : findClusterHit(screen);
   // The Community screen keeps its place: a group of marks is zoomed in on, never browsed as a Nearby group.
   if (cluster && communityScreenOpen()) {
     zoomToCommunityCluster(cluster);
@@ -57,7 +59,7 @@ function handleMapClick(event) {
   // Pins and drawn lines are the primary targets. A label's generous touch padding is only a
   // fallback for the text itself, so tapping a tree/pin that happens to sit beside a label keeps
   // selecting the visible pin rather than the label's feature.
-  const geometryHit = findHit(screen, world);
+  const geometryHit = dotHit || findHit(screen, world);
   const hit = geometryHit.type !== "none"
     ? geometryHit
     : findMapLabelHit(screen) || geometryHit;
@@ -189,7 +191,28 @@ function mapMarkersForHit(toScreen, tilted) {
   return markers;
 }
 
+// A tap on one of the five numbered dots (nearbyDotLayout): the nearest centre within the hit radius, as a hit like a
+// pin's, so a dot tap selects and records exactly as a pin tap does. The dots sit above every pin and badge.
+function findDotHit(screen) {
+  const toScreen = tiltActive()
+    ? worldToScreenForOverlayTilted
+    : nearbyHeadingUpActive()
+      ? worldToScreenForOverlay
+      : worldToScreen;
+  const layout = nearbyDotLayout(toScreen);
+  if (!layout.length) return null;
+  const radius = Math.max(NEARBY_DOT_DIAMETER_CSS_PX / 2, NEARBY_DOT_HIT_RADIUS_CSS_PX) * pixelRatio();
+  let best = null;
+  for (const dot of layout) {
+    const distance = Math.hypot(dot.x - screen.x, dot.y - screen.y);
+    if (distance <= radius && (!best || distance < best.distance)) best = { type: dot.type, item: dot.item, distance, rank: dot.rank };
+  }
+  return best;
+}
+
 function findHit(screen, world) {
+  const dotHit = findDotHit(screen);
+  if (dotHit) return dotHit;
   const dpr = pixelRatio();
   const mapScale = mapEmojiScale();
   const tilted = tiltActive() || nearbyHeadingUpActive();

@@ -261,6 +261,8 @@ const state = {
   nearbyZoomRatio: null,
   nearbyZoomOffByGesture: false,
   nearbyZoomButtonShown: false,
+  // Whether the Nearby list is showing its number chips (the rows the map draws as numbered dots): see syncNearbyDotChips.
+  nearbyDotChipsShown: false,
   nearbyZoomRoomCache: null,
   nearbyZoomStatusTimer: null,
   // The initial load finishing can change which rows are nearest after the camera has fitted. nearbyFitScale is
@@ -3157,7 +3159,15 @@ function allEntriesForActiveFilters() {
 // One <li> per nearest-list entry -- shared by the normal (has an origin, sorted, distance
 // chips) and the no-location /nearby/<slug> fallback (no origin, dataset order, no distance chip:
 // walkInfoHtml(undefined) already renders as "") paths below.
+// The key a row carries in data-overview-key and the hash routes use: one per find, by type.
+function overviewRowKey(entry) {
+  return entry.type === "tree" ? treeHashKey(entry.item) : entry.type === "cow" ? cowKey(entry.item) : entry.type === "path" ? pathHashKey(entry.item) : entry.type === "water" ? waterHashKey(entry.item) : placeHashKey(entry.item);
+}
+
 function renderNearestItemsHtml(entries) {
+  // The rows the map draws as numbered dots carry the same number, wherever they sit in this (heads-up ordered) list.
+  const ranks = nearbyDotRankByKey();
+  state.nearbyDotChipsShown = ranks.size > 0;
   return entries.map((entry) => {
     const name = entry.type === "tree"
       ? treeDisplayName(entry.item)
@@ -3176,14 +3186,15 @@ function renderNearestItemsHtml(entries) {
       : entry.type === "landmark"
         ? landmarkEmoji(entry.item)
         : (filterKindEmoji(entry.kind) || landmarkEmoji(entry.item));
-    const key = entry.type === "tree" ? treeHashKey(entry.item) : entry.type === "cow" ? cowKey(entry.item) : entry.type === "path" ? pathHashKey(entry.item) : entry.type === "water" ? waterHashKey(entry.item) : placeHashKey(entry.item);
+    const key = overviewRowKey(entry);
+    const rank = ranks.get(`${entry.type}:${key}`);
     const walkChip = walkInfoHtml(entry.metres);
     const typeLabel = filterMeta(entry.kind)?.label || (entry.type === "tree" ? "Tree" : entry.type === "cow" ? "Cow" : entry.type === "path" ? "Trail" : entry.type === "water" ? "Water" : "Place");
     const treeTag = entry.type === "tree" ? treeTagLabel(entry.item) : null;
     const treeTagChip = treeTag ? ` · #${escapeHtml(treeTag)}` : "";
     const outOfRadiusClass = entry.outOfRadius ? " out-of-radius" : "";
     return `<li><button class="nearest-item${outOfRadiusClass}${typeof communityNearestRowStateClass === "function" ? communityNearestRowStateClass(entry.type, entry.item) : ""}" type="button" data-overview-type="${entry.type}" data-overview-key="${escapeHtml(key)}">
-      <span class="nearest-icon" aria-hidden="true">${emoji}</span>
+      <span class="nearest-icon" aria-hidden="true">${emoji}${rank ? nearbyDotChipHtml(rank) : ""}</span>
       <div class="nearest-content">
         <div class="nearest-header">
           <span class="nearest-name">${escapeHtml(name)}</span>${typeof communityNearestClueSlotHtml === "function" ? communityNearestClueSlotHtml(entry.type, entry.item) : ""}
@@ -5982,6 +5993,63 @@ function nearbyFrameCount(reuse = false) {
   return nearbyPlainFramingApplies() ? nearbyFrameRows(reuse).length : 0;
 }
 
+// The five nearest finds on the default frame are drawn as numbered dots instead of pins (js/renderer.js, drawNearbyDots):
+// left out of the grouping, so none is ever a member of a count badge. They exist only where the frame does -- plain
+// Nearby, auto zoom on, no browse point -- so after a zoom gesture, a browse, a selection, an expanded group or a secondary
+// screen the ordinary pins and badges are back. Any row type with a map point gets one.
+function nearbyDotsApply() {
+  return nearbyPlainFramingApplies() && !state.nearbyAutoZoomOff && !state.nearbyAnchor && nearbyFrameRows(true).length > 0;
+}
+
+// The dots, 1 to n by distance (ties by key); one per find, so a place listed under two filters has one. Memoised on the
+// rows. `entry` is the row, `key` its data-overview-key.
+let _nearbyDotMemo = null;
+function nearbyDotRows() {
+  if (!nearbyDotsApply()) return [];
+  const rows = nearbyFrameRows(true);
+  if (_nearbyDotMemo && _nearbyDotMemo.rows === rows) return _nearbyDotMemo.result;
+  const seen = new Set();
+  const dots = [];
+  for (const entry of rows) {
+    if (!entry.item || !entry.item.point || seen.has(entry.item)) continue;
+    seen.add(entry.item);
+    dots.push({ entry, item: entry.item, type: entry.type, key: overviewRowKey(entry) });
+  }
+  dots.sort((a, b) => (a.entry.metres - b.entry.metres) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  dots.forEach((dot, i) => { dot.rank = i + 1; });
+  const rankByKey = new Map();
+  for (const dot of dots) rankByKey.set(`${dot.type}:${dot.key}`, dot.rank);
+  _nearbyDotMemo = { rows, result: dots, rankByKey };
+  return dots;
+}
+
+const NO_DOT_RANKS = new Map();
+function nearbyDotRankByKey() {
+  return nearbyDotRows().length ? _nearbyDotMemo.rankByKey : NO_DOT_RANKS;
+}
+
+function nearbyDotChipHtml(rank) {
+  return `<span class="nearest-rank" aria-hidden="true">${rank}</span>`;
+}
+
+// The list's chips follow the dots: put on or taken off in place when the dots appear or go without the list being rebuilt
+// (the Zoom to nearest button brings them back). A rebuilt list sets the flag itself (renderNearestItemsHtml).
+function syncNearbyDotChips() {
+  const ranks = nearbyDotRankByKey();
+  const shown = ranks.size > 0;
+  if (shown === state.nearbyDotChipsShown) return;
+  state.nearbyDotChipsShown = shown;
+  const body = els.inspectorBody;
+  if (!body || typeof body.querySelectorAll !== "function") return;
+  for (const chip of Array.from(body.querySelectorAll(".nearest-rank") || [])) chip.remove();
+  if (!shown) return;
+  for (const row of Array.from(body.querySelectorAll(".nearest-item[data-overview-key]") || [])) {
+    const rank = ranks.get(`${row.dataset.overviewType}:${row.dataset.overviewKey}`);
+    const icon = rank && row.querySelector(".nearest-icon");
+    if (icon) icon.insertAdjacentHTML("beforeend", nearbyDotChipHtml(rank));
+  }
+}
+
 // The reader has taken the camera with a zoom gesture (pinch, wheel, trackpad) on plain Nearby.
 // Called as the gesture begins, before the walking radius moves, so the camera starts from the scale
 // it has now.
@@ -6192,6 +6260,7 @@ function nearbyZoomButtonHasRoom(button) {
 // Shows the return button only on plain Nearby, flat or tilted, while auto zoom is off, a row can be framed, the sheet
 // is open and there is clear map to put it on. Cheap and idempotent: runs from draw().
 function syncNearbyZoomButton() {
+  syncNearbyDotChips();
   // Data landed while the camera was busy: put it on the frame now that it is idle.
   if (state.nearbyDataLanded) adoptNearbyFrameOnce();
   // Leaving Nearby for a secondary screen ends the visit: coming back starts with auto zoom on.

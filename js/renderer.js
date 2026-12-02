@@ -404,6 +404,7 @@ function drawFrame() {
     // visually when its geographic point is the same as (or very close to) the user's fix.
     drawUser(ctx, worldToScreen, false, "dot");
     drawMapMarkers(ctx, mapMarkersToPaint(worldToScreen, false), worldToScreen);
+    drawNearbyDots(ctx, worldToScreen, false);
     drawSelectionExitMarkers(ctx, worldToScreen);
   }
   drawSelectedRoadOverlay(ctx);
@@ -468,6 +469,7 @@ function drawOverlay() {
     // Keep the blue dot behind location pins in heading-up/tilted mode too.
     drawUser(ctx, toScreen, isTilted, "dot");
     drawMapMarkers(ctx, mapMarkersToPaint(toScreen, true), toScreen, true);
+    drawNearbyDots(ctx, toScreen, true);
     drawSelectionExitMarkers(ctx, toScreen, true);
   }
   drawFilterTransitionPins(ctx, toScreen);
@@ -3162,6 +3164,135 @@ function drawSelectionExitMarkers(ctx, toScreen, tilted = false) {
   });
 }
 
+// --- The five nearest finds as numbered dots (nearbyDotRows, js/app.js) -----------------------------------------------
+// Every visual choice is here. A dot is the inverse of a count badge (white, with a dark green ring and digit) so the two
+// are never mistaken, and keeps its size whatever the zoom or tilt; only its position is projected.
+const NEARBY_DOT_DIAMETER_CSS_PX = 24;       // the WCAG 2.2 minimum target size
+const NEARBY_DOT_RING_CSS_PX = 2;
+const NEARBY_DOT_FILL = "#fff";
+const NEARBY_DOT_INK = MARKER_COUNT_CHIP_COLOR; // ring, digit, leader and tick: the app's dark pin green
+const NEARBY_DOT_DIGIT_CSS_PX = 13;
+const NEARBY_DOT_GOLD_RING_CSS_PX = 2;       // a high-value tree's dot keeps the gold cue, as an outer ring
+const NEARBY_DOT_SHADOW = "rgba(0, 0, 0, 0.28)";
+const NEARBY_DOT_SHADOW_BLUR_CSS_PX = 3;
+const NEARBY_DOT_LEADER_CSS_PX = 1;          // the hairline from a nudged dot to its true spot
+const NEARBY_DOT_TICK_RADIUS_CSS_PX = 2;     // and the small tick at the spot
+const NEARBY_DOT_HIT_RADIUS_CSS_PX = 22;     // a 44 px target
+const NEARBY_DOT_FAN_RADII = [0.25, 0.5, 0.75, 1]; // nudges, in diameters
+const NEARBY_DOT_FAN_ANGLE_STEP = Math.PI / 6;     // 30 degrees
+
+let _nearbyDotLayout = [];
+const _nearbyDotOffsets = new Map();
+
+// Where each dot is drawn, in canvas px, from the tree's projected spot: in rank order a dot that would touch an already
+// placed one (centre distance under a diameter) is nudged to the first free spot among 12 angles (30 degrees apart, the
+// first pointing away from the nearest placed dot) at a quarter, half, three quarters and one diameter from its tree;
+// failing that, the least overlapping one. A hexagon of dots fits within one diameter, so a clump of up to six always
+// separates. A pure function of the projected spots; while a camera move that changes the scale has grouping paused, the
+// last offsets are kept so the dots do not pop. The array and its entries are reused. Entry: { rank, item, type, key,
+// trueX, trueY, x, y, nudged }.
+function nearbyDotLayout(toScreen) {
+  const rows = nearbyDotRows();
+  const layout = _nearbyDotLayout;
+  layout.length = rows.length;
+  if (!rows.length) return layout;
+  const dpr = pixelRatio();
+  const diameter = NEARBY_DOT_DIAMETER_CSS_PX * dpr;
+  const keepOffsets = markerGroupingPaused();
+  for (let i = 0; i < rows.length; i += 1) {
+    const dot = layout[i] || (layout[i] = {});
+    const at = toScreen(rows[i].item.point);
+    dot.rank = rows[i].rank; dot.item = rows[i].item; dot.type = rows[i].type; dot.key = rows[i].key;
+    dot.trueX = at.x; dot.trueY = at.y;
+    dot.x = at.x; dot.y = at.y;
+    if (keepOffsets) {
+      const kept = _nearbyDotOffsets.get(dot.item);
+      if (kept) { dot.x += kept.dx; dot.y += kept.dy; }
+    } else {
+      let nearest = null;
+      let nearestDistance = Infinity;
+      for (let j = 0; j < i; j += 1) {
+        const distance = Math.hypot(layout[j].x - at.x, layout[j].y - at.y);
+        if (distance < nearestDistance) { nearest = layout[j]; nearestDistance = distance; }
+      }
+      if (nearest && nearestDistance < diameter - 1e-6) {
+        // Away from the nearest placed dot; a dot exactly on another fans out on its own fixed angle instead.
+        const first = nearestDistance > 1e-6 ? Math.atan2(at.y - nearest.y, at.x - nearest.x) : (i * Math.PI) / 3;
+        let best = null;
+        let bestOverlap = Infinity;
+        search: for (const radius of NEARBY_DOT_FAN_RADII) {
+          for (let step = 0; step < 12; step += 1) {
+            const angle = first + step * NEARBY_DOT_FAN_ANGLE_STEP;
+            const x = at.x + Math.cos(angle) * radius * diameter;
+            const y = at.y + Math.sin(angle) * radius * diameter;
+            let overlap = 0;
+            for (let j = 0; j < i; j += 1) overlap += Math.max(0, diameter - 1e-6 - Math.hypot(layout[j].x - x, layout[j].y - y));
+            if (overlap < bestOverlap) { bestOverlap = overlap; best = { x, y }; }
+            if (overlap === 0) break search;
+          }
+        }
+        dot.x = best.x; dot.y = best.y;
+      }
+      _nearbyDotOffsets.set(dot.item, { dx: dot.x - dot.trueX, dy: dot.y - dot.trueY });
+    }
+    dot.nudged = dot.x !== dot.trueX || dot.y !== dot.trueY;
+  }
+  return layout;
+}
+
+// Painted after the pins and badges (and the blue dot beneath them) and before the "You" label, whose placement treats each
+// dot as a marker (drawUser reads the rectangles pushed to _drawnMarkerSpecs here).
+function drawNearbyDots(ctx, toScreen, tilted = false) {
+  const layout = nearbyDotLayout(toScreen);
+  if (!layout.length) return;
+  const dpr = pixelRatio();
+  const radius = NEARBY_DOT_DIAMETER_CSS_PX * dpr / 2;
+  const ring = NEARBY_DOT_RING_CSS_PX * dpr;
+  ctx.save();
+  ctx.globalAlpha = 1;
+  ctx.lineCap = "round";
+  for (const dot of layout) {
+    if (!dot.nudged) continue;
+    ctx.beginPath();
+    ctx.moveTo(dot.trueX, dot.trueY);
+    ctx.lineTo(dot.x, dot.y);
+    ctx.lineWidth = NEARBY_DOT_LEADER_CSS_PX * dpr;
+    ctx.strokeStyle = NEARBY_DOT_INK;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(dot.trueX, dot.trueY, NEARBY_DOT_TICK_RADIUS_CSS_PX * dpr, 0, Math.PI * 2);
+    ctx.fillStyle = NEARBY_DOT_INK;
+    ctx.fill();
+  }
+  ctx.font = `700 ${NEARBY_DOT_DIGIT_CSS_PX * dpr}px system-ui`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  for (const dot of layout) {
+    ctx.beginPath();
+    ctx.arc(dot.x, dot.y, radius - ring / 2, 0, Math.PI * 2);
+    ctx.shadowColor = NEARBY_DOT_SHADOW;
+    ctx.shadowBlur = NEARBY_DOT_SHADOW_BLUR_CSS_PX * dpr;
+    ctx.shadowOffsetY = dpr;
+    ctx.fillStyle = NEARBY_DOT_FILL;
+    ctx.fill();
+    ctx.shadowColor = "transparent";
+    ctx.lineWidth = ring;
+    ctx.strokeStyle = NEARBY_DOT_INK;
+    ctx.stroke();
+    if (dot.type === "tree" && typeof communityTreeHighValue === "function" && communityTreeHighValue(dot.item)) {
+      ctx.beginPath();
+      ctx.arc(dot.x, dot.y, radius + NEARBY_DOT_GOLD_RING_CSS_PX * dpr / 2, 0, Math.PI * 2);
+      ctx.lineWidth = NEARBY_DOT_GOLD_RING_CSS_PX * dpr;
+      ctx.strokeStyle = highValueGold().ringStyle;
+      ctx.stroke();
+    }
+    ctx.fillStyle = NEARBY_DOT_INK;
+    ctx.fillText(String(dot.rank), dot.x, dot.y + 0.5 * dpr);
+    _drawnMarkerSpecs.push({ rect: { left: dot.x - radius, right: dot.x + radius, top: dot.y - radius, bottom: dot.y + radius } });
+  }
+  ctx.restore();
+}
+
 // Draws just the operator's glyph, centred at (cx, cy) and sized sizePx wide/tall -- the shared
 // white teardrop pointer these sit inside (see below) already supplies the circular backing every
 // other map icon has, so National Rail's own white disc (this used to draw one) would only be a
@@ -3262,8 +3393,10 @@ function nearbyIconLookupCacheKey(reachesPastRing) {
   // this. The old filter-screen key named neither the radius nor the active filters, which is
   // exactly why resizing the ring from those screens left the same pins on the map.
   const scope = reachesPastRing ? "reach" : "ring";
-  // Whether plain Nearby frames its five rows is part of the key: those rows join the tree sample only then.
-  const framing = typeof nearbyPlainFramingApplies === "function" && nearbyPlainFramingApplies() ? "framed" : "open";
+  // Whether plain Nearby frames its five rows is part of the key: those rows join the tree sample only then, or, drawn as
+  // numbered dots, leave the pins altogether.
+  const framing = typeof nearbyPlainFramingApplies === "function" && nearbyPlainFramingApplies()
+    ? (nearbyDotsApply() ? "dots" : "framed") : "open";
   return `${scope}|${origin.latitude}|${origin.longitude}|${state.walkingDistanceMinutes}|${state.overviewFilters.join(",")}|${state.showAllOutsideRadius}|${state.cowLastUpdatedAt}|${framing}`;
 }
 
@@ -3548,11 +3681,17 @@ function buildFullNearbyIconLookup() {
     else if (entry.type === "water" && entry.item.point) water.add(entry.item);
   }
   const tree = new Set(sampleSpread(treeCandidates, MAX_MAP_TREES));
-  // The rows plain Nearby frames are the pins the camera is zoomed on: the sample must not drop them.
-  if (typeof nearbyPlainFramingApplies === "function" && nearbyPlainFramingApplies()) {
-    for (const entry of nearbyFrameRows()) if (entry.type === "tree") tree.add(entry.item);
-  }
   const result = { tree, landmark, cow, path, water, outOfRadius };
+  if (typeof nearbyPlainFramingApplies === "function" && nearbyPlainFramingApplies()) {
+    const rows = nearbyFrameRows();
+    if (nearbyDotsApply()) {
+      // The five nearest are drawn as numbered dots (drawNearbyDots), so they are not pins and never join a badge.
+      for (const entry of rows) if (result[entry.type]) result[entry.type].delete(entry.item);
+    } else {
+      // The rows plain Nearby frames are the pins the camera is zoomed on: the sample must not drop them.
+      for (const entry of rows) if (entry.type === "tree") tree.add(entry.item);
+    }
+  }
   if (reachesPastRing) addNearestSelectedFilterReach(result);
   _nearbyIconLookupCache = {
     key: cacheKey,
@@ -3819,6 +3958,10 @@ function drawUser(ctx, toScreen, isTilted, phase = "all") {
   const descent = metrics && metrics.actualBoundingBoxDescent >= 0 ? metrics.actualBoundingBoxDescent : fontSize * 0.2;
   const rects = [];
   for (const spec of _drawnMarkerSpecs.concat(_drawnTransitionSpecs)) {
+    if (spec.rect) { // a numbered dot, already in canvas px
+      rects.push({ left: spec.rect.left - dpr, right: spec.rect.right + dpr, top: spec.rect.top - dpr, bottom: spec.rect.bottom + dpr });
+      continue;
+    }
     const p = toScreen(spec.worldPt);
     if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
     // A 1 CSS px margin around what is painted (2 px left the default Nearby view's right-hand

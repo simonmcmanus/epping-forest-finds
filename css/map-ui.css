@@ -120,6 +120,25 @@ a.nearest-item {
   line-height: 1;
 }
 
+/* The number of a find the map draws as a numbered dot: the same look (white, dark green ring and digit), so the row and
+   the dot read as one. */
+.nearest-icon { position: relative; }
+.nearest-rank {
+  position: absolute;
+  top: -6px;
+  left: -6px;
+  box-sizing: border-box;
+  width: 22px;
+  height: 22px;
+  border: 2px solid #233d30;
+  border-radius: 50%;
+  background: #fff;
+  color: #233d30;
+  font: 700 12px/18px system-ui, sans-serif;
+  text-align: center;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+}
+
 .nearest-icon .app-icon {
   width: 44px;
   height: 44px;
