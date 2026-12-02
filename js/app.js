@@ -6101,8 +6101,50 @@ function nearbyZoomButtonLabel(count) {
 // Whether the button, laid out where the CSS puts it, covers nothing: not the sheet (a tall sheet leaves no map above
 // it, and the clamp would otherwise put the button over the drag handle) and not off the top of the screen. Measured
 // from the real layout; a hidden button is briefly un-hidden to be measured, in the same task.
+// Where the sheet will be once its height transition has run, as { top, height } in the stage's coordinates. The button
+// sits at its final position at once (it reads the stage's --inspector-height), so judging it against the sheet part-way
+// up could draw it over the rising sheet for a frame before the verdict caught up. The final height comes from the running
+// transition itself (the end of its keyframes); the other of height and max-height is as it computes now. The phone sheet
+// is anchored by its bottom edge, which does not move; any other layout reads as it stands.
+// A transition's end keyframe holds the CSS as written ("min(85%, 100% - 86px)"), not pixels: laid out once, on a hidden probe
+// in the sheet's own containing block, so the percentages mean what they mean to the sheet.
+function inspectorLengthPx(expression) {
+  const host = els.inspector.offsetParent || els.mapStage;
+  if (!host || !expression) return NaN;
+  const probe = document.createElement("div");
+  probe.style.cssText = `position:absolute;left:0;top:0;width:0;visibility:hidden;pointer-events:none;height:${expression}`;
+  host.appendChild(probe);
+  const px = probe.offsetHeight;
+  probe.remove();
+  return px;
+}
+
+function inspectorSettledBox() {
+  const sheet = els.inspector;
+  const box = { top: sheet.offsetTop, height: sheet.offsetHeight };
+  const bottomSheet = window.innerWidth <= 760 || window.matchMedia("(orientation: landscape) and (pointer: coarse) and (max-height: 500px)").matches;
+  if (!bottomSheet || typeof sheet.getAnimations !== "function") return box;
+  const settled = {};
+  for (const animation of sheet.getAnimations()) {
+    if (animation.playState === "finished" || !animation.effect || typeof animation.effect.getKeyframes !== "function") continue;
+    const key = animation.transitionProperty === "max-height" ? "maxHeight" : animation.transitionProperty === "height" ? "height" : null;
+    if (!key) continue;
+    const frames = animation.effect.getKeyframes();
+    const to = frames.length ? inspectorLengthPx(frames[frames.length - 1][key]) : NaN;
+    if (Number.isFinite(to)) settled[key] = to;
+  }
+  if (!("height" in settled) && !("maxHeight" in settled)) return box;
+  const style = getComputedStyle(sheet);
+  const height = "height" in settled ? settled.height : parseFloat(style.height);
+  const maxHeight = "maxHeight" in settled ? settled.maxHeight : parseFloat(style.maxHeight);
+  const final = Math.min(height, Number.isFinite(maxHeight) ? maxHeight : Infinity);
+  if (!Number.isFinite(final)) return box;
+  return { top: box.top + box.height - final, height: final };
+}
+
 function nearbyZoomButtonHasRoom(button) {
   const sheet = els.inspector;
+  const settledSheet = inspectorSettledBox();
   // The notices that float at the top-left of the map (the compass prompt, the nearby-event card) share the corner the
   // button is pushed to when the sheet is tall: while one is showing, its box is occupied space too.
   const banners = [els.compassCalibrationBanner, els.eventNearbyBanner].filter((el) => el && !el.hidden);
@@ -6110,7 +6152,7 @@ function nearbyZoomButtonHasRoom(button) {
   // Offset geometry in the stage's own coordinates: unaffected by the button's 180 ms entrance transform. The
   // answer is cached on everything it depends on, so a button withheld for lack of room is not un-hidden and laid
   // out again on every draw.
-  const key = [sheet.offsetLeft, sheet.offsetTop, sheet.offsetWidth, sheet.offsetHeight, window.innerWidth, window.innerHeight,
+  const key = [sheet.offsetLeft, settledSheet.top, sheet.offsetWidth, settledSheet.height, window.innerWidth, window.innerHeight,
     els.mapStage ? els.mapStage.clientHeight : 0, button.dataset.roomLabel || "", bannerKey].join("|");
   const cache = state.nearbyZoomRoomCache;
   if (cache && cache.key === key) return cache.room;
@@ -6119,7 +6161,7 @@ function nearbyZoomButtonHasRoom(button) {
   const own = { left: button.offsetLeft, top: button.offsetTop, right: button.offsetLeft + button.offsetWidth, bottom: button.offsetTop + button.offsetHeight };
   if (wasHidden) button.hidden = true;
   const overlaps = (box) => own.right > box.left && own.left < box.right && own.bottom > box.top && own.top < box.bottom;
-  const overSheet = overlaps({ left: sheet.offsetLeft, top: sheet.offsetTop, right: sheet.offsetLeft + sheet.offsetWidth, bottom: sheet.offsetTop + sheet.offsetHeight });
+  const overSheet = overlaps({ left: sheet.offsetLeft, top: settledSheet.top, right: sheet.offsetLeft + sheet.offsetWidth, bottom: settledSheet.top + settledSheet.height });
   const overBanner = banners.some((el) => overlaps({ left: el.offsetLeft, top: el.offsetTop, right: el.offsetLeft + el.offsetWidth, bottom: el.offsetTop + el.offsetHeight }));
   const room = !overSheet && !overBanner && own.top >= 0;
   state.nearbyZoomRoomCache = { key, room };
