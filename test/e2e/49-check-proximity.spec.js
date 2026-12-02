@@ -98,7 +98,8 @@ test.describe("Check card with no location", () => {
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
     await expect(card.locator(".community-verify")).toBeVisible();
-    await expect(card.locator(".community-range")).toContainText("You'll get 0 points from this check");
+    // Never checked (the real overlay is empty), so the sentence carries the points and the note asks for location.
+    await expect(card.locator(".community-range")).toContainText("Turn on location to earn points");
     await page.evaluate(() => {
       const data = { generatedAt: Date.now(), entries: {} };
       navigator.serviceWorker.dispatchEvent(new MessageEvent("message", { data: { type: "COMMUNITY_UPDATED", data } }));
