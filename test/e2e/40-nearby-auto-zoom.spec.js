@@ -625,22 +625,29 @@ test.describe("Nearby auto zoom", () => {
     expect(after.visible, "back on the frame with the five rows in view").toBe(after.total);
   });
 
-  test("browse a spot, pick a place, press Back: the browse view has the zoom it had", async ({ page }) => {
-    await openNearby(page);
+  // Browses a spot 0.004 degrees north of you with five trees around it (so there is a place to pick there), from a
+  // scene whose five nearest rows are known. The zoom the reader had is held for the browse.
+  async function browseSpotWithTrees(page) {
     await seedTrees(page, [60, 70, 80, 90, 100, 150]);
     await page.evaluate(() => {
       const origin = nearbyOrigin();
       const latitude = origin.latitude + 0.004;
       // Trees around the browse spot, so there is a place to pick there.
+      // The place panel reads the grid reference, so the trees carry one: without it opening a tree throws before the
+      // camera has moved, and what Back returns to would be the unchanged browse view whatever the app did.
       const mk = (m, i) => ({
         id: `b-${i}`, recordNumber: `${98000 + i}`, tagNumber: `${98000 + i}`, commonName: "Browse oak",
         latitude: latitude + m / 111320, longitude: origin.longitude, point: projectLonLat(origin.longitude, latitude + m / 111320),
+        location: { britishNationalGrid: { easting: 545000, northing: 196000 + m } },
       });
       state.trees = [...state.trees, ...[20, 30, 40, 50, 60].map(mk)];
       setNearbyAnchor(latitude, origin.longitude, projectLonLat(origin.longitude, latitude));
     });
     await waitForUiToSettle(page);
-    const browse = await page.evaluate(() => state.viewport.scale);
+  }
+
+  // Picks the first place in the browse list, presses Back, and returns the scale before and after, with Back's anchor.
+  async function pickPlaceAndGoBack(page, browse) {
     await page.locator("#inspectorBody [data-overview-type][data-overview-key]").first().click();
     await page.waitForFunction(() => Boolean(state.selected));
     await waitForUiToSettle(page);
@@ -651,6 +658,28 @@ test.describe("Nearby auto zoom", () => {
     const back = await page.evaluate(() => state.viewport.scale);
     expect(back / browse, "the browse view keeps the zoom it had, not the whole ring").toBeGreaterThan(0.9);
     expect(back / browse).toBeLessThan(1.1);
+  }
+
+  test("browse a spot, pick a place, press Back: the browse view has the zoom it had", async ({ page }) => {
+    await openNearby(page);
+    await browseSpotWithTrees(page);
+    const browse = await page.evaluate(() => state.viewport.scale);
+    await pickPlaceAndGoBack(page, browse);
+  });
+
+  test("browse a spot, resize the sheet, pick a place, press Back: the browse view still has the zoom it had", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "mobile", "the bottom sheet is the phone layout");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openNearby(page);
+    await browseSpotWithTrees(page);
+    // The reader resizes the sheet through its handle and leaves it at its default footprint again, so the scale before
+    // picking a place is the one Back should return to. Any resize leaves the sheet "resized" until a selection restores it.
+    await pressHandle(page, "ArrowUp");
+    await pressHandle(page, "ArrowDown");
+    expect(await page.evaluate(() => state.inspectorHeightPercent), "precondition: the reader resized the sheet").toBe(50);
+    expect(await page.evaluate(() => state.nearbyAnchor != null && state.nearbyAutoZoomOff), "precondition: the browse holds the zoom").toBe(true);
+    const browse = await page.evaluate(() => state.viewport.scale);
+    await pickPlaceAndGoBack(page, browse);
   });
 
   test("using 'Use my location' after browsing gives the five-row frame back, whatever changed meanwhile", async ({ page }) => {

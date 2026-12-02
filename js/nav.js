@@ -3163,10 +3163,12 @@ function restoreInspectorDefaultHeight() {
   if (els.mapStage) els.mapStage.style.removeProperty("--inspector-height");
   state.inspectorHeightPercent = null;
   if (els.inspectorDragHandle) els.inspectorDragHandle.setAttribute("aria-valuenow", "50");
-  if (typeof syncNearbyZoomButton === "function") {
-    syncNearbyZoomButton();
-    afterInspectorHeightSettles(() => syncNearbyZoomButton());
-  }
+  // The Nearby return button's room changes with the sheet: re-check it from a draw, now and once the height has settled.
+  // Not by calling syncNearbyZoomButton here: nearly every caller (a place picked, a search result, Back onto a browse spot)
+  // has just cleared the browse point and the selection and is about to set the next ones, and a sync in that gap reads
+  // as a finished browse and gives the browse's held zoom back (releaseBrowseNearbyZoom). A draw runs once the caller is done.
+  requestDraw();
+  afterInspectorHeightSettles(() => requestDraw());
 }
 
 // A screen change or a place selection returns the sheet to its expanded default: not minimised, and
