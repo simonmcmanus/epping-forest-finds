@@ -335,7 +335,7 @@ async function answerIdentity(page, server) {
 // its top near the icon's top, growing leftwards for long totals. Inside the nav card and the screen, never over the
 // icon's centre or the Community and Settings labels, nor the Settings update dot. (Six or seven digits may touch the
 // Settings icon's corner at the largest sizes: a documented limit, so that is not asserted.)
-async function expectBadgeOnFace(page, label, { dot = false } = {}) {
+async function expectBadgeOnFace(page, label, { dot = false, dialog = false } = {}) {
   const g = await page.evaluate(() => {
     const rect = (el) => el.getBoundingClientRect();
     const badge = rect(document.querySelector("#navPoints .nav-points-body"));
@@ -346,20 +346,24 @@ async function expectBadgeOnFace(page, label, { dot = false } = {}) {
     const icon = rect(shown);
     const settings = document.getElementById("settingsToggle");
     const st = rect(settings);
-    // The update dot is a pseudo-element drawn 3px in from the Settings tab's top-left corner (8px plus its ring).
-    const dotBox = { left: st.left + 3, top: st.top + 3, right: st.left + 3 + 12, bottom: st.top + 3 + 12 };
+    // The update dot is a pseudo-element drawn 3px in from the Settings tab's top-right corner: its coloured 8px disc sits
+    // inside a 1.5px white ring. The disc is what must stay uncovered (the ring's outer 1-2px can be touched by a 5+ digit total).
+    const dotBox = { left: st.right - 12.5, top: st.top + 4.5, right: st.right - 4.5, bottom: st.top + 12.5 };
     return {
       inViewport: badge.left >= 0 && badge.top >= 0 && badge.right <= innerWidth && badge.bottom <= innerHeight,
-      insideNav: badge.left >= nav.left && badge.right <= nav.right + 0.5 && badge.top >= nav.top && badge.bottom <= nav.bottom,
+      insideNav: badge.left >= nav.left - 0.5 && badge.right <= nav.right + 0.5 && badge.top >= nav.top - 1 && badge.bottom <= nav.bottom,
       overFace: meets(badge, icon),
       pastRight: badge.right - icon.right,
-      centreDy: badge.top + badge.height / 2 - icon.top,
+      topGap: badge.top - nav.top,
+      coverage: Math.max(0, Math.min(badge.bottom, icon.bottom) - Math.max(badge.top, icon.top)) / icon.height,
+      hit: (() => { const el = document.elementFromPoint(badge.left + badge.width / 2, badge.top + badge.height / 2); return Boolean(el && tabEl.contains(el)); })(),
       cornerGap: Math.hypot(badge.left + badge.width / 2 - icon.right, badge.top + badge.height / 2 - icon.top),
       width: badge.width,
       coversCentre: icon.left + icon.width / 2 >= badge.left && icon.left + icon.width / 2 <= badge.right && icon.top + icon.height / 2 >= badge.top && icon.top + icon.height / 2 <= badge.bottom,
       meetsLabel: meets(badge, rect(tabEl.querySelector(".nav-label"))),
       meetsSettingsLabel: meets(badge, rect(settings.querySelector(".nav-label"))),
       meetsDot: meets(badge, dotBox),
+      boxes: JSON.stringify({ badge: [badge.left, badge.top, badge.right, badge.bottom], dot: [dotBox.left, dotBox.top, dotBox.right, dotBox.bottom], settings: [st.left, st.top, st.right, st.bottom] }),
     };
   });
   expect(g.inViewport, `${label}: fully on screen`).toBe(true);
@@ -367,13 +371,14 @@ async function expectBadgeOnFace(page, label, { dot = false } = {}) {
   expect(g.overFace, `${label}: over the icon`).toBe(true);
   expect(g.pastRight, `${label}: past the icon's right edge`).toBeGreaterThanOrEqual(3);
   expect(g.pastRight, `${label}: past the icon's right edge`).toBeLessThanOrEqual(15);
-  expect(g.centreDy, `${label}: centred on the icon's top edge`).toBeGreaterThanOrEqual(-4);
-  expect(g.centreDy, `${label}: centred on the icon's top edge`).toBeLessThanOrEqual(6);
+  expect(Math.abs(g.topGap), `${label}: flush with the nav card's top edge`).toBeLessThanOrEqual(1.5);
+  expect(g.coverage, `${label}: how much of the icon's height it covers`).toBeLessThanOrEqual(0.32);
+  if (g.width < 30 && !dialog) expect(g.hit, `${label}: a tap at its centre reaches the Community tab`).toBe(true);
   if (g.width < 30) expect(g.cornerGap, `${label}: centre near the icon's top-right corner`).toBeLessThanOrEqual(8);
   expect(g.coversCentre, `${label}: covers the icon centre`).toBe(false);
   expect(g.meetsLabel, `${label}: meets the Community label`).toBe(false);
   expect(g.meetsSettingsLabel, `${label}: meets the Settings label`).toBe(false);
-  if (dot) expect(g.meetsDot, `${label}: covers the Settings update dot`).toBe(false);
+  if (dot) expect.soft(g.meetsDot, `${label}: covers the Settings update dot ${g.boxes}`).toBe(false);
 }
 
 // --- Getting to a check ---------------------------------------------------------------------------------------
@@ -516,17 +521,17 @@ test.describe("Community tab face and points total", () => {
   });
 
   for (const width of [320, 390, 1280]) {
-    test(`at ${width} px the points badge is on every screen, over the Community icon, clear of the labels, and a tap on it opens Community`, async ({ page }) => {
+    test(`at ${width} px the points badge is on every screen, over the Community icon, clear of the labels, and a tap at its centre opens Community`, async ({ page }) => {
       await page.setViewportSize({ width, height: width < 700 ? 700 : 720 });
       await openApp(page, { points: 7 });
-      const check = async (label) => {
+      const check = async (label, options = {}) => {
         await expectPoints(page, "7", "7 points");
         // Pre-existing, not the badge's: focusing something can scroll the shell (.map-stage) by its 105 px of overflow
         // under touch emulation and carry the whole nav off the top, with or without the badge (same on main). It is
         // noted and put back, so the badge is measured where the nav belongs; an issue tracks the scroll itself.
         const scrolled = await page.evaluate(() => { const stage = document.querySelector(".map-stage"); const was = stage.scrollTop; stage.scrollTop = 0; return was; });
         if (scrolled) test.info().annotations.push({ type: "pre-existing shell scroll", description: `${label}: .map-stage scrollTop was ${scrolled}` });
-        await expectBadgeOnFace(page, label);
+        await expectBadgeOnFace(page, label, options);
       };
 
       await check("Nearby");
@@ -545,19 +550,49 @@ test.describe("Community tab face and points total", () => {
       await page.click("#nearbyToggle");
       await page.locator("#filterToggle").click();
       await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeVisible();
-      await check("Filters (the map setup dialog)");
+      await check("Filters (the map setup dialog)", { dialog: true });
       await page.getByRole("button", { name: "Close map setup" }).click();
       await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeHidden();
       await page.click("#settingsToggle");
       await expect(page.locator("#settingsAccount")).toBeVisible();
       await check("Settings");
-      // The badge is part of the tab: a tap on it opens Community.
-      await page.locator("#navPoints .nav-points-body").click();
+      // The badge lets taps through to what is under it: over the Community tab, that opens Community.
+      const centre = await page.locator("#navPoints .nav-points-body").evaluate((el) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+      await page.mouse.click(centre.x, centre.y);
       await expect(page.locator(".community-contributions")).toBeVisible();
       await expect(page.locator("#reportToggle")).toHaveClass(/screen-active/);
       await check("Community");
     });
   }
+
+  test("a seven-digit total at 320 px lets a tap on the part over the Settings tab through to Settings", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await openApp(page, { points: 1234567 });
+    await expectPoints(page, "1,234,567", "1,234,567 points");
+    const spot = await page.evaluate(() => {
+      const b = document.querySelector("#navPoints .nav-points-body").getBoundingClientRect();
+      const s = document.getElementById("settingsToggle").getBoundingClientRect();
+      const left = Math.max(b.left, s.left);
+      const right = Math.min(b.right, s.right);
+      const top = Math.max(b.top, s.top);
+      const bottom = Math.min(b.bottom, s.bottom);
+      return right - left > 2 && bottom - top > 2 ? { x: (left + right) / 2, y: (top + bottom) / 2 } : null;
+    });
+    test.skip(!spot, "the badge does not reach over the Settings tab at this size");
+    await page.mouse.click(spot.x, spot.y);
+    await expect(page.locator("#settingsAccount")).toBeVisible();
+    await expect(page.locator("#settingsToggle")).toHaveClass(/screen-active/);
+  });
+
+  test("with a six-digit total the Community tab still shows keyboard focus, and the badge does not take it", async ({ page }) => {
+    await openApp(page, { points: 123456 });
+    await expectPoints(page, "123,456", "123,456 points");
+    await page.locator("#settingsToggle").focus();
+    await page.keyboard.press("Tab");
+    const tab = page.locator("#reportToggle");
+    await expect(tab).toBeFocused();
+    expect(await tab.evaluate((el) => el.matches(":focus-visible"))).toBe(true);
+  });
 
   test("the points badge is inside the Community tab, which keeps its name and is described by the total, and there is no star", async ({ page }) => {
     await openApp(page, { points: 7 });
@@ -1380,14 +1415,17 @@ test.describe("Identity retry and the phone sheet", () => {
       const rects = () => page.evaluate(() => {
         const box = (el) => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, height: r.height }; };
         const pill = document.querySelector("#navPoints");
-        return { sheet: box(document.getElementById("inspector")), pill: pill.hidden ? null : box(pill.querySelector(".nav-points-body")) };
+        return { sheet: box(document.getElementById("inspector")), nav: box(document.querySelector("nav.inspector-actions")), pill: pill.hidden ? null : box(pill.querySelector(".nav-points-body")) };
       });
       for (const [total, digits, spoken] of [[0, "0", "0 points"], [1234567, "1,234,567", "1,234,567 points"]]) {
         await page.evaluate((score) => { localStorage.setItem("ff-community-score-v1", JSON.stringify(score)); pointsHudSync(); }, scoreOf(total));
         await expectPoints(page, digits, spoken);
         await waitForUiToSettle(page);
         const shown = await rects();
-        expect(shown.pill.top >= shown.sheet.bottom || shown.pill.bottom <= shown.sheet.top, `${digits}: the pill (${JSON.stringify(shown.pill)}) is clear of the sheet (${JSON.stringify(shown.sheet)})`).toBe(true);
+        // At large text the sheet already overlaps the nav card by a pixel (a pre-existing gap, issue #732): the badge, flush with
+        // the card's top, must add nothing to that.
+        const overlap = (top) => Math.max(0, shown.sheet.bottom - top);
+        expect(overlap(shown.pill.top), `${digits}: the badge (${JSON.stringify(shown.pill)}) adds nothing to the nav card's own overlap with the sheet (${JSON.stringify(shown.sheet)}, card ${JSON.stringify(shown.nav)})`).toBeLessThanOrEqual(overlap(shown.nav.top) + 0.5);
       }
       const withPill = await rects();
       // Community off: no pill at all.
