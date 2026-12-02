@@ -50,6 +50,31 @@ test.describe("Nearby filter rail", () => {
     await expect(rail(page)).toBeVisible();
   });
 
+  test("the header, rail band and list gap stay compact on a phone while pills keep a 40px touch target", async ({ page }, testInfo) => {
+    const m = await page.evaluate(() => {
+      const box = (sel) => { const el = document.querySelector(sel); return el ? el.getBoundingClientRect() : null; };
+      const title = box("#inspectorBody") && document.querySelector(".inspector-title-section").getBoundingClientRect();
+      const railBox = box("#inspectorBody .filter-rail");
+      const pillBox = box("#inspectorBody .rail-pill");
+      const list = document.querySelector("#inspectorBody .nearest-item, #inspectorBody .nearby-empty, #inspectorBody .nearest-list");
+      const listTop = list ? list.getBoundingClientRect().top : null;
+      return { title: title.height, rail: railBox.height, pill: pillBox.height, gap: listTop === null ? null : listTop - railBox.bottom, railTop: railBox.top };
+    });
+    console.log("NEARBY_HEADER_METRICS", testInfo.project.name, JSON.stringify(m));
+    expect(m.pill).toBeGreaterThanOrEqual(40);
+    if (testInfo.project.name === "mobile") {
+      expect(m.rail, "rail band height").toBeLessThanOrEqual(60);
+      expect(m.title, "title section height").toBeLessThanOrEqual(84);
+      if (m.gap !== null) expect(m.gap, "gap between rail and list").toBeLessThanOrEqual(8);
+    }
+  });
+
+  test("the Everything pill is the last pill in the rail", async ({ page }) => {
+    const keys = await rail(page).locator("[data-rail-key]").evaluateAll((els) => els.map((el) => el.dataset.railKey));
+    expect(keys.length).toBeGreaterThan(2);
+    expect(keys[keys.length - 1]).toBe("all-nearby");
+  });
+
   test("plain Nearby shows top-level categories, each enabled group counting its subcategories that are on", async ({ page }) => {
     // The reader's saved filters are the starting selection, so their groups read as pressed.
     // Nature's defaults are Trees and Cows out of its three subcategories.
