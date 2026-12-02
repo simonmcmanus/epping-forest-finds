@@ -8,6 +8,10 @@ const { setup, holdRingFraming, tapCanvasPoint, waitForUiToSettle, installBadgeT
 test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 10 }, permissions: ["geolocation"] });
 test.beforeEach(async ({ page }) => { await installBadgeTappableProbe(page); });
 
+// These specs are about groups. The default Nearby frame draws the nearest five as numbered dots, never in a badge, so
+// each starts from the zoomed-out view where group members collide into badges (holdRingFraming).
+const setupOnRing = async (page) => { await setup(page); await holdRingFraming(page); };
+
 // mode: true = the smallest tappable group, which zooms in far enough on expansion to split into single pins that can be
 // tapped on the map; "largest" = the largest; "nesting" = the first group whose inner half (what drillIntoInnerGroup takes)
 // needs a smaller walking radius than the group itself, so the two levels really borrow different radii. Which group comes
@@ -82,7 +86,7 @@ function drillIntoInnerGroup(page) {
 
 test.describe("Back returns to the expanded group", () => {
   test("a place picked from the list: Back, Forward and the inspector's back arrow all return to the same group", async ({ page }) => {
-    await setup(page);
+    await setupOnRing(page);
     const realRadius = await page.evaluate(() => state.walkingDistanceMinutes);
     await tapGroupOnMap(page);
     const before = await page.evaluate(GROUP_SUMMARY);
@@ -123,7 +127,7 @@ test.describe("Back returns to the expanded group", () => {
   });
 
   test("a place selected from the map rather than the list also returns to the group on Back", async ({ page }) => {
-    await setup(page);
+    await setupOnRing(page);
     await tapGroupOnMap(page, true);
     const before = await page.evaluate(GROUP_SUMMARY);
     const pin = await page.evaluate(() => {
@@ -149,8 +153,7 @@ test.describe("Back returns to the expanded group", () => {
   });
 
   test("two nested group levels retrace one at a time, ending on the reader's own radius", async ({ page }) => {
-    await setup(page);
-    await holdRingFraming(page);
+    await setupOnRing(page);
     const realRadius = await page.evaluate(() => state.walkingDistanceMinutes);
     await tapGroupOnMap(page);
     const outer = await page.evaluate(GROUP_SUMMARY);
@@ -182,7 +185,7 @@ test.describe("Back onto an expanded group from other screens", () => {
     ["Filters", () => openFiltersScreen()],
   ]) {
     test(`Back from ${name} restores the group with that screen closed, and nothing drops it afterwards`, async ({ page }) => {
-      await setup(page);
+      await setupOnRing(page);
       await tapGroupOnMap(page);
       const before = await page.evaluate(GROUP_SUMMARY);
       await page.evaluate(open);
@@ -201,7 +204,7 @@ test.describe("Back onto an expanded group from other screens", () => {
   }
 
   test("a group left by dragging the map is not re-expanded by Back from a place picked afterwards", async ({ page }) => {
-    await setup(page);
+    await setupOnRing(page);
     const realRadius = await page.evaluate(() => state.walkingDistanceMinutes);
     await tapGroupOnMap(page);
     const box = await page.locator("#mapCanvas").boundingBox();
@@ -251,7 +254,7 @@ test.describe("A group left in place stays left", () => {
 
   for (const how of ["wheel", "slider", "drag"]) {
     test(`after a ${how}, Back from a picked place and then Forward onto that entry both show the plain view`, async ({ page }) => {
-      await setup(page);
+      await setupOnRing(page);
       await tapGroupOnMap(page);
       await leaveBy(page, how);
       await page.locator("#inspectorBody .nearest-item").first().click();
@@ -278,7 +281,7 @@ test.describe("A group left in place stays left", () => {
 
 test.describe("Rapid history steps", () => {
   test("Back, Forward, Back in one task ends on a screen that matches its entry, with every selection hold released", async ({ page }) => {
-    await setup(page);
+    await setupOnRing(page);
     await tapGroupOnMap(page);
     const before = await page.evaluate(GROUP_SUMMARY);
     await page.locator("#inspectorBody .nearest-item").first().click();
@@ -333,7 +336,7 @@ test.describe("Back before the place's exit fade has finished (motion enabled)",
 
   for (const headingUp of [false, true]) {
     test(`makes one camera move and releases the selection hold${headingUp ? " with the phone held up" : ""}`, async ({ page }) => {
-      await setup(page);
+      await setupOnRing(page);
       await page.emulateMedia({ reducedMotion: "no-preference" });
       if (headingUp) {
         await page.evaluate(() => {
@@ -396,7 +399,7 @@ test.describe("Back before the place's exit fade has finished (motion enabled)",
 
 test.describe("Back from Filters onto a group with the phone held up (motion enabled)", () => {
   test("makes one camera move and leaves no pins held", async ({ page }) => {
-    await setup(page);
+    await setupOnRing(page);
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.evaluate(() => {
       state.compassHeadingTarget = 40;
@@ -437,8 +440,7 @@ test.describe("Back from Filters onto a group with the phone held up (motion ena
 
 test.describe("Back from a place picked inside nested groups", () => {
   test("two quick Back presses end on the outer group with its radius and the reader's own radius to give back", async ({ page }) => {
-    await setup(page);
-    await holdRingFraming(page);
+    await setupOnRing(page);
     const realRadius = await page.evaluate(() => state.walkingDistanceMinutes);
     await tapGroupOnMap(page, "nesting");
     const outer = await page.evaluate(GROUP_SUMMARY);
@@ -468,8 +470,7 @@ test.describe("The Nearby list after Back from a place picked in a group", () =>
   // opens at the top with nothing focused. Nothing records or restores a scroll offset or a focused row, and
   // nothing leaves focus on a row that no longer exists.
   test("opens at the top with focus released, not stranded on a removed row", async ({ page }) => {
-    await setup(page);
-    await holdRingFraming(page);
+    await setupOnRing(page);
     await tapGroupOnMap(page, "largest");
     const scroller = () => page.evaluate(() => {
       const el = document.querySelector("#inspectorBody").closest(".inspector-scroll");
@@ -500,8 +501,7 @@ test.describe("The Nearby list after Back from a place picked in a group", () =>
 
 test.describe("Back after a deliberate camera arc with the phone held up (motion enabled)", () => {
   test("the restore is not mistaken for the arc already in flight, and lands on the group's own framing", async ({ page }) => {
-    await setup(page);
-    await holdRingFraming(page);
+    await setupOnRing(page);
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.evaluate(() => {
       state.compassHeadingTarget = 40;
