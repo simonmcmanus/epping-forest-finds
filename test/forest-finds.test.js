@@ -1663,6 +1663,61 @@ test("a burst of writes from another tab frames the Community marks once, on the
   });
 });
 
+async function withFitProbe(run) {
+  await withLiveCommunityScreen(ONE_MARK_LOG, () => {
+    let framesOwn = true;
+    const originalFrames = app.swapGlobalFunction("communityFramesOwnMarksOnly", () => framesOwn);
+    let fits = 0;
+    const originalFit = app.swapGlobalFunction("fitCommunityOwnMarks", () => { fits += 1; });
+    const originalDraw = app.swapGlobalFunction("requestDraw", () => {});
+    try {
+      run({ fits: () => fits, setFramesOwn: (value) => { framesOwn = value; }, changed: communityGlobal("communityMarksChanged") });
+    } finally {
+      app.swapGlobalFunction("communityFramesOwnMarksOnly", originalFrames);
+      app.swapGlobalFunction("fitCommunityOwnMarks", originalFit);
+      app.swapGlobalFunction("requestDraw", originalDraw);
+    }
+  });
+}
+
+test("closing the Community screen before the queued frame lands makes no fit, and the next visit still fits", async () => {
+  await withFitProbe(({ fits, changed }) => {
+    withCountedCalls([], (counts, flush) => {
+      changed();
+      app.state.selected = { type: "tree", item: null };
+      flush();
+      assert.equal(fits(), 0, "the screen was left before the frame");
+      app.state.selected = { type: "community", item: null };
+      changed();
+      flush();
+      assert.equal(fits(), 1, "a new visit is not blocked by the frame the old one left behind");
+    });
+  });
+});
+
+test("a user who walks into the forest before the queued frame lands is not refitted to their marks", async () => {
+  await withFitProbe(({ fits, setFramesOwn, changed }) => {
+    withCountedCalls([], (counts, flush) => {
+      changed();
+      setFramesOwn(false);
+      flush();
+      assert.equal(fits(), 0);
+    });
+  });
+});
+
+test("where animation frames are unavailable the Community fit runs at once, once", async () => {
+  await withFitProbe(({ fits, changed }) => {
+    const raf = app.swapGlobalFunction("requestAnimationFrame", undefined);
+    try {
+      changed();
+      assert.equal(fits(), 1);
+    } finally {
+      app.swapGlobalFunction("requestAnimationFrame", raf);
+    }
+  });
+});
+
 test("the Community screen's grouping never overwrites the main map's group memory", () => {
   resetData(app);
   const tree = (id, step) => ({ id, commonName: "Oak", ...makePoint(app, COMMUNITY_TEST_LAT, step * 1e-4) });
