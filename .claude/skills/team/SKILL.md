@@ -268,6 +268,7 @@ check is actionable as soon as it completes, even while other checks on the head
   PR (`unstable` alone is ordinary pending CI; a completed failing check is the first bullet);
 - a draft that is all-green with no recorded outcome;
 - a final-head review that failed or reported blockers/majors on the current head;
+- `bodyFindings` greater than zero on a bot review of the current head (new or changed count);
 - outstanding in-scope work (section 5a) or a follow-up not yet filed as an issue.
 
 Unchanged pending CI or a missing `verified` label stays non-actionable. Fetch full logs only for

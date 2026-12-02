@@ -19,8 +19,8 @@ agents; report the next action to the lead. No agent should race a per-comment a
 
 1. Verify current head, required checks/run URLs, unresolved thread IDs, visual acceptance and human
    review state. A bot review with `bodyFindings` carries that many findings in its body, on unchanged
-   lines, and has no thread: read the review body with `pull_request_read` (the `reviewId` in the
-   status) and treat each note as a finding. The status gives only the count and id, never the text.
+   lines, and has no thread: read the review body with `pull_request_read` (method `get_reviews`,
+   matched by the status's `reviewId`) and treat each note as a finding. The status gives only the count and id, never the text.
    Expand only new/actionable items; read detailed logs for failures, not every green
    job or the whole unchanged PR conversation on every event.
 2. For red CI compare individual test ID, project and error signature with CI on the base SHA.

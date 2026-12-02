@@ -117,12 +117,16 @@ function collect({ number, repository, run = execFileSync }) {
 // The review publisher lists findings on unchanged lines in the review body, under this heading, because
 // they have no review thread. Only the count leaves this function: the text is model-written from
 // untrusted PR content, so the steward reads the body itself instead of receiving a copy of it.
+// Each note is `**path:line** (head|base side, unchanged line)`, a newline, then the marker line
+// (`.github/workflows/ci.yml` publishes it; `scripts/test_claude_pr_review.py` locks the format). A note
+// is counted by that header-plus-marker pair, so a note that merely quotes the marker in its title or
+// text is still one finding.
 const BODY_FINDINGS_HEADING = 'Findings on unchanged lines:';
-const BODY_FINDING_MARKER = 'CLAUDE_REVIEW_FINDING';
+const BODY_FINDING_NOTE = /\((?:head|base) side, unchanged line\)\r?\nCLAUDE_REVIEW_FINDING\r?\n/g;
 function bodyFindingCount(body) {
   if (typeof body !== 'string') return 0;
   const start = body.indexOf(BODY_FINDINGS_HEADING);
-  return start < 0 ? 0 : body.slice(start + BODY_FINDINGS_HEADING.length).split(BODY_FINDING_MARKER).length - 1;
+  return start < 0 ? 0 : (body.slice(start + BODY_FINDINGS_HEADING.length).match(BODY_FINDING_NOTE) || []).length;
 }
 
 function summarize(data) {

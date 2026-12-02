@@ -250,6 +250,30 @@ test('a finding marker that appears before the unchanged-lines heading is not co
   pr(data).reviews.nodes[0].body = `${body}\n\nFindings on unchanged lines:\n\n${notes[1]}`;
   assert.equal(reviewOf(data).bodyFindings, 1, 'only the note after the heading counts');
 });
+// Notes whose model-written title and text quote the marker (plausible: this repo's workflow, script and
+// tests all contain it) are still one finding each.
+const quotingNotes = [
+  '**scripts/pr-status.js:117** (head side, unchanged line)\nCLAUDE_REVIEW_FINDING\n[P2] Counts CLAUDE_REVIEW_FINDING twice\n\nThe heading is followed by CLAUDE_REVIEW_FINDING in prose.',
+  '**.github/workflows/ci.yml:327** (base side, unchanged line)\nCLAUDE_REVIEW_FINDING\n[P3] Marker line quoted\n\nThe publisher writes:\nCLAUDE_REVIEW_FINDING\n[P1] a quoted title',
+];
+test('a finding whose title or text quotes the marker is still counted once', () => {
+  const data = response();
+  pr(data).reviews.nodes.push(botReview('CHANGES_REQUESTED', reviewBody(...quotingNotes)));
+  assert.equal(reviewOf(data).bodyFindings, 2);
+  assert.equal(reviewOf(data).reviewId, 'review7');
+});
+test('findings are counted the same when GitHub returns the review body with CRLF line endings', () => {
+  const data = response();
+  pr(data).reviews.nodes.push(botReview('CHANGES_REQUESTED', reviewBody(...quotingNotes).replace(/\n/g, '\r\n')));
+  assert.equal(reviewOf(data).bodyFindings, 2);
+});
+test('a bare marker line under the heading with no note header reports no body findings', () => {
+  const data = response();
+  pr(data).reviews.nodes.push(botReview('CHANGES_REQUESTED', `${reviewBody()}\n\nFindings on unchanged lines:\n\nCLAUDE_REVIEW_FINDING\n[P2] Stray marker\n\nNo note header precedes it.`));
+  const review = reviewOf(data);
+  assert.deepEqual(review, { author: 'github-actions[bot]', bot: true, state: 'CHANGES_REQUESTED', currentHead: true });
+  assert.ok(!('bodyFindings' in review) && !('reviewId' in review));
+});
 test('a missing, null or non-string review body reports no body findings', () => {
   for (const body of [undefined, null, 42, { text: reviewBody(...notes) }, ['Findings on unchanged lines:\nCLAUDE_REVIEW_FINDING']]) {
     const data = response();
