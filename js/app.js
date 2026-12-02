@@ -3304,7 +3304,7 @@ function filterRailHtml() {
     return `<button class="rail-pill${on ? " is-on" : ""}" type="button" data-rail-key="${item.key}" aria-pressed="${on}">${appIconHtml(item.icon)}<span>${escapeHtml(item.label)}</span>${status}</button>`;
   }).join("");
   return `<nav class="filter-rail" aria-label="Filter nearby places">` +
-    `<div class="rail-pills">${allPill}${pills}</div>` +
+    `<div class="rail-pills">${pills}${allPill}</div>` +
     `</nav>`;
 }
 

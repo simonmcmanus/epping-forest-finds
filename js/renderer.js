@@ -3349,12 +3349,22 @@ function communityIconLookup() {
     // The last build may be this screen's own from the previous visit, with that visit's grouping.
     _panMarkerCache = null;
   }
-  const marks = typeof communityMapMarks === "function" ? communityMapMarks() : [];
+  // Rebuilt only when an input of communityMapMarks() changes (see communityMarksVersion, js/community.js): the
+  // version, the register's trees (replaced when they arrive late), or the function itself.
+  const source = typeof communityMapMarks === "function" ? communityMapMarks : null;
+  const version = typeof communityMarksVersion === "number" ? communityMarksVersion : 0;
+  const trees = state.trees;
+  const treeCount = trees ? trees.length : 0;
   const cache = _communityLookupCache;
+  if (cache && cache.source === source && cache.version === version && cache.trees === trees && cache.treeCount === treeCount) return cache.lookup;
+  const marks = source ? source() : [];
   if (cache && cache.items.length === marks.length && marks.every((mark, i) => {
     const item = cache.items[i];
     return item.key === mark.key && item.latitude === mark.lat && item.longitude === mark.lon && item.kind === mark.kind;
-  })) return cache.lookup;
+  })) {
+    cache.source = source; cache.version = version; cache.trees = trees; cache.treeCount = treeCount;
+    return cache.lookup;
+  }
   const previous = new Map();
   if (cache) for (const item of cache.items) previous.set(item.key, item);
   const items = marks.map((mark) => {
@@ -3363,7 +3373,7 @@ function communityIconLookup() {
     return { key: mark.key, kind: mark.kind, latitude: mark.lat, longitude: mark.lon, point: projectLonLat(mark.lon, mark.lat) };
   });
   const lookup = Object.freeze({ ...COMMUNITY_EMPTY_ICON_LOOKUP, [COMMUNITY_MARKER_TYPE]: new Set(items) });
-  _communityLookupCache = { items, lookup };
+  _communityLookupCache = { items, lookup, source, version, trees, treeCount };
   return lookup;
 }
 
@@ -3847,7 +3857,7 @@ function drawSelectedOverlay(ctx, toScreen) {
       const selectedTree = state.selected.item;
       const selectedTreeSrc = treeSpeciesIconPath(selectedTree.commonName, selectedTree.latinName) || iconPath("tree");
       // The tree being opened or headed to keeps its gold ring and glow while it is still worth checking.
-      const highValue = typeof communityTreeHighValue === "function" && Boolean(communityTreeHighValue(selectedTree));
+      const highValue = typeof communitySelectedTreeHighValue === "function" && Boolean(communitySelectedTreeHighValue(selectedTree));
       drawDestinationIcon(ctx, selectedTreeSrc, point.x, point.y, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale, highValue);
     }
     ctx.restore();

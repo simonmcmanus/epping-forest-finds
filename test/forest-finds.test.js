@@ -329,8 +329,8 @@ function loadAppForTests({ localStorage: initialLocalStorage = {} } = {}) {
       const handlers = windowListeners.get(type);
       if (handlers) handlers.delete(handler);
     },
-    dispatchEvent(type) {
-      for (const handler of windowListeners.get(type) || []) handler({ type });
+    dispatchEvent(type, detail = {}) {
+      for (const handler of windowListeners.get(type) || []) handler({ type, ...detail });
     },
     matchMedia() { return { matches: false, addEventListener() {}, removeEventListener() {} }; },
   };
@@ -401,11 +401,24 @@ function loadAppForTests({ localStorage: initialLocalStorage = {} } = {}) {
     // throwing on a missing global.
     Image: function Image() { this.complete = false; this.naturalWidth = 0; },
     URLSearchParams,
+    AbortSignal,
     URL,
     crypto: globalThis.crypto,
     localStorage,
   };
   context.globalThis = context;
+  // js/adventure.js is not loaded here (its offer logic would run on every fix), so the one question the
+  // community code asks of it is answered from the same saved state.
+  context.treeAdventureActiveTarget = () => {
+    try {
+      const active = JSON.parse(localStorage.getItem("ff-tree-adventure-active-v1") || "null");
+      return active && active.status !== "complete" ? active : null;
+    } catch { return null; }
+  };
+  context.treeAdventureTargetIsActive = (target) => {
+    const active = context.treeAdventureActiveTarget();
+    return Boolean(active && active.target === target);
+  };
 
   const script = appSource
     .replace(/\n\s*boot\(\);\s*\n/, "\n")
@@ -418,6 +431,9 @@ globalThis.__forestFindsTest = {
   // Replaces a top-level app function (a global in this sandbox) and returns the original, so a
   // test can count how often a hot path reaches an expensive helper. Restore it with the return.
   swapGlobalFunction(name, fn) { const previous = globalThis[name]; globalThis[name] = fn; return previous; },
+  // The account the page last heard from /api/auth/me wins over storage (js/community.js), so a test that
+  // seeds the account in storage forgets the last test's answer first.
+  forgetCommunityAccountAnswer() { communityAccountMemory = undefined; communityAccountDevicesMemory = {}; },
   setFindLandingSelectionPending(value) { findLandingSelectionPending = Boolean(value); },
   drawEnvironment,
   draw,
@@ -922,11 +938,14 @@ globalThis.__forestFindsTest = {
   communityWriteLocal,
   communityHighValueKind,
   communityHighValueNote,
+  communitySubmitReport,
+  communityReadLocal,
   communitySectionInnerHtml,
   clusterHasHighValueTree,
   communityPointsText,
   communityRangeNoteText,
   communityTreeHighValue,
+  communitySelectedTreeHighValue,
   communityNearestRowStateClass,
   communityNearestClueSlotHtml,
   communityRefreshStatusSlots,
@@ -1455,6 +1474,276 @@ test("panning the Community marks moves them instead of regrouping every frame",
       }
       assert.equal(counts.buildMapMarkers, 1);
     });
+  });
+});
+
+// The real communityMapMarks() on the Community screen, fed from storage. Each test below changes one input of
+// it and checks the marks the map would draw (the lookup the draw and the hit test both use), so a change that
+// the lookup's cache failed to notice shows as a mark that did not move.
+const COMMUNITY_LOG_KEY_FOR_TEST = "ff-community-local-v1";
+const COMMUNITY_STORAGE_KEYS_FOR_TEST = ["ff-community-local-v1", "ff-community-local-v1:devtwo", "ff-community-local-v1:abcdefghij0123456789wxyz", "ff-community-device-v1", "ff-community-account-v1", "ff-community-account-devices-v1", "ff-community-linked-v1"];
+const communityStoredMark = (id, status, lon, extra = {}) => ({ id, status, ts: 1, lat: COMMUNITY_TEST_LAT, lon, ...extra });
+function communityGlobal(name) {
+  const fn = app.swapGlobalFunction(name, null);
+  app.swapGlobalFunction(name, fn);
+  return fn;
+}
+function communityDrawnKeys() {
+  return Object.values(app.activeIconLookup()).flatMap((set) => [...set]).map((item) => item.key).sort();
+}
+async function withLiveCommunityScreen(storage, run) {
+  resetData(app);
+  const saved = COMMUNITY_STORAGE_KEYS_FOR_TEST.map((key) => [key, app.localStorage.getItem(key)]);
+  COMMUNITY_STORAGE_KEYS_FOR_TEST.forEach((key) => app.localStorage.removeItem(key));
+  Object.entries(storage).forEach(([key, value]) => app.localStorage.setItem(key, typeof value === "string" ? value : JSON.stringify(value)));
+  const onlineBefore = app.navigator.onLine;
+  app.forgetCommunityAccountAnswer();
+  app.windowStub.dispatchEvent("storage", { key: null });
+  app.state.selected = { type: "community", item: null };
+  try {
+    await run();
+  } finally {
+    COMMUNITY_STORAGE_KEYS_FOR_TEST.forEach((key) => app.localStorage.removeItem(key));
+    saved.forEach(([key, value]) => { if (value != null) app.localStorage.setItem(key, value); });
+    app.navigator.onLine = onlineBefore;
+    app.state.selected = null;
+    app.state.trees = [];
+    app.forgetCommunityAccountAnswer();
+    app.swapGlobalFunction("fetch", async () => { throw new Error("fetch should not run in tests"); });
+    app.windowStub.dispatchEvent("storage", { key: null });
+    app.resetMarkerGroupMemory();
+  }
+}
+const ONE_MARK_LOG = { [COMMUNITY_LOG_KEY_FOR_TEST]: { "tree:1": communityStoredMark("a", "VERIFIED", 0) } };
+const SECOND_DEVICE_LOG = { "ff-community-local-v1:devtwo": { "tree:9": communityStoredMark("z", "VERIFIED", 5e-4) } };
+
+test("Community marks are read once, not on every frame or hit test, while nothing they depend on changes", async () => {
+  const log = Object.fromEntries(Array.from({ length: 300 }, (_, i) => [`tree:${i}`, communityStoredMark(`m${i}`, "VERIFIED", i * 1e-4)]));
+  await withLiveCommunityScreen({ [COMMUNITY_LOG_KEY_FOR_TEST]: log }, () => {
+    withCountedCalls(["communityMapMarks"], (counts) => {
+      for (let frame = 0; frame < 60; frame += 1) app.activeIconLookup();
+      assert.equal(counts.communityMapMarks, 1, "sixty frames and hit tests read the marks once");
+      assert.equal(communityDrawnKeys().length, 300);
+    });
+  });
+});
+
+test("a report saved on this device redraws on the Community screen", async () => {
+  await withLiveCommunityScreen(ONE_MARK_LOG, () => {
+    assert.equal(communityDrawnKeys().join(), "tree:1");
+    const local = communityGlobal("communityReadLocal")();
+    local["tree:2"] = communityStoredMark("b", "NOT_HERE", 1e-4);
+    communityGlobal("communityWriteLocal")(local);
+    assert.equal(communityDrawnKeys().join(), "tree:1,tree:2");
+  });
+});
+
+test("a report written by another tab redraws on the Community screen", async () => {
+  await withLiveCommunityScreen(ONE_MARK_LOG, () => {
+    assert.equal(communityDrawnKeys().join(), "tree:1");
+    // Another tab writes straight to storage; this tab only hears the "storage" event.
+    app.localStorage.setItem(COMMUNITY_LOG_KEY_FOR_TEST, JSON.stringify({ "tree:1": communityStoredMark("a", "VERIFIED", 0), "tree:3": communityStoredMark("c", "NOT_HERE", 2e-4) }));
+    app.windowStub.dispatchEvent("storage", { key: COMMUNITY_LOG_KEY_FOR_TEST });
+    assert.equal(communityDrawnKeys().join(), "tree:1,tree:3");
+  });
+});
+
+test("another tab linking a device, signing out or clearing storage redraws the Community marks", async () => {
+  await withLiveCommunityScreen({ ...ONE_MARK_LOG, ...SECOND_DEVICE_LOG, "ff-community-device-v1": "deviceone", "ff-community-account-v1": { signedIn: true, account: "acct1" } }, () => {
+    assert.equal(communityDrawnKeys().join(), "tree:1", "signed in, no device linked yet");
+    app.localStorage.setItem("ff-community-account-devices-v1", JSON.stringify({ acct1: "devtwo" }));
+    app.windowStub.dispatchEvent("storage", { key: "ff-community-account-devices-v1" });
+    assert.equal(communityDrawnKeys().join(), "tree:9", "the account's own device history");
+    app.localStorage.setItem("ff-community-account-v1", JSON.stringify({ signedIn: false }));
+    app.windowStub.dispatchEvent("storage", { key: "ff-community-account-v1" });
+    assert.equal(communityDrawnKeys().join(), "tree:1", "signed out in the other tab");
+    app.localStorage.removeItem("ff-community-local-v1");
+    app.windowStub.dispatchEvent("storage", { key: null });
+    assert.equal(communityDrawnKeys().length, 0, "another tab clearing storage empties the marks");
+  });
+});
+
+test("another tab restoring a recovery code redraws the Community marks for the device that tab now uses", async () => {
+  const code = "abcdefghij0123456789wxyz";
+  await withLiveCommunityScreen({
+    ...ONE_MARK_LOG,
+    [`ff-community-local-v1:${code}`]: { "tree:9": communityStoredMark("z", "VERIFIED", 5e-4) },
+    "ff-community-device-v1": "deviceone",
+    "ff-community-account-devices-v1": { acct1: code },
+    "ff-community-account-v1": { signedIn: true, account: "acct1" },
+  }, () => {
+    assert.equal(communityDrawnKeys().join(), "tree:9");
+    app.localStorage.setItem("ff-community-device-v1", code);
+    app.windowStub.dispatchEvent("storage", { key: "ff-community-device-v1" });
+    assert.equal(communityDrawnKeys().join(), "tree:1", "the code is that browser's own id, so its own history");
+  });
+});
+
+test("signing in and out on this tab redraws the Community marks for that account's history", async () => {
+  await withLiveCommunityScreen({
+    ...ONE_MARK_LOG, ...SECOND_DEVICE_LOG,
+    "ff-community-device-v1": "deviceone",
+    "ff-community-account-devices-v1": { acct1: "devtwo" },
+    "ff-community-linked-v1": "devtwo|acct1",
+  }, async () => {
+    app.navigator.onLine = true;
+    const renderAccount = app.swapGlobalFunction("communityRenderAccount", () => {}); // the account card is not what is under test
+    const account = (body) => app.swapGlobalFunction("fetch", async () => ({ ok: true, json: async () => body }));
+    assert.equal(communityDrawnKeys().join(), "tree:1");
+    account({ signedIn: true, account: "acct1" });
+    assert.equal(await communityGlobal("communityRefreshAccountOnce")(), "ok");
+    assert.equal(communityDrawnKeys().join(), "tree:9", "signed in: the account's own device history");
+    account({ signedIn: false });
+    assert.equal(await communityGlobal("communityRefreshAccountOnce")(), "ok");
+    assert.equal(communityDrawnKeys().join(), "tree:1", "signed out: this browser's history again");
+    app.swapGlobalFunction("communityRenderAccount", renderAccount);
+  });
+});
+
+test("linking an account to a device on this tab redraws the Community marks", async () => {
+  await withLiveCommunityScreen({
+    ...ONE_MARK_LOG, ...SECOND_DEVICE_LOG,
+    "ff-community-device-v1": "deviceone",
+    "ff-community-account-v1": { signedIn: true, account: "acct1" },
+  }, () => {
+    assert.equal(communityDrawnKeys().join(), "tree:1", "signed in, not linked yet");
+    communityGlobal("communitySaveAccountDevice")("acct1", "devtwo");
+    assert.equal(communityDrawnKeys().join(), "tree:9");
+  });
+});
+
+test("restoring a recovery code on this tab redraws the Community marks for the device it now uses", async () => {
+  const code = "abcdefghij0123456789wxyz";
+  await withLiveCommunityScreen({
+    ...ONE_MARK_LOG,
+    [`ff-community-local-v1:${code}`]: { "tree:9": communityStoredMark("z", "VERIFIED", 5e-4) },
+    "ff-community-device-v1": "deviceone",
+    "ff-community-account-devices-v1": { acct1: code },
+    "ff-community-account-v1": { signedIn: true, account: "acct1" },
+  }, async () => {
+    app.navigator.onLine = true;
+    const input = app.documentStub.getElementById("communityRestoreInput");
+    const inputValue = input.value;
+    input.value = code;
+    const drawnAtAdopt = [];
+    const adopt = app.swapGlobalFunction("communityAdoptServerReports", async () => { drawnAtAdopt.push(communityDrawnKeys().join()); return 0; });
+    const open = app.swapGlobalFunction("communityOpenContributions", async () => {});
+    try {
+      assert.equal(communityDrawnKeys().join(), "tree:9", "the account's own device (the code) is the scope before the restore");
+      await communityGlobal("communityRestore")();
+      assert.equal(drawnAtAdopt[0], "tree:9");
+      assert.equal(communityDrawnKeys().join(), "tree:1", "the code is now this browser's own id, so its own history");
+    } finally {
+      app.swapGlobalFunction("communityAdoptServerReports", adopt);
+      app.swapGlobalFunction("communityOpenContributions", open);
+      input.value = inputValue;
+    }
+  });
+});
+
+test("marks for trees the register has not loaded yet appear on the Community screen once the trees arrive", async () => {
+  await withLiveCommunityScreen({ [COMMUNITY_LOG_KEY_FOR_TEST]: { "tree:77": { id: "r", status: "VERIFIED", ts: 1 }, "tree:1": communityStoredMark("a", "VERIFIED", 0) } }, () => {
+    assert.equal(communityDrawnKeys().join(), "tree:1", "no position yet for tree 77");
+    app.state.trees = [{ recordNumber: 77, id: 77, latitude: COMMUNITY_TEST_LAT, longitude: 1e-3 }];
+    assert.equal(communityDrawnKeys().join(), "tree:1,tree:77");
+  });
+});
+
+test("a mark placed from a tree record moves to the tree's new position when the register's trees are replaced after the map was built", async () => {
+  await withLiveCommunityScreen({ [COMMUNITY_LOG_KEY_FOR_TEST]: { "tree:77": { id: "r", status: "VERIFIED", ts: 1 } } }, () => {
+    const lonOf = () => [...communityGlobal("communityMapMarks")().map((mark) => mark.lon)];
+    app.state.trees = [{ recordNumber: 77, id: 77, latitude: COMMUNITY_TEST_LAT, longitude: 1e-3 }];
+    assert.deepEqual(lonOf(), [1e-3]);
+    app.state.trees = [{ recordNumber: 77, id: 77, latitude: COMMUNITY_TEST_LAT, longitude: 2e-3 }, { recordNumber: 5, id: 5, latitude: COMMUNITY_TEST_LAT, longitude: 3e-3 }];
+    assert.deepEqual(lonOf(), [2e-3], "the replacement trees place the mark");
+    app.state.trees = [{ recordNumber: 5, id: 5, latitude: COMMUNITY_TEST_LAT, longitude: 3e-3 }];
+    assert.deepEqual(lonOf(), [], "a register without the tree leaves the mark unplaced");
+    const same = [{ recordNumber: 77, id: 77, latitude: COMMUNITY_TEST_LAT, longitude: 4e-3 }];
+    app.state.trees = same;
+    assert.deepEqual(lonOf(), [4e-3]);
+    same.push({ recordNumber: 78, id: 78, latitude: COMMUNITY_TEST_LAT, longitude: 5e-3 });
+    assert.deepEqual(lonOf(), [4e-3], "the same array grown by one tree still places the mark");
+  });
+});
+
+test("a burst of writes from another tab frames the Community marks once, on the latest marks", async () => {
+  await withLiveCommunityScreen(ONE_MARK_LOG, () => {
+    const framesOwn = app.swapGlobalFunction("communityFramesOwnMarksOnly", () => true);
+    const seen = [];
+    const fit = app.swapGlobalFunction("fitCommunityOwnMarks", () => { seen.push(communityGlobal("communityMapMarks")().length); });
+    try {
+      withCountedCalls([], (counts, flush) => {
+        const log = { "tree:1": communityStoredMark("a", "VERIFIED", 0) };
+        for (let n = 2; n <= 6; n += 1) {
+          log[`tree:${n}`] = communityStoredMark(`m${n}`, "NOT_HERE", n * 1e-4);
+          app.localStorage.setItem(COMMUNITY_LOG_KEY_FOR_TEST, JSON.stringify(log));
+          app.windowStub.dispatchEvent("storage", { key: COMMUNITY_LOG_KEY_FOR_TEST });
+        }
+        flush();
+        assert.deepEqual([...seen], [6], "one fit, made after the last write, framing all six marks");
+        app.windowStub.dispatchEvent("storage", { key: COMMUNITY_LOG_KEY_FOR_TEST });
+        flush();
+        assert.equal(seen.length, 2, "a later write is framed again");
+      });
+    } finally {
+      app.swapGlobalFunction("communityFramesOwnMarksOnly", framesOwn);
+      app.swapGlobalFunction("fitCommunityOwnMarks", fit);
+    }
+  });
+});
+
+async function withFitProbe(run) {
+  await withLiveCommunityScreen(ONE_MARK_LOG, () => {
+    let framesOwn = true;
+    const originalFrames = app.swapGlobalFunction("communityFramesOwnMarksOnly", () => framesOwn);
+    let fits = 0;
+    const originalFit = app.swapGlobalFunction("fitCommunityOwnMarks", () => { fits += 1; });
+    const originalDraw = app.swapGlobalFunction("requestDraw", () => {});
+    try {
+      run({ fits: () => fits, setFramesOwn: (value) => { framesOwn = value; }, changed: communityGlobal("communityMarksChanged") });
+    } finally {
+      app.swapGlobalFunction("communityFramesOwnMarksOnly", originalFrames);
+      app.swapGlobalFunction("fitCommunityOwnMarks", originalFit);
+      app.swapGlobalFunction("requestDraw", originalDraw);
+    }
+  });
+}
+
+test("closing the Community screen before the queued frame lands makes no fit, and the next visit still fits", async () => {
+  await withFitProbe(({ fits, changed }) => {
+    withCountedCalls([], (counts, flush) => {
+      changed();
+      app.state.selected = { type: "tree", item: null };
+      flush();
+      assert.equal(fits(), 0, "the screen was left before the frame");
+      app.state.selected = { type: "community", item: null };
+      changed();
+      flush();
+      assert.equal(fits(), 1, "a new visit is not blocked by the frame the old one left behind");
+    });
+  });
+});
+
+test("a user who walks into the forest before the queued frame lands is not refitted to their marks", async () => {
+  await withFitProbe(({ fits, setFramesOwn, changed }) => {
+    withCountedCalls([], (counts, flush) => {
+      changed();
+      setFramesOwn(false);
+      flush();
+      assert.equal(fits(), 0);
+    });
+  });
+});
+
+test("where animation frames are unavailable the Community fit runs at once, once", async () => {
+  await withFitProbe(({ fits, changed }) => {
+    const raf = app.swapGlobalFunction("requestAnimationFrame", undefined);
+    try {
+      changed();
+      assert.equal(fits(), 1);
+    } finally {
+      app.swapGlobalFunction("requestAnimationFrame", raf);
+    }
   });
 });
 
@@ -3380,6 +3669,13 @@ test("a filter set covering every category keeps every displayed pill pressed", 
   assertHasElement(html, '[aria-pressed="true"]');
   assertHasElement(html, ".rail-check");
   app.state.overviewFilters = [];
+});
+
+test("the Everything pill is the last pill in the Nearby filter rail", () => {
+  const keys = queryHtmlAll(app.filterRailHtml(), "[data-rail-key]").map((node) => node.attrs.get("data-rail-key"));
+  assert.ok(keys.length > 2, "the rail has several pills");
+  assert.equal(keys[keys.length - 1], "all-nearby", "Everything closes the rail");
+  assert.equal(keys.filter((key) => key === "all-nearby").length, 1);
 });
 
 test("tapping a rail pill narrows to it, a second pill adds to it, and un-pressing the last returns to Everything, all of it saved", () => {
@@ -16817,9 +17113,13 @@ test("a tree is high value only while checking it could still earn this walker s
 });
 
 test("high-value trees follow the shared overlay and this device's own reports, and change as soon as either does", () => {
-  const trees = ["910001", "910002", "910003", "910004"].map((recordNumber) => ({ recordNumber }));
+  const trees = ["910001", "910002", "910003", "910004"].map((recordNumber) => hvTree(recordNumber));
   const kinds = () => trees.map((tree) => app.communityTreeHighValue(tree));
+  const savedLocation = app.state.userLocation;
+  const savedMinutes = app.state.walkingDistanceMinutes;
   try {
+    app.state.userLocation = makePoint(app, HV_HERE.latitude, HV_HERE.longitude);
+    app.state.walkingDistanceMinutes = 5;
     app.communityWriteLocal({});
     setCommunityOverlay(0, {});
     assert.deepEqual(kinds(), ["", "", "", ""], "an overlay that has not arrived never reads as every tree being unchecked");
@@ -16846,6 +17146,8 @@ test("high-value trees follow the shared overlay and this device's own reports, 
     });
     assert.deepEqual(kinds(), ["unchecked", "", "", ""], "a fresh overlay is read at once: the second check has landed on the verified-once tree");
   } finally {
+    app.state.userLocation = savedLocation;
+    app.state.walkingDistanceMinutes = savedMinutes;
     app.communityWriteLocal({});
     setCommunityOverlay(0, {});
   }
@@ -16854,9 +17156,13 @@ test("high-value trees follow the shared overlay and this device's own reports, 
 });
 
 test("a Nearby tree row stands out as high value, never together with the verified tint, and never on other kinds of row", () => {
-  const trees = ["910011", "910012", "910013"].map((recordNumber) => ({ recordNumber, commonName: "Oak" }));
+  const trees = ["910011", "910012", "910013"].map((recordNumber) => ({ ...hvTree(recordNumber), commonName: "Oak" }));
   const [unchecked, verifiedOnce, confirmed] = trees;
+  const savedLocation = app.state.userLocation;
+  const savedMinutes = app.state.walkingDistanceMinutes;
   try {
+    app.state.userLocation = makePoint(app, HV_HERE.latitude, HV_HERE.longitude);
+    app.state.walkingDistanceMinutes = 5;
     app.communityWriteLocal({});
     setCommunityOverlay(0, {});
     assert.equal(app.communityNearestRowStateClass("tree", unchecked), "", "no overlay yet: no row stands out");
@@ -16886,6 +17192,8 @@ test("a Nearby tree row stands out as high value, never together with the verifi
     assert.equal(app.communityNearestRowStateClass("tree", unchecked), " is-verified", "a tree this walker verified is tinted green instead");
     assert.ok(!app.communityNearestClueSlotHtml("tree", unchecked).includes("Not checked yet"));
   } finally {
+    app.state.userLocation = savedLocation;
+    app.state.walkingDistanceMinutes = savedMinutes;
     app.communityWriteLocal({});
     setCommunityOverlay(0, {});
   }
@@ -16955,42 +17263,40 @@ test("the first-location adventure card carries no high-value sentence, so its +
 });
 
 test("a MOVED report on a high-value tree ends the high-value state and leaves the ordinary range note", () => {
-  try {
+  withWalker(() => {
     setCommunityOverlay(5, {});
-    const tree = { recordNumber: "950002" };
+    const tree = hvTree("950002");
     assert.equal(app.communityTreeHighValue(tree), "unchecked");
     app.communityWriteLocal({ "tree:950002": { id: "m", status: "MOVED", ts: 1 } });
     assert.equal(app.communityTreeHighValue(tree), "", "a local report exists");
     assert.equal(app.communityRangeNoteText("MOVED", "near", false, ""), "You'll get up to 2 points from this check");
-  } finally {
-    app.communityWriteLocal({});
-    setCommunityOverlay(0, {});
-  }
+  });
 });
 
 test("a map group glows when any tree inside it is high value, and not otherwise", () => {
-  const a = { recordNumber: "940001" };
-  const b = { recordNumber: "940002" };
+  const a = hvTree("940001");
+  const b = hvTree("940002");
   const pub = { id: "p" };
   const group = (trees) => ({ itemsByType: { tree: trees, landmark: [pub] } });
-  try {
-    app.communityWriteLocal({});
+  withWalker(() => {
     setCommunityOverlay(5, { "tree:940001": { s: "confirmed", n: 2, t: 1 } });
     assert.equal(app.clusterHasHighValueTree(group([a])), false, "only a confirmed tree");
     assert.equal(app.clusterHasHighValueTree(group([a, b])), true, "one unchecked tree among them");
     assert.equal(app.clusterHasHighValueTree({ itemsByType: { landmark: [pub] } }), false, "no trees at all");
     setCommunityOverlay(0, {});
     assert.equal(app.clusterHasHighValueTree(group([a, b])), false, "overlay not loaded");
-  } finally {
-    setCommunityOverlay(0, {});
-  }
+  });
 });
 
 test("the map asks which trees are high value without re-reading the saved reports for every tree on every frame", () => {
-  const trees = Array.from({ length: 60 }, (_, i) => ({ recordNumber: String(920000 + i) }));
+  const trees = Array.from({ length: 60 }, (_, i) => hvTree(String(920000 + i), 100 + i));
   const original = app.localStorage.getItem;
+  const savedLocation = app.state.userLocation;
+  const savedMinutes = app.state.walkingDistanceMinutes;
   let reads = 0;
   try {
+    app.state.userLocation = makePoint(app, HV_HERE.latitude, HV_HERE.longitude);
+    app.state.walkingDistanceMinutes = 5;
     app.communityWriteLocal({});
     setCommunityOverlay(5, { "tree:920001": { s: "verified", n: 1, t: 1 } });
     app.localStorage.getItem = function counted(key) { reads += 1; return original.call(this, key); };
@@ -17006,10 +17312,161 @@ test("the map asks which trees are high value without re-reading the saved repor
     assert.equal(app.communityTreeHighValue(trees[0]), "", "a write is picked up on the next frame");
     assert.equal(app.communityTreeHighValue(trees[1]), "second");
   } finally {
+    app.state.userLocation = savedLocation;
+    app.state.walkingDistanceMinutes = savedMinutes;
     app.localStorage.getItem = original;
     app.communityWriteLocal({});
     setCommunityOverlay(0, {});
   }
+});
+
+// A walker standing in the forest with a settled walking radius: the cue for a never-checked tree is judged
+// against where they are and how far they would walk.
+const HV_HERE = { latitude: 51.66, longitude: 0.04 };
+function hvTree(recordNumber, metresNorth = 20) {
+  return { recordNumber, latitude: HV_HERE.latitude + metresNorth / 111320, longitude: HV_HERE.longitude };
+}
+function withWalker(fn, { minutes = 5, at = HV_HERE } = {}) {
+  const savedLocation = app.state.userLocation;
+  const savedMinutes = app.state.walkingDistanceMinutes;
+  const restore = () => {
+    app.state.userLocation = savedLocation;
+    app.state.walkingDistanceMinutes = savedMinutes;
+    app.localStorage.removeItem("ff-tree-adventure-active-v1");
+    app.communityWriteLocal({});
+    setCommunityOverlay(0, {});
+  };
+  let result;
+  try {
+    app.state.userLocation = at ? makePoint(app, at.latitude, at.longitude) : null;
+    app.state.walkingDistanceMinutes = minutes;
+    app.communityWriteLocal({});
+    result = fn();
+  } catch (error) {
+    restore();
+    throw error;
+  }
+  if (result && typeof result.then === "function") return result.finally(restore);
+  restore();
+  return result;
+}
+
+test("a never-checked tree glows only within the walker's walking radius, so the cue is not on every tree", () => {
+  withWalker(() => {
+    setCommunityOverlay(5, { "tree:960090": { s: "verified", n: 1, t: 1 } });
+    const near = hvTree("960001", 100);
+    const far = hvTree("960002", 2000); // a 5 minute walk is about 417 m
+    assert.equal(app.communityTreeHighValue(near), "unchecked", "inside the radius");
+    assert.equal(app.communityTreeHighValue(far), "", "a never-checked tree far outside the radius does not glow");
+    assert.equal(app.communityNearestRowStateClass("tree", far), "", "nor does its Nearby row");
+    assert.ok(!app.communityNearestClueSlotHtml("tree", far).includes("Not checked yet"));
+    assert.equal(app.communityNearestRowStateClass("tree", near), " is-high-value");
+    const farSecond = { ...hvTree("960090", 2000) };
+    assert.equal(app.communityTreeHighValue(farSecond), "second", "a tree that needs a second check glows wherever it is visible");
+    app.state.walkingDistanceMinutes = 30;
+    assert.equal(app.communityTreeHighValue(far), "unchecked", "widening the radius brings it inside, with no other change");
+    app.state.walkingDistanceMinutes = 5;
+    assert.equal(app.communityTreeHighValue(far), "", "and narrowing it again takes the cue away");
+    assert.equal(app.communitySelectedTreeHighValue(far), "unchecked", "the open tree's pin keeps the cue its gold card carries, wherever it is");
+    app.localStorage.setItem("ff-tree-adventure-active-v1", JSON.stringify({ target: "tree:960002", startedAt: 1 }));
+    app.communityRefreshStatusSlots();
+    assert.equal(app.communitySelectedTreeHighValue(far), "", "except the adventure tree, whose card is plain");
+    app.localStorage.removeItem("ff-tree-adventure-active-v1");
+    app.communityRefreshStatusSlots();
+    assert.equal(app.clusterHasHighValueTree({ itemsByType: { tree: [far] } }), false);
+    assert.equal(app.clusterHasHighValueTree({ itemsByType: { tree: [far, near] } }), true);
+  });
+});
+
+test("with no real location a never-checked tree does not glow, but a tree needing a second check still does", () => {
+  withWalker(() => {
+    setCommunityOverlay(5, { "tree:960091": { s: "verified", n: 1, t: 1 } });
+    assert.equal(app.communityTreeHighValue(hvTree("960003", 20)), "", "no location, no unchecked cue");
+    assert.equal(app.communityTreeHighValue(hvTree("960091", 20)), "second");
+    app.state.userLocation = { ...makePoint(app, HV_HERE.latitude, HV_HERE.longitude), isDefault: true };
+    assert.equal(app.communityTreeHighValue(hvTree("960003", 20)), "", "the stand-in location is not a real fix");
+    app.state.userLocation = makePoint(app, HV_HERE.latitude, HV_HERE.longitude);
+    assert.equal(app.communityTreeHighValue(hvTree("960003", 20)), "unchecked", "a real fix brings the cue back");
+    // The tree's own check card still explains an unchecked tree without a fix ("Turn on location to earn points").
+    assert.ok(app.communitySectionHtml({ recordNumber: "960003", ...HV_HERE }).includes("community-check-high-value"));
+  }, { at: null });
+});
+
+test("the cue follows the walker as they move, without re-reading storage for every pin on every frame", () => {
+  const trees = Array.from({ length: 60 }, (_, i) => hvTree(String(961000 + i), 100 + i));
+  const original = app.localStorage.getItem;
+  let reads = 0;
+  withWalker(() => {
+    setCommunityOverlay(5, {});
+    app.localStorage.getItem = function counted(key) { reads += 1; return original.call(this, key); };
+    let glowing = 0;
+    for (let frame = 0; frame < 30; frame += 1) {
+      glowing = 0;
+      for (const tree of trees) if (app.communityTreeHighValue(tree)) glowing += 1;
+    }
+    assert.equal(glowing, 60);
+    assert.ok(reads <= 20, `thirty frames of sixty trees read storage ${reads} times; expected a handful`);
+    // Walk 3 km north: every one of those trees is now far outside the ring.
+    app.state.userLocation = makePoint(app, HV_HERE.latitude + 3000 / 111320, HV_HERE.longitude);
+    glowing = 0;
+    for (const tree of trees) if (app.communityTreeHighValue(tree)) glowing += 1;
+    assert.equal(glowing, 0, "walking away takes the cue off trees that are now out of reach");
+    assert.ok(reads <= 40, `moving re-read storage ${reads} times`);
+  });
+  app.localStorage.getItem = original;
+});
+
+test("the first-location adventure tree carries no cue on its map pin or Nearby row, matching its plain check card", () => {
+  withWalker(() => {
+    setCommunityOverlay(5, {});
+    const adventure = hvTree("960010", 30);
+    const ordinary = hvTree("960011", 30);
+    assert.equal(app.communityTreeHighValue(adventure), "unchecked", "before the adventure is offered it is an ordinary unchecked tree");
+    app.localStorage.setItem("ff-tree-adventure-active-v1", JSON.stringify({ target: "tree:960010", startedAt: 1 }));
+    app.communityRefreshStatusSlots();
+    assert.equal(app.communityTreeHighValue(adventure), "", "no gold pin on the adventure tree");
+    assert.equal(app.communityNearestRowStateClass("tree", adventure), "", "no gold row");
+    assert.ok(!app.communityNearestClueSlotHtml("tree", adventure).includes("Not checked yet"), "and no wording");
+    assert.equal(app.clusterHasHighValueTree({ itemsByType: { tree: [adventure] } }), false);
+    assert.equal(app.communityTreeHighValue(ordinary), "unchecked", "other trees are unaffected");
+    assert.ok(!app.communitySectionHtml({ recordNumber: "960010", ...HV_HERE }).includes("community-check-high-value"), "the card is plain, as before");
+  });
+});
+
+test("a tree others have verified, even twice, promises 2 points on its check card; an unchecked tree promises 1", () => {
+  withWalker(() => {
+    setCommunityOverlay(5, {
+      "tree:960020": { s: "verified", n: 1, t: 1 },
+      "tree:960021": { s: "confirmed", n: 2, t: 1 },
+    });
+    const note = (n) => visibleTextOf(app.communitySectionInnerHtml(`tree:${n}`, false, HV_HERE.latitude, HV_HERE.longitude, false, false));
+    const card = (recordNumber) => app.communitySectionHtml({ recordNumber, ...HV_HERE });
+    assert.ok(card("960020").includes("One person has checked this tree. Verify it within 10 m to earn 2 points."), "verified once");
+    assert.ok(note(960021).includes("You'll get 2 points from this check"), "a confirmed tree still pays the verify point and the confirmation point");
+    assert.ok(!card("960021").includes("community-check-high-value"), "a confirmed tree is not scarce, so the card does not glow");
+    assert.ok(!note(960022).includes("You'll get 2 points"), "an unchecked tree is not promised two");
+    assert.ok(card("960022").includes("Not verified yet"), "its sentence says 1 point plus 1 once confirmed");
+    // Before the overlay arrives nothing is known, so the ordinary one point stands.
+    setCommunityOverlay(0, {});
+    assert.ok(note(960021).includes("You'll get 1 point from this check"));
+  });
+});
+
+test("a verify of a tree another person had already verified adds both points at once, and older saved reports still count one", async () => {
+  await withWalker(async () => {
+    setCommunityOverlay(5, { "tree:960030": { s: "verified", n: 1, t: 1 }, "tree:960031": { s: "confirmed", n: 3, t: 1 } });
+    const target = (n) => ({ kind: "tree", target: `tree:${n}`, status: "VERIFIED", targetLat: HV_HERE.latitude, targetLon: HV_HERE.longitude });
+    await app.communitySubmitReport(target(960030));
+    await app.communitySubmitReport(target(960031));
+    await app.communitySubmitReport(target(960032));
+    const local = app.communityReadLocal();
+    const points = (key) => app.communityPendingScore({ [key]: local[key] }, 0).points;
+    assert.equal(points("tree:960030"), 2, "verified once before: the confirmation point is already certain");
+    assert.equal(points("tree:960031"), 2, "confirmed before: the server pays the same two");
+    assert.equal(points("tree:960032"), 1, "unchecked: only the verify point");
+    assert.equal(app.communityPendingScore({ "tree:1": { id: "old", status: "VERIFIED", ts: 1000 } }, 0).points, 1, "a report saved before this change keeps counting one");
+    assert.equal(app.communityPendingScore({ "tree:1": { id: "a", status: "VERIFIED", adventure: true, others: true, ts: 1000 } }, 0).points, 11, "the adventure's ten plus the confirmation point");
+  });
 });
 
 test("the check card's proximity tier follows the walker, and GPS jitter at an edge cannot flap it", () => {
