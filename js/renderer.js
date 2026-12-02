@@ -157,12 +157,74 @@ function roundedPinPath(ctx, x, y, left, top, width, height, radius, pointerHalf
   ctx.closePath();
 }
 
-function drawMapPinShape(ctx, x, y, size) {
+// The cue for a high-value tree (see communityHighValueKind, js/community.js): a soft gold halo and a thin
+// gold edge behind the pin, in the same gold the Nearby row's edge uses (--gold-tint's rgb and --c-reward).
+// Static, and well below the first-location highlight's pulsing disc, which still paints over it.
+// The two golds come from the shared tokens in css/inspector.css (read once, with these as the fallback), so the
+// map cue and the Nearby row's ring cannot drift apart.
+let _highValueGold = null;
+function highValueGold() {
+  if (_highValueGold) return _highValueGold;
+  const read = (name, fallback) => {
+    try { return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback; } catch { return fallback; }
+  };
+  const ring = read("--c-reward-rgb", "197, 139, 0");
+  _highValueGold = { ring, ringStyle: `rgba(${ring}, 0.7)`, halo: read("--c-reward-halo-rgb", "240, 184, 58") };
+  return _highValueGold;
+}
+const HIGH_VALUE_GLOW_REACH = 2.0;      // halo radius, in pin-head radii (R)
+const HIGH_VALUE_GLOW_SPRITE_PX = 128;
+let _highValueGlowSprite;
+
+// The halo is painted once into a small canvas and stamped per pin: no gradient or other object is
+// built per pin per frame. Null where a canvas cannot be made (the thin edge still draws).
+function highValueGlowSprite() {
+  if (_highValueGlowSprite !== undefined) return _highValueGlowSprite;
+  _highValueGlowSprite = null;
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = HIGH_VALUE_GLOW_SPRITE_PX;
+    const g = canvas.getContext("2d");
+    if (g) {
+      const mid = HIGH_VALUE_GLOW_SPRITE_PX / 2;
+      const haloRgb = highValueGold().halo;
+      const halo = g.createRadialGradient(mid, mid, 0, mid, mid, mid);
+      halo.addColorStop(0, `rgba(${haloRgb}, 0.45)`);
+      halo.addColorStop(0.5, `rgba(${haloRgb}, 0.33)`);
+      halo.addColorStop(0.75, `rgba(${haloRgb}, 0.14)`);
+      halo.addColorStop(1, `rgba(${haloRgb}, 0)`);
+      g.fillStyle = halo;
+      g.fillRect(0, 0, HIGH_VALUE_GLOW_SPRITE_PX, HIGH_VALUE_GLOW_SPRITE_PX);
+      _highValueGlowSprite = canvas;
+    }
+  } catch {}
+  return _highValueGlowSprite;
+}
+
+// Paints the cue behind a pin whose outline is the current path: the halo around the head, then a gold
+// stroke of the pin's own shape, whose inner half the pin's white fill covers.
+function drawHighValuePinGlow(ctx, cx, cy, R, size) {
+  const sprite = highValueGlowSprite();
+  if (sprite) {
+    const reach = R * HIGH_VALUE_GLOW_REACH;
+    ctx.drawImage(sprite, cx - reach, cy - reach, reach * 2, reach * 2);
+  }
+  // Round joins keep the pin's sharp tip from growing a spike; the pin's own outline is drawn after, as before.
+  const join = ctx.lineJoin;
+  ctx.strokeStyle = highValueGold().ringStyle;
+  ctx.lineWidth = Math.max(1.75, size * 0.07);
+  ctx.lineJoin = "round";
+  ctx.stroke();
+  ctx.lineJoin = join;
+}
+
+function drawMapPinShape(ctx, x, y, size, highValue = false) {
   const R = size * 0.32;
   const pH = R * 0.3;
   const cx = x;
   const cy = y - R - pH;
   roundedPinPath(ctx, x, y, x - R * 1.2, cy - R, R * 2.4, R * 2, R * 0.65, R * 0.3);
+  if (highValue) drawHighValuePinGlow(ctx, cx, cy, R, size);
   ctx.fillStyle = "white";
   ctx.fill();
   ctx.strokeStyle = "rgba(0,0,0,0.25)";
@@ -172,13 +234,13 @@ function drawMapPinShape(ctx, x, y, size) {
   return { cx, cy, R };
 }
 
-function drawPngMapIcon(ctx, src, x, y, size, motion = null) {
+function drawPngMapIcon(ctx, src, x, y, size, motion = null, highValue = false) {
   if (!src) return false;
   const img = getMapImage(src);
   if (!img.complete || !img.naturalWidth) return false;
 
   ctx.save();
-  const { cx, cy, R } = drawMapPinShape(ctx, x, y, size);
+  const { cx, cy, R } = drawMapPinShape(ctx, x, y, size, highValue);
   const iconSize = R * 1.85;
   let animated = false;
   if (motion) {
@@ -410,7 +472,6 @@ function drawOverlay() {
   // marker rectangles recorded by the draw above.
   drawUser(ctx, toScreen, isTilted, "label");
   drawNearbyAnchorMarker(ctx, toScreen);
-  drawCommunityMarks(ctx, toScreen);
   drawAdventureHighlight(ctx, toScreen);
   drawSelectedOverlay(ctx, toScreen);
   if (drawInspectorIconMotion(selectedIconMotionFrame())) _selectedIconMotionDrawn = true;
@@ -421,59 +482,55 @@ function drawOverlay() {
   }
 }
 
-// The Community screen highlights everything the user has marked: a coloured ring with a check
-// (verified), a cross (reported wrong) or a plus (a tree they added), over a soft halo so it reads
-// against any pin or footpath underneath. communityMapMarks() (js/community.js) says what and where.
-function drawCommunityMarks(ctx, toScreen) {
-  if (typeof communityMapMarks !== "function") return;
-  const onCommunityScreen = Boolean(state.selected) && state.selected.type === "community";
-  if (!onCommunityScreen) return;
-  const marks = communityMapMarks();
-  if (!marks.length) return;
-  if (!toScreen) toScreen = worldToScreen;
-  const dpr = pixelRatio();
-  const w = state.canvasLogicalWidth;
-  const h = state.canvasLogicalHeight;
-  for (const mark of marks) {
-    const p = toScreen(projectLonLat(mark.lon, mark.lat));
-    if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
-    if (p.x < -30 * dpr || p.y < -30 * dpr || p.x > w + 30 * dpr || p.y > h + 30 * dpr) continue;
-    const style = COMMUNITY_MARK_STYLE[mark.kind];
-    ctx.save();
+// The Community screen's marks: a coloured disc with a check (verified), a cross (reported wrong) or a plus
+// (a tree the user added), over a soft halo so it reads against any pin or footpath underneath. Kinds differ
+// by shape as well as colour. `radius` is the disc's (10.5 CSS px for a lone mark, a chip's for a group face).
+function drawCommunityDisc(ctx, kind, x, y, radius, withHalo) {
+  const style = COMMUNITY_MARK_STYLE[kind] || COMMUNITY_MARK_STYLE.questioned;
+  const k = radius / 10.5;
+  ctx.save();
+  if (withHalo) {
     ctx.beginPath();
-    ctx.arc(p.x, p.y, 18 * dpr, 0, Math.PI * 2);
+    ctx.arc(x, y, 18 * k, 0, Math.PI * 2);
     ctx.fillStyle = style.halo;
     ctx.fill();
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, 10.5 * dpr, 0, Math.PI * 2);
-    ctx.fillStyle = style.color;
-    ctx.fill();
-    ctx.lineWidth = 2 * dpr;
-    ctx.strokeStyle = "#fff";
-    ctx.stroke();
-    ctx.lineWidth = 2 * dpr;
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-    ctx.beginPath();
-    if (mark.kind === "verified") {
-      ctx.moveTo(p.x - 4.2 * dpr, p.y + 0.4 * dpr);
-      ctx.lineTo(p.x - 1.2 * dpr, p.y + 3.4 * dpr);
-      ctx.lineTo(p.x + 4.4 * dpr, p.y - 3 * dpr);
-    } else if (mark.kind === "added") {
-      ctx.moveTo(p.x - 4 * dpr, p.y);
-      ctx.lineTo(p.x + 4 * dpr, p.y);
-      ctx.moveTo(p.x, p.y - 4 * dpr);
-      ctx.lineTo(p.x, p.y + 4 * dpr);
-    } else {
-      ctx.moveTo(p.x - 3.6 * dpr, p.y - 3.6 * dpr);
-      ctx.lineTo(p.x + 3.6 * dpr, p.y + 3.6 * dpr);
-      ctx.moveTo(p.x + 3.6 * dpr, p.y - 3.6 * dpr);
-      ctx.lineTo(p.x - 3.6 * dpr, p.y + 3.6 * dpr);
-    }
-    ctx.strokeStyle = "#fff";
-    ctx.stroke();
-    ctx.restore();
   }
+  ctx.beginPath();
+  ctx.arc(x, y, radius, 0, Math.PI * 2);
+  ctx.fillStyle = style.color;
+  ctx.fill();
+  ctx.lineWidth = 2 * k;
+  ctx.strokeStyle = "#fff";
+  ctx.stroke();
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.beginPath();
+  if (kind === "verified") {
+    ctx.moveTo(x - 4.2 * k, y + 0.4 * k);
+    ctx.lineTo(x - 1.2 * k, y + 3.4 * k);
+    ctx.lineTo(x + 4.4 * k, y - 3 * k);
+  } else if (kind === "added") {
+    ctx.moveTo(x - 4 * k, y);
+    ctx.lineTo(x + 4 * k, y);
+    ctx.moveTo(x, y - 4 * k);
+    ctx.lineTo(x, y + 4 * k);
+  } else {
+    ctx.moveTo(x - 3.6 * k, y - 3.6 * k);
+    ctx.lineTo(x + 3.6 * k, y + 3.6 * k);
+    ctx.moveTo(x + 3.6 * k, y - 3.6 * k);
+    ctx.lineTo(x - 3.6 * k, y + 3.6 * k);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+// A lone Community mark, centred on its position. `size` is the pin size the pass hands every lone marker;
+// dividing out the zoom scale leaves the fixed-size disc, shrunk only by tilt and the merge animation.
+function drawCommunityMark(ctx, item, x, y, size) {
+  const unit = size / (MAP_PNG_ICON_SIZE * MAP_ICON_SCALE_UNSELECTED * mapEmojiScale());
+  if (!(unit > 0)) return false;
+  drawCommunityDisc(ctx, item.kind, x, y, 10.5 * unit, true);
+  return true;
 }
 
 // While the first-location veteran tree notice is open, the tree it names is picked out on the map:
@@ -1811,6 +1868,11 @@ function drawLayer(ctx, layer) {
 // Order of the categories: the tie-break for equal density, and the order a marker lists its
 // items in.
 const MARKER_TYPES = ["tree", "landmark", "cow", "path", "water"];
+// The Community screen's own marks (js/community.js communityMapMarks) are one more category of this
+// pass. They are kept out of MARKER_TYPES on purpose: that list is the categories a place can be selected
+// as (pinsHiddenBySelection, findHit), and the Community screen selects none of them.
+const COMMUNITY_MARKER_TYPE = "community";
+const MARKER_LOOKUP_TYPES = [...MARKER_TYPES, COMMUNITY_MARKER_TYPE];
 // Breathing room added around every marker's collision box.
 const MARKER_COLLISION_GAP_CSS_PX = 4;
 // Keep a lone pin's collision target comfortably tappable after its artwork shrinks with zoom.
@@ -1840,6 +1902,7 @@ function resetMarkerGroupMemory() {
 // Memory belongs to one kind of lookup, so a narrowed one (an expanded cluster's members, search
 // results, a held transition) never overwrites the main map's.
 function markerMemoryKey() {
+  if (communityScreenOpen()) return "community";
   if (selectionClusterGroup()) return "siblings";
   if (state.selectionTransition && state.selectionTransition.mapHeld) return "held";
   if (state.searchScreenOpen && state.searchHighlightResults.length) return "search";
@@ -2106,7 +2169,7 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false) {
   const cell = Math.max(groupBoxW, groupBoxH);
   const nodes = [];
   const nodeOfItem = new Map();
-  for (const type of MARKER_TYPES) {
+  for (const type of MARKER_LOOKUP_TYPES) {
     const set = lookup && lookup[type];
     if (!set) continue;
     for (const item of set) {
@@ -2662,6 +2725,8 @@ function markerItemIconSrc(type, item) {
       return clusterTreeIconSrc([item]);
     case "cow":
       return iconPath("cow");
+    case COMMUNITY_MARKER_TYPE:
+      return `vector:community-${item.kind}`;
     case "path":
       return iconPath("waymarked");
     case "water":
@@ -2697,13 +2762,14 @@ function clusterPreviewEntries(marker, byCategory = clusterKindsByCategory(marke
 
 function clusterKindsByCategory(marker) {
   const byCategory = [];
-  for (const type of MARKER_TYPES) {
+  for (const type of MARKER_LOOKUP_TYPES) {
     const items = marker.itemsByType[type];
     if (!items || !items.length) continue;
     const byKey = new Map();
     for (const item of items) {
       const src = markerItemIconSrc(type, item);
-      const key = type === "tree" ? `tree:${src}` : type === "landmark" ? `landmark:${landmarkClusterKey(item)}` : type;
+      const key = type === "tree" ? `tree:${src}` : type === "landmark" ? `landmark:${landmarkClusterKey(item)}`
+        : type === COMMUNITY_MARKER_TYPE ? `community:${item.kind}` : type;
       const entry = byKey.get(key);
       if (entry) entry.count++;
       else byKey.set(key, { key, src, count: 1, itemType: type });
@@ -2731,6 +2797,10 @@ function clusterOverflowEntries(marker, byCategory = clusterKindsByCategory(mark
 // corners, not what gives it a background. Draws nothing (leans on getMapImage's own redraw
 // once loaded) if the icon image hasn't finished loading yet.
 function drawClusterIconChip(ctx, x, y, src, chipR) {
+  if (typeof src === "string" && src.startsWith("vector:community-")) {
+    drawCommunityDisc(ctx, src.slice("vector:community-".length), x, y, chipR * 0.9, false);
+    return;
+  }
   if (src === "vector:underground" || src === "vector:national_rail") {
     ctx.save();
     ctx.beginPath();
@@ -2858,12 +2928,12 @@ function drawClusterMorePlus(ctx, geometry) {
 }
 
 // One artwork fills the head; two (the two most common kinds) sit side by side in it.
-function drawClusterMarker(ctx, x, y, count, iconSources, dpr, scale = 1, overflowSources = []) {
+function drawClusterMarker(ctx, x, y, count, iconSources, dpr, scale = 1, overflowSources = [], highValue = false) {
   const sources = iconSources.slice(0, 2);
   const b = clusterBadgeGeometry(x, y, count, dpr, scale);
   const u = b.unit;
   ctx.save();
-  const { cx, cy, R } = drawMapPinShape(ctx, x, y, b.size);
+  const { cx, cy, R } = drawMapPinShape(ctx, x, y, b.size, highValue);
   const stackSources = overflowSources.slice(0, 2);
   stackSources.forEach((src, i) => {
     const chip = clusterStackChipGeometry(x, y, count, dpr, scale, i, stackSources.length);
@@ -2894,18 +2964,32 @@ function drawClusterMarker(ctx, x, y, count, iconSources, dpr, scale = 1, overfl
   ctx.restore();
 }
 
+// A group carries the cue when any tree inside it is high value (other kinds never do). Memo hits only.
+function clusterHasHighValueTree(marker) {
+  if (typeof communityTreeHighValue !== "function") return false;
+  const trees = marker.itemsByType && marker.itemsByType.tree;
+  if (!trees) return false;
+  for (const tree of trees) if (communityTreeHighValue(tree)) return true;
+  return false;
+}
+
 // What a lone pin draws for one item, at `size`.
 function drawItemPin(ctx, type, item, x, y, size) {
-  if (type === "tree") return drawPngMapIcon(ctx, clusterTreeIconSrc([item]), x, y, size);
+  // Only a lone tree pin carries the high-value cue (never a cluster badge or another kind of pin).
+  if (type === "tree") {
+    const highValue = typeof communityTreeHighValue === "function" && Boolean(communityTreeHighValue(item));
+    return drawPngMapIcon(ctx, clusterTreeIconSrc([item]), x, y, size, null, highValue);
+  }
   if (type === "landmark") return drawLandmarkIcon(ctx, item, x, y, size);
   if (type === "cow") return drawPngMapIcon(ctx, iconPath("cow"), x, y, size);
   if (type === "path") return drawPngMapIcon(ctx, iconPath("waymarked"), x, y, size);
   if (type === "water") return drawPngMapIcon(ctx, iconPath("ponds"), x, y, size);
+  if (type === COMMUNITY_MARKER_TYPE) return drawCommunityMark(ctx, item, x, y, size);
   return false;
 }
 
 function markerItemType(marker, item) {
-  for (const type of MARKER_TYPES) {
+  for (const type of MARKER_LOOKUP_TYPES) {
     const items = marker.itemsByType[type];
     if (items && items.includes(item)) return type;
   }
@@ -2920,7 +3004,7 @@ function lonePinOpacity(type, item) {
 // A group is as strong as its strongest member, so a group of dimmed pins dims like its neighbours.
 function groupOpacity(marker) {
   let best = 0;
-  for (const type of MARKER_TYPES) {
+  for (const type of MARKER_LOOKUP_TYPES) {
     const items = marker.itemsByType[type];
     if (!items) continue;
     for (const item of items) {
@@ -3025,7 +3109,7 @@ function drawMapMarkers(ctx, markers, toScreen, tilted = false, options = {}) {
       const kinds = clusterKindsByCategory(marker);
       const overflow = clusterOverflowEntries(marker, kinds);
       drawClusterMarker(ctx, screenPt.x, screenPt.y, items.length,
-        clusterPreviewEntries(marker, kinds).map(entry => entry.src), dpr, groupScale, overflow.map(entry => entry.src));
+        clusterPreviewEntries(marker, kinds).map(entry => entry.src), dpr, groupScale, overflow.map(entry => entry.src), clusterHasHighValueTree(marker));
     } else {
       const type = marker.itemType;
       const animation = filterPinAnimationFor(items[0]);
@@ -3242,11 +3326,42 @@ function buildSearchIconLookup() {
 // while it has matches to show, the ordinary Nearby/Filter/Settings/Report set otherwise (an
 // open Search screen with no query yet, or too short a query, falls back to this too -- see
 // searchResultsHtml/updateSearchHighlight, js/app.js).
-// On the Community screen the map shows only what the user has marked (drawCommunityMarks), so no
+// On the Community screen the map shows only what the user has marked (communityIconLookup), so no
 // ordinary pins are drawn or tappable underneath.
 const COMMUNITY_EMPTY_ICON_LOOKUP = Object.freeze({
   tree: new Set(), landmark: new Set(), cow: new Set(), path: new Set(), water: new Set(), outOfRadius: new Set(),
 });
+// Marks as an icon lookup, so the one marker pass groups them like any pin. communityMapMarks() makes new
+// objects on every call, but seed memory, the pan cache and join animations are keyed by item identity, so a
+// mark keeps one item for as long as its key, position and kind hold, and the lookup keeps one identity
+// until a mark changes. Each visit to the screen (openCommunity makes a fresh state.selected) groups from scratch.
+let _communityLookupCache = null;
+let _communityVisit = null;
+function communityIconLookup() {
+  if (_communityVisit !== state.selected) {
+    _communityVisit = state.selected;
+    _markerMemory.delete("community");
+    // The last build may be this screen's own from the previous visit, with that visit's grouping.
+    _panMarkerCache = null;
+  }
+  const marks = typeof communityMapMarks === "function" ? communityMapMarks() : [];
+  const cache = _communityLookupCache;
+  if (cache && cache.items.length === marks.length && marks.every((mark, i) => {
+    const item = cache.items[i];
+    return item.key === mark.key && item.latitude === mark.lat && item.longitude === mark.lon && item.kind === mark.kind;
+  })) return cache.lookup;
+  const previous = new Map();
+  if (cache) for (const item of cache.items) previous.set(item.key, item);
+  const items = marks.map((mark) => {
+    const old = previous.get(mark.key);
+    if (old && old.latitude === mark.lat && old.longitude === mark.lon && old.kind === mark.kind) return old;
+    return { key: mark.key, kind: mark.kind, latitude: mark.lat, longitude: mark.lon, point: projectLonLat(mark.lon, mark.lat) };
+  });
+  const lookup = Object.freeze({ ...COMMUNITY_EMPTY_ICON_LOOKUP, [COMMUNITY_MARKER_TYPE]: new Set(items) });
+  _communityLookupCache = { items, lookup };
+  return lookup;
+}
+
 const SELECTED_NAVIGATION_EMPTY_ICON_LOOKUP = Object.freeze({
   tree: new Set(), landmark: new Set(), cow: new Set(), path: new Set(), water: new Set(), outOfRadius: new Set(),
 });
@@ -3318,7 +3433,7 @@ function selectionSiblingLookup() {
 }
 
 function activeIconLookup() {
-  if (state.selected && state.selected.type === "community") return COMMUNITY_EMPTY_ICON_LOOKUP;
+  if (communityScreenOpen()) return communityIconLookup();
   const siblings = selectionSiblingLookup();
   if (siblings) return siblings;
   // Selection is a two-point map from its first frame. The camera can keep moving while the
@@ -3715,14 +3830,16 @@ function drawSelectedOverlay(ctx, toScreen) {
   const mapScale = mapEmojiScale();
   const selectedScale = selectedIconScale();
   const motion = selectedIconMotionFrame();
-  const drawDestinationIcon = (context, src, x, y, size) => drawPngMapIcon(context, src, x, y, size, motion);
+  const drawDestinationIcon = (context, src, x, y, size, highValue = false) => drawPngMapIcon(context, src, x, y, size, motion, highValue);
 
   if (state.selected.type === "tree") {
     const point = toScreen(state.selected.item.point);
     if (isNearCanvas(point, 24 * dpr * MAP_ICON_SCALE)) {
       const selectedTree = state.selected.item;
       const selectedTreeSrc = treeSpeciesIconPath(selectedTree.commonName, selectedTree.latinName) || iconPath("tree");
-      drawDestinationIcon(ctx, selectedTreeSrc, point.x, point.y, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale);
+      // The tree being opened or headed to keeps its gold ring and glow while it is still worth checking.
+      const highValue = typeof communityTreeHighValue === "function" && Boolean(communityTreeHighValue(selectedTree));
+      drawDestinationIcon(ctx, selectedTreeSrc, point.x, point.y, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale, highValue);
     }
     ctx.restore();
     return;

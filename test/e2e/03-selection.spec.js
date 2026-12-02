@@ -18,6 +18,7 @@ const FIXTURE_TREE_LOCATION = (() => {
 test.describe("Selection and Inspector", () => {
   test.describe("tree selected via URL hash", () => {
     test.beforeEach(async ({ page }) => {
+      await page.route("**/api/community/overlay", (route) => route.abort("failed")); // pre-feature pixels: the overlay never lands, so no tree carries the cue
       await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
     });
 
