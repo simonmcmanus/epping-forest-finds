@@ -414,6 +414,8 @@ const state = {
   backgroundedUserLocation: null,
   tiltBetaTarget: 0,
   tiltBetaSmoothed: 0,
+  // True from the end of a free pan until the tilt has eased back to the live pitch (see atLiveTilt).
+  tiltReleasing: false,
   tiltLimitBounceSeconds: null, // seconds since the tilt last reached its cap; null when no bounce is running
   // Full 3D is fixed off (see FULL_3D_ENABLED): gentle tilt is the only tilt.
   map3dEnabled: FULL_3D_ENABLED,
@@ -4188,6 +4190,7 @@ function startCompassSmoothing() {
     const hasBetaWork = Math.abs(tiltBetaGoal() - state.tiltBetaSmoothed) >= 0.05
       || state.tiltLimitBounceSeconds != null;
     if (!hasHeading && !hasBetaWork) {
+      state.tiltReleasing = false;
       state.compassAnimationFrame = null;
       state.compassAnimationFrameRequestedAt = null;
       state.compassAnimationTime = null;
@@ -4219,6 +4222,7 @@ function startCompassSmoothing() {
     state.tiltBetaSmoothed += betaDiff * (1 - Math.exp(-4 * dt));
     tiltAdvanceLimitBounce(previousBeta, state.tiltBetaSmoothed, dt);
 
+    if (state.tiltReleasing && Math.abs(tiltBetaGoal() - state.tiltBetaSmoothed) < 0.1) state.tiltReleasing = false;
     const tiltNeedsFullRedraw = tiltRenderStale();
     // Beta-only tilt is supported before the compass has a usable heading. The map overlay
     // still moves through the 3D projection in that state, so refresh its directional arrows
@@ -6097,6 +6101,10 @@ function wideFramingViewport(fromPoint, toPoint, focus, focusY, focusRect, start
 }
 
 function alignHeadingUpNavigationViewport(options = {}) {
+  return atLiveTilt(() => solveHeadingUpNavigationViewport(options));
+}
+
+function solveHeadingUpNavigationViewport(options = {}) {
   // Before real map data loads, state.trees/state.landmarks/etc are still empty, so the
   // points fed into maxHeadingUpNavigationScale/maxNearbyHeadingUpScale don't yet reflect
   // real nearby items -- fitting against that would either fit nothing meaningful or, for
@@ -6576,6 +6584,10 @@ function clearManualCameraOverride() {
 const ROUTE_UNKNOWN_FIT_SLACK = 1.25;
 
 function ensureUserAndSelectionVisible(options = {}) {
+  return atLiveTilt(() => solveUserAndSelectionVisible(options));
+}
+
+function solveUserAndSelectionVisible(options = {}) {
   const target = selectedCompassTarget();
   if (!target) return;
   if (!options.force && els.inspector.classList.contains("minimized")) return;

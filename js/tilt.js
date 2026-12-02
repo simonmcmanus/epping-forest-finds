@@ -25,6 +25,23 @@ function tiltBetaGoal() {
   return state.freePan ? 0 : state.tiltBetaTarget;
 }
 
+// A camera fit solved while the tilt is still easing back after a free pan must frame the view the
+// camera will land on, so the solve reads the live pitch (the goal) rather than the part-eased one.
+// Scoped to the solve: the smoothed value is put straight back, so drawing keeps easing with no pop.
+function atLiveTilt(solve) {
+  if (state.tiltReleasing && Math.abs(tiltBetaGoal() - state.tiltBetaSmoothed) < 0.1) state.tiltReleasing = false;
+  if (!state.tiltReleasing) return solve();
+  const eased = state.tiltBetaSmoothed;
+  state.tiltBetaSmoothed = tiltBetaGoal();
+  _tiltProjectionCache = undefined;
+  try {
+    return solve();
+  } finally {
+    state.tiltBetaSmoothed = eased;
+    _tiltProjectionCache = undefined;
+  }
+}
+
 function tiltBetaMaxDeg() {
   return state.map3dEnabled ? TILT_BETA_MAX : TILT_GENTLE_BETA_MAX;
 }

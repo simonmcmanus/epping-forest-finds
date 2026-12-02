@@ -2877,6 +2877,7 @@ function beginFreePan() {
 // The tilt follows tiltBetaGoal(): flat during a free pan, the live phone pitch otherwise. Reduced
 // motion snaps to it; otherwise the smoothing loop eases it, started here as the sensor may be quiet.
 function easeTiltToGoal() {
+  state.tiltReleasing = !state.freePan && !prefersReducedMotion();
   if (prefersReducedMotion()) {
     state.tiltBetaSmoothed = tiltBetaGoal();
     requestDraw();

@@ -909,30 +909,93 @@ test.describe("Free pan, the ring and zooming where you are looking", () => {
 
 // While the phone is pitched into 3D, taking the map with a drag eases it back to flat 2D and the
 // Recentre map button brings the live pitch back.
+const pitchDevice = (page, beta, alpha) => page.evaluate(({ b, a }) => {
+  const event = new Event("deviceorientation");
+  event.beta = b;
+  if (a != null) { event.alpha = a; event.absolute = true; }
+  window.dispatchEvent(event);
+}, { b: beta, a: alpha });
+const tiltDeg = (page) => page.evaluate(() => { draw(); return state.renderedTiltRotateXDeg || 0; });
+// Waits until the tilt has stopped changing and returns it.
+async function settledTilt(page) {
+  let last = -1;
+  await expect.poll(async () => {
+    const now = await tiltDeg(page);
+    const still = Math.abs(now - last) < 0.01;
+    last = now;
+    return still;
+  }, { timeout: 15000, intervals: [250] }).toBe(true);
+  return last;
+}
+const viewportNow = (page) => page.evaluate(() => ({ scale: state.viewport.scale, tx: state.viewport.tx, ty: state.viewport.ty }));
+
 test.describe("Free pan, flattening a tilted map", () => {
   test.use({ reducedMotion: "no-preference" });
 
-  const pitch = (page, beta) => page.evaluate((b) => {
-    const event = new Event("deviceorientation");
-    event.beta = b;
-    window.dispatchEvent(event);
-  }, beta);
-  const rotateX = (page) => page.evaluate(() => { draw(); return state.renderedTiltRotateXDeg || 0; });
+  for (const withHeading of [false, true]) {
+    test(`a drag eases the tilt flat and the Recentre button eases it back (${withHeading ? "heading known" : "pitch only"})`, async ({ page }) => {
+      const box = await openNearby(page);
+      await pitchDevice(page, 60, withHeading ? 40 : undefined);
+      await expect.poll(() => tiltDeg(page)).toBeGreaterThan(5);
+      const tilted = await settledTilt(page);
 
-  test("a drag eases the tilt flat and the Recentre button eases it back", async ({ page }) => {
-    const box = await openNearby(page);
-    await pitch(page, 60);
-    await expect.poll(() => rotateX(page)).toBeGreaterThan(5);
-    const tilted = await rotateX(page);
+      await dragMap(page, box, 60, 40);
+      const button = page.getByRole("button", { name: "Recentre map" });
+      await expect(button).toBeVisible();
+      await expect.poll(() => tiltDeg(page)).toBeLessThan(0.5);
+      await waitForPanSettled(page);
 
-    await dragMap(page, box, 60, 40);
-    const button = page.getByRole("button", { name: "Recentre map" });
-    await expect(button).toBeVisible();
-    await expect.poll(() => rotateX(page)).toBeLessThan(0.5);
+      await button.click();
+      await expect(button).toBeHidden();
+      await expect.poll(() => tiltDeg(page), { timeout: 15000 }).toBeGreaterThan(tilted - 0.5);
+      expect(await settledTilt(page)).toBeCloseTo(tilted, 0);
+    });
+  }
+
+  test("the Recentre button lands the camera on the framing of the live tilt, with no shift as the tilt returns", async ({ page }) => {
+    const box = await openNearby(page, { headingUp: true });
+    await pitchDevice(page, 60);
+    await expect.poll(() => tiltDeg(page)).toBeGreaterThan(5);
+    const tilted = await settledTilt(page);
+    // The framing this tilt asks for, solved at rest.
+    const reference = await page.evaluate(() => {
+      stopViewportAnimation();
+      for (let i = 0; i < 3; i += 1) { alignHeadingUpNavigationViewport({ force: true }); draw(); }
+      return { scale: state.viewport.scale, tx: state.viewport.tx, ty: state.viewport.ty };
+    });
+    await dragMap(page, box, -150, -60);
     await waitForPanSettled(page);
+    await expect.poll(() => tiltDeg(page)).toBeLessThan(0.5);
+    await page.getByRole("button", { name: "Recentre map" }).click();
+    await expect.poll(() => page.evaluate(() => state.viewportAnimationTo == null)).toBe(true);
+    const landed = await viewportNow(page);
+    expect(await settledTilt(page)).toBeCloseTo(tilted, 0);
+    await page.waitForTimeout(600);
+    const later = await viewportNow(page);
+    for (const [name, got] of [["landing", landed], ["after the tilt returned", later]]) {
+      expect(Math.abs(got.scale / reference.scale - 1), `scale ${name}`).toBeLessThan(0.02);
+      expect(Math.abs(got.tx - reference.tx), `tx ${name}`).toBeLessThan(3);
+      expect(Math.abs(got.ty - reference.ty), `ty ${name}`).toBeLessThan(3);
+    }
+  });
+});
 
-    await button.click();
-    await expect(button).toBeHidden();
-    await expect.poll(() => rotateX(page)).toBeGreaterThan(tilted - 1);
+test.describe("Free pan, flattening a tilted map under reduced motion", () => {
+  test.use({ reducedMotion: "reduce" });
+
+  test("a drag flattens the tilt at once and the Recentre button restores it at once", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const box = await openNearby(page);
+    await pitchDevice(page, 60);
+    await expect.poll(() => tiltDeg(page)).toBeGreaterThan(5);
+    const tilted = await settledTilt(page);
+    await dragMap(page, box, 60, 40);
+    await expect(page.getByRole("button", { name: "Recentre map" })).toBeVisible();
+    // No ease: flat by the next frames.
+    await waitForFrames(page, 2);
+    expect(await tiltDeg(page)).toBeLessThan(0.5);
+    await page.getByRole("button", { name: "Recentre map" }).click();
+    await waitForFrames(page, 2);
+    expect(await tiltDeg(page)).toBeCloseTo(tilted, 0);
   });
 });
