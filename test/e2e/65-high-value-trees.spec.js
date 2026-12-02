@@ -548,6 +548,72 @@ test.describe("High-value trees in the Nearby list", () => {
     expect(await cardLook(card)).toMatchObject({ glow: false, ring: false });
   });
 
+  // Measured: the open tree's pin gains about 60 to 70 gold pixels at desktop dpr (its ring sits further out than a map pin's, so fewer fall in the band), plain 0; the bar is about half.
+  const SELECTED_GLOW_GAIN = 30;
+  // Gold pixels around the pin of the tree that is open (drawn on the overlay canvas, larger than a map pin).
+  const goldAroundSelected = (page) => page.evaluate(() => {
+    const ctx = els.overlayCanvas.getContext("2d");
+    const dpr = pixelRatio();
+    const scale = state.canvasMotion.scale || 1;
+    const toScreen = typeof worldToScreenForOverlay === "function" ? worldToScreenForOverlay : worldToScreen;
+    const p = toScreen(state.selected.item.point);
+    const R = MAP_PNG_ICON_SIZE * dpr * mapEmojiScale() * MAP_ICON_SCALE * selectedIconScale() * 0.32;
+    const cx = p.x, cy = p.y - R * 1.3, reach = Math.ceil(R * 2.0);
+    const side = Math.round(reach * 2 * scale);
+    const data = ctx.getImageData(Math.round((cx - reach) * scale), Math.round((cy - reach) * scale), side, side).data;
+    let gold = 0;
+    for (let y = 0; y < side; y += 1) for (let x = 0; x < side; x += 1) {
+      const dist = Math.hypot(x / scale - reach, y / scale - reach);
+      if (dist < R * 1.3 || dist > R * 2) continue;
+      const i = (y * side + x) * 4;
+      if (data[i] - data[i + 2] > 45 && data[i + 1] - data[i + 2] > 30 && data[i] > data[i + 1] - 6 && data[i + 3] > 200) gold += 1;
+    }
+    return gold;
+  });
+
+  test("the pin of the high-value tree that is open keeps its gold ring and glow, until the walker has reported on it", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const overlay = await mockOverlay(page);
+    await setup(page, "/nearby#tree=r17338");
+    await page.waitForFunction(() => state.selected && state.selected.type === "tree");
+    await settleMapIconsAndDraw(page);
+    await waitForUiToSettle(page);
+    const plain = await goldAroundSelected(page);
+    overlay.available = true;
+    await page.evaluate(() => communityLoadOverlay());
+    await page.waitForFunction(() => communityOverlay.generatedAt > 0);
+    await settleMapIconsAndDraw(page);
+    await expect.poll(async () => (await goldAroundSelected(page)) - plain).toBeGreaterThan(SELECTED_GLOW_GAIN);
+    // Reporting on it ends the cue at once, even with the card still open.
+    await page.evaluate(() => {
+      const t = state.selected.item;
+      communityWriteLocal({ ...communityReadLocal(), ["tree:" + (t.recordNumber ?? t.id)]: { id: "sel-1", status: "NOT_HERE", ts: Date.now() } });
+      communityRefreshStatusSlots();
+    });
+    await settleMapIconsAndDraw(page);
+    await expect.poll(async () => (await goldAroundSelected(page)) - plain).toBeLessThan(NO_GAIN);
+  });
+
+  test("snapshot: map, selected high-value tree pin with its check card", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await page.addInitScript(() => localStorage.setItem("ff-community-nudges-off-v1", "1"));
+    const overlay = await mockOverlay(page);
+    await setup(page, "/nearby#tree=r17338");
+    await page.waitForFunction(() => state.selected && state.selected.type === "tree");
+    await settleMapIconsAndDraw(page);
+    await waitForUiToSettle(page);
+    const plain = await goldAroundSelected(page);
+    overlay.available = true;
+    await page.evaluate(() => communityLoadOverlay());
+    await page.waitForFunction(() => communityOverlay.generatedAt > 0);
+    await settleMapIconsAndDraw(page);
+    await expect.poll(async () => (await goldAroundSelected(page)) - plain).toBeGreaterThan(SELECTED_GLOW_GAIN);
+    await expect(page.locator("#inspectorBody .community-check").first()).toHaveClass(/community-check-high-value/);
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("map-selected-high-value-pin.png", { fullPage: false });
+  });
+
   test("a verified-once tree's card says one person has checked it and that a check earns 2 points", async ({ page }) => {
     const rows = await openList(page);
     await openTreePage(page, rows[1].key);

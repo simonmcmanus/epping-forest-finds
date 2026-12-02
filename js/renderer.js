@@ -3790,14 +3790,16 @@ function drawSelectedOverlay(ctx, toScreen) {
   const mapScale = mapEmojiScale();
   const selectedScale = selectedIconScale();
   const motion = selectedIconMotionFrame();
-  const drawDestinationIcon = (context, src, x, y, size) => drawPngMapIcon(context, src, x, y, size, motion);
+  const drawDestinationIcon = (context, src, x, y, size, highValue = false) => drawPngMapIcon(context, src, x, y, size, motion, highValue);
 
   if (state.selected.type === "tree") {
     const point = toScreen(state.selected.item.point);
     if (isNearCanvas(point, 24 * dpr * MAP_ICON_SCALE)) {
       const selectedTree = state.selected.item;
       const selectedTreeSrc = treeSpeciesIconPath(selectedTree.commonName, selectedTree.latinName) || iconPath("tree");
-      drawDestinationIcon(ctx, selectedTreeSrc, point.x, point.y, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale);
+      // The tree being opened or headed to keeps its gold ring and glow while it is still worth checking.
+      const highValue = typeof communityTreeHighValue === "function" && Boolean(communityTreeHighValue(selectedTree));
+      drawDestinationIcon(ctx, selectedTreeSrc, point.x, point.y, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale, highValue);
     }
     ctx.restore();
     return;
