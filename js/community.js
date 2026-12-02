@@ -183,6 +183,7 @@ function communitySaveAccountDevice(account, deviceId) {
     communityAccountDevicesMemory[account] = deviceId;
     communityAccountDevicesUnsaved = true;
   }
+  communityMarksInvalidate();
 }
 
 // The id reports and score requests use right now: the signed-in account's own device id on this browser,
@@ -267,12 +268,37 @@ function communityTreeTarget(tree) {
   return id == null ? null : `tree:${id}`;
 }
 
+// Everything communityMapMarks() reads, and so everything that can change the Community screen's marks:
+// the local report log (this device's scoped key), the device scope that picks that key (the browser's own
+// id, the signed-in account and its account-to-device map, all in storage and in memory), and the register's
+// trees (a mark with no stored position takes it from its tree, and the trees arrive late). The version below
+// is bumped by every in-tab writer of the first two (communityWriteLocal, communityRestore,
+// communityRefreshAccountOnce, communitySaveAccountDevice; a page-only device id never changes which key is read) and by the "storage" event
+// for another tab's writes; the lookup in js/renderer.js also compares the trees array and its length. A new
+// writer of any of these must call communityMarksInvalidate().
+let communityMarksVersion = 0;
+function communityMarksInvalidate() {
+  communityMarksVersion += 1;
+}
+
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  window.addEventListener("storage", (event) => {
+    const key = event && event.key;
+    // key is null when another tab cleared storage.
+    if (key != null && !String(key).startsWith(COMMUNITY_LOCAL_KEY)
+      && key !== COMMUNITY_DEVICE_KEY && key !== COMMUNITY_ACCOUNT_KEY && key !== COMMUNITY_ACCOUNT_DEVICES_KEY) return;
+    communityMarksInvalidate();
+    if (typeof communityMarksChanged === "function") communityMarksChanged();
+  });
+}
+
 function communityReadLocal() {
   try { return JSON.parse(localStorage.getItem(communityScoped(COMMUNITY_LOCAL_KEY))) || {}; } catch { return {}; }
 }
 
 function communityWriteLocal(map) {
   try { localStorage.setItem(communityScoped(COMMUNITY_LOCAL_KEY), JSON.stringify(map)); } catch {}
+  communityMarksInvalidate();
   // A report written or removed changes which trees are still worth checking.
   communityHighValueChanged();
 }
@@ -2108,6 +2134,7 @@ async function communityRestore() {
   try {
     const adopted = await communityAdoptServerReports(code);
     localStorage.setItem(COMMUNITY_DEVICE_KEY, code);
+    communityMarksInvalidate();
     localStorage.removeItem(COMMUNITY_SCORE_KEY);
     localStorage.removeItem(COMMUNITY_LOG_KEY);
     const message = adopted ? `Restored. ${adopted} ${adopted === 1 ? "report" : "reports"} found.` : "Restored. This code has no reports yet.";
@@ -3581,6 +3608,7 @@ async function communityRefreshAccountOnce() {
   // open to it), so there is no one to ask about: it is always this device, anonymously.
   if (Native.isNative) {
     communityAccountMemory = { signedIn: false };
+    communityMarksInvalidate();
     communityRenderAccount(communityAccountMemory, COMMUNITY_NATIVE_ACCOUNT_NOTE);
     return "ok";
   }
@@ -3597,6 +3625,7 @@ async function communityRefreshAccountOnce() {
     if (switched) communityClearRemoteEntries();
     communityAccountMemory = account;
     try { localStorage.setItem(COMMUNITY_ACCOUNT_KEY, JSON.stringify(account)); } catch {}
+    communityMarksInvalidate();
     if (switched || !account.signedIn) localStorage.removeItem(COMMUNITY_LINKED_KEY);
 
     let note = "";
