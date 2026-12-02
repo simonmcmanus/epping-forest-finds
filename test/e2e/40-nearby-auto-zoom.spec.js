@@ -1502,14 +1502,15 @@ test.describe("Nearby auto zoom snapshots", () => {
       state.viewport.scale *= 0.9;
       ensureOverviewTargetsVisible({ animate: false, force: true });
     });
+    expect(await page.evaluate(() => state.nearbyAutoZoomOff && state.nearbyZoomRatio > 0), "the refit kept the hand zoom").toBe(true);
   }
 
   test("snapshot: Nearby, free view with zoom button", async ({ page }) => {
     await openNearby(page, { suppressAdventure: true });
     await wheelZoom(page, 100);
-    await expect(zoomButton(page)).toHaveText("Zoom to nearest 5");
     await putCameraOnItsFit(page);
     await readyForSnapshot(page);
+    await expect(zoomButton(page)).toHaveText("Zoom to nearest 5"); // as the picture is taken, after the refit
     await expect(page).toHaveScreenshot("nearby-free-view-zoom-button.png", { fullPage: false });
   });
 
@@ -1552,10 +1553,10 @@ test.describe("Nearby auto zoom snapshots", () => {
     await openNearby(page, { suppressAdventure: true });
     await holdPhoneUpAndSettle(page);
     await wheelZoom(page, 100);
-    await expect(zoomButton(page)).toHaveText("Zoom to nearest 5");
     await putCameraOnItsFit(page);
     await readyForSnapshot(page);
     await expectTiltedMapDrawn(page);
+    await expect(zoomButton(page)).toHaveText("Zoom to nearest 5"); // as the picture is taken, after the refit
     await expect(page).toHaveScreenshot("nearby-tilted-zoom-button.png", { fullPage: false });
   });
 
@@ -1563,9 +1564,9 @@ test.describe("Nearby auto zoom snapshots", () => {
     await openNearby(page, { suppressAdventure: true });
     await seedTrees(page, [60]);
     await wheelZoom(page, 100);
-    await expect(zoomButton(page)).toHaveText("Zoom to nearest");
     await putCameraOnItsFit(page);
     await readyForSnapshot(page);
+    await expect(zoomButton(page)).toHaveText("Zoom to nearest"); // as the picture is taken, after the refit
     await expect(zoomButton(page)).toHaveScreenshot("nearby-zoom-button-one-row.png");
   });
 
