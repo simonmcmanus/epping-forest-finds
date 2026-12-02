@@ -749,13 +749,13 @@ button.settings-toggle.has-update::after {
 
 /* The signed-in person's face in the Community tab (js/points-hud.js): an <img> beside the tab's icon, shown (and
    the icon hidden) only once the picture has loaded. It is a .nav-icon, so it is pressed and highlighted with the
-   icon it replaces; at 22px (a 1px margin keeps the tab's height) it reads the same size as the line icons. The
+   icon it replaces; at 26px (a -1px margin keeps the tab's height at the line icons' 24px) it reads clearly larger than the line icons beside it. The
    ring follows the tab's own colour while the tab is active. */
 .inspector-actions .nav-icon.nav-avatar {
   display: none;
-  width: calc(22px * var(--icon-scale));
-  height: calc(22px * var(--icon-scale));
-  margin: 1px;
+  width: calc(26px * var(--icon-scale));
+  height: calc(26px * var(--icon-scale));
+  margin: calc(-1px * var(--icon-scale));
   border-radius: 50%;
   object-fit: cover;
   background: var(--surface-tint);

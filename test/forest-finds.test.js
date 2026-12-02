@@ -17307,6 +17307,14 @@ test("the Community tab shows the signed-in face once it has loaded, and the sta
   });
 });
 
+test("the shipped nav reads Back, Nearby, Search, Settings, Community, so the points pill on its top-right corner sits over the Community tab", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "app.html"), "utf8");
+  const ids = queryHtmlAll(html, "nav.inspector-actions > a").map((el) => el.attrs.get("id"));
+  assert.deepEqual(ids, ["nearbyToggle", "searchToggle", "settingsToggle", "reportToggle"]);
+  const labels = queryHtmlAll(html, "nav.inspector-actions .nav-label").map(htmlNodeText);
+  assert.deepEqual(labels, ["Nearby", "Search", "Settings", "Community"]);
+});
+
 test("a picture is only used when it is an https address of at most 300 characters", () => {
   assert.equal(app.communityAvatarUrl({ picture: "https://example.com/a.png" }), "https://example.com/a.png");
   assert.equal(app.communityAvatarUrl({ picture: `https://e.com/${"a".repeat(286)}` }).length, 300);

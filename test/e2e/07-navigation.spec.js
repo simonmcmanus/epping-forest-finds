@@ -203,7 +203,7 @@ test.describe("URL navigation", () => {
       // skipped by Tab -- whenever a place is selected.
       await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
       await page.locator("body").evaluate((el) => el.focus());
-      const order = ["inspectorBack", "nearbyToggle", "searchToggle", "reportToggle", "settingsToggle"];
+      const order = ["inspectorBack", "nearbyToggle", "searchToggle", "settingsToggle", "reportToggle"];
       for (const id of order) {
         await page.keyboard.press("Tab");
         await expect(page.locator(`#${id}`)).toBeFocused();
