@@ -1115,10 +1115,13 @@ const SNAPSHOT_NOW = new Date("2026-06-13T11:00:00Z");
 const CHIP = `${CARD} [data-community-correct]`;
 
 async function settleCheckCard(page, target = CHIP) {
+  // Let the card finish moving first (an answered card's header folds away over a transition that changes its
+  // height), so the target is scrolled to once, from its settled position.
+  await waitForUiToSettle(page);
   // Bring the target to the middle of the inspector's own scroll area, so the sheet (not the page) shows it in full.
   await page.locator(target).evaluate((el) => el.scrollIntoView({ block: "center" }));
-  await expect(page.locator(target)).toBeInViewport({ ratio: 1 });
   await waitForUiToSettle(page);
+  await expect(page.locator(target)).toBeInViewport({ ratio: 1 });
   await settleMapIconsAndDraw(page);
 }
 

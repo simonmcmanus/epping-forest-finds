@@ -2243,3 +2243,55 @@ test.describe("Your Finds tile layout", () => {
     expect(skeleton[1].top - skeleton[0].top, "and the same gap between rows").toBe(loaded[1].top - loaded[0].top);
   });
 });
+
+// The shared overlay answers late (here, only when released). A card in use is never rebuilt under the walker:
+// an opened choice stays open and clickable, and a press that is still held still lands on Verify.
+test.describe("A late overlay does not disturb a card in use", () => {
+  async function gatedOverlay(page) {
+    let release;
+    const gate = new Promise((resolve) => { release = resolve; });
+    await page.route(OVERLAY_URL, async (route) => {
+      await gate;
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: {} }) });
+    });
+    await page.route(REPORT_URL, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) }));
+    return release;
+  }
+
+  test("opened choices stay open and clickable when the overlay lands", async ({ page }) => {
+    const release = await gatedOverlay(page);
+    await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+    await openCheck(page);
+    await page.click(".community-or");
+    const chip = page.locator("[data-action='community-report'][data-status='NOT_HERE']");
+    await expect(chip).toBeVisible();
+    release();
+    await page.waitForFunction(() => communityOverlay.generatedAt > 0);
+    await expect(chip).toBeVisible();
+    await page.click("[data-action='community-report'][data-status='NOT_HERE']");
+    await page.goBack();
+    await expect(page.locator(".community-mine")).toContainText("No tree found here");
+  });
+
+  test("a press held on Verify still lands when the overlay arrives during it", async ({ page }) => {
+    const release = await gatedOverlay(page);
+    await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+    await page.evaluate((rn) => {
+      const tree = state.trees.find((t) => String(t.recordNumber ?? t.id) === rn);
+      const latitude = Number(tree.latitude);
+      const longitude = Number(tree.longitude);
+      state.userLocation = { latitude, longitude, accuracy: 5, isDefault: false, point: projectLonLat(longitude, latitude) };
+      state.overviewFilters = [];
+      communityNudgeCheck();
+    }, FIXTURE_TREE.recordNumber);
+    await expect(page.locator("#inspectorBody .community-check")).toHaveAttribute("data-tier", "near");
+    await waitForUiToSettle(page);
+    await page.locator("[data-action='community-report'][data-status='VERIFIED']").hover();
+    await page.mouse.down();
+    release();
+    await page.waitForFunction(() => communityOverlay.generatedAt > 0);
+    await waitForFrames(page, 20);
+    await page.mouse.up();
+    await expect(page.locator("#inspectorBody .tree-detail"), "the press on Verify should have navigated").toHaveCount(0);
+  });
+});

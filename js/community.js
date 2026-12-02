@@ -1155,12 +1155,24 @@ function communitySlideActive() {
   return document.querySelectorAll(".inspector-screen-ghost").length > 0;
 }
 
+// A background refresh (the overlay arriving, a high-value change) never rebuilds a card someone is using: an
+// open form, a held press (the pressed button would be replaced between mousedown and mouseup, so the click is
+// lost), keyboard focus or opened choices. It is retried until the card is idle.
+let communityRefreshRetry = null;
+
+function communityRetryRefreshSections() {
+  if (communityRefreshRetry) return;
+  communityRefreshRetry = setTimeout(() => { communityRefreshRetry = null; communityRefreshSections({ keepOpenForms: true }); }, 500);
+}
+
 function communityRefreshSections({ keepOpenForms = false } = {}) {
+  let deferred = false;
   const allLocal = communityReadLocal();
   communityLiveAll(".community-check").forEach((section) => {
     // A background refresh (the overlay arriving) must not rebuild a note form someone is filling in:
     // that would wipe their words and any message such as "Please add a few words".
     if (keepOpenForms && section.dataset.pending) return;
+    if (keepOpenForms && (communityCardBusy(section) || section.querySelector(":active"))) { deferred = true; return; }
     const body = section.querySelector(".community-body");
     if (!body) return;
     const target = section.dataset.communityTarget;
@@ -1180,6 +1192,7 @@ function communityRefreshSections({ keepOpenForms = false } = {}) {
     }
     section.querySelector(".community-head")?.classList.toggle("community-head-reported", reported);
   });
+  if (deferred) communityRetryRefreshSections();
   communityUpdatePresentation();
 }
 
