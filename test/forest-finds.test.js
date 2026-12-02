@@ -460,6 +460,8 @@ globalThis.__forestFindsTest = {
   formatWalkTime,
   overviewItemsForActiveFilter,
   scanOverviewItemsAround,
+  distanceFromPointToPath,
+  nearbyWaymarkedPathsWithinDistance,
   panReachFromViewport,
   overviewNearestHtml,
   filterRailHtml,
@@ -3835,6 +3837,44 @@ test("the pan-reach scan covers the visible map from its centre and is capped wh
   const zoomedOut = (() => { centreOn(1e-4); return app.panReachFromViewport().metres; })();
   assert.ok(zoomedIn > 0 && zoomedIn < zoomedOut, "a wider view reaches further");
   assert.equal(zoomedOut, 3500, "and never past the cap");
+});
+
+test("the waymarked-path scan returns exactly what measuring every path would, from several origins and radii", () => {
+  resetData(app);
+  const geojson = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "data", "local-paths.geojson"), "utf8"));
+  const lines = (geometry) => (geometry.type === "LineString" ? [geometry.coordinates] : geometry.type === "MultiLineString" ? geometry.coordinates : []);
+  app.state.paths = geojson.features.slice(0, 4000)
+    .map((feature) => ({
+      pathType: "waymarked_trail",
+      segments: lines(feature.geometry).map((line) => line.map(([lon, lat]) => app.projectLonLat(lon, lat))),
+    }))
+    .filter((p) => p.segments.length);
+  assert.ok(app.state.paths.length > 500);
+  const sample = app.state.paths[Math.floor(app.state.paths.length / 2)].segments[0][0];
+  const centre = app.unprojectPoint(sample);
+  for (const [dLat, dLon, metres] of [[0, 0, 400], [0.01, -0.02, 1500], [-0.03, 0.04, 3500], [0.2, 0.2, 800], [0.002, 0.001, 60]]) {
+    const lat = centre.latitude + dLat;
+    const lon = centre.longitude + dLon;
+    const expected = app.state.paths
+      .map((p) => ({ path: p, metres: app.distanceFromPointToPath(lat, lon, p) }))
+      .filter((entry) => Number.isFinite(entry.metres) && entry.metres <= metres)
+      .sort((a, b) => a.metres - b.metres);
+    const got = app.nearbyWaymarkedPathsWithinDistance(lat, lon, metres);
+    assert.equal(got.length, expected.length, `count at ${dLat},${dLon},${metres}`);
+    assert.ok(got.every((entry, i) => entry.path === expected[i].path && entry.metres === expected[i].metres));
+  }
+});
+
+test("the pan-reach scan falls back to a bounded area when a corner has no ground, and rounds its centre", () => {
+  resetData(app);
+  app.state.canvasLogicalWidth = 800;
+  app.state.canvasLogicalHeight = 600;
+  const here = app.projectLonLat(0.045123456, 51.665123456);
+  // A view whose top corners look at the sky (no ground): the area is the bounded default.
+  const reach = app.panReachFromViewport((x, y) => (y === 0 ? { x: NaN, y: NaN } : here));
+  assert.equal(reach.metres, 1500);
+  assert.equal(reach.latitude, 51.66512);
+  assert.equal(reach.longitude, 0.04512);
 });
 
 test("nearest list uses in-radius matches before fallback", () => {

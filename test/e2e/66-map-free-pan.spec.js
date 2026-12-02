@@ -49,9 +49,12 @@ async function dragMap(page, box, dx, dy, { release = true } = {}) {
 }
 
 // The pins are drawn again for the new view: the pan has settled and the reveal has finished.
-const waitForPanSettled = (page) => expect.poll(() => page.evaluate(() => (
+// Pass the previous reach key to wait for a new one, so a stale reach from an earlier settle cannot satisfy it.
+const reachKey = (page) => page.evaluate(() => (state.panReach ? panReachKey() : null));
+const waitForPanSettled = (page, previousKey = null) => expect.poll(() => page.evaluate((previous) => (
   state.freePan && !markerGroupingPaused() && mapPinFadeOpacity() === 1 && state.panReach != null
-))).toBe(true);
+    && (previous == null || panReachKey() !== previous)
+), previousKey)).toBe(true);
 
 // Pins on screen that sit beyond the walking ring, as the map would draw them.
 const pinsBeyondRing = (page) => page.evaluate(() => {
@@ -277,5 +280,175 @@ test.describe("Free pan, pins and the Nearby view", () => {
     await expect.poll(() => page.evaluate(() => state.freePan)).toBe(false);
     await expect(page.getByRole("button", { name: "Recentre map" })).toBeHidden();
     await expect.poll(() => page.evaluate(() => !markerGroupingPaused())).toBe(true);
+  });
+});
+
+test.describe("Free pan, repeated drags and the way out", () => {
+  test("a second drag hides the pins again and settles on its own new area", async ({ page }) => {
+    const box = await openNearby(page);
+    await dragMap(page, box, -Math.round(box.width * 0.3), 20);
+    await waitForPanSettled(page);
+    const firstKey = await reachKey(page);
+
+    await dragMap(page, box, -Math.round(box.width * 0.4), Math.round(box.height * 0.2), { release: false });
+    await waitForFrames(page, 4);
+    expect(await page.evaluate(() => ({
+      paused: markerGroupingPaused(),
+      painted: buildActiveMapMarkers(worldToScreen, false).length,
+    })), "pins are paused during the second drag").toEqual({ paused: true, painted: 0 });
+    await page.mouse.up();
+
+    await waitForPanSettled(page, firstKey);
+    expect(await reachKey(page)).not.toBe(firstKey);
+    const centred = await page.evaluate(() => {
+      const centre = unprojectPoint(screenToWorld(state.canvasLogicalWidth / 2, state.canvasLogicalHeight / 2));
+      return distanceMetres(centre.latitude, centre.longitude, state.panReach.latitude, state.panReach.longitude);
+    });
+    expect(centred, "the reach is centred on where the map settled").toBeLessThan(50);
+    expect(await pinsBeyondRing(page)).toBeGreaterThan(0);
+  });
+
+  test("a recentre during the settle keeps the pins hidden until the camera has landed", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    const box = await openNearby(page);
+    await dragMap(page, box, -Math.round(box.width * 0.35), 40);
+    // Straight after release: the pan pause is still being held for the settle.
+    expect(await page.evaluate(() => markerGroupingPaused())).toBe(true);
+    await page.evaluate(() => {
+      window.__early = 0;
+      const sample = () => {
+        if (state.viewportAnimationTo != null && !markerGroupingPaused()) window.__early += 1;
+        requestAnimationFrame(sample);
+      };
+      requestAnimationFrame(sample);
+    });
+    await page.getByRole("button", { name: "Recentre map" }).click();
+    await expect.poll(() => page.evaluate(() => state.viewportAnimationTo == null && !markerGroupingPaused() && mapPinFadeOpacity() === 1)).toBe(true);
+    expect(await page.evaluate(() => window.__early), "no frame showed the pins while the camera was still moving").toBe(0);
+  });
+
+  test("the recentre button does nothing while a drag is still in progress", async ({ page }) => {
+    const box = await openNearby(page);
+    await dragMap(page, box, -200, 60, { release: false });
+    await page.evaluate(() => recentreMap());
+    expect(await page.evaluate(() => state.freePan)).toBe(true);
+    await page.mouse.up();
+  });
+
+  test("a refit queued behind an earlier move does not pull a panned map home", async ({ page }) => {
+    const box = await openNearby(page);
+    await page.evaluate(() => {
+      state.selectionTransition.viewportPending = true;
+      deferAnimatedNearbyRefit({ animate: true, force: true, durationMs: 300 });
+    });
+    await dragMap(page, box, -200, 60);
+    const released = await page.evaluate(() => ({ ...state.viewport }));
+    await page.evaluate(() => { state.selectionTransition.viewportPending = false; });
+    await waitForFrames(page, 30);
+    const after = await page.evaluate(() => ({ ...state.viewport, free: state.freePan }));
+    expect(after.free).toBe(true);
+    expect(Math.abs(after.tx - released.tx) + Math.abs(after.ty - released.ty)).toBeLessThan(2);
+  });
+
+  test("a wheel step resizes the radius and ends free pan", async ({ page }) => {
+    const box = await openNearby(page);
+    await dragMap(page, box, -Math.round(box.width * 0.35), 30);
+    await waitForPanSettled(page);
+    const before = await page.evaluate(() => state.walkingDistanceMinutes);
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height * 0.25);
+    await page.mouse.wheel(0, -300);
+    await expect.poll(() => page.evaluate(() => state.freePan)).toBe(false);
+    expect(await page.evaluate(() => state.panReach)).toBeNull();
+    expect(await page.evaluate(() => state.walkingDistanceMinutes)).not.toBe(before);
+    await expect(page.getByRole("button", { name: "Recentre map" })).toBeHidden();
+    await expect.poll(() => page.evaluate(() => state.wheelRadiusSettleTimer == null && !markerGroupingPaused() && mapPinFadeOpacity() === 1)).toBe(true);
+  });
+
+  test("Back to Nearby from a panned map fades the pins and reveals the ring's set after the camera lands", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    const box = await openNearby(page);
+    await dragMap(page, box, -Math.round(box.width * 0.35), 30);
+    await waitForPanSettled(page);
+    await page.evaluate(() => {
+      window.__early = 0;
+      const sample = () => {
+        if (state.viewportAnimationTo != null && !markerGroupingPaused()) window.__early += 1;
+        requestAnimationFrame(sample);
+      };
+      requestAnimationFrame(sample);
+      goToInitialView();
+    });
+    expect(await page.evaluate(() => ({ free: state.freePan, paused: markerGroupingPaused() }))).toEqual({ free: false, paused: true });
+    await expect.poll(() => page.evaluate(() => state.viewportAnimationTo == null && !markerGroupingPaused() && mapPinFadeOpacity() === 1)).toBe(true);
+    expect(await page.evaluate(() => window.__early)).toBe(0);
+    expect(await pinsBeyondRing(page)).toBe(0);
+  });
+
+  test("with reduced motion the recentre lands in one frame, camera and heading together", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const box = await openNearby(page, { headingUp: true });
+    const anchor = await userOnScreen(page);
+    await dragMap(page, box, -150, -90);
+    await page.evaluate(() => { state.compassHeading = 200; state.compassHeadingTarget = 200; });
+    await page.getByRole("button", { name: "Recentre map" }).click();
+    await waitForFrames(page, 2);
+    const now = await userOnScreen(page);
+    expect(Math.hypot(now.x - anchor.x, now.y - anchor.y), "the camera is home after two frames").toBeLessThan(60);
+    expect(await page.evaluate(() => ({ eased: state.headingUpEntryAnim != null, flying: state.viewportAnimationTo != null }))).toEqual({ eased: false, flying: false });
+  });
+
+  test("opening a place from the list while panned lands without a heading ease", async ({ page }) => {
+    const box = await openNearby(page, { headingUp: true });
+    await dragMap(page, box, -150, -60);
+    await waitForPanSettled(page);
+    // The phone turned while the map was held at its old heading.
+    await page.evaluate(() => {
+      state.compassHeading = 200;
+      state.compassHeadingTarget = 200;
+      window.__eases = 0;
+      const sample = () => { if (state.headingUpEntryAnim != null) window.__eases += 1; requestAnimationFrame(sample); };
+      requestAnimationFrame(sample);
+    });
+    await page.locator("#inspectorBody .nearest-item").first().click();
+    await expect.poll(() => page.evaluate(() => state.selected?.type ?? null)).not.toBeNull();
+    await waitForUiToSettle(page);
+    expect(await page.evaluate(() => state.freePan)).toBe(false);
+    expect(await page.evaluate(() => window.__eases), "the heading did not ease after the fit was solved").toBe(0);
+    expect(await page.evaluate(() => {
+      const rect = bestVisibleCanvasRect();
+      const point = worldToScreen(selectedCompassTarget().point);
+      return point.x >= rect.x && point.x <= rect.x + rect.width && point.y >= rect.y && point.y <= rect.y + rect.height;
+    }), "the place is inside the visible map").toBe(true);
+  });
+
+  test("the recentre button gives focus to the map when it hides under a keyboard user", async ({ page }) => {
+    const box = await openNearby(page);
+    await dragMap(page, box, -150, 60);
+    const button = page.getByRole("button", { name: "Recentre map" });
+    await button.focus();
+    await page.keyboard.press("Enter");
+    await expect(button).toBeHidden();
+    expect(await page.evaluate(() => document.activeElement && document.activeElement !== document.body && document.activeElement.id)).toBe("mapCanvas");
+  });
+
+  test("the recentre button has a tooltip and sits clear of the other floating controls", async ({ page }) => {
+    const box = await openNearby(page);
+    await page.evaluate(() => { const p = worldToScreen(state.userLocation.point); const w = screenToWorld(p.x + 60, p.y + 60); setNearbyAnchor(unprojectPoint(w).latitude, unprojectPoint(w).longitude, w); });
+    await expect(page.locator("#nearbyAnchorBar")).toBeVisible();
+    await waitForUiToSettle(page);
+    await dragMap(page, box, -120, 40);
+    const button = page.getByRole("button", { name: "Recentre map" });
+    await expect(button).toBeVisible();
+    await expect(button).toHaveAttribute("title", "Recentre map");
+    const mine = await button.boundingBox();
+    for (const selector of ["#nearbyAnchorBar", "#inspector", ".inspector-actions", "#compassArrow", "#inspectorTitle"]) {
+      const other = page.locator(selector).first();
+      if (!(await other.count()) || !(await other.isVisible())) continue;
+      const theirs = await other.boundingBox();
+      if (!theirs) continue;
+      const apart = mine.x + mine.width <= theirs.x || mine.x >= theirs.x + theirs.width
+        || mine.y + mine.height <= theirs.y || mine.y >= theirs.y + theirs.height;
+      expect(apart, `the button does not overlap ${selector}`).toBe(true);
+    }
   });
 });

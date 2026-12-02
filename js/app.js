@@ -4741,6 +4741,9 @@ function cameraOriginPoint(useFinalBrowseState = false) {
 // that feeds selectedNavigationHeadingUpActive()/nearbyOrigin() does), mirroring how
 // startNearbyOriginTransition is called before state.nearbyAnchor changes.
 function startCameraOriginTransition() {
+  // Every way into a selection passes here before anything is fitted: a free-panned map is no longer
+  // held, so the fit is solved at the live heading rather than the one the map was explored at.
+  endFreePan();
   // Keep a render-only snapshot of the set that is leaving. Hit testing still switches to the
   // destination lookup immediately, but the old pins can now fade out in order instead of
   // disappearing as one opaque slab and leaving a blank map under the camera move.
@@ -7519,13 +7522,49 @@ function distanceFromUserToPath(path) {
   return distanceFromPointToPath(state.userLocation.latitude, state.userLocation.longitude, path);
 }
 
+// The lon/lat box around a path's vertices, computed once per path. A scan around a point skips
+// every path whose box is clearly farther than the radius without walking its segments.
+const _pathBoundsCache = new WeakMap();
+function pathLonLatBounds(path) {
+  let bounds = _pathBoundsCache.get(path);
+  if (bounds) return bounds;
+  bounds = { minLat: Infinity, maxLat: -Infinity, minLon: Infinity, maxLon: -Infinity };
+  for (const segment of path.segments || []) {
+    for (const point of segment) {
+      const lonLat = unprojectPoint(point);
+      if (lonLat.latitude < bounds.minLat) bounds.minLat = lonLat.latitude;
+      if (lonLat.latitude > bounds.maxLat) bounds.maxLat = lonLat.latitude;
+      if (lonLat.longitude < bounds.minLon) bounds.minLon = lonLat.longitude;
+      if (lonLat.longitude > bounds.maxLon) bounds.maxLon = lonLat.longitude;
+    }
+  }
+  _pathBoundsCache.set(path, bounds);
+  return bounds;
+}
+
+// A lower bound on the distance from a point to anything inside the path's box: the latitude gap is a
+// true great-circle lower bound, the longitude gap is scaled by the box's widest parallel and shaved
+// by 10% so the bound can only ever be too small, never reject a path that is within reach.
+function pathBoundsClearlyBeyond(latitude, longitude, bounds, maxMetres) {
+  if (!(bounds.minLat <= bounds.maxLat)) return false;
+  const dLat = Math.max(0, bounds.minLat - latitude, latitude - bounds.maxLat);
+  const dLon = Math.max(0, bounds.minLon - longitude, longitude - bounds.maxLon);
+  const widestLat = Math.max(Math.abs(bounds.minLat), Math.abs(bounds.maxLat), Math.abs(latitude));
+  const latMetres = toRadians(dLat) * EARTH_RADIUS_METRES;
+  const lonMetres = toRadians(dLon) * EARTH_RADIUS_METRES * Math.cos(toRadians(widestLat)) * 0.9;
+  return Math.max(latMetres, lonMetres) > maxMetres;
+}
+
 function nearbyWaymarkedPathsWithinDistance(latitude, longitude, maxMetres) {
   if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return [];
-  return state.paths
-    .filter((path) => isWaymarkedTrail(path))
-    .map((path) => ({ path, metres: distanceFromPointToPath(latitude, longitude, path) }))
-    .filter((entry) => Number.isFinite(entry.metres) && entry.metres <= maxMetres)
-    .sort((a, b) => a.metres - b.metres);
+  const found = [];
+  for (const path of state.paths) {
+    if (!isWaymarkedTrail(path)) continue;
+    if (path.segments && path.segments.length && pathBoundsClearlyBeyond(latitude, longitude, pathLonLatBounds(path), maxMetres)) continue;
+    const metres = distanceFromPointToPath(latitude, longitude, path);
+    if (Number.isFinite(metres) && metres <= maxMetres) found.push({ path, metres });
+  }
+  return found.sort((a, b) => a.metres - b.metres);
 }
 
 // latitude/longitude are optional -- callers that already resolved the right origin

@@ -2272,7 +2272,7 @@ function zoomGestureFloorMinutes() {
 function endAllZoomGestures({ dropPointers = false } = {}) {
   setWalkingRadiusLimitFeedback(false);
   // A drag whose end never arrives must not keep the pan pause open: the map settles where it is.
-  if (state.freePan && _markerPauseSources.has("pan")) {
+  if (state.freePan && (_markerPauseSources.has("pan") || state.dragging)) {
     if (dropPointers) {
       state.activePointers.clear();
       state.dragging = false;
@@ -2732,12 +2732,15 @@ const ANCHORED_DRAG_RETURN_MS = 400;
 
 function returnAnchoredMapAfterDrag() {
   if (state.searchScreenOpen || secondaryScreenActive()) return;
+  // Reduced motion: the camera lands in one frame, with no ease to wait for.
+  const animate = !prefersReducedMotion();
   alignHeadingUpNavigationViewport({
-    animate: true,
+    animate,
     force: true,
     releaseDrag: true,
     durationMs: ANCHORED_DRAG_RETURN_MS,
   });
+  if (!animate) requestDraw();
 }
 
 // --- Free pan -------------------------------------------------------------------------------------
@@ -2760,8 +2763,10 @@ function freePanEligible() {
   return Boolean(isOverviewScreenActive() && nearbyNavigationAnchorActive() && !state.clusterExpanded);
 }
 
+// Held while a free-panned map is being dragged or settling, and while the camera eases home after
+// the recentre button (free pan has ended by then, but its pause waits for the landing).
 function panPauseHeld() {
-  return state.freePan && (state.dragging || _panSettleTimer != null);
+  return (state.freePan && state.dragging) || _panSettleTimer != null;
 }
 
 function clearPanSettleTimer() {
@@ -2778,8 +2783,20 @@ function beginFreePan() {
     state.headingUpEntryAnim = null;
     if (els.recentreMapButton) els.recentreMapButton.hidden = false;
   }
+  // The user has taken the camera: a refit queued behind an earlier move must not fire later and pull it home.
+  pendingNearbyRefitOptions = null;
+  // Every drag of a free pan hides the pins again and cancels the settle of the one before it.
   clearPanSettleTimer();
   beginMarkerPause("pan");
+}
+
+function hideRecentreMapButton() {
+  const button = els.recentreMapButton;
+  if (!button || button.hidden) return;
+  // A keyboard user who just used the button must not lose their place to <body>.
+  const hadFocus = document.activeElement === button;
+  button.hidden = true;
+  if (hadFocus && els.canvas) els.canvas.focus({ preventScroll: true });
 }
 
 function schedulePanSettle() {
@@ -2791,7 +2808,9 @@ function schedulePanSettle() {
 function settlePan() {
   _panSettleTimer = null;
   if (!state.freePan) {
-    endMarkerPause("pan");
+    // The camera is still easing home from the recentre button: reveal once it has landed.
+    if (state.viewportAnimationTo != null) schedulePanSettle();
+    else endMarkerPause("pan");
     return;
   }
   // Still being moved (a finger down, a camera tween, a wheel glide): wait for it.
@@ -2806,16 +2825,16 @@ function settlePan() {
 
 // The ground the pins of a settled free pan cover: centred on the middle of the canvas, out to its
 // farthest corner, capped at PAN_REACH_MAX_METRES. Rounded so a tiny nudge keeps the same scan.
-function panReachFromViewport() {
+function panReachFromViewport(toWorld = screenToWorld) {
   const width = state.canvasLogicalWidth;
   const height = state.canvasLogicalHeight;
   if (!(width > 0 && height > 0)) return null;
-  const centre = unprojectPoint(screenToWorld(width / 2, height / 2));
+  const centre = unprojectPoint(toWorld(width / 2, height / 2));
   if (!Number.isFinite(centre.latitude) || !Number.isFinite(centre.longitude)) return null;
   let metres = 0;
   let allFinite = true;
   for (const [x, y] of [[0, 0], [width, 0], [width, height], [0, height]]) {
-    const corner = unprojectPoint(screenToWorld(x, y));
+    const corner = unprojectPoint(toWorld(x, y));
     const away = distanceMetres(centre.latitude, centre.longitude, corner.latitude, corner.longitude);
     if (Number.isFinite(away)) metres = Math.max(metres, away);
     else allFinite = false;
@@ -2828,19 +2847,20 @@ function panReachFromViewport() {
   };
 }
 
-// Ends free pan. With fade (the recentre button) the pins that were drawn out there fade away and the
-// ring's own set returns once the camera has eased home; otherwise the set simply changes.
-function endFreePan({ fade = false } = {}) {
+// Ends free pan. With fade (the recentre button, goToInitialView) the pins that were drawn out there
+// fade away and the ring's own set returns once the camera has landed; otherwise the set simply
+// changes. easeHeading (the recentre button) eases the held heading to the live one with the camera;
+// every other end snaps it, because the move that follows is fitted at the live heading.
+function endFreePan({ fade = false, easeHeading = false } = {}) {
   if (!state.freePan) return;
-  const hadReach = state.panReach != null;
   const heldHeading = state.freePanHeading;
   state.freePan = false;
   state.panReach = null;
   state.freePanHeading = null;
-  if (els.recentreMapButton) els.recentreMapButton.hidden = true;
+  hideRecentreMapButton();
   clearPanSettleTimer();
-  // The held heading eases to the live one with the camera instead of snapping.
-  if (headingUpActive() && Number.isFinite(heldHeading) && Number.isFinite(state.compassHeading)
+  const reduced = prefersReducedMotion();
+  if (easeHeading && !reduced && headingUpActive() && Number.isFinite(heldHeading) && Number.isFinite(state.compassHeading)
       && Math.abs(shortestCompassDelta(heldHeading, state.compassHeading)) > 0.5) {
     state.headingUpEntryAnim = {
       from: heldHeading,
@@ -2849,7 +2869,8 @@ function endFreePan({ fade = false } = {}) {
       duration: ANCHORED_DRAG_RETURN_MS,
     };
   }
-  if (fade && hadReach && !_markerPauseSources.has("pan")) {
+  if (fade && !reduced) {
+    // Held until the camera lands (settlePan waits out the tween), whether or not a pan pause was already open.
     beginMarkerPause("pan");
     _panSettleTimer = setTimeout(settlePan, ANCHORED_DRAG_RETURN_MS);
   } else {
@@ -2864,8 +2885,9 @@ function reconcileFreePan() {
 }
 
 function recentreMap() {
-  if (!state.freePan) return;
-  endFreePan({ fade: true });
+  // A drag still in progress owns the camera: the button is ignored until it lets go.
+  if (!state.freePan || state.dragging || state.activePointers.size) return;
+  endFreePan({ fade: true, easeHeading: true });
   returnAnchoredMapAfterDrag();
 }
 
@@ -2953,7 +2975,7 @@ function setupMapCanvasHandlers() {
       dx = event.clientX - state.dragStart.x;
       dy = event.clientY - state.dragStart.y;
     }
-    if (state.moved && state.anchoredDragHold && !state.freePan && freePanEligible()) beginFreePan();
+    if (state.moved && state.anchoredDragHold && freePanEligible() && (!state.freePan || !_markerPauseSources.has("pan"))) beginFreePan();
     // An anchored drag (state.anchoredDragHold) pans below like any other and is eased home on
     // release; only a drag that began before the anchor existed keeps the pinned behaviour.
     if (!state.anchoredDragHold && typeof headingUpActive === "function" && headingUpActive()) {
@@ -2998,7 +3020,7 @@ function setupMapCanvasHandlers() {
     state.anchoredDragHold = false;
     if (state.freePan) {
       // The map stays where it was left; the pins come back once it has settled.
-      if (_markerPauseSources.has("pan")) schedulePanSettle();
+      if (_markerPauseSources.has("pan") || (wasHeld && state.moved)) schedulePanSettle();
     } else if (wasHeld && state.moved) {
       returnAnchoredMapAfterDrag();
     }
@@ -3344,7 +3366,7 @@ function goToInitialView(updateHash = true, { enterAnimated = true } = {}) {
   // Leaving a /find/<slug>/ detail view is explicit Nearby navigation. Clear the launch-only
   // protection before selectOverview() runs so the old landing panel cannot survive one tap.
   findLandingSelectionPending = false;
-  endFreePan();
+  endFreePan({ fade: true });
   // A tap on Nearby (or the back arrow, or a browse tap) while boot is still running ends the launch
   // screen for good: boot's own re-selects of it must not undo this.
   if (routerBooting && routeApplyDepth === 0) readerLeftLaunchScreen = true;

@@ -218,6 +218,7 @@ test.describe("Free-panned map snapshot", () => {
   test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
 
   test("snapshot: nearby map panned away with the recentre button", async ({ page }) => {
+    await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
     await setup(page, "/nearby");
     await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault && state.trees.length > 0);
     await waitForUiToSettle(page);

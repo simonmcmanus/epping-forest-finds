@@ -555,3 +555,9 @@ a.nearest-item {
     left: auto;
   }
 }
+
+/* The map canvas takes focus only from script (the recentre button handing it back, js/nav.js), so a
+   pointer or switch user never sees a ring on it; a keyboard user still does. */
+#mapCanvas:focus:not(:focus-visible) {
+  outline: none;
+}

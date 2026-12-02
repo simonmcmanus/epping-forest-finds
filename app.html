@@ -57,12 +57,12 @@
 <body>
   <div class="app">
     <main class="map-stage">
-      <canvas id="mapCanvas" aria-label="Interactive map of veteran trees and local landmarks"></canvas>
+      <canvas id="mapCanvas" tabindex="-1" aria-label="Interactive map of veteran trees and local landmarks"></canvas>
       <canvas id="overlayCanvas" aria-hidden="true"></canvas>
 
       <!-- Shown while the Nearby map has been dragged away from where it is anchored (free pan,
            js/nav.js); activating it eases the map back. Hidden the rest of the time. -->
-      <button type="button" id="recentreMapButton" class="recentre-map-button" aria-label="Recentre map" hidden>
+      <button type="button" id="recentreMapButton" class="recentre-map-button" aria-label="Recentre map" title="Recentre map" hidden>
         <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3.2" fill="currentColor"/><circle cx="12" cy="12" r="7.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 1.5v3.6M12 18.9v3.6M1.5 12h3.6M18.9 12h3.6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
       </button>
 
