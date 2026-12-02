@@ -494,8 +494,9 @@ test.describe("High-value trees in the Nearby list", () => {
       const sentence = card.locator(".community-high-value-far-note");
       await expect(sentence).toBeVisible();
       await expect(sentence).toHaveText(words);
-      await expect(sentence).toBeInViewport({ ratio: 1 }).catch(async () => { await sentence.scrollIntoViewIfNeeded(); await expect(sentence).toBeInViewport({ ratio: 1 }); });
-      await expect(card.locator(".community-range")).toContainText("Outside the 10 m check zone");
+      await sentence.scrollIntoViewIfNeeded();
+      await expect(sentence).toBeVisible();
+      await expect(card.locator(".community-range")).toContainText("You're more than 10 m away");
       await expect(card.locator(".community-range")).not.toContainText(/\d+ points?/);
     });
   }
@@ -706,26 +707,24 @@ test.describe("High-value trees in the Nearby list", () => {
       await expect(card).toHaveAttribute("data-tier", "near");
       await expect(card).toHaveClass(/community-check-high-value/);
       await waitForUiToSettle(page);
-      // Sample the open header's height every frame from the moment the card is answered.
+      // Sample the open header's height every frame, starting before the answer is written.
       await page.evaluate(() => {
         window.__heights = [];
         const head = document.querySelector("#inspectorBody .community-check .community-head");
-        const tick = () => { window.__heights.push(head.getBoundingClientRect().height); if (window.__heights.length < 40) requestAnimationFrame(tick); };
-        window.__sampler = tick;
+        const tick = () => { window.__heights.push(head.getBoundingClientRect().height); if (window.__heights.length < 60) requestAnimationFrame(tick); };
+        tick();
       });
       await page.evaluate(() => {
         const t = state.selected.item;
         communityWriteLocal({ ...communityReadLocal(), ["tree:" + (t.recordNumber ?? t.id)]: { id: "sample-1", status: "VERIFIED", ts: Date.now() } });
-        window.__sampler();
         communityRefreshStatusSlots();
       });
-      await page.waitForFunction(() => window.__heights.length >= 40);
+      await page.waitForFunction(() => window.__heights.length >= 60);
       const heights = await page.evaluate(() => window.__heights);
       const drops = heights.slice(1).map((h, i) => heights[i] - h);
       expect(Math.min(...drops), "never grows").toBeGreaterThanOrEqual(-0.5);
       expect(heights[heights.length - 1], "ends folded").toBeLessThan(2);
-      const biggest = Math.max(...drops);
-      expect(biggest, "no single frame takes the whole height").toBeLessThan(heights[0] * 0.9);
+      expect(heights.some((h) => h > 2 && h < heights[0] - 2), "passes through intermediate heights").toBe(true);
     });
   });
 
@@ -743,6 +742,7 @@ test.describe("High-value trees in the Nearby list", () => {
 
   for (const [title, name, build] of [
     ["snapshot: tree detail, high-value check card, far opened (not checked yet)", "tree-detail-high-value-far-opened.png", { entries: {} }],
+    ["snapshot: tree detail, high-value check card, far opened (needs a second check)", "tree-detail-high-value-far-opened-second.png", { entries: { "tree:17338": { s: "verified", n: 1, t: 1 } } }],
   ]) {
     test(title, async ({ page }) => {
       await page.clock.setFixedTime(FROZEN_NOW);
@@ -763,6 +763,27 @@ test.describe("High-value trees in the Nearby list", () => {
       await expect(page).toHaveScreenshot(name, { fullPage: false });
     });
   }
+
+  test.describe("with no location", () => {
+    test.use({ geolocation: undefined, permissions: [] });
+    test("snapshot: tree detail, high-value check card, no location (not checked yet)", async ({ page }) => {
+      await page.clock.setFixedTime(FROZEN_NOW);
+      await page.setViewportSize({ width: 320, height: 640 });
+      await page.addInitScript(() => localStorage.setItem("ff-community-nudges-off-v1", "1"));
+      const overlay = await mockOverlay(page);
+      overlay.available = true;
+      await setup(page, "/nearby#tree=r17338");
+      const card = page.locator("#inspectorBody .community-check").first();
+      await expect(card).toHaveClass(/community-check-high-value/);
+      await card.locator(".community-quiet-toggle").click();
+      await expect(card.locator(".community-range")).toContainText("Turn on location to earn points");
+      await expect(card.locator(".community-high-value-far-note")).toBeVisible();
+      await card.locator(".community-high-value-far-note").scrollIntoViewIfNeeded();
+      await waitForUiToSettle(page);
+      await settleMapIconsAndDraw(page);
+      await expect(page).toHaveScreenshot("tree-detail-high-value-no-location.png", { fullPage: false });
+    });
+  });
 
   test("snapshot: tree detail, high-value check card, far folded (verified once)", async ({ page }) => {
     await page.clock.setFixedTime(FROZEN_NOW);

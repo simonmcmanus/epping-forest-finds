@@ -869,7 +869,7 @@ function communityPointsChipFor(status, rangeState, highValue = "") {
 function communityRangeNoteText(status, rangeState, adventure, highValue) {
   if (highValue && !adventure && (!status || status === "VERIFIED")) {
     if (rangeState === "near") return `You're within ${COMMUNITY_NEAR_METRES} m of this tree`;
-    if (rangeState === "far") return `Outside the ${COMMUNITY_NEAR_METRES} m check zone`;
+    if (rangeState === "far") return `You're more than ${COMMUNITY_NEAR_METRES} m away`;
     if (rangeState === "none") return "Turn on location to earn points";
   }
   return communityPointsText(status, rangeState, adventure, highValue);
