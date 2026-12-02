@@ -4,7 +4,7 @@
 // baseline on both projects, so a visible change to any of them shows up as a diff in the PR. The
 // functional behaviour of each screen is covered by its journey spec; these only guard what it looks like.
 const { test, expect } = require("@playwright/test");
-const { setup, mockCowApi, mockEventsApi, denyGeolocationUnlessGranted, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle } = require("./helpers");
+const { setup, skipOnboarding, mockCowApi, mockEventsApi, denyGeolocationUnlessGranted, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle } = require("./helpers");
 
 const FOREST_LOCATION = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
 
@@ -33,6 +33,28 @@ test.describe("Search screen snapshots", () => {
     await settle(page);
     await expect(page).toHaveScreenshot("search-results.png", { fullPage: false });
   });
+});
+
+// Its own test rather than inside the describe above: that block's beforeEach loads everything before
+// the tree requests could be held.
+test("snapshot: search screen while trees are still loading", async ({ page }) => {
+  await skipOnboarding(page);
+  await mockCowApi(page);
+  let release;
+  const released = new Promise((resolve) => { release = resolve; });
+  await page.route(/data\/trees\/|Veteran_Tree_Register/, async (route) => {
+    await released;
+    await route.continue();
+  });
+  await page.goto("/nearby");
+  await expect(page.locator('[data-load-step="trees"]')).toHaveClass(/loading/);
+  await page.click("#searchToggle");
+  await expect(page.locator("#mapSearchInput")).toBeVisible();
+  await expect(page.locator("#mapSearchResults")).toContainText("Still loading trees");
+  await expect(page.locator(".search-example").first()).toBeVisible();
+  await settle(page);
+  await expect(page).toHaveScreenshot("search-screen-loading.png", { fullPage: false });
+  release();
 });
 
 test("snapshot: feedback screen", async ({ page }) => {

@@ -2475,8 +2475,8 @@ details.technical-details[open] summary::before {
 }
 
 .search-example-icon .app-icon {
-  width: 22px;
-  height: 22px;
+  width: calc(22px * var(--icon-scale));
+  height: calc(22px * var(--icon-scale));
 }
 
 .nearby-heading {
