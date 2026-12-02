@@ -120,8 +120,12 @@ async function selectPlace(page) {
   await hold3d(page);
   const row = page.locator("#inspectorBody [data-overview-type]:not([data-overview-type=cow])[data-overview-key]").first();
   await expect(row).toBeVisible();
+  await countMoves(page);
   await row.click();
   await page.waitForFunction(() => Boolean(state.selected));
+  // The selection's own camera move starts a beat after state.selected is set, so a settle check alone
+  // can pass before it begins (as it does once the routing graph is already loaded). Wait for that move.
+  await page.waitForFunction(() => window.__moveCount >= 1);
   await page.waitForFunction(() => state.routingGraphReady === true, null, { timeout: 30000 });
   await waitForUiToSettle(page);
 }
