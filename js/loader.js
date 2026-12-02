@@ -15,6 +15,13 @@ function setLoadStep(key, status, count) {
   loadStepStatus.set(key, status);
   // A finished or failed tree or place layer changes what Search can find (its loading note too).
   if ((key === "trees" || key === "places") && status !== "loading") refreshOpenSearchResults();
+  // Fixes that arrived while they loaded skipped the grow-back (js/nav.js); re-run it once, as the
+  // watchPosition handler does, so a stationary reader's empty ring is not left unexpanded.
+  if ((key === "trees" || key === "places") && status !== "loading" && !treesOrPlacesLoading()
+    && typeof ensureWalkingRadiusCoversNearest === "function"
+    && ensureWalkingRadiusCoversNearest()
+    && typeof isOverviewScreenActive === "function" && isOverviewScreenActive()
+    && typeof selectOverview === "function") selectOverview();
   const el = document.querySelector(`[data-load-step="${key}"]`);
   if (!el) return;
   el.classList.remove("pending", "loading", "done", "error");

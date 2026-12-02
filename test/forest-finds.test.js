@@ -544,6 +544,7 @@ globalThis.__forestFindsTest = {
   ceilWalkingMinutes,
   formatWalkingRadius,
   ensureWalkingRadiusCoversNearest,
+  setLoadStep,
   nearbyRadiusIsEmpty,
   syncSettingsWalkSlider,
   applyWalkingRadiusGesture,
@@ -6830,6 +6831,22 @@ test("the walking radius is not grown back while trees are still loading", () =>
     app.swapGlobalFunction("treesOrPlacesLoading", original);
   }
   assert.equal(app.ensureWalkingRadiusCoversNearest(), true, "once loading ends the next fix grows it");
+});
+
+test("the walking radius grows once loading ends, without another fix", () => {
+  // A fix that landed while the nearest tree chunk was missing was skipped; a stationary reader
+  // must not wait for the next fix to get the ring back.
+  resetData(app);
+  app.state.trees.push({ id: "far-tree", commonName: "Far tree", ...makePoint(app, 0.009, 0) });
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.walkingDistanceMinutes = 0.5;
+  app.setLoadStep("trees", "loading");
+  app.setLoadStep("places", "loading");
+  assert.equal(app.ensureWalkingRadiusCoversNearest(), false, "sanity: loading holds the ring");
+  app.setLoadStep("trees", "done", 1);
+  assert.equal(app.state.walkingDistanceMinutes, 0.5, "places are still loading");
+  app.setLoadStep("places", "done", 0);
+  assert.ok(app.state.walkingDistanceMinutes > 0.5, "the ring grows when loading ends");
 });
 
 // A wheel event as the canvas handler reads it: deltaY in whichever unit deltaMode names, plus
