@@ -627,12 +627,14 @@ button.settings-toggle {
   position: relative;
 }
 
+/* The update dot sits at the tab's top-LEFT: a long points total on the Community tab (to its right) grows leftwards over
+   the Settings tab's top-right, so a dot there would be covered. */
 a.settings-toggle.has-update::after,
 button.settings-toggle.has-update::after {
   content: '';
   position: absolute;
   top: 3px;
-  right: 3px;
+  left: 3px;
   width: 8px;
   height: 8px;
   background: #b34733;
