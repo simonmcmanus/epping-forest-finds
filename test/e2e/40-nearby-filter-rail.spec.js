@@ -45,6 +45,7 @@ async function watchForPanelSlide(page) {
 
 test.describe("Nearby filter rail", () => {
   test.beforeEach(async ({ page }) => {
+    await page.route("**/api/community/overlay", (route) => route.abort("failed")); // pre-feature pixels: the overlay never lands, so no tree carries the cue
     await setup(page, "/nearby");
     await expect(rail(page)).toBeVisible();
   });
