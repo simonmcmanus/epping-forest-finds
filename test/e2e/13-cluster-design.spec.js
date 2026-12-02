@@ -497,6 +497,7 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
 
   test('tapping a mixed group opens exactly its members, and the badge count matches the list and map', async ({ page }) => {
     await setup(page);
+    await holdRingFraming(page); // the zoomed-out view where groups exist: the default frame draws the nearest five as numbered dots, never in a badge
     await expect(page.locator('#inspectorBody .nearest-item').first()).toBeVisible();
     await waitForUiToSettle(page);
     const target = await page.evaluate(() => {
@@ -581,6 +582,7 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
       window.__itemId = (item) => (item.recordNumber != null && item.recordNumber !== '' ? `tree-${item.recordNumber}` : item.id ?? item.name);
     });
     await setup(page);
+    await holdRingFraming(page); // the zoomed-out view where groups exist: the default frame draws the nearest five as numbered dots, never in a badge
     await expect(page.locator('#inspectorBody .nearest-item').first()).toBeVisible();
     await waitForUiToSettle(page);
     const scene = await page.evaluate(FIND_PIN_OVER_BADGE);
@@ -596,6 +598,7 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
       window.__itemId = (item) => (item.recordNumber != null && item.recordNumber !== '' ? `tree-${item.recordNumber}` : item.id ?? item.name);
     });
     await setup(page);
+    await holdRingFraming(page); // the zoomed-out view where groups exist: the default frame draws the nearest five as numbered dots, never in a badge
     await expect(page.locator('#inspectorBody .nearest-item').first()).toBeVisible();
     await waitForUiToSettle(page);
     const scene = await page.evaluate(FIND_PIN_OVER_BADGE);
@@ -788,6 +791,7 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
 
   test('tapping a cluster fades the old pins out once, paints no regrouped set during the staged flight, and reveals the fresh set once after the last leg lands', async ({ page }) => {
     await setup(page);
+    await holdRingFraming(page); // the zoomed-out view where groups exist: the default frame draws the nearest five as numbered dots, never in a badge
     await expect(page.locator('#inspectorBody .nearest-item').first()).toBeVisible();
     await waitForUiToSettle(page);
     const target = await findGroupOnScreen(page);
