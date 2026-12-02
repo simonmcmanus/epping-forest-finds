@@ -530,6 +530,80 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
     expect(shown.inList, 'the list shows the group, up to its usual cap').toBe(Math.min(target.count, shown.listCap));
   });
 
+  // Pins may now be drawn over a neighbouring badge's face (membership is by location). Paint order is
+  // ascending screen Y, so the marker lower on screen is on top: a lone pin below a badge that overlaps its
+  // face is what the user sees over it. Tapping that pin must open the pin; tapping the badge's own face,
+  // away from the pin, must still open the badge.
+  const FIND_PIN_OVER_BADGE = `(() => {
+    stopViewportAnimation();
+    const dpr = pixelRatio();
+    const box = markerCollisionBox(dpr);
+    const rebuild = () => { resetMarkerGroupMemory(); settleClusterJoinAnimations(); draw(); return buildActiveMapMarkers(worldToScreen); };
+    const groups = rebuild().filter(m => m.items.length > 1).slice(0, 12);
+    for (const group of groups) {
+      // Any place that is not in this group: a lone pin, or one member of a farther group.
+      const other = rebuild().find(m => !m.items.includes(group.items[0]) && m !== group
+        && Math.hypot(m.screenPt.x - group.screenPt.x, m.screenPt.y - group.screenPt.y) > 2 * box.width);
+      if (!other) continue;
+      const item = other.items[other.items.length - 1];
+      const original = item.point;
+      // Stand the lone place just beyond the badge's right-hand reach (so it is its own pin, not a
+      // member) and a little below its anchor (so it is painted after, over, the badge's face).
+      item.point = screenToWorld(group.screenPt.x + box.right * 1.02, group.screenPt.y + 8 * dpr);
+      const markers = rebuild();
+      const g = markers.find(m => m.items.length === group.items.length && m.items[0] === group.items[0]);
+      const pin = markers.find(m => m.items.length === 1 && m.items[0] === item);
+      if (g && pin && pin.screenPt.y > g.screenPt.y) {
+        const face = clusterBadgeGeometry(g.screenPt.x, g.screenPt.y, g.items.length, dpr);
+        const spots = (accept) => {
+          for (let y = face.top + 2 * dpr; y < face.top + face.height; y += 2 * dpr) {
+            for (let x = face.left + 2 * dpr; x < face.left + face.width; x += 2 * dpr) {
+              const spot = { x, y };
+              const under = findClusterHit(spot);
+              if (!under || under.items.length !== g.items.length || under.items[0] !== g.items[0]) continue;
+              if (accept(findHit(spot, screenToWorld(x, y)))) return spot;
+            }
+          }
+          return null;
+        };
+        const pinPoint = spots(hit => hit.item === item);
+        const badgePoint = spots(hit => hit.type === 'none');
+        if (pinPoint && badgePoint) return { pinPoint, badgePoint, pinItem: __itemId(item), groupCount: g.items.length };
+      }
+      item.point = original;
+    }
+    return null;
+  })()`;
+
+  test('a lone pin drawn over a neighbouring badge opens the pin, while the badge face away from it still opens the badge', async ({ page }) => {
+    await page.addInitScript(() => {
+      window.__itemId = (item) => (item.recordNumber != null && item.recordNumber !== '' ? `tree-${item.recordNumber}` : item.id ?? item.name);
+    });
+    await setup(page);
+    await expect(page.locator('#inspectorBody .nearest-item').first()).toBeVisible();
+    await waitForUiToSettle(page);
+    const scene = await page.evaluate(FIND_PIN_OVER_BADGE);
+    expect(scene, 'a pin drawn over a neighbouring badge face is on screen at some zoom').not.toBeNull();
+
+    await tapCanvasPoint(page, scene.pinPoint);
+    await expect.poll(() => page.evaluate(() => state.selected ? __itemId(state.selected.item) : null), 'the visible pin is what opens').toBe(scene.pinItem);
+    expect(await page.evaluate(() => state.clusterExpanded), 'the badge under the pin does not open').toBeNull();
+  });
+
+  test('the badge face away from any pin drawn over it still opens the badge', async ({ page }) => {
+    await page.addInitScript(() => {
+      window.__itemId = (item) => (item.recordNumber != null && item.recordNumber !== '' ? `tree-${item.recordNumber}` : item.id ?? item.name);
+    });
+    await setup(page);
+    await expect(page.locator('#inspectorBody .nearest-item').first()).toBeVisible();
+    await waitForUiToSettle(page);
+    const scene = await page.evaluate(FIND_PIN_OVER_BADGE);
+    expect(scene).not.toBeNull();
+    await tapCanvasPoint(page, scene.badgePoint);
+    await expect.poll(() => page.evaluate(() => state.clusterExpanded?.items.length)).toBe(scene.groupCount);
+    expect(await page.evaluate(() => state.selected)).toBeNull();
+  });
+
   test('adjacent groups paint a faint footprint beneath their faces, and tapping inside it is an open-ground tap', async ({ page }) => {
     await setup(page);
     await expect(page.locator('#inspectorBody .nearest-item').first()).toBeVisible();
