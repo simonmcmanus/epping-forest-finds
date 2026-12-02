@@ -5,6 +5,12 @@ function treesOrPlacesLoading() {
   return loadStepStatus.get("trees") === "loading" || loadStepStatus.get("places") === "loading";
 }
 
+// Only the trees step: the Nearby ring can look empty just because the nearest tree chunk is
+// missing (js/nav.js walkingRadiusGrowBackMinutes). Places land much later and do not matter there.
+function treesLoading() {
+  return loadStepStatus.get("trees") === "loading";
+}
+
 // Search results are read from the loaded data, so they are re-run when that data lands while the
 // Search screen is open. Only the screen's own results are redrawn: nothing else reads them.
 function refreshOpenSearchResults() {
@@ -15,9 +21,9 @@ function setLoadStep(key, status, count) {
   loadStepStatus.set(key, status);
   // A finished or failed tree or place layer changes what Search can find (its loading note too).
   if ((key === "trees" || key === "places") && status !== "loading") refreshOpenSearchResults();
-  // Fixes that arrived while they loaded skipped the grow-back (js/nav.js); re-run it once, as the
+  // Fixes that arrived while trees loaded skipped the grow-back (js/nav.js); re-run it once, as the
   // watchPosition handler does, so a stationary reader's empty ring is not left unexpanded.
-  if ((key === "trees" || key === "places") && status !== "loading" && !treesOrPlacesLoading()
+  if (key === "trees" && status !== "loading"
     && typeof ensureWalkingRadiusCoversNearest === "function"
     && ensureWalkingRadiusCoversNearest()
     && typeof isOverviewScreenActive === "function" && isOverviewScreenActive()
