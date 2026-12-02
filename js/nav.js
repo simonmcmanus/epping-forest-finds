@@ -2809,7 +2809,8 @@ function settlePan() {
   _panSettleTimer = null;
   if (!state.freePan) {
     // The camera is still easing home from the recentre button: reveal once it has landed.
-    if (state.viewportAnimationTo != null) schedulePanSettle();
+    // (or a refit deferred behind an earlier move has yet to run)
+    if (state.viewportAnimationTo != null || pendingNearbyRefitOptions != null) schedulePanSettle();
     else endMarkerPause("pan");
     return;
   }
@@ -2849,9 +2850,10 @@ function panReachFromViewport(toWorld = screenToWorld) {
 
 // Ends free pan. With fade (the recentre button, goToInitialView) the pins that were drawn out there
 // fade away and the ring's own set returns once the camera has landed; otherwise the set simply
-// changes. easeHeading (the recentre button) eases the held heading to the live one with the camera;
-// every other end snaps it, because the move that follows is fitted at the live heading.
-function endFreePan({ fade = false, easeHeading = false } = {}) {
+// changes. The held heading always eases to the live one (headingUpEntryAnim, over durationMs, none
+// under reduced motion) while the camera fit that follows is solved against the live heading, so
+// the landing framing is the final one and the rotation never steps.
+function endFreePan({ fade = false, durationMs = ANCHORED_DRAG_RETURN_MS } = {}) {
   if (!state.freePan) return;
   const heldHeading = state.freePanHeading;
   state.freePan = false;
@@ -2860,13 +2862,13 @@ function endFreePan({ fade = false, easeHeading = false } = {}) {
   hideRecentreMapButton();
   clearPanSettleTimer();
   const reduced = prefersReducedMotion();
-  if (easeHeading && !reduced && headingUpActive() && Number.isFinite(heldHeading) && Number.isFinite(state.compassHeading)
+  if (!reduced && headingUpActive() && Number.isFinite(heldHeading) && Number.isFinite(state.compassHeading)
       && Math.abs(shortestCompassDelta(heldHeading, state.compassHeading)) > 0.5) {
     state.headingUpEntryAnim = {
       from: heldHeading,
       to: normalizeDegrees(state.compassHeading),
       startTime: performance.now(),
-      duration: ANCHORED_DRAG_RETURN_MS,
+      duration: durationMs,
     };
   }
   if (fade && !reduced) {
@@ -2887,7 +2889,7 @@ function reconcileFreePan() {
 function recentreMap() {
   // A drag still in progress owns the camera: the button is ignored until it lets go.
   if (!state.freePan || state.dragging || state.activePointers.size) return;
-  endFreePan({ fade: true, easeHeading: true });
+  endFreePan({ fade: true });
   returnAnchoredMapAfterDrag();
 }
 
@@ -3366,7 +3368,7 @@ function goToInitialView(updateHash = true, { enterAnimated = true } = {}) {
   // Leaving a /find/<slug>/ detail view is explicit Nearby navigation. Clear the launch-only
   // protection before selectOverview() runs so the old landing panel cannot survive one tap.
   findLandingSelectionPending = false;
-  endFreePan({ fade: true });
+  endFreePan({ fade: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS });
   // A tap on Nearby (or the back arrow, or a browse tap) while boot is still running ends the launch
   // screen for good: boot's own re-selects of it must not undo this.
   if (routerBooting && routeApplyDepth === 0) readerLeftLaunchScreen = true;

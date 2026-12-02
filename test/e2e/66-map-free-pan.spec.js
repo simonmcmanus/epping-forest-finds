@@ -19,6 +19,7 @@ async function openNearby(page, { headingUp = false } = {}) {
     await page.evaluate(() => {
       state.compassHeading = 90;
       state.compassHeadingTarget = 90;
+      state.compassLastEventAt = performance.now();
       alignHeadingUpNavigationViewport({ force: true });
     });
     await waitForFrames(page, 3);
@@ -429,6 +430,16 @@ test.describe("Free pan, repeated drags and the way out", () => {
     await page.keyboard.press("Enter");
     await expect(button).toBeHidden();
     expect(await page.evaluate(() => document.activeElement && document.activeElement !== document.body && document.activeElement.id)).toBe("mapCanvas");
+    // The map has a role and a name to announce, and a focus ring that lies inside the clipped stage.
+    await expect(page.getByRole("img", { name: /Interactive map/ })).toHaveAttribute("id", "mapCanvas");
+    const ring = await page.evaluate(() => {
+      const style = getComputedStyle(els.canvas);
+      return { matches: els.canvas.matches(":focus-visible"), style: style.outlineStyle, width: parseFloat(style.outlineWidth), offset: parseFloat(style.outlineOffset) };
+    });
+    expect(ring.matches).toBe(true);
+    expect(ring.style).not.toBe("none");
+    expect(ring.width).toBeGreaterThan(0);
+    expect(ring.offset, "drawn inside the canvas, not clipped by the stage").toBeLessThan(0);
   });
 
   test("the recentre button has a tooltip and sits clear of the other floating controls", async ({ page }) => {
@@ -450,5 +461,125 @@ test.describe("Free pan, repeated drags and the way out", () => {
         || mine.y + mine.height <= theirs.y || mine.y >= theirs.y + theirs.height;
       expect(apart, `the button does not overlap ${selector}`).toBe(true);
     }
+  });
+});
+
+// Heading-up exits from a free pan: the map was held at the heading it was explored at while the phone
+// turned, so every way out has to ease the rotation instead of stepping it.
+test.describe("Free pan, leaving in heading-up", () => {
+  test.use({ reducedMotion: "no-preference" });
+
+  // Samples, every frame, the largest one-frame change of the drawn heading and how many frames showed
+  // an in-between heading.
+  const startHeadingSampler = (page) => page.evaluate(() => {
+    const angle = (a, b) => Math.abs(((a - b + 540) % 360) - 180);
+    window.__heading = { last: state.renderedNavigationHeading, at: performance.now(), maxRate: 0, between: 0 };
+    const sample = (now) => {
+      const heading = state.renderedNavigationHeading;
+      if (Number.isFinite(heading) && Number.isFinite(window.__heading.last)) {
+        const step = angle(heading, window.__heading.last);
+        // Degrees per millisecond, so a slow frame is not read as a step. The eases here peak near 0.8.
+        window.__heading.maxRate = Math.max(window.__heading.maxRate, step / Math.max(1, now - window.__heading.at));
+        if (step > 0.5) window.__heading.between += 1;
+      }
+      window.__heading.last = heading;
+      window.__heading.at = now;
+      requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  });
+  const turnPhone = (page) => page.evaluate(() => { state.compassHeading = 200; state.compassHeadingTarget = 200; state.compassLastEventAt = performance.now(); });
+
+  async function panAway(page, box) {
+    await dragMap(page, box, -150, -60);
+    await waitForPanSettled(page);
+    await turnPhone(page);
+  }
+
+  test("picking a row eases the heading, and the pins the reader saw fade out as the outgoing set", async ({ page }) => {
+    const box = await openNearby(page, { headingUp: true });
+    await page.evaluate(() => {
+      window.__painted = [];
+      const original = window.drawItemPin;
+      window.drawItemPin = function recorded(ctx, ...args) { window.__painted.push(performance.now()); return original.call(this, ctx, ...args); };
+    });
+    await dragMap(page, box, -150, -60);
+    await waitForPanSettled(page);
+    expect(await pinsBeyondRing(page)).toBeGreaterThan(0);
+    await turnPhone(page);
+    await startHeadingSampler(page);
+    await page.evaluate(() => { window.__painted.length = 0; });
+    await page.locator("#inspectorBody .nearest-item").first().click();
+    const outgoing = await page.evaluate(() => {
+      const lookup = state.selectionTransition.outgoingIconLookup;
+      return lookup ? lookup.outOfRadius.size : -1;
+    });
+    expect(outgoing, "the outgoing set is the pan-reach set the reader was looking at").toBeGreaterThan(0);
+    await expect.poll(() => page.evaluate(() => state.selected?.type ?? null)).not.toBeNull();
+    await waitForUiToSettle(page);
+    const heading = await page.evaluate(() => window.__heading);
+    expect(heading.maxRate, "the rotation never steps in one frame").toBeLessThan(1);
+    expect(heading.between, "the rotation is seen in between").toBeGreaterThan(1);
+    expect(await page.evaluate(() => window.__painted.length), "pins were still painted as they faded").toBeGreaterThan(0);
+  });
+
+  test("Back to Nearby from a panned map eases the heading too", async ({ page }) => {
+    const box = await openNearby(page, { headingUp: true });
+    await panAway(page, box);
+    await startHeadingSampler(page);
+    await page.evaluate(() => goToInitialView());
+    await waitForUiToSettle(page);
+    const heading = await page.evaluate(() => window.__heading);
+    expect(heading.maxRate).toBeLessThan(1);
+    expect(heading.between).toBeGreaterThan(1);
+  });
+
+  test("a place picked during the recentre ease fits the live heading and the rotation finishes without a step", async ({ page }) => {
+    const box = await openNearby(page, { headingUp: true });
+    await panAway(page, box);
+    await startHeadingSampler(page);
+    await page.getByRole("button", { name: "Recentre map" }).click();
+    await waitForFrames(page, 3);
+    await page.locator("#inspectorBody .nearest-item").first().click();
+    await expect.poll(() => page.evaluate(() => state.selected?.type ?? null)).not.toBeNull();
+    await waitForUiToSettle(page);
+    const heading = await page.evaluate(() => ({ ...window.__heading, rendered: state.renderedNavigationHeading, live: state.compassHeading }));
+    expect(heading.maxRate).toBeLessThan(1);
+    expect(Math.abs(((heading.rendered - heading.live + 540) % 360) - 180)).toBeLessThan(1);
+    expect(await page.evaluate(() => {
+      const rect = bestVisibleCanvasRect();
+      const point = worldToScreen(selectedCompassTarget().point);
+      return point.x >= rect.x && point.x <= rect.x + rect.width && point.y >= rect.y && point.y <= rect.y + rect.height;
+    })).toBe(true);
+  });
+
+  test("dragging during the recentre ease takes the map back and it stays", async ({ page }) => {
+    const box = await openNearby(page, { headingUp: false });
+    await dragMap(page, box, -200, -80);
+    await waitForPanSettled(page);
+    await page.getByRole("button", { name: "Recentre map" }).click();
+    await waitForFrames(page, 3);
+    await dragMap(page, box, 120, 60);
+    const released = await page.evaluate(() => ({ ...state.viewport, free: state.freePan }));
+    expect(released.free).toBe(true);
+    await waitForFrames(page, 40);
+    const after = await page.evaluate(() => ({ ...state.viewport, free: state.freePan }));
+    expect(after.free).toBe(true);
+    expect(Math.abs(after.tx - released.tx) + Math.abs(after.ty - released.ty)).toBeLessThan(2);
+    await expect(page.getByRole("button", { name: "Recentre map" })).toBeVisible();
+  });
+});
+
+test.describe("The anchored return under reduced motion", () => {
+  test.use({ reducedMotion: "reduce" });
+
+  test("the return after an anchored drag lands in one step", async ({ page }) => {
+    await openNearby(page);
+    const anchor = await userOnScreen(page);
+    await page.evaluate(() => { state.viewport.tx += 240; requestDraw(); returnAnchoredMapAfterDrag(); });
+    await waitForFrames(page, 2);
+    const now = await userOnScreen(page);
+    expect(Math.hypot(now.x - anchor.x, now.y - anchor.y)).toBeLessThan(60);
+    expect(await page.evaluate(() => state.viewportAnimationTo)).toBeNull();
   });
 });

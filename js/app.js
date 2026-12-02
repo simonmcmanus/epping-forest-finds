@@ -4741,9 +4741,6 @@ function cameraOriginPoint(useFinalBrowseState = false) {
 // that feeds selectedNavigationHeadingUpActive()/nearbyOrigin() does), mirroring how
 // startNearbyOriginTransition is called before state.nearbyAnchor changes.
 function startCameraOriginTransition() {
-  // Every way into a selection passes here before anything is fitted: a free-panned map is no longer
-  // held, so the fit is solved at the live heading rather than the one the map was explored at.
-  endFreePan();
   // Keep a render-only snapshot of the set that is leaving. Hit testing still switches to the
   // destination lookup immediately, but the old pins can now fade out in order instead of
   // disappearing as one opaque slab and leaving a blank map under the camera move.
@@ -4764,6 +4761,10 @@ function startCameraOriginTransition() {
     ? activeIconLookup()
     : null;
   state.selectionTransition.outgoingStartOpacity = currentOpacity;
+  // Every way into a selection passes here before anything is fitted. A free-panned map is released
+  // only now, after the pins it was showing were captured as the outgoing set (so they fade out in
+  // order); the fit that follows is solved at the live heading and the held heading eases to it.
+  endFreePan({ durationMs: NEARBY_ORIGIN_TRANSITION_MS });
   const fromPoint = cameraOriginPoint();
   // A selection owns the camera from this frame onward. If a Nearby anchor move is still in
   // flight, leaving its transition alive lets prepareCanvasForDraw run an old Nearby refit over

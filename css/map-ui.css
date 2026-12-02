@@ -557,7 +557,12 @@ a.nearest-item {
 }
 
 /* The map canvas takes focus only from script (the recentre button handing it back, js/nav.js), so a
-   pointer or switch user never sees a ring on it; a keyboard user still does. */
+   keyboard user sees where focus went. Inset: .map-stage clips anything drawn outside the canvas. */
+#mapCanvas:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: -3px;
+}
+
 #mapCanvas:focus:not(:focus-visible) {
   outline: none;
 }

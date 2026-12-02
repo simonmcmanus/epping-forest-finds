@@ -98,7 +98,6 @@ function handleMapClick(event) {
   const pickGroup = state.clusterExpanded || selectionClusterGroup();
   exitClusterExpansion();
   state.selectionCluster = clusterGroupHasItem(pickGroup, hit.item) ? pickGroup : null;
-  endFreePan();
   // A real selection replaces the Nearby view entirely, so any custom browse point -- and its
   // map dot (drawNearbyAnchorMarker, js/renderer.js) -- goes back to the user's own location
   // rather than lingering for whenever Nearby is next shown.
