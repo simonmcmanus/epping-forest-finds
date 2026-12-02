@@ -214,4 +214,63 @@ test.describe("A far selection from an expanded group, held up (heading-up)", ()
       place.x < 0 || place.y < 0 || place.x > width || place.y > height));
     expect(offScreen, "the selected place never leaves the canvas during the move").toEqual([]);
   });
+
+  test("the selected place moves without a jump: it starts where it was, and the last frame is the settled target", async ({ page }) => {
+    // The user has browsed about 1.5 km away from where they stand, so the camera origin is still
+    // sliding from that browse point back to the user when the group is picked and the place chosen.
+    await setup(page, "/nearby");
+    await page.evaluate(() => navigateInApp("/nearby/pubs/#near=51.655204,0.065731&label=Far"));
+    await page.waitForFunction(() => state.nearbyAnchor != null);
+    await waitForUiToSettle(page);
+    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+
+    const group = await page.evaluate(`(() => { stopViewportAnimation(); return ${FIND_LARGEST_GROUP}; })()`);
+    expect(group, "a group badge is on screen from the far browse point").not.toBeNull();
+    await tapCanvasPoint(page, group.point);
+    await expect.poll(() => page.evaluate(() => state.clusterExpanded?.items.length)).toBe(group.count);
+    await waitForUiToSettle(page);
+
+    // Hold the phone up: a fresh heading keeps heading-up navigation on, as it does on a real phone.
+    await page.evaluate(() => {
+      const heading = 40;
+      state.compassHeadingTarget = heading;
+      state.compassHeading = heading;
+      state.renderedNavigationHeading = heading;
+      const keepFresh = () => { state.compassLastEventAt = performance.now(); };
+      window.__keepCompassFresh = setInterval(keepFresh, 50);
+      keepFresh();
+    });
+    await waitForUiToSettle(page);
+    expect(await page.evaluate(() => nearbyHeadingUpActive()), "heading-up is on before the pick").toBe(true);
+
+    await startFrameTrace(page);
+    // Where the place is drawn the instant it is picked, before the camera has moved at all.
+    const start = await page.evaluate(() => {
+      document.querySelector("#inspectorBody .nearest-item").click();
+      const target = selectedCompassTarget();
+      const p = worldToScreen(target.point);
+      return { x: p.x, y: p.y };
+    });
+    await waitForUiToSettle(page);
+    await page.evaluate(() => clearInterval(window.__keepCompassFresh));
+    const frames = await stopFrameTrace(page);
+    const settled = await page.evaluate(() => { const p = worldToScreen(selectedCompassTarget().point); return { x: p.x, y: p.y }; });
+
+    const placeFrames = frames.filter((frame) => frame.place);
+    expect(placeFrames.length, "the move was painted while the place was selected").toBeGreaterThan(2);
+    const diagonal = Math.hypot(placeFrames[0].width, placeFrames[0].height);
+    const first = placeFrames[0].place;
+    expect(Math.hypot(first.x - start.x, first.y - start.y),
+      "the first painted frame of the move is where the place already was, not a jump").toBeLessThan(0.1 * diagonal);
+    const last = placeFrames[placeFrames.length - 1].place;
+    expect(Math.hypot(last.x - settled.x, last.y - settled.y),
+      "the last painted frame of the move is already the settled target, with no final step").toBeLessThan(0.005 * diagonal);
+    for (let i = 1; i < placeFrames.length; i += 1) {
+      const a = placeFrames[i - 1].place, b = placeFrames[i].place;
+      const step = Math.hypot(b.x - a.x, b.y - a.y);
+      if (i < 3 || i >= placeFrames.length - 3) {
+        expect(step, `frame ${i} of ${placeFrames.length}: no single-frame jump near the start or end of the move`).toBeLessThan(0.35 * diagonal);
+      }
+    }
+  });
 });

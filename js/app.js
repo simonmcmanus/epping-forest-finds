@@ -792,6 +792,8 @@ async function boot() {
     if (!communityFeaturesKnown()) await Promise.race([communityRefreshFeatures(), new Promise((resolve) => setTimeout(resolve, 2500))]);
     try { openCommunityOrFeedback(); } catch (error) { console.error(error); }
   }
+  // The nav's points total and Community face paint from what is stored (below, with the gates), then follow it.
+  try { if (typeof pointsHudInit === "function") pointsHudInit(); } catch (error) { console.error(error); }
   applyFeatureGates();
   communityRefreshFeatures();
 
@@ -1931,10 +1933,24 @@ function moveCamera(targetViewport, durationMs, onComplete, options = {}) {
   // follows its eased path while the origin slides under it. Easing a pivot that starts off the canvas
   // in raw space (assuming origin = pivot and no rotation) swung the whole map during that slide: the
   // selected place flew off the top of the screen and back.
+  // options.keepOnScreenPrimary (the selected place) with keepOnScreenRect (canvas px, the visible area
+  // the fit used): the world point that must stay visible for the whole of a pivoted move. A path has no
+  // single place, so the centre of keepOnScreenPoints stands in for it. See the tick below.
+  const finitePoint = (point) => point && Number.isFinite(point.x) && Number.isFinite(point.y);
+  const keepPoints = Array.isArray(options.keepOnScreenPoints) ? options.keepOnScreenPoints.filter(finitePoint) : [];
+  const keepAnchor = pivot && options.keepOnScreenRect
+    ? (finitePoint(options.keepOnScreenPrimary) ? options.keepOnScreenPrimary
+      : keepPoints.length ? { x: keepPoints.reduce((n, p) => n + p.x, 0) / keepPoints.length,
+        y: keepPoints.reduce((n, p) => n + p.y, 0) / keepPoints.length } : null)
+    : null;
+  const keepRect = keepAnchor ? options.keepOnScreenRect : null;
+  let keepGuide = 0;
   const pivotRotation = pivot ? headingUpRotationFor(pivot) : null;
   const pivotFromScreen = pivot ? worldToScreen(pivot) : null;
   const pivotToScreen = pivot
     ? headingUpScreenPointAt(targetViewport, pivot, pivotRotation, cameraOriginPoint(true)) : null;
+  const keepFrom = keepAnchor ? worldToScreen(keepAnchor) : null;
+  const keepTo = keepAnchor ? headingUpScreenPointAt(targetViewport, keepAnchor, pivotRotation, cameraOriginPoint(true)) : null;
   const cinematicScaleFloor = cinematic && state.baseFitScale > 0
     ? state.baseFitScale * 0.92
     : deliberateArc ? Math.min(from.scale, targetViewport.scale) * 0.8 : 0;
@@ -2013,6 +2029,25 @@ function moveCamera(targetViewport, durationMs, onComplete, options = {}) {
         );
         state.viewport.tx = translation.x;
         state.viewport.ty = translation.y;
+        // The pivot's eased path is straight, but a far place drawn relative to it scales with the
+        // zoom, so a deep zoom-out carries the place itself far off the visible area and then flings
+        // it back in over the last few frames. Guide it instead: once the place has strayed outside the
+        // visible rect, the frame is shifted toward the place's own straight, eased path from where it
+        // was to where the target draws it. The pull only ever grows through the move (keepGuide), is
+        // zero while the place stays inside, and both ends of that path are the unshifted path's own
+        // ends, so the first frame and the last are exactly the unshifted ones.
+        if (keepAnchor && keepRect && keepRect.width > 32 * pixelRatio() && keepRect.height > 32 * pixelRatio()) {
+          const margin = 16 * pixelRatio();
+          const drawn = headingUpScreenPointAt(state.viewport, keepAnchor, pivotRotation, cameraOriginPoint());
+          const outX = Math.max(keepRect.x + margin - drawn.x, 0, drawn.x - (keepRect.x + keepRect.width - margin));
+          const outY = Math.max(keepRect.y + margin - drawn.y, 0, drawn.y - (keepRect.y + keepRect.height - margin));
+          const strayed = clamp(Math.hypot(outX, outY) / (80 * pixelRatio()), 0, 1);
+          keepGuide = Math.max(keepGuide, strayed * strayed * (3 - 2 * strayed));
+          if (keepGuide > 0) {
+            state.viewport.tx += (keepFrom.x + (keepTo.x - keepFrom.x) * eased - drawn.x) * keepGuide;
+            state.viewport.ty += (keepFrom.y + (keepTo.y - keepFrom.y) * eased - drawn.y) * keepGuide;
+          }
+        }
       } else {
         const centreX = fromCenter.x + (targetCenter.x - fromCenter.x) * eased;
         const centreY = fromCenter.y + (targetCenter.y - fromCenter.y) * eased;
@@ -2557,6 +2592,8 @@ function applyFeatureGates() {
   if (icon) icon.innerHTML = on ? NAV_COMMUNITY_ICON : NAV_FEEDBACK_ICON;
   const text = tab.querySelector(".nav-label");
   if (text) text.textContent = label;
+  // The points total and the signed-in face belong to Community: shown with it, gone without it.
+  if (typeof pointsHudSync === "function") pointsHudSync();
   // The Community screen is open for someone who no longer has it (the list changed): show Feedback instead.
   if (!on && communityScreenOpen()) openReportModal();
 }
@@ -6842,11 +6879,17 @@ function animateToHeadingUpNavigationViewport(durationMs = HEADING_UP_NAV_ANIMAT
   // settled (it also seeds state for the compass-follow frames that come after this one).
   const focusY = dampedHeadingUpFocusY(focus, focusRect, true);
   const userPoint = state.userLocation.point;
+  // The selected place itself is what must stay visible (a path has no single point, so its own points do).
+  const keepPlace = selectedCompassTarget() && selectedCompassTarget().point ? selectedCompassTarget().point : null;
   moveCamera({
     scale: targetScale,
     tx: focus.x - userPoint.x * targetScale,
     ty: focusY - userPoint.y * targetScale,
-  }, safeDuration, undefined, { deliberate: Boolean(options.deliberate), pivotWorldPoint: userPoint });
+  }, safeDuration, undefined, {
+    deliberate: Boolean(options.deliberate), pivotWorldPoint: userPoint,
+    keepOnScreenPoints: keepPlace ? [keepPlace] : selectedNavigationTargetPoints(),
+    keepOnScreenPrimary: keepPlace, keepOnScreenRect: focusRect,
+  });
 }
 
 function prepareCanvasForDraw() {

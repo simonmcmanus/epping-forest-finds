@@ -33,6 +33,10 @@ async function hold3d(page) {
  */
 async function arrangeNearby(page, { behind, lonePin = false }) {
   await setup(page, "/nearby");
+  // These journeys compare framings and tap a pin that must not sit inside a group, which depends on
+  // how wide the ring is. State it instead of inheriting whatever the first fix and the arriving tree
+  // chunks happened to leave (the ring used to be grown to 13 min by a fix that beat the nearest chunk).
+  await page.evaluate(() => applyWalkingRadiusChange(13));
   await hold3d(page);
   await waitForUiToSettle(page);
   let type;

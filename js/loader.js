@@ -5,10 +5,24 @@ function treesOrPlacesLoading() {
   return loadStepStatus.get("trees") === "loading" || loadStepStatus.get("places") === "loading";
 }
 
+// Only the trees step: the Nearby ring can look empty just because the nearest tree chunk is
+// missing (js/nav.js walkingRadiusGrowBackMinutes). Places land much later and do not matter there.
+function treesLoading() {
+  return loadStepStatus.get("trees") === "loading";
+}
+
 // Search results are read from the loaded data, so they are re-run when that data lands while the
 // Search screen is open. Only the screen's own results are redrawn: nothing else reads them.
 function refreshOpenSearchResults() {
   if (state.searchScreenOpen && typeof renderSearchResults === "function") renderSearchResults();
+}
+
+// A fix that arrived while trees loaded skipped the walking radius grow-back (js/nav.js). Re-run it
+// once the trees are in state (not at the "done" step, which fires before they are: the ring would
+// still read as empty). Only with a real fix, as before: without one nothing ever grew the ring.
+function resumeWalkingRadiusGrowBackAfterTrees() {
+  if (!state.userLocation || typeof ensureWalkingRadiusCoversNearest !== "function") return false;
+  return ensureWalkingRadiusCoversNearest();
 }
 
 function setLoadStep(key, status, count) {
@@ -215,6 +229,9 @@ async function loadMapData() {
       refreshNearestTreeForNearbyOrigin();
       if (typeof adventureMaybeShow === "function") window.setTimeout(adventureMaybeShow, 0);
     }
+
+    // The overview refresh below redraws the ring and list at the grown radius.
+    resumeWalkingRadiusGrowBackAfterTrees();
 
     if (state.dataLoaded) {
       state.bounds = calculateBounds();

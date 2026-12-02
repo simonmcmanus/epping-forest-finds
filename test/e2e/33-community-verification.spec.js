@@ -22,6 +22,17 @@ async function openCheck(page) {
   }
 }
 
+// Open a place's "Something not right?" alternatives and wait until they are really open and still: the click only
+// registers once the card is settled, and a choice can only be pressed once its button is visible.
+async function openPlaceChoices(page) {
+  await openCheck(page);
+  const more = page.locator(".community-check-place .community-or");
+  await more.click();
+  await expect(more).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator(".community-check-place .community-choices")).toBeVisible();
+  await waitForUiToSettle(page);
+}
+
 test.describe("Community tree verification", () => {
   test.beforeEach(async ({ page }) => {
     await page.route(OVERLAY_URL, (route) =>
@@ -889,9 +900,7 @@ test.describe("Community place checks", () => {
       issues.push(route.request().postDataJSON());
       await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, issueUrl: "https://github.com/simonmcmanus/epping-forest-finds/issues/42" }) });
     });
-    await openCheck(page);
-    await page.click(".community-check-place .community-or");
-    await openCheck(page);
+    await openPlaceChoices(page);
     await page.click("[data-action='community-place-choose'][data-status='CLOSED']");
     await expect(page.locator(".community-note-input")).toBeVisible();
     // Told before sending that this becomes a public GitHub issue.
@@ -909,9 +918,7 @@ test.describe("Community place checks", () => {
     const ledger = [];
     await page.route(REPORT_URL, (route) => { ledger.push(route.request().postDataJSON()); return route.fulfill({ status: 200, contentType: "application/json", body: "{}" }); });
     await page.route(ISSUE_URL, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) }));
-    await openCheck(page);
-    await page.click(".community-check-place .community-or");
-    await openCheck(page);
+    await openPlaceChoices(page);
     await page.click("[data-action='community-place-choose'][data-status='CLOSED']");
     await page.fill(".community-note-input", "Shutters down since September");
     await page.click("[data-action='community-send-place']");
@@ -931,11 +938,12 @@ test.describe("Community place checks", () => {
     const issues = [];
     await page.route(REPORT_URL, (route) => { ledger.push(route.request().postDataJSON()); return route.fulfill({ status: 200, contentType: "application/json", body: "{}" }); });
     await page.route(ISSUE_URL, (route) => { issues.push(route.request().postDataJSON()); return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) }); });
-    await openCheck(page);
-    await page.click(".community-check-place .community-or");
-    await openCheck(page);
+    await openPlaceChoices(page);
     await page.click("[data-action='community-place-choose'][data-status='CLOSED']");
+    await expect(page.locator(".community-note-input")).toBeVisible();
     await page.context().setOffline(true);
+    // The page has to know it is offline before the report is sent, or it would try the network at once.
+    await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(false);
     await page.click("[data-action='community-send-place']");
     // Both copies are held in the outbox (nothing reached the network).
     await expect.poll(() => page.evaluate(async () => (await outboxList()).length)).toBe(2);
@@ -951,9 +959,7 @@ test.describe("Community place checks", () => {
     const ledger = [];
     await page.route(REPORT_URL, (route) => { ledger.push(1); return route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ error: "bad target" }) }); });
     await page.route(ISSUE_URL, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, issueUrl: "https://github.com/x/y/issues/1" }) }));
-    await openCheck(page);
-    await page.click(".community-check-place .community-or");
-    await openCheck(page);
+    await openPlaceChoices(page);
     await page.click("[data-action='community-place-choose'][data-status='CLOSED']");
     await page.click("[data-action='community-send-place']");
     await expect.poll(() => ledger.length).toBe(1);
@@ -971,9 +977,7 @@ test.describe("Community place checks", () => {
     const issues = [];
     await page.route(REPORT_URL, (route) => { ledger.push(1); return route.fulfill({ status: 200, body: "{}" }); });
     await page.route(ISSUE_URL, (route) => { issues.push(route.request().postDataJSON()); return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) }); });
-    await openCheck(page);
-    await page.click(".community-check-place .community-or");
-    await openCheck(page);
+    await openPlaceChoices(page);
     await page.click("[data-action='community-place-choose'][data-status='MOVED']");
     await page.click("[data-action='community-send-place']");
     await expect.poll(() => issues.length).toBe(1);
@@ -989,9 +993,7 @@ test.describe("Community place checks", () => {
         ? route.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ error: "Resource not accessible by personal access token" }) })
         : route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, issueNumber: 9, issueUrl: "https://github.com/example/repo/issues/9" }) });
     });
-    await openCheck(page);
-    await page.click(".community-check-place .community-or");
-    await openCheck(page);
+    await openPlaceChoices(page);
     await page.click("[data-action='community-place-choose'][data-status='CLOSED']");
     await page.fill(".community-note-input", "Shut for good");
     await page.click("[data-action='community-send-place']");
@@ -1010,9 +1012,7 @@ test.describe("Community place checks", () => {
   test("a rename needs a few words before it can be sent", async ({ page }) => {
     const issues = [];
     await page.route(ISSUE_URL, (route) => { issues.push(1); route.fulfill({ status: 200, body: "{}" }); });
-    await openCheck(page);
-    await page.click(".community-check-place .community-or");
-    await openCheck(page);
+    await openPlaceChoices(page);
     await page.click("[data-action='community-place-choose'][data-status='RENAMED']");
     // Sending only means something once the rename choice has been applied and its words box is
     // open and focused; wait for that rather than racing the click.
@@ -1033,9 +1033,7 @@ test.describe("Community place checks", () => {
       await held;
       await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 2, entries: {} }) });
     });
-    await openCheck(page);
-    await page.click(".community-check-place .community-or");
-    await openCheck(page);
+    await openPlaceChoices(page);
     await page.click("[data-action='community-place-choose'][data-status='RENAMED']");
     await page.click("[data-action='community-send-place']");
     await expect(page.locator(".community-status")).toContainText("Please add a few words");
@@ -2202,24 +2200,29 @@ test.describe("Reward on Nearby after a tree check", () => {
     test("leaving Nearby mid-slide never leaves a stale reward class or a thanks line", async ({ page }) => {
       await openTreeAtTree(page);
       await openCheck(page);
-      // Arm before the click so the short slide cannot finish unseen: the moment the outgoing ghost is on
-      // show (the return slide is genuinely running), open Filters, which also lists the rows. The
-      // screen-state guard must stop the reward playing on that screen.
+      // Arm the watchers before the click, so the test reacts to observable state rather than sampling at a
+      // timing-dependent moment (the slide is short and a starved CPU can outlast it).
       await page.evaluate(() => {
         // Remember if a reward class or the thanks line ever appears, even briefly.
         window.__sawReward = false;
-        window.__ghostSeen = false;
+        window.__slideWasRunning = false;
         new MutationObserver(() => {
           if (document.getElementById("communityThanks") || document.querySelector(".is-just-verified, .is-just-reported")) window.__sawReward = true;
         }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
-        const ghostWatch = new MutationObserver(() => {
-          if (document.querySelector(".inspector-screen-ghost")) { ghostWatch.disconnect(); window.__ghostSeen = true; els.filterToggle.click(); }
+        // The moment the return slide's outgoing screen is attached, open Filters (which also lists the rows)
+        // while that slide is genuinely running. The screen-state guard must stop the reward playing there.
+        const slideWatcher = new MutationObserver((records) => {
+          const added = records.some((r) => Array.from(r.addedNodes).some((n) => n instanceof HTMLElement && n.classList.contains("inspector-screen-ghost")));
+          if (!added) return;
+          slideWatcher.disconnect();
+          // The ghost was attached just now, so the slide is running right now.
+          window.__slideWasRunning = true;
+          els.filterToggle.click();
         });
-        ghostWatch.observe(document.body, { childList: true, subtree: true });
+        slideWatcher.observe(document.body, { childList: true, subtree: true });
       });
       await page.click("[data-action='community-report'][data-status='VERIFIED']");
-      const slideWasRunning = await page.waitForFunction(() => window.__ghostSeen === true, null, { timeout: 3000 }).then(() => true, () => false);
-      expect(slideWasRunning).toBe(true);
+      await expect.poll(() => page.evaluate(() => window.__slideWasRunning)).toBe(true);
       // The Filters screen really opened (so the guard, not a missing screen, is what is tested).
       await expect.poll(() => page.evaluate(() => state.filterScreenOpen)).toBe(true);
       await expect(page.locator("#inspectorBody .nearest-list")).toBeVisible();

@@ -259,6 +259,7 @@ Marker rules:
 - A cold relaunch reopens the last place. The installed app always launches on `/nearby`; the open place's route key (a place's `findSlug` page or `#place=` key, nothing else) is kept in `localStorage` (`ff-last-place-v1`), and a launch on bare `/nearby` (no hash, query, filters, search or browse anchor) reopens it at its own URL, as an opened link does, but only once first-run setup is done (a first visit that arrived on a shared place link still gets its setup, not the place). It is replaced by the next place opened and forgotten when the reader goes to Nearby (the Nearby button, the back arrow or Back arriving at Nearby, a map tap that moves the browse point) or when the data no longer knows it, which then shows Nearby. The one exception is a place missing only because a place data file (landmarks, folklore, events) failed to load: Nearby does not forget it either, the key is kept until another place is opened, and the place reopens once the data is back. That Nearby carries a short visible note, "Couldn't load all place data. Showing Nearby." (`#placeDataNote`). Opening Filters, Search, Settings or another kind of selection leaves it as it was; only places are remembered (trees, cows, bus stops and the rest are not).
 - Tapping the Nearby button calls `goToInitialView()` (clears selection, refits camera) rather than `selectOverview()` alone, unless Nearby is already the screen and the URL is not a category landing page. On Nearby, a tap is the re-tap below. A press from another screen, or on a `/nearby/<category>` landing, uses `goToInitialView()`, which restores the reader's saved filters and clears the view state. It is the one-tap way home; the header's back arrow steps back through the trail instead (see "URL hash / navigation state").
 - Re-tapping an already-active nav button (one with `screen-active` while the inspector is not minimized) shakes the sheet sideways in place (`.sheet-shake`) instead of re-entering the screen. This applies to every tab (Nearby, Search, Filters, Community/Feedback, Settings). On Nearby with no category landing in the URL, the re-tap keeps the view the reader set up: the saved picks, the browse anchor, the walking radius and the compass heading all stay. The heading is kept even after a quiet spell, deliberately, so the map does not go north-up. The re-tap refits the ring (`refitNearbyRingView()`, with no screen-entry slide) and refreshes the list. It collapses the rail to its top level, in place, and it leaves an expanded cluster, so the walking radius reverts to its value from before the cluster. A minimised sheet takes the same rule: the tap reopens it and refits once it has opened, keeping the rail level and the expanded cluster. A category landing's re-tap, and a press from another screen, take the full `goToInitialView()` reset, which returns to the saved set. With no location at all, not even the default stand-in, the refit fits the whole data bounds. The compass watchdog is separate and a tap does not stop it: a heading is cleared only after about 15 s with no orientation events, and only once the walker has moved since the tab was last backgrounded.
+- The main navigation's order is Back, Nearby, Search, Settings, Community (Feedback while Community is off). Community is the last tab on purpose: the points total sits at the nav's top-right corner, so it is above the signed-in person's face (see `spec-community.md`, "Nav avatar and points total").
 
 ### URL / navigation state
 
@@ -540,11 +541,27 @@ nothing to do with the Nearby view underneath them. Implemented by the router in
   (the field is focused and marked invalid, with a message that a tag number is needed), and a tag the
   add-a-tree form would refuse (an unusable tag such as 0, or a tag already on the map) is refused with
   the same message. Place and Something else show no tag field or rule.
-- Without an accurate fix the form says what to do (turn on location, wait for GPS, step into the open)
-  and does not send; the line under the form follows each new fix while the form is open (without
+- From the Nearby list, without an accurate fix the form says what to do (turn on location, wait for GPS, step into the open)
+  and does not send (from Search this applies to Tree only, see below); the line under the form follows each new fix while the form is open (without
   pressing Send), and is not itself a live region, so a failure is announced once, by the status line.
   A "Something else" report with no details focuses the details box and marks it invalid, pointing at
   the status line.
+- **Opened from Search** (the control in "Search Screen") it is the same panel, and Close or Escape returns focus
+  to the Search control. The panel knows its origin (`data-origin="search"` on its wrapper), not global state, so
+  a later Nearby open is unaffected. **The default choice is Place** (Nearby keeps Tree), so the tag field is hidden
+  until Tree is chosen. Details start pre-filled with the search text, taken once when it opens (typing in Search
+  behind it changes nothing), and a line says *We'll send what you searched for with the report.* **Place and
+  Something else need no GPS**: they send without a fix, with `location` attached only when there is a good one;
+  the line says *We'll include where you are now, accurate to about N m.* or *You don't need to be there. Say where
+  it is in the details.* The report is still `missing-from-nearby`, its details read *Place missing, searched
+  for “query”.* plus any note, and its `locationContext` is `{ type: "search", name: query }`. **The query is not a
+  note:** Details text equal to the query (or cleared) adds nothing to the details and, for a Tree, sends no
+  `note`; text the walker adds or changes is sent as the note. Because the query always goes with the report,
+  **Something else is never refused for empty Details** from Search (no "Please say what is missing"). **Tree keeps
+  the Nearby rules** (tag required, unusable or known tag refused, accurate fix within 30 m required); with
+  location off or denied the location line and the failure say *Trees need you to be standing at the tree. Choose
+  Place if you're not there.*, while a fix that is still arriving or too poor keeps the live guidance (*Waiting for
+  a GPS fix…*, *GPS is only accurate to N m. Step into the open and wait a moment.*)
 - After a successful send (sent or queued) Send stays disabled and Cancel is replaced by the header **Close**, so a second
   tap cannot file the same report again; Close then lets the walker report another item.
 - A photo, when chosen, is sent with the report: Place and Something else reports carry it to `report-missing-data`,
@@ -588,6 +605,14 @@ the only one.
   OpenStreetMap as many separate ways, so a line feature (road, trail, water, railway) is listed
   once — the nearest piece of it. Points are capped rather than collapsed: the eight bus stops
   called "Forest Road" are three rows, leaving room for the street itself. At most 30 results.
+- **Search ends with the same quiet "Something missing from here?" control as every Nearby view** (see "Nearby
+  list footer"), whenever the query is long enough to search: after the matches, after the "Nothing on the map
+  matches" line, and while trees or places are still loading with no match yet. Not on the empty prompt or the
+  "Keep typing" prompt. It lives in its own container (`#mapSearchMissing`) after `#mapSearchResults` inside
+  `.search-screen`, outside the polite live region, so it is not re-announced as results change. It is rebuilt only
+  when it appears or disappears, so the same button persists across keystrokes and keeps focus. The panel it opens
+  starts on Place, is pre-filled with the query and needs no GPS for Place or Something else (see "Nearby list
+  footer").
 - **It works with no location fix**: matches are still listed, without distances or walk times.
 - **Results while data is still arriving:** while the tree or place layer is still loading, the screen shows "Still loading trees, results may be incomplete" in place of "Nothing on the map matches", and the results re-run when that data lands while the screen is open.
 - Typing only re-renders the results list, never the field, so focus and the caret survive; the

@@ -16,6 +16,9 @@ test.beforeEach(async ({ page }) => { await page.emulateMedia({ reducedMotion: "
 
 test("in 3D tilt, tapping a group about 6.7km behind the user flies without a cut, shows both places at the wide shot, then zooms in on the group", async ({ page }) => {
   await setup(page, "/nearby");
+  // The ring the wide shot is framed against: stated here rather than inherited from whatever the
+  // first fix and the arriving tree chunks left it at.
+  await page.evaluate(() => applyWalkingRadiusChange(13));
   await page.evaluate(() => {
     state.map3dEnabled = true;
     state.compassHeadingTarget = 0;
