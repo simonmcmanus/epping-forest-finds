@@ -420,9 +420,8 @@ test.describe("High-value trees in the Nearby list", () => {
   });
 
   async function openTreePage(page, key) {
-    const row = rowOf(page, key);
-    await row.scrollIntoViewIfNeeded();
-    await row.click();
+    // click() scrolls the row into view itself and retries if the list re-renders under it.
+    await rowOf(page, key).click();
     await page.locator("#inspectorBody .community-check").first().waitFor({ state: "attached" });
   }
 
