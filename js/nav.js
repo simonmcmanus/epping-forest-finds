@@ -1646,6 +1646,9 @@ function nearbyRadiusIsEmpty() {
 // one refresh instead of triggering a second one.
 function walkingRadiusGrowBackMinutes() {
   if (!state.dataLoaded || state.pinchActive || zoomGestureLive()) return null;
+  // Trees keep arriving after dataLoaded. Until they land the ring can look empty only because the
+  // nearest chunk is missing, and growing it then would leave it wider for good.
+  if (treesLoading()) return null;
   // A real selection or an expanded cluster is its own view: refreshNearbyRadiusView would
   // replace it with the Nearby list. The radius is re-checked on the next fix after it closes.
   if (hasRealSelection() || state.clusterExpanded || state.clusterZoomed) return null;
@@ -2903,6 +2906,9 @@ function setupMapCanvasHandlers() {
       clearTimeout(state.wheelRadiusSettleTimer);
       endNearbyRadiusWheel();
     }
+    // A press ends a glide (below), and with it the marker pause: note it first, so the tap that follows can tell
+    // it landed while the marks were hidden (see tapStartedWhileMarkersPaused).
+    _pressStartedWhilePaused = markerGroupingPaused();
     stopViewportAnimation();
     // A new press on a free-panned map holds the pins hidden until it lets go and settles again.
     if (state.freePan) clearPanSettleTimer();
@@ -3114,6 +3120,13 @@ function setupMapCanvasHandlers() {
 // handling above. Drives the cursor only (pointer over anything tappable, so a click reads as a
 // distinct action from a drag before the click even lands -- the OS-level affordance for "this
 // is clickable" that canvas content gets none of for free).
+// True when the press behind the tap being handled began while marker grouping was paused (a camera glide or a
+// zoom gesture): the marks were hidden, so the Community screen does not treat the tap as open ground.
+let _pressStartedWhilePaused = false;
+function tapStartedWhileMarkersPaused() {
+  return _pressStartedWhilePaused;
+}
+
 function setupMapHoverHandlers() {
   let pendingScreen = null;
   let scheduled = false;
