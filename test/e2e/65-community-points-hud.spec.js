@@ -331,38 +331,49 @@ async function answerIdentity(page, server) {
   await page.evaluate(() => window.dispatchEvent(new Event("online")));
 }
 
-// The badge is part of the Community tab: over its top-right corner, a little beyond its top and right edges, inside the
-// nav card and the screen, clear of every other tab, of the tab's icon (or face) centre and of its label.
-async function expectBadgeOnCommunityTab(page, label) {
-  const g = await page.evaluate((ids) => {
+// The badge is part of the Community tab and hangs over the user icon (or face): its right edge a little past the icon's,
+// its top near the icon's top, growing leftwards for long totals. Inside the nav card and the screen, never over the
+// icon's centre or the Community and Settings labels, nor the Settings update dot. (Six or seven digits may touch the
+// Settings icon's corner at the largest sizes: a documented limit, so that is not asserted.)
+async function expectBadgeOnFace(page, label, { dot = false } = {}) {
+  const g = await page.evaluate(() => {
     const rect = (el) => el.getBoundingClientRect();
     const badge = rect(document.querySelector("#navPoints .nav-points-body"));
     const tabEl = document.getElementById("reportToggle");
-    const tab = rect(tabEl);
     const nav = rect(document.querySelector("nav.inspector-actions"));
     const meets = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
     const shown = [...tabEl.querySelectorAll(".nav-icon")].find((el) => getComputedStyle(el).display !== "none");
-    const icon = shown ? rect(shown) : null;
-    const iconCentre = icon ? { x: icon.left + icon.width / 2, y: icon.top + icon.height / 2 } : null;
+    const icon = rect(shown);
+    const settings = document.getElementById("settingsToggle");
+    const st = rect(settings);
+    // The update dot is a pseudo-element drawn 3px in from the Settings tab's top-left corner (8px plus its ring).
+    const dotBox = { left: st.left + 3, top: st.top + 3, right: st.left + 3 + 12, bottom: st.top + 3 + 12 };
     return {
       inViewport: badge.left >= 0 && badge.top >= 0 && badge.right <= innerWidth && badge.bottom <= innerHeight,
       insideNav: badge.left >= nav.left && badge.right <= nav.right + 0.5 && badge.top >= nav.top && badge.bottom <= nav.bottom,
-      overRight: badge.right - tab.right,
-      overTop: tab.top - badge.top,
-      others: ids.filter((id) => id !== "reportToggle" && meets(badge, rect(document.getElementById(id)))),
-      coversIcon: Boolean(iconCentre && iconCentre.x >= badge.left && iconCentre.x <= badge.right && iconCentre.y >= badge.top && iconCentre.y <= badge.bottom),
+      overFace: meets(badge, icon),
+      pastRight: badge.right - icon.right,
+      centreDy: badge.top + badge.height / 2 - icon.top,
+      cornerGap: Math.hypot(badge.left + badge.width / 2 - icon.right, badge.top + badge.height / 2 - icon.top),
+      width: badge.width,
+      coversCentre: icon.left + icon.width / 2 >= badge.left && icon.left + icon.width / 2 <= badge.right && icon.top + icon.height / 2 >= badge.top && icon.top + icon.height / 2 <= badge.bottom,
       meetsLabel: meets(badge, rect(tabEl.querySelector(".nav-label"))),
+      meetsSettingsLabel: meets(badge, rect(settings.querySelector(".nav-label"))),
+      meetsDot: meets(badge, dotBox),
     };
-  }, TABS);
+  });
   expect(g.inViewport, `${label}: fully on screen`).toBe(true);
   expect(g.insideNav, `${label}: inside the nav card`).toBe(true);
-  expect(g.overRight, `${label}: past the tab's right edge`).toBeGreaterThanOrEqual(2);
-  expect(g.overRight, `${label}: past the tab's right edge`).toBeLessThanOrEqual(10);
-  expect(g.overTop, `${label}: above the tab's top edge`).toBeGreaterThanOrEqual(2);
-  expect(g.overTop, `${label}: above the tab's top edge`).toBeLessThanOrEqual(10);
-  expect(g.others, `${label}: other tabs the badge meets`).toEqual([]);
-  expect(g.coversIcon, `${label}: covers the icon or face centre`).toBe(false);
-  expect(g.meetsLabel, `${label}: meets the tab's label`).toBe(false);
+  expect(g.overFace, `${label}: over the icon`).toBe(true);
+  expect(g.pastRight, `${label}: past the icon's right edge`).toBeGreaterThanOrEqual(3);
+  expect(g.pastRight, `${label}: past the icon's right edge`).toBeLessThanOrEqual(15);
+  expect(g.centreDy, `${label}: centred on the icon's top edge`).toBeGreaterThanOrEqual(-4);
+  expect(g.centreDy, `${label}: centred on the icon's top edge`).toBeLessThanOrEqual(6);
+  if (g.width < 30) expect(g.cornerGap, `${label}: centre near the icon's top-right corner`).toBeLessThanOrEqual(8);
+  expect(g.coversCentre, `${label}: covers the icon centre`).toBe(false);
+  expect(g.meetsLabel, `${label}: meets the Community label`).toBe(false);
+  expect(g.meetsSettingsLabel, `${label}: meets the Settings label`).toBe(false);
+  if (dot) expect(g.meetsDot, `${label}: covers the Settings update dot`).toBe(false);
 }
 
 // --- Getting to a check ---------------------------------------------------------------------------------------
@@ -505,12 +516,12 @@ test.describe("Community tab face and points total", () => {
   });
 
   for (const width of [320, 390, 1280]) {
-    test(`at ${width} px the points badge is on every screen, on the Community tab's corner, clear of the other tabs, and a tap on it opens Community`, async ({ page }) => {
+    test(`at ${width} px the points badge is on every screen, over the Community icon, clear of the labels, and a tap on it opens Community`, async ({ page }) => {
       await page.setViewportSize({ width, height: width < 700 ? 700 : 720 });
       await openApp(page, { points: 7 });
       const check = async (label) => {
         await expectPoints(page, "7", "7 points");
-        await expectBadgeOnCommunityTab(page, label);
+        await expectBadgeOnFace(page, label);
       };
 
       await check("Nearby");
@@ -583,14 +594,16 @@ test.describe("Points total geometry", () => {
 
   for (const zoomed of [false, true]) {
     for (const width of [320, 390, 1280]) {
-      test(`at ${width} px${zoomed ? " with the text at 200%" : ""} the badge stays inside the screen and the nav, over the Community tab only, for totals from 0 to 1,234,567`, async ({ page }) => {
+      test(`at ${width} px${zoomed ? " with the text at 200%" : ""} the badge stays inside the screen and the nav, over the Community icon, clear of the labels and the update dot, for totals from 0 to 1,234,567`, async ({ page }) => {
         await page.setViewportSize({ width, height: width < 700 ? 700 : 720 });
         await openApp(page, { points: 0 });
         if (zoomed) await page.addStyleTag({ content: "html { font-size: 200%; }" });
+        // An update is waiting, so the Settings tab carries its dot.
+        await page.evaluate(() => document.getElementById("settingsToggle").classList.add("has-update"));
         for (const [total, digits, spoken] of TOTALS) {
           await page.evaluate((score) => { localStorage.setItem("ff-community-score-v1", JSON.stringify(score)); pointsHudSync(); }, scoreOf(total));
           await expectPoints(page, digits, spoken);
-          await expectBadgeOnCommunityTab(page, `${digits} points`);
+          await expectBadgeOnFace(page, `${digits} points`, { dot: true });
         }
       });
     }
@@ -1483,6 +1496,16 @@ test.describe("Nav snapshots", () => {
     await expectPoints(page, "12,345", "12,345 points");
     await settle(page);
     await expect(page).toHaveScreenshot("points-hud-large.png", { clip: await navClip(page) });
+  });
+
+  test("snapshot: nav, large points total over the face", async ({ page }) => {
+    await openApp(page, { account: SAM, me: SAM, points: 123456 });
+    const face = page.locator("#reportToggle img.nav-avatar");
+    await expect(face).toBeVisible();
+    await expect.poll(() => face.evaluate((img) => /** @type {HTMLImageElement} */ (img).complete && /** @type {HTMLImageElement} */ (img).naturalWidth > 0)).toBe(true);
+    await expectPoints(page, "123,456", "123,456 points");
+    await settle(page);
+    await expect(page).toHaveScreenshot("points-hud-large-over-face.png", { clip: await navClip(page) });
   });
 
   test("snapshot: nav, large points total at 320 px wide", async ({ page }) => {
