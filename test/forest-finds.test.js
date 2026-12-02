@@ -19862,6 +19862,21 @@ test("the list's number chips are on exactly the five dot rows, numbered by dist
   assert.deepEqual(chips(app.renderNearestItemsHtml(parade)), [1, 2, 3], "the parade's rows read 1, 2, 3");
 });
 
+test("the list's number chips are written for the five nearest as the list is built, even when the frame was last worked out for another spot", () => {
+  dotsScene({ kind: "trees" });
+  assert.equal(dotsApi().nearbyDotRows().length, 5, "precondition: the dots are up for the first spot");
+  const oldDots = [...dotsApi().nearbyDotRows().map((row) => row.item)];
+  // You walk to the far corner: the rows are new, and the list is the first thing to look at them.
+  const far = app.state.trees[8];
+  app.state.userLocation = { ...far, isDefault: false };
+  app.selectOverview();
+  const nearest = app.overviewItemsForActiveFilter().slice().sort((a, b) => a.metres - b.metres).slice(0, 5).map((entry) => entry.item);
+  assert.ok(nearest.some((item) => !oldDots.includes(item)), "precondition: the nearest five are not the old five");
+  const html = app.els.inspectorBody.innerHTML;
+  const chipped = [...html.matchAll(/data-overview-key="([^"]*)"[\s\S]*?<\/li>/g)].filter((m) => /nearest-rank/.test(m[0])).map((m) => m[1]);
+  assert.deepEqual(chipped.sort(), [...nearest.map((item) => app.treeHashKey(item))].sort(), "the chips sit on the five nearest rows now, not on the old five");
+});
+
 test("every row type with a map point gets a dot: trees, places and cows, drawn white with a dark green ring and a dark green digit", () => {
   dotsScene({ kind: "mixed" });
   const api = dotsApi();

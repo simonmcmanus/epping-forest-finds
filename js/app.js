@@ -261,8 +261,11 @@ const state = {
   nearbyZoomRatio: null,
   nearbyZoomOffByGesture: false,
   nearbyZoomButtonShown: false,
-  // Whether the Nearby list is showing its number chips (the rows the map draws as numbered dots): see syncNearbyDotChips.
-  nearbyDotChipsShown: false,
+  // The dots (their memo) the Nearby list's number chips were written for, or null for a list without chips: see syncNearbyDotChips.
+  nearbyDotChipsFor: null,
+  // The dots' memo: { rows, result, rankByKey } for the frame rows it was built from (see nearbyDotRows). A state slot, not a
+  // top-level let: the list can render during script evaluation, before a later declaration in this file has run.
+  nearbyDotMemo: null,
   nearbyZoomRoomCache: null,
   nearbyZoomStatusTimer: null,
   // The initial load finishing can change which rows are nearest after the camera has fitted. nearbyFitScale is
@@ -3166,8 +3169,10 @@ function overviewRowKey(entry) {
 
 function renderNearestItemsHtml(entries) {
   // The rows the map draws as numbered dots carry the same number, wherever they sit in this (heads-up ordered) list.
+  // The frame rows are refreshed first: this list may be the first thing to see a changed location or filter.
+  if (nearbyPlainFramingApplies()) nearbyFrameRows();
   const ranks = nearbyDotRankByKey();
-  state.nearbyDotChipsShown = ranks.size > 0;
+  state.nearbyDotChipsFor = ranks.size > 0 ? state.nearbyDotMemo : null;
   return entries.map((entry) => {
     const name = entry.type === "tree"
       ? treeDisplayName(entry.item)
@@ -6003,11 +6008,10 @@ function nearbyDotsApply() {
 
 // The dots, 1 to n by distance (ties by key); one per find, so a place listed under two filters has one. Memoised on the
 // rows. `entry` is the row, `key` its data-overview-key.
-let _nearbyDotMemo = null;
 function nearbyDotRows() {
   if (!nearbyDotsApply()) return [];
   const rows = nearbyFrameRows(true);
-  if (_nearbyDotMemo && _nearbyDotMemo.rows === rows) return _nearbyDotMemo.result;
+  if (state.nearbyDotMemo && state.nearbyDotMemo.rows === rows) return state.nearbyDotMemo.result;
   const seen = new Set();
   const dots = [];
   for (const entry of rows) {
@@ -6019,30 +6023,30 @@ function nearbyDotRows() {
   dots.forEach((dot, i) => { dot.rank = i + 1; });
   const rankByKey = new Map();
   for (const dot of dots) rankByKey.set(`${dot.type}:${dot.key}`, dot.rank);
-  _nearbyDotMemo = { rows, result: dots, rankByKey };
+  state.nearbyDotMemo = { rows, result: dots, rankByKey };
   return dots;
 }
 
-const NO_DOT_RANKS = new Map();
 function nearbyDotRankByKey() {
-  return nearbyDotRows().length ? _nearbyDotMemo.rankByKey : NO_DOT_RANKS;
+  return nearbyDotRows().length ? state.nearbyDotMemo.rankByKey : new Map();
 }
 
 function nearbyDotChipHtml(rank) {
   return `<span class="nearest-rank" aria-hidden="true">${rank}</span>`;
 }
 
-// The list's chips follow the dots: put on or taken off in place when the dots appear or go without the list being rebuilt
-// (the Zoom to nearest button brings them back). A rebuilt list sets the flag itself (renderNearestItemsHtml).
+// The list's chips follow the dots: put on, taken off or renumbered in place when the dots appear, go or change without the
+// list being rebuilt (the Zoom to nearest button brings them back). A rebuilt list records the dots itself (renderNearestItemsHtml).
 function syncNearbyDotChips() {
-  const ranks = nearbyDotRankByKey();
-  const shown = ranks.size > 0;
-  if (shown === state.nearbyDotChipsShown) return;
-  state.nearbyDotChipsShown = shown;
+  const shown = nearbyDotRows().length > 0;
+  const memo = shown ? state.nearbyDotMemo : null;
+  if (memo === state.nearbyDotChipsFor) return;
+  state.nearbyDotChipsFor = memo;
   const body = els.inspectorBody;
   if (!body || typeof body.querySelectorAll !== "function") return;
   for (const chip of Array.from(body.querySelectorAll(".nearest-rank") || [])) chip.remove();
   if (!shown) return;
+  const ranks = nearbyDotRankByKey();
   for (const row of Array.from(body.querySelectorAll(".nearest-item[data-overview-key]") || [])) {
     const rank = ranks.get(`${row.dataset.overviewType}:${row.dataset.overviewKey}`);
     const icon = rank && row.querySelector(".nearest-icon");
