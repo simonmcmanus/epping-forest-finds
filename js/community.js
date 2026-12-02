@@ -183,6 +183,7 @@ function communitySaveAccountDevice(account, deviceId) {
     communityAccountDevicesMemory[account] = deviceId;
     communityAccountDevicesUnsaved = true;
   }
+  communityMarksInvalidate();
 }
 
 // The id reports and score requests use right now: the signed-in account's own device id on this browser,
@@ -267,12 +268,37 @@ function communityTreeTarget(tree) {
   return id == null ? null : `tree:${id}`;
 }
 
+// Everything communityMapMarks() reads, and so everything that can change the Community screen's marks:
+// the local report log (this device's scoped key), the device scope that picks that key (the browser's own
+// id, the signed-in account and its account-to-device map, all in storage and in memory), and the register's
+// trees (a mark with no stored position takes it from its tree, and the trees arrive late). The version below
+// is bumped by every in-tab writer of the first two (communityWriteLocal, communityRestore,
+// communityRefreshAccountOnce, communitySaveAccountDevice; a page-only device id never changes which key is read) and by the "storage" event
+// for another tab's writes; the lookup in js/renderer.js also compares the trees array and its length. A new
+// writer of any of these must call communityMarksInvalidate().
+let communityMarksVersion = 0;
+function communityMarksInvalidate() {
+  communityMarksVersion += 1;
+}
+
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  window.addEventListener("storage", (event) => {
+    const key = event && event.key;
+    // key is null when another tab cleared storage.
+    if (key != null && !String(key).startsWith(COMMUNITY_LOCAL_KEY)
+      && key !== COMMUNITY_DEVICE_KEY && key !== COMMUNITY_ACCOUNT_KEY && key !== COMMUNITY_ACCOUNT_DEVICES_KEY) return;
+    communityMarksInvalidate();
+    if (typeof communityMarksChanged === "function") communityMarksChanged();
+  });
+}
+
 function communityReadLocal() {
   try { return JSON.parse(localStorage.getItem(communityScoped(COMMUNITY_LOCAL_KEY))) || {}; } catch { return {}; }
 }
 
 function communityWriteLocal(map) {
   try { localStorage.setItem(communityScoped(COMMUNITY_LOCAL_KEY), JSON.stringify(map)); } catch {}
+  communityMarksInvalidate();
   // A report written or removed changes which trees are still worth checking.
   communityHighValueChanged();
 }
@@ -304,6 +330,9 @@ function communityPendingScore(local, generatedAt = 0, waitingIds = new Set()) {
     if (!(Number(entry.ts) > generatedAt || waitingIds.has(entry.id))) continue;
     if (entry.status === "VERIFIED") {
       pending.points += entry.adventure ? COMMUNITY_POINTS.adventure : COMMUNITY_POINTS.verify;
+      // Another person had already verified the tree when this report was made (see communitySubmitReport),
+      // so the server pays the confirmation point as well. Reports saved before this field existed count one.
+      if (entry.others) pending.points += COMMUNITY_POINTS.verifyConfirmed;
       pending.verified += 1;
     } else if (entry.status === "NEW_TREE") {
       pending.points += COMMUNITY_POINTS.newTree;
@@ -449,7 +478,13 @@ async function communitySubmitReport({ kind = "tree", target, status, targetLat,
         && Number.isFinite(Number(newLat)) && Number.isFinite(Number(newLon))
         && distanceMetres(payload.lat, payload.lon, Number(newLat), Number(newLon)) <= COMMUNITY_MOVED_REACH_METRES)
     : Number.isFinite(Number(targetLat)) && Number.isFinite(Number(targetLon)) && communityRange(Number(targetLat), Number(targetLon)).state !== "near");
-  local[key] = { id, status, ts: Date.now(), lat: markLat, lon: markLon, ...(adventure ? { adventure: true } : {}), ...(far ? { far: true } : {}), ...(tagNumber ? { name: `Tree ${tagNumber}` } : {}) };
+  // A verify of a tree the shared overlay already shows as verified by someone else pays the confirmation point
+  // straight away on the server (a different person's near verify exists), so remember that for the optimistic
+  // score. Not for a repeat report on a tree this device already reported (it earns nothing more).
+  const priorEntry = communityOverlay.entries && communityOverlay.entries[key];
+  const others = kind === "tree" && status === "VERIFIED" && !far && !local[key] && communityOverlay.generatedAt > 0
+    && Boolean(priorEntry) && (priorEntry.s === "verified" || priorEntry.s === "confirmed");
+  local[key] = { id, status, ts: Date.now(), lat: markLat, lon: markLon, ...(others ? { others: true } : {}), ...(adventure ? { adventure: true } : {}), ...(far ? { far: true } : {}), ...(tagNumber ? { name: `Tree ${tagNumber}` } : {}) };
   communityWriteLocal(local);
   communityRefreshStatusSlots();
   // The local record above is what the screen shows; queueing (an IndexedDB write) can be slow, so it
@@ -580,7 +615,7 @@ function communityNearestTarget(type, item) {
   return null;
 }
 
-function communityNearestClueInnerHtml(target, localReports) {
+function communityNearestClueInnerHtml(target, localReports, place) {
   if (!target || !communityEnabled()) return "";
   const mine = (localReports || communityReadLocal())[target];
   let html = "";
@@ -600,7 +635,7 @@ function communityNearestClueInnerHtml(target, localReports) {
     }
   }
   // A tree that could still earn this walker something carries its gold edge's meaning in words too.
-  const highValue = target.startsWith("tree:") ? communityHighValueKindForTarget(target) : "";
+  const highValue = target.startsWith("tree:") ? communityHighValueKindForTarget(target, place || null) : "";
   // The leading full stop keeps the row's spoken name sensible after "Verified by 1 person".
   if (highValue) html += `<span class="nearest-community-text nearest-community-highvalue">. ${COMMUNITY_HIGH_VALUE_TEXT[highValue]}</span>`;
   return html;
@@ -611,7 +646,11 @@ function communityNearestClueSlotHtml(type, item) {
   // Emitted even before the feature gate is known: the inner html stays empty (and the slot hidden)
   // until community is on, and communityRefreshFeatures() fills it when the gate answers.
   if (!target) return "";
-  return `<span class="nearest-community-slot" data-community-clue-target="${escapeHtml(target)}">${communityNearestClueInnerHtml(target)}</span>`;
+  // The tree's position travels with the slot, so a later refresh judges "unchecked" by the same walking radius.
+  const lat = Number(item.latitude);
+  const lon = Number(item.longitude);
+  const where = Number.isFinite(lat) && Number.isFinite(lon) ? ` data-community-clue-lat="${lat}" data-community-clue-lon="${lon}"` : "";
+  return `<span class="nearest-community-slot" data-community-clue-target="${escapeHtml(target)}"${where}>${communityNearestClueInnerHtml(target, undefined, item)}</span>`;
 }
 
 // A row for something the user has checked keeps a quiet ring (the class is rendered with the row and kept in
@@ -624,7 +663,7 @@ function communityNearestRowStateClass(type, item) {
   const target = communityNearestTarget(type, item);
   const rowState = communityNearestRowState(target);
   if (rowState) return ` is-${rowState}`;
-  return type === "tree" && communityHighValueKindForTarget(target) ? " is-high-value" : "";
+  return type === "tree" && communityHighValueKindForTarget(target, item) ? " is-high-value" : "";
 }
 
 // --- High-value trees: a quiet cue on the map and in the Nearby list ---
@@ -635,20 +674,58 @@ function communityNearestRowStateClass(type, item) {
 // Returns "unchecked", "second" or "" (not high value). Pure: every input is passed in.
 const COMMUNITY_HIGH_VALUE_TEXT = { unchecked: "Not checked yet", second: "Needs a second check" };
 
-function communityHighValueKind({ enabled, target, loaded, entry, reported }) {
+// `inReach` is the position rule for a pin or row: false means the tree is outside the walker's walking radius (or
+// they have no real location), where "unchecked" is not drawn; "second" is drawn wherever the tree is visible.
+// Left undefined (the check card, which is only open for the tree in hand) it does not apply.
+function communityHighValueKind({ enabled, target, loaded, entry, reported, inReach }) {
   if (!enabled || !target || !loaded || reported) return "";
-  if (entry == null) return "unchecked";
+  if (entry == null) return inReach === false ? "" : "unchecked";
   return entry.s === "verified" ? "second" : "";
 }
 
+// What a verify of this tree pays on the server right now, for the points on its card: "second" when another person
+// has already verified it (verified once or confirmed: the verify point plus the confirmation point), otherwise "".
+// Unlike the high-value cue this does not stop at one verifier: confirmed trees pay but are not scarce, so they
+// carry the points and not the glow.
+function communityPayoutKind(target) {
+  if (!target || !(communityOverlay.generatedAt > 0)) return "";
+  const entry = communityOverlay.entries && communityOverlay.entries[target];
+  return entry && (entry.s === "verified" || entry.s === "confirmed") ? "second" : "";
+}
+
 // The map asks this for up to 60 pins every frame and reading this device's reports parses storage, so the
-// answers are kept (by tree, then once for the device's reports and the gate) until something they depend on
-// changes: communityHighValueChanged() below, called when the overlay is applied, a report is written or
-// removed, the gate or the signed-in account changes. A lookup on a hit allocates nothing.
+// answers are kept (by tree, then once for the device's reports, the gate and the adventure tree) until something
+// they depend on changes: communityHighValueChanged() below, called when the overlay is applied, a report is written
+// or removed, the gate or the signed-in account changes, or the first-location adventure starts or ends. The
+// "unchecked" answer also depends on where the walker is and how far they would walk, so the per-tree answers are
+// dropped when the walking radius changes or the real fix moves more than COMMUNITY_REACH_HYSTERESIS_METRES from
+// where they were last worked out. A lookup on a hit allocates nothing.
+const COMMUNITY_REACH_HYSTERESIS_METRES = 15;
+
 function communityHighValueFreshMemo() {
-  return { enabled: null, local: null, kinds: new WeakMap() };
+  return { enabled: null, local: null, adventure: null, kinds: new WeakMap(), openKinds: new WeakMap(), hasFix: false, lat: 0, lon: 0, radius: -1 };
 }
 let communityHighValueMemo = communityHighValueFreshMemo();
+
+// Brings the memo's idea of the walker in step with state: a real fix and the walking radius (metres) right now.
+function communityHighValueSyncReach(memo) {
+  const fix = typeof hasRealLocation === "function" && hasRealLocation() ? state.userLocation : null;
+  const radius = fix && typeof walkingDistanceToMetres === "function" ? walkingDistanceToMetres(state.walkingDistanceMinutes) : -1;
+  if (radius === memo.radius && Boolean(fix) === memo.hasFix
+    && (!fix || distanceMetres(memo.lat, memo.lon, fix.latitude, fix.longitude) <= COMMUNITY_REACH_HYSTERESIS_METRES)) return;
+  memo.kinds = new WeakMap();
+  memo.radius = radius;
+  memo.hasFix = Boolean(fix);
+  if (fix) { memo.lat = fix.latitude; memo.lon = fix.longitude; }
+}
+
+// Is this tree within the walking radius of the walker's real position? Never without a real fix.
+function communityHighValueInReach(memo, place) {
+  if (!memo.hasFix || !place) return false;
+  const lat = Number(place.latitude);
+  const lon = Number(place.longitude);
+  return Number.isFinite(lat) && Number.isFinite(lon) && distanceMetres(memo.lat, memo.lon, lat, lon) <= memo.radius;
+}
 
 // What a tree's check card shows: nothing for the first-location adventure (its +10 is the only points figure
 // there) or for a tree this device has reported on; otherwise the tree's high-value kind.
@@ -657,11 +734,27 @@ function communityCardHighValue(target, adventure, local) {
   return communityHighValueKindForTarget(target);
 }
 
-function communityHighValueKindForTarget(target) {
+// With no `place` the answer ignores position (the card). With one (a register tree, or anything with a latitude
+// and longitude) it is the pin and row answer: no cue on the first-location adventure tree, which has a plain card,
+// and "unchecked" only within the walking radius.
+function communityHighValueKindForTarget(target, place, openCard = false) {
   const memo = communityHighValueMemo;
   if (memo.enabled === null) memo.enabled = communityEnabled();
   if (!memo.enabled || !target) return "";
   if (memo.local === null) memo.local = communityReadLocal();
+  let inReach;
+  if (place !== undefined) {
+    if (memo.adventure === null) {
+      const active = typeof treeAdventureActiveTarget === "function" ? treeAdventureActiveTarget() : null;
+      memo.adventure = active && active.target ? active.target : "";
+    }
+    if (memo.adventure === target) return "";
+    // The tree whose card is open is judged like its card, wherever it is: its pin and its gold card agree.
+    if (!openCard) {
+      communityHighValueSyncReach(memo);
+      inReach = communityHighValueInReach(memo, place);
+    }
+  }
   const entries = communityOverlay.entries;
   return communityHighValueKind({
     enabled: true,
@@ -669,16 +762,32 @@ function communityHighValueKindForTarget(target) {
     loaded: communityOverlay.generatedAt > 0,
     entry: entries ? entries[target] : undefined,
     reported: Boolean(memo.local[target]),
+    inReach,
   });
 }
 
 // "unchecked", "second" or "" for a register tree, by identity.
 function communityTreeHighValue(tree) {
   if (!tree) return "";
+  // Notice a moved walker or a changed radius first: it replaces the per-tree answers.
+  communityHighValueSyncReach(communityHighValueMemo);
   const kinds = communityHighValueMemo.kinds;
   let kind = kinds.get(tree);
   if (kind === undefined) {
-    kind = communityHighValueKindForTarget(communityTreeTarget(tree));
+    kind = communityHighValueKindForTarget(communityTreeTarget(tree), tree);
+    kinds.set(tree, kind);
+  }
+  return kind;
+}
+
+// The same for the tree that is selected (its check card is open or the walker is heading to it): its pin keeps the
+// cue the card carries, so position does not take it away, but the adventure tree is still plain. Memo hits only.
+function communitySelectedTreeHighValue(tree) {
+  if (!tree) return "";
+  const kinds = communityHighValueMemo.openKinds;
+  let kind = kinds.get(tree);
+  if (kind === undefined) {
+    kind = communityHighValueKindForTarget(communityTreeTarget(tree), tree, true);
     kinds.set(tree, kind);
   }
   return kind;
@@ -711,7 +820,8 @@ function communityRefreshStatusSlots() {
   communityHighValueChanged();
   const slotLocal = communityReadLocal();
   communityLiveAll(".nearest-community-slot").forEach((slot) => {
-    const html = communityNearestClueInnerHtml(slot.dataset.communityClueTarget, slotLocal);
+    const place = { latitude: slot.dataset.communityClueLat, longitude: slot.dataset.communityClueLon };
+    const html = communityNearestClueInnerHtml(slot.dataset.communityClueTarget, slotLocal, place);
     if (slot.innerHTML !== html) slot.innerHTML = html;
     const row = slot.closest(".nearest-item");
     if (row) {
@@ -719,13 +829,14 @@ function communityRefreshStatusSlots() {
       const rowState = communityNearestRowState(target, slotLocal);
       row.classList.toggle("is-verified", rowState === "verified");
       row.classList.toggle("is-reported", rowState === "reported");
-      row.classList.toggle("is-high-value", !rowState && target.startsWith("tree:") && Boolean(communityHighValueKindForTarget(target)));
+      row.classList.toggle("is-high-value", !rowState && target.startsWith("tree:") && Boolean(communityHighValueKindForTarget(target, place)));
     }
   });
   // A tree's check card carries the high-value border and sentence: redo it only if its state changed.
   const cardLocal = communityReadLocal();
   const staleCard = communityLiveAll(".community-check[data-community-target]").some((section) => section.dataset.kind !== "place"
-    && !section.dataset.pending && (section.dataset.hv || "") !== communityCardHighValue(section.dataset.communityTarget, section.dataset.adventure === "1", cardLocal));
+    && !section.dataset.pending && ((section.dataset.hv || "") !== communityCardHighValue(section.dataset.communityTarget, section.dataset.adventure === "1", cardLocal)
+      || (section.dataset.payout || "") !== communityPayoutKind(section.dataset.communityTarget)));
   if (staleCard) communityRefreshSections({ keepOpenForms: true });
   // A tree detail can be rendered before the optimistic report has been written (or while the
   // feature gate is finishing). Keep the header slot in sync with the place flow so a newly
@@ -831,8 +942,8 @@ function communityPointsPhrase(n) {
 
 // What a verify earns right away. A tree one other person has already verified pays the confirmation point at
 // once (the server pays it whenever a different person's near verify exists), so it is verify plus verifyConfirmed.
-function communityVerifyPoints(highValue = "") {
-  return COMMUNITY_POINTS.verify + (highValue === "second" ? COMMUNITY_POINTS.verifyConfirmed : 0);
+function communityVerifyPoints(payout = "") {
+  return COMMUNITY_POINTS.verify + (payout === "second" ? COMMUNITY_POINTS.verifyConfirmed : 0);
 }
 
 // The most a check on a high-value tree could earn: the verify point plus the confirmation point.
@@ -851,28 +962,30 @@ function communityHighValueNote(highValue, tier = "") {
   return "";
 }
 
-function communityPointsText(status, rangeState, adventure = false, highValue = "") {
+// `payout` is what communityPayoutKind says the verify earns; it defaults to the high-value kind, which agrees with it
+// except for a tree others have already confirmed (it pays two but carries no cue).
+function communityPointsText(status, rangeState, adventure = false, highValue = "", payout = highValue) {
   if (rangeState !== "near") return "You'll get 0 points from this check";
   if (adventure && (!status || status === "VERIFIED")) return `You'll get ${COMMUNITY_POINTS.adventure} points from this adventure`;
-  if (!status || status === "VERIFIED") return `You'll get ${communityPointsPhrase(communityVerifyPoints(highValue))} from this check`;
+  if (!status || status === "VERIFIED") return `You'll get ${communityPointsPhrase(communityVerifyPoints(payout))} from this check`;
   return "You'll get up to 2 points from this check";
 }
 
 // The "+N" chip that goes with communityPointsText: what the check earns right now.
-function communityPointsChipFor(status, rangeState, highValue = "") {
+function communityPointsChipFor(status, rangeState, highValue = "", payout = highValue) {
   if (rangeState !== "near") return communityPointsChipHtml(0);
-  return !status || status === "VERIFIED" ? communityPointsChipHtml(communityVerifyPoints(highValue)) : communityPointsChipHtml(2, { upTo: true });
+  return !status || status === "VERIFIED" ? communityPointsChipHtml(communityVerifyPoints(payout)) : communityPointsChipHtml(2, { upTo: true });
 }
 
 // On a high-value tree the card's own sentence carries the points, so a near verify's note only says where the
 // walker is; everything else (far, a problem report, the adventure) keeps its points line.
-function communityRangeNoteText(status, rangeState, adventure, highValue) {
+function communityRangeNoteText(status, rangeState, adventure, highValue, payout = highValue) {
   if (highValue && !adventure && (!status || status === "VERIFIED")) {
     if (rangeState === "near") return `You're within ${COMMUNITY_NEAR_METRES} m of this tree`;
     if (rangeState === "far") return `You're more than ${COMMUNITY_NEAR_METRES} m away`;
     if (rangeState === "none") return "Turn on location to earn points";
   }
-  return communityPointsText(status, rangeState, adventure, highValue);
+  return communityPointsText(status, rangeState, adventure, highValue, payout);
 }
 
 // A MOVED correction counts from wherever the walker stands (their accurate fix is the evidence), so it
@@ -881,12 +994,12 @@ function communityRangeFor(lat, lon, status) {
   return status === "MOVED" ? { state: "near" } : communityRange(lat, lon);
 }
 
-function communityRangeNoteHtml(lat, lon, status, adventure = false, highValue = "") {
+function communityRangeNoteHtml(lat, lon, status, adventure = false, highValue = "", payout = highValue) {
   const range = communityRangeFor(lat, lon, status);
   // Outside the zone the note also carries the live distance. It is shown while approaching (the card
   // header says it already when the card is quiet) and patched in place on every fix.
   const distance = range.state === "far" ? `<span class="community-range-distance" data-community-distance="tree">${escapeHtml(communityDistanceText(range.metres, "tree", Boolean(highValue)))}</span>` : "";
-  return `<div class="community-range community-range-${range.state}" data-range-key="${range.state}|${status || ""}|${highValue}">${communityIcon(range.state === "near" ? "check" : "locate")}<div><strong>${escapeHtml(communityRangeNoteText(status, range.state, adventure, highValue))}</strong>${distance}</div></div>`;
+  return `<div class="community-range community-range-${range.state}" data-range-key="${range.state}|${status || ""}|${highValue}|${payout}">${communityIcon(range.state === "near" ? "check" : "locate")}<div><strong>${escapeHtml(communityRangeNoteText(status, range.state, adventure, highValue, payout))}</strong>${distance}</div></div>`;
 }
 
 // Called with each GPS fix so the note follows the reader as they walk up to the tree. The note is only
@@ -902,8 +1015,9 @@ function communityUpdateRangeNotes() {
     const lon = Number(section.dataset.lon);
     const status = chosen ? chosen.dataset.status : null;
     const highValue = communityCardHighValue(section.dataset.communityTarget, section.dataset.adventure === "1", local);
-    const key = `${communityRangeFor(lat, lon, status).state}|${status || ""}|${highValue}`;
-    if (note.dataset.rangeKey !== key) note.outerHTML = communityRangeNoteHtml(lat, lon, status, section.dataset.adventure === "1", highValue);
+    const payout = communityPayoutKind(section.dataset.communityTarget);
+    const key = `${communityRangeFor(lat, lon, status).state}|${status || ""}|${highValue}|${payout}`;
+    if (note.dataset.rangeKey !== key) note.outerHTML = communityRangeNoteHtml(lat, lon, status, section.dataset.adventure === "1", highValue, payout);
   });
 }
 
@@ -966,7 +1080,7 @@ function communitySectionInnerHtml(target, editing, lat, lon, more = false, adve
       ${communityChoiceHtml(primary, chosen === primary.status)}
       ${communityCorrectionHtml(chosen === COMMUNITY_MOVED_CHOICE.status)}
       ${communityMoreHtml(others.map((c) => communityChoiceHtml(c, chosen === c.status)).join(""), Boolean(local) || more)}
-      ${communityRangeNoteHtml(lat, lon, chosen, adventureCheck, highValue)}
+      ${communityRangeNoteHtml(lat, lon, chosen, adventureCheck, highValue, communityPayoutKind(target))}
       <p class="report-note community-status" aria-live="polite"></p>`;
 }
 
@@ -1116,7 +1230,7 @@ function communityCardParts(kind, item) {
     kind, target, lat: item.latitude, lon: item.longitude, tier, reported,
     highValue,
     sectionClass: highValue ? " community-check-high-value" : "",
-    attrs: ` data-adventure="${adventure ? "1" : "0"}" data-hv="${highValue}"`,
+    attrs: ` data-adventure="${adventure ? "1" : "0"}" data-hv="${highValue}" data-payout="${communityPayoutKind(target)}"`,
     title: "Help check this tree", sub: "Is it where the map says it is?",
     body: communitySectionInnerHtml(target, false, Number(item.latitude), Number(item.longitude), false, adventure),
   }) };
@@ -1187,6 +1301,7 @@ function communityRefreshSections({ keepOpenForms = false } = {}) {
     if (section.dataset.kind !== "place") {
       const highValue = communityCardHighValue(target, section.dataset.adventure === "1", allLocal);
       section.classList.toggle("community-check-high-value", Boolean(highValue));
+      section.dataset.payout = communityPayoutKind(target);
       if ((section.dataset.hv || "") !== highValue) {
         section.dataset.hv = highValue;
         communitySyncHighValueLead(section, highValue);
@@ -2019,6 +2134,7 @@ async function communityRestore() {
   try {
     const adopted = await communityAdoptServerReports(code);
     localStorage.setItem(COMMUNITY_DEVICE_KEY, code);
+    communityMarksInvalidate();
     localStorage.removeItem(COMMUNITY_SCORE_KEY);
     localStorage.removeItem(COMMUNITY_LOG_KEY);
     const message = adopted ? `Restored. ${adopted} ${adopted === 1 ? "report" : "reports"} found.` : "Restored. This code has no reports yet.";
@@ -2153,8 +2269,11 @@ function communityNudgeCheck(now = Date.now(), slideWaited = 0) {
 
 // The toast shows the same figure as the folded card: the most the tree could earn.
 function communityNudgeChipHtml(tree) {
-  const kind = communityTreeHighValue(tree);
-  return kind ? communityPointsChipHtml(communityMaxVerifyPoints(), { upTo: kind === "unchecked" }) : communityPointsChipFor("VERIFIED", "near", "");
+  // The card's answer, not the pin's: the toast leads to the check card, whatever the walking radius.
+  const target = communityTreeTarget(tree);
+  const adventure = typeof treeAdventureTargetIsActive === "function" && treeAdventureTargetIsActive(target);
+  const kind = communityCardHighValue(target, adventure);
+  return kind ? communityPointsChipHtml(communityMaxVerifyPoints(), { upTo: kind === "unchecked" }) : communityPointsChipFor("VERIFIED", "near", "", communityPayoutKind(communityTreeTarget(tree)));
 }
 
 function communityNudgeShow(tree, metres) {
@@ -2195,8 +2314,9 @@ if (typeof window !== "undefined" && window.addEventListener) {
   // high-value answers kept here are stale, so redo them (a null key means the whole storage was cleared).
   window.addEventListener("storage", (event) => {
     const key = event.key;
+    // "ff-tree-adventure-active-v1" below must match TREE_ADVENTURE_ACTIVE_KEY in js/adventure.js (loaded after this file).
     if (key !== null && !key.startsWith(COMMUNITY_LOCAL_KEY) && key !== COMMUNITY_FEATURES_KEY
-      && key !== COMMUNITY_ACCOUNT_KEY && !key.startsWith(COMMUNITY_ACCOUNT_DEVICES_KEY)) return;
+      && key !== COMMUNITY_ACCOUNT_KEY && !key.startsWith(COMMUNITY_ACCOUNT_DEVICES_KEY) && key !== "ff-tree-adventure-active-v1") return;
     communityRefreshStatusSlots();
   });
   if (typeof navigator !== "undefined" && navigator.serviceWorker) {
@@ -2776,11 +2896,18 @@ const COMMUNITY_MARK_STYLE = {
   added: { color: "#2b6cb0", halo: "rgba(43, 108, 176, 0.25)", label: "Added by you" },
 };
 let communityTreeByRecord = null;
+let communityTreeByRecordTrees = null;
+let communityTreeByRecordCount = -1;
 
+// Keyed on the same two values the Community lookup (js/renderer.js) compares: the trees array and its length.
 function communityRecordCoords(record) {
-  if (!communityTreeByRecord || communityTreeByRecord.size === 0) {
+  const trees = (typeof state !== "undefined" && state.trees) || null;
+  const count = trees ? trees.length : 0;
+  if (!communityTreeByRecord || communityTreeByRecordTrees !== trees || communityTreeByRecordCount !== count) {
     communityTreeByRecord = new Map();
-    for (const tree of (typeof state !== "undefined" && state.trees) || []) {
+    communityTreeByRecordTrees = trees;
+    communityTreeByRecordCount = count;
+    for (const tree of trees || []) {
       const rn = tree.recordNumber ?? tree.id;
       if (rn != null) communityTreeByRecord.set(String(rn), tree);
     }
@@ -3348,10 +3475,20 @@ async function communityRefreshLog() {
 
 // Marks arrived after the screen opened (another device's history): draw them, and for someone away from the
 // forest, whose camera frames only their own marks, frame the new ones.
+// The fit is coalesced to one per animation frame, so a burst of writes from another tab parses storage and
+// restarts the camera once, on the latest marks.
+// Pending is tied to the visit (state.selected), so a frame that never fires for a closed screen cannot block the next visit.
+let communityFitPending = null;
 function communityMarksChanged() {
   if (!(state.selected && state.selected.type === "community")) return;
   if (typeof communityFramesOwnMarksOnly === "function" && communityFramesOwnMarksOnly() && typeof fitCommunityOwnMarks === "function") {
-    fitCommunityOwnMarks({ animate: true });
+    const visit = state.selected;
+    const fit = () => {
+      if (communityFitPending === visit) communityFitPending = null;
+      if (state.selected && state.selected.type === "community" && communityFramesOwnMarksOnly()) fitCommunityOwnMarks({ animate: true });
+    };
+    if (typeof requestAnimationFrame !== "function") fit();
+    else if (communityFitPending !== visit) { communityFitPending = visit; requestAnimationFrame(fit); }
   }
   if (typeof requestDraw === "function") requestDraw();
 }
@@ -3488,6 +3625,7 @@ async function communityRefreshAccountOnce() {
   // open to it), so there is no one to ask about: it is always this device, anonymously.
   if (Native.isNative) {
     communityAccountMemory = { signedIn: false };
+    communityMarksInvalidate();
     communityRenderAccount(communityAccountMemory, COMMUNITY_NATIVE_ACCOUNT_NOTE);
     return "ok";
   }
@@ -3504,6 +3642,7 @@ async function communityRefreshAccountOnce() {
     if (switched) communityClearRemoteEntries();
     communityAccountMemory = account;
     try { localStorage.setItem(COMMUNITY_ACCOUNT_KEY, JSON.stringify(account)); } catch {}
+    communityMarksInvalidate();
     if (switched || !account.signedIn) localStorage.removeItem(COMMUNITY_LINKED_KEY);
 
     let note = "";

@@ -483,6 +483,28 @@ test.describe("Community tree verification with location shared", () => {
     await expect.poll(async () => isMarkGreen(await sampleVerified())).toBe(false);
   });
 
+  test("a mark saved in another tab appears on the Community screen without reopening it", async ({ page, context }) => {
+    const log = (extra) => ({
+      "tree:900001": { id: "m1", status: "VERIFIED", ts: 1, lat: 51.6663, lon: 0.045 },
+      ...extra,
+    });
+    await page.addInitScript((value) => { if (!localStorage.getItem("ff-community-local-v1")) localStorage.setItem("ff-community-local-v1", JSON.stringify(value)); }, log());
+    await page.route(OVERLAY_URL, (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: {}, reports: [] }) }));
+    await setup(page, "/community");
+    const drawnMarks = () => page.evaluate(() => Object.values(activeIconLookup()).reduce((sum, set) => sum + set.size, 0));
+    await expect.poll(drawnMarks).toBe(1);
+
+    // A second tab of the same site saves another report; this tab only hears the browser's storage event.
+    const other = await context.newPage();
+    await other.route("**/*", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>other tab</title>" }));
+    await other.goto(new URL("/other-tab", page.url()).href);
+    await other.evaluate((value) => localStorage.setItem("ff-community-local-v1", JSON.stringify(value)),
+      log({ "new:T-2": { id: "m2", status: "NEW_TREE", ts: 1, lat: 51.665, lon: 0.0473, name: "Tree T-2" } }));
+    await expect.poll(drawnMarks).toBe(2);
+    await other.close();
+  });
+
   test.describe("marks are grouped by the map's own clustering", () => {
     // Six marks within a few hundred metres of each other, relative to the framing (all three kinds), and two single marks several kilometres
     // either side, so the framing that shows all of them puts the six under one badge.
