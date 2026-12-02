@@ -525,6 +525,11 @@ test.describe('Map markers: one compact pin per group, never overlapping', () =>
     })()`);
     expect(scene.count, 'two close groups both draw a footprint').toBeGreaterThanOrEqual(2);
     expect(scene.point, 'an open-ground spot inside a footprint, away from every face').not.toBeNull();
+    // The zoom-out above moved the camera by hand, so the next draw sees it as movement and holds the canvas at its capped
+    // resolution until it has been still for MOTION_STILL_MS; the spot is in full-resolution pixels, and a sample read from
+    // the smaller bitmap falls off it (all zeros). Draw once and wait for the restore, as holdRingFraming does.
+    await page.evaluate(() => draw());
+    await page.waitForFunction(() => state.canvasMotion && state.canvasMotion.capped === false);
 
     const painted = await page.evaluate(`((point) => {
       const events = [];
