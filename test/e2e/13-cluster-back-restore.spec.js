@@ -8,17 +8,22 @@ const { setup, holdRingFraming, tapCanvasPoint, waitForUiToSettle, installBadgeT
 test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 10 }, permissions: ["geolocation"] });
 test.beforeEach(async ({ page }) => { await installBadgeTappableProbe(page); });
 
-// preferSmall: the smallest tappable group, which zooms in far enough on expansion to split into single pins that can be
-// tapped on the map ("largest": the largest).
+// mode: true = the smallest tappable group, which zooms in far enough on expansion to split into single pins that can be
+// tapped on the map; "largest" = the largest; "nesting" = the first group whose inner half (what drillIntoInnerGroup takes)
+// needs a smaller walking radius than the group itself, so the two levels really borrow different radii. Which group comes
+// first depends on what the map draws, so a test about the radii cannot take "the first" and hope.
 // Tappable: its whole badge lies inside the map the open sheet leaves visible and nothing but the map is under the tap
 // point (a badge the sheet hides is no group a reader could tap).
-const FIND_GROUP = (preferSmall) => `(() => {
+const FIND_GROUP = (mode) => `(() => {
   const dpr = pixelRatio();
   const markers = buildMapMarkers(activeIconLookup(), worldToScreen);
-  if (${preferSmall === "largest" ? "false" : Boolean(preferSmall)}) markers.sort((a, b) => a.items.length - b.items.length);
-  if (${preferSmall === "largest"}) markers.sort((a, b) => b.items.length - a.items.length);
+  if (${mode === true}) markers.sort((a, b) => a.items.length - b.items.length);
+  if (${mode === "largest"}) markers.sort((a, b) => b.items.length - a.items.length);
+  const nests = (items) => clusterFocusTarget(items).targetMinutes
+    > clusterFocusTarget(items.slice(0, Math.max(2, Math.ceil(items.length / 2)))).targetMinutes;
   for (const marker of markers) {
     if (marker.items.length < 2) continue;
+    if (${mode === "nesting"} && !nests(marker.items)) continue;
     const box = clusterBadgeGeometry(marker.screenPt.x, marker.screenPt.y, marker.items.length, dpr);
     const point = { x: box.left + 8 * dpr, y: box.top + box.height / 2 };
     if (!window.__badgeIsTappable(box, point)) continue;
@@ -41,10 +46,10 @@ const GROUP_SUMMARY = () => ({
   search: window.location.search,
 });
 
-async function tapGroupOnMap(page, preferSmall = false) {
+async function tapGroupOnMap(page, mode = false) {
   await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
   await waitForUiToSettle(page);
-  const target = await page.evaluate(`(() => { stopViewportAnimation(); return ${FIND_GROUP(preferSmall)}; })()`);
+  const target = await page.evaluate(`(() => { stopViewportAnimation(); return ${FIND_GROUP(mode)}; })()`);
   expect(target, "a group badge is on screen at the default view").not.toBeNull();
   await tapCanvasPoint(page, target.point);
   await expect.poll(() => page.evaluate(() => state.clusterExpanded?.items.length)).toBe(target.count);
@@ -426,7 +431,7 @@ test.describe("Back from a place picked inside nested groups", () => {
     await setup(page);
     await holdRingFraming(page);
     const realRadius = await page.evaluate(() => state.walkingDistanceMinutes);
-    await tapGroupOnMap(page);
+    await tapGroupOnMap(page, "nesting");
     const outer = await page.evaluate(GROUP_SUMMARY);
     const outerPre = await page.evaluate(() => state.preClusterWalkingDistanceMinutes);
     await drillIntoInnerGroup(page);
