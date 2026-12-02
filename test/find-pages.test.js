@@ -161,6 +161,13 @@ test("renderPage puts the Everything pill last in the server-rendered rail", () 
   assert.equal(keys[keys.length - 1], "all-nearby");
 });
 
+test("renderNearbyIndexPage puts the Everything pill last in the rail", () => {
+  const html = renderNearbyIndexPage(APP_HTML, { rules: loadAppRules(), trees: [] });
+  const keys = [...html.matchAll(/data-rail-key="([^"]+)"/g)].map((m) => m[1]);
+  assert.ok(keys.length > 2);
+  assert.equal(keys[keys.length - 1], "all-nearby");
+});
+
 test("renderNearbyIndexPage server-renders the top-level rail and All nearby reset", () => {
   const html = renderNearbyIndexPage(APP_HTML, { rules: loadAppRules(), trees: [] });
   assert.match(html, /<nav class="filter-rail nearby-category-nav" aria-label="Filter nearby places">/);

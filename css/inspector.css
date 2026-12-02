@@ -1403,7 +1403,7 @@ textarea.report-textarea {
   background: var(--panel);
 }
 
-/* The Nearby header is kept tight on phones: less padding round the title, and the same two-line
+/* The Nearby header is kept tight on mobile and desktop alike: less padding round the title, and the same two-line
    subtitle reserve, so the rail still does not move when the summary changes length. */
 .inspector.nearby-overview .inspector-title-section {
   padding-top: 12px;

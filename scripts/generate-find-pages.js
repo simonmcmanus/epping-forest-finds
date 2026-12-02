@@ -102,6 +102,9 @@ function inspectorHeadingHtml(html, rules, heading, typeLine) {
     APP_INSPECTOR_TITLE_EMOJI_HIDDEN.replace(" hidden></span>", `>${rules.appIconHtml("nearby", "app-icon title-icon")}</span>`),
     "inspector title icon default-hidden state"
   );
+  // The live Nearby screen sets nearby-overview on #inspector (selectOverview); matching it here keeps the
+  // header and rail the same height before and after boot, so nothing jumps.
+  html = replaceOnce(html, '<aside id="inspector" class="inspector" aria-live="polite">', '<aside id="inspector" class="inspector nearby-overview" aria-live="polite">', "inspector nearby-overview class");
   // An empty heading is the plain bare-/nearby case, whose live title is just "Nearby" (selectOverview, js/inspector.js).
   html = replaceOnce(html, APP_INSPECTOR_TITLE, `<h2 id="inspectorTitle">${heading ? `Nearby ${escapeHtml(heading)}` : "Nearby"}</h2>`, "inspector title placeholder");
   html = replaceOnce(html, APP_INSPECTOR_TYPE, `<p id="inspectorType" class="type">${escapeHtml(typeLine)}</p>`, "inspector type placeholder");
