@@ -429,14 +429,16 @@ describing the real map.
 ## Inline UI glyphs
 
 The five main-navigation buttons in `app.html` use consistent inline SVG outline
-glyphs: a pin for Nearby, magnifier for Search, sliders for Filters, speech
-bubble for Feedback and cog for Settings. They use `currentColor`, 2px strokes
+glyphs, in nav order: a pin for Nearby, magnifier for Search, cog for Settings,
+people for Community (speech bubble for Feedback while Community is off), and
+sliders for Filters (not a tab). They use `currentColor`, 2px strokes
 on a 24px viewBox, and persistent text labels. The navigation row uses 24px
 icons and minimum 60px-tall targets, scaled by `--icon-scale`; equal-width
 columns keep all five labels visible on narrow phones. Charcoal icons become
 white on the solid charcoal current-screen tile. These navigation glyphs do
 not use the illustrated PNG registry assets; screen headings retain those
-illustrations. No external icon library is loaded.
+illustrations. No external icon library is loaded. The nav's points total (`#navPoints`) is a digits-only badge
+with no glyph.
 
 The inspector's Back arrow remains inline SVG, with a 30px glyph in a 44px
 target beside the title. The Search heading retains `searchIconHtml()` in

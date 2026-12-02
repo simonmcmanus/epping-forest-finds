@@ -4,7 +4,7 @@
 // baselines are written by CI (never by hand). Everything the screen shows is mocked, so nothing here depends on time or
 // on the network.
 const { test, expect } = require("@playwright/test");
-const { setup, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle } = require("./helpers");
+const { setup, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle, tapCanvasPoint } = require("./helpers");
 
 const PLACE = require("../../data/business-slugs.json").entries.find((e) => e.key === "pubs" && e.lat != null);
 
@@ -285,6 +285,66 @@ test.describe("Community screen snapshots", () => {
     await expect(page).toHaveScreenshot("community-your-finds-loading.png", { fullPage: false, animations: "disabled" });
   });
 
+  // Marks standing close together are one counted group on the map, drawn by the same pass as the Nearby pins.
+  // The camera is framed by two invisible corners so the picture does not depend on the screen size.
+  const GROUP = [[0, 0, "VERIFIED"], [1, 0, "VERIFIED"], [0, 1, "NOT_HERE"], [1, 1, "NOT_HERE"], [2, 0.5, "NEW_TREE"], [-1, 0.5, "VERIFIED"]];
+  const SINGLES = [[0.1, 0.02, "VERIFIED"], [-0.1, -0.02, "NOT_HERE"]];
+  async function openMarks(page, { singles }) {
+    const now = FROZEN_NOW.getTime();
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await page.addInitScript(({ now, group, singles }) => {
+      const local = {};
+      [...group.map(([a, b, status]) => [51.665 + a * 4e-3, 0.045 + b * 4e-3, status]), ...singles.map(([a, b, status]) => [51.665 + a, 0.045 + b, status])]
+        .forEach(([lat, lon, status], i) => {
+          local[status === "NEW_TREE" ? `new:T-${i}` : `tree:9000${i}`] = { id: `snap-mark-${i}`, status, ts: now - 60_000 * (i + 1), lat, lon, name: `Tree ${i}` };
+        });
+      localStorage.setItem("ff-community-local-v1", JSON.stringify(local));
+    }, { now, group: GROUP, singles: singles ? SINGLES : [] });
+    await mockCommunity(page, { me: { signedIn: false } });
+    await setup(page, "/community");
+    await page.evaluate(() => {
+      const corner = (dLat, dLon) => projectLonLat(0.045 + dLon, 51.665 + dLat);
+      fitToPoints([corner(-0.12, -0.12), corner(0.12, 0.12)], false, { focusVisibleArea: true, assumeInspectorOpen: true, animate: true, padding: OVERVIEW_FIT_PADDING_PX });
+    });
+    await waitForUiToSettle(page);
+  }
+  const markerSizes = (page) => page.evaluate(() =>
+    buildActiveMapMarkers(worldToScreen, false).map((m) => m.items.length).sort((a, b) => b - a));
+
+  test("snapshot: community screen, marks grouped", async ({ page }) => {
+    await openMarks(page, { singles: false });
+    await expect.poll(() => markerSizes(page)).toEqual([6]);
+    await expect(page.locator(".community-legend")).toContainText("Added by you");
+    await settle(page);
+    await expect(page).toHaveScreenshot("community-marks-grouped.png", { fullPage: false });
+  });
+
+  test("snapshot: community screen, zoomed in on a tapped group", async ({ page }) => {
+    await openMarks(page, { singles: false });
+    await expect.poll(() => markerSizes(page)).toEqual([6]);
+    const face = await page.evaluate(() => {
+      const group = buildActiveMapMarkers(worldToScreen, false)[0];
+      const g = clusterBadgeGeometry(group.screenPt.x, group.screenPt.y, group.items.length, pixelRatio(), 1);
+      return { x: g.left + g.width / 2, y: (g.top + g.bottom) / 2 };
+    });
+    await tapCanvasPoint(page, face);
+    await waitForUiToSettle(page);
+    await expect.poll(() => page.evaluate(() => {
+      const markers = buildActiveMapMarkers(worldToScreen, false);
+      return markers.length > 3 && markers.every((m) => m.items.length < 6);
+    })).toBe(true);
+    await settle(page);
+    await expect(page).toHaveScreenshot("community-marks-zoomed-on-group.png", { fullPage: false });
+  });
+
+  test("snapshot: community screen, marks grouped with individual marks", async ({ page }) => {
+    await openMarks(page, { singles: true });
+    await expect.poll(() => markerSizes(page)).toEqual([6, 1, 1]);
+    await expect(page.locator(".community-legend")).toContainText("Reported wrong");
+    await settle(page);
+    await expect(page).toHaveScreenshot("community-marks-grouped-and-individual.png", { fullPage: false });
+  });
+
   test("snapshot: community screen, device already linked to another account", async ({ page }) => {
     await mockCommunity(page, {
       me: { signedIn: true, name: "Sam Walker", account: "acct-snapshot" },
@@ -349,7 +409,7 @@ test.describe("Nearby row clue snapshots", () => {
   });
 
   test("snapshot: Nearby clue, others verified a tree", async ({ page }) => {
-    const row = await openRow(page, { entries: { [treeKey]: { s: "verified", n: 3, t: 1 } } });
+    const row = await openRow(page, { entries: { [treeKey]: { s: "confirmed", n: 3, t: 1 } } });
     await shoot(page, row, "nearby-clue-others-verified.png", "Verified by 3 people");
   });
 
@@ -359,7 +419,7 @@ test.describe("Nearby row clue snapshots", () => {
   });
 
   test("snapshot: Nearby clue, you and others", async ({ page }) => {
-    const row = await openRow(page, { local: { [treeKey]: mine("VERIFIED") }, entries: { [treeKey]: { s: "verified", n: 3, t: 1 } } });
+    const row = await openRow(page, { local: { [treeKey]: mine("VERIFIED") }, entries: { [treeKey]: { s: "confirmed", n: 3, t: 1 } } });
     await shoot(page, row, "nearby-clue-you-and-others.png", "Verified by you");
   });
 
@@ -376,6 +436,8 @@ test.describe("Nearby row clue snapshots", () => {
 
   test("snapshot: Nearby clue, no report", async ({ page }) => {
     const row = await openRow(page, {});
+    // The shared overlay has been applied (an empty answer leaves this tree never checked), so the frame cannot precede the cue.
+    await expect(row.locator(".nearest-community-slot")).toContainText("Not checked yet");
     await shoot(page, row, "nearby-clue-none.png");
   });
 
@@ -391,11 +453,13 @@ test.describe("Nearby row clue snapshots", () => {
     return row.locator("xpath=..");
   }
 
-  test("snapshot: Nearby row pressed", async ({ page }) => {
+  test("snapshot: Nearby row pressed, high value", async ({ page }) => {
     const row = await openRow(page, {});
+    // The shared overlay (empty) has been applied: this never-checked tree is a gold, high-value row.
+    await expect(row).toHaveClass(/is-high-value/);
+    await expect(row.locator(".nearest-community-slot")).toContainText("Not checked yet");
     const slot = await holdDown(page, row);
-    await expect(row.locator(".nearest-community-slot")).toBeEmpty();
-    await expect(slot).toHaveScreenshot("nearby-row-pressed.png");
+    await expect(slot).toHaveScreenshot("nearby-row-pressed-high-value.png");
   });
 
   test("snapshot: Nearby row pressed, verified", async ({ page }) => {
@@ -568,8 +632,24 @@ test.describe("Nearby place row snapshots", () => {
     if (await toggle.isVisible() && (await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
   }
 
+  // Pause the row's sequence in the same task that adds the reward class. Waiting for the class and pausing
+  // afterwards races the 2340 ms wash: a runner starved for that long ends the sequence (which removes the class)
+  // before the test looks, and the row is never seen.
+  async function holdRewardWhenAdded(page, state, time) {
+    await page.evaluate(({ state, time }) => {
+      const observer = new MutationObserver(() => {
+        const row = document.querySelector(`.nearest-item[data-overview-type='landmark'].${state}`);
+        if (!row) return;
+        row.getAnimations({ subtree: true }).forEach((a) => { a.pause(); a.currentTime = time; });
+        observer.disconnect();
+      });
+      observer.observe(document.body, { attributes: true, attributeFilter: ["class"], subtree: true, childList: true });
+    }, { state, time });
+  }
+
   test("snapshot: Nearby place row just confirmed", async ({ page }) => {
     await openPlacePage(page);
+    await holdRewardWhenAdded(page, "is-just-verified", 700);
     await page.click("[data-action='community-place-choose'][data-status='OPEN_CONFIRMED']");
     const row = page.locator(`${PLACE_ROW}.is-just-verified`);
     await expect(row).toHaveCount(1);
@@ -583,6 +663,7 @@ test.describe("Nearby place row snapshots", () => {
     await page.click(".community-check-place .community-or");
     await page.click("[data-action='community-place-choose'][data-status='CLOSED']");
     await page.fill(".community-note-input", "Shutters down since September");
+    await holdRewardWhenAdded(page, "is-just-reported", 360);
     await page.click("[data-action='community-send-place']");
     const row = page.locator(`${PLACE_ROW}.is-just-reported`);
     await expect(row).toHaveCount(1);

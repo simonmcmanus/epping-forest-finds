@@ -28,6 +28,9 @@ function handleMapClick(event) {
   // A marker still visibly fading out under a programmatic move is not open ground: swallow the tap
   // rather than let it relocate the Nearby view out from under the move already in flight.
   if (tapLandsOnFrozenPaintedMarker(screen)) return;
+  // Community: a tap that began while the marks were hidden for a camera glide or zoom gesture does nothing,
+  // rather than moving the Nearby view or selecting a road under the zoom the previous tap started.
+  if (communityScreenOpen() && tapStartedWhileMarkersPaused()) return;
 
   // Tapping a multi-item group marker -- one category or several alike --
   // behaves like tapping open ground on that spot: the group becomes the Nearby browse anchor,
@@ -40,6 +43,11 @@ function handleMapClick(event) {
   // tap straight to findHit below, which then matched the selected item's own pin sitting behind
   // the badge instead of expanding the cluster the tap visibly landed on.
   const cluster = findClusterHit(screen);
+  // The Community screen keeps its place: a group of marks is zoomed in on, never browsed as a Nearby group.
+  if (cluster && communityScreenOpen()) {
+    zoomToCommunityCluster(cluster);
+    return;
+  }
   if (cluster) {
     if (state.selected) {
       state.selected = null;

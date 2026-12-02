@@ -165,6 +165,7 @@ test.describe("Loading experience", () => {
   });
 
   test("snapshot: map ready state", async ({ page }) => {
+    await page.route("**/api/community/overlay", (route) => route.abort("failed")); // pre-feature pixels: the overlay never lands, so no tree carries the cue
     await page.goto("/nearby");
     await page.waitForFunction(() => { const el = document.getElementById("loadingOverlay"); return !el || el.hidden === true; }, { timeout: 30_000 });
     await waitForUiToSettle(page);
