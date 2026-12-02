@@ -97,6 +97,29 @@ async function startTrace(page) {
 }
 
 
+/** A lone dimmed sibling's pin, with the whole group framed above the sheet and clear of its tap margin. */
+async function findTappableSibling(page) {
+  return page.evaluate(() => {
+    const items = Object.values(clusterItemsByType(selectionClusterGroup())).flat();
+    fitToPoints(items.map((item) => item.point), false, { animate: false, focusVisibleArea: true, assumeInspectorOpen: true });
+    stopViewportAnimation();
+    requestDraw();
+    const size = MAP_PNG_ICON_SIZE * pixelRatio() * mapEmojiScale() * MAP_ICON_SCALE_UNSELECTED;
+    for (const marker of buildActiveMapMarkers(worldToScreen)) {
+      if (marker.items.length !== 1) continue;
+      const point = { x: marker.screenPt.x, y: marker.screenPt.y - size * 0.416 };
+      const hit = findHit(point, screenToWorld(point.x, point.y));
+      const stage = (els.mapStage || els.canvas).getBoundingClientRect();
+      const clientX = stage.left + (point.x - state.canvasInsetX) / pixelRatio();
+      const clientY = stage.top + (point.y - state.canvasInsetY) / pixelRatio();
+      const panel = els.inspector.getBoundingClientRect();
+      const m = PANEL_EDGE_TAP_MARGIN_PX;
+      const besidePanel = clientY > panel.top - m && clientY < panel.bottom + m && clientX > panel.left - m && clientX < panel.right + m;
+      if (!besidePanel && hit.item === marker.items[0] && hit.item !== state.selected.item) return { point, id: __itemKey(hit.item) };
+    }
+    return null;
+  });
+}
 const selectedId = () => __itemKey(state.selected?.item);
 
 test.describe("A place picked from an expanded group", () => {
@@ -344,6 +367,7 @@ test.describe("A place picked from an expanded group", () => {
     await waitForUiToSettle(page);
     await waitForRoutingGraph(page);
     const first = await page.evaluate(selectedId);
+    const pin = await findTappableSibling(page);
     expect(pin, "a lone dimmed sibling is on screen and tappable").not.toBeNull();
     const entries = await page.evaluate(() => history.length);
     await startTrace(page);
