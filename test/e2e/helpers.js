@@ -312,6 +312,35 @@ async function tapCanvasPoint(page, canvasPoint, options = {}) {
 }
 
 /**
+ * Installs, in every page the spec opens (call it from a beforeEach, before the page navigates), the probes a spec
+ * uses to pick a map target a reader could really tap:
+ *   window.__pointIsTappable(point)       the point (canvas pixels) lies inside the map the open sheet leaves visible, and
+ *                                         nothing but the map is under it (the map also runs on, hidden, under the sheet
+ *                                         and beside it, and findClusterHit/findHit still resolve markers there);
+ *   window.__badgeIsTappable(box, point)  the same, and the whole badge box (clusterBadgeGeometry) lies inside that map too.
+ * Which markers land where depends on the layout and the live data, so a picker that takes "the smallest group" by the
+ * app's own geometry alone can choose one a phone or a CI-sized window hides behind the sheet.
+ */
+async function installBadgeTappableProbe(page) {
+  await page.addInitScript(() => {
+    window.__pointIsTappable = (point) => {
+      const rect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
+      if (point.x < rect.x || point.x > rect.x + rect.width || point.y < rect.y || point.y > rect.y + rect.height) return false;
+      const stage = (els.mapStage || els.canvas).getBoundingClientRect();
+      const dpr = pixelRatio();
+      const under = document.elementFromPoint(stage.left + (point.x - state.canvasInsetX) / dpr, stage.top + (point.y - state.canvasInsetY) / dpr);
+      return under === els.canvas || under === els.overlayCanvas;
+    };
+    window.__badgeIsTappable = (box, point) => {
+      const rect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
+      if (box.left < rect.x || box.left + box.width > rect.x + rect.width
+        || box.top < rect.y || box.top + box.height > rect.y + rect.height) return false;
+      return window.__pointIsTappable(point);
+    };
+  });
+}
+
+/**
  * boundingBox() reads layout the instant it's called, which can land mid-reflow right after a
  * class/style change that triggers a transition or a flex-layout resolve -- a real, reproducible
  * failure in CI (06-feedback.spec.js's keyboard-avoidance tests measured the sheet ~15-20px short
@@ -404,5 +433,6 @@ module.exports = {
   gotoAndWaitForMap,
   settleMapIconsAndDraw,
   tapCanvasPoint,
+  installBadgeTappableProbe,
   FIXTURE_TREE,
 };

@@ -3,12 +3,15 @@
 // framing, so a reader can step through a group's places one after another. The expanded view has
 // no URL of its own: the history entry carries the member keys (js/router.js) and Back rebuilds it.
 const { test, expect } = require("@playwright/test");
-const { setup, holdRingFraming, tapCanvasPoint, waitForUiToSettle } = require("./helpers");
+const { setup, holdRingFraming, tapCanvasPoint, waitForUiToSettle, installBadgeTappableProbe } = require("./helpers");
 
 test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 10 }, permissions: ["geolocation"] });
+test.beforeEach(async ({ page }) => { await installBadgeTappableProbe(page); });
 
-// preferSmall: the smallest tappable group, which zooms in far enough on expansion to split into
-// single pins that can be tapped on the map.
+// preferSmall: the smallest tappable group, which zooms in far enough on expansion to split into single pins that can be
+// tapped on the map ("largest": the largest).
+// Tappable: its whole badge lies inside the map the open sheet leaves visible and nothing but the map is under the tap
+// point (a badge the sheet hides is no group a reader could tap).
 const FIND_GROUP = (preferSmall) => `(() => {
   const dpr = pixelRatio();
   const markers = buildMapMarkers(activeIconLookup(), worldToScreen);
@@ -18,6 +21,7 @@ const FIND_GROUP = (preferSmall) => `(() => {
     if (marker.items.length < 2) continue;
     const box = clusterBadgeGeometry(marker.screenPt.x, marker.screenPt.y, marker.items.length, dpr);
     const point = { x: box.left + 8 * dpr, y: box.top + box.height / 2 };
+    if (!window.__badgeIsTappable(box, point)) continue;
     const hit = findClusterHit(point);
     if (hit && hit.items.length === marker.items.length && hit.items[0] === marker.items[0]) return { point, count: marker.items.length };
   }
@@ -113,6 +117,7 @@ test.describe("Back returns to the expanded group", () => {
       const iconSize = MAP_PNG_ICON_SIZE * pixelRatio() * mapEmojiScale() * MAP_ICON_SCALE_UNSELECTED;
       for (const single of buildMapMarkers(activeIconLookup(), worldToScreen).filter((marker) => marker.items.length === 1)) {
         const point = { x: single.screenPt.x, y: single.screenPt.y - iconSize * 0.416 };
+        if (!window.__pointIsTappable(point)) continue;
         const hit = findHit(point, screenToWorld(point.x, point.y));
         if (!findClusterHit(point) && hit && hit.item === single.items[0]) return point;
       }

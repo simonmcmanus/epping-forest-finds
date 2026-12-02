@@ -3,27 +3,17 @@
 // moves at once and the group's other members stay on the map, dimmed, and can be stepped through.
 // Places picked from outside a group are unchanged (the move still waits for the pins' exit fade).
 const { test, expect } = require("@playwright/test");
-const { setup, holdRingFraming, tapCanvasPoint, waitForUiToSettle } = require("./helpers");
+const { setup, holdRingFraming, tapCanvasPoint, waitForUiToSettle, installBadgeTappableProbe } = require("./helpers");
 
 test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 10 }, permissions: ["geolocation"] });
 
 // A place's identity on the page. `id` alone is not it: thousands of untagged trees carry id "0" (see treeHashKey),
 // so two different trees share one, and a check by id mistakes one for the other. Trees go by record number.
 test.beforeEach(async ({ page }) => {
+  await installBadgeTappableProbe(page);
   await page.addInitScript(() => {
     window.__itemKey = (item) => (item == null ? undefined
       : item.recordNumber != null && item.recordNumber !== "" ? `tree-${item.recordNumber}` : item.id ?? item.name);
-    // A badge a reader can tap: its whole box lies inside the map the open sheet leaves visible, and nothing but the map
-    // is under the tap point (the map also runs on, hidden, under the sheet and beside it).
-    window.__badgeIsTappable = (box, point) => {
-      const rect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
-      if (box.left < rect.x || box.left + box.width > rect.x + rect.width
-        || box.top < rect.y || box.top + box.height > rect.y + rect.height) return false;
-      const stage = (els.mapStage || els.canvas).getBoundingClientRect();
-      const dpr = pixelRatio();
-      const under = document.elementFromPoint(stage.left + (point.x - state.canvasInsetX) / dpr, stage.top + (point.y - state.canvasInsetY) / dpr);
-      return under === els.canvas || under === els.overlayCanvas;
-    };
   });
 });
 
