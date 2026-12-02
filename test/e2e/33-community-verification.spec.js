@@ -13,7 +13,13 @@ async function openCheck(page) {
   // Wait for the card itself: whether it is the quiet row can only be decided once it is on the page.
   await page.locator("#inspectorBody .community-check").first().waitFor({ state: "attached" });
   const toggle = page.locator("#inspectorBody .community-quiet-toggle");
-  if (await toggle.isVisible() && (await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+  if (await toggle.isVisible() && (await toggle.getAttribute("aria-expanded")) !== "true") {
+    await toggle.click();
+    // The card slides open over a transition; let it finish, so a second call (or the next click) sees the settled card
+    // and never taps a control that is still moving or folds the card again.
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await waitForUiToSettle(page);
+  }
 }
 
 test.describe("Community tree verification", () => {
@@ -1926,6 +1932,9 @@ test.describe("Reward on Nearby after a tree check", () => {
   test("a pointer press held for over a second on Verify does not move focus onto the row", async ({ page }) => {
     await openTreeAtTree(page);
     await openCheck(page);
+    // The unfolding card is still sliding down for a moment; press only once it has stopped, or the press starts on
+    // the button and ends on whatever slid under the pointer.
+    await waitForUiToSettle(page);
     const verify = page.locator("[data-action='community-report'][data-status='VERIFIED']");
     // Standing at the tree promotes the card, which moves Verify. Hover waits for it to stop moving, so
     // the press lands on the button and not on whatever slid into its place.
