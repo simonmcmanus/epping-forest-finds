@@ -1381,25 +1381,44 @@ test.describe("Nearby auto zoom in a dense stretch of the forest", () => {
 test.describe("Nearby auto zoom snapshots", () => {
   test.use({ reducedMotion: "reduce" });
 
+  // The map is ready to be photographed: the community overlay has landed (every tree already carries its cue, as the
+  // location snapshots wait for in 09), the camera is still and the icons are drawn.
+  async function readyForSnapshot(page) {
+    await page.waitForFunction(() => communityOverlay.generatedAt > 0);
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+  }
+
   test("snapshot: Nearby, free view with zoom button", async ({ page }) => {
     await openNearby(page, { suppressAdventure: true });
     await wheelZoom(page, 100);
     await expect(zoomButton(page)).toHaveText("Zoom to nearest 5");
-    await waitForUiToSettle(page);
-    await settleMapIconsAndDraw(page);
+    await readyForSnapshot(page);
     await expect(page).toHaveScreenshot("nearby-free-view-zoom-button.png", { fullPage: false });
   });
 
   // The gentle tilt users get (full 3D is not offered), facing north at 35 degrees of pitch, inside the range so
-  // the limit bounce never runs; the camera on its tilted fit and the compass steady, so the frame is the same every run.
+  // the limit bounce never runs; the camera on its tilted fit. The compass is kept live (the interval holdPhoneUp starts):
+  // left to go stale it stops counting as a heading after 350 ms, which could change the frame after the state wait.
   async function holdPhoneUpAndSettle(page) {
     await holdPhoneUp(page, { map3d: false, beta: 35 });
     await page.evaluate(() => {
-      clearInterval(window.__keepCompassFresh);
       stopViewportAnimation();
       ensureOverviewTargetsVisible({ animate: false, force: true });
     });
     await waitForUiToSettle(page);
+  }
+
+  // The map really is drawn tilted, at the pitch the phone is held at, and facing north: not only "tiltActive()", which
+  // reads the pitch the test set itself.
+  async function expectTiltedMapDrawn(page) {
+    const drawn = await page.evaluate(() => ({
+      rotateX: state.renderedTiltRotateXDeg, wanted: tiltRotateXDeg(), heading: state.renderedNavigationHeading,
+    }));
+    expect(drawn.rotateX, "the map is drawn tilted back, near 30 degrees at a 35 degree pitch").toBeGreaterThan(25);
+    expect(drawn.rotateX).toBeLessThan(35);
+    expect(Math.abs(drawn.rotateX - drawn.wanted), "the drawn tilt has caught up with the held pitch").toBeLessThan(0.05);
+    expect(drawn.heading, "facing north").toBe(0);
   }
 
   test("snapshot: Nearby, tilted with the framed map", async ({ page }) => {
@@ -1408,7 +1427,8 @@ test.describe("Nearby auto zoom snapshots", () => {
     const framed = await framedNow(page);
     expect(framed.radius, "the tilted camera is on the five-row frame").toBe(framed.frame);
     await expect(zoomButton(page)).toBeHidden();
-    await settleMapIconsAndDraw(page);
+    await readyForSnapshot(page);
+    await expectTiltedMapDrawn(page);
     await expect(page).toHaveScreenshot("nearby-tilted-framed-map.png", { fullPage: false });
   });
 
@@ -1417,8 +1437,8 @@ test.describe("Nearby auto zoom snapshots", () => {
     await holdPhoneUpAndSettle(page);
     await wheelZoom(page, 100);
     await expect(zoomButton(page)).toHaveText("Zoom to nearest 5");
-    await waitForUiToSettle(page);
-    await settleMapIconsAndDraw(page);
+    await readyForSnapshot(page);
+    await expectTiltedMapDrawn(page);
     await expect(page).toHaveScreenshot("nearby-tilted-zoom-button.png", { fullPage: false });
   });
 
@@ -1427,8 +1447,22 @@ test.describe("Nearby auto zoom snapshots", () => {
     await seedTrees(page, [60]);
     await wheelZoom(page, 100);
     await expect(zoomButton(page)).toHaveText("Zoom to nearest");
-    await waitForUiToSettle(page);
-    await settleMapIconsAndDraw(page);
+    await readyForSnapshot(page);
     await expect(zoomButton(page)).toHaveScreenshot("nearby-zoom-button-one-row.png");
+  });
+
+  // Browsing a spot: the zoom the reader had is held for the browse, the anchor bar names the spot, and there is no button
+  // (it is for returning to your own position).
+  test("snapshot: Nearby, browse hold", async ({ page }) => {
+    await openNearby(page, { suppressAdventure: true });
+    const before = await page.evaluate(() => state.viewport.scale);
+    const held = await browseNearbySpot(page);
+    await expect(page.locator("#nearbyAnchorBar")).toBeVisible();
+    await expect(zoomButton(page)).toBeHidden();
+    expect(await page.evaluate(() => state.nearbyAutoZoomOff && state.nearbyZoomRatio > 0), "the browse holds the zoom").toBe(true);
+    expect(held / before, "at the zoom the reader had").toBeGreaterThan(0.98);
+    expect(held / before).toBeLessThan(1.02);
+    await readyForSnapshot(page);
+    await expect(page).toHaveScreenshot("nearby-browse-hold.png", { fullPage: false });
   });
 });
