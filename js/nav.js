@@ -3025,8 +3025,16 @@ function updateMapHoverState(screen) {
 // Runs `callback` once the sheet's own height has settled: a keyboard resize or an un-minimize animates it, and the Nearby
 // return button's room depends on the final size. transitionend bubbles from the sheet's descendants, so only the sheet's
 // own height or max-height counts; the timer covers a sheet that has no transition to run (reduced motion, no change).
+// The timer starts before the sheet's first frame, and a slow frame can leave the 420 ms transition running past it: a
+// height transition still running when it fires is waited for, so the callback never measures the sheet part-way.
 // (This replaces onInspectorHeightTransitionEnd, which the inspector no longer has.)
 const INSPECTOR_HEIGHT_SETTLE_TIMEOUT_MS = 480;
+
+function runningInspectorHeightTransitions() {
+  if (typeof els.inspector.getAnimations !== "function") return [];
+  return els.inspector.getAnimations().filter((animation) => animation.playState !== "finished"
+    && (animation.transitionProperty === "height" || animation.transitionProperty === "max-height"));
+}
 
 function afterInspectorHeightSettles(callback) {
   let fired = false;
@@ -3042,7 +3050,13 @@ function afterInspectorHeightSettles(callback) {
     fire();
   }
   els.inspector.addEventListener("transitionend", onEnd);
-  setTimeout(fire, INSPECTOR_HEIGHT_SETTLE_TIMEOUT_MS);
+  setTimeout(() => {
+    if (fired) return;
+    const running = runningInspectorHeightTransitions();
+    if (!running.length) { fire(); return; }
+    // A cancelled transition rejects `finished`: it is over all the same.
+    Promise.all(running.map((animation) => animation.finished.catch(() => {}))).then(fire);
+  }, INSPECTOR_HEIGHT_SETTLE_TIMEOUT_MS);
 }
 
 function setupInspectorDragResize() {

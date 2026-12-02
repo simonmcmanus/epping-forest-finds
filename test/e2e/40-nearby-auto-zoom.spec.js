@@ -1110,6 +1110,37 @@ test.describe("Nearby auto zoom", () => {
     await expect(zoomButton(page)).toBeHidden();
   });
 
+  test("a sheet whose height transition outlasts the settle timer is still re-checked once it has arrived", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "mobile", "the bottom-sheet layout is the phone layout");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openNearby(page);
+    await seedTrees(page, [60, 70, 80, 90, 100, 150]);
+    await wheelZoom(page, 100);
+    await expect(zoomButton(page)).toBeVisible();
+    // A slow frame or a loaded runner starts the height transition late and runs it long: here it takes 1500 ms, well past
+    // the app's 480 ms fallback timer. Draws are off (as in the drag test above, which a draw would otherwise cover for),
+    // so only the re-check the sheet's own settling asks for can update the button; each one records the sheet's height
+    // as it measured it.
+    await page.evaluate(() => {
+      window.__realDraw = { requestDraw: window.requestDraw, draw: window.draw };
+      window.requestDraw = () => {};
+      window.draw = () => {};
+      els.inspector.style.transitionDuration = "1500ms";
+      window.__recheckHeights = [];
+      const real = window.syncNearbyZoomButton;
+      window.syncNearbyZoomButton = function (...args) {
+        window.__recheckHeights.push(Math.round(els.inspector.getBoundingClientRect().height));
+        return real.apply(this, args);
+      };
+    });
+    await pressHandle(page, "End"); // 85%: no clear map above the sheet, so the button has no room
+    const arrived = await page.evaluate(() => ({ height: Math.round(els.inspector.getBoundingClientRect().height), rechecks: window.__recheckHeights }));
+    expect(arrived.height, "the sheet has grown to its final size").toBeGreaterThan(844 * 0.8);
+    expect(arrived.rechecks[arrived.rechecks.length - 1], "the last re-check measured the sheet where it arrived, not part-way").toBe(arrived.height);
+    await expect(zoomButton(page), "so the button gives way to the tall sheet").toBeHidden();
+    await page.evaluate(() => { window.requestDraw = window.__realDraw.requestDraw; window.draw = window.__realDraw.draw; });
+  });
+
   test("the button follows the sheet's height: just above it at about 60% and at about 30%, not left at the 50% line", async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== "mobile", "the bottom-sheet layout is the phone layout");
     await page.setViewportSize({ width: 390, height: 844 });
