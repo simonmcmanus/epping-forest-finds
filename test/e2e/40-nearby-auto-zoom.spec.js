@@ -1473,10 +1473,21 @@ test.describe("Nearby auto zoom in a dense stretch of the forest", () => {
 test.describe("Nearby auto zoom snapshots", () => {
   test.use({ reducedMotion: "reduce" });
 
+  // The community overlay is served here, not left to the local server: empty, but landed, as the 09 location snapshots
+  // serve it, so the wait below does not depend on the server answering.
+  test.beforeEach(async ({ page }) => {
+    await page.route("**/api/community/overlay", (route) => route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ generatedAt: 1, entries: {} }),
+    }));
+  });
+
   // The map is ready to be photographed: the community overlay has landed (every tree already carries its cue, as the
   // location snapshots wait for in 09), the camera is still and the icons are drawn.
   async function readyForSnapshot(page) {
     await page.waitForFunction(() => communityOverlay.generatedAt > 0);
+    expect(await page.evaluate(() => communityOverlay.generatedAt), "the overlay is the one this describe serves").toBe(1);
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
   }
