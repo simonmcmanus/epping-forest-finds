@@ -432,7 +432,7 @@ test.describe("High-value trees in the Nearby list", () => {
     const card = page.locator("#inspectorBody .community-check").first();
     await expect(card).toHaveClass(/community-check-high-value/);
     await expect(card).toContainText("Not verified yet. Within 10 m you earn 1 point, plus 1 once confirmed.");
-    expect(await card.evaluate((el) => getComputedStyle(el).borderTopColor)).toBe("rgba(197, 139, 0, 0.45)");
+    expect(await card.evaluate((el) => getComputedStyle(el).borderTopColor)).toBe("rgba(197, 139, 0, 0.7)");
     // The sentence leads the card, so it is on screen without scrolling.
     await expect(card.locator(".community-high-value-note")).toBeInViewport({ ratio: 1 });
     const toggle = page.locator("#inspectorBody .community-quiet-toggle");
@@ -499,6 +499,54 @@ test.describe("High-value trees in the Nearby list", () => {
       await expect(card.locator(".community-range")).not.toContainText(/\d+ points?/);
     });
   }
+
+  const cardLook = (card) => card.evaluate((el) => {
+    const style = getComputedStyle(el);
+    return { glow: style.boxShadow.includes("rgba(240, 184, 58, 0.45)"), ring: style.boxShadow.includes("rgba(197, 139, 0, 0.7)"), left: parseFloat(style.paddingLeft), top: parseFloat(style.paddingTop), overflowX: document.documentElement.scrollWidth > window.innerWidth };
+  });
+
+  test("the high-value check card carries the map pin's ring and glow, and roomier padding; other cards do not", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 844 });
+    const rows = await openList(page);
+    await openTreePage(page, rows[0].key);
+    const gold = await cardLook(page.locator("#inspectorBody .community-check").first());
+    expect(gold).toMatchObject({ glow: true, ring: true, left: 17, overflowX: false });
+    expect(gold.top).toBe(16);
+    await page.goBack();
+    await openTreePage(page, rows[2].key);
+    const plain = await cardLook(page.locator("#inspectorBody .community-check").first());
+    expect(plain).toMatchObject({ glow: false, ring: false, left: 12 });
+    expect(plain.top).toBeLessThan(16);
+  });
+
+  test("the glow is on the folded far card too, and on the card with no location", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 640 });
+    const overlay = await mockOverlay(page);
+    overlay.available = true;
+    await setup(page, "/nearby#tree=r17338");
+    const card = page.locator("#inspectorBody .community-check").first();
+    await expect(card).toHaveAttribute("data-tier", "far");
+    expect(await cardLook(card)).toMatchObject({ glow: true, ring: true, left: 17, overflowX: false });
+    await card.locator(".community-quiet-toggle").click();
+    await waitForUiToSettle(page);
+    expect(await cardLook(card)).toMatchObject({ glow: true, ring: true, left: 17, overflowX: false });
+  });
+
+  test("an adventure card and a confirmed far card have no glow", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 640 });
+    const overlay = await mockOverlay(page);
+    overlay.entries = { "tree:17338": { s: "confirmed", n: 2, t: 1 } };
+    overlay.available = true;
+    await setup(page, "/nearby#tree=r17338");
+    expect(await cardLook(page.locator("#inspectorBody .community-check").first())).toMatchObject({ glow: false, ring: false });
+    await page.evaluate(() => localStorage.setItem("ff-tree-adventure-active-v1", JSON.stringify({ target: "tree:17338", shownAt: Date.now() })));
+    overlay.entries = {};
+    await page.reload();
+    await page.waitForFunction(() => state.selected && state.selected.type === "tree" && communityOverlay.generatedAt > 0);
+    const card = page.locator("#inspectorBody .community-check").first();
+    await expect(card).toHaveAttribute("data-adventure", "1");
+    expect(await cardLook(card)).toMatchObject({ glow: false, ring: false });
+  });
 
   test("a verified-once tree's card says one person has checked it and that a check earns 2 points", async ({ page }) => {
     const rows = await openList(page);
