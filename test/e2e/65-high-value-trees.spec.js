@@ -5,7 +5,7 @@
 // overlay has loaded, and a tree the walker has verified stops showing it at once. The map is a canvas, so the
 // pin's cue is read from its pixels; the overlay is mocked at the network boundary.
 const { test, expect } = require("@playwright/test");
-const { setup, settleMapIconsAndDraw, waitForUiToSettle, tapCanvasPoint } = require("./helpers");
+const { setup, settleMapIconsAndDraw, waitForUiToSettle, waitForFrames, tapCanvasPoint } = require("./helpers");
 const PLACE = require("../../data/business-slugs.json").entries.find((e) => e.key === "pubs" && e.lat != null);
 
 const FOREST_LOCATION = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
@@ -510,7 +510,7 @@ test.describe("High-value trees in the Nearby list", () => {
     const rows = await openList(page);
     await openTreePage(page, rows[0].key);
     const gold = await cardLook(page.locator("#inspectorBody .community-check").first());
-    expect(gold).toMatchObject({ glow: true, ring: true, left: 17, overflowX: false });
+    expect(gold).toMatchObject({ glow: true, ring: true, left: 16, overflowX: false });
     expect(gold.top, "the top keeps its padding so Verify stays in reach in a short window").toBe(12);
     expect(gold.bottom).toBe(16);
     await page.goBack();
@@ -527,10 +527,10 @@ test.describe("High-value trees in the Nearby list", () => {
     await setup(page, "/nearby#tree=r17338");
     const card = page.locator("#inspectorBody .community-check").first();
     await expect(card).toHaveAttribute("data-tier", "far");
-    expect(await cardLook(card)).toMatchObject({ glow: true, ring: true, left: 17, overflowX: false });
+    expect(await cardLook(card)).toMatchObject({ glow: true, ring: true, left: 16, overflowX: false });
     await card.locator(".community-quiet-toggle").click();
     await waitForUiToSettle(page);
-    expect(await cardLook(card)).toMatchObject({ glow: true, ring: true, left: 17, overflowX: false });
+    expect(await cardLook(card)).toMatchObject({ glow: true, ring: true, left: 16, overflowX: false });
   });
 
   test("an adventure card and a confirmed far card have no glow", async ({ page }) => {
@@ -593,6 +593,64 @@ test.describe("High-value trees in the Nearby list", () => {
     });
     await settleMapIconsAndDraw(page);
     await expect.poll(async () => (await goldAroundSelected(page)) - plain).toBeLessThan(NO_GAIN);
+  });
+
+  test("the open first-location adventure tree keeps its map pin's gold like every other pin, while its card stays plain", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const overlay = await mockOverlay(page);
+    await setup(page, "/nearby");
+    await page.evaluate(() => localStorage.setItem("ff-tree-adventure-active-v1", JSON.stringify({ target: "tree:17338", shownAt: Date.now() })));
+    await page.goto("/nearby#tree=r17338");
+    await page.reload();
+    await page.waitForFunction(() => state.selected && state.selected.type === "tree");
+    await settleMapIconsAndDraw(page);
+    await waitForUiToSettle(page);
+    const plain = await goldAroundSelected(page);
+    overlay.available = true;
+    await page.evaluate(() => communityLoadOverlay());
+    await page.waitForFunction(() => communityOverlay.generatedAt > 0);
+    await settleMapIconsAndDraw(page);
+    const card = page.locator("#inspectorBody .community-check").first();
+    await expect(card).toHaveAttribute("data-adventure", "1");
+    await expect(card).not.toHaveClass(/community-check-high-value/);
+    await expect.poll(async () => (await goldAroundSelected(page)) - plain, "the pin uses the same predicate as every map pin").toBeGreaterThan(SELECTED_GLOW_GAIN);
+  });
+
+  test("a background refresh waits while a press is held on the card, then lands once it is idle", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    let release;
+    const gate = new Promise((resolve) => { release = resolve; });
+    await page.route(OVERLAY_URL, async (route) => { await gate; await route.fulfill(json({ generatedAt: 1750000000000, entries: {} })); });
+    await page.route(REPORT_URL, (route) => route.fulfill(json({ ok: true })));
+    await setup(page, "/nearby#tree=r17338");
+    const card = page.locator("#inspectorBody .community-check").first();
+    await card.locator(".community-quiet-toggle").click();
+    await expect(card.locator(".community-quiet-toggle")).toHaveAttribute("aria-expanded", "true");
+    await waitForUiToSettle(page);
+    const verify = card.locator(".community-verify");
+    await verify.hover();
+    await page.mouse.down();
+    release();
+    await page.waitForFunction(() => communityOverlay.generatedAt > 0);
+    await waitForFrames(page, 20);
+    await expect(card, "held back while the press is down").not.toHaveClass(/community-check-high-value/);
+    await page.mouse.move(1, 1);
+    await page.mouse.up();
+    await expect(card, "applied once the card is idle").toHaveClass(/community-check-high-value/);
+  });
+
+  test("under forced colours the card keeps a solid, visible border in a system colour", async ({ page }) => {
+    await page.emulateMedia({ forcedColors: "active" });
+    await page.setViewportSize({ width: 390, height: 844 });
+    const rows = await openList(page);
+    await openTreePage(page, rows[0].key);
+    const card = page.locator("#inspectorBody .community-check").first();
+    await expect(card).toHaveClass(/community-check-high-value/);
+    const border = await card.evaluate((el) => { const st = getComputedStyle(el); return { color: st.borderTopColor, style: st.borderTopStyle, width: parseFloat(st.borderTopWidth) }; });
+    expect(border.style).toBe("solid");
+    expect(border.width).toBeGreaterThan(0);
+    expect(border.color, "a system colour, not the gold").not.toMatch(/197, 139, 0/);
+    expect(border.color).not.toBe("rgba(0, 0, 0, 0)");
   });
 
   test("snapshot: map, selected high-value tree pin with its check card", async ({ page }) => {

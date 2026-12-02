@@ -1155,6 +1155,8 @@ function communitySlideActive() {
   return document.querySelectorAll(".inspector-screen-ghost").length > 0;
 }
 
+// (A pointer merely resting on the card does not defer the refresh: that starved it, and a verify made on another
+// device then never cleared the cue while the mouse sat over the open card.)
 // A background refresh (the overlay arriving, a high-value change) never rebuilds a card someone is using: an
 // open form, a held press (the pressed button would be replaced between mousedown and mouseup, so the click is
 // lost), keyboard focus or opened choices. It is retried until the card is idle.
