@@ -501,7 +501,7 @@ function openSearchScreen() {
   // Not auto-focused: opening the screen from the nav bar should show the field and the map
   // behind it, not summon the keyboard immediately. The field is focused when the user taps it.
   transitionInspectorBody(searchScreenHtml(), "forward", updateOverviewDirectionArrows);
-  setInspectorMinimized(false);
+  springInspectorBack();
   syncHashFromSelection();
   requestDraw();
 }
@@ -543,18 +543,19 @@ function openSearchResult(type, key) {
   state.selectionCluster = null;
   startCameraOriginTransition();
   state.nearbyAnchor = null;
+  // The panel returns to its expanded default, and the one camera move below is aimed at that settled
+  // footprint (no re-centre on the old selection first).
+  springInspectorBack({ reframe: false });
   state.selected = { type, item };
   // Update the URL before rendering, so the selected place and browser history stay in sync.
   syncHashFromSelection();
   route.show(item);
-  // The panel stays open, as for a list selection (focusOverviewItem): minimising here was undone by the
-  // panel's own tap handler on the same tap, after re-centring the camera at the old scale.
   startCompassNavigation();
   if (state.userLocation) {
     zoomToSelection();
   } else {
     const point = searchResultPoint(type, item);
-    if (point) fitToPoints([point], false, { animate: true, focusVisibleArea: true, deliberate: true });
+    if (point) fitToPoints([point], false, { animate: true, focusVisibleArea: true, deliberate: true, assumeInspectorOpen: true });
   }
   trackSelectionClick(type, item, "search");
   requestDraw();
