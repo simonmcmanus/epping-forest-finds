@@ -2150,7 +2150,7 @@ test.describe("Reward on Nearby after a tree check", () => {
     await openTreeAtTree(page);
     await openCheck(page);
     await page.click(".community-or");
-    await page.click("[data-action='community-report'][data-status='NOT_HERE']");
+    await page.click("[data-action='community-report'][data-status='DIFFERENT_TREE']");
     await expect(page.locator(ROW)).toHaveClass(/is-just-reported/);
     const border = await page.locator(ROW).evaluate((el) => { const cs = getComputedStyle(el, "::before"); return { color: cs.borderTopColor, width: cs.borderTopWidth, bg: cs.backgroundColor }; });
     expect(border).toEqual({ color: "rgb(214, 138, 12)", width: "2px", bg: "rgba(0, 0, 0, 0)" });
@@ -2163,7 +2163,7 @@ test.describe("Reward on Nearby after a tree check", () => {
     await openTreeAtTree(page);
     await openCheck(page);
     await page.click(".community-or");
-    await page.click("[data-action='community-report'][data-status='NOT_HERE']");
+    await page.click("[data-action='community-report'][data-status='DIFFERENT_TREE']");
     await expect(page.locator(ROW)).toHaveClass(/is-just-reported/);
     const motion = await page.locator(ROW).evaluate((el) => {
       const cs = getComputedStyle(el, "::before");
@@ -2891,14 +2891,14 @@ test.describe("A late overlay does not disturb a card in use", () => {
     await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
     await openCheck(page);
     await page.click(".community-or");
-    const chip = page.locator("[data-action='community-report'][data-status='NOT_HERE']");
+    const chip = page.locator("[data-action='community-report'][data-status='DIFFERENT_TREE']");
     await expect(chip).toBeVisible();
     release();
     await page.waitForFunction(() => communityOverlay.generatedAt > 0);
     await expect(chip).toBeVisible();
-    await page.click("[data-action='community-report'][data-status='NOT_HERE']");
+    await page.click("[data-action='community-report'][data-status='DIFFERENT_TREE']");
     await page.goBack();
-    await expect(page.locator(".community-mine")).toContainText("No tree found here");
+    await expect(page.locator(".community-mine")).toContainText("A different tree is here");
   });
 
   test("a press held on Verify still lands when the overlay arrives during it", async ({ page }) => {
