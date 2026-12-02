@@ -10,6 +10,27 @@ test.use({
   viewport: { width: 390, height: 844 },
 });
 
+/**
+ * A single pin clear of the shrunken sheet, as a tap reaches it: the point is on the pin's head (the art sits above the marker's
+ * own point and grows with the zoom), not in a group's badge, and the app's own hit test resolves it to that pin.
+ */
+const lonePinAboveSheet = (page) => page.evaluate(() => {
+  stopViewportAnimation();
+  const sheetTop = els.inspector.getBoundingClientRect().top;
+  const canvasTop = els.canvas.getBoundingClientRect().top;
+  const dpr = pixelRatio();
+  for (const marker of buildMapMarkers(activeIconLookup(), worldToScreen)) {
+    if (marker.items.length !== 1) continue;
+    const head = MAP_PNG_ICON_SIZE * dpr * mapMarkerPinScale(marker.items[0]) * MAP_ICON_SCALE_UNSELECTED * 0.416;
+    const point = { x: marker.screenPt.x, y: marker.screenPt.y - head };
+    if (!((canvasTop + marker.screenPt.y / dpr) < sheetTop - 40 && point.y > 80 && point.x > 40)) continue;
+    if (findClusterHit(point)) continue;
+    if (findHit(point, screenToWorld(point.x, point.y)).item !== marker.items[0]) continue;
+    return point;
+  }
+  return null;
+});
+
 const inspector = (page) => page.locator("#inspector");
 const heightOf = async (page) => (await inspector(page).boundingBox())?.height ?? 0;
 
@@ -97,16 +118,7 @@ test.describe("Panel springs back to its default size", () => {
 
   test("tapping a place on the map returns the panel to its default size", async ({ page }) => {
     // A single pin that is clear of the shrunken sheet.
-    const target = await page.evaluate(() => {
-      stopViewportAnimation();
-      const sheetTop = els.inspector.getBoundingClientRect().top;
-      const canvasTop = els.canvas.getBoundingClientRect().top;
-      const markers = buildMapMarkers(activeIconLookup(), worldToScreen);
-      const pin = markers.find((marker) => marker.items.length === 1
-        && (canvasTop + marker.screenPt.y / pixelRatio()) < sheetTop - 40
-        && marker.screenPt.y > 80 && marker.screenPt.x > 40);
-      return pin ? { x: pin.screenPt.x, y: pin.screenPt.y } : null;
-    });
+    const target = await lonePinAboveSheet(page);
     expect(target, "a single pin is visible above the shrunken sheet").not.toBeNull();
     await tapCanvasPoint(page, target);
     await expect(page.locator("#inspectorTitle")).not.toHaveText("Nearby");
@@ -216,14 +228,7 @@ test.describe("Panel and camera move together", () => {
 
   test("a map tap made with a shrunken panel is framed once, for the panel's final size", async ({ page }) => {
     await shrinkPanel(page);
-    const target = await page.evaluate(() => {
-      stopViewportAnimation();
-      const sheetTop = els.inspector.getBoundingClientRect().top;
-      const canvasTop = els.canvas.getBoundingClientRect().top;
-      const pin = buildMapMarkers(activeIconLookup(), worldToScreen).find((marker) => marker.items.length === 1
-        && (canvasTop + marker.screenPt.y / pixelRatio()) < sheetTop - 40 && marker.screenPt.y > 80 && marker.screenPt.x > 40);
-      return pin ? { x: pin.screenPt.x, y: pin.screenPt.y } : null;
-    });
+    const target = await lonePinAboveSheet(page);
     expect(target).not.toBeNull();
     await watchCamera(page);
     await tapCanvasPoint(page, target);
