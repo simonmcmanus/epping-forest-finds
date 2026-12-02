@@ -213,6 +213,7 @@ test.describe("Nearby numbered dots", () => {
     test(`${scene} scene: the list's chips carry the dots' numbers, on exactly those rows, and are hidden from assistive tech`, async ({ page }) => {
       await openScene(page, { scene, tilted: false });
       const { dots } = await readDots(page);
+      expect(dots.length, "the nearest finds are drawn as dots").toBe(count);
       const chips = await page.evaluate(() => [...document.querySelectorAll(".nearest-item")].map((row) => {
         const chip = row.querySelector(".nearest-rank");
         return { key: row.dataset.overviewKey, digit: chip ? chip.textContent : null, hidden: chip ? chip.getAttribute("aria-hidden") : null };
@@ -226,6 +227,7 @@ test.describe("Nearby numbered dots", () => {
     test(`${scene} scene: after a zoom gesture the dots are gone, the pins and badges return, and Zoom to nearest brings the dots back`, async ({ page }) => {
       await openScene(page, { scene, tilted: false });
       const { dots } = await readDots(page);
+      expect(dots.length, "the nearest finds are drawn as dots").toBe(count);
       await wheelZoom(page, 100);
       expect(await dotCount(page), "no dots once the reader has zoomed").toBe(0);
       await expect(page.locator(".nearest-rank"), "and no chips").toHaveCount(0);
@@ -242,6 +244,7 @@ test.describe("Nearby numbered dots", () => {
     test.skip(testInfo.project.name !== "desktop", "a hover cursor is a mouse affordance");
     await openScene(page, { scene: "trees", tilted: false });
     const { dots } = await readDots(page);
+    expect(dots.length, "the nearest finds are drawn as dots").toBe(5);
     const client = (dot) => page.evaluate(({ x, y }) => {
       const rect = els.canvas.getBoundingClientRect();
       const dpr = pixelRatio();
@@ -258,6 +261,7 @@ test.describe("Nearby numbered dots", () => {
   test("the high-value tree's dot has the single gold ring", async ({ page }) => {
     await openScene(page, { scene: "trees", tilted: false });
     const { dpr, dots } = await readDots(page);
+    expect(dots.length, "the nearest finds are drawn as dots").toBe(5);
     // Everything but the third dot's tree has been checked twice; that one has never been checked.
     overlay.entries = Object.fromEntries((await page.evaluate(() => nearbyDotRows().map((row) => [row.rank, communityTreeTarget(row.item)])))
       .filter(([rank]) => rank !== 3).map(([, target]) => [target, { s: "confirmed", n: 2, t: 1 }]));
