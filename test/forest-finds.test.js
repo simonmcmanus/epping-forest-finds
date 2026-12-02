@@ -576,6 +576,7 @@ globalThis.__forestFindsTest = {
   findDotHit,
   NEARBY_DOT_DIAMETER_CSS_PX,
   NEARBY_DOT_USER_CLEARANCE_CSS_PX,
+  NEARBY_DOT_HALO_CSS_PX,
   NEARBY_DOT_HIT_RADIUS_CSS_PX,
   NEARBY_DOT_RING_CSS_PX,
   nearbyFrameRadiusMetres,
@@ -19919,6 +19920,18 @@ for (const tilted of [false, true]) {
     assert.ok(layout.some((dot) => dot !== under && !dot.nudged), "precondition: the check covers at least one dot left alone");
   });
 }
+
+test("each dot has a thin white halo outside its ring so it lifts off a busy background", () => {
+  dotsScene({ kind: "trees" });
+  const dpr = app.pixelRatio();
+  const ctx = dotRecordingContext();
+  dotsApi().drawNearbyDots(ctx, app.worldToScreen, false);
+  const halos = ctx.calls.filter((c) => c.name === "stroke" && /^rgba\(255, 255, 255/.test(String(c.strokeStyle)) && c.lineWidth === app.NEARBY_DOT_HALO_CSS_PX * dpr);
+  assert.equal(halos.length, 5, "one white halo per dot");
+  const outer = (app.NEARBY_DOT_DIAMETER_CSS_PX / 2 + app.NEARBY_DOT_HALO_CSS_PX / 2) * dpr;
+  const arcs = ctx.calls.filter((c) => c.name === "arc" && Math.abs(c.args[2] - outer) < 1e-6);
+  assert.equal(arcs.length, 5, "each hugging the outside of the 24 px dot");
+});
 
 test("a high-value tree's dot keeps the gold cue, and only that dot", () => {
   dotsScene({ kind: "trees" });

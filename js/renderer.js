@@ -3174,6 +3174,8 @@ const NEARBY_DOT_INK = MARKER_COUNT_CHIP_COLOR; // ring, digit, leader and tick:
 const NEARBY_DOT_DIGIT_CSS_PX = 13;
 const NEARBY_DOT_GOLD_RING_CSS_PX = 2;       // a high-value tree's dot keeps the gold cue, as an outer ring
 const NEARBY_DOT_SHADOW = "rgba(0, 0, 0, 0.28)";
+const NEARBY_DOT_HALO_CSS_PX = 1.5;           // a thin white halo outside the ring lifts a dot off a busy background
+const NEARBY_DOT_HALO = "rgba(255, 255, 255, 0.92)";
 const NEARBY_DOT_SHADOW_BLUR_CSS_PX = 3;
 const NEARBY_DOT_LEADER_CSS_PX = 1;          // the hairline from a nudged dot to its true spot
 const NEARBY_DOT_TICK_RADIUS_CSS_PX = 2;     // and the small tick at the spot
@@ -3279,6 +3281,13 @@ function drawNearbyDots(ctx, toScreen, tilted = false) {
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   for (const dot of layout) {
+    const gold = dot.type === "tree" && typeof communityTreeHighValue === "function" && communityTreeHighValue(dot.item);
+    const halo = NEARBY_DOT_HALO_CSS_PX * dpr;
+    ctx.beginPath();
+    ctx.arc(dot.x, dot.y, radius + (gold ? NEARBY_DOT_GOLD_RING_CSS_PX * dpr : 0) + halo / 2, 0, Math.PI * 2);
+    ctx.lineWidth = halo;
+    ctx.strokeStyle = NEARBY_DOT_HALO;
+    ctx.stroke();
     ctx.beginPath();
     ctx.arc(dot.x, dot.y, radius - ring / 2, 0, Math.PI * 2);
     ctx.shadowColor = NEARBY_DOT_SHADOW;
@@ -3290,7 +3299,7 @@ function drawNearbyDots(ctx, toScreen, tilted = false) {
     ctx.lineWidth = ring;
     ctx.strokeStyle = NEARBY_DOT_INK;
     ctx.stroke();
-    if (dot.type === "tree" && typeof communityTreeHighValue === "function" && communityTreeHighValue(dot.item)) {
+    if (gold) {
       ctx.beginPath();
       ctx.arc(dot.x, dot.y, radius + NEARBY_DOT_GOLD_RING_CSS_PX * dpr / 2, 0, Math.PI * 2);
       ctx.lineWidth = NEARBY_DOT_GOLD_RING_CSS_PX * dpr;
