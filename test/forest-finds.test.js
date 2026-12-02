@@ -555,6 +555,8 @@ globalThis.__forestFindsTest = {
   nearbyFrameRows,
   nearbyFrameRadiusMetres,
   nearbyCameraRadiusMetres,
+  nearbyRingFitScale,
+  wideShotCapBaseScale,
   nearbyFrameCount,
   markNearbyAutoZoomOff,
   resetNearbyAutoZoom,
@@ -14266,6 +14268,13 @@ function tiltClusterTapFrames(lat, lon, interrupt = null, heading = null) {
       const at = frames.findIndex((queued) => queued.id === id);
       if (at >= 0) frames.splice(at, 1);
     });
+    // The cap the app measured the wide shot against, read as it is solved (the tilt and the slide are what they were at the tap).
+    let wideCap = null;
+    const realCapBase = app.swapGlobalFunction("wideShotCapBaseScale", (start) => {
+      const base = realCapBase(start);
+      wideCap = base * 0.35;
+      return base;
+    });
     const record = [];
     // The app's own clock follows the frame times.
     const clock = app.performance;
@@ -14296,11 +14305,12 @@ function tiltClusterTapFrames(lat, lon, interrupt = null, heading = null) {
         });
       }
     } finally {
+      app.swapGlobalFunction("wideShotCapBaseScale", realCapBase);
       clock.now = realNow;
       app.swapGlobalFunction("cancelAnimationFrame", originalCaf);
       app.swapGlobalFunction("requestAnimationFrame", originalRaf);
     }
-    return { before, beforeTap, record, rect: app.bestVisibleCanvasRect(), target: oak1.point };
+    return { before, beforeTap, record, rect: app.bestVisibleCanvasRect(), target: oak1.point, wideCap };
   } finally {
     app.state.tiltBetaSmoothed = 0;
     app.state.tiltBetaTarget = 0;
@@ -14318,39 +14328,64 @@ function pointInRect(point, rect) {
     && point.y >= rect.y && point.y <= rect.y + rect.height;
 }
 
+// The zoom-out cap is a share (STAGED_WIDE_FRAMING_MIN_SCALE_RATIO, 0.35) of the scale the camera started at, but the start is
+// never taken tighter than the walking ring's own framing at the reader's radius: Nearby's five-row frame (where these scenes
+// start) is a few hundred metres across, and a cap measured from it could not relate the user to a group a few kilometres away.
+// tiltClusterTapFrames returns the cap the app used (wideCap), read as the wide shot is solved.
 test("in 3D tilt, a cluster tap far across the ring never zooms out past the documented cap", () => {
-  // Roughly 11km south: far beyond anything the cap lets the camera show alongside the user.
-  const { before, record } = tiltClusterTapFrames(51.55, 0.05);
+  // Roughly 11km south: beyond anything the cap lets the camera show alongside the user.
+  const { before, record, wideCap: cap } = tiltClusterTapFrames(51.55, 0.05);
   const scales = record.map((frame) => frame.scale);
   const lowest = Math.min(...scales);
   assert.ok(scales.length > 3, "the tap runs an animated camera move");
-  // The product rule: never further out than a third of where the camera started (generous slack
-  // under the app's own cap), so a far jump cannot climb toward the sky.
-  assert.ok(lowest >= before.scale * 0.3, `the camera never zooms out past a third of its starting scale ${before.scale} (lowest ${lowest})`);
+  assert.ok(cap < before.scale * 0.2, `sanity: the scene starts on the tight frame, so the cap is measured from the ring's framing and not from the start (cap ${cap}, start ${before.scale})`);
+  // The product rule: never further out than the cap (with slack), so a far jump cannot climb toward the sky.
+  assert.ok(lowest >= cap * 0.97, `the camera never zooms out past the cap ${cap} (lowest ${lowest})`);
   assert.ok(lowest < before.scale * 0.95, `but it does pull out to relate the two places (lowest ${lowest})`);
 });
 
 test("in 3D tilt, a cluster tap right at the zoom-out cap still frames both the user and the group", () => {
-  // About 3.3km south: the farthest the cap (a 0.35 share of the starting scale) can still hold beside the user
-  // (the solve now judges against the camera the draw uses, which holds both places further out than the live one did).
-  const { before, record, rect } = tiltClusterTapFrames(51.620, 0.05);
+  // About 10km south: the farthest the cap can still hold beside the user (the solve judges against the camera the draw
+  // uses, which holds both places further out than the live one did).
+  const { record, rect, wideCap } = tiltClusterTapFrames(51.560, 0.05);
   const scales = record.map((frame) => frame.scale);
   const lowest = Math.min(...scales);
   const wide = record[scales.indexOf(lowest)];
-  assert.ok(Math.abs(lowest / before.scale - 0.35) < 0.005, `the wide shot sits on the cap (${(lowest / before.scale).toFixed(3)} of the start)`);
+  assert.ok(Math.abs(lowest / wideCap - 1) < 0.005, `the wide shot sits on the cap (${(lowest / wideCap).toFixed(3)} of it)`);
   assert.ok(pointInRect(wide.user, rect), `the user is still on screen (${JSON.stringify(wide.user)})`);
   assert.ok(pointInRect(wide.target, rect), `the group is on screen (${JSON.stringify(wide.target)})`);
 });
 
 test("in 3D tilt, a cluster tap just past the zoom-out cap holds the cap and keeps the group, not the user, on screen", () => {
-  // About 4.4km south: beyond what the cap can hold beside the user, so the group wins.
-  const { before, record, rect } = tiltClusterTapFrames(51.610, 0.05);
+  // About 11km south: beyond what the cap can hold beside the user, so the group wins.
+  const { record, rect, wideCap } = tiltClusterTapFrames(51.550, 0.05);
   const scales = record.map((frame) => frame.scale);
   const lowest = Math.min(...scales);
   const wide = record[scales.indexOf(lowest)];
-  assert.ok(Math.abs(lowest / before.scale - 0.35) < 0.005, `the wide shot holds the cap (${(lowest / before.scale).toFixed(3)} of the start)`);
+  assert.ok(Math.abs(lowest / wideCap - 1) < 0.005, `the wide shot holds the cap (${(lowest / wideCap).toFixed(3)} of it)`);
   assert.ok(pointInRect(wide.target, rect), `the group is on screen (${JSON.stringify(wide.target)})`);
   assert.ok(!pointInRect(wide.user, rect), "the user is allowed to leave the view once the cap cannot hold both");
+});
+
+test("in 3D tilt, a cluster tap 6.7km behind the user, from the tight frame, shows both places at the wide shot and steps smoothly", () => {
+  // The camera starts on Nearby's five-row frame (a few hundred metres across); a pull-out this big takes the time a big
+  // zoom takes, so neither the user's marker nor the group crosses the screen in a few frames.
+  const { before, record, rect } = tiltClusterTapFrames(51.59, 0.05);
+  const scales = record.map((frame) => frame.scale);
+  const lowest = Math.min(...scales);
+  const wide = record[scales.indexOf(lowest)];
+  assert.ok(lowest < before.scale * 0.35, `the pull-out goes past a third of the tight start (${(lowest / before.scale).toFixed(3)} of it)`);
+  assert.ok(pointInRect(wide.user, rect), `the user is on screen at the wide shot (${JSON.stringify(wide.user)})`);
+  assert.ok(pointInRect(wide.target, rect), `the group is on screen at the wide shot (${JSON.stringify(wide.target)})`);
+  const bound = Math.min(rect.width, rect.height) * FIRST_FRAME_STEP_SHARE;
+  for (const key of ["user", "target"]) {
+    for (let i = 1; i < record.length; i += 1) {
+      const a = record[i - 1][key];
+      const b = record[i][key];
+      if (!pointInRect(a, rect) && !pointInRect(b, rect)) continue;
+      assert.ok(Math.hypot(a.x - b.x, a.y - b.y) < bound, `the ${key} does not cut across the view (frame ${i})`);
+    }
+  }
 });
 
 test("in 3D tilt, a cluster tap far across the ring (11km) still has the group on screen at the wide frame", () => {

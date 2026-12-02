@@ -6384,6 +6384,18 @@ function wideFramingVisibility(fromPoint, toPoint, focusRect) {
   return (viewport) => shows(viewport, fromPoint) && shows(viewport, toPoint);
 }
 
+// The scale the wide shot's zoom-out cap is measured from: the scale the camera started at, but never tighter than the
+// walking ring's own framing (the reader's radius, as the app draws it). Nearby's five-row frame is a few hundred metres
+// across, and 1.5 doublings of that cannot relate you to a group a few kilometres away: the wide shot gave up with you off
+// the edge, and you flew across the screen as the camera origin slid to the group. The cap keeps its purpose, a bound on how
+// far past the ring the view climbs toward the horizon.
+function wideShotCapBaseScale(startScale) {
+  const minutes = state.clusterExpanded && Number.isFinite(state.preClusterWalkingDistanceMinutes)
+    ? state.preClusterWalkingDistanceMinutes : state.walkingDistanceMinutes;
+  const ring = nearbyRingFitScale(walkingRadiusWorldUnits(walkingDistanceToMetres(minutes))) * (1 - HEADING_UP_SCALE_BUFFER_RATIO);
+  return ring > 0 && ring < startScale ? ring : startScale;
+}
+
 function wideFramingViewport(fromPoint, toPoint, focus, focusY, focusRect, startScale, minScale) {
   const showsBoth = wideFramingVisibility(fromPoint, toPoint, focusRect);
   const viewportAbout = (pivot, scale) => ({
@@ -6573,13 +6585,20 @@ function alignHeadingUpNavigationViewport(options = {}) {
   if (wideFramingMove) {
     const fromPoint = cameraOriginPoint(false) || userPoint;
     const wideScale = Math.min(previousScale, targetScale);
+    const wideCap = wideShotCapBaseScale(previousScale) * STAGED_WIDE_FRAMING_MIN_SCALE_RATIO;
     const wide = wideFramingViewport(
       fromPoint, userPoint, focus, focusY, focusRect,
-      Math.max(wideScale, previousScale * STAGED_WIDE_FRAMING_MIN_SCALE_RATIO),
-      previousScale * STAGED_WIDE_FRAMING_MIN_SCALE_RATIO,
+      Math.max(wideScale, wideCap),
+      wideCap,
     );
     const totalMs = options.durationMs || HEADING_UP_NAV_ANIMATION_MS;
-    const outMs = Math.max(MIN_VIEWPORT_ANIMATION_MS, Math.round(totalMs * STAGED_WIDE_FRAMING_LEG_SHARE));
+    // A big pull-out (the camera starts on Nearby's tight frame, the group is kilometres away) gets the time any big zoom
+    // gets (zoomAwareDurationMs): the slide of the camera origin to the group is paced by this leg, and over a short leg
+    // the user's marker would cross the screen in a few frames. moveCamera cannot stretch it while the slide runs.
+    const outMs = zoomAwareDurationMs(
+      Math.max(MIN_VIEWPORT_ANIMATION_MS, Math.round(totalMs * STAGED_WIDE_FRAMING_LEG_SHARE)),
+      wide.scale > 0 ? previousScale / wide.scale : 1,
+    );
     const zoomMs = Math.max(MIN_VIEWPORT_ANIMATION_MS, totalMs - outMs);
     const slide = state.nearbyOriginTransition;
     const started = moveCamera(wide, outMs, () => {
