@@ -502,7 +502,7 @@ test.describe("High-value trees in the Nearby list", () => {
 
   const cardLook = (card) => card.evaluate((el) => {
     const style = getComputedStyle(el);
-    return { glow: style.boxShadow.includes("rgba(240, 184, 58, 0.45)"), ring: style.boxShadow.includes("rgba(197, 139, 0, 0.7)"), left: parseFloat(style.paddingLeft), top: parseFloat(style.paddingTop), overflowX: document.documentElement.scrollWidth > window.innerWidth };
+    return { glow: style.boxShadow.includes("rgba(240, 184, 58, 0.45)"), ring: style.boxShadow.includes("rgba(197, 139, 0, 0.7)"), left: parseFloat(style.paddingLeft), top: parseFloat(style.paddingTop), bottom: parseFloat(style.paddingBottom), overflowX: document.documentElement.scrollWidth > window.innerWidth };
   });
 
   test("the high-value check card carries the map pin's ring and glow, and roomier padding; other cards do not", async ({ page }) => {
@@ -511,12 +511,13 @@ test.describe("High-value trees in the Nearby list", () => {
     await openTreePage(page, rows[0].key);
     const gold = await cardLook(page.locator("#inspectorBody .community-check").first());
     expect(gold).toMatchObject({ glow: true, ring: true, left: 17, overflowX: false });
-    expect(gold.top).toBe(16);
+    expect(gold.top, "the top keeps its padding so Verify stays in reach in a short window").toBe(12);
+    expect(gold.bottom).toBe(16);
     await page.goBack();
     await openTreePage(page, rows[2].key);
     const plain = await cardLook(page.locator("#inspectorBody .community-check").first());
     expect(plain).toMatchObject({ glow: false, ring: false, left: 12 });
-    expect(plain.top).toBeLessThan(16);
+    expect(plain.bottom).toBeLessThan(16);
   });
 
   test("the glow is on the folded far card too, and on the card with no location", async ({ page }) => {

@@ -1939,9 +1939,9 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
   border-color: rgba(var(--c-reward-rgb), 0.7);
   box-shadow: 0 0 0 0.75px rgba(var(--c-reward-rgb), 0.7), 0 0 6px 1px rgba(var(--c-reward-halo-rgb), 0.45);
 }
-/* A little more room inside the gold card: wider sides always, taller top and bottom once it is open (the far folded row stays a slim row). */
+/* A little more room inside the gold card: wider sides always, a taller bottom once it is open (the top keeps its 12px so Verify stays within reach of its attention cue in a short window) (the far folded row stays a slim row). */
 .tree-detail .community-check.community-check-high-value { padding-left: 17px; padding-right: 17px; }
-.tree-detail .community-check.community-check-high-value:not([data-tier="far"]) { padding-top: 16px; padding-bottom: 16px; }
+.tree-detail .community-check.community-check-high-value:not([data-tier="far"]) { padding-bottom: 16px; }
 /* The header clips to 80px; the sentence replaces a one-line subtitle and must never be cut, whatever the text size. */
 .community-check-high-value .community-head:not(.community-head-reported) { max-height: 20rem; overflow: visible; margin-bottom: 10px; }
 .community-high-value-note { color: var(--ink); line-height: 1.3; }
