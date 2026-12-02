@@ -314,7 +314,7 @@ function staticFilterRailHtml(rules, { activeKeys = [], displayedGroup = null } 
     all: true,
   });
   const pills = items.map((item) => staticRailPillHtml(rules, { ...item, activeKeys, allKeys })).join("");
-  return `<nav class="filter-rail nearby-category-nav" aria-label="Filter nearby places"><div class="rail-pills related-chips">${allPill}${pills}</div></nav>`;
+  return `<nav class="filter-rail nearby-category-nav" aria-label="Filter nearby places"><div class="rail-pills related-chips">${pills}${allPill}</div></nav>`;
 }
 
 function categoryResultsHtml(label, content) {

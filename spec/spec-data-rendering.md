@@ -1615,6 +1615,8 @@ The full routing model — the URL for each screen, history entries, back/forwar
     switched on or off. On the subcategory view a pill means that exact subcategory is enabled, and
     it shows a tick. The count's accessible name reads "Nature: 1 of 3 categories shown". The saved
     filters are the starting selection and read as pressed.
+  - **Everything is the last pill.** The Everything pill (`data-rail-key="all-nearby"`) always ends the row, after the
+    category pills, in the app rail and the static rail alike. The row starts scrolled to the first category.
   - **Holding a pill edits its category.** Pressing and holding any category pill (not Everything)
     for about 450ms opens a small dialog with just that category's subcategory chips and a **Done**
     button. It is not the full map setup flow: there is no intro, no other groups and no progress

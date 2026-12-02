@@ -3346,6 +3346,13 @@ test("a filter set covering every category keeps every displayed pill pressed", 
   app.state.overviewFilters = [];
 });
 
+test("the Everything pill is the last pill in the Nearby filter rail", () => {
+  const keys = queryHtmlAll(app.filterRailHtml(), "[data-rail-key]").map((node) => node.attrs.get("data-rail-key"));
+  assert.ok(keys.length > 2, "the rail has several pills");
+  assert.equal(keys[keys.length - 1], "all-nearby", "Everything closes the rail");
+  assert.equal(keys.filter((key) => key === "all-nearby").length, 1);
+});
+
 test("tapping a rail pill narrows to it, a second pill adds to it, and un-pressing the last returns to Everything, all of it saved", () => {
   resetData(app);
   app.location.pathname = "/nearby";
