@@ -3270,7 +3270,8 @@ async function communityRefreshAccountOnce() {
     if (account.signedIn && account.account) {
       const devices = communityAccountDevices();
       // A different account takes over this browser: until its own device is linked, the scope in use is the previous account's.
-      const takesOver = Boolean(switched && previous.account && previous.account !== account.account);
+      // An account that already has a device record here acts as its own device, so it never raises the flag.
+      const takesOver = Boolean(switched && previous.account && previous.account !== account.account && !devices[account.account]);
       if (takesOver) communityScopeForeign = true;
       let deviceId = devices[account.account] || communityPrimaryDeviceId();
       if (localStorage.getItem(COMMUNITY_LINKED_KEY) !== `${deviceId}|${account.account}`) {

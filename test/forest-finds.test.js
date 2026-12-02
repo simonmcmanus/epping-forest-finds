@@ -17790,6 +17790,39 @@ test("when a different account takes over this browser and its link fails, the n
   });
 });
 
+test("a different account that already has its own device record here is shown during a held link and after a thrown one", async () => {
+  for (const mode of ["held", "throws"]) {
+    await withPointsHud(async (fx) => {
+      const storage = app.localStorage;
+      const deviceB = "devicebbbbbbbbbbbbbbbbbbbb";
+      hudRememberAccountA(storage);
+      storage.setItem("ff-community-account-devices-v1", JSON.stringify({ "acct-a": HUD_DEVICE_A, "acct-b": deviceB }));
+      storage.setItem(`ff-community-score-v1:${deviceB}`, JSON.stringify({ points: 20, verified: 0, confirmed: 0, generatedAt: 0 }));
+      fx.setOnline(true);
+      app.setCommunityIdentityForTests({ settled: true, confirmed: true });
+      app.pointsHudSync();
+      let release;
+      const gate = new Promise((resolve) => { release = resolve; });
+      let linkAsked;
+      const asked = new Promise((resolve) => { linkAsked = resolve; });
+      fx.useFetch(async (url) => {
+        if (url === "/api/auth/me") return hudAnswer({ signedIn: true, account: "acct-b", name: "B", picture: HUD_FACE_B });
+        linkAsked();
+        await gate;
+        if (mode === "throws") throw new Error("network dropped");
+        return hudLinkOk;
+      });
+      const refreshing = app.communityRefreshAccount();
+      await asked;
+      release();
+      await refreshing;
+      assert.equal(fx.root.hidden, false, `${mode}: B has its own device, so the nav is not held`);
+      assert.equal(hudFace(fx).src, HUD_FACE_B);
+      assert.equal(fx.shown(), "20");
+    });
+  }
+});
+
 test("a browser whose sign-in is already linked, a linked sign-in kept only in memory, and a legacy link record are not held", async () => {
   await withPointsHud(async (fx) => {
     const storage = app.localStorage;
