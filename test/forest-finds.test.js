@@ -21614,6 +21614,10 @@ test("each dot has a thin white halo outside its ring so it lifts off a busy bac
   const outer = (app.NEARBY_DOT_DIAMETER_CSS_PX / 2 + app.NEARBY_DOT_HALO_CSS_PX / 2) * dpr;
   const arcs = ctx.calls.filter((c) => c.name === "arc" && Math.abs(c.args[2] - outer) < 1e-6);
   assert.equal(arcs.length, 5, "each hugging the outside of the 24 px dot");
+  // Every halo goes down before any dot's body, so one dot's halo never paints over its neighbour's ring where they meet.
+  const lastHalo = Math.max(...ctx.calls.map((c, i) => (halos.includes(c) ? i : -1)));
+  const firstBody = ctx.calls.findIndex((c) => c.name === "fill" && /^(#fff|#ffffff|white)$/i.test(String(c.fillStyle)));
+  assert.ok(lastHalo < firstBody, "halos are painted first, bodies after");
 });
 
 test("a high-value tree's dot keeps the gold cue, and only that dot", () => {

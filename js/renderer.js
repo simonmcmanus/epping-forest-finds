@@ -3277,14 +3277,17 @@ function drawNearbyDots(ctx, toScreen, tilted = false) {
   ctx.font = `700 ${NEARBY_DOT_DIGIT_CSS_PX * dpr}px system-ui`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
+  // Every halo first, then the bodies: a halo never paints over the ring of a dot beside it where two nearly touch.
+  const halo = NEARBY_DOT_HALO_CSS_PX * dpr;
+  ctx.lineWidth = halo;
+  ctx.strokeStyle = NEARBY_DOT_HALO;
   for (const dot of layout) {
-    const gold = dot.type === "tree" && typeof communityTreeHighValue === "function" && communityTreeHighValue(dot.item);
-    const halo = NEARBY_DOT_HALO_CSS_PX * dpr;
+    dot.gold = dot.type === "tree" && typeof communityTreeHighValue === "function" && Boolean(communityTreeHighValue(dot.item));
     ctx.beginPath();
-    ctx.arc(dot.x, dot.y, radius + (gold ? NEARBY_DOT_GOLD_RING_CSS_PX * dpr : 0) + halo / 2, 0, Math.PI * 2);
-    ctx.lineWidth = halo;
-    ctx.strokeStyle = NEARBY_DOT_HALO;
+    ctx.arc(dot.x, dot.y, radius + (dot.gold ? NEARBY_DOT_GOLD_RING_CSS_PX * dpr : 0) + halo / 2, 0, Math.PI * 2);
     ctx.stroke();
+  }
+  for (const dot of layout) {
     ctx.beginPath();
     ctx.arc(dot.x, dot.y, radius - ring / 2, 0, Math.PI * 2);
     ctx.shadowColor = NEARBY_DOT_SHADOW;
@@ -3296,7 +3299,7 @@ function drawNearbyDots(ctx, toScreen, tilted = false) {
     ctx.lineWidth = ring;
     ctx.strokeStyle = NEARBY_DOT_INK;
     ctx.stroke();
-    if (gold) {
+    if (dot.gold) {
       ctx.beginPath();
       ctx.arc(dot.x, dot.y, radius + NEARBY_DOT_GOLD_RING_CSS_PX * dpr / 2, 0, Math.PI * 2);
       ctx.lineWidth = NEARBY_DOT_GOLD_RING_CSS_PX * dpr;
