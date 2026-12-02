@@ -1389,10 +1389,23 @@ test.describe("Nearby auto zoom snapshots", () => {
     await settleMapIconsAndDraw(page);
   }
 
+  // A hand zoom leaves the camera wherever its glide ended within the fit's settle band (HEADING_UP_SCALE_SETTLE_RATIO: a
+  // scale within 2% of the fit is kept as it is, even when the refit is forced), so the picture would differ from run to
+  // run (a fraction of a percent of the pixels flat, about 2% in the tilt). For a picture the camera is put on the fit
+  // itself: nudged out of the band, then refitted once to the circle the hand zoom holds.
+  async function putCameraOnItsFit(page) {
+    await page.evaluate(() => {
+      stopViewportAnimation();
+      state.viewport.scale *= 0.9;
+      ensureOverviewTargetsVisible({ animate: false, force: true });
+    });
+  }
+
   test("snapshot: Nearby, free view with zoom button", async ({ page }) => {
     await openNearby(page, { suppressAdventure: true });
     await wheelZoom(page, 100);
     await expect(zoomButton(page)).toHaveText("Zoom to nearest 5");
+    await putCameraOnItsFit(page);
     await readyForSnapshot(page);
     await expect(page).toHaveScreenshot("nearby-free-view-zoom-button.png", { fullPage: false });
   });
@@ -1437,6 +1450,7 @@ test.describe("Nearby auto zoom snapshots", () => {
     await holdPhoneUpAndSettle(page);
     await wheelZoom(page, 100);
     await expect(zoomButton(page)).toHaveText("Zoom to nearest 5");
+    await putCameraOnItsFit(page);
     await readyForSnapshot(page);
     await expectTiltedMapDrawn(page);
     await expect(page).toHaveScreenshot("nearby-tilted-zoom-button.png", { fullPage: false });
@@ -1447,6 +1461,7 @@ test.describe("Nearby auto zoom snapshots", () => {
     await seedTrees(page, [60]);
     await wheelZoom(page, 100);
     await expect(zoomButton(page)).toHaveText("Zoom to nearest");
+    await putCameraOnItsFit(page);
     await readyForSnapshot(page);
     await expect(zoomButton(page)).toHaveScreenshot("nearby-zoom-button-one-row.png");
   });
