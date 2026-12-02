@@ -372,6 +372,19 @@ test.describe("High-value trees in the Nearby list", () => {
     expect(Math.abs(heights[1] - heights[2])).toBeLessThan(1.5);
   });
 
+  test.describe("with no location shared", () => {
+    test.use({ permissions: [] });
+
+    test("a never-checked row carries no cue, but a row that needs a second check still does", async ({ page }) => {
+      const rows = await openList(page);
+      const [never, once] = rows.map((r) => rowOf(page, r.key));
+      await expect(once).toHaveClass(/is-high-value/);
+      await expect(once.locator(".nearest-community-slot")).toContainText("Needs a second check");
+      await expect(never).not.toHaveClass(/is-high-value/);
+      await expect(never.locator(".nearest-community-slot")).not.toContainText("Not checked yet");
+    });
+  });
+
   test("no row stands out before the community overlay has arrived, and a place row never does", async ({ page }) => {
     const rows = await openList(page, { loads: false });
     expect(await page.evaluate(() => communityOverlay.generatedAt)).toBe(0);
@@ -595,7 +608,7 @@ test.describe("High-value trees in the Nearby list", () => {
     await expect.poll(async () => (await goldAroundSelected(page)) - plain).toBeLessThan(NO_GAIN);
   });
 
-  test("the open first-location adventure tree keeps its map pin's gold like every other pin, while its card stays plain", async ({ page }) => {
+  test("the open first-location adventure tree has no gold on its map pin, matching its plain card", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     const overlay = await mockOverlay(page);
     await setup(page, "/nearby");
@@ -613,7 +626,8 @@ test.describe("High-value trees in the Nearby list", () => {
     const card = page.locator("#inspectorBody .community-check").first();
     await expect(card).toHaveAttribute("data-adventure", "1");
     await expect(card).not.toHaveClass(/community-check-high-value/);
-    await expect.poll(async () => (await goldAroundSelected(page)) - plain, "the pin uses the same predicate as every map pin").toBeGreaterThan(SELECTED_GLOW_GAIN);
+    // The pin follows the card: the adventure tree's +10 is the only cue, so neither is gold.
+    await expect.poll(async () => (await goldAroundSelected(page)) - plain, "the adventure tree's pin is plain like its card").toBeLessThan(NO_GAIN);
   });
 
   test("a background refresh waits while a press is held on the card, then lands once it is idle", async ({ page }) => {
