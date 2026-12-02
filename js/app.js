@@ -6101,6 +6101,13 @@ function wideFramingViewport(fromPoint, toPoint, focus, focusY, focusRect, start
 }
 
 function alignHeadingUpNavigationViewport(options = {}) {
+  // A deliberate refit of a free-panned map ends the free pan (see the solve). Ending it first lets
+  // the solve read the live pitch, instead of a tilt that was held flat for the pan.
+  if (state.freePan && state.dataLoaded && navigationAnchorActive()
+      && !(state.anchoredDragHold && !options.releaseDrag)
+      && (options.force || options.animate) && !options.queuedGpsFollow) {
+    endFreePan();
+  }
   return atLiveTilt(() => solveHeadingUpNavigationViewport(options));
 }
 

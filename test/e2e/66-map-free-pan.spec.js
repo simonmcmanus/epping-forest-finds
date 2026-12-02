@@ -970,13 +970,87 @@ test.describe("Free pan, flattening a tilted map", () => {
     await expect.poll(() => page.evaluate(() => state.viewportAnimationTo == null)).toBe(true);
     const landed = await viewportNow(page);
     expect(await settledTilt(page)).toBeCloseTo(tilted, 0);
-    await page.waitForTimeout(600);
     const later = await viewportNow(page);
     for (const [name, got] of [["landing", landed], ["after the tilt returned", later]]) {
       expect(Math.abs(got.scale / reference.scale - 1), `scale ${name}`).toBeLessThan(0.02);
       expect(Math.abs(got.tx - reference.tx), `tx ${name}`).toBeLessThan(3);
       expect(Math.abs(got.ty - reference.ty), `ty ${name}`).toBeLessThan(3);
     }
+  });
+
+  test("a forced animated refit (radius or filter change) from a tilted free pan lands on the framing of the live tilt", async ({ page }) => {
+    const box = await openNearby(page, { headingUp: true });
+    await pitchDevice(page, 60);
+    await expect.poll(() => tiltDeg(page)).toBeGreaterThan(5);
+    const tilted = await settledTilt(page);
+    await dragMap(page, box, -150, -60);
+    await waitForPanSettled(page);
+    await expect.poll(() => tiltDeg(page)).toBeLessThan(0.5);
+    // The camera's destination as first set: a later retarget would show as the map shifting mid-move.
+    const first = await page.evaluate(() => {
+      alignHeadingUpNavigationViewport({ animate: true, force: true, durationMs: 400 });
+      const to = state.viewportAnimationTo;
+      return to ? { scale: to.scale, tx: to.tx, ty: to.ty } : null;
+    });
+    await expect(page.getByRole("button", { name: "Recentre map" })).toBeHidden();
+    await expect.poll(() => page.evaluate(() => state.viewportAnimationTo == null && !selectionCameraTransitionActive())).toBe(true);
+    const landed = await viewportNow(page);
+    expect(await settledTilt(page)).toBeCloseTo(tilted, 0);
+    const later = await viewportNow(page);
+    // The framing the refit asks for at the pitch the phone holds, solved at rest.
+    const reference = await page.evaluate(() => {
+      stopViewportAnimation();
+      for (let i = 0; i < 3; i += 1) { alignHeadingUpNavigationViewport({ force: true }); draw(); }
+      return { scale: state.viewport.scale, tx: state.viewport.tx, ty: state.viewport.ty };
+    });
+    for (const [name, got] of [["first destination", first], ["landing", landed], ["after the tilt returned", later]]) {
+      expect(got, name).not.toBeNull();
+      expect(Math.abs(got.scale / reference.scale - 1), `scale ${name}`).toBeLessThan(0.02);
+      expect(Math.abs(got.tx - reference.tx), `tx ${name}`).toBeLessThan(3);
+      expect(Math.abs(got.ty - reference.ty), `ty ${name}`).toBeLessThan(3);
+    }
+  });
+
+  test("panning again right after Recentre ends flat, with the button shown and nothing stuck", async ({ page }) => {
+    const box = await openNearby(page);
+    await pitchDevice(page, 60);
+    await expect.poll(() => tiltDeg(page)).toBeGreaterThan(5);
+    await settledTilt(page);
+    await dragMap(page, box, 60, 40);
+    const button = page.getByRole("button", { name: "Recentre map" });
+    await expect(button).toBeVisible();
+    await button.click();
+    await page.waitForTimeout(150); // inside the 400ms return
+    await dragMap(page, box, -50, 30);
+    await expect(button).toBeVisible();
+    await expect.poll(() => tiltDeg(page)).toBeLessThan(0.5);
+    await waitForPanSettled(page);
+    expect(await tiltDeg(page)).toBeLessThan(0.5);
+    await button.click();
+    await expect(button).toBeHidden();
+    await expect.poll(() => tiltDeg(page), { timeout: 15000 }).toBeGreaterThan(5);
+  });
+
+  test("in heading-up the tilt returns on Recentre without a single-frame step", async ({ page }) => {
+    const box = await openNearby(page, { headingUp: true });
+    await pitchDevice(page, 60);
+    await expect.poll(() => tiltDeg(page)).toBeGreaterThan(5);
+    await settledTilt(page);
+    await dragMap(page, box, -150, -60);
+    await waitForPanSettled(page);
+    await expect.poll(() => tiltDeg(page)).toBeLessThan(0.5);
+    await page.evaluate(() => {
+      window.__tilt = { frames: [], run: true };
+      const sample = () => { window.__tilt.frames.push(state.renderedTiltRotateXDeg || 0); if (window.__tilt.run) requestAnimationFrame(sample); };
+      requestAnimationFrame(sample);
+    });
+    await page.getByRole("button", { name: "Recentre map" }).click();
+    await settledTilt(page);
+    const frames = await page.evaluate(() => { window.__tilt.run = false; return window.__tilt.frames; });
+    const steps = frames.slice(1).map((v, i) => Math.abs(v - frames[i]));
+    // The ease itself moves up to ~11.6 degrees in a 50ms frame at the start (64 degrees to go, rate 4);
+    // the tilt arriving in one frame when the heading ease ends would be a step well beyond that.
+    expect(Math.max(...steps), "largest one-frame change in tilt degrees").toBeLessThan(12);
   });
 });
 
