@@ -454,7 +454,8 @@ test.describe("A place picked from an expanded group", () => {
 /** Expands the smallest group, picks its first listed place and waits until the group context is live. */
 async function pickFromGroup(page, options) {
   const count = await expandSmallGroup(page, options);
-  await page.locator("#inspectorBody .nearest-item").first().click();
+  const rows = page.locator("#inspectorBody .nearest-item");
+  await (options && options.lastRow ? rows.last() : rows.first()).click();
   await expect.poll(() => page.evaluate(() => selectionClusterGroup() != null)).toBe(true);
   await waitForUiToSettle(page);
   return count;
@@ -512,7 +513,7 @@ test.describe("The group record ends with the selection", () => {
 
   test("tapping a group badge while a group place is selected leaves no group record behind", async ({ page }) => {
     await setupOnRing(page);
-    await pickFromGroup(page, { largest: true });
+    await pickFromGroup(page, { largest: true, lastRow: true }); // the farthest member, so its pin is not under the siblings' badge
     // Zoom out so the siblings and the rest of the map regroup into a badge, then tap one like a reader would.
     const badge = await page.evaluate(() => {
       stopViewportAnimation();
