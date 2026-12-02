@@ -4,7 +4,7 @@
 // it back. A drag alone is not a zoom: the anchored map still slides back.
 const { test, expect } = require("@playwright/test");
 const {
-  skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw, waitForNearbyDataLanded, tapCanvasPoint, waitForSelectionCameraSettled,
+  skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw, waitForNearbyDataLanded, tapCanvasPoint, waitForSelectionCameraSettled, holdRingFraming,
 } = require("./helpers");
 
 // Inside the forest, with trees, cows and places around.
@@ -107,8 +107,11 @@ async function wheelZoom(page, deltaY) {
   await page.waitForFunction(() => !zoomGestureLive() && state.wheelRadiusSettleTimer == null);
 }
 
-// A tight group of three about 100 m out (a badge at the five-row frame) among single trees; returns the badge's tap point.
-async function seedGroupAndFindBadge(page) {
+// A tight group of three about 100 m out among single trees; returns the badge's tap point. At the default frame the
+// nearest five are numbered dots, never in a badge, so the group is only a badge on the zoomed-out view ({ ring: true }:
+// the zoom taken by hand, for the tests about groups, browse and Back); a test that needs the default frame uses
+// seedGroupBeyondTheFive instead.
+async function seedGroupAndFindBadge(page, { ring = false } = {}) {
   await page.evaluate(() => {
     const origin = nearbyOrigin();
     const mk = (north, east, i) => {
@@ -119,6 +122,40 @@ async function seedGroupAndFindBadge(page) {
     state.trees = [[100, 0], [101, 1], [102, 0], [-70, 60], [-60, -70], [30, 90]].map(([n, e], i) => mk(n, e, i));
     state.cows = []; state.landmarks = [];
     setOverviewFilters(["trees"], { persist: false });
+    selectOverview();
+    ensureOverviewTargetsVisible({ animate: false, force: true });
+  });
+  await waitForUiToSettle(page);
+  if (ring) await holdRingFraming(page);
+  return findGroupBadge(page);
+}
+
+// The default frame with a group badge on it: the nearest five stand within 15 m of you (dots, on the 45 m floor frame) and
+// a tight group of three stands beyond them, in the top-right corner of the visible map, outside the frame's circle but on
+// screen. Returns the badge's tap point.
+async function seedGroupBeyondTheFive(page) {
+  await page.evaluate(() => {
+    const origin = nearbyOrigin();
+    const at = (north, east) => {
+      const latitude = origin.latitude + north / 111320;
+      const longitude = origin.longitude + east / (111320 * Math.cos(origin.latitude * Math.PI / 180));
+      return { latitude, longitude, point: projectLonLat(longitude, latitude) };
+    };
+    const tree = (i, spot) => ({ id: `g-${i}`, recordNumber: `${96000 + i}`, tagNumber: `${96000 + i}`, commonName: "Group oak", ...spot });
+    const near = [[6, 0], [0, 7], [-8, 0], [0, -9], [10, 10]].map(([n, e], i) => tree(i, at(n, e)));
+    state.cows = []; state.landmarks = [];
+    setOverviewFilters(["trees"], { persist: false });
+    state.trees = near;
+    selectOverview();
+    ensureOverviewTargetsVisible({ animate: false, force: true });
+    stopViewportAnimation();
+    const rect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
+    const dpr = pixelRatio();
+    const corner = unprojectPoint(screenToWorld(rect.x + rect.width - 40 * dpr, rect.y + 56 * dpr));
+    const here = at(0, 0);
+    const north = (corner.latitude - here.latitude) * 111320;
+    const east = (corner.longitude - here.longitude) * 111320 * Math.cos(origin.latitude * Math.PI / 180);
+    state.trees = near.concat([[north, east], [north + 1, east + 1], [north + 2, east]].map(([n, e], i) => tree(10 + i, at(n, e))));
     selectOverview();
     ensureOverviewTargetsVisible({ animate: false, force: true });
   });
@@ -755,8 +792,8 @@ test.describe("Nearby auto zoom", () => {
 
   test("dismissing a browse that expanded a group gives the five-row frame back, with no button", async ({ page }) => {
     await openNearby(page);
-    const badge = await seedGroupAndFindBadge(page);
-    expect(badge, "a group badge is on screen at the five-row frame").not.toBeNull();
+    const badge = await seedGroupBeyondTheFive(page);
+    expect(badge, "a group badge is on screen at the five-row frame, beyond the five dots").not.toBeNull();
     await tapCanvasPoint(page, badge.point);
     await expect.poll(() => page.evaluate(() => state.clusterExpanded?.items.length)).toBe(badge.count);
     await waitForUiToSettle(page);
@@ -1257,8 +1294,8 @@ test.describe("Nearby auto zoom", () => {
 
   test("tapping a group badge and then zooming does not jump the camera in one frame", async ({ page }) => {
     await openNearby(page);
-    const badge = await seedGroupAndFindBadge(page);
-    expect(badge, "a group badge is on screen at the five-row frame").not.toBeNull();
+    const badge = await seedGroupAndFindBadge(page, { ring: true });
+    expect(badge, "a group badge is on screen at the zoomed-out view").not.toBeNull();
     await tapCanvasPoint(page, badge.point);
     await expect.poll(() => page.evaluate(() => state.clusterExpanded?.items.length)).toBe(badge.count);
     await waitForUiToSettle(page);
@@ -1281,8 +1318,8 @@ test.describe("Nearby auto zoom", () => {
 
   test("browse a spot, tap a group, press Back: the browse view has the zoom it had, in one camera move", async ({ page }) => {
     await openNearby(page);
-    const first = await seedGroupAndFindBadge(page);
-    expect(first, "a group badge is on screen at the five-row frame").not.toBeNull();
+    const first = await seedGroupAndFindBadge(page, { ring: true });
+    expect(first, "a group badge is on screen at the zoomed-out view").not.toBeNull();
     const browse = await browseNearbySpot(page);
     const badge = await findGroupBadge(page);
     expect(badge, "the group is still a badge on the browse view").not.toBeNull();
@@ -1313,8 +1350,8 @@ test.describe("Nearby auto zoom", () => {
 
   test("tapping open ground from an expanded group keeps the zoom the browse had", async ({ page }) => {
     await openNearby(page);
-    const first = await seedGroupAndFindBadge(page);
-    expect(first, "a group badge is on screen at the five-row frame").not.toBeNull();
+    const first = await seedGroupAndFindBadge(page, { ring: true });
+    expect(first, "a group badge is on screen at the zoomed-out view").not.toBeNull();
     const browse = await browseNearbySpot(page);
     const badge = await findGroupBadge(page);
     expect(badge, "the group is still a badge on the browse view").not.toBeNull();
@@ -1411,7 +1448,7 @@ const DENSE_SPOT = { latitude: 51.653164, longitude: 0.055194, accuracy: 10 };
 test.describe("Nearby auto zoom in a dense stretch of the forest", () => {
   test.use({ geolocation: DENSE_SPOT });
 
-  // The five framed rows against the markers the map actually draws.
+  // The five framed rows against what the map actually draws: numbered dots, left out of every marker.
   async function fiveNearestOnTheMap(page) {
     await page.evaluate(() => {
       setOverviewFilters(["trees", "cows", "ponds_streams"], { persist: false });
@@ -1427,27 +1464,29 @@ test.describe("Nearby auto zoom in a dense stretch of the forest", () => {
       const rows = nearbyFrameRows();
       const markers = _lastMarkerBuild;
       const marker = (entry) => markers.find((m) => m.items.includes(entry.item));
+      const dpr = pixelRatio();
+      const dots = nearbyDotLayout(tiltActive() ? worldToScreenForOverlayTilted : worldToScreen);
       return {
         rows: rows.length,
         radius: nearbyCameraRadiusMetres(),
-        markers: new Set(rows.map(marker).filter(Boolean)).size,
-        drawn: rows.filter((entry) => marker(entry)).length,
-        lone: rows.filter((entry) => marker(entry) && marker(entry).items.length === 1).length,
+        // None of the five is a pin or in a badge: the dots stand in for them.
+        inMarkers: rows.filter((entry) => marker(entry)).length,
         onScreen: rows.map((entry) => worldToScreen(entry.item.point))
           .filter((p) => p.x >= rect.x && p.x <= rect.x + rect.width && p.y >= rect.y && p.y <= rect.y + rect.height).length,
-        // The pin as drawn (its marker's own position, or the badge it is in), not only its centre: about 22 css px each side
-        // and 44 css px of height above the point.
-        pinsInside: rows.map(marker).filter(Boolean).filter((m) => {
-          const dpr = pixelRatio();
-          return m.screenPt.x - 22 * dpr >= rect.x && m.screenPt.x + 22 * dpr <= rect.x + rect.width
-            && m.screenPt.y - 44 * dpr >= rect.y && m.screenPt.y <= rect.y + rect.height;
+        // The dots as drawn (their own spots, fanned out), not only the finds' centres: 12 css px each side plus the 2 px gold
+        // ring and the 1.5 px halo.
+        dots: dots.length,
+        dotsInside: dots.filter((d) => {
+          const room = (12 + 3.5) * dpr;
+          return d.x - room >= rect.x && d.x + room <= rect.x + rect.width && d.y - room >= rect.y && d.y + room <= rect.y + rect.height;
         }).length,
+        closestPairPx: Math.min(Infinity, ...dots.flatMap((d, i) => dots.slice(i + 1).map((o) => Math.hypot(d.x - o.x, d.y - o.y)))) / dpr,
       };
     });
   }
 
   for (const [name, tilted] of [["flat", false], ["in the gentle tilt", true]]) {
-    test(`the five nearest finds are all drawn, framed tight, and as separate pins where the screen has room, ${name}`, async ({ page }, testInfo) => {
+    test(`the five nearest finds are all drawn as numbered dots, framed tight, inside the visible map and apart, ${name}`, async ({ page }, testInfo) => {
       // The phone case is the owner's: about 390x844 with the Nearby sheet at its default height.
       if (testInfo.project.name === "mobile") await page.setViewportSize({ width: 390, height: 844 });
       await openNearby(page);
@@ -1456,15 +1495,11 @@ test.describe("Nearby auto zoom in a dense stretch of the forest", () => {
       expect(shown.rows, "precondition: five rows to frame").toBe(5);
       expect(shown.radius, "framed tight: the farthest is 38 m, not the 75 m the old step gave").toBeLessThanOrEqual(50);
       expect(shown.onScreen, "none of the five is cropped").toBe(5);
-      expect(shown.pinsInside, "and each pin, not only its centre, sits inside the visible map").toBe(5);
-      expect(shown.drawn, "each of the five is on the map, not left out of the pins the map draws").toBe(5);
-      // A phone with its sheet open leaves a small map: pins 12 m apart cannot be 44 px apart there, so the five can still
-      // share badges (measured: two badges flat, a lone pin and a badge tilted). They are not all folded into one, as the
-      // old 75 m frame folded them. The desktop map has the room for separate pins: all five flat, at least three tilted
-      // (the tilt compresses what is ahead). Those counts hold for the live tree data at DENSE_SPOT: five rows present, the
-      // farthest of them within 50 m, the closest pair 12 m apart.
-      if (testInfo.project.name === "desktop") expect(shown.lone, "separate pins, not badges").toBeGreaterThanOrEqual(tilted ? 3 : 5);
-      else expect(shown.markers, "the five are not all folded into one badge").toBeGreaterThanOrEqual(2);
+      expect(shown.dots, "each of the five is drawn as a dot").toBe(5);
+      expect(shown.dotsInside, "and each dot, not only its find's centre, sits inside the visible map").toBe(5);
+      expect(shown.inMarkers, "none of the five is a pin or in a badge, however crowded the stretch").toBe(0);
+      // The finds stand 12 m apart or less on the live tree data at DENSE_SPOT, so their dots fan out; none touches another.
+      expect(shown.closestPairPx, "no two dots touch").toBeGreaterThanOrEqual(24 - 1e-6);
     });
   }
 });
