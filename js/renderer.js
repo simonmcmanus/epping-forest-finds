@@ -3178,6 +3178,7 @@ const NEARBY_DOT_SHADOW_BLUR_CSS_PX = 3;
 const NEARBY_DOT_LEADER_CSS_PX = 1;          // the hairline from a nudged dot to its true spot
 const NEARBY_DOT_TICK_RADIUS_CSS_PX = 2;     // and the small tick at the spot
 const NEARBY_DOT_HIT_RADIUS_CSS_PX = 22;     // a 44 px target
+const NEARBY_DOT_USER_CLEARANCE_CSS_PX = 8;   // the blue You dot is kept clear: a dot never sits over it (its radius with the white ring)
 const NEARBY_DOT_FAN_RADII = [0.25, 0.5, 0.75, 1]; // nudges, in diameters
 const NEARBY_DOT_FAN_ANGLE_STEP = Math.PI / 6;     // 30 degrees
 
@@ -3190,7 +3191,7 @@ const _nearbyDotOffsets = new Map();
 // failing that, the least overlapping one. A hexagon of dots fits within one diameter, so a clump of up to six always
 // separates. A pure function of the projected spots; while a camera move that changes the scale has grouping paused, the
 // last offsets are kept so the dots do not pop. The array and its entries are reused. Entry: { rank, item, type, key,
-// trueX, trueY, x, y, nudged }.
+// trueX, trueY, x, y, nudged }. The blue You dot counts as a placed obstacle (NEARBY_DOT_USER_CLEARANCE_CSS_PX).
 function nearbyDotLayout(toScreen) {
   const rows = nearbyDotRows();
   const layout = _nearbyDotLayout;
@@ -3199,6 +3200,9 @@ function nearbyDotLayout(toScreen) {
   const dpr = pixelRatio();
   const diameter = NEARBY_DOT_DIAMETER_CSS_PX * dpr;
   const keepOffsets = markerGroupingPaused();
+  // The blue You dot, where drawUser paints it, is an obstacle too: a find a few metres away must not cover it.
+  const user = state.userLocation && !state.userLocation.isDefault && state.userInMapArea ? toScreen(state.userLocation.point) : null;
+  const userGap = diameter / 2 + NEARBY_DOT_USER_CLEARANCE_CSS_PX * dpr;
   for (let i = 0; i < rows.length; i += 1) {
     const dot = layout[i] || (layout[i] = {});
     const at = toScreen(rows[i].item.point);
@@ -3215,9 +3219,15 @@ function nearbyDotLayout(toScreen) {
         const distance = Math.hypot(layout[j].x - at.x, layout[j].y - at.y);
         if (distance < nearestDistance) { nearest = layout[j]; nearestDistance = distance; }
       }
-      if (nearest && nearestDistance < diameter - 1e-6) {
-        // Away from the nearest placed dot; a dot exactly on another fans out on its own fixed angle instead.
-        const first = nearestDistance > 1e-6 ? Math.atan2(at.y - nearest.y, at.x - nearest.x) : (i * Math.PI) / 3;
+      const userDistance = user && Number.isFinite(user.x) && Number.isFinite(user.y) ? Math.hypot(user.x - at.x, user.y - at.y) : Infinity;
+      const touchesDot = nearest && nearestDistance < diameter - 1e-6;
+      const touchesUser = userDistance < userGap - 1e-6;
+      if (touchesDot || touchesUser) {
+        // Away from the obstacle it overlaps most (the nearest placed dot, or the You dot); a dot exactly on one fans out on its
+        // own fixed angle instead.
+        const from = touchesDot && (!touchesUser || diameter - nearestDistance >= userGap - userDistance) ? nearest : user;
+        const fromDistance = from === nearest ? nearestDistance : userDistance;
+        const first = fromDistance > 1e-6 ? Math.atan2(at.y - from.y, at.x - from.x) : (i * Math.PI) / 3;
         let best = null;
         let bestOverlap = Infinity;
         search: for (const radius of NEARBY_DOT_FAN_RADII) {
@@ -3227,6 +3237,7 @@ function nearbyDotLayout(toScreen) {
             const y = at.y + Math.sin(angle) * radius * diameter;
             let overlap = 0;
             for (let j = 0; j < i; j += 1) overlap += Math.max(0, diameter - 1e-6 - Math.hypot(layout[j].x - x, layout[j].y - y));
+            if (userDistance < Infinity) overlap += Math.max(0, userGap - 1e-6 - Math.hypot(user.x - x, user.y - y));
             if (overlap < bestOverlap) { bestOverlap = overlap; best = { x, y }; }
             if (overlap === 0) break search;
           }

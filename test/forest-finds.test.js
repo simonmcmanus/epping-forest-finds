@@ -575,6 +575,7 @@ globalThis.__forestFindsTest = {
   drawNearbyDots,
   findDotHit,
   NEARBY_DOT_DIAMETER_CSS_PX,
+  NEARBY_DOT_USER_CLEARANCE_CSS_PX,
   NEARBY_DOT_HIT_RADIUS_CSS_PX,
   NEARBY_DOT_RING_CSS_PX,
   nearbyFrameRadiusMetres,
@@ -19734,7 +19735,7 @@ test("the fan-out is deterministic and moves only a dot that would touch another
 for (const tilted of [false, true]) {
   for (const count of [3, 5]) {
     test(`${count} finds on one spot, ${tilted ? "gentle tilt" : "flat"}: their dots fan out, no two touch and each stays within one dot's width of its spot`, () => {
-      const extraTrees = Array.from({ length: count }, (_, i) => ({ index: 40 + i, name: `Stack ${i}`, north: 20, east: 0, recordNumber: `${9300 + i}` }));
+      const extraTrees = Array.from({ length: count }, (_, i) => ({ index: 40 + i, name: `Stack ${i}`, north: 60, east: 0, recordNumber: `${9300 + i}` }));
       dotsScene({ kind: "trees", tilted, extraTrees });
       const api = dotsApi();
       const layout = api.nearbyDotLayout(dotsToScreen(tilted)).map((dot) => ({ ...dot }));
@@ -19895,6 +19896,29 @@ test("every row type with a map point gets a dot: trees, places and cows, drawn 
   const arcs = ctx.calls.filter((c) => c.name === "arc");
   assert.ok(arcs.some((c) => Math.abs(c.args[2] - (app.NEARBY_DOT_DIAMETER_CSS_PX * dpr) / 2) <= app.NEARBY_DOT_RING_CSS_PX * dpr), "24 px across");
 });
+
+for (const tilted of [false, true]) {
+  test(`${tilted ? "in the gentle tilt" : "flat"} a find a few metres from you has its dot nudged clear of the blue You dot, and the others stay on their trees`, () => {
+    dotsScene({ kind: "trees", tilted, extraTrees: [{ index: 31, name: "Underfoot", north: 4, east: 3, recordNumber: "9101" }] });
+    const dpr = app.pixelRatio();
+    const toScreen = dotsToScreen(tilted);
+    const user = toScreen(app.state.userLocation.point);
+    const layout = dotsApi().nearbyDotLayout(toScreen).map((dot) => ({ ...dot }));
+    const under = layout.find((dot) => dot.item.commonName === "Underfoot");
+    assert.ok(under && under.rank === 1, "precondition: the nearest find is the one underfoot");
+    assert.ok(Math.hypot(under.trueX - user.x, under.trueY - user.y) < app.NEARBY_DOT_DIAMETER_CSS_PX / 2 * dpr, "precondition: its tree is under the You dot");
+    const clear = (app.NEARBY_DOT_DIAMETER_CSS_PX / 2 + app.NEARBY_DOT_USER_CLEARANCE_CSS_PX) * dpr;
+    assert.ok(Math.hypot(under.x - user.x, under.y - user.y) >= clear - 1e-6, "the dot sits clear of the You dot");
+    assert.ok(Math.hypot(under.x - under.trueX, under.y - under.trueY) <= app.NEARBY_DOT_DIAMETER_CSS_PX * dpr + 1e-6, "and within one diameter of its tree");
+    const diameter = app.NEARBY_DOT_DIAMETER_CSS_PX * dpr;
+    for (const dot of layout) {
+      if (dot === under) continue;
+      const crowded = layout.some((other) => other !== dot && Math.hypot(other.trueX - dot.trueX, other.trueY - dot.trueY) < diameter) || Math.hypot(dot.trueX - user.x, dot.trueY - user.y) < clear;
+      if (!crowded) assert.ok(!dot.nudged, `dot ${dot.rank} touches nothing and stays on its tree`);
+    }
+    assert.ok(layout.some((dot) => dot !== under && !dot.nudged), "precondition: the check covers at least one dot left alone");
+  });
+}
 
 test("a high-value tree's dot keeps the gold cue, and only that dot", () => {
   dotsScene({ kind: "trees" });
