@@ -998,17 +998,23 @@ globalThis.__forestFindsTest = {
   // Model the real bottom-sheet instead: open, it covers the lower ~48% of the stage (the
   // figure the inspector-open test below already assumed in a comment); minimized, it is
   // effectively off the canvas and leaves the whole stage visible.
-  const STAGE_WIDTH = 1000;
-  const STAGE_HEIGHT = 800;
+  // The stage the stubs describe. setTestStage changes it (a phone with its sheet open, a desktop with its side panel) and
+  // resetData puts the default back.
+  const stage = { width: 1000, height: 800, panel: false };
   if (api.els.inspector) {
     api.els.inspector.getBoundingClientRect = function inspectorRect() {
-      const height = this.classList.contains("minimized") ? 0 : STAGE_HEIGHT * 0.48;
+      if (stage.panel) {
+        // Desktop: the sheet is a panel down the right-hand side.
+        const width = this.classList.contains("minimized") ? 0 : 404;
+        return { left: stage.width - width, top: 0, right: stage.width, bottom: stage.height, width, height: stage.height };
+      }
+      const height = this.classList.contains("minimized") ? 0 : stage.height * 0.48;
       return {
         left: 0,
-        top: STAGE_HEIGHT - height,
-        right: STAGE_WIDTH,
-        bottom: STAGE_HEIGHT,
-        width: STAGE_WIDTH,
+        top: stage.height - height,
+        right: stage.width,
+        bottom: stage.height,
+        width: stage.width,
         height,
       };
     };
@@ -1022,16 +1028,33 @@ globalThis.__forestFindsTest = {
   const NAV_BAR_HEIGHT = 74;
   if (api.els.inspectorActions) {
     api.els.inspectorActions.getBoundingClientRect = function navRect() {
+      // On desktop the bar sits above the side panel, inside it: it takes no map of its own.
+      const height = stage.panel ? 0 : NAV_BAR_HEIGHT;
       return {
-        left: 0,
-        top: STAGE_HEIGHT - NAV_BAR_HEIGHT,
-        right: STAGE_WIDTH,
-        bottom: STAGE_HEIGHT,
-        width: STAGE_WIDTH,
-        height: NAV_BAR_HEIGHT,
+        left: stage.panel ? stage.width : 0,
+        top: stage.height - height,
+        right: stage.width,
+        bottom: stage.height,
+        width: stage.panel ? 0 : stage.width,
+        height,
       };
     };
   }
+
+  // The map stage and canvas the unit DOM reports, resized: used by tests that need a particular viewport.
+  api.setTestStage = (width, height, panel = false) => {
+    stage.width = width;
+    stage.height = height;
+    stage.panel = panel;
+    for (const el of [api.els.canvas, api.els.mapStage]) {
+      if (!el) continue;
+      el.clientWidth = width;
+      el.clientHeight = height;
+    }
+    api.els.canvas.width = width;
+    api.els.canvas.height = height;
+    api.resizeCanvas();
+  };
 
   return api;
 }
@@ -1132,6 +1155,8 @@ function resetData(app) {
   app.stopCalibrationViewportSync();
   app.state.tiltBetaSmoothed = 0;
   app.state.tiltBetaTarget = 0;
+  // The default stage: 1000 x 800 with the bottom sheet open (a test may have set a phone or a desktop one).
+  app.setTestStage(1000, 800, false);
   // Full 3D is never offered to users; the tilt tests below exercise its code path directly.
   app.state.map3dEnabled = true;
   // The scale ease integrates against this timestamp (resolveHeadingUpTargetScale); a value
@@ -19523,6 +19548,326 @@ test("without a pivot the same big deliberate zoom still eases the camera centre
   assert.ok(Math.min(...ys) < 152 - 20 || Math.max(...ys) > 233 + 20,
     `the centre-eased arc throws an off-centre marker out of its band: ${Math.min(...ys)}..${Math.max(...ys)}`);
 });
+
+// --- Nearby's five nearest finds as numbered dots -----------------------------------------------------------------------
+//
+// On the default Nearby frame (plain Nearby, auto zoom on, no browse) the five nearest rows are drawn as numbered dots,
+// 1 to 5 by distance, instead of pins: they are left out of the grouping, so none of them sits inside a count badge,
+// and a dot that would touch another is nudged clear (a leader joins it to its tree). Any row type with a map point
+// gets one. After a zoom gesture, a browse, a selection, an expanded group or a secondary screen the normal pins
+// and badges are back.
+function dotsApi() {
+  for (const name of ["nearbyDotsApply", "nearbyDotRows", "nearbyDotLayout", "drawNearbyDots", "findDotHit"]) {
+    assert.equal(typeof app[name], "function", `the numbered dots are not built yet: app.${name} is missing`);
+  }
+  return app;
+}
+
+// Plain Nearby on a 390 x 844 phone with its sheet open, flat or in the gentle tilt, camera on the default frame.
+//  trees:  a trio of trees 1-2 m apart 100 m out, four more rows clear of it, and filler to be grouped.
+//  parade: the owner's scene -- a restaurant and two shops within 10 m of each other, 162 to 168 m out, 'Everything', a 2 min walk.
+//  mixed:  two trees, two places and a cow, so every pin code path has a dot.
+function dotsScene({ kind, tilted = false }) {
+  resetData(app);
+  app.setTestStage(390, 844, false);
+  app.state.map3dEnabled = false;
+  app.state.dataLoaded = true;
+  app.state.userInMapArea = true;
+  app.state.userLocation = { ...makePoint(app, 51.665, 0.045), isDefault: false };
+  app.state.tiltBetaSmoothed = tilted ? 35 : 0;
+  app.state.tiltBetaTarget = tilted ? 35 : 0;
+  for (const key of ["compassHeading", "compassHeadingTarget", "renderedNavigationHeading"]) app.state[key] = 0;
+  const at = (north, east) => makePoint(app, 51.665 + north / 111320, 0.045 + east / (111320 * Math.cos(51.665 * Math.PI / 180)));
+  const tree = (i, name, north, east) => ({ id: `dot-${i}`, recordNumber: `${9500 + i}`, commonName: name, ...at(north, east) });
+  if (kind === "trees") {
+    app.state.overviewFilters = ["trees"];
+    [[100, 0], [100, 1.5], [101, 0], [-120, 30], [60, -150], [-200, -60], [180, 90], [-90, 220], [250, 20]]
+      .forEach(([n, e], i) => app.state.trees.push(tree(i, i % 2 ? "Common Beech" : "English Oak", n, e)));
+  } else if (kind === "parade") {
+    app.state.overviewFilters = app.FILTER_SUBFILTERS.map((subfilter) => subfilter.key);
+    app.state.walkingDistanceMinutes = 2.4; // "2 min": Onest's 168 m is inside it
+    app.state.landmarks.push(
+      { id: "hillside", name: "Hillside Tandoori", category: "restaurant", ...at(162, 0) },
+      { id: "lidl", name: "Lidl", category: "supermarket", ...at(165, 6) },
+      { id: "onest", name: "Onest", category: "convenience", ...at(168, 3) },
+    );
+  } else {
+    app.state.overviewFilters = ["trees", "cows", "pubs", "shops"];
+    app.state.trees.push(tree(0, "English Oak", 70, 0), tree(1, "Common Beech", -60, 40));
+    app.state.landmarks.push({ id: "pub", name: "The Pub", category: "pub", ...at(30, -50) }, { id: "shop", name: "Corner Shop", category: "convenience", ...at(-20, -90) });
+    app.state.cows.push({ serialNo: "cow-1", ...at(120, 80) });
+  }
+  app.selectOverview();
+  refitNearbyCamera();
+}
+
+const dotsToScreen = (tilted) => (tilted ? app.worldToScreenForOverlayTilted : app.worldToScreen);
+const rowsByDistance = () => app.nearbyFrameRows().slice().sort((a, b) => a.metres - b.metres);
+const markersAtCamera = (lookup) => { app.resetMarkerGroupMemory(); const m = app.buildMapMarkers(lookup, app.worldToScreen); app.resetMarkerGroupMemory(); return m; };
+const plainLookup = (items) => ({
+  tree: new Set(items.filter((it) => it.commonName)), landmark: new Set(items.filter((it) => it.category)),
+  cow: new Set(items.filter((it) => it.serialNo)), path: new Set(), water: new Set(),
+});
+
+// A 2D context that records what is drawn and with which styles.
+function dotRecordingContext() {
+  const store = {};
+  const calls = [];
+  return new Proxy(store, {
+    get(target, prop) {
+      if (prop === "calls") return calls;
+      if (prop in target) return target[prop];
+      if (prop === "measureText") return () => ({ width: 24, actualBoundingBoxAscent: 8, actualBoundingBoxDescent: 0 });
+      return (...args) => { calls.push({ name: prop, args, fillStyle: target.fillStyle, strokeStyle: target.strokeStyle, lineWidth: target.lineWidth, font: target.font }); };
+    },
+    set(target, prop, value) { target[prop] = value; return true; },
+  });
+}
+
+for (const kind of ["trees", "parade"]) {
+  for (const tilted of [false, true]) {
+    test(`default Nearby, ${kind} scene, ${tilted ? "gentle tilt" : "flat"}: the nearest finds are numbered dots, never members of a badge, and no two touch`, () => {
+      dotsScene({ kind, tilted });
+      const rows = rowsByDistance();
+      // The scene is dense: with the rows among the pins, at least two of them share one marker (the badge the owner saw).
+      const dense = markersAtCamera(plainLookup(rows.map((row) => row.item)));
+      assert.ok(dense.some((marker) => marker.items.length > 1), "precondition: today the nearest finds are grouped into a badge");
+      if (kind === "parade") {
+        assert.equal(dense.length === 1 && dense[0].items.length, 3, "precondition: one badge '3' holds all three places");
+        assert.ok(["restaurants", "shops"].every((filter) => rows.some((row) => row.kind === filter)), "a restaurant and a shop, two different filters, are among the rows");
+      }
+      const api = dotsApi();
+      assert.equal(api.nearbyDotsApply(), true, "the default frame draws dots");
+      const layout = api.nearbyDotLayout(dotsToScreen(tilted)).map((dot) => ({ ...dot }));
+      assert.deepEqual(layout.map((dot) => dot.rank), rows.map((_, i) => i + 1), "numbered 1 to n by distance rank");
+      assert.deepEqual(layout.map((dot) => dot.item), rows.map((row) => row.item), "each dot is that row's find");
+      if (kind === "parade") assert.deepEqual(layout.map((dot) => dot.item.name), ["Hillside Tandoori", "Lidl", "Onest"], "162, 165 and 168 m");
+      // Excluded from grouping: none of the dots' finds is among the pins, so none can be in a badge.
+      const lookup = app.activeIconLookup();
+      const markers = markersAtCamera(lookup);
+      for (const row of rows) {
+        assert.ok(!lookup[row.type].has(row.item), `${row.item.name || row.item.commonName} is not among the pins`);
+        assert.ok(!markers.some((marker) => marker.items.includes(row.item)), "and is in no marker");
+      }
+      // Fanned out: every dot within one diameter of its true spot, and no two touching.
+      const dpr = app.pixelRatio();
+      const diameter = app.NEARBY_DOT_DIAMETER_CSS_PX * dpr;
+      for (const dot of layout) assert.ok(Math.hypot(dot.x - dot.trueX, dot.y - dot.trueY) <= diameter + 1e-6, "no dot is more than one diameter from its spot");
+      for (let i = 0; i < layout.length; i += 1) {
+        for (let j = i + 1; j < layout.length; j += 1) {
+          assert.ok(Math.hypot(layout[i].x - layout[j].x, layout[i].y - layout[j].y) >= diameter - 1e-6, `dots ${i + 1} and ${j + 1} do not touch`);
+        }
+      }
+    });
+  }
+}
+
+test("the dots are numbered by distance, ties by the finds' keys", () => {
+  dotsScene({ kind: "trees" });
+  // Two more trees at exactly the same spot (same distance): the lower key is the lower number.
+  const spot = app.state.trees[0];
+  app.state.trees.push({ id: "tie-a", recordNumber: "9001", commonName: "Tie A", latitude: spot.latitude, longitude: spot.longitude, point: spot.point });
+  app.state.trees.push({ id: "tie-b", recordNumber: "9000", commonName: "Tie B", latitude: spot.latitude, longitude: spot.longitude, point: spot.point });
+  app.selectOverview();
+  refitNearbyCamera();
+  const rows = dotsApi().nearbyDotRows();
+  const sameSpot = rows.filter((row) => row.item.latitude === spot.latitude && row.item.longitude === spot.longitude);
+  assert.ok(sameSpot.length >= 3, "precondition: the tied finds are among the five");
+  const keys = sameSpot.map((row) => app.treeHashKey(row.item));
+  assert.deepEqual(keys, keys.slice().sort(), "tied finds are numbered in key order");
+  assert.deepEqual(rows.map((row) => row.rank), rows.map((_, i) => i + 1), "ranks run 1 to n with no gaps");
+});
+
+test("the fan-out is deterministic and moves only a dot that would touch another", () => {
+  dotsScene({ kind: "trees" });
+  const api = dotsApi();
+  const first = api.nearbyDotLayout(app.worldToScreen).map((dot) => ({ ...dot }));
+  const second = api.nearbyDotLayout(app.worldToScreen).map((dot) => ({ ...dot }));
+  assert.deepEqual(second, first, "the same camera lays the same dots out");
+  const dpr = app.pixelRatio();
+  const diameter = app.NEARBY_DOT_DIAMETER_CSS_PX * dpr;
+  const moved = first.filter((dot) => dot.nudged);
+  assert.ok(moved.length >= 1, "precondition: the trio's dots touch, so some are nudged");
+  for (const dot of first) {
+    const touches = first.some((other) => other !== dot && Math.hypot(other.trueX - dot.trueX, other.trueY - dot.trueY) < diameter);
+    if (!touches) assert.ok(!dot.nudged && dot.x === dot.trueX && dot.y === dot.trueY, `dot ${dot.rank} touches nothing and stays on its tree`);
+  }
+});
+
+test("a tap on a dot opens that find: the dot wins over everything beneath, the nearest centre wins, and the target is 44 px", () => {
+  dotsScene({ kind: "parade" });
+  const api = dotsApi();
+  const dpr = app.pixelRatio();
+  const layout = api.nearbyDotLayout(app.worldToScreen).map((dot) => ({ ...dot }));
+  assert.equal(layout.length, 3);
+  const radius = app.NEARBY_DOT_HIT_RADIUS_CSS_PX * dpr;
+  assert.equal(app.NEARBY_DOT_HIT_RADIUS_CSS_PX, 22, "a 44 px target");
+  const away = (dot) => {
+    const others = layout.filter((other) => other !== dot);
+    const cx = others.reduce((sum, o) => sum + o.x, 0) / others.length, cy = others.reduce((sum, o) => sum + o.y, 0) / others.length;
+    const len = Math.hypot(dot.x - cx, dot.y - cy) || 1;
+    return { x: (dot.x - cx) / len, y: (dot.y - cy) / len };
+  };
+  for (const dot of layout) {
+    const dir = away(dot);
+    for (const [distance, expectHit] of [[0, true], [radius - 1 * dpr, true], [radius + 1 * dpr, false]]) {
+      const point = { x: dot.x + dir.x * distance, y: dot.y + dir.y * distance };
+      const hit = api.findDotHit(point);
+      if (expectHit) {
+        assert.ok(hit && hit.item === dot.item && hit.type === "landmark", `a tap ${(distance / dpr).toFixed(0)} px from dot ${dot.rank} is that place`);
+        assert.equal(app.findHit(point, app.screenToWorld(point.x, point.y)).item, dot.item, "findHit resolves it the same way");
+      } else {
+        assert.equal(api.findDotHit(point), null, "beyond 22 px it is not the dot");
+      }
+    }
+  }
+  // Between two dots the nearer centre wins.
+  const [a, b] = layout;
+  const near = (t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+  assert.equal(api.findDotHit(near(0.4)).item, a.item);
+  assert.equal(api.findDotHit(near(0.6)).item, b.item);
+  // The map tap selects it exactly as a pin tap would.
+  const target = layout[2];
+  app.handleMapClick({ clientX: (target.x - app.state.canvasInsetX) / dpr, clientY: (target.y - app.state.canvasInsetY) / dpr });
+  assert.equal(app.state.selected && app.state.selected.item, target.item, "the tap opens Onest");
+  assert.equal(app.state.selected.type, "landmark");
+});
+
+const DOT_GATES = [
+  ["a zoom gesture", () => app.markNearbyAutoZoomOff()],
+  ["browsing a spot", () => app.setNearbyAnchor(51.6652, 0.0452, app.projectLonLat(0.0452, 51.6652))],
+  ["a selected find", () => { app.state.selected = { type: "tree", item: app.state.trees[3] }; }],
+  ["an expanded group", () => { app.state.clusterExpanded = { itemType: "tree", items: app.state.trees.slice(0, 3) }; }],
+  ["a secondary screen", () => { app.state.filterScreenOpen = true; }],
+  ["no rows", () => { app.state.trees = []; app.selectOverview(); }],
+];
+for (const [gate, apply] of DOT_GATES) {
+  test(`the dots exist only on the default frame: gone after ${gate}`, () => {
+    dotsScene({ kind: "trees" });
+    const api = dotsApi();
+    assert.equal(api.nearbyDotsApply(), true, "precondition: the dots are on");
+    apply();
+    assert.equal(api.nearbyDotsApply(), false, "gone");
+    assert.equal(api.nearbyDotRows().length, 0);
+    assert.equal(api.nearbyDotLayout(app.worldToScreen).length, 0);
+    assert.equal(api.findDotHit({ x: 0, y: 0 }), null);
+  });
+}
+
+test("the pin lookup leaves the five out while the dots are on, holds them again when they are off, and is cached", () => {
+  dotsScene({ kind: "trees" });
+  const api = dotsApi();
+  const rows = rowsByDistance();
+  const on = app.activeIconLookup();
+  assert.equal(app.activeIconLookup(), on, "one lookup object while nothing changes, so the pan cache stays valid");
+  for (const row of rows) assert.ok(!on.tree.has(row.item), "the five are not pins");
+  assert.ok(app.state.trees.slice(5).some((t) => on.tree.has(t)), "everything else is");
+  app.markNearbyAutoZoomOff(); // a zoom gesture
+  assert.equal(api.nearbyDotsApply(), false);
+  const off = app.activeIconLookup();
+  assert.notEqual(off, on, "a different lookup");
+  for (const row of rows) assert.ok(off.tree.has(row.item), "the five are pins again");
+  app.resetNearbyAutoZoom();
+  const again = app.activeIconLookup();
+  for (const row of rows) assert.ok(!again.tree.has(row.item), "and leave again when the default frame returns");
+  assert.equal(app.activeIconLookup(), again);
+});
+
+test("after a zoom gesture the badge returns: the parade's three places are one marker again", () => {
+  dotsScene({ kind: "parade" });
+  assert.equal(markersAtCamera(app.activeIconLookup()).length, 0, "with the dots the three are not among the pins");
+  app.markNearbyAutoZoomOff();
+  const markers = markersAtCamera(app.activeIconLookup());
+  assert.equal(markers.length, 1, "one badge");
+  assert.equal(markers[0].items.length, 3, "'3'");
+});
+
+test("the list's number chips are on exactly the five dot rows, numbered by distance wherever those rows sit in the list", () => {
+  dotsScene({ kind: "trees" });
+  const api = dotsApi();
+  const entries = app.overviewItemsForActiveFilter().slice().sort((a, b) => a.metres - b.metres);
+  const reordered = entries.slice(0, 5).reverse().concat(entries.slice(5)); // heads-up ordering can read 5 4 3 2 1
+  const chips = (html) => [...html.matchAll(/<li>[\s\S]*?<\/li>/g)].map((m) => {
+    const chip = m[0].match(/<span class="nearest-rank" aria-hidden="true">(\d)<\/span>/);
+    return chip ? Number(chip[1]) : null;
+  });
+  assert.deepEqual(chips(app.renderNearestItemsHtml(reordered)), [5, 4, 3, 2, 1].concat(entries.slice(5).map(() => null)), "chips follow the finds, not the positions");
+  assert.deepEqual(api.nearbyDotRows().map((row) => row.rank), [1, 2, 3, 4, 5]);
+  app.markNearbyAutoZoomOff();
+  assert.ok(chips(app.renderNearestItemsHtml(reordered)).every((chip) => chip === null), "no dots, no chips");
+  dotsScene({ kind: "parade" });
+  const parade = app.overviewItemsForActiveFilter().slice().sort((a, b) => a.metres - b.metres);
+  assert.deepEqual(parade.map((entry) => entry.item.name), ["Hillside Tandoori", "Lidl", "Onest"]);
+  assert.deepEqual(chips(app.renderNearestItemsHtml(parade)), [1, 2, 3], "the parade's rows read 1, 2, 3");
+});
+
+test("every row type with a map point gets a dot: trees, places and cows, drawn white with a dark green ring and a dark green digit", () => {
+  dotsScene({ kind: "mixed" });
+  const api = dotsApi();
+  const rows = rowsByDistance();
+  assert.deepEqual(new Set(rows.map((row) => row.type)), new Set(["tree", "landmark", "cow"]), "precondition: the five cross categories");
+  const dpr = app.pixelRatio();
+  const ctx = dotRecordingContext();
+  api.drawNearbyDots(ctx, app.worldToScreen, false);
+  const digits = ctx.calls.filter((c) => c.name === "fillText").map((c) => c.args[0]);
+  assert.deepEqual(digits, ["1", "2", "3", "4", "5"], "digits 1 to 5, nearest first");
+  const fills = ctx.calls.filter((c) => c.name === "fill" && /^(#fff|#ffffff|white)$/i.test(String(c.fillStyle)));
+  assert.equal(fills.length, 5, "five white dots (the count badges are dark green: the inverse)");
+  const rings = ctx.calls.filter((c) => c.name === "stroke" && c.strokeStyle === "#233d30");
+  assert.equal(rings.length, 5, "each with a dark green ring");
+  assert.ok(ctx.calls.filter((c) => c.name === "fillText").every((c) => c.fillStyle === "#233d30"), "and a dark green digit");
+  const arcs = ctx.calls.filter((c) => c.name === "arc");
+  assert.ok(arcs.some((c) => Math.abs(c.args[2] - (app.NEARBY_DOT_DIAMETER_CSS_PX * dpr) / 2) < 1), "24 px across");
+});
+
+test("a high-value tree's dot keeps the gold cue, and only that dot", () => {
+  dotsScene({ kind: "trees" });
+  const api = dotsApi();
+  const gold = rowsByDistance()[3].item;
+  const original = app.swapGlobalFunction("communityTreeHighValue", (tree) => tree === gold);
+  try {
+    const ctx = dotRecordingContext();
+    api.drawNearbyDots(ctx, app.worldToScreen, false);
+    const goldStrokes = ctx.calls.filter((c) => c.name === "stroke" && String(c.strokeStyle).includes("197, 139, 0"));
+    assert.equal(goldStrokes.length, 1, "one gold ring, on the high-value tree's dot");
+  } finally {
+    app.swapGlobalFunction("communityTreeHighValue", original);
+  }
+});
+
+for (const tilted of [false, true]) {
+  test(`${tilted ? "in the gentle tilt" : "flat"} a dot is drawn at its tree's projected spot and keeps its size, and a dot beside you steps the You label aside`, () => {
+    dotsScene({ kind: "trees", tilted });
+    const dpr = app.pixelRatio();
+    // A tree 4 m east of you: its dot sits right where the label would go.
+    const beside = { id: "beside", recordNumber: "9100", commonName: "Beside", ...makePoint(app, 51.665, 0.045 + 4 / (111320 * Math.cos(51.665 * Math.PI / 180))) };
+    app.state.trees.push(beside);
+    app.selectOverview();
+    refitNearbyCamera();
+    const api = dotsApi();
+    const toScreen = dotsToScreen(tilted);
+    const ctx = dotRecordingContext();
+    api.drawNearbyDots(ctx, toScreen, tilted);
+    const arcs = ctx.calls.filter((c) => c.name === "arc");
+    assert.ok(arcs.length >= 5, "the dots are drawn");
+    const dotRect = (() => {
+      const dot = api.nearbyDotLayout(toScreen).find((d) => d.item === beside);
+      const r = app.NEARBY_DOT_DIAMETER_CSS_PX * dpr / 2;
+      assert.ok(Math.abs(dot.trueX - toScreen(beside.point).x) < 1e-6 && Math.abs(dot.trueY - toScreen(beside.point).y) < 1e-6, "its true spot is the projected point");
+      return { left: dot.x - r, right: dot.x + r, top: dot.y - r, bottom: dot.y + r };
+    })();
+    assert.ok(arcs.every((c) => Math.abs(c.args[2] - app.NEARBY_DOT_DIAMETER_CSS_PX * dpr / 2) < 1 || c.args[2] > app.NEARBY_DOT_DIAMETER_CSS_PX * dpr / 2 - 3 * dpr), "no dot changes size with the tilt");
+    // Then the label, over the same frame's markers: it is drawn, and it overlaps no dot.
+    app.state.userInMapArea = true;
+    app.drawUser(ctx, toScreen, tilted, "label");
+    const label = ctx.calls.filter((c) => c.name === "fillText" && c.args[0] === "You");
+    assert.equal(label.length, 1, "the You label is still drawn");
+    const [, x, baseline] = [null, label[0].args[1], label[0].args[2]];
+    const box = { left: x, right: x + 24, top: baseline - 8, bottom: baseline };
+    const overlaps = box.left < dotRect.right && dotRect.left < box.right && box.top < dotRect.bottom && dotRect.top < box.bottom;
+    assert.equal(overlaps, false, "and it is not drawn over the dot beside you");
+  });
+}
 
 runRegisteredTests().catch((error) => {
   console.error(error);
