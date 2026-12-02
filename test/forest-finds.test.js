@@ -1044,7 +1044,6 @@ function resetData(app) {
   app.reconcileMarkerPauses();
   app.state.dataLoaded = true;
   app.state.selectionTransition.viewportPending = false;
-  app.state.inspectorMinimizeTransitionPending = false;
   app.state.selectionTransition.mapHeld = false;
   app.state.selectionTransition.startedAt = null;
   app.state.selectionTransition.outgoingIconLookup = null;
@@ -5648,7 +5647,7 @@ test("heading-up mode applies CSS delta rotation between redraws", () => {
   assert.match(app.els.canvas.style.transformOrigin, /px/, "canvas transform origin should follow user location");
 });
 
-test("returning to nearby waits for inspector expansion before starting the nearby camera move", async () => {
+test("returning to nearby expands the inspector and starts the refit together", () => {
   resetData(app);
   app.state.userLocation = makePoint(app, 0, 0);
   app.state.trees.push({ id: "near-tree", commonName: "Near tree", ...makePoint(app, 0.001, 0) });
@@ -5659,12 +5658,9 @@ test("returning to nearby waits for inspector expansion before starting the near
   app.goToInitialView();
 
   assert.equal(app.state.selected, null);
-  assert.equal(app.state.viewportAnimationTo, null, "nearby refit should wait until inspector expansion settles");
-
-  await new Promise((resolve) => setTimeout(resolve, 240));
-
-  assert.ok(app.state.viewportAnimationTo, "nearby refit should begin after the inspector transition window");
-  assert.ok(app.state.viewportAnimationDuration > 0, "nearby refit should animate once the inspector settles");
+  assert.equal(app.els.inspector.classList.contains("minimized"), false, "the panel expands");
+  assert.ok(app.state.viewportAnimationTo, "the nearby refit starts at once, not after the panel's transition");
+  assert.ok(app.state.viewportAnimationDuration > 0, "the nearby refit animates alongside the panel");
 });
 
 test("returning to nearby from a tilted selected-item navigation re-fits the camera immediately without flattening tilt first", () => {

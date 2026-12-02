@@ -21,7 +21,7 @@ function openSettings() {
   bindSettingsHandlers();
   fillTesterId();
   fillSettingsAccount();
-  setInspectorMinimized(false);
+  springInspectorBack();
   updateCompassOverlay();
   syncHashFromSelection();
   requestDraw();

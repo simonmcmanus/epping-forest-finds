@@ -420,7 +420,6 @@ const state = {
     outgoingIconLookup: null,
     outgoingStartOpacity: 1,
   },
-  inspectorMinimizeTransitionPending: false,
   selectionMapTransitionToken: null,
   viewportAnimationFrame: null,
   viewportAnimationFrom: null,
@@ -2066,16 +2065,43 @@ function bestVisibleCanvasRect({ assumeInspectorOpen = false } = {}) {
   return selected.sort((a, b) => (b.width * b.height) - (a.width * a.height))[0] || full;
 }
 
+// The box the sheet settles at once it is open and its height transition has finished, read from a
+// hidden, transition-free shallow copy so the live sheet (and any animation running on it) is not touched.
+// The sheet's height is explicit (the default or the reader's dragged height), so the copy needs no content.
+function settledExpandedInspectorRect() {
+  const live = els.inspector;
+  if (!live.parentNode || typeof live.cloneNode !== "function") {
+    // No copy to measure: read the live box with the minimised class lifted, as it would be once open.
+    const wasMinimized = live.classList.contains("minimized");
+    if (wasMinimized) live.classList.remove("minimized");
+    const rect = live.getBoundingClientRect();
+    if (wasMinimized) live.classList.add("minimized");
+    return rect;
+  }
+  const probe = live.cloneNode(false);
+  probe.removeAttribute("id");
+  probe.classList.remove("minimized", "sheet-shake", "is-dragging");
+  probe.style.transition = "none";
+  probe.style.animation = "none";
+  probe.style.visibility = "hidden";
+  probe.style.pointerEvents = "none";
+  live.parentNode.insertBefore(probe, live);
+  const rect = probe.getBoundingClientRect();
+  probe.remove();
+  return rect;
+}
+
 function inspectorCanvasOverlapRect({ assumeInspectorOpen = false } = {}) {
   const inspectorVisible = Boolean(els.inspector) && !els.inspector.hidden;
   const navVisible = Boolean(els.inspectorActions) && !els.inspectorActions.hidden;
   if (!inspectorVisible && !navVisible) return null;
   if (!assumeInspectorOpen && _overlapRectCache !== undefined) return _overlapRectCache;
 
-  const wasMinimized = inspectorVisible && els.inspector.classList.contains("minimized");
-  if (assumeInspectorOpen && wasMinimized) {
-    els.inspector.classList.remove("minimized");
-  }
+  // assumeInspectorOpen asks for the footprint the sheet is about to settle at, not the one it has
+  // right now: a sheet that is expanding (or springing back from a dragged height) is mid-transition
+  // and its live box is neither the start nor the end. settledExpandedInspectorRect reads the end state
+  // without disturbing the running transition, so a camera move can be aimed at it from the first frame.
+  const settledInspector = assumeInspectorOpen && inspectorVisible ? settledExpandedInspectorRect() : null;
 
   // The canvas sits at its stage's origin, so a stage-relative offset is already a bitmap offset.
   const canvasRect = (els.mapStage || els.canvas).getBoundingClientRect();
@@ -2084,13 +2110,9 @@ function inspectorCanvasOverlapRect({ assumeInspectorOpen = false } = {}) {
   // the union of both footprints, not just the sheet's. They don't overlap in normal layout, so
   // this is just the bounding box of whichever of the two is present.
   const rects = [
-    inspectorVisible ? els.inspector.getBoundingClientRect() : null,
+    inspectorVisible ? (settledInspector || els.inspector.getBoundingClientRect()) : null,
     navVisible ? els.inspectorActions.getBoundingClientRect() : null,
   ].filter(Boolean);
-
-  if (assumeInspectorOpen && wasMinimized) {
-    els.inspector.classList.add("minimized");
-  }
 
   const unionRect = {
     left: Math.min(...rects.map((r) => r.left)),
@@ -2519,7 +2541,7 @@ function openCommunity() {
   els.inspectorType.textContent = "Checks, points and new trees";
   transitionInspectorBody(communityScreenHtml(), "forward");
   communityOpenContributions();
-  setInspectorMinimized(false);
+  springInspectorBack();
   updateCompassOverlay();
   syncHashFromSelection();
   requestDraw();
@@ -6908,6 +6930,7 @@ function ensureOverviewTargetsVisible(options = {}) {
       durationMs: options.durationMs || OVERVIEW_TARGETS_DEFAULT_ANIMATION_MS,
       force: Boolean(options.force),
       stagePanThenZoom: Boolean(options.stagePanThenZoom),
+      assumeInspectorOpen: true,
     });
     return;
   }
