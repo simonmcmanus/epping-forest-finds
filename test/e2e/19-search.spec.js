@@ -201,6 +201,23 @@ test.describe("Searching the map", () => {
     await expect(page.locator("#mapSearchResults .nearest-item")).toHaveCount(0);
   });
 
+  test("the empty search screen offers example searches that can be tapped", async ({ page }) => {
+    await page.click("#searchToggle");
+
+    const examples = page.locator("#mapSearchResults .search-example");
+    await expect(examples).toHaveCount(5);
+    await expect(page.getByRole("button", { name: "Pub", exact: true })).toBeVisible();
+    await expect(page.locator("#mapSearchResults .nearest-item")).toHaveCount(0);
+
+    for (const label of ["Oak", "Pub", "Café", "Cow", "Forest Road"]) {
+      await page.fill("#mapSearchInput", "");
+      await page.getByRole("button", { name: label, exact: true }).click();
+      await expect(page.locator("#mapSearchInput")).toHaveValue(label);
+      await expect(page.locator("#mapSearchClear")).toBeVisible();
+      await expect(page.locator("#mapSearchResults .nearest-item").first(), `${label} finds results`).toBeVisible();
+    }
+  });
+
   test("clearing the field puts the prompt back", async ({ page }) => {
     await page.click("#searchToggle");
     await page.fill("#mapSearchInput", FIXTURE_PLACE);

@@ -379,6 +379,20 @@ function searchResultOffMap(result) {
     || screen.y < rect.y || screen.y > rect.y + rect.height;
 }
 
+// Tappable starting points for the empty Search screen; each label is a query the index matches.
+const SEARCH_EXAMPLES = [
+  { label: "Oak", icon: "tree" },
+  { label: "Pub", icon: "beer" },
+  { label: "Café", icon: "cafe" },
+  { label: "Cow", icon: "cow" },
+  { label: "Forest Road", icon: "road" },
+];
+
+function searchExamplesHtml() {
+  const items = SEARCH_EXAMPLES.map((example) => `<li><button class="search-example" type="button" data-search-example="${escapeHtml(example.label)}"><span class="search-example-icon" aria-hidden="true">${appIconHtml(example.icon)}</span><span>${escapeHtml(example.label)}</span></button></li>`).join("");
+  return `<ul class="search-examples" aria-label="Example searches">${items}</ul>`;
+}
+
 function searchResultsHtml(query) {
   // Trees or places still arriving: a miss now may match once they land, so the screen says so
   // rather than reporting "nothing matches" (the results re-run when that data arrives).
@@ -387,7 +401,7 @@ function searchResultsHtml(query) {
   const needle = normalizeSearchText(query);
   if (!needle) {
     updateSearchHighlight([]);
-    return `${loadingHtml}<p class="empty">Search for a tree tag or species, a shop, pub or café, a road, a trail, or anywhere else on the map.</p>`;
+    return `${loadingHtml}<p class="empty">Search for a tree tag or species, a shop, pub or café, a road, a trail, or anywhere else on the map.</p>${searchExamplesHtml()}`;
   }
   if (needle.length < SEARCH_MIN_QUERY_LENGTH) {
     updateSearchHighlight([]);
