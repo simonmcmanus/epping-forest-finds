@@ -17,17 +17,18 @@ function refreshOpenSearchResults() {
   if (state.searchScreenOpen && typeof renderSearchResults === "function") renderSearchResults();
 }
 
+// A fix that arrived while trees loaded skipped the walking radius grow-back (js/nav.js). Re-run it
+// once the trees are in state (not at the "done" step, which fires before they are: the ring would
+// still read as empty). Only with a real fix, as before: without one nothing ever grew the ring.
+function resumeWalkingRadiusGrowBackAfterTrees() {
+  if (!state.userLocation || typeof ensureWalkingRadiusCoversNearest !== "function") return false;
+  return ensureWalkingRadiusCoversNearest();
+}
+
 function setLoadStep(key, status, count) {
   loadStepStatus.set(key, status);
   // A finished or failed tree or place layer changes what Search can find (its loading note too).
   if ((key === "trees" || key === "places") && status !== "loading") refreshOpenSearchResults();
-  // Fixes that arrived while trees loaded skipped the grow-back (js/nav.js); re-run it once, as the
-  // watchPosition handler does, so a stationary reader's empty ring is not left unexpanded.
-  if (key === "trees" && status !== "loading"
-    && typeof ensureWalkingRadiusCoversNearest === "function"
-    && ensureWalkingRadiusCoversNearest()
-    && typeof isOverviewScreenActive === "function" && isOverviewScreenActive()
-    && typeof selectOverview === "function") selectOverview();
   const el = document.querySelector(`[data-load-step="${key}"]`);
   if (!el) return;
   el.classList.remove("pending", "loading", "done", "error");
@@ -225,6 +226,9 @@ async function loadMapData() {
       refreshNearestTreeForNearbyOrigin();
       if (typeof adventureMaybeShow === "function") window.setTimeout(adventureMaybeShow, 0);
     }
+
+    // The overview refresh below redraws the ring and list at the grown radius.
+    resumeWalkingRadiusGrowBackAfterTrees();
 
     if (state.dataLoaded) {
       state.bounds = calculateBounds();
