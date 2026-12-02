@@ -735,7 +735,7 @@ branches.
   landing and the bare `/nearby` index.** `staticFilterRailHtml()` (`scripts/generate-find-pages.js`)
   mirrors `filterRailHtml()` (`js/app.js`) with the same `filter-rail`/`rail-pills`/`rail-pill`
   structure, icons, labels and tick/cross states. Its pills are anchors before JavaScript boots,
-  so crawlers and no-JS visitors can still open a category view; the first "All nearby" link
+  so crawlers and no-JS visitors can still open a category view; the last "Everything" pill (the "All nearby" link)
   targets `/nearby?filters=false`. A category landing shows that group's subcategory pills,
   while bare `/nearby` shows top-level groups using the generated default filter set. Once JS
   boots, `swapStaticChipsForRail()` (`js/inspector.js`) replaces the server-rendered anchors with

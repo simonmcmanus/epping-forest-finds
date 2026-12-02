@@ -5,8 +5,6 @@ const crypto = require("crypto");
 const { EMPTY_SCORE } = require("./community-computed");
 const { loadDeviceOwners } = require("./community-links");
 
-const MAX_DEVICES_PER_ACCOUNT = 20;
-
 // The provider's subject id is never stored in the clear: the account key is its hash.
 function accountKey(sub) {
   return crypto.createHash("sha256").update(String(sub)).digest("hex").slice(0, 32);
@@ -27,10 +25,6 @@ async function linkDevice(store, account, deviceId) {
   const owner = await store.get(`devicelink/${deviceId}`);
   if (owner && owner.account !== account) return { ok: false, status: 409, error: "This device is already linked to another account." };
   if (!owner) {
-    // A soft cap: concurrent first links can overshoot it by a few, which is harmless.
-    if ((await store.list(markerPrefix(account))).length >= MAX_DEVICES_PER_ACCOUNT) {
-      return { ok: false, status: 409, error: "This account already has the most devices it can link." };
-    }
     await store.put(`devicelink/${deviceId}`, { account });
     const claimed = await store.get(`devicelink/${deviceId}`);
     if (!claimed || claimed.account !== account) return { ok: false, status: 409, error: "This device is already linked to another account." };
@@ -69,10 +63,6 @@ async function mergeAccounts(store, fromKey, intoKey) {
     const device = key.slice(prefix.length);
     const owner = await store.get(`devicelink/${device}`);
     if (owner && owner.account === from) devices.push(device);
-  }
-  const existing = (await store.list(markerPrefix(into))).length;
-  if (existing + devices.length > MAX_DEVICES_PER_ACCOUNT) {
-    return { ok: false, status: 409, error: "Together these sign-ins would have more devices than one account can hold." };
   }
   for (const device of devices) {
     await store.put(`devicelink/${device}`, { account: into });
@@ -125,4 +115,4 @@ function mergeScores(scores) {
   return merged;
 }
 
-module.exports = { accountKey, canonicalAccount, accountOf, mergeAccounts, linkDevice, devicesOfAccount, devicesForRequest, loadDeviceOwners, mergeScores, MAX_DEVICES_PER_ACCOUNT };
+module.exports = { accountKey, canonicalAccount, accountOf, mergeAccounts, linkDevice, devicesOfAccount, devicesForRequest, loadDeviceOwners, mergeScores };

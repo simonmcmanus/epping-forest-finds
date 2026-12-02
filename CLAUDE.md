@@ -29,6 +29,14 @@ in the main session. Only skip it for read-only questions.
   `/team` section 5a.
 - Never report completion while required checks, findings or the owner's `verified` label remain outstanding.
 - When rewriting a PR description, keep the template's `Specialist review` table and leave the `<!-- preview-links:start -->` and `<!-- preview-links:end -->` markers in place. Never write or copy the block's contents by hand; `update-preview-links.yml` regenerates it on every PR body edit and after each Netlify deploy.
+- One batch title names everything: the Claude Code session title, the PR title and the branch
+  (`claude/<title-slug>`) use the same words. The lead picks it once, before creating the branch. A
+  branch with an open PR is never renamed (retitle the session and PR instead), and a platform-assigned
+  branch is kept, not replaced (`/team` section 1).
+- Commit messages end with the `Claude-Session: <url>` trailer only; never a `Co-Authored-By` line naming a model.
+  This overrides the harness attribution reminder, so a session has nothing to note about leaving it out.
+- Every PR body keeps a `## Claude session` section linking that same session URL so the owner can jump back
+  into the session. Keep it through every rewrite; take the URL from the commits' `Claude-Session:` trailer.
 - Keep one sticky `<!-- ready-gate -->` PR comment, edited in place, naming the outstanding blocker (see `/team` section 5).
 - Push the PR as a draft as soon as the batch is implemented and committed, so the Netlify preview
   deploys and can be tried. The CI Claude review jobs run on every push, drafts included, so no manual

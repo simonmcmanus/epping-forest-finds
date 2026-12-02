@@ -62,13 +62,18 @@ jobs:
       # the commit step stages only test/e2e/__screenshots__/ and the rebase sees a clean tree.
       - name: Build pages before regenerating baselines
         run: npm run build
+      # `changed` rewrites only snapshots that fail the comparison (maxDiffPixelRatio in
+      # playwright.config.js) and still writes missing ones. `all` rewrote every PNG on each main
+      # push with fresh canvas/font noise, so baselines were random samples and unrelated PRs saw
+      # a few pixels of drift. Baselines now move only when a screen really changed; sub-tolerance
+      # drift is intentionally left alone.
       - name: Regenerate mobile snapshot baselines
         id: mobile
-        run: npx playwright test --project=mobile --grep "snapshot:" --update-snapshots=all
+        run: npx playwright test --project=mobile --grep "snapshot:" --update-snapshots=changed
         continue-on-error: true
       - name: Regenerate desktop snapshot baselines
         id: desktop
-        run: npx playwright test --project=desktop --grep "snapshot:" --update-snapshots=all
+        run: npx playwright test --project=desktop --grep "snapshot:" --update-snapshots=changed
         continue-on-error: true
       - name: Commit updated baselines
         # See the matching comments in ci.yml's visual-snapshots job: no [skip ci] (a regenerated

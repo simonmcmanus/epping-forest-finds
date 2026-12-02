@@ -429,14 +429,16 @@ describing the real map.
 ## Inline UI glyphs
 
 The five main-navigation buttons in `app.html` use consistent inline SVG outline
-glyphs: a pin for Nearby, magnifier for Search, sliders for Filters, speech
-bubble for Feedback and cog for Settings. They use `currentColor`, 2px strokes
+glyphs, in nav order: a pin for Nearby, magnifier for Search, cog for Settings,
+people for Community (speech bubble for Feedback while Community is off), and
+sliders for Filters (not a tab). They use `currentColor`, 2px strokes
 on a 24px viewBox, and persistent text labels. The navigation row uses 24px
 icons and minimum 60px-tall targets, scaled by `--icon-scale`; equal-width
 columns keep all five labels visible on narrow phones. Charcoal icons become
 white on the solid charcoal current-screen tile. These navigation glyphs do
 not use the illustrated PNG registry assets; screen headings retain those
-illustrations. No external icon library is loaded.
+illustrations. No external icon library is loaded. The nav's points total (`#navPoints`) is a digits-only badge
+with no glyph.
 
 The inspector's Back arrow remains inline SVG, with a 30px glyph in a 44px
 target beside the title. The Search heading retains `searchIconHtml()` in
@@ -505,8 +507,19 @@ top-left to #e2a13c bottom-right) and writes:
   and applies its own mask.
 - `favicon.png` — 128px, the oak on a gold tile with rounded corners, leaf at
   92% of the height so it still reads at 16px in a browser tab.
-  Linked from `app.html`, `admin.html`, `terms.html` and the generated reports
-  index.
+  Linked from `app.html`, `terms.html` and the generated reports index.
+- `admin-favicon.png` (128px, rounded) and `admin-apple-touch-icon.png` (180px,
+  square and opaque) — the same oak, sizing and rounding as the two above on a
+  teal gradient tile (#7fd1d6 top-left to #4aa7b5 bottom-right) instead of
+  gold. Measured at 16px (128px icon downscaled with LANCZOS, each leaf pixel
+  against the bare tile pixel, WCAG relative luminance): the leaf body is about
+  2.7:1 median (1.4:1 minimum, at its pale highlights) and the dark outline
+  about 5.3:1 median; the gold app icon measures 3.5:1 and 6.8:1. No 3:1 claim
+  is made for the body; the dark outline carries the shape. `admin.html` uses them as its
+  browser-tab favicon and iOS "Add to Home Screen" icon, so the admin is told
+  apart from the app at a glance in a tab strip or on a home screen. The admin
+  page has no manifest, so only iOS (via the Apple touch icon) uses the second
+  one. The in-page brand marks in `admin.html` still show the app icons.
 - `trees/logo.png` — a bare copy of the oak, used by the loading screen, the
   onboarding welcome step and the Ledger editions' favicon.
 - `assets/home/favicon.png` and `assets/home/apple-touch-icon.png` —

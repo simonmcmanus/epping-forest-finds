@@ -26,6 +26,18 @@ Sequential agents may share the batch worktree. For independent parallel work us
 and integrate locally before aggregate review. Never stack a branch on an unmerged PR. At most three
 implementers run at once; the lead owns integration and all pushes.
 
+Name the batch before creating the branch: a short sentence-case title with no type prefix, in the
+style of existing PR titles ("Raise repair-round cap from three to five"). The same words name three
+things: the Claude Code session title (rename the session if it differs; `set_session_title` in a
+cloud session), the PR title, and the branch, `claude/<slug>`. The slug is the title lowercased with
+each run of non-alphanumerics collapsed to one hyphen, cut to 50 characters at a word boundary (add
+`-2` if the name is taken). Choose the title once. If it changes after the branch is pushed, retitle
+the session and the PR and keep the branch: renaming a branch under an open PR closes the PR. When
+the platform has already assigned the branch and limits pushes to it (cloud sessions), keep that
+branch and make the session and PR titles match each other; never push to a second branch without the
+owner's permission. CI's issue agent keeps `claude/issue-<number>`, which it uses to find an existing
+PR.
+
 ## 2. Implement locally
 
 Dispatch scoped work with base SHA, branch/worktree, owned files, requirements, neighboring journeys,
@@ -74,7 +86,7 @@ contracts, broad conflict resolutions or uncertain impact require the full selec
 Use the contract's repair brief (previous/current SHA, delta, affected findings and dependencies)
 instead of repeating the initial briefing. Retain the original requirements and evidence references.
 
-The lead records attempts before dispatch. Stop after three unsuccessful repair rounds for the batch
+The lead records attempts before dispatch. Stop after five unsuccessful repair rounds for the batch
 and report open findings. A code change is not verified merely because a model completed its turn.
 
 ## 4. Verify the aggregate head
@@ -98,7 +110,8 @@ compare CI-to-CI, rerun only the failed jobs at most once per head, file or upda
 ## 5. One push and PR per reviewed batch
 
 Once the batch is implemented and applicable local checks pass, push from the lead and open one
-draft PR by default so the preview deploys. Do not push partial items just to get CI. Keep pushing
+draft PR by default so the preview deploys, titled exactly with the batch title from section 1 (the
+branch slug and session title come from the same words). Do not push partial items just to get CI. Keep pushing
 repairs to that draft (each round batched into one push). Include one consolidated verification
 report and representative preview flow. CI must still finish on its exact current head. Never
 rebase, amend, force-push, approve or merge the PR.
@@ -107,6 +120,18 @@ Right after the draft PR is opened, subscribe the session to its events with `su
 (`mcp__claude-code-remote__subscribe_pr_activity`) and write that the subscription is in place in the
 sticky ready-gate comment. Events then arrive as turns, so the lead can end a turn while CI runs and
 still handle the result. The hourly sweep in section 7 is the backstop when this session has ended.
+
+Also write the owner line into that same sticky comment: `<!-- pr-owner-session: <this session's id> -->`.
+The owner session is the agent that opened the PR. Section 7 sends repair work back to it first, so the
+agent that wrote the change is the one that fixes its review findings and failing checks. Update the line
+if a different session takes the PR over.
+
+Do not wait for the whole rollup. A single red required check is news on its own: on each wake-up
+(and on any check-run completion event) run `node scripts/pr-status.js` and act on the first failed
+required check at once, while the other jobs are still running. Record the failed job name and time
+in the sticky ready-gate comment straight away. If the subscription only delivers events when the whole
+run completes, poll `pr-status.js` on a bounded platform wait while jobs are pending, so a failure is
+still seen early. Never let a red check sit unread until the last job finishes.
 
 Every batch turn ends with the lead evaluating the ready gate and recording exactly one outcome:
 (a) gate satisfied: mark the PR ready (`update_pull_request` with `draft: false`); or (b) gate open:
@@ -231,7 +256,8 @@ and human discussion, and prints only `{"changed":false}` when nothing moved sin
 `mergeable: UNKNOWN` means GitHub has not computed mergeability yet: retry later and never treat it as clean.
 Subscribe to events with `subscribe_pr_activity` (section 5 requires this right after the PR is opened)
 and record that the subscription is in place; otherwise use bounded platform waits and state that limitation.
-Dispatch `pr-steward` only for an actionable change:
+Dispatch `pr-steward` only for an actionable change. A failed, cancelled, timed-out or missing required
+check is actionable as soon as it completes, even while other checks on the head are still pending:
 
 - a failed, cancelled, timed-out or missing required check on the current head;
 - a head with no CI (only Netlify ran);
@@ -291,11 +317,18 @@ spends no LLM turn on a PR that is satisfied or waiting. Per open PR:
 - satisfied (the rules above): if still a draft, mark it ready with
   `gh api -X POST repos/{owner}/{repo}/pulls/{n}/ccr/ready_for_review`;
 - actionable (a merge conflict, a failed, cancelled or missing check, an unresolved thread, a
-  `CHANGES_REQUESTED` review, or a draft that is all green with no recorded outcome): if no session
-  tagged `pr-lead:<n>` is working or blocked (`list_sessions` with that tag), start a lead session with
-  `create_session`, tagged `pr-lead` and `pr-lead:<n>`. Its prompt tells it to act as the lead for that
-  PR under this playbook: repair round, local gates, sections 3 to 5a, then its own outcome in the
-  sticky comment. Repairs still go through the gates; the sweep never pushes;
+  `CHANGES_REQUESTED` review, or a draft that is all green with no recorded outcome), routed to the owner
+  first:
+  1. Read the `<!-- pr-owner-session: ... -->` line from the sticky comment. If it names a session, send it
+     the actionable items with `send_message`, asking it to act as the PR's lead under this playbook (repair
+     round, local gates, sections 3 to 5a, then its own outcome in the sticky comment). If that session is
+     archived, `unarchive_session` it first. If the session is already working on this PR (status working),
+     do nothing this run.
+  2. Only when no owner is recorded, or the owner cannot be reached, and no session tagged `pr-lead:<n>` is
+     working or blocked (`list_sessions` with that tag), start a lead session with `create_session`, tagged
+     `pr-lead` and `pr-lead:<n>`, with the same instructions. Record its id as the owner line in the sticky
+     comment, so the next run routes to it.
+  Repairs still go through the gates; the sweep never pushes;
 - green but awaiting the owner (not a draft, checks green, mergeable, no `verified` label): report it
   only, so the owner can apply `verified`;
 - waiting or unknown (pending checks, `mergeable: UNKNOWN`): no action this run.
