@@ -2896,11 +2896,18 @@ const COMMUNITY_MARK_STYLE = {
   added: { color: "#2b6cb0", halo: "rgba(43, 108, 176, 0.25)", label: "Added by you" },
 };
 let communityTreeByRecord = null;
+let communityTreeByRecordTrees = null;
+let communityTreeByRecordCount = -1;
 
+// Keyed on the same two values the Community lookup (js/renderer.js) compares: the trees array and its length.
 function communityRecordCoords(record) {
-  if (!communityTreeByRecord || communityTreeByRecord.size === 0) {
+  const trees = (typeof state !== "undefined" && state.trees) || null;
+  const count = trees ? trees.length : 0;
+  if (!communityTreeByRecord || communityTreeByRecordTrees !== trees || communityTreeByRecordCount !== count) {
     communityTreeByRecord = new Map();
-    for (const tree of (typeof state !== "undefined" && state.trees) || []) {
+    communityTreeByRecordTrees = trees;
+    communityTreeByRecordCount = count;
+    for (const tree of trees || []) {
       const rn = tree.recordNumber ?? tree.id;
       if (rn != null) communityTreeByRecord.set(String(rn), tree);
     }
@@ -3468,10 +3475,20 @@ async function communityRefreshLog() {
 
 // Marks arrived after the screen opened (another device's history): draw them, and for someone away from the
 // forest, whose camera frames only their own marks, frame the new ones.
+// The fit is coalesced to one per animation frame, so a burst of writes from another tab parses storage and
+// restarts the camera once, on the latest marks.
+// Pending is tied to the visit (state.selected), so a frame that never fires for a closed screen cannot block the next visit.
+let communityFitPending = null;
 function communityMarksChanged() {
   if (!(state.selected && state.selected.type === "community")) return;
   if (typeof communityFramesOwnMarksOnly === "function" && communityFramesOwnMarksOnly() && typeof fitCommunityOwnMarks === "function") {
-    fitCommunityOwnMarks({ animate: true });
+    const visit = state.selected;
+    const fit = () => {
+      if (communityFitPending === visit) communityFitPending = null;
+      if (state.selected && state.selected.type === "community" && communityFramesOwnMarksOnly()) fitCommunityOwnMarks({ animate: true });
+    };
+    if (typeof requestAnimationFrame !== "function") fit();
+    else if (communityFitPending !== visit) { communityFitPending = visit; requestAnimationFrame(fit); }
   }
   if (typeof requestDraw === "function") requestDraw();
 }

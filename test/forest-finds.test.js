@@ -1620,6 +1620,104 @@ test("marks for trees the register has not loaded yet appear on the Community sc
   });
 });
 
+test("a mark placed from a tree record moves to the tree's new position when the register's trees are replaced after the map was built", async () => {
+  await withLiveCommunityScreen({ [COMMUNITY_LOG_KEY_FOR_TEST]: { "tree:77": { id: "r", status: "VERIFIED", ts: 1 } } }, () => {
+    const lonOf = () => [...communityGlobal("communityMapMarks")().map((mark) => mark.lon)];
+    app.state.trees = [{ recordNumber: 77, id: 77, latitude: COMMUNITY_TEST_LAT, longitude: 1e-3 }];
+    assert.deepEqual(lonOf(), [1e-3]);
+    app.state.trees = [{ recordNumber: 77, id: 77, latitude: COMMUNITY_TEST_LAT, longitude: 2e-3 }, { recordNumber: 5, id: 5, latitude: COMMUNITY_TEST_LAT, longitude: 3e-3 }];
+    assert.deepEqual(lonOf(), [2e-3], "the replacement trees place the mark");
+    app.state.trees = [{ recordNumber: 5, id: 5, latitude: COMMUNITY_TEST_LAT, longitude: 3e-3 }];
+    assert.deepEqual(lonOf(), [], "a register without the tree leaves the mark unplaced");
+    const same = [{ recordNumber: 77, id: 77, latitude: COMMUNITY_TEST_LAT, longitude: 4e-3 }];
+    app.state.trees = same;
+    assert.deepEqual(lonOf(), [4e-3]);
+    same.push({ recordNumber: 78, id: 78, latitude: COMMUNITY_TEST_LAT, longitude: 5e-3 });
+    assert.deepEqual(lonOf(), [4e-3], "the same array grown by one tree still places the mark");
+  });
+});
+
+test("a burst of writes from another tab frames the Community marks once, on the latest marks", async () => {
+  await withLiveCommunityScreen(ONE_MARK_LOG, () => {
+    const framesOwn = app.swapGlobalFunction("communityFramesOwnMarksOnly", () => true);
+    const seen = [];
+    const fit = app.swapGlobalFunction("fitCommunityOwnMarks", () => { seen.push(communityGlobal("communityMapMarks")().length); });
+    try {
+      withCountedCalls([], (counts, flush) => {
+        const log = { "tree:1": communityStoredMark("a", "VERIFIED", 0) };
+        for (let n = 2; n <= 6; n += 1) {
+          log[`tree:${n}`] = communityStoredMark(`m${n}`, "NOT_HERE", n * 1e-4);
+          app.localStorage.setItem(COMMUNITY_LOG_KEY_FOR_TEST, JSON.stringify(log));
+          app.windowStub.dispatchEvent("storage", { key: COMMUNITY_LOG_KEY_FOR_TEST });
+        }
+        flush();
+        assert.deepEqual([...seen], [6], "one fit, made after the last write, framing all six marks");
+        app.windowStub.dispatchEvent("storage", { key: COMMUNITY_LOG_KEY_FOR_TEST });
+        flush();
+        assert.equal(seen.length, 2, "a later write is framed again");
+      });
+    } finally {
+      app.swapGlobalFunction("communityFramesOwnMarksOnly", framesOwn);
+      app.swapGlobalFunction("fitCommunityOwnMarks", fit);
+    }
+  });
+});
+
+async function withFitProbe(run) {
+  await withLiveCommunityScreen(ONE_MARK_LOG, () => {
+    let framesOwn = true;
+    const originalFrames = app.swapGlobalFunction("communityFramesOwnMarksOnly", () => framesOwn);
+    let fits = 0;
+    const originalFit = app.swapGlobalFunction("fitCommunityOwnMarks", () => { fits += 1; });
+    const originalDraw = app.swapGlobalFunction("requestDraw", () => {});
+    try {
+      run({ fits: () => fits, setFramesOwn: (value) => { framesOwn = value; }, changed: communityGlobal("communityMarksChanged") });
+    } finally {
+      app.swapGlobalFunction("communityFramesOwnMarksOnly", originalFrames);
+      app.swapGlobalFunction("fitCommunityOwnMarks", originalFit);
+      app.swapGlobalFunction("requestDraw", originalDraw);
+    }
+  });
+}
+
+test("closing the Community screen before the queued frame lands makes no fit, and the next visit still fits", async () => {
+  await withFitProbe(({ fits, changed }) => {
+    withCountedCalls([], (counts, flush) => {
+      changed();
+      app.state.selected = { type: "tree", item: null };
+      flush();
+      assert.equal(fits(), 0, "the screen was left before the frame");
+      app.state.selected = { type: "community", item: null };
+      changed();
+      flush();
+      assert.equal(fits(), 1, "a new visit is not blocked by the frame the old one left behind");
+    });
+  });
+});
+
+test("a user who walks into the forest before the queued frame lands is not refitted to their marks", async () => {
+  await withFitProbe(({ fits, setFramesOwn, changed }) => {
+    withCountedCalls([], (counts, flush) => {
+      changed();
+      setFramesOwn(false);
+      flush();
+      assert.equal(fits(), 0);
+    });
+  });
+});
+
+test("where animation frames are unavailable the Community fit runs at once, once", async () => {
+  await withFitProbe(({ fits, changed }) => {
+    const raf = app.swapGlobalFunction("requestAnimationFrame", undefined);
+    try {
+      changed();
+      assert.equal(fits(), 1);
+    } finally {
+      app.swapGlobalFunction("requestAnimationFrame", raf);
+    }
+  });
+});
+
 test("the Community screen's grouping never overwrites the main map's group memory", () => {
   resetData(app);
   const tree = (id, step) => ({ id, commonName: "Oak", ...makePoint(app, COMMUNITY_TEST_LAT, step * 1e-4) });
