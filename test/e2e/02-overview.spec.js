@@ -33,6 +33,7 @@ async function firePinch(page, { startHalfGap, endHalfGap, step = 10 }) {
 
 test.describe("Overview / Nearby screen", () => {
   test.beforeEach(async ({ page }) => {
+    await page.route("**/api/community/overlay", (route) => route.abort("failed")); // pre-feature pixels: the overlay never lands, so no tree carries the cue
     await setup(page);
   });
 

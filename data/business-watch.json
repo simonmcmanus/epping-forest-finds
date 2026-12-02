@@ -264,26 +264,6 @@
       "signal": "new",
       "source": "fsa"
     },
-    "fsa/1320203": {
-      "confident": true,
-      "detail": {
-        "address": "Ground Floor 624 Lea Bridge Road, Leyton, London, E10 6AP",
-        "authority": "Waltham Forest",
-        "businessType": "Retailers - other",
-        "category": "convenience",
-        "fhrsId": 1320203,
-        "lat": 51.5754922,
-        "lon": -0.0124035,
-        "name": "Miami Local",
-        "ratingDate": "2026-10-17T00:00:00"
-      },
-      "firstSeen": "2026-11-22",
-      "lastSeen": "2026-11-28",
-      "name": "Miami Local",
-      "runs": 2,
-      "signal": "new",
-      "source": "fsa"
-    },
     "fsa/1366274": {
       "confident": false,
       "detail": {
@@ -3689,18 +3669,38 @@
       "reportedOn": "2026-10-21",
       "source": "report",
       "url": "https://github.com/simonmcmanus/epping-forest-finds/issues/299"
+    },
+    {
+      "issue": 633,
+      "lat": 51.651235,
+      "lon": 0.057852,
+      "name": "Place check: Fifteen York Hill: It's closed",
+      "note": "**It's closed**\n\nI think it's now hair of the dog",
+      "reportedOn": "2026-11-29",
+      "source": "report",
+      "url": "https://github.com/simonmcmanus/epping-forest-finds/issues/633"
+    },
+    {
+      "issue": 627,
+      "lat": 51.653019,
+      "lon": 0.064831,
+      "name": "Place check: St John the Baptist: The details are wrong",
+      "note": "**The details are wrong**\n\nHhu",
+      "reportedOn": "2026-11-29",
+      "source": "report",
+      "url": "https://github.com/simonmcmanus/epping-forest-finds/issues/627"
     }
   ],
   "sources": {
     "fsa": {
-      "checkedAt": "2026-11-28",
-      "population": 931
+      "checkedAt": "2026-12-01",
+      "population": 922
     },
     "osm": {
       "checkedAt": "2026-11-28",
       "population": 2581
     }
   },
-  "updatedAt": "2026-11-28",
+  "updatedAt": "2026-12-01",
   "version": 1
 }
