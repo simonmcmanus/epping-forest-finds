@@ -253,6 +253,7 @@ test.describe("A far selection from an expanded group, held up (heading-up)", ()
     await waitForUiToSettle(page);
     await page.evaluate(() => clearInterval(window.__keepCompassFresh));
     const frames = await stopFrameTrace(page);
+    const settled = await page.evaluate(() => { const p = worldToScreen(selectedCompassTarget().point); return { x: p.x, y: p.y }; });
 
     const placeFrames = frames.filter((frame) => frame.place);
     expect(placeFrames.length, "the move was painted while the place was selected").toBeGreaterThan(2);
@@ -261,9 +262,8 @@ test.describe("A far selection from an expanded group, held up (heading-up)", ()
     expect(Math.hypot(first.x - start.x, first.y - start.y),
       "the first painted frame of the move is where the place already was, not a jump").toBeLessThan(0.1 * diagonal);
     const last = placeFrames[placeFrames.length - 1].place;
-    const before = placeFrames[placeFrames.length - 2].place;
-    expect(Math.hypot(last.x - before.x, last.y - before.y),
-      "the last frame lands on the settled target with no final step").toBeLessThan(0.01 * diagonal);
+    expect(Math.hypot(last.x - settled.x, last.y - settled.y),
+      "the last painted frame of the move is already the settled target, with no final step").toBeLessThan(0.005 * diagonal);
     for (let i = 1; i < placeFrames.length; i += 1) {
       const a = placeFrames[i - 1].place, b = placeFrames[i].place;
       const step = Math.hypot(b.x - a.x, b.y - a.y);
