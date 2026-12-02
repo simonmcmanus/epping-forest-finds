@@ -346,9 +346,9 @@ async function expectBadgeOnFace(page, label, { dot = false, dialog = false } = 
     const icon = rect(shown);
     const settings = document.getElementById("settingsToggle");
     const st = rect(settings);
-    // The update dot is a pseudo-element drawn 3px in from the Settings tab's top-right corner: its coloured 8px disc sits
-    // inside a 1.5px white ring. The disc is what must stay uncovered (the ring's outer 1-2px can be touched by a 5+ digit total).
-    const dotBox = { left: st.right - 12.5, top: st.top + 4.5, right: st.right - 4.5, bottom: st.top + 12.5 };
+    // The update dot is a pseudo-element drawn 3px in from the Settings tab's top-left corner: its coloured 8px disc sits
+    // inside a 1.5px white ring. The disc is what must stay uncovered .
+    const dotBox = { left: st.left + 4.5, top: st.top + 4.5, right: st.left + 12.5, bottom: st.top + 12.5 };
     return {
       inViewport: badge.left >= 0 && badge.top >= 0 && badge.right <= innerWidth && badge.bottom <= innerHeight,
       insideNav: badge.left >= nav.left - 0.5 && badge.right <= nav.right + 0.5 && badge.top >= nav.top - 1 && badge.bottom <= nav.bottom,
@@ -378,7 +378,7 @@ async function expectBadgeOnFace(page, label, { dot = false, dialog = false } = 
   expect(g.coversCentre, `${label}: covers the icon centre`).toBe(false);
   expect(g.meetsLabel, `${label}: meets the Community label`).toBe(false);
   expect(g.meetsSettingsLabel, `${label}: meets the Settings label`).toBe(false);
-  if (dot) expect.soft(g.meetsDot, `${label}: covers the Settings update dot ${g.boxes}`).toBe(false);
+  if (dot) expect(g.meetsDot, `${label}: covers the Settings update dot ${g.boxes}`).toBe(false);
 }
 
 // --- Getting to a check ---------------------------------------------------------------------------------------
