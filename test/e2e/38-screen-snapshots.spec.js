@@ -54,7 +54,7 @@ test("snapshot: search screen while trees are still loading", async ({ page }) =
     // (helpers.js gotoAndWaitForMap, routerBooting === false) and hiding the location prompts (setup()).
     await page.waitForFunction(() => routerBooting === false);
     await page.evaluate(() => {
-      for (const id of ["locationGate", "locationInviteBanner"]) {
+      for (const id of ["locationGate", "locationInviteBanner", "consentBanner", "compassCalibrationBanner", "adventureBanner"]) {
         const el = document.getElementById(id);
         if (el && !el.hidden) el.hidden = true;
       }
