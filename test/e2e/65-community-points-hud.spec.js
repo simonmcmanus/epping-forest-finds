@@ -521,6 +521,11 @@ test.describe("Community tab face and points total", () => {
       await openApp(page, { points: 7 });
       const check = async (label) => {
         await expectPoints(page, "7", "7 points");
+        // Pre-existing, not the badge's: focusing something can scroll the shell (.map-stage) by its 105 px of overflow
+        // under touch emulation and carry the whole nav off the top, with or without the badge (same on main). It is
+        // noted and put back, so the badge is measured where the nav belongs; an issue tracks the scroll itself.
+        const scrolled = await page.evaluate(() => { const stage = document.querySelector(".map-stage"); const was = stage.scrollTop; stage.scrollTop = 0; return was; });
+        if (scrolled) test.info().annotations.push({ type: "pre-existing shell scroll", description: `${label}: .map-stage scrollTop was ${scrolled}` });
         await expectBadgeOnFace(page, label);
       };
 
@@ -540,11 +545,6 @@ test.describe("Community tab face and points total", () => {
       await page.click("#nearbyToggle");
       await page.locator("#filterToggle").click();
       await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeVisible();
-      // Pre-existing, not the badge's: focusing the dialog can scroll the shell (.map-stage) by its 105 px of overflow
-      // and carry the whole nav off the top, with or without the badge (same on main). It is noted and put back, so
-      // the badge is measured where the nav belongs; an issue about the shell tracks the scroll itself.
-      const scrolled = await page.evaluate(() => { const stage = document.querySelector(".map-stage"); const was = stage.scrollTop; stage.scrollTop = 0; return was; });
-      if (scrolled) test.info().annotations.push({ type: "pre-existing shell scroll", description: `.map-stage scrollTop was ${scrolled} with the map setup dialog open` });
       await check("Filters (the map setup dialog)");
       await page.getByRole("button", { name: "Close map setup" }).click();
       await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeHidden();
