@@ -329,8 +329,8 @@ function loadAppForTests({ localStorage: initialLocalStorage = {} } = {}) {
       const handlers = windowListeners.get(type);
       if (handlers) handlers.delete(handler);
     },
-    dispatchEvent(type) {
-      for (const handler of windowListeners.get(type) || []) handler({ type });
+    dispatchEvent(type, detail = {}) {
+      for (const handler of windowListeners.get(type) || []) handler({ type, ...detail });
     },
     matchMedia() { return { matches: false, addEventListener() {}, removeEventListener() {} }; },
   };
@@ -401,6 +401,7 @@ function loadAppForTests({ localStorage: initialLocalStorage = {} } = {}) {
     // throwing on a missing global.
     Image: function Image() { this.complete = false; this.naturalWidth = 0; },
     URLSearchParams,
+    AbortSignal,
     URL,
     crypto: globalThis.crypto,
     localStorage,
@@ -418,6 +419,9 @@ globalThis.__forestFindsTest = {
   // Replaces a top-level app function (a global in this sandbox) and returns the original, so a
   // test can count how often a hot path reaches an expensive helper. Restore it with the return.
   swapGlobalFunction(name, fn) { const previous = globalThis[name]; globalThis[name] = fn; return previous; },
+  // The account the page last heard from /api/auth/me wins over storage (js/community.js), so a test that
+  // seeds the account in storage forgets the last test's answer first.
+  forgetCommunityAccountAnswer() { communityAccountMemory = undefined; communityAccountDevicesMemory = {}; },
   setFindLandingSelectionPending(value) { findLandingSelectionPending = Boolean(value); },
   drawEnvironment,
   draw,
@@ -1415,6 +1419,178 @@ test("panning the Community marks moves them instead of regrouping every frame",
       }
       assert.equal(counts.buildMapMarkers, 1);
     });
+  });
+});
+
+// The real communityMapMarks() on the Community screen, fed from storage. Each test below changes one input of
+// it and checks the marks the map would draw (the lookup the draw and the hit test both use), so a change that
+// the lookup's cache failed to notice shows as a mark that did not move.
+const COMMUNITY_LOG_KEY_FOR_TEST = "ff-community-local-v1";
+const COMMUNITY_STORAGE_KEYS_FOR_TEST = ["ff-community-local-v1", "ff-community-local-v1:devtwo", "ff-community-local-v1:abcdefghij0123456789wxyz", "ff-community-device-v1", "ff-community-account-v1", "ff-community-account-devices-v1", "ff-community-linked-v1"];
+const communityStoredMark = (id, status, lon, extra = {}) => ({ id, status, ts: 1, lat: COMMUNITY_TEST_LAT, lon, ...extra });
+function communityGlobal(name) {
+  const fn = app.swapGlobalFunction(name, null);
+  app.swapGlobalFunction(name, fn);
+  return fn;
+}
+function communityDrawnKeys() {
+  return Object.values(app.activeIconLookup()).flatMap((set) => [...set]).map((item) => item.key).sort();
+}
+async function withLiveCommunityScreen(storage, run) {
+  resetData(app);
+  const saved = COMMUNITY_STORAGE_KEYS_FOR_TEST.map((key) => [key, app.localStorage.getItem(key)]);
+  COMMUNITY_STORAGE_KEYS_FOR_TEST.forEach((key) => app.localStorage.removeItem(key));
+  Object.entries(storage).forEach(([key, value]) => app.localStorage.setItem(key, typeof value === "string" ? value : JSON.stringify(value)));
+  const onlineBefore = app.navigator.onLine;
+  app.forgetCommunityAccountAnswer();
+  app.windowStub.dispatchEvent("storage", { key: null });
+  app.state.selected = { type: "community", item: null };
+  try {
+    await run();
+  } finally {
+    COMMUNITY_STORAGE_KEYS_FOR_TEST.forEach((key) => app.localStorage.removeItem(key));
+    saved.forEach(([key, value]) => { if (value != null) app.localStorage.setItem(key, value); });
+    app.navigator.onLine = onlineBefore;
+    app.state.selected = null;
+    app.state.trees = [];
+    app.forgetCommunityAccountAnswer();
+    app.swapGlobalFunction("fetch", async () => { throw new Error("fetch should not run in tests"); });
+    app.windowStub.dispatchEvent("storage", { key: null });
+    app.resetMarkerGroupMemory();
+  }
+}
+const ONE_MARK_LOG = { [COMMUNITY_LOG_KEY_FOR_TEST]: { "tree:1": communityStoredMark("a", "VERIFIED", 0) } };
+const SECOND_DEVICE_LOG = { "ff-community-local-v1:devtwo": { "tree:9": communityStoredMark("z", "VERIFIED", 5e-4) } };
+
+test("Community marks are read once, not on every frame or hit test, while nothing they depend on changes", async () => {
+  const log = Object.fromEntries(Array.from({ length: 300 }, (_, i) => [`tree:${i}`, communityStoredMark(`m${i}`, "VERIFIED", i * 1e-4)]));
+  await withLiveCommunityScreen({ [COMMUNITY_LOG_KEY_FOR_TEST]: log }, () => {
+    withCountedCalls(["communityMapMarks"], (counts) => {
+      for (let frame = 0; frame < 60; frame += 1) app.activeIconLookup();
+      assert.equal(counts.communityMapMarks, 1, "sixty frames and hit tests read the marks once");
+      assert.equal(communityDrawnKeys().length, 300);
+    });
+  });
+});
+
+test("a report saved on this device redraws on the Community screen", async () => {
+  await withLiveCommunityScreen(ONE_MARK_LOG, () => {
+    assert.equal(communityDrawnKeys().join(), "tree:1");
+    const local = communityGlobal("communityReadLocal")();
+    local["tree:2"] = communityStoredMark("b", "NOT_HERE", 1e-4);
+    communityGlobal("communityWriteLocal")(local);
+    assert.equal(communityDrawnKeys().join(), "tree:1,tree:2");
+  });
+});
+
+test("a report written by another tab redraws on the Community screen", async () => {
+  await withLiveCommunityScreen(ONE_MARK_LOG, () => {
+    assert.equal(communityDrawnKeys().join(), "tree:1");
+    // Another tab writes straight to storage; this tab only hears the "storage" event.
+    app.localStorage.setItem(COMMUNITY_LOG_KEY_FOR_TEST, JSON.stringify({ "tree:1": communityStoredMark("a", "VERIFIED", 0), "tree:3": communityStoredMark("c", "NOT_HERE", 2e-4) }));
+    app.windowStub.dispatchEvent("storage", { key: COMMUNITY_LOG_KEY_FOR_TEST });
+    assert.equal(communityDrawnKeys().join(), "tree:1,tree:3");
+  });
+});
+
+test("another tab linking a device, signing out or clearing storage redraws the Community marks", async () => {
+  await withLiveCommunityScreen({ ...ONE_MARK_LOG, ...SECOND_DEVICE_LOG, "ff-community-device-v1": "deviceone", "ff-community-account-v1": { signedIn: true, account: "acct1" } }, () => {
+    assert.equal(communityDrawnKeys().join(), "tree:1", "signed in, no device linked yet");
+    app.localStorage.setItem("ff-community-account-devices-v1", JSON.stringify({ acct1: "devtwo" }));
+    app.windowStub.dispatchEvent("storage", { key: "ff-community-account-devices-v1" });
+    assert.equal(communityDrawnKeys().join(), "tree:9", "the account's own device history");
+    app.localStorage.setItem("ff-community-account-v1", JSON.stringify({ signedIn: false }));
+    app.windowStub.dispatchEvent("storage", { key: "ff-community-account-v1" });
+    assert.equal(communityDrawnKeys().join(), "tree:1", "signed out in the other tab");
+    app.localStorage.removeItem("ff-community-local-v1");
+    app.windowStub.dispatchEvent("storage", { key: null });
+    assert.equal(communityDrawnKeys().length, 0, "another tab clearing storage empties the marks");
+  });
+});
+
+test("another tab restoring a recovery code redraws the Community marks for the device that tab now uses", async () => {
+  const code = "abcdefghij0123456789wxyz";
+  await withLiveCommunityScreen({
+    ...ONE_MARK_LOG,
+    [`ff-community-local-v1:${code}`]: { "tree:9": communityStoredMark("z", "VERIFIED", 5e-4) },
+    "ff-community-device-v1": "deviceone",
+    "ff-community-account-devices-v1": { acct1: code },
+    "ff-community-account-v1": { signedIn: true, account: "acct1" },
+  }, () => {
+    assert.equal(communityDrawnKeys().join(), "tree:9");
+    app.localStorage.setItem("ff-community-device-v1", code);
+    app.windowStub.dispatchEvent("storage", { key: "ff-community-device-v1" });
+    assert.equal(communityDrawnKeys().join(), "tree:1", "the code is that browser's own id, so its own history");
+  });
+});
+
+test("signing in and out on this tab redraws the Community marks for that account's history", async () => {
+  await withLiveCommunityScreen({
+    ...ONE_MARK_LOG, ...SECOND_DEVICE_LOG,
+    "ff-community-device-v1": "deviceone",
+    "ff-community-account-devices-v1": { acct1: "devtwo" },
+    "ff-community-linked-v1": "devtwo|acct1",
+  }, async () => {
+    app.navigator.onLine = true;
+    const renderAccount = app.swapGlobalFunction("communityRenderAccount", () => {}); // the account card is not what is under test
+    const account = (body) => app.swapGlobalFunction("fetch", async () => ({ ok: true, json: async () => body }));
+    assert.equal(communityDrawnKeys().join(), "tree:1");
+    account({ signedIn: true, account: "acct1" });
+    assert.equal(await communityGlobal("communityRefreshAccountOnce")(), "ok");
+    assert.equal(communityDrawnKeys().join(), "tree:9", "signed in: the account's own device history");
+    account({ signedIn: false });
+    assert.equal(await communityGlobal("communityRefreshAccountOnce")(), "ok");
+    assert.equal(communityDrawnKeys().join(), "tree:1", "signed out: this browser's history again");
+    app.swapGlobalFunction("communityRenderAccount", renderAccount);
+  });
+});
+
+test("linking an account to a device on this tab redraws the Community marks", async () => {
+  await withLiveCommunityScreen({
+    ...ONE_MARK_LOG, ...SECOND_DEVICE_LOG,
+    "ff-community-device-v1": "deviceone",
+    "ff-community-account-v1": { signedIn: true, account: "acct1" },
+  }, () => {
+    assert.equal(communityDrawnKeys().join(), "tree:1", "signed in, not linked yet");
+    communityGlobal("communitySaveAccountDevice")("acct1", "devtwo");
+    assert.equal(communityDrawnKeys().join(), "tree:9");
+  });
+});
+
+test("restoring a recovery code on this tab redraws the Community marks for the device it now uses", async () => {
+  const code = "abcdefghij0123456789wxyz";
+  await withLiveCommunityScreen({
+    ...ONE_MARK_LOG,
+    [`ff-community-local-v1:${code}`]: { "tree:9": communityStoredMark("z", "VERIFIED", 5e-4) },
+    "ff-community-device-v1": "deviceone",
+    "ff-community-account-devices-v1": { acct1: code },
+    "ff-community-account-v1": { signedIn: true, account: "acct1" },
+  }, async () => {
+    app.navigator.onLine = true;
+    const input = app.documentStub.getElementById("communityRestoreInput");
+    const inputValue = input.value;
+    input.value = code;
+    const drawnAtAdopt = [];
+    const adopt = app.swapGlobalFunction("communityAdoptServerReports", async () => { drawnAtAdopt.push(communityDrawnKeys().join()); return 0; });
+    const open = app.swapGlobalFunction("communityOpenContributions", async () => {});
+    try {
+      assert.equal(communityDrawnKeys().join(), "tree:9", "the account's own device (the code) is the scope before the restore");
+      await communityGlobal("communityRestore")();
+      assert.equal(drawnAtAdopt[0], "tree:9");
+      assert.equal(communityDrawnKeys().join(), "tree:1", "the code is now this browser's own id, so its own history");
+    } finally {
+      app.swapGlobalFunction("communityAdoptServerReports", adopt);
+      app.swapGlobalFunction("communityOpenContributions", open);
+      input.value = inputValue;
+    }
+  });
+});
+
+test("marks for trees the register has not loaded yet appear on the Community screen once the trees arrive", async () => {
+  await withLiveCommunityScreen({ [COMMUNITY_LOG_KEY_FOR_TEST]: { "tree:77": { id: "r", status: "VERIFIED", ts: 1 }, "tree:1": communityStoredMark("a", "VERIFIED", 0) } }, () => {
+    assert.equal(communityDrawnKeys().join(), "tree:1", "no position yet for tree 77");
+    app.state.trees = [{ recordNumber: 77, id: 77, latitude: COMMUNITY_TEST_LAT, longitude: 1e-3 }];
+    assert.equal(communityDrawnKeys().join(), "tree:1,tree:77");
   });
 });
 
