@@ -102,6 +102,9 @@ function inspectorHeadingHtml(html, rules, heading, typeLine) {
     APP_INSPECTOR_TITLE_EMOJI_HIDDEN.replace(" hidden></span>", `>${rules.appIconHtml("nearby", "app-icon title-icon")}</span>`),
     "inspector title icon default-hidden state"
   );
+  // The live Nearby screen sets nearby-overview on #inspector (selectOverview); matching it here keeps the
+  // header and rail the same height before and after boot, so nothing jumps.
+  html = replaceOnce(html, '<aside id="inspector" class="inspector" aria-live="polite">', '<aside id="inspector" class="inspector nearby-overview" aria-live="polite">', "inspector nearby-overview class");
   // An empty heading is the plain bare-/nearby case, whose live title is just "Nearby" (selectOverview, js/inspector.js).
   html = replaceOnce(html, APP_INSPECTOR_TITLE, `<h2 id="inspectorTitle">${heading ? `Nearby ${escapeHtml(heading)}` : "Nearby"}</h2>`, "inspector title placeholder");
   html = replaceOnce(html, APP_INSPECTOR_TYPE, `<p id="inspectorType" class="type">${escapeHtml(typeLine)}</p>`, "inspector type placeholder");
@@ -314,7 +317,7 @@ function staticFilterRailHtml(rules, { activeKeys = [], displayedGroup = null } 
     all: true,
   });
   const pills = items.map((item) => staticRailPillHtml(rules, { ...item, activeKeys, allKeys })).join("");
-  return `<nav class="filter-rail nearby-category-nav" aria-label="Filter nearby places"><div class="rail-pills related-chips">${allPill}${pills}</div></nav>`;
+  return `<nav class="filter-rail nearby-category-nav" aria-label="Filter nearby places"><div class="rail-pills related-chips">${pills}${allPill}</div></nav>`;
 }
 
 function categoryResultsHtml(label, content) {

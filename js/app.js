@@ -769,6 +769,8 @@ async function boot() {
     if (!communityFeaturesKnown()) await Promise.race([communityRefreshFeatures(), new Promise((resolve) => setTimeout(resolve, 2500))]);
     try { openCommunityOrFeedback(); } catch (error) { console.error(error); }
   }
+  // The nav's points total and Community face paint from what is stored (below, with the gates), then follow it.
+  try { if (typeof pointsHudInit === "function") pointsHudInit(); } catch (error) { console.error(error); }
   applyFeatureGates();
   communityRefreshFeatures();
 
@@ -2558,6 +2560,8 @@ function applyFeatureGates() {
   if (icon) icon.innerHTML = on ? NAV_COMMUNITY_ICON : NAV_FEEDBACK_ICON;
   const text = tab.querySelector(".nav-label");
   if (text) text.textContent = label;
+  // The points total and the signed-in face belong to Community: shown with it, gone without it.
+  if (typeof pointsHudSync === "function") pointsHudSync();
   // The Community screen is open for someone who no longer has it (the list changed): show Feedback instead.
   if (!on && communityScreenOpen()) openReportModal();
 }
@@ -2589,6 +2593,27 @@ function fitCommunityOwnMarks(options = {}) {
     animate: Boolean(options.animate),
     durationMs: options.durationMs || OVERVIEW_TARGETS_DEFAULT_ANIMATION_MS,
     minScale: state.baseFitScale > 0 ? state.baseFitScale : undefined,
+    padding: OVERVIEW_FIT_PADDING_PX,
+  });
+}
+
+// A tap on a group of marks on the Community screen zooms the camera in on it, to at least the scale where
+// its members separate (clusterSplitScale, js/renderer.js), and stays on the screen: no selection, Nearby
+// anchor, walking radius, expanded group or URL change, unlike a Nearby group tap (focusNearbyOnClusterGroup).
+// `deliberate` snaps under reduced motion like every user-triggered move.
+function zoomToCommunityCluster(cluster) {
+  const points = expandedClusterFitPoints(cluster);
+  if (!points.length) return;
+  const base = state.baseFitScale > 0 ? state.baseFitScale : state.viewport.scale;
+  const split = clusterSplitScale(cluster, base, base * 220);
+  fitToPoints(points, false, {
+    focusVisibleArea: true,
+    animate: true,
+    deliberate: true,
+    durationMs: OVERVIEW_TARGETS_DEFAULT_ANIMATION_MS,
+    minScale: Math.max(state.viewport.scale, split || 0),
+    // The usual 220x ceiling, but never below where the camera already is, so a tap cannot zoom out.
+    maxScale: Math.max(base * 220, state.viewport.scale),
     padding: OVERVIEW_FIT_PADDING_PX,
   });
 }
@@ -3289,7 +3314,7 @@ function filterRailHtml() {
     return `<button class="rail-pill${on ? " is-on" : ""}" type="button" data-rail-key="${item.key}" aria-pressed="${on}">${appIconHtml(item.icon)}<span>${escapeHtml(item.label)}</span>${status}</button>`;
   }).join("");
   return `<nav class="filter-rail" aria-label="Filter nearby places">` +
-    `<div class="rail-pills">${allPill}${pills}</div>` +
+    `<div class="rail-pills">${pills}${allPill}</div>` +
     `</nav>`;
 }
 
