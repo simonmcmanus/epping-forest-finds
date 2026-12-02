@@ -906,3 +906,33 @@ test.describe("Free pan, the ring and zooming where you are looking", () => {
   });
 });
 
+
+// While the phone is pitched into 3D, taking the map with a drag eases it back to flat 2D and the
+// Recentre map button brings the live pitch back.
+test.describe("Free pan, flattening a tilted map", () => {
+  test.use({ reducedMotion: "no-preference" });
+
+  const pitch = (page, beta) => page.evaluate((b) => {
+    const event = new Event("deviceorientation");
+    event.beta = b;
+    window.dispatchEvent(event);
+  }, beta);
+  const rotateX = (page) => page.evaluate(() => { draw(); return state.renderedTiltRotateXDeg || 0; });
+
+  test("a drag eases the tilt flat and the Recentre button eases it back", async ({ page }) => {
+    const box = await openNearby(page);
+    await pitch(page, 60);
+    await expect.poll(() => rotateX(page)).toBeGreaterThan(5);
+    const tilted = await rotateX(page);
+
+    await dragMap(page, box, 60, 40);
+    const button = page.getByRole("button", { name: "Recentre map" });
+    await expect(button).toBeVisible();
+    await expect.poll(() => rotateX(page)).toBeLessThan(0.5);
+    await waitForPanSettled(page);
+
+    await button.click();
+    await expect(button).toBeHidden();
+    await expect.poll(() => rotateX(page)).toBeGreaterThan(tilted - 1);
+  });
+});

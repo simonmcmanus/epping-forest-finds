@@ -361,7 +361,7 @@ function drawFrame() {
   // beta-smoothing loop must not be gated on compassHeading. draw() is also a useful recovery
   // nudge if an orientation frame arrived while the page was resuming.
   if (typeof startCompassSmoothing === "function"
-      && Math.abs(state.tiltBetaTarget - state.tiltBetaSmoothed) > 0.05) {
+      && Math.abs(tiltBetaGoal() - state.tiltBetaSmoothed) > 0.05) {
     startCompassSmoothing();
   }
   if (typeof prepareCanvasForDraw === "function") prepareCanvasForDraw();

@@ -19,6 +19,12 @@ function tiltActive() {
   return Boolean(hasRealLocation()) && state.tiltBetaSmoothed > TILT_BETA_THRESHOLD;
 }
 
+// The pitch the camera is easing toward: the phone's live pitch, or flat while the map is being
+// freely panned (the Recentre map button brings the tilt back).
+function tiltBetaGoal() {
+  return state.freePan ? 0 : state.tiltBetaTarget;
+}
+
 function tiltBetaMaxDeg() {
   return state.map3dEnabled ? TILT_BETA_MAX : TILT_GENTLE_BETA_MAX;
 }

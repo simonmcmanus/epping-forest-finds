@@ -3909,7 +3909,7 @@ const COMPASS_CALIBRATION_MAX_WAIT_MS = 6000; // safety valve -- never block hea
 // approaches gimbal lock, where the heading is noisy even when held still, so it also grows with
 // pitch. Capped at COMPASS_PITCHING_DEADBAND_DEG + COMPASS_UPRIGHT_EXTRA_DEADBAND_DEG.
 function compassTargetDeadbandDeg() {
-  const pitching = Math.abs(state.tiltBetaTarget - state.tiltBetaSmoothed) > COMPASS_PITCHING_THRESHOLD_DEG;
+  const pitching = Math.abs(tiltBetaGoal() - state.tiltBetaSmoothed) > COMPASS_PITCHING_THRESHOLD_DEG;
   const upright = Math.pow(clamp(state.tiltBetaSmoothed / 90, 0, 1), 2);
   return (pitching ? COMPASS_PITCHING_DEADBAND_DEG : COMPASS_TARGET_DEADBAND_DEG)
     + upright * COMPASS_UPRIGHT_EXTRA_DEADBAND_DEG;
@@ -4185,7 +4185,7 @@ function startCompassSmoothing() {
     _tiltProjectionCache = undefined;
     _nearbyRenderOriginCache = undefined;
     const hasHeading = Number.isFinite(state.compassHeadingTarget) && Number.isFinite(state.compassHeading);
-    const hasBetaWork = Math.abs(state.tiltBetaTarget - state.tiltBetaSmoothed) >= 0.05
+    const hasBetaWork = Math.abs(tiltBetaGoal() - state.tiltBetaSmoothed) >= 0.05
       || state.tiltLimitBounceSeconds != null;
     if (!hasHeading && !hasBetaWork) {
       state.compassAnimationFrame = null;
@@ -4214,7 +4214,7 @@ function startCompassSmoothing() {
     // collapse (tiltInfluence) as well as the rotateX camera tilt, and a phone lifts
     // through the whole 0-12deg dead zone quickly, so a fast filter here reads as the
     // collapsing map pins snapping to size rather than easing in.
-    const betaDiff = state.tiltBetaTarget - state.tiltBetaSmoothed;
+    const betaDiff = tiltBetaGoal() - state.tiltBetaSmoothed;
     const previousBeta = state.tiltBetaSmoothed;
     state.tiltBetaSmoothed += betaDiff * (1 - Math.exp(-4 * dt));
     tiltAdvanceLimitBounce(previousBeta, state.tiltBetaSmoothed, dt);
@@ -4258,7 +4258,7 @@ function startCompassSmoothing() {
       : 0;
     const lastEventAge = state.compassLastEventAt == null ? Infinity : (timestamp - state.compassLastEventAt);
     const sensorIsActive = lastEventAge < HEADING_UP_SENSOR_ACTIVE_MS;
-    const betaSettled = Math.abs(state.tiltBetaTarget - state.tiltBetaSmoothed) < 0.1
+    const betaSettled = Math.abs(tiltBetaGoal() - state.tiltBetaSmoothed) < 0.1
       && state.tiltLimitBounceSeconds == null;
     if (!hasHeading && betaSettled) {
       if (tiltActive()) requestDraw();

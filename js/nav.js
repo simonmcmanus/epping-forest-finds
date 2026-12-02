@@ -2865,12 +2865,24 @@ function beginFreePan() {
     state.headingUpEntryAnim = null;
     if (els.recentreMapButton) els.recentreMapButton.hidden = false;
     fadeWalkingRingTo(0);
+    easeTiltToGoal();
   }
   // The user has taken the camera: a refit queued behind an earlier move must not fire later and pull it home.
   pendingNearbyRefitOptions = null;
   // Every drag of a free pan hides the pins again and cancels the settle of the one before it.
   clearPanSettleTimer();
   beginMarkerPause("pan");
+}
+
+// The tilt follows tiltBetaGoal(): flat during a free pan, the live phone pitch otherwise. Reduced
+// motion snaps to it; otherwise the smoothing loop eases it, started here as the sensor may be quiet.
+function easeTiltToGoal() {
+  if (prefersReducedMotion()) {
+    state.tiltBetaSmoothed = tiltBetaGoal();
+    requestDraw();
+    return;
+  }
+  if (typeof startCompassSmoothing === "function") startCompassSmoothing();
 }
 
 function hideRecentreMapButton() {
@@ -2901,7 +2913,8 @@ function settlePan() {
     return;
   }
   // Still being moved (a finger down, a camera tween, a wheel glide): wait for it.
-  if (state.dragging || state.activePointers.size || state.freePanPinch || state.viewportAnimationTo != null || state.zoomChase) {
+  if (state.dragging || state.activePointers.size || state.freePanPinch || state.viewportAnimationTo != null || state.zoomChase
+      || Math.abs(tiltBetaGoal() - state.tiltBetaSmoothed) > 0.1) {
     schedulePanSettle();
     return;
   }
@@ -2948,6 +2961,7 @@ function endFreePan({ fade = false, durationMs = ANCHORED_DRAG_RETURN_MS } = {})
   state.freePanHeading = null;
   hideRecentreMapButton();
   clearPanSettleTimer();
+  easeTiltToGoal();
   const reduced = prefersReducedMotion();
   if (!reduced && headingUpActive() && Number.isFinite(heldHeading) && Number.isFinite(state.compassHeading)
       && Math.abs(shortestCompassDelta(heldHeading, state.compassHeading)) > 0.5) {
