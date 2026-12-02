@@ -251,8 +251,10 @@ follow-up or an unaddressed in-scope item.
 
 Collect compact status with `node scripts/pr-status.js <PR> --state <scratch>/<batch>-pr-state.json`.
 It reads only through the REST API (`gh api`), so it works in cloud sessions too, where GraphQL is
-refused. It prints the head, every check with its run URL, mergeable state, reviews, unresolved threads
-and human discussion, and prints only `{"changed":false}` when nothing moved since the state file.
+refused. It prints the head, every check with its run URL, mergeable state, reviews (with how many
+findings a bot review carries in its body, `bodyFindings`, since findings on unchanged lines have no
+thread), unresolved threads and human discussion, and prints only `{"changed":false}` when nothing
+moved since the state file.
 `mergeable: UNKNOWN` means GitHub has not computed mergeability yet: retry later and never treat it as clean.
 Subscribe to events with `subscribe_pr_activity` (section 5 requires this right after the PR is opened)
 and record that the subscription is in place; otherwise use bounded platform waits and state that limitation.
