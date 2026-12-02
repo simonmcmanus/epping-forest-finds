@@ -331,6 +331,40 @@ async function answerIdentity(page, server) {
   await page.evaluate(() => window.dispatchEvent(new Event("online")));
 }
 
+// The badge is part of the Community tab: over its top-right corner, a little beyond its top and right edges, inside the
+// nav card and the screen, clear of every other tab, of the tab's icon (or face) centre and of its label.
+async function expectBadgeOnCommunityTab(page, label) {
+  const g = await page.evaluate((ids) => {
+    const rect = (el) => el.getBoundingClientRect();
+    const badge = rect(document.querySelector("#navPoints .nav-points-body"));
+    const tabEl = document.getElementById("reportToggle");
+    const tab = rect(tabEl);
+    const nav = rect(document.querySelector("nav.inspector-actions"));
+    const meets = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
+    const shown = [...tabEl.querySelectorAll(".nav-icon")].find((el) => getComputedStyle(el).display !== "none");
+    const icon = shown ? rect(shown) : null;
+    const iconCentre = icon ? { x: icon.left + icon.width / 2, y: icon.top + icon.height / 2 } : null;
+    return {
+      inViewport: badge.left >= 0 && badge.top >= 0 && badge.right <= innerWidth && badge.bottom <= innerHeight,
+      insideNav: badge.left >= nav.left && badge.right <= nav.right + 0.5 && badge.top >= nav.top && badge.bottom <= nav.bottom,
+      overRight: badge.right - tab.right,
+      overTop: tab.top - badge.top,
+      others: ids.filter((id) => id !== "reportToggle" && meets(badge, rect(document.getElementById(id)))),
+      coversIcon: Boolean(iconCentre && iconCentre.x >= badge.left && iconCentre.x <= badge.right && iconCentre.y >= badge.top && iconCentre.y <= badge.bottom),
+      meetsLabel: meets(badge, rect(tabEl.querySelector(".nav-label"))),
+    };
+  }, TABS);
+  expect(g.inViewport, `${label}: fully on screen`).toBe(true);
+  expect(g.insideNav, `${label}: inside the nav card`).toBe(true);
+  expect(g.overRight, `${label}: past the tab's right edge`).toBeGreaterThanOrEqual(2);
+  expect(g.overRight, `${label}: past the tab's right edge`).toBeLessThanOrEqual(10);
+  expect(g.overTop, `${label}: above the tab's top edge`).toBeGreaterThanOrEqual(2);
+  expect(g.overTop, `${label}: above the tab's top edge`).toBeLessThanOrEqual(10);
+  expect(g.others, `${label}: other tabs the badge meets`).toEqual([]);
+  expect(g.coversIcon, `${label}: covers the icon or face centre`).toBe(false);
+  expect(g.meetsLabel, `${label}: meets the tab's label`).toBe(false);
+}
+
 // --- Getting to a check ---------------------------------------------------------------------------------------
 
 // Far from the thing (or with no location) the check is the quiet row. Unfold it first, as a walker would;
@@ -471,40 +505,12 @@ test.describe("Community tab face and points total", () => {
   });
 
   for (const width of [320, 390, 1280]) {
-    test(`at ${width} px the points total is on every screen, fully on screen, clear of the tabs and never a tap target`, async ({ page }) => {
+    test(`at ${width} px the points badge is on every screen, on the Community tab's corner, clear of the other tabs, and a tap on it opens Community`, async ({ page }) => {
       await page.setViewportSize({ width, height: width < 700 ? 700 : 720 });
       await openApp(page, { points: 7 });
-      const check = async (label, { dialog = false } = {}) => {
+      const check = async (label) => {
         await expectPoints(page, "7", "7 points");
-        if (dialog) {
-          // Pre-existing, not the pill's: focusing the dialog can scroll the shell (.map-stage) by its 105 px of overflow
-          // and carry the whole nav off the top, with or without the pill (same on main). It is noted and put back, so
-          // the pill is measured where the nav belongs; the issue about the shell tracks the scroll itself.
-          const scrolled = await page.evaluate(() => { const stage = document.querySelector(".map-stage"); const was = stage.scrollTop; stage.scrollTop = 0; return was; });
-          if (scrolled) test.info().annotations.push({ type: "pre-existing shell scroll", description: `.map-stage scrollTop was ${scrolled} with the map setup dialog open` });
-        }
-        const g = await page.evaluate((ids) => {
-          const body = document.querySelector("#navPoints .nav-points-body").getBoundingClientRect();
-          const tabs = ids.map((id) => {
-            const box = document.getElementById(id).getBoundingClientRect();
-            const x = box.left + box.width / 2;
-            const y = box.top + box.height / 2;
-            const hit = document.elementFromPoint(x, y);
-            return { id, insidePill: x >= body.left && x <= body.right && y >= body.top && y <= body.bottom, hitsTab: Boolean(hit && document.getElementById(id).contains(hit)) };
-          });
-          const over = document.elementFromPoint(body.left + body.width / 2, body.top + body.height / 2);
-          return {
-            onScreen: body.left >= 0 && body.top >= 0 && body.right <= innerWidth && body.bottom <= innerHeight,
-            where: JSON.stringify({ pill: [body.left, body.top, body.right, body.bottom], inner: [innerWidth, innerHeight], vv: [visualViewport.width, visualViewport.height, visualViewport.offsetTop, visualViewport.scale], scroll: [scrollX, scrollY], docH: document.documentElement.scrollHeight }),
-            tabsUnderPill: tabs.filter((t) => t.insidePill).map((t) => t.id),
-            tabsNotHit: tabs.filter((t) => !t.hitsTab).map((t) => t.id),
-            takesTaps: Boolean(over && over.closest("#navPoints")),
-          };
-        }, TABS);
-        expect(g.onScreen, `${label}: fully on screen ${g.where}`).toBe(true);
-        expect(g.tabsUnderPill, `${label}: tabs whose centre the pill covers`).toEqual([]);
-        if (!dialog) expect(g.tabsNotHit, `${label}: tabs whose centre is hit by something else`).toEqual([]);
-        expect(g.takesTaps, `${label}: the pill must let taps through`).toBe(false);
+        await expectBadgeOnCommunityTab(page, label);
       };
 
       await check("Nearby");
@@ -515,20 +521,57 @@ test.describe("Community tab face and points total", () => {
       await page.locator("#mapSearchResults .nearest-item").first().click();
       await expect(page.locator("#inspectorBody .tree-detail")).toBeVisible();
       await check("a tree's detail");
+      await page.click("#searchToggle");
+      await page.fill("#mapSearchInput", "Railway Bell");
+      await page.locator("#mapSearchResults .nearest-item").first().click();
+      await expect(page.locator(".community-check-place")).toBeVisible();
+      await check("a place");
       await page.click("#nearbyToggle");
       await page.locator("#filterToggle").click();
       await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeVisible();
-      await check("Filters (the map setup dialog)", { dialog: true });
+      // Pre-existing, not the badge's: focusing the dialog can scroll the shell (.map-stage) by its 105 px of overflow
+      // and carry the whole nav off the top, with or without the badge (same on main). It is noted and put back, so
+      // the badge is measured where the nav belongs; an issue about the shell tracks the scroll itself.
+      const scrolled = await page.evaluate(() => { const stage = document.querySelector(".map-stage"); const was = stage.scrollTop; stage.scrollTop = 0; return was; });
+      if (scrolled) test.info().annotations.push({ type: "pre-existing shell scroll", description: `.map-stage scrollTop was ${scrolled} with the map setup dialog open` });
+      await check("Filters (the map setup dialog)");
       await page.getByRole("button", { name: "Close map setup" }).click();
       await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeHidden();
       await page.click("#settingsToggle");
       await expect(page.locator("#settingsAccount")).toBeVisible();
       await check("Settings");
-      await page.click("#reportToggle");
+      // The badge is part of the tab: a tap on it opens Community.
+      await page.locator("#navPoints .nav-points-body").click();
       await expect(page.locator(".community-contributions")).toBeVisible();
+      await expect(page.locator("#reportToggle")).toHaveClass(/screen-active/);
       await check("Community");
     });
   }
+
+  test("the points badge is inside the Community tab, which keeps its name and is described by the total, and there is no star", async ({ page }) => {
+    await openApp(page, { points: 7 });
+    const tab = page.locator("#reportToggle");
+    await expect(tab.locator("#navPoints")).toHaveCount(1);
+    await expect(tab).toHaveAttribute("aria-label", "Community");
+    await expect(tab).toHaveAccessibleName("Community");
+    await expect(tab).toHaveAccessibleDescription("7 points");
+    await expect(page.locator(".nav-points-star")).toHaveCount(0);
+    await expect(page.locator("#navPoints svg")).toHaveCount(0);
+    await expect(page.locator("#navPoints .nav-points-num")).toHaveText("7");
+  });
+
+  test("the points badge is muted at zero and gold from the first point", async ({ page }) => {
+    await openApp(page, { points: 0 });
+    await expectPoints(page, "0", "0 points");
+    const body = page.locator("#navPoints .nav-points-body");
+    const look = () => body.evaluate((el) => { const cs = getComputedStyle(el); return { background: cs.backgroundColor, color: cs.color }; });
+    const zero = await look();
+    await page.evaluate((score) => { localStorage.setItem("ff-community-score-v1", JSON.stringify(score)); pointsHudSync(); }, scoreOf(1));
+    await expectPoints(page, "1", "1 point");
+    const gold = await look();
+    expect(gold.background).not.toBe(zero.background);
+    expect(gold.color).not.toBe(zero.color);
+  });
 });
 
 // ============================================================================================================
@@ -538,37 +581,16 @@ test.describe("Community tab face and points total", () => {
 test.describe("Points total geometry", () => {
   const TOTALS = [[0, "0", "0 points"], [7, "7", "7 points"], [12345, "12,345", "12,345 points"], [123456, "123,456", "123,456 points"], [1234567, "1,234,567", "1,234,567 points"]];
 
-  async function checkGeometry(page, label) {
-    const g = await page.evaluate((ids) => {
-      const pill = document.querySelector("#navPoints .nav-points-body").getBoundingClientRect();
-      const meets = [];
-      const centres = [];
-      for (const id of ids) {
-        const box = document.getElementById(id).getBoundingClientRect();
-        const overlapX = Math.min(pill.right, box.right) - Math.max(pill.left, box.left);
-        const overlapY = Math.min(pill.bottom, box.bottom) - Math.max(pill.top, box.top);
-        if (overlapX > 0.5 && overlapY > 0.5) meets.push(id);
-        const x = box.left + box.width / 2;
-        const y = box.top + box.height / 2;
-        if (x >= pill.left && x <= pill.right && y >= pill.top && y <= pill.bottom) centres.push(id);
-      }
-      return { inside: pill.left >= 0 && pill.top >= 0 && pill.right <= innerWidth && pill.bottom <= innerHeight, meets, centres };
-    }, TABS);
-    expect(g.inside, `${label}: inside the viewport`).toBe(true);
-    expect(g.meets, `${label}: tabs whose box the pill meets`).toEqual([]);
-    expect(g.centres, `${label}: tabs whose centre the pill covers`).toEqual([]);
-  }
-
   for (const zoomed of [false, true]) {
     for (const width of [320, 390, 1280]) {
-      test(`at ${width} px${zoomed ? " with the text at 200%" : ""} the pill stays inside the screen and off every tab for totals from 0 to 1,234,567`, async ({ page }) => {
+      test(`at ${width} px${zoomed ? " with the text at 200%" : ""} the badge stays inside the screen and the nav, over the Community tab only, for totals from 0 to 1,234,567`, async ({ page }) => {
         await page.setViewportSize({ width, height: width < 700 ? 700 : 720 });
         await openApp(page, { points: 0 });
         if (zoomed) await page.addStyleTag({ content: "html { font-size: 200%; }" });
         for (const [total, digits, spoken] of TOTALS) {
           await page.evaluate((score) => { localStorage.setItem("ff-community-score-v1", JSON.stringify(score)); pointsHudSync(); }, scoreOf(total));
           await expectPoints(page, digits, spoken);
-          await checkGeometry(page, `${digits} points`);
+          await expectBadgeOnCommunityTab(page, `${digits} points`);
         }
       });
     }
@@ -963,6 +985,34 @@ test.describe("Earning points", () => {
     expect((await announcementsMade(page, 1)).announced.points).toEqual(["+1 point. You have 1 point."]);
   });
 
+  test("the ring and the confetti never take a tap: whatever is under a piece is reached", async ({ page }) => {
+    await openApp(page, { path: TREE_PATH, points: 6 });
+    const verify = await readyToVerify(page);
+    await page.evaluate((score) => localStorage.setItem("ff-community-score-v1", JSON.stringify(score)), scoreOf(7));
+    await freezeWhenSeen(page, ".nav-points-piece", 400);
+    await verify.evaluate((button) => pointsHudCelebrate({ points: 1, sourceEl: button }));
+    await expect(page.locator("#navPoints .nav-points-piece")).toHaveCount(40);
+    const hits = await page.evaluate(() => {
+      const out = { checked: 0, taken: 0 };
+      for (const piece of document.querySelectorAll("#navPoints .nav-points-piece")) {
+        const box = piece.getBoundingClientRect();
+        const x = box.left + box.width / 2;
+        const y = box.top + box.height / 2;
+        if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) continue;
+        out.checked += 1;
+        const hit = document.elementFromPoint(x, y);
+        if (hit && hit.closest(".nav-points-piece, .nav-points-burst, .nav-points-ring")) out.taken += 1;
+      }
+      const ring = document.querySelector("#navPoints .nav-points-ring").getBoundingClientRect();
+      const over = document.elementFromPoint(ring.left + ring.width / 2, ring.top + ring.height / 2);
+      out.ringTakes = Boolean(over && over.closest(".nav-points-ring, .nav-points-burst"));
+      return out;
+    });
+    expect(hits.checked).toBeGreaterThan(0);
+    expect(hits.taken).toBe(0);
+    expect(hits.ringTakes).toBe(false);
+  });
+
   test.describe("the adventure", () => {
     test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
 
@@ -1186,7 +1236,7 @@ test.describe("Earning points", () => {
         await watchPoints(page);
         const server = await openApp(page, { path: TREE_PATH, points: 7 });
         await openCheck(page);
-        await expect(page.locator(".community-range")).toContainText("You'll get 0 points from this check");
+        await expect(page.locator(".community-range")).toContainText("You're more than 10 m away");
         await page.click(VERIFY);
         await expect(page.locator("#inspectorBody .tree-detail")).toHaveCount(0);
         await expect.poll(() => server.posted.length).toBe(1);
