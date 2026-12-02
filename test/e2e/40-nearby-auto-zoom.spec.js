@@ -1110,17 +1110,11 @@ test.describe("Nearby auto zoom", () => {
     await expect(zoomButton(page)).toBeHidden();
   });
 
-  test("growing the sheet to its tallest from the keyboard, the button is never drawn over the sheet or its handle on any frame", async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name !== "mobile", "the bottom-sheet layout is the phone layout");
-    await page.setViewportSize({ width: 390, height: 844 });
-    await openNearby(page);
-    await seedTrees(page, [60, 70, 80, 90, 100, 150]);
-    await wheelZoom(page, 100);
-    await expect(zoomButton(page)).toBeVisible();
-    // Draws are live. Every animation frame of the 420 ms growth: where the button (when shown) is against the sheet, which
-    // is rising, and against its drag handle.
+  // Draws are live. Every animation frame of a keyboard resize: where the button (when shown) is against the sheet, which
+  // is moving, and against its drag handle. Returns the counts once the sheet has settled.
+  async function sampleButtonAgainstSheet(page, key) {
     await page.evaluate(() => {
-      window.__growth = { frames: 0, shown: 0, overSheet: 0, overHandle: 0, worst: 0 };
+      window.__growth = { frames: 0, shown: 0, overSheet: 0, overHandle: 0 };
       window.__sampling = true;
       const touches = (a, b) => a.right > b.left && a.left < b.right && a.bottom > b.top && a.top < b.bottom;
       const sample = () => {
@@ -1129,22 +1123,47 @@ test.describe("Nearby auto zoom", () => {
         const button = document.getElementById("nearbyZoomButton");
         if (button && !button.hidden) {
           g.shown += 1;
-          const b = button.getBoundingClientRect();
-          const sheet = els.inspector.getBoundingClientRect();
-          const handle = document.getElementById("inspectorDragHandle").getBoundingClientRect();
-          if (touches(b, sheet)) { g.overSheet += 1; g.worst = Math.max(g.worst, b.bottom - sheet.top); }
-          if (touches(b, handle)) g.overHandle += 1;
+          // The button's laid-out box (its 180 ms entrance moves it 6 px for a moment, at no opacity), against the others'.
+          const stage = els.mapStage.getBoundingClientRect();
+          const b = { left: button.offsetLeft, top: button.offsetTop, right: button.offsetLeft + button.offsetWidth, bottom: button.offsetTop + button.offsetHeight };
+          const inStage = (el) => { const r = el.getBoundingClientRect(); return { left: r.left - stage.left, top: r.top - stage.top, right: r.right - stage.left, bottom: r.bottom - stage.top }; };
+          if (touches(b, inStage(els.inspector))) g.overSheet += 1;
+          if (touches(b, inStage(document.getElementById("inspectorDragHandle")))) g.overHandle += 1;
         }
         if (window.__sampling) requestAnimationFrame(sample);
       };
       requestAnimationFrame(sample);
     });
-    await pressHandle(page, "End");
-    const growth = await page.evaluate(() => { window.__sampling = false; return window.__growth; });
+    await pressHandle(page, key);
+    return page.evaluate(() => { window.__sampling = false; return window.__growth; });
+  }
+
+  test("growing the sheet to its tallest from the keyboard, the button is never drawn over the sheet or its handle on any frame", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "mobile", "the bottom-sheet layout is the phone layout");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openNearby(page);
+    await seedTrees(page, [60, 70, 80, 90, 100, 150]);
+    await wheelZoom(page, 100);
+    await expect(zoomButton(page)).toBeVisible();
+    const growth = await sampleButtonAgainstSheet(page, "End"); // 85%: no clear map above the sheet, so no room for the button
     expect(growth.frames, "the growth was sampled over many frames").toBeGreaterThan(10);
     expect(growth.overHandle, "never over the drag handle").toBe(0);
     expect(growth.overSheet, "never over the rising sheet").toBe(0);
     await expect(zoomButton(page)).toBeHidden();
+  });
+
+  test("shrinking the sheet to its smallest from the keyboard, the button is never drawn over the sheet or its handle on any frame, and is back once it has gone", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "mobile", "the bottom-sheet layout is the phone layout");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openNearby(page);
+    await seedTrees(page, [60, 70, 80, 90, 100, 150]);
+    await wheelZoom(page, 100);
+    await expect(zoomButton(page)).toBeVisible();
+    const shrink = await sampleButtonAgainstSheet(page, "Home"); // 20%: the button's place moves down to just above the short sheet
+    expect(shrink.frames, "the shrink was sampled over many frames").toBeGreaterThan(10);
+    expect(shrink.overHandle, "never over the drag handle").toBe(0);
+    expect(shrink.overSheet, "never over the sheet while it drops away").toBe(0);
+    await expect(zoomButton(page), "back above the short sheet once it has settled").toBeVisible();
   });
 
   test("a sheet whose height transition outlasts the settle timer is still re-checked once it has arrived", async ({ page }, testInfo) => {
