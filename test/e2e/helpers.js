@@ -371,6 +371,9 @@ async function holdRingFraming(page) {
   await page.evaluate(() => {
     state.nearbyAutoZoomOff = true; state.nearbyZoomOffByGesture = true;
     state.nearbyZoomRatio = null;
+    // The default frame left the nearest five out of the markers (they were numbered dots), and the group memory of that build
+    // would carry over the snap: a badge drawn from it could then differ from the one a tap rebuilds. A zoom by hand starts afresh.
+    resetMarkerGroupMemory();
     ensureOverviewTargetsVisible({ animate: false, force: true });
   });
   await waitForUiToSettle(page);
