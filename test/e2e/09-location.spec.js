@@ -399,23 +399,37 @@ test.describe("Location and GPS — happy path", () => {
           .filter((tree) => Number.isFinite(tree.latitude) && Number.isFinite(tree.longitude))
           .map((tree) => ({ tree, d: Math.hypot(tree.latitude - origin.latitude, tree.longitude - origin.longitude) }))
           .sort((a, b) => a.d - b.d);
-        for (const { tree } of byDistance) {
+        // A point a click can land on this pin at, and only if the app's own hit test calls it a tree there.
+        const tappable = (tree, lift, whole) => {
           const s = worldToScreen(projectLonLat(tree.longitude, tree.latitude));
-          const x = s.x / dpr + rect.left;
-          const y = s.y / dpr + rect.top;
-          if (x < 8 || y < 8 || x > innerWidth - 8 || y > innerHeight - 8) continue;
-          const hit = document.elementFromPoint(x, y);
-          if (!hit || hit.closest("#inspector, nav, .consent-banner")) continue;
           // Not the pin sitting at the ring's own centre: the Nearby frame is only about 100 m across,
           // so the nearest tree can lie under the centre mark, which a tap there treats as open ground.
           const centre = worldToScreen(origin.point);
-          if (Math.hypot(s.x - centre.x, s.y - centre.y) / dpr < 24) continue;
+          if (Math.hypot(s.x - centre.x, s.y - centre.y) / dpr < 24) return null;
+          const px = (v) => (whole ? Math.round(v) : v);
+          const x = px(s.x / dpr + rect.left);
+          const y = px((s.y - lift) / dpr + rect.top);
+          if (x < 8 || y < 8 || x > innerWidth - 8 || y > innerHeight - 8) return null;
+          const hit = document.elementFromPoint(x, y);
+          if (!hit || hit.closest("#inspector, nav, .consent-banner")) return null;
           // Ask the tap handler's own hit test what a tap here would land on: a tree, not a road, a
           // label or a cluster badge drawn over it.
-          const screen = { x: s.x, y: s.y };
-          if (findClusterHit(screen)) continue;
-          if (findHit(screen, screenToWorld(screen.x, screen.y)).type !== "tree") continue;
+          const screen = { x: (x - rect.left) * dpr, y: (y - rect.top) * dpr };
+          if (findClusterHit(screen)) return null;
+          if (findHit(screen, screenToWorld(screen.x, screen.y)).type !== "tree") return null;
           return { x, y };
+        };
+        // First the pin's head at a whole CSS pixel, which is where a real click lands: it is the middle of what a tap
+        // reaches. The pin's own point (its tip) is at the edge of that, so a fraction of a pixel can decide the hit
+        // and a click there selected nothing. The tip is the fallback, as it was, when no head is clear to tap.
+        for (const { tree } of byDistance) {
+          const head = MAP_PNG_ICON_SIZE * dpr * mapMarkerPinScale(tree) * MAP_ICON_SCALE_UNSELECTED * 0.416;
+          const point = tappable(tree, head, true);
+          if (point) return point;
+        }
+        for (const { tree } of byDistance) {
+          const point = tappable(tree, 0, false);
+          if (point) return point;
         }
         return null;
       });
