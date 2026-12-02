@@ -820,7 +820,9 @@ moving the real GPS fix:
   (`js/nav.js`, called from the `watchPosition` handler in `ensureLocationWatch`, js/app.js).
   When the ring holds nothing — `nearbyRadiusIsEmpty()`, which reads the memoized in-radius scan
   and its `state.overviewOutsideRadiusFallback` flag rather than measuring again — the radius is
-  lifted to the current floor, i.e. just past the nearest remaining highlighted location, and the
+  lifted to the current floor, i.e. just past the nearest remaining highlighted location (never while the
+  trees or places layer is still loading, `treesOrPlacesLoading()`: the nearest chunk may simply not have
+  arrived, and the ring would stay wider for good once it did), and the
   camera zooms out with it through the usual `refreshNearbyRadiusView` fit. It is **grow-only and
   floor-only**: a deliberately wide radius is never pulled back in, and a ring that still has
   something in it is never touched. It stands down entirely while a pinch is live

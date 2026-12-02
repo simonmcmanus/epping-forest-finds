@@ -1646,6 +1646,9 @@ function nearbyRadiusIsEmpty() {
 // one refresh instead of triggering a second one.
 function walkingRadiusGrowBackMinutes() {
   if (!state.dataLoaded || state.pinchActive || zoomGestureLive()) return null;
+  // Trees and places keep arriving after dataLoaded. Until they land the ring can look empty only
+  // because the nearest chunk is missing, and growing it then would leave it wider for good.
+  if (treesOrPlacesLoading()) return null;
   // A real selection or an expanded cluster is its own view: refreshNearbyRadiusView would
   // replace it with the Nearby list. The radius is re-checked on the next fix after it closes.
   if (hasRealSelection() || state.clusterExpanded || state.clusterZoomed) return null;
