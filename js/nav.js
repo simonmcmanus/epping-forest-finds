@@ -2274,6 +2274,8 @@ function zoomGestureFloorMinutes() {
 // screen changing under it): without it the pins would stay hidden and the list stale for good.
 function endAllZoomGestures({ dropPointers = false } = {}) {
   setWalkingRadiusLimitFeedback(false);
+  // A free-pan pinch whose end never arrives (its pointers are dropped below) lets the pins back.
+  endFreePanPinch();
   // A drag whose end never arrives must not keep the pan pause open: the map settles where it is.
   if (state.freePan && (_markerPauseSources.has("pan") || state.dragging)) {
     if (dropPointers) {
@@ -2643,6 +2645,83 @@ function zoomInputResizesNearbyRadius() {
   return Boolean(state.userLocation && (isOverviewScreenActive() || secondaryScreenActive()));
 }
 
+// -- Zooming a free-panned map about where the user is looking --------------------------------------
+//
+// While the map is panned away, a pinch (two fingers, Safari's trackpad gesture) zooms the camera
+// about the middle of the fingers instead of resizing the walking radius around the user, and the
+// middle moving pans. The radius, the list and the free pan itself are left alone; the pins stay
+// hidden for it and one rescan runs when it settles. Wheel steps do the same through zoomAt.
+const FREE_PAN_GESTURE_IDLE_MS = 1500;
+let _freePanGestureWatchdog = null;
+
+function freePanZoomFocus(point) {
+  let world = screenToWorld(point.x, point.y);
+  let at = point;
+  // Tilt can put the point on the horizon, where the unprojection has no ground: use the view centre.
+  if (!world || !Number.isFinite(world.x) || !Number.isFinite(world.y)) {
+    at = { x: state.canvasLogicalWidth / 2, y: state.canvasLogicalHeight / 2 };
+    world = screenToWorld(at.x, at.y);
+  }
+  return { world, at };
+}
+
+function startFreePanPinch(kind, point, distance) {
+  if (state.freePanPinch) return;
+  beginFreePan();
+  stopViewportAnimation();
+  cancelZoomChase();
+  const focus = freePanZoomFocus(point);
+  state.freePanPinch = {
+    kind,
+    baseScale: state.viewport.scale,
+    baseDistance: distance,
+    world: focus.world,
+    // How far the fingers' middle sits from the point the zoom is anchored on (non-zero only on the fallback).
+    offset: { x: focus.at.x - point.x, y: focus.at.y - point.y },
+  };
+  beginZoomGesture("freePanPinch");
+  // The pin pause above already hides the pins; nothing in the radius or list changes.
+}
+
+function applyFreePanPinch(ratio, point) {
+  const pinch = state.freePanPinch;
+  if (!pinch || !(ratio > 0) || !Number.isFinite(ratio)) return;
+  const scale = clamp(pinch.baseScale * ratio, state.fitScale * 0.65, freePanScaleCeiling(pinch.baseScale));
+  const to = viewportTranslationFor(pinch.world, { x: point.x + pinch.offset.x, y: point.y + pinch.offset.y }, scale);
+  state.viewport.scale = scale;
+  state.viewport.tx = to.tx;
+  state.viewport.ty = to.ty;
+  requestDraw();
+}
+
+function currentPinchMidpoint() {
+  const points = Array.from(state.activePointers.values());
+  if (points.length < 2) return null;
+  return canvasPoint({ clientX: (points[0].x + points[1].x) / 2, clientY: (points[0].y + points[1].y) / 2 });
+}
+
+function updateFreePanPinch() {
+  const pinch = state.freePanPinch;
+  const distance = currentPinchDistance();
+  const mid = currentPinchMidpoint();
+  if (!pinch || pinch.kind !== "pointers" || distance == null || !mid || !pinch.baseDistance) return;
+  applyFreePanPinch(distance / pinch.baseDistance, mid);
+}
+
+function endFreePanPinch({ settle = true } = {}) {
+  clearTimeout(_freePanGestureWatchdog);
+  _freePanGestureWatchdog = null;
+  if (!state.freePanPinch) return;
+  state.freePanPinch = null;
+  if (settle && state.freePan) schedulePanSettle();
+  endZoomGesture("freePanPinch");
+}
+
+function armFreePanGestureWatchdog() {
+  clearTimeout(_freePanGestureWatchdog);
+  _freePanGestureWatchdog = setTimeout(endFreePanPinch, FREE_PAN_GESTURE_IDLE_MS);
+}
+
 function endNearbyRadiusPinch() {
   // Called on every pointerup with fewer than two fingers down (see setupMapCanvasHandlers
   // below), which includes plain single-finger taps/drags that never started a radius pinch --
@@ -2769,7 +2848,7 @@ function freePanEligible() {
 // Held while a free-panned map is being dragged or settling, and while the camera eases home after
 // the recentre button (free pan has ended by then, but its pause waits for the landing).
 function panPauseHeld() {
-  return (state.freePan && state.dragging) || _panSettleTimer != null;
+  return (state.freePan && state.dragging) || _panSettleTimer != null || state.freePanPinch != null;
 }
 
 function clearPanSettleTimer() {
@@ -2785,6 +2864,7 @@ function beginFreePan() {
       : 0;
     state.headingUpEntryAnim = null;
     if (els.recentreMapButton) els.recentreMapButton.hidden = false;
+    fadeWalkingRingTo(0);
   }
   // The user has taken the camera: a refit queued behind an earlier move must not fire later and pull it home.
   pendingNearbyRefitOptions = null;
@@ -2814,11 +2894,14 @@ function settlePan() {
     // The camera is still easing home from the recentre button: reveal once it has landed.
     // (or a refit deferred behind an earlier move has yet to run)
     if (state.viewportAnimationTo != null || pendingNearbyRefitOptions != null) schedulePanSettle();
-    else endMarkerPause("pan");
+    else {
+      fadeWalkingRingTo(1);
+      endMarkerPause("pan");
+    }
     return;
   }
   // Still being moved (a finger down, a camera tween, a wheel glide): wait for it.
-  if (state.dragging || state.activePointers.size || state.viewportAnimationTo != null || state.zoomChase) {
+  if (state.dragging || state.activePointers.size || state.freePanPinch || state.viewportAnimationTo != null || state.zoomChase) {
     schedulePanSettle();
     return;
   }
@@ -2847,7 +2930,7 @@ function panReachFromViewport(toWorld = screenToWorld) {
   return {
     latitude: Math.round(centre.latitude * 1e5) / 1e5,
     longitude: Math.round(centre.longitude * 1e5) / 1e5,
-    metres: Math.min(Math.round(metres / 10) * 10, PAN_REACH_MAX_METRES),
+    metres: Math.min(Math.max(Math.round(metres / 10) * 10, 10), PAN_REACH_MAX_METRES),
   };
 }
 
@@ -2860,6 +2943,7 @@ function endFreePan({ fade = false, durationMs = ANCHORED_DRAG_RETURN_MS } = {})
   if (!state.freePan) return;
   const heldHeading = state.freePanHeading;
   state.freePan = false;
+  endFreePanPinch({ settle: false });
   state.panReach = null;
   state.freePanHeading = null;
   hideRecentreMapButton();
@@ -2879,6 +2963,8 @@ function endFreePan({ fade = false, durationMs = ANCHORED_DRAG_RETURN_MS } = {})
     beginMarkerPause("pan");
     _panSettleTimer = setTimeout(settlePan, ANCHORED_DRAG_RETURN_MS);
   } else {
+    // Nothing is flying home: the ring is simply back.
+    fadeWalkingRingTo(1);
     endMarkerPause("pan");
   }
   requestDraw();
@@ -2929,6 +3015,13 @@ function setupMapCanvasHandlers() {
       // Filters/Settings/Report keep drawing the same walking-radius circle behind them, so the
       // pinch that resizes it works there too -- refreshNearbyRadiusView already knows not to
       // blow those screens' own content away when it re-derives the view.
+      if (state.freePan && freePanEligible()) {
+        // A panned map: the pinch zooms the map about the fingers, and free pan carries on.
+        if (state.activePointers.size === 2) {
+          startFreePanPinch("pointers", currentPinchMidpoint(), currentPinchDistance());
+        }
+        return;
+      }
       if (state.activePointers.size === 2 && state.userLocation
         && (isOverviewScreenActive() || secondaryScreenActive())) {
         startNearbyRadiusPinch();
@@ -2945,6 +3038,11 @@ function setupMapCanvasHandlers() {
   els.canvas.addEventListener("pointermove", (event) => {
     if (!state.activePointers.has(event.pointerId)) return;
     state.activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+
+    if (state.freePanPinch) {
+      updateFreePanPinch();
+      return;
+    }
 
     if (state.pinchActive) {
       updateNearbyRadiusPinch();
@@ -3009,7 +3107,10 @@ function setupMapCanvasHandlers() {
   function endMapPointer(event) {
     state.activePointers.delete(event.pointerId);
     releasePointerSafely(els.canvas, event.pointerId);
-    if (state.activePointers.size < 2) endNearbyRadiusPinch();
+    if (state.activePointers.size < 2) {
+      endNearbyRadiusPinch();
+      endFreePanPinch();
+    }
 
     if (state.activePointers.size === 1) {
       // Dropped from a multi-touch gesture back to one finger. That finger is still down and
@@ -3071,7 +3172,7 @@ function setupMapCanvasHandlers() {
     if (state.anchoredDragHold) return;
     state.clusterZoomed = false;
     exitClusterExpansion({ forgetInHistory: true });
-    if (zoomInputResizesNearbyRadius()) {
+    if (zoomInputResizesNearbyRadius() && !state.freePan) {
       updateNearbyRadiusWheel(event);
       return;
     }
@@ -3080,6 +3181,13 @@ function setupMapCanvasHandlers() {
     const pixels = clamp(normalizeWheelPixels(event), -300, 300);
     if (!pixels) return;
     const rate = WHEEL_RADIUS_RATE_PER_PIXEL * (event.ctrlKey ? TRACKPAD_PINCH_RATE_MULTIPLIER : 1);
+    if (state.freePan) {
+      // A panned map zooms where the cursor is; the pins wait for it and are scanned once it stops.
+      beginFreePan();
+      zoomAt(Math.exp(-pixels * rate), canvasPoint(event));
+      schedulePanSettle();
+      return;
+    }
     zoomAt(Math.exp(-pixels * rate), canvasPoint(event));
   }, { passive: false });
 
@@ -3087,18 +3195,36 @@ function setupMapCanvasHandlers() {
   // from zooming the page itself; here they resize the ring instead, on the same screens the
   // wheel does. Safari alone fires them, so on every other browser these never run.
   els.canvas.addEventListener("gesturestart", (event) => {
+    if (state.freePan && freePanEligible() && !state.anchoredDragHold) {
+      event.preventDefault();
+      startFreePanPinch("gesture", canvasPoint(event), 1);
+      armFreePanGestureWatchdog();
+      return;
+    }
     if (!zoomInputResizesNearbyRadius()) return;
     event.preventDefault();
     startNearbyRadiusGesture();
   }, { passive: false });
 
   els.canvas.addEventListener("gesturechange", (event) => {
+    if (state.freePanPinch && state.freePanPinch.kind === "gesture") {
+      event.preventDefault();
+      const scale = Number(event.scale);
+      if (Number.isFinite(scale) && scale > 0) applyFreePanPinch(scale, canvasPoint(event));
+      armFreePanGestureWatchdog();
+      return;
+    }
     if (!Number.isFinite(state.gestureRadiusBaseMinutes)) return;
     event.preventDefault();
     updateNearbyRadiusGesture(event);
   }, { passive: false });
 
   els.canvas.addEventListener("gestureend", (event) => {
+    if (state.freePanPinch && state.freePanPinch.kind === "gesture") {
+      event.preventDefault();
+      endFreePanPinch();
+      return;
+    }
     if (!Number.isFinite(state.gestureRadiusBaseMinutes)) return;
     event.preventDefault();
     endNearbyRadiusGesture();

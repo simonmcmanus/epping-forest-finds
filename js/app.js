@@ -329,6 +329,8 @@ const state = {
   // once the map has settled.
   freePan: false,
   freePanHeading: null,
+  // The live two-finger (or Safari gesture) zoom of a free-panned map: {kind, baseScale, baseDistance, world, offset}.
+  freePanPinch: null,
   panReach: null,
   // The pan ({dx, dy}) the current press has applied to the viewport so far (js/nav.js).
   dragApplied: null,
@@ -2181,7 +2183,7 @@ function zoomAtNow(factor, screenPoint) {
   // overridden, so scrolling didn't reliably zoom toward the cursor or settle
   // anywhere predictable. Route wheel input through the same re-fit as everything
   // else instead, with force:true since this is an explicit user gesture.
-  if (navigationAnchorActive()) {
+  if (navigationAnchorActive() && !state.freePan) {
     alignHeadingUpNavigationViewport({ force: true });
     requestDraw();
     return;
@@ -2195,7 +2197,9 @@ function zoomAtNow(factor, screenPoint) {
   // small trackpad deltas reads as one continuous zoom instead of a jump per event. Successive
   // events re-aim the same glide (it is not restarted), and the point under the cursor stays fixed.
   const heading = priorChase && Number.isFinite(priorChase.target) ? priorChase.target : state.viewport.scale;
-  const target = clamp(heading * factor, state.fitScale * 0.65, state.fitScale * 220);
+  // The nearby framing can already sit past the usual ceiling: zooming in on a panned map never shrinks it.
+  const ceiling = state.freePan ? freePanScaleCeiling(heading) : state.fitScale * 220;
+  const target = clamp(heading * factor, state.fitScale * 0.65, ceiling);
   const last = priorChase ? priorChase.last : null;
   const now = performance.now();
   const world = screenToWorld(screenPoint.x, screenPoint.y);
@@ -2215,6 +2219,27 @@ function zoomChaseFraction(dtMs) {
   return 1 - Math.exp(-clamp(Number(dtMs) || ZOOM_CHASE_FIRST_STEP_MS, 1, 34) / ZOOM_CHASE_TAU_MS);
 }
 
+// How far a free-panned map can be zoomed in: well past the usual 220x (to about 5cm a pixel) so that places
+// a few metres apart (whose pins and badges are at least a tappable 44px each) can fully separate, and never
+// below where the camera already is, so zooming in cannot shrink a framing that is past the ceiling.
+const FREE_PAN_ZOOM_CEILING_FACTOR = 48;
+function freePanScaleCeiling(current) {
+  // Scales are in device pixels and a pin box is 44 CSS pixels, so the ceiling follows the pixel ratio.
+  return Math.max(state.fitScale * 220 * FREE_PAN_ZOOM_CEILING_FACTOR * Math.max(1, pixelRatio()), current);
+}
+
+// The pan that keeps `world` under `screenPoint` at `scale`. A held heading-up rotation turns the map
+// about the camera origin, which is itself moved by the pan, so that has to be solved for too.
+function viewportTranslationFor(world, screenPoint, scale) {
+  const rotation = state.freePan && state.userLocation ? navigationMapRotationDegrees() : 0;
+  const origin = rotation ? cameraOriginPoint() : null;
+  if (!rotation || !origin) {
+    return { tx: screenPoint.x - world.x * scale, ty: screenPoint.y - world.y * scale };
+  }
+  const offset = rotateScreenPoint({ x: (world.x - origin.x) * scale, y: (world.y - origin.y) * scale }, { x: 0, y: 0 }, rotation);
+  return { tx: screenPoint.x - origin.x * scale - offset.x, ty: screenPoint.y - origin.y * scale - offset.y };
+}
+
 function cancelZoomChase() {
   const chase = state.zoomChase;
   if (!chase) return;
@@ -2231,8 +2256,9 @@ function stepZoomChase(dtMs) {
   const done = !Number.isFinite(gap) || Math.abs(gap) < ZOOM_CHASE_DONE_LOG_RATIO;
   const next = done ? chase.target : scale * Math.exp(gap * zoomChaseFraction(dtMs));
   state.viewport.scale = next;
-  state.viewport.tx = chase.screenPoint.x - chase.world.x * next;
-  state.viewport.ty = chase.screenPoint.y - chase.world.y * next;
+  const to = viewportTranslationFor(chase.world, chase.screenPoint, next);
+  state.viewport.tx = to.tx;
+  state.viewport.ty = to.ty;
   requestDraw();
   if (done) {
     state.zoomChase = null;

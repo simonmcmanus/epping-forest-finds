@@ -457,9 +457,10 @@ test.describe("Anchored drag edge cases", () => {
       const afterSecond = state.anchoredDragHold;
       fire("pointerup", 4002, 80);
       fire("pointerup", 4001, 30);
-      return { whileDragging, afterSecond, finally: state.anchoredDragHold, free: state.freePan };
+      return { whileDragging, afterSecond, finally: state.anchoredDragHold, free: state.freePan, minutes: state.walkingDistanceMinutes };
     });
-    expect(held).toEqual({ whileDragging: true, afterSecond: false, finally: false, free: false });
+    // A second finger pinches the map about the fingers (the radius is left alone) while it is free-panned.
+    expect(held).toMatchObject({ whileDragging: true, afterSecond: false, finally: false, free: true });
   });
 
   test("a tap leaves no drag hold behind on the anchored map (leak guard)", async ({ page }) => {

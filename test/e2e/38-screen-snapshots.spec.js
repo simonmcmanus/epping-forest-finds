@@ -229,7 +229,7 @@ test.describe("Free-panned map snapshot", () => {
     await page.mouse.up();
     await expect(page.getByRole("button", { name: "Recentre map" })).toBeVisible();
     // Pins are drawn for the area the map settled on, past the walking radius.
-    await page.waitForFunction(() => state.freePan && !markerGroupingPaused() && mapPinFadeOpacity() === 1 && state.panReach != null);
+    await page.waitForFunction(() => state.freePan && !markerGroupingPaused() && mapPinFadeOpacity() === 1 && state.panReach != null && walkingRingOpacity() === 0);
     await settle(page);
     await expect(page).toHaveScreenshot("map-free-pan.png", { fullPage: false });
   });

@@ -1543,13 +1543,47 @@ function walkingRadiusScreenGeometry(overlay = false) {
   return { center, radiusPx, tilted, dpr };
 }
 
+// The ring and the wash outside it fade out while the map is free-panned (the ring belongs to where
+// the user is, and the map is no longer showing that) and fade back in when it is recentred. One
+// shared opacity, the same shape as the pin fade above: only the drawing fades, never the radius.
+const RING_FADE_MS = 200;
+const _ringFade = { from: 1, to: 1, startedAt: 0, duration: 0 };
+
+function walkingRingOpacity(now = performance.now()) {
+  const fade = _ringFade;
+  if (!fade.duration) return fade.to;
+  const t = clamp((now - fade.startedAt) / fade.duration, 0, 1);
+  return fade.from + (fade.to - fade.from) * t;
+}
+
+function walkingRingFadeInProgress(now = performance.now()) {
+  return _ringFade.duration > 0 && now - _ringFade.startedAt < _ringFade.duration;
+}
+
+function fadeWalkingRingTo(to, fullDurationMs = RING_FADE_MS, now = performance.now()) {
+  const current = walkingRingOpacity(now);
+  const duration = fullDurationMs * Math.abs(to - current);
+  if (typeof prefersReducedMotion === "function" && prefersReducedMotion() || !(duration > 0)) {
+    Object.assign(_ringFade, { from: to, to, startedAt: now, duration: 0 });
+  } else {
+    Object.assign(_ringFade, { from: current, to, startedAt: now, duration });
+  }
+  if (typeof requestDraw === "function") requestDraw();
+}
+
 function drawWalkingRadius(ctx) {
+  const opacity = walkingRingOpacity();
+  if (walkingRingFadeInProgress()) requestDraw();
+  if (!(opacity > 0.004)) return;
   const geometry = walkingRadiusScreenGeometry();
   if (!geometry) return;
   const { center, radiusPx, tilted, dpr } = geometry;
 
+  const alpha = ctx.globalAlpha;
+  ctx.globalAlpha = alpha * Math.min(1, opacity);
   drawWalkingRadiusDimming(ctx, center, radiusPx, tilted, nearbyUserCone(center, radiusPx, tilted));
   drawWalkingRadiusRimHighlight(ctx, center, radiusPx, tilted, dpr);
+  ctx.globalAlpha = alpha;
 }
 
 // Screen-space geometry for the wedge that ties the "You" dot to the walking-radius ring while
@@ -3297,6 +3331,29 @@ function nearbyIconLookupDatasetsUnchanged(cache) {
 // -- widening the radius grew the candidate list but never changed what got drawn. Striding
 // across the full sorted range keeps representation from near to far, so a bigger radius
 // actually surfaces farther trees instead of only ever the closest cluster.
+// A free-panned map's trees: the `max` with the lowest fixed rank (a hash of where the tree stands), not an
+// even stride through the list. The ranking never changes, so scanning a smaller area (zooming in) keeps every
+// tree already drawn there and only adds more: a badge splits into the pins it was made of instead of
+// being redrawn from a different sample. Run once per rescan, never per frame.
+const MAX_PAN_REACH_TREES = 150;
+function treeStableRank(tree) {
+  const point = tree && tree.point;
+  if (!point) return 0;
+  let h = Math.imul(Math.round(point.x * 1e5) | 0, 0x9e3779b1) ^ Math.imul(Math.round(point.y * 1e5) | 0, 0x85ebca6b);
+  h ^= h >>> 15;
+  h = Math.imul(h, 0x2c1b3c6d);
+  h ^= h >>> 12;
+  return h >>> 0;
+}
+
+function sampleStableTrees(list, max) {
+  if (list.length <= max) return list;
+  return list.map((tree) => ({ tree, rank: treeStableRank(tree) }))
+    .sort((a, b) => a.rank - b.rank || 0)
+    .slice(0, max)
+    .map((entry) => entry.tree);
+}
+
 function sampleSpread(list, max) {
   if (list.length <= max) return list;
   const step = list.length / max;
@@ -3569,7 +3626,7 @@ function buildFullNearbyIconLookup() {
     else if (entry.type === "path" && entry.item.point) path.add(entry.item);
     else if (entry.type === "water" && entry.item.point) water.add(entry.item);
   }
-  const tree = new Set(sampleSpread(treeCandidates, MAX_MAP_TREES));
+  const tree = new Set(reach ? sampleStableTrees(treeCandidates, MAX_PAN_REACH_TREES) : sampleSpread(treeCandidates, MAX_MAP_TREES));
   const result = { tree, landmark, cow, path, water, outOfRadius };
   if (reachesPastRing) addNearestSelectedFilterReach(result);
   _nearbyIconLookupCache = {
