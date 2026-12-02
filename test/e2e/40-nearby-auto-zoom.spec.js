@@ -1114,7 +1114,11 @@ test.describe("Nearby auto zoom", () => {
   // is moving, and against its drag handle. Returns the counts once the sheet has settled.
   async function sampleButtonAgainstSheet(page, key) {
     await page.evaluate(() => {
-      window.__growth = { frames: 0, shown: 0, overSheet: 0, overHandle: 0 };
+      window.__growth = { frames: 0, shown: 0, overSheet: 0, overHandle: 0, probes: 0 };
+      // The app measures where the sheet will be on a hidden probe laid out in the sheet's containing block: how many.
+      new MutationObserver((records) => {
+        for (const record of records) for (const node of record.addedNodes) if (node.nodeType === 1 && node.style.visibility === "hidden") window.__growth.probes += 1;
+      }).observe(els.inspector.offsetParent || els.mapStage, { childList: true });
       window.__sampling = true;
       const touches = (a, b) => a.right > b.left && a.left < b.right && a.bottom > b.top && a.top < b.bottom;
       const sample = () => {
@@ -1149,6 +1153,7 @@ test.describe("Nearby auto zoom", () => {
     expect(growth.frames, "the growth was sampled over many frames").toBeGreaterThan(10);
     expect(growth.overHandle, "never over the drag handle").toBe(0);
     expect(growth.overSheet, "never over the rising sheet").toBe(0);
+    expect(growth.probes, "the sheet's settled size is measured once for the transition, not on every frame").toBeLessThanOrEqual(2);
     await expect(zoomButton(page)).toBeHidden();
   });
 

@@ -6105,18 +6105,11 @@ function nearbyZoomButtonLabel(count) {
   return count > 1 ? `Zoom to nearest ${count}` : "Zoom to nearest";
 }
 
-// Shows the return button only on plain Nearby, while auto zoom is off and a row can be framed.
-// Cheap and idempotent: runs from draw().
-// Whether the button, laid out where the CSS puts it, covers nothing: not the sheet (a tall sheet leaves no map above
-// it, and the clamp would otherwise put the button over the drag handle) and not off the top of the screen. Measured
-// from the real layout; a hidden button is briefly un-hidden to be measured, in the same task.
-// Where the sheet will be once its height transition has run, as { top, height } in the stage's coordinates. The button
-// sits at its final position at once (it reads the stage's --inspector-height), so judging it against the sheet part-way
-// up could draw it over the rising sheet for a frame before the verdict caught up (and the verdict needs both boxes). The final height comes from the running
-// transition itself (the end of its keyframes); the other of height and max-height is as it computes now. The phone sheet
-// is anchored by its bottom edge, which does not move; any other layout reads as it stands.
-// A transition's end keyframe holds the CSS as written ("min(85%, 100% - 86px)"), not pixels: laid out once, on a hidden probe
-// in the sheet's own containing block, so the percentages mean what they mean to the sheet.
+// A transition's end keyframe holds the CSS as written ("min(85%, 100% - 86px)"), not pixels: laid out on a hidden probe in
+// the sheet's own containing block, so the percentages mean what they mean to the sheet. The end of a transition does not
+// change for its life, so each one is measured once (_inspectorTransitionEndPx).
+const _inspectorTransitionEndPx = new WeakMap();
+
 function inspectorLengthPx(expression) {
   const host = els.inspector.offsetParent || els.mapStage;
   if (!host || !expression) return NaN;
@@ -6128,18 +6121,30 @@ function inspectorLengthPx(expression) {
   return px;
 }
 
+// Where the sheet will be once its height transition has run, as { top, height } in the stage's coordinates. The button sits
+// at its final position at once (it reads the stage's --inspector-height), so judging it against the sheet part-way up could
+// draw it over the rising sheet for a frame before the verdict caught up: the verdict needs both boxes. The final height
+// comes from the running transition itself (the end of its keyframes); the other of height and max-height is as it computes
+// now. The phone sheet is anchored by its bottom edge, which does not move; any other layout, and a sheet with no height
+// transition running, reads as it stands.
 function inspectorSettledBox() {
   const sheet = els.inspector;
   const box = { top: sheet.offsetTop, height: sheet.offsetHeight };
   if (!isBottomSheetLayout() || typeof sheet.getAnimations !== "function") return box;
+  const running = sheet.getAnimations().filter((animation) => animation.playState !== "finished"
+    && (animation.transitionProperty === "height" || animation.transitionProperty === "max-height")
+    && animation.effect && typeof animation.effect.getKeyframes === "function");
+  if (!running.length) return box;
   const settled = {};
-  for (const animation of sheet.getAnimations()) {
-    if (animation.playState === "finished" || !animation.effect || typeof animation.effect.getKeyframes !== "function") continue;
-    const key = animation.transitionProperty === "max-height" ? "maxHeight" : animation.transitionProperty === "height" ? "height" : null;
-    if (!key) continue;
-    const frames = animation.effect.getKeyframes();
-    const to = frames.length ? inspectorLengthPx(frames[frames.length - 1][key]) : NaN;
-    if (Number.isFinite(to)) settled[key] = to;
+  for (const animation of running) {
+    let to = _inspectorTransitionEndPx.get(animation);
+    if (to === undefined) {
+      const frames = animation.effect.getKeyframes();
+      const key = animation.transitionProperty === "max-height" ? "maxHeight" : "height";
+      to = frames.length ? inspectorLengthPx(frames[frames.length - 1][key]) : NaN;
+      _inspectorTransitionEndPx.set(animation, to);
+    }
+    if (Number.isFinite(to)) settled[animation.transitionProperty === "max-height" ? "maxHeight" : "height"] = to;
   }
   if (!("height" in settled) && !("maxHeight" in settled)) return box;
   const style = getComputedStyle(sheet);
@@ -6150,6 +6155,11 @@ function inspectorSettledBox() {
   return { top: box.top + box.height - final, height: final };
 }
 
+// Shows the return button only on plain Nearby, while auto zoom is off and a row can be framed.
+// Cheap and idempotent: runs from draw().
+// Whether the button, laid out where the CSS puts it, covers nothing: not the sheet (a tall sheet leaves no map above
+// it, and the clamp would otherwise put the button over the drag handle) and not off the top of the screen. Measured
+// from the real layout; a hidden button is briefly un-hidden to be measured, in the same task.
 function nearbyZoomButtonHasRoom(button) {
   const sheet = els.inspector;
   const settledSheet = inspectorSettledBox();
