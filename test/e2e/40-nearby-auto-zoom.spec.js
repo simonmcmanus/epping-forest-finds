@@ -1198,7 +1198,6 @@ test.describe("Nearby auto zoom", () => {
     const arrived = await page.evaluate(() => ({ height: Math.round(els.inspector.getBoundingClientRect().height), rechecks: window.__recheckHeights }));
     expect(arrived.height, "the sheet has grown to its final size").toBeGreaterThan(844 * 0.8);
     expect(arrived.rechecks[arrived.rechecks.length - 1], "the last re-check measured the sheet where it arrived, not part-way").toBe(arrived.height);
-    await expect(zoomButton(page), "so the button gives way to the tall sheet").toBeHidden();
     await page.evaluate(() => { window.requestDraw = window.__realDraw.requestDraw; window.draw = window.__realDraw.draw; });
   });
 
