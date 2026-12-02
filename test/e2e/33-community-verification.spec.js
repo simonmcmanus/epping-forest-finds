@@ -13,7 +13,13 @@ async function openCheck(page) {
   // Wait for the card itself: whether it is the quiet row can only be decided once it is on the page.
   await page.locator("#inspectorBody .community-check").first().waitFor({ state: "attached" });
   const toggle = page.locator("#inspectorBody .community-quiet-toggle");
-  if (await toggle.isVisible() && (await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+  if (await toggle.isVisible() && (await toggle.getAttribute("aria-expanded")) !== "true") {
+    await toggle.click();
+    // The card slides open over a transition; let it finish, so a second call (or the next click) sees the settled card
+    // and never taps a control that is still moving or folds the card again.
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await waitForUiToSettle(page);
+  }
 }
 
 test.describe("Community tree verification", () => {
@@ -34,7 +40,7 @@ test.describe("Community tree verification", () => {
     await expect(page.getByLabel(/Verified by \d+ people/)).toHaveCount(0);
 
     await page.evaluate((recordNumber) => {
-      const data = { generatedAt: Date.now(), entries: { [`tree:${recordNumber}`]: { s: "verified", n: 3 } } };
+      const data = { generatedAt: Date.now(), entries: { [`tree:${recordNumber}`]: { s: "confirmed", n: 3 } } };
       navigator.serviceWorker.dispatchEvent(new MessageEvent("message", { data: { type: "COMMUNITY_UPDATED", data } }));
     }, FIXTURE_TREE.recordNumber);
 
@@ -1279,10 +1285,18 @@ test.describe("Reporting from too far away", () => {
   test.describe("with location shared but not at the tree", () => {
     test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 8 }, permissions: ["geolocation"] });
 
+    test("an ordinary tree says how far away you are and that this check earns 0 points", async ({ page }) => {
+      await page.route(OVERLAY_URL, (route) =>
+        route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: { [`tree:${FIXTURE_TREE.recordNumber}`]: { s: "confirmed", n: 2, t: 1 } } }) }));
+      await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+      await expect(page.locator(".community-range")).toContainText("You'll get 0 points from this check");
+    });
+
     test("it says how far away you are, still lets you report, and notes that it will not earn points", async ({ page }) => {
       await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
       const note = page.locator(".community-range");
-      await expect(note).toContainText("You'll get 0 points from this check");
+      // A never-checked tree: the card's sentence carries the points, so the note only names the zone.
+      await expect(note).toContainText("You're more than 10 m away");
       await openCheck(page);
       await page.click("[data-action='community-report'][data-status='VERIFIED']");
       await page.goBack();
@@ -1292,9 +1306,22 @@ test.describe("Reporting from too far away", () => {
     });
   });
 
-  test("with no location it shows zero points until location is available", async ({ page }) => {
+  test("with no location an ordinary tree shows zero points until location is available", async ({ page }) => {
+    await page.route(OVERLAY_URL, (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: { [`tree:${FIXTURE_TREE.recordNumber}`]: { s: "confirmed", n: 2, t: 1 } } }) }));
     await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
     await expect(page.locator(".community-range")).toContainText("You'll get 0 points from this check");
+    await openCheck(page);
+    await page.click("[data-action='community-report'][data-status='VERIFIED']");
+    // A check returns to Nearby; the browser's back goes to the tree again.
+    await page.goBack();
+    await expect(page.locator("#inspectorBody .tree-detail")).toBeVisible();
+    await expect(page.locator(".community-mine")).toContainText("You reported: Verified here");
+  });
+
+  test("with no location a never-checked tree asks for location rather than quoting points", async ({ page }) => {
+    await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+    await expect(page.locator(".community-range")).toContainText("Turn on location to earn points");
     await openCheck(page);
     await page.click("[data-action='community-report'][data-status='VERIFIED']");
     // A check returns to Nearby; the browser's back goes to the tree again.
@@ -1384,7 +1411,8 @@ test.describe("Reported clue on Nearby list rows", () => {
     await expect(row).toBeVisible();
     await expect(row.locator(CLUE)).toContainText("Verified by you");
     await expect(row.locator("button")).toHaveCount(0);
-    await expect(page.locator(`.nearest-item ${CLUE}:not(:empty)`)).toHaveCount(1);
+    // Only the one tree carries a report clue (the others may carry the quiet high-value wording, which is not one).
+    await expect(page.locator(".nearest-item .nearest-community-clue")).toHaveCount(1);
   });
 
   test("a tree you reported a problem with shows a problem clue", async ({ page }) => {
@@ -1399,7 +1427,7 @@ test.describe("Reported clue on Nearby list rows", () => {
     await setup(page, "/nearby");
     await standAtTree(page);
     await expect(treeRow(page)).toBeVisible();
-    await expect(page.locator(`.nearest-item ${CLUE}:not(:empty)`)).toHaveCount(0);
+    await expect(page.locator(".nearest-item .nearest-community-clue")).toHaveCount(0);
   });
 
   test("with community off there is no clue even with a saved report", async ({ page }) => {
@@ -1415,7 +1443,7 @@ test.describe("Reported clue on Nearby list rows", () => {
 
   test("a tree others verified shows a community clue, different from your own", async ({ page }) => {
     await seedLocal(page, {});
-    await overlay(page, { [`tree:${FIXTURE_TREE.recordNumber}`]: { s: "verified", n: 3, t: 1 } });
+    await overlay(page, { [`tree:${FIXTURE_TREE.recordNumber}`]: { s: "confirmed", n: 3, t: 1 } });
     await setup(page, "/nearby");
     await standAtTree(page);
     const clue = treeRow(page).locator(CLUE);
@@ -1442,7 +1470,7 @@ test.describe("Reported clue on Nearby list rows", () => {
 
   test("your own report keeps its text and the community count shows beside it", async ({ page }) => {
     await seedLocal(page, { [`tree:${FIXTURE_TREE.recordNumber}`]: { id: "a", status: "VERIFIED", ts: 1 } });
-    await overlay(page, { [`tree:${FIXTURE_TREE.recordNumber}`]: { s: "verified", n: 3, t: 1 } });
+    await overlay(page, { [`tree:${FIXTURE_TREE.recordNumber}`]: { s: "confirmed", n: 3, t: 1 } });
     await setup(page, "/nearby");
     await standAtTree(page);
     const clue = treeRow(page).locator(CLUE);
@@ -1461,7 +1489,7 @@ test.describe("Reported clue on Nearby list rows", () => {
 
   test("with community off an overlay entry shows no clue", async ({ page }) => {
     await seedLocal(page, {}, { enabled: false });
-    await overlay(page, { [`tree:${FIXTURE_TREE.recordNumber}`]: { s: "verified", n: 3, t: 1 } });
+    await overlay(page, { [`tree:${FIXTURE_TREE.recordNumber}`]: { s: "confirmed", n: 3, t: 1 } });
     await setup(page, "/nearby");
     await standAtTree(page);
     await expect(treeRow(page)).toBeVisible();
@@ -1525,7 +1553,7 @@ test.describe("Reported clue on Nearby list rows", () => {
     await standAtTree(page);
     const row = treeRow(page);
     await expect(row).toBeVisible();
-    await expect(row.locator(CLUE)).toHaveText("");
+    await expect(row.locator(".nearest-community-clue")).toHaveCount(0);
     await row.evaluate((el) => { el.dataset.sameNode = "1"; });
     await page.evaluate((rn) => {
       communityWriteLocal({ ...communityReadLocal(), [`tree:${rn}`]: { id: "a", status: "VERIFIED", ts: Date.now() } });
@@ -1570,7 +1598,7 @@ test.describe("Reported clue on Nearby list rows", () => {
 
   for (const [what, entry, clue] of [
     ["a problem", { s: "questioned", st: "NOT_HERE", n: 2, t: 1 }, "Problem reported by 2 people"],
-    ["a verify", { s: "verified", n: 3, t: 1 }, "Verified by 3 people"],
+    ["a verify", { s: "confirmed", n: 3, t: 1 }, "Verified by 3 people"],
   ]) {
     test(`a tree only other people have reported ${what} on has no ring on its Nearby row`, async ({ page }) => {
       await seedLocal(page, {});
@@ -2252,6 +2280,9 @@ test.describe("Reward on Nearby after a tree check", () => {
   test("a pointer press held for over a second on Verify does not move focus onto the row", async ({ page }) => {
     await openTreeAtTree(page);
     await openCheck(page);
+    // The unfolding card is still sliding down for a moment; press only once it has stopped, or the press starts on
+    // the button and ends on whatever slid under the pointer.
+    await waitForUiToSettle(page);
     const verify = page.locator("[data-action='community-report'][data-status='VERIFIED']");
     // Standing at the tree promotes the card, which moves Verify. Hover waits for it to stop moving, so
     // the press lands on the button and not on whatever slid into its place.
@@ -2567,5 +2598,57 @@ test.describe("Your Finds tile layout", () => {
     expect(skeleton[0].height, "a placeholder row is as tall as a loaded tile").toBe(loaded[0].height);
     expect(skeleton[0].radius, "with the same corners").toBe(loaded[0].radius);
     expect(skeleton[1].top - skeleton[0].top, "and the same gap between rows").toBe(loaded[1].top - loaded[0].top);
+  });
+});
+
+// The shared overlay answers late (here, only when released). A card in use is never rebuilt under the walker:
+// an opened choice stays open and clickable, and a press that is still held still lands on Verify.
+test.describe("A late overlay does not disturb a card in use", () => {
+  async function gatedOverlay(page) {
+    let release;
+    const gate = new Promise((resolve) => { release = resolve; });
+    await page.route(OVERLAY_URL, async (route) => {
+      await gate;
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: {} }) });
+    });
+    await page.route(REPORT_URL, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) }));
+    return release;
+  }
+
+  test("opened choices stay open and clickable when the overlay lands", async ({ page }) => {
+    const release = await gatedOverlay(page);
+    await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+    await openCheck(page);
+    await page.click(".community-or");
+    const chip = page.locator("[data-action='community-report'][data-status='NOT_HERE']");
+    await expect(chip).toBeVisible();
+    release();
+    await page.waitForFunction(() => communityOverlay.generatedAt > 0);
+    await expect(chip).toBeVisible();
+    await page.click("[data-action='community-report'][data-status='NOT_HERE']");
+    await page.goBack();
+    await expect(page.locator(".community-mine")).toContainText("No tree found here");
+  });
+
+  test("a press held on Verify still lands when the overlay arrives during it", async ({ page }) => {
+    const release = await gatedOverlay(page);
+    await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+    await page.evaluate((rn) => {
+      const tree = state.trees.find((t) => String(t.recordNumber ?? t.id) === rn);
+      const latitude = Number(tree.latitude);
+      const longitude = Number(tree.longitude);
+      state.userLocation = { latitude, longitude, accuracy: 5, isDefault: false, point: projectLonLat(longitude, latitude) };
+      state.overviewFilters = [];
+      communityNudgeCheck();
+    }, FIXTURE_TREE.recordNumber);
+    await expect(page.locator("#inspectorBody .community-check")).toHaveAttribute("data-tier", "near");
+    await waitForUiToSettle(page);
+    await page.locator("[data-action='community-report'][data-status='VERIFIED']").hover();
+    await page.mouse.down();
+    release();
+    await page.waitForFunction(() => communityOverlay.generatedAt > 0);
+    await waitForFrames(page, 20);
+    await page.mouse.up();
+    await expect(page.locator("#inspectorBody .tree-detail"), "the press on Verify should have navigated").toHaveCount(0);
   });
 });
