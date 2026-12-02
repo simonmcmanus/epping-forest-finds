@@ -564,6 +564,10 @@ test.describe("The group record ends with the selection", () => {
 test.describe("Dimmed siblings with the phone held up and tilted", () => {
   test("draw on the overlay every frame, dimmed, without popping, and above the route line", async ({ page }) => {
     await setupOnRing(page);
+    // Trees only: a landmark in the picked group that the Nearby filter excludes is drawn at the filter's opacity (0), not the
+    // siblings' 0.45, and which group the zoomed-out view offers first depends on the nearby places. This test is about the dimming.
+    await page.evaluate(() => { setOverviewFilters(["trees"], { persist: false }); selectOverview(); });
+    await waitForUiToSettle(page);
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await pickFromGroup(page, { spread: true });
     await holdPhoneTilted(page);
