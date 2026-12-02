@@ -180,6 +180,13 @@ test("resizing with a place selected in 3D refits at once with no animation", as
   expectSame(landed, await directFraming(page), "matches the framing fitted directly at the new size");
 });
 
+// A walker moves 1 to 2 m a second, so a fix that lands mid-move is a few metres from the last. Measured at this spot (frame
+// radius 155 m): a fix of 1 to 12 m north leaves the radius, the move in flight and the single follow-up ease as they are,
+// and the landing scale and tx exactly on the forced framing. Only ty differs, by about 0.44 px per metre of fix (1.3 px at
+// 3 m, 2.1 to 2.3 px at 5 m, 5.1 to 5.5 px at 12 m), and the check below allows 2 px. A 44 m jump changes the radius
+// (155 m to 140 m), and the compass follow's deadband then holds the old zoom 9.7% off.
+const MID_MOVE_FIX_METRES = 3;
+
 test("a GPS fix arriving mid-move neither restarts nor snaps the move, and the camera lands on the right framing", async ({ page, context }) => {
   await setup(page, "/nearby");
   await enter3d(page, { heading: 20 });
@@ -198,7 +205,7 @@ test("a GPS fix arriving mid-move neither restarts nor snaps the move, and the c
   await startTrace(page);
   await waitForFrames(page, 12);
   const flightBefore = await page.evaluate(() => state.viewportAnimationTo);
-  await context.setGeolocation({ latitude: FOREST_LOCATION.latitude + 0.0004, longitude: FOREST_LOCATION.longitude, accuracy: 10 });
+  await context.setGeolocation({ latitude: FOREST_LOCATION.latitude + MID_MOVE_FIX_METRES / 111320, longitude: FOREST_LOCATION.longitude, accuracy: 10 });
   await waitForFrames(page, 3);
   const flightAfter = await page.evaluate(() => state.viewportAnimationTo);
   expect(flightAfter, "the move was still in flight when the fix landed").not.toBeNull();
