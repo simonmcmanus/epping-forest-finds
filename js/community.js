@@ -1172,9 +1172,7 @@ function communityRefreshSections({ keepOpenForms = false } = {}) {
     // A background refresh (the overlay arriving) must not rebuild a note form someone is filling in:
     // that would wipe their words and any message such as "Please add a few words".
     if (keepOpenForms && section.dataset.pending) return;
-    // A pointer resting on the card counts as use too: the high-value sentence makes the header taller, which would
-    // slide Verify from under a pointer that is about to press it.
-    if (keepOpenForms && (communityCardBusy(section) || section.matches(":hover") || section.querySelector(":active"))) { deferred = true; return; }
+    if (keepOpenForms && (communityCardBusy(section) || section.querySelector(":active"))) { deferred = true; return; }
     const body = section.querySelector(".community-body");
     if (!body) return;
     const target = section.dataset.communityTarget;
