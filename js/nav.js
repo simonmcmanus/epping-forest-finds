@@ -3022,6 +3022,29 @@ function updateMapHoverState(screen) {
   els.canvas.style.cursor = (cluster || hit.type !== "none") ? "pointer" : "";
 }
 
+// Runs `callback` once the sheet's own height has settled: a keyboard resize or an un-minimize animates it, and the Nearby
+// return button's room depends on the final size. transitionend bubbles from the sheet's descendants, so only the sheet's
+// own height or max-height counts; the timer covers a sheet that has no transition to run (reduced motion, no change).
+// (This replaces onInspectorHeightTransitionEnd, which the inspector no longer has.)
+const INSPECTOR_HEIGHT_SETTLE_TIMEOUT_MS = 480;
+
+function afterInspectorHeightSettles(callback) {
+  let fired = false;
+  const fire = () => {
+    if (fired) return;
+    fired = true;
+    els.inspector.removeEventListener("transitionend", onEnd);
+    callback();
+  };
+  function onEnd(event) {
+    if (event.target !== els.inspector) return;
+    if (event.propertyName !== "max-height" && event.propertyName !== "height") return;
+    fire();
+  }
+  els.inspector.addEventListener("transitionend", onEnd);
+  setTimeout(fire, INSPECTOR_HEIGHT_SETTLE_TIMEOUT_MS);
+}
+
 function setupInspectorDragResize() {
   const dragHandle = els.inspectorDragHandle;
   if (!dragHandle) return;
@@ -3042,7 +3065,7 @@ function setupInspectorDragResize() {
     // draw), and again once the height transition (a keyboard resize animates) has settled.
     if (typeof syncNearbyZoomButton === "function") {
       syncNearbyZoomButton();
-      if (!state.inspectorDragging) onInspectorHeightTransitionEnd(() => syncNearbyZoomButton());
+      if (!state.inspectorDragging) afterInspectorHeightSettles(() => syncNearbyZoomButton());
     }
   }
 
@@ -3077,7 +3100,7 @@ function setupInspectorDragResize() {
     if (event && event.pointerId != null) releasePointerSafely(dragHandle, event.pointerId);
     recenterMap({ animate: true, durationMs: 240 });
     // The height settles after the drag: re-check the Nearby return button against the settled sheet.
-    onInspectorHeightTransitionEnd(() => { if (typeof syncNearbyZoomButton === "function") syncNearbyZoomButton(); });
+    afterInspectorHeightSettles(() => { if (typeof syncNearbyZoomButton === "function") syncNearbyZoomButton(); });
   }
 
   dragHandle.addEventListener("pointerdown", (event) => {
@@ -3135,8 +3158,15 @@ function setupInspectorDragResize() {
 function restoreInspectorDefaultHeight() {
   if (state.inspectorHeightPercent === null) return;
   els.inspector.style.removeProperty("--inspector-height");
+  // setInspectorHeight also writes the height on the stage (the Nearby return button reads it there), and the sheet
+  // inherits it from the stage: clearing only the sheet's own left the sheet at the dragged height.
+  if (els.mapStage) els.mapStage.style.removeProperty("--inspector-height");
   state.inspectorHeightPercent = null;
   if (els.inspectorDragHandle) els.inspectorDragHandle.setAttribute("aria-valuenow", "50");
+  if (typeof syncNearbyZoomButton === "function") {
+    syncNearbyZoomButton();
+    afterInspectorHeightSettles(() => syncNearbyZoomButton());
+  }
 }
 
 // A screen change or a place selection returns the sheet to its expanded default: not minimised, and
@@ -3192,8 +3222,8 @@ function setInspectorMinimized(minimized, options = {}) {
   }
   // The Nearby return button's room depends on the sheet's final size: re-check it once the sheet has grown or shrunk
   // (un-minimizing on plain Nearby requests no draw of its own).
-  if (wasMinimized !== Boolean(minimized) && typeof onInspectorHeightTransitionEnd === "function") {
-    onInspectorHeightTransitionEnd(() => {
+  if (wasMinimized !== Boolean(minimized)) {
+    afterInspectorHeightSettles(() => {
       if (typeof syncNearbyZoomButton === "function") syncNearbyZoomButton();
       requestDraw();
     });
