@@ -2568,7 +2568,7 @@ function communityNoteFeedback(payload) {
 }
 
 // --- Highlights on the map: everything the user has marked, drawn while the Community screen is open ---
-// (drawCommunityMarks, js/renderer.js). Green: verified or confirmed. Amber: reported as wrong, closed,
+// (grouped by the map's one marker pass, js/renderer.js). Green: verified or confirmed. Amber: reported as wrong, closed,
 // moved or changed. Blue: a tree the user added.
 const COMMUNITY_MARK_STYLE = {
   verified: { color: "#2f8a4f", halo: "rgba(47, 138, 79, 0.25)", label: "Verified" },

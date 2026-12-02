@@ -1332,6 +1332,119 @@ test("Nearby with a place selected and Filters open (north-up fit): the camera l
   app.state.selected = null;
 });
 
+// The Community screen's marks go through the same grouping pass as the map's pins. communityMapMarks()
+// hands out brand new objects on every call, as the real one does.
+const COMMUNITY_TEST_LAT = 51.66;
+function withCommunityMarks(marks, pxPerStep, run) {
+  resetData(app);
+  const original = app.swapGlobalFunction("communityMapMarks", () => marks.map((mark) => ({ ...mark })));
+  // One 1e-4 degree step of longitude is pxPerStep screen pixels.
+  const setScale = (px) => {
+    const scale = px / 1e-4;
+    app.state.viewport = { scale, tx: 0, ty: 0 };
+    const origin = app.projectLonLat(0, COMMUNITY_TEST_LAT);
+    app.state.viewport.tx = 200 - origin.x * scale;
+    app.state.viewport.ty = 300 - origin.y * scale;
+  };
+  setScale(pxPerStep);
+  app.state.selected = { type: "community", item: null };
+  try {
+    run(setScale);
+  } finally {
+    app.swapGlobalFunction("communityMapMarks", original);
+    app.state.selected = null;
+    app.resetMarkerGroupMemory();
+  }
+}
+const communityMark = (key, step, kind) => ({ key, lat: COMMUNITY_TEST_LAT, lon: step * 1e-4, kind, status: "X" });
+
+test("on the Community screen, marks standing close together are one counted group and distant marks stay single", () => {
+  const marks = [
+    communityMark("a", 0, "verified"), communityMark("b", 1, "verified"), communityMark("c", 2, "questioned"),
+    communityMark("d", 3, "added"), communityMark("e", 4, "verified"), communityMark("far", 400, "questioned"),
+  ];
+  withCommunityMarks(marks, 3, () => {
+    app.resetMarkerGroupMemory();
+    const built = app.buildActiveMapMarkers(app.worldToScreen, false);
+    assert.equal(JSON.stringify(built.map((marker) => marker.items.length).sort()), "[1,5]");
+    const group = built.find((marker) => marker.items.length === 5);
+    assert.equal([...new Set(group.items.map((item) => item.kind))].sort().join(), "added,questioned,verified");
+  });
+});
+
+test("Community marks keep the same items from frame to frame, though communityMapMarks makes new objects each time", () => {
+  withCommunityMarks([communityMark("a", 0, "verified"), communityMark("b", 1, "added")], 3, (setScale) => {
+    const first = app.buildActiveMapMarkers(app.worldToScreen, false)[0].items;
+    setScale(3.01);
+    const second = app.buildActiveMapMarkers(app.worldToScreen, false)[0].items;
+    assert.equal(second.length, first.length);
+    assert.ok(second.every((item, i) => item === first[i]), "the same objects, so grouping memory can hold");
+  });
+});
+
+test("Community groups stay together while zooming (seed memory), and start fresh when the memory is cleared", () => {
+  withCommunityMarks([communityMark("a", 0, "verified"), communityMark("b", 1, "questioned")], 60, (setScale) => {
+    app.resetMarkerGroupMemory();
+    assert.equal(app.buildActiveMapMarkers(app.worldToScreen, false).length, 1, "fixture: grouped at 60px");
+    setScale(70);
+    assert.equal(app.buildActiveMapMarkers(app.worldToScreen, false).length, 1, "still one group at 70px, inside the split box");
+    app.resetMarkerGroupMemory();
+    assert.equal(app.buildActiveMapMarkers(app.worldToScreen, false).length, 2, "a fresh build at 70px splits them");
+  });
+});
+
+test("a new visit to the Community screen groups from scratch, not from the last visit's build", () => {
+  withCommunityMarks([communityMark("a", 0, "verified"), communityMark("b", 1, "questioned")], 60, (setScale) => {
+    app.resetMarkerGroupMemory();
+    app.buildActiveMapMarkers(app.worldToScreen, false);
+    setScale(70);
+    assert.equal(app.buildActiveMapMarkers(app.worldToScreen, false).length, 1, "fixture: held together by memory at 70px");
+    app.state.selected = { type: "community", item: null }; // leaving and opening the screen again
+    assert.equal(app.buildActiveMapMarkers(app.worldToScreen, false).length, 2, "the new visit shows them apart at 70px");
+  });
+});
+
+test("panning the Community marks moves them instead of regrouping every frame", () => {
+  withCommunityMarks([communityMark("a", 0, "verified"), communityMark("b", 1, "questioned"), communityMark("c", 300, "added")], 3, () => {
+    app.resetMarkerGroupMemory();
+    withCountedCalls(["buildMapMarkers"], (counts) => {
+      app.buildActiveMapMarkers(app.worldToScreen, false);
+      for (let step = 1; step <= 20; step += 1) {
+        app.state.viewport.tx += 5;
+        app.buildActiveMapMarkers(app.worldToScreen, false);
+      }
+      assert.equal(counts.buildMapMarkers, 1);
+    });
+  });
+});
+
+test("the Community screen's grouping never overwrites the main map's group memory", () => {
+  resetData(app);
+  const tree = (id, step) => ({ id, commonName: "Oak", ...makePoint(app, COMMUNITY_TEST_LAT, step * 1e-4) });
+  app.state.trees.push(tree("t1", 0), tree("t2", 1));
+  app.state.userLocation = makePoint(app, COMMUNITY_TEST_LAT, 0);
+  app.state.walkingDistanceMinutes = 30;
+  const frame = (px) => {
+    const scale = px / 1e-4;
+    const origin = app.projectLonLat(0, COMMUNITY_TEST_LAT);
+    app.state.viewport = { scale, tx: 200 - origin.x * scale, ty: 300 - origin.y * scale };
+  };
+  frame(60);
+  app.resetMarkerGroupMemory();
+  assert.equal(app.buildActiveMapMarkers(app.worldToScreen, false).length, 1, "fixture: the two trees are one group");
+  const original = app.swapGlobalFunction("communityMapMarks", () => [communityMark("a", 0, "verified"), communityMark("b", 1, "added")].map((m) => ({ ...m })));
+  try {
+    app.state.selected = { type: "community", item: null };
+    assert.equal(app.buildActiveMapMarkers(app.worldToScreen, false).length, 1);
+    app.state.selected = null;
+  } finally {
+    app.swapGlobalFunction("communityMapMarks", original);
+  }
+  frame(70);
+  assert.equal(app.buildActiveMapMarkers(app.worldToScreen, false).length, 1, "the trees' group memory survived the Community visit");
+  app.state.trees = [];
+});
+
 test("a cluster whose members stand on one spot never splits, so the camera keeps its normal fit", () => {
   const items = Array.from({ length: 6 }, (_, i) => markerItem("tree", `s${i}`, 10, 10));
   const group = { itemType: "tree", items: items.map(({ item }) => item) };
