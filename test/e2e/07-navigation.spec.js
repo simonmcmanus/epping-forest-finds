@@ -186,7 +186,7 @@ test.describe("URL navigation", () => {
       // second inspector button ahead of the Nearby controls.
       await setup(page);
       await page.locator("body").evaluate((el) => el.focus());
-      for (const id of ["nearbyToggle", "searchToggle", "reportToggle", "settingsToggle"]) {
+      for (const id of ["nearbyToggle", "searchToggle", "settingsToggle", "reportToggle"]) {
         await page.keyboard.press("Tab");
         await expect(page.locator(`#${id}`)).toBeFocused();
       }
