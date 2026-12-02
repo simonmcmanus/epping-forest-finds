@@ -27,7 +27,7 @@ function openReportModal() {
   bindReportFormHandlers();
   setReportStatus("");
   updateReportLocationLabel();
-  setInspectorMinimized(false);
+  springInspectorBack();
   updateCompassOverlay();
   syncHashFromSelection();
   requestDraw();
