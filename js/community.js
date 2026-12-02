@@ -2288,7 +2288,7 @@ if (typeof window !== "undefined" && window.addEventListener) {
   window.addEventListener("storage", (event) => {
     const key = event.key;
     if (key !== null && !key.startsWith(COMMUNITY_LOCAL_KEY) && key !== COMMUNITY_FEATURES_KEY
-      && key !== COMMUNITY_ACCOUNT_KEY && !key.startsWith(COMMUNITY_ACCOUNT_DEVICES_KEY)) return;
+      && key !== COMMUNITY_ACCOUNT_KEY && !key.startsWith(COMMUNITY_ACCOUNT_DEVICES_KEY) && key !== "ff-tree-adventure-active-v1") return;
     communityRefreshStatusSlots();
   });
   if (typeof navigator !== "undefined" && navigator.serviceWorker) {

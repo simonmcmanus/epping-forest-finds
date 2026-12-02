@@ -82,7 +82,7 @@ function treeAdventureRead(key) {
 function treeAdventureWrite(key, value) {
   try { localStorage.setItem(key, JSON.stringify(value)); } catch {}
   // The adventure tree is the one tree with no high-value cue on its pin or row (js/community.js).
-  if (key === TREE_ADVENTURE_ACTIVE_KEY && typeof communityHighValueChanged === "function") communityHighValueChanged();
+  if (key === TREE_ADVENTURE_ACTIVE_KEY && typeof communityRefreshStatusSlots === "function") communityRefreshStatusSlots();
 }
 
 function treeAdventureSeen() {
