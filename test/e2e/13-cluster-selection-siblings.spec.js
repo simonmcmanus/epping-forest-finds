@@ -17,6 +17,10 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
+// These specs are about groups. The default Nearby frame draws the nearest five as numbered dots, never in a badge, so
+// each starts from the zoomed-out view where group members collide into badges (holdRingFraming).
+const setupOnRing = async (page) => { await setup(page); await holdRingFraming(page); };
+
 const FIND_SMALL_GROUP = `(() => {
   const dpr = pixelRatio();
   const markers = buildMapMarkers(activeIconLookup(), worldToScreen).sort((a, b) => a.items.length - b.items.length);
@@ -124,7 +128,7 @@ const selectedId = () => __itemKey(state.selected?.item);
 
 test.describe("A place picked from an expanded group", () => {
   test("starts its camera move at once, where a place picked from outside a group still waits", async ({ page }) => {
-    await setup(page);
+    await setupOnRing(page);
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
     await waitForUiToSettle(page);
@@ -154,8 +158,7 @@ test.describe("A place picked from an expanded group", () => {
 
   for (const motion of ["no-preference", "reduce"]) {
     test(`the group's other members stay on the map dimmed, and leave with Back or an outside pick (${motion} motion)`, async ({ page }) => {
-      await setup(page);
-      await holdRingFraming(page); // the zoomed-out view where group members collide into badges (the default frame keeps the nearest five apart)
+      await setupOnRing(page);
       await page.emulateMedia({ reducedMotion: /** @type {any} */ (motion) });
       const count = await expandSmallGroup(page);
       await page.locator("#inspectorBody .nearest-item").first().click();
@@ -200,8 +203,7 @@ test.describe("A place picked from an expanded group", () => {
   }
 
   test("tapping a dimmed sibling steps to it with the group kept, in one continuous move; the selected pin keeps its own taps", async ({ page }) => {
-    await setup(page);
-    await holdRingFraming(page);
+    await setupOnRing(page);
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await expandSmallGroup(page, { spread: true });
     await page.locator("#inspectorBody .nearest-item").first().click();
@@ -264,7 +266,7 @@ test.describe("A place picked from an expanded group", () => {
   });
 
   test("siblings follow the group's captured membership: a Nearby filter that excludes them does not remove them", async ({ page }) => {
-    await setup(page);
+    await setupOnRing(page);
     await expandSmallGroup(page);
     await page.locator("#inspectorBody .nearest-item").first().click();
     await expect.poll(() => page.evaluate(() => selectionClusterGroup() != null)).toBe(true);
@@ -295,7 +297,7 @@ test.describe("A place picked from an expanded group", () => {
   });
 
   test("History: each pick from the group pushes one entry; Back from a sibling returns to the previous place (group context gone), Back again to the group", async ({ page }) => {
-    await setup(page);
+    await setupOnRing(page);
     await expandSmallGroup(page);
     const depth = () => page.evaluate(() => history.length);
     const start = await depth();
@@ -326,8 +328,7 @@ test.describe("A place picked from an expanded group", () => {
   });
 
   test("dimmed siblings are drawn on the overlay canvas, still dimmed, with the phone held up and tilted", async ({ page }) => {
-    await setup(page);
-    await holdRingFraming(page); // the zoomed-out view where group members collide into badges (the default frame keeps the nearest five apart)
+    await setupOnRing(page);
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await expandSmallGroup(page);
     await page.locator("#inspectorBody .nearest-item").first().click();
@@ -358,8 +359,7 @@ test.describe("A place picked from an expanded group", () => {
   });
 
   test("a real tap on a dimmed sibling pushes one plain history entry, keeps the group, and is one continuous move", async ({ page }) => {
-    await setup(page);
-    await holdRingFraming(page);
+    await setupOnRing(page);
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await expandSmallGroup(page, { spread: true });
     await page.locator("#inspectorBody .nearest-item").first().click();
@@ -391,7 +391,7 @@ test.describe("A place picked from an expanded group", () => {
   });
 
   test("Back straight after a pick from the group redirects to the group in one move, with nothing held", async ({ page }) => {
-    await setup(page);
+    await setupOnRing(page);
     await page.emulateMedia({ reducedMotion: "no-preference" });
     const count = await expandSmallGroup(page);
     await startTrace(page);
@@ -420,7 +420,7 @@ test.describe("A place picked from an expanded group", () => {
   });
 
   test("the inspector's back arrow, with the panel minimised first, removes the siblings and leaves nothing stale drawn", async ({ page }) => {
-    await setup(page);
+    await setupOnRing(page);
     await expandSmallGroup(page);
     await page.locator("#inspectorBody .nearest-item").first().click();
     await expect.poll(() => page.evaluate(() => selectionClusterGroup() != null)).toBe(true);
@@ -489,7 +489,7 @@ test.describe("The group record ends with the selection", () => {
   };
   for (const [how, leave] of Object.entries(LEAVES)) {
     test(`${how} leaves no group record behind`, async ({ page }) => {
-      await setup(page);
+      await setupOnRing(page);
       await pickFromGroup(page);
       expect(await rawRecord(page), "the record exists while the place is selected").not.toBeNull();
       await leave(page);
@@ -500,7 +500,7 @@ test.describe("The group record ends with the selection", () => {
   }
 
   test("the place's own 'everything within a walk' button leaves no group record behind", async ({ page }) => {
-    await setup(page);
+    await setupOnRing(page);
     await pickFromGroup(page);
     const button = page.locator("#inspectorBody [data-nearby-walk-minutes], #inspectorBody button:has-text('min walk')").first();
     await expect(button, "the selected place offers its walk-radius button").toBeVisible();
@@ -511,8 +511,7 @@ test.describe("The group record ends with the selection", () => {
   });
 
   test("tapping a group badge while a group place is selected leaves no group record behind", async ({ page }) => {
-    await setup(page);
-    await holdRingFraming(page);
+    await setupOnRing(page);
     await pickFromGroup(page, { largest: true });
     // Zoom out so the siblings and the rest of the map regroup into a badge, then tap one like a reader would.
     const badge = await page.evaluate(() => {
@@ -542,7 +541,7 @@ test.describe("The group record ends with the selection", () => {
   });
 
   test("the group context is validated on every read: it follows the selection, not the record", async ({ page }) => {
-    await setup(page);
+    await setupOnRing(page);
     await pickFromGroup(page);
     const result = await page.evaluate(() => {
       const group = state.selectionCluster;
@@ -564,8 +563,7 @@ test.describe("The group record ends with the selection", () => {
 
 test.describe("Dimmed siblings with the phone held up and tilted", () => {
   test("draw on the overlay every frame, dimmed, without popping, and above the route line", async ({ page }) => {
-    await setup(page);
-    await holdRingFraming(page); // the zoomed-out view where group members collide into badges (the default frame keeps the nearest five apart)
+    await setupOnRing(page);
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await pickFromGroup(page, { spread: true });
     await holdPhoneTilted(page);
@@ -619,7 +617,7 @@ test.describe("Back onto a group that changed", () => {
   test("a group that lost a member falls back to the plain anchor view, with nothing dimmed left", async ({ page }) => {
     const errors = [];
     page.on("pageerror", (error) => errors.push(String(error)));
-    await setup(page);
+    await setupOnRing(page);
     await pickFromGroup(page);
     // One of the group's other members stops existing in the loaded data (what a data refresh can do).
     const gone = await page.evaluate(() => {
@@ -658,7 +656,7 @@ test.describe("Back onto a group that changed", () => {
 
 test.describe("Dimmed siblings are not results", () => {
   test("neither the Nearby list nor search results gain the group's dimmed siblings", async ({ page }) => {
-    await setup(page);
+    await setupOnRing(page);
     const count = await pickFromGroup(page);
     const members = await page.evaluate(() => Object.entries(clusterItemsByType(selectionClusterGroup()))
       .flatMap(([type, items]) => items.map((item) => `${type}:${SELECTION_ROUTES.find((r) => r.type === type).toKey(item)}`)));
@@ -693,7 +691,7 @@ test.describe("Dimmed siblings are not results", () => {
   });
 
   test("the Nearby list after Back is exactly the group", async ({ page }) => {
-    await setup(page);
+    await setupOnRing(page);
     const count = await pickFromGroup(page);
     await page.goBack();
     await expect.poll(() => page.evaluate(() => state.selected)).toBeNull();
