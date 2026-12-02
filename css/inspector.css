@@ -798,8 +798,8 @@ button.settings-toggle.has-update::after {
 
 /* The points total (js/points-hud.js): a badge on the Community tab's icon (the face, or the people icon), hanging over
    the icon's top-right corner like a notification badge on an app icon, in the Filters count's look (.filter-count):
-   22px high, a circle for one digit growing to a pill (it grows leftwards, its right edge fixed), a 1px ring, weight
-   900 at 0.85rem. The icon is centred in the tab and sits about 8px from its top, so the badge is placed from the tab's centre:
+   20px high, a circle for one digit growing to a pill (it grows leftwards, its right edge fixed), a 1px ring, weight
+   900 at 0.77rem. The icon is centred in the tab and sits about 8px from its top, so the badge is placed from the tab's centre:
    its right edge 22px right of centre (9px past the face's right edge) and 8px above the tab's top (flush with the nav card's top
    edge, about 16px above the icon's top), so it overlaps only the top-right rim of the face (about a quarter of its height). Absolutely positioned, so the tab, the icon and the bar keep their size. It is part of the tab, but takes no taps itself: over the Community tab a tap reaches the link underneath, over the
    Settings tab (where a long total spills) it reaches Settings. The ring and the confetti sit under the number (inside this element's own stacking context),
@@ -820,17 +820,17 @@ button.settings-toggle.has-update::after {
   position: relative;
   z-index: 1;
   box-sizing: border-box;
-  min-width: 22px;
-  height: 22px;
-  padding: 0 6px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
   display: inline-grid;
   place-items: center;
   border-radius: 999px;
   border: 1px solid currentColor;
   background: var(--c-reward-tint);
   color: var(--c-reward-ink);
-  /* Big, readable digits: 0.85rem, held to 15px so they fit the 22px badge at large text. */
-  font-size: min(0.85rem, 15px);
+  /* Readable digits, a notch below the first enlargement: 0.77rem, held to 13.5px so they fit the 20px badge at large text. */
+  font-size: min(0.77rem, 13.5px);
   font-weight: 900;
   line-height: 1;
   white-space: nowrap;
