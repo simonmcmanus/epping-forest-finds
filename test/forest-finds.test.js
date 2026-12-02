@@ -831,6 +831,7 @@ globalThis.__forestFindsTest = {
   MAP_PNG_ICON_SIZE,
   MAP_ICON_SCALE_UNSELECTED,
   buildMapMarkers,
+  findClusterHit,
   markerFootprints,
   resetMarkerGroupMemory,
   placeUserLabel,
@@ -21667,6 +21668,52 @@ for (const tilted of [false, true]) {
     assert.ok(x < toScreen(app.state.userLocation.point).x, "it stepped off its usual spot to the right of the blue dot, where the dot beside you sits");
   });
 }
+
+// The badges the map draws keep their groups from one build to the next (grouping memory), and a tap rebuilds from scratch.
+// While the default frame's dots stand, the nearest five are out of the markers, so that memory describes a map without them:
+// when they rejoin (a zoom gesture ends the dots) or leave (Zoom to nearest, Back), a badge drawn from the stale memory could
+// differ from what the tap opens. These nine extra trees are a layout where it measurably does, once zoomed out a little.
+const MEMORY_SCENE = [[172.2, 95.3], [-82.8, 226.9], [-104.7, 38.3], [-190.4, -66.5], [-212.3, -56.8], [-131.6, 41.5], [-76.2, 204.5], [69.3, -155.4], [-125.3, 46.7]];
+function memoryScene() {
+  dotsScene({ kind: "trees", extraTrees: MEMORY_SCENE.map(([north, east], i) => ({ index: 50 + i, name: `X${i}`, north, east, recordNumber: `${9700 + i}` })) });
+}
+const badgeMembers = (markers) => markers.map((marker) => marker.items.map((item) => item.recordNumber).sort().join("+")).sort();
+function assertDrawnBadgesAreFresh(label) {
+  const lookup = app.activeIconLookup();
+  const drawn = app.buildMapMarkers(lookup, app.worldToScreen); // what the next frame draws, grouping memory carried on
+  const drawnMembers = badgeMembers(drawn);
+  const dpr = app.pixelRatio();
+  for (const marker of drawn) {
+    if (marker.items.length < 2) continue;
+    const face = app.clusterBadgeGeometry(marker.screenPt.x, marker.screenPt.y, marker.items.length, dpr);
+    const hit = app.findClusterHit({ x: face.left + face.width / 2, y: (face.top + face.bottom) / 2 });
+    assert.ok(hit && hit.items.length === marker.items.length, `${label}: the badge of ${marker.items.length} opens a group of ${hit ? hit.items.length : "none"}`);
+  }
+  app.resetMarkerGroupMemory();
+  assert.deepEqual([...drawnMembers], [...badgeMembers(app.buildMapMarkers(lookup, app.worldToScreen))], `${label}: the drawn badges are the ones a fresh grouping makes`);
+}
+
+test("a zoom gesture that ends the dots leaves no stale grouping: the badges drawn are the fresh ones, and each opens the group it shows", () => {
+  memoryScene();
+  assert.equal(app.nearbyDotsApply(), true, "precondition: the dots are up");
+  app.resetMarkerGroupMemory();
+  app.buildMapMarkers(app.activeIconLookup(), app.worldToScreen); // the default frame's grouping: the five are dots, out of the markers
+  app.state.viewport.scale *= 0.35; // the reader pinches out...
+  app.markNearbyAutoZoomOff(); // ...and the gesture ends the dots: the five are pins and badge members again
+  assert.equal(app.nearbyDotsApply(), false, "precondition: the dots are gone");
+  assertDrawnBadgesAreFresh("after the gesture");
+});
+
+test("dots returning (Zoom to nearest, Back to the default frame) leave no stale grouping either", () => {
+  memoryScene();
+  app.markNearbyAutoZoomOff();
+  app.state.viewport.scale *= 0.35;
+  app.resetMarkerGroupMemory();
+  app.buildMapMarkers(app.activeIconLookup(), app.worldToScreen); // the zoomed-out grouping, the five among the pins
+  app.resetNearbyAutoZoom(); // Zoom to nearest: the five are dots again
+  assert.equal(app.nearbyDotsApply(), true, "precondition: the dots are back");
+  assertDrawnBadgesAreFresh("after the dots return");
+});
 
 runRegisteredTests().catch((error) => {
   console.error(error);

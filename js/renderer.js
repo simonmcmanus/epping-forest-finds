@@ -3702,9 +3702,11 @@ function buildFullNearbyIconLookup() {
   }
   const tree = new Set(sampleSpread(treeCandidates, MAX_MAP_TREES));
   const result = { tree, landmark, cow, path, water, outOfRadius };
+  let dotsOn = false;
   if (typeof nearbyPlainFramingApplies === "function" && nearbyPlainFramingApplies()) {
     const rows = nearbyFrameRows();
-    if (nearbyDotsApply()) {
+    dotsOn = nearbyDotsApply();
+    if (dotsOn) {
       // The five nearest are drawn as numbered dots (drawNearbyDots), so they are not pins and never join a badge.
       for (const entry of rows) if (result[entry.type]) result[entry.type].delete(entry.item);
     } else {
@@ -3713,9 +3715,13 @@ function buildFullNearbyIconLookup() {
     }
   }
   if (reachesPastRing) addNearestSelectedFilterReach(result);
+  // The dots leave the nearest five out of the markers: when they come or go, the grouping memory describes the other map, so
+  // a badge drawn from it could differ from the one a tap rebuilds. Grouping starts afresh then (once per flip: the lookup is cached).
+  if (_nearbyIconLookupCache && _nearbyIconLookupCache.dots !== dotsOn) resetMarkerGroupMemory();
   _nearbyIconLookupCache = {
     key: cacheKey,
     result,
+    dots: dotsOn,
     trees: state.trees,
     cows: state.cows,
     landmarks: state.landmarks,
