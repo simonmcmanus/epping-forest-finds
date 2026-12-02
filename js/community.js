@@ -2287,6 +2287,7 @@ if (typeof window !== "undefined" && window.addEventListener) {
   // high-value answers kept here are stale, so redo them (a null key means the whole storage was cleared).
   window.addEventListener("storage", (event) => {
     const key = event.key;
+    // "ff-tree-adventure-active-v1" below must match TREE_ADVENTURE_ACTIVE_KEY in js/adventure.js (loaded after this file).
     if (key !== null && !key.startsWith(COMMUNITY_LOCAL_KEY) && key !== COMMUNITY_FEATURES_KEY
       && key !== COMMUNITY_ACCOUNT_KEY && !key.startsWith(COMMUNITY_ACCOUNT_DEVICES_KEY) && key !== "ff-tree-adventure-active-v1") return;
     communityRefreshStatusSlots();

@@ -1204,7 +1204,7 @@ test.describe("High-value trees in the Nearby list", () => {
     await expect(page).toHaveScreenshot("map-selected-far-unchecked-pin-gold.png", { fullPage: false });
   });
 
-  test("a confirmed tree's card in range promises 2 points with no gold, and its row stays plain", async ({ page, context }) => {
+  test("a confirmed tree's card in range promises 2 points with no gold", async ({ page, context }) => {
     const { card } = await standingAtOpenTree(page, context, { "tree:17338": { s: "confirmed", n: 2, t: 1 } });
     await expect(card).not.toHaveClass(/community-check-high-value/);
     await expect(card.locator(".community-range")).toContainText("You'll get 2 points from this check");
