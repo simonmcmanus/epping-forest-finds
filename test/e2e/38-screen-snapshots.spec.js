@@ -4,7 +4,7 @@
 // baseline on both projects, so a visible change to any of them shows up as a diff in the PR. The
 // functional behaviour of each screen is covered by its journey spec; these only guard what it looks like.
 const { test, expect } = require("@playwright/test");
-const { setup, skipOnboarding, mockCowApi, denyGeolocationUnlessGranted, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle } = require("./helpers");
+const { setup, skipOnboarding, mockCowApi, mockEventsApi, denyGeolocationUnlessGranted, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle } = require("./helpers");
 
 const FOREST_LOCATION = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
 
