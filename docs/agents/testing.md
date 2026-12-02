@@ -63,6 +63,7 @@ When removing a source-grep test, check that an executed test or e2e journey cov
 - **To reproduce a CI-only failure locally, constrain the CPU:** `CI=1 taskset -c 0,1 npx playwright test --project=mobile`. Two cores and `CI=1` is what the runner actually gives a job, and it reproduces starvation failures that a 4-core box hides completely. Do this before concluding a CI failure is "environmental".
 - **Specs say *what* they wait for; `playwright.config.js` says how long.** `expect.timeout` is 20s under CI and 5s elsewhere, so don't pass `{ timeout: N }` to an `expect()` assertion. An assertion's timeout bounds how long the UI may take to get somewhere — it is not a behaviour under test, and a genuinely broken UI still fails on the 60s test timeout. Roughly a hundred hard-coded few-second bounds were what turned a slow runner into a red suite; they are gone, and new ones should not appear. A deliberately long bound for something genuinely slow (the boot-location tests in `09-location`) is fine and stays explicit.
 - `toHaveScreenshot()` allows `maxDiffPixelRatio: 0.001`. Even comparing against baselines CI generated itself on the same runner image, canvas antialiasing and font hinting came back ~28 pixels apart on a ~334k-pixel screenshot under load. 0.1% is ten times the headroom that noise needs and still catches any diff big enough to see. The `toHaveScreenshot()` stability timeout is 15s under CI (5s elsewhere) for the same reason.
+- The main-push baseline refresh (`update-snapshots.yml`) runs `--update-snapshots=changed`: it rewrites only snapshots that fail the comparison and writes missing ones. `all` re-sampled every PNG's canvas/font noise each push, churning dozens of files and making unrelated PRs show a few pixels of drift. Sub-tolerance drift is left alone on purpose.
 
 ### CI is the verdict, and the PR is how you get it
 
@@ -206,6 +207,13 @@ for the fade to reach zero).
 - **One deduplicated issue per intermittent test**, titled `Flaky test: <spec>:<line> <title>`, holding
   the signatures, run URLs and occurrence count. Search first and comment on the existing issue on
   repeats; never file one per PR.
+- **Dispatch a fix session every time.** As soon as a test failure is filed as a `Flaky test:` issue, the
+  lead starts a new session for the repair (`mcp__claude-code-remote__create_session` in cloud sessions,
+  tagged `flaky-test`, with the issue link, first-failure run URL and this section in its prompt) without
+  waiting to be asked, and links the issue and the session on the PR. The repair never goes into the PR
+  that happened to hit the flake. The new session runs the `/team` playbook on its own branch from
+  `main`. If a session for that issue already exists (`list_sessions` with the tag), message it with the
+  new occurrence instead of starting a second one.
 - **Repair flakes.** On a second occurrence, or when a flake blocks a PR, the lead batches flake issues
   by subsystem into a repair batch through the normal `/team` playbook. Fix the cause: wait on
   observable state instead of fixed frame counts, sleeps or timeouts; settle async loads; remove

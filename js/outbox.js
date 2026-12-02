@@ -1,7 +1,7 @@
 // Offline outbox: reports and feedback that could not be sent are kept in IndexedDB (photos make
 // them too big for localStorage) and re-sent when the connection returns. Each item carries a
 // client-generated id the server already uses to de-duplicate, so a retry can never double-post.
-// Fires "outbox:change" ({pending}) and "outbox:sent" ({item, response}) on window.
+// Fires "outbox:change" ({pending, ids}) and "outbox:sent" ({item, response}) on window.
 const OUTBOX_DB = "ff-outbox";
 const OUTBOX_STORE = "items";
 const OUTBOX_MAX_ITEMS = 50;
@@ -81,8 +81,8 @@ async function outboxList() {
 }
 
 async function outboxNotify() {
-  const pending = (await outboxList()).length;
-  window.dispatchEvent(new CustomEvent("outbox:change", { detail: { pending } }));
+  const queued = await outboxList();
+  window.dispatchEvent(new CustomEvent("outbox:change", { detail: { pending: queued.length, ids: queued.map((item) => item.id) } }));
 }
 
 // item: { id, url, payload }. Re-adding an id replaces it (a retried form stays one entry).

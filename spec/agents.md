@@ -145,6 +145,7 @@ so. Never claim completion while required checks, actionable findings or the own
 - `js/heads-up.js` — heads-up ordering of the nearby list. Loaded before `app.js`
 - `js/settings.js` — the Settings screen: markup, rows and handlers. Loaded before `app.js`
 - `js/report.js` — the Report screen: form, photo handling, send-or-queue and location-issue reports. Loaded before `app.js`
+- `js/points-hud.js` — the nav's signed-in face on the Community tab, the points total badge on it and the points celebration (chip, count-up, confetti); pure helpers plus the DOM wiring. Loaded after `community.js`, before `app.js`
 - `js/loader.js` — data fetching, parallel fetch, normalisation triggers
 - `js/routing.js` — walkable road/path graph builder and pathfinding for the selected-route line (pure, no state/DOM access)
 - `js/normalize.js` — data normalisation utilities
@@ -199,8 +200,9 @@ so. Never claim completion while required checks, actionable findings or the own
   by name and is advisory; the real boundaries are the `auto-merge.yml` conditions (human `verified`
   label plus agent APPROVE on the head) and branch protection. It never approves, labels or merges.
 - Flaky tests: preserve the first failure, rerun failed jobs once per head, file one deduplicated
-  issue per test and repair flakes; never skip, quarantine or loosen. See `docs/agents/testing.md`
-  "Flaky tests".
+  issue per test, start a separate fix session for each new flake without being asked (never fix it
+  inside the PR that hit it) and repair flakes; never skip, quarantine or loosen. See
+  `docs/agents/testing.md` "Flaky tests".
 - Unit evidence is local until confirmed by CI. Do not describe a task as complete while checks,
   actionable findings or the owner's `verified` label remain outstanding. Waiting on a person is a
   named waiting state, not a reason to busy-poll or claim completion.

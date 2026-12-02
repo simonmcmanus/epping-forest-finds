@@ -71,6 +71,7 @@ test.describe("Location and GPS — happy path", () => {
     });
 
     test("snapshot: map with user location active", async ({ page }) => {
+    await page.waitForFunction(() => communityOverlay.generatedAt > 0); // the overlay has landed, so every tree already carries its cue
       await waitForUiToSettle(page);
       await settleMapIconsAndDraw(page);
       await expect(page).toHaveScreenshot("map-with-location.png", { fullPage: false });
@@ -91,6 +92,8 @@ test.describe("Location and GPS — happy path", () => {
       await expect(adventure.locator(".adventure-age small")).toHaveText("Estimated age");
       await expect(adventure).toContainText("+10 points when verified");
       await expect(page.locator("#communityNudge")).toBeHidden();
+      // The mocked overlay has been applied, so the map frame cannot precede any high-value cue.
+      await page.waitForFunction(() => communityOverlay.generatedAt > 0);
       await waitForUiToSettle(page);
       const box = await waitForStableBoundingBox(adventure, { timeout: 3_000 });
       expect(box && box.width, "the adventure card should be fully laid out before capture").toBeGreaterThan(300);
