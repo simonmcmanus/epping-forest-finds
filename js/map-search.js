@@ -401,7 +401,7 @@ function searchResultsHtml(query) {
   const needle = normalizeSearchText(query);
   if (!needle) {
     updateSearchHighlight([]);
-    return `${loadingHtml}<p class="empty">Search for a tree tag or species, a shop, pub or café, a road, a trail, or anywhere else on the map.</p>${searchExamplesHtml()}`;
+    return `${loadingHtml}<div class="empty"><p>Search for a tree tag or species, a shop, pub or café, a road, a trail, or anywhere else on the map.</p>${searchExamplesHtml()}</div>`;
   }
   if (needle.length < SEARCH_MIN_QUERY_LENGTH) {
     updateSearchHighlight([]);
