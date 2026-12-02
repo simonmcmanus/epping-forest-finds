@@ -17,9 +17,18 @@ const FIND_GROUP = (preferSmall) => `(() => {
   for (const marker of markers) {
     if (marker.items.length < 2) continue;
     const box = clusterBadgeGeometry(marker.screenPt.x, marker.screenPt.y, marker.items.length, dpr);
-    const point = { x: box.left + 8 * dpr, y: box.top + box.height / 2 };
-    const hit = findClusterHit(point);
-    if (hit && hit.items.length === marker.items.length && hit.items[0] === marker.items[0]) return { point, count: marker.items.length };
+    // A spot on the badge's face that opens it: a lone pin drawn over the face takes the taps it
+    // covers, so look for one no pin reaches.
+    let point = null;
+    for (let y = box.top + box.height / 2; y < box.top + box.height && !point; y += 2 * dpr) {
+      for (let x = box.left + 4 * dpr; x < box.left + box.width - 4 * dpr; x += 2 * dpr) {
+        const spot = { x, y };
+        const hit = findClusterHit(spot);
+        if (hit && hit.items.length === marker.items.length && hit.items[0] === marker.items[0]
+          && findHit(spot, screenToWorld(x, y)).type === "none") { point = spot; break; }
+      }
+    }
+    if (point) return { point, count: marker.items.length };
   }
   return null;
 })()`;
