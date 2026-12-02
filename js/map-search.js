@@ -427,6 +427,17 @@ function searchResultsHtml(query) {
   return `${loadingHtml}<div class="nearby-heading"><strong>${escapeHtml(countLabel)}</strong></div><ul class="nearest-list">${itemsHtml}</ul>`;
 }
 
+// The "Something missing from here?" control sits in its own container after the results, outside the
+// polite live region, so it is not re-announced on each keystroke. Shown for any query long enough to
+// search (matches, no matches, or still loading), hidden for the empty and "keep typing" prompts.
+function searchMissingVisible(query) {
+  return normalizeSearchText(query).length >= SEARCH_MIN_QUERY_LENGTH;
+}
+
+function searchMissingHtml(query) {
+  return searchMissingVisible(query) ? nearbyMissingToggleHtml() : "";
+}
+
 // The nav button's magnifier again, at title size. There is no search PNG in the icon
 // registry (js/categories.js) and the inspector's back arrow sets the precedent for a UI
 // glyph drawn inline; app.html carries its own copy because that file holds no logic.
@@ -445,6 +456,7 @@ function searchScreenHtml() {
       <button id="mapSearchClear" class="search-clear" type="button" aria-label="Clear search"${state.searchQuery ? "" : " hidden"}>✕</button>
     </div>
     <div id="mapSearchResults" class="search-results" role="region" aria-live="polite" aria-label="Search results">${searchResultsHtml(state.searchQuery)}</div>
+    <div id="mapSearchMissing" class="search-missing">${searchMissingHtml(state.searchQuery)}</div>
   </div>`;
 }
 
@@ -454,6 +466,12 @@ function renderSearchResults() {
   const container = document.getElementById("mapSearchResults");
   if (!container) return;
   container.innerHTML = searchResultsHtml(state.searchQuery);
+  // Only rebuilt when it appears or disappears, so the button persists (and keeps focus) while typing.
+  const missing = document.getElementById("mapSearchMissing");
+  if (missing) {
+    const shown = !!missing.querySelector("[data-action='nearby-missing']");
+    if (shown !== searchMissingVisible(state.searchQuery)) missing.innerHTML = searchMissingHtml(state.searchQuery);
+  }
   const clearButton = document.getElementById("mapSearchClear");
   if (clearButton) clearButton.hidden = !state.searchQuery;
   updateOverviewDirectionArrows();

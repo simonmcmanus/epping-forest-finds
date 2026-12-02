@@ -514,6 +514,8 @@ globalThis.__forestFindsTest = {
   searchIndexEntry,
   searchMapFeatures,
   searchResultsHtml,
+  searchMissingHtml,
+  searchScreenHtml,
   searchResultName,
   searchResultTypeLabel,
   searchResultKey,
@@ -6596,6 +6598,28 @@ test("search says what to type before it has enough to go on", () => {
   assertShowsText(app.searchResultsHtml("zzzznothing"), "Nothing on the map matches");
 });
 
+test("Search shows the quiet 'Something missing from here?' control once a query can be searched, outside the live results, and not before", () => {
+  resetSearchData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  addSearchFixtures(app);
+  const control = /Something missing from here\?/;
+
+  for (const query of ["royal forest", "zzzznothing"]) {
+    assert.match(app.searchMissingHtml(query), control, query);
+    assertHasElement(app.searchMissingHtml(query), ".nearby-missing-footer");
+    assert.equal(control.test(app.searchResultsHtml(query)), false, "never inside the live results: " + query);
+  }
+  assert.equal(control.test(app.searchMissingHtml("")), false, "not on the empty prompt");
+  assert.equal(control.test(app.searchMissingHtml("a")), false, "not on the keep-typing prompt");
+
+  app.state.searchQuery = "zzzznothing";
+  const screen = app.searchScreenHtml();
+  assert.ok(screen.indexOf('id="mapSearchMissing"') > screen.indexOf('id="mapSearchResults"'), "its own container after the results");
+  assert.match(screen.slice(screen.indexOf('id="mapSearchMissing"')), control);
+  app.state.searchQuery = "";
+  assert.equal(control.test(app.searchScreenHtml()), false, "absent from the empty screen");
+});
+
 test("search works with no location fix, listing matches without distances", () => {
   resetSearchData(app);
   app.state.userLocation = null;
@@ -8530,6 +8554,117 @@ test("a missing-from-here report with no accurate fix explains itself and is not
       assert.match(status.textContent, /accurate location/);
     });
   }
+});
+
+test("a missing report opened from Search is sent without a fix, as a Search report, and without a location", async () => {
+  resetData(app);
+  app.state.userLocation = null;
+  for (const kind of ["place", "other"]) {
+    const { wrapper, status, line } = nearbyMissingWrapper(kind, "Round the back of the church");
+    wrapper.dataset.origin = "search";
+    wrapper.dataset.query = "oak cafe";
+    await withReportNetwork(app, okResponse, async (sent) => {
+      await app.submitNearbyMissingReport(wrapper);
+      assert.equal(sent.length, 1, kind);
+      const { body } = sent[0];
+      assert.equal(body.reportType, "missing-from-nearby");
+      assert.equal("location" in body, false, "no location without a fix");
+      assert.deepEqual(body.locationContext, { type: "search", name: "oak cafe" });
+      assert.match(body.details, /searched for “oak cafe”/);
+      assert.match(body.details, /Round the back of the church/);
+      assert.match(line.textContent, /don't need to be there/i);
+      assert.match(status.textContent, /review/i);
+    });
+  }
+});
+
+test("a missing report opened from Search attaches the location when there is a good fix", async () => {
+  resetData(app);
+  app.state.userLocation = Object.assign(makePoint(app, 51.6512345678, 0.0312345678), { accuracy: 8 });
+  const { wrapper, line } = nearbyMissingWrapper("place", "");
+  wrapper.dataset.origin = "search";
+  wrapper.dataset.query = "oak cafe";
+  await withReportNetwork(app, okResponse, async (sent) => {
+    await app.submitNearbyMissingReport(wrapper);
+    assert.equal(sent.length, 1);
+    assert.deepEqual(sent[0].body.location, { latitude: 51.651235, longitude: 0.031235 });
+    assert.match(line.textContent, /We'll include where you are now, accurate to about 8 m\./);
+  });
+});
+
+test("a Tree report opened from Search still needs an accurate fix", async () => {
+  resetData(app);
+  app.state.userLocation = null;
+  const { wrapper, status, line } = nearbyMissingWrapper("tree", "");
+  wrapper.dataset.origin = "search";
+  wrapper.dataset.query = "oak cafe";
+  await withReportNetwork(app, okResponse, async (sent) => {
+    await app.submitNearbyMissingReport(wrapper);
+    assert.equal(sent.length, 0);
+    assert.match(status.textContent, /accurate location/);
+    assert.match(status.textContent, /Trees need you to be standing at the tree\. Choose Place if you're not there\./);
+    assert.match(line.textContent, /^Trees need you to be standing at the tree\. Choose Place if you're not there\.$/);
+  });
+});
+
+for (const [label, accuracy, expected] of [
+  ["unknown", undefined, /^Waiting for a GPS fix…$/],
+  ["poor", 80, /^GPS is only accurate to 80 m\. Step into the open and wait a moment\.$/],
+]) {
+  test(`a Tree report opened from Search keeps the live GPS guidance while the fix is ${label}`, async () => {
+    resetData(app);
+    app.state.userLocation = { ...makePoint(app, 51.6, 0.03), isDefault: false, accuracy };
+    const { wrapper, status, line } = nearbyMissingWrapper("tree", "");
+    wrapper.dataset.origin = "search";
+    wrapper.dataset.query = "oak cafe";
+    await withReportNetwork(app, okResponse, async (sent) => {
+      await app.submitNearbyMissingReport(wrapper);
+      assert.equal(sent.length, 0);
+      assert.match(line.textContent, expected);
+      assert.match(status.textContent, /accurate location/);
+      assert.doesNotMatch(status.textContent, /Choose Place/);
+    });
+  });
+}
+
+test("opened from Search the form starts on Place, says what it sends, and a Nearby form still starts on Tree", () => {
+  const search = app.nearbyMissingFormHtml(true, "oak cafe");
+  assert.match(search, /value="place" checked/);
+  assert.doesNotMatch(search, /value="tree" checked/);
+  assert.match(search, /We'll send what you searched for with the report\./);
+  const nearby = app.nearbyMissingFormHtml();
+  assert.match(nearby, /value="tree" checked/);
+  assert.doesNotMatch(nearby, /what you searched for/);
+});
+
+test("a Search report whose Details still equal the query sends no extra note, and Something else is accepted on the query alone", async () => {
+  resetData(app);
+  app.state.userLocation = null;
+  for (const [kind, text] of [["place", "oak cafe"], ["other", "oak cafe"], ["other", ""], ["other", "  oak cafe "]]) {
+    const { wrapper, status } = nearbyMissingWrapper(kind, text);
+    wrapper.dataset.origin = "search";
+    wrapper.dataset.query = "oak cafe";
+    await withReportNetwork(app, okResponse, async (sent) => {
+      await app.submitNearbyMissingReport(wrapper);
+      assert.equal(sent.length, 1, `${kind} "${text}"`);
+      assert.equal(sent[0].body.details.trim().split("\n").length, 1, "query not repeated as a note");
+      assert.match(sent[0].body.details, /searched for “oak cafe”\.$/);
+      assert.deepEqual(sent[0].body.locationContext, { type: "search", name: "oak cafe" });
+      assert.match(status.textContent, /review/i);
+    });
+  }
+});
+
+test("a Search report keeps text the walker added to Details as the note", async () => {
+  resetData(app);
+  app.state.userLocation = null;
+  const { wrapper } = nearbyMissingWrapper("other", "oak cafe, behind the car park");
+  wrapper.dataset.origin = "search";
+  wrapper.dataset.query = "oak cafe";
+  await withReportNetwork(app, okResponse, async (sent) => {
+    await app.submitNearbyMissingReport(wrapper);
+    assert.match(sent[0].body.details, /searched for “oak cafe”\.\n\noak cafe, behind the car park$/);
+  });
 });
 
 test("Something else needs a note before a missing-from-here report is sent", async () => {
