@@ -45,7 +45,7 @@ test.describe("Overview / Nearby screen", () => {
   test("labelled navigation stays readable and separate from the inspector panel at narrow widths", async ({ page }) => {
     await page.click("#settingsToggle");
     await expect(page.locator("#inspectorBack")).toBeVisible();
-    await expect(page.locator(".inspector-actions .nav-label")).toHaveText(["Nearby", "Search", "Community", "Settings"]);
+    await expect(page.locator(".inspector-actions .nav-label")).toHaveText(["Nearby", "Search", "Settings", "Community"]);
     await page.locator(".inspector-actions").evaluate(nav => nav.getAnimations({ subtree: true }).forEach(animation => animation.finish()));
     for (const width of [320, 390, 1280]) {
       await page.setViewportSize({ width, height: 844 });
@@ -363,9 +363,9 @@ test.describe("Overview / Nearby screen", () => {
     await expect(page.locator("#reportToggle")).toBeVisible();
   });
 
-  test("nav buttons read left to right: back, nearby, search, feedback, settings", async ({ page }) => {
+  test("nav buttons read left to right: back, nearby, search, settings, community", async ({ page }) => {
     const ids = await page.locator(".inspector-actions > a, .inspector-actions > button").evaluateAll((els) => els.map((el) => el.id));
-    expect(ids).toEqual(["inspectorBack", "nearbyToggle", "searchToggle", "reportToggle", "settingsToggle"]);
+    expect(ids).toEqual(["inspectorBack", "nearbyToggle", "searchToggle", "settingsToggle", "reportToggle"]);
   });
 
   test("snapshot: overview state", async ({ page }) => {

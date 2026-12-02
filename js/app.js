@@ -769,6 +769,8 @@ async function boot() {
     if (!communityFeaturesKnown()) await Promise.race([communityRefreshFeatures(), new Promise((resolve) => setTimeout(resolve, 2500))]);
     try { openCommunityOrFeedback(); } catch (error) { console.error(error); }
   }
+  // The nav's points total and Community face paint from what is stored (below, with the gates), then follow it.
+  try { if (typeof pointsHudInit === "function") pointsHudInit(); } catch (error) { console.error(error); }
   applyFeatureGates();
   communityRefreshFeatures();
 
@@ -2525,6 +2527,8 @@ function applyFeatureGates() {
   if (icon) icon.innerHTML = on ? NAV_COMMUNITY_ICON : NAV_FEEDBACK_ICON;
   const text = tab.querySelector(".nav-label");
   if (text) text.textContent = label;
+  // The points total and the signed-in face belong to Community: shown with it, gone without it.
+  if (typeof pointsHudSync === "function") pointsHudSync();
   // The Community screen is open for someone who no longer has it (the list changed): show Feedback instead.
   if (!on && communityScreenOpen()) openReportModal();
 }

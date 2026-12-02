@@ -315,8 +315,10 @@ function communityReadScore() {
 // Points the user has earned on this device that the server's score does not include yet. Only what
 // is certain at the moment of reporting is counted (a verify, a new tree); corrections and second
 // opinions pay out only when others agree, so they wait for the server. A report stops counting
-// once a score computed after it (generatedAt) arrives, unless it is still in the outbox, because
-// that score cannot have seen it. Reports made from too far away or refused never count.
+// once a score computed after it arrives, unless it is still in the outbox, because that score cannot
+// have seen it. "After it" is after it was made or, for a report that waited offline, after it was sent
+// (`sentAt`, stamped when the outbox delivers it): a snapshot rebuilt while it was still waiting cannot
+// include it. Reports made from too far away or refused never count.
 // Mirrors POINTS in netlify/functions/lib/community-points.js (a unit test keeps them equal).
 const COMMUNITY_POINTS = {
   verify: 1, adventure: 10, verifyConfirmed: 1, newTree: 1, newTreeSecondFinder: 3,
@@ -327,7 +329,7 @@ function communityPendingScore(local, generatedAt = 0, waitingIds = new Set()) {
   const pending = { points: 0, verified: 0 };
   for (const entry of Object.values(local || {})) {
     if (!entry || entry.counted || entry.far || entry.failed || entry.kind === "place" || entry.kind === "feedback") continue;
-    if (!(Number(entry.ts) > generatedAt || waitingIds.has(entry.id))) continue;
+    if (!(Math.max(Number(entry.ts) || 0, Number(entry.sentAt) || 0) > generatedAt || waitingIds.has(entry.id))) continue;
     if (entry.status === "VERIFIED") {
       pending.points += entry.adventure ? COMMUNITY_POINTS.adventure : COMMUNITY_POINTS.verify;
       // Another person had already verified the tree when this report was made (see communitySubmitReport),
@@ -444,8 +446,17 @@ function communityDisplayScore(score, local, waitingIds) {
   return { ...base, points: base.points + pending.points, verified: base.verified + pending.verified, pendingPoints: pending.points };
 }
 
+// The nav's points total and Community tab face (js/points-hud.js, loaded after this file) follow the score and
+// the account. Called wherever either changes, so they never trail the screens that show the same facts.
+function communityPointsHudSync() {
+  if (typeof pointsHudSync === "function") pointsHudSync();
+}
+
 // Builds, saves locally (optimistic) and queues one report. Resolves the stored local record.
-async function communitySubmitReport({ kind = "tree", target, status, targetLat, targetLon, newLat, newLon, note, tagNumber, accuracy, photo, adventure = false }) {
+// `sourceEl` is the button that was pressed: when the report earns points, the "+N" chip flies from it to the
+// nav's points total (js/points-hud.js). The celebration is fire-and-forget and never holds this up.
+async function communitySubmitReport({ kind = "tree", target, status, targetLat, targetLon, newLat, newLon, note, tagNumber, accuracy, photo, adventure = false, sourceEl = null }) {
+  const pointsBefore = typeof pointsHudBegin === "function" ? pointsHudBegin() : null;
   const here = typeof hasRealLocation === "function" && hasRealLocation() ? state.userLocation : null;
   const id = communityRandomId();
   const payload = {
@@ -487,6 +498,7 @@ async function communitySubmitReport({ kind = "tree", target, status, targetLat,
   local[key] = { id, status, ts: Date.now(), lat: markLat, lon: markLon, ...(others ? { others: true } : {}), ...(adventure ? { adventure: true } : {}), ...(far ? { far: true } : {}), ...(tagNumber ? { name: `Tree ${tagNumber}` } : {}) };
   communityWriteLocal(local);
   communityRefreshStatusSlots();
+  if (typeof pointsHudReported === "function") pointsHudReported({ before: pointsBefore, id, sourceEl });
   // The local record above is what the screen shows; queueing (an IndexedDB write) can be slow, so it
   // never holds the optimistic state back.
   outboxAdd({ id, url: COMMUNITY_REPORT_URL, payload })
@@ -1478,6 +1490,20 @@ function communityAnnounceArrival(section, kind) {
 
 let communityAnnounceTimer = null;
 
+// A screen reader keeps reading a message for a while, and a second live region written in the meantime can cut
+// it off. So a message says when it should have been read; the nav's points announcement (js/points-hud.js)
+// waits for that instead of writing over it.
+let communityAnnounceBusyUntil = 0;
+const communityNowMs = () => (typeof performance !== "undefined" && performance && typeof performance.now === "function" ? performance.now() : Date.now());
+
+function communityAnnounceReadMs(text) {
+  return Math.min(6000, 1200 + 65 * String(text).length);
+}
+
+function communitySpeechWaitMs() {
+  return Math.max(0, communityAnnounceBusyUntil - communityNowMs());
+}
+
 function communityEnsureAnnouncer() {
   let el = document.getElementById("communityAnnounce");
   if (!el && document.body) {
@@ -1496,6 +1522,7 @@ function communityEnsureAnnouncer() {
 function communityAnnounce(text) {
   const el = communityEnsureAnnouncer();
   if (!el) return;
+  communityAnnounceBusyUntil = communityNowMs() + 60 + communityAnnounceReadMs(text);
   clearTimeout(communityAnnounceTimer);
   el.textContent = "";
   communityAnnounceTimer = setTimeout(() => {
@@ -1984,7 +2011,7 @@ async function communityHandleChoice(button, event) {
     newLon = Number(here.longitude.toFixed(6));
     accuracy = fix.accuracy;
   }
-  await communitySubmitReport({ kind: "tree", target, status, targetLat, targetLon, newLat, newLon, accuracy, adventure: section.dataset.adventure === "1" && status === "VERIFIED" });
+  await communitySubmitReport({ kind: "tree", target, status, targetLat, targetLon, newLat, newLon, accuracy, adventure: section.dataset.adventure === "1" && status === "VERIFIED", sourceEl: button });
   delete section.dataset.editing;
   communityRefreshSections();
   communityRefreshStatusSlots();
@@ -2066,6 +2093,7 @@ async function communityRefreshScore(force = true) {
     if (!response.ok) return;
     const score = await response.json();
     localStorage.setItem(communityScoped(COMMUNITY_SCORE_KEY), JSON.stringify(score));
+    communityPointsHudSync();
   } catch {}
 }
 
@@ -2078,6 +2106,7 @@ async function communityRetry(button) {
   delete local[key].failed;
   delete local[key].retry;
   communityWriteLocal(local);
+  communityPointsHudSync();
   await outboxAdd(item);
   communityOpenContributions();
   if (navigator.onLine) outboxFlush();
@@ -2137,6 +2166,7 @@ async function communityRestore() {
     communityMarksInvalidate();
     localStorage.removeItem(COMMUNITY_SCORE_KEY);
     localStorage.removeItem(COMMUNITY_LOG_KEY);
+    communityPointsHudSync(); // a different identity: the nav total follows it
     const message = adopted ? `Restored. ${adopted} ${adopted === 1 ? "report" : "reports"} found.` : "Restored. This code has no reports yet.";
     say(message);
     // The account card holds this section and is redrawn for the new id, so say it again once it is back
@@ -2345,6 +2375,7 @@ if (typeof window !== "undefined" && window.addEventListener) {
     if (!key) return;
     if (detail.ok) {
       if (detail.response && detail.response.issueUrl) local[key].issueUrl = detail.response.issueUrl;
+      local[key].sentAt = Date.now(); // the next score can only include it if it was built after this
       delete local[key].failed;
       delete local[key].retry;
       communityWriteLocal(local);
@@ -2354,6 +2385,7 @@ if (typeof window !== "undefined" && window.addEventListener) {
       local[key].failed = String((detail.response && detail.response.error) || "The server refused the report.").slice(0, 200);
       local[key].retry = { id: detail.item.id, url: detail.item.url, payload: detail.item.payload };
       communityWriteLocal(local);
+      communityPointsHudSync(); // a refused report stops counting towards the total
     }
   });
 }
@@ -2491,7 +2523,7 @@ async function communitySubmitNewTree() {
   if (known) return say(communityTagKnownText(tag, known));
   const lat = Number(here.latitude.toFixed(6));
   const lon = Number(here.longitude.toFixed(6));
-  await communitySubmitReport({ kind: "tree", status: "NEW_TREE", target: undefined, targetLat: lat, targetLon: lon, tagNumber: tag, accuracy: Math.round(fix.accuracy), note, photo });
+  await communitySubmitReport({ kind: "tree", status: "NEW_TREE", target: undefined, targetLat: lat, targetLon: lon, tagNumber: tag, accuracy: Math.round(fix.accuracy), note, photo, sourceEl: document.getElementById("communityAddTreeSubmit") });
   clearInterval(communityLocationTimer);
   communityLocationTimer = null;
   const body = document.getElementById("communityAddBody");
@@ -3468,6 +3500,7 @@ async function communityRefreshLog() {
     if (merged.changed) {
       communityWriteLocal(merged.local);
       communityRefreshStatusSlots();
+      communityPointsHudSync();
       communityMarksChanged();
     }
   } catch {}
@@ -3518,18 +3551,26 @@ function communityDismissSignin() {
   communityRenderAccount(communityReadAccount());
 }
 
+// The one rule for a provider picture, shared by the account card and the nav tab (js/points-hud.js): an https
+// address of at most 300 characters, otherwise "".
+function communityAvatarUrl(account) {
+  const url = account && typeof account.picture === "string" ? account.picture : "";
+  return /^https:\/\//i.test(url) && url.length <= 300 ? url : "";
+}
+
 // The signed-in person's provider picture as a small round icon, or "" when there is none. Only an https address
 // is used (the server checks too), the image is loaded from the provider's host without sending a referrer, and
 // if it fails to load it removes itself so the text beside it stays.
 function accountAvatarHtml(account) {
-  const url = account && typeof account.picture === "string" ? account.picture : "";
-  if (!/^https:\/\//i.test(url) || url.length > 300) return "";
+  const url = communityAvatarUrl(account);
+  if (!url) return "";
   return `<img class="account-avatar" src="${escapeHtml(url)}" alt="" width="36" height="36" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`;
 }
 
 // Writes into the account section drawn once by communityAccountHtml: the sentence, any note, and whether the
 // backup disclosure applies (signed out only). `null` puts it back to its loading state.
 function communityRenderAccount(account, note = "") {
+  communityPointsHudSync(); // wherever the account is applied, the nav face and total follow it (the card may not be open)
   const host = document.getElementById("communityAccount");
   if (!host) return;
   const line = host.querySelector('[data-account="line"]');
@@ -3584,6 +3625,20 @@ function communityResetAccount() {
 // One refresh at a time: the Community screen can be opened twice in quick succession, and two refreshes
 // would both see "not linked yet" and post the link twice.
 let communityAccountInflight = null;
+// True from the moment /api/auth/me has answered and the account is stored until the refresh is over (the device
+// may still be linking, which can change whose scope it is). Not while /me has simply not answered yet.
+let communityAccountSwitching = false;
+// True once /api/auth/me has actually ANSWERED on this page; false again whenever an attempt fails (a refused or
+// unreadable answer, a thrown request, a timeout). Not touched by "offline" (nothing to ask) nor by Try again. The
+// nav, which shows the remembered account's face and total on every screen, trusts only this, not
+// communityIdentitySettled (which an offline pass also sets) or communityIdentityFailed (which Try again clears).
+let communityIdentityConfirmed = false;
+// True when a DIFFERENT account just signed in on this browser and its device link did not succeed: with no device of
+// its own the page keeps acting as the browser's own device, which belongs to the previous account. The nav then stays
+// closed (online or offline) rather than show the new account's face with that scope. A same-account refused link
+// does not set it (that scope is the account's own as far as the Community screen shows). It is per page: a reload,
+// or another tab that has already stored the new account, does not see the switch.
+let communityScopeForeign = false;
 
 function communityRefreshAccount() {
   if (communityAccountInflight) return communityAccountInflight;
@@ -3591,8 +3646,33 @@ function communityRefreshAccount() {
     communityIdentityFailed = result === "failed";
     if (!communityIdentityFailed) communityIdentitySettled = true;
     return result;
-  }).finally(() => { communityAccountInflight = null; });
+  }).finally(() => {
+    communityAccountInflight = null;
+    communityAccountSwitching = false;
+    // Answered or failed: the nav follows now that the flags say which (it holds still from the answer until here).
+    communityPointsHudSync();
+  });
   return communityAccountInflight;
+}
+
+// While /api/auth/me has not answered on this page (or the last attempt failed) the remembered account's face and total
+// may be a previous person's: the nav fails closed like the Community screen, with no face and no total for a
+// remembered signed-in account until it is confirmed. Offline there is nothing to ask and the last known account
+// stands; the native app has no account; a browser with no one signed in has no one to show. A device link that
+// fails after the answer does not hold the nav: the Community screen shows the same scope (and says so in a note).
+function communityHudIdentityHeld() {
+  if (Native.isNative) return false;
+  const known = communityReadAccount();
+  if (!known || !known.signedIn) return false;
+  if (communityScopeForeign) return true;
+  return navigator.onLine && !communityIdentityConfirmed;
+}
+
+// The account is being switched (the answer is in, the device is not linked yet), so whose face and total
+// belong together is not decided: the nav keeps what it shows until it is. This is not true while /api/auth/me is
+// merely waiting for its answer: then nothing is in doubt that communityHudIdentityHeld does not already cover.
+function communityHudAccountPending() {
+  return communityAccountSwitching;
 }
 
 // Until /api/auth/me has answered once on this page, the stored account may be a previous person's, so
@@ -3630,9 +3710,10 @@ async function communityRefreshAccountOnce() {
     return "ok";
   }
   if (!navigator.onLine) return "offline";
+  let answered = false;
   try {
     const response = await fetch("/api/auth/me", { cache: "no-store", signal: AbortSignal.timeout(6000) });
-    if (!response.ok) return "failed";
+    if (!response.ok) { communityIdentityConfirmed = false; return "failed"; }
     const account = await response.json();
     const previous = communityReadAccount();
     // Signed out, or a different account on this browser: nothing of the last account's server history or
@@ -3643,11 +3724,19 @@ async function communityRefreshAccountOnce() {
     communityAccountMemory = account;
     try { localStorage.setItem(COMMUNITY_ACCOUNT_KEY, JSON.stringify(account)); } catch {}
     communityMarksInvalidate();
+    communityAccountSwitching = true; // the answer is in: whose device this is may change until the link is done
+    communityIdentityConfirmed = true;
+    answered = true;
     if (switched || !account.signedIn) localStorage.removeItem(COMMUNITY_LINKED_KEY);
 
     let note = "";
+    if (!account.signedIn) communityScopeForeign = false;
     if (account.signedIn && account.account) {
       const devices = communityAccountDevices();
+      // A different account takes over this browser: until its own device is linked, the scope in use is the previous account's.
+      // An account that already has a device record here acts as its own device, so it never raises the flag.
+      const takesOver = Boolean(switched && previous.account && previous.account !== account.account && !devices[account.account]);
+      if (takesOver) communityScopeForeign = true;
       let deviceId = devices[account.account] || communityPrimaryDeviceId();
       if (localStorage.getItem(COMMUNITY_LINKED_KEY) !== `${deviceId}|${account.account}`) {
         let linked = await communityPostLink(deviceId);
@@ -3661,11 +3750,13 @@ async function communityRefreshAccountOnce() {
         }
         if (linked.ok) {
           communitySaveAccountDevice(account.account, deviceId);
+          communityScopeForeign = false;
           try { localStorage.setItem(COMMUNITY_LINKED_KEY, `${deviceId}|${account.account}`); } catch {}
         } else {
           note = linked.error || "Couldn't link this device right now.";
         }
       }
+      if (communityAccountDevices()[account.account]) communityScopeForeign = false;
       if (communityAccountDevicesUnsaved && communityAccountDevices()[account.account]) {
         note = `${note ? `${note} ` : ""}This browser can't save your sign-in here, so history made on it won't be remembered after you close this page. Your account's other devices are not affected.`;
       }
@@ -3675,6 +3766,8 @@ async function communityRefreshAccountOnce() {
     communityRenderAccount(account, note);
     return "ok";
   } catch {
+    // A failure before the answer closes the nav; one after it (the device link throwing) does not take the answer back.
+    if (!answered) communityIdentityConfirmed = false;
     return "failed";
   }
 }
