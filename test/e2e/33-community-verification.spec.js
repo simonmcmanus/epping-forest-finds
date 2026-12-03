@@ -2034,9 +2034,10 @@ test.describe("Community log names its trees", () => {
     const treesHeld = new Promise((resolve) => { release = resolve; });
     await page.route(/\/data\/trees\/chunk-/, async (route) => { await treesHeld; await route.continue(); });
     await page.addInitScript(() => {
-      localStorage.setItem("ff-community-local-v1", JSON.stringify({
-        "tree:1": { id: "names-late-tree-01", kind: "tree", status: "VERIFIED", ts: Date.now() - 60_000 },
-      }));
+      // Twelve finds, newest first, so the log is long enough to scroll.
+      const log = {};
+      for (let n = 1; n <= 12; n++) log["tree:" + n] = { id: "names-late-tree-" + String(n).padStart(2, "0"), kind: "tree", status: "VERIFIED", ts: Date.now() - n * 60_000 };
+      localStorage.setItem("ff-community-local-v1", JSON.stringify(log));
     });
     await skipOnboarding(page);
     await mockCowApi(page);
@@ -2044,21 +2045,29 @@ test.describe("Community log names its trees", () => {
     await page.goto("/community");
 
     const name = page.locator(".community-log-item .community-log-name");
-    const speciesIcon = page.locator(".community-log-item .community-log-cat img");
-    await expect(name).toHaveText("Tree #1");
-    await expect(speciesIcon).not.toHaveAttribute("src", /trees\/oak\.png$/);
-    // The reader opens the row's points explanation while it still reads "Tree #1".
-    const toggle = page.locator(".community-log-item .community-find-toggle");
+    await expect(name).toHaveCount(12);
+    await expect(name.first()).toHaveText("Tree #1");
+    await expect(page.locator(".community-log-item .community-log-cat img").first()).not.toHaveAttribute("src", /trees\/oak\.png$/);
+    // The reader opens the third find's points explanation and scrolls down the log while it still reads "Tree #3".
+    const toggle = page.locator(".community-log-item .community-find-toggle").nth(2);
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    const scroller = page.locator(".inspector-scroll");
+    await scroller.evaluate((el) => { el.scrollTop = 120; });
+    const scrolled = await scroller.evaluate((el) => el.scrollTop);
+    expect(scrolled, "the log is long enough to scroll").toBeGreaterThan(0);
 
     release();
 
     // No reopening and no reload: the open screen redraws once the names are known, and keeps what the reader did.
-    await expect(name).toHaveText("English Oak");
-    await expect(speciesIcon).toHaveAttribute("src", /trees\/oak\.png$/);
+    await expect(name.first()).toHaveText("English Oak");
+    await expect(name.nth(2)).toHaveText("Common Beech");
+    await expect(page.locator(".community-log-item .community-log-cat img").first()).toHaveAttribute("src", /trees\/oak\.png$/);
+    await expect(page.locator("ul.community-log")).toHaveCount(1);
+    await expect(name).toHaveCount(12);
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
     await expect(toggle).toBeFocused();
+    expect(await scroller.evaluate((el) => el.scrollTop), "the scroll offset is kept").toBe(scrolled);
   });
 });
 
