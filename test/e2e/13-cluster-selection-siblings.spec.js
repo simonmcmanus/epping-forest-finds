@@ -514,21 +514,41 @@ test.describe("The group record ends with the selection", () => {
   test("tapping a group badge while a group place is selected leaves no group record behind", async ({ page }) => {
     await setupOnRing(page);
     await pickFromGroup(page, { largest: true, lastRow: true }); // the farthest member, so its pin is not under the siblings' badge
-    // Zoom out so the siblings and the rest of the map regroup into a badge, then tap one like a reader would.
+    // The pick's camera move and the routing graph's refit (a late one starts a move of its own) must be over, and grouping running
+    // again, before the search: it reads the markers the grouping builds, which are none while a move has it paused.
+    await waitForRoutingGraph(page);
+    await waitForUiToSettle(page);
+    await page.waitForFunction(() => !markerGroupingPaused());
+    // Zoom out about the group's own centre, held at the middle of the visible map, so the siblings and the rest of the map regroup
+    // into a badge wherever the pick left the camera; then tap one like a reader would.
     const badge = await page.evaluate(() => {
       stopViewportAnimation();
       const dpr = pixelRatio();
-      for (const factor of [1, 0.5, 0.25, 0.12]) {
-        state.viewport.scale = state.viewport.scale * factor;
+      const points = Object.values(clusterItemsByType(selectionClusterGroup())).flat().map((item) => item.point);
+      const centre = { x: points.reduce((sum, p) => sum + p.x, 0) / points.length, y: points.reduce((sum, p) => sum + p.y, 0) / points.length };
+      const rect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
+      const focus = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+      let scale = state.viewport.scale;
+      for (const factor of [1, ...Array(14).fill(0.8)]) {
+        scale *= factor;
+        state.viewport.scale = scale;
+        state.viewport.tx = focus.x - centre.x * scale;
+        state.viewport.ty = focus.y - centre.y * scale;
+        resetMarkerGroupMemory();
         requestDraw();
         draw();
         for (const marker of buildActiveMapMarkers(worldToScreen)) {
           if (marker.items.length < 2) continue;
           const box = clusterBadgeGeometry(marker.screenPt.x, marker.screenPt.y, marker.items.length, dpr);
-          const point = { x: box.left + 8 * dpr, y: box.top + box.height / 2 };
-          if (!window.__badgeIsTappable(box, point)) continue;
-          const hit = findClusterHit(point);
-          if (hit && hit.items[0] === marker.items[0]) return { point, count: marker.items.length };
+          // A spot on the badge's face that opens it: a lone pin drawn over the face takes the taps it covers, so look for one no pin reaches.
+          for (let y = box.top + box.height / 2; y < box.top + box.height; y += 2 * dpr) {
+            for (let x = box.left + 4 * dpr; x < box.left + box.width - 4 * dpr; x += 2 * dpr) {
+              const point = { x, y };
+              if (!window.__badgeIsTappable(box, point)) continue;
+              const hit = findClusterHit(point);
+              if (hit && hit.items[0] === marker.items[0] && findHit(point, screenToWorld(x, y)).type === "none") return { point, count: marker.items.length };
+            }
+          }
         }
       }
       return null;
