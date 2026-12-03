@@ -103,6 +103,8 @@ test.describe("Location and GPS — happy path", () => {
     });
 
     test("the veteran tree adventure highlights its tree on the map until the notice closes", async ({ page }) => {
+      // The halo only pulses with motion on; the suite default is reduced motion.
+      await page.emulateMedia({ reducedMotion: "no-preference" });
       await page.evaluate(() => { els.consentBanner.hidden = true; });
       const adventure = page.locator("#adventureBanner");
       await expect(adventure).toBeVisible({ timeout: 10_000 });
