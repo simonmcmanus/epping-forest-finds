@@ -1040,23 +1040,41 @@ test.describe("Free pan, flattening a tilted map", () => {
     await dragMap(page, box, -150, -60);
     await waitForPanSettled(page);
     await expect.poll(() => tiltDeg(page)).toBeLessThan(0.5);
+    // Every frame: the eased phone pitch (beta) and the tilt angle it maps to. Read live rather than from the
+    // last painted frame, so a skipped paint on a slow frame cannot fold two frames of easing into one step.
     await page.evaluate(() => {
       window.__tilt = { frames: [], run: true };
-      const sample = (now) => { window.__tilt.frames.push({ deg: state.renderedTiltRotateXDeg || 0, now }); if (window.__tilt.run) requestAnimationFrame(sample); };
+      const sample = () => { window.__tilt.frames.push({ beta: state.tiltBetaSmoothed, deg: tiltRotateXDeg(), goal: tiltBetaGoal() }); if (window.__tilt.run) requestAnimationFrame(sample); };
       requestAnimationFrame(sample);
     });
     await page.getByRole("button", { name: "Recentre map" }).click();
     await settledTilt(page);
-    const frames = await page.evaluate(() => { window.__tilt.run = false; return window.__tilt.frames; });
-    const total = Math.max(...frames.map((f) => f.deg));
-    // The tilt eases at rate 4 per second: in a frame of dt seconds it covers at most total * (1 - e^(-4 dt)).
-    // The bound follows each frame's own elapsed time, so a slow CI frame is allowed its longer move while the
-    // tilt arriving in one frame (when the heading ease ends) still exceeds it.
-    const worst = frames.slice(1).map((f, i) => {
-      const dt = (f.now - frames[i].now) / 1000;
-      return Math.abs(f.deg - frames[i].deg) - (total * (1 - Math.exp(-4 * dt)) * 1.25 + 2);
+    const result = await page.evaluate(() => {
+      window.__tilt.run = false;
+      // The steepest the tilt angle can be per degree of pitch, measured from the tilt curve itself.
+      const keep = state.tiltBetaSmoothed;
+      let slope = 0;
+      let last = null;
+      for (let beta = 0; beta <= 90; beta += 0.25) {
+        state.tiltBetaSmoothed = beta;
+        const deg = tiltRotateXDeg();
+        if (last != null) slope = Math.max(slope, Math.abs(deg - last) / 0.25);
+        last = deg;
+      }
+      state.tiltBetaSmoothed = keep;
+      return { frames: window.__tilt.frames, slope };
     });
-    expect(Math.max(...worst), "one-frame tilt change beyond what the ease allows for that frame (degrees)").toBeLessThan(0);
+    // The pitch eases at rate 4 with each frame's step capped at 0.05s (so at most 1 - e^-0.2 of the way to the
+    // goal): bound the pitch step by that, then map it through the steepest tilt-per-pitch slope. A whole tilt
+    // arriving in one frame (when the heading ease ends) is far beyond it.
+    const stepCap = 1 - Math.exp(-4 * 0.05);
+    const worst = result.frames.slice(1).map((f, i) => {
+      const before = result.frames[i];
+      const betaAllowed = Math.abs(before.goal - before.beta) * stepCap * 1.25 + 0.5;
+      return Math.abs(f.deg - before.deg) - (betaAllowed * result.slope * 1.1 + 2);
+    });
+    expect(Math.max(...worst), "one-frame tilt change beyond what the pitch ease allows (degrees)").toBeLessThan(0);
+    expect(Math.max(...result.frames.map((f) => f.deg)), "the tilt did come back").toBeGreaterThan(5);
   });
 });
 
