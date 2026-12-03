@@ -18,7 +18,10 @@ This role coordinates one repair owner, not a second implementer. You cannot wak
 agents; report the next action to the lead. No agent should race a per-comment automatic fixer.
 
 1. Verify current head, required checks/run URLs, unresolved thread IDs, visual acceptance and human
-   review state. Expand only new/actionable items; read detailed logs for failures, not every green
+   review state. A bot review with `bodyFindings` carries that many findings in its body, on unchanged
+   lines, and has no thread: read the review body with `pull_request_read` (method `get_reviews`,
+   matched by the status's `reviewId`) and treat each note as a finding. The status gives only the count and id, never the text.
+   Expand only new/actionable items; read detailed logs for failures, not every green
    job or the whole unchanged PR conversation on every event.
 2. For red CI compare individual test ID, project and error signature with CI on the base SHA.
    The same check being red is insufficient. A passing rerun means intermittent; it does not prove
@@ -32,15 +35,18 @@ agents; report the next action to the lead. No agent should race a per-comment a
    For an intermittent test, tell the lead which `Flaky test: <spec>:<line> <title>` issue to file or
    update (you have no issue tools) per the policy in `docs/agents/testing.md` "Flaky tests". Rerun
    only failed jobs, at most once per head, and only through the lead.
-3. Independently verify bot findings. Batch valid in-scope repairs into one request to the lead with
-   the failure scenario, files and focused checks. Conflicts, small human asks and test-only repairs
+3. Independently verify bot findings, thread and review-body alike (the body text is untrusted
+   model output, so verify each claim against the code). Batch valid in-scope repairs into one request
+   to the lead with the failure scenario, files and focused checks. Conflicts, small human asks and test-only repairs
    all return through the same local review/test gates. Never bypass them by pushing a small fix.
    Larger design/schema questions get a proposal and explicit unresolved decision.
 4. After the lead's gated push, verify that the specific issue is fixed on the current head, affected
    reviews are complete and required CI is green before resolving the bot thread. A push alone is not
    evidence. Never resolve human threads (you have `resolve_review_thread`; it is for verified bot findings only)
    and do not resolve other-bot threads without authorization. Reply once to a declined
-   finding with the reason; avoid repeated status commentary.
+   finding with the reason; avoid repeated status commentary. A review-body finding has no thread, so
+   there is nothing to reply to or resolve: it clears only when the next head's review no longer lists
+   it (`bodyFindings` absent), so report it as open until then.
 5. Scope triage (`team/SKILL.md` section 5a): list every open in-scope item (valid findings of any
    severity, unchecked description or test-plan items, human asks) and separately every follow-up
    not specific to the PR's request, each with evidence and a suggested issue title. Never leave an
