@@ -657,10 +657,12 @@ test.describe("Community tree verification with location shared", () => {
     test("re-entering the Community screen groups its marks from scratch", async ({ page }) => {
       await open(page, { "tree:900400": { id: "r1", status: "VERIFIED", ts: 1, lat: 51.665, lon: 0.045 },
         "tree:900401": { id: "r2", status: "NOT_HERE", ts: 1, lat: 51.665, lon: 0.046 } });
-      await frameTwoMarks(page, 60);
+      // 24 px apart puts each mark inside the other's group face footprint (about 27 px to the left of a
+      // pin), whichever one seeds the group. A mark whose box only overlaps a face is not claimed.
+      await frameTwoMarks(page, 24);
       await expect.poll(() => markerSizes(page)).toEqual([2]);
       await frameTwoMarks(page, 70);
-      // Zooming a little keeps the group together (grouping memory)...
+      // Zooming a little keeps the group together (grouping memory, kept up to the split width)...
       await expect.poll(() => markerSizes(page)).toEqual([2]);
       await page.click("#nearbyToggle");
       await expect.poll(() => page.evaluate(() => state.selected)).toBeNull();

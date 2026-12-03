@@ -805,6 +805,7 @@ globalThis.__forestFindsTest = {
   markerPaintedRects,
   clusterBadgeGeometry,
   clusterMarkerRect,
+  markerCollisionBox,
   clusterPreviewEntries,
   clusterKindsByCategory,
   clusterOverflowEntries,
@@ -1319,7 +1320,9 @@ function markerScatter(count, spread, types) {
     markerItem(types[i % types.length], `m${i}`, next() * spread, next() * spread));
 }
 
-test("no two map markers overlap, however densely different categories are packed", () => {
+// Membership is by location: a group claims a neighbour only when that neighbour's own point is
+// inside the group's face footprint, so separate pins may draw over a neighbouring face.
+test("a map group's members all stand inside its face footprint", () => {
   const types = ["tree", "landmark", "cow", "path", "water"];
   const layouts = {
     dense: markerScatter(300, 260, types),
@@ -1327,21 +1330,60 @@ test("no two map markers overlap, however densely different categories are packe
     coincident: Array.from({ length: 12 }, (_, i) => markerItem(types[i % 5], `p${i}`, 50, 50)),
     sparseTrees: markerScatter(80, 1500, ["tree"]),
   };
+  const box = app.markerCollisionBox(app.pixelRatio());
   for (const [name, items] of Object.entries(layouts)) {
     app.resetMarkerGroupMemory();
     const markers = app.buildMapMarkers(markerLookup(items), markerScreen);
-    const rects = markers.map(drawnMarkerRect);
-    for (let i = 0; i < rects.length; i++) {
-      for (let j = i + 1; j < rects.length; j++) {
-        assert.equal(markerRectsOverlap(rects[i], rects[j]), false,
-          `${name}: markers ${i} and ${j} are drawn on top of each other`);
+    assert.equal(markers.reduce((n, m) => n + m.items.length, 0), items.length, `${name}: every item is in a marker`);
+    for (const marker of markers) {
+      for (const item of marker.items) {
+        const dx = item.point.x - marker.screenPt.x, dy = item.point.y - marker.screenPt.y;
+        assert.ok(dx >= -box.left && dx <= box.right && dy >= -box.top && dy <= box.top,
+          `${name}: a member stands ${dx.toFixed(1)},${dy.toFixed(1)} from its group, outside the face`);
       }
     }
   }
 });
 
+test("a neighbour standing below a map group's anchor still joins it", () => {
+  const items = [markerItem("tree", "a", 0, 0), markerItem("tree", "below", 5, 30), markerItem("tree", "above", 5, -30)];
+  app.resetMarkerGroupMemory();
+  const markers = app.buildMapMarkers(markerLookup(items), markerScreen);
+  assert.equal(markers.length, 1, "pins above and below the anchor are one group");
+  assert.equal(markers[0].items.length, 3);
+});
+
+test("two well-separated dense patches never merge into one map group", () => {
+  const patch = (prefix, x0) => markerScatter(60, 12, ["tree"]).map(({ type, item }, i) =>
+    markerItem(type, `${prefix}${i}`, x0 + item.point.x, item.point.y));
+  const items = [...patch("a", 0), ...patch("b", 300)];
+  app.resetMarkerGroupMemory();
+  const groups = app.buildMapMarkers(markerLookup(items), markerScreen).filter((m) => m.items.length > 1);
+  assert.ok(groups.length >= 2, "both patches show as groups");
+  for (const group of groups) {
+    const patches = new Set(group.items.map((item) => item.id[0]));
+    assert.equal(patches.size, 1, "a group never spans both patches");
+  }
+  assert.ok(groups.every((group) => group.items.length < 120), "no single badge swallows both patches");
+});
+
+test("a map group stays small in a wide dense scatter instead of swallowing its surroundings", () => {
+  app.resetMarkerGroupMemory();
+  const items = markerScatter(400, 400, ["tree"]);
+  const markers = app.buildMapMarkers(markerLookup(items), markerScreen);
+  const box = app.markerCollisionBox(app.pixelRatio());
+  for (const m of markers) {
+    const xs = m.items.map((i) => i.point.x), ys = m.items.map((i) => i.point.y);
+    assert.ok(Math.max(...xs) - Math.min(...xs) <= box.width + 0.01, "a group is no wider than its face");
+    assert.ok(Math.max(...ys) - Math.min(...ys) <= 2 * box.top + 0.01, "a group is no taller than its face");
+  }
+});
+
 test("tapping a dense cluster zooms to the smallest scale where its own members split into separate markers", () => {
-  const items = markerScatter(60, 40, ["tree", "landmark", "cow"]);
+  // A row of members level with each other, narrower than one face, so any seed's footprint
+  // holds them all (a group's face reaches up from its anchor, never below it).
+  const kinds = ["tree", "landmark", "cow"];
+  const items = Array.from({ length: 60 }, (_, i) => markerItem(kinds[i % 3], `r${i}`, i * 0.4, 0));
   const group = { itemsByType: {}, items: items.map(({ item }) => item) };
   for (const { type, item } of items) (group.itemsByType[type] || (group.itemsByType[type] = [])).push(item);
   const scaled = (scale) => (p) => ({ x: p.x * scale, y: p.y * scale });
@@ -1368,7 +1410,8 @@ test("tapping a dense cluster zooms to the smallest scale where its own members 
 // frames the patch from where they stand is still one badge, so only the split-scale floor gets past it.
 function denseExpandedGroupFixture() {
   resetData(app);
-  const items = markerScatter(250, 12, ["tree"]);
+  // A level row narrower than one face, so any seed's footprint holds the whole patch.
+  const items = Array.from({ length: 250 }, (_, i) => markerItem("tree", `d${i}`, i * 0.1, 6));
   const group = { itemType: "tree", items: items.map(({ item }) => item) };
   app.state.canvasVisibleWidth = 390;
   app.state.canvasVisibleHeight = 420;
@@ -1463,24 +1506,24 @@ test("Community marks keep the same items from frame to frame, though communityM
 });
 
 test("Community groups stay together while zooming (seed memory), and start fresh when the memory is cleared", () => {
-  withCommunityMarks([communityMark("a", 0, "verified"), communityMark("b", 1, "questioned")], 60, (setScale) => {
+  withCommunityMarks([communityMark("a", 0, "verified"), communityMark("b", 1, "questioned")], 30, (setScale) => {
     app.resetMarkerGroupMemory();
-    assert.equal(app.buildActiveMapMarkers(app.worldToScreen, false).length, 1, "fixture: grouped at 60px");
-    setScale(70);
-    assert.equal(app.buildActiveMapMarkers(app.worldToScreen, false).length, 1, "still one group at 70px, inside the split box");
+    assert.equal(app.buildActiveMapMarkers(app.worldToScreen, false).length, 1, "fixture: grouped at 30px");
+    setScale(40);
+    assert.equal(app.buildActiveMapMarkers(app.worldToScreen, false).length, 1, "still one group at 40px, inside the split box");
     app.resetMarkerGroupMemory();
-    assert.equal(app.buildActiveMapMarkers(app.worldToScreen, false).length, 2, "a fresh build at 70px splits them");
+    assert.equal(app.buildActiveMapMarkers(app.worldToScreen, false).length, 2, "a fresh build at 40px splits them");
   });
 });
 
 test("a new visit to the Community screen groups from scratch, not from the last visit's build", () => {
-  withCommunityMarks([communityMark("a", 0, "verified"), communityMark("b", 1, "questioned")], 60, (setScale) => {
+  withCommunityMarks([communityMark("a", 0, "verified"), communityMark("b", 1, "questioned")], 30, (setScale) => {
     app.resetMarkerGroupMemory();
     app.buildActiveMapMarkers(app.worldToScreen, false);
-    setScale(70);
-    assert.equal(app.buildActiveMapMarkers(app.worldToScreen, false).length, 1, "fixture: held together by memory at 70px");
+    setScale(40);
+    assert.equal(app.buildActiveMapMarkers(app.worldToScreen, false).length, 1, "fixture: held together by memory at 40px");
     app.state.selected = { type: "community", item: null }; // leaving and opening the screen again
-    assert.equal(app.buildActiveMapMarkers(app.worldToScreen, false).length, 2, "the new visit shows them apart at 70px");
+    assert.equal(app.buildActiveMapMarkers(app.worldToScreen, false).length, 2, "the new visit shows them apart at 40px");
   });
 });
 
@@ -1779,7 +1822,7 @@ test("the Community screen's grouping never overwrites the main map's group memo
     const origin = app.projectLonLat(0, COMMUNITY_TEST_LAT);
     app.state.viewport = { scale, tx: 200 - origin.x * scale, ty: 300 - origin.y * scale };
   };
-  frame(60);
+  frame(30);
   app.resetMarkerGroupMemory();
   assert.equal(app.buildActiveMapMarkers(app.worldToScreen, false).length, 1, "fixture: the two trees are one group");
   const original = app.swapGlobalFunction("communityMapMarks", () => [communityMark("a", 0, "verified"), communityMark("b", 1, "added")].map((m) => ({ ...m })));
@@ -1790,7 +1833,7 @@ test("the Community screen's grouping never overwrites the main map's group memo
   } finally {
     app.swapGlobalFunction("communityMapMarks", original);
   }
-  frame(70);
+  frame(40);
   assert.equal(app.buildActiveMapMarkers(app.worldToScreen, false).length, 1, "the trees' group memory survived the Community visit");
   app.state.trees = [];
 });
@@ -1832,10 +1875,9 @@ test("different categories standing on one spot become one group wherever the us
   app.state.userLocation = null;
 });
 
-test("map markers are drawn at the densest item's own point and are deterministic", () => {
-  // A row plus one outlier: the middle item has two neighbours in reach, the ends one each.
-  const items = [markerItem("tree", "a", 0, 0), markerItem("tree", "b", 40, 0), markerItem("tree", "c", 70, 0),
-    markerItem("cow", "far", 600, 600)];
+test("map markers are drawn at a member's own point and are deterministic", () => {
+  // A pair inside one face plus a far outlier: the group sits on one member, not their average.
+  const items = [markerItem("tree", "a", 0, 0), markerItem("tree", "b", 26, 0), markerItem("cow", "far", 600, 600)];
   app.resetMarkerGroupMemory();
   const first = app.buildMapMarkers(markerLookup(items), markerScreen);
   const again = app.buildMapMarkers(markerLookup(items), markerScreen);
@@ -1843,9 +1885,10 @@ test("map markers are drawn at the densest item's own point and are deterministi
     .sort((a, b) => a.at[0] - b.at[0]);
   assert.deepEqual(summary(first), summary(again), "the same view always yields the same markers");
   const group = first.find(m => m.items.length > 1);
-  assert.deepEqual(Array.from(group.items, i => i.id).sort(), ["a", "b", "c"]);
-  assert.equal(group.screenPt.x, 40, "the group sits on the densest member, not on the members' average");
-  assert.equal(group.worldPt, group.items.find(i => i.id === "b").point, "tilt scaling reads that same member");
+  assert.deepEqual(Array.from(group.items, i => i.id).sort(), ["a", "b"]);
+  assert.ok(group.items.some(i => i.point.x === group.screenPt.x && i.point.y === group.screenPt.y),
+    "the group sits on a member, not on the members' average");
+  assert.equal(group.worldPt, group.items.find(i => i.point.x === group.screenPt.x).point, "tilt scaling reads that same member");
 });
 
 // Stable groups: grouping remembers the last build, so zooming does not make items hop or split.
@@ -1855,12 +1898,15 @@ const markerBox = () => {
   const gap = 4 * dpr;
   return { w: rect.right - rect.left + gap, h: rect.bottom - rect.top + gap };
 };
+// The group face footprint relative to an anchor: members stand up to `right` px beside it
+// (`left` the other way) and up to `top` px above it. Membership is by this location rule.
+const markerFace = () => app.markerCollisionBox(app.pixelRatio());
 const placeMarkerItems = (items, at) => items.forEach(({ item }) => { item.point = at(item.id); });
 const markerGroupsOf = (markers) => Array.from(markers, m => Array.from(m.items, i => i.id).sort().join("+")).sort();
 const groupWith = (markers, id) => markers.find(m => m.items.some(i => i.id === id));
 
-test("a pair just outside the normal box stays one group once grouped, and is two groups when built fresh", () => {
-  const { w } = markerBox();
+test("a pair just outside the face stays one group once grouped, and is two groups when built fresh", () => {
+  const w = markerFace().right;
   const items = [markerItem("tree", "a", 0, 0), markerItem("tree", "b", 0, 0)];
   const build = (gapX) => { placeMarkerItems(items, id => ({ x: id === "b" ? gapX : 0, y: 0 })); return app.buildMapMarkers(markerLookup(items), markerScreen); };
   app.resetMarkerGroupMemory();
@@ -1876,8 +1922,11 @@ test("zoomed-out lone pins use the available space without losing their touch fl
   try {
     app.state.emojiScaleAnimated = 1;
     app.resetMarkerGroupMemory();
+    items[1].item.point = { x: 20, y: 0 };
     assert.equal(app.buildMapMarkers(markerLookup(items), markerScreen).length, 1,
-      "the full-size faces still group at this spacing");
+      "full-size pins this close group");
+    items[1].item.point = { x: 56, y: 0 };
+    app.resetMarkerGroupMemory();
 
     app.state.emojiScaleAnimated = 0.3;
     app.resetMarkerGroupMemory();
@@ -1914,11 +1963,11 @@ test("a fixed-size group reserves space against a neighbouring zoomed-out lone p
 });
 
 test("a grouped pair separates once it is outside the split box", () => {
-  const { w } = markerBox();
+  const w = markerFace().width;
   const items = [markerItem("tree", "a", 0, 0), markerItem("tree", "b", 0, 0)];
   const build = (gapX) => { placeMarkerItems(items, id => ({ x: id === "b" ? gapX : 0, y: 0 })); return app.buildMapMarkers(markerLookup(items), markerScreen); };
   app.resetMarkerGroupMemory();
-  build(w * 0.9);
+  build(markerFace().right * 0.9);
   assert.equal(build(w * 1.2).length, 1, "still inside the split box");
   assert.equal(build(w * 1.3).length, 2, "outside the split box it leaves");
 });
@@ -1983,7 +2032,7 @@ test("a remembered seed that now falls inside an earlier seed's box is absorbed,
 });
 
 test("expanding a cluster and collapsing it again leaves the main map's groups as they were", () => {
-  const { w } = markerBox();
+  const w = markerFace().right;
   const items = [markerItem("tree", "a", 0, 0), markerItem("tree", "b", 0, 0)];
   placeMarkerItems(items, id => ({ x: id === "b" ? w * 0.9 : 0, y: 0 }));
   app.resetMarkerGroupMemory();
@@ -2057,21 +2106,24 @@ test("building twice on the same view gives identical markers, whatever came bef
   }
 });
 
-test("no two anchors come within the normal box after a run of zoom-out and zoom-in builds", () => {
-  const { w, h } = markerBox();
+test("after a run of zoom-out and zoom-in builds every item is in exactly one marker, and members stay within the split box", () => {
+  const face = markerFace();
   const items = markerScatter(200, 500, ["tree", "landmark", "cow", "path", "water"]);
   const base = new Map(items.map(({ item }) => [item.id, { x: item.point.x, y: item.point.y }]));
   app.resetMarkerGroupMemory();
   for (const f of [1, 0.8, 0.6, 0.35, 0.5, 0.8, 1.2, 1.6, 1.2, 1]) {
     placeMarkerItems(items, id => ({ x: base.get(id).x * f, y: base.get(id).y * f }));
     const markers = app.buildMapMarkers(markerLookup(items), markerScreen);
-    for (let i = 0; i < markers.length; i++) {
-      for (let j = i + 1; j < markers.length; j++) {
-        const a = markers[i].screenPt, b = markers[j].screenPt;
-        assert.ok(Math.abs(a.x - b.x) >= w || Math.abs(a.y - b.y) >= h, `zoom x${f}: anchors ${i} and ${j} are inside each other's box`);
+    const seen = new Set();
+    for (const marker of markers) {
+      for (const item of marker.items) {
+        assert.equal(seen.has(item), false, `zoom x${f}: an item is in two markers`);
+        seen.add(item);
+        assert.ok(Math.abs(item.point.x - marker.screenPt.x) < face.width * 1.25
+          && Math.abs(item.point.y - marker.screenPt.y) < face.height * 1.25, `zoom x${f}: a member is far from its group`);
       }
     }
-    assert.equal(markers.reduce((n, m) => n + m.items.length, 0), items.length, "every item is still in exactly one marker");
+    assert.equal(seen.size, items.length, "every item is still in exactly one marker");
   }
 });
 
@@ -2135,7 +2187,7 @@ test("a lone item stays an ordinary single-item map marker", () => {
 test("a mixed group's chips show one per category first, and its count is the exact member count", () => {
   const beech = { id: "beech", commonName: "Common beech", latinName: "Fagus sylvatica", point: { x: 0, y: 0 } };
   const oaks = [1, 2, 3].map(n => ({ id: `oak${n}`, commonName: "English oak", latinName: "Quercus robur", point: { x: n, y: 0 } }));
-  const cow = { id: "cow", point: { x: 0, y: 1 } };
+  const cow = { id: "cow", point: { x: 4, y: 0 } };
   const items = [...oaks.map(item => ({ type: "tree", item })), { type: "tree", item: beech }, { type: "cow", item: cow }];
   const markers = app.buildMapMarkers(markerLookup(items), markerScreen);
   assert.equal(markers.length, 1);
@@ -2191,7 +2243,7 @@ test("the hidden category stack stays inside the face at every tilt scale", () =
 
 test("a single-category group's second chip is its second most common kind", () => {
   const oak = n => ({ commonName: "English oak", latinName: "Quercus robur", point: { x: n, y: 0 } });
-  const beech = n => ({ commonName: "Common beech", latinName: "Fagus sylvatica", point: { x: n, y: 1 } });
+  const beech = n => ({ commonName: "Common beech", latinName: "Fagus sylvatica", point: { x: n, y: 0 } });
   const items = [oak(0), oak(1), oak(2), beech(3)].map(item => ({ type: "tree", item }));
   const entries = Array.from(app.clusterPreviewEntries(app.buildMapMarkers(markerLookup(items), markerScreen)[0]));
   assert.deepEqual(entries.map(e => e.src), [app.ICON_PATHS["tree-english-oak"], app.treeSpeciesIconPath("Common beech", "Fagus sylvatica")]);
@@ -14898,7 +14950,7 @@ test("a member represented by a visible group is not individually tappable outsi
     "a member hidden inside the group must not be selected at its old pin position");
 });
 
-test("a remembered lone seed cannot overlap a group that becomes fixed-size later", () => {
+test("a remembered lone seed outside a newly formed group's face stays its own pin", () => {
   resetData(app);
   const previousScale = app.state.emojiScaleAnimated;
   app.state.emojiScaleAnimated = 0.3;
@@ -14913,8 +14965,10 @@ test("a remembered lone seed cannot overlap a group that becomes fixed-size late
 
   movedIntoGroup.point = { x: 52, y: 0 };
   const second = app.buildMapMarkers(lookup(), point => point);
-  assert.equal(second.length, 1, "the newly formed group claims the nearby remembered lone seed");
-  assert.deepEqual(new Set(second[0].items), new Set([lone, groupSeed, movedIntoGroup]));
+  assert.equal(second.length, 2, "the newly formed group claims only what stands inside its face");
+  const group = second.find(marker => marker.items.length > 1);
+  assert.deepEqual(new Set(group.items), new Set([groupSeed, movedIntoGroup]));
+  assert.ok(second.some(marker => marker.items.length === 1 && marker.items[0] === lone), "the lone seed keeps its own pin");
   app.state.emojiScaleAnimated = previousScale;
 });
 
@@ -20182,8 +20236,8 @@ test("a stop's departures show a hostile minutes value from the server as text",
 const footprintBoxW = () => markerBox().w;
 const footprintLayout = (neighbourX) => {
   const items = [
-    markerItem("tree", "a1", 0, 0), markerItem("tree", "a2", 6, 0), markerItem("tree", "a3", 0, 9),
-    markerItem("tree", "b1", neighbourX, 0), markerItem("tree", "b2", neighbourX + 6, 0), markerItem("tree", "b3", neighbourX, 9),
+    markerItem("tree", "a1", 0, 0), markerItem("tree", "a2", 6, 0), markerItem("tree", "a3", 0, -9),
+    markerItem("tree", "b1", neighbourX, 0), markerItem("tree", "b2", neighbourX + 6, 0), markerItem("tree", "b3", neighbourX, -9),
   ];
   app.resetMarkerGroupMemory();
   return { items, markers: app.buildMapMarkers(markerLookup(items), markerScreen) };
@@ -20219,7 +20273,7 @@ test("an isolated group still draws its footprint, and individual pins draw none
   for (const { marker, points } of farFootprints) {
     for (const item of marker.items) assert.ok(footprintContains(points, item.point), `${item.id} inside its own footprint`);
   }
-  const single = [markerItem("tree", "a1", 0, 0), markerItem("tree", "a2", 6, 0), markerItem("tree", "a3", 0, 9)];
+  const single = [markerItem("tree", "a1", 0, 0), markerItem("tree", "a2", 6, 0), markerItem("tree", "a3", 0, -9)];
   app.resetMarkerGroupMemory();
   const alone = app.buildMapMarkers(markerLookup(single), markerScreen);
   assert.equal(alone.length, 1);

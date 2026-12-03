@@ -2448,6 +2448,49 @@ details.technical-details[open] summary::before {
   transform: rotate(90deg);
 }
 
+.search-examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.search-example {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px 0 10px;
+  border: 1px solid var(--border-accent);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--accent-ink);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.search-example:hover {
+  background: var(--surface-tint);
+}
+
+.search-example:focus-visible {
+  outline: 3px solid var(--accent-ink);
+  outline-offset: 2px;
+}
+
+.search-example-icon {
+  display: inline-flex;
+}
+
+.search-example-icon .app-icon {
+  width: calc(22px * var(--icon-scale));
+  height: calc(22px * var(--icon-scale));
+}
+
 .nearby-heading {
   display: flex;
   align-items: center;
@@ -3171,11 +3214,15 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   gap: 8px;
   margin: 0;
   padding: 18px 16px;
-  border: 1px dashed var(--border-soft);
+  border: 1px dashed rgba(46, 58, 70, 0.45);
   border-radius: 14px;
   background: transparent;
   color: var(--muted);
   line-height: 1.5;
+}
+
+.search-results .empty > p {
+  margin: 0;
 }
 
 .search-results .empty::before {
