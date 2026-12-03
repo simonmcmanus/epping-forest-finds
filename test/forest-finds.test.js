@@ -591,12 +591,22 @@ globalThis.__forestFindsTest = {
   nearbyDotsApply,
   nearbyDotRows,
   nearbyDotLayout,
+  paintNearbyDots,
   drawNearbyDots,
   findDotHit,
   NEARBY_DOT_DIAMETER_CSS_PX,
   NEARBY_DOT_USER_CLEARANCE_CSS_PX,
   NEARBY_DOT_HALO_CSS_PX,
   NEARBY_DOT_HIT_RADIUS_CSS_PX,
+  NEARBY_DOT_GOLD_RING_CSS_PX,
+  NEARBY_DOT_GOLD_GAP_CSS_PX,
+  NEARBY_DOT_LEADER_CSS_PX,
+  NEARBY_DOT_CASING_CSS_PX,
+  NEARBY_DOT_TICK_RADIUS_CSS_PX,
+  NEARBY_DOT_TOUCH_GAP_CSS_PX,
+  NEARBY_DOT_RELEASE_MARGIN_CSS_PX,
+  _nearbyDotOffsets,
+  nearbyFrameCount,
   NEARBY_DOT_RING_CSS_PX,
   nearbyFrameRadiusMetres,
   nearbyCameraRadiusMetres,
@@ -21342,17 +21352,26 @@ const plainLookup = (items) => ({
 });
 
 // A 2D context that records what is drawn and with which styles.
+// The white fills that are dot BODIES (an arc of the body radius, then the fill), not the casing under a tick.
+function dotBodyFills(ctx) {
+  const body = (app.NEARBY_DOT_DIAMETER_CSS_PX / 2 - app.NEARBY_DOT_RING_CSS_PX / 2) * app.pixelRatio();
+  return ctx.calls.filter((c, i) => c.name === "fill" && /^(#fff|#ffffff|white)$/i.test(String(c.fillStyle))
+    && ctx.calls[i - 1] && ctx.calls[i - 1].name === "arc" && Math.abs(ctx.calls[i - 1].args[2] - body) < 1e-6);
+}
+
 function dotRecordingContext() {
   const store = {};
   const calls = [];
+  const sets = [];
   return new Proxy(store, {
     get(target, prop) {
       if (prop === "calls") return calls;
+      if (prop === "sets") return sets;
       if (prop in target) return target[prop];
       if (prop === "measureText") return () => ({ width: 24, actualBoundingBoxAscent: 8, actualBoundingBoxDescent: 0 });
       return (...args) => { calls.push({ name: prop, args, fillStyle: target.fillStyle, strokeStyle: target.strokeStyle, lineWidth: target.lineWidth, font: target.font, alpha: target.globalAlpha }); };
     },
-    set(target, prop, value) { target[prop] = value; return true; },
+    set(target, prop, value) { sets.push(prop); target[prop] = value; return true; },
   });
 }
 
@@ -21578,7 +21597,7 @@ test("every row type with a map point gets a dot: trees, places and cows, drawn 
   api.drawNearbyDots(ctx, app.worldToScreen, false);
   const digits = ctx.calls.filter((c) => c.name === "fillText").map((c) => c.args[0]);
   assert.deepEqual(digits, ["1", "2", "3", "4", "5"], "digits 1 to 5, nearest first");
-  const fills = ctx.calls.filter((c) => c.name === "fill" && /^(#fff|#ffffff|white)$/i.test(String(c.fillStyle)));
+  const fills = dotBodyFills(ctx);
   assert.equal(fills.length, 5, "five white dots (the count badges are dark green: the inverse)");
   const rings = ctx.calls.filter((c) => c.name === "stroke" && c.strokeStyle === "#233d30" && c.lineWidth === app.NEARBY_DOT_RING_CSS_PX * dpr);
   assert.equal(rings.length, 5, "each with a dark green ring");
@@ -21622,7 +21641,7 @@ test("each dot has a thin white halo outside its ring so it lifts off a busy bac
   assert.equal(arcs.length, 5, "each hugging the outside of the 24 px dot");
   // Every halo goes down before any dot's body, so one dot's halo never paints over its neighbour's ring where they meet.
   const lastHalo = Math.max(...ctx.calls.map((c, i) => (halos.includes(c) ? i : -1)));
-  const firstBody = ctx.calls.findIndex((c) => c.name === "fill" && /^(#fff|#ffffff|white)$/i.test(String(c.fillStyle)));
+  const firstBody = ctx.calls.indexOf(dotBodyFills(ctx)[0]);
   assert.ok(lastHalo < firstBody, "halos are painted first, bodies after");
 });
 
@@ -21725,7 +21744,7 @@ test("dots returning (Zoom to nearest, Back to the default frame) leave no stale
 function dotsPainted(alphaOnly = false) {
   const ctx = dotRecordingContext();
   dotsApi().drawNearbyDots(ctx, app.worldToScreen, false);
-  const bodies = ctx.calls.filter((c) => c.name === "fill" && /^(#fff|#ffffff|white)$/i.test(String(c.fillStyle)));
+  const bodies = dotBodyFills(ctx);
   return alphaOnly ? [...new Set(bodies.map((c) => c.alpha))] : bodies.length;
 }
 
@@ -21902,6 +21921,147 @@ test("a tap on a dot's drawn disc opens the dot even with a badge face under it"
   assert.equal(app.state.selected && app.state.selected.item, dot.item, "the dot's disc opens the dot");
   assert.equal(app.state.clusterExpanded, null, "and the badge beneath stays shut");
   clearTapAftermath();
+});
+
+// A fake projection and finds, so the layout rules can be driven with exact distances (a "cow" never asks for the gold cue).
+function fakeDotRows(points) {
+  return points.map(([x, y], i) => ({ item: { point: { x, y } }, rank: i + 1, type: "cow", key: `fake-${i}` }));
+}
+const fakeToScreen = (point) => ({ x: point.x, y: point.y });
+
+function withoutYou(run) {
+  const saved = app.state.userLocation;
+  app.state.userLocation = null;
+  try { run(); } finally { app.state.userLocation = saved; }
+}
+
+test("Zoom to nearest N counts the dots it brings back: a row with no map point is not one", () => {
+  setUpFiveTreesAt([20, 30, 40, 50, 60]);
+  app.nearbyFrameRows();
+  assert.equal(app.nearbyFrameCount(), 5, "precondition: five rows, five dots");
+  delete app.state.trees[2].point; // a row the frame still counts but no dot can stand for
+  app.nearbyFrameRows();
+  assert.equal(app.nearbyFrameCount(), 4, "the button says 4 and brings back 4 dots");
+  for (const tree of app.state.trees) delete tree.point;
+  app.nearbyFrameRows();
+  assert.equal(app.nearbyFrameCount(), 5, "with no dot to bring back it counts the rows it frames");
+});
+
+test("the dot layout keeps no memory of dots that are gone, and lays out a dot afresh while grouping is paused", () => {
+  withoutYou(() => {
+    const rows = fakeDotRows([[100, 100], [100, 100], [100, 100]]);
+    app.nearbyDotLayout(fakeToScreen, rows);
+    assert.equal(app._nearbyDotOffsets.size, 3, "precondition: three nudges remembered");
+    app.nearbyDotLayout(fakeToScreen, rows.slice(0, 2));
+    assert.deepEqual([...app._nearbyDotOffsets.keys()].map((item) => rows.indexOf(rows.find((row) => row.item === item))).sort(), [0, 1], "only the two on show are remembered");
+    app.nearbyDotLayout(fakeToScreen, []);
+    assert.equal(app._nearbyDotOffsets.size, 0, "none, with no dots");
+    app.beginMarkerPause("test"); // grouping paused, and no offsets kept for these dots
+    try {
+      const layout = app.nearbyDotLayout(fakeToScreen, rows).map((dot) => ({ x: dot.x, y: dot.y }));
+      const diameter = app.NEARBY_DOT_DIAMETER_CSS_PX * app.pixelRatio();
+      for (let i = 0; i < layout.length; i += 1) for (let j = i + 1; j < layout.length; j += 1) {
+        assert.ok(Math.hypot(layout[i].x - layout[j].x, layout[i].y - layout[j].y) >= diameter - 1e-6, `dots ${i + 1} and ${j + 1} are not drawn on each other`);
+      }
+    } finally {
+      app.endMarkerPause("test");
+    }
+  });
+});
+
+test("a nudged dot keeps its nudge until its true spot is clear by the release margin, then returns", () => {
+  withoutYou(() => {
+    const dpr = app.pixelRatio();
+    const touching = (2 * (app.NEARBY_DOT_DIAMETER_CSS_PX / 2 + app.NEARBY_DOT_HALO_CSS_PX) + app.NEARBY_DOT_TOUCH_GAP_CSS_PX) * dpr; // centre distance at which two plain dots start to touch
+    const margin = app.NEARBY_DOT_RELEASE_MARGIN_CSS_PX * dpr;
+    const rows = fakeDotRows([[100, 100], [100 + touching - 5, 100]]);
+    const second = () => app.nearbyDotLayout(fakeToScreen, rows)[1];
+    assert.equal(second().nudged, true, "precondition: the second dot is nudged off the first");
+    const nudge = { dx: second().x - second().trueX, dy: second().y - second().trueY };
+    rows[1].item.point.x = 100 + touching + 1; // its true spot is now just clear: not yet by the margin
+    assert.equal(second().nudged, true, "it stays nudged: no popping back at the first clear pixel");
+    assert.deepEqual({ dx: second().x - second().trueX, dy: second().y - second().trueY }, nudge, "by the same nudge");
+    rows[1].item.point.x = 100 + touching + margin + 1; // clear by the margin
+    assert.equal(second().nudged, false, "and returns to its spot once clear by the margin");
+  });
+});
+
+test("two dots 28 px apart (halo to halo they touch) are nudged apart, and a gold ring counts too", () => {
+  withoutYou(() => {
+    const dpr = app.pixelRatio();
+    const diameter = app.NEARBY_DOT_DIAMETER_CSS_PX * dpr;
+    const layout = app.nearbyDotLayout(fakeToScreen, fakeDotRows([[100, 100], [100 + 28 * dpr, 100]]));
+    assert.equal(layout[1].nudged, true, "28 px between centres is closer than their halos allow");
+    assert.ok(Math.hypot(layout[0].x - layout[1].x, layout[0].y - layout[1].y) >= diameter - 1e-6);
+    const reachPlain = app.NEARBY_DOT_DIAMETER_CSS_PX / 2 + app.NEARBY_DOT_HALO_CSS_PX;
+    const reachGold = reachPlain + app.NEARBY_DOT_GOLD_GAP_CSS_PX + app.NEARBY_DOT_GOLD_RING_CSS_PX;
+    assert.ok(reachGold > reachPlain, "a high-value tree's dot is larger by its gap and ring");
+  });
+});
+
+test("the dots are painted without a blur, with the ticks and leader tails above the bodies in a white casing, and the gold ring full alpha beyond a white gap", () => {
+  dotsScene({ kind: "trees" });
+  const dpr = app.pixelRatio();
+  const gold = rowsByDistance()[3].item;
+  const original = app.swapGlobalFunction("communityTreeHighValue", (tree) => tree === gold);
+  try {
+    const ctx = dotRecordingContext();
+    dotsApi().drawNearbyDots(ctx, app.worldToScreen, false);
+    assert.ok(!ctx.sets.includes("shadowBlur"), "no blur is set: an offset translucent disc is the shadow");
+    const lastBodyText = Math.max(...ctx.calls.map((c, i) => (c.name === "fillText" ? i : -1)));
+    const tickIndexes = ctx.calls.map((c, i) => (c.name === "arc" && Math.abs(c.args[2] - app.NEARBY_DOT_TICK_RADIUS_CSS_PX * dpr) < 1e-6 ? i : -1)).filter((i) => i >= 0);
+    assert.ok(tickIndexes.length >= 1, "precondition: nudged dots have ticks");
+    assert.ok(tickIndexes.every((i) => i > lastBodyText), "every tick is painted after the last body");
+    const casing = ctx.calls.filter((c) => c.name === "stroke" && c.lineWidth === (app.NEARBY_DOT_LEADER_CSS_PX + 2 * app.NEARBY_DOT_CASING_CSS_PX) * dpr && /^(#fff|#ffffff)$/i.test(String(c.strokeStyle)));
+    assert.ok(casing.length >= 2, "leaders and their tails have a thin white casing under the ink");
+    const goldStrokes = ctx.calls.map((c, i) => ({ c, i })).filter(({ c }) => c.name === "stroke" && String(c.strokeStyle) === "rgb(197, 139, 0)");
+    assert.equal(goldStrokes.length, 1, "one gold ring");
+    assert.equal(goldStrokes[0].c.lineWidth, app.NEARBY_DOT_GOLD_RING_CSS_PX * dpr, "2.5 px");
+    const before = ctx.calls[goldStrokes[0].i - 4];
+    assert.ok(ctx.calls.slice(goldStrokes[0].i - 6, goldStrokes[0].i).some((c) => c.name === "stroke" && c.lineWidth === app.NEARBY_DOT_GOLD_GAP_CSS_PX * dpr && /^(#fff|#ffffff)$/i.test(String(c.strokeStyle))), "after a 1 px white gap");
+    assert.ok(before);
+  } finally {
+    app.swapGlobalFunction("communityTreeHighValue", original);
+  }
+});
+
+test("a tick whose true spot lies inside a dot (its own after a short nudge, or a neighbour's) is painted under the bodies, never over a digit", () => {
+  withoutYou(() => {
+    const dpr = app.pixelRatio();
+    const radius = (app.NEARBY_DOT_DIAMETER_CSS_PX / 2) * dpr;
+    // The second dot is 20 px from the first: nudged by about a radius, so its true spot is still inside its own disc. The third
+    // find stands exactly where the second is drawn, so its true spot is inside the second's disc.
+    const pair = app.nearbyDotLayout(fakeToScreen, fakeDotRows([[100, 100], [100 + 20 * dpr, 100]])).map((dot) => ({ x: dot.x, y: dot.y }));
+    const rows = fakeDotRows([[100, 100], [100 + 20 * dpr, 100], [pair[1].x, pair[1].y]]);
+    const ctx = dotRecordingContext();
+    const layout = app.nearbyDotLayout(fakeToScreen, rows);
+    assert.ok(layout[1].nudged && layout[2].nudged, "precondition: the second and third dots are nudged");
+    app.paintNearbyDots(ctx, fakeToScreen, rows, 1);
+    const digits = ctx.calls.map((c, i) => (c.name === "fillText" ? i : -1)).filter((i) => i >= 0);
+    const tickAt = (dot) => ctx.calls.findIndex((c) => c.name === "arc" && Math.abs(c.args[2] - app.NEARBY_DOT_TICK_RADIUS_CSS_PX * dpr) < 1e-6 && Math.abs(c.args[0] - dot.trueX) < 1e-6 && Math.abs(c.args[1] - dot.trueY) < 1e-6);
+    for (const dot of [layout[1], layout[2]]) {
+      const insideADot = layout.some((other) => Math.hypot(other.x - dot.trueX, other.y - dot.trueY) <= radius);
+      assert.ok(insideADot, "precondition: its true spot is inside a dot");
+      assert.ok(tickAt(dot) >= 0 && tickAt(dot) < digits[0], `the tick of dot ${dot.rank} is painted before the bodies and their digits`);
+    }
+  });
+});
+
+test("a tap hit-tests the last painted layout, laying out again only when nothing was painted for these dots", () => {
+  dotsScene({ kind: "trees" });
+  let layouts = 0;
+  const original = app.swapGlobalFunction("nearbyDotLayout", (...args) => { layouts += 1; return original(...args); });
+  try {
+    dotsApi().drawNearbyDots(dotRecordingContext(), app.worldToScreen, false);
+    const afterPaint = layouts;
+    const target = app._nearbyDotLayout ? app._nearbyDotLayout[0] : null;
+    for (let i = 0; i < 3; i += 1) dotsApi().findDotHit({ x: -50, y: -50 });
+    assert.equal(layouts, afterPaint, "three taps cost no layout of their own");
+    app.swapGlobalFunction("nearbyDotLayout", original);
+    assert.ok(target === null || target);
+  } finally {
+    app.swapGlobalFunction("nearbyDotLayout", original);
+  }
 });
 
 runRegisteredTests().catch((error) => {

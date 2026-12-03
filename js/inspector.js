@@ -199,13 +199,20 @@ function mapMarkersForHit(toScreen, tilted) {
 // (handleMapClick, findHit), so a marker whose body lies close to a dot can still be tapped.
 function findDotHit(screen, reachCssPx = NEARBY_DOT_HIT_RADIUS_CSS_PX) {
   if (markerGroupingPaused()) return null; // as for the pins: nothing is tappable while a move or gesture has them fading
-  const toScreen = tiltActive()
-    ? worldToScreenForOverlayTilted
-    : nearbyHeadingUpActive()
-      ? worldToScreenForOverlay
-      : worldToScreen;
-  const layout = nearbyDotLayout(toScreen);
-  if (!layout.length) return null;
+  const rows = nearbyDotRows();
+  if (!rows.length) return null;
+  // The last painted layout is what the reader sees and taps. Only when nothing has been painted for these rows yet (a tap
+  // before the first frame) is it laid out here, once.
+  let layout = _nearbyDotLayout;
+  let painted = layout.length === rows.length;
+  for (let i = 0; painted && i < rows.length; i += 1) if (layout[i].item !== rows[i].item) painted = false;
+  if (!painted) {
+    layout = nearbyDotLayout(tiltActive()
+      ? worldToScreenForOverlayTilted
+      : nearbyHeadingUpActive()
+        ? worldToScreenForOverlay
+        : worldToScreen);
+  }
   const radius = reachCssPx * pixelRatio();
   let best = null;
   for (const dot of layout) {

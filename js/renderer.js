@@ -3174,84 +3174,145 @@ function drawSelectionExitMarkers(ctx, toScreen, tilted = false) {
 const NEARBY_DOT_DIAMETER_CSS_PX = 24;       // the WCAG 2.2 minimum target size
 const NEARBY_DOT_RING_CSS_PX = 2;
 const NEARBY_DOT_FILL = "#fff";
-const NEARBY_DOT_INK = MARKER_COUNT_CHIP_COLOR; // ring, digit, leader and tick: the app's dark pin green
 const NEARBY_DOT_DIGIT_CSS_PX = 13;
-const NEARBY_DOT_GOLD_RING_CSS_PX = 2;       // a high-value tree's dot keeps the gold cue, as an outer ring
-const NEARBY_DOT_SHADOW = "rgba(0, 0, 0, 0.28)";
-const NEARBY_DOT_HALO_CSS_PX = 1.5;           // a thin white halo outside the ring lifts a dot off a busy background
+const NEARBY_DOT_GOLD_RING_CSS_PX = 2.5;     // a high-value tree's dot keeps the gold cue: a full-alpha ring outside the dark one...
+const NEARBY_DOT_GOLD_GAP_CSS_PX = 1;        // ...with a white gap between, so it never reads as a thicker dark ring or merges with a gold-edged pin
+const NEARBY_DOT_SHADOW = "rgba(0, 0, 0, 0.22)";   // an unblurred offset disc under the body: no per-frame blur on a phone
+const NEARBY_DOT_SHADOW_OFFSET_CSS_PX = 1;
+const NEARBY_DOT_HALO_CSS_PX = 1.5;          // a thin white halo outside the ring lifts a dot off a busy background
 const NEARBY_DOT_HALO = "rgba(255, 255, 255, 0.92)";
-const NEARBY_DOT_SHADOW_BLUR_CSS_PX = 3;
 const NEARBY_DOT_LEADER_CSS_PX = 1;          // the hairline from a nudged dot to its true spot
 const NEARBY_DOT_TICK_RADIUS_CSS_PX = 2;     // and the small tick at the spot
+const NEARBY_DOT_CASING_CSS_PX = 1;          // a thin white casing round leaders and ticks, so they read over dark paths
+const NEARBY_DOT_LEADER_TAIL_CSS_PX = 4;     // the stretch of a leader beside its tick is painted above the bodies with it
 const NEARBY_DOT_HIT_RADIUS_CSS_PX = 22;     // a 44 px target
-const NEARBY_DOT_USER_CLEARANCE_CSS_PX = 8;   // the blue You dot is kept clear: a dot never sits over it (its radius with the white ring)
+const NEARBY_DOT_USER_CLEARANCE_CSS_PX = 8;  // the blue You dot is kept clear: a dot never sits over it (its radius with the white ring)
+const NEARBY_DOT_TOUCH_GAP_CSS_PX = 2;       // air kept between two dots' halos (and gold rings) before they count as touching
+const NEARBY_DOT_RELEASE_MARGIN_CSS_PX = 4;  // a nudged dot returns to its spot only once that spot is this much clearer: no popping
 const NEARBY_DOT_FAN_RADII = [0.25, 0.5, 0.75, 1]; // nudges, in diameters
 const NEARBY_DOT_FAN_ANGLE_STEP = Math.PI / 6;     // 30 degrees
 
 let _nearbyDotLayout = [];
-const _nearbyDotOffsets = new Map();
+const _nearbyDotOffsets = new Map(); // item -> { dx, dy, nudged }: the fan-out kept while grouping is paused, and the hysteresis memory
 
-// Where each dot is drawn, in canvas px, from the tree's projected spot: in rank order a dot that would touch an already
-// placed one (centre distance under a diameter) is nudged to the first free spot among 12 angles (30 degrees apart, the
-// first pointing away from the nearest placed dot) at a quarter, half, three quarters and one diameter from its tree;
+// The dark pin green, read once from --pin-ink (css/base.css) as highValueGold() reads the reward colour.
+let _nearbyDotInk = null;
+function nearbyDotInk() {
+  if (_nearbyDotInk) return _nearbyDotInk;
+  let ink = "";
+  try { ink = getComputedStyle(document.documentElement).getPropertyValue("--pin-ink").trim(); } catch { /* no document: the fallback */ }
+  return (_nearbyDotInk = ink || MARKER_COUNT_CHIP_COLOR);
+}
+let _nearbyDotGold = null;
+function nearbyDotGoldStyle() {
+  const gold = highValueGold();
+  if (!_nearbyDotGold || _nearbyDotGold.source !== gold) _nearbyDotGold = { source: gold, style: `rgb(${gold.ring})` };
+  return _nearbyDotGold.style;
+}
+let _nearbyDotFont = null;
+function nearbyDotFont(dpr) {
+  if (!_nearbyDotFont || _nearbyDotFont.dpr !== dpr) _nearbyDotFont = { dpr, font: `700 ${NEARBY_DOT_DIGIT_CSS_PX * dpr}px system-ui` };
+  return _nearbyDotFont.font;
+}
+
+// From a dot's centre to the outside of its halo, in canvas px: a gold dot is larger by its gap and ring.
+function nearbyDotReach(gold, dpr) {
+  return (NEARBY_DOT_DIAMETER_CSS_PX / 2 + (gold ? NEARBY_DOT_GOLD_GAP_CSS_PX + NEARBY_DOT_GOLD_RING_CSS_PX : 0) + NEARBY_DOT_HALO_CSS_PX) * dpr;
+}
+
+// How far a dot at (x, y) overlaps the dots already placed (layout[0..count)) and the You dot, `extra` canvas px of air counted.
+function nearbyDotOverlap(layout, count, x, y, reach, gap, user, userGap) {
+  let overlap = 0;
+  for (let j = 0; j < count; j += 1) overlap += Math.max(0, reach + layout[j].reach + gap - 1e-6 - Math.hypot(layout[j].x - x, layout[j].y - y));
+  if (user) overlap += Math.max(0, userGap - 1e-6 - Math.hypot(user.x - x, user.y - y));
+  return overlap;
+}
+
+// Where each dot is drawn, in canvas px, from the tree's projected spot: in rank order a dot that would touch an already placed
+// one (halo to halo, with a little air) or the You dot is nudged to the first free spot among 12 angles (30 degrees apart, the
+// first pointing away from the obstacle it overlaps most) at a quarter, half, three quarters and one diameter from its tree;
 // failing that, the least overlapping one. A hexagon of dots fits within one diameter, so a clump of up to six always
-// separates. A pure function of the projected spots; while a camera move that changes the scale has grouping paused, the
-// last offsets are kept so the dots do not pop. The array and its entries are reused. Entry: { rank, item, type, key,
-// trueX, trueY, x, y, nudged }. The blue You dot counts as a placed obstacle (NEARBY_DOT_USER_CLEARANCE_CSS_PX).
+// separates. A pure function of the projected spots plus two memories in _nearbyDotOffsets: while a camera move that changes
+// the scale has grouping paused the last offsets are kept (a dot without one is laid out afresh), and a nudged dot keeps its
+// nudge until its true spot is clear by NEARBY_DOT_RELEASE_MARGIN_CSS_PX, so walking up to a find or turning does not make it
+// pop back and forth. The array and its entries are reused. Entry: { rank, item, type, key, gold, reach, trueX, trueY, x, y,
+// nudged }.
 function nearbyDotLayout(toScreen, rows = nearbyDotRows()) {
   const layout = _nearbyDotLayout;
   layout.length = rows.length;
-  if (!rows.length) return layout;
+  if (!rows.length) {
+    _nearbyDotOffsets.clear();
+    return layout;
+  }
   const dpr = pixelRatio();
   const diameter = NEARBY_DOT_DIAMETER_CSS_PX * dpr;
-  const keepOffsets = markerGroupingPaused();
+  const gap = NEARBY_DOT_TOUCH_GAP_CSS_PX * dpr;
+  const release = NEARBY_DOT_RELEASE_MARGIN_CSS_PX * dpr;
+  const paused = markerGroupingPaused();
   // The blue You dot, where drawUser paints it, is an obstacle too: a find a few metres away must not cover it.
   const user = state.userLocation && !state.userLocation.isDefault && state.userInMapArea ? toScreen(state.userLocation.point) : null;
+  const userUsable = user && Number.isFinite(user.x) && Number.isFinite(user.y) ? user : null;
   const userGap = diameter / 2 + NEARBY_DOT_USER_CLEARANCE_CSS_PX * dpr;
   for (let i = 0; i < rows.length; i += 1) {
     const dot = layout[i] || (layout[i] = {});
     const at = toScreen(rows[i].item.point);
     dot.rank = rows[i].rank; dot.item = rows[i].item; dot.type = rows[i].type; dot.key = rows[i].key;
+    dot.gold = dot.type === "tree" && typeof communityTreeHighValue === "function" && Boolean(communityTreeHighValue(dot.item));
+    dot.reach = nearbyDotReach(dot.gold, dpr);
     dot.trueX = at.x; dot.trueY = at.y;
     dot.x = at.x; dot.y = at.y;
-    if (keepOffsets) {
-      const kept = _nearbyDotOffsets.get(dot.item);
-      if (kept) { dot.x += kept.dx; dot.y += kept.dy; }
+    let offset = _nearbyDotOffsets.get(dot.item);
+    if (paused && offset) {
+      dot.x += offset.dx; dot.y += offset.dy;
     } else {
-      let nearest = null;
-      let nearestDistance = Infinity;
-      for (let j = 0; j < i; j += 1) {
-        const distance = Math.hypot(layout[j].x - at.x, layout[j].y - at.y);
-        if (distance < nearestDistance) { nearest = layout[j]; nearestDistance = distance; }
+      let placed = false;
+      if (offset && offset.nudged
+        && nearbyDotOverlap(layout, i, at.x + offset.dx, at.y + offset.dy, dot.reach, gap, userUsable, userGap) === 0
+        && nearbyDotOverlap(layout, i, at.x, at.y, dot.reach, gap + release, userUsable, userGap + release) > 0) {
+        // Hysteresis: the old nudge still clears everything and the true spot is not yet clear by the margin: stay put.
+        dot.x += offset.dx; dot.y += offset.dy;
+        placed = true;
       }
-      const userDistance = user && Number.isFinite(user.x) && Number.isFinite(user.y) ? Math.hypot(user.x - at.x, user.y - at.y) : Infinity;
-      const touchesDot = nearest && nearestDistance < diameter - 1e-6;
-      const touchesUser = userDistance < userGap - 1e-6;
-      if (touchesDot || touchesUser) {
-        // Away from the obstacle it overlaps most (the nearest placed dot, or the You dot); a dot exactly on one fans out on its
-        // own fixed angle instead.
-        const from = touchesDot && (!touchesUser || diameter - nearestDistance >= userGap - userDistance) ? nearest : user;
-        const fromDistance = from === nearest ? nearestDistance : userDistance;
-        const first = fromDistance > 1e-6 ? Math.atan2(at.y - from.y, at.x - from.x) : (i * Math.PI) / 3;
-        let best = null;
-        let bestOverlap = Infinity;
+      if (!placed && nearbyDotOverlap(layout, i, at.x, at.y, dot.reach, gap, userUsable, userGap) > 0) {
+        // Away from the obstacle it overlaps most (a placed dot, or the You dot); a dot exactly on one fans out on its own
+        // fixed angle instead.
+        let fromX = at.x, fromY = at.y, worst = 0;
+        for (let j = 0; j < i; j += 1) {
+          const overlap = dot.reach + layout[j].reach + gap - Math.hypot(layout[j].x - at.x, layout[j].y - at.y);
+          if (overlap > worst) { worst = overlap; fromX = layout[j].x; fromY = layout[j].y; }
+        }
+        if (userUsable) {
+          const overlap = userGap - Math.hypot(userUsable.x - at.x, userUsable.y - at.y);
+          if (overlap > worst) { worst = overlap; fromX = userUsable.x; fromY = userUsable.y; }
+        }
+        const fromDistance = Math.hypot(at.x - fromX, at.y - fromY);
+        const first = fromDistance > 1e-6 ? Math.atan2(at.y - fromY, at.x - fromX) : (i * Math.PI) / 3;
+        let bestX = at.x, bestY = at.y, bestOverlap = Infinity;
         search: for (const radius of NEARBY_DOT_FAN_RADII) {
           for (let step = 0; step < 12; step += 1) {
             const angle = first + step * NEARBY_DOT_FAN_ANGLE_STEP;
             const x = at.x + Math.cos(angle) * radius * diameter;
             const y = at.y + Math.sin(angle) * radius * diameter;
-            let overlap = 0;
-            for (let j = 0; j < i; j += 1) overlap += Math.max(0, diameter - 1e-6 - Math.hypot(layout[j].x - x, layout[j].y - y));
-            if (userDistance < Infinity) overlap += Math.max(0, userGap - 1e-6 - Math.hypot(user.x - x, user.y - y));
-            if (overlap < bestOverlap) { bestOverlap = overlap; best = { x, y }; }
+            const overlap = nearbyDotOverlap(layout, i, x, y, dot.reach, gap, userUsable, userGap);
+            if (overlap < bestOverlap) { bestOverlap = overlap; bestX = x; bestY = y; }
             if (overlap === 0) break search;
           }
         }
-        dot.x = best.x; dot.y = best.y;
+        dot.x = bestX; dot.y = bestY;
       }
-      _nearbyDotOffsets.set(dot.item, { dx: dot.x - dot.trueX, dy: dot.y - dot.trueY });
+      if (!offset) _nearbyDotOffsets.set(dot.item, offset = { dx: 0, dy: 0, nudged: false });
+      offset.dx = dot.x - dot.trueX; offset.dy = dot.y - dot.trueY;
+      offset.nudged = offset.dx !== 0 || offset.dy !== 0;
     }
     dot.nudged = dot.x !== dot.trueX || dot.y !== dot.trueY;
+  }
+  // Only the dots on show keep a memory.
+  if (_nearbyDotOffsets.size > rows.length) {
+    for (const item of _nearbyDotOffsets.keys()) {
+      let kept = false;
+      for (let i = 0; i < rows.length; i += 1) if (rows[i].item === item) { kept = true; break; }
+      if (!kept) _nearbyDotOffsets.delete(item);
+    }
   }
   return layout;
 }
@@ -3272,63 +3333,112 @@ function drawNearbyDots(ctx, toScreen, tilted = false) {
 // The dots last painted while grouping ran: what fades out with the pins when a pause freezes them.
 let _paintedDotRows = [];
 
+// Leaders and ticks: a white casing under the dark ink. `from` is the true spot (the tick end), `tail` how much of the leader
+// from there to draw (the whole of it, or the short stretch beside the tick painted above the bodies).
+function strokeNearbyDotLeader(ctx, dot, dpr, ink, tailPx) {
+  const length = Math.hypot(dot.x - dot.trueX, dot.y - dot.trueY);
+  const t = tailPx > 0 && length > tailPx ? tailPx / length : 1;
+  const endX = dot.trueX + (dot.x - dot.trueX) * t;
+  const endY = dot.trueY + (dot.y - dot.trueY) * t;
+  ctx.beginPath();
+  ctx.moveTo(dot.trueX, dot.trueY);
+  ctx.lineTo(endX, endY);
+  ctx.lineWidth = (NEARBY_DOT_LEADER_CSS_PX + 2 * NEARBY_DOT_CASING_CSS_PX) * dpr;
+  ctx.strokeStyle = NEARBY_DOT_FILL;
+  ctx.stroke();
+  ctx.lineWidth = NEARBY_DOT_LEADER_CSS_PX * dpr;
+  ctx.strokeStyle = ink;
+  ctx.stroke();
+}
+
+// The tick at a find's true spot: its ink over a thin white casing.
+function paintNearbyDotTick(ctx, dot, dpr, ink) {
+  ctx.beginPath();
+  ctx.arc(dot.trueX, dot.trueY, (NEARBY_DOT_TICK_RADIUS_CSS_PX + NEARBY_DOT_CASING_CSS_PX) * dpr, 0, Math.PI * 2);
+  ctx.fillStyle = NEARBY_DOT_FILL;
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(dot.trueX, dot.trueY, NEARBY_DOT_TICK_RADIUS_CSS_PX * dpr, 0, Math.PI * 2);
+  ctx.fillStyle = ink;
+  ctx.fill();
+}
+
 function paintNearbyDots(ctx, toScreen, rows, alpha) {
   if (!rows.length || alpha < PIN_ALPHA_VISIBLE_MIN) return;
   const layout = nearbyDotLayout(toScreen, rows);
   const dpr = pixelRatio();
   const radius = NEARBY_DOT_DIAMETER_CSS_PX * dpr / 2;
   const ring = NEARBY_DOT_RING_CSS_PX * dpr;
+  const halo = NEARBY_DOT_HALO_CSS_PX * dpr;
+  const goldGap = NEARBY_DOT_GOLD_GAP_CSS_PX * dpr;
+  const goldRing = NEARBY_DOT_GOLD_RING_CSS_PX * dpr;
+  const ink = nearbyDotInk();
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.lineCap = "round";
+  // 1. The leaders, under everything. A find whose true spot lies inside a dot (its own after a short nudge, or a neighbour's) has
+  // its tick under the bodies too: above them, the tick would sit on a digit.
+  const tickClear = radius + (NEARBY_DOT_TICK_RADIUS_CSS_PX + NEARBY_DOT_CASING_CSS_PX) * dpr;
   for (const dot of layout) {
     if (!dot.nudged) continue;
+    strokeNearbyDotLeader(ctx, dot, dpr, ink, 0);
+    dot.tickOutside = true;
+    for (const other of layout) {
+      if (Math.hypot(other.x - dot.trueX, other.y - dot.trueY) <= tickClear + (other.gold ? goldGap + goldRing : 0)) { dot.tickOutside = false; break; }
+    }
+    if (!dot.tickOutside) paintNearbyDotTick(ctx, dot, dpr, ink);
+  }
+  // 2. Every shadow and halo before any body: a halo never paints over the ring of a dot beside it where two nearly touch.
+  ctx.fillStyle = NEARBY_DOT_SHADOW;
+  for (const dot of layout) {
     ctx.beginPath();
-    ctx.moveTo(dot.trueX, dot.trueY);
-    ctx.lineTo(dot.x, dot.y);
-    ctx.lineWidth = NEARBY_DOT_LEADER_CSS_PX * dpr;
-    ctx.strokeStyle = NEARBY_DOT_INK;
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(dot.trueX, dot.trueY, NEARBY_DOT_TICK_RADIUS_CSS_PX * dpr, 0, Math.PI * 2);
-    ctx.fillStyle = NEARBY_DOT_INK;
+    ctx.arc(dot.x, dot.y + NEARBY_DOT_SHADOW_OFFSET_CSS_PX * dpr, radius + (dot.gold ? goldGap + goldRing : 0), 0, Math.PI * 2);
     ctx.fill();
   }
-  ctx.font = `700 ${NEARBY_DOT_DIGIT_CSS_PX * dpr}px system-ui`;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  // Every halo first, then the bodies: a halo never paints over the ring of a dot beside it where two nearly touch.
-  const halo = NEARBY_DOT_HALO_CSS_PX * dpr;
   ctx.lineWidth = halo;
   ctx.strokeStyle = NEARBY_DOT_HALO;
   for (const dot of layout) {
-    dot.gold = dot.type === "tree" && typeof communityTreeHighValue === "function" && Boolean(communityTreeHighValue(dot.item));
     ctx.beginPath();
-    ctx.arc(dot.x, dot.y, radius + (dot.gold ? NEARBY_DOT_GOLD_RING_CSS_PX * dpr : 0) + halo / 2, 0, Math.PI * 2);
+    ctx.arc(dot.x, dot.y, radius + (dot.gold ? goldGap + goldRing : 0) + halo / 2, 0, Math.PI * 2);
     ctx.stroke();
   }
+  // 3. The bodies: white, a dark ring, the digit; a high-value tree's dot adds a white gap and a full-alpha gold ring.
+  ctx.font = nearbyDotFont(dpr);
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
   for (const dot of layout) {
     ctx.beginPath();
     ctx.arc(dot.x, dot.y, radius - ring / 2, 0, Math.PI * 2);
-    ctx.shadowColor = NEARBY_DOT_SHADOW;
-    ctx.shadowBlur = NEARBY_DOT_SHADOW_BLUR_CSS_PX * dpr;
-    ctx.shadowOffsetY = dpr;
     ctx.fillStyle = NEARBY_DOT_FILL;
     ctx.fill();
-    ctx.shadowColor = "transparent";
     ctx.lineWidth = ring;
-    ctx.strokeStyle = NEARBY_DOT_INK;
+    ctx.strokeStyle = ink;
     ctx.stroke();
     if (dot.gold) {
       ctx.beginPath();
-      ctx.arc(dot.x, dot.y, radius + NEARBY_DOT_GOLD_RING_CSS_PX * dpr / 2, 0, Math.PI * 2);
-      ctx.lineWidth = NEARBY_DOT_GOLD_RING_CSS_PX * dpr;
-      ctx.strokeStyle = highValueGold().ringStyle;
+      ctx.arc(dot.x, dot.y, radius + goldGap / 2, 0, Math.PI * 2);
+      ctx.lineWidth = goldGap;
+      ctx.strokeStyle = NEARBY_DOT_FILL;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(dot.x, dot.y, radius + goldGap + goldRing / 2, 0, Math.PI * 2);
+      ctx.lineWidth = goldRing;
+      ctx.strokeStyle = nearbyDotGoldStyle();
       ctx.stroke();
     }
-    ctx.fillStyle = NEARBY_DOT_INK;
+    ctx.fillStyle = ink;
     ctx.fillText(String(dot.rank), dot.x, dot.y + 0.5 * dpr);
-    _drawnMarkerSpecs.push({ rect: { left: dot.x - radius, right: dot.x + radius, top: dot.y - radius, bottom: dot.y + radius } });
+    // The rectangle the You label avoids: one object per dot, reused from frame to frame.
+    const spec = dot.spec || (dot.spec = { rect: { left: 0, right: 0, top: 0, bottom: 0 } });
+    spec.rect.left = dot.x - radius; spec.rect.right = dot.x + radius; spec.rect.top = dot.y - radius; spec.rect.bottom = dot.y + radius;
+    _drawnMarkerSpecs.push(spec);
+  }
+  // 4. The ticks at the true spots, and the stretch of each leader beside them, above the bodies so no neighbour's ring hides them
+  // (those that lie outside every dot: see 1).
+  for (const dot of layout) {
+    if (!dot.nudged || !dot.tickOutside) continue;
+    strokeNearbyDotLeader(ctx, dot, dpr, ink, NEARBY_DOT_LEADER_TAIL_CSS_PX * dpr);
+    paintNearbyDotTick(ctx, dot, dpr, ink);
   }
   ctx.restore();
 }

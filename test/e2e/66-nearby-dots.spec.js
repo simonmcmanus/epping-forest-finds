@@ -268,7 +268,7 @@ test.describe("Nearby numbered dots", () => {
     await page.evaluate(() => communityLoadOverlay());
     await page.waitForFunction(() => nearbyDotRows().map((row) => Boolean(communityTreeHighValue(row.item))).join() === "false,false,true,false,false");
     await settleMapIconsAndDraw(page);
-    const edge = (13 + 0.0) * dpr; // just outside the 24 px body: inside a gold ring's 2 px, under a plain dot's white halo
+    const edge = 13.25 * dpr; // just outside the 24 px body and its 1 px white gap: inside a gold ring's 2.5 px, inside a plain dot's white halo
     const samples = dots.flatMap((dot) => [[dot.x + edge, dot.y], [dot.x - edge, dot.y], [dot.x, dot.y + edge], [dot.x, dot.y - edge]]);
     const pixels = await paintAt(page, samples);
     const goldAround = (i) => pixels.slice(4 * i, 4 * i + 4).map(([r, , b]) => r - b > 100);
