@@ -199,6 +199,8 @@ so. Never claim completion while required checks, actionable findings or the own
   it is marked ready while a required check is red, missing or pending. The guard matches check runs
   by name and is advisory; the real boundaries are the `auto-merge.yml` conditions (human `verified`
   label plus agent APPROVE on the head) and branch protection. It never approves, labels or merges.
+  It posts its comment with the workflow token and never fails the job if that comment cannot be
+  posted (the PR is already back in draft); the blockers go to the job summary instead.
 - Flaky tests: preserve the first failure, rerun failed jobs once per head, file one deduplicated
   issue per test, start a separate fix session for each new flake without being asked (never fix it
   inside the PR that hit it) and repair flakes; never skip, quarantine or loosen. See
