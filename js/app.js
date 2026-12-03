@@ -6036,7 +6036,11 @@ function adoptNearbyFrameOnce() {
 
 // How many rows "Zoom to nearest" would frame right now (0 = nothing framable).
 function nearbyFrameCount(reuse = false) {
-  return nearbyPlainFramingApplies() ? nearbyFrameRows(reuse).length : 0;
+  if (!nearbyPlainFramingApplies()) return 0;
+  const rows = nearbyFrameRows(reuse);
+  // What the button brings back is the dots: a row with no map point of its own (a trail or water row) has none, so the count
+  // is the dots' (the same list nearbyDotRows would draw) and falls back to the frame's rows when there would be none.
+  return nearbyDotCandidates(rows).length || rows.length;
 }
 
 // The five nearest finds on the default frame are drawn as numbered dots instead of pins (js/renderer.js, drawNearbyDots):
@@ -6052,10 +6056,8 @@ function nearbyDotsApply() {
 
 // The dots, 1 to n by distance (ties by key); one per find, so a place listed under two filters has one. Memoised on the
 // rows. `entry` is the row, `key` its data-overview-key.
-function nearbyDotRows() {
-  if (!nearbyDotsApply()) return [];
-  const rows = nearbyFrameRows(true);
-  if (state.nearbyDotMemo && state.nearbyDotMemo.rows === rows) return state.nearbyDotMemo.result;
+// The dots the frame rows would be: one per find that has a map point, ranked 1 to n by distance (ties by key).
+function nearbyDotCandidates(rows) {
   const seen = new Set();
   const dots = [];
   for (const entry of rows) {
@@ -6065,6 +6067,14 @@ function nearbyDotRows() {
   }
   dots.sort((a, b) => (a.entry.metres - b.entry.metres) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
   dots.forEach((dot, i) => { dot.rank = i + 1; });
+  return dots;
+}
+
+function nearbyDotRows() {
+  if (!nearbyDotsApply()) return [];
+  const rows = nearbyFrameRows(true);
+  if (state.nearbyDotMemo && state.nearbyDotMemo.rows === rows) return state.nearbyDotMemo.result;
+  const dots = nearbyDotCandidates(rows);
   const rankByKey = new Map();
   for (const dot of dots) rankByKey.set(`${dot.type}:${dot.key}`, dot.rank);
   state.nearbyDotMemo = { rows, result: dots, rankByKey };
