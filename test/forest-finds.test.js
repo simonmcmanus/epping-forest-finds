@@ -627,6 +627,8 @@ globalThis.__forestFindsTest = {
   endNearbyRadiusPinch,
   zoomGestureLive,
   markerGroupingPaused,
+  beginMarkerPause,
+  endMarkerPause,
   reconcileMarkerPauses,
   moveCamera,
   startNearbyOriginTransition,
@@ -4386,6 +4388,7 @@ test("Nearby auto zoom frames the five nearest rows with a pin's room, rounded u
 function setUpFiveTreesAt(metresList) {
   resetData(app);
   app.state.dataLoaded = true;
+  app.state.nearbyInitialAdoptionDone = true; // the load snap has been asked for, so the dots may show
   app.state.userLocation = makePoint(app, 0, 0);
   app.state.selected = null;
   app.state.overviewFilters = ["trees"];
@@ -21298,6 +21301,7 @@ function dotsScene({ kind, tilted = false, extraTrees = [] }) {
   app.setTestStage(390, 844, false);
   app.state.map3dEnabled = false;
   app.state.dataLoaded = true;
+  app.state.nearbyInitialAdoptionDone = true; // the load snap has been asked for: the dots may show
   app.state.userInMapArea = true;
   app.state.userLocation = { ...makePoint(app, 51.665, 0.045), isDefault: false };
   app.state.tiltBetaSmoothed = tilted ? 35 : 0;
@@ -21345,7 +21349,7 @@ function dotRecordingContext() {
       if (prop === "calls") return calls;
       if (prop in target) return target[prop];
       if (prop === "measureText") return () => ({ width: 24, actualBoundingBoxAscent: 8, actualBoundingBoxDescent: 0 });
-      return (...args) => { calls.push({ name: prop, args, fillStyle: target.fillStyle, strokeStyle: target.strokeStyle, lineWidth: target.lineWidth, font: target.font }); };
+      return (...args) => { calls.push({ name: prop, args, fillStyle: target.fillStyle, strokeStyle: target.strokeStyle, lineWidth: target.lineWidth, font: target.font, alpha: target.globalAlpha }); };
     },
     set(target, prop, value) { target[prop] = value; return true; },
   });
@@ -21713,6 +21717,82 @@ test("dots returning (Zoom to nearest, Back to the default frame) leave no stale
   app.resetNearbyAutoZoom(); // Zoom to nearest: the five are dots again
   assert.equal(app.nearbyDotsApply(), true, "precondition: the dots are back");
   assertDrawnBadgesAreFresh("after the dots return");
+});
+
+// The dots obey the pins' rules: the shared pin fade is their alpha, and while grouping is paused (a scale-changing move, a
+// zoom gesture) they are the set last painted, fading out with the pins, then back with the reveal.
+function dotsPainted(alphaOnly = false) {
+  const ctx = dotRecordingContext();
+  dotsApi().drawNearbyDots(ctx, app.worldToScreen, false);
+  const bodies = ctx.calls.filter((c) => c.name === "fill" && /^(#fff|#ffffff|white)$/i.test(String(c.fillStyle)));
+  return alphaOnly ? [...new Set(bodies.map((c) => c.alpha))] : bodies.length;
+}
+
+test("the dots fade out with the pins when a scale-changing move ends them, instead of cutting", () => {
+  dotsScene({ kind: "trees" });
+  withAppClock(({ at }) => {
+    at(0);
+    assert.deepEqual(dotsPainted(true), [1], "at rest: full alpha");
+    app.beginMarkerPause("test"); // a scale-changing move freezes the pins and fades them out...
+    app.markNearbyAutoZoomOff(); // ...and the same move ends the dots
+    assert.equal(app.nearbyDotsApply(), false, "precondition: the dots are off");
+    at(60);
+    const mid = app.mapPinFadeOpacity();
+    assert.ok(mid > 0.1 && mid < 0.9, "precondition: the pins are partway through their fade-out");
+    assert.equal(dotsPainted(), 5, "the five are still painted, as the set last painted");
+    assert.ok(dotsPainted(true).every((alpha) => Math.abs(alpha - mid) < 1e-9), "at the pins' own opacity");
+    at(300);
+    assert.equal(dotsPainted(), 0, "gone once the fade-out is over");
+    app.endMarkerPause("test");
+    at(400);
+    assert.equal(dotsPainted(), 0, "and the dots do not come back with the reveal: the frame is off");
+  });
+});
+
+test("dots that come back while a move runs wait for the reveal and arrive with the pins", () => {
+  dotsScene({ kind: "trees" });
+  app.markNearbyAutoZoomOff();
+  withAppClock(({ at }) => {
+    at(0);
+    assert.equal(dotsPainted(), 0, "precondition: no dots while the frame is held");
+    app.beginMarkerPause("test"); // the move that brings the frame back (Back, Zoom to nearest)...
+    app.resetNearbyAutoZoom(); // ...turns the dots on at once
+    assert.equal(app.nearbyDotsApply(), true, "precondition: the dots are on");
+    at(60);
+    assert.equal(dotsPainted(), 0, "but they are not painted while the pins are hidden");
+    at(300);
+    assert.equal(dotsPainted(), 0, "still not, with the move under way");
+    app.endMarkerPause("test"); // the move has landed: the reveal begins
+    at(400);
+    const mid = app.mapPinFadeOpacity();
+    assert.ok(mid > 0.05 && mid < 0.95, "precondition: the pins are partway through the reveal");
+    assert.equal(dotsPainted(), 5, "the five arrive");
+    assert.ok(dotsPainted(true).every((alpha) => Math.abs(alpha - mid) < 1e-9), "at the pins' own opacity");
+    at(900);
+    assert.deepEqual(dotsPainted(true), [1], "and settle at full alpha");
+  });
+});
+
+test("the dots wait for the load snap: not on the wide ring before the nearest rows have landed", () => {
+  dotsScene({ kind: "trees" });
+  assert.equal(app.nearbyDotsApply(), true, "precondition: the dots are up");
+  app.state.nearbyInitialAdoptionDone = false; // the nearest rows have not landed yet: the camera is still on the ring
+  assert.equal(app.nearbyDotsApply(), false);
+  assert.equal(app.nearbyDotRows().length, 0);
+  assert.equal(dotsPainted(), 0, "nothing is painted");
+});
+
+test("picking a find with the dots up records them as the outgoing set, so they leave with the other pins", () => {
+  dotsScene({ kind: "trees" });
+  withAppClock(({ at }) => { // a clock of its own, so a fade an earlier test left running is long over
+    at(0);
+    app.startCameraOriginTransition();
+    assert.equal(app.state.selectionTransition.outgoingDots.length, 5, "the five dots leave in the exit fade");
+    app.state.selectionTransition.outgoingDots = null;
+    app.markNearbyAutoZoomOff();
+    app.startCameraOriginTransition();
+    assert.equal(app.state.selectionTransition.outgoingDots, null, "none to fade when no dots were showing");
+  });
 });
 
 runRegisteredTests().catch((error) => {

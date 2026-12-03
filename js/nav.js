@@ -3300,6 +3300,7 @@ function clearSelectionForNearby() {
   state.selectionTransition.mapHeld = false;
   state.selectionTransition.startedAt = null;
   state.selectionTransition.outgoingIconLookup = null;
+  state.selectionTransition.outgoingDots = null;
   state.selectionTransition.viewportPending = false;
   state.selected = null;
   state.selectionCluster = null;

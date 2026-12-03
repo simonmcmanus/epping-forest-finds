@@ -2050,9 +2050,12 @@ function mapMarkersToPaint(toScreen, tilted) {
 // a badge cannot move the Nearby anchor out from under the move already in flight. Once the fade
 // has finished nothing is painted, and a tap on that ground is an ordinary open-ground tap.
 function tapLandsOnFrozenPaintedMarker(screen) {
-  if (!programmaticMarkerPauseActive() || !_frozenPaintView) return false;
-  if (_frozenPaintView.source !== _lastMarkerBuild || mapPinFadeOpacity() < PIN_ALPHA_VISIBLE_MIN) return false;
+  if (!programmaticMarkerPauseActive() || mapPinFadeOpacity() < PIN_ALPHA_VISIBLE_MIN) return false;
   const dpr = pixelRatio();
+  // The dots fade out with the pins, so a tap on one that is still painted is swallowed the same way.
+  const dotRadius = NEARBY_DOT_DIAMETER_CSS_PX * dpr / 2;
+  if (_paintedDotRows.length && _nearbyDotLayout.some((dot) => Math.hypot(dot.x - screen.x, dot.y - screen.y) <= dotRadius)) return true;
+  if (!_frozenPaintView || _frozenPaintView.source !== _lastMarkerBuild) return false;
   const box = markerCollisionBox(dpr, 1);
   for (const marker of _frozenPaintView.markers) {
     const { x, y } = marker.screenPt;
@@ -2555,6 +2558,9 @@ function beginOverviewFilterPinTransition(previousLookup) {
   const nextLookup = buildNearbyIconLookup();
   const now = performance.now();
   _filterPinAnimations.clear();
+  // A find that was a pin and is now a numbered dot is not shrunk away under its own dot.
+  if (nearbyPlainFramingApplies()) nearbyFrameRows();
+  const nowDots = new Set(nearbyDotRows().map((dot) => dot.item));
   for (const type of ["tree", "landmark", "cow", "path", "water"]) {
     const before = previousLookup[type] || new Set();
     const after = nextLookup[type] || new Set();
@@ -2572,7 +2578,7 @@ function beginOverviewFilterPinTransition(previousLookup) {
       }
     }
     for (const item of before) {
-      if (!after.has(item)) {
+      if (!after.has(item) && !nowDots.has(item)) {
         _filterPinAnimations.set(item, {
           startedAt: now,
           fromScale: 1,
@@ -3151,14 +3157,15 @@ function drawSelectionExitMarkers(ctx, toScreen, tilted = false) {
   if (!lookup || !selectionOutgoingRevealInProgress()) return;
   const markers = buildMapMarkers(lookup, toScreen, "selection-exit", tilted);
   const now = performance.now();
+  const startOpacity = state.selectionTransition.outgoingStartOpacity ?? 1;
   drawMapMarkers(ctx, markers, toScreen, tilted, {
     allowSelectionExit: true,
     // Pins caught mid-reveal leave from the opacity they were last seen at, never jumping up to 1.
-    markerOpacity: (index) => Math.min(
-      state.selectionTransition.outgoingStartOpacity ?? 1,
-      selectionOutgoingMarkerOpacity(index, now),
-    ),
+    markerOpacity: (index) => Math.min(startOpacity, selectionOutgoingMarkerOpacity(index, now)),
   });
+  // The numbered dots that were showing leave in the same fade, last (the nearest finds stay longest), not in one cut.
+  const dots = state.selectionTransition.outgoingDots;
+  if (dots) paintNearbyDots(ctx, toScreen, dots, Math.min(startOpacity, selectionOutgoingMarkerOpacity(markers.length, now)));
 }
 
 // --- The five nearest finds as numbered dots (nearbyDotRows, js/app.js) -----------------------------------------------
@@ -3191,8 +3198,7 @@ const _nearbyDotOffsets = new Map();
 // separates. A pure function of the projected spots; while a camera move that changes the scale has grouping paused, the
 // last offsets are kept so the dots do not pop. The array and its entries are reused. Entry: { rank, item, type, key,
 // trueX, trueY, x, y, nudged }. The blue You dot counts as a placed obstacle (NEARBY_DOT_USER_CLEARANCE_CSS_PX).
-function nearbyDotLayout(toScreen) {
-  const rows = nearbyDotRows();
+function nearbyDotLayout(toScreen, rows = nearbyDotRows()) {
   const layout = _nearbyDotLayout;
   layout.length = rows.length;
   if (!rows.length) return layout;
@@ -3253,13 +3259,27 @@ function nearbyDotLayout(toScreen) {
 // Painted after the pins and badges (and the blue dot beneath them) and before the "You" label, whose placement treats each
 // dot as a marker (drawUser reads the rectangles pushed to _drawnMarkerSpecs here).
 function drawNearbyDots(ctx, toScreen, tilted = false) {
-  const layout = nearbyDotLayout(toScreen);
-  if (!layout.length) return;
+  // The pins' own rules, in one place: hidden while a selection owns the map, painted at the shared pin fade, and while grouping
+  // is paused (a scale-changing move, a zoom gesture) the set last painted, frozen and fading out with the pins; the fresh set
+  // comes back with the reveal. So the dots never cut in or out where the pins fade.
+  if (pinsHiddenBySelection(tilted)) return;
+  const paused = markerGroupingPaused();
+  const rows = paused ? _paintedDotRows : nearbyDotRows();
+  if (!paused) _paintedDotRows = rows;
+  paintNearbyDots(ctx, toScreen, rows, framePinFade());
+}
+
+// The dots last painted while grouping ran: what fades out with the pins when a pause freezes them.
+let _paintedDotRows = [];
+
+function paintNearbyDots(ctx, toScreen, rows, alpha) {
+  if (!rows.length || alpha < PIN_ALPHA_VISIBLE_MIN) return;
+  const layout = nearbyDotLayout(toScreen, rows);
   const dpr = pixelRatio();
   const radius = NEARBY_DOT_DIAMETER_CSS_PX * dpr / 2;
   const ring = NEARBY_DOT_RING_CSS_PX * dpr;
   ctx.save();
-  ctx.globalAlpha = 1;
+  ctx.globalAlpha = alpha;
   ctx.lineCap = "round";
   for (const dot of layout) {
     if (!dot.nudged) continue;

@@ -194,6 +194,7 @@ function mapMarkersForHit(toScreen, tilted) {
 // A tap on one of the five numbered dots (nearbyDotLayout): the nearest centre within the hit radius, as a hit like a
 // pin's, so a dot tap selects and records exactly as a pin tap does. The dots sit above every pin and badge.
 function findDotHit(screen) {
+  if (markerGroupingPaused()) return null; // as for the pins: nothing is tappable while a move or gesture has them fading
   const toScreen = tiltActive()
     ? worldToScreenForOverlayTilted
     : nearbyHeadingUpActive()
@@ -1448,6 +1449,7 @@ function holdSelectionMapUntilCameraSettles() {
     state.selectionTransition.mapHeld = false;
     state.selectionTransition.startedAt = null;
     state.selectionTransition.outgoingIconLookup = null;
+    state.selectionTransition.outgoingDots = null;
     state.selectionMapTransitionToken = null;
     requestDraw();
   };

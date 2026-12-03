@@ -439,6 +439,8 @@ const state = {
     mapHeld: false,
     startedAt: null,
     outgoingIconLookup: null,
+    // The numbered dots that were showing when the lookup above was taken: they leave with it (drawSelectionExitMarkers).
+    outgoingDots: null,
     outgoingStartOpacity: 1,
   },
   selectionMapTransitionToken: null,
@@ -4851,6 +4853,8 @@ function startCameraOriginTransition() {
     && typeof activeIconLookup === "function"
     ? activeIconLookup()
     : null;
+  const outgoingDots = state.selectionTransition.outgoingIconLookup ? nearbyDotRows() : [];
+  state.selectionTransition.outgoingDots = outgoingDots.length ? outgoingDots : null;
   state.selectionTransition.outgoingStartOpacity = currentOpacity;
   const fromPoint = cameraOriginPoint();
   // A selection owns the camera from this frame onward. If a Nearby anchor move is still in
@@ -6040,7 +6044,10 @@ function nearbyFrameCount(reuse = false) {
 // Nearby, auto zoom on, no browse point -- so after a zoom gesture, a browse, a selection, an expanded group or a secondary
 // screen the ordinary pins and badges are back. Any row type with a map point gets one.
 function nearbyDotsApply() {
-  return nearbyPlainFramingApplies() && !state.nearbyAutoZoomOff && !state.nearbyAnchor && nearbyFrameRows(true).length > 0;
+  // Not before the load snap has been asked for: until the nearest rows have landed the camera is still on the wide ring, and
+  // dots there would pile round You and then jump with the snap. A snap that is declined (sheet minimised, the camera already
+  // moved) leaves the dots on the camera where it is: they are the nearest five wherever it looks.
+  return state.nearbyInitialAdoptionDone && nearbyPlainFramingApplies() && !state.nearbyAutoZoomOff && !state.nearbyAnchor && nearbyFrameRows(true).length > 0;
 }
 
 // The dots, 1 to n by distance (ties by key); one per find, so a place listed under two filters has one. Memoised on the
