@@ -1458,6 +1458,13 @@ function setupSearchAndNavHandlers() {
       setSearchQuery("");
       return;
     }
+    const searchExample = event.target.closest("[data-search-example]");
+    if (searchExample) {
+      const input = document.getElementById("mapSearchInput");
+      if (input) { input.value = searchExample.dataset.searchExample; input.focus(); }
+      setSearchQuery(searchExample.dataset.searchExample);
+      return;
+    }
     const searchResult = event.target.closest("[data-search-type][data-search-key]");
     if (searchResult) {
       openSearchResult(searchResult.dataset.searchType, searchResult.dataset.searchKey);
