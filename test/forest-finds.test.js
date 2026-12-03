@@ -1155,6 +1155,7 @@ function resetData(app) {
   app.state.nearbyZoomRatio = null;
   app.state.nearbyZoomOffByGesture = false;
   app.state.nearbyDataLanded = false;
+  app.state.nearbyInitialAdoptionDone = false; // the load snap has not been asked for: no dots until a test says so
   app.state.nearbyFitScale = null;
   app.state.nearbyZoomButtonShown = false;
   app.state.nearbyOriginTransition = null;
@@ -21793,6 +21794,35 @@ test("picking a find with the dots up records them as the outgoing set, so they 
     app.startCameraOriginTransition();
     assert.equal(app.state.selectionTransition.outgoingDots, null, "none to fade when no dots were showing");
   });
+});
+
+test("the Nearby list has a row (and its chip) for every dotted find, even one the heads-up order puts past the cap", () => {
+  // Walking north: the tree 20 m south is behind you, so its heads-up score doubles; fourteen finds ahead score better.
+  setUpFiveTreesAt([-20, 21, 22, 23, 24, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35]);
+  const heading = app.state.compassHeading;
+  const cap = app.state.nearestItemsCount;
+  app.state.compassHeading = 0;
+  app.state.nearbyListHeading = null;
+  app.state.nearestItemsCount = 10;
+  try {
+    app.nearbyFrameRows(); // the frame rows of the finds just set up (the dots read the last answer)
+    const dots = app.nearbyDotRows();
+    assert.equal(dots.length, 5, "precondition: the five nearest are dots");
+    const behind = dots[0]; // the nearest, 20 m south
+    const order = app.headsUpSortedEntries(app.overviewItemsForActiveFilter());
+    assert.ok(order.findIndex((entry) => entry.item === behind.item) >= app.state.nearestItemsCount, "precondition: the heads-up order puts it past the cap");
+    const rows = [...app.overviewNearestHtml().matchAll(/<li>[\s\S]*?<\/li>/g)].map((m) => m[0]);
+    for (const dot of dots) {
+      const row = rows.find((html) => html.includes(`data-overview-key="${dot.key}"`));
+      assert.ok(row, `dot ${dot.rank} has a row in the list`);
+      assert.ok(row.includes(`<span class="nearest-rank" aria-hidden="true">${dot.rank}</span>`), `and its chip, ${dot.rank}`);
+    }
+    assert.ok(rows.length <= app.state.nearestItemsCount + 1, "the cap still holds beyond the dotted rows");
+  } finally {
+    app.state.compassHeading = heading;
+    app.state.nearbyListHeading = null;
+    app.state.nearestItemsCount = cap;
+  }
 });
 
 runRegisteredTests().catch((error) => {

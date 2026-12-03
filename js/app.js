@@ -3499,7 +3499,7 @@ function overviewNearestListHtml() {
   // find you are walking straight at can climb into the visible handful rather than being
   // cut off by a closer one behind your shoulder.
   const allEntries = headsUpSortedEntries(overviewItemsForActiveFilter());
-  const entries = allEntries.slice(0, state.nearestItemsCount);
+  const entries = nearestListEntries(allEntries);
   const activePointFilters = getActivePointFilterKeys();
   if (!allEntries.length) {
     if (state.overviewFilters.length > 0 && activePointFilters.length === 0) {
@@ -6069,6 +6069,17 @@ function nearbyDotRows() {
   for (const dot of dots) rankByKey.set(`${dot.type}:${dot.key}`, dot.rank);
   state.nearbyDotMemo = { rows, result: dots, rankByKey };
   return dots;
+}
+
+// The Nearby list's rows: the first nearestItemsCount of the heads-up ordered entries, plus any dotted find that cap would leave
+// out (a find behind you can sort past it), each in its sorted place after the cap. The dots are canvas-drawn, so their rows are
+// their text equivalent and must always exist.
+function nearestListEntries(allEntries) {
+  const limit = state.nearestItemsCount;
+  if (allEntries.length <= limit) return allEntries;
+  if (nearbyPlainFramingApplies()) nearbyFrameRows(); // the dots are read from fresh rows: this list may be the first to see a change
+  const dotted = new Set(nearbyDotRows().map((dot) => dot.item));
+  return dotted.size ? allEntries.filter((entry, index) => index < limit || dotted.has(entry.item)) : allEntries.slice(0, limit);
 }
 
 function nearbyDotRankByKey() {
