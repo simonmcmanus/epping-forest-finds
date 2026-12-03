@@ -2280,24 +2280,21 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false) {
     seed.claimed = true;
     const members = [seed];
     const held = memory && memory.get(seed.item);
-    // Once a seed has a member, its fixed-size group face becomes the exclusion box too. This
-    // absorbs a small neighbouring pin before it can overlap the face after zoom-out.
     const isGroup = seed.density > 0 || (held && held.length > 1);
-    const seedBox = isGroup ? groupBox : null;
-    // New members need the normal box; members this seed held last time are kept up to the split
-    // box (looked up directly, not through the grid). Both are measured from this seed, so anchors
-    // stay a full box apart.
+    // New members must stand inside the group face footprint; members this seed held last time
+    // are kept up to the split box (looked up directly, not through the grid).
     if (isGroup) {
       for (let dx = -1; dx <= 1; dx++) {
         for (let dy = -1; dy <= 1; dy++) {
           const bucket = grid.get(cellKey(seed.cx + dx, seed.cy + dy));
           if (!bucket) continue;
           for (const other of bucket) {
-            const rememberedGroup = memory && memory.get(other.item);
-            const otherBox = other.density > 0 || (rememberedGroup && rememberedGroup.length > 1)
-              ? groupBox
-              : null;
-            if (other.claimed || !markerCollisionBoxesOverlap(seed, other, seedBox, otherBox)) continue;
+            // Membership is by location: a neighbour joins only when its own point lies inside
+            // this group's face footprint. A neighbour whose box merely overlaps the face stays
+            // its own pin and may draw over the face.
+            if (other.claimed) continue;
+            const offX = other.sp.x - seed.sp.x, offY = other.sp.y - seed.sp.y;
+            if (offX < -groupBox.left || offX > groupBox.right || offY < -groupBox.top || offY > groupBox.top) continue;
             other.claimed = true;
             members.push(other);
           }
