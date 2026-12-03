@@ -21999,7 +21999,7 @@ test("two dots 28 px apart (halo to halo they touch) are nudged apart, and a gol
   });
 });
 
-test("the dots are painted without a blur, with the ticks and leader tails above the bodies in a white casing, and the gold ring full alpha beyond a white gap", () => {
+test("the dots are painted without a blur, and the gold ring is full alpha beyond a white gap", () => {
   dotsScene({ kind: "trees" });
   const dpr = app.pixelRatio();
   const gold = rowsByDistance()[3].item;
@@ -22008,20 +22008,34 @@ test("the dots are painted without a blur, with the ticks and leader tails above
     const ctx = dotRecordingContext();
     dotsApi().drawNearbyDots(ctx, app.worldToScreen, false);
     assert.ok(!ctx.sets.includes("shadowBlur"), "no blur is set: an offset translucent disc is the shadow");
-    const lastBodyText = Math.max(...ctx.calls.map((c, i) => (c.name === "fillText" ? i : -1)));
-    const tickIndexes = ctx.calls.map((c, i) => (c.name === "arc" && Math.abs(c.args[2] - app.NEARBY_DOT_TICK_RADIUS_CSS_PX * dpr) < 1e-6 ? i : -1)).filter((i) => i >= 0);
-    assert.ok(tickIndexes.length >= 1, "precondition: nudged dots have ticks");
-    assert.ok(tickIndexes.every((i) => i > lastBodyText), "every tick is painted after the last body");
-    const casing = ctx.calls.filter((c) => c.name === "stroke" && c.lineWidth === (app.NEARBY_DOT_LEADER_CSS_PX + 2 * app.NEARBY_DOT_CASING_CSS_PX) * dpr && /^(#fff|#ffffff)$/i.test(String(c.strokeStyle)));
-    assert.ok(casing.length >= 2, "leaders and their tails have a thin white casing under the ink");
     const goldStrokes = ctx.calls.map((c, i) => ({ c, i })).filter(({ c }) => c.name === "stroke" && String(c.strokeStyle) === "rgb(197, 139, 0)");
     assert.equal(goldStrokes.length, 1, "one gold ring");
     assert.equal(goldStrokes[0].c.lineWidth, app.NEARBY_DOT_GOLD_RING_CSS_PX * dpr, "2.5 px");
-    const before = ctx.calls[goldStrokes[0].i - 4];
     assert.ok(ctx.calls.slice(goldStrokes[0].i - 6, goldStrokes[0].i).some((c) => c.name === "stroke" && c.lineWidth === app.NEARBY_DOT_GOLD_GAP_CSS_PX * dpr && /^(#fff|#ffffff)$/i.test(String(c.strokeStyle))), "after a 1 px white gap");
-    assert.ok(before);
   } finally {
     app.swapGlobalFunction("communityTreeHighValue", original);
+  }
+});
+
+test("a tick outside every dot, and the stretch of its leader beside it, are painted above the bodies in a thin white casing", () => {
+  const saved = [app.state.userLocation, app.state.userInMapArea];
+  // A find 5 px from You: the You dot's clearance nudges its dot by about three quarters of a diameter, so the true spot is clear of every dot.
+  app.state.userLocation = { point: { x: 100, y: 100 }, isDefault: false };
+  app.state.userInMapArea = true;
+  try {
+    const dpr = app.pixelRatio();
+    const rows = fakeDotRows([[100 + 5 * dpr, 100]]);
+    const ctx = dotRecordingContext();
+    const layout = app.nearbyDotLayout(fakeToScreen, rows);
+    assert.ok(Math.hypot(layout[0].x - layout[0].trueX, layout[0].y - layout[0].trueY) > (app.NEARBY_DOT_DIAMETER_CSS_PX / 2 + 3) * dpr, "precondition: its true spot is outside its own dot");
+    app.paintNearbyDots(ctx, fakeToScreen, rows, 1);
+    const lastDigit = Math.max(...ctx.calls.map((c, i) => (c.name === "fillText" ? i : -1)));
+    const tick = ctx.calls.findIndex((c) => c.name === "arc" && Math.abs(c.args[2] - app.NEARBY_DOT_TICK_RADIUS_CSS_PX * dpr) < 1e-6);
+    assert.ok(tick > lastDigit, "the tick is painted after the body");
+    const casing = ctx.calls.filter((c) => c.name === "stroke" && c.lineWidth === (app.NEARBY_DOT_LEADER_CSS_PX + 2 * app.NEARBY_DOT_CASING_CSS_PX) * dpr && /^(#fff|#ffffff)$/i.test(String(c.strokeStyle)));
+    assert.equal(casing.length, 2, "the leader and its tail each have a thin white casing under the ink");
+  } finally {
+    [app.state.userLocation, app.state.userInMapArea] = saved;
   }
 });
 
