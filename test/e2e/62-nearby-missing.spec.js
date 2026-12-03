@@ -343,6 +343,8 @@ test.describe("Nearby: something missing from here", () => {
   });
 
   test("the report animates in and out with transform and opacity, then leaves the page", async ({ page }) => {
+    // The slide is transform keyframes only with motion on; reduced motion swaps in opacity-only ones.
+    await page.emulateMedia({ reducedMotion: "no-preference" });
     await setup(page);
     await expect(toggle(page)).toBeVisible();
     const entry = await page.evaluate(() => {
