@@ -720,7 +720,7 @@ test.describe("Tree check step snapshots", () => {
     await openTreeCheck(page, { fix: true, open: false });
     await page.locator(".community-or").click();
     await expect(page.locator(".community-verify")).toContainText("Next: say what you found");
-    await expect(page.locator("[data-action='community-report'][data-status='MOVED']")).toContainText("Tag is somewhere else");
+    await expect(page.locator("[data-action='community-report'][data-status='MOVED']")).toContainText("I'm standing next to this tree");
     await waitForUiToSettle(page);
     await expect(page.locator(CARD)).toHaveScreenshot("tree-check-step-one-open.png");
   });
