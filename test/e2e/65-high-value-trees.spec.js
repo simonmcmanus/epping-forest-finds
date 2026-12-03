@@ -5,7 +5,7 @@
 // overlay has loaded, and a tree the walker has verified stops showing it at once. The map is a canvas, so the
 // pin's cue is read from its pixels; the overlay is mocked at the network boundary.
 const { test, expect } = require("@playwright/test");
-const { setup, settleMapIconsAndDraw, waitForUiToSettle, waitForFrames, tapCanvasPoint } = require("./helpers");
+const { setup, settleMapIconsAndDraw, waitForUiToSettle, waitForFrames, tapCanvasPoint, holdRingFraming } = require("./helpers");
 const PLACE = require("../../data/business-slugs.json").entries.find((e) => e.key === "pubs" && e.lat != null);
 
 const FOREST_LOCATION = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
@@ -31,6 +31,9 @@ async function mockOverlay(page, { loads = true } = {}) {
 // Frame the trees near the walker so three of them stand alone as pins in the part of the map the sheet leaves
 // visible, and return those three (left to right) as { key, target }. The same data gives the same three.
 async function frameThreeLoneTrees(page) {
+  // The glow is on lone PINS. The default frame draws the nearest five trees as numbered dots, left out of the pins, so the scene
+  // starts from the zoomed-out view where the framed trees are pins.
+  await holdRingFraming(page);
   const picks = await page.evaluate(() => {
     setOverviewFilters(["trees"]);
     selectOverview();
@@ -286,8 +289,8 @@ test.describe("High-value trees on the map", () => {
     await page.clock.setFixedTime(FROZEN_NOW);
     const { picks, keys, plain } = await openScene(page, { entries: roles });
     await expect.poll(async () => (await goldGain(page, keys, plain))[0]).toBeGreaterThan(GLOW_GAIN);
-    // The picture must not shift silently if the tree data changes: the framed trees are pinned per project.
-    expect(picks.map((p) => p.key), "the framed trees").toEqual(test.info().project.name === "mobile" ? ["r8155", "r2017", "r283"] : ["r10692", "r9950", "r2017"]);
+    // The picture must not shift silently if the tree data changes: the framed trees are pinned per project (as framed at the zoomed-out view, where they are pins).
+    expect(picks.map((p) => p.key), "the framed trees").toEqual(test.info().project.name === "mobile" ? ["r2001", "r8155", "r2017"] : ["r10692", "r9950", "r2017"]);
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("map-high-value-glow.png", { fullPage: false });
@@ -298,10 +301,28 @@ test.describe("High-value trees on the map", () => {
     const { picks, keys, plain } = await openScene(page, { loads: false });
     expect(await page.evaluate(() => communityOverlay.generatedAt)).toBe(0);
     for (const gain of await goldGain(page, keys, plain)) expect(gain).toBeLessThan(NO_GAIN);
-    expect(picks.map((p) => p.key), "the framed trees").toEqual(test.info().project.name === "mobile" ? ["r8155", "r2017", "r283"] : ["r10692", "r9950", "r2017"]);
+    expect(picks.map((p) => p.key), "the framed trees").toEqual(test.info().project.name === "mobile" ? ["r2001", "r8155", "r2017"] : ["r10692", "r9950", "r2017"]);
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("map-no-glow-before-overlay.png", { fullPage: false });
+  });
+
+  // The default frame draws the nearest five as numbered dots; a high-value tree's dot keeps its gold ring (one ring, on that dot only).
+  test("snapshot: map, a high-value tree's numbered dot keeps its gold ring", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    const overlay = await mockOverlay(page);
+    await setup(page, "/nearby");
+    await expect.poll(() => page.evaluate(() => nearbyDotRows().length)).toBe(5);
+    const targets = await page.evaluate(() => nearbyDotRows().map((row) => [row.rank, communityTreeTarget(row.item)]));
+    // Four of the five have been checked twice; the third has never been checked.
+    overlay.entries = Object.fromEntries(targets.filter(([rank]) => rank !== 3).map(([, target]) => [target, { s: "confirmed", n: 2, t: 1 }]));
+    overlay.available = true;
+    await page.evaluate(() => communityLoadOverlay());
+    await page.waitForFunction(() => communityOverlay.generatedAt > 0);
+    await expect.poll(() => page.evaluate(() => nearbyDotRows().map((row) => Boolean(communityTreeHighValue(row.item))).join())).toBe("false,false,true,false,false");
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("map-high-value-dot.png", { fullPage: false });
   });
 });
 
@@ -761,7 +782,7 @@ test.describe("High-value trees in the Nearby list", () => {
   test("snapshot: map, high-value cluster glow", async ({ page }) => {
     await page.clock.setFixedTime(FROZEN_NOW);
     const { picks } = await openScene(page, { entries: roles });
-    expect(picks.map((p) => p.key), "the framed trees").toEqual(test.info().project.name === "mobile" ? ["r8155", "r2017", "r283"] : ["r10692", "r9950", "r2017"]);
+    expect(picks.map((p) => p.key), "the framed trees").toEqual(test.info().project.name === "mobile" ? ["r2001", "r8155", "r2017"] : ["r10692", "r9950", "r2017"]);
     await page.waitForFunction(() => buildActiveMapMarkers(worldToScreen).some((m) => m.items.length > 1 && clusterHasHighValueTree(m)));
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
@@ -1115,7 +1136,7 @@ test.describe("High-value trees in the Nearby list", () => {
     await settleMapIconsAndDraw(page);
     await expect.poll(async () => (await goldGain(page, keys, plain))[0]).toBeLessThan(NO_GAIN);
     expect((await goldGain(page, keys, plain))[1]).toBeGreaterThan(GLOW_GAIN);
-    expect(picks.map((p) => p.key), "the framed trees").toEqual(test.info().project.name === "mobile" ? ["r8155", "r2017", "r283"] : ["r10692", "r9950", "r2017"]);
+    expect(picks.map((p) => p.key), "the framed trees").toEqual(test.info().project.name === "mobile" ? ["r2001", "r8155", "r2017"] : ["r10692", "r9950", "r2017"]);
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("map-unchecked-out-of-reach-plain.png", { fullPage: false });
