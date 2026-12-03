@@ -97,12 +97,27 @@ test("linking a device is idempotent and a device belongs to one account only", 
   assert.strictEqual(other.status, 409);
 });
 
-test("an account stops taking devices at its cap", async () => {
+test("an account keeps linking devices past twenty and lists them all", async () => {
   const store = memoryStore();
-  for (let i = 0; i < account.MAX_DEVICES_PER_ACCOUNT; i++) await account.linkDevice(store, "a", `device-${i}-xxxx`);
-  const refused = await account.linkDevice(store, "a", "device-extra-xxxx");
-  assert.strictEqual(refused.ok, false);
-  assert.strictEqual(refused.status, 409);
+  const session = { sub: "auth0|many" };
+  const key = account.accountKey(session.sub);
+  const ids = [];
+  for (let i = 0; i < 25; i++) {
+    ids.push(`device-${i}-xxxx`);
+    assert.deepStrictEqual(await account.linkDevice(store, key, ids[i]), { ok: true });
+  }
+  assert.strictEqual((await store.list(`accountdevices/${key}/`)).length, 25);
+  assert.deepStrictEqual((await account.devicesForRequest(store, ids[24], session)).sort(), [...ids].sort());
+});
+
+test("merging two sign-ins is never refused for the number of devices", async () => {
+  const store = memoryStore();
+  for (let i = 0; i < 15; i++) await account.linkDevice(store, "first", `first-${i}-xxxx`);
+  for (let i = 0; i < 15; i++) await account.linkDevice(store, "second", `second-${i}-xxxx`);
+  const result = await account.mergeAccounts(store, "second", "first");
+  assert.strictEqual(result.ok, true);
+  assert.strictEqual(result.moved, 15);
+  assert.strictEqual((await store.list("accountdevices/first/")).length, 30);
 });
 
 test("a request reads all of an account's devices only when it names one of them", async () => {
@@ -645,19 +660,6 @@ test("merging an account into itself, or twice, changes nothing", async () => {
   assert.deepStrictEqual(await account.mergeAccounts(store, a, a), { ok: true, same: true, moved: 0 });
   await account.mergeAccounts(store, a, b);
   assert.deepStrictEqual(await account.mergeAccounts(store, a, b), { ok: true, same: true, moved: 0 });
-});
-
-test("a merge that would put more devices in one account than it can hold is refused and moves nothing", async () => {
-  const store = memoryStore();
-  const a = account.accountKey("auth0|a");
-  const b = account.accountKey("auth0|b");
-  for (let i = 0; i < 12; i++) await account.linkDevice(store, a, `a-device-${i}-xxxx`);
-  for (let i = 0; i < 12; i++) await account.linkDevice(store, b, `b-device-${i}-xxxx`);
-  const result = await account.mergeAccounts(store, a, b);
-  assert.strictEqual(result.ok, false);
-  assert.strictEqual(result.status, 409);
-  assert.strictEqual((await store.get("devicelink/a-device-0-xxxx")).account, a);
-  assert.strictEqual(await account.canonicalAccount(store, a), a, "no alias was written");
 });
 
 test("a merge another login starts only when signed in, and the account is sealed into the state cookie", async () => {

@@ -244,6 +244,8 @@ class ClaudeReviewPublicationTests(unittest.TestCase):
         self.assertIn("Findings are listed below under Findings on unchanged lines.", pointer)
         self.assertIn("js/example.js:3", notes)
         self.assertIn("js/example.js:2", notes)
+        # scripts/pr-status.js counts review-body notes by this exact shape.
+        self.assertEqual(notes.count("(head side, unchanged line)\nCLAUDE_REVIEW_FINDING\n[P1] "), 2)
 
     def test_body_points_at_both_inline_comments_and_notes_when_there_are_both(self):
         review = self.review_body(self.finding(), self.finding(line=3, title="Context note"))

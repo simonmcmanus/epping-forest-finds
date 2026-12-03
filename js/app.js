@@ -420,7 +420,6 @@ const state = {
     outgoingIconLookup: null,
     outgoingStartOpacity: 1,
   },
-  inspectorMinimizeTransitionPending: false,
   selectionMapTransitionToken: null,
   viewportAnimationFrame: null,
   viewportAnimationFrom: null,
@@ -770,6 +769,8 @@ async function boot() {
     if (!communityFeaturesKnown()) await Promise.race([communityRefreshFeatures(), new Promise((resolve) => setTimeout(resolve, 2500))]);
     try { openCommunityOrFeedback(); } catch (error) { console.error(error); }
   }
+  // The nav's points total and Community face paint from what is stored (below, with the gates), then follow it.
+  try { if (typeof pointsHudInit === "function") pointsHudInit(); } catch (error) { console.error(error); }
   applyFeatureGates();
   communityRefreshFeatures();
 
@@ -1909,10 +1910,24 @@ function moveCamera(targetViewport, durationMs, onComplete, options = {}) {
   // follows its eased path while the origin slides under it. Easing a pivot that starts off the canvas
   // in raw space (assuming origin = pivot and no rotation) swung the whole map during that slide: the
   // selected place flew off the top of the screen and back.
+  // options.keepOnScreenPrimary (the selected place) with keepOnScreenRect (canvas px, the visible area
+  // the fit used): the world point that must stay visible for the whole of a pivoted move. A path has no
+  // single place, so the centre of keepOnScreenPoints stands in for it. See the tick below.
+  const finitePoint = (point) => point && Number.isFinite(point.x) && Number.isFinite(point.y);
+  const keepPoints = Array.isArray(options.keepOnScreenPoints) ? options.keepOnScreenPoints.filter(finitePoint) : [];
+  const keepAnchor = pivot && options.keepOnScreenRect
+    ? (finitePoint(options.keepOnScreenPrimary) ? options.keepOnScreenPrimary
+      : keepPoints.length ? { x: keepPoints.reduce((n, p) => n + p.x, 0) / keepPoints.length,
+        y: keepPoints.reduce((n, p) => n + p.y, 0) / keepPoints.length } : null)
+    : null;
+  const keepRect = keepAnchor ? options.keepOnScreenRect : null;
+  let keepGuide = 0;
   const pivotRotation = pivot ? headingUpRotationFor(pivot) : null;
   const pivotFromScreen = pivot ? worldToScreen(pivot) : null;
   const pivotToScreen = pivot
     ? headingUpScreenPointAt(targetViewport, pivot, pivotRotation, cameraOriginPoint(true)) : null;
+  const keepFrom = keepAnchor ? worldToScreen(keepAnchor) : null;
+  const keepTo = keepAnchor ? headingUpScreenPointAt(targetViewport, keepAnchor, pivotRotation, cameraOriginPoint(true)) : null;
   const cinematicScaleFloor = cinematic && state.baseFitScale > 0
     ? state.baseFitScale * 0.92
     : deliberateArc ? Math.min(from.scale, targetViewport.scale) * 0.8 : 0;
@@ -1991,6 +2006,25 @@ function moveCamera(targetViewport, durationMs, onComplete, options = {}) {
         );
         state.viewport.tx = translation.x;
         state.viewport.ty = translation.y;
+        // The pivot's eased path is straight, but a far place drawn relative to it scales with the
+        // zoom, so a deep zoom-out carries the place itself far off the visible area and then flings
+        // it back in over the last few frames. Guide it instead: once the place has strayed outside the
+        // visible rect, the frame is shifted toward the place's own straight, eased path from where it
+        // was to where the target draws it. The pull only ever grows through the move (keepGuide), is
+        // zero while the place stays inside, and both ends of that path are the unshifted path's own
+        // ends, so the first frame and the last are exactly the unshifted ones.
+        if (keepAnchor && keepRect && keepRect.width > 32 * pixelRatio() && keepRect.height > 32 * pixelRatio()) {
+          const margin = 16 * pixelRatio();
+          const drawn = headingUpScreenPointAt(state.viewport, keepAnchor, pivotRotation, cameraOriginPoint());
+          const outX = Math.max(keepRect.x + margin - drawn.x, 0, drawn.x - (keepRect.x + keepRect.width - margin));
+          const outY = Math.max(keepRect.y + margin - drawn.y, 0, drawn.y - (keepRect.y + keepRect.height - margin));
+          const strayed = clamp(Math.hypot(outX, outY) / (80 * pixelRatio()), 0, 1);
+          keepGuide = Math.max(keepGuide, strayed * strayed * (3 - 2 * strayed));
+          if (keepGuide > 0) {
+            state.viewport.tx += (keepFrom.x + (keepTo.x - keepFrom.x) * eased - drawn.x) * keepGuide;
+            state.viewport.ty += (keepFrom.y + (keepTo.y - keepFrom.y) * eased - drawn.y) * keepGuide;
+          }
+        }
       } else {
         const centreX = fromCenter.x + (targetCenter.x - fromCenter.x) * eased;
         const centreY = fromCenter.y + (targetCenter.y - fromCenter.y) * eased;
@@ -2066,16 +2100,43 @@ function bestVisibleCanvasRect({ assumeInspectorOpen = false } = {}) {
   return selected.sort((a, b) => (b.width * b.height) - (a.width * a.height))[0] || full;
 }
 
+// The box the sheet settles at once it is open and its height transition has finished, read from a
+// hidden, transition-free shallow copy so the live sheet (and any animation running on it) is not touched.
+// The sheet's height is explicit (the default or the reader's dragged height), so the copy needs no content.
+function settledExpandedInspectorRect() {
+  const live = els.inspector;
+  if (!live.parentNode || typeof live.cloneNode !== "function") {
+    // No copy to measure: read the live box with the minimised class lifted, as it would be once open.
+    const wasMinimized = live.classList.contains("minimized");
+    if (wasMinimized) live.classList.remove("minimized");
+    const rect = live.getBoundingClientRect();
+    if (wasMinimized) live.classList.add("minimized");
+    return rect;
+  }
+  const probe = live.cloneNode(false);
+  probe.removeAttribute("id");
+  probe.classList.remove("minimized", "sheet-shake", "is-dragging");
+  probe.style.transition = "none";
+  probe.style.animation = "none";
+  probe.style.visibility = "hidden";
+  probe.style.pointerEvents = "none";
+  live.parentNode.insertBefore(probe, live);
+  const rect = probe.getBoundingClientRect();
+  probe.remove();
+  return rect;
+}
+
 function inspectorCanvasOverlapRect({ assumeInspectorOpen = false } = {}) {
   const inspectorVisible = Boolean(els.inspector) && !els.inspector.hidden;
   const navVisible = Boolean(els.inspectorActions) && !els.inspectorActions.hidden;
   if (!inspectorVisible && !navVisible) return null;
   if (!assumeInspectorOpen && _overlapRectCache !== undefined) return _overlapRectCache;
 
-  const wasMinimized = inspectorVisible && els.inspector.classList.contains("minimized");
-  if (assumeInspectorOpen && wasMinimized) {
-    els.inspector.classList.remove("minimized");
-  }
+  // assumeInspectorOpen asks for the footprint the sheet is about to settle at, not the one it has
+  // right now: a sheet that is expanding (or springing back from a dragged height) is mid-transition
+  // and its live box is neither the start nor the end. settledExpandedInspectorRect reads the end state
+  // without disturbing the running transition, so a camera move can be aimed at it from the first frame.
+  const settledInspector = assumeInspectorOpen && inspectorVisible ? settledExpandedInspectorRect() : null;
 
   // The canvas sits at its stage's origin, so a stage-relative offset is already a bitmap offset.
   const canvasRect = (els.mapStage || els.canvas).getBoundingClientRect();
@@ -2084,13 +2145,9 @@ function inspectorCanvasOverlapRect({ assumeInspectorOpen = false } = {}) {
   // the union of both footprints, not just the sheet's. They don't overlap in normal layout, so
   // this is just the bounding box of whichever of the two is present.
   const rects = [
-    inspectorVisible ? els.inspector.getBoundingClientRect() : null,
+    inspectorVisible ? (settledInspector || els.inspector.getBoundingClientRect()) : null,
     navVisible ? els.inspectorActions.getBoundingClientRect() : null,
   ].filter(Boolean);
-
-  if (assumeInspectorOpen && wasMinimized) {
-    els.inspector.classList.add("minimized");
-  }
 
   const unionRect = {
     left: Math.min(...rects.map((r) => r.left)),
@@ -2503,6 +2560,8 @@ function applyFeatureGates() {
   if (icon) icon.innerHTML = on ? NAV_COMMUNITY_ICON : NAV_FEEDBACK_ICON;
   const text = tab.querySelector(".nav-label");
   if (text) text.textContent = label;
+  // The points total and the signed-in face belong to Community: shown with it, gone without it.
+  if (typeof pointsHudSync === "function") pointsHudSync();
   // The Community screen is open for someone who no longer has it (the list changed): show Feedback instead.
   if (!on && communityScreenOpen()) openReportModal();
 }
@@ -2519,7 +2578,7 @@ function openCommunity() {
   els.inspectorType.textContent = "Checks, points and new trees";
   transitionInspectorBody(communityScreenHtml(), "forward");
   communityOpenContributions();
-  setInspectorMinimized(false);
+  springInspectorBack();
   updateCompassOverlay();
   syncHashFromSelection();
   requestDraw();
@@ -2534,6 +2593,27 @@ function fitCommunityOwnMarks(options = {}) {
     animate: Boolean(options.animate),
     durationMs: options.durationMs || OVERVIEW_TARGETS_DEFAULT_ANIMATION_MS,
     minScale: state.baseFitScale > 0 ? state.baseFitScale : undefined,
+    padding: OVERVIEW_FIT_PADDING_PX,
+  });
+}
+
+// A tap on a group of marks on the Community screen zooms the camera in on it, to at least the scale where
+// its members separate (clusterSplitScale, js/renderer.js), and stays on the screen: no selection, Nearby
+// anchor, walking radius, expanded group or URL change, unlike a Nearby group tap (focusNearbyOnClusterGroup).
+// `deliberate` snaps under reduced motion like every user-triggered move.
+function zoomToCommunityCluster(cluster) {
+  const points = expandedClusterFitPoints(cluster);
+  if (!points.length) return;
+  const base = state.baseFitScale > 0 ? state.baseFitScale : state.viewport.scale;
+  const split = clusterSplitScale(cluster, base, base * 220);
+  fitToPoints(points, false, {
+    focusVisibleArea: true,
+    animate: true,
+    deliberate: true,
+    durationMs: OVERVIEW_TARGETS_DEFAULT_ANIMATION_MS,
+    minScale: Math.max(state.viewport.scale, split || 0),
+    // The usual 220x ceiling, but never below where the camera already is, so a tap cannot zoom out.
+    maxScale: Math.max(base * 220, state.viewport.scale),
     padding: OVERVIEW_FIT_PADDING_PX,
   });
 }
@@ -3234,7 +3314,7 @@ function filterRailHtml() {
     return `<button class="rail-pill${on ? " is-on" : ""}" type="button" data-rail-key="${item.key}" aria-pressed="${on}">${appIconHtml(item.icon)}<span>${escapeHtml(item.label)}</span>${status}</button>`;
   }).join("");
   return `<nav class="filter-rail" aria-label="Filter nearby places">` +
-    `<div class="rail-pills">${allPill}${pills}</div>` +
+    `<div class="rail-pills">${pills}${allPill}</div>` +
     `</nav>`;
 }
 
@@ -6286,11 +6366,17 @@ function animateToHeadingUpNavigationViewport(durationMs = HEADING_UP_NAV_ANIMAT
   // settled (it also seeds state for the compass-follow frames that come after this one).
   const focusY = dampedHeadingUpFocusY(focus, focusRect, true);
   const userPoint = state.userLocation.point;
+  // The selected place itself is what must stay visible (a path has no single point, so its own points do).
+  const keepPlace = selectedCompassTarget() && selectedCompassTarget().point ? selectedCompassTarget().point : null;
   moveCamera({
     scale: targetScale,
     tx: focus.x - userPoint.x * targetScale,
     ty: focusY - userPoint.y * targetScale,
-  }, safeDuration, undefined, { deliberate: Boolean(options.deliberate), pivotWorldPoint: userPoint });
+  }, safeDuration, undefined, {
+    deliberate: Boolean(options.deliberate), pivotWorldPoint: userPoint,
+    keepOnScreenPoints: keepPlace ? [keepPlace] : selectedNavigationTargetPoints(),
+    keepOnScreenPrimary: keepPlace, keepOnScreenRect: focusRect,
+  });
 }
 
 function prepareCanvasForDraw() {
@@ -6887,6 +6973,7 @@ function ensureOverviewTargetsVisible(options = {}) {
       durationMs: options.durationMs || OVERVIEW_TARGETS_DEFAULT_ANIMATION_MS,
       force: Boolean(options.force),
       stagePanThenZoom: Boolean(options.stagePanThenZoom),
+      assumeInspectorOpen: true,
     });
     return;
   }

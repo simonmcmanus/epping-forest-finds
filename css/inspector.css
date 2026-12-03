@@ -595,10 +595,25 @@ button.search-screen-toggle {
 /* The tabs sit edge to edge, so the browser's default outline (2px out, dark blue) spills onto
    the next tab. Keep the keyboard ring inside its own tab instead. */
 a.search-screen-toggle:focus-visible,
-a.report-toggle:focus-visible,
 a.settings-toggle:focus-visible {
   outline: 2px solid var(--nav);
   outline-offset: -4px;
+}
+
+/* The Community tab's ring is drawn on a pseudo-element above its points badge (which hangs over the top of the tab),
+   so a long total never hides the ring's top edge. Same look as the other tabs' outline. */
+a.report-toggle:focus-visible {
+  outline: none;
+}
+
+a.report-toggle:focus-visible::after {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  z-index: 4;
+  border: 2px solid var(--nav);
+  border-radius: 8px;
+  pointer-events: none;
 }
 
 a.settings-toggle,
@@ -612,12 +627,14 @@ button.settings-toggle {
   position: relative;
 }
 
+/* The update dot sits at the tab's top-LEFT: a long points total on the Community tab (to its right) grows leftwards over
+   the Settings tab's top-right, so a dot there would be covered. */
 a.settings-toggle.has-update::after,
 button.settings-toggle.has-update::after {
   content: '';
   position: absolute;
   top: 3px;
-  right: 3px;
+  left: 3px;
   width: 8px;
   height: 8px;
   background: #b34733;
@@ -747,6 +764,170 @@ button.settings-toggle.has-update::after {
   height: calc(22px * var(--icon-scale));
 }
 
+/* The signed-in person's face in the Community tab (js/points-hud.js): an <img> beside the tab's icon, shown (and
+   the icon hidden) only once the picture has loaded. It is a .nav-icon, so it is pressed and highlighted with the
+   icon it replaces; at 26px (a -1px margin keeps the tab's height at the line icons' 24px) it reads clearly larger than the line icons beside it. The
+   ring follows the tab's own colour while the tab is active. */
+.inspector-actions .nav-icon.nav-avatar {
+  display: none;
+  width: calc(26px * var(--icon-scale));
+  height: calc(26px * var(--icon-scale));
+  margin: calc(-1px * var(--icon-scale));
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--surface-tint);
+  box-shadow: 0 0 0 1.5px var(--border-soft);
+  /* The ring fades to the active tab's colour with the tab's own 140ms colour transition (which reduced motion
+     leaves alone too: a colour change, not movement). */
+  transition: box-shadow 140ms ease;
+  pointer-events: none;
+}
+
+.report-toggle.has-avatar .nav-icon.nav-avatar {
+  display: block;
+}
+
+.report-toggle.has-avatar .nav-content > .nav-icon:not(.nav-avatar) {
+  display: none;
+}
+
+.report-toggle.has-avatar.screen-active .nav-icon.nav-avatar,
+.report-toggle.has-avatar.nav-pressing .nav-icon.nav-avatar {
+  box-shadow: 0 0 0 2px currentColor;
+}
+
+/* The points total (js/points-hud.js): a badge on the Community tab's icon (the face, or the people icon), hanging over
+   the icon's top-right corner like a notification badge on an app icon, in the Filters count's look (.filter-count):
+   20px high, a circle for one digit growing to a pill (it grows leftwards, its right edge fixed), a 1px ring, weight
+   900 at 0.77rem. The icon is centred in the tab and sits about 8px from its top, so the badge is placed from the tab's centre:
+   its right edge 22px right of centre (9px past the face's right edge) and 8px above the tab's top (flush with the nav card's top
+   edge, about 16px above the icon's top), so it overlaps only the top-right rim of the face (about a quarter of its height). Absolutely positioned, so the tab, the icon and the bar keep their size. It is part of the tab, but takes no taps itself: over the Community tab a tap reaches the link underneath, over the
+   Settings tab (where a long total spills) it reaches Settings. The ring and the confetti sit under the number (inside this element's own stacking context),
+   and never take taps. */
+.nav-points {
+  position: absolute;
+  top: -8px;
+  left: calc(50% + 22px);
+  width: max-content;
+  transform: translateX(-100%);
+  z-index: 3;
+  pointer-events: none;
+  display: inline-grid;
+  font-variant-numeric: tabular-nums;
+}
+
+.nav-points .nav-points-body {
+  position: relative;
+  z-index: 1;
+  box-sizing: border-box;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  background: var(--c-reward-tint);
+  color: var(--c-reward-ink);
+  /* Readable digits, a notch below the first enlargement: 0.77rem, held to 13.5px so they fit the 20px badge at large text. */
+  font-size: min(0.77rem, 13.5px);
+  font-weight: 900;
+  line-height: 1;
+  white-space: nowrap;
+  transform-origin: center;
+}
+
+/* Rests muted at zero (the Community screen's zero look); turns gold with the first point. */
+.nav-points .nav-points-body.is-zero {
+  color: var(--muted);
+  background: #eef1ec;
+}
+
+/* Reduced motion's stand-in for the celebration: a brief static highlight (the class clears itself). */
+.nav-points.is-reward .nav-points-body {
+  box-shadow: inset 0 0 0 2px var(--c-reward-ink); /* 7.9:1 on the pill's tint; the gold --c-reward is 2.6:1 */
+}
+
+/* Forced colours drop box-shadow and backgrounds: keep the badge outlined, and the highlight visible, with outlines. */
+@media (forced-colors: active) {
+  /* The face's ring is a box-shadow, which forced colours drop: an outline keeps it, and the active tab's heavier ring. */
+  .inspector-actions .nav-icon.nav-avatar {
+    outline: 1px solid CanvasText;
+  }
+
+  .report-toggle.has-avatar.screen-active .nav-icon.nav-avatar,
+  .report-toggle.has-avatar.nav-pressing .nav-icon.nav-avatar {
+    outline: 2px solid Highlight;
+  }
+
+  .nav-points .nav-points-body {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+
+  .nav-points.is-reward .nav-points-body {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
+/* The accessible total ("12 points"); the digits beside it are aria-hidden while they count. */
+.nav-points-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.nav-points-ring {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: 999px;
+  border: 2px solid var(--c-reward);
+  opacity: 0;
+}
+
+.nav-points-burst {
+  pointer-events: none;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 0;
+  width: 0;
+  height: 0;
+}
+
+.nav-points-piece {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: block;
+  border-radius: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.nav-points-piece[data-shape="dot"] { border-radius: 50%; }
+.nav-points-piece[data-tone="gold"] { background: var(--c-reward); }
+.nav-points-piece[data-tone="green"] { background: var(--forest); }
+.nav-points-piece[data-tone="leaf"] { background: var(--verified-green); }
+.nav-points-piece[data-tone="cream"] { background: var(--c-reward-tint); box-shadow: 0 0 0 1px var(--c-reward-ring); }
+
+/* The card is almost opaque, and the confetti pieces are its children: while they animate, skip its backdrop blur. */
+.inspector-actions.is-celebrating {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav-points-ring,
+  .nav-points-burst { display: none; }
+}
+
 /* Search screen. The query field is rendered once when the screen opens and only
    #mapSearchResults is re-rendered per keystroke, so the input keeps focus and the caret
    while results change underneath it (openSearchScreen/renderSearchResults, js/app.js). */
@@ -754,6 +935,8 @@ button.settings-toggle.has-update::after {
   display: grid;
   gap: 10px;
 }
+
+.search-missing:empty { display: none; }
 
 .search-field {
   display: flex;
@@ -1396,11 +1579,22 @@ textarea.report-textarea {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: -14px -16px 12px;
-  padding: 12px 16px;
+  margin: -14px -16px 6px;
+  padding: 6px 16px;
   border-top: 1px solid var(--border-soft);
   border-bottom: 1px solid var(--border-soft);
   background: var(--panel);
+}
+
+/* The Nearby header is kept tight on mobile and desktop alike: less padding round the title, and the same two-line
+   subtitle reserve, so the rail still does not move when the summary changes length. */
+.inspector.nearby-overview .inspector-title-section {
+  padding-top: 12px;
+  padding-bottom: 8px;
+}
+
+.inspector.nearby-overview .type {
+  margin-top: 3px;
 }
 
 /* The title's own bottom rule would double the band's top rule where the two meet. */
@@ -1617,8 +1811,12 @@ textarea.report-textarea {
   --c-hairline: 1px solid rgba(23, 34, 30, 0.1);
   --c-lift: 0 1px 2px rgba(20, 36, 28, 0.06), 0 10px 24px rgba(20, 36, 28, 0.09);
   --c-reward: #c58b00;
+  /* The same golds as comma-separated channels, so CSS and the canvas (js/renderer.js reads these) share one source. */
+  --c-reward-rgb: 197, 139, 0;
+  --c-reward-halo-rgb: 240, 184, 58;
   --c-reward-ink: #5c4600;
   --c-reward-tint: #fbf0c8;
+  --c-reward-ring: rgba(var(--c-reward-rgb), 0.45);
 }
 
 /* Shared visual polish: the inspector is the app's main reading surface, so every screen
@@ -1703,6 +1901,8 @@ textarea.report-textarea {
   gap: 12px;
 }
 
+/* Draws a card around every .settings-section. A section that holds tiles instead (.community-reports, Your Finds) must
+   reset overflow, padding, border, border-radius, background and box-shadow, or its tiles sit in a card (see that rule). */
 .settings-section {
   gap: 9px;
   padding: 14px;
@@ -1753,9 +1953,19 @@ textarea.report-textarea {
 .community-points-chip {
   display: inline-flex; align-items: center; margin-right: 6px; padding: 1px 8px; border-radius: 999px;
   font-size: 0.78rem; font-weight: 800; line-height: 1.5; color: var(--c-reward-ink);
-  background: var(--c-reward-tint); box-shadow: inset 0 0 0 1px rgba(197, 139, 0, 0.45);
+  background: var(--c-reward-tint); box-shadow: inset 0 0 0 1px var(--c-reward-ring);
 }
 .community-points-chip.is-zero { color: var(--muted); background: #eef1ec; box-shadow: inset 0 0 0 1px rgba(23, 34, 30, 0.12); }
+
+/* The "+N" chip that flies from the pressed button to the nav's points total (js/points-hud.js): the points chip,
+   larger. The layer is a fixed overlay above the sheet, the nav and the setup dialog; the chip is placed by its
+   animation alone. */
+.points-hud-layer { position: fixed; inset: 0; z-index: 130; overflow: hidden; pointer-events: none; }
+.points-hud-chip {
+  position: absolute; left: 0; top: 0; margin: 0; padding: 4px 12px; font-size: 1rem; line-height: 1.4; opacity: 0;
+  box-shadow: inset 0 0 0 1px var(--c-reward-ring), var(--c-lift); will-change: transform, opacity;
+}
+@media (prefers-reduced-motion: reduce) { .points-hud-layer { display: none; } }
 
 .community-check {
   margin: 16px 0 4px; padding: 16px; border-radius: var(--c-radius);
@@ -1784,11 +1994,14 @@ textarea.report-textarea {
   display: flex; align-items: center; justify-content: flex-start; gap: 9px;
   font: inherit; font-size: 0.88rem; font-weight: 600; line-height: 1.25; text-align: left;
   color: #205b3c; background: #edf5ef; cursor: pointer;
-  box-shadow: none;
+  /* A darker, 2px-looking edge that reads as a button (the app's solid tile green on the pale fill is about 4.75:1, 5.3:1 on white): the
+     1px border keeps the box size, the inset shadow adds the second pixel. */
+  border-color: rgb(var(--tile-accent-rgb));
+  box-shadow: inset 0 0 0 1px rgb(var(--tile-accent-rgb));
   transition: background 120ms ease, border-color 120ms ease, transform 120ms ease;
 }
-.community-verify:hover { background: #e3efe7; border-color: rgba(var(--forest-rgb), 0.62); }
-.community-verify:active { transform: translateY(1px); background: #dcebe1; }
+.community-verify:hover { background: #e3efe7; }
+.community-verify:active { transform: translateY(1px); background: var(--tile-press-bg); border-color: var(--tile-press-border); box-shadow: inset 0 0 0 1px var(--tile-press-border); }
 .community-verify-icon { width: 20px; height: 20px; flex: none; }
 .community-verify-copy { min-width: 0; flex: 1; display: grid; gap: 1px; }
 .community-verify-copy strong { font-size: 0.88rem; font-weight: 650; }
@@ -1818,7 +2031,9 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
   transition: background 120ms ease, border-color 120ms ease, transform 120ms ease;
 }
 .community-chip:hover { background: #f7faf7; border-color: rgba(var(--forest-rgb), 0.25); }
-.community-chip:active { transform: scale(0.985); background: #eff5ee; }
+/* The pressed fill and border are the shared press tokens (css/base.css), so a chip, a verify button and a Nearby row
+   press alike. A chip is not a tile: it keeps its own small sink and takes no tile shadow. */
+.community-chip:active { transform: scale(var(--tile-press-scale)); background: var(--tile-press-bg); border-color: var(--tile-press-border); }
 .community-chip.is-chosen { border-color: var(--tree); background: #f1f7f2; }
 .community-chip-icon {
   width: 16px; height: 16px; flex-shrink: 0; border-radius: 6px;
@@ -1860,6 +2075,8 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 /* Non-interactive "you reported this" clue inside a Nearby list row (the row itself is the button). */
 .nearest-community-slot { flex: none; margin-left: 6px; }
 .nearest-community-slot:empty { display: none; }
+/* A slot holding only the high-value wording (visually hidden) takes no space of its own. */
+.nearest-community-slot:not(:has(.nearest-community-clue)) { margin-left: 0; }
 .nearest-community-clue { display: inline-flex; align-items: center; color: #1f4d29; }
 .nearest-community-clue .community-icon { width: 16px; height: 16px; }
 .nearest-community-clue-problem { color: #5c4600; }
@@ -1873,20 +2090,21 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
    in step. After a check the row plays a short reward: the border flashes to full strength and settles to the
    resting border, the row pulses once, the badge pulses a beat later with one ring. Transform and opacity only. A
    report gets the same reward in amber and keeps its resting ring for as long as it stands. */
-.nearest-item.is-verified, .nearest-item.is-reported, .nearest-item.is-just-verified, .nearest-item.is-just-reported { position: relative; isolation: isolate; }
-.nearest-item.is-verified::before, .nearest-item.is-reported::before, .nearest-item.is-just-verified::before, .nearest-item.is-just-reported::before {
+.nearest-item.is-verified, .nearest-item.is-reported, .nearest-item.is-just-verified, .nearest-item.is-just-reported, .community-log-item.is-verified, .community-log-item.is-reported { position: relative; isolation: isolate; }
+.nearest-item.is-verified::before, .nearest-item.is-reported::before, .nearest-item.is-just-verified::before, .nearest-item.is-just-reported::before, .community-log-item.is-verified::before, .community-log-item.is-reported::before {
   content: ""; position: absolute; inset: -1px; z-index: -1; border-radius: inherit; pointer-events: none;
   border: 2px solid var(--verified-green); opacity: 0.55;
 }
-.nearest-item.is-reported::before, .nearest-item.is-just-reported::before { border-color: var(--reported-amber); }
+.nearest-item.is-reported::before, .nearest-item.is-just-reported::before, .community-log-item.is-reported::before { border-color: var(--reported-amber); }
 /* The ring sits over the row's own 1px border, so a coloured border underneath would tint it (the green hover and
    pressed border turned the amber ring olive). A ring row therefore has no border colour of its own, at rest, hovered
    and pressed; its fill and shadow still change. The :is() forms out-rank the later .nearest-item:hover / :active and
    .out-of-radius rules in css/map-ui.css by specificity, with no !important. */
-.nearest-item:is(.is-verified, .is-reported, .is-just-verified, .is-just-reported),
-.nearest-item:is(.is-verified, .is-reported, .is-just-verified, .is-just-reported):is(:hover, :active),
-.nearest-item.out-of-radius:is(.is-verified, .is-reported, .is-just-verified, .is-just-reported),
-.nearest-item.out-of-radius:is(.is-verified, .is-reported, .is-just-verified, .is-just-reported):is(:hover, :active) { border-color: transparent; }
+.community-log-item:is(.is-verified, .is-reported),
+.nearest-item:is(.is-high-value, .is-verified, .is-reported, .is-just-verified, .is-just-reported),
+.nearest-item:is(.is-high-value, .is-verified, .is-reported, .is-just-verified, .is-just-reported):is(:hover, :active),
+.nearest-item.out-of-radius:is(.is-high-value, .is-verified, .is-reported, .is-just-verified, .is-just-reported),
+.nearest-item.out-of-radius:is(.is-high-value, .is-verified, .is-reported, .is-just-verified, .is-just-reported):is(:hover, :active) { border-color: transparent; }
 .nearest-item.is-just-verified, .nearest-item.is-just-reported { animation: nearest-row-pulse 480ms ease-out; }
 .nearest-item.is-just-verified::before, .nearest-item.is-just-reported::before { animation: nearest-wash 2340ms ease-out; }
 .nearest-item.is-just-verified .nearest-community-clue, .nearest-item.is-just-reported .nearest-community-clue { position: relative; animation: nearest-badge-pulse 560ms 140ms cubic-bezier(0.34, 1.4, 0.64, 1) backwards; }
@@ -1898,6 +2116,10 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 @keyframes nearest-wash { 0% { opacity: 0; } 10% { opacity: 1; } 48% { opacity: 1; } 100% { opacity: 0.55; } }
 @keyframes nearest-badge-pulse { 0% { transform: none; } 45% { transform: scale(1.3); } 75% { transform: scale(0.96); } 100% { transform: none; } }
 @keyframes nearest-badge-ring { 0% { opacity: 0.55; transform: scale(0.7); } 100% { opacity: 0; transform: scale(1.9); } }
+/* A beyond-radius row no longer carries row opacity (0.85), which used to dim its ring along with everything else:
+   its resting ring keeps the same rendered strength (0.55 x 0.85) so it looks as it did. */
+.nearest-item.out-of-radius.is-verified:not(.is-just-verified)::before,
+.nearest-item.out-of-radius.is-reported:not(.is-just-reported)::before { opacity: 0.4675; }
 @media (prefers-reduced-motion: reduce) {
   .nearest-item.is-just-verified, .nearest-item.is-just-reported { animation: none; }
   .nearest-item.is-just-verified::before, .nearest-item.is-just-reported::before { animation: none; opacity: 1; }
@@ -1905,6 +2127,35 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
   .nearest-item.is-just-verified .nearest-community-clue, .nearest-item.is-just-reported .nearest-community-clue,
   .nearest-item.is-just-verified .nearest-community-clue::after, .nearest-item.is-just-reported .nearest-community-clue::after { animation: none; }
 }
+/* A tree that could still earn this walker something (nobody has checked it, or it needs a second check) keeps a
+   thin gold edge and a faint glow, the same gold as its map pin's. A pseudo-element under the row's content, like
+   the verified border, so the row's size and its own border never change; static, so reduced motion needs no
+   variant. Never alongside is-verified: the walker's own check ends it, and the verified rules take the row over. */
+.nearest-item.is-high-value:not(.is-verified, .is-reported, .is-just-verified, .is-just-reported) { position: relative; isolation: isolate; }
+.nearest-item.is-high-value:not(.is-verified, .is-reported, .is-just-verified, .is-just-reported)::before {
+  content: ""; position: absolute; inset: -1px; z-index: -1; border-radius: inherit; pointer-events: none;
+  /* The same cue as the map pin: its ring (--c-reward's gold at the pin ring's strength) and its soft gold glow. */
+  border: 1.75px solid rgba(var(--c-reward-rgb), 0.7); box-shadow: 0 0 6px 1px rgba(var(--c-reward-halo-rgb), 0.45);
+}
+/* The check card of a high-value tree takes the same gold edge as its Nearby row (--c-reward again, deliberately),
+   and its one plain sentence reads as part of the card. Never on a tree the walker has reported, never on places. */
+/* Only the [data-tier] form matters: an untiered card is an answered one, which is never high value, and
+   .tree-detail .community-check (below) would out-rank a plain-class form. The 0.75px spread plus the card's 1px
+   border make the 1.75px ring of the Nearby row; keep the two in step. */
+.community-check.community-check-high-value[data-tier] {
+  border-color: rgba(var(--c-reward-rgb), 0.7);
+  box-shadow: 0 0 0 0.75px rgba(var(--c-reward-rgb), 0.7), 0 0 6px 1px rgba(var(--c-reward-halo-rgb), 0.45);
+}
+/* A little more room inside the gold card: wider sides always, a taller bottom once it is open (the top keeps its 12px so Verify stays within reach of its attention cue in a short window) (the far folded row stays a slim row). */
+.tree-detail .community-check.community-check-high-value { padding-left: 16px; padding-right: 16px; }
+.tree-detail .community-check.community-check-high-value:not([data-tier="far"]) { padding-bottom: 16px; }
+/* The header clips to 80px; the sentence replaces a one-line subtitle and must never be cut, whatever the text size. */
+.community-check-high-value .community-head:not(.community-head-reported) { max-height: 20rem; overflow: visible; margin-bottom: 10px; }
+.community-high-value-note { color: var(--ink); line-height: 1.3; }
+.community-high-value-far-note { margin: 0 0 8px; font-size: 0.82rem; line-height: 1.3; font-weight: 500; color: var(--ink); }
+.community-check:not([data-tier="far"]) .community-high-value-far-note { display: none; }
+.community-quiet-subrow { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
+.community-quiet-subrow .community-high-value-lead { display: inline-flex; }
 .community-status-problem-chip { border-color: #d9a21b; background: var(--gold-tint); color: #5c4600; }
 .community-place-confirmed-marker { display: flex; align-items: center; gap: 7px; margin: 6px 0 12px; padding: 7px 9px; border: 1px solid rgba(var(--forest-rgb), 0.18); border-radius: 8px; background: #f1f7f2; color: var(--action-solid); font-size: 0.78rem; font-weight: 700; line-height: 1.25; }
 .community-place-confirmed-marker .community-icon { width: 16px; height: 16px; flex: none; }
@@ -1916,7 +2167,7 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 
 @keyframes community-pop { from { opacity: 0; transform: translateY(4px) scale(0.98); } to { opacity: 1; transform: none; } }
 @keyframes community-status-badge-in { from { opacity: 0; transform: translateY(-3px) scale(0.86); box-shadow: 0 0 0 0 rgba(var(--forest-rgb), 0); } 65% { opacity: 1; transform: translateY(0) scale(1.05); box-shadow: 0 0 0 4px rgba(var(--forest-rgb), 0.12); } to { transform: none; box-shadow: 0 0 0 0 rgba(var(--forest-rgb), 0); } }
-@media (prefers-reduced-motion: reduce) { .community-mine, .community-mine .community-points-chip { animation: none; } button.community-more > .community-icon { transition: none; } .community-verify, .community-chip, .community-verified-detail, .community-place-confirmed-marker-attention, .community-verified-chip { animation: none; transition: none; } .community-head { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .community-mine, .community-mine .community-points-chip { animation: none; } button.community-more > .community-icon { transition: none; } .community-verify, .community-chip, .community-verified-detail, .community-place-confirmed-marker-attention, .community-verified-chip { animation: none; transition: none; } .community-verify:active, .community-chip:active { transform: none; } .community-head { transition: none; } }
 
 /* Feedback screen: add a missing tree */
 .community-new-tree {
@@ -1985,7 +2236,7 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
    (the shared --tile-* tokens, css/base.css), and the same hover, pressed and focus states below. */
 .community-log { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: var(--tile-gap); }
 .community-log-item {
-  position: relative; display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 4px 10px; align-items: center;
+  position: relative; display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 4px 10px; align-items: center;
   padding: var(--tile-padding); border: 1px solid var(--tile-border); border-radius: var(--tile-radius);
   background: var(--surface); box-shadow: var(--tile-shadow); transition: var(--tile-transition); min-height: var(--finds-tile-height);
 }
@@ -2185,6 +2436,49 @@ details.technical-details summary::before {
 
 details.technical-details[open] summary::before {
   transform: rotate(90deg);
+}
+
+.search-examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.search-example {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px 0 10px;
+  border: 1px solid var(--border-accent);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--accent-ink);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.search-example:hover {
+  background: var(--surface-tint);
+}
+
+.search-example:focus-visible {
+  outline: 3px solid var(--accent-ink);
+  outline-offset: 2px;
+}
+
+.search-example-icon {
+  display: inline-flex;
+}
+
+.search-example-icon .app-icon {
+  width: calc(22px * var(--icon-scale));
+  height: calc(22px * var(--icon-scale));
 }
 
 .nearby-heading {
@@ -2485,7 +2779,7 @@ dd {
 .community-outcome-far { background: var(--gold-tint, #fbf6e3); color: #6b4a00; }
 
 /* A report the server refused: say why, and offer to send it again. */
-.community-log-error { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; margin-top: 6px; color: #8a2c0d; font-size: .8rem; line-height: 1.35; }
+.community-log-error { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; margin-top: 12px; color: #8a2c0d; font-size: .8rem; line-height: 1.35; }
 .community-outcome-failed { background: #fbe9e4; color: #8a2c0d; }
 
 /* Optional sign-in card on the Community screen: the text and the button sit together in one card. */
@@ -2522,7 +2816,9 @@ dd {
 .community-mine-details summary strong { flex: 1; min-width: 0; }
 .community-mine-details p { margin: 8px 0 2px 32px; }
 /* Your Finds is a list of tiles like Nearby's, so it has no card around it: tiles inside a card would be cards inside a
-   card. The heading and the filter pills stay above the tiles, which sit on the panel as the Nearby rows do. */
+   card. The heading and the filter pills stay above the tiles, which sit on the panel as the Nearby rows do. The generic
+   .settings-section card rule (above, near the top of this file) draws a card around any section that does not reset it,
+   so this section must reset overflow, padding, border, border-radius, background and box-shadow: keep the two in step. */
 .community-reports { overflow: visible; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
 .community-reports > .settings-section-title { display: flex; align-items: center; gap: 4px; margin: 0; padding: 10px 2px; font-size: 1.05rem; font-weight: 800; color: var(--ink); }
 .community-reports > #communityLog { padding: 0; }
@@ -2533,19 +2829,46 @@ dd {
 .community-log-item:has(.community-log-name a):hover {
   background: var(--tile-hover-bg); border-color: var(--tile-hover-border); box-shadow: var(--tile-hover-shadow); transform: translateY(-1px);
 }
-.community-log-item:has(.community-log-name a):active:not(:has(.community-issue-link:active, .community-link:active)) {
+.community-log-item:has(.community-log-name a):active:not(:has(.community-issue-link:active, .community-link:active, .community-find-toggle:active)) {
   background: var(--tile-press-bg); border-color: var(--tile-press-border); box-shadow: var(--tile-press-shadow); transform: scale(var(--tile-press-scale));
 }
 @media (prefers-reduced-motion: reduce) {
-  .community-log-item:has(.community-log-name a):active:not(:has(.community-issue-link:active, .community-link:active)) { transform: none; }
+  .community-log-item:has(.community-log-name a):hover { transform: none; }
+  .community-log-item:has(.community-log-name a):active:not(:has(.community-issue-link:active, .community-link:active, .community-find-toggle:active)) { transform: none; }
 }
 .community-log-item:has(.community-log-name a:focus-visible) { outline: 2px solid var(--tree); outline-offset: 2px; }
+/* A Your Finds tile the user's own status marks wears the Nearby ring (see the ring rules by .nearest-item.is-verified):
+   no border colour of its own, hovered or pressed either. Written with :has() to out-rank the link tile's states above.
+   The doubled class lifts it level with the pressed rule's :not(:has(...)), which would otherwise tint the ring green.
+   There is no just-checked animation here; the resting ring shows with reduced motion too. */
+.community-log-item.community-log-item:is(.is-verified, .is-reported):has(.community-log-name a):is(:hover, :active) { border-color: transparent; }
 /* The link's own ring is dropped only where :has() lets the tile show its ring instead; a WebView without :has()
    keeps the link's own focus indicator. */
 @supports selector(:has(a)) {
   .community-log-name a:focus-visible { outline: none; }
 }
 .community-issue-link, .community-log-item .community-link { position: relative; z-index: 1; }
+/* Points on a find: a 44px-tall disclosure (chip and chevron) at the right of the pill row, its target reaching down into the
+   tile's padding so the tile keeps its height, opening a plain explanation under the text column. */
+.community-log-item .community-find-toggle { grid-column: 3; grid-row: 2; align-self: center; margin: -4px 0 -16px; }
+.community-log-item .community-log-main { grid-column: 2 / -1; }
+.community-log-item .community-find-points { grid-column: 2 / -1; min-width: 0; }
+.community-issue-link { grid-column: 2 / -1; margin-top: 12px; }
+.community-find-toggle { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; gap: 2px; min-width: 44px; min-height: 44px; padding: 0; border: 0; background: none; font: inherit; color: var(--muted); cursor: pointer; }
+.community-find-toggle > .community-icon { width: 16px; height: 16px; flex: none; transition: transform 160ms ease; }
+.community-find-toggle[aria-expanded="true"] > .community-icon { transform: rotate(90deg); }
+.community-find-toggle:focus-visible { outline: 2px solid var(--tree); outline-offset: 2px; border-radius: 8px; }
+.community-find-points { position: relative; z-index: 1; margin-top: 12px; font-size: 0.82rem; line-height: 1.4; color: var(--ink); overflow-wrap: anywhere; }
+.community-find-points[hidden] { display: none; }
+.community-find-points p { margin: 0 0 4px; }
+.community-find-total strong { font-size: 0.95rem; }
+.community-find-none, .community-find-later-title { color: var(--muted); }
+.community-find-later-title { font-weight: 700; margin-top: 6px; }
+.community-find-reasons { list-style: none; margin: 0 0 4px; padding: 0; display: grid; gap: 3px; }
+.community-find-reasons li { display: flex; justify-content: space-between; gap: 10px; }
+.community-find-reasons strong { flex: none; white-space: nowrap; }
+.community-find-reasons.is-later { color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .community-find-toggle > .community-icon { transition: none; } }
 .community-empty-filter { display: block; margin-top: 12px; padding: 18px 16px; text-align: center; font-size: 0.86rem; line-height: 1.4; color: var(--muted); }
 .community-account-card .community-recover { margin: 0; padding: 8px 0 0; border: 0; border-top: 1px solid rgba(0, 0, 0, 0.08); border-radius: 0; background: none; }
 .community-account-card .community-recover summary { font-weight: 600; font-size: 0.86rem; color: var(--muted); }
@@ -2881,11 +3204,15 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   gap: 8px;
   margin: 0;
   padding: 18px 16px;
-  border: 1px dashed var(--border-soft);
+  border: 1px dashed rgba(46, 58, 70, 0.45);
   border-radius: 14px;
   background: transparent;
   color: var(--muted);
   line-height: 1.5;
+}
+
+.search-results .empty > p {
+  margin: 0;
 }
 
 .search-results .empty::before {
@@ -3441,7 +3768,15 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   content: ""; position: absolute; inset: -1px; border: 2px solid rgba(var(--forest-rgb), 0.5); border-radius: inherit; pointer-events: none;
   animation: community-verify-hint 1.5s ease-out 2;
 }
-.community-check.community-nudge-pulse .community-verify-hint::after { animation: none; display: none; }
+.community-check.community-nudge-pulse .community-verify-hint::after, .community-check.community-nudge-pulse .community-verify-hint::before { animation: none; display: none; }
+/* On a high-value tree, in range, the same two cycles carry a soft glint across the button: a pseudo-element's
+   opacity only, in step with the ring, so there is one timeline, not two. Nothing here runs under reduced motion. */
+.community-check-high-value .community-verify.community-verify-hint::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, 0.45) 50%, transparent 70%);
+  animation: community-verify-sheen 1.5s ease-in-out 2;
+}
+@keyframes community-verify-sheen { 0%, 100% { opacity: 0; } 50% { opacity: 0.5; } }
 @keyframes community-verify-hint { 0% { opacity: 0.7; transform: scale(1); } 100% { opacity: 0; transform: scale(1.07, 1.28); } }
 
 /* A move or fold that must happen at once (first render, reduced motion, content above the reader). */
@@ -3457,7 +3792,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   .community-check[data-tier] .community-here-cue, .community-pointer-slot, .community-pointer-slot.is-shown,
   .community-placeholder, .community-placeholder.is-shown, .community-check .community-quiet-chevron { transition: none !important; }
   .community-check.community-highlight { animation: none; outline: 2px solid var(--tree); outline-offset: 2px; }
-  .community-verify.community-verify-hint::after { animation: none; display: none; }
+  .community-verify.community-verify-hint::after, .community-check-high-value .community-verify.community-verify-hint::before { animation: none; display: none; }
 }
 .community-body .community-correct { width: 100%; margin-top: 8px; }
 /* Unavailable is shown by the dashed border, flat background and grey icon, never by dimming the

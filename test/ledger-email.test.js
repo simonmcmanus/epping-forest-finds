@@ -658,3 +658,19 @@ test("a blank manual edition with no editions in reports/ fails with a clear err
     /No Ledger editions found in reports\//,
   );
 });
+
+test("events come first among the item sections, above shops and road closures, with grazing last", () => {
+  const html = campaign({ editionHtml, mapUrl: "https://site.test/m.png" }).htmlContent;
+  const at = (title) => {
+    const i = html.indexOf(`>${title}</`);
+    assert.ok(i >= 0, `missing section: ${title}`);
+    return i;
+  };
+  const events = at("Events in the forest");
+  const shops = at("Shops, cafés, restaurants &amp; pubs");
+  const road = at("Road closures &amp; access");
+  const cattle = at("Where the cattle are grazing");
+  assert.ok(events < shops, "events above shops");
+  assert.ok(events < road, "events above road closures");
+  assert.ok(Math.max(shops, road) < cattle, "grazing stays last");
+});

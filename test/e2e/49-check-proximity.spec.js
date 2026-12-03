@@ -98,7 +98,8 @@ test.describe("Check card with no location", () => {
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
     await expect(card.locator(".community-verify")).toBeVisible();
-    await expect(card.locator(".community-range")).toContainText("You'll get 0 points from this check");
+    // Never checked (the real overlay is empty), so the sentence carries the points and the note asks for location.
+    await expect(card.locator(".community-range")).toContainText("Turn on location to earn points");
     await page.evaluate(() => {
       const data = { generatedAt: Date.now(), entries: {} };
       navigator.serviceWorker.dispatchEvent(new MessageEvent("message", { data: { type: "COMMUNITY_UPDATED", data } }));
@@ -134,19 +135,33 @@ test.describe("Check card while walking up to a tree", () => {
   // The suite default is reduced motion; the animated paths (slide, fade, hint) are what is under test here.
   test.beforeEach(async ({ page }) => { await page.emulateMedia({ reducedMotion: "no-preference" }); });
 
-  test("far, approaching and near: the card wakes up, moves to the top, and leaves a pointer where it was", async ({ page, context }) => {
+  test("an ordinary tree's far row keeps its distance and the 10 m points rule, and its approaching card the plain distance line", async ({ page, context }) => {
+    await page.route("**/api/community/overlay", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: { "tree:17338": { s: "confirmed", n: 2, t: 1 } } }) }));
     await setup(page, TREE_HASH);
     const card = page.locator(CARD);
     await expect(card).toHaveAttribute("data-tier", "far");
     await expect(card.locator(".community-quiet-toggle")).toContainText(/\d+(\.\d)? (m|km) away/);
     await expect(card.locator(".community-quiet-toggle")).toContainText("points need you within 10 m");
+    await walkTo(page, context, 120);
+    await expect(card).toHaveAttribute("data-tier", "approaching");
+    await expect(card.locator("[data-community-distance]:visible")).toContainText(/1[12]\d m away \u00b7 get within 10 m for the point/);
+  });
+
+  test("far, approaching and near: the card wakes up, moves to the top, and leaves a pointer where it was", async ({ page, context }) => {
+    await setup(page, TREE_HASH);
+    const card = page.locator(CARD);
+    await expect(card).toHaveAttribute("data-tier", "far");
+    await expect(card.locator(".community-quiet-toggle")).toContainText(/\d+(\.\d)? (m|km) away/);
+    // Nobody has checked this tree (the real overlay is empty), so the folded row shows the most it could earn
+    // as a chip in place of the usual "points need you within 10 m".
+    await expect(card.locator(".community-quiet-toggle .community-points-chip")).toHaveText("up to +2");
     await expect(card.locator(".community-quiet-toggle")).not.toContainText(/walk up to it/i);
 
     await walkTo(page, context, 120);
     await expect(card).toHaveAttribute("data-tier", "approaching");
     await expect(page.locator(USUAL_CARD)).toHaveCount(1);
     await expect(card.locator(".community-verify")).toBeVisible();
-    await expect(card.locator("[data-community-distance]:visible")).toContainText(/1[12]\d m away \u00b7 get within 10 m for the point/);
+    await expect(card.locator("[data-community-distance]:visible")).toContainText(/1[12]\d m away/);
     await expect(card.locator("[data-community-distance]:visible")).toHaveCount(1);
     await expect(page.locator(POINTER)).toBeVisible();
     await expect(card.locator(".community-verify-hint")).toHaveCount(0);
@@ -690,7 +705,7 @@ test.describe("Check card accuracy, focus and announcements", () => {
     await expect(card).toHaveAttribute("data-tier", "near");
     await page.evaluate(() => {
       document.querySelector("#inspectorBody .community-check").dataset.probe = "same-node";
-      const data = { generatedAt: Date.now(), entries: { "tree:17338": { s: "verified", n: 3 } } };
+      const data = { generatedAt: Date.now(), entries: { "tree:17338": { s: "confirmed", n: 3 } } };
       navigator.serviceWorker.dispatchEvent(new MessageEvent("message", { data: { type: "COMMUNITY_UPDATED", data } }));
     });
     await expect(page.locator(".detail-top-row .community-verified-chip")).toContainText("3");
@@ -809,7 +824,7 @@ test.describe("Check card layout across phone widths", () => {
     test(`at ${width} px a tree and a place fit their top row in far and near`, async ({ page, context }) => {
       await page.setViewportSize({ width, height: 700 });
       await page.route(OVERLAY_URL, (route) =>
-        route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: { [`tree:${FIXTURE_TREE.recordNumber}`]: { s: "verified", n: 3 } } }) }));
+        route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: { [`tree:${FIXTURE_TREE.recordNumber}`]: { s: "confirmed", n: 3 } } }) }));
       await setup(page, TREE_HASH);
       await expect(page.locator(".detail-top-row .community-verified-chip")).toBeVisible();
       const check = async (label, near) => {
@@ -943,6 +958,9 @@ test.describe("Check chip and near cue layout on phones", () => {
 
       if (width >= 360) test(`at ${width} px the ${kind} near cue is an eyebrow above the title and the subtitle stays on one line`, async ({ page, context }) => {
         await page.setViewportSize({ width, height: 800 });
+        // The ordinary card's one-line subtitle is under test, so the tree is a confirmed one: a high-value tree's
+        // subtitle is replaced by its sentence (65-high-value-trees.spec.js covers that card).
+        if (kind === "tree") await page.route("**/api/community/overlay", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: { "tree:17338": { s: "confirmed", n: 2, t: 1 } } }) }));
         if (kind === "tree") { await setup(page, TREE_HASH); await walkTo(page, context, 4); }
         else { await setup(page); await openPlace(page); await walkTo(page, context, 20); }
         await expect(page.locator(CARD)).toHaveAttribute("data-tier", "near");
@@ -1097,10 +1115,13 @@ const SNAPSHOT_NOW = new Date("2026-06-13T11:00:00Z");
 const CHIP = `${CARD} [data-community-correct]`;
 
 async function settleCheckCard(page, target = CHIP) {
+  // Let the card finish moving first (an answered card's header folds away over a transition that changes its
+  // height), so the target is scrolled to once, from its settled position.
+  await waitForUiToSettle(page);
   // Bring the target to the middle of the inspector's own scroll area, so the sheet (not the page) shows it in full.
   await page.locator(target).evaluate((el) => el.scrollIntoView({ block: "center" }));
-  await expect(page.locator(target)).toBeInViewport({ ratio: 1 });
   await waitForUiToSettle(page);
+  await expect(page.locator(target)).toBeInViewport({ ratio: 1 });
   await settleMapIconsAndDraw(page);
 }
 
@@ -1121,6 +1142,7 @@ test.describe("Tree check card chip snapshots", () => {
     await expect(page.locator(CHIP)).not.toHaveAttribute("aria-disabled", "true");
     await expect(page.locator(`${CHIP} small`)).toHaveText("It's not at the listed spot");
     await settleCheckCard(page);
+    await expect(page.locator(CARD)).toHaveClass(/community-check-high-value/); // the mocked overlay is empty, so this tree is high value
     await expect(page).toHaveScreenshot("tree-check-chip-ready.png", { fullPage: false });
   });
 
@@ -1131,6 +1153,7 @@ test.describe("Tree check card chip snapshots", () => {
     await expect(page.locator(CHIP)).toHaveAttribute("aria-disabled", "true");
     await expect(page.locator(`${CHIP} small`)).toHaveText("Waiting for a more accurate GPS fix (now 120 m)");
     await settleCheckCard(page);
+    await expect(page.locator(CARD)).toHaveClass(/community-check-high-value/); // the mocked overlay is empty, so this tree is high value
     await expect(page).toHaveScreenshot("tree-check-chip-poor-fix.png", { fullPage: false });
   });
 
@@ -1145,6 +1168,7 @@ test.describe("Tree check card chip snapshots", () => {
     await expect(page.locator("#inspectorBody .tree-detail")).toBeVisible();
     await expect(page.locator(`${CARD} .community-mine`)).toContainText("Listed spot looks wrong");
     await settleCheckCard(page, `${CARD} .community-mine`);
+    await expect(page.locator(CARD)).not.toHaveClass(/community-check-high-value/); // answered, so the cue is gone
     await expect(page).toHaveScreenshot("tree-check-chip-saved.png", { fullPage: false });
   });
 });
@@ -1166,6 +1190,7 @@ test.describe("Tree check card chip snapshot without location", () => {
     await expect(page.locator(CHIP)).toHaveAttribute("aria-disabled", "true");
     await expect(page.locator(`${CHIP} small`)).toHaveText("Turn on location, then stand next to the tree");
     await settleCheckCard(page);
+    await expect(page.locator(CARD)).toHaveClass(/community-check-high-value/); // the mocked overlay is empty, so this tree is high value
     await expect(page).toHaveScreenshot("tree-check-chip-no-location.png", { fullPage: false });
   });
 });

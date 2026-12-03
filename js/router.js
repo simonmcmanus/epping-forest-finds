@@ -626,7 +626,7 @@ function showRoutedSelection(route, item) {
   // immediately on both mobile and desktop (spec.md "Inspector modes"). Force it open (not
   // just skip minimizing) so arriving at a new linked location while the inspector was
   // already minimized doesn't stay collapsed.
-  setInspectorMinimized(false);
+  springInspectorBack({ reframe: false });
   startCompassNavigation();
   if (state.userLocation) {
     // The same choice zoomToSelection makes: while heading-up navigation is on, the camera frames the

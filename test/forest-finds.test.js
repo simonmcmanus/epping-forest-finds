@@ -329,8 +329,10 @@ function loadAppForTests({ localStorage: initialLocalStorage = {} } = {}) {
       const handlers = windowListeners.get(type);
       if (handlers) handlers.delete(handler);
     },
-    dispatchEvent(type) {
-      for (const handler of windowListeners.get(type) || []) handler({ type });
+    // The detail is both the event's `detail` (what the outbox handlers read) and spread onto the event (what the
+    // router's tests pass, such as a popstate state).
+    dispatchEvent(type, detail = {}) {
+      for (const handler of windowListeners.get(type) || []) handler({ type, detail, ...detail });
     },
     matchMedia() { return { matches: false, addEventListener() {}, removeEventListener() {} }; },
   };
@@ -401,11 +403,24 @@ function loadAppForTests({ localStorage: initialLocalStorage = {} } = {}) {
     // throwing on a missing global.
     Image: function Image() { this.complete = false; this.naturalWidth = 0; },
     URLSearchParams,
+    AbortSignal,
     URL,
     crypto: globalThis.crypto,
     localStorage,
   };
   context.globalThis = context;
+  // js/adventure.js is not loaded here (its offer logic would run on every fix), so the one question the
+  // community code asks of it is answered from the same saved state.
+  context.treeAdventureActiveTarget = () => {
+    try {
+      const active = JSON.parse(localStorage.getItem("ff-tree-adventure-active-v1") || "null");
+      return active && active.status !== "complete" ? active : null;
+    } catch { return null; }
+  };
+  context.treeAdventureTargetIsActive = (target) => {
+    const active = context.treeAdventureActiveTarget();
+    return Boolean(active && active.target === target);
+  };
 
   const script = appSource
     .replace(/\n\s*boot\(\);\s*\n/, "\n")
@@ -418,7 +433,25 @@ globalThis.__forestFindsTest = {
   // Replaces a top-level app function (a global in this sandbox) and returns the original, so a
   // test can count how often a hot path reaches an expensive helper. Restore it with the return.
   swapGlobalFunction(name, fn) { const previous = globalThis[name]; globalThis[name] = fn; return previous; },
+  // What "Try again" does first (communityIdentityRetry): forgets that the last check failed.
+  communityRetryStartsForTests() { communityIdentityFailed = false; },
+  // The account the page last heard from /api/auth/me wins over storage (js/community.js), so a test that
+  // seeds the account in storage forgets the last test's answer first.
+  forgetCommunityAccountAnswer() { communityAccountMemory = undefined; communityAccountDevicesMemory = {}; },
   setFindLandingSelectionPending(value) { findLandingSelectionPending = Boolean(value); },
+  // Back to "this page has not yet heard from /api/auth/me" (or to the answer a test wants to be in), with the
+  // remembered account and device links cleared from memory.
+  setCommunityIdentityForTests({ settled = false, failed = false, confirmed = false } = {}) {
+    communityIdentitySettled = settled;
+    communityIdentityFailed = failed;
+    communityIdentityConfirmed = confirmed;
+    communityScopeForeign = false;
+    communityAccountMemory = undefined;
+    communityAccountInflight = null;
+    communityAccountSwitching = false;
+    communityAccountDevicesMemory = {};
+    communityAccountDevicesUnsaved = false;
+  },
   drawEnvironment,
   draw,
   drawLayer,
@@ -477,6 +510,8 @@ globalThis.__forestFindsTest = {
   searchIndexEntry,
   searchMapFeatures,
   searchResultsHtml,
+  searchMissingHtml,
+  searchScreenHtml,
   searchResultName,
   searchResultTypeLabel,
   searchResultKey,
@@ -544,6 +579,7 @@ globalThis.__forestFindsTest = {
   ceilWalkingMinutes,
   formatWalkingRadius,
   ensureWalkingRadiusCoversNearest,
+  resumeWalkingRadiusGrowBackAfterTrees,
   nearbyRadiusIsEmpty,
   syncSettingsWalkSlider,
   applyWalkingRadiusGesture,
@@ -769,6 +805,7 @@ globalThis.__forestFindsTest = {
   markerPaintedRects,
   clusterBadgeGeometry,
   clusterMarkerRect,
+  markerCollisionBox,
   clusterPreviewEntries,
   clusterKindsByCategory,
   clusterOverflowEntries,
@@ -885,7 +922,38 @@ globalThis.__forestFindsTest = {
   communityMergeRemoteReports,
   communityStreaks,
   communityDisplayScore,
+  communitySubmitReport,
+  communityAvatarUrl,
+  communityReadScore,
+  pointsHudFormat,
+  pointsHudLabel,
+  pointsHudAnnouncement,
+  pointsHudDelta,
+  pointsHudAvatarUrl,
+  pointsHudCountStart,
+  pointsHudCountValue,
+  pointsHudCountRetarget,
+  pointsHudFlightKeyframes,
+  pointsHudBurstPlan,
+  pointsHudPieceKeyframes,
+  pointsHudState,
+  pointsHudTotal,
+  pointsHudSync,
+  pointsHudSyncAvatar,
+  pointsHudCelebrate,
+  pointsHudCancelAll,
+  pointsHudAbort,
+  pointsHudRefreshWaiting,
+  pointsHudOnOutboxChange,
+  pointsHudOnOutboxSent,
+  pointsHudInit,
+  pointsHudResolveIdentity,
+  pointsHudRingScale,
+  communityRefreshAccount,
+  communityAnnounce,
+  POINTS_HUD_MAX_PIECES,
   COMMUNITY_POINTS,
+  communityFindPoints,
   communityParseRecoveryCode,
   communityBadgeHtml,
   communitySectionHtml,
@@ -895,6 +963,20 @@ globalThis.__forestFindsTest = {
   communityPlaceStatusChipHtml,
   communityPlaceStatusDetailHtml,
   communityOverlay,
+  communityWriteLocal,
+  communityHighValueKind,
+  communityHighValueNote,
+  communitySubmitReport,
+  communityReadLocal,
+  communitySectionInnerHtml,
+  clusterHasHighValueTree,
+  communityPointsText,
+  communityRangeNoteText,
+  communityTreeHighValue,
+  communitySelectedTreeHighValue,
+  communityNearestRowStateClass,
+  communityNearestClueSlotHtml,
+  communityRefreshStatusSlots,
   communityPlaceIssueCache,
   appUpdateStatusHtml,
   loadTransportDepartures,
@@ -918,7 +1000,7 @@ globalThis.__forestFindsTest = {
   vm.createContext(context);
 
   const rootDir = path.join(__dirname, "..");
-  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/community.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/settings.js", "js/report.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/inspector.js"];
+  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/community.js", "js/points-hud.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/settings.js", "js/report.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/inspector.js"];
   for (const externalSrc of externalScripts) {
     const externalPath = path.join(rootDir, externalSrc);
     if (fs.existsSync(externalPath)) {
@@ -1043,7 +1125,6 @@ function resetData(app) {
   app.reconcileMarkerPauses();
   app.state.dataLoaded = true;
   app.state.selectionTransition.viewportPending = false;
-  app.state.inspectorMinimizeTransitionPending = false;
   app.state.selectionTransition.mapHeld = false;
   app.state.selectionTransition.startedAt = null;
   app.state.selectionTransition.outgoingIconLookup = null;
@@ -1239,7 +1320,9 @@ function markerScatter(count, spread, types) {
     markerItem(types[i % types.length], `m${i}`, next() * spread, next() * spread));
 }
 
-test("no two map markers overlap, however densely different categories are packed", () => {
+// Membership is by location: a group claims a neighbour only when that neighbour's own point is
+// inside the group's face footprint, so separate pins may draw over a neighbouring face.
+test("a map group's members all stand inside its face footprint", () => {
   const types = ["tree", "landmark", "cow", "path", "water"];
   const layouts = {
     dense: markerScatter(300, 260, types),
@@ -1247,21 +1330,60 @@ test("no two map markers overlap, however densely different categories are packe
     coincident: Array.from({ length: 12 }, (_, i) => markerItem(types[i % 5], `p${i}`, 50, 50)),
     sparseTrees: markerScatter(80, 1500, ["tree"]),
   };
+  const box = app.markerCollisionBox(app.pixelRatio());
   for (const [name, items] of Object.entries(layouts)) {
     app.resetMarkerGroupMemory();
     const markers = app.buildMapMarkers(markerLookup(items), markerScreen);
-    const rects = markers.map(drawnMarkerRect);
-    for (let i = 0; i < rects.length; i++) {
-      for (let j = i + 1; j < rects.length; j++) {
-        assert.equal(markerRectsOverlap(rects[i], rects[j]), false,
-          `${name}: markers ${i} and ${j} are drawn on top of each other`);
+    assert.equal(markers.reduce((n, m) => n + m.items.length, 0), items.length, `${name}: every item is in a marker`);
+    for (const marker of markers) {
+      for (const item of marker.items) {
+        const dx = item.point.x - marker.screenPt.x, dy = item.point.y - marker.screenPt.y;
+        assert.ok(dx >= -box.left && dx <= box.right && dy >= -box.top && dy <= box.top,
+          `${name}: a member stands ${dx.toFixed(1)},${dy.toFixed(1)} from its group, outside the face`);
       }
     }
   }
 });
 
+test("a neighbour standing below a map group's anchor still joins it", () => {
+  const items = [markerItem("tree", "a", 0, 0), markerItem("tree", "below", 5, 30), markerItem("tree", "above", 5, -30)];
+  app.resetMarkerGroupMemory();
+  const markers = app.buildMapMarkers(markerLookup(items), markerScreen);
+  assert.equal(markers.length, 1, "pins above and below the anchor are one group");
+  assert.equal(markers[0].items.length, 3);
+});
+
+test("two well-separated dense patches never merge into one map group", () => {
+  const patch = (prefix, x0) => markerScatter(60, 12, ["tree"]).map(({ type, item }, i) =>
+    markerItem(type, `${prefix}${i}`, x0 + item.point.x, item.point.y));
+  const items = [...patch("a", 0), ...patch("b", 300)];
+  app.resetMarkerGroupMemory();
+  const groups = app.buildMapMarkers(markerLookup(items), markerScreen).filter((m) => m.items.length > 1);
+  assert.ok(groups.length >= 2, "both patches show as groups");
+  for (const group of groups) {
+    const patches = new Set(group.items.map((item) => item.id[0]));
+    assert.equal(patches.size, 1, "a group never spans both patches");
+  }
+  assert.ok(groups.every((group) => group.items.length < 120), "no single badge swallows both patches");
+});
+
+test("a map group stays small in a wide dense scatter instead of swallowing its surroundings", () => {
+  app.resetMarkerGroupMemory();
+  const items = markerScatter(400, 400, ["tree"]);
+  const markers = app.buildMapMarkers(markerLookup(items), markerScreen);
+  const box = app.markerCollisionBox(app.pixelRatio());
+  for (const m of markers) {
+    const xs = m.items.map((i) => i.point.x), ys = m.items.map((i) => i.point.y);
+    assert.ok(Math.max(...xs) - Math.min(...xs) <= box.width + 0.01, "a group is no wider than its face");
+    assert.ok(Math.max(...ys) - Math.min(...ys) <= 2 * box.top + 0.01, "a group is no taller than its face");
+  }
+});
+
 test("tapping a dense cluster zooms to the smallest scale where its own members split into separate markers", () => {
-  const items = markerScatter(60, 40, ["tree", "landmark", "cow"]);
+  // A row of members level with each other, narrower than one face, so any seed's footprint
+  // holds them all (a group's face reaches up from its anchor, never below it).
+  const kinds = ["tree", "landmark", "cow"];
+  const items = Array.from({ length: 60 }, (_, i) => markerItem(kinds[i % 3], `r${i}`, i * 0.4, 0));
   const group = { itemsByType: {}, items: items.map(({ item }) => item) };
   for (const { type, item } of items) (group.itemsByType[type] || (group.itemsByType[type] = [])).push(item);
   const scaled = (scale) => (p) => ({ x: p.x * scale, y: p.y * scale });
@@ -1288,7 +1410,8 @@ test("tapping a dense cluster zooms to the smallest scale where its own members 
 // frames the patch from where they stand is still one badge, so only the split-scale floor gets past it.
 function denseExpandedGroupFixture() {
   resetData(app);
-  const items = markerScatter(250, 12, ["tree"]);
+  // A level row narrower than one face, so any seed's footprint holds the whole patch.
+  const items = Array.from({ length: 250 }, (_, i) => markerItem("tree", `d${i}`, i * 0.1, 6));
   const group = { itemType: "tree", items: items.map(({ item }) => item) };
   app.state.canvasVisibleWidth = 390;
   app.state.canvasVisibleHeight = 420;
@@ -1332,6 +1455,389 @@ test("Nearby with a place selected and Filters open (north-up fit): the camera l
   app.state.selected = null;
 });
 
+// The Community screen's marks go through the same grouping pass as the map's pins. communityMapMarks()
+// hands out brand new objects on every call, as the real one does.
+const COMMUNITY_TEST_LAT = 51.66;
+function withCommunityMarks(marks, pxPerStep, run) {
+  resetData(app);
+  const original = app.swapGlobalFunction("communityMapMarks", () => marks.map((mark) => ({ ...mark })));
+  // One 1e-4 degree step of longitude is pxPerStep screen pixels.
+  const setScale = (px) => {
+    const scale = px / 1e-4;
+    app.state.viewport = { scale, tx: 0, ty: 0 };
+    const origin = app.projectLonLat(0, COMMUNITY_TEST_LAT);
+    app.state.viewport.tx = 200 - origin.x * scale;
+    app.state.viewport.ty = 300 - origin.y * scale;
+  };
+  setScale(pxPerStep);
+  app.state.selected = { type: "community", item: null };
+  try {
+    run(setScale);
+  } finally {
+    app.swapGlobalFunction("communityMapMarks", original);
+    app.state.selected = null;
+    app.resetMarkerGroupMemory();
+  }
+}
+const communityMark = (key, step, kind) => ({ key, lat: COMMUNITY_TEST_LAT, lon: step * 1e-4, kind, status: "X" });
+
+test("on the Community screen, marks standing close together are one counted group and distant marks stay single", () => {
+  const marks = [
+    communityMark("a", 0, "verified"), communityMark("b", 1, "verified"), communityMark("c", 2, "questioned"),
+    communityMark("d", 3, "added"), communityMark("e", 4, "verified"), communityMark("far", 400, "questioned"),
+  ];
+  withCommunityMarks(marks, 3, () => {
+    app.resetMarkerGroupMemory();
+    const built = app.buildActiveMapMarkers(app.worldToScreen, false);
+    assert.equal(JSON.stringify(built.map((marker) => marker.items.length).sort()), "[1,5]");
+    const group = built.find((marker) => marker.items.length === 5);
+    assert.equal([...new Set(group.items.map((item) => item.kind))].sort().join(), "added,questioned,verified");
+  });
+});
+
+test("Community marks keep the same items from frame to frame, though communityMapMarks makes new objects each time", () => {
+  withCommunityMarks([communityMark("a", 0, "verified"), communityMark("b", 1, "added")], 3, (setScale) => {
+    const first = app.buildActiveMapMarkers(app.worldToScreen, false)[0].items;
+    setScale(3.01);
+    const second = app.buildActiveMapMarkers(app.worldToScreen, false)[0].items;
+    assert.equal(second.length, first.length);
+    assert.ok(second.every((item, i) => item === first[i]), "the same objects, so grouping memory can hold");
+  });
+});
+
+test("Community groups stay together while zooming (seed memory), and start fresh when the memory is cleared", () => {
+  withCommunityMarks([communityMark("a", 0, "verified"), communityMark("b", 1, "questioned")], 30, (setScale) => {
+    app.resetMarkerGroupMemory();
+    assert.equal(app.buildActiveMapMarkers(app.worldToScreen, false).length, 1, "fixture: grouped at 30px");
+    setScale(40);
+    assert.equal(app.buildActiveMapMarkers(app.worldToScreen, false).length, 1, "still one group at 40px, inside the split box");
+    app.resetMarkerGroupMemory();
+    assert.equal(app.buildActiveMapMarkers(app.worldToScreen, false).length, 2, "a fresh build at 40px splits them");
+  });
+});
+
+test("a new visit to the Community screen groups from scratch, not from the last visit's build", () => {
+  withCommunityMarks([communityMark("a", 0, "verified"), communityMark("b", 1, "questioned")], 30, (setScale) => {
+    app.resetMarkerGroupMemory();
+    app.buildActiveMapMarkers(app.worldToScreen, false);
+    setScale(40);
+    assert.equal(app.buildActiveMapMarkers(app.worldToScreen, false).length, 1, "fixture: held together by memory at 40px");
+    app.state.selected = { type: "community", item: null }; // leaving and opening the screen again
+    assert.equal(app.buildActiveMapMarkers(app.worldToScreen, false).length, 2, "the new visit shows them apart at 40px");
+  });
+});
+
+test("panning the Community marks moves them instead of regrouping every frame", () => {
+  withCommunityMarks([communityMark("a", 0, "verified"), communityMark("b", 1, "questioned"), communityMark("c", 300, "added")], 3, () => {
+    app.resetMarkerGroupMemory();
+    withCountedCalls(["buildMapMarkers"], (counts) => {
+      app.buildActiveMapMarkers(app.worldToScreen, false);
+      for (let step = 1; step <= 20; step += 1) {
+        app.state.viewport.tx += 5;
+        app.buildActiveMapMarkers(app.worldToScreen, false);
+      }
+      assert.equal(counts.buildMapMarkers, 1);
+    });
+  });
+});
+
+// The real communityMapMarks() on the Community screen, fed from storage. Each test below changes one input of
+// it and checks the marks the map would draw (the lookup the draw and the hit test both use), so a change that
+// the lookup's cache failed to notice shows as a mark that did not move.
+const COMMUNITY_LOG_KEY_FOR_TEST = "ff-community-local-v1";
+const COMMUNITY_STORAGE_KEYS_FOR_TEST = ["ff-community-local-v1", "ff-community-local-v1:devtwo", "ff-community-local-v1:abcdefghij0123456789wxyz", "ff-community-device-v1", "ff-community-account-v1", "ff-community-account-devices-v1", "ff-community-linked-v1"];
+const communityStoredMark = (id, status, lon, extra = {}) => ({ id, status, ts: 1, lat: COMMUNITY_TEST_LAT, lon, ...extra });
+function communityGlobal(name) {
+  const fn = app.swapGlobalFunction(name, null);
+  app.swapGlobalFunction(name, fn);
+  return fn;
+}
+function communityDrawnKeys() {
+  return Object.values(app.activeIconLookup()).flatMap((set) => [...set]).map((item) => item.key).sort();
+}
+async function withLiveCommunityScreen(storage, run) {
+  resetData(app);
+  const saved = COMMUNITY_STORAGE_KEYS_FOR_TEST.map((key) => [key, app.localStorage.getItem(key)]);
+  COMMUNITY_STORAGE_KEYS_FOR_TEST.forEach((key) => app.localStorage.removeItem(key));
+  Object.entries(storage).forEach(([key, value]) => app.localStorage.setItem(key, typeof value === "string" ? value : JSON.stringify(value)));
+  const onlineBefore = app.navigator.onLine;
+  app.forgetCommunityAccountAnswer();
+  app.windowStub.dispatchEvent("storage", { key: null });
+  app.state.selected = { type: "community", item: null };
+  try {
+    await run();
+  } finally {
+    COMMUNITY_STORAGE_KEYS_FOR_TEST.forEach((key) => app.localStorage.removeItem(key));
+    saved.forEach(([key, value]) => { if (value != null) app.localStorage.setItem(key, value); });
+    app.navigator.onLine = onlineBefore;
+    app.state.selected = null;
+    app.state.trees = [];
+    app.forgetCommunityAccountAnswer();
+    app.swapGlobalFunction("fetch", async () => { throw new Error("fetch should not run in tests"); });
+    app.windowStub.dispatchEvent("storage", { key: null });
+    app.resetMarkerGroupMemory();
+  }
+}
+const ONE_MARK_LOG = { [COMMUNITY_LOG_KEY_FOR_TEST]: { "tree:1": communityStoredMark("a", "VERIFIED", 0) } };
+const SECOND_DEVICE_LOG = { "ff-community-local-v1:devtwo": { "tree:9": communityStoredMark("z", "VERIFIED", 5e-4) } };
+
+test("Community marks are read once, not on every frame or hit test, while nothing they depend on changes", async () => {
+  const log = Object.fromEntries(Array.from({ length: 300 }, (_, i) => [`tree:${i}`, communityStoredMark(`m${i}`, "VERIFIED", i * 1e-4)]));
+  await withLiveCommunityScreen({ [COMMUNITY_LOG_KEY_FOR_TEST]: log }, () => {
+    withCountedCalls(["communityMapMarks"], (counts) => {
+      for (let frame = 0; frame < 60; frame += 1) app.activeIconLookup();
+      assert.equal(counts.communityMapMarks, 1, "sixty frames and hit tests read the marks once");
+      assert.equal(communityDrawnKeys().length, 300);
+    });
+  });
+});
+
+test("a report saved on this device redraws on the Community screen", async () => {
+  await withLiveCommunityScreen(ONE_MARK_LOG, () => {
+    assert.equal(communityDrawnKeys().join(), "tree:1");
+    const local = communityGlobal("communityReadLocal")();
+    local["tree:2"] = communityStoredMark("b", "NOT_HERE", 1e-4);
+    communityGlobal("communityWriteLocal")(local);
+    assert.equal(communityDrawnKeys().join(), "tree:1,tree:2");
+  });
+});
+
+test("a report written by another tab redraws on the Community screen", async () => {
+  await withLiveCommunityScreen(ONE_MARK_LOG, () => {
+    assert.equal(communityDrawnKeys().join(), "tree:1");
+    // Another tab writes straight to storage; this tab only hears the "storage" event.
+    app.localStorage.setItem(COMMUNITY_LOG_KEY_FOR_TEST, JSON.stringify({ "tree:1": communityStoredMark("a", "VERIFIED", 0), "tree:3": communityStoredMark("c", "NOT_HERE", 2e-4) }));
+    app.windowStub.dispatchEvent("storage", { key: COMMUNITY_LOG_KEY_FOR_TEST });
+    assert.equal(communityDrawnKeys().join(), "tree:1,tree:3");
+  });
+});
+
+test("another tab linking a device, signing out or clearing storage redraws the Community marks", async () => {
+  await withLiveCommunityScreen({ ...ONE_MARK_LOG, ...SECOND_DEVICE_LOG, "ff-community-device-v1": "deviceone", "ff-community-account-v1": { signedIn: true, account: "acct1" } }, () => {
+    assert.equal(communityDrawnKeys().join(), "tree:1", "signed in, no device linked yet");
+    app.localStorage.setItem("ff-community-account-devices-v1", JSON.stringify({ acct1: "devtwo" }));
+    app.windowStub.dispatchEvent("storage", { key: "ff-community-account-devices-v1" });
+    assert.equal(communityDrawnKeys().join(), "tree:9", "the account's own device history");
+    app.localStorage.setItem("ff-community-account-v1", JSON.stringify({ signedIn: false }));
+    app.windowStub.dispatchEvent("storage", { key: "ff-community-account-v1" });
+    assert.equal(communityDrawnKeys().join(), "tree:1", "signed out in the other tab");
+    app.localStorage.removeItem("ff-community-local-v1");
+    app.windowStub.dispatchEvent("storage", { key: null });
+    assert.equal(communityDrawnKeys().length, 0, "another tab clearing storage empties the marks");
+  });
+});
+
+test("another tab restoring a recovery code redraws the Community marks for the device that tab now uses", async () => {
+  const code = "abcdefghij0123456789wxyz";
+  await withLiveCommunityScreen({
+    ...ONE_MARK_LOG,
+    [`ff-community-local-v1:${code}`]: { "tree:9": communityStoredMark("z", "VERIFIED", 5e-4) },
+    "ff-community-device-v1": "deviceone",
+    "ff-community-account-devices-v1": { acct1: code },
+    "ff-community-account-v1": { signedIn: true, account: "acct1" },
+  }, () => {
+    assert.equal(communityDrawnKeys().join(), "tree:9");
+    app.localStorage.setItem("ff-community-device-v1", code);
+    app.windowStub.dispatchEvent("storage", { key: "ff-community-device-v1" });
+    assert.equal(communityDrawnKeys().join(), "tree:1", "the code is that browser's own id, so its own history");
+  });
+});
+
+test("signing in and out on this tab redraws the Community marks for that account's history", async () => {
+  await withLiveCommunityScreen({
+    ...ONE_MARK_LOG, ...SECOND_DEVICE_LOG,
+    "ff-community-device-v1": "deviceone",
+    "ff-community-account-devices-v1": { acct1: "devtwo" },
+    "ff-community-linked-v1": "devtwo|acct1",
+  }, async () => {
+    app.navigator.onLine = true;
+    const renderAccount = app.swapGlobalFunction("communityRenderAccount", () => {}); // the account card is not what is under test
+    const account = (body) => app.swapGlobalFunction("fetch", async () => ({ ok: true, json: async () => body }));
+    assert.equal(communityDrawnKeys().join(), "tree:1");
+    account({ signedIn: true, account: "acct1" });
+    assert.equal(await communityGlobal("communityRefreshAccountOnce")(), "ok");
+    assert.equal(communityDrawnKeys().join(), "tree:9", "signed in: the account's own device history");
+    account({ signedIn: false });
+    assert.equal(await communityGlobal("communityRefreshAccountOnce")(), "ok");
+    assert.equal(communityDrawnKeys().join(), "tree:1", "signed out: this browser's history again");
+    app.swapGlobalFunction("communityRenderAccount", renderAccount);
+  });
+});
+
+test("linking an account to a device on this tab redraws the Community marks", async () => {
+  await withLiveCommunityScreen({
+    ...ONE_MARK_LOG, ...SECOND_DEVICE_LOG,
+    "ff-community-device-v1": "deviceone",
+    "ff-community-account-v1": { signedIn: true, account: "acct1" },
+  }, () => {
+    assert.equal(communityDrawnKeys().join(), "tree:1", "signed in, not linked yet");
+    communityGlobal("communitySaveAccountDevice")("acct1", "devtwo");
+    assert.equal(communityDrawnKeys().join(), "tree:9");
+  });
+});
+
+test("restoring a recovery code on this tab redraws the Community marks for the device it now uses", async () => {
+  const code = "abcdefghij0123456789wxyz";
+  await withLiveCommunityScreen({
+    ...ONE_MARK_LOG,
+    [`ff-community-local-v1:${code}`]: { "tree:9": communityStoredMark("z", "VERIFIED", 5e-4) },
+    "ff-community-device-v1": "deviceone",
+    "ff-community-account-devices-v1": { acct1: code },
+    "ff-community-account-v1": { signedIn: true, account: "acct1" },
+  }, async () => {
+    app.navigator.onLine = true;
+    const input = app.documentStub.getElementById("communityRestoreInput");
+    const inputValue = input.value;
+    input.value = code;
+    const drawnAtAdopt = [];
+    const adopt = app.swapGlobalFunction("communityAdoptServerReports", async () => { drawnAtAdopt.push(communityDrawnKeys().join()); return 0; });
+    const open = app.swapGlobalFunction("communityOpenContributions", async () => {});
+    try {
+      assert.equal(communityDrawnKeys().join(), "tree:9", "the account's own device (the code) is the scope before the restore");
+      await communityGlobal("communityRestore")();
+      assert.equal(drawnAtAdopt[0], "tree:9");
+      assert.equal(communityDrawnKeys().join(), "tree:1", "the code is now this browser's own id, so its own history");
+    } finally {
+      app.swapGlobalFunction("communityAdoptServerReports", adopt);
+      app.swapGlobalFunction("communityOpenContributions", open);
+      input.value = inputValue;
+    }
+  });
+});
+
+test("marks for trees the register has not loaded yet appear on the Community screen once the trees arrive", async () => {
+  await withLiveCommunityScreen({ [COMMUNITY_LOG_KEY_FOR_TEST]: { "tree:77": { id: "r", status: "VERIFIED", ts: 1 }, "tree:1": communityStoredMark("a", "VERIFIED", 0) } }, () => {
+    assert.equal(communityDrawnKeys().join(), "tree:1", "no position yet for tree 77");
+    app.state.trees = [{ recordNumber: 77, id: 77, latitude: COMMUNITY_TEST_LAT, longitude: 1e-3 }];
+    assert.equal(communityDrawnKeys().join(), "tree:1,tree:77");
+  });
+});
+
+test("a mark placed from a tree record moves to the tree's new position when the register's trees are replaced after the map was built", async () => {
+  await withLiveCommunityScreen({ [COMMUNITY_LOG_KEY_FOR_TEST]: { "tree:77": { id: "r", status: "VERIFIED", ts: 1 } } }, () => {
+    const lonOf = () => [...communityGlobal("communityMapMarks")().map((mark) => mark.lon)];
+    app.state.trees = [{ recordNumber: 77, id: 77, latitude: COMMUNITY_TEST_LAT, longitude: 1e-3 }];
+    assert.deepEqual(lonOf(), [1e-3]);
+    app.state.trees = [{ recordNumber: 77, id: 77, latitude: COMMUNITY_TEST_LAT, longitude: 2e-3 }, { recordNumber: 5, id: 5, latitude: COMMUNITY_TEST_LAT, longitude: 3e-3 }];
+    assert.deepEqual(lonOf(), [2e-3], "the replacement trees place the mark");
+    app.state.trees = [{ recordNumber: 5, id: 5, latitude: COMMUNITY_TEST_LAT, longitude: 3e-3 }];
+    assert.deepEqual(lonOf(), [], "a register without the tree leaves the mark unplaced");
+    const same = [{ recordNumber: 77, id: 77, latitude: COMMUNITY_TEST_LAT, longitude: 4e-3 }];
+    app.state.trees = same;
+    assert.deepEqual(lonOf(), [4e-3]);
+    same.push({ recordNumber: 78, id: 78, latitude: COMMUNITY_TEST_LAT, longitude: 5e-3 });
+    assert.deepEqual(lonOf(), [4e-3], "the same array grown by one tree still places the mark");
+  });
+});
+
+test("a burst of writes from another tab frames the Community marks once, on the latest marks", async () => {
+  await withLiveCommunityScreen(ONE_MARK_LOG, () => {
+    const framesOwn = app.swapGlobalFunction("communityFramesOwnMarksOnly", () => true);
+    const seen = [];
+    const fit = app.swapGlobalFunction("fitCommunityOwnMarks", () => { seen.push(communityGlobal("communityMapMarks")().length); });
+    try {
+      withCountedCalls([], (counts, flush) => {
+        const log = { "tree:1": communityStoredMark("a", "VERIFIED", 0) };
+        for (let n = 2; n <= 6; n += 1) {
+          log[`tree:${n}`] = communityStoredMark(`m${n}`, "NOT_HERE", n * 1e-4);
+          app.localStorage.setItem(COMMUNITY_LOG_KEY_FOR_TEST, JSON.stringify(log));
+          app.windowStub.dispatchEvent("storage", { key: COMMUNITY_LOG_KEY_FOR_TEST });
+        }
+        flush();
+        assert.deepEqual([...seen], [6], "one fit, made after the last write, framing all six marks");
+        app.windowStub.dispatchEvent("storage", { key: COMMUNITY_LOG_KEY_FOR_TEST });
+        flush();
+        assert.equal(seen.length, 2, "a later write is framed again");
+      });
+    } finally {
+      app.swapGlobalFunction("communityFramesOwnMarksOnly", framesOwn);
+      app.swapGlobalFunction("fitCommunityOwnMarks", fit);
+    }
+  });
+});
+
+async function withFitProbe(run) {
+  await withLiveCommunityScreen(ONE_MARK_LOG, () => {
+    let framesOwn = true;
+    const originalFrames = app.swapGlobalFunction("communityFramesOwnMarksOnly", () => framesOwn);
+    let fits = 0;
+    const originalFit = app.swapGlobalFunction("fitCommunityOwnMarks", () => { fits += 1; });
+    const originalDraw = app.swapGlobalFunction("requestDraw", () => {});
+    try {
+      run({ fits: () => fits, setFramesOwn: (value) => { framesOwn = value; }, changed: communityGlobal("communityMarksChanged") });
+    } finally {
+      app.swapGlobalFunction("communityFramesOwnMarksOnly", originalFrames);
+      app.swapGlobalFunction("fitCommunityOwnMarks", originalFit);
+      app.swapGlobalFunction("requestDraw", originalDraw);
+    }
+  });
+}
+
+test("closing the Community screen before the queued frame lands makes no fit, and the next visit still fits", async () => {
+  await withFitProbe(({ fits, changed }) => {
+    withCountedCalls([], (counts, flush) => {
+      changed();
+      app.state.selected = { type: "tree", item: null };
+      flush();
+      assert.equal(fits(), 0, "the screen was left before the frame");
+      app.state.selected = { type: "community", item: null };
+      changed();
+      flush();
+      assert.equal(fits(), 1, "a new visit is not blocked by the frame the old one left behind");
+    });
+  });
+});
+
+test("a user who walks into the forest before the queued frame lands is not refitted to their marks", async () => {
+  await withFitProbe(({ fits, setFramesOwn, changed }) => {
+    withCountedCalls([], (counts, flush) => {
+      changed();
+      setFramesOwn(false);
+      flush();
+      assert.equal(fits(), 0);
+    });
+  });
+});
+
+test("where animation frames are unavailable the Community fit runs at once, once", async () => {
+  await withFitProbe(({ fits, changed }) => {
+    const raf = app.swapGlobalFunction("requestAnimationFrame", undefined);
+    try {
+      changed();
+      assert.equal(fits(), 1);
+    } finally {
+      app.swapGlobalFunction("requestAnimationFrame", raf);
+    }
+  });
+});
+
+test("the Community screen's grouping never overwrites the main map's group memory", () => {
+  resetData(app);
+  const tree = (id, step) => ({ id, commonName: "Oak", ...makePoint(app, COMMUNITY_TEST_LAT, step * 1e-4) });
+  app.state.trees.push(tree("t1", 0), tree("t2", 1));
+  app.state.userLocation = makePoint(app, COMMUNITY_TEST_LAT, 0);
+  app.state.walkingDistanceMinutes = 30;
+  const frame = (px) => {
+    const scale = px / 1e-4;
+    const origin = app.projectLonLat(0, COMMUNITY_TEST_LAT);
+    app.state.viewport = { scale, tx: 200 - origin.x * scale, ty: 300 - origin.y * scale };
+  };
+  frame(30);
+  app.resetMarkerGroupMemory();
+  assert.equal(app.buildActiveMapMarkers(app.worldToScreen, false).length, 1, "fixture: the two trees are one group");
+  const original = app.swapGlobalFunction("communityMapMarks", () => [communityMark("a", 0, "verified"), communityMark("b", 1, "added")].map((m) => ({ ...m })));
+  try {
+    app.state.selected = { type: "community", item: null };
+    assert.equal(app.buildActiveMapMarkers(app.worldToScreen, false).length, 1);
+    app.state.selected = null;
+  } finally {
+    app.swapGlobalFunction("communityMapMarks", original);
+  }
+  frame(40);
+  assert.equal(app.buildActiveMapMarkers(app.worldToScreen, false).length, 1, "the trees' group memory survived the Community visit");
+  app.state.trees = [];
+});
+
 test("a cluster whose members stand on one spot never splits, so the camera keeps its normal fit", () => {
   const items = Array.from({ length: 6 }, (_, i) => markerItem("tree", `s${i}`, 10, 10));
   const group = { itemType: "tree", items: items.map(({ item }) => item) };
@@ -1369,10 +1875,9 @@ test("different categories standing on one spot become one group wherever the us
   app.state.userLocation = null;
 });
 
-test("map markers are drawn at the densest item's own point and are deterministic", () => {
-  // A row plus one outlier: the middle item has two neighbours in reach, the ends one each.
-  const items = [markerItem("tree", "a", 0, 0), markerItem("tree", "b", 40, 0), markerItem("tree", "c", 70, 0),
-    markerItem("cow", "far", 600, 600)];
+test("map markers are drawn at a member's own point and are deterministic", () => {
+  // A pair inside one face plus a far outlier: the group sits on one member, not their average.
+  const items = [markerItem("tree", "a", 0, 0), markerItem("tree", "b", 26, 0), markerItem("cow", "far", 600, 600)];
   app.resetMarkerGroupMemory();
   const first = app.buildMapMarkers(markerLookup(items), markerScreen);
   const again = app.buildMapMarkers(markerLookup(items), markerScreen);
@@ -1380,9 +1885,10 @@ test("map markers are drawn at the densest item's own point and are deterministi
     .sort((a, b) => a.at[0] - b.at[0]);
   assert.deepEqual(summary(first), summary(again), "the same view always yields the same markers");
   const group = first.find(m => m.items.length > 1);
-  assert.deepEqual(Array.from(group.items, i => i.id).sort(), ["a", "b", "c"]);
-  assert.equal(group.screenPt.x, 40, "the group sits on the densest member, not on the members' average");
-  assert.equal(group.worldPt, group.items.find(i => i.id === "b").point, "tilt scaling reads that same member");
+  assert.deepEqual(Array.from(group.items, i => i.id).sort(), ["a", "b"]);
+  assert.ok(group.items.some(i => i.point.x === group.screenPt.x && i.point.y === group.screenPt.y),
+    "the group sits on a member, not on the members' average");
+  assert.equal(group.worldPt, group.items.find(i => i.point.x === group.screenPt.x).point, "tilt scaling reads that same member");
 });
 
 // Stable groups: grouping remembers the last build, so zooming does not make items hop or split.
@@ -1392,12 +1898,15 @@ const markerBox = () => {
   const gap = 4 * dpr;
   return { w: rect.right - rect.left + gap, h: rect.bottom - rect.top + gap };
 };
+// The group face footprint relative to an anchor: members stand up to `right` px beside it
+// (`left` the other way) and up to `top` px above it. Membership is by this location rule.
+const markerFace = () => app.markerCollisionBox(app.pixelRatio());
 const placeMarkerItems = (items, at) => items.forEach(({ item }) => { item.point = at(item.id); });
 const markerGroupsOf = (markers) => Array.from(markers, m => Array.from(m.items, i => i.id).sort().join("+")).sort();
 const groupWith = (markers, id) => markers.find(m => m.items.some(i => i.id === id));
 
-test("a pair just outside the normal box stays one group once grouped, and is two groups when built fresh", () => {
-  const { w } = markerBox();
+test("a pair just outside the face stays one group once grouped, and is two groups when built fresh", () => {
+  const w = markerFace().right;
   const items = [markerItem("tree", "a", 0, 0), markerItem("tree", "b", 0, 0)];
   const build = (gapX) => { placeMarkerItems(items, id => ({ x: id === "b" ? gapX : 0, y: 0 })); return app.buildMapMarkers(markerLookup(items), markerScreen); };
   app.resetMarkerGroupMemory();
@@ -1413,8 +1922,11 @@ test("zoomed-out lone pins use the available space without losing their touch fl
   try {
     app.state.emojiScaleAnimated = 1;
     app.resetMarkerGroupMemory();
+    items[1].item.point = { x: 20, y: 0 };
     assert.equal(app.buildMapMarkers(markerLookup(items), markerScreen).length, 1,
-      "the full-size faces still group at this spacing");
+      "full-size pins this close group");
+    items[1].item.point = { x: 56, y: 0 };
+    app.resetMarkerGroupMemory();
 
     app.state.emojiScaleAnimated = 0.3;
     app.resetMarkerGroupMemory();
@@ -1451,11 +1963,11 @@ test("a fixed-size group reserves space against a neighbouring zoomed-out lone p
 });
 
 test("a grouped pair separates once it is outside the split box", () => {
-  const { w } = markerBox();
+  const w = markerFace().width;
   const items = [markerItem("tree", "a", 0, 0), markerItem("tree", "b", 0, 0)];
   const build = (gapX) => { placeMarkerItems(items, id => ({ x: id === "b" ? gapX : 0, y: 0 })); return app.buildMapMarkers(markerLookup(items), markerScreen); };
   app.resetMarkerGroupMemory();
-  build(w * 0.9);
+  build(markerFace().right * 0.9);
   assert.equal(build(w * 1.2).length, 1, "still inside the split box");
   assert.equal(build(w * 1.3).length, 2, "outside the split box it leaves");
 });
@@ -1520,7 +2032,7 @@ test("a remembered seed that now falls inside an earlier seed's box is absorbed,
 });
 
 test("expanding a cluster and collapsing it again leaves the main map's groups as they were", () => {
-  const { w } = markerBox();
+  const w = markerFace().right;
   const items = [markerItem("tree", "a", 0, 0), markerItem("tree", "b", 0, 0)];
   placeMarkerItems(items, id => ({ x: id === "b" ? w * 0.9 : 0, y: 0 }));
   app.resetMarkerGroupMemory();
@@ -1594,21 +2106,24 @@ test("building twice on the same view gives identical markers, whatever came bef
   }
 });
 
-test("no two anchors come within the normal box after a run of zoom-out and zoom-in builds", () => {
-  const { w, h } = markerBox();
+test("after a run of zoom-out and zoom-in builds every item is in exactly one marker, and members stay within the split box", () => {
+  const face = markerFace();
   const items = markerScatter(200, 500, ["tree", "landmark", "cow", "path", "water"]);
   const base = new Map(items.map(({ item }) => [item.id, { x: item.point.x, y: item.point.y }]));
   app.resetMarkerGroupMemory();
   for (const f of [1, 0.8, 0.6, 0.35, 0.5, 0.8, 1.2, 1.6, 1.2, 1]) {
     placeMarkerItems(items, id => ({ x: base.get(id).x * f, y: base.get(id).y * f }));
     const markers = app.buildMapMarkers(markerLookup(items), markerScreen);
-    for (let i = 0; i < markers.length; i++) {
-      for (let j = i + 1; j < markers.length; j++) {
-        const a = markers[i].screenPt, b = markers[j].screenPt;
-        assert.ok(Math.abs(a.x - b.x) >= w || Math.abs(a.y - b.y) >= h, `zoom x${f}: anchors ${i} and ${j} are inside each other's box`);
+    const seen = new Set();
+    for (const marker of markers) {
+      for (const item of marker.items) {
+        assert.equal(seen.has(item), false, `zoom x${f}: an item is in two markers`);
+        seen.add(item);
+        assert.ok(Math.abs(item.point.x - marker.screenPt.x) < face.width * 1.25
+          && Math.abs(item.point.y - marker.screenPt.y) < face.height * 1.25, `zoom x${f}: a member is far from its group`);
       }
     }
-    assert.equal(markers.reduce((n, m) => n + m.items.length, 0), items.length, "every item is still in exactly one marker");
+    assert.equal(seen.size, items.length, "every item is still in exactly one marker");
   }
 });
 
@@ -1672,7 +2187,7 @@ test("a lone item stays an ordinary single-item map marker", () => {
 test("a mixed group's chips show one per category first, and its count is the exact member count", () => {
   const beech = { id: "beech", commonName: "Common beech", latinName: "Fagus sylvatica", point: { x: 0, y: 0 } };
   const oaks = [1, 2, 3].map(n => ({ id: `oak${n}`, commonName: "English oak", latinName: "Quercus robur", point: { x: n, y: 0 } }));
-  const cow = { id: "cow", point: { x: 0, y: 1 } };
+  const cow = { id: "cow", point: { x: 4, y: 0 } };
   const items = [...oaks.map(item => ({ type: "tree", item })), { type: "tree", item: beech }, { type: "cow", item: cow }];
   const markers = app.buildMapMarkers(markerLookup(items), markerScreen);
   assert.equal(markers.length, 1);
@@ -1728,7 +2243,7 @@ test("the hidden category stack stays inside the face at every tilt scale", () =
 
 test("a single-category group's second chip is its second most common kind", () => {
   const oak = n => ({ commonName: "English oak", latinName: "Quercus robur", point: { x: n, y: 0 } });
-  const beech = n => ({ commonName: "Common beech", latinName: "Fagus sylvatica", point: { x: n, y: 1 } });
+  const beech = n => ({ commonName: "Common beech", latinName: "Fagus sylvatica", point: { x: n, y: 0 } });
   const items = [oak(0), oak(1), oak(2), beech(3)].map(item => ({ type: "tree", item }));
   const entries = Array.from(app.clusterPreviewEntries(app.buildMapMarkers(markerLookup(items), markerScreen)[0]));
   assert.deepEqual(entries.map(e => e.src), [app.ICON_PATHS["tree-english-oak"], app.treeSpeciesIconPath("Common beech", "Fagus sylvatica")]);
@@ -3220,6 +3735,13 @@ test("a filter set covering every category keeps every displayed pill pressed", 
   assertHasElement(html, '[aria-pressed="true"]');
   assertHasElement(html, ".rail-check");
   app.state.overviewFilters = [];
+});
+
+test("the Everything pill is the last pill in the Nearby filter rail", () => {
+  const keys = queryHtmlAll(app.filterRailHtml(), "[data-rail-key]").map((node) => node.attrs.get("data-rail-key"));
+  assert.ok(keys.length > 2, "the rail has several pills");
+  assert.equal(keys[keys.length - 1], "all-nearby", "Everything closes the rail");
+  assert.equal(keys.filter((key) => key === "all-nearby").length, 1);
 });
 
 test("tapping a rail pill narrows to it, a second pill adds to it, and un-pressing the last returns to Everything, all of it saved", () => {
@@ -5534,7 +6056,7 @@ test("heading-up mode applies CSS delta rotation between redraws", () => {
   assert.match(app.els.canvas.style.transformOrigin, /px/, "canvas transform origin should follow user location");
 });
 
-test("returning to nearby waits for inspector expansion before starting the nearby camera move", async () => {
+test("returning to nearby expands the inspector and starts the refit together", () => {
   resetData(app);
   app.state.userLocation = makePoint(app, 0, 0);
   app.state.trees.push({ id: "near-tree", commonName: "Near tree", ...makePoint(app, 0.001, 0) });
@@ -5545,12 +6067,9 @@ test("returning to nearby waits for inspector expansion before starting the near
   app.goToInitialView();
 
   assert.equal(app.state.selected, null);
-  assert.equal(app.state.viewportAnimationTo, null, "nearby refit should wait until inspector expansion settles");
-
-  await new Promise((resolve) => setTimeout(resolve, 240));
-
-  assert.ok(app.state.viewportAnimationTo, "nearby refit should begin after the inspector transition window");
-  assert.ok(app.state.viewportAnimationDuration > 0, "nearby refit should animate once the inspector settles");
+  assert.equal(app.els.inspector.classList.contains("minimized"), false, "the panel expands");
+  assert.ok(app.state.viewportAnimationTo, "the nearby refit starts at once, not after the panel's transition");
+  assert.ok(app.state.viewportAnimationDuration > 0, "the nearby refit animates alongside the panel");
 });
 
 test("returning to nearby from a tilted selected-item navigation re-fits the camera immediately without flattening tilt first", () => {
@@ -6034,6 +6553,28 @@ test("search says what to type before it has enough to go on", () => {
   assertShowsText(app.searchResultsHtml(""), "Search for a tree tag");
   assertShowsText(app.searchResultsHtml("a"), "at least 2 characters");
   assertShowsText(app.searchResultsHtml("zzzznothing"), "Nothing on the map matches");
+});
+
+test("Search shows the quiet 'Something missing from here?' control once a query can be searched, outside the live results, and not before", () => {
+  resetSearchData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  addSearchFixtures(app);
+  const control = /Something missing from here\?/;
+
+  for (const query of ["royal forest", "zzzznothing"]) {
+    assert.match(app.searchMissingHtml(query), control, query);
+    assertHasElement(app.searchMissingHtml(query), ".nearby-missing-footer");
+    assert.equal(control.test(app.searchResultsHtml(query)), false, "never inside the live results: " + query);
+  }
+  assert.equal(control.test(app.searchMissingHtml("")), false, "not on the empty prompt");
+  assert.equal(control.test(app.searchMissingHtml("a")), false, "not on the keep-typing prompt");
+
+  app.state.searchQuery = "zzzznothing";
+  const screen = app.searchScreenHtml();
+  assert.ok(screen.indexOf('id="mapSearchMissing"') > screen.indexOf('id="mapSearchResults"'), "its own container after the results");
+  assert.match(screen.slice(screen.indexOf('id="mapSearchMissing"')), control);
+  app.state.searchQuery = "";
+  assert.equal(control.test(app.searchScreenHtml()), false, "absent from the empty screen");
 });
 
 test("search works with no location fix, listing matches without distances", () => {
@@ -6691,6 +7232,45 @@ test("the automatic grow-back stands off gestures and open selections", () => {
   const midSlide = app.state.walkingDistanceMinutes;
   assert.equal(app.ensureWalkingRadiusCoversNearest(), false, "a browse slide holds the ring still");
   assert.equal(app.state.walkingDistanceMinutes, midSlide);
+});
+
+test("the walking radius is not grown back while trees are still loading", () => {
+  // The ring looks empty only because the nearest tree chunk has not arrived: growing it then
+  // would leave the Nearby ring and map framing wider for good once the trees land.
+  resetData(app);
+  app.state.trees.push({ id: "far-tree", commonName: "Far tree", ...makePoint(app, 0.009, 0) }); // ~1km away
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.walkingDistanceMinutes = 0.5;
+  const original = app.swapGlobalFunction("treesLoading", () => true);
+  try {
+    assert.equal(app.nearbyRadiusIsEmpty(), true, "sanity: the ring holds nothing yet");
+    assert.equal(app.ensureWalkingRadiusCoversNearest(), false, "data is still arriving");
+    assert.equal(app.state.walkingDistanceMinutes, 0.5);
+  } finally {
+    app.swapGlobalFunction("treesLoading", original);
+  }
+  assert.equal(app.ensureWalkingRadiusCoversNearest(), true, "once loading ends the next fix grows it");
+});
+
+test("the walking radius grows once trees land, without another fix", () => {
+  // A fix that landed while the nearest tree chunk was missing was skipped; a stationary reader
+  // must not wait for the next fix to get the ring back.
+  resetData(app);
+  app.state.trees.push({ id: "far-tree", commonName: "Far tree", ...makePoint(app, 0.009, 0) });
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.walkingDistanceMinutes = 0.5;
+  assert.equal(app.resumeWalkingRadiusGrowBackAfterTrees(), true);
+  assert.ok(app.state.walkingDistanceMinutes > 0.5, "the ring grows when the trees land");
+});
+
+test("the walking radius is left alone when trees land and no fix has been seen", () => {
+  // Without a fix the ring is centred on the default origin and nothing ever grew it.
+  resetData(app);
+  app.state.trees.push({ id: "far-tree", commonName: "Far tree", ...makePoint(app, 0.009, 0) });
+  app.state.userLocation = null;
+  app.state.walkingDistanceMinutes = 0.5;
+  assert.equal(app.resumeWalkingRadiusGrowBackAfterTrees(), false);
+  assert.equal(app.state.walkingDistanceMinutes, 0.5);
 });
 
 // A wheel event as the canvas handler reads it: deltaY in whichever unit deltaMode names, plus
@@ -7931,6 +8511,117 @@ test("a missing-from-here report with no accurate fix explains itself and is not
       assert.match(status.textContent, /accurate location/);
     });
   }
+});
+
+test("a missing report opened from Search is sent without a fix, as a Search report, and without a location", async () => {
+  resetData(app);
+  app.state.userLocation = null;
+  for (const kind of ["place", "other"]) {
+    const { wrapper, status, line } = nearbyMissingWrapper(kind, "Round the back of the church");
+    wrapper.dataset.origin = "search";
+    wrapper.dataset.query = "oak cafe";
+    await withReportNetwork(app, okResponse, async (sent) => {
+      await app.submitNearbyMissingReport(wrapper);
+      assert.equal(sent.length, 1, kind);
+      const { body } = sent[0];
+      assert.equal(body.reportType, "missing-from-nearby");
+      assert.equal("location" in body, false, "no location without a fix");
+      assert.deepEqual(body.locationContext, { type: "search", name: "oak cafe" });
+      assert.match(body.details, /searched for “oak cafe”/);
+      assert.match(body.details, /Round the back of the church/);
+      assert.match(line.textContent, /don't need to be there/i);
+      assert.match(status.textContent, /review/i);
+    });
+  }
+});
+
+test("a missing report opened from Search attaches the location when there is a good fix", async () => {
+  resetData(app);
+  app.state.userLocation = Object.assign(makePoint(app, 51.6512345678, 0.0312345678), { accuracy: 8 });
+  const { wrapper, line } = nearbyMissingWrapper("place", "");
+  wrapper.dataset.origin = "search";
+  wrapper.dataset.query = "oak cafe";
+  await withReportNetwork(app, okResponse, async (sent) => {
+    await app.submitNearbyMissingReport(wrapper);
+    assert.equal(sent.length, 1);
+    assert.deepEqual(sent[0].body.location, { latitude: 51.651235, longitude: 0.031235 });
+    assert.match(line.textContent, /We'll include where you are now, accurate to about 8 m\./);
+  });
+});
+
+test("a Tree report opened from Search still needs an accurate fix", async () => {
+  resetData(app);
+  app.state.userLocation = null;
+  const { wrapper, status, line } = nearbyMissingWrapper("tree", "");
+  wrapper.dataset.origin = "search";
+  wrapper.dataset.query = "oak cafe";
+  await withReportNetwork(app, okResponse, async (sent) => {
+    await app.submitNearbyMissingReport(wrapper);
+    assert.equal(sent.length, 0);
+    assert.match(status.textContent, /accurate location/);
+    assert.match(status.textContent, /Trees need you to be standing at the tree\. Choose Place if you're not there\./);
+    assert.match(line.textContent, /^Trees need you to be standing at the tree\. Choose Place if you're not there\.$/);
+  });
+});
+
+for (const [label, accuracy, expected] of [
+  ["unknown", undefined, /^Waiting for a GPS fix…$/],
+  ["poor", 80, /^GPS is only accurate to 80 m\. Step into the open and wait a moment\.$/],
+]) {
+  test(`a Tree report opened from Search keeps the live GPS guidance while the fix is ${label}`, async () => {
+    resetData(app);
+    app.state.userLocation = { ...makePoint(app, 51.6, 0.03), isDefault: false, accuracy };
+    const { wrapper, status, line } = nearbyMissingWrapper("tree", "");
+    wrapper.dataset.origin = "search";
+    wrapper.dataset.query = "oak cafe";
+    await withReportNetwork(app, okResponse, async (sent) => {
+      await app.submitNearbyMissingReport(wrapper);
+      assert.equal(sent.length, 0);
+      assert.match(line.textContent, expected);
+      assert.match(status.textContent, /accurate location/);
+      assert.doesNotMatch(status.textContent, /Choose Place/);
+    });
+  });
+}
+
+test("opened from Search the form starts on Place, says what it sends, and a Nearby form still starts on Tree", () => {
+  const search = app.nearbyMissingFormHtml(true, "oak cafe");
+  assert.match(search, /value="place" checked/);
+  assert.doesNotMatch(search, /value="tree" checked/);
+  assert.match(search, /We'll send what you searched for with the report\./);
+  const nearby = app.nearbyMissingFormHtml();
+  assert.match(nearby, /value="tree" checked/);
+  assert.doesNotMatch(nearby, /what you searched for/);
+});
+
+test("a Search report whose Details still equal the query sends no extra note, and Something else is accepted on the query alone", async () => {
+  resetData(app);
+  app.state.userLocation = null;
+  for (const [kind, text] of [["place", "oak cafe"], ["other", "oak cafe"], ["other", ""], ["other", "  oak cafe "]]) {
+    const { wrapper, status } = nearbyMissingWrapper(kind, text);
+    wrapper.dataset.origin = "search";
+    wrapper.dataset.query = "oak cafe";
+    await withReportNetwork(app, okResponse, async (sent) => {
+      await app.submitNearbyMissingReport(wrapper);
+      assert.equal(sent.length, 1, `${kind} "${text}"`);
+      assert.equal(sent[0].body.details.trim().split("\n").length, 1, "query not repeated as a note");
+      assert.match(sent[0].body.details, /searched for “oak cafe”\.$/);
+      assert.deepEqual(sent[0].body.locationContext, { type: "search", name: "oak cafe" });
+      assert.match(status.textContent, /review/i);
+    });
+  }
+});
+
+test("a Search report keeps text the walker added to Details as the note", async () => {
+  resetData(app);
+  app.state.userLocation = null;
+  const { wrapper } = nearbyMissingWrapper("other", "oak cafe, behind the car park");
+  wrapper.dataset.origin = "search";
+  wrapper.dataset.query = "oak cafe";
+  await withReportNetwork(app, okResponse, async (sent) => {
+    await app.submitNearbyMissingReport(wrapper);
+    assert.match(sent[0].body.details, /searched for “oak cafe”\.\n\noak cafe, behind the car park$/);
+  });
 });
 
 test("Something else needs a note before a missing-from-here report is sent", async () => {
@@ -14259,7 +14950,7 @@ test("a member represented by a visible group is not individually tappable outsi
     "a member hidden inside the group must not be selected at its old pin position");
 });
 
-test("a remembered lone seed cannot overlap a group that becomes fixed-size later", () => {
+test("a remembered lone seed outside a newly formed group's face stays its own pin", () => {
   resetData(app);
   const previousScale = app.state.emojiScaleAnimated;
   app.state.emojiScaleAnimated = 0.3;
@@ -14274,8 +14965,10 @@ test("a remembered lone seed cannot overlap a group that becomes fixed-size late
 
   movedIntoGroup.point = { x: 52, y: 0 };
   const second = app.buildMapMarkers(lookup(), point => point);
-  assert.equal(second.length, 1, "the newly formed group claims the nearby remembered lone seed");
-  assert.deepEqual(new Set(second[0].items), new Set([lone, groupSeed, movedIntoGroup]));
+  assert.equal(second.length, 2, "the newly formed group claims only what stands inside its face");
+  const group = second.find(marker => marker.items.length > 1);
+  assert.deepEqual(new Set(group.items), new Set([groupSeed, movedIntoGroup]));
+  assert.ok(second.some(marker => marker.items.length === 1 && marker.items[0] === lone), "the lone seed keeps its own pin");
   app.state.emojiScaleAnimated = previousScale;
 });
 
@@ -15722,6 +16415,389 @@ test("nudges: a card on any screen, a pulse on the tree's own page, and quiet ot
   assert.equal(decide({ onThisTree: true, lastCardAt: now - 60 * 1000 }), "pulse", "the pulse ignores the card limits");
 });
 
+// The overlay the app holds is replaced whole when one arrives; here it is edited in place (the exported object is
+// the one other tests also read), then refreshed the way the app refreshes everything that reads it.
+function setCommunityOverlay(generatedAt, entries) {
+  app.communityOverlay.generatedAt = generatedAt;
+  app.communityOverlay.entries = entries;
+  app.communityRefreshStatusSlots();
+}
+
+test("a tree is high value only while checking it could still earn this walker something", () => {
+  const base = { enabled: true, target: "tree:1", loaded: true, entry: undefined, reported: false };
+  const kind = (over) => app.communityHighValueKind({ ...base, ...over });
+  assert.equal(kind({}), "unchecked", "nobody has checked it yet");
+  assert.equal(kind({ entry: { s: "verified", n: 1 } }), "second", "one person has verified it, so it needs a second check");
+  assert.equal(kind({ entry: { s: "confirmed", n: 2 } }), "", "two people already agree");
+  assert.equal(kind({ entry: { s: "questioned", st: "NOT_HERE", n: 2 } }), "", "a questioned tree is not a place to earn a verify");
+  assert.equal(kind({ entry: { s: "something-new" } }), "", "an unfamiliar state is never guessed to be unchecked");
+  assert.equal(kind({ entry: { s: "new", n: 1 } }), "", "a walker-added tree is its own pin, not a register tree");
+  assert.equal(kind({ entry: { s: "new-confirmed", n: 2 } }), "");
+  assert.equal(kind({ reported: true }), "", "this device has already reported on it, and repeat reports earn nothing");
+  assert.equal(kind({ reported: true, entry: { s: "verified", n: 1 } }), "");
+  assert.equal(kind({ loaded: false }), "", "with no overlay yet nothing reads as unchecked");
+  assert.equal(kind({ loaded: false, entry: { s: "verified", n: 1 } }), "");
+  assert.equal(kind({ enabled: false }), "", "community checks are off");
+  assert.equal(kind({ target: null }), "", "a tree with no community target cannot be checked");
+});
+
+test("high-value trees follow the shared overlay and this device's own reports, and change as soon as either does", () => {
+  const trees = ["910001", "910002", "910003", "910004"].map((recordNumber) => hvTree(recordNumber));
+  const kinds = () => trees.map((tree) => app.communityTreeHighValue(tree));
+  const savedLocation = app.state.userLocation;
+  const savedMinutes = app.state.walkingDistanceMinutes;
+  try {
+    app.state.userLocation = makePoint(app, HV_HERE.latitude, HV_HERE.longitude);
+    app.state.walkingDistanceMinutes = 5;
+    app.communityWriteLocal({});
+    setCommunityOverlay(0, {});
+    assert.deepEqual(kinds(), ["", "", "", ""], "an overlay that has not arrived never reads as every tree being unchecked");
+
+    setCommunityOverlay(5, {
+      "tree:910002": { s: "verified", n: 1, t: 1 },
+      "tree:910003": { s: "confirmed", n: 2, t: 1 },
+      "tree:910004": { s: "questioned", st: "NOT_HERE", n: 2, t: 1 },
+    });
+    assert.deepEqual(kinds(), ["unchecked", "second", "", ""], "never checked and verified once stand out; confirmed and questioned do not");
+
+    app.communityWriteLocal({ "tree:910001": { id: "mine", status: "VERIFIED", ts: 1 } });
+    assert.deepEqual(kinds(), ["", "second", "", ""], "once this walker verifies a tree it stops standing out, with no overlay change");
+    app.communityWriteLocal({ "tree:910001": { id: "mine", status: "VERIFIED", ts: 1 }, "tree:910002": { id: "mine2", status: "NOT_HERE", ts: 2 } });
+    assert.deepEqual(kinds(), ["", "", "", ""], "a problem report from this walker ends it too");
+
+    app.communityWriteLocal({});
+    assert.deepEqual(kinds(), ["unchecked", "second", "", ""], "and it returns if the report goes");
+
+    setCommunityOverlay(6, {
+      "tree:910002": { s: "confirmed", n: 2, t: 1 },
+      "tree:910003": { s: "confirmed", n: 2, t: 1 },
+      "tree:910004": { s: "questioned", st: "NOT_HERE", n: 2, t: 1 },
+    });
+    assert.deepEqual(kinds(), ["unchecked", "", "", ""], "a fresh overlay is read at once: the second check has landed on the verified-once tree");
+  } finally {
+    app.state.userLocation = savedLocation;
+    app.state.walkingDistanceMinutes = savedMinutes;
+    app.communityWriteLocal({});
+    setCommunityOverlay(0, {});
+  }
+  assert.equal(app.communityTreeHighValue({ id: undefined, recordNumber: undefined }), "", "a tree with no id has no community target");
+  assert.equal(app.communityTreeHighValue(null), "");
+});
+
+test("a Nearby tree row stands out as high value, never together with the verified tint, and never on other kinds of row", () => {
+  const trees = ["910011", "910012", "910013"].map((recordNumber) => ({ ...hvTree(recordNumber), commonName: "Oak" }));
+  const [unchecked, verifiedOnce, confirmed] = trees;
+  const savedLocation = app.state.userLocation;
+  const savedMinutes = app.state.walkingDistanceMinutes;
+  try {
+    app.state.userLocation = makePoint(app, HV_HERE.latitude, HV_HERE.longitude);
+    app.state.walkingDistanceMinutes = 5;
+    app.communityWriteLocal({});
+    setCommunityOverlay(0, {});
+    assert.equal(app.communityNearestRowStateClass("tree", unchecked), "", "no overlay yet: no row stands out");
+    assert.ok(!app.communityNearestClueSlotHtml("tree", unchecked).includes("Not checked yet"), "...and the row says nothing about it");
+
+    setCommunityOverlay(5, { "tree:910012": { s: "verified", n: 1, t: 1 }, "tree:910013": { s: "confirmed", n: 2, t: 1 } });
+    assert.equal(app.communityNearestRowStateClass("tree", unchecked), " is-high-value");
+    assert.equal(app.communityNearestRowStateClass("tree", verifiedOnce), " is-high-value");
+    assert.equal(app.communityNearestRowStateClass("tree", confirmed), "");
+    const never = app.communityNearestClueSlotHtml("tree", unchecked);
+    const second = app.communityNearestClueSlotHtml("tree", verifiedOnce);
+    assert.ok(never.includes("Not checked yet"), "a never-checked tree says so in words, not only in colour");
+    assert.ok(second.includes("Needs a second check") && second.includes("Verified by 1 person"), "a verified-once tree says it needs a second check beside the community count");
+    assert.ok(!app.communityNearestClueSlotHtml("tree", confirmed).includes("check"), "a confirmed tree carries neither wording");
+
+    app.communityWriteLocal({ "tree:910012": { id: "mine-problem", status: "NOT_HERE", ts: 1 } });
+    assert.equal(app.communityNearestRowStateClass("tree", verifiedOnce), " is-reported", "a problem this walker reported is amber, never gold");
+    assert.ok(!/Not checked yet|second check/.test(app.communityNearestClueSlotHtml("tree", verifiedOnce).replace(/Needs a second check/, "")) && !app.communityNearestClueSlotHtml("tree", verifiedOnce).includes("Needs a second check"), "a reported row carries neither high-value wording");
+    assert.equal(app.communityNearestRowStateClass("tree", unchecked), " is-high-value", "an unreported never-checked tree still stands out");
+    app.communityWriteLocal({});
+
+    for (const type of ["cow", "path", "water"]) {
+      assert.equal(app.communityNearestRowStateClass(type, { id: "910011", recordNumber: "910011" }), "", `${type} rows never stand out`);
+    }
+
+    app.communityWriteLocal({ "tree:910011": { id: "mine", status: "VERIFIED", ts: 1 } });
+    assert.equal(app.communityNearestRowStateClass("tree", unchecked), " is-verified", "a tree this walker verified is tinted green instead");
+    assert.ok(!app.communityNearestClueSlotHtml("tree", unchecked).includes("Not checked yet"));
+  } finally {
+    app.state.userLocation = savedLocation;
+    app.state.walkingDistanceMinutes = savedMinutes;
+    app.communityWriteLocal({});
+    setCommunityOverlay(0, {});
+  }
+});
+
+test("a high-value tree's check card says plainly what a check earns, only while it is high value", () => {
+  const at = { latitude: 51.66, longitude: 0.04 };
+  const card = (recordNumber) => app.communitySectionHtml({ recordNumber, ...at });
+  try {
+    app.communityWriteLocal({});
+    setCommunityOverlay(0, {});
+    assert.ok(!card("930001").includes("community-check-high-value"), "no overlay yet: no gold card");
+    assert.ok(!card("930001").includes("Nobody has checked"));
+    setCommunityOverlay(5, { "tree:930002": { s: "verified", n: 1, t: 1 }, "tree:930003": { s: "confirmed", n: 2, t: 1 } });
+    const never = card("930001");
+    assert.ok(never.includes("community-check-high-value"));
+    assert.ok(never.includes("Not verified yet. Within 10 m you earn 1 point, plus 1 once confirmed."));
+    const second = card("930002");
+    assert.ok(second.includes("community-check-high-value"));
+    assert.ok(second.includes("One person has checked this tree. Verify it within 10 m to earn 2 points."));
+    assert.ok(!card("930003").includes("community-check-high-value"), "a confirmed tree is not high value");
+    assert.ok(!card("930003").includes("community-high-value-note"));
+    app.communityWriteLocal({ "tree:930001": { id: "mine", status: "NOT_HERE", ts: 1 } });
+    assert.ok(!card("930001").includes("community-check-high-value"), "a tree this walker reported on is not");
+    assert.ok(!card("930001").includes("Nobody has checked"));
+    assert.equal(app.communityRangeNoteText(null, "near", false, "second"), "You're within 10 m of this tree", "the sentence carries the points, so the note only places the walker");
+    assert.equal(app.communityRangeNoteText(null, "near", false, ""), "You'll get 1 point from this check", "an ordinary card is unchanged");
+    assert.equal(app.communityRangeNoteText(null, "far", false, "unchecked"), "You're more than 10 m away", "the sentence carries the points, so the far note never shows a figure that disagrees with it");
+    assert.equal(app.communityRangeNoteText(null, "none", false, "unchecked"), "Turn on location to earn points");
+    assert.equal(app.communityRangeNoteText(null, "far", false, ""), "You'll get 0 points from this check", "an ordinary far card is unchanged");
+    assert.equal(app.communityHighValueNote("unchecked", "near"), "Not verified yet. Verify it to earn 1 point, plus 1 once confirmed.");
+    assert.equal(app.communityHighValueNote("unchecked", "approaching"), "Not verified yet. Within 10 m you earn 1 point, plus 1 once confirmed.");
+    assert.equal(app.communityHighValueNote("second", "near"), "One person has checked this tree. Verify it to earn 2 points.");
+    assert.equal(app.communityHighValueNote("second", "far"), "One person has checked this tree. Verify it within 10 m to earn 2 points.");
+    assert.equal(app.communityRangeNoteText("NOT_HERE", "near", false, "unchecked"), "You'll get up to 2 points from this check");
+    assert.ok(never.includes('aria-label="up to 2 points if you verify it"') && never.includes(">up to +2<"), "the folded row shows only the most a check could earn");
+    assert.ok(second.includes('aria-label="2 points if you verify it"') && second.includes(">+2<"));
+    assert.ok(!/<small[^>]*>[^<]*Not verified yet/.test(never), "no sentence in the folded row");
+    assert.equal(app.communityPointsText("VERIFIED", "near", false, "second"), "You'll get 2 points from this check");
+    assert.equal(app.communityPointsText("VERIFIED", "near", false, "unchecked"), "You'll get 1 point from this check");
+    assert.equal(app.communityPointsText("VERIFIED", "near", false, ""), "You'll get 1 point from this check");
+    assert.equal(app.communityPointsText("VERIFIED", "far", false, "second"), "You'll get 0 points from this check");
+    assert.equal(app.communityPointsText("VERIFIED", "near", true, "second"), "You'll get 10 points from this adventure");
+    assert.equal(visibleTextOf(app.communityPointsChipFor("VERIFIED", "near", "second")), "+2");
+    assert.equal(visibleTextOf(app.communityPointsChipFor("VERIFIED", "near", "unchecked")), "+1");
+    assertElementText(app.communityPointsChipFor("VERIFIED", "far", "second"), ".is-zero", "+0");
+    assert.ok(!app.communityPlaceSectionHtml({ name: "A pub", latitude: 51.66, longitude: 0.04 }).includes("community-check-high-value"), "places never");
+  } finally {
+    app.communityWriteLocal({});
+    setCommunityOverlay(0, {});
+  }
+});
+
+test("the first-location adventure card carries no high-value sentence, so its +10 is the only points figure", () => {
+  try {
+    app.communityWriteLocal({});
+    setCommunityOverlay(5, {});
+    const html = app.communitySectionInnerHtml("tree:950001", false, 51.66, 0.04, false, true);
+    assert.ok(!html.includes("community-high-value-note") && !html.includes("Not verified yet"), "no sentence on the adventure tree");
+    assert.equal((html.match(/\d+ points?/g) || []).length <= 1, true, "at most one points figure");
+    assert.equal(app.communityPointsText("VERIFIED", "near", true, ""), "You'll get 10 points from this adventure");
+    const ordinary = app.communitySectionInnerHtml("tree:950001", false, 51.66, 0.04, false, false);
+    assert.ok(ordinary.includes("community-high-value-note") === false, "the sentence lives in the card header, not the body");
+  } finally {
+    setCommunityOverlay(0, {});
+  }
+});
+
+test("a MOVED report on a high-value tree ends the high-value state and leaves the ordinary range note", () => {
+  withWalker(() => {
+    setCommunityOverlay(5, {});
+    const tree = hvTree("950002");
+    assert.equal(app.communityTreeHighValue(tree), "unchecked");
+    app.communityWriteLocal({ "tree:950002": { id: "m", status: "MOVED", ts: 1 } });
+    assert.equal(app.communityTreeHighValue(tree), "", "a local report exists");
+    assert.equal(app.communityRangeNoteText("MOVED", "near", false, ""), "You'll get up to 2 points from this check");
+  });
+});
+
+test("a map group glows when any tree inside it is high value, and not otherwise", () => {
+  const a = hvTree("940001");
+  const b = hvTree("940002");
+  const pub = { id: "p" };
+  const group = (trees) => ({ itemsByType: { tree: trees, landmark: [pub] } });
+  withWalker(() => {
+    setCommunityOverlay(5, { "tree:940001": { s: "confirmed", n: 2, t: 1 } });
+    assert.equal(app.clusterHasHighValueTree(group([a])), false, "only a confirmed tree");
+    assert.equal(app.clusterHasHighValueTree(group([a, b])), true, "one unchecked tree among them");
+    assert.equal(app.clusterHasHighValueTree({ itemsByType: { landmark: [pub] } }), false, "no trees at all");
+    setCommunityOverlay(0, {});
+    assert.equal(app.clusterHasHighValueTree(group([a, b])), false, "overlay not loaded");
+  });
+});
+
+test("the map asks which trees are high value without re-reading the saved reports for every tree on every frame", () => {
+  const trees = Array.from({ length: 60 }, (_, i) => hvTree(String(920000 + i), 100 + i));
+  const original = app.localStorage.getItem;
+  const savedLocation = app.state.userLocation;
+  const savedMinutes = app.state.walkingDistanceMinutes;
+  let reads = 0;
+  try {
+    app.state.userLocation = makePoint(app, HV_HERE.latitude, HV_HERE.longitude);
+    app.state.walkingDistanceMinutes = 5;
+    app.communityWriteLocal({});
+    setCommunityOverlay(5, { "tree:920001": { s: "verified", n: 1, t: 1 } });
+    app.localStorage.getItem = function counted(key) { reads += 1; return original.call(this, key); };
+    let glowing = 0;
+    for (let frame = 0; frame < 30; frame += 1) {
+      glowing = 0;
+      for (const tree of trees) if (app.communityTreeHighValue(tree)) glowing += 1;
+    }
+    assert.equal(glowing, 60, "every unchecked or verified-once tree is answered");
+    assert.ok(reads <= 20, `thirty frames of sixty trees read storage ${reads} times; expected a handful`);
+    reads = 0;
+    app.communityWriteLocal({ "tree:920000": { id: "mine", status: "VERIFIED", ts: 1 } });
+    assert.equal(app.communityTreeHighValue(trees[0]), "", "a write is picked up on the next frame");
+    assert.equal(app.communityTreeHighValue(trees[1]), "second");
+  } finally {
+    app.state.userLocation = savedLocation;
+    app.state.walkingDistanceMinutes = savedMinutes;
+    app.localStorage.getItem = original;
+    app.communityWriteLocal({});
+    setCommunityOverlay(0, {});
+  }
+});
+
+// A walker standing in the forest with a settled walking radius: the cue for a never-checked tree is judged
+// against where they are and how far they would walk.
+const HV_HERE = { latitude: 51.66, longitude: 0.04 };
+function hvTree(recordNumber, metresNorth = 20) {
+  return { recordNumber, latitude: HV_HERE.latitude + metresNorth / 111320, longitude: HV_HERE.longitude };
+}
+function withWalker(fn, { minutes = 5, at = HV_HERE } = {}) {
+  const savedLocation = app.state.userLocation;
+  const savedMinutes = app.state.walkingDistanceMinutes;
+  const restore = () => {
+    app.state.userLocation = savedLocation;
+    app.state.walkingDistanceMinutes = savedMinutes;
+    app.localStorage.removeItem("ff-tree-adventure-active-v1");
+    app.communityWriteLocal({});
+    setCommunityOverlay(0, {});
+  };
+  let result;
+  try {
+    app.state.userLocation = at ? makePoint(app, at.latitude, at.longitude) : null;
+    app.state.walkingDistanceMinutes = minutes;
+    app.communityWriteLocal({});
+    result = fn();
+  } catch (error) {
+    restore();
+    throw error;
+  }
+  if (result && typeof result.then === "function") return result.finally(restore);
+  restore();
+  return result;
+}
+
+test("a never-checked tree glows only within the walker's walking radius, so the cue is not on every tree", () => {
+  withWalker(() => {
+    setCommunityOverlay(5, { "tree:960090": { s: "verified", n: 1, t: 1 } });
+    const near = hvTree("960001", 100);
+    const far = hvTree("960002", 2000); // a 5 minute walk is about 417 m
+    assert.equal(app.communityTreeHighValue(near), "unchecked", "inside the radius");
+    assert.equal(app.communityTreeHighValue(far), "", "a never-checked tree far outside the radius does not glow");
+    assert.equal(app.communityNearestRowStateClass("tree", far), "", "nor does its Nearby row");
+    assert.ok(!app.communityNearestClueSlotHtml("tree", far).includes("Not checked yet"));
+    assert.equal(app.communityNearestRowStateClass("tree", near), " is-high-value");
+    const farSecond = { ...hvTree("960090", 2000) };
+    assert.equal(app.communityTreeHighValue(farSecond), "second", "a tree that needs a second check glows wherever it is visible");
+    app.state.walkingDistanceMinutes = 30;
+    assert.equal(app.communityTreeHighValue(far), "unchecked", "widening the radius brings it inside, with no other change");
+    app.state.walkingDistanceMinutes = 5;
+    assert.equal(app.communityTreeHighValue(far), "", "and narrowing it again takes the cue away");
+    assert.equal(app.communitySelectedTreeHighValue(far), "unchecked", "the open tree's pin keeps the cue its gold card carries, wherever it is");
+    app.localStorage.setItem("ff-tree-adventure-active-v1", JSON.stringify({ target: "tree:960002", startedAt: 1 }));
+    app.communityRefreshStatusSlots();
+    assert.equal(app.communitySelectedTreeHighValue(far), "", "except the adventure tree, whose card is plain");
+    app.localStorage.removeItem("ff-tree-adventure-active-v1");
+    app.communityRefreshStatusSlots();
+    assert.equal(app.clusterHasHighValueTree({ itemsByType: { tree: [far] } }), false);
+    assert.equal(app.clusterHasHighValueTree({ itemsByType: { tree: [far, near] } }), true);
+  });
+});
+
+test("with no real location a never-checked tree does not glow, but a tree needing a second check still does", () => {
+  withWalker(() => {
+    setCommunityOverlay(5, { "tree:960091": { s: "verified", n: 1, t: 1 } });
+    assert.equal(app.communityTreeHighValue(hvTree("960003", 20)), "", "no location, no unchecked cue");
+    assert.equal(app.communityTreeHighValue(hvTree("960091", 20)), "second");
+    app.state.userLocation = { ...makePoint(app, HV_HERE.latitude, HV_HERE.longitude), isDefault: true };
+    assert.equal(app.communityTreeHighValue(hvTree("960003", 20)), "", "the stand-in location is not a real fix");
+    app.state.userLocation = makePoint(app, HV_HERE.latitude, HV_HERE.longitude);
+    assert.equal(app.communityTreeHighValue(hvTree("960003", 20)), "unchecked", "a real fix brings the cue back");
+    // The tree's own check card still explains an unchecked tree without a fix ("Turn on location to earn points").
+    assert.ok(app.communitySectionHtml({ recordNumber: "960003", ...HV_HERE }).includes("community-check-high-value"));
+  }, { at: null });
+});
+
+test("the cue follows the walker as they move, without re-reading storage for every pin on every frame", () => {
+  const trees = Array.from({ length: 60 }, (_, i) => hvTree(String(961000 + i), 100 + i));
+  const original = app.localStorage.getItem;
+  let reads = 0;
+  withWalker(() => {
+    setCommunityOverlay(5, {});
+    app.localStorage.getItem = function counted(key) { reads += 1; return original.call(this, key); };
+    let glowing = 0;
+    for (let frame = 0; frame < 30; frame += 1) {
+      glowing = 0;
+      for (const tree of trees) if (app.communityTreeHighValue(tree)) glowing += 1;
+    }
+    assert.equal(glowing, 60);
+    assert.ok(reads <= 20, `thirty frames of sixty trees read storage ${reads} times; expected a handful`);
+    // Walk 3 km north: every one of those trees is now far outside the ring.
+    app.state.userLocation = makePoint(app, HV_HERE.latitude + 3000 / 111320, HV_HERE.longitude);
+    glowing = 0;
+    for (const tree of trees) if (app.communityTreeHighValue(tree)) glowing += 1;
+    assert.equal(glowing, 0, "walking away takes the cue off trees that are now out of reach");
+    assert.ok(reads <= 40, `moving re-read storage ${reads} times`);
+  });
+  app.localStorage.getItem = original;
+});
+
+test("the first-location adventure tree carries no cue on its map pin or Nearby row, matching its plain check card", () => {
+  withWalker(() => {
+    setCommunityOverlay(5, {});
+    const adventure = hvTree("960010", 30);
+    const ordinary = hvTree("960011", 30);
+    assert.equal(app.communityTreeHighValue(adventure), "unchecked", "before the adventure is offered it is an ordinary unchecked tree");
+    app.localStorage.setItem("ff-tree-adventure-active-v1", JSON.stringify({ target: "tree:960010", startedAt: 1 }));
+    app.communityRefreshStatusSlots();
+    assert.equal(app.communityTreeHighValue(adventure), "", "no gold pin on the adventure tree");
+    assert.equal(app.communityNearestRowStateClass("tree", adventure), "", "no gold row");
+    assert.ok(!app.communityNearestClueSlotHtml("tree", adventure).includes("Not checked yet"), "and no wording");
+    assert.equal(app.clusterHasHighValueTree({ itemsByType: { tree: [adventure] } }), false);
+    assert.equal(app.communityTreeHighValue(ordinary), "unchecked", "other trees are unaffected");
+    assert.ok(!app.communitySectionHtml({ recordNumber: "960010", ...HV_HERE }).includes("community-check-high-value"), "the card is plain, as before");
+  });
+});
+
+test("a tree others have verified, even twice, promises 2 points on its check card; an unchecked tree promises 1", () => {
+  withWalker(() => {
+    setCommunityOverlay(5, {
+      "tree:960020": { s: "verified", n: 1, t: 1 },
+      "tree:960021": { s: "confirmed", n: 2, t: 1 },
+    });
+    const note = (n) => visibleTextOf(app.communitySectionInnerHtml(`tree:${n}`, false, HV_HERE.latitude, HV_HERE.longitude, false, false));
+    const card = (recordNumber) => app.communitySectionHtml({ recordNumber, ...HV_HERE });
+    assert.ok(card("960020").includes("One person has checked this tree. Verify it within 10 m to earn 2 points."), "verified once");
+    assert.ok(note(960021).includes("You'll get 2 points from this check"), "a confirmed tree still pays the verify point and the confirmation point");
+    assert.ok(!card("960021").includes("community-check-high-value"), "a confirmed tree is not scarce, so the card does not glow");
+    assert.ok(!note(960022).includes("You'll get 2 points"), "an unchecked tree is not promised two");
+    assert.ok(card("960022").includes("Not verified yet"), "its sentence says 1 point plus 1 once confirmed");
+    // Before the overlay arrives nothing is known, so the ordinary one point stands.
+    setCommunityOverlay(0, {});
+    assert.ok(note(960021).includes("You'll get 1 point from this check"));
+  });
+});
+
+test("a verify of a tree another person had already verified adds both points at once, and older saved reports still count one", async () => {
+  await withWalker(async () => {
+    setCommunityOverlay(5, { "tree:960030": { s: "verified", n: 1, t: 1 }, "tree:960031": { s: "confirmed", n: 3, t: 1 } });
+    const target = (n) => ({ kind: "tree", target: `tree:${n}`, status: "VERIFIED", targetLat: HV_HERE.latitude, targetLon: HV_HERE.longitude });
+    await app.communitySubmitReport(target(960030));
+    await app.communitySubmitReport(target(960031));
+    await app.communitySubmitReport(target(960032));
+    const local = app.communityReadLocal();
+    const points = (key) => app.communityPendingScore({ [key]: local[key] }, 0).points;
+    assert.equal(points("tree:960030"), 2, "verified once before: the confirmation point is already certain");
+    assert.equal(points("tree:960031"), 2, "confirmed before: the server pays the same two");
+    assert.equal(points("tree:960032"), 1, "unchecked: only the verify point");
+    assert.equal(app.communityPendingScore({ "tree:1": { id: "old", status: "VERIFIED", ts: 1000 } }, 0).points, 1, "a report saved before this change keeps counting one");
+    assert.equal(app.communityPendingScore({ "tree:1": { id: "a", status: "VERIFIED", adventure: true, others: true, ts: 1000 } }, 0).points, 11, "the adventure's ten plus the confirmation point");
+  });
+});
+
 test("the check card's proximity tier follows the walker, and GPS jitter at an edge cannot flap it", () => {
   const tier = (previous, metres, kind = "tree") => app.communityProximityTier(previous, metres, kind);
   // Trees: quiet beyond 150 m, approaching inside it, near within the 10 m check zone.
@@ -16634,8 +17710,43 @@ test("register records are found by position in the public tree chunks, and a fa
 
 test("optimistic points mirror the server's configured values for a verify and a new tree", () => {
   assert.equal(app.COMMUNITY_POINTS.verify, communityPointsConfig.POINTS.verify);
+  assert.equal(app.COMMUNITY_POINTS.verifyConfirmed, communityPointsConfig.POINTS.verifyConfirmed);
   assert.equal(app.COMMUNITY_POINTS.newTree, communityPointsConfig.POINTS.newTree);
   assert.equal(app.COMMUNITY_POINTS.adventure, communityPointsConfig.POINTS.adventure);
+});
+
+test("every point value the Your Finds rows explain matches the server's configured values", () => {
+  for (const key of ["verifyConfirmed", "newTreeSecondFinder", "correction", "register", "fix", "placeConfirmed"]) {
+    assert.equal(app.COMMUNITY_POINTS[key], communityPointsConfig.POINTS[key], key);
+  }
+});
+
+test("a Your Finds row explains the points each kind of find earned and what can still arrive", () => {
+  const total = (entry, outcome) => app.communityFindPoints(entry, outcome).total;
+  assert.equal(total({ status: "VERIFIED", kind: "tree" }, "pending"), 1);
+  assert.equal(total({ status: "VERIFIED", kind: "tree" }, "confirmed"), 2);
+  assert.equal(total({ status: "VERIFIED", kind: "tree", adventure: true }, "pending"), 10);
+  assert.equal(total({ status: "VERIFIED", kind: "tree", far: true }, "far"), 0);
+  assert.equal(total({ status: "NEW_TREE", kind: "tree" }, "pending"), 1);
+  assert.equal(total({ status: "NOT_HERE", kind: "tree" }, "pending"), 0);
+  assert.equal(total({ status: "NOT_HERE", kind: "tree" }, "confirmed"), 2);
+  const validated = app.communityFindPoints({ status: "NOT_HERE", kind: "tree" }, "validated");
+  assert.equal(validated.total, 10);
+  assert.equal(validated.atLeast, true);
+  assert.equal(validated.maybe[0][1], 2);
+  assert.equal(app.communityFindPoints({ status: "NEW_TREE", kind: "tree" }, "validated").total, 11);
+  assert.equal(total({ status: "VERIFIED", kind: "tree", far: true }, "far"), 0);
+  assert.equal(app.communityFindPoints({ status: "VERIFIED", kind: "tree", far: true }, "far").final, true);
+  assert.equal(total({ status: "OPEN_CONFIRMED", kind: "place" }, "checked"), 0);
+  assert.equal(total({ status: "CLOSED", kind: "place" }, "confirmed"), 3);
+  assert.equal(total({ status: "FEEDBACK", kind: "feedback" }, "sent"), 0);
+  assert.equal(total({ status: "FEEDBACK", kind: "feedback" }, "fixed"), 1);
+  assert.equal(total({ status: "VERIFIED", kind: "tree" }, "waiting"), 0);
+  const later = app.communityFindPoints({ status: "NOT_HERE", kind: "tree" }, "pending").later.map((l) => l[1]);
+  assert.equal(JSON.stringify(later), "[2,10]");
+  const restored = app.communityFindPoints({ status: "VERIFIED", kind: "tree", remote: true }, "pending", false);
+  assert.equal(restored.total, null);
+  assert.equal(restored.unknown[1], "Confirmed by others");
 });
 
 test("a fresh adventure verify adds ten points before the server knows", () => {
@@ -16692,6 +17803,1413 @@ test("several fresh reports add up, and an empty or missing record adds nothing"
   assert.equal(JSON.stringify(app.communityPendingScore({}, 0)), JSON.stringify({ points: 0, verified: 0 }));
   assert.equal(JSON.stringify(app.communityPendingScore(null, 0)), JSON.stringify({ points: 0, verified: 0 }));
   assert.equal(app.communityDisplayScore(null, {}, new Set()).points, 0);
+});
+
+// --- Nav avatar and points total (js/points-hud.js) ---
+// The DOM and the browser's animation API are the boundary here. The pill, the chip layer, the live regions and the
+// Community tab are small fakes, and Element.animate returns animations the test finishes by hand with a clock, a
+// frame queue and a timer queue it also drives, so each step of a celebration is observed in order and nothing
+// sleeps. Text written to a live region is logged with the (fake) time it was written.
+function pointsHudFixture(app, { reducedMotion = false } = {}) {
+  const doc = app.documentStub;
+  const win = app.windowStub;
+  const animations = [];
+  const fx = { animations, failAnimate: false };
+  let now = 10000;
+  const makeNode = (tag = "span", { record = false } = {}) => {
+    const classes = new Set();
+    let text = "";
+    const node = {
+      tag, dataset: {}, style: {}, children: [], parent: null, hidden: false, className: "", attrs: {}, writes: [],
+      rect: { left: 0, top: 0, width: 0, height: 0 },
+      get textContent() { return text; },
+      set textContent(value) { text = value; if (record) node.writes.push({ at: now, text: String(value) }); },
+      classList: {
+        add: (...names) => names.forEach((name) => classes.add(name)),
+        remove: (...names) => names.forEach((name) => classes.delete(name)),
+        contains: (name) => classes.has(name),
+        toggle: (name, force) => { if (force === undefined ? !classes.has(name) : force) classes.add(name); else classes.delete(name); },
+      },
+      setAttribute(name, value) { node.attrs[name] = String(value); },
+      removeAttribute(name) { delete node.attrs[name]; },
+      getAttribute(name) { return name in node.attrs ? node.attrs[name] : null; },
+      appendChild(child) { child.parent = node; node.children.push(child); return child; },
+      insertBefore(child) { child.parent = node; node.children.unshift(child); return child; },
+      remove() { if (node.parent) { node.parent.children = node.parent.children.filter((c) => c !== node); node.parent = null; } },
+      getBoundingClientRect() {
+        const r = node.rect;
+        return { left: r.left, top: r.top, width: r.width, height: r.height, right: r.left + r.width, bottom: r.top + r.height };
+      },
+      animate(keyframes, options) {
+        if (fx.failAnimate) throw new Error("animations are unavailable");
+        const animation = {
+          node, keyframes, options, state: "running", onfinish: null, oncancel: null,
+          finish() { if (animation.state !== "running") return; animation.state = "finished"; if (animation.onfinish) animation.onfinish(); },
+          cancel() { if (animation.state !== "running") return; animation.state = "cancelled"; if (animation.oncancel) animation.oncancel(); },
+        };
+        animations.push(animation);
+        return animation;
+      },
+    };
+    return node;
+  };
+  const nav = makeNode("nav");
+  const root = makeNode();
+  root.hidden = true;
+  root.closest = (sel) => (sel === ".inspector-actions" ? nav : null);
+  const parts = {
+    ".nav-points-num": makeNode("span", { record: true }),
+    ".nav-points-text": makeNode(),
+    ".nav-points-body": makeNode(),
+    ".nav-points-burst": makeNode(),
+    ".nav-points-ring": makeNode(),
+  };
+  root.querySelector = (sel) => parts[sel] || null;
+  parts[".nav-points-body"].rect = { left: 300, top: 740, width: 56, height: 20 }; // bottom right of a phone
+  const layer = makeNode("div");
+  const announcer = makeNode("div", { record: true });
+  const communityAnnouncer = makeNode("div", { record: true });
+  const content = makeNode();
+  content.querySelector = (sel) => (sel === ".nav-avatar" ? content.children.find((c) => /\bnav-avatar\b/.test(c.className)) || null : null);
+  const tab = makeNode("a");
+  tab.querySelector = (sel) => (sel === ".nav-content" ? content : null);
+  const button = makeNode("button");
+  button.rect = { left: 40, top: 600, width: 200, height: 48 };
+  // The Community screen's account card, which the account refresh writes into when it answers.
+  const accountHost = makeNode();
+  const accountParts = { '[data-account="line"]': makeNode(), '[data-account="note"]': makeNode(), '[data-account="recover"]': makeNode() };
+  accountHost.querySelector = (sel) => accountParts[sel] || null;
+  Object.assign(fx, { root, nav, layer, tab, content, button, announcer, communityAnnouncer, body: parts[".nav-points-body"], textNode: parts[".nav-points-text"], num: parts[".nav-points-num"], ring: parts[".nav-points-ring"], burst: parts[".nav-points-burst"] });
+
+  const realGetById = doc.getElementById;
+  const realCreate = doc.createElement;
+  const realReadyState = doc.readyState;
+  doc.getElementById = (id) => ({ navPoints: root, pointsHudLayer: layer, pointsHudAnnounce: announcer, communityAnnounce: communityAnnouncer, communityAccount: accountHost, reportToggle: tab })[id] || realGetById.call(doc, id);
+  doc.createElement = (tag) => makeNode(tag);
+  doc.readyState = "complete";
+  const realViewport = [win.innerWidth, win.innerHeight, win.matchMedia];
+  win.innerWidth = 390;
+  win.innerHeight = 800;
+  win.matchMedia = () => ({ matches: reducedMotion, addEventListener() {}, removeEventListener() {} });
+  const realOnLine = app.navigator.onLine;
+  app.setCommunityIdentityForTests();
+
+  const realNow = app.performance.now;
+  app.performance.now = () => now;
+  const frames = new Map();
+  const timers = new Map();
+  let nextId = 1;
+  const swapped = {
+    requestAnimationFrame: app.swapGlobalFunction("requestAnimationFrame", (cb) => { frames.set(nextId, cb); return nextId++; }),
+    cancelAnimationFrame: app.swapGlobalFunction("cancelAnimationFrame", (id) => { frames.delete(id); }),
+    setTimeout: app.swapGlobalFunction("setTimeout", (cb, ms = 0) => { timers.set(nextId, { cb, at: now + ms }); return nextId++; }),
+    clearTimeout: app.swapGlobalFunction("clearTimeout", (id) => { timers.delete(id); }),
+    outboxAdd: app.swapGlobalFunction("outboxAdd", async () => ({})),
+    outboxFlush: app.swapGlobalFunction("outboxFlush", async () => {}),
+    requestDraw: app.swapGlobalFunction("requestDraw", () => {}),
+  };
+  const extraRestores = [];
+
+  Object.assign(fx, {
+    frames,
+    timers,
+    shown: () => parts[".nav-points-num"].textContent,
+    shownNumber: () => Number(parts[".nav-points-num"].textContent.replace(/,/g, "")),
+    accessibleText: () => parts[".nav-points-text"].textContent,
+    chips: () => layer.children,
+    pieces: () => parts[".nav-points-burst"].children,
+    bump: () => animations.filter((a) => a.node === parts[".nav-points-body"]),
+    ringAnimations: () => animations.filter((a) => a.node === parts[".nav-points-ring"]),
+    celebrating: () => root.dataset.celebrating === "1",
+    isZero: () => parts[".nav-points-body"].classList.contains("is-zero"),
+    now: () => now,
+    setOnline(value) { app.navigator.onLine = value; },
+    // Frames: move the clock and run what asked for the next frame.
+    step(ms) { now += ms; const due = [...frames.values()]; frames.clear(); due.forEach((cb) => cb(now)); },
+    // Timers fire in time order as the clock moves.
+    advance(ms) {
+      const end = now + ms;
+      for (;;) {
+        let next = null;
+        for (const [id, timer] of timers) if (timer.at <= end && (!next || timer.at < next.timer.at)) next = { id, timer };
+        if (!next) break;
+        timers.delete(next.id);
+        now = Math.max(now, next.timer.at);
+        next.timer.cb();
+      }
+      now = end;
+    },
+    // Fire every timer that is waiting, once, whatever its time.
+    runTimers() { const due = [...timers.values()]; timers.clear(); due.forEach((timer) => timer.cb()); },
+    // The outbox has sent everything it held (the server's score now includes it).
+    async outboxDrained() {
+      const real = app.swapGlobalFunction("outboxList", async () => []);
+      try { await app.pointsHudRefreshWaiting(); } finally { app.swapGlobalFunction("outboxList", real); }
+    },
+    // The network, for the account calls: a function from (url, options) to a response-like.
+    useFetch(handler) {
+      const realFetch = app.swapGlobalFunction("fetch", handler);
+      const realAbort = app.swapGlobalFunction("AbortSignal", { timeout: () => undefined });
+      extraRestores.push(() => { app.swapGlobalFunction("fetch", realFetch); app.swapGlobalFunction("AbortSignal", realAbort); });
+    },
+    // Let everything that is running run to its end, including the count-up.
+    settle() {
+      for (let i = 0; i < 40; i += 1) {
+        const running = animations.filter((a) => a.state === "running");
+        if (!running.length && !frames.size) return;
+        running.forEach((a) => a.finish());
+        if (frames.size) fx.step(2000);
+      }
+      throw new Error("the celebration never settled");
+    },
+    restore() {
+      app.pointsHudCancelAll();
+      Object.assign(app.pointsHudState, { shown: null, total: 0, owed: 0, scope: "", waiting: new Set(), avatarUrl: "", avatarFailed: "", avatarWaitingForLoad: false });
+      extraRestores.forEach((undo) => undo());
+      app.setCommunityIdentityForTests();
+      Object.entries(swapped).forEach(([name, fn]) => app.swapGlobalFunction(name, fn));
+      doc.getElementById = realGetById;
+      doc.createElement = realCreate;
+      doc.readyState = realReadyState;
+      [win.innerWidth, win.innerHeight, win.matchMedia] = realViewport;
+      app.navigator.onLine = realOnLine;
+      app.performance.now = realNow;
+    },
+  });
+  return fx;
+}
+
+const POINTS_HUD_STORAGE_KEYS = ["ff-community-local-v1", "ff-community-score-v1", "ff-community-account-v1", "ff-community-account-devices-v1", "ff-community-linked-v1", "ff-community-log-v1"];
+const HUD_TREE = { lat: 51.65, lon: 0.05 };
+
+// Runs the body on a clean Community device standing next to HUD_TREE, with the nav's pieces faked, and puts
+// everything back afterwards.
+async function withPointsHud(options, body) {
+  const fx = pointsHudFixture(app, typeof options === "function" ? {} : options);
+  const run = typeof options === "function" ? options : body;
+  const storage = app.localStorage;
+  const features = storage.getItem("ff-features-v1");
+  const saved = { location: app.state.userLocation, raw: app.state.rawUserLocation, glide: app.state.locationGlide };
+  POINTS_HUD_STORAGE_KEYS.forEach((key) => storage.removeItem(key));
+  storage.setItem("ff-features-v1", JSON.stringify({ community: true }));
+  app.state.userLocation = { latitude: HUD_TREE.lat, longitude: HUD_TREE.lon };
+  app.state.rawUserLocation = null;
+  app.state.locationGlide = false;
+  fx.setScore = (points, generatedAt = 0) => storage.setItem("ff-community-score-v1", JSON.stringify({ points, verified: 0, confirmed: 0, generatedAt }));
+  fx.submit = (request) => app.communitySubmitReport({ kind: "tree", targetLat: HUD_TREE.lat, targetLon: HUD_TREE.lon, sourceEl: fx.button, ...request });
+  try {
+    await run(fx);
+  } finally {
+    fx.restore();
+    POINTS_HUD_STORAGE_KEYS.forEach((key) => storage.removeItem(key));
+    // What the tests keep under the devices of the accounts they sign in as.
+    for (const device of [HUD_DEVICE_A, "devicebbbbbbbbbbbbbbbbbbbb"]) {
+      for (const key of ["ff-community-local-v1", "ff-community-score-v1", "ff-community-log-v1"]) storage.removeItem(`${key}:${device}`);
+    }
+    if (features === null) storage.removeItem("ff-features-v1"); else storage.setItem("ff-features-v1", features);
+    Object.assign(app.state, { userLocation: saved.location, rawUserLocation: saved.raw, locationGlide: saved.glide });
+  }
+}
+
+const chipTexts = (fx) => fx.chips().map((chip) => chip.textContent);
+// The centre a chip's animation starts and ends on, read from its transform: where it pops, and where it lands.
+const chipPath = (fx, index = 0) => {
+  const frames = fx.animations.filter((a) => a.node.parent === fx.layer)[index].keyframes;
+  const at = (frame) => frame.transform.match(/^translate\(([\d.-]+)px, ([\d.-]+)px\)/).slice(1).map(Number);
+  return { from: at(frames[0]), to: at(frames[frames.length - 1]) };
+};
+
+test("the points total is shown from what is stored at once for an anonymous walker, online, without counting up from zero, and large totals are grouped", async () => {
+  await withPointsHud(async (fx) => {
+    fx.setOnline(true); // /api/auth/me has not answered, but there is no remembered account to be wrong about
+    fx.setScore(12);
+    app.pointsHudSync();
+    assert.equal(fx.root.hidden, false);
+    assert.equal(fx.shown(), "12");
+    assert.equal(fx.accessibleText(), "12 points");
+    assert.equal(fx.animations.length + fx.frames.size, 0, "first paint is not animated");
+    fx.setScore(1234);
+    app.pointsHudSync();
+    assert.equal(fx.shown(), "1,234", "a refresh that changes the total updates it quietly");
+    assert.equal(fx.accessibleText(), "1,234 points");
+    assert.equal(fx.animations.length + fx.frames.size + fx.chips().length, 0, "no chip, no confetti, no count-up for a refresh");
+    fx.setScore(1);
+    app.pointsHudSync();
+    assert.equal(fx.accessibleText(), "1 point");
+  });
+});
+
+test("the points total is shown at zero for a new walker, and gone while Community is off", async () => {
+  await withPointsHud(async (fx) => {
+    app.pointsHudSync();
+    assert.equal(fx.root.hidden, false);
+    assert.equal(fx.shown(), "0");
+    app.localStorage.setItem("ff-features-v1", JSON.stringify({ community: false }));
+    app.pointsHudSync();
+    assert.equal(fx.root.hidden, true, "Community off: no points pill");
+    fx.setScore(7);
+    app.localStorage.setItem("ff-features-v1", JSON.stringify({ community: true }));
+    app.pointsHudSync();
+    assert.equal(fx.root.hidden, false);
+    assert.equal(fx.shown(), "7", "back on, it shows the total without counting up");
+    assert.equal(fx.animations.length + fx.frames.size, 0);
+  });
+});
+
+test("the total rests in the muted zero look and turns gold as the first point lands", async () => {
+  await withPointsHud(async (fx) => {
+    app.pointsHudSync();
+    assert.equal(fx.shown(), "0");
+    assert.ok(fx.isZero(), "still shown at zero, in the muted look");
+    await fx.submit({ target: "tree:1", status: "VERIFIED" });
+    assert.ok(fx.isZero(), "it waits for the chip like the number does");
+    fx.animations.find((a) => a.node.parent === fx.layer).finish();
+    assert.equal(fx.isZero(), false, "the first point turns it gold as it lands");
+    fx.settle();
+    assert.equal(fx.shown(), "1");
+    fx.setScore(0);
+    app.localStorage.removeItem("ff-community-local-v1");
+    app.pointsHudSync();
+    assert.ok(fx.isZero(), "and back to muted if the total is zero again");
+  });
+});
+
+test("a first verify within range flies a +1 chip from the pressed button to the total, which waits for it, then counts up", async () => {
+  await withPointsHud(async (fx) => {
+    fx.setScore(4);
+    app.pointsHudSync();
+    const entry = await fx.submit({ target: "tree:1", status: "VERIFIED" });
+    assert.equal(entry.status, "VERIFIED", "the report is saved whatever the celebration does");
+    assert.deepEqual(chipTexts(fx), ["+1"]);
+    const { from, to } = chipPath(fx);
+    assert.deepEqual(from, [140, 624], "the chip pops at the centre of the button that was pressed");
+    assert.deepEqual(to, [328, 750], "and lands on the points total");
+    assert.equal(fx.shown(), "4", "the total waits for the chip");
+    assert.ok(fx.celebrating());
+    assert.equal(fx.pieces().length, 0, "no confetti until the chip lands");
+    fx.animations.find((a) => a.node.parent === fx.layer).finish();
+    assert.equal(fx.chips().length, 0, "the chip is gone once it lands");
+    assert.equal(fx.bump().length, 1, "the total bumps");
+    assert.equal(fx.ringAnimations().length, 1, "a ring pulses behind it");
+    assert.equal(fx.pieces().length, 40, "confetti bursts behind the digits");
+    fx.runTimers();
+    assert.equal(fx.announcer.textContent, "+1 point. You have 5 points.", "announced once, in a live region of its own");
+    fx.step(600);
+    assert.equal(fx.shown(), "5");
+    fx.settle();
+    assert.equal(fx.accessibleText(), "5 points");
+    assert.equal(fx.pieces().length + fx.chips().length, 0, "nothing is left behind");
+    assert.equal(fx.celebrating(), false, "and the celebration is over");
+  });
+});
+
+test("the first-location adventure earns +10 with a bigger burst, and a new tree earns +1", async () => {
+  await withPointsHud(async (fx) => {
+    app.pointsHudSync();
+    await fx.submit({ target: "tree:1", status: "VERIFIED", adventure: true });
+    assert.deepEqual(chipTexts(fx), ["+10"]);
+    fx.animations.find((a) => a.node.parent === fx.layer).finish();
+    assert.equal(fx.pieces().length, 60, "a bigger burst than the +1's 40 pieces");
+    fx.settle();
+    assert.equal(fx.shown(), "10");
+    await fx.submit({ status: "NEW_TREE", target: undefined, tagNumber: "T9" });
+    assert.deepEqual(chipTexts(fx), ["+1"]);
+    fx.settle();
+    assert.equal(fx.shown(), "11");
+  });
+});
+
+test("checks that earn nothing do not celebrate: a repeat verify, one from too far away, a place confirmation", async () => {
+  await withPointsHud(async (fx) => {
+    app.pointsHudSync();
+    await fx.submit({ target: "tree:1", status: "VERIFIED" });
+    fx.settle();
+    assert.equal(fx.shown(), "1");
+    const animationsSoFar = fx.animations.length;
+    await fx.submit({ target: "tree:1", status: "VERIFIED" });
+    assert.equal(fx.chips().length, 0, "verifying the same tree again earns nothing");
+    await fx.submit({ target: "tree:2", status: "VERIFIED", targetLat: HUD_TREE.lat + 0.001 });
+    assert.equal(fx.chips().length, 0, "a check made 100 m away earns nothing");
+    await fx.submit({ kind: "place", target: "place:1", status: "OPEN_CONFIRMED" });
+    assert.equal(fx.chips().length, 0, "confirming a place earns nothing");
+    assert.equal(fx.animations.length, animationsSoFar, "and nothing else animates either");
+    assert.equal(fx.shown(), "1");
+  });
+});
+
+test("a report that lowers the total lowers it quietly instead of celebrating", async () => {
+  await withPointsHud(async (fx) => {
+    app.pointsHudSync();
+    await fx.submit({ target: "tree:1", status: "VERIFIED" });
+    fx.settle();
+    assert.equal(fx.shown(), "1");
+    const animationsSoFar = fx.animations.length;
+    await fx.submit({ target: "tree:1", status: "NOT_HERE" });
+    assert.equal(fx.shown(), "0");
+    assert.equal(fx.chips().length + fx.pieces().length, 0);
+    assert.equal(fx.animations.length, animationsSoFar);
+  });
+});
+
+test("a second check made while the first +1 is still in the air ends on the right total and leaves nothing behind", async () => {
+  await withPointsHud(async (fx) => {
+    fx.setScore(2);
+    app.pointsHudSync();
+    await fx.submit({ target: "tree:1", status: "VERIFIED" });
+    await fx.submit({ target: "tree:2", status: "VERIFIED" });
+    assert.deepEqual(chipTexts(fx), ["+1", "+1"]);
+    assert.equal(fx.shown(), "2", "both chips are in the air, so the number has not moved");
+    const [first, second] = fx.animations.filter((a) => a.node.parent === fx.layer);
+    first.finish();
+    fx.step(600);
+    assert.equal(fx.shown(), "3", "the first chip's point lands on its own");
+    second.finish();
+    fx.settle();
+    assert.equal(fx.shown(), "4");
+    assert.equal(fx.accessibleText(), "4 points");
+    assert.equal(fx.chips().length + fx.pieces().length, 0);
+    assert.equal(fx.celebrating(), false);
+    fx.advance(60000); // the announcements, one after the other, run out by themselves
+    assert.equal(fx.announcer.textContent, "", "the announcement clears itself");
+    assert.equal(fx.timers.size + fx.frames.size, 0, "no timer or frame request is left running");
+  });
+});
+
+test("a score refresh arriving mid-count carries the number on forward and never runs it backwards", async () => {
+  await withPointsHud(async (fx) => {
+    fx.setScore(5);
+    app.pointsHudSync();
+    await fx.submit({ target: "tree:1", status: "VERIFIED", adventure: true });
+    fx.animations.find((a) => a.node.parent === fx.layer).finish();
+    const seen = [fx.shownNumber()];
+    fx.step(100);
+    seen.push(fx.shownNumber());
+    fx.step(150);
+    seen.push(fx.shownNumber());
+    // The report is sent, and the server's score arrives with a total below the number on screen.
+    await fx.outboxDrained();
+    fx.setScore(12, Date.now() + 1e9);
+    app.pointsHudSync();
+    seen.push(fx.shownNumber());
+    fx.step(60);
+    seen.push(fx.shownNumber());
+    assert.deepEqual(seen, [...seen].sort((a, b) => a - b), `the digits only climb while counting: ${seen}`);
+    fx.settle();
+    assert.equal(fx.shown(), "12", "and it settles on the true total");
+  });
+});
+
+test("a score refresh arriving while the +1 is still in the air never dips the number, and the true total shows once it lands", async () => {
+  await withPointsHud(async (fx) => {
+    fx.setScore(5);
+    app.pointsHudSync();
+    await fx.submit({ target: "tree:1", status: "VERIFIED" });
+    await fx.outboxDrained();
+    fx.setScore(4, Date.now() + 1e9); // the server's total is below what the pill showed
+    app.pointsHudSync();
+    assert.equal(fx.shown(), "5", "no dip in the middle of the flight");
+    fx.animations.find((a) => a.node.parent === fx.layer).finish();
+    fx.settle();
+    assert.equal(fx.shown(), "4", "the true total once the chip has landed");
+  });
+});
+
+test("a check still waiting in the outbox counts and celebrates even when the server's last score is newer than the phone's clock", async () => {
+  await withPointsHud(async (fx) => {
+    fx.setScore(5, Date.now() + 1e9);
+    app.pointsHudSync();
+    await fx.submit({ target: "tree:1", status: "VERIFIED" });
+    assert.deepEqual(chipTexts(fx), ["+1"]);
+    fx.settle();
+    assert.equal(fx.shown(), "6", "the check counts while it waits to be sent");
+  });
+});
+
+test("a newer, higher total arriving mid-count is where the count ends", async () => {
+  await withPointsHud(async (fx) => {
+    fx.setScore(5, 0);
+    app.pointsHudSync();
+    await fx.submit({ target: "tree:1", status: "VERIFIED", adventure: true });
+    fx.animations.find((a) => a.node.parent === fx.layer).finish();
+    fx.step(100);
+    await fx.outboxDrained();
+    fx.setScore(40, Date.now() + 1e9);
+    app.pointsHudSync();
+    fx.settle();
+    assert.equal(fx.shown(), "40");
+  });
+});
+
+test("signing out or switching account mid-celebration drops it and never shows the other account's number", async () => {
+  await withPointsHud(async (fx) => {
+    const storage = app.localStorage;
+    fx.setScore(3);
+    app.pointsHudSync();
+    await fx.submit({ target: "tree:1", status: "VERIFIED" });
+    assert.equal(fx.chips().length, 1);
+    const shownBefore = fx.shown();
+    // Another account becomes the signed-in one on this browser, with a device (and so a score) of its own.
+    const other = "devicebbbbbbbbbbbbbbbbbbbb";
+    storage.setItem("ff-community-account-v1", JSON.stringify({ signedIn: true, account: "acct-b", name: "B" }));
+    storage.setItem("ff-community-account-devices-v1", JSON.stringify({ "acct-b": other }));
+    storage.setItem(`ff-community-score-v1:${other}`, JSON.stringify({ points: 40, verified: 0, confirmed: 0, generatedAt: 0 }));
+    app.pointsHudSync();
+    assert.equal(shownBefore, "3");
+    assert.equal(fx.shown(), "40", "the new account's own total");
+    assert.equal(fx.chips().length, 0, "the old account's chip is dropped");
+    assert.equal(fx.celebrating(), false);
+    fx.runTimers();
+    assert.equal(fx.announcer.textContent, "", "and nothing is announced for it");
+    fx.settle();
+    assert.equal(fx.shown(), "40", "nothing from the old account lands afterwards");
+    assert.equal(fx.pieces().length, 0);
+    // Signed out again: this browser's own total, which includes the check made before.
+    storage.removeItem("ff-community-account-v1");
+    app.pointsHudSync();
+    assert.equal(fx.shown(), "4");
+  });
+});
+
+test("with reduced motion the total updates at once with a brief highlight, no chip and no confetti, and the earn is still announced", async () => {
+  await withPointsHud({ reducedMotion: true }, async (fx) => {
+    fx.setScore(4);
+    app.pointsHudSync();
+    await fx.submit({ target: "tree:1", status: "VERIFIED" });
+    assert.equal(fx.shown(), "5", "the number is already there");
+    assert.equal(fx.chips().length + fx.pieces().length + fx.animations.length, 0, "nothing flies, bursts or bumps");
+    assert.ok(fx.root.classList.contains("is-reward"), "a static highlight instead");
+    assert.ok(fx.celebrating());
+    fx.runTimers();
+    assert.equal(fx.root.classList.contains("is-reward"), false, "the highlight clears itself");
+    assert.equal(fx.celebrating(), false);
+    assert.equal(fx.announcer.textContent, "+1 point. You have 5 points.");
+  });
+});
+
+test("the confetti never exceeds its cap of live pieces, however many bursts land together", async () => {
+  await withPointsHud(async (fx) => {
+    app.pointsHudSync();
+    for (const tree of ["tree:1", "tree:2", "tree:3"]) await fx.submit({ target: tree, status: "VERIFIED", adventure: true });
+    fx.animations.filter((a) => a.node.parent === fx.layer).forEach((a) => a.finish());
+    assert.equal(fx.pieces().length, app.POINTS_HUD_MAX_PIECES);
+    fx.settle();
+    assert.equal(fx.pieces().length, 0, "every piece removes itself");
+    assert.equal(fx.shown(), "30");
+  });
+});
+
+test("a celebration that cannot run never gets in the way of saving the report, and the total stays right", async () => {
+  await withPointsHud(async (fx) => {
+    fx.failAnimate = true;
+    app.pointsHudSync();
+    const entry = await fx.submit({ target: "tree:1", status: "VERIFIED" });
+    assert.equal(entry.status, "VERIFIED");
+    assert.equal(JSON.parse(app.localStorage.getItem("ff-community-local-v1"))["tree:1"].status, "VERIFIED", "the report was saved");
+    assert.equal(fx.shown(), "1", "the total is the true one");
+    assert.equal(fx.chips().length + fx.pieces().length, 0);
+    assert.equal(fx.celebrating(), false);
+  });
+});
+
+test("while Community is off a check shows no points and celebrates nothing", async () => {
+  await withPointsHud(async (fx) => {
+    app.localStorage.setItem("ff-features-v1", JSON.stringify({ community: false }));
+    app.pointsHudSync();
+    const entry = await fx.submit({ target: "tree:1", status: "VERIFIED" });
+    assert.equal(entry.status, "VERIFIED");
+    assert.equal(fx.root.hidden, true);
+    assert.equal(fx.chips().length + fx.animations.length, 0);
+  });
+});
+
+test("the Community tab shows the signed-in face once it has loaded, and the standard icon for signed out, no picture, a bad address, or a picture that fails", async () => {
+  await withPointsHud(async (fx) => {
+    const storage = app.localStorage;
+    storage.setItem("ff-community-account-devices-v1", JSON.stringify({ "acct-a": HUD_DEVICE_A })); // linked on this browser
+    const signIn = (picture) => storage.setItem("ff-community-account-v1", JSON.stringify({ signedIn: true, account: "acct-a", name: "A", ...(picture === undefined ? {} : { picture }) }));
+    const picture = "https://lh3.googleusercontent.com/a/face=s96";
+    const face = () => fx.content.children.find((c) => /nav-avatar/.test(c.className));
+    const showsFace = () => fx.tab.classList.contains("has-avatar");
+
+    app.pointsHudSync();
+    assert.equal(face(), undefined, "signed out: the standard icon");
+    for (const bad of [undefined, "", "http://example.com/a.png", "javascript:alert(1)", "data:image/png;base64,AAAA", `https://example.com/${"a".repeat(300)}`]) {
+      signIn(bad);
+      app.pointsHudSync();
+      assert.equal(face(), undefined, `no usable picture (${String(bad).slice(0, 30)}): the standard icon`);
+      assert.equal(showsFace(), false);
+    }
+
+    signIn(picture);
+    app.pointsHudSync();
+    assert.equal(face().src, picture);
+    assert.equal(face().alt, "", "the tab keeps its own name, Community");
+    assert.equal(face().referrerPolicy, "no-referrer");
+    assert.equal(face().draggable, false, "a picture in a tab is not something to drag away");
+    assert.equal(showsFace(), false, "the icon stays until the picture has loaded");
+    face().onload();
+    assert.equal(showsFace(), true);
+
+    storage.removeItem("ff-community-account-v1");
+    app.pointsHudSync();
+    assert.equal(showsFace(), false, "signed out: back to the standard icon");
+    assert.equal(face(), undefined);
+
+    signIn(picture);
+    app.pointsHudSync();
+    face().onerror();
+    assert.equal(showsFace(), false, "a picture that fails to load leaves the standard icon");
+    assert.equal(face(), undefined);
+    app.pointsHudSync();
+    assert.equal(face(), undefined, "and the same failing picture is not retried over and over");
+
+    signIn("https://example.com/b.png");
+    app.pointsHudSync();
+    assert.equal(face().src, "https://example.com/b.png", "a different picture is tried");
+
+    app.localStorage.setItem("ff-features-v1", JSON.stringify({ community: false }));
+    app.pointsHudSync();
+    assert.equal(showsFace(), false, "Community off: the Feedback tab keeps its own icon");
+  });
+});
+
+test("a picture is only used when it is an https address of at most 300 characters", () => {
+  assert.equal(app.communityAvatarUrl({ picture: "https://example.com/a.png" }), "https://example.com/a.png");
+  assert.equal(app.communityAvatarUrl({ picture: `https://e.com/${"a".repeat(286)}` }).length, 300);
+  assert.equal(app.communityAvatarUrl({ picture: `https://e.com/${"a".repeat(287)}` }), "");
+  assert.equal(app.communityAvatarUrl({ picture: "http://example.com/a.png" }), "");
+  assert.equal(app.communityAvatarUrl({ picture: "javascript:alert(1)" }), "");
+  assert.equal(app.communityAvatarUrl({}), "");
+  assert.equal(app.communityAvatarUrl(null), "");
+  assert.equal(app.pointsHudAvatarUrl({ signedIn: false, picture: "https://example.com/a.png" }), "", "signed out");
+  assert.equal(app.pointsHudAvatarUrl({ signedIn: true, picture: "https://example.com/a.png" }, true), "", "the native app has no sign-in");
+  assert.equal(app.pointsHudAvatarUrl({ signedIn: true, picture: "https://example.com/a.png" }), "https://example.com/a.png");
+});
+
+test("points are written the way a person reads them, and an earn reads out what was won and what you have", () => {
+  assert.equal(app.pointsHudFormat(0), "0");
+  assert.equal(app.pointsHudFormat(999), "999");
+  assert.equal(app.pointsHudFormat(1234), "1,234");
+  assert.equal(app.pointsHudFormat(12345), "12,345");
+  assert.equal(app.pointsHudFormat(1234567), "1,234,567");
+  assert.equal(app.pointsHudFormat(-4), "0");
+  assert.equal(app.pointsHudFormat("nonsense"), "0");
+  assert.equal(app.pointsHudLabel(1), "1 point");
+  assert.equal(app.pointsHudLabel(12), "12 points");
+  assert.equal(app.pointsHudLabel(1234), "1,234 points");
+  assert.equal(app.pointsHudAnnouncement(1, 1), "+1 point. You have 1 point.");
+  assert.equal(app.pointsHudAnnouncement(10, 1234), "+10 points. You have 1,234 points.");
+});
+
+test("a check earns what the total rose by, never less than nothing", () => {
+  assert.equal(app.pointsHudDelta(4, 5), 1);
+  assert.equal(app.pointsHudDelta(4, 14), 10);
+  assert.equal(app.pointsHudDelta(4, 4), 0);
+  assert.equal(app.pointsHudDelta(5, 4), 0);
+  assert.equal(app.pointsHudDelta(null, 5), 0, "an unknown total earns nothing");
+  assert.equal(app.pointsHudDelta(4, undefined), 0);
+  assert.equal(app.pointsHudDelta(4, NaN), 0);
+});
+
+test("the count-up only climbs, lands on its target, and a lower total arriving mid-count waits for the count to end", () => {
+  const count = app.pointsHudCountStart(5, 15, 1000, 450);
+  const values = [0, 50, 100, 200, 300, 400, 449, 450, 800].map((ms) => app.pointsHudCountValue(count, 1000 + ms));
+  assert.deepEqual(values, [...values].sort((a, b) => a - b));
+  assert.equal(values[0], 5);
+  assert.equal(values[values.length - 1], 15);
+  const retargeted = app.pointsHudCountRetarget(count, 1300, 9);
+  const after = [0, 30, 60, 90, 119].map((ms) => app.pointsHudCountValue(retargeted, 1300 + ms));
+  assert.ok(after.every((v) => v >= app.pointsHudCountValue(count, 1300)), `never below where it was: ${after}`);
+  assert.deepEqual(after, [...after].sort((a, b) => a - b));
+  assert.equal(app.pointsHudCountValue(retargeted, 1300 + 5000), 9, "and the true, lower total is what it settles on");
+  const higher = app.pointsHudCountRetarget(count, 1300, 40);
+  assert.equal(app.pointsHudCountValue(higher, 1300 + 5000), 40);
+  assert.ok(app.pointsHudCountValue(higher, 1300) >= 5);
+});
+
+test("the +N chip pops at the button, arcs upward to the total and shrinks on the way", () => {
+  const from = { x: 140, y: 624 };
+  const to = { x: 328, y: 750 };
+  const { keyframes, duration } = app.pointsHudFlightKeyframes(from, to);
+  assert.ok(duration > 600 && duration < 1000);
+  const offsets = Array.from(keyframes, (k) => k.offset);
+  assert.deepEqual(offsets, [...offsets].sort((a, b) => a - b));
+  assert.equal(offsets[0], 0);
+  assert.equal(offsets[offsets.length - 1], 1);
+  const centre = (k) => k.transform.match(/^translate\(([\d.-]+)px, ([\d.-]+)px\)/).slice(1).map(Number);
+  const scale = (k) => Number(k.transform.match(/scale\(([\d.]+)\)$/)[1]);
+  assert.deepEqual(centre(keyframes[0]), [140, 624]);
+  assert.deepEqual(centre(keyframes[keyframes.length - 1]), [328, 750]);
+  assert.ok(Math.max(...keyframes.map(scale)) > 1.1, "it pops");
+  assert.ok(scale(keyframes[keyframes.length - 1]) < 0.75, "and shrinks as it arrives");
+  const middle = centre(keyframes[Math.floor(keyframes.length / 2) + 1]);
+  const straight = (from.y + to.y) / 2;
+  assert.ok(middle[1] < straight, `the path bows upward (${middle[1]} above the straight line at ${straight})`);
+  assert.ok(keyframes.every((k) => Number.isFinite(k.opacity) && !/NaN/.test(k.transform)));
+});
+
+test("the confetti plan is the same every time, bounded, bigger for an adventure, and bursts into the screen without leaving it or hugging an edge", () => {
+  const phone = { points: 1, anchor: { x: 340, y: 758 }, viewport: { width: 390, height: 844 } };
+  const desktop = { points: 1, anchor: { x: 1222, y: 14 }, viewport: { width: 1280, height: 800 } };
+  const narrow = { points: 1, anchor: { x: 262, y: 482 }, viewport: { width: 320, height: 568 } };
+  assert.deepEqual(app.pointsHudBurstPlan(phone), app.pointsHudBurstPlan({ ...phone, anchor: { ...phone.anchor } }), "no randomness");
+  const small = app.pointsHudBurstPlan(phone);
+  const big = app.pointsHudBurstPlan({ ...phone, points: 10 });
+  assert.ok(small.length >= 36 && small.length <= 48, `${small.length} pieces`);
+  assert.ok(big.length > small.length && big.length <= app.POINTS_HUD_MAX_PIECES);
+  assert.ok(Math.max(...big.map((p) => p.duration)) > Math.max(...small.map((p) => p.duration)), "and it lasts longer");
+  assert.deepEqual([...new Set(small.map((p) => p.tone))].sort(), ["cream", "gold", "green", "leaf"]);
+  assert.deepEqual([...new Set(small.map((p) => p.shape))].sort(), ["dot", "rect"]);
+  const mean = (plan, key) => plan.reduce((sum, p) => sum + p[key], 0) / plan.length;
+  for (const request of [phone, desktop, narrow, { ...phone, points: 10 }, { ...desktop, points: 10 }, { ...narrow, points: 10 }]) {
+    const plan = app.pointsHudBurstPlan(request);
+    const { anchor, viewport } = request;
+    for (const piece of plan) {
+      const inside = (x, y) => x >= 0 && x <= viewport.width && y >= 0 && y <= viewport.height;
+      assert.ok(inside(anchor.x + piece.dx, anchor.y + piece.dy), `piece ${piece.index} ends on screen`);
+      assert.ok(inside(anchor.x + 0.8 * piece.dx, anchor.y + 0.8 * piece.dy - piece.lift), `piece ${piece.index} stays on screen at the top of its arc`);
+      assert.ok([piece.width, piece.height, piece.dx, piece.dy, piece.spin, piece.lift, piece.delay, piece.duration].every(Number.isFinite));
+      assert.ok(Math.hypot(piece.dx, piece.dy) >= 100, `piece ${piece.index} travels well clear of the total instead of piling against an edge`);
+    }
+    assert.ok(mean(plan, "dx") < 0, "the burst heads left, into the screen");
+    const keyframes = app.pointsHudPieceKeyframes(plan[0]);
+    assert.equal(keyframes[keyframes.length - 1].opacity, 0, "every piece fades out");
+  }
+  assert.ok(mean(app.pointsHudBurstPlan(phone), "dy") < 0, "on a phone the total is at the bottom, so the burst goes up");
+  assert.ok(mean(app.pointsHudBurstPlan(desktop), "dy") > 0, "on desktop it is at the top, so the burst goes down");
+});
+
+test("the ring behind the total grows no further than the screen has room for", () => {
+  const rect = (left, top) => ({ left, top, width: 70, height: 16 });
+  const phone = app.pointsHudRingScale(rect(305, 750), { width: 390, height: 844 });
+  assert.equal(phone.y, 1.9, "room to spare: the full pulse");
+  const desktop = app.pointsHudRingScale(rect(1187, 6), { width: 1280, height: 800 });
+  assert.ok(desktop.y < 1.9 && desktop.y >= 1, `a flatter ring at the top of the screen (${desktop.y})`);
+  assert.ok(14 - (16 * desktop.y) / 2 >= 2 - 1e-9, "and its top edge stays on screen");
+  const edge = app.pointsHudRingScale({ left: 0, top: 400, width: 70, height: 16 }, { width: 390, height: 844 });
+  assert.ok(edge.x >= 1 && edge.x < 1.9, "and likewise sideways");
+});
+
+// --- Identity: the nav fails closed like the Community screen ---
+const HUD_FACE_A = "https://lh3.googleusercontent.com/a/face-a";
+const HUD_FACE_B = "https://lh3.googleusercontent.com/a/face-b";
+const HUD_DEVICE_A = "devicea111111111111111111";
+const hudRememberAccountA = (storage) => {
+  storage.setItem("ff-community-account-v1", JSON.stringify({ signedIn: true, account: "acct-a", name: "A", picture: HUD_FACE_A }));
+  storage.setItem("ff-community-account-devices-v1", JSON.stringify({ "acct-a": HUD_DEVICE_A }));
+  storage.setItem(`ff-community-score-v1:${HUD_DEVICE_A}`, JSON.stringify({ points: 9, verified: 0, confirmed: 0, generatedAt: 0 }));
+};
+const hudFace = (fx) => fx.content.children.find((c) => /nav-avatar/.test(c.className));
+
+test("a remembered signed-in account that /api/auth/me has not confirmed shows no face and no total, and the face is not even requested", async () => {
+  await withPointsHud(async (fx) => {
+    hudRememberAccountA(app.localStorage);
+    fx.setOnline(true);
+    app.pointsHudSync();
+    assert.equal(fx.root.hidden, true, "no total for a remembered person nobody has confirmed");
+    assert.equal(hudFace(fx), undefined, "no picture is requested");
+    assert.equal(fx.tab.classList.contains("has-avatar"), false);
+    // The answer comes back: the same person.
+    app.setCommunityIdentityForTests({ settled: true, confirmed: true });
+    app.pointsHudSync();
+    assert.equal(fx.root.hidden, false);
+    assert.equal(fx.shown(), "9");
+    assert.equal(hudFace(fx).src, HUD_FACE_A);
+  });
+});
+
+test("a check made while the remembered account is still unconfirmed celebrates nothing into a hidden pill", async () => {
+  await withPointsHud(async (fx) => {
+    hudRememberAccountA(app.localStorage);
+    fx.setOnline(true);
+    app.pointsHudSync();
+    const entry = await fx.submit({ target: "tree:1", status: "VERIFIED" });
+    assert.equal(entry.status, "VERIFIED", "the check itself is saved as always");
+    assert.equal(fx.root.hidden, true);
+    assert.equal(fx.chips().length + fx.animations.length, 0);
+    assert.equal(fx.celebrating(), false);
+  });
+});
+
+test("when /api/auth/me cannot be reached the nav stays neutral for a remembered signed-in account", async () => {
+  await withPointsHud(async (fx) => {
+    hudRememberAccountA(app.localStorage);
+    fx.setOnline(true);
+    fx.useFetch(async () => { throw new Error("network"); });
+    app.pointsHudSync();
+    assert.equal(fx.root.hidden, true);
+    assert.equal(await app.communityRefreshAccount(), "failed");
+    assert.equal(fx.root.hidden, true, "a failed answer is not an answer");
+    assert.equal(hudFace(fx), undefined);
+    app.setCommunityIdentityForTests({ settled: true, failed: true });
+    app.pointsHudSync();
+    assert.equal(fx.root.hidden, true, "and it stays closed while the check keeps failing");
+  });
+});
+
+test("offline, the remembered account's face and total show at once from the cache", async () => {
+  await withPointsHud(async (fx) => {
+    hudRememberAccountA(app.localStorage);
+    fx.setOnline(false);
+    app.pointsHudSync();
+    assert.equal(fx.root.hidden, false);
+    assert.equal(fx.shown(), "9");
+    assert.equal(hudFace(fx).src, HUD_FACE_A);
+  });
+});
+
+test("at boot a remembered signed-in account is asked about once, and the nav follows the answer", async () => {
+  await withPointsHud(async (fx) => {
+    hudRememberAccountA(app.localStorage);
+    fx.setOnline(true);
+    const calls = [];
+    fx.useFetch(async (url) => {
+      calls.push(url);
+      if (url === "/api/auth/me") return { ok: true, json: async () => ({ signedIn: true, account: "acct-a", name: "A", picture: HUD_FACE_A }) };
+      return { ok: true, status: 200, json: async () => ({}) };
+    });
+    app.pointsHudSync();
+    assert.equal(fx.root.hidden, true);
+    app.pointsHudResolveIdentity();
+    app.pointsHudResolveIdentity(); // a second ask shares the first
+    await app.communityRefreshAccount();
+    assert.equal(calls.filter((url) => url === "/api/auth/me").length, 1, "one /api/auth/me request");
+    assert.equal(fx.root.hidden, false);
+    assert.equal(fx.shown(), "9");
+    assert.equal(hudFace(fx).src, HUD_FACE_A);
+  });
+});
+
+test("while one account is switching to another, one person's face is never shown with another's total", async () => {
+  await withPointsHud(async (fx) => {
+    const storage = app.localStorage;
+    hudRememberAccountA(storage);
+    storage.setItem("ff-community-score-v1", JSON.stringify({ points: 3, verified: 0, confirmed: 0, generatedAt: 0 })); // this browser's own device
+    fx.setOnline(true);
+    app.setCommunityIdentityForTests({ settled: true, confirmed: true });
+    app.pointsHudSync();
+    hudFace(fx).onload();
+    assert.equal(hudFace(fx).src, HUD_FACE_A);
+    assert.equal(fx.shown(), "9");
+    // B is who /api/auth/me says is signed in now; their device link is still in flight.
+    let releaseLink;
+    const linkHeld = new Promise((resolve) => { releaseLink = resolve; });
+    let linkAsked;
+    const linkStarted = new Promise((resolve) => { linkAsked = resolve; });
+    fx.useFetch(async (url) => {
+      if (url === "/api/auth/me") return { ok: true, json: async () => ({ signedIn: true, account: "acct-b", name: "B", picture: HUD_FACE_B }) };
+      linkAsked();
+      await linkHeld;
+      return { ok: true, status: 200, json: async () => ({}) };
+    });
+    const refreshing = app.communityRefreshAccount();
+    await linkStarted;
+    const pairs = [];
+    const look = () => pairs.push([hudFace(fx) && hudFace(fx).src, fx.shown()]);
+    app.pointsHudSync();
+    look();
+    app.pointsHudSync();
+    look();
+    assert.deepEqual(pairs, [[HUD_FACE_A, "9"], [HUD_FACE_A, "9"]], "nothing changes until the switch is complete");
+    releaseLink();
+    await refreshing;
+    look();
+    assert.equal(hudFace(fx).src, HUD_FACE_B, "then B's face");
+    assert.equal(fx.shown(), "3", "with B's own total");
+  });
+});
+
+// A controllable network for the account calls: /api/auth/me waits until the test answers it, and the device link
+// until the test lets it finish. `asked` resolves once each call has been made.
+function hudHeldAccountNetwork(fx) {
+  const net = { meAnswer: { signedIn: false } };
+  const gate = () => { let open; const promise = new Promise((resolve) => { open = resolve; }); return { promise, open }; };
+  const me = gate();
+  const link = gate();
+  const meAsked = gate();
+  const linkAsked = gate();
+  net.meAsked = meAsked.promise;
+  net.linkAsked = linkAsked.promise;
+  net.answerMe = (account) => { net.meAnswer = account; me.open(); };
+  net.finishLink = () => link.open();
+  fx.useFetch(async (url) => {
+    if (url === "/api/auth/me") {
+      meAsked.open();
+      await me.promise;
+      return { ok: true, json: async () => net.meAnswer };
+    }
+    linkAsked.open();
+    await link.promise;
+    return { ok: true, status: 200, json: async () => ({}) };
+  });
+  return net;
+}
+
+test("while /api/auth/me has not answered, a browser with nobody remembered shows its total at once, and a remembered signed-in account stays neutral", async () => {
+  await withPointsHud(async (fx) => {
+    fx.setOnline(true);
+    fx.setScore(12);
+    const net = hudHeldAccountNetwork(fx);
+    const refreshing = app.communityRefreshAccount(); // in flight, and /me has not answered
+    await net.meAsked;
+    app.pointsHudSync();
+    assert.equal(fx.root.hidden, false, "nobody is remembered, so there is no one to be wrong about");
+    assert.equal(fx.shown(), "12");
+    fx.setScore(15);
+    app.pointsHudSync();
+    assert.equal(fx.shown(), "15", "and it follows changes while it waits");
+    net.answerMe({ signedIn: false });
+    await refreshing;
+    assert.equal(fx.shown(), "15");
+  });
+  await withPointsHud(async (fx) => {
+    hudRememberAccountA(app.localStorage);
+    fx.setOnline(true);
+    const net = hudHeldAccountNetwork(fx);
+    app.pointsHudSync();
+    const refreshing = app.communityRefreshAccount();
+    await net.meAsked;
+    app.pointsHudSync();
+    assert.equal(fx.root.hidden, true, "a remembered signed-in account nobody has confirmed shows no total");
+    assert.equal(hudFace(fx), undefined, "and no face");
+    net.answerMe({ signedIn: true, account: "acct-a", name: "A", picture: HUD_FACE_A });
+    await net.linkAsked; // answered, device link in flight
+    app.pointsHudSync();
+    assert.equal(fx.root.hidden, true, "still neutral until the account is settled");
+    assert.equal(hudFace(fx), undefined);
+    net.finishLink();
+    await refreshing;
+    assert.equal(fx.root.hidden, false);
+    assert.equal(fx.shown(), "9");
+    assert.equal(hudFace(fx).src, HUD_FACE_A);
+  });
+});
+
+test("the nav follows changes while a settled account's /api/auth/me is pending, and holds still only from its answer until the switch is done", async () => {
+  await withPointsHud(async (fx) => {
+    const storage = app.localStorage;
+    hudRememberAccountA(storage);
+    storage.setItem("ff-community-score-v1", JSON.stringify({ points: 3, verified: 0, confirmed: 0, generatedAt: 0 })); // this browser's own device
+    fx.setOnline(true);
+    app.setCommunityIdentityForTests({ settled: true, confirmed: true });
+    app.pointsHudSync();
+    hudFace(fx).onload();
+    assert.equal(fx.shown(), "9");
+    const net = hudHeldAccountNetwork(fx);
+    const refreshing = app.communityRefreshAccount();
+    await net.meAsked;
+    // /me has not answered: nothing is in doubt yet, so a change to A's own total still shows.
+    storage.setItem(`ff-community-score-v1:${HUD_DEVICE_A}`, JSON.stringify({ points: 10, verified: 0, confirmed: 0, generatedAt: 0 }));
+    app.pointsHudSync();
+    assert.equal(fx.shown(), "10", "not frozen before the answer");
+    assert.equal(hudFace(fx).src, HUD_FACE_A);
+    // B is who is signed in now; the answer is in and the link is in flight: hold still, never B's face with A's total.
+    net.answerMe({ signedIn: true, account: "acct-b", name: "B", picture: HUD_FACE_B });
+    await net.linkAsked;
+    storage.setItem(`ff-community-score-v1:${HUD_DEVICE_A}`, JSON.stringify({ points: 11, verified: 0, confirmed: 0, generatedAt: 0 }));
+    app.pointsHudSync();
+    assert.deepEqual([hudFace(fx).src, fx.shown()], [HUD_FACE_A, "10"], "holds what it showed");
+    net.finishLink();
+    await refreshing;
+    assert.deepEqual([hudFace(fx).src, fx.shown()], [HUD_FACE_B, "3"], "then B's face with B's total");
+  });
+});
+
+test("the Community tab is described by the points total while the pill shows, and by nothing otherwise", async () => {
+  await withPointsHud(async (fx) => {
+    fx.setScore(12);
+    assert.equal(fx.tab.attrs["aria-describedby"], undefined, "nothing before the nav has been drawn");
+    app.pointsHudSync();
+    assert.equal(fx.root.hidden, false);
+    assert.equal(fx.textNode.id, fx.tab.attrs["aria-describedby"], "the tab is described by the accessible total");
+    assert.ok(fx.textNode.id);
+    assert.equal(fx.accessibleText(), "12 points");
+    // Community off: the tab is Feedback and must not carry points.
+    app.localStorage.setItem("ff-features-v1", JSON.stringify({ community: false }));
+    app.pointsHudSync();
+    assert.equal(fx.tab.attrs["aria-describedby"], undefined);
+    app.localStorage.setItem("ff-features-v1", JSON.stringify({ community: true }));
+    app.pointsHudSync();
+    assert.ok(fx.tab.attrs["aria-describedby"]);
+    // A remembered signed-in account nobody has confirmed: neutral, no points on the tab either.
+    hudRememberAccountA(app.localStorage);
+    fx.setOnline(true);
+    app.pointsHudSync();
+    assert.equal(fx.root.hidden, true);
+    assert.equal(fx.tab.attrs["aria-describedby"], undefined);
+  });
+});
+
+test("a celebration cut short after the digits arrived still leaves the accessible total true", async () => {
+  await withPointsHud(async (fx) => {
+    fx.setScore(5);
+    app.pointsHudSync();
+    await fx.submit({ target: "tree:1", status: "VERIFIED", adventure: true });
+    fx.animations.find((a) => a.node.parent === fx.layer).finish();
+    fx.step(650); // the digits have reached 15 a moment before the count would have written the accessible text
+    assert.equal(fx.shown(), "15");
+    assert.equal(fx.accessibleText(), "5 points");
+    app.pointsHudAbort();
+    assert.equal(fx.shown(), "15");
+    assert.equal(fx.accessibleText(), "15 points", "the accessible total is repainted, not left at the old one");
+  });
+});
+
+// --- The nav's identity rule, hardened ---
+const hudAnswer = (account) => ({ ok: true, json: async () => account });
+const hudLinkOk = { ok: true, status: 200, json: async () => ({}) };
+
+test("a device link that fails after /api/auth/me confirms the account still shows the face and the total (the scope the Community screen shows), and a later link keeps both", async () => {
+  const failures = [
+    ["a refused link", [{ ok: false, status: 503 }]],
+    ["a taken id and then a second link that also fails", [{ ok: false, status: 409 }, { ok: false, status: 503 }]],
+  ];
+  for (const [label, answers] of failures) {
+    await withPointsHud(async (fx) => {
+      fx.setOnline(true);
+      fx.setScore(3); // this browser's own device, before anyone signs in
+      let linking = "fail";
+      let attempt = 0;
+      fx.useFetch(async (url) => {
+        if (url === "/api/auth/me") return hudAnswer({ signedIn: true, account: "acct-c", name: "C", picture: HUD_FACE_B });
+        if (linking === "ok") return hudLinkOk;
+        const answer = answers[Math.min(attempt, answers.length - 1)];
+        attempt += 1;
+        return { ...answer, json: async () => ({ error: "no" }) };
+      });
+      app.pointsHudSync();
+      assert.equal(fx.shown(), "3", `${label}: nobody is remembered, so the total shows`);
+      assert.equal(await app.communityRefreshAccount(), "ok", `${label}: /me answered; only the link failed`);
+      assert.equal(fx.root.hidden, false, `${label}: the account is confirmed, so the nav shows`);
+      assert.equal(hudFace(fx).src, HUD_FACE_B, `${label}: with its face`);
+      assert.equal(fx.shown(), "3", `${label}: and the total of the scope the Community screen shows`);
+      linking = "ok";
+      await app.communityRefreshAccount(); // the next refresh runs the link again
+      assert.equal(fx.root.hidden, false, `${label}: once linked, still shown`);
+      assert.equal(hudFace(fx).src, HUD_FACE_B);
+      assert.equal(fx.shown(), "3");
+    });
+  }
+});
+
+test("a device link that throws after /api/auth/me answered does not take the confirmation back", async () => {
+  await withPointsHud(async (fx) => {
+    fx.setOnline(true);
+    fx.setScore(3);
+    fx.useFetch(async (url) => {
+      if (url === "/api/auth/me") return hudAnswer({ signedIn: true, account: "acct-c", name: "C", picture: HUD_FACE_B });
+      throw new Error("the link endpoint is unreachable");
+    });
+    assert.equal(await app.communityRefreshAccount(), "failed");
+    assert.equal(fx.root.hidden, false, "the account was confirmed");
+    assert.equal(hudFace(fx).src, HUD_FACE_B);
+    assert.equal(fx.shown(), "3");
+  });
+});
+
+test("when a different account takes over this browser and its link fails, the nav stays closed until the link succeeds; the same account's refused link still shows", async () => {
+  const failures = [
+    ["a taken id and a failed retry", [{ ok: false, status: 409 }, { ok: false, status: 409 }]],
+    ["a server error", [{ ok: false, status: 503 }]],
+    ["an unreachable endpoint", "throw"],
+  ];
+  for (const [label, answers] of failures) {
+    await withPointsHud(async (fx) => {
+      hudRememberAccountA(app.localStorage); // A's face, A's device; the browser's own device holds 3
+      app.localStorage.setItem("ff-community-score-v1", JSON.stringify({ points: 3, verified: 0, confirmed: 0, generatedAt: 0 }));
+      fx.setOnline(true);
+      app.setCommunityIdentityForTests({ settled: true, confirmed: true });
+      app.pointsHudSync();
+      assert.equal(fx.shown(), "9");
+      let linking = "fail";
+      let attempt = 0;
+      fx.useFetch(async (url) => {
+        if (url === "/api/auth/me") return hudAnswer({ signedIn: true, account: "acct-c", name: "C", picture: HUD_FACE_B });
+        if (linking === "ok") return hudLinkOk;
+        if (answers === "throw") throw new Error("unreachable");
+        const answer = answers[Math.min(attempt, answers.length - 1)];
+        attempt += 1;
+        return { ...answer, json: async () => ({ error: "no" }) };
+      });
+      await app.communityRefreshAccount();
+      assert.equal(fx.root.hidden, true, `${label}: C is not shown with another account's scope`);
+      assert.equal(hudFace(fx), undefined, `${label}: no face`);
+      fx.setOnline(false);
+      app.pointsHudSync();
+      assert.equal(fx.root.hidden, true, `${label}: still closed offline`);
+      fx.setOnline(true);
+      linking = "ok";
+      await app.communityRefreshAccount();
+      assert.equal(fx.root.hidden, false, `${label}: linked, both appear together`);
+      assert.equal(hudFace(fx).src, HUD_FACE_B);
+    });
+  }
+  await withPointsHud(async (fx) => {
+    hudRememberAccountA(app.localStorage);
+    fx.setOnline(true);
+    app.setCommunityIdentityForTests({ settled: true, confirmed: true });
+    fx.useFetch(async (url) => (url === "/api/auth/me" ? hudAnswer({ signedIn: true, account: "acct-a", name: "A", picture: HUD_FACE_A }) : { ok: false, status: 503, json: async () => ({}) }));
+    app.localStorage.removeItem("ff-community-account-devices-v1");
+    await app.communityRefreshAccount();
+    assert.equal(fx.root.hidden, false, "the same account with a refused link still shows");
+    assert.equal(hudFace(fx).src, HUD_FACE_A);
+  });
+});
+
+test("a different account that already has its own device record here is shown during a held link and after a thrown one", async () => {
+  for (const mode of ["held", "throws"]) {
+    await withPointsHud(async (fx) => {
+      const storage = app.localStorage;
+      const deviceB = "devicebbbbbbbbbbbbbbbbbbbb";
+      hudRememberAccountA(storage);
+      storage.setItem("ff-community-account-devices-v1", JSON.stringify({ "acct-a": HUD_DEVICE_A, "acct-b": deviceB }));
+      storage.setItem(`ff-community-score-v1:${deviceB}`, JSON.stringify({ points: 20, verified: 0, confirmed: 0, generatedAt: 0 }));
+      fx.setOnline(true);
+      app.setCommunityIdentityForTests({ settled: true, confirmed: true });
+      app.pointsHudSync();
+      let release;
+      const gate = new Promise((resolve) => { release = resolve; });
+      let linkAsked;
+      const asked = new Promise((resolve) => { linkAsked = resolve; });
+      fx.useFetch(async (url) => {
+        if (url === "/api/auth/me") return hudAnswer({ signedIn: true, account: "acct-b", name: "B", picture: HUD_FACE_B });
+        linkAsked();
+        await gate;
+        if (mode === "throws") throw new Error("network dropped");
+        return hudLinkOk;
+      });
+      const refreshing = app.communityRefreshAccount();
+      await asked;
+      release();
+      await refreshing;
+      assert.equal(fx.root.hidden, false, `${mode}: B has its own device, so the nav is not held`);
+      assert.equal(hudFace(fx).src, HUD_FACE_B);
+      assert.equal(fx.shown(), "20");
+    });
+  }
+});
+
+test("a browser whose sign-in is already linked, a linked sign-in kept only in memory, and a legacy link record are not held", async () => {
+  await withPointsHud(async (fx) => {
+    const storage = app.localStorage;
+    fx.setOnline(true);
+    app.setCommunityIdentityForTests({ settled: true, confirmed: true });
+    // Linked and remembered the usual way.
+    hudRememberAccountA(storage);
+    app.pointsHudSync();
+    assert.equal(fx.root.hidden, false);
+    // An older record: this browser's own device linked, with no per-account device mapping.
+    storage.removeItem("ff-community-account-devices-v1");
+    storage.setItem("ff-community-device-v1", "primary".padEnd(24, "0"));
+    storage.setItem("ff-community-linked-v1", `${"primary".padEnd(24, "0")}|acct-a`);
+    storage.setItem("ff-community-score-v1", JSON.stringify({ points: 4, verified: 0, confirmed: 0, generatedAt: 0 }));
+    app.pointsHudSync();
+    assert.equal(fx.root.hidden, false, "linked, as that record says");
+    assert.equal(fx.shown(), "4");
+    // Linked, but this browser cannot keep the record: the mapping lives in memory for the page.
+    storage.removeItem("ff-community-linked-v1");
+    let unsaved = 0;
+    const realSet = storage.setItem;
+    storage.setItem = (key, value) => { if (key === "ff-community-account-devices-v1" || key === "ff-community-linked-v1") { unsaved += 1; throw new Error("storage is full"); } return realSet.call(storage, key, value); };
+    try {
+      fx.useFetch(async (url) => (url === "/api/auth/me" ? hudAnswer({ signedIn: true, account: "acct-a", name: "A", picture: HUD_FACE_A }) : hudLinkOk));
+      assert.equal(await app.communityRefreshAccount(), "ok");
+      assert.ok(unsaved > 0);
+      assert.equal(fx.root.hidden, false, "linked in memory");
+    } finally {
+      storage.setItem = realSet;
+    }
+  });
+});
+
+test("after a failed check, Try again keeps the nav neutral for the whole new wait, whatever else triggers a sync", async () => {
+  await withPointsHud(async (fx) => {
+    hudRememberAccountA(app.localStorage);
+    fx.setOnline(true);
+    let mode = "answer";
+    let askedAgain;
+    const asked = new Promise((resolve) => { askedAgain = resolve; });
+    let releaseMe;
+    const held = new Promise((resolve) => { releaseMe = resolve; });
+    fx.useFetch(async (url) => {
+      if (url !== "/api/auth/me") return hudLinkOk;
+      if (mode === "fail") throw new Error("down");
+      if (mode === "hold") { askedAgain(); await held; }
+      return hudAnswer({ signedIn: true, account: "acct-a", name: "A", picture: HUD_FACE_A });
+    });
+    await app.communityRefreshAccount();
+    assert.equal(fx.shown(), "9", "answered, so A shows");
+    assert.equal(hudFace(fx).src, HUD_FACE_A);
+    mode = "fail";
+    assert.equal(await app.communityRefreshAccount(), "failed");
+    assert.equal(fx.root.hidden, true, "a failed check closes the nav");
+    app.communityRetryStartsForTests(); // Try again begins by forgetting the failure
+    app.pointsHudSync();
+    assert.equal(fx.root.hidden, true, "still closed: there is no new answer");
+    mode = "hold";
+    const refreshing = app.communityRefreshAccount();
+    await asked;
+    app.pointsHudSync(); // an outbox change, a storage event, the feature gate or a score refresh
+    assert.equal(fx.root.hidden, true);
+    assert.equal(hudFace(fx), undefined, "no face while the new answer is awaited");
+    releaseMe();
+    await refreshing;
+    assert.equal(fx.root.hidden, false, "the new answer brings it back");
+    assert.equal(fx.shown(), "9");
+  });
+});
+
+test("offline, a remembered account shows its face and total from the cache whether or not a device was ever linked here", async () => {
+  await withPointsHud(async (fx) => {
+    const storage = app.localStorage;
+    fx.setOnline(false);
+    storage.setItem("ff-community-account-v1", JSON.stringify({ signedIn: true, account: "acct-a", name: "A", picture: HUD_FACE_A }));
+    storage.setItem("ff-community-score-v1", JSON.stringify({ points: 5, verified: 0, confirmed: 0, generatedAt: 0 }));
+    app.pointsHudSync();
+    assert.equal(fx.root.hidden, false);
+    assert.equal(fx.shown(), "5");
+    assert.equal(hudFace(fx).src, HUD_FACE_A);
+  });
+});
+
+test("a sign-in remembered while offline is confirmed when the network returns, and the nav is neutral until it is", async () => {
+  await withPointsHud(async (fx) => {
+    hudRememberAccountA(app.localStorage);
+    fx.useFetch(async (url) => (url === "/api/auth/me" ? hudAnswer({ signedIn: true, account: "acct-a", name: "A", picture: HUD_FACE_A }) : hudLinkOk));
+    fx.setOnline(false);
+    app.pointsHudSync();
+    assert.equal(fx.shown(), "9", "offline the last known account stands");
+    assert.equal(await app.communityRefreshAccount(), "offline");
+    assert.equal(fx.root.hidden, false);
+    fx.setOnline(true); // the network is back: the online handler syncs, then asks
+    app.pointsHudSync();
+    assert.equal(fx.root.hidden, true, "nothing has confirmed the account yet");
+    assert.equal(hudFace(fx) && hudFace(fx).src, undefined);
+    app.pointsHudResolveIdentity();
+    await app.communityRefreshAccount();
+    assert.equal(fx.root.hidden, false);
+    assert.equal(fx.shown(), "9");
+    assert.equal(hudFace(fx).src, HUD_FACE_A);
+  });
+});
+
+test("a check made between the account answer and the end of the link celebrates nothing, and its point shows quietly afterwards", async () => {
+  await withPointsHud(async (fx) => {
+    const storage = app.localStorage;
+    const deviceB = "devicebbbbbbbbbbbbbbbbbbbb";
+    hudRememberAccountA(storage);
+    // B has used this browser before, so B's own device (and its score) is known as soon as B's answer is in.
+    storage.setItem("ff-community-account-devices-v1", JSON.stringify({ "acct-a": HUD_DEVICE_A, "acct-b": deviceB }));
+    storage.setItem(`ff-community-score-v1:${deviceB}`, JSON.stringify({ points: 20, verified: 0, confirmed: 0, generatedAt: 0 }));
+    fx.setOnline(true);
+    app.setCommunityIdentityForTests({ settled: true, confirmed: true });
+    app.pointsHudSync();
+    hudFace(fx).onload();
+    assert.equal(fx.shown(), "9");
+    const net = hudHeldAccountNetwork(fx);
+    const refreshing = app.communityRefreshAccount();
+    await net.meAsked;
+    net.answerMe({ signedIn: true, account: "acct-b", name: "B", picture: HUD_FACE_B });
+    await net.linkAsked; // B is signed in, B's device is already known, and the link is still in flight
+    const entry = await fx.submit({ target: "tree:1", status: "VERIFIED" });
+    assert.equal(entry.status, "VERIFIED", "the check is saved as always");
+    assert.equal(fx.chips().length + fx.animations.length, 0, "no chip into a nav that is mid-switch");
+    assert.deepEqual([hudFace(fx).src, fx.shown()], [HUD_FACE_A, "9"], "and the nav keeps what it showed, not B's total with A's face");
+    net.finishLink();
+    await refreshing;
+    assert.deepEqual([hudFace(fx).src, fx.shown()], [HUD_FACE_B, "21"], "then B's face with B's total, which has the check in it");
+    assert.equal(fx.chips().length + fx.animations.length, 0, "shown quietly");
+  });
+});
+
+test("a report the outbox has just delivered is not counted again when a score that already includes it arrives before the queue's next change event", async () => {
+  await withPointsHud(async (fx) => {
+    fx.setScore(6);
+    app.pointsHudSync();
+    const entry = await fx.submit({ target: "tree:1", status: "VERIFIED" });
+    fx.settle();
+    assert.equal(fx.shown(), "7");
+    // The outbox sends it: the Community handler stamps sentAt, the nav is told too.
+    const detail = { item: { id: entry.id, url: "/api/community/report" }, ok: true, response: {} };
+    app.windowStub.dispatchEvent("outbox:sent", detail);
+    app.pointsHudOnOutboxSent({ detail });
+    // The refreshed score (built after the send) includes it, before the queue says anything.
+    fx.setScore(7, Date.now() + 60000);
+    app.pointsHudSync();
+    assert.equal(fx.shown(), "7", "not 8");
+  });
+});
+
+test("a held nav follows the browser going offline, where the last known linked account stands", async () => {
+  await withPointsHud(async (fx) => {
+    hudRememberAccountA(app.localStorage);
+    fx.setOnline(true);
+    app.pointsHudInit(); // wires the page's listeners
+    assert.equal(fx.root.hidden, true, "online and unconfirmed: neutral");
+    fx.setOnline(false);
+    app.windowStub.dispatchEvent("offline");
+    assert.equal(fx.root.hidden, false, "offline: nobody to ask, the linked account's total shows");
+    assert.equal(fx.shown(), "9");
+  });
+});
+
+test("the picture is not requested until the page has finished loading, so a slow picture host cannot hold up the load event", async () => {
+  await withPointsHud(async (fx) => {
+    hudRememberAccountA(app.localStorage);
+    app.documentStub.readyState = "loading";
+    app.pointsHudSync();
+    assert.equal(hudFace(fx), undefined, "the standard icon stays meanwhile");
+    assert.equal(fx.tab.classList.contains("has-avatar"), false);
+    app.documentStub.readyState = "complete";
+    app.pointsHudSync(); // what the window's load event does
+    assert.equal(hudFace(fx).src, HUD_FACE_A);
+  });
+});
+
+// --- Points that must not vanish after being celebrated ---
+test("a check made offline keeps counting after it is sent, under a snapshot that was built while it was still waiting", () => {
+  const local = { "tree:1": { id: "a", status: "VERIFIED", ts: 1000 } };
+  assert.equal(app.communityPendingScore(local, 2000).points, 0, "without a send time, a snapshot built after it was made drops it");
+  const sent = { "tree:1": { id: "a", status: "VERIFIED", ts: 1000, sentAt: 3000 } };
+  assert.equal(app.communityPendingScore(sent, 2000).points, 1, "the snapshot built at 2000 cannot include a check sent at 3000");
+  assert.equal(app.communityPendingScore(sent, 3000).points, 0, "a snapshot built after the send does, so it counts once, through the score");
+  assert.equal(app.communityPendingScore(sent, 9000).points, 0);
+  assert.equal(app.communityDisplayScore({ points: 5, verified: 0, confirmed: 0, generatedAt: 2000 }, sent, new Set()).points, 6);
+  assert.equal(app.communityDisplayScore({ points: 6, verified: 0, confirmed: 0, generatedAt: 3500 }, sent, new Set()).points, 6, "no double count");
+});
+
+test("the outbox delivering a check stamps when it was sent, and the nav total does not fall", async () => {
+  await withPointsHud(async (fx) => {
+    const storage = app.localStorage;
+    storage.setItem("ff-community-local-v1", JSON.stringify({ "tree:1": { id: "r1", status: "VERIFIED", ts: 1000 } }));
+    fx.setScore(5, 2000); // built while the check was still waiting
+    app.pointsHudSync();
+    assert.equal(fx.shown(), "5", "no longer counted: it left the outbox without a send time");
+    app.windowStub.dispatchEvent("outbox:sent", { item: { id: "r1", url: "/api/community/report" }, ok: true, response: {} });
+    const entry = JSON.parse(storage.getItem("ff-community-local-v1"))["tree:1"];
+    assert.ok(entry.sentAt > 1000, "stamped with the time it was sent");
+    app.pointsHudSync();
+    assert.equal(fx.shown(), "6", "back in the total until a snapshot built after the send arrives");
+    fx.setScore(6, entry.sentAt + 1);
+    app.pointsHudSync();
+    assert.equal(fx.shown(), "6", "and counted once the snapshot includes it");
+  });
+});
+
+// --- Live regions ---
+test("an earn is announced with the total as of that earn, and two earns landing together are both announced, in order", async () => {
+  await withPointsHud(async (fx) => {
+    fx.setScore(4);
+    app.pointsHudSync();
+    await fx.submit({ target: "tree:1", status: "VERIFIED" });
+    await fx.submit({ target: "tree:2", status: "VERIFIED" });
+    const [first, second] = fx.animations.filter((a) => a.node.parent === fx.layer);
+    first.finish();
+    second.finish(); // within the same 60 ms
+    fx.advance(60000);
+    assert.deepEqual(fx.announcer.writes.filter((w) => w.text).map((w) => w.text), ["+1 point. You have 5 points.", "+1 point. You have 6 points."]);
+  });
+});
+
+test("the points announcement waits until the Community one has been read, with a gap, in motion and under reduced motion", async () => {
+  for (const reducedMotion of [false, true]) {
+    await withPointsHud({ reducedMotion }, async (fx) => {
+      fx.setScore(4);
+      app.pointsHudSync();
+      await fx.submit({ target: "tree:1", status: "VERIFIED" });
+      // As communityHandleChoice does right after the save.
+      app.communityAnnounce("Verified. Thanks, that's one more checked.");
+      if (!reducedMotion) fx.animations.find((a) => a.node.parent === fx.layer).finish();
+      fx.advance(60000);
+      const community = fx.communityAnnouncer.writes.find((w) => w.text);
+      const points = fx.announcer.writes.find((w) => w.text);
+      assert.equal(community.text, "Verified. Thanks, that's one more checked.", "the Community message is kept as it is");
+      assert.equal(points.text, "+1 point. You have 5 points.");
+      assert.ok(points.at - community.at >= 2000, `the points sentence comes ${points.at - community.at} ms after it, not in the same breath (reduced motion: ${reducedMotion})`);
+    });
+  }
+});
+
+// --- Performance and bookkeeping ---
+test("the nav card drops its backdrop blur only while a celebration runs", async () => {
+  await withPointsHud(async (fx) => {
+    fx.setScore(4);
+    app.pointsHudSync();
+    assert.equal(fx.nav.classList.contains("is-celebrating"), false);
+    await fx.submit({ target: "tree:1", status: "VERIFIED" });
+    assert.ok(fx.nav.classList.contains("is-celebrating"));
+    fx.animations.find((a) => a.node.parent === fx.layer).finish();
+    assert.ok(fx.nav.classList.contains("is-celebrating"), "still, with the confetti out");
+    fx.settle();
+    assert.equal(fx.nav.classList.contains("is-celebrating"), false);
+  });
+});
+
+test("while counting, the number is only rewritten when it changes", async () => {
+  await withPointsHud(async (fx) => {
+    fx.setScore(4);
+    app.pointsHudSync();
+    await fx.submit({ target: "tree:1", status: "VERIFIED" });
+    fx.animations.find((a) => a.node.parent === fx.layer).finish();
+    const before = fx.num.writes.length;
+    for (let i = 0; i < 30; i += 1) fx.step(16); // thirty frames across the whole count
+    assert.equal(fx.shown(), "5");
+    assert.ok(fx.num.writes.length - before <= 3, `${fx.num.writes.length - before} writes for a four-to-five count`);
+  });
+});
+
+test("a sync that changes nothing leaves a running count on its own curve", async () => {
+  await withPointsHud(async (fx) => {
+    fx.setScore(5);
+    app.pointsHudSync();
+    await fx.submit({ target: "tree:1", status: "VERIFIED", adventure: true });
+    fx.animations.find((a) => a.node.parent === fx.layer).finish();
+    const start = fx.now();
+    const curve = app.pointsHudCountStart(5, 15, start, 700);
+    const seen = [];
+    for (let i = 0; i < 6; i += 1) {
+      app.pointsHudSync(); // a refresh that finds the same total, every frame
+      fx.step(100);
+      seen.push([fx.shownNumber(), app.pointsHudCountValue(curve, fx.now())]);
+    }
+    assert.deepEqual(seen.map(([shown]) => shown), seen.map(([, expected]) => expected));
+  });
+});
+
+test("the outbox says which reports it holds, and the nav uses that instead of reading the whole queue again", async () => {
+  await withPointsHud(async (fx) => {
+    const real = app.swapGlobalFunction("outboxList", async () => { throw new Error("the queue should not be read again"); });
+    try {
+      app.pointsHudOnOutboxChange({ detail: { pending: 2, ids: ["a", "b"] } });
+      assert.deepEqual([...app.pointsHudState.waiting].sort(), ["a", "b"]);
+      app.pointsHudOnOutboxChange({ detail: { pending: 0, ids: [] } });
+      assert.equal(app.pointsHudState.waiting.size, 0);
+    } finally {
+      app.swapGlobalFunction("outboxList", real);
+    }
+    const reads = [];
+    app.swapGlobalFunction("outboxList", async () => { reads.push(1); return [{ id: "x" }]; });
+    await app.pointsHudOnOutboxChange({ detail: { pending: 1 } }); // an older sender without ids: read the queue
+    app.swapGlobalFunction("outboxList", real);
+    assert.equal(reads.length, 1);
+    assert.deepEqual([...app.pointsHudState.waiting], ["x"]);
+  });
+});
+
+test("under reduced motion, two earns close together both end when the highlight clears", async () => {
+  await withPointsHud({ reducedMotion: true }, async (fx) => {
+    fx.setScore(4);
+    app.pointsHudSync();
+    await fx.submit({ target: "tree:1", status: "VERIFIED" });
+    fx.advance(500);
+    await fx.submit({ target: "tree:2", status: "VERIFIED" });
+    assert.ok(fx.celebrating());
+    assert.equal(fx.shown(), "6");
+    fx.advance(2000);
+    assert.equal(fx.root.classList.contains("is-reward"), false);
+    assert.equal(fx.celebrating(), false, "nothing is left holding the celebration open");
+    assert.equal(fx.nav.classList.contains("is-celebrating"), false);
+  });
 });
 
 test("badges are earned from the score and the local log, and the rest stay locked", () => {
@@ -17597,8 +20115,8 @@ test("a stop's departures show a hostile minutes value from the server as text",
 const footprintBoxW = () => markerBox().w;
 const footprintLayout = (neighbourX) => {
   const items = [
-    markerItem("tree", "a1", 0, 0), markerItem("tree", "a2", 6, 0), markerItem("tree", "a3", 0, 9),
-    markerItem("tree", "b1", neighbourX, 0), markerItem("tree", "b2", neighbourX + 6, 0), markerItem("tree", "b3", neighbourX, 9),
+    markerItem("tree", "a1", 0, 0), markerItem("tree", "a2", 6, 0), markerItem("tree", "a3", 0, -9),
+    markerItem("tree", "b1", neighbourX, 0), markerItem("tree", "b2", neighbourX + 6, 0), markerItem("tree", "b3", neighbourX, -9),
   ];
   app.resetMarkerGroupMemory();
   return { items, markers: app.buildMapMarkers(markerLookup(items), markerScreen) };
@@ -17634,7 +20152,7 @@ test("an isolated group still draws its footprint, and individual pins draw none
   for (const { marker, points } of farFootprints) {
     for (const item of marker.items) assert.ok(footprintContains(points, item.point), `${item.id} inside its own footprint`);
   }
-  const single = [markerItem("tree", "a1", 0, 0), markerItem("tree", "a2", 6, 0), markerItem("tree", "a3", 0, 9)];
+  const single = [markerItem("tree", "a1", 0, 0), markerItem("tree", "a2", 6, 0), markerItem("tree", "a3", 0, -9)];
   app.resetMarkerGroupMemory();
   const alone = app.buildMapMarkers(markerLookup(single), markerScreen);
   assert.equal(alone.length, 1);

@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, FIXTURE_TREE, skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForFrames, waitForUiToSettle } = require("./helpers");
+const { setup, FIXTURE_TREE, skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForFrames, waitForUiToSettle, tapCanvasPoint } = require("./helpers");
 const businessIndex = require("../../data/business-slugs.json");
 const PLACE = businessIndex.entries.find((e) => e.key === "pubs" && e.lat != null);
 
@@ -13,7 +13,24 @@ async function openCheck(page) {
   // Wait for the card itself: whether it is the quiet row can only be decided once it is on the page.
   await page.locator("#inspectorBody .community-check").first().waitFor({ state: "attached" });
   const toggle = page.locator("#inspectorBody .community-quiet-toggle");
-  if (await toggle.isVisible() && (await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+  if (await toggle.isVisible() && (await toggle.getAttribute("aria-expanded")) !== "true") {
+    await toggle.click();
+    // The card slides open over a transition; let it finish, so a second call (or the next click) sees the settled card
+    // and never taps a control that is still moving or folds the card again.
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await waitForUiToSettle(page);
+  }
+}
+
+// Open a place's "Something not right?" alternatives and wait until they are really open and still: the click only
+// registers once the card is settled, and a choice can only be pressed once its button is visible.
+async function openPlaceChoices(page) {
+  await openCheck(page);
+  const more = page.locator(".community-check-place .community-or");
+  await more.click();
+  await expect(more).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator(".community-check-place .community-choices")).toBeVisible();
+  await waitForUiToSettle(page);
 }
 
 test.describe("Community tree verification", () => {
@@ -34,7 +51,7 @@ test.describe("Community tree verification", () => {
     await expect(page.getByLabel(/Verified by \d+ people/)).toHaveCount(0);
 
     await page.evaluate((recordNumber) => {
-      const data = { generatedAt: Date.now(), entries: { [`tree:${recordNumber}`]: { s: "verified", n: 3 } } };
+      const data = { generatedAt: Date.now(), entries: { [`tree:${recordNumber}`]: { s: "confirmed", n: 3 } } };
       navigator.serviceWorker.dispatchEvent(new MessageEvent("message", { data: { type: "COMMUNITY_UPDATED", data } }));
     }, FIXTURE_TREE.recordNumber);
 
@@ -55,6 +72,33 @@ test.describe("Community tree verification", () => {
     await expect(page.locator(".community-action-card")).toBeVisible();
     expect(await page.evaluate(() => window.__sawNearby)).toBe(false);
     expect(errors).toEqual([]);
+  });
+
+  // The verify button and the problem chips press with the shared press look (the Nearby row's pressed fill and border)
+  // while their labels stay readable on it.
+  test("pressing the verify button and a problem chip uses the shared pressed look and keeps the label legible", async ({ page }) => {
+    await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+    await openCheck(page);
+    await page.locator(".community-check .community-more").click();
+    const channel = (css) => (css.match(/[\d.]+/g) || []).map(Number);
+    const lum = ([r, g, b]) => { const [x, y, z] = [r, g, b].map((c) => { const v = c / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * x + 0.7152 * y + 0.0722 * z; };
+    for (const selector of [".community-check .community-verify", ".community-check .community-choices .community-chip"]) {
+      const control = page.locator(selector).first();
+      await expect(control).toBeVisible();
+      await control.scrollIntoViewIfNeeded();
+      const box = await control.boundingBox();
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      await expect.poll(() => control.evaluate((el) => el.matches(":active"))).toBe(true);
+      await waitForUiToSettle(page);
+      await expect.poll(() => control.evaluate((el) => getComputedStyle(el).backgroundColor), `${selector} pressed fill`).toBe("rgb(233, 242, 236)");
+      const look = await control.evaluate((el) => ({ border: getComputedStyle(el).borderTopColor, text: getComputedStyle(el.querySelector("strong")).color }));
+      expect(look.border, `${selector} pressed border`).toBe("rgba(47, 121, 83, 0.5)");
+      const [hi, lo] = [lum(channel(look.text)), lum([233, 242, 236])].sort((x, y) => y - x);
+      expect((hi + 0.05) / (lo + 0.05), `${selector} label on the pressed fill`).toBeGreaterThanOrEqual(4.5);
+      await page.mouse.move(1, 1);
+      await page.mouse.up();
+    }
   });
 
   test("the check block is one box and sits above the Nearest section", async ({ page }) => {
@@ -415,8 +459,8 @@ test.describe("Community tree verification with location shared", () => {
     await expect(legend).toContainText("Added by you");
     expect(await page.evaluate(() => communityMapMarks().map((m) => m.kind).sort())).toEqual(["added", "questioned", "verified"]);
 
-    // The verified mark is a green disc on the overlay canvas; sample just beside its tick. Only that
-    // mark is drawn for this check, so a neighbour's disc can never sit over the sampled pixel.
+    // The verified mark is a green disc on the map; sample just beside its tick. Only that mark is drawn for
+    // this check, so a neighbour's disc can never sit over the sampled pixel.
     await page.evaluate(() => {
       const verified = communityMapMarks().filter((m) => m.kind === "verified");
       window.communityMapMarks = () => verified;
@@ -424,20 +468,392 @@ test.describe("Community tree verification with location shared", () => {
     });
     const sampleVerified = () => page.evaluate(() => {
       const mark = communityMapMarks().find((m) => m.kind === "verified");
-      const toScreen = typeof worldToScreenForOverlay === "function" ? worldToScreenForOverlay : worldToScreen;
-      const p = toScreen(projectLonLat(mark.lon, mark.lat));
+      const p = worldToScreen(projectLonLat(mark.lon, mark.lat));
       const dpr = pixelRatio();
-      const data = els.overlayCanvas.getContext("2d").getImageData(Math.round(p.x + 7 * dpr), Math.round(p.y), 1, 1).data;
+      const k = state.canvasMotion.scale;
+      const data = els.canvas.getContext("2d").getImageData(Math.round((p.x + 7 * dpr) * k), Math.round(p.y * k), 1, 1).data;
       return { r: data[0], g: data[1], b: data[2], a: data[3] };
     });
-    await expect.poll(async () => {
-      const c = await sampleVerified();
-      return c.a > 200 && c.g > c.r + 30 && c.g > c.b + 30;
-    }).toBe(true);
+    // The mark's own green (#2f8a4f), not the map's.
+    const isMarkGreen = (c) => Math.abs(c.r - 47) < 8 && Math.abs(c.g - 138) < 8 && Math.abs(c.b - 79) < 8;
+    await expect.poll(async () => isMarkGreen(await sampleVerified())).toBe(true);
 
     // ...and it is gone again once the user leaves the Community screen.
     await page.click("#nearbyToggle");
-    await expect.poll(async () => (await sampleVerified()).a).toBeLessThan(40);
+    await expect.poll(async () => isMarkGreen(await sampleVerified())).toBe(false);
+  });
+
+  test("a mark saved in another tab appears on the Community screen without reopening it", async ({ page, context }) => {
+    const log = (extra) => ({
+      "tree:900001": { id: "m1", status: "VERIFIED", ts: 1, lat: 51.6663, lon: 0.045 },
+      ...extra,
+    });
+    await page.addInitScript((value) => { if (!localStorage.getItem("ff-community-local-v1")) localStorage.setItem("ff-community-local-v1", JSON.stringify(value)); }, log());
+    await page.route(OVERLAY_URL, (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: {}, reports: [] }) }));
+    await setup(page, "/community");
+    const drawnMarks = () => page.evaluate(() => Object.values(activeIconLookup()).reduce((sum, set) => sum + set.size, 0));
+    await expect.poll(drawnMarks).toBe(1);
+
+    // A second tab of the same site saves another report; this tab only hears the browser's storage event.
+    const other = await context.newPage();
+    await other.route("**/*", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>other tab</title>" }));
+    await other.goto(new URL("/other-tab", page.url()).href);
+    await other.evaluate((value) => localStorage.setItem("ff-community-local-v1", JSON.stringify(value)),
+      log({ "new:T-2": { id: "m2", status: "NEW_TREE", ts: 1, lat: 51.665, lon: 0.0473, name: "Tree T-2" } }));
+    await expect.poll(drawnMarks).toBe(2);
+    await other.close();
+  });
+
+  test.describe("marks are grouped by the map's own clustering", () => {
+    // Six marks within a few hundred metres of each other, relative to the framing (all three kinds), and two single marks several kilometres
+    // either side, so the framing that shows all of them puts the six under one badge.
+    const SIX = [[0, 0, "VERIFIED"], [1, 0, "VERIFIED"], [0, 1, "NOT_HERE"], [1, 1, "NOT_HERE"], [2, 0.5, "NEW_TREE"], [-1, 0.5, "VERIFIED"]];
+    const seed = (extra, step = 4e-3) => {
+      const local = {};
+      SIX.forEach(([dLat, dLon, status], i) => {
+        local[status === "NEW_TREE" ? `new:T-${i}` : `tree:90010${i}`] = { id: `g${i}`, status, ts: 1, lat: 51.665 + dLat * step, lon: 0.045 + dLon * step };
+      });
+      if (extra) {
+        local["tree:900200"] = { id: "n1", status: "VERIFIED", ts: 1, lat: 51.745, lon: 0.045 };
+        local["tree:900201"] = { id: "s1", status: "NOT_HERE", ts: 1, lat: 51.585, lon: 0.045 };
+      }
+      return local;
+    };
+    async function open(page, local) {
+      await page.addInitScript((value) => localStorage.setItem("ff-community-local-v1", JSON.stringify(value)), local);
+      await page.route(OVERLAY_URL, (route) =>
+        route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: {}, reports: [] }) }));
+      await setup(page, "/community");
+      await page.evaluate(() => fitCommunityOwnMarks({ animate: true }));
+      await waitForUiToSettle(page);
+      await expect.poll(() => markerSizes(page)).not.toEqual([]);
+    }
+    const markerSizes = (page) => page.evaluate(() =>
+      buildActiveMapMarkers(worldToScreen, false).map((m) => m.items.length).sort((a, b) => b - a));
+    // Where the biggest marker's face is, in canvas pixels.
+    const groupFace = (page) => page.evaluate(() => {
+      const group = buildActiveMapMarkers(worldToScreen, false).sort((a, b) => b.items.length - a.items.length)[0];
+      const g = clusterBadgeGeometry(group.screenPt.x, group.screenPt.y, group.items.length, pixelRatio(), 1);
+      return { x: g.left + g.width / 2, y: (g.top + g.bottom) / 2, count: group.items.length };
+    });
+    const clientOf = (page, p) => page.evaluate((pt) => {
+      const rect = (els.mapStage || els.canvas).getBoundingClientRect();
+      return { x: rect.left + (pt.x - state.canvasInsetX) / pixelRatio(), y: rect.top + (pt.y - state.canvasInsetY) / pixelRatio() };
+    }, p);
+
+    test("marks standing close together show as one group with their count, singles stay single", async ({ page }) => {
+      await open(page, seed(true));
+      expect(await markerSizes(page)).toEqual([6, 1, 1]);
+      const painted = await page.evaluate(() => {
+        const texts = [];
+        const original = CanvasRenderingContext2D.prototype.fillText;
+        CanvasRenderingContext2D.prototype.fillText = function (text, ...rest) { texts.push(String(text)); return original.call(this, text, ...rest); };
+        try { draw(); } finally { CanvasRenderingContext2D.prototype.fillText = original; }
+        return texts;
+      });
+      expect(painted).toContain("6");
+      const kinds = await page.evaluate(() => buildActiveMapMarkers(worldToScreen, false)
+        .find((m) => m.items.length === 6).items.map((i) => i.kind).sort().join());
+      expect(kinds).toBe("added,questioned,questioned,verified,verified,verified");
+    });
+
+    test("marks far apart stay individual discs", async ({ page }) => {
+      await open(page, { "tree:900300": { id: "f1", status: "VERIFIED", ts: 1, lat: 51.665, lon: 0.045 },
+        "tree:900301": { id: "f2", status: "NOT_HERE", ts: 1, lat: 51.675, lon: 0.045 },
+        "new:T-far": { id: "f3", status: "NEW_TREE", ts: 1, lat: 51.655, lon: 0.045 } });
+      expect(await markerSizes(page)).toEqual([1, 1, 1]);
+    });
+
+    test("panning moves the group with the map and never regroups it", async ({ page }) => {
+      await open(page, seed(true));
+      const before = await page.evaluate(() => {
+        window.__before = buildActiveMapMarkers(worldToScreen, false).map((m) => ({ items: m.items.slice(), x: m.screenPt.x, y: m.screenPt.y }));
+        return { tx: state.viewport.tx, ty: state.viewport.ty };
+      });
+      const face = await groupFace(page);
+      const at = await clientOf(page, face);
+      await page.mouse.move(at.x, at.y);
+      await page.mouse.down();
+      await page.mouse.move(at.x + 40, at.y + 24, { steps: 6 });
+      await page.mouse.up();
+      await expect.poll(() => page.evaluate((b) => state.viewport.tx !== b.tx, before)).toBe(true);
+      const result = await page.evaluate((b) => {
+        const dx = state.viewport.tx - b.tx, dy = state.viewport.ty - b.ty;
+        const now = buildActiveMapMarkers(worldToScreen, false);
+        return now.map((m, i) => ({
+          sameItems: m.items.length === window.__before[i].items.length && m.items.every((item, j) => item === window.__before[i].items[j]),
+          movedBy: [Math.round(m.screenPt.x - window.__before[i].x - dx), Math.round(m.screenPt.y - window.__before[i].y - dy)],
+        }));
+      }, before);
+      expect(result).toHaveLength(3);
+      for (const marker of result) {
+        expect(marker.sameItems).toBe(true);
+        expect(marker.movedBy).toEqual([0, 0]);
+      }
+    });
+
+    test("the pointer shows a hand over a group of marks", async ({ page }) => {
+      await open(page, seed(true));
+      const at = await clientOf(page, await groupFace(page));
+      await page.mouse.move(at.x, at.y);
+      await expect.poll(() => page.evaluate(() => els.canvas.style.cursor)).toBe("pointer");
+    });
+
+    async function tapGroupAndExpectItsMembersToSeparate(page) {
+      const before = await page.evaluate(() => ({ scale: state.viewport.scale, radius: state.walkingDistanceMinutes }));
+      const face = await groupFace(page);
+      expect(face.count).toBe(6);
+      await tapCanvasPoint(page, face);
+      await waitForUiToSettle(page);
+      await expect.poll(() => page.evaluate(() => {
+        const markers = buildActiveMapMarkers(worldToScreen, false);
+        return markers.length > 3 && markers.every((m) => m.items.length < 6);
+      })).toBe(true);
+      const after = await page.evaluate(() => ({
+        scale: state.viewport.scale, radius: state.walkingDistanceMinutes, path: location.pathname,
+        selected: state.selected && state.selected.type, anchor: state.nearbyAnchor, expanded: state.clusterExpanded,
+        title: document.getElementById("inspectorTitle").textContent,
+      }));
+      expect(after.scale).toBeGreaterThan(before.scale);
+      expect(after).toMatchObject({ radius: before.radius, path: "/community", selected: "community", anchor: null, expanded: null, title: "Community" });
+    }
+
+    test("tapping a group zooms in until its members separate and stays on the Community screen", async ({ page }) => {
+      await open(page, seed(true));
+      await tapGroupAndExpectItsMembersToSeparate(page);
+    });
+
+    test.describe("with motion", () => {
+      test.use({ reducedMotion: "no-preference" });
+      test("tapping a group glides in until its members separate and stays on the Community screen", async ({ page }) => {
+        await open(page, seed(true));
+        await tapGroupAndExpectItsMembersToSeparate(page);
+      });
+    });
+
+    // Two marks a fixed number of screen pixels apart, placed by hand so the test controls the layout.
+    async function frameTwoMarks(page, px) {
+      await page.evaluate((px) => {
+        stopViewportAnimation();
+        const d = 1e-3, scale = px * pixelRatio() / d, c = projectLonLat(0.0455, 51.665);
+        state.emojiScaleAnimated = 1;
+        state.viewport = { scale, tx: els.canvas.width / 2 - c.x * scale, ty: els.canvas.height / 2 - c.y * scale };
+        requestDraw();
+      }, px);
+    }
+
+    test("re-entering the Community screen groups its marks from scratch", async ({ page }) => {
+      await open(page, { "tree:900400": { id: "r1", status: "VERIFIED", ts: 1, lat: 51.665, lon: 0.045 },
+        "tree:900401": { id: "r2", status: "NOT_HERE", ts: 1, lat: 51.665, lon: 0.046 } });
+      // 24 px apart puts each mark inside the other's group face footprint (about 27 px to the left of a
+      // pin), whichever one seeds the group. A mark whose box only overlaps a face is not claimed.
+      await frameTwoMarks(page, 24);
+      await expect.poll(() => markerSizes(page)).toEqual([2]);
+      await frameTwoMarks(page, 70);
+      // Zooming a little keeps the group together (grouping memory, kept up to the split width)...
+      await expect.poll(() => markerSizes(page)).toEqual([2]);
+      await page.click("#nearbyToggle");
+      await expect.poll(() => page.evaluate(() => state.selected)).toBeNull();
+      // ...but a new visit at the same scale starts clean, and the two marks are separate.
+      await frameTwoMarks(page, 70);
+      await page.click("#reportToggle");
+      await expect(page.locator(".community-action-card")).toBeVisible();
+      await expect.poll(() => markerSizes(page)).toEqual([1, 1]);
+    });
+
+    test.describe("at the forest, with the user's location shared", () => {
+      test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 10 }, permissions: ["geolocation"], reducedMotion: "no-preference" });
+
+      async function openAtForest(page, { step = 1.5e-3, scale = 6000 } = {}) {
+        await page.addInitScript((value) => localStorage.setItem("ff-community-local-v1", JSON.stringify(value)), seed(false, step));
+        await page.route(OVERLAY_URL, (route) =>
+          route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: {}, reports: [] }) }));
+        await setup(page, "/community");
+        await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault);
+        await waitForUiToSettle(page);
+        // The walker has pinched out to see the area, so the six marks are one group.
+        await page.evaluate(({ scale, step }) => {
+          stopViewportAnimation();
+          const c = projectLonLat(0.045 + step / 2, 51.665 + step / 2);
+          const r = bestVisibleCanvasRect({ assumeInspectorOpen: true });
+          state.viewport = { scale, tx: r.x + r.width / 2 - c.x * scale, ty: r.y + r.height / 2 - c.y * scale };
+          requestDraw();
+        }, { scale, step });
+        await expect.poll(() => markerSizes(page)).toEqual([6]);
+      }
+      const membersSeparateAndOnScreen = (page) => page.evaluate(() => {
+        const markers = buildActiveMapMarkers(worldToScreen, false);
+        const six = markers.filter((m) => m.items.every((i) => i.key.startsWith("tree:90010") || i.key.startsWith("new:T-")));
+        const onScreen = six.every((m) => m.screenPt.x > 0 && m.screenPt.y > 0 && m.screenPt.x < state.canvasLogicalWidth && m.screenPt.y < state.canvasLogicalHeight);
+        return markers.length > 1 && six.length > 1 && six.every((m) => m.items.length < 6) && onScreen;
+      });
+
+      test("a position update after the zoom does not undo it", async ({ page, context }) => {
+        await openAtForest(page);
+        await tapCanvasPoint(page, await groupFace(page));
+        await waitForUiToSettle(page);
+        await expect.poll(() => membersSeparateAndOnScreen(page)).toBe(true);
+        const zoomed = await page.evaluate(() => {
+          window.__moves = 0;
+          const original = window.moveCamera;
+          window.moveCamera = (...args) => { window.__moves += 1; return original(...args); };
+          return { scale: state.viewport.scale, lat: state.userLocation.latitude };
+        });
+        await context.setGeolocation({ latitude: 51.6652, longitude: 0.0452, accuracy: 10 });
+        await expect.poll(() => page.evaluate((lat) => state.userLocation.latitude !== lat, zoomed.lat)).toBe(true);
+        await waitForFrames(page, 60);
+        await waitForUiToSettle(page);
+        expect(await page.evaluate(() => window.__moves)).toBe(0);
+        expect(await page.evaluate(() => state.viewport.scale)).toBeGreaterThanOrEqual(zoomed.scale * 0.999);
+      });
+
+      test("with the sheet minimised, tapping a group still lands it in the visible map in one move", async ({ page }) => {
+        await openAtForest(page);
+        await page.evaluate(() => { setInspectorMinimized(true); });
+        await waitForUiToSettle(page);
+        await page.evaluate(() => {
+          window.__moves = 0;
+          const original = window.moveCamera;
+          window.moveCamera = (...args) => { window.__moves += 1; return original(...args); };
+        });
+        await tapCanvasPoint(page, await groupFace(page));
+        await waitForUiToSettle(page);
+        await waitForFrames(page, 30);
+        await waitForUiToSettle(page);
+        await expect.poll(() => membersSeparateAndOnScreen(page)).toBe(true);
+        expect(await page.evaluate(() => window.__moves)).toBe(1);
+        const visible = await page.evaluate(() => {
+          const r = bestVisibleCanvasRect();
+          return buildActiveMapMarkers(worldToScreen, false).every((m) => m.screenPt.x >= r.x && m.screenPt.x <= r.x + r.width && m.screenPt.y >= r.y && m.screenPt.y <= r.y + r.height);
+        });
+        expect(visible).toBe(true);
+      });
+
+      test("a tap on open ground while the marks are hidden for the glide changes nothing", async ({ page }) => {
+        await openAtForest(page);
+        const before = await page.evaluate(() => ({ minimized: els.inspector.classList.contains("minimized"), history: history.length }));
+        await tapCanvasPoint(page, await groupFace(page));
+        // Press open ground in the frame the old marks have finished fading, with the camera still gliding.
+        await page.evaluate(() => new Promise((resolve) => {
+          const canvas = els.canvas;
+          canvas.setPointerCapture = () => {};
+          canvas.releasePointerCapture = () => {};
+          const tick = () => {
+            if (!(markerGroupingPaused() && mapPinFadeOpacity() < 0.01)) return requestAnimationFrame(tick);
+            const rect = (els.mapStage || canvas).getBoundingClientRect();
+            const clientX = rect.left + (canvas.width * 0.5 - state.canvasInsetX) / pixelRatio();
+            const clientY = rect.top + (canvas.height * 0.12 - state.canvasInsetY) / pixelRatio();
+            for (const type of ["pointerdown", "pointerup"]) {
+              canvas.dispatchEvent(new PointerEvent(type, { pointerId: 2002, clientX, clientY, bubbles: true, cancelable: true, pointerType: "touch" }));
+            }
+            resolve(true);
+          };
+          tick();
+        }));
+        await waitForUiToSettle(page);
+        const after = await page.evaluate(() => ({
+          anchor: state.nearbyAnchor, selected: state.selected && state.selected.type, path: location.pathname,
+          minimized: els.inspector.classList.contains("minimized"), history: history.length,
+        }));
+        expect(after).toEqual({ anchor: null, selected: "community", path: "/community", minimized: before.minimized, history: before.history });
+      });
+
+      test("the zoom never dips below the starting scale on the way in", async ({ page }) => {
+        await openAtForest(page);
+        const start = await page.evaluate(() => state.viewport.scale);
+        await page.evaluate(() => {
+          window.__minScale = state.viewport.scale;
+          const watch = () => { window.__minScale = Math.min(window.__minScale, state.viewport.scale); requestAnimationFrame(watch); };
+          watch();
+        });
+        await tapCanvasPoint(page, await groupFace(page));
+        await waitForUiToSettle(page);
+        await expect.poll(() => membersSeparateAndOnScreen(page)).toBe(true);
+        expect(await page.evaluate(() => window.__minScale)).toBeGreaterThanOrEqual(start * 0.999);
+      });
+
+      test("with a compass heading, a tapped group ends on screen and separated", async ({ page }) => {
+        await openAtForest(page);
+        await page.evaluate(() => {
+          state.compassHeadingTarget = 30; state.compassHeading = 30; state.renderedNavigationHeading = 30;
+          state.compassLastEventAt = performance.now();
+          alignHeadingUpNavigationViewport({ force: true });
+          draw();
+        });
+        await expect.poll(() => markerSizes(page)).not.toEqual([]);
+        await tapCanvasPoint(page, await page.evaluate(() => {
+          const toScreen = worldToScreenForOverlay;
+          const g = buildActiveMapMarkers(toScreen, true).sort((a, b) => b.items.length - a.items.length)[0];
+          const b = clusterBadgeGeometry(g.screenPt.x, g.screenPt.y, g.items.length, pixelRatio(), 1);
+          return { x: b.left + b.width / 2, y: (b.top + b.bottom) / 2 };
+        }));
+        await waitForUiToSettle(page);
+        await expect.poll(() => page.evaluate(() => {
+          const toScreen = worldToScreenForOverlay;
+          const markers = buildActiveMapMarkers(toScreen, true);
+          const six = markers.filter((m) => m.items.every((i) => i.key.startsWith("tree:90010") || i.key.startsWith("new:T-")));
+          return markers.length > 1 && six.length > 1 && six.every((m) => m.items.length < 6
+            && m.screenPt.x > 0 && m.screenPt.y > 0 && m.screenPt.x < state.canvasLogicalWidth && m.screenPt.y < state.canvasLogicalHeight);
+        })).toBe(true);
+        expect(await page.evaluate(() => location.pathname)).toBe("/community");
+      });
+
+      test("tilted, a tapped group ends on screen and separated", async ({ page }) => {
+        await openAtForest(page, { step: 3e-3, scale: 2800 });
+        await page.evaluate(() => {
+          state.compassHeadingTarget = 0; state.compassHeading = 0; state.renderedNavigationHeading = 0;
+          state.compassLastEventAt = performance.now();
+          state.tiltBetaTarget = 40; state.tiltBetaSmoothed = 40;
+          alignHeadingUpNavigationViewport({ force: true });
+          draw();
+        });
+        expect(await page.evaluate(() => tiltActive())).toBe(true);
+        const groupFaceTilted = () => page.evaluate(() => {
+          const g = buildActiveMapMarkers(worldToScreenForOverlayTilted, true).sort((a, b) => b.items.length - a.items.length)[0];
+          const b = clusterBadgeGeometry(g.screenPt.x, g.screenPt.y, g.items.length, pixelRatio(), Math.max(0.65, tiltPinScale(g.worldPt)));
+          return { x: b.left + b.width / 2, y: (b.top + b.bottom) / 2, count: g.items.length };
+        });
+        await expect.poll(async () => (await groupFaceTilted()).count).toBeGreaterThanOrEqual(4);
+        const before = (await groupFaceTilted()).count;
+        await tapCanvasPoint(page, await groupFaceTilted());
+        await waitForUiToSettle(page);
+        await expect.poll(() => page.evaluate((before) => {
+          const markers = buildActiveMapMarkers(worldToScreenForOverlayTilted, true);
+          const six = markers.filter((m) => m.items.every((i) => i.key.startsWith("tree:90010") || i.key.startsWith("new:T-")));
+          return six.length > 1 && six.every((m) => m.items.length < before
+            && m.screenPt.x > 0 && m.screenPt.y > 0 && m.screenPt.x < state.canvasLogicalWidth && m.screenPt.y < state.canvasLogicalHeight);
+        }, before)).toBe(true);
+        expect(await page.evaluate(() => location.pathname)).toBe("/community");
+      });
+
+      test("tapping Nearby right after a group tap glides out to Nearby's own framing", async ({ page }) => {
+        await openAtForest(page);
+        // Nearby's framing at this spot, for comparison.
+        await page.click("#nearbyToggle");
+        await expect.poll(() => page.evaluate(() => state.selected)).toBeNull();
+        await waitForUiToSettle(page);
+        const nearby = await page.evaluate(() => state.viewport.scale);
+        await page.click("#reportToggle");
+        await expect(page.locator(".community-action-card")).toBeVisible();
+        await waitForUiToSettle(page);
+        await page.evaluate(() => {
+          stopViewportAnimation();
+          const scale = 6000, c = projectLonLat(0.0457, 51.6655);
+          const r = bestVisibleCanvasRect({ assumeInspectorOpen: true });
+          state.viewport = { scale, tx: r.x + r.width / 2 - c.x * scale, ty: r.y + r.height / 2 - c.y * scale };
+          requestDraw();
+        });
+        await expect.poll(() => markerSizes(page)).toEqual([6]);
+        await tapCanvasPoint(page, await groupFace(page));
+        expect(await page.evaluate(() => state.viewportAnimationTo && state.viewportAnimationTo.scale)).toBeGreaterThan(0);
+        await page.click("#nearbyToggle");
+        await expect.poll(() => page.evaluate(() => state.selected)).toBeNull();
+        await waitForUiToSettle(page);
+        const landed = await page.evaluate(() => state.viewport.scale);
+        expect(Math.abs(landed / nearby - 1)).toBeLessThan(0.02);
+      });
+    });
   });
 
   test("a tag that is already on the map is not added again", async ({ page }) => {
@@ -486,9 +902,7 @@ test.describe("Community place checks", () => {
       issues.push(route.request().postDataJSON());
       await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, issueUrl: "https://github.com/simonmcmanus/epping-forest-finds/issues/42" }) });
     });
-    await openCheck(page);
-    await page.click(".community-check-place .community-or");
-    await openCheck(page);
+    await openPlaceChoices(page);
     await page.click("[data-action='community-place-choose'][data-status='CLOSED']");
     await expect(page.locator(".community-note-input")).toBeVisible();
     // Told before sending that this becomes a public GitHub issue.
@@ -506,9 +920,7 @@ test.describe("Community place checks", () => {
     const ledger = [];
     await page.route(REPORT_URL, (route) => { ledger.push(route.request().postDataJSON()); return route.fulfill({ status: 200, contentType: "application/json", body: "{}" }); });
     await page.route(ISSUE_URL, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) }));
-    await openCheck(page);
-    await page.click(".community-check-place .community-or");
-    await openCheck(page);
+    await openPlaceChoices(page);
     await page.click("[data-action='community-place-choose'][data-status='CLOSED']");
     await page.fill(".community-note-input", "Shutters down since September");
     await page.click("[data-action='community-send-place']");
@@ -528,11 +940,12 @@ test.describe("Community place checks", () => {
     const issues = [];
     await page.route(REPORT_URL, (route) => { ledger.push(route.request().postDataJSON()); return route.fulfill({ status: 200, contentType: "application/json", body: "{}" }); });
     await page.route(ISSUE_URL, (route) => { issues.push(route.request().postDataJSON()); return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) }); });
-    await openCheck(page);
-    await page.click(".community-check-place .community-or");
-    await openCheck(page);
+    await openPlaceChoices(page);
     await page.click("[data-action='community-place-choose'][data-status='CLOSED']");
+    await expect(page.locator(".community-note-input")).toBeVisible();
     await page.context().setOffline(true);
+    // The page has to know it is offline before the report is sent, or it would try the network at once.
+    await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(false);
     await page.click("[data-action='community-send-place']");
     // Both copies are held in the outbox (nothing reached the network).
     await expect.poll(() => page.evaluate(async () => (await outboxList()).length)).toBe(2);
@@ -548,9 +961,7 @@ test.describe("Community place checks", () => {
     const ledger = [];
     await page.route(REPORT_URL, (route) => { ledger.push(1); return route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ error: "bad target" }) }); });
     await page.route(ISSUE_URL, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, issueUrl: "https://github.com/x/y/issues/1" }) }));
-    await openCheck(page);
-    await page.click(".community-check-place .community-or");
-    await openCheck(page);
+    await openPlaceChoices(page);
     await page.click("[data-action='community-place-choose'][data-status='CLOSED']");
     await page.click("[data-action='community-send-place']");
     await expect.poll(() => ledger.length).toBe(1);
@@ -568,9 +979,7 @@ test.describe("Community place checks", () => {
     const issues = [];
     await page.route(REPORT_URL, (route) => { ledger.push(1); return route.fulfill({ status: 200, body: "{}" }); });
     await page.route(ISSUE_URL, (route) => { issues.push(route.request().postDataJSON()); return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) }); });
-    await openCheck(page);
-    await page.click(".community-check-place .community-or");
-    await openCheck(page);
+    await openPlaceChoices(page);
     await page.click("[data-action='community-place-choose'][data-status='MOVED']");
     await page.click("[data-action='community-send-place']");
     await expect.poll(() => issues.length).toBe(1);
@@ -586,9 +995,7 @@ test.describe("Community place checks", () => {
         ? route.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ error: "Resource not accessible by personal access token" }) })
         : route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, issueNumber: 9, issueUrl: "https://github.com/example/repo/issues/9" }) });
     });
-    await openCheck(page);
-    await page.click(".community-check-place .community-or");
-    await openCheck(page);
+    await openPlaceChoices(page);
     await page.click("[data-action='community-place-choose'][data-status='CLOSED']");
     await page.fill(".community-note-input", "Shut for good");
     await page.click("[data-action='community-send-place']");
@@ -607,9 +1014,7 @@ test.describe("Community place checks", () => {
   test("a rename needs a few words before it can be sent", async ({ page }) => {
     const issues = [];
     await page.route(ISSUE_URL, (route) => { issues.push(1); route.fulfill({ status: 200, body: "{}" }); });
-    await openCheck(page);
-    await page.click(".community-check-place .community-or");
-    await openCheck(page);
+    await openPlaceChoices(page);
     await page.click("[data-action='community-place-choose'][data-status='RENAMED']");
     // Sending only means something once the rename choice has been applied and its words box is
     // open and focused; wait for that rather than racing the click.
@@ -630,9 +1035,7 @@ test.describe("Community place checks", () => {
       await held;
       await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 2, entries: {} }) });
     });
-    await openCheck(page);
-    await page.click(".community-check-place .community-or");
-    await openCheck(page);
+    await openPlaceChoices(page);
     await page.click("[data-action='community-place-choose'][data-status='RENAMED']");
     await page.click("[data-action='community-send-place']");
     await expect(page.locator(".community-status")).toContainText("Please add a few words");
@@ -904,22 +1307,43 @@ test.describe("Reporting from too far away", () => {
   test.describe("with location shared but not at the tree", () => {
     test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 8 }, permissions: ["geolocation"] });
 
+    test("an ordinary tree says how far away you are and that this check earns 0 points", async ({ page }) => {
+      await page.route(OVERLAY_URL, (route) =>
+        route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: { [`tree:${FIXTURE_TREE.recordNumber}`]: { s: "confirmed", n: 2, t: 1 } } }) }));
+      await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+      await expect(page.locator(".community-range")).toContainText("You'll get 0 points from this check");
+    });
+
     test("it says how far away you are, still lets you report, and notes that it will not earn points", async ({ page }) => {
       await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
       const note = page.locator(".community-range");
-      await expect(note).toContainText("You'll get 0 points from this check");
+      // A never-checked tree: the card's sentence carries the points, so the note only names the zone.
+      await expect(note).toContainText("You're more than 10 m away");
       await openCheck(page);
       await page.click("[data-action='community-report'][data-status='VERIFIED']");
       await page.goBack();
       await expect(page.locator(".community-mine")).toContainText("You reported: Verified here");
       await page.click("#reportToggle");
-      await expect(page.locator(".community-log-item .community-pill")).toContainText("0 points: outside the 10 m check zone");
+      await expect(page.locator(".community-log-item .community-pill")).toContainText("Too far to count");
     });
   });
 
-  test("with no location it shows zero points until location is available", async ({ page }) => {
+  test("with no location an ordinary tree shows zero points until location is available", async ({ page }) => {
+    await page.route(OVERLAY_URL, (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: { [`tree:${FIXTURE_TREE.recordNumber}`]: { s: "confirmed", n: 2, t: 1 } } }) }));
     await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
     await expect(page.locator(".community-range")).toContainText("You'll get 0 points from this check");
+    await openCheck(page);
+    await page.click("[data-action='community-report'][data-status='VERIFIED']");
+    // A check returns to Nearby; the browser's back goes to the tree again.
+    await page.goBack();
+    await expect(page.locator("#inspectorBody .tree-detail")).toBeVisible();
+    await expect(page.locator(".community-mine")).toContainText("You reported: Verified here");
+  });
+
+  test("with no location a never-checked tree asks for location rather than quoting points", async ({ page }) => {
+    await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+    await expect(page.locator(".community-range")).toContainText("Turn on location to earn points");
     await openCheck(page);
     await page.click("[data-action='community-report'][data-status='VERIFIED']");
     // A check returns to Nearby; the browser's back goes to the tree again.
@@ -1009,7 +1433,8 @@ test.describe("Reported clue on Nearby list rows", () => {
     await expect(row).toBeVisible();
     await expect(row.locator(CLUE)).toContainText("Verified by you");
     await expect(row.locator("button")).toHaveCount(0);
-    await expect(page.locator(`.nearest-item ${CLUE}:not(:empty)`)).toHaveCount(1);
+    // Only the one tree carries a report clue (the others may carry the quiet high-value wording, which is not one).
+    await expect(page.locator(".nearest-item .nearest-community-clue")).toHaveCount(1);
   });
 
   test("a tree you reported a problem with shows a problem clue", async ({ page }) => {
@@ -1024,7 +1449,7 @@ test.describe("Reported clue on Nearby list rows", () => {
     await setup(page, "/nearby");
     await standAtTree(page);
     await expect(treeRow(page)).toBeVisible();
-    await expect(page.locator(`.nearest-item ${CLUE}:not(:empty)`)).toHaveCount(0);
+    await expect(page.locator(".nearest-item .nearest-community-clue")).toHaveCount(0);
   });
 
   test("with community off there is no clue even with a saved report", async ({ page }) => {
@@ -1040,7 +1465,7 @@ test.describe("Reported clue on Nearby list rows", () => {
 
   test("a tree others verified shows a community clue, different from your own", async ({ page }) => {
     await seedLocal(page, {});
-    await overlay(page, { [`tree:${FIXTURE_TREE.recordNumber}`]: { s: "verified", n: 3, t: 1 } });
+    await overlay(page, { [`tree:${FIXTURE_TREE.recordNumber}`]: { s: "confirmed", n: 3, t: 1 } });
     await setup(page, "/nearby");
     await standAtTree(page);
     const clue = treeRow(page).locator(CLUE);
@@ -1067,7 +1492,7 @@ test.describe("Reported clue on Nearby list rows", () => {
 
   test("your own report keeps its text and the community count shows beside it", async ({ page }) => {
     await seedLocal(page, { [`tree:${FIXTURE_TREE.recordNumber}`]: { id: "a", status: "VERIFIED", ts: 1 } });
-    await overlay(page, { [`tree:${FIXTURE_TREE.recordNumber}`]: { s: "verified", n: 3, t: 1 } });
+    await overlay(page, { [`tree:${FIXTURE_TREE.recordNumber}`]: { s: "confirmed", n: 3, t: 1 } });
     await setup(page, "/nearby");
     await standAtTree(page);
     const clue = treeRow(page).locator(CLUE);
@@ -1086,7 +1511,7 @@ test.describe("Reported clue on Nearby list rows", () => {
 
   test("with community off an overlay entry shows no clue", async ({ page }) => {
     await seedLocal(page, {}, { enabled: false });
-    await overlay(page, { [`tree:${FIXTURE_TREE.recordNumber}`]: { s: "verified", n: 3, t: 1 } });
+    await overlay(page, { [`tree:${FIXTURE_TREE.recordNumber}`]: { s: "confirmed", n: 3, t: 1 } });
     await setup(page, "/nearby");
     await standAtTree(page);
     await expect(treeRow(page)).toBeVisible();
@@ -1150,11 +1575,11 @@ test.describe("Reported clue on Nearby list rows", () => {
     await standAtTree(page);
     const row = treeRow(page);
     await expect(row).toBeVisible();
-    await expect(row.locator(CLUE)).toHaveText("");
+    await expect(row.locator(".nearest-community-clue")).toHaveCount(0);
     await row.evaluate((el) => { el.dataset.sameNode = "1"; });
     await page.evaluate((rn) => {
       communityWriteLocal({ ...communityReadLocal(), [`tree:${rn}`]: { id: "a", status: "VERIFIED", ts: Date.now() } });
-      communityRefreshVerifiedSlots();
+      communityRefreshStatusSlots();
     }, FIXTURE_TREE.recordNumber);
     await expect(row.locator(CLUE)).toContainText("Verified by you");
     await expect(row).toHaveAttribute("data-same-node", "1");
@@ -1195,7 +1620,7 @@ test.describe("Reported clue on Nearby list rows", () => {
 
   for (const [what, entry, clue] of [
     ["a problem", { s: "questioned", st: "NOT_HERE", n: 2, t: 1 }, "Problem reported by 2 people"],
-    ["a verify", { s: "verified", n: 3, t: 1 }, "Verified by 3 people"],
+    ["a verify", { s: "confirmed", n: 3, t: 1 }, "Verified by 3 people"],
   ]) {
     test(`a tree only other people have reported ${what} on has no ring on its Nearby row`, async ({ page }) => {
       await seedLocal(page, {});
@@ -1223,7 +1648,7 @@ test.describe("Reported clue on Nearby list rows", () => {
     ]) {
       await page.evaluate(({ rn, status }) => {
         communityWriteLocal({ ...communityReadLocal(), [`tree:${rn}`]: { id: "a", status, ts: Date.now() } });
-        communityRefreshVerifiedSlots();
+        communityRefreshStatusSlots();
       }, { rn: FIXTURE_TREE.recordNumber, status });
       await expect(row.locator(CLUE)).toContainText(clue);
       await expect(row).toHaveClass(new RegExp(now));
@@ -1233,6 +1658,45 @@ test.describe("Reported clue on Nearby list rows", () => {
     await expect(row).toHaveAttribute("data-same-node", "1");
   });
 
+  // A report that could not be sent is still the user's own answer, saved on the device, so its row keeps ringing in the
+  // colour of its clue: amber for a failed problem report, green for a failed verify. The row is not left unmarked.
+  for (const [what, status, cls, expected, clue] of [
+    ["problem report", "NOT_HERE", /is-reported/, RESTING_AMBER, "Problem reported by you"],
+    ["verify", "VERIFIED", /is-verified/, RESTING_GREEN, "Verified by you"],
+  ]) {
+    test(`a failed ${what} still rings its Nearby row in the colour of its clue`, async ({ page }) => {
+      await seedLocal(page, { [`tree:${FIXTURE_TREE.recordNumber}`]: { id: "a", status, ts: Date.now(), failed: "That report was refused." } });
+      await setup(page, "/nearby");
+      await standAtTree(page);
+      const row = treeRow(page);
+      await expect(row.locator(CLUE)).toContainText(clue);
+      await expect(row).toHaveClass(cls);
+      expect(await ring(row)).toEqual(expected);
+    });
+  }
+
+  // Your Finds tiles follow the Nearby convention: the same ring colour for the same status of the user's own check.
+  test("Your Finds tiles wear the same green and amber ring as the Nearby rows for the same status", async ({ page }) => {
+    await page.addInitScript(({ now }) => {
+      if (localStorage.getItem("seeded-finds-ring")) return;
+      localStorage.setItem("seeded-finds-ring", "1");
+      localStorage.setItem("ff-community-local-v1", JSON.stringify({
+        "tree:1": { id: "ring-verified", kind: "tree", status: "VERIFIED", ts: now - 60_000 },
+        "tree:2": { id: "ring-reported", kind: "tree", status: "NOT_HERE", ts: now - 120_000 },
+        "feedback:ring-fb": { id: "ring-fb", kind: "feedback", status: "FEEDBACK", name: "A note", ts: now - 180_000 },
+      }));
+    }, { now: Date.now() });
+    await setup(page, "/community");
+    const tiles = page.locator(".community-log-item");
+    await expect(tiles).toHaveCount(3);
+    const tileState = (tile) => tile.evaluate((el) => ({ own: getComputedStyle(el).borderTopColor, ring: getComputedStyle(el, "::before").content === "none" ? null : { opacity: Number(getComputedStyle(el, "::before").opacity), border: getComputedStyle(el, "::before").borderTopColor, width: getComputedStyle(el, "::before").borderTopWidth } }));
+    const expectRing = (state, nearby) => expect(state).toEqual({ own: "rgba(0, 0, 0, 0)", ring: { opacity: nearby.opacity, border: nearby.border, width: nearby.width } });
+    expectRing(await tileState(tiles.filter({ hasText: "Verified here" }).first()), RESTING_GREEN);
+    expectRing(await tileState(tiles.filter({ hasText: "No tree found here" })), RESTING_AMBER);
+    const note = await tileState(tiles.filter({ hasText: "A note" }));
+    expect(note.ring).toBeNull();
+    expect(note.own).not.toBe("rgba(0, 0, 0, 0)");
+  });
   // The ring is drawn over the row's own 1px border, so a coloured border underneath (the green hover and pressed
   // border) would tint it: amber went olive. A ring row keeps no border colour of its own, so the ring shows as it rests.
   for (const [what, status, cls, expected] of [
@@ -1738,24 +2202,29 @@ test.describe("Reward on Nearby after a tree check", () => {
     test("leaving Nearby mid-slide never leaves a stale reward class or a thanks line", async ({ page }) => {
       await openTreeAtTree(page);
       await openCheck(page);
-      await page.click("[data-action='community-report'][data-status='VERIFIED']");
-      // While the return slide is genuinely running (its outgoing screen is still on show), open Filters,
-      // which also lists the rows. The screen-state guard must stop the reward playing on that screen.
-      const slideWasRunning = await page.evaluate(() => new Promise((resolve) => {
+      // Arm the watchers before the click, so the test reacts to observable state rather than sampling at a
+      // timing-dependent moment (the slide is short and a starved CPU can outlast it).
+      await page.evaluate(() => {
         // Remember if a reward class or the thanks line ever appears, even briefly.
         window.__sawReward = false;
+        window.__slideWasRunning = false;
         new MutationObserver(() => {
           if (document.getElementById("communityThanks") || document.querySelector(".is-just-verified, .is-just-reported")) window.__sawReward = true;
         }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
-        const start = performance.now();
-        const tick = () => {
-          if (document.querySelector(".inspector-screen-ghost")) { els.filterToggle.click(); resolve(true); }
-          else if (performance.now() - start > 3000) resolve(false);
-          else requestAnimationFrame(tick);
-        };
-        tick();
-      }));
-      expect(slideWasRunning).toBe(true);
+        // The moment the return slide's outgoing screen is attached, open Filters (which also lists the rows)
+        // while that slide is genuinely running. The screen-state guard must stop the reward playing there.
+        const slideWatcher = new MutationObserver((records) => {
+          const added = records.some((r) => Array.from(r.addedNodes).some((n) => n instanceof HTMLElement && n.classList.contains("inspector-screen-ghost")));
+          if (!added) return;
+          slideWatcher.disconnect();
+          // The ghost was attached just now, so the slide is running right now.
+          window.__slideWasRunning = true;
+          els.filterToggle.click();
+        });
+        slideWatcher.observe(document.body, { childList: true, subtree: true });
+      });
+      await page.click("[data-action='community-report'][data-status='VERIFIED']");
+      await expect.poll(() => page.evaluate(() => window.__slideWasRunning)).toBe(true);
       // The Filters screen really opened (so the guard, not a missing screen, is what is tested).
       await expect.poll(() => page.evaluate(() => state.filterScreenOpen)).toBe(true);
       await expect(page.locator("#inspectorBody .nearest-list")).toBeVisible();
@@ -1838,6 +2307,9 @@ test.describe("Reward on Nearby after a tree check", () => {
   test("a pointer press held for over a second on Verify does not move focus onto the row", async ({ page }) => {
     await openTreeAtTree(page);
     await openCheck(page);
+    // The unfolding card is still sliding down for a moment; press only once it has stopped, or the press starts on
+    // the button and ends on whatever slid under the pointer.
+    await waitForUiToSettle(page);
     const verify = page.locator("[data-action='community-report'][data-status='VERIFIED']");
     // Standing at the tree promotes the card, which moves Verify. Hover waits for it to stop moving, so
     // the press lands on the button and not on whatever slid into its place.
@@ -1959,7 +2431,7 @@ test.describe("Your Finds tiles", () => {
     await page.mouse.up();
   }
 
-  test("a Your Finds tile with a link fills with a green tint and deepens its border while pressed, as a Nearby row does", async ({ page }) => {
+  test("a Your Finds tile with a link fills with a green tint and keeps its ring while pressed, as a Nearby row does", async ({ page }) => {
     const { place } = await openYourFinds(page);
     await page.mouse.move(1, 1);
     const rest = await looks(page, place);
@@ -1973,7 +2445,10 @@ test.describe("Your Finds tiles", () => {
     const fill = rgba(pressed.background);
     expect(fill.g, "the pressed fill leans green").toBeGreaterThan(fill.r);
     expect(fill.g).toBeGreaterThan(fill.b);
-    expect(rgba(pressed.border).a, "the pressed border is deeper than the hover border").toBeGreaterThan(rgba(hover.border).a);
+    // The place is a reported row, so it wears the amber ring: its own border stays transparent while pressed, as a
+    // ringed Nearby row's does, and the ring (not the border) carries the colour.
+    expect(rgba(pressed.border).a, "the pressed border is transparent, so the ring shows").toBe(0);
+    expect(rgba(hover.border).a, "the hovered border is transparent, so the ring shows").toBe(0);
   });
 
   test("a Your Finds tile with no link does not react to hover or pressing", async ({ page }) => {
@@ -2017,6 +2492,49 @@ test.describe("Your Finds tiles", () => {
     await expect.poll(() => place.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("solid");
     expect(await link.evaluate((el) => getComputedStyle(el).outlineStyle), "the name text carries no ring of its own").toBe("none");
   });
+
+  test("a keyboard-focused Your Finds tile's ring is 2px solid in the tree ink, 2px clear of the tile, the same as a focused Nearby row's", async ({ page }) => {
+    const { place } = await openYourFinds(page);
+    const link = place.locator(".community-log-name a");
+    await place.scrollIntoViewIfNeeded();
+    for (let i = 0; i < 80 && !(await link.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press("Tab");
+    await expect(link).toBeFocused();
+    const ring = (el) => { const cs = getComputedStyle(el); return { width: cs.outlineWidth, style: cs.outlineStyle, color: cs.outlineColor, offset: cs.outlineOffset }; };
+    await expect.poll(() => place.evaluate(ring)).toEqual({ width: "2px", style: "solid", color: "rgb(46, 58, 70)", offset: "2px" });
+    expect((await link.evaluate(ring)).style, "the link itself has no ring of its own").toBe("none");
+  });
+
+  for (const [motion, expected] of [["no-preference", "matrix(0.985, 0, 0, 0.985, 0, 0)"], ["reduce", "none"]]) {
+    test(`a pressed Your Finds tile ${expected === "none" ? "keeps its pressed fill and ring but does not sink" : "sinks a little"} when the visitor's motion preference is ${motion}`, async ({ page }) => {
+      const { place } = await openYourFinds(page);
+      await page.emulateMedia({ reducedMotion: /** @type {"no-preference" | "reduce"} */ (motion) });
+      await page.mouse.move(1, 1);
+      await looks(page, place);
+      await holdDown(page, place, { x: 8, y: 8 });
+      await looks(page, place);
+      await expect(place).toHaveCSS("background-color", "rgb(233, 242, 236)");
+      // The place is a reported row, so it wears the amber ring and its own border stays transparent while pressed.
+      await expect(place).toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)");
+      await expect(place).toHaveCSS("transform", expected);
+      await letGo(page);
+    });
+  }
+
+  for (const [motion, expected] of [["no-preference", "matrix(1, 0, 0, 1, 0, -1)"], ["reduce", "none"]]) {
+    test(`a hovered Your Finds tile ${expected === "none" ? "keeps its ring but does not lift" : "lifts a pixel"} when the visitor's motion preference is ${motion}`, async ({ page }) => {
+      const { place } = await openYourFinds(page);
+      await page.emulateMedia({ reducedMotion: /** @type {"no-preference" | "reduce"} */ (motion) });
+      await place.scrollIntoViewIfNeeded();
+      const box = await place.boundingBox();
+      await page.mouse.move(box.x + 8, box.y + 8);
+      // The tile is hovered, and being a ringed (reported) tile its own border stays transparent so the ring shows.
+      await expect.poll(() => place.evaluate((el) => el.matches(":hover"))).toBe(true);
+      await expect(place).toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)");
+      await waitForUiToSettle(page);
+      await expect(place).toHaveCSS("transform", expected);
+      await page.mouse.move(1, 1);
+    });
+  }
 });
 
 // A Your Finds tile is the Nearby row's shape: the icon beside the name, the status line and the outcome pill in one
@@ -2107,5 +2625,57 @@ test.describe("Your Finds tile layout", () => {
     expect(skeleton[0].height, "a placeholder row is as tall as a loaded tile").toBe(loaded[0].height);
     expect(skeleton[0].radius, "with the same corners").toBe(loaded[0].radius);
     expect(skeleton[1].top - skeleton[0].top, "and the same gap between rows").toBe(loaded[1].top - loaded[0].top);
+  });
+});
+
+// The shared overlay answers late (here, only when released). A card in use is never rebuilt under the walker:
+// an opened choice stays open and clickable, and a press that is still held still lands on Verify.
+test.describe("A late overlay does not disturb a card in use", () => {
+  async function gatedOverlay(page) {
+    let release;
+    const gate = new Promise((resolve) => { release = resolve; });
+    await page.route(OVERLAY_URL, async (route) => {
+      await gate;
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: {} }) });
+    });
+    await page.route(REPORT_URL, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) }));
+    return release;
+  }
+
+  test("opened choices stay open and clickable when the overlay lands", async ({ page }) => {
+    const release = await gatedOverlay(page);
+    await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+    await openCheck(page);
+    await page.click(".community-or");
+    const chip = page.locator("[data-action='community-report'][data-status='NOT_HERE']");
+    await expect(chip).toBeVisible();
+    release();
+    await page.waitForFunction(() => communityOverlay.generatedAt > 0);
+    await expect(chip).toBeVisible();
+    await page.click("[data-action='community-report'][data-status='NOT_HERE']");
+    await page.goBack();
+    await expect(page.locator(".community-mine")).toContainText("No tree found here");
+  });
+
+  test("a press held on Verify still lands when the overlay arrives during it", async ({ page }) => {
+    const release = await gatedOverlay(page);
+    await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+    await page.evaluate((rn) => {
+      const tree = state.trees.find((t) => String(t.recordNumber ?? t.id) === rn);
+      const latitude = Number(tree.latitude);
+      const longitude = Number(tree.longitude);
+      state.userLocation = { latitude, longitude, accuracy: 5, isDefault: false, point: projectLonLat(longitude, latitude) };
+      state.overviewFilters = [];
+      communityNudgeCheck();
+    }, FIXTURE_TREE.recordNumber);
+    await expect(page.locator("#inspectorBody .community-check")).toHaveAttribute("data-tier", "near");
+    await waitForUiToSettle(page);
+    await page.locator("[data-action='community-report'][data-status='VERIFIED']").hover();
+    await page.mouse.down();
+    release();
+    await page.waitForFunction(() => communityOverlay.generatedAt > 0);
+    await waitForFrames(page, 20);
+    await page.mouse.up();
+    await expect(page.locator("#inspectorBody .tree-detail"), "the press on Verify should have navigated").toHaveCount(0);
   });
 });

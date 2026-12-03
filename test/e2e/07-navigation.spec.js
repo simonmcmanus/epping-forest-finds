@@ -186,7 +186,7 @@ test.describe("URL navigation", () => {
       // second inspector button ahead of the Nearby controls.
       await setup(page);
       await page.locator("body").evaluate((el) => el.focus());
-      for (const id of ["nearbyToggle", "searchToggle", "reportToggle", "settingsToggle"]) {
+      for (const id of ["nearbyToggle", "searchToggle", "settingsToggle", "reportToggle"]) {
         await page.keyboard.press("Tab");
         await expect(page.locator(`#${id}`)).toBeFocused();
       }
@@ -203,7 +203,7 @@ test.describe("URL navigation", () => {
       // skipped by Tab -- whenever a place is selected.
       await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
       await page.locator("body").evaluate((el) => el.focus());
-      const order = ["inspectorBack", "nearbyToggle", "searchToggle", "reportToggle", "settingsToggle"];
+      const order = ["inspectorBack", "nearbyToggle", "searchToggle", "settingsToggle", "reportToggle"];
       for (const id of order) {
         await page.keyboard.press("Tab");
         await expect(page.locator(`#${id}`)).toBeFocused();
@@ -218,6 +218,30 @@ test.describe("URL navigation", () => {
       // 2.4.11 requires against the app's light backgrounds -- a keyboard user's focus was
       // moving, but nothing on screen showed it. An opaque colour computes as rgb(...), a translucent one as rgba(...).
       expect(outline).toMatch(/^rgb\(/);
+    });
+  });
+  test.describe("quick taps on the nav tabs", () => {
+    test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+
+    test("a second tap on a different tab right after the first still changes screen", async ({ page }) => {
+      await setup(page);
+      const settings = page.locator("#settingsToggle");
+      const search = page.locator("#searchToggle");
+      const [sBox, qBox] = await Promise.all([settings.boundingBox(), search.boundingBox()]);
+      // Back-to-back taps with no wait between them, well inside the old 320ms double-tap window.
+      const cdp = await page.context().newCDPSession(page);
+      const tapAt = (box) => {
+        const touchPoints = [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }];
+        return [
+          cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints }),
+          cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }),
+        ];
+      };
+      // Queue both taps at once so they land well inside the old 320ms double-tap window.
+      await Promise.all([...tapAt(sBox), ...tapAt(qBox)]);
+      await expect(search).toHaveClass(/screen-active/);
+      await expect(settings).not.toHaveClass(/screen-active/);
+      await expect(page).toHaveURL(/\/search/);
     });
   });
 });
