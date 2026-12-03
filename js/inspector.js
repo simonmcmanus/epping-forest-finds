@@ -40,7 +40,7 @@ function handleMapClick(event) {
     zoomToCommunityCluster(cluster);
     return;
   }
-  if (cluster) {
+  if (cluster && !pinDrawnOverCluster(screen, cluster)) {
     if (state.selected) {
       state.selected = null;
       clearSelectionClusterRecord();
@@ -204,7 +204,12 @@ function findHit(screen, world) {
   const pinDistance = (point, item) => {
     const iconSize = MAP_PNG_ICON_SIZE * dpr * pinScaleFor(item) * MAP_ICON_SCALE_UNSELECTED;
     const pinYOffset = iconSize * 0.416; // R * 1.3 = head centre above tip
-    return Math.max(Math.abs(point.x - screen.x), Math.abs((point.y - pinYOffset) - screen.y));
+    // The pin's own pointer counts as the pin: a tap anywhere from the head's centre down to the tip is
+    // dead centre vertically, so tapping exactly on the anchor point never lands one float rounding
+    // outside the (strict) hit radius.
+    const belowHead = screen.y - (point.y - pinYOffset);
+    const dy = belowHead >= 0 && belowHead <= pinYOffset + 0.5 ? 0 : Math.abs(belowHead);
+    return Math.max(Math.abs(point.x - screen.x), dy);
   };
 
   // Only pins that are actually on screen are tappable: hit testing asks the renderer's own
@@ -365,9 +370,23 @@ function findHit(screen, world) {
   return { type: "none" };
 }
 
+// The lone pin under the tap that is painted over `cluster`'s face, or null. Markers paint in ascending
+// screen Y (drawMapMarkers), so a pin whose anchor is lower on screen than the badge's anchor is drawn
+// after it, on top: what the reader sees is that pin, so the tap opens it. A pin painted before the badge
+// (higher on screen) is under the badge's face and the badge keeps the tap, as does a badge face away from
+// every pin. Ties keep the badge, matching the stable paint order.
+function pinDrawnOverCluster(screen, cluster) {
+  const hit = findHit(screen, screenToWorld(screen.x, screen.y));
+  if (!hit || hit.type === "none" || !MARKER_TYPES.includes(hit.type) || !hit.item || !hit.item.point) return null;
+  const toScreen = tiltActive() ? worldToScreenForOverlayTilted
+    : nearbyHeadingUpActive() ? worldToScreenForOverlay : worldToScreen;
+  return toScreen(hit.item.point).y > cluster.screenPt.y ? hit : null;
+}
+
 // The group marker under the tap, or null (a lone pin, or open ground). Built by the same pass
 // the renderer draws from (buildMapMarkers, js/renderer.js), so a drawn group is a tappable group;
-// faces never overlap, and where a tail or chip does, the marker lower on screen is the one on top.
+// a group beats any lone pin under it (this runs before findHit), and where two group faces overlap
+// the marker lower on screen is the one drawn on top, so it wins the tap.
 function findClusterHit(screen) {
   const dpr = pixelRatio();
   const isTilted = tiltActive();
