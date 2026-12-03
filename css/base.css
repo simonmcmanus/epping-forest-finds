@@ -6,6 +6,8 @@
   --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
   --icon-scale: 1;
   --ink: #1f2226;
+  /* The dark pin green: the count badges' fill and the numbered dots' ring and digit (the Nearby list chip too; the renderer reads it once). */
+  --pin-ink: #233d30;
   --muted: #62666d;
   --line: #cdcac4;
   /* Shared surface roles. Keep colour differences meaningful: white is the reading surface,
