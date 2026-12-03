@@ -34,8 +34,9 @@ function handleMapClick(event) {
   // nearby mega cluster to browse the rest. Gating this on "nothing selected" used to send that
   // tap straight to findHit below, which then matched the selected item's own pin sitting behind
   // the badge instead of expanding the cluster the tap visibly landed on.
-  // A numbered dot sits above every badge and pin, so a tap that lands on one is that find, not the badge beneath.
-  const dotHit = findDotHit(screen);
+  // A numbered dot sits above every badge and pin, so a tap inside its drawn disc is that find, not the badge beneath; the rest of
+  // its 44 px target yields to a badge or pin that is hit there (findHit).
+  const dotHit = findDotHit(screen, NEARBY_DOT_DIAMETER_CSS_PX / 2);
   const cluster = dotHit ? null : findClusterHit(screen);
   // The Community screen keeps its place: a group of marks is zoomed in on, never browsed as a Nearby group.
   if (cluster && communityScreenOpen()) {
@@ -193,7 +194,10 @@ function mapMarkersForHit(toScreen, tilted) {
 
 // A tap on one of the five numbered dots (nearbyDotLayout): the nearest centre within the hit radius, as a hit like a
 // pin's, so a dot tap selects and records exactly as a pin tap does. The dots sit above every pin and badge.
-function findDotHit(screen) {
+// The numbered dot nearest `screen` within `reachCssPx` of its centre, or null. A tap inside the drawn disc (radius 12) is
+// the dot's whatever lies beneath; the rest of the 44 px target (radius 22) only counts where no pin or badge is hit
+// (handleMapClick, findHit), so a marker whose body lies close to a dot can still be tapped.
+function findDotHit(screen, reachCssPx = NEARBY_DOT_HIT_RADIUS_CSS_PX) {
   if (markerGroupingPaused()) return null; // as for the pins: nothing is tappable while a move or gesture has them fading
   const toScreen = tiltActive()
     ? worldToScreenForOverlayTilted
@@ -202,7 +206,7 @@ function findDotHit(screen) {
       : worldToScreen;
   const layout = nearbyDotLayout(toScreen);
   if (!layout.length) return null;
-  const radius = Math.max(NEARBY_DOT_DIAMETER_CSS_PX / 2, NEARBY_DOT_HIT_RADIUS_CSS_PX) * pixelRatio();
+  const radius = reachCssPx * pixelRatio();
   let best = null;
   for (const dot of layout) {
     const distance = Math.hypot(dot.x - screen.x, dot.y - screen.y);
@@ -211,9 +215,9 @@ function findDotHit(screen) {
   return best;
 }
 
-function findHit(screen, world) {
-  const dotHit = findDotHit(screen);
-  if (dotHit) return dotHit;
+function findHit(screen, world, { withDots = true } = {}) {
+  const dotDisc = withDots ? findDotHit(screen, NEARBY_DOT_DIAMETER_CSS_PX / 2) : null;
+  if (dotDisc) return dotDisc;
   const dpr = pixelRatio();
   const mapScale = mapEmojiScale();
   const tilted = tiltActive() || nearbyHeadingUpActive();
@@ -317,6 +321,10 @@ function findHit(screen, world) {
   }
   if (bestWater) return bestWater;
 
+  // No pin is hit here: the rest of a dot's 44 px target is the dot's, ahead of any line or area beneath it.
+  const dotReach = withDots ? findDotHit(screen) : null;
+  if (dotReach) return dotReach;
+
   let bestPath = null;
   const pathClickRadius = 12 * dpr;
   for (const path of state.paths) {
@@ -400,7 +408,7 @@ function findHit(screen, world) {
 // (higher on screen) is under the badge's face and the badge keeps the tap, as does a badge face away from
 // every pin. Ties keep the badge, matching the stable paint order.
 function pinDrawnOverCluster(screen, cluster) {
-  const hit = findHit(screen, screenToWorld(screen.x, screen.y));
+  const hit = findHit(screen, screenToWorld(screen.x, screen.y), { withDots: false });
   if (!hit || hit.type === "none" || !MARKER_TYPES.includes(hit.type) || !hit.item || !hit.item.point) return null;
   const toScreen = tiltActive() ? worldToScreenForOverlayTilted
     : nearbyHeadingUpActive() ? worldToScreenForOverlay : worldToScreen;

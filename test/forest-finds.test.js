@@ -21309,7 +21309,7 @@ function dotsScene({ kind, tilted = false, extraTrees = [] }) {
   app.state.tiltBetaTarget = tilted ? 35 : 0;
   for (const key of ["compassHeading", "compassHeadingTarget", "renderedNavigationHeading"]) app.state[key] = 0;
   const at = (north, east) => makePoint(app, 51.665 + north / 111320, 0.045 + east / (111320 * Math.cos(51.665 * Math.PI / 180)));
-  const tree = (i, name, north, east, recordNumber = `${9500 + i}`) => ({ id: `dot-${i}`, recordNumber, commonName: name, ...at(north, east) });
+  const tree = (i, name, north, east, recordNumber = `${9500 + i}`) => ({ id: `dot-${i}`, recordNumber, commonName: name, location: { britishNationalGrid: {} }, ...at(north, east) });
   if (kind === "trees") {
     app.state.overviewFilters = ["trees"];
     [[100, 0], [100, 1.5], [101, 0], [-120, 30], [60, -150], [-200, -60], [180, 90], [-90, 220], [250, 20]]
@@ -21823,6 +21823,85 @@ test("the Nearby list has a row (and its chip) for every dotted find, even one t
     app.state.nearbyListHeading = null;
     app.state.nearestItemsCount = cap;
   }
+});
+
+// Tap priority: inside a dot's drawn disc (radius 12) the dot wins; where a pin or badge is hit, it wins over the rest of the dot's
+// 44 px target (radius 22); only where nothing else is hit does the dot take the extended target.
+function tapPriorityScene(kind) {
+  dotsScene({ kind: "trees" });
+  const dot = dotsApi().nearbyDotLayout(app.worldToScreen).map((d) => ({ ...d })).sort((a, b) => b.rank - a.rank)[0]; // the farthest dot
+  const dpr = app.pixelRatio();
+  const base = { lat: 51.665, lon: 0.045 };
+  const east = (n) => makePoint(app, base.lat, base.lon + n / (111320 * Math.cos(base.lat * Math.PI / 180)));
+  const metresEast = Math.hypot(app.worldToScreen(east(10)).x - app.worldToScreen(east(0)).x, app.worldToScreen(east(10)).y - app.worldToScreen(east(0)).y) / 10;
+  // A screen spot in metres from the base, for placing finds where the test wants them (west of the dot, so farther than the five).
+  const metresAt = (x, y) => {
+    const ll = app.unprojectPoint(app.screenToWorld(x, y));
+    return { north: (ll.latitude - base.lat) * 111320, east: (ll.longitude - base.lon) * 111320 * Math.cos(base.lat * Math.PI / 180) };
+  };
+  let extraTrees;
+  let anchorOf;
+  if (kind === "pin") {
+    anchorOf = { x: dot.x - 18 * dpr, y: dot.y }; // a lone pin whose anchor is 18 px from the dot's centre
+    const m = metresAt(anchorOf.x, anchorOf.y);
+    extraTrees = [{ index: 60, name: "Pin", north: m.north, east: m.east, recordNumber: "9601" }];
+  } else {
+    const g = app.clusterBadgeGeometry(0, 0, 2, dpr);
+    const face = { x: g.left + g.width / 2, y: (g.top + g.bottom) / 2 }; // the badge face, relative to its anchor
+    anchorOf = { x: dot.x - 18 * dpr - face.x, y: dot.y - face.y }; // a badge whose face centre is 18 px from the dot's centre
+    const m = metresAt(anchorOf.x, anchorOf.y);
+    extraTrees = [{ index: 60, name: "Pair a", north: m.north, east: m.east, recordNumber: "9601" }, { index: 61, name: "Pair b", north: m.north + 0.5, east: m.east, recordNumber: "9602" }];
+    anchorOf = { ...anchorOf, face };
+  }
+  dotsScene({ kind: "trees", extraTrees });
+  const same = dotsApi().nearbyDotLayout(app.worldToScreen).map((d) => ({ ...d })).find((d) => d.rank === dot.rank);
+  assert.ok(Math.abs(same.x - dot.x) < 0.5 && Math.abs(same.y - dot.y) < 0.5, "precondition: the dot stays where it was with the extra finds on the map");
+  return { dot: same, dpr, anchor: anchorOf, metresEast };
+}
+
+test("a lone pin whose body is 18 px from a dot's centre is tapped as the pin; the dot's disc is still the dot", () => {
+  const { dot, dpr, anchor } = tapPriorityScene("pin");
+  const pin = app.state.trees.find((t) => t.commonName === "Pin");
+  assert.equal(dotsApi().nearbyDotRows().some((row) => row.item === pin), false, "precondition: the pin is not one of the five");
+  app.resetMarkerGroupMemory();
+  const hitPin = app.findHit(anchor, app.screenToWorld(anchor.x, anchor.y));
+  assert.equal(hitPin.item, pin, "the pin is hit where its body is, 18 px from the dot");
+  const hitDisc = app.findHit({ x: dot.x, y: dot.y }, app.screenToWorld(dot.x, dot.y));
+  assert.equal(hitDisc.item, dot.item, "the dot's own disc is still the dot");
+  const far = { x: dot.x + 20 * dpr, y: dot.y };
+  const hitReach = app.findHit(far, app.screenToWorld(far.x, far.y));
+  assert.equal(hitReach.item, dot.item, "and with nothing else under it, 20 px out is still the dot (the 44 px target)");
+});
+
+// A tap starts camera moves (and their pause on the pins) that a unit test never lets run out; clear them for the next test.
+function clearTapAftermath() {
+  app.stopViewportAnimation();
+  for (const source of ["camera", "originSlide"]) app.endMarkerPause(source);
+  app.state.clusterExpanded = null;
+  app.state.selected = null;
+  app.state.selectionCluster = null;
+  app.state.nearbyAnchor = null;
+}
+
+test("a badge whose face is 18 px from a dot's centre opens the badge, not the dot", () => {
+  clearTapAftermath();
+  const { dpr, anchor } = tapPriorityScene("badge");
+  app.resetMarkerGroupMemory();
+  const faceCentre = { x: anchor.x + anchor.face.x, y: anchor.y + anchor.face.y };
+  assert.ok(app.buildMapMarkers(app.activeIconLookup(), app.worldToScreen).some((m) => m.items.length === 2), "precondition: the pair is a badge");
+  app.handleMapClick({ clientX: (faceCentre.x - app.state.canvasInsetX) / dpr, clientY: (faceCentre.y - app.state.canvasInsetY) / dpr });
+  assert.ok(app.state.clusterExpanded && app.state.clusterExpanded.items.length === 2, "the badge opened");
+  assert.equal(app.state.selected, null, "and no find was picked");
+  clearTapAftermath();
+});
+
+test("a tap on a dot's drawn disc opens the dot even with a badge face under it", () => {
+  clearTapAftermath();
+  const { dot, dpr } = tapPriorityScene("badge");
+  app.handleMapClick({ clientX: (dot.x - app.state.canvasInsetX) / dpr, clientY: (dot.y - app.state.canvasInsetY) / dpr });
+  assert.equal(app.state.selected && app.state.selected.item, dot.item, "the dot's disc opens the dot");
+  assert.equal(app.state.clusterExpanded, null, "and the badge beneath stays shut");
+  clearTapAftermath();
 });
 
 runRegisteredTests().catch((error) => {
