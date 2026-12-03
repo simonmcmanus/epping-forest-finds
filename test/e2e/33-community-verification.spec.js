@@ -2200,24 +2200,29 @@ test.describe("Reward on Nearby after a tree check", () => {
     test("leaving Nearby mid-slide never leaves a stale reward class or a thanks line", async ({ page }) => {
       await openTreeAtTree(page);
       await openCheck(page);
-      // Arm before the click so the short slide cannot finish unseen: the moment the outgoing ghost is on
-      // show (the return slide is genuinely running), open Filters, which also lists the rows. The
-      // screen-state guard must stop the reward playing on that screen.
+      // Arm the watchers before the click, so the test reacts to observable state rather than sampling at a
+      // timing-dependent moment (the slide is short and a starved CPU can outlast it).
       await page.evaluate(() => {
         // Remember if a reward class or the thanks line ever appears, even briefly.
         window.__sawReward = false;
-        window.__ghostSeen = false;
+        window.__slideWasRunning = false;
         new MutationObserver(() => {
           if (document.getElementById("communityThanks") || document.querySelector(".is-just-verified, .is-just-reported")) window.__sawReward = true;
         }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
-        const ghostWatch = new MutationObserver(() => {
-          if (document.querySelector(".inspector-screen-ghost")) { ghostWatch.disconnect(); window.__ghostSeen = true; els.filterToggle.click(); }
+        // The moment the return slide's outgoing screen is attached, open Filters (which also lists the rows)
+        // while that slide is genuinely running. The screen-state guard must stop the reward playing there.
+        const slideWatcher = new MutationObserver((records) => {
+          const added = records.some((r) => Array.from(r.addedNodes).some((n) => n instanceof HTMLElement && n.classList.contains("inspector-screen-ghost")));
+          if (!added) return;
+          slideWatcher.disconnect();
+          // The ghost was attached just now, so the slide is running right now.
+          window.__slideWasRunning = true;
+          els.filterToggle.click();
         });
-        ghostWatch.observe(document.body, { childList: true, subtree: true });
+        slideWatcher.observe(document.body, { childList: true, subtree: true });
       });
       await page.click("[data-action='community-report'][data-status='VERIFIED']");
-      const slideWasRunning = await page.waitForFunction(() => window.__ghostSeen === true, null, { timeout: 3000 }).then(() => true, () => false);
-      expect(slideWasRunning).toBe(true);
+      await expect.poll(() => page.evaluate(() => window.__slideWasRunning)).toBe(true);
       // The Filters screen really opened (so the guard, not a missing screen, is what is tested).
       await expect.poll(() => page.evaluate(() => state.filterScreenOpen)).toBe(true);
       await expect(page.locator("#inspectorBody .nearest-list")).toBeVisible();
