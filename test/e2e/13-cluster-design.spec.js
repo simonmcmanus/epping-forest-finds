@@ -358,6 +358,9 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
           const dpr = pixelRatio();
           const rects = buildMapMarkers(activeIconLookup(), worldToScreen).flatMap((m) =>
             markerPaintedRects(m.screenPt.x, m.screenPt.y, m.items.length, dpr, m.items.length > 1 ? 1 : mapEmojiScale()));
+          // The nearest five are numbered dots (left out of the pins' lookup), and the label treats them as markers too.
+          const dotReach = (12 + 3.5) * dpr;
+          for (const dot of nearbyDotLayout(worldToScreen)) rects.push({ left: dot.x - dotReach, right: dot.x + dotReach, top: dot.y - dotReach, bottom: dot.y + dotReach });
           const home = worldToScreen(state.userLocation.point);
           const margin = 45 * dpr;
           const clear = (x, y) => !rects.some((r) => x + margin > r.left && x - margin < r.right && y + margin > r.top && y - margin < r.bottom);
