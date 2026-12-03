@@ -402,6 +402,8 @@ async function standNextToTree(page) {
 async function readyToVerify(page) {
   await standNextToTree(page);
   await openCheck(page);
+  // A tree check is two steps: Verify opens "What did you find?", whose "It's there" answer submits.
+  await page.locator(`${CARD} .community-verify`).click();
   const verify = page.locator(VERIFY);
   await expect(verify).toBeVisible();
   // Mid-sheet and clear of the nav, so pressing it does not scroll it away from where it was measured.
@@ -1088,6 +1090,7 @@ test.describe("Earning points", () => {
       await expect(verify).toBeVisible();
       await verify.evaluate((el) => el.scrollIntoView({ block: "center" }));
       await verify.click();
+      await page.locator(VERIFY).click();
       const rec = await celebrationFinished(page);
 
       expect(rec.chipOrigins.map((c) => c.text)).toEqual(["+10"]);
@@ -1285,6 +1288,7 @@ test.describe("Earning points", () => {
         const server = await openApp(page, { path: TREE_PATH, points: 7 });
         await openCheck(page);
         await expect(page.locator(".community-range")).toContainText("You're more than 10 m away");
+        await page.locator(`${CARD} .community-verify`).click();
         await page.click(VERIFY);
         await expect(page.locator("#inspectorBody .tree-detail")).toHaveCount(0);
         await expect.poll(() => server.posted.length).toBe(1);

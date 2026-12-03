@@ -2,11 +2,12 @@
 // same code runs in the Netlify functions and in the unit tests.
 //
 // A report: { id, deviceId, kind: "tree"|"place", target, status, targetLat, targetLon,
-//             lat, lon (reporter's GPS, optional), newLat, newLon (MOVED), ts }
+//             lat, lon (reporter's GPS, optional), newLat, newLon (MOVED, VERIFIED_OFFSET), ts }
 
 const STATUSES = {
   tree: {
     VERIFIED: "confirm",
+    VERIFIED_OFFSET: "confirm", // there, but the listed pin is slightly off; carries newLat/newLon (the reporter's fix)
     NO_TAG_LIKELY_SAME: "question",
     NO_TAG_UNSURE: "question",
     DIFFERENT_TREE: "question",
@@ -32,6 +33,8 @@ const { POINTS, NEAR_METRES, PLACE_NEAR_METRES, MOVED_TO_REPORTED_METRES, MOVED_
 const REWARD_POINTS = { register: POINTS.register, fix: POINTS.fix, placeConfirmed: POINTS.placeConfirmed };
 
 const NEW_MATCH_DECIMALS = 4; // ~11 m grid for "the same new place"
+const OFFSET_MAX_ACCURACY_METRES = 10; // a pin-off report records where the reporter stands, so the fix must be tight
+const OFFSET_MAX_FIX_GAP_METRES = 15;  // ...and the position it carries must be the reporter's own
 const NEW_TREE_MAX_ACCURACY_METRES = 30; // a new tree is only as good as the GPS fix it was reported from
 
 // Own properties only: kind and status come from the caller, and "__proto__" or "constructor"
@@ -78,6 +81,7 @@ function validateReport(r) {
   for (const [name, limit] of [["lat", 90], ["targetLat", 90], ["newLat", 90], ["lon", 180], ["targetLon", 180], ["newLon", 180]]) {
     if (Number.isFinite(r[name]) && Math.abs(r[name]) > limit) return "position out of range";
   }
+  if (r.status === "VERIFIED_OFFSET" && (!Number.isFinite(r.newLat) || !Number.isFinite(r.newLon))) return "VERIFIED_OFFSET needs newLat/newLon";
   for (const [key, limit] of [["lat", 90], ["lon", 180], ["newLat", 90], ["newLon", 180], ["targetLat", 90], ["targetLon", 180]]) {
     if (r[key] != null && !(Number.isFinite(r[key]) && Math.abs(r[key]) <= limit)) return `${key} is out of range`;
   }
@@ -86,6 +90,11 @@ function validateReport(r) {
     if (r.newLat < FOREST_BOX.minLat || r.newLat > FOREST_BOX.maxLat || r.newLon < FOREST_BOX.minLon || r.newLon > FOREST_BOX.maxLon) return "MOVED position is outside the Forest";
   } else if (r.status === "MOVED" && (!Number.isFinite(r.newLat) || !Number.isFinite(r.newLon))) {
     return "MOVED needs newLat/newLon";
+  }
+  if (r.status === "VERIFIED_OFFSET") {
+    if (!Number.isFinite(r.accuracy) || r.accuracy > OFFSET_MAX_ACCURACY_METRES) return "location is not accurate enough";
+    if (!Number.isFinite(r.lat) || !Number.isFinite(r.lon)) return "VERIFIED_OFFSET needs the reporter's position";
+    if (distanceMetres(r.lat, r.lon, r.newLat, r.newLon) > OFFSET_MAX_FIX_GAP_METRES) return "newLat/newLon must be where the reporter is";
   }
   return null;
 }
@@ -115,7 +124,7 @@ function isNear(r) {
 // the tree register, and always requires a real nearby GPS report. If the register is unavailable,
 // fail closed: report coordinates are never a substitute for register-backed target data.
 function isAdventureEligibleReport(r, adventureTargets = null) {
-  if (!r || r.kind !== "tree" || r.status !== "VERIFIED" || r.adventure !== true) return false;
+  if (!r || r.kind !== "tree" || (r.status !== "VERIFIED" && r.status !== "VERIFIED_OFFSET") || r.adventure !== true) return false;
   if (!/^tree:\d+$/.test(String(r.target || ""))) return false;
   if (!Number.isFinite(r.lat) || !Number.isFinite(r.lon)) return false;
   if (!(adventureTargets instanceof Map)) return false;
@@ -316,6 +325,33 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
     });
   }
 
+  // Trees whose pin walkers say is a little off (spec-admin.md, "Pin corrections"): near, latest-per-voter
+  // VERIFIED_OFFSET reports, one row per tree target. Whitelisted fields only, so no reporter detail can leak.
+  const adminPinCorrections = [];
+  for (const [target, list] of byTarget) {
+    if (target.startsWith("new:") || isPlaceTarget(target)) continue;
+    const near = list.filter(isNear);
+    const offsets = near.filter((r) => r.kind === "tree" && r.status === "VERIFIED_OFFSET");
+    if (!offsets.length) continue;
+    const at = [...list].sort((a, b) => (a.ts || 0) - (b.ts || 0) || String(a.id).localeCompare(String(b.id)))
+      .find((r) => Number.isFinite(r.targetLat) && Number.isFinite(r.targetLon));
+    if (!at) continue; // nothing to measure the offset against
+    const reportedLat = offsets.reduce((a, r) => a + r.newLat, 0) / offsets.length;
+    const reportedLon = offsets.reduce((a, r) => a + r.newLon, 0) / offsets.length;
+    adminPinCorrections.push({
+      key: target,
+      listedLat: Number(at.targetLat.toFixed(6)),
+      listedLon: Number(at.targetLon.toFixed(6)),
+      reportedLat: Number(reportedLat.toFixed(6)),
+      reportedLon: Number(reportedLon.toFixed(6)),
+      offsetMetres: Math.round(distanceMetres(at.targetLat, at.targetLon, reportedLat, reportedLon)),
+      n: offsets.length,
+      verifiers: near.filter((r) => r.status === "VERIFIED").length,
+      accuracyMetres: Math.min(...offsets.map((r) => r.accuracy)),
+      t: Math.max(...offsets.map((r) => r.ts || 0)),
+    });
+  }
+
   // Scores. Verify = 1 point at once; +1 when an independent device agrees. New find = 1,
   // +3 once a second device finds it. A question that the community upheld = 2.
   const scores = Object.create(null);
@@ -383,7 +419,7 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
       score.fixed += 1;
     }
   }
-  return { overlay, conflicts, conflictDetails, scores, rewards, adventureReports: [...adventureReports], movedUncounted: [...movedUncounted], movedAgreed: [...movedAgreed], adminPlaces };
+  return { overlay, conflicts, conflictDetails, scores, rewards, adventureReports: [...adventureReports], movedUncounted: [...movedUncounted], movedAgreed: [...movedAgreed], adminPlaces, adminPinCorrections };
 }
 
 // What a contributor sees against one of their own reports, from the hourly snapshot.
@@ -452,4 +488,4 @@ function communityAdminStats(reports, state, now = Date.now()) {
   };
 }
 
-module.exports = { isPlaceTarget, canonicalTarget, isNear, isAdventureEligibleReport, REWARD_POINTS, normalizeTag, reportOutcome, communityAdminStats, STATUSES, NEAR_METRES, statusClass, validateReport, computeCommunityState, distanceMetres };
+module.exports = { isPlaceTarget, canonicalTarget, isNear, isAdventureEligibleReport, REWARD_POINTS, normalizeTag, reportOutcome, communityAdminStats, STATUSES, NEAR_METRES, OFFSET_MAX_ACCURACY_METRES, statusClass, validateReport, computeCommunityState, distanceMetres };

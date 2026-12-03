@@ -1,5 +1,5 @@
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding } = require("./helpers");
+const { skipOnboarding, mockAdminPinCorrections } = require("./helpers");
 
 // Admin dashboard pages: Stats, Community and Beta are page-level views like Navigation, the sign-in card never
 // flashes at a signed-in visitor, and the top bar and login card lost their old controls. Desktop and phone.
@@ -32,6 +32,7 @@ async function mockAdmin(page, { tracks = TRACKS, signedIn = true } = {}) {
   await page.route(/\/api\/admin\/tracks/, (route) => json(route, 200, tracks));
   await page.route(/\/api\/beta\/codes/, (route) => json(route, 200, { codes: CODES }));
   await page.route(/\/api\/community\/overlay/, (route) => json(route, 200, COMMUNITY));
+  await mockAdminPinCorrections(page);
 }
 
 async function openAdmin(page, hash = "", opts) {

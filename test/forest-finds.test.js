@@ -16068,6 +16068,112 @@ test("a MOVED report must carry the new position", () => {
   assert.equal(communityConsensus.validateReport(communityReport({ status: "MOVED" })), "MOVED needs newLat/newLon");
 });
 
+// "It's there, but the pin is slightly off": a verification that also carries where the reporter found the tree.
+const offsetReport = (overrides) => communityReport({ status: "VERIFIED_OFFSET", lat: 51.64, lon: 0.01, newLat: 51.64, newLon: 0.01, accuracy: 6, ...overrides });
+
+test("a verify with the pin slightly off must carry the position where the tree really is", () => {
+  const v = communityConsensus.validateReport;
+  assert.equal(v(communityReport({ status: "VERIFIED_OFFSET" })), "VERIFIED_OFFSET needs newLat/newLon");
+  assert.equal(v(communityReport({ status: "VERIFIED_OFFSET", newLat: 51.64 })), "VERIFIED_OFFSET needs newLat/newLon");
+  assert.equal(v(communityReport({ status: "VERIFIED_OFFSET", newLat: 51.64, newLon: NaN })), "VERIFIED_OFFSET needs newLat/newLon");
+  assert.equal(v(offsetReport()), null);
+  assert.equal(v(offsetReport({ newLat: 91 })), "position out of range");
+  assert.equal(v(communityReport({ kind: "place", status: "VERIFIED_OFFSET", newLat: 51.64, newLon: 0.01 })), "unknown kind/status", "only trees can be off by a pin");
+});
+
+test("a verify with the pin slightly off needs a fix within 10 m and a position that is the reporter's own", () => {
+  const v = communityConsensus.validateReport;
+  assert.equal(v(offsetReport({ accuracy: undefined })), "location is not accurate enough");
+  assert.equal(v(offsetReport({ accuracy: 10.5 })), "location is not accurate enough");
+  assert.equal(v(offsetReport({ accuracy: 25 })), "location is not accurate enough");
+  assert.equal(v(offsetReport({ accuracy: 10 })), null);
+  assert.equal(v(offsetReport({ lat: undefined })), "VERIFIED_OFFSET needs the reporter's position");
+  assert.equal(v(offsetReport({ newLat: 51.64 + 0.0002 })), "newLat/newLon must be where the reporter is");
+  assert.equal(v(offsetReport({ newLat: 51.64 + 0.00008 })), null);
+});
+
+test("a verify with the pin slightly off is a verification of the tree, like any other verify", () => {
+  assert.equal(communityConsensus.statusClass("tree", "VERIFIED_OFFSET"), "confirm");
+  const { overlay, conflicts, scores } = communityConsensus.computeCommunityState([offsetReport()]);
+  assert.equal(overlay["tree:1"].s, "verified");
+  assert.equal(overlay["tree:1"].n, 1);
+  assert.deepEqual(conflicts, []);
+  assert.equal(scores["device-aaaa"].verified, 1);
+  assert.equal(scores["device-aaaa"].points, communityPointsConfig.POINTS.verify);
+});
+
+test("a verify and a verify with the pin off, from two devices, confirm the tree and both earn the confirmed bonus", () => {
+  const { POINTS } = communityPointsConfig;
+  for (const reports of [
+    [communityReport({ deviceId: "device-aaaa" }), offsetReport({ deviceId: "device-bbbb" })],
+    [offsetReport({ deviceId: "device-aaaa" }), offsetReport({ deviceId: "device-bbbb" })],
+  ]) {
+    const { overlay, scores } = communityConsensus.computeCommunityState(reports);
+    assert.equal(overlay["tree:1"].s, "confirmed");
+    assert.equal(overlay["tree:1"].n, 2);
+    for (const device of ["device-aaaa", "device-bbbb"]) {
+      assert.equal(scores[device].verified, 1);
+      assert.equal(scores[device].confirmed, 1);
+      assert.equal(scores[device].points, POINTS.verify + POINTS.verifyConfirmed);
+    }
+  }
+});
+
+test("a verify with the pin off made from far away is saved but counts for nothing", () => {
+  const far = offsetReport({ deviceId: "device-bbbb", lat: 51.7, lon: 0.1, newLat: 51.7, newLon: 0.1 });
+  const alone = communityConsensus.computeCommunityState([far]);
+  assert.equal(Object.keys(alone.overlay).length, 0);
+  assert.equal(alone.scores["device-bbbb"].reports, 1);
+  assert.equal(alone.scores["device-bbbb"].verified, 0);
+  assert.equal(alone.scores["device-bbbb"].points, 0);
+  assert.equal(communityConsensus.reportOutcome(far, undefined, []), "far");
+  const withNear = communityConsensus.computeCommunityState([communityReport({ deviceId: "device-aaaa" }), far]);
+  assert.equal(withNear.overlay["tree:1"].s, "verified", "the far report does not make it confirmed");
+  assert.equal(withNear.overlay["tree:1"].n, 1);
+  assert.equal(withNear.scores["device-aaaa"].points, communityPointsConfig.POINTS.verify, "and does not pay the near reporter's confirmed bonus");
+});
+
+test("a verify with the pin off and a not-here from another device are a conflict held for review", () => {
+  const { overlay, conflicts, conflictDetails } = communityConsensus.computeCommunityState([
+    offsetReport({ deviceId: "device-aaaa" }),
+    communityReport({ status: "NOT_HERE", deviceId: "device-bbbb" }),
+  ]);
+  assert.deepEqual(conflicts, ["tree:1"]);
+  assert.equal(overlay["tree:1"], undefined);
+  assert.deepEqual({ ...conflictDetails[0].counts }, { VERIFIED_OFFSET: 1, NOT_HERE: 1 });
+});
+
+test("a contributor's own verify with the pin off is Confirmed once another walker agrees", () => {
+  const mine = offsetReport();
+  assert.equal(communityConsensus.reportOutcome(mine, undefined, []), "pending");
+  assert.equal(communityConsensus.reportOutcome(mine, { s: "verified", n: 1 }, []), "pending");
+  assert.equal(communityConsensus.reportOutcome(mine, { s: "confirmed", n: 2 }, []), "confirmed");
+  assert.equal(communityConsensus.reportOutcome(mine, undefined, [mine.target]), "review");
+});
+
+test("admin community figures count a verify with the pin off as a verified tree", () => {
+  const reports = [offsetReport({ ts: Date.now() })];
+  const stats = communityConsensus.communityAdminStats(reports, communityConsensus.computeCommunityState(reports));
+  assert.equal(stats.verified, 1);
+  assert.equal(stats.byStatus.VERIFIED_OFFSET, 1);
+});
+
+test("reporting a misplaced pin still earns the one-time adventure bonus, as long as the tree is on the register", () => {
+  const adventureTargets = new Map([["tree:1", { lat: 51.64, lon: 0.01 }]]);
+  assert.equal(communityConsensus.isAdventureEligibleReport(offsetReport({ adventure: true }), adventureTargets), true);
+  assert.equal(communityConsensus.isAdventureEligibleReport(offsetReport({ adventure: true, target: "tree:999999" }), adventureTargets), false, "the target must be register-backed");
+  assert.equal(communityConsensus.isAdventureEligibleReport(offsetReport({ adventure: true }), null), false, "and the register must be available");
+  assert.equal(communityConsensus.isAdventureEligibleReport(offsetReport({ adventure: true, lat: 51.7, lon: 0.1, newLat: 51.7, newLon: 0.1 }), adventureTargets), false, "and the reporter must be standing at it");
+  assert.equal(communityConsensus.isAdventureEligibleReport(offsetReport({ adventure: false }), adventureTargets), false);
+  assert.equal(communityConsensus.isAdventureEligibleReport(communityReport({ status: "NOT_HERE", adventure: true }), adventureTargets), false);
+  const { POINTS } = communityPointsConfig;
+  const state = communityConsensus.computeCommunityState([offsetReport({ adventure: true })], [], null, { adventureTargets });
+  assert.equal(state.scores["device-aaaa"].points, POINTS.adventure);
+  assert.equal(state.scores["device-aaaa"].verified, 1);
+  const unbacked = communityConsensus.computeCommunityState([offsetReport({ adventure: true, target: "tree:999999" })], [], null, { adventureTargets });
+  assert.equal(unbacked.scores["device-aaaa"].points, POINTS.verify);
+});
+
 test("admin community stats count people, reports and flagged trees", () => {
   const reports = [
     communityReport({ status: "NOT_HERE", deviceId: "device-aaaa", ts: Date.now() }),
@@ -17754,6 +17860,13 @@ test("a fresh adventure verify adds ten points before the server knows", () => {
   assert.equal(JSON.stringify(app.communityPendingScore(local, 0)), JSON.stringify({ points: 10, verified: 1 }));
 });
 
+test("a verified tree with the pin a little off earns the same pending point and verified count as a plain verify", () => {
+  const local = { "tree:1": { id: "a", status: "VERIFIED_OFFSET", ts: 1000 }, "tree:2": { id: "b", status: "VERIFIED_OFFSET", adventure: true, ts: 1000 } };
+  assert.equal(JSON.stringify(app.communityPendingScore(local, 0)), JSON.stringify({ points: 11, verified: 2 }));
+  assert.equal(visibleTextOf(app.communityPointsChipFor("VERIFIED_OFFSET", "near")), "+1");
+  assertElementText(app.communityPointsChipFor("VERIFIED_OFFSET", "far"), ".is-zero", "+0");
+});
+
 test("a fresh verify adds a point and a verified count before the server knows", () => {
   const local = { "tree:1": { id: "a", status: "VERIFIED", ts: 1000 } };
   assert.equal(JSON.stringify(app.communityPendingScore(local, 0)), JSON.stringify({ points: 1, verified: 1 }));
@@ -19256,6 +19369,14 @@ test("a conflicting tree is filed once as a labelled issue, with the counts and 
   const again = await communityEscalation.escalateConflicts(store, conflictComputed(7), { post });
   assert.equal(again.filed, 0);
   assert.equal(posted.length, 1, "a rebuild never files the same tree twice");
+});
+
+test("a conflict issue describes a verify with the pin off in words, never as a raw status", async () => {
+  const computed = { conflictDetails: [{ target: "tree:7", counts: { VERIFIED_OFFSET: 1, NOT_HERE: 1 }, tlat: 51.66, tlon: 0.04 }] };
+  const posted = [];
+  await communityEscalation.escalateConflicts(escalationStore(), computed, { post: async (issue) => { posted.push(issue); return { number: 1, html_url: "u" }; } });
+  assert.match(posted[0].body, /1 × verified it, with the pin slightly off/);
+  assert.doesNotMatch(posted[0].body, /VERIFIED_OFFSET/);
 });
 
 test("conflict escalation files only new trees, caps each run, retries failures, and does nothing without GitHub", async () => {

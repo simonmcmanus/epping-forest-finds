@@ -3,7 +3,7 @@
 // always left in the slot it moved from (spec/spec-community.md, "Check card by proximity").
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, FIXTURE_TREE, waitForFrames, waitForUiToSettle, settleMapIconsAndDraw } = require("./helpers");
+const { setup, verifyTree, verifyTreeByKeyboard, FIXTURE_TREE, waitForFrames, waitForUiToSettle, settleMapIconsAndDraw } = require("./helpers");
 
 const OVERLAY_URL = "**/api/community/overlay";
 const REPORT_URL = "**/api/community/report";
@@ -82,7 +82,7 @@ test.describe("Check card with no location", () => {
     expect(box.y + box.height).toBeLessThanOrEqual(view.y + view.height + 1);
 
     // Verifying from there still works, and the pointers go away once it is answered.
-    await verify.click();
+    await verifyTree(page);
     // A tree check returns to Nearby; the browser's back goes to the tree again, now answered.
     await page.goBack();
     await expect(page.locator("#inspectorBody .tree-detail")).toBeVisible();
@@ -303,7 +303,7 @@ test.describe("Check card while walking up to a tree", () => {
     await walkTo(page, context, 4);
     const card = page.locator(CARD);
     await expect(card).toHaveAttribute("data-tier", "near");
-    await card.locator(".community-verify").click();
+    await verifyTree(page);
     await expect(page.locator("#inspectorBody .tree-detail")).toHaveCount(0);
     // A tree check returns to Nearby; the browser's back goes to the tree again, now answered.
     await page.goBack();
@@ -366,8 +366,7 @@ test.describe("Check card while walking up to a tree", () => {
     await walkTo(page, context, 5);
     const card = page.locator(CARD);
     await expect(card).toHaveAttribute("data-tier", "near");
-    await card.locator(".community-verify").focus();
-    await page.keyboard.press("Enter");
+    await verifyTreeByKeyboard(page);
     await expect(page.locator("#inspectorBody .tree-detail")).toHaveCount(0);
     // A tree check returns to Nearby; the browser's back goes to the tree again, now answered.
     await page.goBack();
@@ -629,8 +628,7 @@ test.describe("Check card accuracy, focus and announcements", () => {
       new MutationObserver(() => { const t = document.getElementById("communityAnnounce").textContent; if (t) window.__announced.push(t); })
         .observe(document.getElementById("communityAnnounce"), { childList: true, characterData: true, subtree: true });
     });
-    await card.locator(".community-verify").focus();
-    await page.keyboard.press("Enter");
+    await verifyTreeByKeyboard(page);
     await expect(page.locator("#inspectorBody .tree-detail")).toHaveCount(0);
     // Focus lands on the checked tree's row rather than being lost with the screen it was on.
     await expect(page.locator(`.nearest-item[data-overview-key="${FIXTURE_TREE.hashKey}"]`)).toBeFocused();
@@ -984,7 +982,7 @@ test.describe("Check chip and near cue layout on phones", () => {
     await setup(page, TREE_HASH);
     await walkTo(page, context, 4);
     await expect(page.locator(CARD)).toHaveAttribute("data-tier", "near");
-    await page.locator(CARD).locator(".community-verify").click();
+    await verifyTree(page);
     // A tree check returns to Nearby; the browser's back goes to the tree again, now answered.
     await page.goBack();
     await expect(page.locator("#inspectorBody .tree-detail")).toBeVisible();

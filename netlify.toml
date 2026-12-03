@@ -165,6 +165,12 @@
   force = true
 
 [[redirects]]
+  from = "/api/admin/pin-corrections"
+  to = "/.netlify/functions/admin-pin-corrections"
+  status = 200
+  force = true
+
+[[redirects]]
   from = "/api/admin/reports"
   to = "/.netlify/functions/admin-reports"
   status = 200

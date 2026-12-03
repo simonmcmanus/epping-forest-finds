@@ -1,5 +1,5 @@
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding } = require("./helpers");
+const { skipOnboarding, mockAdminPinCorrections } = require("./helpers");
 
 const TRACKS = { locations: [], clicks: [], meta: { storeName: "tracking-test", context: "test", windowDays: 30 } };
 
@@ -153,6 +153,7 @@ test.describe("Admin login", () => {
 
   async function signIn(page) {
     await skipOnboarding(page);
+    await mockAdminPinCorrections(page);
     await page.route(/\/api\/admin\/tracks/, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(TRACKS) }));
     await page.goto("/admin");
     await expect(page.locator("#loginScreen")).toBeHidden();
@@ -574,6 +575,7 @@ test.describe("Admin login", () => {
   async function signInOnPhone(page, tracks = PHONE_TRACKS) {
     await page.setViewportSize({ width: 390, height: 844 });
     await skipOnboarding(page);
+    await mockAdminPinCorrections(page);
     await page.route(/\/api\/admin\/tracks/, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(tracks) }));
     await page.route(/\/api\/beta\/codes/, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ codes: [] }) }));
     await page.route(/\/api\/community\/overlay\?admin=1/, (route) => route.fulfill({

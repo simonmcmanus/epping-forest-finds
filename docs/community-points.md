@@ -6,12 +6,12 @@ Every number below lives in one file: `netlify/functions/lib/community-points.js
 
 | Action | Points | Config key | Notes |
 |---|---|---|---|
-| Verify a tree you are standing next to | 1 | `verify` | Must be within 10 m (`NEAR_METRES`). |
+| Verify a tree you are standing next to | 1 | `verify` | Must be within 10 m (`NEAR_METRES`). "It's there, but the pin is slightly off" earns the same, but is only accepted with a GPS fix within 10 m. |
 | Complete the first nearby-tree adventure | 10 | `adventure` | One-time reward for verifying the tree suggested on first location. |
 | ...and a different person independently confirms the same tree | +1 | `verifyConfirmed` | Paid to whoever verifies it second or later too: the server pays it to any near verify when a different person's near verify already exists, including trees already confirmed by two or more. The app therefore shows 2 points for any tree others have verified, and adds both points to the optimistic score. |
 | Add a missing tree (tag number and an accurate GPS fix, 30 m or better) | 1 | `newTree` | Tag "0" is not valid. |
 | ...and a second person finds the same new tree | +3 | `newTreeSecondFinder` | |
-| Report a problem (not here, different tree, moved...) that others agree with | 2 | `correction` | Two independent people must agree. |
+| Report a problem (not here, different tree, tag found elsewhere...) that others agree with | 2 | `correction` | Two independent people must agree. |
 
 ## Points that arrive later (after a person or the City of London acts)
 

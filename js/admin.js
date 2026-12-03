@@ -2192,6 +2192,13 @@ async function loadCommunityStats() {
   return resp.json();
 }
 
+// Plain names for the per-status counts, so the admin never reads a raw status code.
+const COMMUNITY_STATUS_LABELS = {
+  VERIFIED: "Verified, there", VERIFIED_OFFSET: "Verified, pin a little off", NO_TAG_LIKELY_SAME: "No tag, likely the same tree",
+  NO_TAG_UNSURE: "No tag, unsure", DIFFERENT_TREE: "A different tree", NOT_HERE: "Not here", MOVED: "Moved", NEW_TREE: "New tree",
+  OPEN_CONFIRMED: "Open, confirmed", CLOSED: "Closed", RENAMED: "Renamed", DETAILS_CHANGED: "Details changed", WRONG_CATEGORY: "Wrong category", NEW_PLACE: "New place",
+};
+
 function communityRow(label, value) {
   return `<tr><th scope="row">${escapeHtml(label)}</th><td>${escapeHtml(value)}</td></tr>`;
 }
@@ -2201,7 +2208,7 @@ function renderCommunityFigures(stats) {
   const row = communityRow;
   const card = (label, value) => `<li class="nav-card"><span class="nav-card-value">${escapeHtml(String(value))}</span><span class="nav-card-label">${escapeHtml(label)}</span></li>`;
   const statusRows = Object.entries(stats.byStatus || {}).sort((a, b) => b[1] - a[1])
-    .map(([status, n]) => row(status, n)).join("");
+    .map(([status, n]) => row(COMMUNITY_STATUS_LABELS[status] || status, n)).join("");
   const days = Object.entries(stats.perDay || {}).sort().slice(-7)
     .map(([day, n]) => row(day, n)).join("");
   return `${stats.generatedAt ? `<p class="admin-community-asof">As of the last snapshot, ${escapeHtml(formatEventTime(new Date(stats.generatedAt).toISOString()))}</p>` : ""}
@@ -2237,11 +2244,51 @@ function renderCommunityLeaderboard(board) {
     <tbody>${body}</tbody></table></div></section>`;
 }
 
+// "2 hours ago", "yesterday", "3 days ago"; older than a month falls back to the date.
+function relativeAge(ms, now = Date.now()) {
+  const diff = now - ms;
+  if (!Number.isFinite(ms) || ms <= 0) return "Unknown";
+  if (diff < 60000) return "just now";
+  const plural = (n, unit) => `${n} ${unit}${n === 1 ? "" : "s"} ago`;
+  if (diff < 3600000) return plural(Math.floor(diff / 60000), "minute");
+  if (diff < 86400000) return plural(Math.floor(diff / 3600000), "hour");
+  const days = Math.floor(diff / 86400000);
+  if (days === 1) return "yesterday";
+  if (days < 31) return plural(days, "day");
+  return new Date(ms).toLocaleDateString();
+}
+
+const mapsLink = (lat, lon) => `https://maps.google.com/?q=${encodeURIComponent(`${lat},${lon}`).replace("%2C", ",")}`;
+
+// Admin-only: trees walkers say are a little off (GET /api/admin/pin-corrections). Every value is escaped or numeric.
+function renderPinCorrectionRows(data) {
+  const rows = Array.isArray(data.rows) ? data.rows : [];
+  if (!rows.length) return `<p class="admin-pins-empty">No pin corrections yet.</p>`;
+  const total = rows.length + (Number(data.truncated) || 0);
+  const note = `${total} ${total === 1 ? "tree has" : "trees have"} a pin walkers say is a little off${data.truncated ? ` (showing ${rows.length})` : ""}.`;
+  const items = rows.map((r) => {
+    const record = String(r.key).replace(/^tree:/, "");
+    const n = Number(r.n) || 0;
+    const v = Number(r.verifiers) || 0;
+    const tree = `<a href="/nearby#tree=r${encodeURIComponent(record)}">Tree ${escapeHtml(record)}</a>`;
+    return `<li class="admin-pins-row"><h4 class="admin-pins-tree">${tree}</h4>
+      <p class="admin-pins-main">${n} ${n === 1 ? "says" : "say"} the pin is off by about ${Number(r.offsetMetres) || 0} m</p>
+      <p class="admin-pins-meta">${v} ${v === 1 ? "says" : "say"} it is there · accurate to ${Number(r.accuracyMetres) || 0} m · last reported ${escapeHtml(relativeAge(Number(r.t)))}</p>
+      <p class="admin-pins-links"><a href="${mapsLink(Number(r.listedLat), Number(r.listedLon))}" target="_blank" rel="noopener">Tree ${escapeHtml(record)} listed position on Google Maps</a> <a href="${mapsLink(Number(r.reportedLat), Number(r.reportedLon))}" target="_blank" rel="noopener">Tree ${escapeHtml(record)} reported position on Google Maps</a></p></li>`;
+  }).join("");
+  return `<p class="admin-community-asof">${escapeHtml(note)}</p><ul class="admin-pins-list">${items}</ul>`;
+}
+
 function renderCommunityStats(stats) {
   return `<div class="admin-panel-actions"><button type="button" class="admin-btn" id="communityRebuildBtn">Rebuild snapshot now</button> <button type="button" class="admin-btn" id="communityValidateBtn">Run reward check now</button></div>
     <span id="communityValidateResult" class="admin-panel-status" role="status"></span>
     <p class="admin-panel-links"><a href="/reports/tree-report" target="_blank" rel="noopener">City of London discrepancy report</a> · <a href="/reports/tree-report?format=csv">CSV</a></p>
-    <div id="communityFigures">${renderCommunityFigures(stats)}</div>`;
+    <div id="communityFigures">${renderCommunityFigures(stats)}</div>
+    <div class="nav-grid"><section class="nav-panel nav-panel-wide admin-pins" aria-labelledby="adminPinsTitle"><h3 id="adminPinsTitle" tabindex="-1">Pin corrections</h3>
+      <p class="admin-community-asof">Trees a near, accurate walker says are there but the pin is a little off.</p>
+      <p id="adminPinsStatus" class="admin-panel-status" role="status"></p>
+      <div id="adminPinsBody"></div>
+      <div><button id="adminPinsRetry" class="admin-btn admin-retry-btn" type="button" hidden>Retry</button></div></section></div>`;
 }
 
 // Plain-language result of the reward check; a GitHub error is cut down to a short single-line reason.
@@ -2896,6 +2943,34 @@ async function adminBoot() {
     return true;
   }
 
+  // The Pin corrections section loads on its own, so a failure here never hides the community figures.
+  let pinsToken = 0;
+  async function loadPinCorrections() {
+    const token = ++pinsToken;
+    const sid = sessionId;
+    const status = document.getElementById("adminPinsStatus");
+    const body = document.getElementById("adminPinsBody");
+    const retry = document.getElementById("adminPinsRetry");
+    if (!status || !body || !retry) return;
+    retry.hidden = true;
+    body.textContent = "";
+    status.textContent = "Loading pin corrections…";
+    const stale = () => token !== pinsToken || sid !== sessionId || !document.getElementById("adminPinsStatus");
+    try {
+      const resp = await adminFetch("/api/admin/pin-corrections", { credentials: "same-origin" });
+      if (stale()) return;
+      if (!resp.ok) throw new Error(`Server error ${resp.status}`); // a 401 here too: the figures loaded, so only this section shows the error
+      const html = renderPinCorrectionRows(await resp.json());
+      if (stale()) return;
+      status.textContent = "";
+      body.innerHTML = html;
+    } catch (error) {
+      if (stale()) return;
+      status.textContent = "Could not load pin corrections.";
+      retry.hidden = false;
+    }
+  }
+
   async function loadCommunity() {
     const token = ++communityToken;
     communityRetry.hidden = true;
@@ -2907,6 +2982,11 @@ async function adminBoot() {
       if (token !== communityToken || sid !== sessionId) return;
       communityStatus.textContent = "";
       communityBody.innerHTML = html;
+      loadPinCorrections();
+      document.getElementById("adminPinsRetry").addEventListener("click", () => {
+        document.getElementById("adminPinsTitle").focus({ preventScroll: true });
+        loadPinCorrections();
+      });
       document.getElementById("communityRebuildBtn").addEventListener("click", () => runCommunityAction({
         buttonId: "communityRebuildBtn",
         name: "Rebuild",
@@ -2976,6 +3056,7 @@ async function adminBoot() {
         if (sid !== sessionId) return;
         const figures = document.getElementById("communityFigures");
         if (figures) figures.innerHTML = renderCommunityFigures(stats);
+        loadPinCorrections();
       } catch (error) {
         if (sid !== sessionId) return;
         if (error.status === 401) {

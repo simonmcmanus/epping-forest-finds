@@ -1,5 +1,5 @@
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding } = require("./helpers");
+const { skipOnboarding, mockAdminPinCorrections } = require("./helpers");
 
 // Admin map: pinch zoom, track details (start and stop), time frame and beta filter. The base map layers are served empty so the
 // map fits the fallback forest box and a test can work out where a ping lands on the canvas.
@@ -563,6 +563,7 @@ const CODES = [{ code: "b345f", note: "Ann", createdAt: "2026-10-30T10:00:00.000
 async function mockPages(page) {
   await page.route(/\/api\/community\/overlay/, (route) => json(route, 200, COMMUNITY));
   await page.route(/\/api\/beta\/codes/, (route) => json(route, 200, { codes: CODES }));
+  await mockAdminPinCorrections(page);
 }
 
 test.describe("Admin refresh and visibility", () => {

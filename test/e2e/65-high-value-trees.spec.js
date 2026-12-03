@@ -5,7 +5,7 @@
 // overlay has loaded, and a tree the walker has verified stops showing it at once. The map is a canvas, so the
 // pin's cue is read from its pixels; the overlay is mocked at the network boundary.
 const { test, expect } = require("@playwright/test");
-const { setup, settleMapIconsAndDraw, waitForUiToSettle, waitForFrames, tapCanvasPoint } = require("./helpers");
+const { setup, settleMapIconsAndDraw, waitForUiToSettle, waitForFrames, tapCanvasPoint, verifyTree } = require("./helpers");
 const PLACE = require("../../data/business-slugs.json").entries.find((e) => e.key === "pubs" && e.lat != null);
 
 const FOREST_LOCATION = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
@@ -255,7 +255,7 @@ test.describe("High-value trees on the map", () => {
     const toggle = page.locator("#inspectorBody .community-quiet-toggle");
     await page.locator("#inspectorBody .community-check").first().waitFor({ state: "attached" });
     if (await toggle.isVisible() && (await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
-    await page.click("[data-action='community-report'][data-status='VERIFIED']");
+    await verifyTree(page);
     await expect(page.locator("#inspectorBody .tree-detail")).toHaveCount(0);
     await waitForUiToSettle(page);
 
@@ -392,7 +392,7 @@ test.describe("High-value trees in the Nearby list", () => {
     const toggle = page.locator("#inspectorBody .community-quiet-toggle");
     await page.locator("#inspectorBody .community-check").first().waitFor({ state: "attached" });
     if (await toggle.isVisible() && (await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
-    await page.click("[data-action='community-report'][data-status='VERIFIED']");
+    await verifyTree(page);
     const after = rowOf(page, rows[0].key);
     await expect(after).toHaveClass(/is-verified/);
     await expect(after).not.toHaveClass(/is-high-value/);
@@ -437,7 +437,7 @@ test.describe("High-value trees in the Nearby list", () => {
     await expect(card.locator(".community-high-value-note")).toBeInViewport({ ratio: 1 });
     const toggle = page.locator("#inspectorBody .community-quiet-toggle");
     if (await toggle.isVisible() && (await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
-    await page.click("[data-action='community-report'][data-status='VERIFIED']");
+    await verifyTree(page);
     await expect(rowOf(page, rows[0].key)).toHaveClass(/is-verified/);
     await openTreePage(page, rows[0].key);
     await expect(page.locator("#inspectorBody .community-check").first()).not.toHaveClass(/community-check-high-value/);

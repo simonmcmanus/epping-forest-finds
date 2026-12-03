@@ -1,5 +1,5 @@
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding } = require("./helpers");
+const { skipOnboarding, mockAdminPinCorrections } = require("./helpers");
 
 // The time in the snapshots is formatted by the browser, so pin its zone and locale.
 test.use({ timezoneId: "UTC", locale: "en-GB" });
@@ -21,6 +21,7 @@ async function openCommunity(page, board, { overlay } = {}) {
   await skipOnboarding(page);
   await page.route(/\/api\/admin\/me/, (route) => json(route, 200, { signedIn: true, name: "Test Admin" }));
   await page.route(/\/api\/admin\/tracks/, (route) => json(route, 200, TRACKS));
+  await mockAdminPinCorrections(page);
   await page.route(/\/api\/community\/overlay\?admin=1/, overlay || ((route) => json(route, 200, { ...STATS, leaderboard: board })));
   await page.goto("/admin");
   await expect(page.locator("#adminApp")).toBeVisible();

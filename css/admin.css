@@ -1168,3 +1168,14 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
   .admin-map-area:has(#reportsToggleBtn[aria-pressed="true"]) .admin-click-details,
   .admin-map-area:has(.admin-layer-note:not(.is-idle)) .admin-click-details { max-height: max(96px, calc(100% - var(--admin-sheet-top, 260px) - 14px)); }
 }
+
+/* Pin corrections: one card per tree (stacked, so a phone needs no side-scroll); links are 44px tap targets. */
+.admin-pins-empty { margin: 0; color: var(--ink); font-size: var(--fs-sm); }
+.admin-pins-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); margin: 0; padding: 0; list-style: none; }
+.admin-pins-row { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--sp-2) var(--sp-3); overflow-wrap: anywhere; }
+.admin-pins-tree { margin: 0; font-size: var(--fs-md); }
+.admin-pins-main { margin: var(--sp-1) 0 0; color: var(--ink); font-size: var(--fs-base); font-weight: 600; }
+.admin-pins-meta { margin: 2px 0 var(--sp-1); color: var(--muted); font-size: var(--fs-sm); }
+.admin-pins-links { display: flex; flex-wrap: wrap; gap: 0 var(--sp-4); margin: 0; }
+.admin-pins-row a { display: inline-flex; align-items: center; min-height: 44px; }
+@media (min-width: 900px) { .admin-pins-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
