@@ -625,7 +625,7 @@ test.describe("Community tree verification with location shared", () => {
     });
 
     test.describe("with motion", () => {
-      test.use({ reducedMotion: "no-preference" });
+      test.use({ contextOptions: { reducedMotion: "no-preference" } });
       test("tapping a group glides in until its members separate and stays on the Community screen", async ({ page }) => {
         await open(page, seed(true));
         await tapGroupAndExpectItsMembersToSeparate(page);
@@ -663,7 +663,7 @@ test.describe("Community tree verification with location shared", () => {
     });
 
     test.describe("at the forest, with the user's location shared", () => {
-      test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 10 }, permissions: ["geolocation"], reducedMotion: "no-preference" });
+      test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 10 }, permissions: ["geolocation"], contextOptions: { reducedMotion: "no-preference" } });
 
       async function openAtForest(page, { step = 1.5e-3, scale = 6000 } = {}) {
         await page.addInitScript((value) => localStorage.setItem("ff-community-local-v1", JSON.stringify(value)), seed(false, step));
@@ -2197,7 +2197,7 @@ test.describe("Reward on Nearby after a tree check", () => {
   });
 
   test.describe("with motion allowed", () => {
-    test.use({ reducedMotion: "no-preference" });
+    test.use({ contextOptions: { reducedMotion: "no-preference" } });
 
     test("leaving Nearby mid-slide never leaves a stale reward class or a thanks line", async ({ page }) => {
       await openTreeAtTree(page);

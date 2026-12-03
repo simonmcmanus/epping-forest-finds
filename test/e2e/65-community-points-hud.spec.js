@@ -950,7 +950,7 @@ test.describe("Identity and the nav", () => {
 
 test.describe("Earning points", () => {
   // The chip, the bump and the confetti are the animated path; reduced motion has its own journey below.
-  test.use({ reducedMotion: "no-preference" });
+  test.use({ contextOptions: { reducedMotion: "no-preference" } });
 
   test("verifying a tree within range flies a +1 chip from the Verify button to the points total, which then counts up behind confetti", async ({ page }) => {
     await watchPoints(page);
@@ -1326,7 +1326,7 @@ test.describe("Earning points", () => {
 // ============================================================================================================
 
 test.describe("Earning points with reduced motion", () => {
-  test.use({ reducedMotion: "reduce" });
+  test.use({ contextOptions: { reducedMotion: "reduce" } });
 
   test("a check shows no chip and no confetti: the number changes at once, the pill is highlighted briefly, and the earn is still announced after the thanks", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
@@ -1613,7 +1613,7 @@ test.describe("Nav snapshots", () => {
 
   test.describe("while points are being earned", () => {
     // The frames are paused animations, so motion must be on (the project default is reduced motion).
-    test.use({ reducedMotion: "no-preference" });
+    test.use({ contextOptions: { reducedMotion: "no-preference" } });
 
     // On a tree's page with its Verify button in view, the stored total already raised to 7 (as the optimistic
     // write does), so what runs is the same celebration a Verify press starts.

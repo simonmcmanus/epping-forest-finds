@@ -571,7 +571,7 @@ test.describe("Nearby row clue snapshots", () => {
 // timing. Reached the way a walker reaches it: the tree's screen, then Verify or a problem report.
 test.describe("Nearby row reward snapshots", () => {
   // The frame is a paused animation, so motion must be on (the project default is reduced motion).
-  test.use({ reducedMotion: "no-preference" });
+  test.use({ contextOptions: { reducedMotion: "no-preference" } });
   const ROW = `.nearest-item[data-overview-type="tree"][data-overview-key="${FIXTURE_TREE.hashKey}"]`;
 
   async function rewardRow(page, { status, state: rowState, at }) {
@@ -610,7 +610,7 @@ test.describe("Nearby row reward snapshots", () => {
 
 // The same reward and resting border for a place a walker confirmed from its page.
 test.describe("Nearby place row snapshots", () => {
-  test.use({ reducedMotion: "no-preference" });
+  test.use({ contextOptions: { reducedMotion: "no-preference" } });
   const PLACE_ROW = ".nearest-item[data-overview-type='landmark']";
 
   async function openPlacePage(page) {

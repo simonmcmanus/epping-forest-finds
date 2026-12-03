@@ -71,7 +71,11 @@ module.exports = defineConfig({
     baseURL,
     // Animation-specific scenarios explicitly opt back in. Keep ordinary UI
     // assertions and screenshots on the accessible stationary artwork path.
-    reducedMotion: "reduce",
+    // This must go through contextOptions: `reducedMotion` is a browser.newContext() option, not a
+    // Playwright test option, so a top-level `reducedMotion` (here or in test.use) is silently ignored
+    // and the app runs with motion on. Opt back in with
+    // test.use({ contextOptions: { reducedMotion: "no-preference" } }) or page.emulateMedia.
+    contextOptions: { reducedMotion: "reduce" },
     // Keep first-failure action/network diagnostics without recording the huge
     // canvas app DOM or screencast on every action: that observer work starves
     // 2-core runners and can outlast the account-request timeout.
