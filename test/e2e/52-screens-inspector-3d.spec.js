@@ -127,6 +127,32 @@ async function selectPlace(page) {
   await waitForSelectionCameraSettled(page);
 }
 
+test("settling after selecting a place waits for the camera move that has not started yet", async ({ page }) => {
+  await setup(page, "/nearby");
+  await hold3d(page);
+  const before = await view(page);
+  const row = page.locator("#inspectorBody [data-overview-type]:not([data-overview-type=cow])[data-overview-key]").first();
+  await expect(row).toBeVisible();
+  // The selection camera starts after the outgoing pins have faded: nothing is animating yet.
+  // Click in the page so the not-yet-started window is observed from its first frame.
+  const pending = await page.evaluate(() => new Promise((resolve) => {
+    document.querySelector("#inspectorBody [data-overview-type]:not([data-overview-type=cow])[data-overview-key]").click();
+    let frames = 0;
+    const look = () => {
+      if (state.selectionTransition.viewportPending) resolve(true);
+      else if (++frames > 60) resolve(false);
+      else requestAnimationFrame(look);
+    };
+    look();
+  }));
+  expect(pending, "the camera move waits for the outgoing pins").toBe(true);
+  await waitForUiToSettle(page);
+  expect(await page.evaluate(() => state.selectionTransition.viewportPending), "the move has started").toBe(false);
+  expect(await page.evaluate(() => state.viewportAnimationTo != null), "no tween left running").toBe(false);
+  const landed = await view(page);
+  expect(Math.abs(landed.scale - before.scale) / before.scale, "the camera has moved to the place").toBeGreaterThan(0.01);
+});
+
 test("minimising the inspector does not move the camera and expanding recentres once with the place clear of the panel", async ({ page }) => {
   await selectPlace(page);
   const open = await view(page);

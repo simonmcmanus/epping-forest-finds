@@ -385,7 +385,11 @@ async function holdRingFraming(page) {
  * this is the real end of a pan or zoom rather than a guessed-at number of milliseconds.
  */
 async function waitForViewportToSettle(page) {
-  await page.waitForFunction(() => state.viewportAnimationFrame == null);
+  // A selection's camera move starts after the outgoing pins fade (viewportPending), and its tween
+  // is set before its first frame, so the frame handle alone is null just before and just after.
+  await page.waitForFunction(() => state.viewportAnimationFrame == null
+    && state.viewportAnimationTo == null
+    && !state.selectionTransition.viewportPending);
 }
 
 /**
