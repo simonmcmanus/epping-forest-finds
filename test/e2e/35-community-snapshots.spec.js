@@ -107,6 +107,9 @@ test.describe("Community screen snapshots", () => {
     const pills = page.locator(".community-log-item .community-pill");
     await expect(pills).toHaveText(["Couldn't send", "Waiting to send", "Being reviewed", "Awaiting a second opinion"]);
     await expect(page.locator("[data-action='community-log-filter'][data-filter='attention']")).toHaveText("Needs attention (3)");
+    // The names and species icons come from the tree data, which can land after the rows are drawn. Until it does the
+    // rows read "Tree #1" with the plain tree icon, a frame as steady as the real one, so wait for the real names.
+    await expect(page.locator(".community-log-item .community-log-name")).toHaveText(["English Oak", "Common Beech", "Common Beech", "Common Beech"]);
     // Shot of the whole log, so every pinned row is in the capture whatever the viewport height.
     const log = page.locator("#communityLog");
     await log.scrollIntoViewIfNeeded();
