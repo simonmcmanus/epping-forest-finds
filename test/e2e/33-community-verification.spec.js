@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, FIXTURE_TREE, skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForFrames, waitForUiToSettle, tapCanvasPoint } = require("./helpers");
+const { setup, FIXTURE_TREE, skipOnboarding, mockCowApi, denyGeolocationUnlessGranted, gotoAndWaitForMap, waitForFrames, waitForUiToSettle, tapCanvasPoint } = require("./helpers");
 const businessIndex = require("../../data/business-slugs.json");
 const PLACE = businessIndex.entries.find((e) => e.key === "pubs" && e.lat != null);
 
@@ -2018,6 +2018,47 @@ test.describe("Community log links to places", () => {
     });
     await setup(page, "/community");
     await expect(page.locator(".community-log-item a", { hasText: "Onest" })).toHaveAttribute("href", "/nearby#place=id:manual/onest");
+  });
+});
+
+test.describe("Community log names its trees", () => {
+  test("a tree's name and species icon replace its Tree # placeholder when the tree data lands after the screen is open", async ({ page }) => {
+    const json = (body) => ({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+    await page.route(/\/api\/community\/overlay/, (route) => {
+      const list = new URL(route.request().url()).searchParams.get("list");
+      return route.fulfill(json(list ? { generatedAt: 1, reports: [] } : { points: 1, reports: 1, verified: 1, confirmed: 0, validated: 0, fixed: 0, generatedAt: 1 }));
+    });
+    await page.route(/\/api\/auth\/me/, (route) => route.fulfill(json({ signedIn: false })));
+    // The tree dataset is held back until the test lets it through, so the screen opens before any tree is known.
+    let release;
+    const treesHeld = new Promise((resolve) => { release = resolve; });
+    await page.route(/\/data\/trees\/chunk-/, async (route) => { await treesHeld; await route.continue(); });
+    await page.addInitScript(() => {
+      localStorage.setItem("ff-community-local-v1", JSON.stringify({
+        "tree:1": { id: "names-late-tree-01", kind: "tree", status: "VERIFIED", ts: Date.now() - 60_000 },
+      }));
+    });
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await denyGeolocationUnlessGranted(page);
+    await page.goto("/community");
+
+    const name = page.locator(".community-log-item .community-log-name");
+    const speciesIcon = page.locator(".community-log-item .community-log-cat img");
+    await expect(name).toHaveText("Tree #1");
+    await expect(speciesIcon).not.toHaveAttribute("src", /trees\/oak\.png$/);
+    // The reader opens the row's points explanation while it still reads "Tree #1".
+    const toggle = page.locator(".community-log-item .community-find-toggle");
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+
+    release();
+
+    // No reopening and no reload: the open screen redraws once the names are known, and keeps what the reader did.
+    await expect(name).toHaveText("English Oak");
+    await expect(speciesIcon).toHaveAttribute("src", /trees\/oak\.png$/);
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect(toggle).toBeFocused();
   });
 });
 
