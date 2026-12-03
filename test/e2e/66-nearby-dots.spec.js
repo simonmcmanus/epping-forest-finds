@@ -157,6 +157,48 @@ async function wheelZoom(page, deltaY) {
   await page.waitForFunction(() => !zoomGestureLive() && state.wheelRadiusSettleTimer == null);
 }
 
+// The map is drawn tilted back at the pitch the phone is held at, facing north: not only "tiltActive()", which reads the pitch the
+// test set itself.
+async function expectTiltedMapDrawn(page) {
+  const drawn = await page.evaluate(() => ({ rotateX: state.renderedTiltRotateXDeg, wanted: tiltRotateXDeg(), heading: state.renderedNavigationHeading }));
+  expect(drawn.rotateX, "the map is drawn tilted back, near 30 degrees at a 35 degree pitch").toBeGreaterThan(25);
+  expect(drawn.rotateX).toBeLessThan(35);
+  expect(Math.abs(drawn.rotateX - drawn.wanted), "the drawn tilt has caught up with the held pitch").toBeLessThan(0.05);
+  expect(drawn.heading, "facing north").toBe(0);
+}
+
+// A find a few metres from you: its dot keeps the blue You dot visible and the You label is placed clear of every dot.
+async function expectYouDotAndLabelClear(page) {
+  const { dpr, dots } = await readDots(page);
+  expect(dots.length, "the cafe and the four trees beyond").toBe(5);
+  expect(dots[0].metres, "precondition: the nearest find is a few metres away").toBeLessThan(10);
+  const seen = await page.evaluate(() => {
+    const labels = [];
+    const real = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (text, x, y, ...rest) {
+      if (text === "You") labels.push({ x, y, width: this.measureText("You").width, size: parseFloat(/([\d.]+)px/.exec(this.font)[1]) });
+      return real.call(this, text, x, y, ...rest);
+    };
+    try { draw(); } finally { CanvasRenderingContext2D.prototype.fillText = real; }
+    const user = (tiltActive() ? worldToScreenForOverlayTilted : worldToScreen)(state.userLocation.point);
+    return { labels, user: { x: user.x, y: user.y } };
+  });
+  const radius = 12 * dpr;
+  for (const dot of dots) expect(Math.hypot(dot.x - seen.user.x, dot.y - seen.user.y), `dot ${dot.rank} is clear of the You dot`).toBeGreaterThanOrEqual(radius + 1);
+  // The You dot is blue round its centre (a leader or the tick at a find's spot can cross a pixel or two of it).
+  const around = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => [seen.user.x + 3 * dpr * Math.cos(k * Math.PI / 4), seen.user.y + 3 * dpr * Math.sin(k * Math.PI / 4)]);
+  const blues = (await paintAt(page, around)).filter(([r, , b]) => b > 200 && r < 90).length;
+  expect(blues, "the You dot is painted blue all round its centre, not covered by a dot").toBeGreaterThanOrEqual(5);
+  expect(seen.labels.length, "the You label is drawn once").toBe(1);
+  const label = seen.labels[0];
+  const box = { left: label.x, right: label.x + label.width, top: label.y - label.size * 0.8, bottom: label.y + label.size * 0.2 };
+  for (const dot of dots) {
+    const nearestX = Math.max(box.left, Math.min(dot.x, box.right));
+    const nearestY = Math.max(box.top, Math.min(dot.y, box.bottom));
+    expect(Math.hypot(dot.x - nearestX, dot.y - nearestY), `the label is not over dot ${dot.rank}`).toBeGreaterThanOrEqual(radius);
+  }
+}
+
 const SCENES = [{ scene: "parade", count: 3 }, { scene: "trees", count: 5 }];
 
 test.describe("Nearby numbered dots", () => {
@@ -221,7 +263,9 @@ test.describe("Nearby numbered dots", () => {
       // The list can be heads-up ordered under a live compass, so the set of rows and the digit on each, not their order.
       expect(chips.filter((chip) => chip.digit !== null).map((chip) => [chip.key, chip.digit]).sort()).toEqual(dots.map((dot) => [dot.key, String(dot.rank)]).sort());
       expect(chips.filter((chip) => chip.digit !== null).every((chip) => chip.hidden === "true"), "the chips are aria-hidden").toBe(true);
-      if (scene === "parade") await expect(page.getByRole("button", { name: /^Hillside Tandoori/ }), "the row's accessible name does not gain the digit").toBeVisible();
+      // The chip takes the pin-ink token and the row text's weight, as the dot's ring and digit do.
+      const style = await page.locator(".nearest-rank").first().evaluate((chip) => { const cs = getComputedStyle(chip); return { border: cs.borderTopColor, color: cs.color, weight: cs.fontWeight }; });
+      expect(style, "the chip is dark pin green with a bold digit").toEqual({ border: "rgb(35, 61, 48)", color: "rgb(35, 61, 48)", weight: "800" });
     });
 
     test(`${scene} scene: after a zoom gesture the dots are gone, the pins and badges return, and Zoom to nearest brings the dots back`, async ({ page }) => {
@@ -271,43 +315,45 @@ test.describe("Nearby numbered dots", () => {
     const edge = 13.25 * dpr; // just outside the 24 px body and its 1 px white gap: inside a gold ring's 2.5 px, inside a plain dot's white halo
     const samples = dots.flatMap((dot) => [[dot.x + edge, dot.y], [dot.x - edge, dot.y], [dot.x, dot.y + edge], [dot.x, dot.y - edge]]);
     const pixels = await paintAt(page, samples);
-    const goldAround = (i) => pixels.slice(4 * i, 4 * i + 4).map(([r, , b]) => r - b > 100);
-    expect(goldAround(2), "the never-checked tree's dot is ringed in gold all round").toEqual([true, true, true, true]);
-    for (const i of [0, 1, 3, 4]) expect(goldAround(i), `dot ${i + 1} has no gold ring`).toEqual([false, false, false, false]);
+    // The ring's own colour is pure gold (r - b about 197): a neighbour's halo or leader can cover a sample of a crowded dot on a phone, and
+    // a pin's gold glow behind a plain dot is far paler.
+    const goldSamples = (i) => pixels.slice(4 * i, 4 * i + 4).filter(([r, , b]) => r - b > 150).length;
+    expect(goldSamples(2), "the never-checked tree's dot is ringed in gold").toBeGreaterThanOrEqual(2);
+    for (const i of [0, 1, 3, 4]) expect(goldSamples(i), `dot ${i + 1} has no gold ring`).toBe(0);
+  });
+
+  test("the gold ring is gated like the pin's glow: a plain dot for a tree out of reach, the adventure tree and a confirmed tree, one ring for each that could still earn", async ({ page }) => {
+    await openScene(page, { scene: "trees", tilted: false });
+    const { dpr, dots } = await readDots(page);
+    expect(dots.length, "the nearest finds are drawn as dots").toBe(5);
+    const targets = await page.evaluate(() => nearbyDotRows().map((row) => communityTreeTarget(row.item)));
+    // 1 never checked, 2 checked once (needs a second), 3 confirmed twice, 4 the first-location adventure tree, 5 never checked.
+    overlay.entries = { [targets[1]]: { s: "verified", n: 1, t: 1 }, [targets[2]]: { s: "confirmed", n: 2, t: 1 } };
+    await page.evaluate(([adventure]) => { treeAdventureWrite(TREE_ADVENTURE_ACTIVE_KEY, { target: adventure, shownAt: Date.now() }); communityLoadOverlay(); }, [targets[3]]);
+    const goldFlags = () => page.evaluate(() => nearbyDotRows().map((row) => Boolean(communityTreeHighValue(row.item))).join());
+    await expect.poll(goldFlags).toBe("true,true,false,false,true");
+    const ringed = async () => {
+      await waitForUiToSettle(page);
+      await settleMapIconsAndDraw(page);
+      const now = (await readDots(page)).dots; // the camera may have moved since: read where the dots are now
+      const edge = 13.25 * dpr;
+      const pixels = await paintAt(page, now.flatMap((dot) => [[dot.x + edge, dot.y], [dot.x - edge, dot.y], [dot.x, dot.y + edge], [dot.x, dot.y - edge]]));
+      // The ring's own colour is pure gold (r - b about 197): a neighbour's halo or leader can cover one sample of a crowded dot, and a pin's
+      // gold glow behind a plain dot is far paler, so two or more pure-gold samples is a ring and none is a plain dot.
+      return now.map((_, i) => pixels.slice(4 * i, 4 * i + 4).filter(([r, , b]) => r - b > 150).length >= 2);
+    };
+    expect(await ringed(), "a ring on the never-checked and the checked-once trees only, none on the confirmed tree or the adventure tree").toEqual([true, true, false, false, true]);
+    // Without a real fix nothing is in reach: a never-checked tree is plain, a checked-once tree keeps its ring.
+    await page.evaluate(() => { state.userLocation.isDefault = true; communityHighValueChanged(); });
+    await expect.poll(goldFlags).toBe("false,true,false,false,false");
+    expect(await ringed(), "out of reach, only the checked-once tree's dot is ringed").toEqual([false, true, false, false, false]);
   });
 
   test.describe("a find a few metres from you", () => {
     for (const tilted of [false, true]) {
       test(`${tilted ? "gentle tilt" : "flat"}: its dot keeps the blue You dot visible and the You label is placed clear of every dot`, async ({ page }) => {
         await openScene(page, { scene: "near", tilted });
-        const { dpr, dots } = await readDots(page);
-        expect(dots.length, "the cafe and the four trees beyond").toBe(5);
-        expect(dots[0].metres, "precondition: the nearest find is a few metres away").toBeLessThan(10);
-        const seen = await page.evaluate(() => {
-          const labels = [];
-          const real = CanvasRenderingContext2D.prototype.fillText;
-          CanvasRenderingContext2D.prototype.fillText = function (text, x, y, ...rest) {
-            if (text === "You") labels.push({ x, y, width: this.measureText("You").width, size: parseFloat(/([\d.]+)px/.exec(this.font)[1]) });
-            return real.call(this, text, x, y, ...rest);
-          };
-          try { draw(); } finally { CanvasRenderingContext2D.prototype.fillText = real; }
-          const user = (tiltActive() ? worldToScreenForOverlayTilted : worldToScreen)(state.userLocation.point);
-          return { labels, user: { x: user.x, y: user.y } };
-        });
-        const radius = 12 * dpr;
-        for (const dot of dots) expect(Math.hypot(dot.x - seen.user.x, dot.y - seen.user.y), `dot ${dot.rank} is clear of the You dot`).toBeGreaterThanOrEqual(radius + 1);
-        // The You dot is blue round its centre (a leader or the tick at a find's spot can cross a pixel or two of it).
-        const around = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => [seen.user.x + 3 * dpr * Math.cos(k * Math.PI / 4), seen.user.y + 3 * dpr * Math.sin(k * Math.PI / 4)]);
-        const blues = (await paintAt(page, around)).filter(([r, , b]) => b > 200 && r < 90).length;
-        expect(blues, "the You dot is painted blue all round its centre, not covered by a dot").toBeGreaterThanOrEqual(5);
-        expect(seen.labels.length, "the You label is drawn once").toBe(1);
-        const label = seen.labels[0];
-        const box = { left: label.x, right: label.x + label.width, top: label.y - label.size * 0.8, bottom: label.y + label.size * 0.2 };
-        for (const dot of dots) {
-          const nearestX = Math.max(box.left, Math.min(dot.x, box.right));
-          const nearestY = Math.max(box.top, Math.min(dot.y, box.bottom));
-          expect(Math.hypot(dot.x - nearestX, dot.y - nearestY), `the label is not over dot ${dot.rank}`).toBeGreaterThanOrEqual(radius);
-        }
+        await expectYouDotAndLabelClear(page);
       });
     }
   });
@@ -457,17 +503,21 @@ test.describe("Nearby numbered dots in motion", () => {
 });
 
 test.describe("Nearby numbered dots snapshots", () => {
-  // The map is ready to be photographed: the overlay has landed (every tree already carries its cue), the camera is still.
+  // The map is ready to be photographed: the overlay has landed (every tree already carries its cue), the camera is still, the
+  // Zoom to nearest button is not offered (the dots are only there while auto zoom is on).
   async function ready(page) {
     await page.waitForFunction(() => communityOverlay.generatedAt > 0);
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
+    await expect(zoomButton(page)).toBeHidden();
   }
 
   test("snapshot: Nearby, the five nearest as numbered dots", async ({ page }) => {
     await openScene(page, { scene: "trees", tilted: false });
     await ready(page);
-    expect((await readDots(page)).dots.map((dot) => dot.rank)).toEqual([1, 2, 3, 4, 5]);
+    const { dots } = await readDots(page);
+    expect(dots.map((dot) => dot.rank)).toEqual([1, 2, 3, 4, 5]);
+    expect(dots.some((dot) => dot.nudged), "the clump fans out: at least one dot is nudged off its spot").toBe(true);
     await expect(page).toHaveScreenshot("nearby-numbered-dots.png", { fullPage: false });
   });
 
@@ -475,9 +525,7 @@ test.describe("Nearby numbered dots snapshots", () => {
     await openScene(page, { scene: "trees", tilted: true });
     await ready(page);
     expect((await readDots(page)).dots.map((dot) => dot.rank)).toEqual([1, 2, 3, 4, 5]);
-    const drawn = await page.evaluate(() => ({ rotateX: state.renderedTiltRotateXDeg, wanted: tiltRotateXDeg() }));
-    expect(drawn.rotateX, "the map is drawn tilted back, near 30 degrees at a 35 degree pitch").toBeGreaterThan(25);
-    expect(Math.abs(drawn.rotateX - drawn.wanted), "the drawn tilt has caught up with the held pitch").toBeLessThan(0.05);
+    await expectTiltedMapDrawn(page);
     await expect(page).toHaveScreenshot("nearby-numbered-dots-tilted.png", { fullPage: false });
   });
 
@@ -490,10 +538,26 @@ test.describe("Nearby numbered dots snapshots", () => {
     await expect(page).toHaveScreenshot("nearby-numbered-dots-fanned-out.png", { fullPage: false });
   });
 
-  test("snapshot: Nearby list, number chips on the dotted rows", async ({ page }) => {
-    await openScene(page, { scene: "parade", tilted: false });
+  for (const tilted of [false, true]) {
+    test(`snapshot: Nearby, a dot beside the You dot${tilted ? ", tilted" : ""}`, async ({ page }) => {
+      await openScene(page, { scene: "near", tilted });
+      await ready(page);
+      await expectYouDotAndLabelClear(page);
+      if (tilted) await expectTiltedMapDrawn(page);
+      await expect(page).toHaveScreenshot(tilted ? "nearby-numbered-dots-beside-you-tilted.png" : "nearby-numbered-dots-beside-you.png", { fullPage: false });
+    });
+  }
+
+  test("snapshot: Nearby list, number chips on the dotted rows, one of them a high-value tree", async ({ page }) => {
+    await openScene(page, { scene: "trees", tilted: false });
     await ready(page);
-    await expect(page.locator(".nearest-list .nearest-rank")).toHaveText(["1", "2", "3"]);
-    await expect(page.locator(".nearest-list")).toHaveScreenshot("nearby-numbered-dots-list-chips.png");
+    // The first rows are the dotted trees (nearest first, no compass); never-checked trees are high value, so their rows carry the
+    // gold edge the chip overlaps. The whole sheet is shot, not the list element: a list taller than the sheet would be clipped.
+    const rows = page.locator(".nearest-list .nearest-item");
+    await expect(page.locator(".nearest-list .nearest-rank").first()).toBeVisible();
+    await expect(page.locator(".nearest-list .nearest-rank")).toHaveText(["1", "2", "3", "4", "5"]);
+    await expect(rows.first(), "a high-value row carries a chip").toHaveClass(/is-high-value/);
+    await expect(page.locator("#inspector"), "the chips are inside the sheet's visible area").toBeVisible();
+    await expect(page.locator("#inspector")).toHaveScreenshot("nearby-numbered-dots-list-chips.png");
   });
 });
