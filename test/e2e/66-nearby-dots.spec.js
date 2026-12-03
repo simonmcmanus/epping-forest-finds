@@ -5,7 +5,7 @@
 // ordinary pins after a zoom gesture or a selection, and carry the same number as a chip on their rows in the Nearby list.
 const { test, expect } = require("@playwright/test");
 const {
-  skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw, waitForNearbyDataLanded, tapCanvasPoint,
+  skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw, waitForNearbyDataLanded, tapCanvasPoint, waitForFrames,
 } = require("./helpers");
 
 // Nothing is within 270 m of SPOT but a clump of five trees 274 to 284 m out: a dense frame that fans out.
@@ -310,6 +310,149 @@ test.describe("Nearby numbered dots", () => {
         }
       });
     }
+  });
+});
+
+// The dots obey the pins' rules in motion: the shared pin fade, the pause during a scale-changing move, the outgoing fade when a
+// find is picked. A per-frame recorder (motion enabled) sees every painted frame: which dots (and at what alpha) and which pins
+// or badge members (and at what alpha), so no find is ever drawn as both, and the dots never cut in or out in one frame.
+test.describe("Nearby numbered dots in motion", () => {
+  test.use({ reducedMotion: "no-preference" });
+
+  const keyOf = "(item) => (item.recordNumber != null && item.recordNumber !== '' ? `tree-${item.recordNumber}` : item.id ?? item.name)";
+
+  async function startFrameRecorder(page) {
+    await page.evaluate(`(() => {
+      const keyOf = ${keyOf};
+      window.__frames = [];
+      window.__moves = [];
+      window.__phase = "start";
+      const realDraw = window.draw;
+      window.draw = function () {
+        const frame = { t: performance.now(), phase: window.__phase, dots: [], pins: [] };
+        window.__cur = frame;
+        try { return realDraw.apply(this, arguments); } finally { window.__cur = null; window.__frames.push(frame); }
+      };
+      const realText = CanvasRenderingContext2D.prototype.fillText;
+      CanvasRenderingContext2D.prototype.fillText = function (text, ...rest) {
+        const frame = window.__cur;
+        const size = /(\\d+(?:\\.\\d+)?)px/.exec(String(this.font));
+        if (frame && /^[1-5]$/.test(String(text)) && /bold|700/.test(this.font) && size && Math.abs(parseFloat(size[1]) - 13 * pixelRatio()) < 0.01) {
+          const dot = _nearbyDotLayout.find((d) => String(d.rank) === String(text));
+          frame.dots.push({ key: dot ? keyOf(dot.item) : null, alpha: this.globalAlpha });
+        }
+        return realText.call(this, text, ...rest);
+      };
+      const realMarkers = window.drawMapMarkers;
+      window.drawMapMarkers = function (ctx, markers) {
+        window.__curMarkers = markers;
+        try { return realMarkers.apply(this, arguments); } finally { window.__curMarkers = null; }
+      };
+      const realPin = window.drawItemPin;
+      window.drawItemPin = function (ctx, type, item) {
+        if (window.__cur) window.__cur.pins.push({ keys: [keyOf(item)], alpha: ctx.globalAlpha });
+        return realPin.apply(this, arguments);
+      };
+      const realCluster = window.drawClusterMarker;
+      window.drawClusterMarker = function (ctx, x, y) {
+        const marker = (window.__curMarkers || []).find((m) => Math.hypot(m.screenPt.x - x, m.screenPt.y - y) < 2);
+        if (window.__cur) window.__cur.pins.push({ keys: marker ? marker.items.map(keyOf) : [], alpha: ctx.globalAlpha });
+        return realCluster.apply(this, arguments);
+      };
+      const realMove = window.moveCamera;
+      window.moveCamera = function () {
+        const result = realMove.apply(this, arguments);
+        if (result !== "ignored") window.__moves.push({ phase: window.__phase, fromScale: state.viewport.scale, toScale: arguments[0] && arguments[0].scale });
+        return result;
+      };
+    })()`);
+  }
+
+  const phase = (page, name) => page.evaluate((value) => { window.__phase = value; }, name);
+  const readFrames = (page) => page.evaluate(() => ({ frames: window.__frames, moves: window.__moves }));
+
+  // What the frames show: the strongest dot alpha, and the finds drawn as a dot and as a pin or badge member at once.
+  function summarise(frames) {
+    return frames.map((frame) => {
+      const dotKeys = frame.dots.filter((dot) => dot.alpha > 0.2).map((dot) => dot.key);
+      const pinKeys = frame.pins.filter((pin) => pin.alpha > 0.2).flatMap((pin) => pin.keys);
+      return {
+        t: frame.t, phase: frame.phase, dotAlpha: Math.max(0, ...frame.dots.map((dot) => dot.alpha)),
+        pinAlpha: frame.pins.length ? Math.max(...frame.pins.map((pin) => pin.alpha)) : null,
+        both: dotKeys.filter((key) => key && pinKeys.includes(key)),
+      };
+    });
+  }
+  const noFindAsBoth = (rows) => expect(rows.filter((row) => row.both.length).map((row) => [row.phase, row.both]), "no find is drawn as a dot and as a pin at once").toEqual([]);
+
+  test("picking a dot's find and coming Back: the dots leave and return with the pins, never in one cut and never beside their own pins", async ({ page }) => {
+    await openScene(page, { scene: "trees", tilted: false });
+    const { dots } = await readDots(page);
+    expect(dots.length, "the nearest finds are drawn as dots").toBe(5);
+    await startFrameRecorder(page);
+    await phase(page, "select");
+    await tapCanvasPoint(page, { x: dots[1].x, y: dots[1].y });
+    await expect.poll(() => page.evaluate(() => Boolean(state.selected))).toBe(true);
+    await waitForUiToSettle(page);
+    await phase(page, "back");
+    await page.goBack();
+    await expect.poll(() => dotCount(page)).toBe(5);
+    await waitForUiToSettle(page);
+    await waitForFrames(page, 4);
+    const { frames, moves } = await readFrames(page);
+    const rows = summarise(frames);
+    expect(rows.some((row) => row.dotAlpha > 0.9), "sanity: the dots were painted at full alpha before the pick").toBe(true);
+    noFindAsBoth(rows);
+    // The dots use the pins' fade: in no frame does one lead the other by more than half (a dot cut away while the pins still
+    // leave, or dots at full alpha while the pins are still hidden, are the failures this catches).
+    const leads = rows.filter((row) => row.pinAlpha != null && Math.abs(row.dotAlpha - row.pinAlpha) > 0.5)
+      .map((row) => [row.phase, +row.dotAlpha.toFixed(2), +row.pinAlpha.toFixed(2)]);
+    expect(leads, "the dots fade with the pins (phase, dot alpha, pin alpha)").toEqual([]);
+    expect(rows.filter((row) => row.phase === "back").some((row) => row.dotAlpha > 0.9), "and the dots are back at full alpha once Back has landed").toBe(true);
+    expect(moves.filter((move) => move.phase === "back").length, "Back is one camera move").toBeLessThanOrEqual(1);
+  });
+
+  test("Zoom to nearest after a zoom gesture: the five are never a dot and a pin together", async ({ page }) => {
+    await openScene(page, { scene: "trees", tilted: false });
+    expect((await readDots(page)).dots.length, "the nearest finds are drawn as dots").toBe(5);
+    await wheelZoom(page, 100);
+    await expect(zoomButton(page)).toHaveText("Zoom to nearest 5");
+    await startFrameRecorder(page);
+    await phase(page, "zoom-to-nearest");
+    await zoomButton(page).click();
+    await expect.poll(() => dotCount(page)).toBe(5);
+    await waitForUiToSettle(page);
+    await waitForFrames(page, 4);
+    const { frames } = await readFrames(page);
+    const rows = summarise(frames);
+    expect(rows.some((row) => row.dotAlpha > 0.9), "sanity: the dots come back").toBe(true);
+    noFindAsBoth(rows);
+  });
+
+  test("a filter change that changes the nearest five: a find that was a pin and is now a dot is not both", async ({ page }) => {
+    await openScene(page, { scene: "parade", tilted: false });
+    // Everything: three places and two trees are the dots, the other three clump trees are pins.
+    expect((await readDots(page)).dots.length).toBe(3);
+    await page.evaluate(() => {
+      state.walkingDistanceMinutes = 5;
+      resetNearbyAutoZoom();
+      selectOverview();
+      ensureOverviewTargetsVisible({ animate: false, force: true });
+    });
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    expect((await readDots(page)).dots.length, "the five nearest of everything are dots").toBe(5);
+    await startFrameRecorder(page);
+    await phase(page, "filter");
+    // Trees only: the three clump trees that were pins become dots, and the places leave.
+    await page.evaluate(() => { setOverviewFilters(["trees"], { persist: false }); });
+    await expect.poll(async () => (await readDots(page)).dots.every((dot) => !/Hillside|Lidl|Onest/.test(dot.name))).toBe(true);
+    await waitForUiToSettle(page);
+    await waitForFrames(page, 6);
+    const { frames } = await readFrames(page);
+    const rows = summarise(frames);
+    expect(rows.some((row) => row.dotAlpha > 0.9), "sanity: dots are painted after the change").toBe(true);
+    noFindAsBoth(rows);
   });
 });
 
