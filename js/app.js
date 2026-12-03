@@ -6100,12 +6100,19 @@ function wideFramingViewport(fromPoint, toPoint, focus, focusY, focusRect, start
   return viewportAbout(toPoint, floor);
 }
 
+// A deliberate refit (force or animate, not a queued GPS follow) is the camera going back, so it ends a
+// free pan; any other call leaves a free-panned map where it is. Shared by the pre-solve guard below and
+// the solve itself so the two cannot drift apart.
+function refitEndsFreePan(options) {
+  return Boolean((options.force || options.animate) && !options.queuedGpsFollow);
+}
+
 function alignHeadingUpNavigationViewport(options = {}) {
   // A deliberate refit of a free-panned map ends the free pan (see the solve). Ending it first lets
   // the solve read the live pitch, instead of a tilt that was held flat for the pan.
   if (state.freePan && state.dataLoaded && navigationAnchorActive()
       && !(state.anchoredDragHold && !options.releaseDrag)
-      && (options.force || options.animate) && !options.queuedGpsFollow) {
+      && refitEndsFreePan(options)) {
     endFreePan();
   }
   return atLiveTilt(() => solveHeadingUpNavigationViewport(options));
@@ -6125,7 +6132,7 @@ function solveHeadingUpNavigationViewport(options = {}) {
   // A free-panned map stays where it was left: only a deliberate refit (force/animate) moves it,
   // and that is the camera going back, so it ends free pan.
   if (state.freePan) {
-    if ((!options.force && !options.animate) || options.queuedGpsFollow) return false;
+    if (!refitEndsFreePan(options)) return false;
     endFreePan();
   }
   if (selectionCameraTransitionActive()) {

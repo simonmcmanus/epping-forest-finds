@@ -1020,7 +1020,8 @@ test.describe("Free pan, flattening a tilted map", () => {
     const button = page.getByRole("button", { name: "Recentre map" });
     await expect(button).toBeVisible();
     await button.click();
-    await page.waitForTimeout(150); // inside the 400ms return
+    // Still inside the return: the tilt has not landed yet.
+    await expect.poll(() => page.evaluate(() => state.tiltReleasing || state.viewportAnimationTo != null)).toBe(true);
     await dragMap(page, box, -50, 30);
     await expect(button).toBeVisible();
     await expect.poll(() => tiltDeg(page)).toBeLessThan(0.5);
@@ -1041,16 +1042,21 @@ test.describe("Free pan, flattening a tilted map", () => {
     await expect.poll(() => tiltDeg(page)).toBeLessThan(0.5);
     await page.evaluate(() => {
       window.__tilt = { frames: [], run: true };
-      const sample = () => { window.__tilt.frames.push(state.renderedTiltRotateXDeg || 0); if (window.__tilt.run) requestAnimationFrame(sample); };
+      const sample = (now) => { window.__tilt.frames.push({ deg: state.renderedTiltRotateXDeg || 0, now }); if (window.__tilt.run) requestAnimationFrame(sample); };
       requestAnimationFrame(sample);
     });
     await page.getByRole("button", { name: "Recentre map" }).click();
     await settledTilt(page);
     const frames = await page.evaluate(() => { window.__tilt.run = false; return window.__tilt.frames; });
-    const steps = frames.slice(1).map((v, i) => Math.abs(v - frames[i]));
-    // The ease itself moves up to ~11.6 degrees in a 50ms frame at the start (64 degrees to go, rate 4);
-    // the tilt arriving in one frame when the heading ease ends would be a step well beyond that.
-    expect(Math.max(...steps), "largest one-frame change in tilt degrees").toBeLessThan(12);
+    const total = Math.max(...frames.map((f) => f.deg));
+    // The tilt eases at rate 4 per second: in a frame of dt seconds it covers at most total * (1 - e^(-4 dt)).
+    // The bound follows each frame's own elapsed time, so a slow CI frame is allowed its longer move while the
+    // tilt arriving in one frame (when the heading ease ends) still exceeds it.
+    const worst = frames.slice(1).map((f, i) => {
+      const dt = (f.now - frames[i].now) / 1000;
+      return Math.abs(f.deg - frames[i].deg) - (total * (1 - Math.exp(-4 * dt)) * 1.25 + 2);
+    });
+    expect(Math.max(...worst), "one-frame tilt change beyond what the ease allows for that frame (degrees)").toBeLessThan(0);
   });
 });
 
