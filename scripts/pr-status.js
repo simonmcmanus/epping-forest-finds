@@ -83,7 +83,7 @@ function collect({ number, repository, run = execFileSync }) {
 
   const reviews = listAll(run, `${base}/pulls/${number}/reviews`).map(review => ({
     id: String(review.id), updatedAt: review.submitted_at, author: review.user ? author(review.user) : null,
-    state: upper(review.state), commit: { oid: review.commit_id },
+    state: upper(review.state), commit: { oid: review.commit_id }, body: review.body,
   }));
   const comments = listAll(run, `${base}/issues/${number}/comments`).map(comment => ({
     id: String(comment.id), updatedAt: comment.updated_at, author: author(comment.user),
@@ -114,6 +114,21 @@ function collect({ number, repository, run = execFileSync }) {
   } } } };
 }
 
+// The review publisher lists findings on unchanged lines in the review body, under this heading, because
+// they have no review thread. Only the count leaves this function: the text is model-written from
+// untrusted PR content, so the steward reads the body itself instead of receiving a copy of it.
+// Each note is `**path:line** (head|base side, unchanged line)`, a newline, then the marker line
+// (`.github/workflows/ci.yml` publishes it; `scripts/test_claude_pr_review.py` locks the format). A note
+// is counted by that header-plus-marker pair, so a note that merely quotes the marker in its title or
+// text is still one finding.
+const BODY_FINDINGS_HEADING = 'Findings on unchanged lines:';
+const BODY_FINDING_NOTE = /\((?:head|base) side, unchanged line\)\r?\nCLAUDE_REVIEW_FINDING\r?\n/g;
+function bodyFindingCount(body) {
+  if (typeof body !== 'string') return 0;
+  const start = body.indexOf(BODY_FINDINGS_HEADING);
+  return start < 0 ? 0 : (body.slice(start + BODY_FINDINGS_HEADING.length).match(BODY_FINDING_NOTE) || []).length;
+}
+
 function summarize(data) {
   if (data.errors?.length) throw new Error('GitHub returned GraphQL errors; status is incomplete.');
   const pr = data.data?.repository?.pullRequest;
@@ -131,9 +146,13 @@ function summarize(data) {
   const latest = new Map();
   for (const review of pr.reviews?.nodes || []) {
     if (review.author && review.state !== 'COMMENTED' && review.state !== 'PENDING') {
+      const bot = review.author.__typename === 'Bot';
+      // Keys are added only when notes exist, so a review without them keeps its shape and fingerprint.
+      const bodyFindings = bot ? bodyFindingCount(review.body) : 0;
       latest.set(review.author.login, {
-        author: review.author.login, bot: review.author.__typename === 'Bot',
+        author: review.author.login, bot,
         state: review.state, currentHead: review.commit?.oid === pr.headRefOid,
+        ...(bodyFindings > 0 && { bodyFindings, reviewId: String(review.id) }),
       });
     }
   }
@@ -141,8 +160,9 @@ function summarize(data) {
   const threads = (pr.reviewThreads?.nodes || []).filter(thread => !thread.isResolved)
     .map(({ id, isOutdated, path: file, line }) => ({ id, outdated: isOutdated, file, line }))
     .sort((a, b) => a.id.localeCompare(b.id));
-  // Bodies stay in GitHub; identities and edit times are enough to wake the
-  // steward for human feedback, including comments that do not change a verdict.
+  // Bodies stay in GitHub (a bot review's note count above is the one exception, and it is a count);
+  // identities and edit times are enough to wake the steward for human feedback, including comments
+  // that do not change a verdict.
   const humanActivity = (nodes, kind) => (nodes || [])
     .filter(item => item.author?.__typename === 'User')
     .map(item => ({ kind, id: item.id, updatedAt: item.updatedAt, author: item.author.login }));
