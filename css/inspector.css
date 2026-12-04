@@ -548,6 +548,12 @@
   line-height: 1.25;
 }
 
+.inspector.nearby-overview {
+background: #f6f5f2;
+
+}
+
+
 .inspector.nearby-overview .type {
   min-height: 2.5em;
   max-height: 2.5em;
@@ -2109,7 +2115,7 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .nearest-item.is-just-verified::before, .nearest-item.is-just-reported::before { animation: nearest-wash 2340ms ease-out; }
 .nearest-item.is-just-verified .nearest-community-clue, .nearest-item.is-just-reported .nearest-community-clue { position: relative; animation: nearest-badge-pulse 560ms 140ms cubic-bezier(0.34, 1.4, 0.64, 1) backwards; }
 .nearest-item.is-just-verified .nearest-community-clue::after, .nearest-item.is-just-reported .nearest-community-clue::after {
-  content: ""; position: absolute; inset: -3px; border-radius: 50%; border: 0px solid currentColor; opacity: 0; pointer-events: none;
+  content: ""; position: absolute; inset: -3px; border-radius: 50%; border: 2px solid currentColor; opacity: 0; pointer-events: none;
   animation: nearest-badge-ring 620ms 140ms ease-out backwards;
 }
 @keyframes nearest-row-pulse { 0% { transform: none; } 40% { transform: scale(1.015); } 100% { transform: none; } }
