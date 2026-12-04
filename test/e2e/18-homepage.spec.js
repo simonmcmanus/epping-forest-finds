@@ -410,6 +410,8 @@ test.describe("the marketing homepage", () => {
   });
 
   test("reveals sections gently as they scroll into view, then hands back to hover", async ({ page }) => {
+    // The scroll reveal is skipped under reduced motion (the suite default).
+    await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.goto("/");
     const faq = page.locator(".faq-list");
     await expect(faq).toHaveClass(/\breveal\b/);
