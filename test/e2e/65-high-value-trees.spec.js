@@ -6,6 +6,17 @@
 // pin's cue is read from its pixels; the overlay is mocked at the network boundary.
 const { test, expect } = require("@playwright/test");
 const { setup, settleMapIconsAndDraw, waitForUiToSettle, waitForFrames, tapCanvasPoint } = require("./helpers");
+
+// The colour the browser renders for a CSS value, so a test compares against the page's own token
+// (var(--verified-green)) and never against an rgb() typed into the test.
+const renderedColor = (page, value) => page.evaluate((v) => {
+  const probe = document.createElement("i");
+  probe.style.color = v;
+  document.body.appendChild(probe);
+  const colour = getComputedStyle(probe).color;
+  probe.remove();
+  return colour;
+}, value);
 const PLACE = require("../../data/business-slugs.json").entries.find((e) => e.key === "pubs" && e.lat != null);
 
 const FOREST_LOCATION = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
@@ -353,7 +364,12 @@ test.describe("High-value trees in the Nearby list", () => {
     await expect(confirmed.locator(".nearest-community-slot")).not.toContainText(/Not checked yet|Needs a second check/);
     for (const row of [never, once]) {
       await expect(row).toHaveClass(/is-high-value/);
-      expect(await edge(row), "a thin gold edge").toEqual({ color: "rgba(197, 139, 0, 0.7)", thin: true, glow: true });
+      const gold = await edge(row);
+      expect(gold, "a thin gold edge with a glow").toMatchObject({ thin: true, glow: true });
+      // The row's own gold (the map pin's), softened: same channels as --c-reward, with some transparency.
+      const reward = await renderedColor(page, "var(--c-reward)");
+      const channels = reward.slice(reward.indexOf("(") + 1, reward.indexOf(")"));
+      expect(gold.color.startsWith(`rgba(${channels}, `), `the gold edge ${gold.color} uses the reward gold ${reward}, softened`).toBe(true);
     }
     await expect(confirmed).not.toHaveClass(/is-high-value/);
     expect(await edge(confirmed)).toBeNull();
@@ -784,11 +800,13 @@ test.describe("High-value trees in the Nearby list", () => {
     await page.goBack();
     await openTreePage(page, rows[2].key);
     const plain = await verifyEdge(page);
+    const green = await renderedColor(page, "var(--verified-green)");
     for (const edge of [gold, plain]) {
-      expect(edge.color).toBe("rgb(47, 121, 83)");
-      expect(edge.width).toBe("1px");
-      expect(edge.shadow).toContain("rgb(47, 121, 83)");
+      expect(edge.color).toBe(green);
+      expect(parseFloat(edge.width), "a visible edge").toBeGreaterThan(0);
+      expect(edge.shadow).toContain(green);
     }
+    expect(gold.width, "the same edge on a high-value card").toBe(plain.width);
     expect(gold.height, "the edge adds no height").toBe(plain.height);
   });
 
@@ -849,7 +867,8 @@ test.describe("High-value trees in the Nearby list", () => {
     const state = await page.locator("#inspectorBody .community-check .community-verify").evaluate((el) => ({
       sheen: getComputedStyle(el, "::before").animationName, ring: getComputedStyle(el, "::after").animationName, hint: el.classList.contains("community-verify-hint"), edge: getComputedStyle(el).borderTopColor,
     }));
-    expect(state).toEqual({ sheen: "none", ring: "none", hint: false, edge: "rgb(47, 121, 83)" });
+    expect(state).toMatchObject({ sheen: "none", ring: "none", hint: false });
+    expect(state.edge, "the darker green edge stays").toBe(await renderedColor(page, "var(--verified-green)"));
     // Even with the cue's class forced on, reduced motion leaves the button still.
     const forced = await page.locator("#inspectorBody .community-check .community-verify").evaluate((el) => {
       el.classList.add("community-verify-hint");

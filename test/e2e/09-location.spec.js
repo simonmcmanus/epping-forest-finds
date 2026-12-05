@@ -133,7 +133,7 @@ test.describe("Location and GPS — happy path", () => {
       const seen = new Set();
       for (let i = 0; i < 12; i += 1) {
         seen.add(JSON.stringify(await sample(spot.halo)));
-        await page.waitForTimeout(120);
+        await waitForFrames(page, 7);
       }
       expect(seen.size, "the halo should pulse while the notice is open").toBeGreaterThan(1);
 
@@ -167,7 +167,7 @@ test.describe("Location and GPS — happy path", () => {
       const centre = await sample();
       const halo = await sample(spot.halo);
       expect(JSON.parse(halo)[3], "the halo is painted").toBeGreaterThan(0);
-      await page.waitForTimeout(600);
+      await waitForFrames(page, 36);
       expect(await sample(), "the highlight stays painted").toBe(centre);
       expect(await sample(spot.halo), "the highlight does not pulse").toBe(halo);
     });

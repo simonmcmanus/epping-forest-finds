@@ -1021,12 +1021,12 @@ test.describe("Admin login", () => {
     });
     expect(m.status.display).not.toBe("none");
     expect(m.status.height).toBe(0);
-    expect(m.status.mb).toBe("0px");
+    expect(parseFloat(m.status.mb), "no margin below it either").toBe(0);
     expect(m.gap).toBe(0);
     // The one live region in the body must exist as a rendered box, or its first result may not be announced.
     expect(m.result.display).not.toBe("none");
     expect(m.result.height).toBe(0);
-    expect([m.result.mt, m.result.mb]).toEqual(["0px", "0px"]);
+    expect([parseFloat(m.result.mt), parseFloat(m.result.mb)], "and no margins").toEqual([0, 0]);
   });
 
   test("a Community load failure says so in the status line with a Retry outside the body, then recovers", async ({ page }) => {
