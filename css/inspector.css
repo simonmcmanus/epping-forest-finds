@@ -2192,13 +2192,13 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-contributions { margin-top: 0; }
 .community-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 /* The top of the Community screen: one card holding who is signed in over the rank, points, progress and stats. */
-.community-top { padding: 14px 16px 16px; border-radius: var(--c-radius); border: var(--c-hairline); background: linear-gradient(180deg, #f5faf4, #fff 70%); box-shadow: var(--c-lift); }
+.community-top { padding: 14px 16px 16px; border-radius: var(--c-radius); border: var(--c-hairline); box-shadow: var(--c-lift); }
 .community-hero { padding: 0; }
 .community-rank-card { display: flex; align-items: center; gap: 14px; }
 .community-rank-icon { flex-shrink: 0; display: grid; }
 .community-rank-text p { margin: 0; }
 .community-rank { font-size: 1.15rem; line-height: 1.3; color: var(--ink); }
-.community-rank-text .community-rank-points { margin-top: 3px; font-size: 0.86rem; line-height: 1.35; color: var(--muted); }
+.community-rank-text .community-rank-points { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 3px; font-size: 0.86rem; line-height: 1.35; color: var(--muted); }
 .community-progress { height: 12px; border-radius: 999px; background: #e3eae1; overflow: hidden; margin-top: 14px; box-shadow: inset 0 1px 2px rgba(20, 36, 28, 0.12); }
 .community-progress span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--tree), #6fae83); transition: width 300ms ease; }
 /* The first fill after the skeleton lands in place; a later change (points earned) slides. */
@@ -2897,17 +2897,20 @@ dd {
 .community-account-copy, .community-account-signin { min-width: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .account-avatar { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; flex: none; vertical-align: middle; margin-right: 10px; background: rgba(0, 0, 0, 0.06); }
 .community-avatar { position: relative; flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; overflow: hidden; font-size: 0.95rem; font-weight: 800; color: var(--tree); background: rgba(var(--forest-rgb), 0.14); }
-.community-avatar.is-guest { color: var(--muted); background: rgba(23, 34, 30, 0.07); }
+.community-avatar.is-guest { color: var(--muted); background: var(--border-soft); }
 .community-avatar .community-icon { width: 20px; height: 20px; }
 .community-avatar .account-avatar { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; }
 .community-account-line a { color: var(--tree); font-weight: 700; }
 /* Sign out keeps a 44px target without making the 36px line taller. */
 .community-account-copy + a { display: inline-flex; align-items: center; min-height: 44px; margin: -4px 0 -4px auto; white-space: nowrap; }
+.community-account-signin { box-sizing: border-box; min-height: 44px; margin-block: -4px; -webkit-box-pack: center; }
 .community-account { margin-top: 0; }
 .community-backup { margin-top: 12px; }
 .community-backup .community-recover { margin: 0; }
 /* The Community screen's top is the card: the shared heading stays for screen readers and the page title but is not drawn. */
-.inspector:has(.community-top) .inspector-title-section { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.inspector:has(.community-top) .inspector-title-section { height: 0; min-height: 0; padding: 0; border: 0; }
+/* The section itself stays (its ::before band covers the scroller during a pull-down); its children are visually hidden. */
+.inspector:has(.community-top) .inspector-title-section > * { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .community-eyebrow { margin: 0 0 8px; font-size: 0.72rem; font-weight: 800; letter-spacing: 0.08em; line-height: 1; text-transform: uppercase; color: var(--muted); }
 .community-account-head { padding-bottom: 12px; margin-bottom: 14px; border-bottom: var(--c-hairline); }
 .community-account-head .community-account-line { margin: 0; }
@@ -2951,13 +2954,16 @@ dd {
 .community-skel-rows { display: grid; gap: var(--tile-gap); margin-top: 10px; }
 /* The height, radius and gap of a loaded Your Finds tile (the shared tokens in css/base.css), so the rows do not jump when it lands. */
 .community-skel-rows span { height: var(--finds-tile-height); border-radius: var(--tile-radius); }
-@media (prefers-reduced-motion: reduce) { .community-hero.is-loading [data-hero], .community-skel-text, .community-skel-rows span { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .community-hero.is-loading [data-hero], .community-skel-text, .community-skel-avatar, .community-skel-rows span { animation: none; } }
 .community-hero-badges { margin-top: 12px; }
 /* The badge row is 40px tall whether it holds chips, the invitation for a walker with none, or nothing yet (loading). */
-.community-hero-badges [data-hero="chips"] { min-height: 40px; }
-.community-badges-empty { display: flex; align-items: center; gap: 10px; margin: 0; min-height: 40px; font-size: 0.82rem; line-height: 1.3; color: var(--muted); }
-.community-badges-empty > span:last-child { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.community-badges-empty-dot { flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; border: 2px dashed rgba(23, 34, 30, 0.2); color: rgba(23, 34, 30, 0.35); }
+.community-hero-badges [data-hero="chips"] { min-height: max(40px, 2.14rem); }
+/* The chips are 40px; their tap area is 44px. */
+button.community-badge-chip { position: relative; }
+button.community-badge-chip::after { content: ""; position: absolute; inset: -2px; border-radius: 50%; }
+.community-badges-empty { display: flex; align-items: center; gap: 10px; margin: 0; min-height: max(40px, 2.14rem); font-size: 0.82rem; line-height: 1.3; color: var(--muted); }
+.community-badges-empty > span:last-child { min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.community-badges-empty-dot { flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; border: 2px dashed var(--border-soft); color: var(--muted); }
 .community-badges-empty-dot .community-icon { width: 20px; height: 20px; }
 .community-hero-badges .community-badge-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .community-hero-badges:not([hidden]) .community-badge-chip { animation: community-badge-in 260ms ease-out both; }

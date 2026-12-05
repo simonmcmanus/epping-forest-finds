@@ -360,6 +360,7 @@ test.describe("Community screen snapshots", () => {
   });
 
   test("snapshot: community screen, device already linked to another account", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
     await mockCommunity(page, {
       me: { signedIn: true, name: "Sam Walker", account: "acct-snapshot" },
       link: { status: 409, body: { error: "This device is already linked to another account." } },
@@ -1058,7 +1059,8 @@ test.describe("Community header loading", () => {
   });
 
   // Holds who-is-signed-in, the score and the report list back until `release()`, so the loading screen can be measured.
-  async function openHeldCommunity(page, { me, withBadges, textPx }) {
+  async function openHeldCommunity(page, { me, withBadges, textPx, width }) {
+    if (width) await page.setViewportSize({ width, height: 740 });
     await page.clock.setFixedTime(FROZEN_NOW);
     if (withBadges) {
       const now = FROZEN_NOW.getTime();
@@ -1098,6 +1100,7 @@ test.describe("Community header loading", () => {
   const CASES = [
     ["a signed-in walker with a picture and badges", { me: { signedIn: true, name: "Sam Walker", account: "acct-held", picture: AVATAR_URL }, withBadges: true }, "Signed in as Sam Walker"],
     ["a signed-out walker with no badges", { me: { signedIn: false }, withBadges: false }, "Sign in to take your points with you"],
+    ["a signed-out walker with no badges at 360px and a larger text size", { me: { signedIn: false }, withBadges: false, textPx: 22, width: 360 }, "Sign in to take your points with you"],
     ["a signed-in walker at a larger text size", { me: { signedIn: true, name: "Sam Walker", account: "acct-held", picture: AVATAR_URL }, withBadges: true, textPx: 22 }, "Signed in as Sam Walker"],
   ];
   for (const [label, options, accountText] of CASES) {
@@ -1148,8 +1151,17 @@ test.describe("Community header", () => {
     await setup(page, "/community");
     await loadedTop(page);
     await expect(page.locator("h2#inspectorTitle")).toHaveText("Community");
-    const drawn = await page.locator(".inspector-title-section").boundingBox();
-    expect(drawn.width, "the shared title is not drawn").toBeLessThanOrEqual(1);
+    await expect(page.getByRole("heading", { name: "Community", level: 2 })).toHaveCount(1);
+    const drawn = await page.locator(".inspector-title-section").evaluate((section) => ({
+      height: section.getBoundingClientRect().height,
+      overflow: getComputedStyle(section).overflow,
+      band: parseFloat(getComputedStyle(section, "::before").height),
+      children: [...section.children].map((el) => { const r = el.getBoundingClientRect(); return Math.max(r.width, r.height); }),
+    }));
+    expect(drawn.height, "the shared title takes no room").toBeLessThanOrEqual(1);
+    expect(Math.max(...drawn.children), "nothing in it is drawn").toBeLessThanOrEqual(1);
+    expect(drawn.overflow, "the section is not clipped, so its pull-down band survives").toBe("visible");
+    expect(drawn.band, "the pull-down band is still there").toBeGreaterThan(100);
     await expect(top(page).locator(".community-eyebrow")).toHaveText("Community");
     const card = top(page);
     await expect(card).toHaveCount(1);
@@ -1243,6 +1255,64 @@ test.describe("Community header", () => {
     release();
   });
 
+  test("the sign-in link and the badge chips have 44px tap areas without making their rows taller", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await mockCommunity(page, { me: { signedIn: false } });
+    await setup(page, "/community");
+    await loadedTop(page);
+    const link = await page.locator(".community-account-signin").boundingBox();
+    expect(link.height, "the sign-in link is a 44px target").toBeGreaterThanOrEqual(43.5);
+    const line = await page.locator(".community-account-line").boundingBox();
+    expect(line.height, "and the row stays 36px").toBeLessThan(40);
+  });
+
+  test("a badge chip is tappable 2px outside its 40px look", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await seedBadges(page);
+    await mockCommunity(page, { me: { signedIn: false } });
+    await setup(page, "/community");
+    await loadedTop(page);
+    const chip = page.locator(".community-badge-chip").first();
+    await chip.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+    const box = await chip.boundingBox();
+    expect(Math.round(box.width)).toBe(40);
+    const hit = await chip.evaluate((el, [dx]) => {
+      const r = el.getBoundingClientRect();
+      const at = document.elementFromPoint(r.left - dx, r.top + r.height / 2);
+      return Boolean(at && at.closest(".community-badge-chip") === el);
+    }, [1.5]);
+    expect(hit, "a tap 1.5px left of the chip lands on it").toBe(true);
+  });
+
+  test("the skeleton avatar does not shimmer under reduced motion", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await mockCommunity(page, { me: { signedIn: false } });
+    await page.addInitScript(() => {
+      const realFetch = window.fetch.bind(window);
+      window.fetch = (input, init) => {
+        const url = typeof input === "string" ? input : input && input.url;
+        if (url && new URL(url, location.href).pathname === "/api/auth/me") return new Promise(() => {});
+        return realFetch(input, init);
+      };
+    });
+    await setup(page, "/community");
+    await expect(page.locator(".community-skel-avatar")).toBeVisible();
+    expect(await page.locator(".community-skel-avatar").evaluate((el) => el.getAnimations().filter((a) => a.playState === "running").length)).toBe(0);
+  });
+
+  test("drawing the account again leaves the picture as it was", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await page.route("https://avatars.example.test/**", (route) => route.fulfill({ status: 200, contentType: "image/png", body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64") }));
+    await mockCommunity(page, { me: { ...SAM, picture: "https://avatars.example.test/sam.png" } });
+    await setup(page, "/community");
+    await loadedTop(page);
+    await expect(page.locator(".account-avatar")).toBeVisible();
+    await page.locator(".account-avatar").evaluate((el) => { el.dataset.same = "yes"; });
+    await page.evaluate(() => communityRenderAccount(communityReadAccount()));
+    await expect(page.locator(".account-avatar")).toHaveAttribute("data-same", "yes");
+  });
+
   test("leaving Community leaves no Community header behind on the next screen", async ({ page }) => {
     await page.clock.setFixedTime(FROZEN_NOW);
     await mockCommunity(page, { me: SAM });
@@ -1258,7 +1328,7 @@ test.describe("Community header", () => {
     await expect(page.locator(".community-top")).toHaveCount(1);
     await page.click("#nearbyToggle");
     await expect(page.locator(".community-top")).toHaveCount(0);
-    expect((await page.locator(".inspector-title-section").boundingBox()).width, "the normal header is drawn again").toBeGreaterThan(100);
+    expect((await page.locator(".inspector-title-section").boundingBox()).height, "the normal header is drawn again").toBeGreaterThan(30);
   });
 
   test("a long display name wraps inside the card at 360px without widening it or growing the line", async ({ page }) => {
@@ -1361,6 +1431,84 @@ test.describe("Community header snapshots", () => {
     await expect(top(page).getByRole("button", { name: "Try again" })).toBeVisible();
     await settle(page);
     await expect(top(page)).toHaveScreenshot("community-header-sign-in-check-failed.png");
+  });
+
+  test("snapshot: community screen, header signed in with a picture", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await page.route("https://avatars.example.test/**", (route) => route.fulfill({ status: 200, contentType: "image/png", body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64") }));
+    await mockCommunity(page, { me: { ...SAM, picture: "https://avatars.example.test/sam.png" } });
+    await setup(page, "/community");
+    await settled(page);
+    await expect(page.locator(".account-avatar")).toBeVisible();
+    await expect.poll(() => page.locator(".account-avatar").evaluate((img) => img.complete && img.naturalWidth > 0)).toBe(true);
+    await expect(top(page)).toHaveScreenshot("community-header-signed-in-picture.png");
+  });
+
+  test("snapshot: community screen, header at 360px with large text", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await seedBadges(page);
+    await mockCommunity(page, { me: { ...SAM, name: "Bartholomew Featherstonehaugh-Wetherby the Third" } });
+    await setup(page, "/community");
+    await page.addStyleTag({ content: "html { font-size: 22px; }" });
+    await settled(page);
+    await expect(top(page)).toContainText("Bartholomew");
+    await expect(page.locator(".community-badge-chip").first()).toBeVisible();
+    await expect(top(page)).toHaveScreenshot("community-header-360-large-text.png");
+  });
+
+  test("snapshot: community screen, header with waiting reports this browser cannot save", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await mockCommunity(page, { me: { signedIn: false } });
+    await setup(page, "/community");
+    await settled(page);
+    await page.evaluate(() => {
+      window.outboxList = async () => [{ id: "waiting-note-1" }];
+      window.outboxIsDurable = () => false;
+      return communityRenderContributions();
+    });
+    await expect(top(page)).toContainText("This browser can't save waiting reports");
+    await expect(top(page)).toHaveScreenshot("community-header-waiting-note.png");
+  });
+
+  test("snapshot: community screen, backup code disclosure closed", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await mockCommunity(page, { me: { signedIn: false } });
+    await setup(page, "/community");
+    await settled(page);
+    const backup = page.locator(".community-backup");
+    await expect(backup.locator("summary")).toBeVisible();
+    await backup.scrollIntoViewIfNeeded();
+    await settle(page);
+    await expect(backup).toHaveScreenshot("community-backup-closed.png");
+  });
+
+  test("snapshot: community screen, backup code disclosure open", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await mockCommunity(page, { me: { signedIn: false } });
+    await setup(page, "/community");
+    await settled(page);
+    const backup = page.locator(".community-backup");
+    await backup.locator("summary").click();
+    await expect(backup.locator("#communityRecoveryCode")).toBeVisible();
+    await backup.scrollIntoViewIfNeeded();
+    await settle(page);
+    await expect(backup).toHaveScreenshot("community-backup-open.png");
+  });
+
+  test("snapshot: community screen, header offline with a stored anonymous account", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await seedBadges(page);
+    await page.addInitScript(() => {
+      localStorage.setItem("ff-community-account-v1", JSON.stringify({ signedIn: false }));
+      Object.defineProperty(navigator, "onLine", { get: () => false });
+    });
+    await mockCommunity(page, { me: { signedIn: false } });
+    await setup(page, "/community");
+    await settled(page);
+    await expect(top(page)).toContainText("Sign in to take your points with you");
+    await expect(page.locator(".community-badge-chip").first()).toBeVisible();
+    await expect(top(page)).toHaveScreenshot("community-header-offline-anonymous.png");
   });
 
   test("snapshot: community screen, header with a long display name at 360px", async ({ page }) => {

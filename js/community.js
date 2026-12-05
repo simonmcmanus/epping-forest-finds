@@ -3641,9 +3641,11 @@ function communityRenderAccount(account, note = "") {
   // No sign-in inside the native app: see settingsAccountHtml (js/app.js).
   // Every state starts with the same 36px circle (the provider's picture over the person's initial, or a plain person
   // for someone signed out), so the line is as tall and its text starts as far in as the skeleton's.
-  line.innerHTML = account && account.signedIn
+  const lineHtml = account && account.signedIn
     ? `${communityAvatarHtml(account)}<span class="community-account-copy">Signed in as <strong>${escapeHtml(account.name)}</strong>.</span><a href="/api/auth/logout?return=/community">Sign out</a>`
     : `${communityAvatarHtml(null)}${Native.isNative ? "" : `<a class="community-account-signin" href="/api/auth/login?return=/community">Sign in to take your points with you</a>`}`;
+  // The same markup again (the account is applied several times as the screen settles) is left alone, so the picture does not reload.
+  if (line._painted !== lineHtml || !line.firstChild) { line.innerHTML = lineHtml; line._painted = lineHtml; }
   if (recover) recover.hidden = Boolean(account && account.signedIn);
 }
 
@@ -3659,6 +3661,7 @@ function communityShowIdentityFailed() {
   const line = host.querySelector('[data-account="line"]');
   line.classList.remove("is-loading");
   line.classList.add("community-account-quiet", "is-identity-failed");
+  line._painted = undefined;
   line.innerHTML = `<button class="community-link" type="button" data-action="community-identity-retry">Try again</button>${Native.isNative ? "" : `<a class="community-link" href="/api/auth/login?return=/community">Sign in</a>`}`;
 }
 
@@ -3676,6 +3679,7 @@ function communityResetAccount() {
   const line = host.querySelector('[data-account="line"]');
   line.classList.add("is-loading");
   line.classList.remove("community-account-quiet", "is-identity-failed");
+  line._painted = undefined;
   line.innerHTML = COMMUNITY_ACCOUNT_SKELETON;
   host.querySelector('[data-account="note"]').innerHTML = "";
   const recover = communityAccountPart(host, "recover");
