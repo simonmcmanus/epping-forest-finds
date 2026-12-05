@@ -143,6 +143,12 @@ test.describe("Overview / Nearby screen", () => {
         await expect(page.locator("#onboardingOverlay")).toBeHidden();
         continue;
       }
+      if (id === "reportToggle") {
+        // The Community screen's top is its own card; its heading is kept for screen readers and not drawn (spec-community.md).
+        await expect(page.locator(".community-top")).toBeVisible();
+        expect((await page.locator(".inspector-title-section").boundingBox()).height).toBeLessThanOrEqual(1);
+        continue;
+      }
       const icon = page.locator("#inspectorTitleEmoji .title-icon").last();
       await expect(icon).toBeVisible();
       await expect(icon).toHaveCSS("width", "44px");

@@ -1313,6 +1313,45 @@ test.describe("Community header", () => {
     await expect(page.locator(".account-avatar")).toHaveAttribute("data-same", "yes");
   });
 
+  test("the next screen's header is drawn in full from the first frame of the slide out of Community", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await mockCommunity(page, { me: SAM });
+    await setup(page, "/community");
+    await loadedTop(page);
+    for (const [tab, title] of [["#settingsToggle", "Settings"], ["#nearbyToggle", "Nearby"]]) {
+      await page.click("#reportToggle");
+      await expect(page.locator(".community-top")).toHaveCount(1);
+      await expect(page.locator(".inspector-screen-ghost")).toHaveCount(0);
+      // Watch for the Community ghost joining the DOM and read the new header at that very moment (the first frame of the slide).
+      await page.evaluate(() => {
+        window.__atGhost = null;
+        const scroll = document.querySelector(".inspector-scroll");
+        new MutationObserver((records, observer) => {
+          const ghost = records.flatMap((r) => [...r.addedNodes]).find((n) => n instanceof HTMLElement && n.classList.contains("inspector-screen-ghost"));
+          if (!ghost) return;
+          const live = document.querySelector(".inspector-screen:not(.inspector-screen-ghost)");
+          const icon = live.querySelector("#inspectorTitleEmoji .title-icon");
+          window.__atGhost = {
+            ghost: Boolean(ghost.querySelector(".community-top")),
+            title: live.querySelector("#inspectorTitle").textContent,
+            sectionHeight: live.querySelector(".inspector-title-section").getBoundingClientRect().height,
+            iconWidth: icon ? icon.getBoundingClientRect().width : 0,
+          };
+          observer.disconnect();
+        }).observe(scroll, { childList: true });
+      });
+      await page.click(tab);
+      await expect.poll(() => page.evaluate(() => window.__atGhost)).not.toBeNull();
+      const m = await page.evaluate(() => window.__atGhost);
+      expect(m.ghost, "the test caught the slide while the Community ghost was still there").toBe(true);
+      expect(m.title).toContain(title);
+      expect(m.sectionHeight, "the header takes its room").toBeGreaterThan(30);
+      // Nearby draws its icon a moment later than the others, so the icon is measured on the screen that has it at once.
+      if (title === "Settings") expect(m.iconWidth, "the title icon is full size").toBeGreaterThanOrEqual(43);
+    }
+  });
+
   test("leaving Community leaves no Community header behind on the next screen", async ({ page }) => {
     await page.clock.setFixedTime(FROZEN_NOW);
     await mockCommunity(page, { me: SAM });

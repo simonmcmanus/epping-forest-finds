@@ -2908,9 +2908,9 @@ dd {
 .community-backup { margin-top: 12px; }
 .community-backup .community-recover { margin: 0; }
 /* The Community screen's top is the card: the shared heading stays for screen readers and the page title but is not drawn. */
-.inspector:has(.community-top) .inspector-title-section { height: 0; min-height: 0; padding: 0; border: 0; }
+.inspector-screen:has(.community-top) .inspector-title-section { height: 0; min-height: 0; padding: 0; border: 0; }
 /* The section itself stays (its ::before band covers the scroller during a pull-down); its children are visually hidden. */
-.inspector:has(.community-top) .inspector-title-section > * { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.inspector-screen:has(.community-top) .inspector-title-section > * { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .community-eyebrow { margin: 0 0 8px; font-size: 0.72rem; font-weight: 800; letter-spacing: 0.08em; line-height: 1; text-transform: uppercase; color: var(--muted); }
 .community-account-head { padding-bottom: 12px; margin-bottom: 14px; border-bottom: var(--c-hairline); }
 .community-account-head .community-account-line { margin: 0; }
