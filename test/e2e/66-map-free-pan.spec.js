@@ -906,3 +906,68 @@ test.describe("Free pan, the ring and zooming where you are looking", () => {
   });
 });
 
+
+// A real camera's vanishing point is fixed on screen: dragging a tilted map slides the ground beneath a
+// horizon that stays where it is, and the ground behind the user stays on screen.
+test.describe("Free pan, the 3D vanishing point", () => {
+  test("dragging a tilted map slides the ground under a horizon that does not move", async ({ page }) => {
+    const box = await openNearby(page, { headingUp: true });
+    await page.evaluate(() => {
+      state.map3dEnabled = true;
+      state.tiltBetaSmoothed = state.tiltBetaTarget = 65;
+      alignHeadingUpNavigationViewport({ force: true });
+      requestDraw();
+    });
+    await waitForFrames(page, 3);
+    expect(await page.evaluate(() => tiltActive())).toBe(true);
+    const horizon = () => page.evaluate(() => tiltHorizonCanvasY());
+    const before = { horizon: await horizon(), user: await userOnScreen(page) };
+
+    // Pull the ground towards the camera, hold, then push it away, reading the horizon mid-drag each time.
+    for (const dy of [140, -300]) {
+      await dragMap(page, box, 0, dy, { release: false });
+      await waitForFrames(page, 2);
+      expect(Math.abs((await horizon()) - before.horizon), `horizon while dragging ${dy}px`).toBeLessThan(0.5);
+      await page.mouse.up();
+      await waitForFrames(page, 2);
+      expect(Math.abs((await horizon()) - before.horizon), `horizon after dragging ${dy}px`).toBeLessThan(0.5);
+    }
+    const after = await userOnScreen(page);
+    expect(Math.hypot(after.x - before.user.x, after.y - before.user.y), "the ground did slide").toBeGreaterThan(60);
+    expect(await page.evaluate(() => state.freePan)).toBe(true);
+    // What is drawn and what is hit agree: the user's drawn spot unprojects back to the user.
+    const roundTrip = await page.evaluate(() => {
+      const drawn = worldToScreen(state.userLocation.point);
+      const world = screenToWorld(drawn.x, drawn.y);
+      return { x: world.x - state.userLocation.point.x, y: world.y - state.userLocation.point.y, scale: state.viewport.scale };
+    });
+    expect(Math.hypot(roundTrip.x, roundTrip.y) * roundTrip.scale).toBeLessThan(1);
+  });
+
+  test("recentring a panned tilted map does not step the horizon", async ({ page }) => {
+    const box = await openNearby(page, { headingUp: true });
+    await page.evaluate(() => {
+      state.map3dEnabled = true;
+      state.tiltBetaSmoothed = state.tiltBetaTarget = 65;
+      alignHeadingUpNavigationViewport({ force: true });
+      requestDraw();
+    });
+    await waitForFrames(page, 3);
+    await dragMap(page, box, 0, 160);
+    await waitForFrames(page, 3);
+    const jump = await page.evaluate(() => new Promise((resolve) => {
+      let last = tiltHorizonCanvasY();
+      let worst = 0;
+      let frames = 0;
+      const tick = () => {
+        const now = tiltHorizonCanvasY();
+        worst = Math.max(worst, Math.abs(now - last));
+        last = now;
+        if (++frames < 40) requestAnimationFrame(tick); else resolve({ worst, dpr: pixelRatio() });
+      };
+      recentreMap();
+      requestAnimationFrame(tick);
+    }));
+    expect(jump.worst, "no frame steps the horizon (it eases)").toBeLessThan(35 * jump.dpr);
+  });
+});

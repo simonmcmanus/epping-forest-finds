@@ -711,6 +711,8 @@ globalThis.__forestFindsTest = {
   cameraOriginPoint,
   tiltHidesWhatIsBehind,
   tiltProjection,
+  beginFreePan,
+  endFreePan,
   drawUserRadarOverlayTilted,
   drawUser,
   worldToScreenForOverlayTilted,
@@ -14538,6 +14540,38 @@ test("in 3D, returning to your own position eases the zoom back the same way", (
     app.state.viewport.scale > browsingScale * 1.1,
     "sanity: it ends back on the tighter first-person framing"
   );
+});
+
+test("free pan keeps the 3D vanishing point fixed on screen while the ground slides, and shows what is behind you", () => {
+  enterNearby3D(app);
+  app.prepareCanvasForDraw();
+  const horizonBefore = app.tiltHorizonCanvasY();
+  const user = app.state.userLocation.point;
+  const radius = app.walkingRadiusWorldUnits();
+  const behindUser = { x: user.x, y: user.y + radius * 0.8 };
+  const before = app.worldToScreen(user);
+
+  app.beginFreePan();
+  // Drag the map down the screen by 150 css px, the way a finger pulls the ground towards the camera.
+  const dpr = app.pixelRatio();
+  app.state.viewport.ty += 150 * dpr;
+  app.prepareCanvasForDraw();
+  const slid = app.worldToScreen(user);
+
+  assert.ok(Math.abs(app.tiltHorizonCanvasY() - horizonBefore) < 0.001, "the horizon row does not move with the drag");
+  assert.ok(Math.abs(slid.y - before.y) > 50 * dpr, "the ground under it did slide");
+  assert.equal(app.tiltHidesWhatIsBehind(), false, "nothing is culled as behind the user while panning");
+  assert.equal(app.isBehindTiltHeading(behindUser), false);
+
+  // Hit testing agrees with drawing: the point drawn under the finger unprojects back to the world point.
+  const back = app.screenToWorld(slid.x, slid.y);
+  assert.ok(Math.abs(back.x - user.x) < 1e-6 * Math.max(1, Math.abs(user.x)) + 1e-3);
+  assert.ok(Math.abs(back.y - user.y) < 1e-6 * Math.max(1, Math.abs(user.y)) + 1e-3);
+
+  app.endFreePan();
+  app.state.freePanPivotRelease = null;
+  app.prepareCanvasForDraw();
+  assert.equal(app.tiltHidesWhatIsBehind(), true, "culling returns with the first-person view");
 });
 
 test("3D hides what is behind you only while you are the pivot, not while browsing a spot", () => {

@@ -2865,6 +2865,12 @@ function clearPanSettleTimer() {
 
 function beginFreePan() {
   if (!state.freePan) {
+    // Hold the perspective pivot where it is drawn now, so the vanishing point stays put as the ground slides.
+    _tiltProjectionCache = undefined;
+    const cam = tiltActive() ? tiltProjection() : null;
+    state.freePanPivot = cam ? { x: cam.originX, y: cam.originY } : null;
+    state.freePanPivotRelease = null;
+    _tiltProjectionCache = undefined;
     state.freePan = true;
     state.freePanHeading = headingUpActive()
       ? normalizeDegrees(Number.isFinite(state.renderedNavigationHeading) ? state.renderedNavigationHeading : state.compassHeading)
@@ -2949,7 +2955,13 @@ function panReachFromViewport(toWorld = screenToWorld) {
 function endFreePan({ fade = false, durationMs = ANCHORED_DRAG_RETURN_MS } = {}) {
   if (!state.freePan) return;
   const heldHeading = state.freePanHeading;
+  const heldPivot = state.freePanPivot;
   state.freePan = false;
+  state.freePanPivot = null;
+  state.freePanPivotRelease = heldPivot && !prefersReducedMotion() && durationMs > 0
+    ? { from: heldPivot, startedAt: performance.now(), durationMs }
+    : null;
+  _tiltProjectionCache = undefined;
   endFreePanPinch({ settle: false });
   state.panReach = null;
   state.freePanHeading = null;

@@ -329,6 +329,10 @@ const state = {
   // once the map has settled.
   freePan: false,
   freePanHeading: null,
+  // The perspective pivot's screen point ({x, y}, canvas px) held while a free-panned map is tilted, and the
+  // ease back to the camera origin once free pan ends (js/tilt.js, tiltPivotScreenPoint).
+  freePanPivot: null,
+  freePanPivotRelease: null,
   // The live two-finger (or Safari gesture) zoom of a free-panned map: {kind, baseScale, baseDistance, world, offset}.
   freePanPinch: null,
   panReach: null,
@@ -5992,7 +5996,7 @@ function maxNearbyHeadingUpScale(focus, focusRect, useFinalBrowseState = false) 
   // on the slide's own easing, the same way tiltRampedAnchor blends the pivot position, so
   // the zoom starts at exactly what was on screen and lands on the browse fit with nothing
   // in between that neither end would have chosen.
-  const browsing = !tiltHidesWhatIsBehind();
+  const browsing = !tiltCullsBehindByAnchor();
   const progress = useFinalBrowseState ? null : nearbyOriginTransitionEasedProgress();
   const fromBrowsing = progress == null ? browsing : state.nearbyOriginTransition.fromBrowsing;
   if (progress != null && fromBrowsing !== browsing) {
@@ -8030,7 +8034,8 @@ function screenToWorld(x, y) {
   if (tiltActive() && state.userLocation) {
     const tiltDeg = tiltRotateXDeg();
     if (tiltDeg > 0) {
-      const origin = rawWorldToScreen(cameraOriginPoint());
+      const cam = tiltProjection();
+      const origin = cam ? { x: cam.originX, y: cam.originY } : rawWorldToScreen(cameraOriginPoint());
       const dpr = pixelRatio();
       const perspective = tiltPerspectivePx();
       const T = tiltDeg * Math.PI / 180;
