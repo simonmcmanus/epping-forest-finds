@@ -179,6 +179,8 @@ test.describe("Free pan, pins and the Nearby view", () => {
       entries: overviewItemsForActiveFilter().length,
       search: location.search,
     }));
+    // The rows are labelled once the places' check status has arrived; take the list as the reader sees it then.
+    await expect(page.locator("#inspectorBody .nearest-item", { hasText: "Not checked yet" }).first()).toBeVisible();
     const before = await read();
     expect(before.list.length).toBeGreaterThan(0);
     await dragMap(page, box, -Math.round(box.width * 0.45), Math.round(box.height * 0.2));
@@ -203,8 +205,6 @@ test.describe("Free pan, pins and the Nearby view", () => {
       for (const marker of markers) {
         if (marker.items.length !== 1 || !outside.has(marker.items[0])) continue;
         const { x, y } = marker.screenPt;
-        // A finger lands on the nearest thing within reach: only a pin with clear ground around it is a fair target.
-        if (markers.some((other) => other !== marker && Math.hypot(other.screenPt.x - x, other.screenPt.y - y) < 90 * dpr)) continue;
         const distance = Math.hypot(x - centre.x, y - centre.y);
         if (!nearest || distance < nearest.distance) nearest = { distance, dx: centre.x - x, dy: centre.y - y };
         if (x < rect.x + edge || x > rect.x + rect.width - edge || y < rect.y + 2 * edge || y > rect.y + rect.height - edge) continue;
@@ -450,7 +450,7 @@ test.describe("Free pan, repeated drags and the way out", () => {
 // Heading-up exits from a free pan: the map was held at the heading it was explored at while the phone
 // turned, so every way out has to ease the rotation instead of stepping it.
 test.describe("Free pan, leaving in heading-up", () => {
-  test.use({ reducedMotion: "no-preference" });
+  test.use({ contextOptions: { reducedMotion: "no-preference" } });
 
   // Samples, every frame, the largest one-frame change of the drawn heading and how many frames showed
   // an in-between heading.
@@ -560,7 +560,7 @@ test.describe("Free pan, leaving in heading-up", () => {
 });
 
 test.describe("The anchored return under reduced motion", () => {
-  test.use({ reducedMotion: "reduce" });
+  test.use({ contextOptions: { reducedMotion: "reduce" } });
 
   test("the return after an anchored drag lands in one step", async ({ page }) => {
     await openNearby(page);
@@ -861,32 +861,40 @@ test.describe("Free pan, the ring and zooming where you are looking", () => {
       await waitForPanSettled(page);
       const group = await biggestVisibleGroup(page);
       expect(group, "a cluster to zoom in on").not.toBeNull();
-      const together = await markersHolding(page, group.ids);
-      const key = await page.evaluate(() => panReachKey());
-      if (input === "pinch") {
-        await page.evaluate((at) => {
+      const pinchIn = (at) => (input === "pinch"
+        ? page.evaluate((point) => {
           els.canvas.setPointerCapture = () => {};
           els.canvas.releasePointerCapture = () => {};
           const fire = (type, id, dx) => els.canvas.dispatchEvent(new PointerEvent(type, {
-            pointerId: id, clientX: at.x + dx, clientY: at.y, bubbles: true, cancelable: true, pointerType: "touch",
+            pointerId: id, clientX: point.x + dx, clientY: point.y, bubbles: true, cancelable: true, pointerType: "touch",
           }));
           fire("pointerdown", 7001, -20); fire("pointerdown", 7002, 20);
           for (let step = 1; step <= 6; step += 1) { fire("pointermove", 7001, -20 - step * 25); fire("pointermove", 7002, 20 + step * 25); }
           fire("pointerup", 7002, 170); fire("pointerup", 7001, -170);
-        }, group.at);
-      } else {
-        await page.evaluate((at) => {
+        }, at)
+        : page.evaluate((point) => {
           const fire = (type, scale) => {
             const event = new Event(type, { bubbles: true, cancelable: true });
-            Object.assign(event, { scale, clientX: at.x, clientY: at.y });
+            Object.assign(event, { scale, clientX: point.x, clientY: point.y });
             els.canvas.dispatchEvent(event);
           };
           fire("gesturestart", 1); fire("gesturechange", 4); fire("gestureend", 4);
-        }, group.at);
+        }, at));
+      // Zoomed in about the group, its members spread apart: no badge holds all of them any more (some may now lie off screen).
+      // Members only metres apart need more than one pinch, so pinch on until they part (as the wheel test does).
+      const sharedByMost = () => page.evaluate((wanted) => {
+        const set = new Set(wanted);
+        const key = (item) => `${item.type || item.kind || ""}:${item.point ? item.point.x + "," + item.point.y : item.latitude + "," + item.longitude}`;
+        return Math.max(0, ...buildActiveMapMarkers(worldToScreen, false).map((marker) => marker.items.filter((item) => set.has(key(item))).length));
+      }, group.ids);
+      let shared = group.ids.length;
+      for (let i = 0; i < 5 && shared >= group.ids.length; i += 1) {
+        const key = await page.evaluate(() => panReachKey());
+        await pinchIn(group.at);
+        await waitForPanSettled(page, key);
+        shared = await sharedByMost();
       }
-      await waitForPanSettled(page, key);
-      const split = await markersHolding(page, group.ids);
-      expect(split.length, "more, smaller groups once the zoom has settled").toBeGreaterThan(together.length);
+      expect(shared, "smaller groups once the zoom has settled").toBeLessThan(group.ids.length);
       expect(await page.evaluate(() => state.freePan)).toBe(true);
     });
   }
@@ -910,6 +918,9 @@ test.describe("Free pan, the ring and zooming where you are looking", () => {
 // A real camera's vanishing point is fixed on screen: dragging a tilted map slides the ground beneath a
 // horizon that stays where it is, and the ground behind the user stays on screen.
 test.describe("Free pan, the 3D vanishing point", () => {
+  // The recentre has to be an ease for "does not step" to mean anything: reduced motion lands in one frame.
+  test.use({ contextOptions: { reducedMotion: "no-preference" } });
+
   test("dragging a tilted map slides the ground under a horizon that does not move", async ({ page }) => {
     const box = await openNearby(page, { headingUp: true });
     await page.evaluate(() => {
@@ -957,17 +968,23 @@ test.describe("Free pan, the 3D vanishing point", () => {
     await waitForFrames(page, 3);
     const jump = await page.evaluate(() => new Promise((resolve) => {
       let last = tiltHorizonCanvasY();
+      const first = last;
       let worst = 0;
+      let reach = 0;
       let frames = 0;
       const tick = () => {
         const now = tiltHorizonCanvasY();
+        reach = Math.max(reach, Math.abs(now - first));
         worst = Math.max(worst, Math.abs(now - last));
         last = now;
-        if (++frames < 40) requestAnimationFrame(tick); else resolve({ worst, dpr: pixelRatio() });
+        if (++frames < 40) requestAnimationFrame(tick); else resolve({ worst, reach });
       };
       recentreMap();
       requestAnimationFrame(tick);
     }));
-    expect(jump.worst, "no frame steps the horizon (it eases)").toBeLessThan(35 * jump.dpr);
+    // The ease lifts the horizon a little and settles it back. Whatever the frame rate, it takes that in
+    // many frames: a step would cover the whole excursion in one.
+    expect(jump.reach, "the recentre eased the horizon rather than landing in one frame").toBeGreaterThan(10);
+    expect(jump.worst / jump.reach, "no single frame covers most of the horizon's excursion").toBeLessThan(0.6);
   });
 });
