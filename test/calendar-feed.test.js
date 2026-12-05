@@ -157,6 +157,8 @@ test("the real forest events file gives the upcoming dated events on 21 November
     "bull-christmas-market-2026-11-28": "20261128T120000Z",
     "woodford-charity-christmas-bazaar-2026-11-28": "20261128T103000Z",
     "epping-christmas-market-2026-12-04": "20261204T120000Z",
+    "christmas-charity-tractor-run-2026-12-05": "20261205T160000Z",
+    "festival-of-christmas-trees-epping-2026-12-04": "20261204T123000Z",
     "highams-park-christmas-fayre-2026-12-06": "20261206T110000Z",
     "loughton-staples-road-christmas-fair-2026-12-06": "20261206T120000Z",
     "waltham-abbey-christmas-market-2026-12-12": "20261212T090000Z",
