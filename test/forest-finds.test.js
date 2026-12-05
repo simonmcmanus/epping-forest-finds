@@ -4360,7 +4360,7 @@ test("the pan-reach scan covers the visible map from its centre and is capped wh
   const zoomedIn = (() => { centreOn(app.state.viewport.scale * 40); return app.panReachFromViewport().metres; })();
   const zoomedOut = (() => { centreOn(1e-4); return app.panReachFromViewport().metres; })();
   assert.ok(zoomedIn > 0 && zoomedIn < zoomedOut, "a wider view reaches further");
-  assert.equal(zoomedOut, 3500, "and never past the cap");
+  assert.equal(zoomedOut, 12000, "and never past the cap");
 });
 
 test("the waymarked-path scan returns exactly what measuring every path would, from several origins and radii", () => {
@@ -4389,14 +4389,15 @@ test("the waymarked-path scan returns exactly what measuring every path would, f
   }
 });
 
-test("the pan-reach scan falls back to a bounded area when a corner has no ground, and rounds its centre", () => {
+test("the pan-reach scan falls back to the whole cap when a corner has no ground, and rounds its centre", () => {
   resetData(app);
   app.state.canvasLogicalWidth = 800;
   app.state.canvasLogicalHeight = 600;
   const here = app.projectLonLat(0.045123456, 51.665123456);
-  // A view whose top corners look at the sky (no ground): the area is the bounded default.
+  // A view whose top corners look at the sky (no ground): the area is the most the scan covers, so no
+  // ground on screen is left out.
   const reach = app.panReachFromViewport((x, y) => (y === 0 ? { x: NaN, y: NaN } : here));
-  assert.equal(reach.metres, 1500);
+  assert.equal(reach.metres, 12000);
   assert.equal(reach.latitude, 51.66512);
   assert.equal(reach.longitude, 0.04512);
 });

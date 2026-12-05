@@ -2319,6 +2319,8 @@ function finishRadiusGesture(options = {}) {
   // A selection the user has since opened is its own view: the Nearby refresh would replace it.
   if (!isOverviewScreenActive() && !secondaryScreenActive()) return;
   refreshNearbyRadiusView(options);
+  // The refresh fits the ring afresh: a blend still running carries on from where the camera was.
+  blendRadiusEntryView();
 }
 
 // The floor notice is the one list change a live gesture makes, and it is patched in place (one
@@ -2454,9 +2456,84 @@ function applyWalkingRadiusGesture(rawMinutes) {
   // No URL write here: it happens once, when the gesture ends (finishRadiusGesture).
   if (flagChanged) patchFloorNoticeInPlace();
   state.outOfRadiusRevealFilters = [];
+  const entering = beginRadiusEntryView();
   ensureOverviewTargetsVisible({ animate: false, durationMs: OVERVIEW_REFIT_ANIMATION_MS, force: true });
+  blendRadiusEntryView(entering);
   requestDraw();
   return floor;
+}
+
+// -- Entering a radius zoom from a camera that is not at the ring's framing ----------------------------
+//
+// A radius gesture frames the ring afresh on every step. When it begins with the camera somewhere else
+// (a recentre still easing home, a map that was zoomed out and has just been taken back), that first
+// step used to put the camera on the ring's framing in one frame: a jump from far out to close in. The
+// view the gesture begins from is kept and eased onto the ring's framing instead, in log-scale about the
+// camera origin (the screen point the heading-up rotation and the tilt turn about), so the fit stays
+// the target and the map is continuous. A camera already at the ring's framing is not touched.
+const RADIUS_ENTRY_BLEND_MS = 450;
+const RADIUS_ENTRY_BLEND_MIN_LOG_JUMP = 0.2;
+const RADIUS_ENTRY_NEW_GESTURE_GAP_MS = 400;
+let _radiusEntry = null;
+let _radiusEntryFrame = null;
+
+// Called just before a radius step is fitted: starts a new entry when this is the first step of a
+// gesture, and returns the entry holding the view the step is fitting from.
+function beginRadiusEntryView() {
+  const now = performance.now();
+  if (!_radiusEntry || now - _radiusEntry.lastAt > RADIUS_ENTRY_NEW_GESTURE_GAP_MS) {
+    _radiusEntry = { at: now, lastAt: now, from: { ...state.viewport }, origin: cameraOriginPoint(), blend: null };
+  }
+  _radiusEntry.lastAt = now;
+  return _radiusEntry;
+}
+
+function blendRadiusEntryView(entry = _radiusEntry) {
+  if (!entry || entry !== _radiusEntry || entry.blend === false || prefersReducedMotion()) return;
+  const fit = { ...state.viewport };
+  if (entry.blend == null) {
+    entry.blend = Math.abs(Math.log(fit.scale / entry.from.scale)) > RADIUS_ENTRY_BLEND_MIN_LOG_JUMP;
+    if (!entry.blend) return;
+  }
+  // Progress counts frames' time, a slow frame at most ~30fps long, so a stalled page never carries a big step.
+  const now = performance.now();
+  entry.elapsed = (entry.elapsed || 0) + Math.min(now - (entry.blendedAt == null ? now : entry.blendedAt), 34);
+  entry.blendedAt = now;
+  const t = clamp(entry.elapsed / RADIUS_ENTRY_BLEND_MS, 0, 1);
+  if (t >= 1) {
+    entry.blend = false;
+    return;
+  }
+  const weight = t * t * (3 - 2 * t);
+  const from = entry.from;
+  const scale = Math.exp(Math.log(from.scale) * (1 - weight) + Math.log(fit.scale) * weight);
+  const origin = cameraOriginPoint();
+  if (origin && entry.origin) {
+    const fromAt = { x: entry.origin.x * from.scale + from.tx, y: entry.origin.y * from.scale + from.ty };
+    const fitAt = { x: origin.x * fit.scale + fit.tx, y: origin.y * fit.scale + fit.ty };
+    state.viewport.tx = fromAt.x + (fitAt.x - fromAt.x) * weight - origin.x * scale;
+    state.viewport.ty = fromAt.y + (fitAt.y - fromAt.y) * weight - origin.y * scale;
+  } else {
+    state.viewport.tx = from.tx + (fit.tx - from.tx) * weight;
+    state.viewport.ty = from.ty + (fit.ty - from.ty) * weight;
+  }
+  state.viewport.scale = scale;
+  keepRadiusEntryBlending();
+}
+
+// The blend outlasts a gesture that has gone quiet (one wheel notch, a pinch that lets go early): every
+// frame the ring's framing is solved again and the view eased towards it until the blend is done.
+function keepRadiusEntryBlending() {
+  if (_radiusEntryFrame != null) return;
+  _radiusEntryFrame = requestAnimationFrame(() => {
+    _radiusEntryFrame = null;
+    const entry = _radiusEntry;
+    if (!entry || !entry.blend || state.freePan || state.dragging || state.selected) return;
+    if (!(isOverviewScreenActive() || secondaryScreenActive())) return;
+    ensureOverviewTargetsVisible({ animate: false, durationMs: OVERVIEW_REFIT_ANIMATION_MS, force: true });
+    blendRadiusEntryView(entry);
+    requestDraw();
+  });
 }
 
 // --- Wheel and trackpad ------------------------------------------------------------------
@@ -2693,7 +2770,7 @@ function startFreePanPinch(kind, point, distance) {
 function applyFreePanPinch(ratio, point) {
   const pinch = state.freePanPinch;
   if (!pinch || !(ratio > 0) || !Number.isFinite(ratio)) return;
-  const scale = clamp(pinch.baseScale * ratio, state.fitScale * 0.65, freePanScaleCeiling(pinch.baseScale));
+  const scale = clamp(pinch.baseScale * ratio, freePanScaleFloor(pinch.baseScale), freePanScaleCeiling(pinch.baseScale));
   const to = viewportTranslationFor(pinch.world, { x: point.x + pinch.offset.x, y: point.y + pinch.offset.y }, scale);
   state.viewport.scale = scale;
   state.viewport.tx = to.tx;
@@ -2842,10 +2919,13 @@ function returnAnchoredMapAfterDrag() {
 // screen, a tap that relocates) ends it. The pins are paused while the map is dragged and for
 // PAN_SETTLE_MS after it stops, then scanned once around what is on screen (panReachFromViewport).
 const PAN_SETTLE_MS = 250;
-// The most the pan-reach scan covers, and what it covers when a corner of the view has no ground
-// under it (a steep tilt looking at the sky). Keeps a zoomed-out view from scanning everything.
-const PAN_REACH_MAX_METRES = 3500;
-const PAN_REACH_FALLBACK_METRES = 1500;
+// The most the pan-reach scan covers (about the whole forest and its surroundings), and what it covers when
+// a corner of the view has no ground under it (a steep tilt looking at the sky): the most, so that no part
+// of what is on screen is ever left unscanned. A free-panned map cannot be zoomed out past the point where
+// the farthest corner of the canvas is beyond this (freePanScaleFloor, js/app.js), so a settled view is
+// always scanned in full and never shows a patch of pins in an otherwise empty map.
+const PAN_REACH_MAX_METRES = 12000;
+const PAN_REACH_FALLBACK_METRES = PAN_REACH_MAX_METRES;
 let _panSettleTimer = null;
 
 function freePanEligible() {
@@ -2943,7 +3023,7 @@ function panReachFromViewport(toWorld = screenToWorld) {
   return {
     latitude: Math.round(centre.latitude * 1e5) / 1e5,
     longitude: Math.round(centre.longitude * 1e5) / 1e5,
-    metres: Math.min(Math.max(Math.round(metres / 10) * 10, 10), PAN_REACH_MAX_METRES),
+    metres: Math.min(Math.max(Math.ceil(metres / 10) * 10, 10), PAN_REACH_MAX_METRES),
   };
 }
 

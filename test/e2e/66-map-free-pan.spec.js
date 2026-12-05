@@ -654,16 +654,124 @@ test.describe("Free pan, the ring and zooming where you are looking", () => {
     expect(high.scale, "zooming in never zooms out").toBeGreaterThanOrEqual(start - 1);
     // The panned map may zoom in well past the usual ceiling (so clusters can fully split), but not without limit.
     expect(high.scale).toBeLessThanOrEqual(Math.max(high.max * 48, start) + 1);
+    // Zoom out until the map stops getting smaller: it stops where everything on screen can still be scanned.
+    let previous = Infinity;
     for (let i = 0; i < 80; i += 1) {
       await page.mouse.wheel(0, 300);
       await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(resolve)));
-      if (await page.evaluate(() => state.viewport.scale / state.fitScale < 0.66)) break;
+      const now = await page.evaluate(() => state.viewport.scale);
+      if (i > 12 && Math.abs(now - previous) < 1e-6) break;
+      previous = now;
     }
     await expect.poll(() => page.evaluate(() => state.zoomChase == null), { timeout: 40000 }).toBe(true);
-    const low = await page.evaluate(() => state.viewport.scale / state.fitScale);
-    expect(low).toBeGreaterThanOrEqual(0.6499);
-    expect(low).toBeLessThanOrEqual(0.6501);
+    const low = await page.evaluate(() => state.viewport.scale);
+    expect(low, "zooming out does go a good way past the ring").toBeLessThan(start / 4);
     expect(await page.evaluate(() => state.freePan)).toBe(true);
+  });
+
+  // How far the corners of the canvas are from the middle of the map, in metres, as the map draws them.
+  const visibleReachMetres = (page) => page.evaluate(() => {
+    const w = state.canvasLogicalWidth;
+    const h = state.canvasLogicalHeight;
+    const centre = unprojectPoint(screenToWorld(w / 2, h / 2));
+    let farthest = 0;
+    for (const [x, y] of [[0, 0], [w, 0], [w, h], [0, h]]) {
+      const corner = unprojectPoint(screenToWorld(x, y));
+      farthest = Math.max(farthest, distanceMetres(centre.latitude, centre.longitude, corner.latitude, corner.longitude));
+    }
+    return farthest;
+  });
+
+  test("zoomed right out, the pins are scanned for everything on screen, never just a small patch of it", async ({ page }) => {
+    test.setTimeout(240000);
+    const box = await openNearby(page);
+    await dragMap(page, box, -100, 30);
+    await waitForPanSettled(page);
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    for (let i = 0; i < 40; i += 1) {
+      await page.mouse.wheel(0, 300);
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(resolve)));
+    }
+    await expect.poll(() => page.evaluate(() => state.zoomChase == null), { timeout: 40000 }).toBe(true);
+    await waitForPanSettled(page, null);
+    await expect.poll(() => page.evaluate(() => !markerGroupingPaused() && mapPinFadeOpacity() === 1 && state.panReach != null)).toBe(true);
+    const reach = await page.evaluate(() => ({ ...state.panReach }));
+    const visible = await visibleReachMetres(page);
+    expect(reach.metres, "the scan reaches the farthest corner of the screen").toBeGreaterThanOrEqual(visible - 15);
+    const centre = await page.evaluate(() => {
+      const c = unprojectPoint(screenToWorld(state.canvasLogicalWidth / 2, state.canvasLogicalHeight / 2));
+      return { latitude: c.latitude, longitude: c.longitude };
+    });
+    expect(Math.abs(reach.latitude - centre.latitude)).toBeLessThan(0.0001);
+    expect(Math.abs(reach.longitude - centre.longitude)).toBeLessThan(0.0001);
+  });
+
+  test("a pinch out stops where the whole screen can still be scanned", async ({ page }) => {
+    const box = await openNearby(page);
+    await dragMap(page, box, -100, 30);
+    await waitForPanSettled(page);
+    await touch(page, [["pointerdown", 6301, -150, 0], ["pointerdown", 6302, 150, 0]]);
+    for (const spread of [100, 50, 20, 6, 2]) {
+      await touch(page, [["pointermove", 6301, -spread, 0], ["pointermove", 6302, spread, 0]]);
+      await waitForFrames(page, 1);
+    }
+    await touch(page, [["pointerup", 6302, 2, 0], ["pointerup", 6301, -2, 0]]);
+    await waitForPanSettled(page);
+    const reach = await page.evaluate(() => ({ ...state.panReach }));
+    expect(reach.metres).toBeGreaterThanOrEqual((await visibleReachMetres(page)) - 15);
+  });
+
+  test("zooming right after the recentre has started does not jump the camera", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    const box = await openNearby(page);
+    await dragMap(page, box, -100, 30);
+    await waitForPanSettled(page);
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height * 0.3);
+    for (let i = 0; i < 8; i += 1) { await page.mouse.wheel(0, 300); await waitForFrames(page, 2); }
+    await expect.poll(() => page.evaluate(() => state.zoomChase == null)).toBe(true);
+    await page.getByRole("button", { name: "Recentre map" }).click();
+    // Mid-ease, with the camera well short of the framing it is heading for, a two-finger pinch begins.
+    const frames = await page.evaluate(() => new Promise((resolve) => {
+      const canvas = els.canvas;
+      canvas.setPointerCapture = () => {};
+      canvas.releasePointerCapture = () => {};
+      const rect = canvas.getBoundingClientRect();
+      const send = (type, id, dx) => canvas.dispatchEvent(new PointerEvent(type, {
+        pointerId: id, clientX: rect.left + rect.width / 2 + dx, clientY: rect.top + rect.height * 0.3,
+        bubbles: true, cancelable: true, pointerType: "touch",
+      }));
+      const scales = [];
+      let started = false;
+      let waited = 0;
+      const tick = () => {
+        waited += 1;
+        const ease = state.viewportAnimationTo;
+        if (!started && ease && state.viewport.scale < ease.scale / 1.8) {
+          started = true;
+          scales.push(state.viewport.scale);
+          send("pointerdown", 6401, -40);
+          send("pointerdown", 6402, 40);
+        } else if (started) {
+          const spread = 40 + scales.length * 2;
+          send("pointermove", 6401, -spread);
+          send("pointermove", 6402, spread);
+          scales.push(state.viewport.scale);
+        } else if (waited > 120) {
+          scales.push(NaN);
+        }
+        if (scales.length >= 12 || waited > 120) {
+          send("pointerup", 6402, 80);
+          send("pointerup", 6401, -80);
+          resolve(scales);
+          return;
+        }
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    }));
+    expect(frames.every(Number.isFinite), "the pinch began mid-ease").toBe(true);
+    const steps = frames.slice(1).map((scale, i) => Math.abs(Math.log(scale / frames[i])));
+    expect(Math.max(...steps), "no frame changes the zoom by more than a pinch of a few pixels would").toBeLessThan(Math.log(1.5));
   });
 
   test("a two-finger pinch right after a drag zooms the map about the midpoint, not the radius", async ({ page }) => {

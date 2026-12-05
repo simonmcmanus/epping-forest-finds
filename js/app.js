@@ -2236,7 +2236,7 @@ function zoomAtNow(factor, screenPoint) {
   const heading = priorChase && Number.isFinite(priorChase.target) ? priorChase.target : state.viewport.scale;
   // The nearby framing can already sit past the usual ceiling: zooming in on a panned map never shrinks it.
   const ceiling = state.freePan ? freePanScaleCeiling(heading) : state.fitScale * 220;
-  const target = clamp(heading * factor, state.fitScale * 0.65, ceiling);
+  const target = clamp(heading * factor, state.freePan ? freePanScaleFloor(heading) : state.fitScale * 0.65, ceiling);
   const last = priorChase ? priorChase.last : null;
   const now = performance.now();
   const world = screenToWorld(screenPoint.x, screenPoint.y);
@@ -2263,6 +2263,25 @@ const FREE_PAN_ZOOM_CEILING_FACTOR = 48;
 function freePanScaleCeiling(current) {
   // Scales are in device pixels and a pin box is 44 CSS pixels, so the ceiling follows the pixel ratio.
   return Math.max(state.fitScale * 220 * FREE_PAN_ZOOM_CEILING_FACTOR * Math.max(1, pixelRatio()), current);
+}
+
+// How far a free-panned map can be zoomed out: the forest-wide framing at 0.65x, but never so far that the
+// farthest corner of the canvas is beyond what the pan-reach scan covers (PAN_REACH_MAX_METRES, js/nav.js).
+// Beyond that the scan would stop short of the screen and leave large areas looking empty. Never above where
+// the camera already is, so zooming out cannot snap the view in.
+function freePanScaleFloor(current) {
+  const base = state.fitScale * 0.65;
+  const width = state.canvasLogicalWidth;
+  const height = state.canvasLogicalHeight;
+  if (!(width > 0 && height > 0)) return Math.min(base, current);
+  let latitude = state.userLocation ? state.userLocation.latitude : 51.66;
+  const centre = screenToWorld(width / 2, height / 2);
+  if (centre && Number.isFinite(centre.x) && Number.isFinite(centre.y)) {
+    const at = unprojectPoint(centre);
+    if (Number.isFinite(at.latitude)) latitude = at.latitude;
+  }
+  const covered = (Math.hypot(width, height) / 2) * metresPerWorldUnit(latitude) / PAN_REACH_MAX_METRES;
+  return Math.min(Math.max(base, covered), current);
 }
 
 // The pan that keeps `world` under `screenPoint` at `scale`. A held heading-up rotation turns the map
