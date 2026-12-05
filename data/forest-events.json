@@ -118,6 +118,39 @@
       "locationSource": "nominatim: Epping High Street"
     },
     {
+      "id": "festival-of-christmas-trees-epping-2026-12-04",
+      "title": "Festival of Christmas Trees",
+      "place": "St John's Church, St Johns Road, Epping, CM16 5DN",
+      "date": "2026-12-04",
+      "body": "Friday 4 to Monday 7 December: a festival of decorated Christmas trees at St John's Church, Epping. Opening times: Friday 12.30pm to 8pm, Saturday 10am to 4pm, Sunday 11.30am to 3.30pm, Monday 10am to 12pm. Admission: adults £3.50; children (0 to 16) and students free.",
+      "sources": [
+        {
+          "label": "Visit Epping Forest event listing",
+          "url": "https://www.visiteppingforest.org/events/whats-on/festival-of-christmas-trees-p1957011"
+        }
+      ],
+      "lastVerified": "2026-12-05",
+      "startTime": "12:30",
+      "lat": 51.698709,
+      "lon": 0.11052,
+      "locationSource": "nominatim: St John the Baptist Church, St Johns Road, Epping"
+    },
+    {
+      "id": "christmas-charity-tractor-run-2026-12-05",
+      "title": "Christmas Charity Tractor Run",
+      "place": "Starts at R.W. Crawford, Writtle, CM1 3SS; route to Chipping Ongar and back",
+      "date": "2026-12-05",
+      "body": "Saturday 5 December: a Christmas charity tractor run in aid of Essex and Herts Air Ambulance. The convoy leaves R.W. Crawford, Writtle (CM1 3SS) at about 4pm, with a route to Chipping Ongar and back.",
+      "sources": [
+        {
+          "label": "Visit Epping Forest event listing",
+          "url": "https://www.visiteppingforest.org/events/whats-on/christmas-charity-tractor-run-p2126651"
+        }
+      ],
+      "lastVerified": "2026-12-05",
+      "startTime": "16:00"
+    },
+    {
       "id": "highams-park-christmas-fayre-2026-12-06",
       "title": "Highams Park Christmas Fayre",
       "place": "Highams Park",
