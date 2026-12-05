@@ -3169,6 +3169,14 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   background: var(--surface-panel-body);
   padding-bottom: 18px;
   padding-top: 14px;
+  /* Grow to the sheet edge so a tall scroll area never shows the soft header tone below the body. */
+  flex: 1 0 auto;
+}
+
+.inspector-screen {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
 }
 
 .search-screen {
