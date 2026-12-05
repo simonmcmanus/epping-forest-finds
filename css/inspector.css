@@ -104,7 +104,7 @@
   gap: 8px;
   /* An inset card rather than a full-width band, so it reads as a temporary notice laid over
      the sheet instead of part of its permanent chrome. */
-  margin: 12px 12px 0;
+  margin: 12px 12px 6px;
   padding: 8px 8px 8px 10px;
   border: 1px solid rgba(var(--forest-rgb), 0.2);
   border-radius: 12px;
@@ -1830,7 +1830,7 @@ textarea.report-textarea {
 .inspector {
   border: 1px solid rgba(36, 72, 52, 0.14);
   border-radius: 18px;
-  background: rgba(255, 255, 255, 0.965);
+  background: var(--surface-soft);
   box-shadow: 0 22px 52px rgba(26, 58, 39, 0.17), 0 3px 12px rgba(26, 58, 39, 0.08);
 }
 
@@ -3110,6 +3110,21 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   box-shadow: var(--inspector-shadow);
 }
 
+/* One header tone on every inspector screen: the sheet chrome (and the transparent location-screen title over it)
+   is --surface-soft; the Nearby list body alone steps lighter (--surface-nearby-list). */
+.inspector {
+  background: var(--surface-soft);
+}
+
+/* A little more air under each Nearby row than the shared tile gap (5px + 4px). */
+.inspector.nearby-overview .nearest-list {
+  gap: calc(var(--tile-gap) + 4px);
+}
+
+.inspector.nearby-overview .inspector-body {
+  background: var(--surface-nearby-list);
+}
+
 .inspector-title-section {
   background: var(--surface-soft);
   border-bottom: 1px solid var(--border-soft);
@@ -3165,10 +3180,15 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 
 .search-field {
   padding: 4px;
-  border: 1px solid var(--border-accent);
+  border: 2px solid var(--border-accent);
   border-radius: 16px;
-  background: var(--surface-tint);
+  background: var(--surface);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 3px 10px rgba(27, 65, 43, 0.05);
+}
+
+.search-field:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 4px rgba(var(--accent-rgb), 0.18);
 }
 
 .search-field-icon {
