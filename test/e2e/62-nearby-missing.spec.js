@@ -513,7 +513,10 @@ test.describe("Nearby: something missing from here", () => {
         return 0.2126 * r + 0.7152 * g + 0.0722 * b;
       };
       const fg = lum(getComputedStyle(small).color);
-      const bg = lum(getComputedStyle(button).backgroundColor === "rgba(0, 0, 0, 0)" ? "rgb(255,255,255)" : getComputedStyle(button).backgroundColor);
+      // The button sits on the host's white; where it paints no fill of its own, the host's background is what the hint is read against.
+      const fill = getComputedStyle(button).backgroundColor;
+      const clear = (() => { const probe = document.createElement("span"); probe.style.color = "transparent"; host.appendChild(probe); const c = getComputedStyle(probe).color; probe.remove(); return c; })();
+      const bg = lum(fill === clear ? getComputedStyle(host).backgroundColor : fill);
       const opacity = Number(getComputedStyle(button).opacity);
       const ratio = (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05);
       host.remove();

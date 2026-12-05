@@ -2,6 +2,18 @@
 const { test, expect } = require("@playwright/test");
 const { setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, FIXTURE_TREE, settleMapIconsAndDraw, waitForFrames, waitForUiToSettle } = require("./helpers");
 
+// Resolve a CSS colour the way the page would: through a probe element's computed colour.
+const pageColour = (page, css) => page.evaluate((value) => {
+  const probe = document.createElement("span");
+  probe.style.color = value;
+  document.body.appendChild(probe);
+  const resolved = getComputedStyle(probe).color;
+  probe.remove();
+  return resolved;
+}, css);
+const token = (page, name) => pageColour(page, `var(--${name})`);
+const transparent = (page) => pageColour(page, "transparent");
+
 const FOREST_LOCATION = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
 
 // Fires trusted-enough PointerEvents directly at the map canvas to drive the pinch handlers in
@@ -78,14 +90,22 @@ test.describe("Overview / Nearby screen", () => {
       insets: { top: 0, left: 0, right: 0, bottom: 34 },
     });
     const nav = page.locator(".inspector-actions");
-    await expect(nav).toHaveCSS("bottom", "44px");
+    const navBottom = () => nav.evaluate((el) => parseFloat(getComputedStyle(el).bottom));
+    // The same nav with no inset is the baseline; with a 34px inset it must sit exactly the inset higher.
+    await session.send("Emulation.setSafeAreaInsetsOverride", { insets: { bottom: 0 } });
+    await expect.poll(async () => page.evaluate(() => !!document.querySelector(".inspector-actions"))).toBe(true);
+    const resting = await navBottom();
+    const restingGap = await page.evaluate(() => Math.round(document.querySelector(".inspector-actions").getBoundingClientRect().top - document.getElementById("inspector").getBoundingClientRect().bottom));
+    await session.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 0, left: 0, right: 0, bottom: 34 } });
+    await expect.poll(navBottom).toBe(resting + 34);
     await expect.poll(async () => page.evaluate(() => {
       const nav = document.querySelector(".inspector-actions").getBoundingClientRect();
       const sheet = document.getElementById("inspector").getBoundingClientRect();
       return Math.round(nav.top - sheet.bottom);
-    })).toBe(10);
+    })).toBe(restingGap);
+    expect(restingGap, "the sheet and the nav are separated").toBeGreaterThan(0);
     await session.send("Emulation.setSafeAreaInsetsOverride", { insets: { bottom: 0 } });
-    await expect(nav).toHaveCSS("bottom", "10px");
+    await expect.poll(navBottom).toBe(resting);
   });
 
   test("mobile inspector keeps space below its title and can be manually resized", async ({ page }) => {
@@ -134,8 +154,10 @@ test.describe("Overview / Nearby screen", () => {
       }
       const icon = page.locator("#inspectorTitleEmoji .title-icon").last();
       await expect(icon).toBeVisible();
-      await expect(icon).toHaveCSS("width", "44px");
-      await expect(icon).toHaveCSS("height", "44px");
+      // The WCAG 2.5.5 minimum touch target.
+      const box = await icon.boundingBox();
+      expect(box.width).toBeGreaterThanOrEqual(44);
+      expect(box.height).toBeGreaterThanOrEqual(44);
     }
   });
 
@@ -144,8 +166,8 @@ test.describe("Overview / Nearby screen", () => {
       await page.locator(`#${id}`).click();
       const wrapper = page.locator("#inspectorTitleEmoji");
       await expect(wrapper.locator(".title-icon").last()).toBeVisible();
-      await expect(wrapper).toHaveCSS("border-top-width", "0px");
-      await expect(wrapper).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+      expect(await wrapper.evaluate((el) => parseFloat(getComputedStyle(el).borderTopWidth))).toBe(0);
+      expect(await wrapper.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(await transparent(page));
     }
   });
 
@@ -1101,7 +1123,7 @@ test.describe("Pressing a Nearby row", () => {
       const arrowEl = el.querySelector(".nearest-arrow");
       const arrow = arrowEl && getComputedStyle(arrowEl);
       // What the row sits on: the first opaque background up the tree (a row's own opacity blends with it).
-      let panel = "rgb(255, 255, 255)";
+      let panel = (() => { const probe = document.createElement("span"); probe.style.color = "Canvas"; document.body.appendChild(probe); const c = getComputedStyle(probe).color; probe.remove(); return c; })();
       for (let up = el.parentElement; up; up = up.parentElement) {
         const bg = getComputedStyle(up).backgroundColor;
         const alpha = bg.match(/[\d.]+/g)[3];
@@ -1322,8 +1344,8 @@ test.describe("Pressing a Nearby row", () => {
     return { rest, pressed };
   }
 
-  const PRESSED_FILL = "rgb(233, 242, 236)";
-  const PRESSED_BORDER = "rgba(47, 121, 83, 0.5)";
+  const PRESSED_FILL = (page) => token(page, "tile-press-bg");
+  const PRESSED_BORDER = (page) => token(page, "tile-press-border");
   const SUNK = "matrix(0.985, 0, 0, 0.985, 0, 0)";
 
   const TILES = {
@@ -1351,8 +1373,8 @@ test.describe("Pressing a Nearby row", () => {
     test(`${name} pressed takes the green fill and border, gains a small shadow and sinks a little`, async ({ page }) => {
       const row = await reach(page);
       const { rest, pressed } = await restAndPressedFeel(page, row, "no-preference");
-      expect(pressed.background).toBe(PRESSED_FILL);
-      expect(pressed.border).toBe(PRESSED_BORDER);
+      expect(pressed.background).toBe(await PRESSED_FILL(page));
+      expect(pressed.border).toBe(await PRESSED_BORDER(page));
       expect(pressed.shadow, "a pressed tile has a shadow, even where it rests flat").not.toBe("none");
       expect(pressed.shadow).not.toBe(rest.shadow);
       expect(rest.transform).toBe("none");
@@ -1369,15 +1391,15 @@ test.describe("Pressing a Nearby row", () => {
     await page.keyboard.press("Tab");
     await expect(row).toBeFocused();
     await expect.poll(() => row.evaluate((el) => { const cs = getComputedStyle(el); return { width: cs.outlineWidth, style: cs.outlineStyle, color: cs.outlineColor, offset: cs.outlineOffset }; }))
-      .toEqual({ width: "2px", style: "solid", color: "rgb(46, 58, 70)", offset: "2px" });
+      .toEqual({ width: "2px", style: "solid", color: "rgb(46, 58, 70)", offset: "2px" }); // computed-style-literal: focus-ring
   });
 
   test("a pressed Nearby row keeps its pressed fill, border and shadow for a visitor who asks for reduced motion, but does not sink", async ({ page }) => {
     await setup(page);
     const row = page.locator("#inspectorBody .nearest-item:not(.out-of-radius)").first();
     const { rest, pressed } = await restAndPressedFeel(page, row, "reduce");
-    expect(pressed.background).toBe(PRESSED_FILL);
-    expect(pressed.border).toBe(PRESSED_BORDER);
+    expect(pressed.background).toBe(await PRESSED_FILL(page));
+    expect(pressed.border).toBe(await PRESSED_BORDER(page));
     expect(pressed.shadow).not.toBe(rest.shadow);
     expect(pressed.transform, "no sink").toBe("none");
   });

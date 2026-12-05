@@ -2,6 +2,18 @@
 const { test, expect } = require("@playwright/test");
 const { skipOnboarding, mockCowApi, settleMapIconsAndDraw, waitForUiToSettle } = require("./helpers");
 
+// Resolve a CSS colour the way the page would: through a probe element's computed colour.
+const pageColour = (page, css) => page.evaluate((value) => {
+  const probe = document.createElement("span");
+  probe.style.color = value;
+  document.body.appendChild(probe);
+  const resolved = getComputedStyle(probe).color;
+  probe.remove();
+  return resolved;
+}, css);
+const token = (page, name) => pageColour(page, `var(--${name})`);
+const transparent = (page) => pageColour(page, "transparent");
+
 test.describe("Loading experience", () => {
   test.beforeEach(async ({ page }) => {
     await skipOnboarding(page);
@@ -74,7 +86,7 @@ test.describe("Loading experience", () => {
     expect(indicators.decoded).toEqual([true, true]);
     expect(indicators.animation).toBe("none");
     expect(indicators.width).toBeGreaterThanOrEqual(20);
-    expect(indicators.background).toBe("rgba(0, 0, 0, 0)");
+    expect(indicators.background).toBe(await transparent(page));
   });
 
   test("overlay dismisses automatically after all steps complete", async ({ page }) => {
