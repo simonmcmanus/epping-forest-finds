@@ -2,7 +2,7 @@
 // Deliberate, user-triggered camera moves that cover real distance get the cinematic zoom-out arc;
 // small moves and continuous camera work (GPS follow, drag return) stay a plain ease.
 const { test, expect } = require("@playwright/test");
-const { setup, tapCanvasPoint, waitForUiToSettle, waitForFrames } = require("./helpers");
+const { setup, holdRingFraming, tapCanvasPoint, waitForUiToSettle, waitForFrames } = require("./helpers");
 
 const FOREST_LOCATION = { latitude: 51.6650, longitude: 0.0450, accuracy: 10 };
 
@@ -173,6 +173,7 @@ test.describe("A far selection from an expanded group, held up (heading-up)", ()
     // The user has browsed about 1.5 km away from where they stand, so the camera origin is still
     // sliding from that browse point back to the user when the group is picked and the place chosen.
     await setup(page, "/nearby");
+    await holdRingFraming(page);
     await page.evaluate(() => navigateInApp("/nearby/pubs/#near=51.655204,0.065731&label=Far"));
     await page.waitForFunction(() => state.nearbyAnchor != null);
     await waitForUiToSettle(page);
@@ -218,6 +219,9 @@ test.describe("A far selection from an expanded group, held up (heading-up)", ()
     // The user has browsed about 1.5 km away from where they stand, so the camera origin is still
     // sliding from that browse point back to the user when the group is picked and the place chosen.
     await setup(page, "/nearby");
+    // A browse holds the zoom the reader had: the walking ring here, as on a reader who has zoomed out (the default frame is
+    // the five-row frame, too tight for the far spot's pubs to stand as a group).
+    await holdRingFraming(page);
     await page.evaluate(() => navigateInApp("/nearby/pubs/#near=51.655204,0.065731&label=Far"));
     await page.waitForFunction(() => state.nearbyAnchor != null);
     await waitForUiToSettle(page);

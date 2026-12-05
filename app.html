@@ -188,6 +188,13 @@
         </div>
       </div>
 
+      <!-- "Zoom to nearest N": returns Nearby's auto zoom after the reader has zoomed the map by hand
+           (pinch, wheel, trackpad; see nearbyFrameRadiusMetres, js/app.js). It sits before the sheet so
+           it is not last in tab order, and shows only on plain Nearby. The status line announces it
+           politely when it appears. -->
+      <button id="nearbyZoomButton" class="nearby-zoom-button" type="button" hidden><svg class="app-icon nearby-zoom-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/></svg><span class="nearby-zoom-label">Zoom to nearest</span></button>
+      <p id="nearbyZoomStatus" class="nearby-zoom-status" role="status" aria-live="polite"></p>
+
       <aside id="inspector" class="inspector" aria-live="polite">
         <div id="inspectorDragHandle" class="inspector-drag-handle" role="separator" aria-orientation="horizontal" aria-label="Drag to resize panel" aria-valuemin="20" aria-valuemax="85" aria-valuenow="50" tabindex="0"></div>
         <!-- Lives in the inspector chrome rather than in the Nearby list's own HTML so the way

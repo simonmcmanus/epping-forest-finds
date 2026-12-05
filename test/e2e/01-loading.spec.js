@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, settleMapIconsAndDraw, waitForUiToSettle } = require("./helpers");
+const { skipOnboarding, mockCowApi, settleMapIconsAndDraw, waitForNearbyDataLanded, waitForUiToSettle } = require("./helpers");
 
 test.describe("Loading experience", () => {
   test.beforeEach(async ({ page }) => {
@@ -168,6 +168,7 @@ test.describe("Loading experience", () => {
     await page.route("**/api/community/overlay", (route) => route.abort("failed")); // pre-feature pixels: the overlay never lands, so no tree carries the cue
     await page.goto("/nearby");
     await page.waitForFunction(() => { const el = document.getElementById("loadingOverlay"); return !el || el.hidden === true; }, { timeout: 30_000 });
+    await waitForNearbyDataLanded(page); // the camera has taken its one snap onto the five-row frame
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("map-ready.png", { fullPage: false });

@@ -1442,6 +1442,8 @@ function setupSearchAndNavHandlers() {
     applyRouteFromUrl();
   });
 
+  if (els.nearbyZoomButton) els.nearbyZoomButton.addEventListener("click", () => zoomToNearestRows());
+
   if (els.nearbyAnchorBar) {
     els.nearbyAnchorBar.addEventListener("click", (event) => {
       if (event.target.closest("[data-action='reset-nearby-anchor']")) clearNearbyAnchor();
@@ -1611,6 +1613,8 @@ function refreshNearbyRadiusView(options = {}) {
 
 function applyWalkingRadiusChange(minutes, options = {}) {
   if (state.walkingDistanceMinutes === minutes) return;
+  const previousMinutes = state.walkingDistanceMinutes;
+  const leavingGroup = Boolean(state.clusterExpanded);
   state.walkingDistanceMinutes = minutes;
   state.nearbyFilterChangeOrigin = null;
   syncLiveQueryStringForScreen();
@@ -1624,6 +1628,9 @@ function applyWalkingRadiusChange(minutes, options = {}) {
   // ensureWalkingRadiusCoversNearest) already refuses to run in that case, so this never fires
   // mid-expansion on its own.
   exitClusterExpansion({ restoreRadius: false, forgetInHistory: true });
+  // A hold taken at the group tap described the zoom before the camera framed the group: re-derive it from what is on
+  // screen, against the radius it had, so closing Settings lands on that zoom scaled by the new radius, not a stale one.
+  if (leavingGroup && state.nearbyAutoZoomOff) holdNearbyZoomAtCurrentScale(previousMinutes);
   state.outOfRadiusRevealFilters = [];
   refreshNearbyRadiusView(options);
 }
@@ -1721,6 +1728,9 @@ function syncSettingsWalkSlider() {
 // walking-radius circle still on screen and moves the map behind it -- so the camera itself is
 // re-derived per frame from the interpolated origin and must not also be animated here.
 function setNearbyAnchor(latitude, longitude, point, label = null) {
+  // Browsing a spot keeps the zoom you have: auto zoom stands down, so the slide moves the map
+  // behind a framing that does not change (see markNearbyAutoZoomOff). Not a zoom gesture: it ends with the browse.
+  markNearbyAutoZoomOff(false);
   startNearbyOriginTransition(nearbyRenderOriginPoint());
   state.nearbyAnchor = { latitude, longitude, point, label };
   // Same reasoning as applyWalkingRadiusChange: moving the browse point is the user choosing
@@ -1736,10 +1746,14 @@ function setNearbyAnchor(latitude, longitude, point, label = null) {
 // focusNearbyOnClusterGroup folds an anchor move and a radius change together for a cluster tap,
 // rather than calling each of those two functions in turn and refreshing twice.
 function focusNearbyWithinWalkMinutes(latitude, longitude, minutes, label = null) {
+  const hadSelection = Boolean(state.selected);
   state.selected = null;
   clearSelectionClusterRecord();
   springInspectorBack();
   startNearbyOriginTransition(nearbyRenderOriginPoint());
+  // A browse view holds the zoom the reader had -- but not the zoom of a place that was open (that is not a Nearby
+  // framing, and the radius is about to change): browsing from a place frames the walking ring, as it always did.
+  holdZoomForBrowse(hadSelection);
   state.nearbyAnchor = { latitude, longitude, point: projectLonLat(longitude, latitude), label };
   state.walkingDistanceMinutes = minutes;
   state.outOfRadiusRevealFilters = [];
@@ -1820,9 +1834,12 @@ function restoreNearbyAnchorFromHistory() {
     } else {
       startNearbyOriginTransition(nearbyRenderOriginPoint());
     }
+    if (snapshot) markNearbyAutoZoomOff(false); // Back or Forward onto a browse view holds the zoom, like the first visit
     state.nearbyAnchor = snapshot
       ? { latitude: snapshot.latitude, longitude: snapshot.longitude, point: projectLonLat(snapshot.longitude, snapshot.latitude) }
       : null;
+    // Back to your own position: auto zoom is back before the refit below, so it frames the five rows.
+    if (!snapshot) releaseBrowseNearbyZoom();
     state.outOfRadiusRevealFilters = [];
     if (cluster) {
       // Back/Forward onto an entry written while a group was expanded: expand it again with the
@@ -1921,7 +1938,11 @@ function clusterFocusTarget(items) {
 // rewritten without the group, so a later Back/Forward onto it shows the plain view the reader
 // was last on instead of re-expanding a group they had left. Callers that navigate to a *new*
 // entry (picking a place, opening a screen) must not: the entry being left keeps its group.
-function exitClusterExpansion({ restoreRadius = true, forgetInHistory = false } = {}) {
+//
+// carryZoom: true only for a wheel (or trackpad) zoom over the group, the reader taking the zoom while the camera is on
+// the group's own fit. Every other exit (Back, the reset bar, a tap on open ground, opening a place) keeps the hold the
+// browse already had. The pinch and the radius slider re-derive the hold themselves, against the radius they apply.
+function exitClusterExpansion({ restoreRadius = true, forgetInHistory = false, carryZoom = false } = {}) {
   if (!state.clusterExpanded) return;
   state.clusterExpanded = null;
   const previousRadius = state.preClusterWalkingDistanceMinutes;
@@ -1929,6 +1950,13 @@ function exitClusterExpansion({ restoreRadius = true, forgetInHistory = false } 
   if (restoreRadius && previousRadius != null) {
     state.walkingDistanceMinutes = previousRadius;
   }
+  // The hold taken at a group tap from plain Nearby carries no scale (the camera was about to frame the group). A wheel
+  // over the group on a browse that goes on re-derives it from the zoom on screen now, against the radius that applies
+  // from here, so the camera carries on from what the reader sees instead of jumping on the first tick.
+  if (carryZoom && state.nearbyAutoZoomOff && state.nearbyAnchor) holdNearbyZoomAtCurrentScale(state.walkingDistanceMinutes);
+  // With the group gone, a browse that has no browse point left gives its held zoom back before whatever refit follows
+  // (a no-op while a browse point remains).
+  releaseBrowseNearbyZoom();
   if (forgetInHistory) refreshHistoryEntryAnchorSnapshot();
 }
 
@@ -1974,6 +2002,7 @@ function focusNearbyOnClusterGroup(cluster) {
   // grows into the ring, and like every programmatic move the old set fades out once and the fresh
   // set reveals once after the last leg lands (markerGroupingPaused).
   startNearbyOriginTransition(drawnOrigin, drawnPivot);
+  markNearbyAutoZoomOff(false, { carryScale: false }); // the camera frames the group: nothing to carry
   state.nearbyAnchor = { latitude: center.latitude, longitude: center.longitude, point: centerPoint };
   state.walkingDistanceMinutes = targetMinutes;
   state.outOfRadiusRevealFilters = [];
@@ -2017,6 +2046,9 @@ function clearNearbyAnchor() {
   // ground is (focusNearbyOnMapPoint) -- left set, the list/map stayed narrowed to a group with
   // no relation to wherever GPS-based browsing resumes.
   exitClusterExpansion();
+  // Back to your own position: auto zoom is back (a group that was expanded is left first, or the plain-Nearby check
+  // would decline) before the refit below, so it frames the five rows.
+  releaseBrowseNearbyZoom();
   refreshNearbyRadiusView({ animate: false });
   pushNearbyAnchorHistory();
 }
@@ -2134,6 +2166,7 @@ function focusNearbyOnMapPoint(lonLat, worldPoint) {
     // Without this, the anchor snapped to the new point while the camera refit started from the
     // old origin, producing a brief jump when leaving a selected location.
     startNearbyOriginTransition(nearbyRenderOriginPoint());
+    holdZoomForBrowse(hasRealSelection());
     state.nearbyAnchor = { latitude: lonLat.latitude, longitude: lonLat.longitude, point: worldPoint };
     refreshNearestTreeForNearbyOrigin();
     goToInitialView();
@@ -2431,7 +2464,19 @@ function applyWalkingRadiusGesture(rawMinutes) {
   // cluster changed state.walkingDistanceMinutes (and the ring's own drawn size) while
   // nearbyCameraFitPoints/overviewItemsForActiveFilter kept fitting and listing the cluster's
   // own members regardless -- the camera and list silently stopped tracking the gesture.
+  const leavingGroup = Boolean(state.clusterExpanded);
   exitClusterExpansion({ restoreRadius: false, forgetInHistory: true });
+  // The gesture really changes the radius, so the reader has taken the zoom on plain Nearby: auto zoom stands down,
+  // here and not when the gesture starts (two fingers resting on the map, or a wheel pinned against the floor,
+  // change nothing). Before the radius moves, so the camera carries on from the scale it has.
+  if (leavingGroup && state.nearbyAutoZoomOff && nearbyPlainFramingApplies()) {
+    // The hold was taken at the group tap, before the camera framed the group: re-derive it from the zoom on screen now.
+    state.nearbyZoomOffByGesture = true;
+    holdNearbyZoomAtCurrentScale(minutes); // the radius jumps to `minutes` now (the floor can clamp it): keep what is on screen
+    syncNearbyZoomButton();
+  } else {
+    markNearbyAutoZoomOff();
+  }
   state.walkingDistanceMinutes = minutes;
   // No URL write here: it happens once, when the gesture ends (finishRadiusGesture).
   if (flagChanged) patchFloorNoticeInPlace();
@@ -2897,7 +2942,7 @@ function setupMapCanvasHandlers() {
     // the ring and list with the refit blocked, and nothing would put the camera right afterwards.
     if (state.anchoredDragHold) return;
     state.clusterZoomed = false;
-    exitClusterExpansion({ forgetInHistory: true });
+    exitClusterExpansion({ forgetInHistory: true, carryZoom: true });
     if (zoomInputResizesNearbyRadius()) {
       updateNearbyRadiusWheel(event);
       return;
@@ -2987,20 +3032,60 @@ function updateMapHoverState(screen) {
   els.canvas.style.cursor = (cluster || hit.type !== "none") ? "pointer" : "";
 }
 
+// Runs `callback` once the sheet's own height has settled: a keyboard resize or an un-minimize animates it, and the Nearby
+// return button's room depends on the final size. transitionend bubbles from the sheet's descendants, so only the sheet's
+// own height or max-height counts; the timer covers a sheet that has no transition to run (reduced motion, no change).
+// The timer starts before the sheet's first frame, and a slow frame can leave the 420 ms transition running past it: a
+// height transition still running when it fires is waited for, so the callback never measures the sheet part-way.
+// (This replaces onInspectorHeightTransitionEnd, which the inspector no longer has.)
+const INSPECTOR_HEIGHT_SETTLE_TIMEOUT_MS = 480;
+
+function runningInspectorHeightTransitions() {
+  if (typeof els.inspector.getAnimations !== "function") return [];
+  return els.inspector.getAnimations().filter((animation) => animation.playState !== "finished"
+    && (animation.transitionProperty === "height" || animation.transitionProperty === "max-height"));
+}
+
+function afterInspectorHeightSettles(callback) {
+  let fired = false;
+  const fire = () => {
+    if (fired) return;
+    fired = true;
+    els.inspector.removeEventListener("transitionend", onEnd);
+    callback();
+  };
+  function onEnd(event) {
+    if (event.target !== els.inspector) return;
+    if (event.propertyName !== "max-height" && event.propertyName !== "height") return;
+    fire();
+  }
+  els.inspector.addEventListener("transitionend", onEnd);
+  setTimeout(() => {
+    if (fired) return;
+    const running = runningInspectorHeightTransitions();
+    if (!running.length) { fire(); return; }
+    // A cancelled transition rejects `finished`: it is over all the same.
+    Promise.all(running.map((animation) => animation.finished.catch(() => {}))).then(fire);
+  }, INSPECTOR_HEIGHT_SETTLE_TIMEOUT_MS);
+}
+
 function setupInspectorDragResize() {
   const dragHandle = els.inspectorDragHandle;
   if (!dragHandle) return;
-  function isBottomSheetLayout() {
-    return window.innerWidth <= 760
-      || window.matchMedia("(orientation: landscape) and (pointer: coarse) and (max-height: 500px)").matches;
-  }
-
   function setInspectorHeight(percent) {
     if (!isBottomSheetLayout()) return;
     const clamped = Math.max(20, Math.min(85, percent));
     state.inspectorHeightPercent = clamped;
     els.inspector.style.setProperty("--inspector-height", `${clamped}%`);
+    // The Nearby return button is a sibling of the sheet, not a child: it reads the same height from the stage.
+    if (els.mapStage) els.mapStage.style.setProperty("--inspector-height", `${clamped}%`);
     dragHandle.setAttribute("aria-valuenow", String(Math.round(clamped)));
+    // A tall sheet can leave the Nearby return button no clear map: re-check it as the sheet moves (a drag asks for no
+    // draw), and again once the height transition (a keyboard resize animates) has settled.
+    if (typeof syncNearbyZoomButton === "function") {
+      syncNearbyZoomButton();
+      if (!state.inspectorDragging) afterInspectorHeightSettles(() => syncNearbyZoomButton());
+    }
   }
 
   function recenterMap(options = {}) {
@@ -3033,6 +3118,8 @@ function setupInspectorDragResize() {
     dragHandle.classList.remove("dragging");
     if (event && event.pointerId != null) releasePointerSafely(dragHandle, event.pointerId);
     recenterMap({ animate: true, durationMs: 240 });
+    // The height settles after the drag: re-check the Nearby return button against the settled sheet.
+    afterInspectorHeightSettles(() => { if (typeof syncNearbyZoomButton === "function") syncNearbyZoomButton(); });
   }
 
   dragHandle.addEventListener("pointerdown", (event) => {
@@ -3057,6 +3144,8 @@ function setupInspectorDragResize() {
 
   dragHandle.addEventListener("pointerup", finishResize);
   dragHandle.addEventListener("pointercancel", finishResize);
+  // A lost capture (the pointer taken by the system) ends the drag too: a stale flag would hold off the load snap for good.
+  dragHandle.addEventListener("lostpointercapture", finishResize);
 
   dragHandle.addEventListener("keydown", (event) => {
     if (!isBottomSheetLayout()) return;
@@ -3075,6 +3164,7 @@ function setupInspectorDragResize() {
   window.addEventListener("resize", () => {
     if (!isBottomSheetLayout() && state.inspectorHeightPercent !== null) {
       els.inspector.style.removeProperty("--inspector-height");
+      if (els.mapStage) els.mapStage.style.removeProperty("--inspector-height");
       state.inspectorHeightPercent = null;
       dragHandle.setAttribute("aria-valuenow", "50");
     }
@@ -3087,8 +3177,17 @@ function setupInspectorDragResize() {
 function restoreInspectorDefaultHeight() {
   if (state.inspectorHeightPercent === null) return;
   els.inspector.style.removeProperty("--inspector-height");
+  // setInspectorHeight also writes the height on the stage (the Nearby return button reads it there), and the sheet
+  // inherits it from the stage: clearing only the sheet's own left the sheet at the dragged height.
+  if (els.mapStage) els.mapStage.style.removeProperty("--inspector-height");
   state.inspectorHeightPercent = null;
   if (els.inspectorDragHandle) els.inspectorDragHandle.setAttribute("aria-valuenow", "50");
+  // The Nearby return button's room changes with the sheet: re-check it from a draw, now and once the height has settled.
+  // Not by calling syncNearbyZoomButton here: nearly every caller (a place picked, a search result, Back onto a browse spot)
+  // has just cleared the browse point and the selection and is about to set the next ones, and a sync in that gap reads
+  // as a finished browse and gives the browse's held zoom back (releaseBrowseNearbyZoom). A draw runs once the caller is done.
+  requestDraw();
+  afterInspectorHeightSettles(() => requestDraw());
 }
 
 // A screen change or a place selection returns the sheet to its expanded default: not minimised, and
@@ -3142,6 +3241,14 @@ function setInspectorMinimized(minimized, options = {}) {
   } else if (!wasMinimized && minimized) {
     requestDraw();
   }
+  // The Nearby return button's room depends on the sheet's final size: re-check it once the sheet has grown or shrunk
+  // (un-minimizing on plain Nearby requests no draw of its own).
+  if (wasMinimized !== Boolean(minimized)) {
+    afterInspectorHeightSettles(() => {
+      if (typeof syncNearbyZoomButton === "function") syncNearbyZoomButton();
+      requestDraw();
+    });
+  }
   if (typeof updateCompassOverlay === "function") updateCompassOverlay();
 }
 
@@ -3165,6 +3272,8 @@ function nearbyRetap() {
   // Nearby was already the screen, so goToInitialView never ran: while boot still waits on data, this tap is
   // still the reader declining the launch place that data is about to open.
   if (routerBooting && routeApplyDepth === 0) readerLeftLaunchScreen = true;
+  // Tapping Nearby while on it is a fresh visit: auto zoom is on again.
+  resetNearbyAutoZoom();
   if (els.inspector.classList.contains("minimized")) {
     springInspectorBack();
     selectOverview(false);
@@ -3254,6 +3363,8 @@ function goToInitialView(updateHash = true, { enterAnimated = true } = {}) {
   // The Nearby button always shows the real list. A landing's server-rendered list is kept only
   // while the reader is still on that landing (selectOverview's own check), so clear it here.
   _serverRenderedNearbyList = false;
+  // A browse that ended while a place was open gives its held zoom back here, before the refit below.
+  releaseBrowseNearbyZoom();
   selectOverview(enterAnimated);
   springInspectorBack();
   // The sheet expands and the camera moves together, the camera aimed at the sheet's settled

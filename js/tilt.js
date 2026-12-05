@@ -169,7 +169,7 @@ function tiltRampedAnchor(isSelected, useFinalBrowseState = false) {
 // what it draws each frame has to match that frame's own (still-blending) anchor, not where
 // the anchor will eventually land.
 function tiltAvailableAheadCssPx(useFinalBrowseState = false) {
-  const focusRect = bestVisibleCanvasRect();
+  const focusRect = bestVisibleCanvasRect({ assumeInspectorOpen: tiltFitAssumesInspectorOpen });
   const isSelected = selectedNavigationHeadingUpActive();
   const anchor = headingUpAnchorFraction(isSelected, useFinalBrowseState);
   // max(anchor, 1 - anchor) alone still dips as low as 0.5 for a destination

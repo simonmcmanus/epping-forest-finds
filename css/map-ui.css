@@ -111,6 +111,7 @@ a.nearest-item {
    just the first line -- a bigger icon reads clearly without the row itself
    growing taller than the two lines of text next to it already are. */
 .nearest-icon {
+  position: relative;
   flex-shrink: 0;
   width: 44px;
   height: 44px;
@@ -510,4 +511,78 @@ a.nearest-item {
 @keyframes compass-calibration-wiggle {
   0%, 100% { transform: rotate(-18deg); }
   50% { transform: rotate(18deg); }
+}
+
+/* "Zoom to nearest N" (#nearbyZoomButton, app.html): puts Nearby's auto zoom back after the reader has
+   zoomed the map by hand. Bottom-left so it is under the thumb and clear of anything on the right.
+   On desktop it sits in the bottom-left corner of the map, away from the side panel; on the phone
+   layouts it rides just above the bottom sheet (same height expression as .inspector above, so it
+   follows a dragged sheet height) and is held inside the screen when the sheet is tall. It wraps
+   rather than overflowing when text is enlarged. */
+.nearby-zoom-button {
+  position: absolute;
+  left: 14px;
+  bottom: calc(14px + var(--safe-bottom));
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  max-width: calc(100% - 28px - min(390px, calc(100vw - 28px)) - 14px);
+  padding: 0 16px 0 12px;
+  border: 1px solid var(--nav-edge);
+  border-radius: 22px;
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 800;
+  text-align: left;
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(12px);
+  cursor: pointer;
+}
+
+.nearby-zoom-button[hidden] {
+  display: none;
+}
+
+.nearby-zoom-icon {
+  width: 22px;
+  height: 22px;
+  flex: 0 0 auto;
+}
+
+.nearby-zoom-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (orientation: landscape) and (pointer: coarse) and (max-height: 500px),
+(max-width: 760px) {
+  .nearby-zoom-button {
+    max-width: calc(100% - 28px);
+    bottom: min(
+      calc(10px + var(--safe-bottom) + var(--nav-bar-h) + 10px
+        + min(var(--inspector-height, 50%), calc(100% - var(--nav-bar-h) - 10px - var(--safe-bottom))) + 10px),
+      calc(100% - 44px - 14px - var(--safe-top))
+    );
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .nearby-zoom-button:not([hidden]) {
+    animation: nearby-zoom-in 180ms ease-out;
+  }
+}
+
+@keyframes nearby-zoom-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
 }

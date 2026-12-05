@@ -623,7 +623,7 @@ test.describe("Overview / Nearby screen", () => {
   test.describe("Camera framing", () => {
     test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
 
-    // The Nearby camera frames the walking-radius circle and nothing else. Earlier designs
+    // The Nearby camera frames one circle around you (the five nearest rows' frame) and nothing else. Earlier designs
     // fitted the nearby item cluster, so the camera chased whichever matches happened to be
     // nearest: zoomed in past the ring and clipped it when they were clustered close, zoomed
     // out past it when one sat near the edge.
@@ -638,7 +638,8 @@ test.describe("Overview / Nearby screen", () => {
         const outside = ring.filter((s) => (
           s.x < rect.x || s.x > rect.x + rect.width || s.y < rect.y || s.y > rect.y + rect.height
         )).length;
-        const radiusPx = walkingRadiusWorldUnits() * state.viewport.scale;
+        // The circle the camera frames (the five nearest rows' frame, or the ring when there are no rows).
+        const radiusPx = cameraRadiusWorldUnits() * state.viewport.scale;
         const corners = [
           { x: rect.x, y: rect.y },
           { x: rect.x + rect.width, y: rect.y },

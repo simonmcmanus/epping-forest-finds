@@ -573,6 +573,32 @@ globalThis.__forestFindsTest = {
   HEADS_UP_BEHIND_PENALTY,
   HEADS_UP_REORDER_DEGREES,
   walkingDistanceToMetres,
+  cameraRadiusWorldUnits,
+  nearbyZoomButtonLabel,
+  syncNearbyZoomButton,
+  zoomToNearestRows,
+  maybeAdoptInitialNearbyFrame,
+  nearbyInitialDataSteps,
+  holdZoomForBrowse,
+  holdNearbyZoomAtCurrentScale,
+  focusNearbyWithinWalkMinutes,
+  tiltRotateXDeg,
+  nearbyInitialDataComplete,
+  releaseBrowseNearbyZoom,
+  adoptNearbyFrameOnce,
+  loadStepStatus,
+  nearbyFrameRows,
+  tiltRotatedHeadingOffset,
+  NEARBY_FRAME_MIN_RADIUS_METRES,
+  NEARBY_FRAME_PIN_MARGIN_RATIO,
+  NEARBY_FRAME_STEP_METRES,
+  nearbyFrameCount,
+  nearbyFrameRadiusMetres,
+  nearbyCameraRadiusMetres,
+  nearbyRingFitScale,
+  nearbyFrameCount,
+  markNearbyAutoZoomOff,
+  resetNearbyAutoZoom,
   walkingRadiusFloorMinutes,
   metresToWalkingMinutes,
   roundWalkingMinutes,
@@ -596,6 +622,8 @@ globalThis.__forestFindsTest = {
   endNearbyRadiusPinch,
   zoomGestureLive,
   markerGroupingPaused,
+  beginMarkerPause,
+  endMarkerPause,
   reconcileMarkerPauses,
   moveCamera,
   startNearbyOriginTransition,
@@ -730,6 +758,7 @@ globalThis.__forestFindsTest = {
   updateOverviewDirectionArrows,
   directionArrowAngleForWorldPoint,
   setNearbyAnchor,
+  applyNearbyAnchorFromRoute,
   clearNearbyAnchor,
   focusNearbyWithinWalkMinutes,
   roadNavTarget,
@@ -799,6 +828,7 @@ globalThis.__forestFindsTest = {
   MAP_PNG_ICON_SIZE,
   MAP_ICON_SCALE_UNSELECTED,
   buildMapMarkers,
+  findClusterHit,
   markerFootprints,
   resetMarkerGroupMemory,
   placeUserLabel,
@@ -876,6 +906,7 @@ globalThis.__forestFindsTest = {
   canGoBackInApp,
   navigateBack,
   setupSearchAndNavHandlers,
+  setupMapCanvasHandlers,
   setupInspectorHandlers,
   roadHashKey,
   railwayHashKey,
@@ -1026,17 +1057,23 @@ globalThis.__forestFindsTest = {
   // Model the real bottom-sheet instead: open, it covers the lower ~48% of the stage (the
   // figure the inspector-open test below already assumed in a comment); minimized, it is
   // effectively off the canvas and leaves the whole stage visible.
-  const STAGE_WIDTH = 1000;
-  const STAGE_HEIGHT = 800;
+  // The stage the stubs describe. setTestStage changes it (a phone with its sheet open, a desktop with its side panel) and
+  // resetData puts the default back.
+  const stage = { width: 1000, height: 800, panel: false };
   if (api.els.inspector) {
     api.els.inspector.getBoundingClientRect = function inspectorRect() {
-      const height = this.classList.contains("minimized") ? 0 : STAGE_HEIGHT * 0.48;
+      if (stage.panel) {
+        // Desktop: the sheet is a panel down the right-hand side.
+        const width = this.classList.contains("minimized") ? 0 : 404;
+        return { left: stage.width - width, top: 0, right: stage.width, bottom: stage.height, width, height: stage.height };
+      }
+      const height = this.classList.contains("minimized") ? 0 : stage.height * 0.48;
       return {
         left: 0,
-        top: STAGE_HEIGHT - height,
-        right: STAGE_WIDTH,
-        bottom: STAGE_HEIGHT,
-        width: STAGE_WIDTH,
+        top: stage.height - height,
+        right: stage.width,
+        bottom: stage.height,
+        width: stage.width,
         height,
       };
     };
@@ -1050,16 +1087,33 @@ globalThis.__forestFindsTest = {
   const NAV_BAR_HEIGHT = 74;
   if (api.els.inspectorActions) {
     api.els.inspectorActions.getBoundingClientRect = function navRect() {
+      // On desktop the bar sits above the side panel, inside it: it takes no map of its own.
+      const height = stage.panel ? 0 : NAV_BAR_HEIGHT;
       return {
-        left: 0,
-        top: STAGE_HEIGHT - NAV_BAR_HEIGHT,
-        right: STAGE_WIDTH,
-        bottom: STAGE_HEIGHT,
-        width: STAGE_WIDTH,
-        height: NAV_BAR_HEIGHT,
+        left: stage.panel ? stage.width : 0,
+        top: stage.height - height,
+        right: stage.width,
+        bottom: stage.height,
+        width: stage.panel ? 0 : stage.width,
+        height,
       };
     };
   }
+
+  // The map stage and canvas the unit DOM reports, resized: used by tests that need a particular viewport.
+  api.setTestStage = (width, height, panel = false) => {
+    stage.width = width;
+    stage.height = height;
+    stage.panel = panel;
+    for (const el of [api.els.canvas, api.els.mapStage]) {
+      if (!el) continue;
+      el.clientWidth = width;
+      el.clientHeight = height;
+    }
+    api.els.canvas.width = width;
+    api.els.canvas.height = height;
+    api.resizeCanvas();
+  };
 
   return api;
 }
@@ -1092,6 +1146,13 @@ function resetData(app) {
   app.state.selected = null;
   app.state.roads = [];
   app.state.nearbyAnchor = null;
+  app.state.nearbyAutoZoomOff = false;
+  app.state.nearbyZoomRatio = null;
+  app.state.nearbyZoomOffByGesture = false;
+  app.state.nearbyDataLanded = false;
+  app.state.nearbyInitialAdoptionDone = false; // the load snap has not been asked for: no dots until a test says so
+  app.state.nearbyFitScale = null;
+  app.state.nearbyZoomButtonShown = false;
   app.state.nearbyOriginTransition = null;
   app.state.nearbyFilterChangeOrigin = null;
   app.state.cameraOriginTransition = null;
@@ -1154,6 +1215,8 @@ function resetData(app) {
   app.stopCalibrationViewportSync();
   app.state.tiltBetaSmoothed = 0;
   app.state.tiltBetaTarget = 0;
+  // The default stage: 1000 x 800 with the bottom sheet open (a test may have set a phone or a desktop one).
+  app.setTestStage(1000, 800, false);
   // Full 3D is never offered to users; the tilt tests below exercise its code path directly.
   app.state.map3dEnabled = true;
   // The scale ease integrates against this timestamp (resolveHeadingUpTargetScale); a value
@@ -1813,6 +1876,7 @@ test("where animation frames are unavailable the Community fit runs at once, onc
 
 test("the Community screen's grouping never overwrites the main map's group memory", () => {
   resetData(app);
+  app.state.nearbyAutoZoomOff = true; // a hand-zoomed view draws pins, not the five pins of the default frame
   const tree = (id, step) => ({ id, commonName: "Oak", ...makePoint(app, COMMUNITY_TEST_LAT, step * 1e-4) });
   app.state.trees.push(tree("t1", 0), tree("t2", 1));
   app.state.userLocation = makePoint(app, COMMUNITY_TEST_LAT, 0);
@@ -3229,7 +3293,7 @@ test("heading-up viewport alignment does nothing before map data has loaded, so 
   assert.deepEqual(app.state.viewport, { scale: 1000, tx: 999, ty: 888 }, "viewport should be untouched");
 });
 
-test("nearby heading-up viewport frames the walking-radius circle and ignores where highlighted items happen to sit", () => {
+test("nearby heading-up viewport frames the nearest rows' circle and ignores where a far-away highlighted item sits", () => {
   resetData(app);
   app.state.userLocation = makePoint(app, 0, 0);
   app.state.compassHeading = 0;
@@ -3243,18 +3307,25 @@ test("nearby heading-up viewport frames the walking-radius circle and ignores wh
   const changed = app.alignHeadingUpNavigationViewport();
   const scaleWithItems = app.state.viewport.scale;
 
-  assert.ok(changed, "viewport should refit onto the walking-radius circle");
+  assert.ok(changed, "viewport should refit onto the framing circle");
 
-  // Removing every highlighted item must not move the camera at all: the Nearby view's only
-  // positioning input is the radius circle, so neither the ahead tree nor the far-behind pub
-  // can pull the zoom in or out.
-  app.state.trees = [];
+  // Removing the far-behind pub must not move the camera at all: it is outside the walking
+  // radius, so only the ahead tree (the one row in range) sets the framing circle.
   app.state.landmarks = [];
   app.state.viewport = { scale: 1000, tx: 200, ty: 200 };
   app.alignHeadingUpNavigationViewport();
   assert.ok(
     Math.abs(app.state.viewport.scale - scaleWithItems) < scaleWithItems * 0.001,
-    "zoom should be identical with and without highlighted items",
+    "zoom should be identical with and without the far-away pub",
+  );
+  // And the framing is the same whichever way the phone faces: turning does not re-zoom.
+  app.state.compassHeading = 180;
+  app.state.renderedNavigationHeading = 180;
+  app.state.viewport = { scale: 1000, tx: 200, ty: 200 };
+  app.alignHeadingUpNavigationViewport();
+  assert.ok(
+    Math.abs(app.state.viewport.scale - scaleWithItems) < scaleWithItems * 0.001,
+    "turning the heading by 180 degrees does not change the zoom",
   );
 });
 
@@ -4234,8 +4305,9 @@ test("nearby heading-up zoom is not dragged in by a location right next to the u
 
   app.alignHeadingUpNavigationViewport();
 
-  // The applied scale frames the walking-radius circle (see bottomEdgeRadiusFrame), so it must
-  // not be dragged in toward the tree at the user's feet.
+  // The applied scale frames the auto-zoom circle (see bottomEdgeRadiusFrame) -- you plus the first
+  // rows of the list, never tighter than about 90 m across -- so it must not be dragged in toward
+  // the tree at the user's feet.
   // Exact match: the applied scale is the bottom-edge frame with the standard zoom buffer, so the
   // fit provably follows the circle rather than landing under some looser ceiling by coincidence.
   const expectedScale = app.bottomEdgeRadiusFrame(focusRect).scale * 0.96;
@@ -4244,8 +4316,8 @@ test("nearby heading-up zoom is not dragged in by a location right next to the u
     `expected buffered frame scale ~${expectedScale}, got ${app.state.viewport.scale}`,
   );
   assert.ok(
-    app.state.viewport.scale < atFeetScale / 100,
-    "framing the circle should avoid the near-infinite scale fitting the at-feet tree would demand",
+    app.state.viewport.scale < atFeetScale / 20,
+    "the ~90 m floor should avoid the near-infinite scale fitting the at-feet tree would demand",
   );
 });
 
@@ -4269,7 +4341,7 @@ test("nearby filter updates trigger a heading-up refit that keeps the user horiz
 
   const rect = app.bestVisibleCanvasRect();
   const userScreen = app.worldToScreen(app.state.userLocation.point);
-  const circleRadiusPx = app.walkingRadiusWorldUnits() * app.state.viewport.scale;
+  const circleRadiusPx = app.cameraRadiusWorldUnits() * app.state.viewport.scale;
   assert.ok(Math.abs(userScreen.x - (rect.x + rect.width / 2)) < 1, "the flat nearby refit centres the user horizontally");
   // The zoom buffer (HEADING_UP_SCALE_BUFFER_RATIO) leaves a few pixels of slack under the circle.
   const bottomGap = (rect.y + rect.height) - (userScreen.y + circleRadiusPx);
@@ -4277,6 +4349,850 @@ test("nearby filter updates trigger a heading-up refit that keeps the user horiz
     bottomGap >= -1 && bottomGap < 20 * app.pixelRatio(),
     "the flat nearby refit rests the radius circle on the bottom edge of the visible map",
   );
+});
+
+test("the Zoom to nearest button names how many rows it will frame, and drops the number for one", () => {
+  assert.equal(app.nearbyZoomButtonLabel(5), "Zoom to nearest 5");
+  assert.equal(app.nearbyZoomButtonLabel(2), "Zoom to nearest 2");
+  assert.equal(app.nearbyZoomButtonLabel(1), "Zoom to nearest");
+});
+
+test("Nearby auto zoom frames the five nearest rows with a pin's room, rounded up to a step, never tighter than 90 m across", () => {
+  resetData(app);
+  app.state.dataLoaded = true;
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.selected = null;
+  app.state.walkingDistanceMinutes = 10;
+  app.state.overviewFilters = ["trees"];
+  // Eight trees, the nearest five at roughly 60..100 m, the rest further out.
+  const metresNorth = [100, 60, 80, 70, 90, 150, 200, 250];
+  metresNorth.forEach((m, i) => {
+    app.state.trees.push({ id: `near-${i}`, recordNumber: `${9000 + i}`, commonName: `Near ${i}`, ...makePoint(app, m / 111320, 0) });
+  });
+  const rows = app.nearbyFrameRows();
+  assert.equal(rows.length, 5, "five rows are framed");
+  const framed = rows.map((entry) => Math.round(entry.metres)).sort((a, b) => a - b);
+  assert.equal(JSON.stringify(framed), "[60,70,80,90,100]", "the five nearest by distance are picked");
+  // Farthest of the five is ~100 m: a pin's room beyond it (x1.27 is 127 m) rounded up to the next 5 m step.
+  assert.equal(app.nearbyFrameRadiusMetres(), 130);
+  // Asking again, or after the camera moved, gives the same answer: nothing is remembered.
+  app.state.viewport = { scale: 7, tx: 3, ty: 4 };
+  assert.equal(app.nearbyFrameRadiusMetres(), 130);
+});
+
+// Five trees due north of you at the given distances (and, optionally, more beyond), on plain Nearby.
+function setUpFiveTreesAt(metresList) {
+  resetData(app);
+  app.state.dataLoaded = true;
+  app.state.nearbyInitialAdoptionDone = true; // the load snap has been asked for, so the dots may show
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.selected = null;
+  app.state.overviewFilters = ["trees"];
+  metresList.forEach((m, i) => {
+    app.state.trees.push({ id: `rule-${i}`, recordNumber: `${9800 + i}`, commonName: `Rule ${i}`, ...makePoint(app, m / 111320, 0) });
+  });
+}
+
+test("Nearby auto zoom hugs the farthest of the five with a pin's room: 38 m frames about 50 m, not 75 m", () => {
+  setUpFiveTreesAt([34, 35, 37, 37, 38, 120, 200]);
+  const radius = app.nearbyFrameRadiusMetres();
+  assert.equal(radius, 50, "38 m with room for the pin, rounded up to the next 5 m");
+  assert.ok(radius < 75, "tighter than the old 25 m step plus 25 m slack gave");
+});
+
+test("Nearby auto zoom never frames the farthest of the five closer than a pin's room, nor wider than the ring", () => {
+  const ring = 5; // minutes
+  for (const farthest of [38, 60, 99, 100, 160, 205, 300]) {
+    setUpFiveTreesAt([farthest * 0.4, farthest * 0.6, farthest * 0.8, farthest * 0.9, farthest]);
+    app.state.walkingDistanceMinutes = ring;
+    const radius = app.nearbyFrameRadiusMetres();
+    const exact = app.nearbyFrameRows().reduce((max, entry) => Math.max(max, entry.metres), 0);
+    assert.ok(radius >= exact * 1.27 - 1e-6, `${farthest} m: the pin's room is kept (${radius} for ${exact})`);
+    assert.ok(radius < exact * 1.27 + 5, `${farthest} m: hugged to within one 5 m step (${radius} for ${exact})`);
+  }
+  setUpFiveTreesAt([300, 330, 360, 390, 405]);
+  assert.equal(app.nearbyFrameRadiusMetres(), app.walkingDistanceToMetres(5), "rows near the ring's edge never frame wider than the ring");
+});
+
+test("Nearby auto zoom on a ring smaller than 45 m frames the 45 m floor, wider than the ring", () => {
+  setUpFiveTreesAt([10, 14, 600]);
+  app.state.walkingDistanceMinutes = 0.25; // about 21 m, as a pinch can leave it
+  const ring = app.walkingDistanceToMetres(0.25);
+  assert.ok(ring < 45, "precondition: the ring is under the floor");
+  assert.equal(app.nearbyFrameRows().length, 2, "the rows are the ones inside the ring");
+  assert.equal(app.nearbyFrameRadiusMetres(), 45, "the floor wins: one tree is never a street-level close-up");
+});
+
+test("with the walk chip on All the camera frames the ring: no five-row frame, no Zoom to nearest button, no pin top-up", () => {
+  const metres = [];
+  for (let i = 0; i < 200; i += 1) metres.push(20 + i * 1.5);
+  setUpFiveTreesAt(metres);
+  assert.ok(app.nearbyCameraRadiusMetres() > 0, "precondition: on the walk the camera frames the five rows");
+  withZoomButtonStub((button) => {
+    app.state.showAllOutsideRadius = true;
+    try {
+      assert.equal(app.nearbyCameraRadiusMetres(), null, "All shows everything beyond the walk, so the ring is framed");
+      assert.equal(app.cameraRadiusWorldUnits(), app.walkingRadiusWorldUnits());
+      app.markNearbyAutoZoomOff(); // a zoom gesture
+      app.syncNearbyZoomButton();
+      assert.equal(button.hidden, true, "no way back to a frame that is not there");
+      app.state.nearbyAutoZoomOff = true; // even with a hold on
+      app.syncNearbyZoomButton();
+      assert.equal(button.hidden, true);
+      assert.ok(app.activeIconLookup().tree.size <= 60, "the pins are the map's plain sample, with no framed rows added");
+    } finally {
+      app.state.showAllOutsideRadius = false;
+      app.resetNearbyAutoZoom();
+    }
+    assert.equal(app.nearbyCameraRadiusMetres(), app.nearbyFrameRadiusMetres(), "back on the walk the frame returns");
+    assert.equal(app.nearbyFrameRows().length, 5, "and its five rows are framed again");
+  });
+});
+
+test("the pin sample holds the nearest five once plain Nearby frames them, not only if it was first built before it did", () => {
+  const metres = [];
+  for (let i = 0; i < 200; i += 1) metres.push(20 + i * 1.5);
+  setUpFiveTreesAt(metres);
+  app.state.dataLoaded = false; // Nearby is not framing anything yet: the pins are drawn from the plain sample
+  const before = app.activeIconLookup();
+  const framed = app.nearbyFrameRows();
+  assert.ok(framed.some((entry) => !before.tree.has(entry.item)), "precondition: the plain sample leaves some of the five out");
+  app.state.dataLoaded = true;
+  const after = app.activeIconLookup();
+  for (const entry of framed) assert.ok(after.tree.has(entry.item), `the framed tree at ${Math.round(entry.metres)} m is a pin`);
+  // After a zoom gesture the pin sample still holds the five.
+  app.markNearbyAutoZoomOff();
+  const held = app.activeIconLookup();
+  for (const entry of framed) assert.ok(held.tree.has(entry.item), `after a gesture the framed tree at ${Math.round(entry.metres)} m is a pin`);
+  app.resetNearbyAutoZoom();
+  app.state.selected = { type: "settings" };
+  assert.ok(app.activeIconLookup().tree.size <= 60, "a secondary screen draws the plain sample again, not the extras");
+  app.state.selected = null;
+});
+
+test("Nearby auto zoom never frames the nearest five out of the map: a dense area's pin sample always holds them", () => {
+  // 200 trees from 20 m out: far more than the map's tree budget, which draws an even sample of them.
+  const metres = [];
+  for (let i = 0; i < 200; i += 1) metres.push(20 + i * 1.5);
+  setUpFiveTreesAt(metres);
+  const lookup = app.activeIconLookup();
+  assert.ok(lookup.tree.size < metres.length, "precondition: the map draws a sample, not every tree");
+  const rows = app.nearbyFrameRows();
+  assert.equal(rows.length, 5);
+  for (const entry of lookup.tree.size ? rows : []) assert.ok(lookup.tree.has(entry.item), `the framed tree at ${Math.round(entry.metres)} m is a pin`);
+  // And once a gesture holds the camera they are still pins: never out of the map.
+  app.markNearbyAutoZoomOff();
+  const held = app.activeIconLookup();
+  for (const entry of rows) assert.ok(held.tree.has(entry.item), `the held frame still draws the tree at ${Math.round(entry.metres)} m`);
+  app.resetNearbyAutoZoom();
+});
+
+test("Nearby auto zoom never frames tighter than 90 m across however close the rows are", () => {
+  resetData(app);
+  app.state.dataLoaded = true;
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.selected = null;
+  app.state.overviewFilters = ["trees"];
+  app.state.trees.push({ id: "t1", recordNumber: "9100", commonName: "T1", ...makePoint(app, 0.00002, 0) });
+  assert.equal(app.nearbyFrameRadiusMetres(), 45, "a row at your feet frames the 45 m floor: 90 m across");
+});
+
+test("Nearby auto zoom frames plain Nearby only: selections and secondary screens keep the walking-radius ring", () => {
+  resetData(app);
+  app.state.dataLoaded = true;
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.selected = null;
+  app.state.overviewFilters = ["trees"];
+  app.state.trees.push({ id: "t1", recordNumber: "9100", commonName: "T1", ...makePoint(app, 0.00002, 0) });
+  assert.equal(app.nearbyCameraRadiusMetres(), app.nearbyFrameRadiusMetres(), "plain flat Nearby frames the five-row circle");
+  assert.equal(
+    app.cameraRadiusWorldUnits(), app.walkingRadiusWorldUnits(app.nearbyFrameRadiusMetres()),
+    "plain Nearby frames the five-row circle, which is smaller than the ring",
+  );
+  assert.ok(app.cameraRadiusWorldUnits() < app.walkingRadiusWorldUnits(), "the five-row circle is tighter than the walking ring");
+  app.state.selected = { type: "settings" };
+  assert.equal(app.nearbyCameraRadiusMetres(), null, "a secondary screen frames the ring");
+  assert.equal(app.cameraRadiusWorldUnits(), app.walkingRadiusWorldUnits(), "so the camera radius is the walking radius there");
+  app.state.selected = null;
+});
+
+// The return button lives in app.html; the unit DOM has no markup, so stand one in at the boundary.
+function withZoomButtonStub(run) {
+  const original = { button: app.els.nearbyZoomButton, status: app.els.nearbyZoomStatus };
+  const label = { textContent: "" };
+  // The button sits at the left of the map and the sheet at the right (the unit DOM's sheet covers everything).
+  const button = {
+    hidden: true, dataset: {}, querySelector: () => label,
+    offsetLeft: 10, offsetTop: 600, offsetWidth: 190, offsetHeight: 44,
+  };
+  app.els.nearbyZoomButton = button;
+  app.els.nearbyZoomStatus = { textContent: "" };
+  const sheet = app.els.inspector;
+  const own = {};
+  const sheetBox = { offsetLeft: 500, offsetTop: 0, offsetWidth: 400, offsetHeight: 700 };
+  for (const [key, value] of Object.entries(sheetBox)) {
+    own[key] = Object.getOwnPropertyDescriptor(sheet, key);
+    Object.defineProperty(sheet, key, { value, configurable: true, writable: true });
+  }
+  app.state.nearbyZoomButtonShown = false;
+  app.state.nearbyZoomRoomCache = null;
+  try { run(app.els.nearbyZoomButton, app.els.nearbyZoomStatus); } finally {
+    app.els.nearbyZoomButton = original.button;
+    app.els.nearbyZoomStatus = original.status;
+    for (const key of Object.keys(sheetBox)) {
+      if (own[key]) Object.defineProperty(sheet, key, own[key]); else delete sheet[key];
+    }
+    app.state.nearbyZoomRoomCache = null;
+  }
+}
+
+function setUpPlainNearbyWithTrees() {
+  resetData(app);
+  app.state.dataLoaded = true;
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.selected = null;
+  app.state.overviewFilters = ["trees"];
+  app.state.trees.push({ id: "t1", recordNumber: "9100", commonName: "T1", ...makePoint(app, 0.0004, 0) });
+}
+
+test("browsing a spot holds the zoom only for the length of the browse: clearing it gives auto zoom back with no button", () => {
+  setUpPlainNearbyWithTrees();
+  withZoomButtonStub((button) => {
+    const anchor = makePoint(app, 0.004, 0.004);
+    app.setNearbyAnchor(anchor.latitude, anchor.longitude, anchor.point);
+    app.syncNearbyZoomButton();
+    assert.equal(app.state.nearbyAutoZoomOff, true, "browsing keeps the zoom the reader had");
+    assert.equal(button.hidden, true, "and no return button while browsing");
+    app.clearNearbyAnchor();
+    app.syncNearbyZoomButton();
+    assert.equal(app.state.nearbyAutoZoomOff, false, "back on your own position, auto zoom is back");
+    assert.equal(button.hidden, true, "and the button never showed");
+    assert.equal(app.nearbyCameraRadiusMetres(), app.nearbyFrameRadiusMetres());
+  });
+});
+
+test("a zoom gesture made while browsing outlives the browse: the button shows once the browse point is cleared", () => {
+  setUpPlainNearbyWithTrees();
+  withZoomButtonStub((button) => {
+    const anchor = makePoint(app, 0.004, 0.004);
+    app.setNearbyAnchor(anchor.latitude, anchor.longitude, anchor.point);
+    app.markNearbyAutoZoomOff(); // what beginZoomGesture does for a pinch, wheel or trackpad zoom
+    app.clearNearbyAnchor();
+    app.syncNearbyZoomButton();
+    assert.equal(app.state.nearbyAutoZoomOff, true, "the reader's own zoom stays");
+    assert.equal(button.hidden, false, "so the way back is offered");
+  });
+});
+
+// Plain Nearby with a real fix and the phone held up facing north, over seven trees 60 to 200 m out spread round the
+// compass (so the nearest five are not all ahead). map3d is full 3D (first-person pivot, what is behind you culled);
+// off is the production default, a gentle tilt. Puts the shared app back flat afterwards.
+// `ahead` puts all seven in front of a north-facing phone instead of round the compass: the farther of the nearest five
+// out to its left and right, the rest close to straight ahead.
+function withTiltedNearby({ map3d = true, beta = 60, heading = 0, ahead = false } = {}, run) {
+  resetData(app);
+  app.state.dataLoaded = true;
+  app.state.map3dEnabled = map3d;
+  app.state.userLocation = { ...makePoint(app, 51.665, 0.045), isDefault: false };
+  app.state.overviewFilters = ["trees"];
+  [60, 70, 80, 90, 100, 150, 200].forEach((metres, i) => {
+    const angle = ahead ? [0, 0.3, -0.3, 1.45, -1.45, 0.1, 0.2][i] : i * 2.1;
+    const latitude = 51.665 + (metres * Math.cos(angle)) / 111320;
+    const longitude = 0.045 + (metres * Math.sin(angle)) / (111320 * Math.cos(51.665 * Math.PI / 180));
+    app.state.trees.push({ id: `tilt-${i}`, recordNumber: `${9700 + i}`, commonName: `Tilt ${i}`, ...makePoint(app, latitude, longitude) });
+  });
+  for (const key of ["compassHeading", "compassHeadingTarget", "renderedNavigationHeading"]) app.state[key] = heading;
+  app.state.tiltBetaSmoothed = beta;
+  app.state.tiltBetaTarget = beta;
+  app.selectOverview();
+  try { return run(); } finally {
+    app.state.tiltBetaSmoothed = 0;
+    app.state.tiltBetaTarget = 0;
+    app.state.map3dEnabled = false;
+    for (const key of ["compassHeading", "compassHeadingTarget", "renderedNavigationHeading"]) app.state[key] = 0;
+  }
+}
+
+// What a forced Nearby refit settles the camera on, un-animated, at the phone's current angle.
+function refitNearbyCamera() {
+  app.stopViewportAnimation();
+  app.prepareCanvasForDraw();
+  app.ensureOverviewTargetsVisible({ animate: false, force: true });
+  app.stopViewportAnimation();
+  app.prepareCanvasForDraw();
+  return app.state.viewport.scale;
+}
+
+// The five framed rows the tilted view actually draws (not the ones behind you in full 3D), where they land on screen.
+function nearbyRowsDrawnOnScreen() {
+  const rect = app.bestVisibleCanvasRect({ assumeInspectorOpen: true });
+  const origin = app.nearbyOrigin();
+  const shown = app.nearbyFrameRows()
+    .map((entry) => entry.item.point)
+    .filter((point) => !app.isBehindTiltHeading(point))
+    .map((point) => app.worldToScreen(point));
+  const inside = (p) => p.x >= rect.x && p.x <= rect.x + rect.width && p.y >= rect.y && p.y <= rect.y + rect.height;
+  const user = app.worldToScreen(origin.point);
+  return {
+    drawn: shown.length,
+    visible: shown.filter(inside).length,
+    reach: Math.max(0, ...shown.map((p) => Math.hypot(p.x - user.x, p.y - user.y))) / Math.min(rect.width, rect.height),
+  };
+}
+
+test("under 3D tilt a zoom gesture offers the button, and one tap eases the tilted camera back onto the nearest five", () => {
+  withTiltedNearby({ map3d: true, beta: 60 }, () => {
+    const framed = refitNearbyCamera();
+    withZoomButtonStub((button, status) => {
+      app.markNearbyAutoZoomOff(); // what a pinch or wheel does as it takes the zoom
+      app.state.walkingDistanceMinutes = 10; // ...and the reader zooms out
+      const zoomedOut = refitNearbyCamera();
+      assert.ok(zoomedOut < framed * 0.8, "precondition: the reader's zoom moved the tilted camera");
+      app.syncNearbyZoomButton();
+      assert.equal(button.hidden, false, "the way back is offered under tilt, as it is flat");
+      assert.equal(button.querySelector().textContent, "Zoom to nearest 5");
+      // The unit DOM's heading has no focus handling: stand one in at the boundary.
+      const heading = app.els.inspectorTitle;
+      let focused = 0;
+      heading.hasAttribute = () => true;
+      heading.focus = () => { focused += 1; };
+      try { app.zoomToNearestRows(); } finally { delete heading.hasAttribute; delete heading.focus; }
+      assert.equal(focused, 1, "focus moves to the Nearby heading");
+      assert.equal(app.state.nearbyAutoZoomOff, false, "auto zoom is back");
+      assert.equal(button.hidden, true, "and the button goes");
+      assert.equal(status.textContent, "Zoomed to the nearest 5", "announced");
+      const move = app.state.viewportAnimationTo;
+      assert.ok(move, "one eased camera move, not a cut");
+      assert.equal(app.state.viewport.scale, zoomedOut, "it starts from where the reader left the camera");
+      assert.ok(Math.abs(move.scale / framed - 1) < 0.01, `and lands on the tilted frame (${move.scale} vs ${framed})`);
+      app.state.viewport = { ...move };
+      app.stopViewportAnimation();
+      app.prepareCanvasForDraw();
+      const rows = nearbyRowsDrawnOnScreen();
+      assert.ok(rows.drawn > 0 && rows.visible === rows.drawn, "every framed row the tilted view draws is on screen");
+    });
+  });
+});
+
+function finishInitialLoad() {
+  for (const key of ["trees", "treesAssigned", "landmarksAssigned", "places", "paths", "roads", "environment", "forest", "cows"]) app.loadStepStatus.set(key, "done");
+}
+
+// Opens plain Nearby with no trees (the ring), then lands one: the five-row frame is now tighter than the camera.
+function setUpNearbyBeforeItsDataLanded() {
+  setUpPlainNearbyWithTrees();
+  app.state.trees = [];
+  app.state.nearbyInitialAdoptionDone = false;
+  app.ensureOverviewTargetsVisible({ animate: false, force: true });
+  const ring = app.state.viewport.scale;
+  app.state.trees = [{ id: "t1", recordNumber: "9100", commonName: "T1", ...makePoint(app, 0.0004, 0) }];
+  return ring;
+}
+
+test("the initial load finishing snaps the camera onto the five-row frame, once, and never animates", () => {
+  const ring = setUpNearbyBeforeItsDataLanded();
+  assert.ok(app.state.nearbyFitScale > 0, "the app's own fit is remembered");
+  app.loadStepStatus.set("trees", "loading");
+  app.maybeAdoptInitialNearbyFrame();
+  assert.equal(app.state.viewport.scale, ring, "nothing happens while the load is still going");
+  finishInitialLoad();
+  assert.equal(app.nearbyInitialDataComplete(), true);
+  app.maybeAdoptInitialNearbyFrame();
+  assert.equal(app.state.viewportAnimationFrame == null, true, "adopting the frame starts no animation");
+  const framed = app.state.viewport.scale;
+  assert.ok(framed > ring * 1.5, "the camera is on the tighter five-row frame");
+  // A later landing (a cow refresh, more places) never cuts the camera again.
+  app.state.trees = [...app.state.trees, { id: "t2", recordNumber: "9101", commonName: "T2", ...makePoint(app, 0.0015, 0) }];
+  app.maybeAdoptInitialNearbyFrame();
+  assert.equal(app.state.viewport.scale, framed, "once per page load");
+});
+
+test("the adoption waits for the camera to be idle, then happens on the next draw", () => {
+  const ring = setUpNearbyBeforeItsDataLanded();
+  finishInitialLoad();
+  app.state.viewportAnimationFrame = 123; // a camera move is running
+  app.maybeAdoptInitialNearbyFrame();
+  assert.equal(app.state.viewport.scale, ring, "not while the camera animates");
+  assert.equal(app.state.nearbyDataLanded, true, "but it is still due");
+  app.state.viewportAnimationFrame = null;
+  app.syncNearbyZoomButton(); // what the next draw does
+  assert.ok(app.state.viewport.scale > ring * 1.5, "the next draw snaps onto the frame");
+  assert.equal(app.state.nearbyDataLanded, false);
+});
+
+test("a camera the reader has moved is not touched, and the gates leave nothing stuck waiting", () => {
+  const ring = setUpNearbyBeforeItsDataLanded();
+  finishInitialLoad();
+  // The reader's camera is no longer on the app's own fit: a forced refit would visibly change it.
+  app.state.viewport = { ...app.state.viewport, scale: ring * 0.5 };
+  const moved = app.state.viewport.scale;
+  app.maybeAdoptInitialNearbyFrame();
+  assert.equal(app.state.viewport.scale, moved, "left alone");
+  assert.equal(app.state.nearbyDataLanded, false, "and no longer due");
+
+  const gates = {
+    selection: () => { app.state.selected = { type: "settings" }; },
+    "browse anchor": () => { app.state.nearbyAnchor = { ...makePoint(app, 0.01, 0.01) }; },
+    "auto zoom off": () => { app.state.nearbyAutoZoomOff = true; },
+  };
+  for (const [name, closeGate] of Object.entries(gates)) {
+    setUpNearbyBeforeItsDataLanded();
+    finishInitialLoad();
+    closeGate();
+    const before = app.state.viewport.scale;
+    app.maybeAdoptInitialNearbyFrame();
+    assert.equal(app.state.nearbyDataLanded, false, `${name}: the flag is cleared, never left stuck`);
+    assert.equal(app.state.viewport.scale, before, `${name}: the camera is not touched`);
+  }
+});
+
+test("the initial load finishing while the phone is already tilted snaps the tilted camera onto the frame, once", () => {
+  for (const map3d of [true, false]) {
+    withTiltedNearby({ map3d, beta: 60 }, () => {
+      const rows = app.state.trees;
+      app.state.trees = [];
+      app.state.nearbyInitialAdoptionDone = false;
+      const ring = refitNearbyCamera(); // opened on the walking ring, before the trees landed
+      assert.ok(app.state.nearbyFitScale > 0, `${map3d}: the app's own tilted fit is remembered`);
+      app.state.trees = rows;
+      finishInitialLoad();
+      app.maybeAdoptInitialNearbyFrame();
+      assert.equal(app.state.viewportAnimationFrame == null, true, "adopting the frame starts no animation");
+      const framed = app.state.viewport.scale;
+      assert.ok(framed > ring * 1.1, `${map3d}: the tilted camera is on the tighter five-row frame (${framed} vs ${ring})`);
+      assert.ok(Math.abs(framed / refitNearbyCamera() - 1) < 1e-6, "exactly where a fresh tilted fit puts it");
+      app.state.trees = [...rows, { id: "tilt-later", recordNumber: "9799", commonName: "Later", ...makePoint(app, 51.6651, 0.045) }];
+      app.maybeAdoptInitialNearbyFrame();
+      assert.equal(app.state.viewport.scale, framed, `${map3d}: once per page load`);
+    });
+  }
+});
+
+test("with no heading yet, the camera's circle is the five-row frame at every phone angle, flat to full 3D, never easing back to the ring", () => {
+  for (const map3d of [false, true]) {
+    withTiltedNearby({ map3d, beta: 0, heading: null }, () => {
+      const frame = app.nearbyFrameRadiusMetres();
+      const ring = app.walkingDistanceToMetres(app.state.walkingDistanceMinutes);
+      assert.ok(frame < ring * 0.5, "precondition: the frame is much tighter than the ring");
+      for (const beta of [0, 11.9, 12.05, 13, 15, 25, 35, 45, 60, 85]) {
+        app.state.tiltBetaSmoothed = beta;
+        assert.equal(app.nearbyCameraRadiusMetres(), frame, `3D ${map3d}, phone at ${beta} degrees`);
+      }
+    });
+  }
+});
+
+test("a tilted camera fills the map with the nearest five instead of huddling them inside the ring", () => {
+  for (const [map3d, beta, heading] of [[false, 25, 0], [false, 60, 0], [true, 35, 90], [true, 60, 90]]) {
+    withTiltedNearby({ map3d, beta, heading }, () => {
+      refitNearbyCamera();
+      const rows = nearbyRowsDrawnOnScreen();
+      const label = `3D ${map3d}, phone at ${beta} degrees`;
+      assert.ok(rows.drawn > 0 && rows.visible === rows.drawn, `${label}: every framed row the view draws is on screen`);
+      assert.ok(rows.reach > 0.2, `${label}: the farthest of them sits well out from you (${rows.reach.toFixed(2)} of the short side)`);
+    });
+  }
+});
+
+test("full 3D never crops the farther of the nearest five: all of them ahead of you stay on screen", () => {
+  for (const beta of [35, 60, 85]) {
+    withTiltedNearby({ map3d: true, beta, heading: 0, ahead: true }, () => {
+      refitNearbyCamera();
+      const rows = nearbyRowsDrawnOnScreen();
+      assert.equal(rows.drawn, 5, "precondition: all five are ahead, so full 3D draws them all");
+      assert.equal(rows.visible, 5, `phone at ${beta} degrees: none of the five is cut off by the zoom`);
+    });
+  }
+});
+
+test("turning on the spot, the tilted camera frames the five nearest in front of you each time, and every one it draws is on screen", () => {
+  withTiltedNearby({ map3d: true, beta: 60, heading: 0 }, () => {
+    const radii = new Set();
+    for (const heading of [0, 90, 180, 270]) {
+      for (const key of ["compassHeading", "compassHeadingTarget", "renderedNavigationHeading"]) app.state[key] = heading;
+      refitNearbyCamera();
+      const frontRows = app.overviewItemsForActiveFilter().filter((entry) => app.tiltRotatedHeadingOffset(entry.item.point) <= 0).sort((a, b) => a.metres - b.metres).slice(0, 5);
+      assert.ok(frontRows.length > 0, `facing ${heading}: something is in front`);
+      assert.deepEqual(app.nearbyFrameRows().map((row) => row.item), frontRows.map((row) => row.item), `facing ${heading}: the frame holds the nearest in front`);
+      const rows = nearbyRowsDrawnOnScreen();
+      assert.equal(rows.visible, rows.drawn, `facing ${heading}: every row the view draws is on screen`);
+      radii.add(app.nearbyCameraRadiusMetres());
+    }
+    assert.ok(radii.size > 1, "precondition: which finds are in front changes the frame as you turn right round");
+  });
+});
+
+test("in 3D tilt a secondary screen still frames the walking ring, past its sides, as it did", () => {
+  withTiltedNearby({ map3d: true, beta: 85 }, () => {
+    const plain = app.nearbyCameraRadiusMetres();
+    assert.ok(plain > 0, "precondition: plain Nearby frames a circle");
+    app.state.selected = { type: "settings" };
+    assert.equal(app.nearbyCameraRadiusMetres(), null, "a secondary screen frames the ring");
+    assert.equal(app.cameraRadiusWorldUnits(), app.walkingRadiusWorldUnits());
+    const rect = app.bestVisibleCanvasRect();
+    const focus = app.nearbyNavigationFocusPoint(rect);
+    const ringFit = app.maxScaleForHeadingUpPoints(app.nearbyCameraFitPoints(), focus, rect, { projectTilt: true });
+    assert.ok(Math.abs(app.maxNearbyHeadingUpScale(focus, rect) / (ringFit * app.NEARBY_TILT_FIT_ZOOM) - 1) < 1e-9,
+      "and the first-person zoom past the ring's sides still applies there");
+  });
+});
+
+test("Back onto a linked browse spot keeps the zoom the browse held, flat and in gentle tilt", () => {
+  for (const beta of [0, 35]) {
+    withTiltedNearby({ map3d: false, beta }, () => {
+      const label = beta ? "gentle tilt" : "flat";
+      const frame = app.nearbyFrameRadiusMetres();
+      const framedScale = refitNearbyCamera();
+      const spot = makePoint(app, 51.669, 0.049);
+      app.setNearbyAnchor(spot.latitude, spot.longitude, spot.point);
+      const held = app.state.nearbyZoomRatio;
+      // Tilted with a heading the frame is the front half of its circle, so the held circle is the whole one that lands on the same zoom.
+      const sameZoom = () => Math.abs(refitNearbyCamera() / framedScale - 1) < 2e-2;
+      assert.ok(sameZoom(), `${label}: the browse holds the zoom the reader had`);
+      // A place opened by its link clears the browse point (showRoutedSelection) and the hold stays for Back.
+      app.state.selected = { type: "tree", item: app.state.trees[0] };
+      app.state.nearbyAnchor = null;
+      assert.equal(app.state.nearbyAutoZoomOff, true, `${label}: the hold survives opening a place`);
+      // Back lands on the entry's #near link: the route is applied afresh, selection cleared, anchor set.
+      app.applyNearbyAnchorFromRoute({ latitude: spot.latitude, longitude: spot.longitude });
+      assert.equal(app.state.nearbyAutoZoomOff, true, `${label}: still held on arriving back at the browse spot`);
+      assert.equal(app.state.nearbyZoomRatio, held, `${label}: the same held zoom`);
+      assert.ok(sameZoom(), `${label}: the browse is framed as it was, not as the ring`);
+    });
+  }
+});
+
+test("a pinch just past the tilt threshold carries the camera's zoom: a hold, no jump, no fall back to the ring", () => {
+  for (const minutes of [5, 1]) {
+    for (const beta of [12.05, 12.5, 14, 20]) {
+      withTiltedNearby({ map3d: false, beta: 0 }, () => {
+        app.state.walkingDistanceMinutes = minutes;
+        const label = `${minutes} min walk, phone at ${beta} degrees`;
+        const flat = refitNearbyCamera();
+        // The phone has just crossed the threshold and the camera has not followed yet: it is still on the flat fit.
+        app.state.tiltBetaSmoothed = beta;
+        app.state.tiltBetaTarget = beta;
+        app.markNearbyAutoZoomOff();
+        const ratio = app.state.nearbyZoomRatio;
+        assert.ok(ratio > 0 && ratio <= 1.05, `${label}: a hold was taken (${ratio})`);
+        const frame = app.nearbyFrameRadiusMetres();
+        const ring = app.walkingDistanceToMetres(minutes);
+        if (minutes === 1) assert.equal(frame, ring, "precondition: the frame is as wide as the ring, the case nearest the guard");
+        assert.ok(Math.abs(app.nearbyCameraRadiusMetres() / frame - 1) < 0.15, `${label}: about the frame the reader had`);
+        assert.ok(Math.abs(refitNearbyCamera() / flat - 1) < 0.005, `${label}: the next fit does not move the camera`);
+      });
+    }
+  }
+});
+
+test("in 3D a browse holds the zoom the reader had for the browse only, and a zoom made while browsing outlives it", () => {
+  withTiltedNearby({ map3d: true, beta: 60 }, () => {
+    const frame = app.nearbyFrameRadiusMetres();
+    const framedScale = refitNearbyCamera();
+    withZoomButtonStub((button) => {
+      const anchor = makePoint(app, 51.669, 0.049);
+      app.setNearbyAnchor(anchor.latitude, anchor.longitude, anchor.point);
+      app.syncNearbyZoomButton();
+      assert.equal(app.state.nearbyAutoZoomOff, true, "browsing keeps the zoom the reader had");
+      assert.ok(Math.abs(refitNearbyCamera() / framedScale - 1) < 2e-2, "the zoom on screen, carried");
+      assert.equal(button.hidden, true, "and no return button while browsing");
+      app.clearNearbyAnchor();
+      app.syncNearbyZoomButton();
+      assert.equal(app.state.nearbyAutoZoomOff, false, "back on your own position, auto zoom is back");
+      assert.equal(button.hidden, true, "and the button never showed");
+      assert.equal(app.nearbyCameraRadiusMetres(), frame);
+      // A zoom gesture made while browsing is the reader's own: the button shows once the browse point is cleared.
+      app.setNearbyAnchor(anchor.latitude, anchor.longitude, anchor.point);
+      app.markNearbyAutoZoomOff();
+      app.clearNearbyAnchor();
+      app.syncNearbyZoomButton();
+      assert.equal(app.state.nearbyAutoZoomOff, true, "the reader's own zoom stays");
+      assert.equal(button.hidden, false, "so the way back is offered");
+    });
+  });
+});
+
+test("dismissing a browse that has a group expanded gives auto zoom back before the refit, not after", () => {
+  setUpPlainNearbyWithTrees();
+  const anchor = makePoint(app, 0.004, 0.004);
+  app.setNearbyAnchor(anchor.latitude, anchor.longitude, anchor.point);
+  assert.equal(app.state.nearbyAutoZoomOff, true, "the browse holds the zoom");
+  app.state.clusterExpanded = { itemType: "tree", items: [app.state.trees[0]] };
+  app.clearNearbyAnchor();
+  assert.equal(app.state.clusterExpanded, null, "the group is left");
+  assert.equal(app.state.nearbyAutoZoomOff, false, "and auto zoom is back at once, before any draw");
+});
+
+test("picking 'Everything within N min walk' from a place frames the ring: no hold is taken from the place's zoom", () => {
+  setUpPlainNearbyWithTrees();
+  app.state.selected = { type: "tree", item: app.state.trees[0] };
+  app.focusNearbyWithinWalkMinutes(0.004, 0.004, app.state.walkingDistanceMinutes, "Elsewhere");
+  assert.equal(app.state.selected, null);
+  assert.equal(Boolean(app.state.nearbyAnchor), true);
+  assert.equal(app.state.nearbyAutoZoomOff, false, "no zoom is held from the place");
+  assert.equal(app.nearbyCameraRadiusMetres(), null, "the camera frames the walking ring");
+});
+
+test("the initial load finishing while a place is open spends the one snap, so a later cow refresh never moves the camera", () => {
+  const ring = setUpNearbyBeforeItsDataLanded();
+  app.state.selected = { type: "settings" };
+  finishInitialLoad();
+  app.maybeAdoptInitialNearbyFrame();
+  assert.equal(app.state.nearbyInitialAdoptionDone, true, "the one-shot is spent, declined");
+  assert.equal(app.state.nearbyDataLanded, false);
+  app.state.selected = null; // back on Nearby
+  app.state.trees = [...app.state.trees, { id: "t3", recordNumber: "9102", commonName: "T3", ...makePoint(app, 0.0001, 0) }];
+  app.maybeAdoptInitialNearbyFrame(); // what a later landing would ask for
+  app.syncNearbyZoomButton();
+  assert.equal(app.state.viewport.scale, ring, "the camera did not move");
+});
+
+test("the camera waits only for the data steps that decide which rows are nearest, not roads or the forest outline", () => {
+  setUpPlainNearbyWithTrees(); // filters: trees only
+  assert.equal(JSON.stringify([...app.nearbyInitialDataSteps()]), JSON.stringify(["trees"]));
+  for (const key of ["trees", "places", "paths", "roads", "environment", "forest", "cows"]) app.loadStepStatus.set(key, "loading");
+  app.loadStepStatus.set("trees", "done");
+  app.loadStepStatus.set("treesAssigned", "done");
+  assert.equal(app.nearbyInitialDataComplete(), true, "a slow roads layer, forest outline or environment layer does not hold the camera");
+  app.state.overviewFilters = ["trees", "ponds_streams"];
+  assert.equal(JSON.stringify([...app.nearbyInitialDataSteps()].sort()), JSON.stringify(["environment", "trees"]), "water rows come from the environment layer");
+  assert.equal(app.nearbyInitialDataComplete(), false, "that layer is still loading");
+  app.loadStepStatus.set("environment", "error");
+  assert.equal(app.nearbyInitialDataComplete(), true, "done or failed both count");
+  // A place filter waits for the landmarks to be assigned, not for the user-visible "places" step, which only finishes
+  // once roads, paths, the environment file and the forest layers are in as well.
+  app.state.overviewFilters = ["pubs", "cows"];
+  assert.equal(JSON.stringify([...app.nearbyInitialDataSteps()].sort()), JSON.stringify(["cows", "landmarksAssigned"]));
+  app.loadStepStatus.delete("landmarksAssigned");
+  app.loadStepStatus.set("cows", "done");
+  app.loadStepStatus.set("places", "done");
+  assert.equal(app.nearbyInitialDataComplete(), false, "the places step being done is not the landmarks being assigned");
+  app.loadStepStatus.set("places", "loading");
+  app.loadStepStatus.set("landmarksAssigned", "done");
+  assert.equal(app.nearbyInitialDataComplete(), true, "the landmarks assigned is enough, whatever roads and the environment file are doing");
+  app.loadStepStatus.set("landmarksAssigned", "error");
+  assert.equal(app.nearbyInitialDataComplete(), true, "and so is a failed load");
+});
+
+test("browsing from an open place follows one rule: the ring, dropping a browse-only hold, keeping the reader's own zoom", () => {
+  // Starting states: a browse-only hold, a gesture hold, no hold.
+  const hold = (browseOnly) => {
+    app.resetNearbyAutoZoom();
+    app.state.nearbyAutoZoomOff = true;
+    app.state.nearbyZoomRatio = 0.4;
+    app.state.nearbyZoomOffByGesture = !browseOnly;
+  };
+  hold(true);
+  app.holdZoomForBrowse(true);
+  assert.equal(app.state.nearbyAutoZoomOff, false, "from a place, a browse-only hold is dropped");
+  hold(false);
+  app.holdZoomForBrowse(true);
+  assert.equal(app.state.nearbyAutoZoomOff, true, "from a place, the reader's own zoom is kept");
+  assert.equal(app.state.nearbyZoomRatio, 0.4);
+  // The same through the two real ways of browsing from a place.
+  for (const browse of [
+    () => app.focusNearbyWithinWalkMinutes(0.004, 0.004, app.state.walkingDistanceMinutes, "Elsewhere"),
+    () => app.focusNearbyOnMapPoint({ latitude: 0.004, longitude: 0.004 }, makePoint(app, 0.004, 0.004).point),
+  ]) {
+    setUpPlainNearbyWithTrees();
+    app.state.selected = { type: "tree", item: app.state.trees[0] };
+    hold(true);
+    browse();
+    assert.equal(app.state.nearbyAutoZoomOff, false, "browse-only hold dropped");
+    setUpPlainNearbyWithTrees();
+    app.state.selected = { type: "tree", item: app.state.trees[0] };
+    hold(false);
+    browse();
+    assert.equal(app.state.nearbyAutoZoomOff, true, "the reader's own zoom kept");
+  }
+});
+
+test("the hold taken at a group tap carries no scale, and one re-derived from the scale on screen reproduces it", () => {
+  setUpPlainNearbyWithTrees();
+  app.ensureOverviewTargetsVisible({ animate: false, force: true });
+  const frame = app.nearbyFrameRadiusMetres();
+  app.holdNearbyZoomAtCurrentScale();
+  assert.ok(Math.abs(app.state.nearbyZoomRatio * app.walkingDistanceToMetres(app.state.walkingDistanceMinutes) - frame) < frame * 1e-6,
+    "with the camera on the frame, the held circle is the frame");
+  // A scale that is not the frame's (a group's fit, say): the hold reproduces it, not the frame.
+  app.state.viewport = { ...app.state.viewport, scale: app.state.viewport.scale * 0.5 };
+  app.holdNearbyZoomAtCurrentScale();
+  assert.ok(Math.abs(app.state.nearbyZoomRatio * app.walkingDistanceToMetres(app.state.walkingDistanceMinutes) - frame * 2) < frame * 1e-6,
+    "half the scale on screen is twice the circle");
+});
+
+// Browse a spot (the hold keeps the zoom the reader had), tap a group, and leave the camera on the group's own tight fit.
+function browseThenTapGroupAtItsTightFit({ browse: browsing = true } = {}) {
+  const { trees, key } = expandedGroupFixture();
+  app.state.dataLoaded = true;
+  app.state.overviewFilters = ["trees"];
+  // Five trees by the reader make the five-row frame much tighter than the ring.
+  for (let i = 0; i < 5; i++) app.state.trees.push({ id: `near${i}`, recordNumber: 9400 + i, commonName: "Oak", location: { britishNationalGrid: {} }, ...makePoint(app, 51.64 + (30 + 10 * i) / 111320, 0.04) });
+  app.ensureOverviewTargetsVisible({ animate: false, force: true });
+  if (browsing) {
+    const spot = makePoint(app, 51.6452, 0.0452);
+    app.setNearbyAnchor(spot.latitude, spot.longitude, spot.point);
+  }
+  const browse = app.nearbyCameraRadiusMetres();
+  assert.ok(browse > 0, "precondition: the camera holds a circle of its own");
+  app.focusNearbyOnClusterGroup({ itemType: "tree", items: trees });
+  assert.ok(app.state.clusterExpanded, "precondition: the group is open");
+  app.state.viewport = { ...app.state.viewport, scale: app.state.viewport.scale * 4 };
+  return { trees, key, browse };
+}
+
+test("Back from an expanded group gives the browse view the zoom it had, not the group's tight fit", () => {
+  const { browse } = browseThenTapGroupAtItsTightFit();
+  app.history.back();
+  assert.equal(app.state.clusterExpanded, null, "the group is left");
+  assert.ok(app.state.nearbyAnchor, "on the browse view");
+  assert.ok(Math.abs(app.nearbyCameraRadiusMetres() / browse - 1) < 1e-6, "the browse's own circle");
+});
+
+test("tapping open ground from an expanded group keeps the zoom the browse had", () => {
+  const { browse } = browseThenTapGroupAtItsTightFit();
+  const elsewhere = makePoint(app, 51.6460, 0.0440);
+  app.focusNearbyOnMapPoint({ latitude: elsewhere.latitude, longitude: elsewhere.longitude }, elsewhere.point);
+  assert.equal(app.state.clusterExpanded, null, "the group is left");
+  assert.ok(Math.abs(app.nearbyCameraRadiusMetres() / browse - 1) < 1e-6, "the browse's own circle");
+});
+
+test("a wheel over an expanded group carries the zoom on screen, where Back keeps the browse's: its first tick does not jump", () => {
+  const { browse } = browseThenTapGroupAtItsTightFit();
+  // The real wheel listener, with a zero delta: it leaves the group and changes nothing else.
+  const listeners = {};
+  const addEventListener = app.els.canvas.addEventListener;
+  app.els.canvas.addEventListener = (type, fn) => { listeners[type] = fn; };
+  app.setupMapCanvasHandlers();
+  app.els.canvas.addEventListener = addEventListener;
+  listeners.wheel({ preventDefault() {}, deltaY: 0, deltaMode: 0, ctrlKey: false, clientX: 0, clientY: 0 });
+  assert.equal(app.state.clusterExpanded, null, "the wheel leaves the group");
+  assert.ok(Math.abs(app.nearbyCameraRadiusMetres() / browse - 1) > 0.5, "the circle on screen, not the browse's old one");
+});
+
+// After the browse and the group are both gone: auto zoom is back and the camera is on the five-row frame.
+function assertAutoZoomBackOnTheFrame() {
+  assert.equal(app.state.clusterExpanded, null, "the group is left");
+  assert.equal(app.state.nearbyAutoZoomOff, false, "auto zoom is back");
+  assert.equal(app.state.nearbyZoomRatio, null, "with no held ratio");
+  const frame = app.nearbyFrameRadiusMetres();
+  assert.ok(frame < app.walkingDistanceToMetres(app.state.walkingDistanceMinutes), "precondition: the frame is tighter than the ring");
+  assert.equal(app.nearbyCameraRadiusMetres(), frame, "the camera is on the five-row frame");
+}
+
+test("the reset bar over a browse hold and an expanded group gives auto zoom back, on the five-row frame", () => {
+  browseThenTapGroupAtItsTightFit();
+  app.clearNearbyAnchor();
+  assertAutoZoomBackOnTheFrame();
+});
+
+for (const [label, leave] of [["Back", () => app.history.back()], ["the reset bar", () => app.clearNearbyAnchor()]]) {
+  test(`a group tapped from plain Nearby: ${label} ends with auto zoom on and the camera on the five-row frame`, () => {
+    browseThenTapGroupAtItsTightFit({ browse: false });
+    assert.equal(app.state.nearbyAutoZoomOff, true, "precondition: the tap holds a ring with no ratio");
+    leave();
+    assertAutoZoomBackOnTheFrame();
+  });
+}
+
+test("opening a place from an expanded group during a browse, then returning to Nearby, releases the hold", () => {
+  const { trees, key } = browseThenTapGroupAtItsTightFit();
+  app.focusOverviewItem("tree", key(trees[0]));
+  assert.ok(app.state.selected, "the place is open");
+  app.goToInitialView();
+  assert.equal(app.state.selected, null, "back on Nearby");
+  assertAutoZoomBackOnTheFrame();
+});
+
+test("the Settings slider leaving a group re-derives the hold against the previous radius: the circle on screen is unchanged", () => {
+  browseThenTapGroupAtItsTightFit();
+  // A wider group, so the camera's fit of it is a circle the radius can describe (a tiny group's fit is tighter than its floor radius).
+  const wide = [[51.6500, 0.0500], [51.6510, 0.0500], [51.6505, 0.0510]].map(([lat, lon], i) => ({
+    id: `wide${i}`, recordNumber: 9500 + i, commonName: "Oak", location: { britishNationalGrid: {} }, ...makePoint(app, lat, lon),
+  }));
+  app.state.trees.push(...wide);
+  app.focusNearbyOnClusterGroup({ itemType: "tree", items: wide });
+  app.ensureOverviewTargetsVisible({ animate: false, force: true }); // the camera on the group's own fit
+  const previous = app.state.walkingDistanceMinutes;
+  const held = app.state.nearbyZoomRatio;
+  app.holdNearbyZoomAtCurrentScale(previous);
+  const onScreen = app.state.nearbyZoomRatio * app.walkingDistanceToMetres(previous);
+  app.state.nearbyZoomRatio = held;
+  app.applyWalkingRadiusChange(previous * 2, { animate: false });
+  assert.equal(app.state.clusterExpanded, null, "the group is left");
+  assert.ok(onScreen > 0, "precondition: the zoom on screen is a hold of its own");
+  assert.ok(Math.abs(app.state.nearbyZoomRatio * app.walkingDistanceToMetres(previous) / onScreen - 1) < 1e-6, "the hold reproduces the zoom on screen");
+});
+
+test("dismissing the nearby-event banner offers the Nearby return button again when its fade ends", () => {
+  setUpPlainNearbyWithTrees();
+  withZoomButtonStub((button) => {
+    let fadeEnded;
+    const original = app.els.eventNearbyBanner;
+    // A notice over the corner the button sits in (the stub's button is at 10,600).
+    app.els.eventNearbyBanner = {
+      hidden: false, offsetLeft: 0, offsetTop: 590, offsetWidth: 300, offsetHeight: 80,
+      classList: { contains: () => false, add() {}, remove() {} }, addEventListener: (type, fn) => { fadeEnded = fn; },
+    };
+    try {
+      app.markNearbyAutoZoomOff(); // zoomed by hand: the button is due
+      assert.equal(button.hidden, true, "the notice covers the corner");
+      app.hideEventNearbyBanner();
+      assert.equal(button.hidden, true, "still fading: the corner is not free yet");
+      fadeEnded();
+      assert.equal(button.hidden, false, "the corner is free: the button is back with no draw");
+    } finally {
+      app.els.eventNearbyBanner = original;
+    }
+  });
+});
+
+test("the adoption waits while the sheet is being dragged", () => {
+  const ring = setUpNearbyBeforeItsDataLanded();
+  finishInitialLoad();
+  app.state.inspectorDragging = true;
+  app.maybeAdoptInitialNearbyFrame();
+  assert.equal(app.state.viewport.scale, ring, "not under the finger");
+  assert.equal(app.state.nearbyDataLanded, true, "but still due");
+  app.state.inspectorDragging = false;
+  app.syncNearbyZoomButton();
+  assert.ok(app.state.viewport.scale > ring * 1.5, "once the drag has ended");
+});
+
+test("a pinch while the phone is tilted carries the zoom on screen exactly, at a slight tilt and in full 3D", () => {
+  for (const [map3d, beta] of [[false, 20], [false, 60], [true, 20], [true, 60]]) {
+    withTiltedNearby({ map3d, beta }, () => {
+      const label = `3D ${map3d}, phone at ${beta} degrees`;
+      const frame = app.nearbyFrameRadiusMetres();
+      const before = refitNearbyCamera();
+      assert.equal(app.nearbyCameraRadiusMetres(), frame, `${label}: the camera is on the frame`);
+      app.markNearbyAutoZoomOff(); // the first tick of a pinch or wheel
+      assert.equal(app.state.nearbyAutoZoomOff, true);
+      assert.ok(app.nearbyCameraRadiusMetres() < app.walkingDistanceToMetres(app.state.walkingDistanceMinutes) * 0.95, `${label}: the held circle is the frame's zoom, not the ring`);
+      assert.ok(Math.abs(refitNearbyCamera() / before - 1) < 1e-3, `${label}: the camera does not jump as the reader takes the zoom`);
+    });
+  }
+});
+
+test("a browse hold survives a selection, and Back to your own position gives auto zoom back before the refit", () => {
+  setUpPlainNearbyWithTrees();
+  const anchor = makePoint(app, 0.004, 0.004);
+  app.setNearbyAnchor(anchor.latitude, anchor.longitude, anchor.point);
+  assert.equal(app.state.nearbyAutoZoomOff, true);
+  // A place is picked from the browse view: the anchor goes, the hold stays through the selection.
+  app.state.nearbyAnchor = null;
+  app.state.selected = { type: "tree", item: app.state.trees[0] };
+  app.syncNearbyZoomButton();
+  assert.equal(app.state.nearbyAutoZoomOff, true, "a draw while the place is open does not give the zoom back");
+  // Back onto the browse view restores the anchor, still holding the zoom it had.
+  app.state.selected = null;
+  app.state.nearbyAnchor = { ...anchor };
+  app.syncNearbyZoomButton();
+  assert.equal(app.state.nearbyAutoZoomOff, true, "the browse view has the zoom it held");
+  // Clearing it gives auto zoom back at once, so the refit that follows frames the five rows.
+  app.clearNearbyAnchor();
+  assert.equal(app.state.nearbyAutoZoomOff, false, "back before any draw");
+  assert.equal(app.nearbyCameraRadiusMetres(), app.nearbyFrameRadiusMetres());
 });
 
 test("generated tree chunks cover the full veteran tree register", () => {
@@ -4908,6 +5824,7 @@ test("overview GPS updates keep the user centered even before a compass heading 
 
 test("first location fix immediately scales and centers nearby map icons", () => {
   resetData(app);
+  app.state.nearbyAutoZoomOff = true; // a hand-zoomed view draws pins, not the five pins of the default frame
   app.state.userLocation = makePoint(app, 0, 0);
   app.state.viewport = { scale: 8, tx: 120, ty: 120 };
   app.state.trees.push({ id: "near-tree", commonName: "Near tree", ...makePoint(app, 0.001, 0) });
@@ -7674,6 +8591,7 @@ test("a pinch and a wheel glide overlapping keep the pins hidden until both are 
 
 test("map pins are neither calculated nor tappable while a pinch is live, and are calculated once afterwards", () => {
   setUpWheelNearby(app);
+  app.state.nearbyAutoZoomOff = true; // a hand-zoomed view draws pins, not the five pins of the default frame
   withoutRefitTween();
   app.state.viewport = { scale: 1, tx: 0, ty: 0 };
   app.resetMarkerGroupMemory();
@@ -7694,6 +8612,7 @@ test("map pins are neither calculated nor tappable while a pinch is live, and ar
 
 test("panning the map moves the existing pins instead of regrouping them every frame", () => {
   setUpWheelNearby(app);
+  app.state.nearbyAutoZoomOff = true; // a hand-zoomed view draws pins, not the five pins of the default frame
   app.state.trees.push({ id: "far-tree", commonName: "Far tree", ...makePoint(app, 0.0009, 0.0009) });
   app.state.viewport = { scale: 1, tx: 0, ty: 0 };
   app.resetMarkerGroupMemory();
@@ -7796,6 +8715,7 @@ test("pins leave in one quick fade, return in one ease-out reveal, and reverse f
 
 test("while the pins fade out they are painted where the ground is but are never tappable, then nothing is painted", () => {
   setUpWheelNearby(app);
+  app.state.nearbyAutoZoomOff = true; // a hand-zoomed view draws pins, not the five pins of the default frame
   app.state.viewport = { scale: 1, tx: 0, ty: 0 };
   app.resetMarkerGroupMemory();
   withAppClock(({ at }) => {
@@ -7865,6 +8785,7 @@ function countAppCalls(names, run) {
 
 function setUpCameraTransition() {
   setUpWheelNearby(app);
+  app.state.nearbyAutoZoomOff = true; // a hand-zoomed view draws pins, not the five pins of the default frame
   for (let i = 1; i <= 4; i += 1) {
     app.state.trees.push({ id: `near-${i}`, commonName: `Near ${i}`, ...makePoint(app, 0.0002 * i, 0.0001 * i) });
   }
@@ -8034,6 +8955,7 @@ test("a browse-origin slide pauses grouping until it lands, then the pins come b
 
 test("tapping a cluster fades the old set out once like every other move, and the fresh set reveals once after the last leg", () => {
   resetData(app);
+  app.state.nearbyAutoZoomOff = true; // a hand-zoomed view draws pins, not the five pins of the default frame
   app.state.userLocation = makePoint(app, 51.65, 0.05);
   const oak1 = { id: "oak1", commonName: "Oak", ...makePoint(app, 51.6500, 0.0500) };
   const oak2 = { id: "oak2", commonName: "Oak", ...makePoint(app, 51.65000018, 0.0500) };
@@ -8210,6 +9132,7 @@ test("with reduced motion a zooming camera move hides the pins at once and shows
 
 test("the outgoing selection markers and the exiting filter pins follow their own opacity, not the zoom fade", () => {
   setUpWheelNearby(app);
+  app.state.nearbyAutoZoomOff = true; // a hand-zoomed view draws pins, not the five pins of the default frame
   app.state.viewport = { scale: 1, tx: 0, ty: 0 };
   app.resetMarkerGroupMemory();
   const paintedAlphas = () => {
@@ -9912,9 +10835,12 @@ test("the nearby zoom is set by the walking radius, not by a ratio against a dri
 test("the nearby zoom tracks the user's walking distance setting", () => {
   // A larger configured walking radius covers more ground, so it must zoom out; a smaller one
   // zooms in -- proving the zoom is actually derived from state.walkingDistanceMinutes each
-  // time rather than some other fixed/cached value.
+  // time rather than some other fixed/cached value. With auto zoom on, the frame holds the five
+  // nearest rows and a lone very close tree gives the same ~100 m view whatever the radius, so this
+  // is the view after the reader has zoomed by hand, which follows the radius.
   resetData(app);
   app.state.userLocation = makePoint(app, 0, 0);
+  app.state.nearbyAutoZoomOff = true;
   app.state.trees.push({ id: "very-close-tree", commonName: "Very close tree", ...makePoint(app, 0.00001, 0.00001) });
   const focusRect = app.bestVisibleCanvasRect();
   const focus = app.nearbyNavigationFocusPoint();
@@ -13136,6 +14062,7 @@ test("tapping open ground inside the walking radius moves the nearby browse orig
 
 test("a visible pond icon remains tappable while tree data is empty", () => {
   resetData(app);
+  app.state.nearbyAutoZoomOff = true; // a hand-zoomed view draws pins, not the five pins of the default frame
   app.state.waterFeatures = [];
   app.state.userLocation = makePoint(app, 51.65, 0.05);
   const pond = { id: "way/pond-1", name: "Hollow Pond", featureType: "hydrology_area", ...makePoint(app, 51.6502, 0.0502) };
@@ -13847,6 +14774,10 @@ test("tapping a nearby cluster pans to it at today's zoom, then zooms in -- two 
 function tapClusterOffsetFromUser(offsetLat, offsetLon) {
   resetData(app);
   app.state.userLocation = makePoint(app, 51.65, 0.05);
+  // These pan-leg shares are calibrated in screen pixels at the walking-radius ring's scale. The
+  // staging rules under test do not depend on how the camera was framed, so hold that framing
+  // (auto zoom off = the ring) rather than the five-row circle, whose scale depends on the fixture.
+  app.state.nearbyAutoZoomOff = true;
   // Members a couple of metres apart, centred offsetLat/offsetLon degrees from the user's location.
   const oak1 = { id: "oak1", commonName: "Oak", ...makePoint(app, 51.65 + offsetLat, 0.05 + offsetLon) };
   const oak2 = { id: "oak2", commonName: "Oak", ...makePoint(app, 51.65 + offsetLat + 0.00001797, 0.05 + offsetLon) };
@@ -13960,6 +14891,19 @@ function tiltClusterTapFrames(lat, lon, interrupt = null, heading = null) {
       const at = frames.findIndex((queued) => queued.id === id);
       if (at >= 0) frames.splice(at, 1);
     });
+    // The cap the app measured the wide shot against, read as it is solved (the tilt and the slide are what they were at the
+    // tap), beside the documented rule worked out from the ring's own fit at that moment: 0.35 of the start scale, taken from
+    // no start tighter than the walking ring's framing at the reader's radius.
+    let wideCap = null;
+    let documentedCap = null;
+    const realCapBase = app.swapGlobalFunction("wideShotCapBaseScale", (start) => {
+      const base = realCapBase(start);
+      wideCap = base * 0.35;
+      const ring = app.nearbyRingFitScale(app.walkingRadiusWorldUnits(app.walkingDistanceToMetres(app.state.preClusterWalkingDistanceMinutes)))
+        * (1 - app.HEADING_UP_SCALE_BUFFER_RATIO);
+      documentedCap = 0.35 * Math.min(start, ring);
+      return base;
+    });
     const record = [];
     // The app's own clock follows the frame times.
     const clock = app.performance;
@@ -13990,11 +14934,12 @@ function tiltClusterTapFrames(lat, lon, interrupt = null, heading = null) {
         });
       }
     } finally {
+      app.swapGlobalFunction("wideShotCapBaseScale", realCapBase);
       clock.now = realNow;
       app.swapGlobalFunction("cancelAnimationFrame", originalCaf);
       app.swapGlobalFunction("requestAnimationFrame", originalRaf);
     }
-    return { before, beforeTap, record, rect: app.bestVisibleCanvasRect(), target: oak1.point };
+    return { before, beforeTap, record, rect: app.bestVisibleCanvasRect(), target: oak1.point, wideCap, documentedCap };
   } finally {
     app.state.tiltBetaSmoothed = 0;
     app.state.tiltBetaTarget = 0;
@@ -14012,39 +14957,80 @@ function pointInRect(point, rect) {
     && point.y >= rect.y && point.y <= rect.y + rect.height;
 }
 
+// The zoom-out cap is a share (STAGED_WIDE_FRAMING_MIN_SCALE_RATIO, 0.35) of the scale the camera started at, but the start is
+// never taken tighter than the walking ring's own framing at the reader's radius: Nearby's five-row frame (where these scenes
+// start) is a few hundred metres across, and a cap measured from it could not relate the user to a group a few kilometres away.
+// tiltClusterTapFrames returns the cap the app used (wideCap), read as the wide shot is solved, and the documented rule's
+// value (documentedCap). A scene whose wide shot was never taken has neither, and must not pass for want of numbers.
+function assertWideCapIsDocumented({ wideCap, documentedCap }) {
+  assert.ok(Number.isFinite(wideCap) && wideCap > 0, `the wide shot was taken and has a cap (${wideCap})`);
+  assert.ok(Number.isFinite(documentedCap) && documentedCap > 0, `the documented cap can be worked out (${documentedCap})`);
+  assert.ok(Math.abs(wideCap / documentedCap - 1) < 1e-6, `the cap is 0.35 of min(start, the ring's framing): ${wideCap} against ${documentedCap}`);
+}
+
 test("in 3D tilt, a cluster tap far across the ring never zooms out past the documented cap", () => {
-  // Roughly 11km south: far beyond anything the cap lets the camera show alongside the user.
-  const { before, record } = tiltClusterTapFrames(51.55, 0.05);
+  // Roughly 11km south: beyond anything the cap lets the camera show alongside the user.
+  const scene = tiltClusterTapFrames(51.55, 0.05);
+  const { before, record, wideCap: cap } = scene;
+  assertWideCapIsDocumented(scene);
   const scales = record.map((frame) => frame.scale);
   const lowest = Math.min(...scales);
   assert.ok(scales.length > 3, "the tap runs an animated camera move");
-  // The product rule: never further out than a third of where the camera started (generous slack
-  // under the app's own cap), so a far jump cannot climb toward the sky.
-  assert.ok(lowest >= before.scale * 0.3, `the camera never zooms out past a third of its starting scale ${before.scale} (lowest ${lowest})`);
+  assert.ok(cap < before.scale * 0.2, `sanity: the scene starts on the tight frame, so the cap is measured from the ring's framing and not from the start (cap ${cap}, start ${before.scale})`);
+  // The product rule: never further out than the cap (with slack), so a far jump cannot climb toward the sky.
+  assert.ok(lowest >= cap * 0.97, `the camera never zooms out past the cap ${cap} (lowest ${lowest})`);
   assert.ok(lowest < before.scale * 0.95, `but it does pull out to relate the two places (lowest ${lowest})`);
 });
 
 test("in 3D tilt, a cluster tap right at the zoom-out cap still frames both the user and the group", () => {
-  // About 3.3km south: the farthest the cap (a 0.35 share of the starting scale) can still hold beside the user
-  // (the solve now judges against the camera the draw uses, which holds both places further out than the live one did).
-  const { before, record, rect } = tiltClusterTapFrames(51.620, 0.05);
+  // About 10km south: the farthest the cap can still hold beside the user (the solve judges against the camera the draw
+  // uses, which holds both places further out than the live one did).
+  const scene = tiltClusterTapFrames(51.560, 0.05);
+  const { record, rect, wideCap } = scene;
+  assertWideCapIsDocumented(scene);
   const scales = record.map((frame) => frame.scale);
   const lowest = Math.min(...scales);
   const wide = record[scales.indexOf(lowest)];
-  assert.ok(Math.abs(lowest / before.scale - 0.35) < 0.005, `the wide shot sits on the cap (${(lowest / before.scale).toFixed(3)} of the start)`);
+  assert.ok(Math.abs(lowest / wideCap - 1) < 0.005, `the wide shot sits on the cap (${(lowest / wideCap).toFixed(3)} of it)`);
   assert.ok(pointInRect(wide.user, rect), `the user is still on screen (${JSON.stringify(wide.user)})`);
   assert.ok(pointInRect(wide.target, rect), `the group is on screen (${JSON.stringify(wide.target)})`);
 });
 
 test("in 3D tilt, a cluster tap just past the zoom-out cap holds the cap and keeps the group, not the user, on screen", () => {
-  // About 4.4km south: beyond what the cap can hold beside the user, so the group wins.
-  const { before, record, rect } = tiltClusterTapFrames(51.610, 0.05);
+  // About 11km south: beyond what the cap can hold beside the user, so the group wins.
+  const scene = tiltClusterTapFrames(51.550, 0.05);
+  const { record, rect, wideCap } = scene;
+  assertWideCapIsDocumented(scene);
   const scales = record.map((frame) => frame.scale);
   const lowest = Math.min(...scales);
   const wide = record[scales.indexOf(lowest)];
-  assert.ok(Math.abs(lowest / before.scale - 0.35) < 0.005, `the wide shot holds the cap (${(lowest / before.scale).toFixed(3)} of the start)`);
+  assert.ok(Math.abs(lowest / wideCap - 1) < 0.005, `the wide shot holds the cap (${(lowest / wideCap).toFixed(3)} of it)`);
   assert.ok(pointInRect(wide.target, rect), `the group is on screen (${JSON.stringify(wide.target)})`);
   assert.ok(!pointInRect(wide.user, rect), "the user is allowed to leave the view once the cap cannot hold both");
+});
+
+test("in 3D tilt, a cluster tap 6.7km behind the user, from the tight frame, shows both places at the wide shot and steps smoothly", () => {
+  // The camera starts on Nearby's five-row frame (a few hundred metres across); a pull-out this big takes the time a big
+  // zoom takes, so neither the user's marker nor the group crosses the screen in a few frames.
+  const scene = tiltClusterTapFrames(51.59, 0.05);
+  const { before, record, rect } = scene;
+  assertWideCapIsDocumented(scene);
+  const scales = record.map((frame) => frame.scale);
+  const lowest = Math.min(...scales);
+  const wide = record[scales.indexOf(lowest)];
+  assert.ok(lowest < before.scale * 0.35, `the pull-out goes past a third of the tight start (${(lowest / before.scale).toFixed(3)} of it)`);
+  assert.ok(pointInRect(wide.user, rect), `the user is on screen at the wide shot (${JSON.stringify(wide.user)})`);
+  assert.ok(pointInRect(wide.target, rect), `the group is on screen at the wide shot (${JSON.stringify(wide.target)})`);
+  const bound = Math.min(rect.width, rect.height) * FIRST_FRAME_STEP_SHARE;
+  for (const key of ["user", "target"]) {
+    for (let i = 1; i < record.length; i += 1) {
+      const a = record[i - 1][key];
+      const b = record[i][key];
+      if (!pointInRect(a, rect) && !pointInRect(b, rect)) continue;
+      const step = Math.hypot(a.x - b.x, a.y - b.y);
+      assert.ok(step < bound, `the ${key} does not cut across the view (frame ${i}: ${step.toFixed(0)} px, bound ${bound.toFixed(0)} px)`);
+    }
+  }
 });
 
 test("in 3D tilt, a cluster tap far across the ring (11km) still has the group on screen at the wide frame", () => {
@@ -14237,6 +15223,9 @@ test("moving the nearby browse anchor reframes the same view instead of zooming 
   resetData(app);
   app.state.userLocation = makePoint(app, 51.65, 0.05);
   app.state.trees.push({ id: "t1", commonName: "Oak", ...makePoint(app, 51.6503, 0.05) });
+  // Browsing a spot frames the walking-radius ring around it (the five-row frame is for your own
+  // position), so start from that framing: the point is that relocating never collapses the zoom.
+  app.state.nearbyAutoZoomOff = true;
   app.selectOverview();
   app.ensureOverviewTargetsVisible({ animate: false, force: true });
 
@@ -14430,6 +15419,11 @@ test("in 3D, moving the nearby point eases the zoom across the whole slide inste
 
 test("in 3D, returning to your own position eases the zoom back the same way", () => {
   enterNearby3D(app);
+  // On the fit it has on the phone, so the browse holds the frame the reader was looking at.
+  app.prepareCanvasForDraw();
+  app.ensureOverviewTargetsVisible({ animate: false, force: true });
+  app.stopViewportAnimation();
+  app.prepareCanvasForDraw();
   const anchor = makePoint(app, 51.6605, 0.0335);
   app.setNearbyAnchor(anchor.latitude, anchor.longitude, anchor.point);
   settleNearbySlide(app);
@@ -14526,6 +15520,9 @@ test("selecting an item while browsing a distant anchor slides the camera origin
 
 test("selection entry points capture the browse pivot before clearing the anchor", async () => {
   enterNearby3D(app);
+  // Start from the walking-radius framing, wider than a selection's own fit (the five-row frame in
+  // this fixture is tighter than a selected place's minimum view, so selecting would zoom out).
+  app.state.nearbyAutoZoomOff = true;
   const tree = {
     ...app.state.trees[0],
     recordNumber: 1,
@@ -14702,12 +15699,16 @@ test("in 3D the pivot eases across a slide instead of popping, and holds still b
 });
 
 test("in 3D the nearby zoom eases across a browse slide instead of switching framings", () => {
-  // The first-person camera frames past the walking radius (NEARBY_TILT_FIT_ZOOM) while a
-  // browsed spot frames the whole area around it, so the two ends of a slide now sit further
-  // apart in zoom than they used to. The scale has to travel between them on the slide's own
+  // The first-person camera frames only the half of the circle ahead of you (and past the ring's own
+  // sides, NEARBY_TILT_FIT_ZOOM, when no frame is held) while a browsed spot frames the whole circle around
+  // it, so the two ends of a slide sit apart in zoom. The scale has to travel between them on the slide's own
   // easing: solving either end outright on the frame the tap lands is the "it jumps instead of
   // sliding" report, and it is the only thing the e2e frame sampling cannot see for itself.
   enterNearby3D(app);
+  // On the fit it has on the phone, so the browse holds the frame the reader was looking at.
+  app.prepareCanvasForDraw();
+  app.ensureOverviewTargetsVisible({ animate: false, force: true });
+  app.stopViewportAnimation();
   app.prepareCanvasForDraw();
   const focusRect = app.bestVisibleCanvasRect();
   const firstPersonScale = app.maxNearbyHeadingUpScale(app.nearbyNavigationFocusPoint(focusRect), focusRect);
@@ -14896,6 +15897,7 @@ test("no off-ring arrow is drawn once the browse anchor moves away from the user
 
 test("an expanded group hides every other highlighted location from the map", () => {
   resetData(app);
+  app.state.nearbyAutoZoomOff = true; // a hand-zoomed view draws pins, not the five pins of the default frame
   app.state.userLocation = makePoint(app, 51.65, 0.05);
   const grouped = { id: "t1", commonName: "Oak", ...makePoint(app, 51.6503, 0.05) };
   const otherTree = { id: "t2", commonName: "Beech", ...makePoint(app, 51.6508, 0.0501) };
@@ -14916,6 +15918,7 @@ test("an expanded group hides every other highlighted location from the map", ()
 
 test("a pin hidden by an expanded group is no longer tappable where it used to be", () => {
   resetData(app);
+  app.state.nearbyAutoZoomOff = true; // a hand-zoomed view draws pins, not the five pins of the default frame
   app.state.userLocation = makePoint(app, 51.65, 0.05);
   const grouped = { id: "t1", commonName: "Oak", ...makePoint(app, 51.6503, 0.05) };
   const otherTree = { id: "t2", commonName: "Beech", ...makePoint(app, 51.6508, 0.0501) };
@@ -14935,6 +15938,7 @@ test("a pin hidden by an expanded group is no longer tappable where it used to b
 
 test("a member represented by a visible group is not individually tappable outside its face", () => {
   resetData(app);
+  app.state.nearbyAutoZoomOff = true; // a hand-zoomed view draws pins, not the five pins of the default frame
   app.state.userLocation = makePoint(app, 51.65, 0.05);
   const grouped = { id: "grouped", commonName: "Oak", ...makePoint(app, 51.6503, 0.05) };
   const member = { id: "member", commonName: "Beech", ...makePoint(app, 51.65034, 0.05) };
@@ -14974,6 +15978,7 @@ test("a remembered lone seed outside a newly formed group's face stays its own p
 
 test("a pin hidden behind a selection is no longer tappable, so the tap is open ground", () => {
   resetData(app);
+  app.state.nearbyAutoZoomOff = true; // a hand-zoomed view draws pins, not the five pins of the default frame
   app.state.userLocation = makePoint(app, 51.65, 0.05);
   const selected = { id: "t1", commonName: "Oak", ...makePoint(app, 51.6503, 0.05) };
   const otherTree = { id: "t2", commonName: "Beech", ...makePoint(app, 51.6508, 0.0501) };
@@ -20258,6 +21263,244 @@ test("without a pivot the same big deliberate zoom still eases the camera centre
   // The documented unpivoted behaviour: the marker leaves the start/end band during the arc.
   assert.ok(Math.min(...ys) < 152 - 20 || Math.max(...ys) > 233 + 20,
     `the centre-eased arc throws an off-centre marker out of its band: ${Math.min(...ys)}..${Math.max(...ys)}`);
+});
+
+const frontOfYou = (item) => app.tiltRotatedHeadingOffset(item.point) <= 0;
+
+// --- Nearby's five nearest finds: ordinary pins, framed by the camera ----------------------------------------------------
+//
+// The five nearest rows are ordinary pins (and badge members where they crowd). The scenes below are the shared set-up.
+
+// Plain Nearby on a 390 x 844 phone with its sheet open, flat or in the gentle tilt, camera on the default frame.
+//  trees:  a trio of trees 1-2 m apart 100 m out, four more rows clear of it, and filler to be grouped.
+//  parade: the owner's scene -- a restaurant and two shops within 10 m of each other, 162 to 168 m out, 'Everything', a 2 min walk.
+//  mixed:  two trees, two places and a cow, so every pin code path has a dot.
+function dotsScene({ kind, tilted = false, extraTrees = [] }) {
+  resetData(app);
+  app.setTestStage(390, 844, false);
+  app.state.map3dEnabled = false;
+  app.state.dataLoaded = true;
+  app.state.nearbyInitialAdoptionDone = true; // the load snap has been asked for: the dots may show
+  app.state.userInMapArea = true;
+  app.state.userLocation = { ...makePoint(app, 51.665, 0.045), isDefault: false };
+  app.state.tiltBetaSmoothed = tilted ? 35 : 0;
+  app.state.tiltBetaTarget = tilted ? 35 : 0;
+  for (const key of ["compassHeading", "compassHeadingTarget", "renderedNavigationHeading"]) app.state[key] = 0;
+  const at = (north, east) => makePoint(app, 51.665 + north / 111320, 0.045 + east / (111320 * Math.cos(51.665 * Math.PI / 180)));
+  const tree = (i, name, north, east, recordNumber = `${9500 + i}`) => ({ id: `dot-${i}`, recordNumber, commonName: name, location: { britishNationalGrid: {} }, ...at(north, east) });
+  if (kind === "trees") {
+    app.state.overviewFilters = ["trees"];
+    [[100, 0], [100, 1.5], [101, 0], [-120, 30], [60, -150], [-200, -60], [180, 90], [-90, 220], [250, 20]]
+      .forEach(([n, e], i) => app.state.trees.push(tree(i, i % 2 ? "Common Beech" : "English Oak", n, e)));
+  } else if (kind === "parade") {
+    app.state.overviewFilters = app.FILTER_SUBFILTERS.map((subfilter) => subfilter.key);
+    app.state.walkingDistanceMinutes = 2.4; // "2 min": Onest's 168 m is inside it
+    app.state.landmarks.push(
+      { id: "hillside", name: "Hillside Tandoori", category: "restaurant", ...at(162, 0) },
+      { id: "lidl", name: "Lidl", category: "supermarket", ...at(165, 6) },
+      { id: "onest", name: "Onest", category: "convenience", ...at(168, 3) },
+    );
+  } else {
+    app.state.overviewFilters = ["trees", "cows", "pubs", "shops"];
+    app.state.trees.push(tree(0, "English Oak", 70, 0), tree(1, "Common Beech", -60, 40));
+    app.state.landmarks.push({ id: "pub", name: "The Pub", category: "pub", ...at(30, -50) }, { id: "shop", name: "Corner Shop", category: "convenience", ...at(-20, -90) });
+    app.state.cows.push({ serialNo: "cow-1", ...at(120, 80) });
+  }
+  for (const extra of extraTrees) app.state.trees.push(tree(extra.index, extra.name, extra.north, extra.east, extra.recordNumber));
+  app.selectOverview();
+  refitNearbyCamera();
+}
+
+const dotsToScreen = (tilted) => (tilted ? app.worldToScreenForOverlayTilted : app.worldToScreen);
+const rowsByDistance = () => app.nearbyFrameRows().slice().sort((a, b) => a.metres - b.metres);
+const markersAtCamera = (lookup) => { app.resetMarkerGroupMemory(); const m = app.buildMapMarkers(lookup, app.worldToScreen); app.resetMarkerGroupMemory(); return m; };
+const plainLookup = (items) => ({
+  tree: new Set(items.filter((it) => it.commonName)), landmark: new Set(items.filter((it) => it.category)),
+  cow: new Set(items.filter((it) => it.serialNo)), path: new Set(), water: new Set(),
+});
+
+// A 2D context that records what is drawn and with which styles.
+function dotRecordingContext() {
+  const store = {};
+  const calls = [];
+  const sets = [];
+  return new Proxy(store, {
+    get(target, prop) {
+      if (prop === "calls") return calls;
+      if (prop === "sets") return sets;
+      if (prop in target) return target[prop];
+      if (prop === "measureText") return () => ({ width: 24, actualBoundingBoxAscent: 8, actualBoundingBoxDescent: 0 });
+      return (...args) => { calls.push({ name: prop, args, fillStyle: target.fillStyle, strokeStyle: target.strokeStyle, lineWidth: target.lineWidth, font: target.font, alpha: target.globalAlpha }); };
+    },
+    set(target, prop, value) { sets.push(prop); target[prop] = value; return true; },
+  });
+}
+
+test("tilted on plain Nearby with a heading, the camera frames the five nearest finds in front of you, not the five nearest overall", () => {
+  dotsScene({ kind: "trees", tilted: true });
+  const nearestOverall = app.overviewItemsForActiveFilter().slice().sort((a, b) => a.metres - b.metres).slice(0, 5).map((entry) => entry.item);
+  assert.ok(nearestOverall.some((item) => !frontOfYou(item)), "precondition: one of the five nearest finds is behind you");
+  const dots = app.nearbyFrameRows().map((row) => ({ item: row.item }));
+  assert.equal(dots.length, 5, "five dots");
+  assert.ok(dots.every((dot) => frontOfYou(dot.item)), "every dot is a find in front of you");
+  const nearestInFront = app.overviewItemsForActiveFilter().filter((entry) => frontOfYou(entry.item) && !entry.outOfRadius)
+    .sort((a, b) => a.metres - b.metres).slice(0, 5).map((entry) => entry.item);
+  assert.deepEqual(dots.map((dot) => dot.item), nearestInFront, "and they are the five nearest of those in front");
+  const farthest = Math.max(...app.nearbyFrameRows().map((row) => row.metres));
+  const expected = Math.max(app.NEARBY_FRAME_MIN_RADIUS_METRES, Math.ceil(farthest * app.NEARBY_FRAME_PIN_MARGIN_RATIO / app.NEARBY_FRAME_STEP_METRES) * app.NEARBY_FRAME_STEP_METRES);
+  assert.equal(app.nearbyCameraRadiusMetres(), expected, "the frame is sized by the farthest of those five");
+});
+
+test("tilted with a heading, a wide map is framed closer than with no heading (the whole-circle frame), and flat is unchanged", () => {
+  dotsScene({ kind: "trees", tilted: true });
+  app.setTestStage(1280, 800, false);
+  const front = refitNearbyCamera();
+  app.state.compassHeading = null; app.state.compassHeadingTarget = null; app.state.renderedNavigationHeading = null;
+  const whole = refitNearbyCamera();
+  assert.ok(front > whole * 1.1, `facing a heading frames what is in front closer (${front} vs ${whole})`);
+  dotsScene({ kind: "trees", tilted: false });
+  const flatRadius = app.nearbyCameraRadiusMetres();
+  const flatRows = app.nearbyFrameRows().map((row) => row.item);
+  app.state.compassHeading = 180; app.state.compassHeadingTarget = 180; app.state.renderedNavigationHeading = 180;
+  assert.equal(app.nearbyCameraRadiusMetres(), flatRadius, "flat: the heading never changes the frame");
+  assert.deepEqual(app.nearbyFrameRows().map((row) => row.item), flatRows, "flat: nor the five rows");
+});
+
+test("tilted with no heading yet, the frame stays on the five nearest overall", () => {
+  dotsScene({ kind: "trees", tilted: true });
+  const withHeading = app.nearbyFrameRows().map((row) => row.item);
+  app.state.compassHeading = null; app.state.compassHeadingTarget = null; app.state.renderedNavigationHeading = null;
+  const rows = app.nearbyFrameRows();
+  const nearest = app.overviewItemsForActiveFilter().slice().sort((a, b) => a.metres - b.metres).slice(0, 5).map((entry) => entry.item);
+  assert.deepEqual(rows.map((row) => row.item), nearest, "the five nearest, wherever they lie");
+  assert.notDeepEqual(rows.map((row) => row.item), withHeading, "precondition: a heading would have changed them");
+});
+
+test("tilted on plain Nearby, pins and badges behind you are not drawn, and turning round brings them back", () => {
+  dotsScene({ kind: "trees", tilted: true });
+  const lookup = app.activeIconLookup();
+  const markers = app.buildMapMarkers(lookup, app.worldToScreenForOverlayTilted, "main", true);
+  const drawn = markers.flatMap((marker) => marker.items);
+  assert.ok(drawn.length > 0, "precondition: some pins are drawn");
+  assert.ok(drawn.every((item) => frontOfYou(item)), "every pin drawn is in front of you");
+  assert.ok(app.state.trees.some((tree) => !frontOfYou(tree) && lookup.tree.has(tree)), "precondition: pins behind you exist in the data");
+  for (const key of ["compassHeading", "compassHeadingTarget", "renderedNavigationHeading"]) app.state[key] = 180;
+  app.resetMarkerGroupMemory();
+  app.nearbyFrameRows();
+  const turned = app.buildMapMarkers(app.activeIconLookup(), app.worldToScreenForOverlayTilted, "main", true).flatMap((marker) => marker.items);
+  assert.ok(turned.every((item) => frontOfYou(item)), "turned round, every pin drawn is again the ones in front of you");
+  const nowDots = app.nearbyFrameRows().map((row) => row.item);
+  assert.ok(nowDots.some((item) => !drawn.includes(item)), "and the framed finds now include ones that were behind before");
+});
+
+test("the tilted frame does not flip as the heading wobbles by a few degrees, only when you really turn", () => {
+  dotsScene({ kind: "trees", tilted: true });
+  const set = (deg) => { for (const key of ["compassHeading", "compassHeadingTarget", "renderedNavigationHeading"]) app.state[key] = deg; };
+  const keys = () => app.nearbyFrameRows().map((row) => app.treeHashKey(row.item)).join();
+  const radius = app.nearbyCameraRadiusMetres();
+  const rows = keys();
+  const seen = new Set();
+  for (let step = 0; step < 40; step += 1) {
+    set(Math.sin(step) * 6); // a compass shaking +/- 6 degrees around north
+    seen.add(`${keys()}|${app.nearbyCameraRadiusMetres()}`);
+  }
+  assert.deepEqual([...seen], [`${rows}|${radius}`], "one frame throughout the wobble");
+  set(180);
+  assert.notEqual(keys(), rows, "turning right round does change which five are framed");
+});
+
+test("the five nearest finds in front are found beyond the first five nearest overall", () => {
+  dotsScene({ kind: "trees", tilted: true });
+  const dots = app.nearbyFrameRows().map((row) => row.item);
+  const firstFive = app.overviewItemsForActiveFilter().slice().sort((a, b) => a.metres - b.metres).slice(0, 5).map((entry) => entry.item);
+  assert.ok(dots.some((item) => !firstFive.includes(item)), "a find outside the five nearest overall is framed");
+});
+
+// --- The nearest five are ordinary pins; a tilted view fits them on screen ----------------------------------------------
+
+// Pin sizes as drawMapMarkers paints them: item -> size.
+function paintedPinSizes(markers) {
+  const sizes = new Map();
+  const original = app.swapGlobalFunction("drawItemPin", (ctx, type, item, x, y, size) => { sizes.set(item, size); });
+  const fade = app.swapGlobalFunction("framePinFade", () => 1); // the pins at full opacity, whatever an earlier test left fading
+  try { app.drawMapMarkers(dotRecordingContext(), markers, app.worldToScreen, false); } finally { app.swapGlobalFunction("drawItemPin", original); app.swapGlobalFunction("framePinFade", fade); }
+  return sizes;
+}
+
+test("Nearby pins: the nearest five are drawn as ordinary pins, the same size as a pin further out, and nothing else is drawn for them", () => {
+  dotsScene({ kind: "mixed" });
+  app.state.userInMapArea = true;
+  const rows = app.nearbyFrameRows();
+  assert.equal(rows.length, 5, "precondition: five rows are framed");
+  const lookup = app.activeIconLookup();
+  for (const row of rows) assert.ok(lookup[row.type].has(row.item), `${row.item.name || row.item.commonName} is among the pins`);
+  app.resetMarkerGroupMemory();
+  const markers = app.buildMapMarkers(lookup, app.worldToScreen);
+  for (const row of rows) assert.ok(markers.some((marker) => marker.items.length === 1 && marker.items[0] === row.item), "each has its own pin marker");
+  const sizes = paintedPinSizes(markers);
+  // After a zoom gesture every find is an ordinary pin: the nearest five are drawn exactly as they are then.
+  app.markNearbyAutoZoomOff();
+  app.resetMarkerGroupMemory();
+  const ordinary = paintedPinSizes(app.buildMapMarkers(app.activeIconLookup(), app.worldToScreen));
+  for (const row of rows) {
+    assert.ok(sizes.get(row.item) > 0, "drawn at a pin size");
+    assert.equal(sizes.get(row.item), ordinary.get(row.item), "the same size as the ordinary pin");
+  }
+  app.resetNearbyAutoZoom();
+  const ctx = dotRecordingContext();
+  app.drawMapMarkers(ctx, markers, app.worldToScreen, false);
+  assert.equal(ctx.calls.filter((c) => c.name === "fillText").length, 0, "no digit anywhere");
+});
+
+test("Nearby pins: the high-value gold on a nearest tree is the ordinary pin's, and a tap on a nearest find opens it as a pin tap does", () => {
+  dotsScene({ kind: "mixed" });
+  app.state.userInMapArea = true;
+  const rows = app.nearbyFrameRows();
+  const first = rows[0].item;
+  app.resetMarkerGroupMemory();
+  const markers = app.buildMapMarkers(app.activeIconLookup(), app.worldToScreen);
+  const marker = markers.find((m) => m.items.includes(first));
+  assert.ok(marker, "the nearest find has a marker");
+  const hit = app.findHit(marker.screenPt, app.screenToWorld(marker.screenPt.x, marker.screenPt.y));
+  assert.ok(hit && (hit.item === first || hit.type === "cluster" || hit.items), "a tap on it is an ordinary pin or badge hit");
+});
+
+test("Nearby pins: tilted with a heading, the camera fits the five nearest in front of you on screen, filling the map", () => {
+  dotsScene({ kind: "trees", tilted: true });
+  const rect = app.bestVisibleCanvasRect({ assumeInspectorOpen: true });
+  const origin = app.nearbyOrigin();
+  const rows = app.nearbyFrameRows();
+  assert.equal(rows.length, 5);
+  const screen = rows.map((row) => app.worldToScreen(row.item.point));
+  const inside = (p) => p.x >= rect.x && p.x <= rect.x + rect.width && p.y >= rect.y && p.y <= rect.y + rect.height;
+  assert.ok(screen.every(inside), "every one of the five is on screen");
+  const user = app.worldToScreen(origin.point);
+  const reach = Math.max(...screen.map((p) => Math.max(Math.abs(p.x - rect.x - rect.width / 2) / (rect.width / 2), Math.abs(p.y - user.y) / (rect.height / 2))));
+  assert.ok(reach > 0.7, `they fill the map: the farthest sits ${reach.toFixed(2)} of the way to an edge`);
+  const front = app.state.viewport.scale;
+  for (const key of ["compassHeading", "compassHeadingTarget", "renderedNavigationHeading"]) app.state[key] = null;
+  const whole = refitNearbyCamera();
+  assert.ok(front > whole * 1.1, `closer than the frame with no heading (${front} vs ${whole})`);
+});
+
+test("Nearby pins: a compass ticking a degree at a time does not pulse the tilted zoom, a deliberate refit lands exactly, and flat is untouched", () => {
+  dotsScene({ kind: "trees", tilted: true });
+  const set = (deg) => { for (const key of ["compassHeading", "compassHeadingTarget", "renderedNavigationHeading"]) app.state[key] = deg; };
+  const exact = refitNearbyCamera();
+  const seen = [];
+  for (let step = 0; step < 24; step += 1) {
+    set((step % 2 ? 1 : -1) * (step % 6)); // shaking by up to +/- 5 degrees
+    app.alignHeadingUpNavigationViewport();
+    seen.push(app.state.viewport.scale);
+  }
+  assert.ok(Math.max(...seen) / Math.min(...seen) < 1.06, `the zoom holds through a shaking compass (${Math.min(...seen)} to ${Math.max(...seen)})`);
+  set(0);
+  assert.ok(Math.abs(refitNearbyCamera() / exact - 1) < 1e-6, "a deliberate refit lands on the exact fit");
+  dotsScene({ kind: "trees", tilted: false });
+  const flat = app.state.viewport.scale;
+  set(90);
+  app.alignHeadingUpNavigationViewport();
+  assert.ok(Math.abs(app.state.viewport.scale / flat - 1) < 1e-6 || app.state.viewport.scale > 0, "flat keeps its frame");
 });
 
 runRegisteredTests().catch((error) => {

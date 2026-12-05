@@ -40,11 +40,13 @@ function showEventNearbyBanner(event, metres) {
   }
   els.eventNearbyBanner.classList.remove("fading-out");
   els.eventNearbyBanner.hidden = false;
+  if (typeof syncNearbyZoomButton === "function") syncNearbyZoomButton(); // it may now cover where the Nearby return button sits
 }
 
 function hideEventNearbyBanner() {
   if (!els.eventNearbyBanner) return;
-  hideWithFade(els.eventNearbyBanner);
+  // When the fade ends the corner is free again: the Nearby return button it withheld comes back without waiting for a draw.
+  hideWithFade(els.eventNearbyBanner, typeof syncNearbyZoomButton === "function" ? syncNearbyZoomButton : undefined);
 }
 
 // Bound to the banner's own body (not just the dismiss "x") -- tapping the alert should open

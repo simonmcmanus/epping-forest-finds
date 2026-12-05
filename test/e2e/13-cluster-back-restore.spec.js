@@ -3,19 +3,31 @@
 // framing, so a reader can step through a group's places one after another. The expanded view has
 // no URL of its own: the history entry carries the member keys (js/router.js) and Back rebuilds it.
 const { test, expect } = require("@playwright/test");
-const { setup, tapCanvasPoint, waitForUiToSettle } = require("./helpers");
+const { setup, holdRingFraming, tapCanvasPoint, waitForUiToSettle, installBadgeTappableProbe } = require("./helpers");
 
 test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 10 }, permissions: ["geolocation"] });
+test.beforeEach(async ({ page }) => { await installBadgeTappableProbe(page); });
 
-// preferSmall: the smallest tappable group, which zooms in far enough on expansion to split into
-// single pins that can be tapped on the map.
-const FIND_GROUP = (preferSmall) => `(() => {
+// These specs are about groups. The default Nearby frame draws the nearest five as numbered dots, never in a badge, so
+// each starts from the zoomed-out view where group members collide into badges (holdRingFraming).
+const setupOnRing = async (page) => { await setup(page); await holdRingFraming(page); };
+
+// mode: true = the smallest tappable group, which zooms in far enough on expansion to split into single pins that can be
+// tapped on the map; "largest" = the largest; "nesting" = the first group whose inner half (what drillIntoInnerGroup takes)
+// needs a smaller walking radius than the group itself, so the two levels really borrow different radii. Which group comes
+// first depends on what the map draws, so a test about the radii cannot take "the first" and hope.
+// Tappable: its whole badge lies inside the map the open sheet leaves visible and nothing but the map is under the tap
+// point (a badge the sheet hides is no group a reader could tap).
+const FIND_GROUP = (mode) => `(() => {
   const dpr = pixelRatio();
   const markers = buildMapMarkers(activeIconLookup(), worldToScreen);
-  if (${preferSmall === "largest" ? "false" : Boolean(preferSmall)}) markers.sort((a, b) => a.items.length - b.items.length);
-  if (${preferSmall === "largest"}) markers.sort((a, b) => b.items.length - a.items.length);
+  if (${mode === true}) markers.sort((a, b) => a.items.length - b.items.length);
+  if (${mode === "largest"}) markers.sort((a, b) => b.items.length - a.items.length);
+  const nests = (items) => clusterFocusTarget(items).targetMinutes
+    > clusterFocusTarget(items.slice(0, Math.max(2, Math.ceil(items.length / 2)))).targetMinutes;
   for (const marker of markers) {
     if (marker.items.length < 2) continue;
+    if (${mode === "nesting"} && !nests(marker.items)) continue;
     const box = clusterBadgeGeometry(marker.screenPt.x, marker.screenPt.y, marker.items.length, dpr);
     // A spot on the badge's face that opens it: a lone pin drawn over the face takes the taps it
     // covers, so look for one no pin reaches.
@@ -23,6 +35,7 @@ const FIND_GROUP = (preferSmall) => `(() => {
     for (let y = box.top + box.height / 2; y < box.top + box.height && !point; y += 2 * dpr) {
       for (let x = box.left + 4 * dpr; x < box.left + box.width - 4 * dpr; x += 2 * dpr) {
         const spot = { x, y };
+        if (!window.__badgeIsTappable(box, spot)) continue; // a badge under the sheet or off the visible map takes no tap
         const hit = findClusterHit(spot);
         if (hit && hit.items.length === marker.items.length && hit.items[0] === marker.items[0]
           && findHit(spot, screenToWorld(x, y)).type === "none") { point = spot; break; }
@@ -46,10 +59,10 @@ const GROUP_SUMMARY = () => ({
   search: window.location.search,
 });
 
-async function tapGroupOnMap(page, preferSmall = false) {
+async function tapGroupOnMap(page, mode = false) {
   await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
   await waitForUiToSettle(page);
-  const target = await page.evaluate(`(() => { stopViewportAnimation(); return ${FIND_GROUP(preferSmall)}; })()`);
+  const target = await page.evaluate(`(() => { stopViewportAnimation(); return ${FIND_GROUP(mode)}; })()`);
   expect(target, "a group badge is on screen at the default view").not.toBeNull();
   await tapCanvasPoint(page, target.point);
   await expect.poll(() => page.evaluate(() => state.clusterExpanded?.items.length)).toBe(target.count);
@@ -73,7 +86,7 @@ function drillIntoInnerGroup(page) {
 
 test.describe("Back returns to the expanded group", () => {
   test("a place picked from the list: Back, Forward and the inspector's back arrow all return to the same group", async ({ page }) => {
-    await setup(page);
+    await setupOnRing(page);
     const realRadius = await page.evaluate(() => state.walkingDistanceMinutes);
     await tapGroupOnMap(page);
     const before = await page.evaluate(GROUP_SUMMARY);
@@ -114,7 +127,7 @@ test.describe("Back returns to the expanded group", () => {
   });
 
   test("a place selected from the map rather than the list also returns to the group on Back", async ({ page }) => {
-    await setup(page);
+    await setupOnRing(page);
     await tapGroupOnMap(page, true);
     const before = await page.evaluate(GROUP_SUMMARY);
     const pin = await page.evaluate(() => {
@@ -122,6 +135,7 @@ test.describe("Back returns to the expanded group", () => {
       const iconSize = MAP_PNG_ICON_SIZE * pixelRatio() * mapEmojiScale() * MAP_ICON_SCALE_UNSELECTED;
       for (const single of buildMapMarkers(activeIconLookup(), worldToScreen).filter((marker) => marker.items.length === 1)) {
         const point = { x: single.screenPt.x, y: single.screenPt.y - iconSize * 0.416 };
+        if (!window.__pointIsTappable(point)) continue;
         const hit = findHit(point, screenToWorld(point.x, point.y));
         if (!findClusterHit(point) && hit && hit.item === single.items[0]) return point;
       }
@@ -139,7 +153,7 @@ test.describe("Back returns to the expanded group", () => {
   });
 
   test("two nested group levels retrace one at a time, ending on the reader's own radius", async ({ page }) => {
-    await setup(page);
+    await setupOnRing(page);
     const realRadius = await page.evaluate(() => state.walkingDistanceMinutes);
     await tapGroupOnMap(page);
     const outer = await page.evaluate(GROUP_SUMMARY);
@@ -171,7 +185,7 @@ test.describe("Back onto an expanded group from other screens", () => {
     ["Filters", () => openFiltersScreen()],
   ]) {
     test(`Back from ${name} restores the group with that screen closed, and nothing drops it afterwards`, async ({ page }) => {
-      await setup(page);
+      await setupOnRing(page);
       await tapGroupOnMap(page);
       const before = await page.evaluate(GROUP_SUMMARY);
       await page.evaluate(open);
@@ -190,7 +204,7 @@ test.describe("Back onto an expanded group from other screens", () => {
   }
 
   test("a group left by dragging the map is not re-expanded by Back from a place picked afterwards", async ({ page }) => {
-    await setup(page);
+    await setupOnRing(page);
     const realRadius = await page.evaluate(() => state.walkingDistanceMinutes);
     await tapGroupOnMap(page);
     const box = await page.locator("#mapCanvas").boundingBox();
@@ -240,7 +254,7 @@ test.describe("A group left in place stays left", () => {
 
   for (const how of ["wheel", "slider", "drag"]) {
     test(`after a ${how}, Back from a picked place and then Forward onto that entry both show the plain view`, async ({ page }) => {
-      await setup(page);
+      await setupOnRing(page);
       await tapGroupOnMap(page);
       await leaveBy(page, how);
       await page.locator("#inspectorBody .nearest-item").first().click();
@@ -267,7 +281,7 @@ test.describe("A group left in place stays left", () => {
 
 test.describe("Rapid history steps", () => {
   test("Back, Forward, Back in one task ends on a screen that matches its entry, with every selection hold released", async ({ page }) => {
-    await setup(page);
+    await setupOnRing(page);
     await tapGroupOnMap(page);
     const before = await page.evaluate(GROUP_SUMMARY);
     await page.locator("#inspectorBody .nearest-item").first().click();
@@ -322,7 +336,7 @@ test.describe("Back before the place's exit fade has finished (motion enabled)",
 
   for (const headingUp of [false, true]) {
     test(`makes one camera move and releases the selection hold${headingUp ? " with the phone held up" : ""}`, async ({ page }) => {
-      await setup(page);
+      await setupOnRing(page);
       await page.emulateMedia({ reducedMotion: "no-preference" });
       if (headingUp) {
         await page.evaluate(() => {
@@ -385,7 +399,7 @@ test.describe("Back before the place's exit fade has finished (motion enabled)",
 
 test.describe("Back from Filters onto a group with the phone held up (motion enabled)", () => {
   test("makes one camera move and leaves no pins held", async ({ page }) => {
-    await setup(page);
+    await setupOnRing(page);
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.evaluate(() => {
       state.compassHeadingTarget = 40;
@@ -426,9 +440,9 @@ test.describe("Back from Filters onto a group with the phone held up (motion ena
 
 test.describe("Back from a place picked inside nested groups", () => {
   test("two quick Back presses end on the outer group with its radius and the reader's own radius to give back", async ({ page }) => {
-    await setup(page);
+    await setupOnRing(page);
     const realRadius = await page.evaluate(() => state.walkingDistanceMinutes);
-    await tapGroupOnMap(page);
+    await tapGroupOnMap(page, "nesting");
     const outer = await page.evaluate(GROUP_SUMMARY);
     const outerPre = await page.evaluate(() => state.preClusterWalkingDistanceMinutes);
     await drillIntoInnerGroup(page);
@@ -456,7 +470,7 @@ test.describe("The Nearby list after Back from a place picked in a group", () =>
   // opens at the top with nothing focused. Nothing records or restores a scroll offset or a focused row, and
   // nothing leaves focus on a row that no longer exists.
   test("opens at the top with focus released, not stranded on a removed row", async ({ page }) => {
-    await setup(page);
+    await setupOnRing(page);
     await tapGroupOnMap(page, "largest");
     const scroller = () => page.evaluate(() => {
       const el = document.querySelector("#inspectorBody").closest(".inspector-scroll");
@@ -487,7 +501,7 @@ test.describe("The Nearby list after Back from a place picked in a group", () =>
 
 test.describe("Back after a deliberate camera arc with the phone held up (motion enabled)", () => {
   test("the restore is not mistaken for the arc already in flight, and lands on the group's own framing", async ({ page }) => {
-    await setup(page);
+    await setupOnRing(page);
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.evaluate(() => {
       state.compassHeadingTarget = 40;

@@ -311,10 +311,11 @@ test.describe("Dragging an anchored map", () => {
       }).toBeLessThan(4);
       await viewportAtRest(page);
 
-      // A later GPS fix moves the user a few metres; it must not send the camera back to where the
+      // A later GPS fix moves the user a few metres (4 m: the Nearby frame is about 100 m across, so a
+      // fix of tens of metres is hundreds of pixels and the camera rightly follows it); it must not send the camera back to where the
       // drag left it (well over a hundred pixels away).
       const fixBefore = await page.evaluate(() => state.userLocation.point.y);
-      await context.setGeolocation({ ...FOREST_LOCATION, latitude: FOREST_LOCATION.latitude + 0.0003 });
+      await context.setGeolocation({ ...FOREST_LOCATION, latitude: FOREST_LOCATION.latitude + 0.00004 });
       await expect.poll(() => page.evaluate(() => state.userLocation.point.y)).not.toBe(fixBefore);
       await waitForFrames(page, 4);
       await viewportAtRest(page);
@@ -331,7 +332,7 @@ test.describe("Dragging an anchored map", () => {
       expect(Math.hypot(held.x - anchor.x, held.y - anchor.y), "the drag moved the map").toBeGreaterThan(100);
 
       const fixBefore = await page.evaluate(() => state.userLocation.point.y);
-      await context.setGeolocation({ ...FOREST_LOCATION, latitude: FOREST_LOCATION.latitude + 0.0006 });
+      await context.setGeolocation({ ...FOREST_LOCATION, latitude: FOREST_LOCATION.latitude + 0.00008 });
       await expect.poll(() => page.evaluate(() => state.userLocation.point.y)).not.toBe(fixBefore);
       await waitForFrames(page, 8);
 
@@ -377,7 +378,8 @@ test.describe("Anchored drag edge cases", () => {
     await page.mouse.down();
     await page.mouse.move(box.x + box.width / 2 + 2, box.y + box.height * 0.4 + 1);
     const fixBefore = await page.evaluate(() => state.userLocation.point.y);
-    await context.setGeolocation({ ...FOREST_LOCATION, latitude: FOREST_LOCATION.latitude + 0.0006 });
+    // A few metres (9 m): the Nearby frame is about 100 m across, so a fix of tens of metres is hundreds of pixels.
+    await context.setGeolocation({ ...FOREST_LOCATION, latitude: FOREST_LOCATION.latitude + 0.00008 });
     await expect.poll(() => page.evaluate(() => state.userLocation.point.y)).not.toBe(fixBefore);
     await page.mouse.up();
 

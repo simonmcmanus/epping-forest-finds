@@ -178,6 +178,52 @@ async function gotoAndWaitForMap(page, path = "/nearby", { timeout = 30_000, sup
 }
 
 /**
+ * The camera has stopped: nothing is tweening or sliding and the viewport has held for a run of frames. Reads
+ * state.viewport on each animation frame, so it also covers the heading-up glide that is not a tween.
+ */
+async function waitForCameraStill(page) {
+  await page.waitForFunction(() => {
+    const v = state.viewport;
+    const key = `${v.scale.toFixed(5)}|${v.tx.toFixed(1)}|${v.ty.toFixed(1)}`;
+    if (window.__stillKey === key && state.viewportAnimationTo == null && !state.nearbyOriginTransition) window.__stillRuns = (window.__stillRuns || 0) + 1;
+    else { window.__stillKey = key; window.__stillRuns = 0; }
+    return window.__stillRuns >= 20;
+  }, null, { polling: "raf", timeout: 15000 });
+}
+
+/**
+ * After a place is selected, waits for the selection's own camera move to have started and finished. The move is
+ * held back while the pins fade out (state.selectionTransition.viewportPending), and in that gap nothing is
+ * animating, so waitForUiToSettle can return before the camera has moved at all; reading the camera then, or
+ * changing the sheet or the window, races a move that has not happened yet. Wait for it, then for the camera to
+ * hold still.
+ */
+async function waitForSelectionCameraSettled(page) {
+  await page.waitForFunction(() => !state.selectionTransition.viewportPending
+    && state.viewportAnimationTo == null && state.viewportAnimationFrame == null);
+  await waitForCameraStill(page);
+}
+
+/**
+ * Waits for the last of Nearby's initial data (the cows, which gotoAndWaitForMap does not wait for) to have landed and
+ * for the camera to have taken the framing that data gives (maybeAdoptInitialNearbyFrame, js/app.js: one snap per page
+ * load), so a spec that needs a stable camera does not race it. Needs the cow API to be mocked, as setup() does.
+ */
+async function waitForNearbyDataLanded(page, { timeout = 30_000 } = {}) {
+  await page.waitForFunction(() => {
+    const step = document.querySelector("[data-load-step='cows']");
+    return !step || step.classList.contains("done") || step.classList.contains("error");
+  }, null, { timeout });
+  // The initial data has landed and the camera's one snap onto the five-row frame has been taken, or declined for good
+  // (adoption is spent when the data completes, whether or not it could happen: no location, a place open), and
+  // nothing is moving.
+  await page.waitForFunction(
+    () => state.nearbyInitialAdoptionDone && !state.nearbyDataLanded && state.viewportAnimationFrame == null,
+    null, { timeout },
+  );
+}
+
+/**
  * Full standard setup: skip onboarding, mock cows, navigate, wait for map.
  * Also force-hides the location gate if it appeared (location fails in any test that
  * has not granted the permission — see denyGeolocationUnlessGranted), and clears
@@ -191,6 +237,7 @@ async function setup(page, urlPath = "/nearby") {
   await skipOnboarding(page);
   await mockCowApi(page);
   await gotoAndWaitForMap(page, urlPath);
+  await waitForNearbyDataLanded(page);
   await page.evaluate(() => {
     const gate = document.getElementById("locationGate");
     if (gate && !gate.hidden) gate.hidden = true;
@@ -265,6 +312,35 @@ async function tapCanvasPoint(page, canvasPoint, options = {}) {
 }
 
 /**
+ * Installs, in every page the spec opens (call it from a beforeEach, before the page navigates), the probes a spec
+ * uses to pick a map target a reader could really tap:
+ *   window.__pointIsTappable(point)       the point (canvas pixels) lies inside the map the open sheet leaves visible, and
+ *                                         nothing but the map is under it (the map also runs on, hidden, under the sheet
+ *                                         and beside it, and findClusterHit/findHit still resolve markers there);
+ *   window.__badgeIsTappable(box, point)  the same, and the whole badge box (clusterBadgeGeometry) lies inside that map too.
+ * Which markers land where depends on the layout and the live data, so a picker that takes "the smallest group" by the
+ * app's own geometry alone can choose one a phone or a CI-sized window hides behind the sheet.
+ */
+async function installBadgeTappableProbe(page) {
+  await page.addInitScript(() => {
+    window.__pointIsTappable = (point) => {
+      const rect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
+      if (point.x < rect.x || point.x > rect.x + rect.width || point.y < rect.y || point.y > rect.y + rect.height) return false;
+      const stage = (els.mapStage || els.canvas).getBoundingClientRect();
+      const dpr = pixelRatio();
+      const under = document.elementFromPoint(stage.left + (point.x - state.canvasInsetX) / dpr, stage.top + (point.y - state.canvasInsetY) / dpr);
+      return under === els.canvas || under === els.overlayCanvas;
+    };
+    window.__badgeIsTappable = (box, point) => {
+      const rect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
+      if (box.left < rect.x || box.left + box.width > rect.x + rect.width
+        || box.top < rect.y || box.top + box.height > rect.y + rect.height) return false;
+      return window.__pointIsTappable(point);
+    };
+  });
+}
+
+/**
  * boundingBox() reads layout the instant it's called, which can land mid-reflow right after a
  * class/style change that triggers a transition or a flex-layout resolve -- a real, reproducible
  * failure in CI (06-feedback.spec.js's keyboard-avoidance tests measured the sheet ~15-20px short
@@ -284,6 +360,23 @@ async function waitForStableBoundingBox(locator, { timeout = 2000, interval = 50
     previous = current;
   }
   return previous;
+}
+
+/**
+ * Nearby opens framed on you and the five nearest rows. A few specs build their scenario on the
+ * denser walking-radius framing (clusters, a crowded You dot); they take the zoom by hand first, as a
+ * reader who has zoomed out does (auto zoom off frames the ring; a gesture-made off state, so a browse does not give it back), so the scenario is explicit.
+ */
+async function holdRingFraming(page) {
+  await page.evaluate(() => {
+    state.nearbyAutoZoomOff = true; state.nearbyZoomOffByGesture = true;
+    state.nearbyZoomRatio = null;
+    ensureOverviewTargetsVisible({ animate: false, force: true });
+  });
+  await waitForUiToSettle(page);
+  // The snap counts as camera motion: the canvas stays at its capped resolution until it has been still
+  // for MOTION_STILL_MS, and a spec that reads canvas pixels next would sample the capped bitmap.
+  await page.waitForFunction(() => state.canvasMotion && state.canvasMotion.capped === false);
 }
 
 /**
@@ -329,6 +422,10 @@ async function waitForFrames(page, n) {
 
 module.exports = {
   setup,
+  waitForCameraStill,
+  waitForSelectionCameraSettled,
+  waitForNearbyDataLanded,
+  holdRingFraming,
   waitForUiToSettle,
   waitForFrames,
   waitForViewportToSettle,
@@ -340,5 +437,6 @@ module.exports = {
   gotoAndWaitForMap,
   settleMapIconsAndDraw,
   tapCanvasPoint,
+  installBadgeTappableProbe,
   FIXTURE_TREE,
 };

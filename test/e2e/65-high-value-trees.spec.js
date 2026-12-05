@@ -5,7 +5,7 @@
 // overlay has loaded, and a tree the walker has verified stops showing it at once. The map is a canvas, so the
 // pin's cue is read from its pixels; the overlay is mocked at the network boundary.
 const { test, expect } = require("@playwright/test");
-const { setup, settleMapIconsAndDraw, waitForUiToSettle, waitForFrames, tapCanvasPoint } = require("./helpers");
+const { setup, settleMapIconsAndDraw, waitForUiToSettle, waitForFrames, tapCanvasPoint, holdRingFraming } = require("./helpers");
 const PLACE = require("../../data/business-slugs.json").entries.find((e) => e.key === "pubs" && e.lat != null);
 
 const FOREST_LOCATION = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
@@ -31,6 +31,9 @@ async function mockOverlay(page, { loads = true } = {}) {
 // Frame the trees near the walker so three of them stand alone as pins in the part of the map the sheet leaves
 // visible, and return those three (left to right) as { key, target }. The same data gives the same three.
 async function frameThreeLoneTrees(page) {
+  // The glow is on lone PINS. The default frame draws the nearest five trees as numbered dots, left out of the pins, so the scene
+  // starts from the zoomed-out view where the framed trees are pins.
+  await holdRingFraming(page);
   const picks = await page.evaluate(() => {
     setOverviewFilters(["trees"]);
     selectOverview();
@@ -286,7 +289,7 @@ test.describe("High-value trees on the map", () => {
     await page.clock.setFixedTime(FROZEN_NOW);
     const { picks, keys, plain } = await openScene(page, { entries: roles });
     await expect.poll(async () => (await goldGain(page, keys, plain))[0]).toBeGreaterThan(GLOW_GAIN);
-    // The picture must not shift silently if the tree data changes: the framed trees are pinned per project.
+    // The picture must not shift silently if the tree data changes: the framed trees are pinned per project (as framed at the zoomed-out view, where they are pins).
     expect(picks.map((p) => p.key), "the framed trees").toEqual(test.info().project.name === "mobile" ? ["r2001", "r8155", "r2017"] : ["r10692", "r9950", "r2017"]);
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
@@ -303,6 +306,7 @@ test.describe("High-value trees on the map", () => {
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("map-no-glow-before-overlay.png", { fullPage: false });
   });
+
 });
 
 test.describe("High-value trees in the Nearby list", () => {

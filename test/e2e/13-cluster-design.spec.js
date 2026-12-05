@@ -1,5 +1,5 @@
 const { test, expect } = require('@playwright/test');
-const { setup, tapCanvasPoint, waitForUiToSettle } = require('./helpers');
+const { setup, holdRingFraming, tapCanvasPoint, waitForUiToSettle } = require('./helpers');
 
 // A group marker's tappable face, found from the renderer's own marker pass and geometry.
 const FIND_GROUP = `(() => {
@@ -405,6 +405,7 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
 
   test('the You label is left out when markers cover every side of the dot', async ({ page }) => {
     await setup(page);
+    await holdRingFraming(page);
     await expect(page.locator('#inspectorBody .nearest-item').first()).toBeVisible();
     await waitForUiToSettle(page);
     const view = await page.evaluate(`(() => {
@@ -497,6 +498,7 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
 
   test('tapping a mixed group opens exactly its members, and the badge count matches the list and map', async ({ page }) => {
     await setup(page);
+    await holdRingFraming(page); // the zoomed-out view where groups exist: the default frame draws the nearest five as numbered dots, never in a badge
     await expect(page.locator('#inspectorBody .nearest-item').first()).toBeVisible();
     await waitForUiToSettle(page);
     const target = await page.evaluate(() => {
@@ -581,6 +583,7 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
       window.__itemId = (item) => (item.recordNumber != null && item.recordNumber !== '' ? `tree-${item.recordNumber}` : item.id ?? item.name);
     });
     await setup(page);
+    await holdRingFraming(page); // the zoomed-out view where groups exist: the default frame draws the nearest five as numbered dots, never in a badge
     await expect(page.locator('#inspectorBody .nearest-item').first()).toBeVisible();
     await waitForUiToSettle(page);
     const scene = await page.evaluate(FIND_PIN_OVER_BADGE);
@@ -596,6 +599,7 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
       window.__itemId = (item) => (item.recordNumber != null && item.recordNumber !== '' ? `tree-${item.recordNumber}` : item.id ?? item.name);
     });
     await setup(page);
+    await holdRingFraming(page); // the zoomed-out view where groups exist: the default frame draws the nearest five as numbered dots, never in a badge
     await expect(page.locator('#inspectorBody .nearest-item').first()).toBeVisible();
     await waitForUiToSettle(page);
     const scene = await page.evaluate(FIND_PIN_OVER_BADGE);
@@ -607,6 +611,7 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
 
   test('adjacent groups paint a faint footprint beneath their faces, and tapping inside it is an open-ground tap', async ({ page }) => {
     await setup(page);
+    await holdRingFraming(page);
     await expect(page.locator('#inspectorBody .nearest-item').first()).toBeVisible();
     await waitForUiToSettle(page);
     // Zoom out about the centre, step by step, to the first camera at which two groups sit close
@@ -661,6 +666,11 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
     })()`);
     expect(scene.count, 'two close groups both draw a footprint').toBeGreaterThanOrEqual(2);
     expect(scene.point, 'an open-ground spot inside a footprint, away from every face').not.toBeNull();
+    // The zoom-out above moved the camera by hand, so the next draw sees it as movement and holds the canvas at its capped
+    // resolution until it has been still for MOTION_STILL_MS; the spot is in full-resolution pixels, and a sample read from
+    // the smaller bitmap falls off it (all zeros). Draw once and wait for the restore, as holdRingFraming does.
+    await page.evaluate(() => draw());
+    await page.waitForFunction(() => state.canvasMotion && state.canvasMotion.capped === false);
 
     const painted = await page.evaluate(`((point) => {
       const events = [];
@@ -782,6 +792,7 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
 
   test('tapping a cluster fades the old pins out once, paints no regrouped set during the staged flight, and reveals the fresh set once after the last leg lands', async ({ page }) => {
     await setup(page);
+    await holdRingFraming(page); // the zoomed-out view where groups exist: the default frame draws the nearest five as numbered dots, never in a badge
     await expect(page.locator('#inspectorBody .nearest-item').first()).toBeVisible();
     await waitForUiToSettle(page);
     const target = await findGroupOnScreen(page);
@@ -859,6 +870,7 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
 
   test('a second tap on the same badge while the first flight is fading out leaves the first tap\'s anchor alone', async ({ page }) => {
     await setup(page);
+    await holdRingFraming(page);
     await expect(page.locator('#inspectorBody .nearest-item').first()).toBeVisible();
     await waitForUiToSettle(page);
     const target = await findGroupOnScreen(page);

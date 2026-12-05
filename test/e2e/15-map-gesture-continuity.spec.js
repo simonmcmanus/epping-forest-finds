@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, FIXTURE_TREE, waitForFrames, waitForUiToSettle } = require("./helpers");
+const { setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, FIXTURE_TREE, waitForFrames, waitForUiToSettle, holdRingFraming } = require("./helpers");
 
 const FOREST_LOCATION = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
 
@@ -288,6 +288,8 @@ test.describe("Zoom gestures hide the pins and bring them back together", () => 
     await setup(page, path);
     await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
     await waitForUiToSettle(page);
+    // These tests are about pins hiding. The default frame draws the nearest finds as numbered dots, not pins, so they start from the zoomed-out view.
+    await holdRingFraming(page);
     await recordPaintedPins(page);
     await trackPinFade(page);
     await page.evaluate(() => requestDraw());
@@ -378,6 +380,17 @@ test.describe("Zoom gestures hide the pins and bring them back together", () => 
     expect(pins.after.length, "the pins are back after the gesture").toBeGreaterThan(0);
     expectOneHideOneReveal([...pins.during, ...pins.after]);
     expect(pins.during.every((pin) => pin.fade <= 1) && pins.after.every((pin) => pin.alpha > 0)).toBe(true);
+  });
+
+  test("a pinch at the default frame keeps the Zoom to nearest button's way back: the nearest finds are ordinary pins that fade with the rest", async ({ page }) => {
+    await setup(page);
+    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+    await waitForUiToSettle(page);
+    await spreadFingersAcrossFrames(page, { startHalfGap: 160, endHalfGap: 60, steps: 24 });
+    await liftFingers(page);
+    await expect.poll(() => page.evaluate(() => !zoomGestureLive() && mapPinFadeOpacity() === 1)).toBe(true);
+    await expect(page.locator(".nearest-rank")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^Zoom to nearest/ })).toBeVisible();
   });
 
   test("a run of wheel notches reads as one hide and one reveal, with the list updated once at the end", async ({ page }) => {
@@ -685,6 +698,7 @@ test.describe("Programmatic camera moves pause regrouping like a zoom gesture", 
     await setup(page);
     await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
     await waitForUiToSettle(page);
+    await holdRingFraming(page); // as above: pins, not the default frame's numbered dots
     await recordPaintedPins(page);
     await trackPinFade(page);
     await page.evaluate(() => requestDraw());

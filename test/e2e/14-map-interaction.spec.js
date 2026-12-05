@@ -186,7 +186,10 @@ test.describe("Map interaction", () => {
       await page.waitForFunction(() => Boolean(state.userLocation) && state.roads.length > 0);
       await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
 
-      // The nearby camera frames the ring, so the out-of-radius region on screen is the corners.
+      // Auto zoom frames the five nearest rows, well inside the ring, so nothing out of radius is on
+      // screen to tap. To browse beyond the ring the reader zooms out by hand, which frames the ring
+      // (auto zoom off), so the out-of-radius region on screen is the corners.
+      await page.evaluate(() => { state.nearbyAutoZoomOff = true; state.nearbyZoomOffByGesture = true; state.nearbyZoomRatio = null; });
       // Read a real road vertex that lands there from the road geometry itself rather than
       // guessing at pixels -- which vertices qualify depends on the live dataset and camera.
       const target = await page.evaluate(() => {
@@ -226,6 +229,12 @@ test.describe("Map interaction", () => {
     test("repeated taps outside the nearest area keep moving it, at a steady zoom", async ({ page }) => {
       await setup(page);
       await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+      // As above: the corners are only out of radius once the reader has zoomed out to the ring.
+      await page.evaluate(() => {
+        state.nearbyAutoZoomOff = true; state.nearbyZoomOffByGesture = true;
+        state.nearbyZoomRatio = null;
+        ensureOverviewTargetsVisible({ animate: false, force: true });
+      });
       await waitForViewportToSettle(page);
 
       // How big the ring is drawn and where its centre sits on screen are what "still in nearby
@@ -246,7 +255,8 @@ test.describe("Map interaction", () => {
       const box = await page.locator("#mapCanvas").boundingBox();
       const before = await framing();
       const spots = [
-        { x: box.x + 20, y: box.y + box.height - 30 },
+        // Clear of the Zoom to nearest button, which sits in the bottom-left corner once the reader has zoomed.
+        { x: box.x + 240, y: box.y + box.height - 30 },
         { x: box.x + 20, y: box.y + 30 },
         { x: box.x + box.width * 0.45, y: box.y + box.height - 30 },
       ];
@@ -419,7 +429,7 @@ test.describe("Map interaction", () => {
     test("the old pins fade out once as the map slides, and the new set reveals once when it lands, rather than regrouping on the way", async ({ page }) => {
       await setup(page);
       await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
-      await waitForViewportToSettle(page);
+      await waitForUiToSettle(page);
 
       const sampleBody = () => {
         prepareCanvasForDraw();

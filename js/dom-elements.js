@@ -48,6 +48,8 @@ const els = {
   inspectorTools: document.querySelector(".inspector-tools"),
   inspectorTitleSection: document.querySelector(".inspector-title-section"),
   nearbyAnchorBar: document.getElementById("nearbyAnchorBar"),
+  nearbyZoomButton: document.getElementById("nearbyZoomButton"),
+  nearbyZoomStatus: document.getElementById("nearbyZoomStatus"),
   closeInspector: document.getElementById("closeInspector"),
   searchToggle: document.getElementById("searchToggle"),
   reportToggle: document.getElementById("reportToggle"),

@@ -836,6 +836,8 @@ function selectOverview(animate = false) {
   els.inspectorTitle.textContent = categoryLabel ? `Nearby ${categoryLabel}` : "Nearby";
   const listHtml = overviewNearestListHtml();
   const nearestSummary = `${listHtml}${nearbyMissingToggleHtml()}`;
+  // Keeps the frame's rows warm for a zoom gesture, which must not scan (nearbyFrameRows). A read only.
+  if (typeof nearbyPlainFramingApplies === "function" && nearbyPlainFramingApplies()) nearbyFrameRows();
   els.inspectorType.textContent = overviewHeadingText();
   const listKey = listHtml.replace(/<span class="walk-time">[^<]*<\/span>/, "");
 

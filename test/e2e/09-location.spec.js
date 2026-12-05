@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, settleMapIconsAndDraw, waitForFrames, waitForUiToSettle, waitForStableBoundingBox } = require("./helpers");
+const { setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, settleMapIconsAndDraw, waitForNearbyDataLanded, waitForFrames, waitForUiToSettle, waitForStableBoundingBox } = require("./helpers");
 
 // A GPS fix inside Epping Forest
 const FOREST_LOCATION = { latitude: 51.6650, longitude: 0.0450, accuracy: 10 };
@@ -71,7 +71,8 @@ test.describe("Location and GPS — happy path", () => {
     });
 
     test("snapshot: map with user location active", async ({ page }) => {
-    await page.waitForFunction(() => communityOverlay.generatedAt > 0); // the overlay has landed, so every tree already carries its cue
+      await page.waitForFunction(() => communityOverlay.generatedAt > 0); // the overlay has landed, so every tree already carries its cue
+      await waitForNearbyDataLanded(page); // and the camera has taken its one snap onto the five-row frame
       await waitForUiToSettle(page);
       await settleMapIconsAndDraw(page);
       await expect(page).toHaveScreenshot("map-with-location.png", { fullPage: false });
@@ -94,6 +95,7 @@ test.describe("Location and GPS — happy path", () => {
       await expect(page.locator("#communityNudge")).toBeHidden();
       // The mocked overlay has been applied, so the map frame cannot precede any high-value cue.
       await page.waitForFunction(() => communityOverlay.generatedAt > 0);
+      await waitForNearbyDataLanded(page); // the map under the card has then taken its one snap onto the five-row frame
       await waitForUiToSettle(page);
       const box = await waitForStableBoundingBox(adventure, { timeout: 3_000 });
       expect(box && box.width, "the adventure card should be fully laid out before capture").toBeGreaterThan(300);
@@ -402,19 +404,37 @@ test.describe("Location and GPS — happy path", () => {
           .filter((tree) => Number.isFinite(tree.latitude) && Number.isFinite(tree.longitude))
           .map((tree) => ({ tree, d: Math.hypot(tree.latitude - origin.latitude, tree.longitude - origin.longitude) }))
           .sort((a, b) => a.d - b.d);
-        for (const { tree } of byDistance) {
+        // A point a click can land on this pin at, and only if the app's own hit test calls it a tree there.
+        const tappable = (tree, lift, whole) => {
           const s = worldToScreen(projectLonLat(tree.longitude, tree.latitude));
-          const x = s.x / dpr + rect.left;
-          const y = s.y / dpr + rect.top;
-          if (x < 8 || y < 8 || x > innerWidth - 8 || y > innerHeight - 8) continue;
+          // Not the pin sitting at the ring's own centre: the Nearby frame is only about 100 m across,
+          // so the nearest tree can lie under the centre mark, which a tap there treats as open ground.
+          const centre = worldToScreen(origin.point);
+          if (Math.hypot(s.x - centre.x, s.y - centre.y) / dpr < 24) return null;
+          const px = (v) => (whole ? Math.round(v) : v);
+          const x = px(s.x / dpr + rect.left);
+          const y = px((s.y - lift) / dpr + rect.top);
+          if (x < 8 || y < 8 || x > innerWidth - 8 || y > innerHeight - 8) return null;
           const hit = document.elementFromPoint(x, y);
-          if (!hit || hit.closest("#inspector, nav, .consent-banner")) continue;
+          if (!hit || hit.closest("#inspector, nav, .consent-banner")) return null;
           // Ask the tap handler's own hit test what a tap here would land on: a tree, not a road, a
           // label or a cluster badge drawn over it.
-          const screen = { x: s.x, y: s.y };
-          if (findClusterHit(screen)) continue;
-          if (findHit(screen, screenToWorld(screen.x, screen.y)).type !== "tree") continue;
+          const screen = { x: (x - rect.left) * dpr, y: (y - rect.top) * dpr };
+          if (findClusterHit(screen)) return null;
+          if (findHit(screen, screenToWorld(screen.x, screen.y)).type !== "tree") return null;
           return { x, y };
+        };
+        // First the pin's head at a whole CSS pixel, which is where a real click lands: it is the middle of what a tap
+        // reaches. The pin's own point (its tip) is at the edge of that, so a fraction of a pixel can decide the hit
+        // and a click there selected nothing. The tip is the fallback, as it was, when no head is clear to tap.
+        for (const { tree } of byDistance) {
+          const head = MAP_PNG_ICON_SIZE * dpr * mapMarkerPinScale(tree) * MAP_ICON_SCALE_UNSELECTED * 0.416;
+          const point = tappable(tree, head, true);
+          if (point) return point;
+        }
+        for (const { tree } of byDistance) {
+          const point = tappable(tree, 0, false);
+          if (point) return point;
         }
         return null;
       });
@@ -459,6 +479,7 @@ test.describe("Location and GPS — happy path", () => {
 
     test("snapshot: far from the forest notice", async ({ page }) => {
       await expect(notice(page)).toBeVisible();
+      await waitForNearbyDataLanded(page); // the camera has taken its one snap onto the five-row frame
       await waitForUiToSettle(page);
       await settleMapIconsAndDraw(page);
       await expect(page).toHaveScreenshot("distance-warning.png", { fullPage: false });

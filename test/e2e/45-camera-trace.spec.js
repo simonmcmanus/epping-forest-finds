@@ -54,6 +54,15 @@ async function pickPlaces(page, count) {
     type: el.getAttribute("data-overview-type"), key: el.getAttribute("data-overview-key") })));
   const places = listed.filter((item) => item.type !== "cow").slice(0, count);
   expect(places.length, `needs ${count} non-cow Nearby items, listed: ${JSON.stringify(listed)}`).toBe(count);
+  // The "Nearby ring scale" these journeys zoom in from is the wide walking-radius framing: the reader has
+  // zoomed out by hand (auto zoom off). With auto zoom on, Nearby frames the five nearest rows, which in this
+  // fixture sit within a few metres, a view as tight as a place's own.
+  await page.evaluate(() => {
+    state.nearbyAutoZoomOff = true; state.nearbyZoomOffByGesture = true;
+    state.nearbyZoomRatio = null;
+    ensureOverviewTargetsVisible({ animate: false, force: true });
+  });
+  await waitForUiToSettle(page);
   const ringScale = await page.evaluate(() => state.viewport.scale);
   const locators = places.map((p) => page.locator(
     `#inspectorBody [data-overview-type=${JSON.stringify(p.type)}][data-overview-key=${JSON.stringify(p.key)}]`));
@@ -115,6 +124,11 @@ test.describe("Camera framing with the phone held up (heading-up)", () => {
 test.describe("Back from a zoomed-in place to a browse view", () => {
   test("the zoom out is eased across the slide, not applied in one step", async ({ page }) => {
     await setup(page, "/nearby");
+    // The Nearby framing these zoom-outs land on is the walking-radius ring: the reader has zoomed out by
+    // hand (auto zoom off), as a place and a browse view are both wider than the five-row frame in this
+    // fixture, where every nearest row is within a few metres.
+    await page.evaluate(() => { state.nearbyAutoZoomOff = true; state.nearbyZoomOffByGesture = true; state.nearbyZoomRatio = null; ensureOverviewTargetsVisible({ animate: false, force: true }); });
+    await waitForUiToSettle(page);
     await page.evaluate(() => navigateInApp("/nearby/pubs/#near=51.655204,0.065731&label=Onest"));
     await page.waitForFunction(() => state.nearbyAnchor != null);
     await waitForUiToSettle(page);
@@ -224,6 +238,11 @@ test.describe("Camera trace of user transitions", () => {
 
   test("returning to Nearby from a place is one zoom out, with no un-animated jumps", async ({ page }) => {
     await setup(page, "/nearby");
+    // The Nearby framing these zoom-outs land on is the walking-radius ring: the reader has zoomed out by
+    // hand (auto zoom off), as a place and a browse view are both wider than the five-row frame in this
+    // fixture, where every nearest row is within a few metres.
+    await page.evaluate(() => { state.nearbyAutoZoomOff = true; state.nearbyZoomOffByGesture = true; state.nearbyZoomRatio = null; ensureOverviewTargetsVisible({ animate: false, force: true }); });
+    await waitForUiToSettle(page);
     const { locators, ringScale } = await pickPlaces(page, 1);
     await locators[0].click();
     await waitForUiToSettle(page);

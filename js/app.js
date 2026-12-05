@@ -253,6 +253,22 @@ const state = {
   // than held as a flag so picking a different location hands the camera straight back,
   // with nothing to remember to reset.
   manualCameraOverrideFor: null,
+  // Nearby's auto zoom (see nearbyFrameRadiusMetres): the camera, flat or tilted, frames you plus the five nearest
+  // rows until the reader zooms the map by hand (pinch, wheel, trackpad), which sets
+  // nearbyAutoZoomOff. nearbyZoomRatio is then the frame/ring radius ratio at that moment, so the
+  // camera carries on from the scale it had. A fresh visit to Nearby turns auto zoom on again.
+  nearbyAutoZoomOff: false,
+  nearbyZoomRatio: null,
+  nearbyZoomOffByGesture: false,
+  nearbyZoomButtonShown: false,
+  nearbyZoomRoomCache: null,
+  nearbyZoomStatusTimer: null,
+  // The initial load finishing can change which rows are nearest after the camera has fitted. nearbyFitScale is
+  // the scale of the app's own last plain-Nearby fit (flat or tilted); nearbyDataLanded says the adoption is due (see
+  // adoptNearbyFrameOnce) and nearbyInitialAdoptionDone that it has been asked for, once per page load.
+  nearbyFitScale: null,
+  nearbyDataLanded: false,
+  nearbyInitialAdoptionDone: false,
   userInMapArea: false,
   nearestTree: null,
   nearestCow: null,
@@ -478,6 +494,8 @@ let _overlapRectCache = undefined;
 // points with _overlapRectCache — the camera distance is derived from the same visible
 // rect, so anything that invalidates one invalidates the other.
 let _tiltProjectionCache = undefined;
+// Set only while nearbyRingFitScale solves the tilt fit: the sheet counts as open for the tilt perspective too.
+let tiltFitAssumesInspectorOpen = false;
 // See flatProjectionFrame. Declared up here, not beside it: boot() runs before the script reaches the
 // bottom of this file, and a `let` that late would still be in its temporal dead zone.
 let _flatProjectionFrame = null;
@@ -2299,6 +2317,15 @@ function prefersReducedMotion() {
   return Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 }
 
+// True when the Nearby sheet is the bottom sheet (phones, and a phone turned on its side): the same query as the CSS rules in
+// css/map-ui.css that make it one. One cached MediaQueryList, which stays live as the window resizes or turns.
+let _bottomSheetLayoutQuery = null;
+function isBottomSheetLayout() {
+  if (!window.matchMedia) return false;
+  if (!_bottomSheetLayoutQuery) _bottomSheetLayoutQuery = window.matchMedia("(max-width: 760px), (orientation: landscape) and (pointer: coarse) and (max-height: 500px)");
+  return _bottomSheetLayoutQuery.matches;
+}
+
 function setOverviewFilters(nextFilters, { persist = true, render = true, railTap = false } = {}) {
   const previousFilters = state.overviewFilters;
   const sanitizedFilters = sanitizeOverviewFilters(nextFilters);
@@ -3167,6 +3194,11 @@ function allEntriesForActiveFilters() {
 // One <li> per nearest-list entry -- shared by the normal (has an origin, sorted, distance
 // chips) and the no-location /nearby/<slug> fallback (no origin, dataset order, no distance chip:
 // walkInfoHtml(undefined) already renders as "") paths below.
+// The key a row carries in data-overview-key and the hash routes use: one per find, by type.
+function overviewRowKey(entry) {
+  return entry.type === "tree" ? treeHashKey(entry.item) : entry.type === "cow" ? cowKey(entry.item) : entry.type === "path" ? pathHashKey(entry.item) : entry.type === "water" ? waterHashKey(entry.item) : placeHashKey(entry.item);
+}
+
 function renderNearestItemsHtml(entries) {
   return entries.map((entry) => {
     const name = entry.type === "tree"
@@ -3186,7 +3218,7 @@ function renderNearestItemsHtml(entries) {
       : entry.type === "landmark"
         ? landmarkEmoji(entry.item)
         : (filterKindEmoji(entry.kind) || landmarkEmoji(entry.item));
-    const key = entry.type === "tree" ? treeHashKey(entry.item) : entry.type === "cow" ? cowKey(entry.item) : entry.type === "path" ? pathHashKey(entry.item) : entry.type === "water" ? waterHashKey(entry.item) : placeHashKey(entry.item);
+    const key = overviewRowKey(entry);
     const walkChip = walkInfoHtml(entry.metres);
     const typeLabel = filterMeta(entry.kind)?.label || (entry.type === "tree" ? "Tree" : entry.type === "cow" ? "Cow" : entry.type === "path" ? "Trail" : entry.type === "water" ? "Water" : "Place");
     const treeTag = entry.type === "tree" ? treeTagLabel(entry.item) : null;
@@ -4148,12 +4180,14 @@ function showCompassCalibrationPrompt() {
   }
   els.compassCalibrationBanner.classList.remove("fading-out");
   els.compassCalibrationBanner.hidden = false;
+  syncNearbyZoomButton(); // the banner may now cover where the Nearby return button sits
 }
 
 function hideCompassCalibrationPrompt() {
   state.compassCalibrationPromptVisible = false;
   if (!els.compassCalibrationBanner) return;
-  hideWithFade(els.compassCalibrationBanner);
+  // When the fade ends the corner is free again: the Nearby return button it withheld comes back without waiting for a draw.
+  hideWithFade(els.compassCalibrationBanner, syncNearbyZoomButton);
 }
 
 // --- Nearby-event alert ---
@@ -5538,7 +5572,8 @@ function maxScaleForHeadingUpPoints(points, focus, focusRect, options = {}) {
   // isBehindTiltHeading's spec note), so maxHeadingUpNavigationScale passes
   // excludeBehindDuringTilt: false to keep the fit actually framing them even when
   // they're behind the user's current heading.
-  const excludeBehindDuringTilt = Boolean(state.map3dEnabled) && options.excludeBehindDuringTilt !== false;
+  // The tilted front frame of plain Nearby (nearbyFrontFramingApplies) does the same in gentle tilt: it asks for it by name.
+  const excludeBehindDuringTilt = (Boolean(state.map3dEnabled) || options.excludeBehindFront === true) && options.excludeBehindDuringTilt !== false;
   // The point the camera will place at `focus`, which every constraint below measures its
   // point offsets from. It has to be the same point alignHeadingUpNavigationViewport
   // translates to `focus`, or the fit solves one framing and the camera applies another:
@@ -5766,14 +5801,15 @@ function nearestSelectedFilterPoints() {
 
 // Everything the nearby/secondary-screen camera frames.
 //
-// On the Nearby screen this is the walking-radius ring and nothing else. The ring is what
-// the screen is about ("how far can I get in N minutes"), it is centred on nearbyOrigin()
-// and it is perfectly circular -- so the fit is a fixed calculation that does not depend on
-// the compass heading at all, and the camera stops moving as soon as the circle does.
-// Fitting the item cluster instead (what this used to do, via a min-distance clamp) made the
-// camera chase whichever matches happened to be nearest: zoomed in past the ring and clipped
-// it when they were clustered close, zoomed out past it when one sat near the edge, and
-// re-solved on every compass frame.
+// On the plain Nearby screen this is a circle around nearbyOrigin() that holds you and the first
+// five nearest rows (nearbyFrameRadiusMetres), with a floor so one tree is never a street-level
+// close-up, flat or tilted alike. On any other screen, and for an expanded group, it is the
+// walking-radius ring as before; after a zoom gesture (state.nearbyAutoZoomOff) the ring scaled
+// by the ratio the frame had. Either way it is perfectly circular -- so the fit does not depend on
+// the compass heading at all, and the camera stops moving as soon as the circle does. The radius is a
+// pure function of where you are and the five nearest rows, rounded up to a step, so it holds still.
+// Fitting the item cluster directly instead (what this used to do, via a min-distance clamp) made
+// the camera chase whichever matches happened to be nearest and re-solved on every compass frame.
 //
 // The Filter/Settings/Report screens add the nearest match for each selected filter, so the
 // view zooms out past the ring far enough to show that each selected kind exists and which
@@ -5832,8 +5868,9 @@ function expandedClusterMinScale() {
 function nearbyCameraFitPoints(useFinalBrowseState = false) {
   if (state.clusterExpanded) return expandedClusterFitPoints(state.clusterExpanded);
   const ring = walkingRadiusCirclePoints(64, useFinalBrowseState);
-  // Nearby is always framed by the configured walking radius. In particular, don't append
-  // out-of-radius fallback matches here: selecting a category can name a distant nearest item
+  // Nearby is framed by a circle around you (the five-row auto-zoom frame on plain Nearby, the
+  // configured walking radius otherwise). In particular, don't append out-of-radius fallback
+  // matches here: selecting a category can name a distant nearest item
   // in the list, but that must not pull the camera out to it. The secondary Filter/Settings/
   // Report screens intentionally use the extra reach because their map explains the selected
   // filters rather than surveying the reader's walking area.
@@ -5841,6 +5878,534 @@ function nearbyCameraFitPoints(useFinalBrowseState = false) {
   const reach = ring.concat(outOfRadiusFitPoints());
   const base = reach.concat(nearestSelectedFilterPoints());
   return state.selected?.type === "community" && typeof communityFitPoints === "function" ? base.concat(communityFitPoints()) : base;
+}
+
+// --- Nearby auto zoom -------------------------------------------------------------------------
+// The plain Nearby camera, flat or tilted, frames you plus the five NEAREST in-radius rows, not the whole
+// walking-radius ring. The frame is a circle around nearbyOrigin() just big enough for those rows, so
+// the fit stays heading-independent (see nearbyCameraFitPoints) and the pins are all in view.
+//
+// It is a pure function of where you are (nearbyOrigin), the active filters and the walking radius:
+// no held frame and no history, so a resize, a GPS fix, a fresh fit and a relocation all land on the
+// same radius. The rows are the five nearest by plain distance, not the heads-up order of the list, so
+// turning on the spot never re-zooms; the radius is rounded up to a step so a few metres of walking
+// rarely changes it.
+const NEARBY_FRAME_ROWS = 5;
+// Half of the ~90 m floor: however close the rows are, the view never gets tighter than this.
+const NEARBY_FRAME_MIN_RADIUS_METRES = 45;
+const NEARBY_FRAME_STEP_METRES = 5;
+// The room a pin needs beyond the farthest of the five: its half width (22 px) is about a fifth of the ~130 px circle
+// radius a 390x844 phone with its sheet open leaves, so the farthest pin sits inside the view rather than on its edge.
+// A wider map has more room than that (the frame is a little loose there); on a 320x568 phone the margin is thinner
+// and the farthest pin can touch the edge.
+const NEARBY_FRAME_PIN_MARGIN_RATIO = 1.27;
+
+// True on the plain Nearby screen: no find selected, no expanded group, no secondary screen
+// (Filters, Settings, Report, Search). Not while the walk chip is on "All": that shows everything beyond the walk, so
+// there is no ring-sized frame to hug, and finding the five rows would scan the whole dataset on every camera fit.
+function nearbyPlainFramingApplies() {
+  return Boolean(state.userLocation) && state.dataLoaded && isOverviewScreenActive()
+    && !state.clusterExpanded && !secondaryScreenActive() && !state.showAllOutsideRadius;
+}
+
+// The rows the frame holds: the five nearest by distance among those inside the walking radius.
+// Out-of-radius fallback matches (the list's "nothing within the walk" rows) are never framed --
+// Nearby does not zoom out to a distant fallback (see nearbyCameraFitPoints) -- so with no row in
+// the ring there is nothing to frame and the ring itself is shown. Memoised on the (itself
+// memoised) scan result, so per-frame fits are cheap.
+let _nearbyFrameMemo = null;
+// The tilted front frame's memos (see nearbyFrontRows, nearbyFrontFitScale), declared up here as the frame memo is.
+let _nearbyFrontMemo = null;
+let nearbyFrontFitDamped = false;
+let _nearbyFrontFit = null;
+//
+// `reuse`: take the last answer without scanning again. A zoom gesture and the per-draw button
+// sync ask this way (markNearbyAutoZoomOff, syncNearbyZoomButton): the list and item scans must wait
+// for a gesture to settle, and selectOverview refreshes the answer whenever the list changes.
+//
+// Tilted with a heading (nearbyFrontFramingApplies) the rows are the five nearest in front of you instead (nearbyFrontRows).
+function nearbyFrameRows(reuse = false) {
+  if (reuse && _nearbyFrameMemo) return nearbyFrameRowsFrom(_nearbyFrameMemo, true);
+  const entries = overviewItemsForActiveFilter();
+  const radiusMetres = walkingDistanceToMetres(state.walkingDistanceMinutes);
+  let memo = _nearbyFrameMemo;
+  if (!(memo && memo.entries === entries && memo.radiusMetres === radiusMetres)) {
+    const byDistance = entries.filter((entry) => Number.isFinite(entry.metres)).sort((a, b) => a.metres - b.metres);
+    const inRadius = byDistance.filter((entry) => !entry.outOfRadius && entry.metres <= radiusMetres);
+    memo = _nearbyFrameMemo = { entries, radiusMetres, rows: inRadius.slice(0, NEARBY_FRAME_ROWS), inRadius };
+  }
+  return nearbyFrameRowsFrom(memo, reuse);
+}
+
+function nearbyFrameRowsFrom(memo, reuse) {
+  if (!nearbyFrontFramingApplies()) {
+    _nearbyFrontMemo = null;
+    return memo.rows;
+  }
+  return nearbyFrontRows(memo, reuse);
+}
+
+// --- Tilted: the five nearest finds in front of you ---------------------------------------------------------
+// Tilted on plain Nearby with a heading, the camera frames the five nearest finds that lie in front of you, so they fill
+// the view mostly by zoom, and what is behind you is not drawn on the map (isBehindNearbyFront). Flat 2D never does this,
+// and neither does a tilted view with no heading yet: with no way to tell front from behind it keeps the frame of the five
+// nearest overall rather than guess. Nor does a view with nothing in front of you at all.
+function nearbyFrontFramingApplies() {
+  return tiltActive() && nearbyHeadingUpActive() && nearbyPlainFramingApplies() && !state.nearbyAutoZoomOff && !state.nearbyAnchor;
+}
+
+// A find already framed stays in front until it is this far round to your side or behind (the sine of the angle past
+// your left/right axis): 0.17 is about 10 degrees. One that is not yet framed has to be this far in front to join. A
+// compass shaking by a few degrees therefore never flips a find across the line, so the frame holds still.
+const NEARBY_FRONT_HYSTERESIS = 0.17;
+// The last front answer: { rows, items, live, version }. `items` is who was framed (the hysteresis memory), `live` says
+// the rows really are the front ones (false while the fallback is showing), and `version` changes whenever the rows do.
+
+function nearbyFrontRows(scan, reuse) {
+  const last = _nearbyFrontMemo;
+  if (reuse && last) return last.rows;
+  const origin = nearbyOrigin();
+  const metresToWorld = walkingRadiusWorldUnits(1);
+  // The same boundary as tiltRotatedHeadingOffset, measured from where you stand rather than the camera pivot, which glides
+  // between a browsed spot and you: the frame must not change while the camera moves.
+  const radians = toRadians(currentNavigationMapRotationDegrees());
+  const sin = Math.sin(radians);
+  const cos = Math.cos(radians);
+  const rows = [];
+  if (origin && origin.point && metresToWorld > 0) {
+    const wasFront = last ? last.items : null;
+    for (const entry of scan.inRadius) {
+      const point = nearestFitPointForEntry(entry, origin.point);
+      if (!point) continue;
+      const along = entry.metres > 0 ? (((point.x - origin.point.x) * sin + (point.y - origin.point.y) * cos) / (entry.metres * metresToWorld)) : -1;
+      // Negative is ahead (see tiltRotatedHeadingOffset).
+      if (along <= (wasFront && wasFront.has(entry.item) ? NEARBY_FRONT_HYSTERESIS : -NEARBY_FRONT_HYSTERESIS)) {
+        rows.push(entry);
+        if (rows.length >= NEARBY_FRAME_ROWS) break;
+      }
+    }
+  }
+  const live = rows.length > 0;
+  const result = live ? rows : scan.rows;
+  const items = new Set(live ? rows.map((entry) => entry.item) : []);
+  if (last && last.live === live && last.rows.length === result.length && last.rows.every((entry, i) => entry === result[i])) return last.rows;
+  _nearbyFrontMemo = { rows: result, items, live, version: (last ? last.version : 0) + 1 };
+  return result;
+}
+
+// Whether the map leaves out what is behind you: the tilted front frame is on and found something in front.
+function nearbyFrontCulls() {
+  return Boolean(_nearbyFrontMemo && _nearbyFrontMemo.live) && nearbyFrontFramingApplies();
+}
+
+// The behind test for the tilted front frame: the same boundary isBehindTiltHeading uses (tiltRotatedHeadingOffset), for
+// pins, dots and badges. (Road and place name labels keep their own rule.)
+function isBehindNearbyFront(worldPoint) {
+  return Boolean(worldPoint) && nearbyFrontCulls() && tiltRotatedHeadingOffset(worldPoint) > 0;
+}
+
+// The tilted front frame's zoom: the scale at which the front rows' own projected positions (with a small margin, so a pin
+// is not on the edge) fill the visible map, as far as the tilt camera really draws them. It is never tighter than a circle of
+// NEARBY_FRAME_MIN_RADIUS_METRES (so one tree is not a close-up), and never wider than the walking-radius ring ahead of you.
+const NEARBY_FRONT_FIT_MARGIN_RATIO = 1.12;
+// The fit moves with the heading, which turns the rows on screen, and jumps when the phone crosses the tilt threshold; so a plain
+// tick (compass, GPS) is smoothed while tilted, or just after: a change under NEARBY_FRONT_DEADBAND (3%) is ignored, a larger one
+// is followed by an exponential smoother with a 300 ms time constant (on the log of the scale), and a gap of over 1.5 s since the
+// last fit (or any deliberate refit) lands on the exact fit.
+const NEARBY_FRONT_DEADBAND = 0.03;
+const NEARBY_FRONT_DAMP_MS = 300;
+// One tick never moves further than 25 ms of smoothing would, however long since the last (a busy frame is not a jump).
+const NEARBY_FRONT_MAX_DT_MS = 25;
+function nearbyFrontFitScale(focus, focusRect, useFinalBrowseState) {
+  const rows = _nearbyFrontMemo.rows;
+  const origin = nearbyOrigin();
+  const cameraOrigin = cameraOriginPoint(useFinalBrowseState);
+  if (!origin || !origin.point || !cameraOrigin || !rows.length) return null;
+  const fitPoints = [];
+  for (const entry of rows) {
+    const point = nearestFitPointForEntry(entry, origin.point);
+    if (point) fitPoints.push({
+      x: cameraOrigin.x + (point.x - cameraOrigin.x) * NEARBY_FRONT_FIT_MARGIN_RATIO,
+      y: cameraOrigin.y + (point.y - cameraOrigin.y) * NEARBY_FRONT_FIT_MARGIN_RATIO,
+    });
+  }
+  const options = { projectTilt: true, originPoint: cameraOrigin, useFinalBrowseState };
+  const rowsScale = maxScaleForHeadingUpPoints(fitPoints, focus, focusRect, { ...options, excludeBehindDuringTilt: false });
+  const ahead = { ...options, excludeBehindFront: true };
+  const floorScale = maxScaleForHeadingUpPoints(walkingRadiusCirclePoints(64, useFinalBrowseState, walkingRadiusWorldUnits(NEARBY_FRAME_MIN_RADIUS_METRES)), focus, focusRect, ahead);
+  const ringScale = maxScaleForHeadingUpPoints(walkingRadiusCirclePoints(64, useFinalBrowseState, walkingRadiusWorldUnits()), focus, focusRect, ahead);
+  let target = rowsScale == null ? floorScale : floorScale == null ? rowsScale : Math.min(rowsScale, floorScale);
+  if (target == null) return null;
+  if (ringScale != null) target = Math.max(target, ringScale);
+  return target;
+}
+
+// Eases the nearby fit while the camera is tilted, or has just been (the hand-off in either direction across the tilt threshold
+// included): see NEARBY_FRONT_DEADBAND. `target` is the exact fit; the answer is where the camera should be this tick.
+function smoothNearbyFitScale(target, focusRect) {
+  const now = performance.now();
+  const last = _nearbyFrontFit;
+  const tilted = tiltActive();
+  // Only the same scan and canvas size are smoothed: a new place, filter or window is a new frame.
+  const key = `${state.canvasLogicalWidth}x${state.canvasLogicalHeight}`;
+  const entries = _nearbyFrameMemo ? _nearbyFrameMemo.entries : null;
+  let scale = target;
+  if (last && (tilted || last.tilted) && last.entries === entries && last.key === key && now - last.at < 1500 && nearbyOriginTransitionEasedProgress() == null) {
+    const gap = Math.log(target / last.scale);
+    if (Math.abs(gap) < NEARBY_FRONT_DEADBAND) scale = last.scale;
+    else scale = last.scale * Math.exp(gap * (1 - Math.exp(-Math.min(NEARBY_FRONT_MAX_DT_MS, Math.max(0, now - last.at)) / NEARBY_FRONT_DAMP_MS)));
+  }
+  // After the phone comes back to flat the smoothing carries on until the camera has caught the flat fit.
+  const settling = Boolean(last && last.tilted) && Math.abs(Math.log(target / scale)) >= NEARBY_FRONT_DEADBAND;
+  _nearbyFrontFit = { scale, at: now, entries, key, tilted: tilted || settling };
+  return scale;
+}
+
+// Changes whenever the front rows do, so a cached pin set built for other rows is not reused.
+function nearbyFrontVersion() {
+  return _nearbyFrontMemo ? _nearbyFrontMemo.version : 0;
+}
+
+// The radius, in metres, the plain Nearby camera frames when auto zoom is on, or null with no
+// rows to frame.
+function nearbyFrameRadiusMetres(reuse = false) {
+  const rows = nearbyFrameRows(reuse);
+  if (!rows.length) return null;
+  const farthest = rows.reduce((max, entry) => Math.max(max, entry.metres), 0);
+  const stepped = Math.ceil(farthest * NEARBY_FRAME_PIN_MARGIN_RATIO / NEARBY_FRAME_STEP_METRES) * NEARBY_FRAME_STEP_METRES;
+  const walking = walkingDistanceToMetres(state.walkingDistanceMinutes);
+  // Rows inside the ring never need more than the ring itself (the floor still wins for a tiny ring).
+  return Math.max(NEARBY_FRAME_MIN_RADIUS_METRES, Math.min(stepped, walking));
+}
+
+// The radius the camera frames on plain Nearby, flat or tilted, or null when something else frames (the
+// walking-radius ring then: selections and secondary screens). While the reader has taken the
+// camera with a zoom gesture (state.nearbyAutoZoomOff) it is the walking radius scaled by the same
+// ratio the frame had at that moment, so the camera carries on from the scale it had instead of
+// jumping to the ring.
+//
+// Flat, and tilted with no heading yet, the rule is a pure function of the data, never of the phone's angle: the five
+// nearest rows, with a nearest row behind you still counting, so raising the phone does not ease the frame back to the
+// ring and the radius has no step at the tilt threshold. The tilted camera then solves where that circle lands in its own
+// projection (maxNearbyHeadingUpScale). Tilted WITH a heading the rows are the five nearest in front of you instead
+// (nearbyFrontRows), and only the half of the circle ahead of you is fitted, so those five fill the view. The membership
+// has hysteresis (NEARBY_FRONT_HYSTERESIS), so the radius does not change as the compass ticks. (Full 3D, off for now,
+// already fitted only the half ahead.)
+function nearbyCameraRadiusMetres(reuse = false) {
+  if (!nearbyPlainFramingApplies()) return null;
+  // Auto zoom is for your own position: a browse anchor never has it (setNearbyAnchor holds the zoom instead).
+  if (!state.nearbyAutoZoomOff) return state.nearbyAnchor ? null : nearbyFrameRadiusMetres(reuse);
+  return state.nearbyZoomRatio > 0 ? walkingDistanceToMetres(state.walkingDistanceMinutes) * state.nearbyZoomRatio : null;
+}
+
+// The app often opens before the nearest rows have landed (trees, cows and places arrive after the first fit),
+// so it opens on the walking ring. The frame is a pure function of the data, so once the initial load has
+// finished the camera is put onto it -- once per page load, and never for a later landing or a cow refresh
+// (the camera must not cut again while the reader looks at it). It is deterministic, never an animation:
+//  - a snap (un-animated), never a tween, and never while a camera move, slide or gesture is running
+//    (it waits for the camera to be idle, from the next draw);
+//  - only while the camera is still on the fit the app itself last made (nearbyFitScale), on plain
+//    Nearby, flat or tilted, with auto zoom on and no browse anchor, with the sheet open. A gesture, a selection,
+//    a browse, a minimized sheet or a deliberate fit that moved the camera ends it for good; the next fit
+//    (a Nearby tap, a GPS fix, a compass tick) then picks the data up like any other.
+// The load steps that decide which rows are nearest, for the point filters the reader has on: trees (once assigned),
+// cows, and places (the loader's "landmarksAssigned" mark: landmarks, folklore and events assigned, which does not wait
+// for the user-visible "places" step, itself held until roads, paths, the environment file and the forest layers are
+// in); waymarked trails come from the paths layer and ponds & streams from the environment layer. Roads and the forest
+// outline feed no row, so a slow decorative layer never holds the camera on the ring. (With no filters every point
+// filter counts, as the list does.)
+function nearbyInitialDataSteps() {
+  const steps = new Set();
+  for (const key of pointFilterKeysForNearestFallback()) {
+    if (key === "trees") steps.add("trees");
+    else if (key === "cows") steps.add("cows");
+    else if (key === "waymarked_trails") steps.add("paths");
+    else if (key === "ponds_streams") steps.add("environment");
+    else steps.add("landmarksAssigned");
+  }
+  return steps;
+}
+
+function nearbyInitialDataComplete() {
+  if (typeof loadStepStatus === "undefined") return false;
+  const steps = nearbyInitialDataSteps();
+  const finished = (key) => { const step = loadStepStatus.get(key); return step === "done" || step === "error"; };
+  for (const key of steps) if (!finished(key)) return false;
+  // The trees step is marked done a moment before the trees are assigned (the loader then marks "treesAssigned").
+  return !steps.has("trees") || loadStepStatus.get("treesAssigned") === "done" || loadStepStatus.get("trees") === "error";
+}
+
+function maybeAdoptInitialNearbyFrame() {
+  if (state.nearbyInitialAdoptionDone || !nearbyInitialDataComplete()) return;
+  state.nearbyInitialAdoptionDone = true;
+  state.nearbyDataLanded = true;
+  adoptNearbyFrameOnce();
+}
+
+function adoptNearbyFrameOnce() {
+  if (!state.nearbyDataLanded) return;
+  if (!nearbyPlainFramingApplies() || state.nearbyAutoZoomOff || state.nearbyAnchor
+    || els.inspector.classList.contains("minimized")) {
+    state.nearbyDataLanded = false;
+    return;
+  }
+  if (state.viewportAnimationFrame != null || state.nearbyOriginTransition || state.anchoredDragHold
+    || state.inspectorDragging || state.pinchActive || zoomGestureLive()) return;
+  const fit = state.nearbyFitScale;
+  state.nearbyDataLanded = false;
+  if (!(fit > 0) || Math.abs(state.viewport.scale / fit - 1) > 0.02) return;
+  ensureOverviewTargetsVisible({ animate: false, force: true });
+}
+
+// How many rows "Zoom to nearest" would frame right now (0 = nothing framable).
+function nearbyFrameCount(reuse = false) {
+  if (!nearbyPlainFramingApplies()) return 0;
+  const rows = nearbyFrameRows(reuse);
+  return rows.length;
+}
+
+// The reader has taken the camera with a zoom gesture (pinch, wheel, trackpad) on plain Nearby.
+// Called as the gesture begins, before the walking radius moves, so the camera starts from the scale
+// it has now.
+//
+// byGesture says who ended auto zoom: the reader's own zoom (the default) or browsing a spot (setNearbyAnchor),
+// which only holds the zoom for the length of the browse. The two are tracked apart, so clearing the browse
+// point gives auto zoom back unless the reader also zoomed (nearbyZoomOffByGesture).
+function markNearbyAutoZoomOff(byGesture = true, { carryScale = true } = {}) {
+  if (!nearbyPlainFramingApplies()) return;
+  if (byGesture) state.nearbyZoomOffByGesture = true;
+  if (state.nearbyAutoZoomOff) {
+    // Already held. A browse mid-way through setting its anchor must not sync: with the anchor still clear that would
+    // read as a finished browse and give the hold back (Back onto a linked browse spot arrives this way, after the
+    // place that was open has cleared the anchor). The next draw syncs the button.
+    if (byGesture) syncNearbyZoomButton();
+    return;
+  }
+  // carryScale false (tapping a group badge): the camera is about to frame the group, so there is no scale to carry;
+  // the hold is the ring until a gesture over the group re-derives it from what is on screen.
+  if (carryScale) holdNearbyZoomAtCurrentScale(); else state.nearbyZoomRatio = null;
+  state.nearbyAutoZoomOff = true;
+  // A browse (byGesture false) is mid-way through setting its anchor: the next draw syncs the button.
+  if (byGesture) syncNearbyZoomButton();
+}
+
+// Stores nearbyZoomRatio so the camera circle (ratio x walking radius) reproduces the zoom on screen right now, in
+// the same terms the fit uses: the radius whose fit (with the fit's zoom buffer) has the current scale. It carries on
+// from where the camera is whatever it was framing (the frame, the ring, a group's fit, a glide in flight) rather than
+// jumping. Flat or tilted, a fit's scale is inversely proportional to the circle's radius, so the ratio is the ring's own
+// fit scale over the scale on screen.
+function holdNearbyZoomAtCurrentScale(walkingMinutes = state.walkingDistanceMinutes) {
+  const ringScale = nearbyRingFitScale(walkingRadiusWorldUnits(walkingDistanceToMetres(walkingMinutes)));
+  const current = state.viewport.scale;
+  const ratio = ringScale > 0 && current > 0 ? ringScale * (1 - HEADING_UP_SCALE_BUFFER_RATIO) / current : null;
+  // A hold is never wider than the ring itself: a scale that is not a Nearby framing at all (the whole-forest view a cold
+  // link opens on before the first fit) is not worth carrying, so it frames the ring.
+  state.nearbyZoomRatio = ratio > 0 && ratio <= 1.05 ? ratio : null;
+}
+
+// A hold fits the whole circle (frontOnly false): the camera it carries on with has auto zoom off, which has no front frame.
+// The scale (before the zoom buffer) at which the camera fits a circle of this world radius around you: the
+// bottom-edge frame when the phone is flat, the tilt solver's fit when it is tilted. In tilt it always takes the
+// circle's zoom (see nearbyFirstPersonFitZoom): a hold means a circle will be framed.
+//
+// The sheet is measured open, as the camera on screen was fitted: minimizing it does not refit the camera. The tilt
+// perspective inside the solver reads its own rect (tiltAvailableAheadCssPx), so it is told to assume the open sheet
+// too; measured as it stood, a pinch with the sheet minimized on a phone carried a circle about 10% too wide.
+function nearbyRingFitScale(worldRadius) {
+  const rect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
+  if (!tiltActive()) {
+    const frame = bottomEdgeRadiusFrame(rect, 1, worldRadius);
+    return frame ? frame.scale : null;
+  }
+  tiltFitAssumesInspectorOpen = true;
+  try {
+    return nearbyPivotFitScale(walkingRadiusCirclePoints(64, false, worldRadius), !tiltHidesWhatIsBehind(), rect, undefined, false, true, false);
+  } finally {
+    tiltFitAssumesInspectorOpen = false;
+  }
+}
+
+// Browsing a spot holds the zoom the reader had -- except from an open place: the place's own zoom is not a Nearby
+// framing, so a browse that starts there frames the walking ring and drops any browse-only hold, while a zoom the
+// reader made by gesture is kept. One rule for every way of browsing from a place (tapping the map outside the ring,
+// "Everything within N min walk").
+function holdZoomForBrowse(fromPlace) {
+  if (fromPlace) {
+    if (!state.nearbyZoomOffByGesture) resetNearbyAutoZoom();
+    return;
+  }
+  markNearbyAutoZoomOff(false);
+}
+
+// A fresh visit to Nearby: auto zoom is on again.
+function resetNearbyAutoZoom() {
+  state.nearbyAutoZoomOff = false;
+  state.nearbyZoomOffByGesture = false;
+  state.nearbyZoomRatio = null;
+}
+
+// Where focus goes when the return button is used or disappears under the reader's focus: the Nearby heading.
+// focus() brings it into view, so a list scrolled down returns to its top, where the nearest rows are.
+function focusNearbyHeading() {
+  const heading = els.inspectorTitle;
+  if (!heading) return;
+  if (!heading.hasAttribute("tabindex")) heading.setAttribute("tabindex", "-1");
+  heading.focus();
+}
+
+// Browsing a spot held the zoom only for the browse. Once the browse point is gone on plain Nearby, auto zoom is
+// back unless the reader also zoomed by gesture. Called before a refit that follows the clearing (so it frames
+// the five rows, not the held ratio) and from every draw.
+function releaseBrowseNearbyZoom() {
+  if (state.nearbyAutoZoomOff && !state.nearbyZoomOffByGesture && !state.nearbyAnchor && nearbyPlainFramingApplies()) {
+    resetNearbyAutoZoom();
+  }
+}
+
+// "Zoom to nearest N": turns auto zoom back on and fits you plus the nearest rows in one move.
+// Focus moves to the Nearby heading (the button is about to disappear) and the new state is announced.
+function zoomToNearestRows() {
+  if (!nearbyPlainFramingApplies()) return;
+  const count = nearbyFrameCount();
+  resetNearbyAutoZoom();
+  syncNearbyZoomButton();
+  if (els.nearbyZoomStatus) {
+    const done = count > 1 ? `Zoomed to the nearest ${count}` : "Zoomed to the nearest";
+    els.nearbyZoomStatus.textContent = done;
+    // Said once, not left in the page for a screen reader to meet again later (a browse, say): cleared after a moment.
+    clearTimeout(state.nearbyZoomStatusTimer);
+    state.nearbyZoomStatusTimer = setTimeout(() => {
+      if (els.nearbyZoomStatus && els.nearbyZoomStatus.textContent === done) els.nearbyZoomStatus.textContent = "";
+    }, NEARBY_ZOOM_STATUS_CLEAR_MS);
+  }
+  focusNearbyHeading();
+  ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS, force: true, deliberate: true });
+}
+
+const NEARBY_ZOOM_STATUS_CLEAR_MS = 3000;
+
+function nearbyZoomButtonLabel(count) {
+  return count > 1 ? `Zoom to nearest ${count}` : "Zoom to nearest";
+}
+
+// A transition's end keyframe holds the CSS as written ("min(85%, 100% - 86px)"), not pixels: laid out on a hidden probe in
+// the sheet's own containing block, so the percentages mean what they mean to the sheet. The end of a transition does not
+// change for its life, so each one is measured once (_inspectorTransitionEndPx).
+const _inspectorTransitionEndPx = new WeakMap();
+
+function inspectorLengthPx(expression) {
+  const host = els.inspector.offsetParent || els.mapStage;
+  if (!host || !expression) return NaN;
+  const probe = document.createElement("div");
+  probe.style.cssText = `position:absolute;left:0;top:0;width:0;visibility:hidden;pointer-events:none;height:${expression}`;
+  host.appendChild(probe);
+  const px = probe.offsetHeight;
+  probe.remove();
+  return px;
+}
+
+// Where the sheet will be once its height transition has run, as { top, height } in the stage's coordinates. The button sits
+// at its final position at once (it reads the stage's --inspector-height), so judging it against the sheet part-way up could
+// draw it over the rising sheet for a frame before the verdict caught up: the verdict needs both boxes. The final height
+// comes from the running transition itself (the end of its keyframes); the other of height and max-height is as it computes
+// now. The phone sheet is anchored by its bottom edge, which does not move; any other layout, and a sheet with no height
+// transition running, reads as it stands.
+function inspectorSettledBox() {
+  const sheet = els.inspector;
+  const box = { top: sheet.offsetTop, height: sheet.offsetHeight };
+  if (!isBottomSheetLayout() || typeof sheet.getAnimations !== "function") return box;
+  const running = sheet.getAnimations().filter((animation) => animation.playState !== "finished"
+    && (animation.transitionProperty === "height" || animation.transitionProperty === "max-height")
+    && animation.effect && typeof animation.effect.getKeyframes === "function");
+  if (!running.length) return box;
+  const settled = {};
+  for (const animation of running) {
+    let to = _inspectorTransitionEndPx.get(animation);
+    if (to === undefined) {
+      const frames = animation.effect.getKeyframes();
+      const key = animation.transitionProperty === "max-height" ? "maxHeight" : "height";
+      to = frames.length ? inspectorLengthPx(frames[frames.length - 1][key]) : NaN;
+      _inspectorTransitionEndPx.set(animation, to);
+    }
+    if (Number.isFinite(to)) settled[animation.transitionProperty === "max-height" ? "maxHeight" : "height"] = to;
+  }
+  if (!("height" in settled) && !("maxHeight" in settled)) return box;
+  const style = getComputedStyle(sheet);
+  const height = "height" in settled ? settled.height : parseFloat(style.height);
+  const maxHeight = "maxHeight" in settled ? settled.maxHeight : parseFloat(style.maxHeight);
+  const final = Math.min(height, Number.isFinite(maxHeight) ? maxHeight : Infinity);
+  if (!Number.isFinite(final)) return box;
+  return { top: box.top + box.height - final, height: final };
+}
+
+// Shows the return button only on plain Nearby, while auto zoom is off and a row can be framed.
+// Cheap and idempotent: runs from draw().
+// Whether the button, laid out where the CSS puts it, covers nothing: not the sheet (a tall sheet leaves no map above
+// it, and the clamp would otherwise put the button over the drag handle) and not off the top of the screen. Measured
+// from the real layout; a hidden button is briefly un-hidden to be measured, in the same task.
+function nearbyZoomButtonHasRoom(button) {
+  const sheet = els.inspector;
+  const settledSheet = inspectorSettledBox();
+  // The notices that float at the top-left of the map (the compass prompt, the nearby-event card) share the corner the
+  // button is pushed to when the sheet is tall: while one is showing, its box is occupied space too.
+  const banners = [els.compassCalibrationBanner, els.eventNearbyBanner].filter((el) => el && !el.hidden);
+  const bannerKey = banners.map((el) => `${el.offsetLeft},${el.offsetTop},${el.offsetWidth},${el.offsetHeight}`).join(";");
+  // Offset geometry in the stage's own coordinates: unaffected by the button's 180 ms entrance transform. The
+  // answer is cached on everything it depends on, so a button withheld for lack of room is not un-hidden and laid
+  // out again on every draw.
+  const key = [sheet.offsetLeft, sheet.offsetTop, settledSheet.top, sheet.offsetWidth, sheet.offsetHeight, settledSheet.height, window.innerWidth, window.innerHeight,
+    els.mapStage ? els.mapStage.clientHeight : 0, button.dataset.roomLabel || "", bannerKey].join("|");
+  const cache = state.nearbyZoomRoomCache;
+  if (cache && cache.key === key) return cache.room;
+  const wasHidden = button.hidden;
+  if (wasHidden) button.hidden = false;
+  const own = { left: button.offsetLeft, top: button.offsetTop, right: button.offsetLeft + button.offsetWidth, bottom: button.offsetTop + button.offsetHeight };
+  if (wasHidden) button.hidden = true;
+  const overlaps = (box) => own.right > box.left && own.left < box.right && own.bottom > box.top && own.top < box.bottom;
+  // Clear of the sheet where it will be and where it is: a sheet growing into the button's place hides it at once, and a
+  // sheet still dropping away from it (the button already at its lower, final place) has it wait until the sheet has gone.
+  const overSheet = overlaps({ left: sheet.offsetLeft, top: settledSheet.top, right: sheet.offsetLeft + sheet.offsetWidth, bottom: settledSheet.top + settledSheet.height })
+    || overlaps({ left: sheet.offsetLeft, top: sheet.offsetTop, right: sheet.offsetLeft + sheet.offsetWidth, bottom: sheet.offsetTop + sheet.offsetHeight });
+  const overBanner = banners.some((el) => overlaps({ left: el.offsetLeft, top: el.offsetTop, right: el.offsetLeft + el.offsetWidth, bottom: el.offsetTop + el.offsetHeight }));
+  const room = !overSheet && !overBanner && own.top >= 0;
+  state.nearbyZoomRoomCache = { key, room };
+  return room;
+}
+
+// Shows the return button only on plain Nearby, flat or tilted, while auto zoom is off, a row can be framed, the sheet
+// is open and there is clear map to put it on. Cheap and idempotent: runs from draw().
+function syncNearbyZoomButton() {
+  // Data landed while the camera was busy: put it on the frame now that it is idle.
+  if (state.nearbyDataLanded) adoptNearbyFrameOnce();
+  // Leaving Nearby for a secondary screen ends the visit: coming back starts with auto zoom on.
+  // (A browse hold stays while a secondary screen is open: the browse's own clear paths give it back.)
+  if (secondaryScreenActive() && state.nearbyAutoZoomOff && !state.nearbyAnchor) resetNearbyAutoZoom();
+  // Browsing a spot held the zoom only for the length of the browse.
+  releaseBrowseNearbyZoom();
+  const button = els.nearbyZoomButton;
+  if (!button) return;
+  const offered = state.nearbyAutoZoomOff && !state.nearbyAnchor && !els.inspector.classList.contains("minimized");
+  // From the rows selectOverview last warmed: a draw never rescans the list (nearbyFrameRows).
+  const count = offered ? nearbyFrameCount(true) : 0;
+  // The label is set before the room is measured: the verdict (and its cache) is for the label being shown.
+  if (offered && count > 0) {
+    const label = nearbyZoomButtonLabel(count);
+    const text = button.querySelector(".nearby-zoom-label");
+    if (text && text.textContent !== label) text.textContent = label;
+    button.dataset.roomLabel = label;
+  }
+  const show = offered && count > 0 && nearbyZoomButtonHasRoom(button);
+  if (show === state.nearbyZoomButtonShown) return;
+  state.nearbyZoomButtonShown = show;
+  // Focus never falls to the page when the button goes: it moves to the heading, as when it is used.
+  if (!show && document.activeElement === button) focusNearbyHeading();
+  button.hidden = !show;
+  if (els.nearbyZoomStatus) {
+    // Announced when it appears; cleared when it goes, so a re-appearance announces again. (Using the button
+    // sets its own "Zoomed to the nearest N" after this.)
+    clearTimeout(state.nearbyZoomStatusTimer);
+    els.nearbyZoomStatus.textContent = show ? nearbyZoomButtonLabel(count) : "";
+  }
 }
 
 // How far past the walking radius the Nearby camera will reach for an out-of-radius match,
@@ -5916,6 +6481,22 @@ function refreshOutOfRadiusReveal(previousFilters) {
 // itself.
 function maxNearbyHeadingUpScale(focus, focusRect, useFinalBrowseState = false) {
   if (!state.userLocation) return state.viewport.scale;
+  if (nearbyFrontFramingApplies()) nearbyFrameRows(); // the rows the front frame is made of, refreshed first
+  if (nearbyFrontCulls()) {
+    // Coming back from a browse in full 3D the pivot rule flips with the slide: each end is solved with its own pivot, and the
+    // scale eased from the browse's own fit to this one.
+    const progress = useFinalBrowseState ? null : nearbyOriginTransitionEasedProgress();
+    const flipping = progress != null && state.nearbyOriginTransition.fromBrowsing !== !tiltHidesWhatIsBehind();
+    const ownFocus = { x: focusRect.x + focusRect.width / 2, y: focusRect.y + focusRect.height * nearbyPivotAnchorFraction(!tiltHidesWhatIsBehind()) };
+    const fitted = nearbyFrontFitScale(flipping ? ownFocus : focus, focusRect, flipping || useFinalBrowseState);
+    if (fitted != null) {
+      if (flipping) {
+        const fromScale = nearbyPivotFitScale(nearbyCameraFitPoints(false), state.nearbyOriginTransition.fromBrowsing, focusRect, undefined, false, undefined, false);
+        if (fromScale != null) return fromScale + (fitted - fromScale) * progress;
+      }
+      return fitted;
+    }
+  }
   const points = nearbyCameraFitPoints(useFinalBrowseState);
   if (!points.length) return state.viewport.scale;
   // projectTilt: solve against where the tilt camera will actually draw these points rather
@@ -5951,8 +6532,9 @@ function maxNearbyHeadingUpScale(focus, focusRect, useFinalBrowseState = false) 
   const progress = useFinalBrowseState ? null : nearbyOriginTransitionEasedProgress();
   const fromBrowsing = progress == null ? browsing : state.nearbyOriginTransition.fromBrowsing;
   if (progress != null && fromBrowsing !== browsing) {
-    const fromScale = nearbyPivotFitScale(points, fromBrowsing, focusRect);
-    const toScale = nearbyPivotFitScale(points, browsing, focusRect);
+    // The front frame belongs to the end that is you, never to the end that is a browsed spot.
+    const fromScale = nearbyPivotFitScale(points, fromBrowsing, focusRect, undefined, false, undefined, fromBrowsing ? false : undefined);
+    const toScale = nearbyPivotFitScale(points, browsing, focusRect, undefined, false, undefined, browsing ? false : undefined);
     if (fromScale != null && toScale != null) {
       return fromScale + (toScale - fromScale) * progress;
     }
@@ -5965,8 +6547,9 @@ function maxNearbyHeadingUpScale(focus, focusRect, useFinalBrowseState = false) 
 // (nearbyPivotAnchorFraction) solved under that end's own behind-the-pivot rule. `focus` is
 // passed only by the plain, non-blended call, which must keep using the focus point its
 // caller already computed rather than re-deriving it. useFinalBrowseState: see
-// cameraOriginPoint's comment -- only the non-blended call passes it through.
-function nearbyPivotFitScale(points, browsing, focusRect, focus, useFinalBrowseState = false) {
+// cameraOriginPoint's comment -- only the non-blended call passes it through. framesCircle: the points are
+// the circle plain Nearby frames (see nearbyFirstPersonFitZoom); by default whether they are.
+function nearbyPivotFitScale(points, browsing, focusRect, focus, useFinalBrowseState = false, framesCircle = nearbyCameraRadiusMetres() != null, frontOnly = nearbyFrontCulls()) {
   const pivotFocus = focus || {
     x: focusRect.x + focusRect.width / 2,
     y: focusRect.y + focusRect.height * nearbyPivotAnchorFraction(browsing),
@@ -5975,10 +6558,11 @@ function nearbyPivotFitScale(points, browsing, focusRect, focus, useFinalBrowseS
     projectTilt: true,
     originPoint: cameraOriginPoint(useFinalBrowseState),
     useFinalBrowseState,
-    excludeBehindDuringTilt: !browsing,
+    excludeBehindDuringTilt: !browsing || frontOnly,
+    excludeBehindFront: frontOnly,
   });
   if (maxScale == null) return maxScale;
-  return maxScale * nearbyFirstPersonFitZoom(browsing);
+  return maxScale * nearbyFirstPersonFitZoom(browsing, framesCircle);
 }
 
 // How much tighter than "the whole ahead half of the walking-radius ring fits on screen" the
@@ -5994,11 +6578,14 @@ function nearbyPivotFitScale(points, browsing, focusRect, focus, useFinalBrowseS
 // phone eases the zoom in rather than stepping it.
 const NEARBY_TILT_FIT_ZOOM = 1.6;
 
-function nearbyFirstPersonFitZoom(browsing) {
+function nearbyFirstPersonFitZoom(browsing, framesCircle = false) {
   // Browsing a spot away from yourself has no "ahead" to zoom into: that pivot exists to
   // show the whole nearest area around the tapped point (see tiltHidesWhatIsBehind), so it
   // keeps the plain fit.
   if (browsing) return 1;
+  // The circle plain Nearby frames (the five nearest rows, or a held zoom) is just big enough for what it is
+  // about: framing past its edges would cut the farther rows off, so its whole half ahead is fitted.
+  if (framesCircle) return 1;
   return 1 + (NEARBY_TILT_FIT_ZOOM - 1) * tiltAnchorFraction();
 }
 
@@ -6061,6 +6648,18 @@ function wideFramingVisibility(fromPoint, toPoint, focusRect) {
   return (viewport) => shows(viewport, fromPoint) && shows(viewport, toPoint);
 }
 
+// The scale the wide shot's zoom-out cap is measured from: the scale the camera started at, but never tighter than the
+// walking ring's own framing (the reader's radius, as the app draws it). Nearby's five-row frame is a few hundred metres
+// across, and 1.5 doublings of that cannot relate you to a group a few kilometres away: the wide shot gave up with you off
+// the edge, and you flew across the screen as the camera origin slid to the group. The cap keeps its purpose, a bound on how
+// far past the ring the view climbs toward the horizon.
+function wideShotCapBaseScale(startScale) {
+  const minutes = state.clusterExpanded && Number.isFinite(state.preClusterWalkingDistanceMinutes)
+    ? state.preClusterWalkingDistanceMinutes : state.walkingDistanceMinutes;
+  const ring = nearbyRingFitScale(walkingRadiusWorldUnits(walkingDistanceToMetres(minutes))) * (1 - HEADING_UP_SCALE_BUFFER_RATIO);
+  return ring > 0 && ring < startScale ? ring : startScale;
+}
+
 function wideFramingViewport(fromPoint, toPoint, focus, focusY, focusRect, startScale, minScale) {
   const showsBoth = wideFramingVisibility(fromPoint, toPoint, focusRect);
   const viewportAbout = (pivot, scale) => ({
@@ -6085,6 +6684,17 @@ function wideFramingViewport(fromPoint, toPoint, focus, focusY, focusRect, start
 }
 
 function alignHeadingUpNavigationViewport(options = {}) {
+  // A plain tick (compass, GPS) may be damped by the tilted front frame (nearbyFrontFitScale); a deliberate refit, and any
+  // other fit, lands exactly.
+  nearbyFrontFitDamped = !options.force && !options.animate && !options.deliberate;
+  try {
+    return alignHeadingUpNavigationViewportNow(options);
+  } finally {
+    nearbyFrontFitDamped = false;
+  }
+}
+
+function alignHeadingUpNavigationViewportNow(options = {}) {
   // Before real map data loads, state.trees/state.landmarks/etc are still empty, so the
   // points fed into maxHeadingUpNavigationScale/maxNearbyHeadingUpScale don't yet reflect
   // real nearby items -- fitting against that would either fit nothing meaningful or, for
@@ -6152,12 +6762,8 @@ function alignHeadingUpNavigationViewport(options = {}) {
   // The plain Nearby view (nothing selected, no tilt, no expanded cluster, no secondary screen)
   // pins the ring to the bottom edge instead of centring it -- see bottomEdgeRadiusFrame. The
   // ring is a circle around the user, so this is the same framing at every compass heading.
-  const bottomFrame = !selectedNavigationHeadingUpActive()
-    && !tiltActive()
-    && !state.clusterExpanded
-    && !secondaryScreenActive()
-    ? bottomEdgeRadiusFrame(focusRect)
-    : null;
+  const plainNearby = !selectedNavigationHeadingUpActive() && !state.clusterExpanded && !secondaryScreenActive();
+  const bottomFrame = plainNearby && !tiltActive() ? bottomEdgeRadiusFrame(focusRect) : null;
   const focus = bottomFrame
     ? { x: bottomFrame.centreX, y: bottomFrame.centreY }
     : selectedNavigationHeadingUpActive()
@@ -6168,6 +6774,10 @@ function alignHeadingUpNavigationViewport(options = {}) {
     : selectedNavigationHeadingUpActive()
       ? maxHeadingUpNavigationScale(focus, focusRect)
       : maxNearbyHeadingUpScale(focus, focusRect, useFinalBrowseState);
+  // A plain tick (compass, GPS) is smoothed while tilted or just after, flat or tilted fit alike, so neither the hand-off across
+  // the tilt threshold nor a turn of the heading steps the zoom; a deliberate refit and a slide's final-state solve are exact.
+  if (!selectedNavigationHeadingUpActive() && nearbyFrontFitDamped && !useFinalBrowseState && maxScale > 0) maxScale = smoothNearbyFitScale(maxScale, focusRect);
+  else if (!nearbyFrontFitDamped) _nearbyFrontFit = null;
   // An expanded group is pivoted on its own centre (state.nearbyAnchor), so zooming past the
   // bounding-box fit keeps it centred. Raised before resolveHeadingUpTargetScale applies its
   // buffer, so the landed scale is still at least the split scale. Tilt projects members
@@ -6254,13 +6864,20 @@ function alignHeadingUpNavigationViewport(options = {}) {
   if (wideFramingMove) {
     const fromPoint = cameraOriginPoint(false) || userPoint;
     const wideScale = Math.min(previousScale, targetScale);
+    const wideCap = wideShotCapBaseScale(previousScale) * STAGED_WIDE_FRAMING_MIN_SCALE_RATIO;
     const wide = wideFramingViewport(
       fromPoint, userPoint, focus, focusY, focusRect,
-      Math.max(wideScale, previousScale * STAGED_WIDE_FRAMING_MIN_SCALE_RATIO),
-      previousScale * STAGED_WIDE_FRAMING_MIN_SCALE_RATIO,
+      Math.max(wideScale, wideCap),
+      wideCap,
     );
     const totalMs = options.durationMs || HEADING_UP_NAV_ANIMATION_MS;
-    const outMs = Math.max(MIN_VIEWPORT_ANIMATION_MS, Math.round(totalMs * STAGED_WIDE_FRAMING_LEG_SHARE));
+    // A big pull-out (the camera starts on Nearby's tight frame, the group is kilometres away) gets the time any big zoom
+    // gets (zoomAwareDurationMs): the slide of the camera origin to the group is paced by this leg, and over a short leg
+    // the user's marker would cross the screen in a few frames. moveCamera cannot stretch it while the slide runs.
+    const outMs = zoomAwareDurationMs(
+      Math.max(MIN_VIEWPORT_ANIMATION_MS, Math.round(totalMs * STAGED_WIDE_FRAMING_LEG_SHARE)),
+      wide.scale > 0 ? previousScale / wide.scale : 1,
+    );
     const zoomMs = Math.max(MIN_VIEWPORT_ANIMATION_MS, totalMs - outMs);
     const slide = state.nearbyOriginTransition;
     const started = moveCamera(wide, outMs, () => {
@@ -6307,6 +6924,8 @@ function alignHeadingUpNavigationViewport(options = {}) {
     state.viewport.tx = targetViewport.tx;
     state.viewport.ty = targetViewport.ty;
   }
+  // What the app itself last fitted on plain Nearby, flat or tilted, so late data can tell whether the camera is still there.
+  state.nearbyFitScale = plainNearby ? targetViewport.scale : null;
   return Math.abs(previousScale - targetViewport.scale) > HEADING_UP_SCALE_EPSILON
     || Math.abs(previousTx - targetViewport.tx) > HEADING_UP_POSITION_PX_THRESHOLD
     || Math.abs(previousTy - targetViewport.ty) > HEADING_UP_POSITION_PX_THRESHOLD;
@@ -6717,14 +7336,20 @@ function refitSelectionAfterRoutingGraphReady() {
   run();
 }
 
+// The radius the camera frames, in the same units: the auto-zoom frame's circle on plain Nearby,
+// the walking radius everywhere else. The drawn ring (js/renderer.js) always uses the walking radius.
+function cameraRadiusWorldUnits() {
+  const metres = nearbyCameraRadiusMetres();
+  return metres ? walkingRadiusWorldUnits(metres) : walkingRadiusWorldUnits();
+}
+
 // The walking radius in world/projected units (same units as state.viewport.scale
 // multiplies against). Shared by maxScaleForRadiusVisible (the centred, non-heading-up
 // fit) and walkingRadiusCirclePoints (the heading-up fit) so both agree on how big the
 // radius actually is.
-function walkingRadiusWorldUnits() {
+function walkingRadiusWorldUnits(radiusMetres = walkingDistanceToMetres(state.walkingDistanceMinutes)) {
   const origin = nearbyOrigin();
   if (!origin) return 0;
-  const radiusMetres = walkingDistanceToMetres(state.walkingDistanceMinutes);
   const edgeWorld = projectLonLat(
     origin.longitude + (radiusMetres / (111320 * Math.cos(origin.latitude * Math.PI / 180))),
     origin.latitude
@@ -6779,7 +7404,7 @@ function minSelectionFitScale(focusRect, latitudeDegrees, paddingPx = 0) {
 // heading arrived and the heading-up fit took over.
 function maxScaleForRadiusVisible(focusRect) {
   if (!state.userLocation) return Number.POSITIVE_INFINITY;
-  const worldRadius = walkingRadiusWorldUnits();
+  const worldRadius = cameraRadiusWorldUnits();
   if (worldRadius <= 0) return Number.POSITIVE_INFINITY;
   const availableHalf = Math.min(focusRect.width / 2, focusRect.height / 2) - headingUpFitMarginPx(focusRect);
   if (availableHalf <= 0) return Number.POSITIVE_INFINITY;
@@ -6795,8 +7420,7 @@ function maxScaleForRadiusVisible(focusRect) {
 const RADIUS_FRAME_EDGE_INSET_PX = 6;
 const RADIUS_FRAME_TOP_LABEL_ROOM_PX = 44;
 
-function bottomEdgeRadiusFrame(focusRect, scaleFactor = 1) {
-  const worldRadius = walkingRadiusWorldUnits();
+function bottomEdgeRadiusFrame(focusRect, scaleFactor = 1, worldRadius = cameraRadiusWorldUnits()) {
   if (!(worldRadius > 0)) return null;
   const px = pixelRatio();
   const edgeInset = RADIUS_FRAME_EDGE_INSET_PX * px;
@@ -6825,13 +7449,12 @@ function bottomEdgeRadiusFrame(focusRect, scaleFactor = 1) {
 // as the ring rotates, by roughly (1 - cos(pi/count)): 1.9% at 16 samples, 0.12% at 64. The
 // extra points cost one cheap arithmetic pass each in a fit that runs once per compass
 // frame, and buy a fit that no longer wobbles (and a circle no longer clipped by up to 2%).
-function walkingRadiusCirclePoints(count = 64, useFinalBrowseState = false) {
+function walkingRadiusCirclePoints(count = 64, useFinalBrowseState = false, worldRadius = cameraRadiusWorldUnits()) {
   const point = useFinalBrowseState
     ? ((nearbyOrigin() && nearbyOrigin().point) || null)
     : nearbyRenderOriginPoint();
   if (!point) return [];
-  const worldRadius = walkingRadiusWorldUnits();
-  if (worldRadius <= 0) return [];
+  if (!(worldRadius > 0)) return [];
   const points = [];
   for (let i = 0; i < count; i++) {
     const theta = (i / count) * Math.PI * 2;
