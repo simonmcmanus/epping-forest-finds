@@ -6038,12 +6038,15 @@ function nearbyFrontFitScale(focus, focusRect, useFinalBrowseState) {
   const now = performance.now();
   const last = _nearbyFrontFit;
   let scale = target;
-  if (nearbyFrontFitDamped && last && now - last.at < 1500) {
+  // Only the same scan and map size are damped: a new place, filter or window is a new frame.
+  const key = _nearbyFrameMemo ? `${focusRect.width}x${focusRect.height}` : "";
+  const entries = _nearbyFrameMemo ? _nearbyFrameMemo.entries : null;
+  if (nearbyFrontFitDamped && last && last.entries === entries && last.key === key && now - last.at < 1500 && nearbyOriginTransitionEasedProgress() == null) {
     const gap = Math.log(target / last.scale);
     if (Math.abs(gap) < NEARBY_FRONT_DEADBAND) scale = last.scale;
     else scale = last.scale * Math.exp(gap * (1 - Math.exp(-Math.max(0, now - last.at) / NEARBY_FRONT_DAMP_MS)));
   }
-  _nearbyFrontFit = { scale, at: now };
+  _nearbyFrontFit = { scale, at: now, entries, key };
   return scale;
 }
 
@@ -6467,9 +6470,21 @@ function refreshOutOfRadiusReveal(previousFilters) {
 // itself.
 function maxNearbyHeadingUpScale(focus, focusRect, useFinalBrowseState = false) {
   if (!state.userLocation) return state.viewport.scale;
+  if (nearbyFrontFramingApplies()) nearbyFrameRows(); // the rows the front frame is made of, refreshed first
   if (nearbyFrontCulls()) {
-    const fitted = nearbyFrontFitScale(focus, focusRect, useFinalBrowseState);
-    if (fitted != null) return fitted;
+    // Coming back from a browse in full 3D the pivot rule flips with the slide: each end is solved with its own pivot, and the
+    // scale eased from the browse's own fit to this one.
+    const progress = useFinalBrowseState ? null : nearbyOriginTransitionEasedProgress();
+    const flipping = progress != null && state.nearbyOriginTransition.fromBrowsing !== !tiltHidesWhatIsBehind();
+    const ownFocus = { x: focusRect.x + focusRect.width / 2, y: focusRect.y + focusRect.height * nearbyPivotAnchorFraction(!tiltHidesWhatIsBehind()) };
+    const fitted = nearbyFrontFitScale(flipping ? ownFocus : focus, focusRect, flipping || useFinalBrowseState);
+    if (fitted != null) {
+      if (flipping) {
+        const fromScale = nearbyPivotFitScale(nearbyCameraFitPoints(false), state.nearbyOriginTransition.fromBrowsing, focusRect, undefined, false, undefined, false);
+        if (fromScale != null) return fromScale + (fitted - fromScale) * progress;
+      }
+      return fitted;
+    }
   }
   const points = nearbyCameraFitPoints(useFinalBrowseState);
   if (!points.length) return state.viewport.scale;
@@ -6658,6 +6673,17 @@ function wideFramingViewport(fromPoint, toPoint, focus, focusY, focusRect, start
 }
 
 function alignHeadingUpNavigationViewport(options = {}) {
+  // A plain tick (compass, GPS) may be damped by the tilted front frame (nearbyFrontFitScale); a deliberate refit, and any
+  // other fit, lands exactly.
+  nearbyFrontFitDamped = !options.force && !options.animate && !options.deliberate;
+  try {
+    return alignHeadingUpNavigationViewportNow(options);
+  } finally {
+    nearbyFrontFitDamped = false;
+  }
+}
+
+function alignHeadingUpNavigationViewportNow(options = {}) {
   // Before real map data loads, state.trees/state.landmarks/etc are still empty, so the
   // points fed into maxHeadingUpNavigationScale/maxNearbyHeadingUpScale don't yet reflect
   // real nearby items -- fitting against that would either fit nothing meaningful or, for
@@ -6698,8 +6724,6 @@ function alignHeadingUpNavigationViewport(options = {}) {
   // snapped the map out to the ring. A deliberate refit still happens: the radius slider, a filter
   // change and Filters opening (an animated survey fit) all pass `force` or `animate`.
   if (secondaryScreenActive() && !options.force && !options.animate) return false;
-  // A plain tick (compass, GPS) may be damped by the tilted front frame; a deliberate refit lands exactly.
-  nearbyFrontFitDamped = !options.force && !options.animate && !options.deliberate;
   clearHeadingUpCanvasTransform();
   const previousScale = state.viewport.scale;
   const previousTx = state.viewport.tx;
