@@ -20390,6 +20390,34 @@ test("without a pivot the same big deliberate zoom still eases the camera centre
     `the centre-eased arc throws an off-centre marker out of its band: ${Math.min(...ys)}..${Math.max(...ys)}`);
 });
 
+// Issue #788: E2E specs must assert behaviour (a ring is drawn, an edge is thinner than the resting
+// tile's border, a fill equals a page token) rather than pin literal computed CSS values, so a style
+// tweak does not force test edits. This guard reads spec source by design (the issue asked for it);
+// it is the one allowed exception to "tests never assert source text".
+// An offender is a quoted string literal holding a CSS colour function (rgb(, rgba(, hsl(, hsla()
+// or a CSS px length such as "2px", "0px" or "-1.5px". A line is exempt only when it carries
+// `computed-style-literal: focus-ring` or `computed-style-literal: contrast` AND its file is allowlisted.
+// Lines that only feed a value in (a `setProperty(` call or a canvas `fillStyle =` assignment) assert nothing and are skipped.
+// Focus-ring allowlist: the focus-ring line(s) in 33-community-verification and 02-*. Contrast allowlist: empty.
+test("E2E specs pin no literal computed colour or length outside the focus-ring and contrast allowlist (issue #788)", () => {
+  const dir = path.join(__dirname, "e2e");
+  const literal = /(["'`])\s*(?:(?:rgba?|hsla?)\(|-?\d*\.?\d+px\b)[^"'`]*\1/;
+  const allowedFiles = {
+    "focus-ring": [/^33-community-verification\.spec\.js$/, /^02-.*\.spec\.js$/],
+    contrast: [],
+  };
+  const offenders = [];
+  for (const file of fs.readdirSync(dir).filter((f) => f.endsWith(".spec.js")).sort()) {
+    fs.readFileSync(path.join(dir, file), "utf8").split("\n").forEach((line, i) => {
+      if (!literal.test(line) || /setProperty\(|fillStyle\s*=/.test(line)) return;
+      const tag = /computed-style-literal:\s*(focus-ring|contrast)/.exec(line);
+      if (tag && allowedFiles[tag[1]].some((re) => re.test(file))) return;
+      offenders.push(`${file}:${i + 1}`);
+    });
+  }
+  assert.deepEqual(offenders, [], `literal computed CSS in E2E specs:\n${offenders.join("\n")}`);
+});
+
 runRegisteredTests().catch((error) => {
   console.error(error);
   process.exitCode = 1;
