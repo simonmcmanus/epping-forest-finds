@@ -6014,8 +6014,8 @@ const NEARBY_FRONT_FIT_MARGIN_RATIO = 1.12;
 // last fit (or any deliberate refit) lands on the exact fit.
 const NEARBY_FRONT_DEADBAND = 0.03;
 const NEARBY_FRONT_DAMP_MS = 300;
-// One tick never moves further than 50 ms of smoothing would, however long since the last (a busy frame is not a jump).
-const NEARBY_FRONT_MAX_DT_MS = 50;
+// One tick never moves further than 25 ms of smoothing would, however long since the last (a busy frame is not a jump).
+const NEARBY_FRONT_MAX_DT_MS = 25;
 function nearbyFrontFitScale(focus, focusRect, useFinalBrowseState) {
   const rows = _nearbyFrontMemo.rows;
   const origin = nearbyOrigin();
@@ -6046,8 +6046,8 @@ function smoothNearbyFitScale(target, focusRect) {
   const now = performance.now();
   const last = _nearbyFrontFit;
   const tilted = tiltActive();
-  // Only the same scan and map size are smoothed: a new place, filter or window is a new frame.
-  const key = `${focusRect.width}x${focusRect.height}`;
+  // Only the same scan and canvas size are smoothed: a new place, filter or window is a new frame.
+  const key = `${state.canvasLogicalWidth}x${state.canvasLogicalHeight}`;
   const entries = _nearbyFrameMemo ? _nearbyFrameMemo.entries : null;
   let scale = target;
   if (last && (tilted || last.tilted) && last.entries === entries && last.key === key && now - last.at < 1500 && nearbyOriginTransitionEasedProgress() == null) {
