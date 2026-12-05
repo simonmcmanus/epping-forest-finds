@@ -1,7 +1,7 @@
 {
   "type": "FeatureCollection",
   "name": "Food & Drink",
-  "generatedAt": "2026-11-28T13:21:59.563161Z",
+  "generatedAt": "2026-12-05T13:34:10.911394Z",
   "source": {
     "name": "OpenStreetMap via Overpass API",
     "license": "Open Data Commons Open Database License (ODbL)",
@@ -44019,6 +44019,41 @@
         "address": "Ground Floor 624 Lea Bridge Road, Leyton, London, E10 6AP",
         "openingHours": null,
         "distanceToForestBoundaryMetres": 264.4,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "ledgerUrl": null
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/rk-local-express",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.0163362,
+          51.6055123
+        ]
+      },
+      "properties": {
+        "id": "manual/rk-local-express",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "RK Local Express",
+        "category": "convenience",
+        "categoryLabel": "Convenience Store",
+        "amenity": null,
+        "shop": "convenience",
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": "31 Rowden Park Gardens Chingford Road, Chingford, London, E4 8SB",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 67.5,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "ledgerUrl": null
       }
