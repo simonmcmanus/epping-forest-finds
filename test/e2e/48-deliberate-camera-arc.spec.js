@@ -90,6 +90,49 @@ async function stopFrameTrace(page) {
   });
 }
 
+// Runs `action` (a function body string evaluated in the page, e.g. a click) and plays out the whole
+// camera move with frames driven by hand at 60fps and the app's clock following them, so the painted
+// frame sequence does not depend on how fast this machine draws (a starved CI runner may manage only a
+// few real frames a second, which made single-frame jumps larger). The heading-up compass freshness is
+// refreshed from inside the driver, since the real timer cannot fire while the clock is held.
+// Returns the postDraw trace plus what `action` returned.
+async function playMoveFrameByFrame(page, action) {
+  return page.evaluate(`(() => {
+    const queued = [];
+    let nextId = 0;
+    const realRaf = window.requestAnimationFrame;
+    const realCaf = window.cancelAnimationFrame;
+    const realNow = performance.now;
+    const clockStart = realNow.call(performance);
+    let now = 1000;
+    performance.now = () => clockStart + (now - 1000);
+    window.requestAnimationFrame = (fn) => { nextId += 1; queued.push({ id: nextId, fn }); return nextId; };
+    window.cancelAnimationFrame = (id) => { const at = queued.findIndex((q) => q.id === id); if (at >= 0) queued.splice(at, 1); };
+    try {
+      // A draw the page already queued on the real rAF would stop requestDraw queuing one here.
+      if (state.animationFrame != null) { realCaf.call(window, state.animationFrame); state.animationFrame = null; }
+      state.compassLastEventAt = performance.now();
+      const returned = (() => { ${action} })();
+      let still = 0;
+      for (let i = 0; i < 2000 && queued.length; i += 1) {
+        const frame = queued.shift();
+        const isCameraTick = frame.id === state.viewportAnimationFrame;
+        if (isCameraTick) now += 16;
+        state.compassLastEventAt = performance.now();
+        frame.fn(now);
+        const moving = state.viewportAnimationTo != null || state.nearbyOriginTransition != null || state.viewportAnimationFrame != null;
+        still = moving ? 0 : still + 1;
+        if (still >= 10) break;
+      }
+      return { returned, frames: window.__frames };
+    } finally {
+      performance.now = realNow;
+      window.requestAnimationFrame = realRaf;
+      window.cancelAnimationFrame = realCaf;
+    }
+  })()`);
+}
+
 test.describe("Deliberate camera moves", () => {
   test("returning to Nearby from a far pan eases through a zoom-out arc", async ({ page }) => {
     await setup(page, "/nearby");
@@ -199,10 +242,10 @@ test.describe("A far selection from an expanded group, held up (heading-up)", ()
     expect(await page.evaluate(() => nearbyHeadingUpActive()), "heading-up is on before the pick").toBe(true);
 
     await startFrameTrace(page);
-    await page.evaluate(() => document.querySelector("#inspectorBody .nearest-item").click());
-    await waitForUiToSettle(page);
+    const { frames } = await playMoveFrameByFrame(page, `document.querySelector("#inspectorBody .nearest-item").click();`);
     await page.evaluate(() => clearInterval(window.__keepCompassFresh));
-    const frames = await stopFrameTrace(page);
+    await stopFrameTrace(page);
+    await waitForUiToSettle(page);
 
     const placeFrames = frames.filter((frame) => frame.place);
     // The move itself was painted with the place selected: the camera left its starting scale for a
@@ -245,15 +288,14 @@ test.describe("A far selection from an expanded group, held up (heading-up)", ()
 
     await startFrameTrace(page);
     // Where the place is drawn the instant it is picked, before the camera has moved at all.
-    const start = await page.evaluate(() => {
+    const { frames, returned: start } = await playMoveFrameByFrame(page, `
       document.querySelector("#inspectorBody .nearest-item").click();
       const target = selectedCompassTarget();
       const p = worldToScreen(target.point);
-      return { x: p.x, y: p.y };
-    });
-    await waitForUiToSettle(page);
+      return { x: p.x, y: p.y };`);
     await page.evaluate(() => clearInterval(window.__keepCompassFresh));
-    const frames = await stopFrameTrace(page);
+    await stopFrameTrace(page);
+    await waitForUiToSettle(page);
     const settled = await page.evaluate(() => { const p = worldToScreen(selectedCompassTarget().point); return { x: p.x, y: p.y }; });
 
     const placeFrames = frames.filter((frame) => frame.place);
