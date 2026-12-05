@@ -5940,7 +5940,6 @@ function nearbyFrameRows(reuse = false) {
 function nearbyFrameRowsFrom(memo, reuse) {
   if (!nearbyFrontFramingApplies()) {
     _nearbyFrontMemo = null;
-    _nearbyFrontFit = null;
     return memo.rows;
   }
   return nearbyFrontRows(memo, reuse);
@@ -6009,11 +6008,14 @@ function isBehindNearbyFront(worldPoint) {
 // is not on the edge) fill the visible map, as far as the tilt camera really draws them. It is never tighter than a circle of
 // NEARBY_FRAME_MIN_RADIUS_METRES (so one tree is not a close-up), and never wider than the walking-radius ring ahead of you.
 const NEARBY_FRONT_FIT_MARGIN_RATIO = 1.12;
-// The fit moves with the heading, which turns the rows on screen; so a plain tick (compass, GPS) is damped: a change under
-// NEARBY_FRONT_DEADBAND (3%) is ignored, a larger one is followed by an exponential smoother with a 300 ms time constant (the
-// log of the scale), and a gap of over 1.5 s since the last fit (or any deliberate refit) lands on the exact fit.
+// The fit moves with the heading, which turns the rows on screen, and jumps when the phone crosses the tilt threshold; so a plain
+// tick (compass, GPS) is smoothed while tilted, or just after: a change under NEARBY_FRONT_DEADBAND (3%) is ignored, a larger one
+// is followed by an exponential smoother with a 300 ms time constant (on the log of the scale), and a gap of over 1.5 s since the
+// last fit (or any deliberate refit) lands on the exact fit.
 const NEARBY_FRONT_DEADBAND = 0.03;
 const NEARBY_FRONT_DAMP_MS = 300;
+// One tick never moves further than 50 ms of smoothing would, however long since the last (a busy frame is not a jump).
+const NEARBY_FRONT_MAX_DT_MS = 50;
 function nearbyFrontFitScale(focus, focusRect, useFinalBrowseState) {
   const rows = _nearbyFrontMemo.rows;
   const origin = nearbyOrigin();
@@ -6035,18 +6037,27 @@ function nearbyFrontFitScale(focus, focusRect, useFinalBrowseState) {
   let target = rowsScale == null ? floorScale : floorScale == null ? rowsScale : Math.min(rowsScale, floorScale);
   if (target == null) return null;
   if (ringScale != null) target = Math.max(target, ringScale);
+  return target;
+}
+
+// Eases the nearby fit while the camera is tilted, or has just been (the hand-off in either direction across the tilt threshold
+// included): see NEARBY_FRONT_DEADBAND. `target` is the exact fit; the answer is where the camera should be this tick.
+function smoothNearbyFitScale(target, focusRect) {
   const now = performance.now();
   const last = _nearbyFrontFit;
-  let scale = target;
-  // Only the same scan and map size are damped: a new place, filter or window is a new frame.
-  const key = _nearbyFrameMemo ? `${focusRect.width}x${focusRect.height}` : "";
+  const tilted = tiltActive();
+  // Only the same scan and map size are smoothed: a new place, filter or window is a new frame.
+  const key = `${focusRect.width}x${focusRect.height}`;
   const entries = _nearbyFrameMemo ? _nearbyFrameMemo.entries : null;
-  if (nearbyFrontFitDamped && last && last.entries === entries && last.key === key && now - last.at < 1500 && nearbyOriginTransitionEasedProgress() == null) {
+  let scale = target;
+  if (last && (tilted || last.tilted) && last.entries === entries && last.key === key && now - last.at < 1500 && nearbyOriginTransitionEasedProgress() == null) {
     const gap = Math.log(target / last.scale);
     if (Math.abs(gap) < NEARBY_FRONT_DEADBAND) scale = last.scale;
-    else scale = last.scale * Math.exp(gap * (1 - Math.exp(-Math.max(0, now - last.at) / NEARBY_FRONT_DAMP_MS)));
+    else scale = last.scale * Math.exp(gap * (1 - Math.exp(-Math.min(NEARBY_FRONT_MAX_DT_MS, Math.max(0, now - last.at)) / NEARBY_FRONT_DAMP_MS)));
   }
-  _nearbyFrontFit = { scale, at: now, entries, key };
+  // After the phone comes back to flat the smoothing carries on until the camera has caught the flat fit.
+  const settling = Boolean(last && last.tilted) && Math.abs(Math.log(target / scale)) >= NEARBY_FRONT_DEADBAND;
+  _nearbyFrontFit = { scale, at: now, entries, key, tilted: tilted || settling };
   return scale;
 }
 
@@ -6763,6 +6774,10 @@ function alignHeadingUpNavigationViewportNow(options = {}) {
     : selectedNavigationHeadingUpActive()
       ? maxHeadingUpNavigationScale(focus, focusRect)
       : maxNearbyHeadingUpScale(focus, focusRect, useFinalBrowseState);
+  // A plain tick (compass, GPS) is smoothed while tilted or just after, flat or tilted fit alike, so neither the hand-off across
+  // the tilt threshold nor a turn of the heading steps the zoom; a deliberate refit and a slide's final-state solve are exact.
+  if (!selectedNavigationHeadingUpActive() && nearbyFrontFitDamped && !useFinalBrowseState && maxScale > 0) maxScale = smoothNearbyFitScale(maxScale, focusRect);
+  else if (!nearbyFrontFitDamped) _nearbyFrontFit = null;
   // An expanded group is pivoted on its own centre (state.nearbyAnchor), so zooming past the
   // bounding-box fit keeps it centred. Raised before resolveHeadingUpTargetScale applies its
   // buffer, so the landed scale is still at least the split scale. Tilt projects members

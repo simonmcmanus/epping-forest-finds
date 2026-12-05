@@ -1024,7 +1024,7 @@ test.describe("Nearby auto zoom", () => {
   });
 
   for (const [name, map3d, top] of [["the production gentle tilt", false, 40], ["full 3D", true, 85]]) {
-    test(`raising the phone in ${name} with auto zoom on never steps the zoom in a single frame, and the frame stays the circle`, async ({ page }) => {
+    test(`raising the phone in ${name} with auto zoom on never steps the zoom in a single frame (the hand-off to the tilted frame is eased)`, async ({ page }) => {
       await openNearby(page);
       await seedTrees(page, [60, 70, 80, 90, 100, 150]);
       await page.evaluate((full) => {
@@ -1055,9 +1055,7 @@ test.describe("Nearby auto zoom", () => {
       }), top);
       let largest = 1;
       for (let i = 1; i < sweep.scales.length; i++) largest = Math.max(largest, sweep.scales[i] / sweep.scales[i - 1], sweep.scales[i - 1] / sweep.scales[i]);
-      expect(largest, `the largest single-frame step across a 0 to ${top} to 0 degree sweep (${sweep.scales.length} frames)`).toBeLessThan(1.2);
-      expect(new Set(sweep.radii).size, "the camera's circle is the same at every angle, crossing the tilt threshold both ways").toBe(1);
-      expect(sweep.radii[0]).toBe(sweep.frame);
+      expect(largest, `the largest single-frame step across a 0 to ${top} to 0 degree sweep (${sweep.scales.length} frames)`).toBeLessThan(1.1);
     });
   }
 
@@ -1401,31 +1399,34 @@ test.describe("Nearby auto zoom", () => {
     await expect(zoomButton(page)).toBeVisible();
   });
 
-  test("turning the heading round in 3D leaves the framing alone, whichever of the nearest five are behind you", async ({ page }) => {
+  test("turning the heading 90 degrees in 3D eases the zoom to the new frame, one small step per frame, and settles on it", async ({ page }) => {
     await openNearby(page);
     await seedTrees(page, [60, 70, 80, 90, 100, 150]);
     await holdPhoneUp(page, { map3d: true, beta: 60 });
-    const readings = await page.evaluate(() => {
-      const out = [];
-      for (const heading of [0, 90, 180, 270]) {
-        state.compassHeading = heading; state.compassHeadingTarget = heading; state.renderedNavigationHeading = heading;
-        stopViewportAnimation();
-        ensureOverviewTargetsVisible({ animate: false, force: true });
+    const run = await page.evaluate(() => new Promise((resolve) => {
+      const scales = [state.viewport.scale];
+      const t0 = performance.now();
+      const set = (h) => { state.compassHeading = h; state.compassHeadingTarget = h; state.renderedNavigationHeading = h; };
+      set(90);
+      const tick = () => {
+        alignHeadingUpNavigationViewport();
         draw();
-        const origin = nearbyOrigin();
-        const behind = overviewItemsForActiveFilter()
-          .filter((entry) => !entry.outOfRadius).sort((a, b) => a.metres - b.metres).slice(0, 5)
-          .filter((entry) => isBehindTiltHeading(entry.item.point)).length;
-        out.push({ heading, scale: state.viewport.scale, radius: nearbyCameraRadiusMetres(), frame: nearbyFrameRadiusMetres(), behind, origin: Boolean(origin) });
-      }
-      return out;
-    });
-    expect(new Set(readings.map((r) => r.behind)).size, "precondition: which of the five are behind you changes as you turn").toBeGreaterThan(1);
-    expect(Math.max(...readings.map((r) => r.behind)), "precondition: full 3D hides a nearest row behind you").toBeGreaterThan(0);
-    for (const reading of readings) {
-      expect(reading.radius, `facing ${reading.heading}: a hidden nearest row still counts toward the frame`).toBe(reading.frame);
-      expect(reading.scale / readings[0].scale, `facing ${reading.heading}`).toBeCloseTo(1, 2);
-    }
+        scales.push(state.viewport.scale);
+        if (performance.now() - t0 < 2500) requestAnimationFrame(tick);
+        else {
+          stopViewportAnimation();
+          ensureOverviewTargetsVisible({ animate: false, force: true });
+          draw();
+          resolve({ scales, exact: state.viewport.scale });
+        }
+      };
+      requestAnimationFrame(tick);
+    }));
+    let largest = 1;
+    for (let i = 1; i < run.scales.length; i++) largest = Math.max(largest, run.scales[i] / run.scales[i - 1], run.scales[i - 1] / run.scales[i]);
+    expect(largest, "the largest single-frame step after the turn").toBeLessThan(1.1);
+    expect(run.scales.at(-1) / run.exact, "and the zoom has settled on the exact fit for the new heading").toBeGreaterThan(0.97);
+    expect(run.scales.at(-1) / run.exact).toBeLessThan(1.03);
   });
 
   test("the 'Zoomed to the nearest N' announcement is cleared after a few seconds", async ({ page }) => {
