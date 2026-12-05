@@ -3060,7 +3060,7 @@ function endFreePan({ fade = false, durationMs = ANCHORED_DRAG_RETURN_MS } = {})
     state.headingUpEntryAnim = {
       from: heldHeading,
       to: normalizeDegrees(state.compassHeading),
-      startTime: performance.now(),
+      startTime: cameraMotionNow(),
       duration: durationMs,
     };
   }

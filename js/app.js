@@ -1664,6 +1664,7 @@ function stopViewportAnimation({ keepMarkerPause = false } = {}) {
   state.viewportAnimationStartTime = null;
   state.viewportAnimationDuration = 0;
   _viewportTweenClock = null;
+  _motionLastStamp = null;
   _tweenOwnedBySlide = false;
   // The camera has just been told "stop, you're done" -- a pin-level cluster-join animation
   // still running against a now-unmoving view is the same kind of stale motion, so it settles
@@ -1849,8 +1850,11 @@ let _viewportTweenEased = 0;
 // tween's viewport (the camera origin slide) reads this instead, so the two always describe one instant.
 let _viewportTweenClock = null;
 const VIEWPORT_TWEEN_MAX_STEP_MS = 34;
+let _motionOffset = 0;
+let _motionLastStamp = null;
 
 function moveCamera(targetViewport, durationMs, onComplete, options = {}) {
+  resetMotionClockIfIdle();
   let safeDuration = Math.max(MIN_VIEWPORT_ANIMATION_MS, Number(durationMs) || DEFAULT_VIEWPORT_ANIMATION_MS);
   const cinematic = Boolean(options.cinematic);
   if (!cinematic && viewportAnimationAlreadyHeadedTo(targetViewport)) return "ignored";
@@ -1864,7 +1868,7 @@ function moveCamera(targetViewport, durationMs, onComplete, options = {}) {
   // zoom)? Only those extend the slide's hide (nearbyOriginSlideHoldsPause); an unrelated later tween
   // (a GPS or compass refit) pauses on its own merits or not at all.
   const ownedBySlide = Boolean(_pausingNearbySlide)
-    && (_slideLegLanding || performance.now() <= _pausingNearbySlide.startedAt + _pausingNearbySlide.durationMs);
+    && (_slideLegLanding || cameraMotionNow() <= _pausingNearbySlide.startedAt + _pausingNearbySlide.durationMs);
   // A real camera tween owns the zoom from here, so a browse-origin slide must not keep easing back
   // towards the zoom it started from once this tween has landed.
   if (state.nearbyOriginTransition) state.nearbyOriginTransition.fromScale = null;
@@ -1986,12 +1990,6 @@ function moveCamera(targetViewport, durationMs, onComplete, options = {}) {
   state.viewportAnimationDuration = safeDuration;
   _tweenOwnedBySlide = ownedBySlide;
   _viewportTweenEased = 0;
-  // The tween's own clock counts at most ~30fps of time per frame (as the zoom chase does): a starved page
-  // or a long task lengthens the move instead of carrying the camera, and anything riding on the move (the
-  // pivot, the origin slide), most of the way in one rendered frame.
-  let tweenElapsed = 0;
-  let tweenLastStamp = null;
-
   const tick = (timestamp) => {
     // Keep the timestamp through rendering so a thrown frame cannot hide a stranded camera.
     // stopViewportAnimation clears it on completion; scheduling the next frame replaces it.
@@ -2000,14 +1998,19 @@ function moveCamera(targetViewport, durationMs, onComplete, options = {}) {
       return;
     }
 
+    // The camera runs on a motion clock that counts at most ~34ms of any one frame (as the zoom chase does): a
+    // starved page or a long task lengthens the move instead of carrying the camera, and everything riding on
+    // it (the pivot, the origin slides), most of the way in one rendered frame. The lag accumulates in
+    // _motionOffset and carries across the legs of a compound move, so the slides stay on this clock throughout.
+    if (_motionLastStamp != null) _motionOffset += Math.max(0, timestamp - _motionLastStamp - VIEWPORT_TWEEN_MAX_STEP_MS);
+    _motionLastStamp = timestamp;
+    const motionNow = timestamp - _motionOffset;
     if (state.viewportAnimationStartTime == null) {
-      state.viewportAnimationStartTime = timestamp;
+      state.viewportAnimationStartTime = motionNow;
     }
 
-    if (tweenLastStamp != null) tweenElapsed += clamp(timestamp - tweenLastStamp, 0, VIEWPORT_TWEEN_MAX_STEP_MS);
-    tweenLastStamp = timestamp;
-    _viewportTweenClock = state.viewportAnimationStartTime + tweenElapsed;
-    const progress = clamp(tweenElapsed / state.viewportAnimationDuration, 0, 1);
+    _viewportTweenClock = motionNow;
+    const progress = clamp((motionNow - state.viewportAnimationStartTime) / state.viewportAnimationDuration, 0, 1);
     // Cubic ease-in-out: smooth acceleration then gentle deceleration
     const eased = progress < 0.5
       ? 4 * progress * progress * progress
@@ -4822,17 +4825,17 @@ function cameraOriginPoint(useFinalBrowseState = false) {
   const cameraYetToStart = state.selectionTransition.viewportPending
     || (state.viewportAnimationTo != null && state.viewportAnimationStartTime == null);
   if (cameraYetToStart && state.selected) {
-    transition.startedAt = performance.now();
+    transition.startedAt = cameraMotionNow();
     transition.held = true;
   } else if (transition.held) {
     transition.held = false;
-    transition.startedAt = state.viewportAnimationStartTime != null ? state.viewportAnimationStartTime : performance.now();
+    transition.startedAt = state.viewportAnimationStartTime != null ? state.viewportAnimationStartTime : cameraMotionNow();
   }
   // A draw can land between two tween ticks (the next tick is queued behind it), and on a starved page
   // those are far apart: read the slide at the tick's own instant so the origin and the viewport drawn
   // with it agree.
   const slideNow = state.viewportAnimationStartTime != null && _viewportTweenClock != null
-    ? _viewportTweenClock : performance.now();
+    ? _viewportTweenClock : cameraMotionNow();
   const progress = clamp((slideNow - transition.startedAt) / transition.durationMs, 0, 1);
   if (progress >= 1) {
     state.cameraOriginTransition = null;
@@ -4855,6 +4858,7 @@ function cameraOriginPoint(useFinalBrowseState = false) {
 // that feeds selectedNavigationHeadingUpActive()/nearbyOrigin() does), mirroring how
 // startNearbyOriginTransition is called before state.nearbyAnchor changes.
 function startCameraOriginTransition() {
+  resetMotionClockIfIdle();
   // Keep a render-only snapshot of the set that is leaving. Hit testing still switches to the
   // destination lookup immediately, but the old pins can now fade out in order instead of
   // disappearing as one opaque slab and leaving a blank map under the camera move.
@@ -4893,7 +4897,7 @@ function startCameraOriginTransition() {
   state.cameraOriginTransition = {
     fromX: fromPoint.x,
     fromY: fromPoint.y,
-    startedAt: performance.now(),
+    startedAt: cameraMotionNow(),
     durationMs: NEARBY_ORIGIN_TRANSITION_MS,
   };
 }
@@ -4955,6 +4959,7 @@ function computeNearbyRenderOriginPoint() {
 // origin -- so relocating again mid-slide continues from what is on screen instead of
 // jumping back to where the last slide began.
 function startNearbyOriginTransition(fromPoint, fromPivot) {
+  resetMotionClockIfIdle();
   // The frame freeze above would otherwise hand the camera the pre-move origin for the rest
   // of this frame -- including the align refreshNearbyRadiusView runs immediately after.
   _nearbyRenderOriginCache = undefined;
@@ -4974,7 +4979,7 @@ function startNearbyOriginTransition(fromPoint, fromPivot) {
     // new scale in one step on the first frame. alignHeadingUpNavigationViewport eases from this to the
     // final scale across the slide. Cleared if a real camera tween takes over (moveCamera).
     fromScale: state.viewport.scale,
-    startedAt: performance.now(),
+    startedAt: cameraMotionNow(),
     durationMs: NEARBY_ORIGIN_TRANSITION_MS,
     // Whether this slide pauses marker grouping (see markerGroupingPaused, js/nav.js). The selection
     // transition holds the markers itself while it holds the map.
@@ -5026,9 +5031,23 @@ function wideLegSlideFlying(transition) {
   return Boolean(transition.wideLegTween) && state.viewportAnimationTo === transition.wideLegTween;
 }
 
+// The clock a browse-origin slide runs on: the camera tween's own (capped, see VIEWPORT_TWEEN_MAX_STEP_MS)
+// while one is flying, so the origin and the viewport it is solved against stay in step when frames are long;
+// the wall clock otherwise.
+// With no camera move or slide in flight nothing is measured on the motion clock, so its accumulated lag is dropped.
+function resetMotionClockIfIdle() {
+  if (state.viewportAnimationTo == null && !state.nearbyOriginTransition && !state.cameraOriginTransition && state.headingUpEntryAnim == null) _motionOffset = 0;
+}
+
+function cameraMotionNow() {
+  return state.viewportAnimationTo != null && state.viewportAnimationStartTime != null && _viewportTweenClock != null
+    ? _viewportTweenClock
+    : performance.now() - _motionOffset;
+}
+
 function nearbyOriginSlideProgress(transition) {
   if (transition.wideLegTween) return wideLegSlideFlying(transition) ? _viewportTweenEased : null;
-  const progress = clamp((performance.now() - transition.startedAt) / transition.durationMs, 0, 1);
+  const progress = clamp((cameraMotionNow() - transition.startedAt) / transition.durationMs, 0, 1);
   if (progress >= 1) return null;
   return progress < 0.5
     ? 4 * progress * progress * progress
@@ -5093,7 +5112,7 @@ function selectionOutgoingRevealDurationMs() {
 function nearbyOriginTransitionActive() {
   const transition = state.nearbyOriginTransition;
   if (!transition) return false;
-  return performance.now() - transition.startedAt < transition.durationMs;
+  return cameraMotionNow() - transition.startedAt < transition.durationMs;
 }
 
 // The nearby pivot's vertical anchor fraction for one *end* of a browse-origin slide, rather
@@ -6426,7 +6445,7 @@ function animateToHeadingUpNavigationViewport(durationMs = HEADING_UP_NAV_ANIMAT
         state.headingUpEntryAnim = {
           from: 0,
           to: targetHeading,
-          startTime: performance.now(),
+          startTime: cameraMotionNow(),
           duration: safeDuration,
         };
       }
@@ -6503,7 +6522,7 @@ function prepareCanvasForDraw() {
       state.headingUpEntryAnim = null;
       state.renderedNavigationHeading = state.freePanHeading;
     } else if (state.headingUpEntryAnim != null) {
-      const elapsed = performance.now() - state.headingUpEntryAnim.startTime;
+      const elapsed = cameraMotionNow() - state.headingUpEntryAnim.startTime;
       const progress = Math.min(1, elapsed / state.headingUpEntryAnim.duration);
       const eased = progress < 0.5
         ? 4 * progress * progress * progress
@@ -6530,7 +6549,7 @@ function prepareCanvasForDraw() {
         state.headingUpEntryAnim = {
           from: 0,
           to: targetHeading,
-          startTime: performance.now(),
+          startTime: cameraMotionNow(),
           duration: 500,
         };
         requestDraw();
