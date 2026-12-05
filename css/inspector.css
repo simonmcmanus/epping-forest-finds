@@ -2079,6 +2079,8 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-verified-chip strong { font-size: 0.85rem; }
 .community-verified-chip:focus-visible { outline: 2px solid var(--nav); outline-offset: 2px; }
 /* Non-interactive "you reported this" clue inside a Nearby list row (the row itself is the button). */
+/* The name line is as tall as the 20px verification badge, so a row with no badge (never checked) is no shorter than one with it. */
+.nearest-header { min-height: 20px; }
 .nearest-community-slot { flex: none; margin-left: 6px; }
 .nearest-community-slot:empty { display: none; }
 /* A slot holding only the high-value wording (visually hidden) takes no space of its own. */
