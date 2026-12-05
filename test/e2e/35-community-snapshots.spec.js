@@ -1452,6 +1452,7 @@ test.describe("Community header snapshots", () => {
     await setup(page, "/community");
     await page.addStyleTag({ content: "html { font-size: 22px; }" });
     await settled(page);
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize), "the larger text size applied").toBe("22px");
     await expect(top(page)).toContainText("Bartholomew");
     await expect(page.locator(".community-badge-chip").first()).toBeVisible();
     await expect(top(page)).toHaveScreenshot("community-header-360-large-text.png");
@@ -1485,12 +1486,15 @@ test.describe("Community header snapshots", () => {
 
   test("snapshot: community screen, backup code disclosure open", async ({ page }) => {
     await page.clock.setFixedTime(FROZEN_NOW);
+    // The code shown is this device's id, which is random until it is fixed here.
+    const DEVICE_ID = "snapshotdevice0123456789";
+    await page.addInitScript((id) => localStorage.setItem("ff-community-device-v1", id), DEVICE_ID);
     await mockCommunity(page, { me: { signedIn: false } });
     await setup(page, "/community");
     await settled(page);
     const backup = page.locator(".community-backup");
     await backup.locator("summary").click();
-    await expect(backup.locator("#communityRecoveryCode")).toBeVisible();
+    await expect(backup.locator("#communityRecoveryCode")).toHaveText(DEVICE_ID.match(/.{4}/g).join("-"));
     await backup.scrollIntoViewIfNeeded();
     await settle(page);
     await expect(backup).toHaveScreenshot("community-backup-open.png");
