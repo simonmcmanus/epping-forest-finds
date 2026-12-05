@@ -371,7 +371,12 @@ function tiltPivotScreenPoint(worldPivot) {
   }
   const release = state.freePanPivotRelease;
   if (!release) return worldPivot;
-  const progress = clamp((performance.now() - release.startedAt) / release.durationMs, 0, 1);
+  // Progress counts frames' time, a slow frame at most ~30fps long: a starved page (or a long task) must not
+  // carry the pivot, and with it the horizon, most of the way across in one rendered frame.
+  const now = performance.now();
+  release.elapsed = (release.elapsed || 0) + Math.min(Math.max(now - (release.lastAt == null ? release.startedAt : release.lastAt), 0), 34);
+  release.lastAt = now;
+  const progress = clamp(release.elapsed / release.durationMs, 0, 1);
   if (!(progress < 1)) {
     state.freePanPivotRelease = null;
     return worldPivot;

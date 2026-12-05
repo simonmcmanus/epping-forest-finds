@@ -1074,18 +1074,25 @@ test.describe("Free pan, the 3D vanishing point", () => {
     await waitForFrames(page, 3);
     await dragMap(page, box, 0, 160);
     await waitForFrames(page, 3);
+    // A starved runner draws few frames and each covers a lot of time. Model that exactly: every rendered frame
+    // sees the clock 120ms later than the one before, whatever the real frame rate is.
     const jump = await page.evaluate(() => new Promise((resolve) => {
+      const realNow = performance.now.bind(performance);
+      let skew = 0;
+      performance.now = () => realNow() + skew;
       let last = tiltHorizonCanvasY();
       const first = last;
       let worst = 0;
       let reach = 0;
       let frames = 0;
       const tick = () => {
+        skew += 120;
+        requestDraw();
         const now = tiltHorizonCanvasY();
         reach = Math.max(reach, Math.abs(now - first));
         worst = Math.max(worst, Math.abs(now - last));
         last = now;
-        if (++frames < 40) requestAnimationFrame(tick); else resolve({ worst, reach });
+        if (++frames < 40) requestAnimationFrame(tick); else { performance.now = realNow; resolve({ worst, reach }); }
       };
       recentreMap();
       requestAnimationFrame(tick);
