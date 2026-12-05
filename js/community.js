@@ -29,6 +29,7 @@ const COMMUNITY_ICONS = {
   upload: '<path d="M17.5 18a4 4 0 0 0 .5-7.97A6 6 0 0 0 6.4 9.04 4.5 4.5 0 0 0 7 18"/><path d="M12 12v7m0-7-2.5 2.5M12 12l2.5 2.5"/>',
   sprout: '<path d="M12 21v-9"/><path d="M12 12C12 8 9 6 4 6c0 4 3 6 8 6Z"/><path d="M12 14c0-3 2.5-5 8-5 0 3.5-3 5-8 5Z"/>',
   chevron: '<path d="m9 6 6 6-6 6"/>',
+  person: '<circle cx="12" cy="8" r="3.6"/><path d="M5 20v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1"/>',
   arrowUp: '<path d="M12 19V5"/><path d="m6 11 6-6 6 6"/>',
   edit: '<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16Z"/><path d="m13.5 6.5 4 4"/>',
   leaf: '<path d="M5 19C5 10 10 5 20 4c0 10-5 15-14 15Z"/><path d="M5 19c2-5 5-8 9-10"/>',
@@ -3134,7 +3135,7 @@ function communityContributionsHtml() {
           </div>
           <div class="community-points-big" aria-hidden="true"><strong data-hero="points"></strong><span data-hero="points-label"></span></div>
         </div>
-        <div class="community-badges community-hero-badges" data-hero="badges" hidden>
+        <div class="community-badges community-hero-badges" data-hero="badges">
           <div data-hero="chips"></div>
           <p class="community-badge-detail" role="status" hidden></p>
         </div>
@@ -3147,6 +3148,9 @@ function communityContributionsHtml() {
       </div>
     </section>`;
 }
+
+// What the badge row says for someone who has earned none: the row keeps its height either way.
+const COMMUNITY_NO_BADGES_HTML = `<p class="community-badges-empty"><span class="community-badges-empty-dot" aria-hidden="true">${communityIcon("check")}</span><span>Check a tree to earn your first badge</span></p>`;
 
 function communityLogSectionHtml() {
   return `<section class="settings-section community-reports">
@@ -3195,12 +3199,19 @@ function communityResetHosts(note = "") {
     const volatile = communityHeroEl("volatile");
     if (volatile) volatile.innerHTML = "";
     const badgesEl = communityHeroEl("badges");
-    if (badgesEl) badgesEl.hidden = true;
+    if (badgesEl) badgesEl.hidden = Boolean(note);
+    // Nothing of the last person's rank is left behind the shimmer: the medal goes back to the starter one.
+    const medalEl = communityHeroEl("medal");
+    if (medalEl) { medalEl.innerHTML = communityMedalHtml(COMMUNITY_RANKS[0]); medalEl._painted = undefined; }
+    const barEl = communityHeroEl("bar");
+    if (barEl) { barEl.setAttribute("aria-valuenow", "0"); barEl.removeAttribute("aria-valuetext"); }
   }
   const log = document.getElementById("communityLog");
   if (log) {
     // With a note (identity check failed) nothing is loading: no shimmering rows beside the note.
     log.classList.toggle("is-loading", !note);
+    // `_painted` is what communityRenderContributions last wrote (so an identical pass can skip the write): forget it here.
+    for (const part of ["legend", "filters", "body"]) log.querySelector(`[data-log="${part}"]`)._painted = undefined;
     log.querySelector('[data-log="legend"]').innerHTML = "";
     log.querySelector('[data-log="filters"]').innerHTML = "";
     log.querySelector('[data-log="body"]').innerHTML = note ? "" : `<div class="community-skel-rows" aria-hidden="true"><span></span><span></span></div>`;
@@ -3333,8 +3344,9 @@ async function communityRenderContributions() {
   const host = document.getElementById("communityContributions");
   if (!host) return;
   // Not drawn from storage until we know whose it is (see communityOpenContributions), whoever asks.
-  if (!communityIdentitySettled && navigator.onLine && !communityIdentityFailed) return;
   const remembered = communityReadAccount();
+  // Someone this browser has only ever known as anonymous has no one's data to leak: drawn from storage at once.
+  if (!communityIdentitySettled && navigator.onLine && !communityIdentityFailed && !(remembered && remembered.signedIn === false)) return;
   if (communityIdentityFailed && remembered && remembered.signedIn) {
     communityShowIdentityFailed();
     return;
@@ -3390,22 +3402,33 @@ async function communityRenderContributions() {
   if (noteEl) noteEl.hidden = true;
   const volatileEl = communityHeroEl("volatile");
   if (volatileEl) volatileEl.innerHTML = volatileNote ? `<p class="community-log-error">This browser can't save waiting reports. Keep the app open until they are sent.</p>` : "";
-  const medalEl = communityHeroEl("medal");
-  if (medalEl) medalEl.innerHTML = communityMedalHtml(rank);
+  // A pass that changes nothing writes nothing: the screen is drawn two or three times as the score and the list
+  // land, and rewriting identical markup would replay the badges' entrance and re-create nodes under a pointer.
+  const setHtml = (el, html) => {
+    if (!el || (html === "" ? el.innerHTML === "" : el._painted === html && el.firstChild)) return false;
+    el.innerHTML = html;
+    el._painted = html;
+    return true;
+  };
+  const wasLoading = host.classList.contains("is-loading");
+  setHtml(communityHeroEl("medal"), communityMedalHtml(rank));
   setHero("rank", rank.name);
   const chipsEl = communityHeroEl("chips");
   if (chipsEl) {
-    chipsEl.innerHTML = communityBadgeChipsHtml(score, local);
+    const chips = communityBadgeChipsHtml(score, local);
+    // The row is always there (a stand-in for a walker with none yet), so the loaded header is the height of the skeleton.
+    const changed = setHtml(chipsEl, chips || COMMUNITY_NO_BADGES_HTML);
     const badgesEl = communityHeroEl("badges");
     if (badgesEl) {
-      badgesEl.hidden = !chipsEl.innerHTML;
+      badgesEl.hidden = false;
       const detail = badgesEl.querySelector(".community-badge-detail");
-      if (detail) detail.hidden = true;
+      if (detail && changed) detail.hidden = true;
     }
   }
   host.classList.remove("is-loading", "has-note");
   host.setAttribute("aria-busy", "false");
-  setHero("rank-points", `${score.points} ${pointsWord} · ${rank.next ? `${rank.next.min - score.points} to ${rank.next.name}` : "Top rank"}`);
+  // The points and the next rank are separate pieces, so a narrow screen wraps between them, never inside "3 to Woodward".
+  setHtml(communityHeroEl("rank-points"), `<span class="community-sr">${score.points} ${pointsWord} · </span><span>${rank.next ? `${rank.next.min - score.points} to ${escapeHtml(rank.next.name)}` : "Top rank"}</span>`);
   setHero("points", String(score.points));
   setHero("points-label", pointsWord);
   setHero("verified", String(score.verified));
@@ -3415,6 +3438,8 @@ async function communityRenderContributions() {
   if (bar) {
     bar.setAttribute("aria-valuenow", String(progress));
     bar.setAttribute("aria-valuetext", `${rank.name}, ${progress}% of the way to ${rank.next ? rank.next.name : "the top rank"}`);
+    // The first fill after the skeleton lands in place; only a later change (points earned) slides.
+    bar.classList.toggle("is-settling", wasLoading);
     bar.firstElementChild.style.width = `${progress}%`;
   }
   const badgesHost = document.getElementById("communityBadgesHost");
@@ -3427,9 +3452,9 @@ async function communityRenderContributions() {
     const held = document.activeElement;
     const heldKey = held && held.matches && held.matches(".community-find-toggle") && logHost.contains(held) ? held.dataset.key : null;
     logHost.classList.remove("is-loading");
-    logHost.querySelector('[data-log="legend"]').innerHTML = communityLegendHtml(communityMapMarks());
-    logHost.querySelector('[data-log="filters"]').innerHTML = filters;
-    logHost.querySelector('[data-log="body"]').innerHTML = rows ? `<ul class="community-log">${rows}</ul>` : entries.length ? `<p class="community-empty community-empty-filter">${filter === "attention" ? "Nothing needs attention. Reports that fail to send or wait for review show here." : "No completed reports yet. They appear once others agree or a report is fixed."}</p>` : empty;
+    setHtml(logHost.querySelector('[data-log="legend"]'), communityLegendHtml(communityMapMarks()));
+    setHtml(logHost.querySelector('[data-log="filters"]'), filters);
+    setHtml(logHost.querySelector('[data-log="body"]'), rows ? `<ul class="community-log">${rows}</ul>` : entries.length ? `<p class="community-empty community-empty-filter">${filter === "attention" ? "Nothing needs attention. Reports that fail to send or wait for review show here." : "No completed reports yet. They appear once others agree or a report is fixed."}</p>` : empty);
     if (heldKey) {
       const again = [...logHost.querySelectorAll(".community-find-toggle")].find((el) => el.dataset.key === heldKey);
       if (again) again.focus({ preventScroll: true });
@@ -3527,13 +3552,35 @@ function communityMarksChanged() {
 }
 
 // --- Sign-in: optional. Points work anonymously; an account lets them follow the person across devices ---
+// The top of the Community screen is one card: who is signed in (with Sign out or the sign-in link) over the rank,
+// points, progress and stats. It is drawn once, as a skeleton that holds the loaded card's exact room, and the
+// functions below only write into it. The backup-code disclosure is not in it (communityBackupHtml): only
+// signed-out walkers have it, and it would move everything under the card when who is signed in lands.
 function communityAccountHtml() {
-  return `<section class="community-account" id="communityAccount" aria-live="polite">
-      <p class="community-account-line is-loading" data-account="line"><span class="community-skel-text" aria-hidden="true"></span></p>
-      <div data-account="note"></div>
-      <div data-account="recover" hidden>${communityRecoveryHtml()}</div>
+  return `<section class="community-account" id="communityAccount">
+      <div class="community-top">
+        <div class="community-account-head" aria-live="polite">
+          <p class="community-eyebrow" aria-hidden="true">Community</p>
+          <p class="community-account-line is-loading" data-account="line">${COMMUNITY_ACCOUNT_SKELETON}</p>
+          <div data-account="note"></div>
+        </div>
+        ${communityContributionsHtml()}
+      </div>
     </section>`;
 }
+
+// The backup-code disclosure, last on the screen: signed-out walkers only, so it never sits between things that do not move.
+function communityBackupHtml() {
+  return `<div class="community-backup" data-account="recover" hidden>${communityRecoveryHtml()}</div>`;
+}
+
+// The account section's own parts, or the backup disclosure that sits at the end of the screen.
+function communityAccountPart(host, name) {
+  return host.querySelector(`[data-account="${name}"]`) || document.querySelector(`[data-account="${name}"]`);
+}
+
+// The avatar's 36px circle and a line of text, shimmering where the picture and the sentence will be.
+const COMMUNITY_ACCOUNT_SKELETON = `<span class="community-skel-avatar" aria-hidden="true"></span><span class="community-skel-text" aria-hidden="true"></span>`;
 
 // Who is signed in, as last told by /api/auth/me. Kept in memory as well as in storage: where storage is
 // blocked the page must still know which account it is acting for, or it would file reports under the wrong id.
@@ -3567,6 +3614,17 @@ function accountAvatarHtml(account) {
   return `<img class="account-avatar" src="${escapeHtml(url)}" alt="" width="36" height="36" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`;
 }
 
+// The circle at the start of the account line. A signed-in person's picture is laid over their initial, so a picture
+// that is slow or fails to load leaves the initial where it was instead of moving the name; no picture shows just the
+// initial. Signed out shows a plain person.
+function communityAvatarHtml(account) {
+  if (!(account && account.signedIn)) return `<span class="community-avatar is-guest" aria-hidden="true">${communityIcon("person")}</span>`;
+  const initial = escapeHtml((String(account.name || "").trim().match(/[\p{L}\p{N}]/u) || ["?"])[0].toUpperCase());
+  const url = communityAvatarUrl(account);
+  const picture = url ? `<img class="account-avatar" src="${escapeHtml(url)}" alt="" width="36" height="36" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : "";
+  return `<span class="community-avatar" aria-hidden="true"><span>${initial}</span>${picture}</span>`;
+}
+
 // Writes into the account section drawn once by communityAccountHtml: the sentence, any note, and whether the
 // backup disclosure applies (signed out only). `null` puts it back to its loading state.
 function communityRenderAccount(account, note = "") {
@@ -3575,16 +3633,18 @@ function communityRenderAccount(account, note = "") {
   if (!host) return;
   const line = host.querySelector('[data-account="line"]');
   const noteEl = host.querySelector('[data-account="note"]');
-  const recover = host.querySelector('[data-account="recover"]');
+  const recover = communityAccountPart(host, "recover");
   noteEl.innerHTML = note ? `<p class="community-account-note" role="status">${escapeHtml(note)}</p>` : "";
   line.classList.remove("is-loading");
   line.classList.remove("is-identity-failed");
   line.classList.toggle("community-account-quiet", !(account && account.signedIn));
   // No sign-in inside the native app: see settingsAccountHtml (js/app.js).
+  // Every state starts with the same 36px circle (the provider's picture over the person's initial, or a plain person
+  // for someone signed out), so the line is as tall and its text starts as far in as the skeleton's.
   line.innerHTML = account && account.signedIn
-    ? `<span class="community-account-copy">${accountAvatarHtml(account)}Signed in as <strong>${escapeHtml(account.name)}</strong>.</span><a href="/api/auth/logout?return=/community">Sign out</a>`
-    : (Native.isNative ? "" : `<a href="/api/auth/login?return=/community">Sign in to take your points with you</a>`);
-  recover.hidden = Boolean(account && account.signedIn);
+    ? `${communityAvatarHtml(account)}<span class="community-account-copy">Signed in as <strong>${escapeHtml(account.name)}</strong>.</span><a href="/api/auth/logout?return=/community">Sign out</a>`
+    : `${communityAvatarHtml(null)}${Native.isNative ? "" : `<a class="community-account-signin" href="/api/auth/login?return=/community">Sign in to take your points with you</a>`}`;
+  if (recover) recover.hidden = Boolean(account && account.signedIn);
 }
 
 // Identity unknown while a signed-in account is remembered: no history is shown, but the account section
@@ -3616,9 +3676,10 @@ function communityResetAccount() {
   const line = host.querySelector('[data-account="line"]');
   line.classList.add("is-loading");
   line.classList.remove("community-account-quiet", "is-identity-failed");
-  line.innerHTML = `<span class="community-skel-text" aria-hidden="true"></span>`;
+  line.innerHTML = COMMUNITY_ACCOUNT_SKELETON;
   host.querySelector('[data-account="note"]').innerHTML = "";
-  host.querySelector('[data-account="recover"]').hidden = true;
+  const recover = communityAccountPart(host, "recover");
+  if (recover) recover.hidden = true;
 }
 
 // Learn who is signed in, and link this device to that account once. A 409 is shown, not retried.
@@ -3777,8 +3838,13 @@ async function communityRefreshAccountOnce() {
 // rows for a moment. Offline there is nothing to ask and the last known account stands. If the network is there
 // but the answer is not, a signed-in browser shows no history at all; an anonymous one carries on as normal.
 async function communityOpenContributions() {
-  if (!navigator.onLine) communityRenderAccount(communityReadAccount());
-  else {
+  const remembered = communityReadAccount();
+  // Offline, or a browser last told it is anonymous: the stored account and score are drawn straight away (no shimmer),
+  // then confirmed. A remembered signed-in account stays a skeleton until /api/auth/me says it is still them.
+  if (!navigator.onLine || (remembered && remembered.signedIn === false)) {
+    communityRenderAccount(remembered);
+    if (navigator.onLine) await communityRenderContributions();
+  } else {
     // A screen that is already drawn (reopened, or the account changed in another tab) still shows the last
     // account until this answers: put it back to a neutral state first.
     communityResetAccount();

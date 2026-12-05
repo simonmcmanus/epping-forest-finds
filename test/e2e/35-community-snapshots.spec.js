@@ -28,13 +28,13 @@ const FROZEN_NOW = new Date("2026-06-15T10:00:00Z");
 const REPORT_URL = "**/api/community/report";
 const SCORE = { points: 7, reports: 4, verified: 4, confirmed: 1, validated: 0, fixed: 0, generatedAt: 1 };
 
-async function mockCommunity(page, { me, link = { status: 200, body: { ok: true } }, reports = [] }) {
+async function mockCommunity(page, { me, link = { status: 200, body: { ok: true } }, reports = [], score = SCORE }) {
   await page.route(OVERLAY_ENTRIES, (route) => route.fulfill(json({ generatedAt: 1, entries: {} })));
   await page.route(ME_URL, (route) => route.fulfill(json(me)));
   await page.route(LINK_URL, (route) => route.fulfill(json(link.body, link.status)));
   await page.route(MINE_URL, (route) => {
     const url = new URL(route.request().url());
-    return route.fulfill(url.searchParams.get("list") ? json({ generatedAt: 1, reports }) : json(SCORE));
+    return route.fulfill(url.searchParams.get("list") ? json({ generatedAt: 1, reports }) : json(score));
   });
 }
 
@@ -780,7 +780,13 @@ test.describe("Your Finds points", () => {
     await toggle.focus();
     const key = await toggle.getAttribute("data-key");
     const old = await toggle.elementHandle();
-    await page.evaluate(() => window.dispatchEvent(new CustomEvent("outbox:change", { detail: { pending: 0 } })));
+    // A new find lands (from another tab), so the list really is rebuilt; an identical redraw would leave it alone.
+    await page.evaluate(() => {
+      const local = JSON.parse(localStorage.getItem("ff-community-local-v1") || "{}");
+      local["tree:99999"] = { id: "kbd-extra-001", status: "VERIFIED", ts: Date.now() };
+      localStorage.setItem("ff-community-local-v1", JSON.stringify(local));
+      window.dispatchEvent(new CustomEvent("outbox:change", { detail: { pending: 0 } }));
+    });
     await expect.poll(() => old.evaluate((el) => el.isConnected)).toBe(false);
     await expect(rowFor(page, "English Oak").locator(".community-find-toggle")).toBeFocused();
     expect(await page.evaluate(() => document.activeElement.dataset.key)).toBe(key);
@@ -1029,5 +1035,342 @@ test.describe("Your Finds tile with a long name", () => {
     await expect(long.locator(".community-log-name")).toContainText("The Old Windmill Public House");
     await expect(long.locator(".community-pill")).toBeVisible();
     await expect(page.locator("#communityLog")).toHaveScreenshot("community-your-finds-long-name.png");
+  });
+});
+
+// The top of the Community screen is drawn once, as a skeleton that holds the exact room the loaded header takes, so
+// nothing below it (the Check trees card, Your Finds) moves when who is signed in and the score land.
+test.describe("Community header loading", () => {
+  const AVATAR_URL = "https://avatars.example.test/sam.png";
+  // A 1x1 PNG, enough for the picture to load and report itself done.
+  const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
+  const day = 86_400_000;
+
+  // Where the things under and inside the header sit (top, height), rounded away from sub-pixel noise.
+  const layout = (page) => page.evaluate(() => {
+    const box = (sel) => { const el = document.querySelector(sel); if (!el) return null; const r = el.getBoundingClientRect(); return { top: Math.round(r.top * 10) / 10, height: Math.round(r.height * 10) / 10 }; };
+    return {
+      account: box("#communityAccount"),
+      hero: box("#communityContributions"),
+      stats: box("#communityContributions .community-stats"),
+      actions: box(".community-actions"),
+    };
+  });
+
+  // Holds who-is-signed-in, the score and the report list back until `release()`, so the loading screen can be measured.
+  async function openHeldCommunity(page, { me, withBadges, textPx }) {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    if (withBadges) {
+      const now = FROZEN_NOW.getTime();
+      await page.addInitScript(({ now, day }) => {
+        if (localStorage.getItem("seeded-held")) return;
+        localStorage.setItem("seeded-held", "1");
+        localStorage.setItem("ff-community-local-v1", JSON.stringify({
+          "tree:1": { id: "held-0001", status: "VERIFIED", ts: now },
+          "tree:2": { id: "held-0002", status: "VERIFIED", ts: now - day },
+          "new:T": { id: "held-0003", status: "NEW_TREE", ts: now - 2 * day },
+        }));
+      }, { now, day });
+    }
+    let release;
+    const held = new Promise((resolve) => { release = resolve; });
+    // The held answer must not be given up on by the app's own 6 s timeout, however slow the machine running this is.
+    await page.addInitScript(() => {
+      const realTimeout = AbortSignal.timeout.bind(AbortSignal);
+      AbortSignal.timeout = (ms) => (ms === 6000 ? new AbortController().signal : realTimeout(ms));
+    });
+    await page.route(OVERLAY_ENTRIES, (route) => route.fulfill(json({ generatedAt: 1, entries: {} })));
+    await page.route(LINK_URL, (route) => route.fulfill(json({ ok: true })));
+    await page.route(AVATAR_URL, async (route) => { await held; await route.fulfill({ status: 200, contentType: "image/png", body: PNG }); });
+    await page.route(ME_URL, async (route) => { await held; await route.fulfill(json(me)); });
+    await page.route(MINE_URL, async (route) => {
+      await held;
+      const url = new URL(route.request().url());
+      await route.fulfill(url.searchParams.get("list") ? json({ generatedAt: 1, reports: [] }) : json(SCORE));
+    });
+    await setup(page, "/community");
+    if (textPx) await page.addStyleTag({ content: `html { font-size: ${textPx}px; }` });
+    await expect(page.locator("#communityContributions.is-loading")).toBeVisible();
+    await expect(page.locator("#communityContributions")).toHaveAttribute("aria-busy", "true");
+    return release;
+  }
+
+  const CASES = [
+    ["a signed-in walker with a picture and badges", { me: { signedIn: true, name: "Sam Walker", account: "acct-held", picture: AVATAR_URL }, withBadges: true }, "Signed in as Sam Walker"],
+    ["a signed-out walker with no badges", { me: { signedIn: false }, withBadges: false }, "Sign in to take your points with you"],
+    ["a signed-in walker at a larger text size", { me: { signedIn: true, name: "Sam Walker", account: "acct-held", picture: AVATAR_URL }, withBadges: true, textPx: 22 }, "Signed in as Sam Walker"],
+  ];
+  for (const [label, options, accountText] of CASES) {
+    test(`nothing below the header moves when the data lands for ${label}`, async ({ page }) => {
+      const release = await openHeldCommunity(page, options);
+      const loading = await layout(page);
+      release();
+      await expect(page.locator("#communityAccount")).toContainText(accountText);
+      await expect(page.locator("#communityContributions")).toHaveAttribute("aria-busy", "false");
+      await expect(page.locator("#communityContributions [data-hero='points']")).not.toHaveText("");
+      await expect(page.locator("#communityLog")).not.toHaveClass(/is-loading/);
+      if (options.withBadges) await expect(page.locator(".community-badge-chip").first()).toBeVisible();
+      if (options.me.picture) await expect(page.locator(".account-avatar")).toBeVisible();
+      await waitForUiToSettle(page);
+      const loaded = await layout(page);
+      for (const part of ["account", "hero", "stats", "actions"]) {
+        expect(Math.abs(loaded[part].top - loading[part].top), `${part} top moved from ${loading[part].top} to ${loaded[part].top}`).toBeLessThanOrEqual(1);
+      }
+      for (const part of ["account", "hero", "stats", "actions"]) {
+        expect(Math.abs(loaded[part].height - loading[part].height), `${part} height changed from ${loading[part].height} to ${loaded[part].height}`).toBeLessThanOrEqual(1);
+      }
+    });
+  }
+});
+
+// The top of the Community screen is one summary card: who is signed in over the rank, points, progress and stats.
+test.describe("Community header", () => {
+  const SAM = { signedIn: true, name: "Sam Walker", account: "acct-header" };
+  const seedBadges = (page) => page.addInitScript(({ now, day }) => {
+    if (localStorage.getItem("seeded-header")) return;
+    localStorage.setItem("seeded-header", "1");
+    localStorage.setItem("ff-community-local-v1", JSON.stringify({
+      "tree:1": { id: "hdr-0001", status: "VERIFIED", ts: now },
+      "tree:2": { id: "hdr-0002", status: "VERIFIED", ts: now - day },
+      "new:T": { id: "hdr-0003", status: "NEW_TREE", ts: now - 2 * day },
+    }));
+  }, { now: FROZEN_NOW.getTime(), day: 86_400_000 });
+  const top = (page) => page.locator(".community-top");
+  const loadedTop = async (page) => {
+    await expect(page.locator("#communityContributions")).toHaveAttribute("aria-busy", "false");
+    await expect(page.locator("#communityLog")).not.toHaveClass(/is-loading/);
+    await expect(page.locator("#communityAccount .community-account-line")).not.toHaveClass(/is-loading/);
+  };
+
+  test("the card is the top of the screen: the heading is kept for screen readers but not drawn, and the card holds the name, rank, points and stats once", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await mockCommunity(page, { me: SAM });
+    await setup(page, "/community");
+    await loadedTop(page);
+    await expect(page.locator("h2#inspectorTitle")).toHaveText("Community");
+    const drawn = await page.locator(".inspector-title-section").boundingBox();
+    expect(drawn.width, "the shared title is not drawn").toBeLessThanOrEqual(1);
+    await expect(top(page).locator(".community-eyebrow")).toHaveText("Community");
+    const card = top(page);
+    await expect(card).toHaveCount(1);
+    await expect(card).toContainText("Signed in as Sam Walker");
+    await expect(card.getByRole("link", { name: "Sign out" })).toBeVisible();
+    await expect(card.locator("[data-hero='rank']")).toHaveText("Sapling");
+    await expect(card.locator(".community-rank-points")).toContainText("7 points");
+    await expect(card.locator(".community-rank-points")).toContainText("13 to Woodward");
+    await expect(card.locator(".community-points-big")).toContainText("7");
+    await expect(card.locator("[data-hero='verified']")).toHaveText("4");
+    await expect(card.locator(".community-stats")).toContainText("Confirmed by others");
+    await expect(page.locator("[data-hero='rank']")).toHaveCount(1);
+    await expect(page.locator(".community-stats")).toHaveCount(1);
+    // The card is the first thing under the heading, and Check trees near you follows it.
+    const box = await card.boundingBox();
+    const actions = await page.locator(".community-actions").boundingBox();
+    expect(actions.y).toBeGreaterThan(box.y + box.height - 1);
+  });
+
+  test("a signed-in walker with no picture, and one whose picture fails to load, still get a circle with their initial", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await page.route("https://avatars.example.test/**", (route) => route.abort());
+    await mockCommunity(page, { me: { ...SAM, picture: "https://avatars.example.test/broken.png" } });
+    await setup(page, "/community");
+    await loadedTop(page);
+    const circle = page.locator(".community-account-line .community-avatar");
+    await expect(circle).toContainText("S");
+    await expect(page.locator(".community-account-line img")).toHaveCount(0);
+    const box = await circle.boundingBox();
+    expect([Math.round(box.width), Math.round(box.height)]).toEqual([36, 36]);
+    await expect(page.locator(".community-account-copy")).toContainText("Signed in as Sam Walker");
+  });
+
+  test("a walker with no badges yet sees an invitation in the badge row, and one with badges sees them", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await mockCommunity(page, { me: { signedIn: false }, score: { ...SCORE, points: 0, verified: 0, confirmed: 0 } });
+    await setup(page, "/community");
+    await loadedTop(page);
+    await expect(top(page)).toContainText("Check a tree to earn your first badge");
+    await expect(page.locator(".community-badge-chip")).toHaveCount(0);
+  });
+
+  test("the progress bar and the badges are drawn once and stay put when the screen is drawn again with the same data", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await seedBadges(page);
+    await mockCommunity(page, { me: { signedIn: false } });
+    await setup(page, "/community");
+    await loadedTop(page);
+    await expect(page.locator(".community-badge-chip").first()).toBeVisible();
+    // The bar is already at its length: it did not grow from nothing when the data landed.
+    expect(await page.locator(".community-progress span").evaluate((el) => el.getAnimations().length), "the bar is not animating from zero").toBe(0);
+    // Redrawing the same data (the score and the list landing do this) leaves a badge as it was: no second entrance.
+    await page.locator(".community-badge-chip").first().evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+    await page.locator(".community-badge-chip").first().evaluate((el) => { el.dataset.drawnBefore = "yes"; });
+    await page.evaluate(() => communityRenderContributions());
+    await expect(page.locator(".community-badge-chip").first()).toHaveAttribute("data-drawn-before", "yes");
+    expect(await page.locator(".community-badge-chip").first().evaluate((el) => el.getAnimations().filter((a) => a.playState === "running").length), "the badge is not replaying its entrance").toBe(0);
+  });
+
+  test("the bar still slides when points are earned after the screen is showing", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await mockCommunity(page, { me: { signedIn: false } });
+    await setup(page, "/community");
+    await loadedTop(page);
+    const before = await page.locator(".community-progress").getAttribute("aria-valuenow");
+    await page.evaluate(() => {
+      const local = JSON.parse(localStorage.getItem("ff-community-local-v1") || "{}");
+      local["tree:777"] = { id: "hdr-earned-1", status: "VERIFIED", ts: Date.now() };
+      localStorage.setItem("ff-community-local-v1", JSON.stringify(local));
+    });
+    await page.evaluate(() => communityRenderContributions());
+    await expect.poll(() => page.locator(".community-progress").getAttribute("aria-valuenow")).not.toBe(before);
+    expect(await page.locator(".community-progress span").evaluate((el) => el.getAnimations().length), "a change after the first fill slides").toBeGreaterThan(0);
+  });
+
+  test("a browser last known as anonymous shows its stored points at once, without the shimmer, while who is signed in is still being asked", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await seedBadges(page);
+    await page.addInitScript(() => localStorage.setItem("ff-community-account-v1", JSON.stringify({ signedIn: false })));
+    await mockCommunity(page, { me: { signedIn: false } });
+    let release;
+    const held = new Promise((resolve) => { release = resolve; });
+    await page.route(ME_URL, async (route) => { await held; await route.fulfill(json({ signedIn: false })); });
+    await setup(page, "/community");
+    await expect(page.locator("#communityContributions")).toHaveAttribute("aria-busy", "false");
+    await expect(page.locator("#communityContributions [data-hero='points']")).not.toHaveText("");
+    await expect(page.locator(".community-badge-chip").first()).toBeVisible();
+    await expect(page.locator("#communityAccount")).toContainText("Sign in to take your points with you");
+    release();
+  });
+
+  test("leaving Community leaves no Community header behind on the next screen", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await mockCommunity(page, { me: SAM });
+    await setup(page, "/community");
+    await loadedTop(page);
+    await page.click("#settingsToggle");
+    await expect(page.locator("#inspectorTitle")).toHaveText("Settings");
+    await expect(page.locator("#inspectorType")).toHaveText("App preferences");
+    await expect(page.locator(".community-top")).toHaveCount(0);
+    await page.click("#reportToggle");
+    await expect(page.locator("#inspectorTitle")).toHaveText("Community");
+    await loadedTop(page);
+    await expect(page.locator(".community-top")).toHaveCount(1);
+    await page.click("#nearbyToggle");
+    await expect(page.locator(".community-top")).toHaveCount(0);
+    expect((await page.locator(".inspector-title-section").boundingBox()).width, "the normal header is drawn again").toBeGreaterThan(100);
+  });
+
+  test("a long display name wraps inside the card at 360px without widening it or growing the line", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await mockCommunity(page, { me: { ...SAM, name: "Bartholomew Featherstonehaugh-Wetherby the Third" } });
+    await setup(page, "/community");
+    await loadedTop(page);
+    const m = await page.evaluate(() => {
+      const card = document.querySelector(".community-top").getBoundingClientRect();
+      const line = document.querySelector(".community-account-line").getBoundingClientRect();
+      const out = document.querySelector(".community-account-line a").getBoundingClientRect();
+      const copy = document.querySelector(".community-account-copy").getBoundingClientRect();
+      return { cardRight: card.right, lineRight: line.right, outRight: out.right, copyRight: copy.right, outLeft: out.left, lineHeight: line.height, scrollW: document.querySelector(".community-top").scrollWidth, cardW: card.width };
+    });
+    expect(m.outRight, "Sign out stays inside the card").toBeLessThanOrEqual(m.cardRight + 0.5);
+    expect(m.copyRight, "the name ends before Sign out").toBeLessThanOrEqual(m.outLeft + 0.5);
+    expect(m.scrollW, "nothing pushes the card wider").toBeLessThanOrEqual(m.cardW + 1);
+    expect(m.lineHeight, "the line is as tall as the circle, or two lines of text").toBeLessThan(50);
+  });
+});
+
+test.describe("Community header snapshots", () => {
+  const SAM = { signedIn: true, name: "Sam Walker", account: "acct-header" };
+  const seedBadges = (page) => page.addInitScript(({ now, day }) => {
+    if (localStorage.getItem("seeded-header")) return;
+    localStorage.setItem("seeded-header", "1");
+    localStorage.setItem("ff-community-local-v1", JSON.stringify({
+      "tree:1": { id: "hdr-0001", status: "VERIFIED", ts: now },
+      "tree:2": { id: "hdr-0002", status: "VERIFIED", ts: now - day },
+      "new:T": { id: "hdr-0003", status: "NEW_TREE", ts: now - 2 * day },
+    }));
+  }, { now: FROZEN_NOW.getTime(), day: 86_400_000 });
+  const settled = async (page) => {
+    await expect(page.locator("#communityContributions")).toHaveAttribute("aria-busy", "false");
+    await expect(page.locator("#communityLog")).not.toHaveClass(/is-loading/);
+    await expect(page.locator("#communityAccount .community-account-line")).not.toHaveClass(/is-loading/);
+    await settle(page);
+  };
+  const top = (page) => page.locator(".community-top");
+
+  test("snapshot: community screen, header loading", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await mockCommunity(page, { me: { signedIn: false } });
+    await page.addInitScript(() => {
+      const realFetch = window.fetch.bind(window);
+      window.fetch = (input, init) => {
+        const url = typeof input === "string" ? input : input && input.url;
+        if (url && new URL(url, location.href).pathname === "/api/auth/me") return new Promise(() => {});
+        return realFetch(input, init);
+      };
+    });
+    await setup(page, "/community");
+    await expect(page.locator("#communityContributions.is-loading")).toBeVisible();
+    await expect(page.locator("#communityContributions")).toHaveAttribute("aria-busy", "true");
+    await expect(page.locator("#communityAccount .community-account-line.is-loading")).toBeVisible();
+    await settle(page);
+    await expect(top(page)).toHaveScreenshot("community-header-loading.png", { animations: "disabled" });
+  });
+
+  test("snapshot: community screen, header signed out with no points", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await mockCommunity(page, { me: { signedIn: false }, score: { ...SCORE, points: 0, reports: 0, verified: 0, confirmed: 0 } });
+    await setup(page, "/community");
+    await settled(page);
+    await expect(top(page)).toContainText("Sign in to take your points with you");
+    await expect(top(page).locator("[data-hero='points']")).toHaveText("0");
+    await expect(top(page)).toContainText("Check a tree to earn your first badge");
+    await expect(top(page)).toHaveScreenshot("community-header-signed-out-no-points.png");
+  });
+
+  test("snapshot: community screen, header signed in with badges", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await seedBadges(page);
+    await mockCommunity(page, { me: SAM });
+    await setup(page, "/community");
+    await settled(page);
+    await expect(top(page)).toContainText("Signed in as Sam Walker");
+    await expect(page.locator(".community-badge-chip").first()).toBeVisible();
+    await expect(top(page)).toHaveScreenshot("community-header-signed-in-badges.png");
+  });
+
+  test("snapshot: community screen, header at the top rank", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await mockCommunity(page, { me: SAM, score: { ...SCORE, points: 640, reports: 90, verified: 70, confirmed: 30 } });
+    await setup(page, "/community");
+    await settled(page);
+    await expect(top(page).locator("[data-hero='rank']")).toHaveText("Warden");
+    await expect(top(page).locator(".community-rank-points")).toContainText("Top rank");
+    await expect(top(page)).toHaveScreenshot("community-header-top-rank.png");
+  });
+
+  test("snapshot: community screen, header when the sign-in check failed", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await page.addInitScript(() => localStorage.setItem("ff-community-account-v1", JSON.stringify({ signedIn: true, name: "Sam Walker", account: "acct-header" })));
+    await mockCommunity(page, { me: SAM });
+    await page.route(ME_URL, (route) => route.fulfill(json({ error: "down" }, 500)));
+    await setup(page, "/community");
+    await expect(page.locator("#communityContributions .settings-description[data-hero='note']")).toContainText("Couldn't check your sign-in");
+    await expect(top(page).getByRole("button", { name: "Try again" })).toBeVisible();
+    await settle(page);
+    await expect(top(page)).toHaveScreenshot("community-header-sign-in-check-failed.png");
+  });
+
+  test("snapshot: community screen, header with a long display name at 360px", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await seedBadges(page);
+    await mockCommunity(page, { me: { ...SAM, name: "Bartholomew Featherstonehaugh-Wetherby the Third" } });
+    await setup(page, "/community");
+    await settled(page);
+    await expect(top(page)).toContainText("Bartholomew Featherstonehaugh-Wetherby the Third");
+    await expect(top(page)).toHaveScreenshot("community-header-long-name-360.png");
   });
 });
