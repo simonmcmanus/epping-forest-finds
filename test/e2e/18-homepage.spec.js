@@ -575,6 +575,20 @@ test.describe("the marketing homepage", () => {
     expect(requests).toHaveLength(2);
   });
 
+  test("snapshot: homepage sign-up, \"You\u2019re on the list\" confirmation", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.route("**/api/subscribe", route => route.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true}' }));
+    await page.goto("/");
+    await page.fill("#email", "walker@example.com");
+    await page.getByRole("button", { name: "Email me updates" }).click();
+    const heading = page.locator("#confirmationHeading");
+    await expect(heading).toBeVisible();
+    await expect(heading).toHaveText("You\u2019re on the list");
+    await expect(page.locator("#signupConfirmation")).not.toContainText("inbox");
+    await expect.poll(() => page.locator("#signup").evaluate(el => el.getAnimations({ subtree: true }).filter(a => a.playState === "running" || a.pending).length)).toBe(0);
+    await expect(page.locator("#signup")).toHaveScreenshot("homepage-signup-confirmation.png");
+  });
+
   for (const reducedMotion of ["reduce", "no-preference"]) {
     test(`replaces the signup form with a focused "You’re on the list" confirmation (motion: ${reducedMotion})`, async ({ page }) => {
       await page.emulateMedia({ reducedMotion });
