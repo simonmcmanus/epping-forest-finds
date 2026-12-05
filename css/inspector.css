@@ -3335,7 +3335,6 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 }
 
 .settings-form > .settings-walking,
-.search-field,
 .report-type-field {
   background: var(--surface-soft);
   border-color: var(--border-soft);
