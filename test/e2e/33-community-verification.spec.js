@@ -2659,7 +2659,7 @@ test.describe("Your Finds tile layout", () => {
       expect(tile.pillLeft, "and starts clear of the icon").toBeGreaterThan(tile.iconRight);
     }
     const heights = measured.map((tile) => tile.height);
-    expect(Math.max(...heights) - Math.min(...heights), "every tile is the same height").toBeLessThanOrEqual(1);
+    expect(Math.max(...heights) - Math.min(...heights), `every tile is the same height: ${measured.map((tile) => `${tile.text}=${tile.height}`).join("; ")}`).toBeLessThanOrEqual(1);
   });
 
   test("the Your Finds loading skeleton has the height, radius and spacing of a loaded tile", async ({ page }) => {

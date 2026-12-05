@@ -2267,7 +2267,7 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-log-name a { color: inherit; text-decoration: none; }
 .community-log-status { font-size: 0.82rem; font-weight: 600; line-height: 1.35; color: var(--muted); }
 .community-pill {
-  justify-self: start; display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px 3px 6px;
+  justify-self: start; display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px 3px 6px; white-space: nowrap;
   border-radius: 999px; font-size: 0.74rem; font-weight: 800; background: #eef1ed; color: #4f5b53;
 }
 .community-pill .community-icon { width: 14px; height: 14px; }
@@ -2858,7 +2858,7 @@ dd {
 .community-issue-link, .community-log-item .community-link { position: relative; z-index: 1; }
 /* Points on a find: a 44px-tall disclosure (chip and chevron) at the right of the pill row, its target reaching down into the
    tile's padding so the tile keeps its height, opening a plain explanation under the text column. */
-.community-log-item .community-find-toggle { grid-column: 3; grid-row: 2; align-self: center; margin: -4px 0 -16px; }
+.community-log-item .community-find-toggle { grid-column: 3; grid-row: 2; align-self: center; margin: -4px 0 -16px -6px; }
 .community-log-item .community-log-main { grid-column: 2 / -1; }
 .community-log-item .community-find-points { grid-column: 2 / -1; min-width: 0; }
 .community-issue-link { grid-column: 2 / -1; margin-top: 12px; }
