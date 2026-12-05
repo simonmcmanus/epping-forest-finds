@@ -7,6 +7,22 @@ const PLACE = businessIndex.entries.find((e) => e.key === "pubs" && e.lat != nul
 const REPORT_URL = "**/api/community/report";
 const OVERLAY_URL = "**/api/community/overlay";
 
+// Colours are asserted against the page's own tokens, never against literal rgb() text: a token (or keyword) is
+// resolved to the computed colour a browser gives it by reading it back through a probe element, so a palette
+// tweak moves the token and the page together, while a ring in the wrong colour family still fails.
+const pageColour = (page, css) => page.evaluate((value) => {
+  const probe = document.createElement("i");
+  probe.style.color = value;
+  document.body.appendChild(probe);
+  const resolved = getComputedStyle(probe).color;
+  probe.remove();
+  return resolved;
+}, css);
+const token = (page, name) => pageColour(page, `var(--${name})`);
+const transparent = (page) => pageColour(page, "transparent");
+// A ring is "as heavy as the tile's own border" when its width equals that border and is really drawn (non-zero).
+const ringWeight = (ringWidth, ownWidth) => (parseFloat(ringWidth) > 0 && ringWidth === ownWidth ? "the tile's own border weight" : ringWidth);
+
 // Far from the thing (or with no location) the check is the quiet row. Unfold it first, as a walker would;
 // a no-op once the card is open or answered.
 async function openCheck(page) {
@@ -82,6 +98,8 @@ test.describe("Community tree verification", () => {
     await page.locator(".community-check .community-more").click();
     const channel = (css) => (css.match(/[\d.]+/g) || []).map(Number);
     const lum = ([r, g, b]) => { const [x, y, z] = [r, g, b].map((c) => { const v = c / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * x + 0.7152 * y + 0.0722 * z; };
+    const pressedFill = await token(page, "tile-press-bg");
+    const pressedBorder = await token(page, "tile-press-border");
     for (const selector of [".community-check .community-verify", ".community-check .community-choices .community-chip"]) {
       const control = page.locator(selector).first();
       await expect(control).toBeVisible();
@@ -91,10 +109,10 @@ test.describe("Community tree verification", () => {
       await page.mouse.down();
       await expect.poll(() => control.evaluate((el) => el.matches(":active"))).toBe(true);
       await waitForUiToSettle(page);
-      await expect.poll(() => control.evaluate((el) => getComputedStyle(el).backgroundColor), `${selector} pressed fill`).toBe("rgb(233, 242, 236)");
+      await expect.poll(() => control.evaluate((el) => getComputedStyle(el).backgroundColor), `${selector} pressed fill`).toBe(pressedFill);
       const look = await control.evaluate((el) => ({ border: getComputedStyle(el).borderTopColor, text: getComputedStyle(el.querySelector("strong")).color }));
-      expect(look.border, `${selector} pressed border`).toBe("rgba(47, 121, 83, 0.5)");
-      const [hi, lo] = [lum(channel(look.text)), lum([233, 242, 236])].sort((x, y) => y - x);
+      expect(look.border, `${selector} pressed border`).toBe(pressedBorder);
+      const [hi, lo] = [lum(channel(look.text)), lum(channel(pressedFill))].sort((x, y) => y - x);
       expect((hi + 0.05) / (lo + 0.05), `${selector} label on the pressed fill`).toBeGreaterThanOrEqual(4.5);
       await page.mouse.move(1, 1);
       await page.mouse.up();
@@ -1083,7 +1101,7 @@ test.describe("Community place checks", () => {
     await expect(row).toHaveClass(/is-just-verified/, { timeout: 8000 });
     await expect(row).not.toHaveClass(/is-just-verified/, { timeout: 8000 });
     const resting = await row.evaluate((el) => { const cs = getComputedStyle(el, "::before"); return { opacity: Number(cs.opacity), border: cs.borderTopColor }; });
-    expect(resting).toEqual({ opacity: 0.55, border: "rgb(47, 121, 83)" });
+    expect(resting).toEqual({ opacity: 0.55, border: await token(page, "verified-green") });
   });
 
   test("confirming a place earns nothing, sends nothing and hides its check card", async ({ page }) => {
@@ -1589,10 +1607,13 @@ test.describe("Reported clue on Nearby list rows", () => {
   // The ::before the browser has resolved is read back, so these assert the ring a walker sees.
   const ring = (row) => row.evaluate((el) => {
     const cs = getComputedStyle(el, "::before");
-    return { content: cs.content, opacity: Number(cs.opacity), border: cs.borderTopColor, width: cs.borderTopWidth, background: cs.backgroundColor };
-  });
-  const RESTING_GREEN = { content: '""', opacity: 0.55, border: "rgb(47, 121, 83)", width: "1px", background: "rgba(0, 0, 0, 0)" };
-  const RESTING_AMBER = { ...RESTING_GREEN, border: "rgb(214, 138, 12)" };
+    return { content: cs.content, opacity: Number(cs.opacity), border: cs.borderTopColor, width: cs.borderTopWidth, ownWidth: getComputedStyle(el).borderTopWidth, background: cs.backgroundColor };
+  }).then(({ ownWidth, width, ...rest }) => ({ ...rest, width: ringWeight(width, ownWidth) }));
+  // The resting ring of a verified (green) or reported (amber) row: drawn, quiet (0.55), in the status colour token,
+  // as heavy as the tile's own border and an outline only (no fill).
+  const RESTING_GREEN = "verified-green";
+  const RESTING_AMBER = "reported-amber";
+  const resting = async (page, colourToken) => ({ content: '""', opacity: 0.55, border: await token(page, colourToken), width: "the tile's own border weight", background: await transparent(page) });
   const placeRow = (page) => page.locator(`.nearest-item[data-overview-type="landmark"][data-overview-key="id:${PLACE.id}"]`);
 
   test("a tree you reported as a problem earlier shows the resting amber ring on its Nearby row, with no reward", async ({ page }) => {
@@ -1603,7 +1624,7 @@ test.describe("Reported clue on Nearby list rows", () => {
     await expect(row.locator(CLUE)).toContainText("Problem reported by you");
     await expect(row).toHaveClass(/is-reported/);
     await expect(row).not.toHaveClass(/is-verified|is-just-/);
-    expect(await ring(row)).toEqual(RESTING_AMBER);
+    expect(await ring(row)).toEqual(await resting(page, RESTING_AMBER));
     await expect(page.locator("#communityThanks")).toHaveCount(0);
   });
 
@@ -1615,7 +1636,7 @@ test.describe("Reported clue on Nearby list rows", () => {
     await expect(row.locator(CLUE)).toContainText("Problem reported by you");
     await expect(row).toHaveClass(/is-reported/);
     await expect(row).not.toHaveClass(/is-verified|is-just-/);
-    expect(await ring(row)).toEqual(RESTING_AMBER);
+    expect(await ring(row)).toEqual(await resting(page, RESTING_AMBER));
   });
 
   for (const [what, entry, clue] of [
@@ -1640,7 +1661,7 @@ test.describe("Reported clue on Nearby list rows", () => {
     await standAtTree(page);
     const row = treeRow(page);
     await expect(row).toHaveClass(/is-verified/);
-    expect(await ring(row)).toEqual(RESTING_GREEN);
+    expect(await ring(row)).toEqual(await resting(page, RESTING_GREEN));
     await row.evaluate((el) => { el.dataset.sameNode = "1"; });
     for (const [status, clue, now, gone, expected] of [
       ["NOT_HERE", "Problem reported by you", "is-reported", "is-verified", RESTING_AMBER],
@@ -1653,7 +1674,7 @@ test.describe("Reported clue on Nearby list rows", () => {
       await expect(row.locator(CLUE)).toContainText(clue);
       await expect(row).toHaveClass(new RegExp(now));
       await expect(row).not.toHaveClass(new RegExp(gone));
-      expect(await ring(row)).toEqual(expected);
+      expect(await ring(row)).toEqual(await resting(page, expected));
     }
     await expect(row).toHaveAttribute("data-same-node", "1");
   });
@@ -1671,7 +1692,7 @@ test.describe("Reported clue on Nearby list rows", () => {
       const row = treeRow(page);
       await expect(row.locator(CLUE)).toContainText(clue);
       await expect(row).toHaveClass(cls);
-      expect(await ring(row)).toEqual(expected);
+      expect(await ring(row)).toEqual(await resting(page, expected));
     });
   }
 
@@ -1689,13 +1710,13 @@ test.describe("Reported clue on Nearby list rows", () => {
     await setup(page, "/community");
     const tiles = page.locator(".community-log-item");
     await expect(tiles).toHaveCount(3);
-    const tileState = (tile) => tile.evaluate((el) => ({ own: getComputedStyle(el).borderTopColor, ring: getComputedStyle(el, "::before").content === "none" ? null : { opacity: Number(getComputedStyle(el, "::before").opacity), border: getComputedStyle(el, "::before").borderTopColor, width: getComputedStyle(el, "::before").borderTopWidth } }));
-    const expectRing = (state, nearby) => expect(state).toEqual({ own: "rgba(0, 0, 0, 0)", ring: { opacity: nearby.opacity, border: nearby.border, width: nearby.width } });
-    expectRing(await tileState(tiles.filter({ hasText: "Verified here" }).first()), RESTING_GREEN);
-    expectRing(await tileState(tiles.filter({ hasText: "No tree found here" })), RESTING_AMBER);
+    const tileState = (tile) => tile.evaluate((el) => ({ own: getComputedStyle(el).borderTopColor, ring: getComputedStyle(el, "::before").content === "none" ? null : { opacity: Number(getComputedStyle(el, "::before").opacity), border: getComputedStyle(el, "::before").borderTopColor, width: getComputedStyle(el, "::before").borderTopWidth, ownWidth: getComputedStyle(el).borderTopWidth } })).then((st) => (st.ring ? { ...st, ring: { opacity: st.ring.opacity, border: st.ring.border, width: ringWeight(st.ring.width, st.ring.ownWidth) } } : st));
+    const expectRing = async (state, colourToken) => { const nearby = await resting(page, colourToken); expect(state).toEqual({ own: nearby.background, ring: { opacity: nearby.opacity, border: nearby.border, width: nearby.width } }); };
+    await expectRing(await tileState(tiles.filter({ hasText: "Verified here" }).first()), RESTING_GREEN);
+    await expectRing(await tileState(tiles.filter({ hasText: "No tree found here" })), RESTING_AMBER);
     const note = await tileState(tiles.filter({ hasText: "A note" }));
     expect(note.ring).toBeNull();
-    expect(note.own).not.toBe("rgba(0, 0, 0, 0)");
+    expect(note.own).not.toBe(await transparent(page));
   });
   // The ring is drawn over the row's own 1px border, so a coloured border underneath (the green hover and pressed
   // border) would tint it: amber went olive. A ring row keeps no border colour of its own, so the ring shows as it rests.
@@ -1710,25 +1731,25 @@ test.describe("Reported clue on Nearby list rows", () => {
       const row = treeRow(page);
       await expect(row).toHaveClass(cls);
       const look = () => row.evaluate((el) => ({ border: getComputedStyle(el).borderTopColor, background: getComputedStyle(el).backgroundColor }));
-      const NO_BORDER = "rgba(0, 0, 0, 0)";
+      const NO_BORDER = await transparent(page);
       await page.mouse.move(1, 1);
       await waitForUiToSettle(page);
       const rest = await look();
       expect(rest.border).toBe(NO_BORDER);
-      expect(await ring(row)).toEqual(expected);
+      expect(await ring(row)).toEqual(await resting(page, expected));
       await row.hover();
       await expect.poll(async () => (await look()).background, "hovering still changes the fill").not.toBe(rest.background);
       await waitForUiToSettle(page);
       const hovered = await look();
       expect(hovered.border, "no coloured border under the ring while hovered").toBe(NO_BORDER);
-      expect(await ring(row)).toEqual(expected);
+      expect(await ring(row)).toEqual(await resting(page, expected));
       await page.mouse.down();
       await expect.poll(() => row.evaluate((el) => el.matches(":active"))).toBe(true);
       await waitForUiToSettle(page);
       const pressed = await look();
       expect(pressed.border, "no coloured border under the ring while pressed").toBe(NO_BORDER);
       expect(pressed.background, "pressing still changes the fill again").not.toBe(hovered.background);
-      expect(await ring(row)).toEqual(expected);
+      expect(await ring(row)).toEqual(await resting(page, expected));
       await page.mouse.move(1, 1);
       await page.mouse.up();
     });
@@ -2164,10 +2185,10 @@ test.describe("Reward on Nearby after a tree check", () => {
     await openCheck(page);
     await page.click("[data-action='community-report'][data-status='VERIFIED']");
     await expect(page.locator(ROW)).toHaveClass(/is-just-verified/);
-    const border = await page.locator(ROW).evaluate((el) => { const cs = getComputedStyle(el, "::before"); return { color: cs.borderTopColor, width: cs.borderTopWidth, bg: cs.backgroundColor }; });
-    expect(border.color).toBe("rgb(47, 121, 83)");
-    expect(border.width).toBe("1px");
-    expect(border.bg).toBe("rgba(0, 0, 0, 0)");
+    const border = await page.locator(ROW).evaluate((el) => { const cs = getComputedStyle(el, "::before"); return { color: cs.borderTopColor, width: cs.borderTopWidth, ownWidth: getComputedStyle(el).borderTopWidth, bg: cs.backgroundColor }; });
+    expect(border.color).toBe(await token(page, "verified-green"));
+    expect(ringWeight(border.width, border.ownWidth), "as heavy as the tile's own border").toBe("the tile's own border weight");
+    expect(border.bg).toBe(await transparent(page));
   });
 
   test("a problem report returns to Nearby with a pulse and the row keeps a resting amber ring, not the green one", async ({ page }) => {
@@ -2184,8 +2205,9 @@ test.describe("Reward on Nearby after a tree check", () => {
     await expect(page.locator(ROW)).not.toHaveClass(/is-just-reported/);
     await expect(page.locator(ROW)).toHaveClass(/is-reported/);
     await expect(page.locator(ROW)).not.toHaveClass(/is-verified/);
-    const resting = await page.locator(ROW).evaluate((el) => { const cs = getComputedStyle(el, "::before"); return { opacity: Number(cs.opacity), border: cs.borderTopColor, width: cs.borderTopWidth, bg: cs.backgroundColor }; });
-    expect(resting).toEqual({ opacity: 0.55, border: "rgb(214, 138, 12)", width: "1px", bg: "rgba(0, 0, 0, 0)" });
+    const resting = await page.locator(ROW).evaluate((el) => { const cs = getComputedStyle(el, "::before"); return { opacity: Number(cs.opacity), border: cs.borderTopColor, width: cs.borderTopWidth, ownWidth: getComputedStyle(el).borderTopWidth, bg: cs.backgroundColor }; })
+      .then(({ ownWidth, width, ...rest }) => ({ ...rest, width: ringWeight(width, ownWidth) }));
+    expect(resting).toEqual({ opacity: 0.55, border: await token(page, "reported-amber"), width: "the tile's own border weight", bg: await transparent(page) });
   });
 
   test("the reward flashes an amber border on a row you reported, as heavy as the verified row's green one", async ({ page }) => {
@@ -2194,8 +2216,9 @@ test.describe("Reward on Nearby after a tree check", () => {
     await page.click(".community-or");
     await page.click("[data-action='community-report'][data-status='NOT_HERE']");
     await expect(page.locator(ROW)).toHaveClass(/is-just-reported/);
-    const border = await page.locator(ROW).evaluate((el) => { const cs = getComputedStyle(el, "::before"); return { color: cs.borderTopColor, width: cs.borderTopWidth, bg: cs.backgroundColor }; });
-    expect(border).toEqual({ color: "rgb(214, 138, 12)", width: "1px", bg: "rgba(0, 0, 0, 0)" });
+    const border = await page.locator(ROW).evaluate((el) => { const cs = getComputedStyle(el, "::before"); return { color: cs.borderTopColor, width: cs.borderTopWidth, ownWidth: getComputedStyle(el).borderTopWidth, bg: cs.backgroundColor }; })
+      .then(({ ownWidth, width, ...rest }) => ({ ...rest, width: ringWeight(width, ownWidth) }));
+    expect(border).toEqual({ color: await token(page, "reported-amber"), width: "the tile's own border weight", bg: await transparent(page) });
     // The row already carries the report's ring, so the flash ends on it instead of fading to nothing.
     await expect(page.locator(ROW)).toHaveClass(/is-reported/);
   });
@@ -2211,11 +2234,11 @@ test.describe("Reward on Nearby after a tree check", () => {
       const cs = getComputedStyle(el, "::before");
       return { row: getComputedStyle(el).animationName, ring: cs.animationName, opacity: Number(cs.opacity), border: cs.borderTopColor };
     });
-    expect(motion).toEqual({ row: "none", ring: "none", opacity: 1, border: "rgb(214, 138, 12)" });
+    expect(motion).toEqual({ row: "none", ring: "none", opacity: 1, border: await token(page, "reported-amber") });
     await expect(page.locator(ROW)).not.toHaveClass(/is-just-reported/, { timeout: 5000 });
     await expect(page.locator(ROW)).toHaveClass(/is-reported/);
     const resting = await page.locator(ROW).evaluate((el) => { const cs = getComputedStyle(el, "::before"); return { opacity: Number(cs.opacity), border: cs.borderTopColor }; });
-    expect(resting).toEqual({ opacity: 0.55, border: "rgb(214, 138, 12)" });
+    expect(resting).toEqual({ opacity: 0.55, border: await token(page, "reported-amber") });
   });
 
   test("with reduced motion the verified row gets a static tint and no scale or badge animation", async ({ page }) => {
@@ -2238,11 +2261,11 @@ test.describe("Reward on Nearby after a tree check", () => {
     // Once the reward is over the row keeps its quieter resting green border.
     await expect(page.locator(ROW)).not.toHaveClass(/is-just-verified/, { timeout: 5000 });
     await expect(page.locator(ROW)).toHaveClass(/is-verified/);
-    const resting = await page.locator(ROW).evaluate((el) => { const cs = getComputedStyle(el, "::before"); return { opacity: Number(cs.opacity), border: cs.borderTopColor, width: cs.borderTopWidth, bg: cs.backgroundColor }; });
+    const resting = await page.locator(ROW).evaluate((el) => { const cs = getComputedStyle(el, "::before"); return { opacity: Number(cs.opacity), border: cs.borderTopColor, width: cs.borderTopWidth, ownWidth: getComputedStyle(el).borderTopWidth, bg: cs.backgroundColor }; });
     expect(resting.opacity).toBe(0.55);
-    expect(resting.border).toBe("rgb(47, 121, 83)");
-    expect(resting.width).toBe("1px");
-    expect(resting.bg).toBe("rgba(0, 0, 0, 0)");
+    expect(resting.border).toBe(await token(page, "verified-green"));
+    expect(ringWeight(resting.width, resting.ownWidth), "as heavy as the tile's own border").toBe("the tile's own border weight");
+    expect(resting.bg).toBe(await transparent(page));
     await expect(page.locator("#communityAnnounce")).toHaveText("Verified. Thanks, that's one more checked.");
   });
 
@@ -2550,7 +2573,7 @@ test.describe("Your Finds tiles", () => {
     for (let i = 0; i < 80 && !(await link.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press("Tab");
     await expect(link).toBeFocused();
     const ring = (el) => { const cs = getComputedStyle(el); return { width: cs.outlineWidth, style: cs.outlineStyle, color: cs.outlineColor, offset: cs.outlineOffset }; };
-    await expect.poll(() => place.evaluate(ring)).toEqual({ width: "2px", style: "solid", color: "rgb(46, 58, 70)", offset: "2px" });
+    await expect.poll(() => place.evaluate(ring)).toEqual({ width: "2px", style: "solid", color: "rgb(46, 58, 70)", offset: "2px" }); // computed-style-literal: focus-ring
     expect((await link.evaluate(ring)).style, "the link itself has no ring of its own").toBe("none");
   });
 
@@ -2562,9 +2585,9 @@ test.describe("Your Finds tiles", () => {
       await looks(page, place);
       await holdDown(page, place, { x: 8, y: 8 });
       await looks(page, place);
-      await expect(place).toHaveCSS("background-color", "rgb(233, 242, 236)");
+      await expect(place).toHaveCSS("background-color", await token(page, "tile-press-bg"));
       // The place is a reported row, so it wears the amber ring and its own border stays transparent while pressed.
-      await expect(place).toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)");
+      await expect(place).toHaveCSS("border-top-color", await transparent(page));
       await expect(place).toHaveCSS("transform", expected);
       await letGo(page);
     });
@@ -2579,7 +2602,7 @@ test.describe("Your Finds tiles", () => {
       await page.mouse.move(box.x + 8, box.y + 8);
       // The tile is hovered, and being a ringed (reported) tile its own border stays transparent so the ring shows.
       await expect.poll(() => place.evaluate((el) => el.matches(":hover"))).toBe(true);
-      await expect(place).toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)");
+      await expect(place).toHaveCSS("border-top-color", await transparent(page));
       await waitForUiToSettle(page);
       await expect(place).toHaveCSS("transform", expected);
       await page.mouse.move(1, 1);

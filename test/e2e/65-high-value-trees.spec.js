@@ -8,6 +8,26 @@ const { test, expect } = require("@playwright/test");
 const { setup, settleMapIconsAndDraw, waitForUiToSettle, waitForFrames, tapCanvasPoint } = require("./helpers");
 const PLACE = require("../../data/business-slugs.json").entries.find((e) => e.key === "pubs" && e.lat != null);
 
+// Colours are asserted against the page's own tokens, not literal rgb() text: a token (or keyword) is resolved to the
+// computed colour a browser gives it by reading it back through a probe element.
+const pageColour = (page, css) => page.evaluate((value) => {
+  const probe = document.createElement("i");
+  probe.style.color = value;
+  document.body.appendChild(probe);
+  const resolved = getComputedStyle(probe).color;
+  probe.remove();
+  return resolved;
+}, css);
+const token = (page, name) => pageColour(page, `var(--${name})`);
+const transparent = (page) => pageColour(page, "transparent");
+// The gold edge is the reward gold at partial strength: the reward token's own red, green and blue channels, with an
+// alpha that is neither invisible nor solid. A different colour family, a solid edge or no edge at all fails.
+const isGoldEdge = async (page, css) => {
+  const gold = (await token(page, "c-reward")).match(/[\d.]+/g).slice(0, 3).join(",");
+  const [r, g, b, a = 1] = (css.match(/[\d.]+/g) || []).map(Number);
+  return [r, g, b].join(",") === gold && a > 0 && a < 1;
+};
+
 const FOREST_LOCATION = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
 const OVERLAY_URL = "**/api/community/overlay";
 const REPORT_URL = "**/api/community/report";
@@ -353,7 +373,8 @@ test.describe("High-value trees in the Nearby list", () => {
     await expect(confirmed.locator(".nearest-community-slot")).not.toContainText(/Not checked yet|Needs a second check/);
     for (const row of [never, once]) {
       await expect(row).toHaveClass(/is-high-value/);
-      expect(await edge(row), "a thin gold edge").toEqual({ color: "rgba(197, 139, 0, 0.7)", thin: true, glow: true });
+      const look = await edge(row);
+      expect({ ...look, color: await isGoldEdge(page, look.color) }, "a thin gold edge").toEqual({ color: true, thin: true, glow: true });
     }
     await expect(confirmed).not.toHaveClass(/is-high-value/);
     expect(await edge(confirmed)).toBeNull();
@@ -432,7 +453,7 @@ test.describe("High-value trees in the Nearby list", () => {
     const card = page.locator("#inspectorBody .community-check").first();
     await expect(card).toHaveClass(/community-check-high-value/);
     await expect(card).toContainText("Not verified yet. Within 10 m you earn 1 point, plus 1 once confirmed.");
-    expect(await card.evaluate((el) => getComputedStyle(el).borderTopColor)).toBe("rgba(197, 139, 0, 0.7)");
+    expect(await isGoldEdge(page, await card.evaluate((el) => getComputedStyle(el).borderTopColor)), "the card has the gold edge").toBe(true);
     // The sentence leads the card, so it is on screen without scrolling.
     await expect(card.locator(".community-high-value-note")).toBeInViewport({ ratio: 1 });
     const toggle = page.locator("#inspectorBody .community-quiet-toggle");
@@ -463,7 +484,7 @@ test.describe("High-value trees in the Nearby list", () => {
     await never.scrollIntoViewIfNeeded();
     await never.hover();
     await expect.poll(() => never.evaluate((el) => el.matches(":hover"))).toBe(true);
-    expect(await never.evaluate((el) => getComputedStyle(el).borderTopColor)).toBe("rgba(0, 0, 0, 0)");
+    expect(await never.evaluate((el) => getComputedStyle(el).borderTopColor)).toBe(await transparent(page));
   });
 
   for (const [name, entries, chip, label, words] of [
@@ -502,7 +523,9 @@ test.describe("High-value trees in the Nearby list", () => {
 
   const cardLook = (card) => card.evaluate((el) => {
     const style = getComputedStyle(el);
-    return { glow: style.boxShadow.includes("rgba(240, 184, 58, 0.45)"), ring: style.boxShadow.includes("rgba(197, 139, 0, 0.7)"), left: parseFloat(style.paddingLeft), top: parseFloat(style.paddingTop), bottom: parseFloat(style.paddingBottom), overflowX: document.documentElement.scrollWidth > window.innerWidth };
+    const root = getComputedStyle(document.documentElement);
+    // The halo and the gold edge are drawn in the reward tokens' own channels (the shadow is read back as rgba(r, g, b, a)).
+    return { glow: style.boxShadow.includes(root.getPropertyValue("--c-reward-halo-rgb").trim()), ring: style.boxShadow.includes(root.getPropertyValue("--c-reward-rgb").trim()), left: parseFloat(style.paddingLeft), top: parseFloat(style.paddingTop), bottom: parseFloat(style.paddingBottom), overflowX: document.documentElement.scrollWidth > window.innerWidth };
   });
 
   test("the high-value check card carries the map pin's ring and glow, and roomier padding; other cards do not", async ({ page }) => {
@@ -654,7 +677,7 @@ test.describe("High-value trees in the Nearby list", () => {
     expect(border.style).toBe("solid");
     expect(border.width).toBeGreaterThan(0);
     expect(border.color, "a system colour, not the gold").not.toMatch(/197, 139, 0/);
-    expect(border.color).not.toBe("rgba(0, 0, 0, 0)");
+    expect(Number((border.color.match(/[\d.]+/g) || [])[3] ?? 1), "the border is visible, not transparent").toBeGreaterThan(0);
   });
 
   test("snapshot: map, selected high-value tree pin with its check card", async ({ page }) => {
@@ -784,11 +807,13 @@ test.describe("High-value trees in the Nearby list", () => {
     await page.goBack();
     await openTreePage(page, rows[2].key);
     const plain = await verifyEdge(page);
+    const verifiedGreen = await token(page, "verified-green");
     for (const edge of [gold, plain]) {
-      expect(edge.color).toBe("rgb(47, 121, 83)");
-      expect(edge.width).toBe("1px");
-      expect(edge.shadow).toContain("rgb(47, 121, 83)");
+      expect(edge.color).toBe(verifiedGreen);
+      expect(parseFloat(edge.width), "the edge is drawn").toBeGreaterThan(0);
+      expect(edge.shadow).toContain(verifiedGreen);
     }
+    expect(gold.width, "the same edge weight on both cards").toBe(plain.width);
     expect(gold.height, "the edge adds no height").toBe(plain.height);
   });
 
@@ -849,7 +874,7 @@ test.describe("High-value trees in the Nearby list", () => {
     const state = await page.locator("#inspectorBody .community-check .community-verify").evaluate((el) => ({
       sheen: getComputedStyle(el, "::before").animationName, ring: getComputedStyle(el, "::after").animationName, hint: el.classList.contains("community-verify-hint"), edge: getComputedStyle(el).borderTopColor,
     }));
-    expect(state).toEqual({ sheen: "none", ring: "none", hint: false, edge: "rgb(47, 121, 83)" });
+    expect(state).toEqual({ sheen: "none", ring: "none", hint: false, edge: await token(page, "verified-green") });
     // Even with the cue's class forced on, reduced motion leaves the button still.
     const forced = await page.locator("#inspectorBody .community-check .community-verify").evaluate((el) => {
       el.classList.add("community-verify-hint");
@@ -866,7 +891,8 @@ test.describe("High-value trees in the Nearby list", () => {
     const edge = await page.locator("#inspectorBody .community-check .community-verify").evaluate((el) => ({ color: getComputedStyle(el).borderTopColor, style: getComputedStyle(el).borderTopStyle, width: parseFloat(getComputedStyle(el).borderTopWidth) }));
     expect(edge.style).toBe("solid");
     expect(edge.width).toBeGreaterThan(0);
-    expect(edge.color).not.toBe("rgb(47, 121, 83)");
+    // A forced system colour (the page's own tokens are overridden too, so the brand green cannot be read back here).
+    expect([await pageColour(page, "ButtonText"), await pageColour(page, "CanvasText")], "a system colour, not the brand green").toContain(edge.color);
   });
 
   test.describe("verifying a high-value tree", () => {
