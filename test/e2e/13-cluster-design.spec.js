@@ -15,7 +15,8 @@ const FIND_GROUP = `(() => {
 })()`;
 
 test.describe('Map markers: one compact pin per group, members inside its footprint', () => {
-  test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 10 }, permissions: ['geolocation'] });
+  // The pin fades, the origin slide and the selection hold these tests sample are skipped under the suite's reduced-motion default.
+  test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 10 }, permissions: ['geolocation'], contextOptions: { reducedMotion: 'no-preference' } });
 
   test('group markers show the exact count, capped at 99+, on a compact pin with a short pointer', async ({ page }) => {
     await setup(page);

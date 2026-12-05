@@ -103,6 +103,11 @@ test.describe("Location and GPS — happy path", () => {
     });
 
     test("the veteran tree adventure highlights its tree on the map until the notice closes", async ({ page }) => {
+      // The halo only pulses with motion on; the suite default is reduced motion.
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      // The notice from the normal load was decided under reduced motion: reload so it opens afresh with motion on.
+      await page.evaluate(() => localStorage.removeItem("ff-tree-adventure-seen-v1"));
+      await gotoAndWaitForMap(page);
       await page.evaluate(() => { els.consentBanner.hidden = true; });
       const adventure = page.locator("#adventureBanner");
       await expect(adventure).toBeVisible({ timeout: 10_000 });

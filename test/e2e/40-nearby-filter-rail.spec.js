@@ -502,7 +502,7 @@ test("narrow phones keep every navigation label inside its tab", async ({ page, 
 
 // Keep motion enabled: ordinary rail coverage uses reduced motion and would hide an intro nudge.
 test.describe("Nearby pill arrival", () => {
-  test.use({ reducedMotion: "no-preference" });
+  test.use({ contextOptions: { reducedMotion: "no-preference" } });
 
   for (const [label, path] of [["category", "/nearby"], ["subcategory", "/nearby/food"]]) {
     test(`${label} pills stay still on first display and can be scrolled manually`, async ({ page }, testInfo) => {
