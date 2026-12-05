@@ -3111,7 +3111,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 }
 
 /* One header tone on every inspector screen: the sheet chrome (and the transparent location-screen title over it)
-   is --surface-soft; the Nearby list body alone steps lighter (--surface-nearby-list). */
+   is --surface-soft; the body under it is near-white on every screen (--surface-panel-body). */
 .inspector {
   background: var(--surface-soft);
 }
@@ -3119,10 +3119,6 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 /* A little more air under each Nearby row than the shared tile gap (5px + 4px). */
 .inspector.nearby-overview .nearest-list {
   gap: calc(var(--tile-gap) + 4px);
-}
-
-.inspector.nearby-overview .inspector-body {
-  background: var(--surface-nearby-list);
 }
 
 .inspector-title-section {
@@ -3170,11 +3166,13 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 }
 
 .inspector-body {
+  background: var(--surface-panel-body);
   padding-bottom: 18px;
   padding-top: 14px;
 }
 
 .search-screen {
+  background: var(--surface-panel-body);
   gap: 14px;
 }
 
