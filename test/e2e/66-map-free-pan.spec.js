@@ -1149,7 +1149,7 @@ test.describe("Free pan, the 3D vanishing point", () => {
     expect(Math.hypot(roundTrip.x, roundTrip.y) * roundTrip.scale).toBeLessThan(1);
   });
 
-  test("recentring a panned tilted map does not step the horizon", async ({ page }) => {
+  test("the vanishing point eases onto the camera origin when the pan ends, in small steps whatever the frame rate", async ({ page }) => {
     const box = await openNearby(page, { headingUp: true });
     await page.evaluate(() => {
       state.map3dEnabled = true;
@@ -1160,32 +1160,32 @@ test.describe("Free pan, the 3D vanishing point", () => {
     await waitForFrames(page, 3);
     await dragMap(page, box, 0, 160);
     await waitForFrames(page, 3);
-    // The camera ease and the pivot ease each count a rendered frame as at most ~30fps of time, so a starved
-    // runner (few frames, each covering a lot of real time) still gets the same many small steps. The trace is
-    // kept so a failure shows the frames.
-    const jump = await page.evaluate(() => new Promise((resolve) => {
-      let last = tiltHorizonCanvasY();
-      const first = last;
-      const trace = [];
-      let worst = 0;
-      let reach = 0;
+    // Only the pivot is under test: the pan ends with the camera where it is (no camera ease), so the horizon can
+    // only move because the held pivot is released. A starved runner draws few frames and each covers a lot of
+    // time; model that exactly by moving the clock on 120ms every frame, whatever the real frame rate is.
+    const series = await page.evaluate(() => new Promise((resolve) => {
+      const realNow = performance.now.bind(performance);
+      let skew = 0;
+      performance.now = () => realNow() + skew;
+      endFreePan({ durationMs: 400 });
+      const horizons = [tiltHorizonCanvasY()];
       let frames = 0;
       const tick = () => {
+        skew += 120;
         requestDraw();
-        const now = tiltHorizonCanvasY();
-        reach = Math.max(reach, Math.abs(now - first));
-        worst = Math.max(worst, Math.abs(now - last));
-        trace.push([Math.round(performance.now()), Math.round(now), Math.round(state.viewport.scale), state.viewportAnimationTo != null]);
-        last = now;
-        if (++frames < 40) requestAnimationFrame(tick); else resolve({ worst, reach, trace });
+        horizons.push(tiltHorizonCanvasY());
+        if (++frames < 40) requestAnimationFrame(tick); else { performance.now = realNow; resolve(horizons); }
       };
-      recentreMap();
       requestAnimationFrame(tick);
     }));
-    // The ease lifts the horizon a little and settles it back. Whatever the frame rate, it takes that in
-    // many frames: a step would cover the whole excursion in one.
-    expect(jump.reach, `the recentre eased the horizon rather than landing in one frame ${JSON.stringify(jump.trace)}`).toBeGreaterThan(10);
-    expect(jump.worst / jump.reach, `no single frame covers most of the horizon's excursion ${JSON.stringify(jump.trace)}`).toBeLessThan(0.6);
+    const final = series[series.length - 1];
+    const left = series.map((h) => Math.abs(h - final));
+    expect(left[0], `the release moves the horizon a good way ${JSON.stringify(series.map(Math.round))}`).toBeGreaterThan(10);
+    // The offset that is left only ever shrinks, and no frame takes most of it.
+    for (let i = 1; i < left.length; i += 1) {
+      expect(left[i], `the horizon turns back at frame ${i}`).toBeLessThanOrEqual(left[i - 1] + 0.5);
+      expect(left[i - 1] - left[i], `frame ${i} covers most of the horizon's excursion`).toBeLessThan(left[0] * 0.6);
+    }
   });
 
   async function tiltedPanned(page) {
