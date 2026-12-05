@@ -4,7 +4,7 @@ const { skipOnboarding, mockCowApi, gotoAndWaitForMap } = require("./helpers");
 
 test.describe("Radius zoom limit feedback", () => {
   test.use({
-    reducedMotion: "no-preference",
+    contextOptions: { reducedMotion: "no-preference" },
     geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 10 },
     permissions: ["geolocation"],
   });

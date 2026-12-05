@@ -163,7 +163,7 @@ test.describe("Panel springs back to its default size", () => {
 // reduced-motion default. The camera must head for its final framing from the first frame, in step
 // with the panel growing, not be fitted again once the panel has finished.
 test.describe("Panel and camera move together", () => {
-  test.use({ reducedMotion: "no-preference" });
+  test.use({ contextOptions: { reducedMotion: "no-preference" } });
 
   /** Counts camera moves and notes how many had been made when the sheet's height transition ended. */
   async function watchCamera(page) {

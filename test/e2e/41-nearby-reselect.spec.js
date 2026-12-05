@@ -8,7 +8,10 @@ const { setup, waitForUiToSettle, FIXTURE_TREE } = require("./helpers");
 
 const FOREST_LOCATION = { latitude: 51.6650, longitude: 0.0450, accuracy: 10 };
 
-test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
+// Motion stays on: a re-tap shakes the sheet and a screen change slides it, and neither happens under the suite's
+// reduced-motion default (the shake is `animation: none` and the slide is skipped), so the shake checks would never see it
+// and the "no slide" checks would pass whatever the app did.
+test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"], contextOptions: { reducedMotion: "no-preference" } });
 
 const nearbyButton = (page) => page.locator("#nearbyToggle");
 const listed = (page) => page.locator("#inspectorBody .nearest-item");

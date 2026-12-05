@@ -121,6 +121,11 @@ Right after the draft PR is opened, subscribe the session to its events with `su
 sticky ready-gate comment. Events then arrive as turns, so the lead can end a turn while CI runs and
 still handle the result. The hourly sweep in section 7 is the backstop when this session has ended.
 
+Also turn on Auto-fix for that PR, every time, before ending the turn: call `mcp__ccd_pr__get_status`, bind
+the PR with `mcp__ccd_pr__bind_pr` if the app did not pick it up, then call `mcp__ccd_pr__set_monitor` with the
+PR `url`, `auto_fix: true` and `address_comments: true`. Auto-fix applies only to PRs the owner's GitHub account
+opened, which covers every PR the lead opens. Note in the sticky ready-gate comment that Auto-fix is on.
+
 Also write the owner line into that same sticky comment: `<!-- pr-owner-session: <this session's id> -->`.
 The owner session is the agent that opened the PR. Section 7 sends repair work back to it first, so the
 agent that wrote the change is the one that fixes its review findings and failing checks. Update the line

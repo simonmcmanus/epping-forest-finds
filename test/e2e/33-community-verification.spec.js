@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, FIXTURE_TREE, skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForFrames, waitForUiToSettle, tapCanvasPoint } = require("./helpers");
+const { setup, FIXTURE_TREE, skipOnboarding, mockCowApi, denyGeolocationUnlessGranted, gotoAndWaitForMap, waitForFrames, waitForUiToSettle, tapCanvasPoint } = require("./helpers");
 const businessIndex = require("../../data/business-slugs.json");
 const PLACE = businessIndex.entries.find((e) => e.key === "pubs" && e.lat != null);
 
@@ -625,7 +625,7 @@ test.describe("Community tree verification with location shared", () => {
     });
 
     test.describe("with motion", () => {
-      test.use({ reducedMotion: "no-preference" });
+      test.use({ contextOptions: { reducedMotion: "no-preference" } });
       test("tapping a group glides in until its members separate and stays on the Community screen", async ({ page }) => {
         await open(page, seed(true));
         await tapGroupAndExpectItsMembersToSeparate(page);
@@ -663,7 +663,7 @@ test.describe("Community tree verification with location shared", () => {
     });
 
     test.describe("at the forest, with the user's location shared", () => {
-      test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 10 }, permissions: ["geolocation"], reducedMotion: "no-preference" });
+      test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 10 }, permissions: ["geolocation"], contextOptions: { reducedMotion: "no-preference" } });
 
       async function openAtForest(page, { step = 1.5e-3, scale = 6000 } = {}) {
         await page.addInitScript((value) => localStorage.setItem("ff-community-local-v1", JSON.stringify(value)), seed(false, step));
@@ -2021,6 +2021,56 @@ test.describe("Community log links to places", () => {
   });
 });
 
+test.describe("Community log names its trees", () => {
+  test("a tree's name and species icon replace its Tree # placeholder when the tree data lands after the screen is open", async ({ page }) => {
+    const json = (body) => ({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+    await page.route(/\/api\/community\/overlay/, (route) => {
+      const list = new URL(route.request().url()).searchParams.get("list");
+      return route.fulfill(json(list ? { generatedAt: 1, reports: [] } : { points: 1, reports: 1, verified: 1, confirmed: 0, validated: 0, fixed: 0, generatedAt: 1 }));
+    });
+    await page.route(/\/api\/auth\/me/, (route) => route.fulfill(json({ signedIn: false })));
+    // The tree dataset is held back until the test lets it through, so the screen opens before any tree is known.
+    let release;
+    const treesHeld = new Promise((resolve) => { release = resolve; });
+    await page.route(/\/data\/trees\/chunk-/, async (route) => { await treesHeld; await route.continue(); });
+    await page.addInitScript(() => {
+      // Twelve finds, newest first, so the log is long enough to scroll.
+      const log = {};
+      for (let n = 1; n <= 12; n++) log["tree:" + n] = { id: "names-late-tree-" + String(n).padStart(2, "0"), kind: "tree", status: "VERIFIED", ts: Date.now() - n * 60_000 };
+      localStorage.setItem("ff-community-local-v1", JSON.stringify(log));
+    });
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await denyGeolocationUnlessGranted(page);
+    await page.goto("/community");
+
+    const name = page.locator(".community-log-item .community-log-name");
+    await expect(name).toHaveCount(12);
+    await expect(name.first()).toHaveText("Tree #1");
+    await expect(page.locator(".community-log-item .community-log-cat img").first()).not.toHaveAttribute("src", /trees\/oak\.png$/);
+    // The reader opens the third find's points explanation and scrolls down the log while it still reads "Tree #3".
+    const toggle = page.locator(".community-log-item .community-find-toggle").nth(2);
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    const scroller = page.locator(".inspector-scroll");
+    await scroller.evaluate((el) => { el.scrollTop = 120; });
+    const scrolled = await scroller.evaluate((el) => el.scrollTop);
+    expect(scrolled, "the log is long enough to scroll").toBeGreaterThan(0);
+
+    release();
+
+    // No reopening and no reload: the open screen redraws once the names are known, and keeps what the reader did.
+    await expect(name.first()).toHaveText("English Oak");
+    await expect(name.nth(2)).toHaveText("Common Beech");
+    await expect(page.locator(".community-log-item .community-log-cat img").first()).toHaveAttribute("src", /trees\/oak\.png$/);
+    await expect(page.locator("ul.community-log")).toHaveCount(1);
+    await expect(name).toHaveCount(12);
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect(toggle).toBeFocused();
+    expect(await scroller.evaluate((el) => el.scrollTop), "the scroll offset is kept").toBe(scrolled);
+  });
+});
+
 test.describe("Community screen when the user is away from the forest", () => {
   // Central London: a real fix, but nowhere near the map.
   test.use({ geolocation: { latitude: 51.5074, longitude: -0.1278, accuracy: 10 }, permissions: ["geolocation"] });
@@ -2197,7 +2247,7 @@ test.describe("Reward on Nearby after a tree check", () => {
   });
 
   test.describe("with motion allowed", () => {
-    test.use({ reducedMotion: "no-preference" });
+    test.use({ contextOptions: { reducedMotion: "no-preference" } });
 
     test("leaving Nearby mid-slide never leaves a stale reward class or a thanks line", async ({ page }) => {
       await openTreeAtTree(page);

@@ -811,7 +811,7 @@ test.describe("High-value trees in the Nearby list", () => {
   });
 
   test.describe("the glint on Verify", () => {
-    test.use({ reducedMotion: "no-preference" });
+    test.use({ contextOptions: { reducedMotion: "no-preference" } });
     const glint = (page) => page.locator("#inspectorBody .community-check .community-verify").evaluate((el) => getComputedStyle(el, "::before").animationName);
 
     // The walker arrives at the open tree, as in the check-proximity journeys, and the card wakes up near.
@@ -888,7 +888,7 @@ test.describe("High-value trees in the Nearby list", () => {
   });
 
   test.describe("verifying a high-value tree", () => {
-    test.use({ reducedMotion: "no-preference" });
+    test.use({ contextOptions: { reducedMotion: "no-preference" } });
     test("its header folds away over a few frames, not in one step", async ({ page, context }) => {
       await page.setViewportSize({ width: 390, height: 844 });
       const overlay = await mockOverlay(page);

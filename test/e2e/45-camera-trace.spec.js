@@ -9,7 +9,8 @@ const { setup, waitForUiToSettle } = require("./helpers");
 
 const FOREST_LOCATION = { latitude: 51.6650, longitude: 0.0450, accuracy: 10 };
 
-test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
+// The eased zoom and the fade-and-hold choreography these traces read are skipped under reduced motion (the suite default).
+test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"], contextOptions: { reducedMotion: "no-preference" } });
 
 /** Starts recording camera moves and direct viewport writes from now on. */
 async function startCameraTrace(page) {

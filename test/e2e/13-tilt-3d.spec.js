@@ -761,7 +761,7 @@ test.describe("3D tilt first move from Nearby into a place", () => {
   test.use({
     geolocation: { latitude: 51.6555, longitude: 0.0662, accuracy: 10 },
     permissions: ["geolocation"],
-    reducedMotion: "no-preference",
+    contextOptions: { reducedMotion: "no-preference" },
     viewport: { width: 393, height: 800 },
     hasTouch: true,
     isMobile: true,

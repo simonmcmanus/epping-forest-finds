@@ -282,7 +282,7 @@ function expectOneHideOneReveal(pins) {
 }
 
 test.describe("Zoom gestures hide the pins and bring them back together", () => {
-  test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"], reducedMotion: "no-preference" });
+  test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"], contextOptions: { reducedMotion: "no-preference" } });
 
   async function openNearby(page, path = "/nearby") {
     await setup(page, path);
@@ -647,7 +647,7 @@ test.describe("Zoom gestures hide the pins and bring them back together", () => 
 });
 
 test.describe("The map-scale wheel zoom hides the pins the same way", () => {
-  test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"], reducedMotion: "no-preference" });
+  test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"], contextOptions: { reducedMotion: "no-preference" } });
 
   test("with no radius to resize (a selection or search is open) a run of wheel notches is one hide and one reveal", async ({ page }) => {
     await setup(page);
@@ -716,7 +716,7 @@ test.describe("Panning keeps the pins and does not recalculate them", () => {
 });
 
 test.describe("Programmatic camera moves pause regrouping like a zoom gesture", () => {
-  test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"], reducedMotion: "no-preference" });
+  test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"], contextOptions: { reducedMotion: "no-preference" } });
 
   async function openNearby(page) {
     await setup(page);

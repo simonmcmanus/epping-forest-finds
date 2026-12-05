@@ -17,6 +17,12 @@ function refreshOpenSearchResults() {
   if (state.searchScreenOpen && typeof renderSearchResults === "function") renderSearchResults();
 }
 
+// Your Finds names each tree from the loaded tree data ("Tree #N" and the plain tree icon until then), so the
+// open Community screen redraws its log when that data lands: the same redraw its outbox:change listener makes.
+function refreshOpenCommunityLog() {
+  if (document.getElementById("communityContributions") && typeof communityRenderContributions === "function") communityRenderContributions();
+}
+
 // A fix that arrived while trees loaded skipped the walking radius grow-back (js/nav.js). Re-run it
 // once the trees are in state (not at the "done" step, which fires before they are: the ring would
 // still read as empty). Only with a real fix, as before: without one nothing ever grew the ring.
@@ -221,6 +227,7 @@ async function loadMapData() {
     state.namedTreeStoriesByName = buildNamedTreeStoryIndex(treeData.historicalNamedTreeEnrichment);
     // The "done" step above ran before these trees existed, so Search re-runs against them here.
     refreshOpenSearchResults();
+    refreshOpenCommunityLog();
 
     // A first GPS fix can arrive before the tree chunks. Re-derive the nearest tree once those
     // chunks land so location-triggered experiences, including the first-visit adventure, do not
