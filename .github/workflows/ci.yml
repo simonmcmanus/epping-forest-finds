@@ -360,6 +360,35 @@ jobs:
               ? process.env.REVIEW_SESSION : 'unavailable';
             await core.summary.addRaw(`Claude review: ${expected}\nBase: ${base}\nModel: sonnet; turn limit: 60\n${index}\nSession: ${session}\n`).write();
 
+  stacked-pr:
+    # Fails a PR whose history contains another open PR's head commit. Not a required check.
+    name: Not stacked on another PR
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Check for a stacked PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          gh pr list --repo "$GITHUB_REPOSITORY" --state open --limit 200 --json number,headRefOid > "$RUNNER_TEMP/open-prs.json"
+          # Fetch each other open PR head (fork heads too) so ancestry can be checked locally.
+          for n in $(node -e 'for (const p of JSON.parse(require("fs").readFileSync(process.argv[1]))) console.log(p.number)' "$RUNNER_TEMP/open-prs.json"); do
+            [ "$n" = "$NUMBER" ] || git fetch --no-tags --quiet origin "refs/pull/$n/head" || echo "Could not fetch #$n"
+          done
+          node scripts/check-stacked-pr.js --number "$NUMBER" --head "$HEAD_SHA" --base "$BASE_SHA" --prs "$RUNNER_TEMP/open-prs.json"
+
   unit:
     name: Unit tests
     runs-on: ubuntu-latest
