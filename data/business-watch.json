@@ -110,6 +110,26 @@
       "signal": "new",
       "source": "fsa"
     },
+    "fsa/1109331": {
+      "confident": true,
+      "detail": {
+        "address": "31 Rowden Park Gardens Chingford Road, Chingford, London, E4 8SB",
+        "authority": "Waltham Forest",
+        "businessType": "Retailers - other",
+        "category": "convenience",
+        "fhrsId": 1109331,
+        "lat": 51.6055123,
+        "lon": -0.0163362,
+        "name": "RK Local Express",
+        "ratingDate": "2026-10-28T00:00:00"
+      },
+      "firstSeen": "2026-12-05",
+      "lastSeen": "2026-12-05",
+      "name": "RK Local Express",
+      "runs": 1,
+      "signal": "new",
+      "source": "fsa"
+    },
     "fsa/1109332": {
       "confident": false,
       "detail": {
@@ -1685,9 +1705,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-11-28",
+      "lastSeen": "2026-12-05",
       "name": "Baden-Powell Bust",
-      "runs": 24,
+      "runs": 25,
       "signal": "missing",
       "source": "osm"
     },
@@ -1704,9 +1724,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-11-28",
+      "lastSeen": "2026-12-05",
       "name": "The Chief\u2019s Drum",
-      "runs": 24,
+      "runs": 25,
       "signal": "missing",
       "source": "osm"
     },
@@ -1723,9 +1743,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-11-28",
+      "lastSeen": "2026-12-05",
       "name": "Baden-Powell Statue",
-      "runs": 24,
+      "runs": 25,
       "signal": "missing",
       "source": "osm"
     },
@@ -1742,9 +1762,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-11-28",
+      "lastSeen": "2026-12-05",
       "name": null,
-      "runs": 24,
+      "runs": 25,
       "signal": "missing",
       "source": "osm"
     },
@@ -1761,9 +1781,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-10-16",
-      "lastSeen": "2026-11-28",
+      "lastSeen": "2026-12-05",
       "name": "Shake a Shake",
-      "runs": 15,
+      "runs": 16,
       "signal": "missing",
       "source": "osm"
     },
@@ -1780,9 +1800,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-11-28",
+      "lastSeen": "2026-12-05",
       "name": null,
-      "runs": 24,
+      "runs": 25,
       "signal": "missing",
       "source": "osm"
     },
@@ -1827,9 +1847,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-10-31",
-      "lastSeen": "2026-11-28",
+      "lastSeen": "2026-12-05",
       "name": "Gjana Bakery",
-      "runs": 7,
+      "runs": 8,
       "signal": "missing",
       "source": "osm"
     },
@@ -1874,9 +1894,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-11-28",
+      "lastSeen": "2026-12-05",
       "name": null,
-      "runs": 24,
+      "runs": 25,
       "signal": "missing",
       "source": "osm"
     },
@@ -1893,9 +1913,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-11-14",
-      "lastSeen": "2026-11-28",
+      "lastSeen": "2026-12-05",
       "name": "Capital Fruit Market",
-      "runs": 5,
+      "runs": 6,
       "signal": "missing",
       "source": "osm"
     },
@@ -1960,9 +1980,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-11-28",
+      "lastSeen": "2026-12-05",
       "name": null,
-      "runs": 24,
+      "runs": 25,
       "signal": "missing",
       "source": "osm"
     },
@@ -2022,32 +2042,6 @@
       "signal": "changed",
       "source": "osm"
     },
-    "node/318696718": {
-      "confident": true,
-      "detail": {
-        "address": "104 Cann Hall Road London E11 3NH",
-        "category": "cafe",
-        "id": "node/318696718",
-        "lat": 51.5550326,
-        "lon": 0.009934,
-        "name": "The Gilded Lounge",
-        "openingHours": null,
-        "osmId": 318696718,
-        "osmType": "node",
-        "phone": null,
-        "previousCategory": "cafe",
-        "previousName": "Tres Marias",
-        "reason": "now trading as The Gilded Lounge",
-        "status": "open",
-        "website": null
-      },
-      "firstSeen": "2026-11-19",
-      "lastSeen": "2026-11-28",
-      "name": "The Gilded Lounge",
-      "runs": 3,
-      "signal": "changed",
-      "source": "osm"
-    },
     "node/4313670399": {
       "confident": true,
       "detail": {
@@ -2061,9 +2055,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-11-28",
+      "lastSeen": "2026-12-05",
       "name": null,
-      "runs": 24,
+      "runs": 25,
       "signal": "missing",
       "source": "osm"
     },
@@ -2080,9 +2074,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-11-28",
+      "lastSeen": "2026-12-05",
       "name": null,
-      "runs": 24,
+      "runs": 25,
       "signal": "missing",
       "source": "osm"
     },
@@ -2123,9 +2117,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-11-28",
+      "lastSeen": "2026-12-05",
       "name": null,
-      "runs": 24,
+      "runs": 25,
       "signal": "missing",
       "source": "osm"
     },
@@ -2142,9 +2136,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-11-28",
+      "lastSeen": "2026-12-05",
       "name": "Tesco Express",
-      "runs": 24,
+      "runs": 25,
       "signal": "missing",
       "source": "osm"
     },
@@ -2189,9 +2183,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-10-08",
-      "lastSeen": "2026-11-28",
+      "lastSeen": "2026-12-05",
       "name": "Mr Bakery",
-      "runs": 18,
+      "runs": 19,
       "signal": "missing",
       "source": "osm"
     },
@@ -2208,9 +2202,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-11-28",
+      "lastSeen": "2026-12-05",
       "name": "Loughton BBQ",
-      "runs": 24,
+      "runs": 25,
       "signal": "missing",
       "source": "osm"
     },
@@ -2255,9 +2249,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-11-28",
+      "lastSeen": "2026-12-05",
       "name": "Bishops",
-      "runs": 24,
+      "runs": 25,
       "signal": "missing",
       "source": "osm"
     },
@@ -2302,9 +2296,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-11-28",
+      "lastSeen": "2026-12-05",
       "name": "El Cafecito/Belle Juin",
-      "runs": 24,
+      "runs": 25,
       "signal": "missing",
       "source": "osm"
     },
@@ -2321,9 +2315,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-11-28",
+      "lastSeen": "2026-12-05",
       "name": null,
-      "runs": 24,
+      "runs": 25,
       "signal": "missing",
       "source": "osm"
     },
@@ -2340,9 +2334,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-11-28",
+      "lastSeen": "2026-12-05",
       "name": null,
-      "runs": 24,
+      "runs": 25,
       "signal": "missing",
       "source": "osm"
     },
@@ -2359,9 +2353,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-11-28",
+      "lastSeen": "2026-12-05",
       "name": "High Beech Kiosk",
-      "runs": 24,
+      "runs": 25,
       "signal": "missing",
       "source": "osm"
     },
@@ -2406,9 +2400,9 @@
         "osmType": "relation"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-11-28",
+      "lastSeen": "2026-12-05",
       "name": null,
-      "runs": 24,
+      "runs": 25,
       "signal": "missing",
       "source": "osm"
     },
@@ -2425,9 +2419,9 @@
         "osmType": "relation"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-11-28",
+      "lastSeen": "2026-12-05",
       "name": "Ripley Grange",
-      "runs": 24,
+      "runs": 25,
       "signal": "missing",
       "source": "osm"
     },
@@ -2444,9 +2438,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-11-28",
+      "lastSeen": "2026-12-05",
       "name": null,
-      "runs": 24,
+      "runs": 25,
       "signal": "missing",
       "source": "osm"
     },
@@ -2477,9 +2471,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-11-28",
+      "lastSeen": "2026-12-05",
       "name": null,
-      "runs": 24,
+      "runs": 25,
       "signal": "missing",
       "source": "osm"
     },
@@ -2496,9 +2490,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-11-28",
+      "lastSeen": "2026-12-05",
       "name": null,
-      "runs": 24,
+      "runs": 25,
       "signal": "missing",
       "source": "osm"
     },
@@ -2515,9 +2509,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-11-28",
+      "lastSeen": "2026-12-05",
       "name": "Drinking Fountain",
-      "runs": 24,
+      "runs": 25,
       "signal": "missing",
       "source": "osm"
     },
@@ -2534,9 +2528,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-11-28",
+      "lastSeen": "2026-12-05",
       "name": "The Pigsty",
-      "runs": 24,
+      "runs": 25,
       "signal": "missing",
       "source": "osm"
     },
@@ -2553,9 +2547,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-11-28",
+      "lastSeen": "2026-12-05",
       "name": "Eccles (Baden-Powell\u2019s Caravan)",
-      "runs": 24,
+      "runs": 25,
       "signal": "missing",
       "source": "osm"
     },
@@ -2572,9 +2566,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-11-28",
+      "lastSeen": "2026-12-05",
       "name": "Columbarium",
-      "runs": 24,
+      "runs": 25,
       "signal": "missing",
       "source": "osm"
     },
@@ -2591,9 +2585,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-11-28",
+      "lastSeen": "2026-12-05",
       "name": "Promise Path",
-      "runs": 24,
+      "runs": 25,
       "signal": "missing",
       "source": "osm"
     },
@@ -2638,9 +2632,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-11-28",
+      "lastSeen": "2026-12-05",
       "name": null,
-      "runs": 24,
+      "runs": 25,
       "signal": "missing",
       "source": "osm"
     },
@@ -2657,9 +2651,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-11-28",
+      "lastSeen": "2026-12-05",
       "name": null,
-      "runs": 24,
+      "runs": 25,
       "signal": "missing",
       "source": "osm"
     },
@@ -2676,9 +2670,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-11-28",
+      "lastSeen": "2026-12-05",
       "name": null,
-      "runs": 24,
+      "runs": 25,
       "signal": "missing",
       "source": "osm"
     },
@@ -2719,9 +2713,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-11-28",
+      "lastSeen": "2026-12-05",
       "name": "The Larder at the Butler's Retreat",
-      "runs": 24,
+      "runs": 25,
       "signal": "missing",
       "source": "osm"
     },
@@ -2738,9 +2732,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-11-28",
+      "lastSeen": "2026-12-05",
       "name": "Manor House",
-      "runs": 24,
+      "runs": 25,
       "signal": "missing",
       "source": "osm"
     },
@@ -2757,9 +2751,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-11-28",
+      "lastSeen": "2026-12-05",
       "name": "Dower House",
-      "runs": 24,
+      "runs": 25,
       "signal": "missing",
       "source": "osm"
     },
@@ -2776,9 +2770,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-11-28",
+      "lastSeen": "2026-12-05",
       "name": "Arabin House",
-      "runs": 24,
+      "runs": 25,
       "signal": "missing",
       "source": "osm"
     },
@@ -2851,9 +2845,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-11-28",
+      "lastSeen": "2026-12-05",
       "name": "The Black Cottage",
-      "runs": 24,
+      "runs": 25,
       "signal": "missing",
       "source": "osm"
     },
@@ -2870,9 +2864,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-11-28",
+      "lastSeen": "2026-12-05",
       "name": "City of London Cemetery and Crematorium",
-      "runs": 24,
+      "runs": 25,
       "signal": "missing",
       "source": "osm"
     },
@@ -2917,9 +2911,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-11-28",
+      "lastSeen": "2026-12-05",
       "name": null,
-      "runs": 24,
+      "runs": 25,
       "signal": "missing",
       "source": "osm"
     },
@@ -2936,9 +2930,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-11-28",
+      "lastSeen": "2026-12-05",
       "name": null,
-      "runs": 24,
+      "runs": 25,
       "signal": "missing",
       "source": "osm"
     },
@@ -2983,9 +2977,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-11-28",
+      "lastSeen": "2026-12-05",
       "name": "St Nicholas' Chapel",
-      "runs": 24,
+      "runs": 25,
       "signal": "missing",
       "source": "osm"
     },
@@ -3002,9 +2996,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-11-28",
+      "lastSeen": "2026-12-05",
       "name": "Copped Hall Temple",
-      "runs": 24,
+      "runs": 25,
       "signal": "missing",
       "source": "osm"
     },
@@ -3021,9 +3015,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-11-28",
+      "lastSeen": "2026-12-05",
       "name": "Double Bubble",
-      "runs": 24,
+      "runs": 25,
       "signal": "missing",
       "source": "osm"
     },
@@ -3068,9 +3062,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-11-28",
+      "lastSeen": "2026-12-05",
       "name": null,
-      "runs": 24,
+      "runs": 25,
       "signal": "missing",
       "source": "osm"
     },
@@ -3115,9 +3109,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-11-28",
+      "lastSeen": "2026-12-05",
       "name": null,
-      "runs": 24,
+      "runs": 25,
       "signal": "missing",
       "source": "osm"
     },
@@ -3134,9 +3128,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-11-28",
+      "lastSeen": "2026-12-05",
       "name": "The Warren",
-      "runs": 24,
+      "runs": 25,
       "signal": "missing",
       "source": "osm"
     },
@@ -3153,9 +3147,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-11-28",
+      "lastSeen": "2026-12-05",
       "name": null,
-      "runs": 24,
+      "runs": 25,
       "signal": "missing",
       "source": "osm"
     },
@@ -3172,9 +3166,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-11-28",
+      "lastSeen": "2026-12-05",
       "name": "The Farm",
-      "runs": 24,
+      "runs": 25,
       "signal": "missing",
       "source": "osm"
     },
@@ -3287,9 +3281,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-11-28",
+      "lastSeen": "2026-12-05",
       "name": null,
-      "runs": 24,
+      "runs": 25,
       "signal": "missing",
       "source": "osm"
     },
@@ -3306,9 +3300,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-11-28",
+      "lastSeen": "2026-12-05",
       "name": "The Royal Regency",
-      "runs": 24,
+      "runs": 25,
       "signal": "missing",
       "source": "osm"
     },
@@ -3325,9 +3319,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-11-28",
+      "lastSeen": "2026-12-05",
       "name": null,
-      "runs": 24,
+      "runs": 25,
       "signal": "missing",
       "source": "osm"
     },
@@ -3344,9 +3338,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-11-28",
+      "lastSeen": "2026-12-05",
       "name": "Ladderstile Farmhouse",
-      "runs": 24,
+      "runs": 25,
       "signal": "missing",
       "source": "osm"
     },
@@ -3363,9 +3357,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-11-28",
+      "lastSeen": "2026-12-05",
       "name": null,
-      "runs": 24,
+      "runs": 25,
       "signal": "missing",
       "source": "osm"
     },
@@ -3382,9 +3376,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-11-28",
+      "lastSeen": "2026-12-05",
       "name": "Park Cottage",
-      "runs": 24,
+      "runs": 25,
       "signal": "missing",
       "source": "osm"
     },
@@ -3401,9 +3395,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-11-28",
+      "lastSeen": "2026-12-05",
       "name": null,
-      "runs": 24,
+      "runs": 25,
       "signal": "missing",
       "source": "osm"
     },
@@ -3420,9 +3414,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-11-28",
+      "lastSeen": "2026-12-05",
       "name": null,
-      "runs": 24,
+      "runs": 25,
       "signal": "missing",
       "source": "osm"
     },
@@ -3439,9 +3433,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-11-28",
+      "lastSeen": "2026-12-05",
       "name": "Pakes Farmhouse",
-      "runs": 24,
+      "runs": 25,
       "signal": "missing",
       "source": "osm"
     },
@@ -3458,9 +3452,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-11-28",
+      "lastSeen": "2026-12-05",
       "name": "The Cottage",
-      "runs": 24,
+      "runs": 25,
       "signal": "missing",
       "source": "osm"
     },
@@ -3477,9 +3471,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-11-28",
+      "lastSeen": "2026-12-05",
       "name": "Heathfield Cottage",
-      "runs": 24,
+      "runs": 25,
       "signal": "missing",
       "source": "osm"
     },
@@ -3496,9 +3490,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-11-28",
+      "lastSeen": "2026-12-05",
       "name": "Baldocks",
-      "runs": 24,
+      "runs": 25,
       "signal": "missing",
       "source": "osm"
     },
@@ -3543,9 +3537,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-11-28",
+      "lastSeen": "2026-12-05",
       "name": null,
-      "runs": 24,
+      "runs": 25,
       "signal": "missing",
       "source": "osm"
     }
@@ -3693,14 +3687,14 @@
   ],
   "sources": {
     "fsa": {
-      "checkedAt": "2026-12-01",
-      "population": 922
+      "checkedAt": "2026-12-05",
+      "population": 932
     },
     "osm": {
-      "checkedAt": "2026-11-28",
-      "population": 2581
+      "checkedAt": "2026-12-05",
+      "population": 2582
     }
   },
-  "updatedAt": "2026-12-01",
+  "updatedAt": "2026-12-05",
   "version": 1
 }
