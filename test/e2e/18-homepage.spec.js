@@ -577,8 +577,22 @@ test.describe("the marketing homepage", () => {
     expect(requests).toHaveLength(2);
   });
 
+  test("snapshot: homepage sign-up, \"You\u2019re on the list\" confirmation", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.route("**/api/subscribe", route => route.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true}' }));
+    await page.goto("/");
+    await page.fill("#email", "walker@example.com");
+    await page.getByRole("button", { name: "Email me updates" }).click();
+    const heading = page.locator("#confirmationHeading");
+    await expect(heading).toBeVisible();
+    await expect(heading).toHaveText("You\u2019re on the list");
+    await expect(page.locator("#signupConfirmation")).not.toContainText("inbox");
+    await expect.poll(() => page.locator("#signup").evaluate(el => el.getAnimations({ subtree: true }).filter(a => a.playState === "running" || a.pending).length)).toBe(0);
+    await expect(page.locator("#signup")).toHaveScreenshot("homepage-signup-confirmation.png");
+  });
+
   for (const reducedMotion of ["reduce", "no-preference"]) {
-    test(`replaces the signup form with focused inbox guidance (motion: ${reducedMotion})`, async ({ page }) => {
+    test(`replaces the signup form with a focused "You’re on the list" confirmation (motion: ${reducedMotion})`, async ({ page }) => {
       await page.emulateMedia({ reducedMotion });
       let payload;
       await page.route("**/api/subscribe", route => {
@@ -594,22 +608,14 @@ test.describe("the marketing homepage", () => {
       await expect(page.locator("#signupEntry")).toBeHidden();
       await expect(page.locator("#signupForm")).toBeHidden();
       await expect(page.locator("#confirmationHeading")).toBeFocused();
-      await expect(confirmation).toContainText("Step 2 of 2");
-      const reminder = confirmation.locator(".inbox-reminder");
-      await expect(reminder).toBeVisible();
-      await expect(reminder).toHaveText("Don’t forget");
-      await expect(reminder.locator("svg")).toHaveCSS("animation-name", reducedMotion === "reduce" ? "none" : "inbox-remind");
-      if (reducedMotion !== "reduce") await expect(reminder.locator("svg")).toHaveCSS("animation-iteration-count", "1");
-      await expect(confirmation.locator(".inbox-step-badge")).toHaveText("2");
-      await expect(confirmation.locator(".inbox-step-badge")).toBeVisible();
-      await expect(page.locator("#confirmationHeading")).toHaveText("Confirm your email to finish");
-      await expect(confirmation).toContainText("Check your inbox");
-      await expect(confirmation).toContainText("Confirm my email");
-      await expect(confirmation).toContainText("Epping Forest Finds");
-      await expect(confirmation).toContainText("spam or junk");
+      await expect(page.locator("#confirmationHeading")).toHaveText("You’re on the list");
+      await expect(confirmation).toContainText("subscribed");
+      await expect(confirmation).toContainText("unsubscribe from any email");
+      await expect(confirmation).not.toContainText("Step 2 of 2");
+      await expect(confirmation).not.toContainText("Confirm my email");
+      await expect(confirmation.locator("a")).toHaveCount(0);
       await expect(confirmation).toBeInViewport();
       expect(payload).toEqual({ email: "walker@example.com", consent: true, website: "" });
-      await expect(page.getByText("After signing up, check your inbox", { exact: false })).toHaveCount(0);
       const iconMotion = await confirmation.locator("img").evaluate(el => ({
         name: getComputedStyle(el).animationName,
         iterations: getComputedStyle(el).animationIterationCount

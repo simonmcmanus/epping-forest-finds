@@ -1,22 +1,26 @@
 /**
  * Mailing-list sign-up endpoint for the marketing homepage.
  *
- * The browser posts here; this function calls EmailOctopus. The API key never
+ * The browser posts here; this function creates the contact in Brevo (single opt-in: the visitor is
+ * added to the list straight away, with the consent wording and time recorded). The API key never
  * reaches the client, and the form never posts to a third party directly.
  *
- * EmailOctopus is configured for double opt-in. A new contact gets a
- * confirmation email, while an existing contact returns 409 without resending
- * one, so the browser uses the same neutral success wording for both cases.
+ * An existing contact is answered with the same neutral success so the response does not reveal
+ * membership. updateEnabled is false so a repeat sign-up can never overwrite an existing consent record.
  *
  * See spec/spec-marketing.md section 9.
  */
 
 "use strict";
 
-const API_BASE = "https://api.emailoctopus.com/lists";
+const API_BASE = "https://api.brevo.com/v3";
 
-const API_KEY = process.env.EMAILOCTOPUS_API_KEY || "";
-const LIST_ID = process.env.EMAILOCTOPUS_LIST_ID || "";
+const API_KEY = process.env.BREVO_API_KEY || "";
+const LIST_ID = process.env.BREVO_LIST_ID || "";
+
+function requestId(context) {
+  return (context && context.awsRequestId) || "unknown";
+}
 
 // The exact wording the subscriber consented to, recorded alongside the
 // address so the consent record survives later copy changes.
@@ -25,7 +29,7 @@ const CONSENT_WORDING =
 
 /**
  * Deliberately permissive: one @, something either side, a dot in the domain.
- * Stricter patterns reject real addresses, and EmailOctopus validates properly
+ * Stricter patterns reject real addresses, and Brevo validates properly
  * anyway. This only catches obvious rubbish before we make a network call.
  */
 function isPlausibleEmail(value) {
@@ -95,11 +99,11 @@ exports.handler = async (event, context) => {
   // Silently accept anything that looks automated: telling a bot it was
   // detected only teaches it what to change.
   if (looksAutomated(payload)) {
-    log("silently accepted honeypot submission without contacting EmailOctopus");
+    log("silently accepted honeypot submission without contacting Brevo");
     return response(200, { ok: true });
   }
 
-  if (!API_KEY || !LIST_ID) {
+  if (!API_KEY || !LIST_ID || !Number.isInteger(Number(LIST_ID))) {
     console.error(
       `subscribe [${(context && context.awsRequestId) || "unknown"}]: configuration unavailable ` +
         `(apiKey=${API_KEY ? "present" : "missing"}, listId=${LIST_ID ? "present" : "missing"})`
@@ -110,50 +114,48 @@ exports.handler = async (event, context) => {
   const email = payload.email.trim();
 
   try {
-    const upstream = await fetch(`${API_BASE}/${encodeURIComponent(LIST_ID)}/contacts`, {
+    const upstream = await fetch(`${API_BASE}/contacts`, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${API_KEY}`,
-      },
+      headers: { "Content-Type": "application/json", Accept: "application/json", "api-key": API_KEY },
       body: JSON.stringify({
-        email_address: email,
-        fields: { ConsentWording: CONSENT_WORDING },
-        tags: ["alpha-waitlist"],
-        status: "pending",
+        email,
+        listIds: [Number(LIST_ID)],
+        attributes: { CONSENT_WORDING, CONSENT_AT: new Date().toISOString() },
+        updateEnabled: false,
       }),
     });
 
-    // An address already on the list is not an error the caller should learn
-    // about: a response that distinguishes "new" from "already subscribed"
-    // turns this endpoint into a way to test whether an address is a member.
+    // Log the status code only: never the key, the address or Brevo's response text.
     if (upstream.ok) {
-      log(`EmailOctopus created contact with status ${upstream.status}; confirmation requested`);
+      log(`Brevo accepted the sign-up with status ${upstream.status}`);
       return response(200, { ok: true });
     }
 
-    if (upstream.status === 409) {
-      log("EmailOctopus reported an existing contact; no new confirmation was sent");
+    let code = "";
+    try {
+      const detail = await upstream.json();
+      code = detail && typeof detail.code === "string" ? detail.code : "";
+    } catch {
+      code = "";
+    }
+    console.error(`subscribe [${requestId(context)}]: Brevo responded ${upstream.status}`);
+
+    // UNVERIFIED: Brevo's real response for a contact that already exists is not confirmed. Create
+    // Contact documents 400 duplicate_parameter (with updateEnabled false), so that is treated as the
+    // existing-contact answer. It gets the same neutral success as a new address, so this endpoint
+    // cannot be used to test whether an address is a member. Confirm against a live account.
+    if (upstream.status === 400 && code === "duplicate_parameter") {
+      log("Brevo reported an existing contact; existing record left untouched");
       return response(200, { ok: true });
     }
-
-    const detail = await upstream.text();
-    console.error(
-      `subscribe [${(context && context.awsRequestId) || "unknown"}]: ` +
-        `EmailOctopus responded ${upstream.status}: ${detail.slice(0, 500)}`
-    );
-    // EmailOctopus refusing the address itself (400 or 422) is the visitor's to fix: say so, rather than
-    // telling them to retry an address that will fail the same way. Any other refusal (a bad key, a
-    // rate limit, a server fault) is ours or temporary, so it reads as unavailable.
-    if (upstream.status === 400 || upstream.status === 422) {
+    // Brevo refusing the address itself is the visitor's to fix. Any other refusal (bad key, rate
+    // limit, server fault) is ours or temporary, so it reads as unavailable.
+    if (upstream.status === 400 && code === "invalid_parameter") {
       return response(400, { error: "We could not add that address. Please check it and try again." });
     }
     return response(502, { error: "Sign-up is temporarily unavailable. Please try again later." });
-  } catch (error) {
-    console.error(
-      `subscribe [${(context && context.awsRequestId) || "unknown"}]: request failed: ` +
-        `${error && error.message}`
-    );
+  } catch {
+    console.error(`subscribe [${requestId(context)}]: request to Brevo failed`);
     return response(502, { error: "Sign-up is temporarily unavailable. Please try again later." });
   }
 };
