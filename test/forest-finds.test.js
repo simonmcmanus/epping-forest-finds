@@ -7922,6 +7922,14 @@ test("while the pins fade out they are painted where the ground is but are never
 // Runs `run` with the camera tween's animation frames driven by hand (`stepCamera(ms)` runs the
 // pending tween frame at that timestamp) and the app clock frozen (`at(ms)`), so a test sees each
 // frame the user would.
+// Steps the camera in ~30ms frames from `from` until its move has landed (a frame counts as at most ~34ms of a
+// move, so a landing takes many frames, not one long one). Returns the clock it landed at.
+function landCamera(stepCamera, from) {
+  let now = from;
+  while (app.state.viewportAnimationTo != null && now < from + 4000) { now += 30; stepCamera(now); }
+  return now;
+}
+
 function withCameraFrames(run) {
   const queued = new Map();
   let nextId = 0;
@@ -8000,7 +8008,8 @@ test("while a zooming camera move is in flight the pins stay frozen on their gro
       assert.equal(app.mapMarkersToPaint(app.worldToScreen, false).length, 0, "once faded, nothing is painted mid-move");
       assert.equal(counts.buildMapMarkers, 0, "no grouping happens during the move");
       assert.equal(counts.buildNearbyIconLookup, 0, "no icon lookup is rebuilt during the move");
-      stepCamera(600);
+      // A frame counts as at most ~34ms of the move, so a landing takes many frames, not one long one.
+      for (let at = 330; app.state.viewportAnimationTo != null && at < 3000; at += 30) stepCamera(at);
       assert.equal(app.markerGroupingPaused(), false, "the move has landed");
       assert.ok(app.buildActiveMapMarkers(app.worldToScreen, false).length > 0, "the fresh set is built once it lands");
       assert.equal(counts.buildMapMarkers, 1, "and is built exactly once");
@@ -8060,15 +8069,17 @@ test("a second camera move starting mid-fade or mid-reveal continues from the cu
     assert.ok(Math.abs(app.mapPinFadeOpacity() - midFade) < 1e-9, "no jump when the next move replaces it");
     assert.equal(app.markerGroupingPaused(), true, "still one continuous pause");
     stepCamera(60);
-    stepCamera(1000);
+    // A frame counts as at most ~34ms of the move, so it lands over many frames, not one long one.
+    let landedAt = 60;
+    while (app.state.viewportAnimationTo != null && landedAt < 3000) { landedAt += 30; stepCamera(landedAt); }
     assert.equal(app.markerGroupingPaused(), false);
-    at(1100);
+    at(landedAt + 100);
     const midReveal = app.mapPinFadeOpacity();
     assert.ok(midReveal > 0 && midReveal < 1, "mid-reveal");
     app.moveCamera({ scale: 1.2, tx: 0, ty: 0 }, 600);
     assert.ok(Math.abs(app.mapPinFadeOpacity() - midReveal) < 1e-9, "a move starting mid-reveal hides from where it is");
     app.stopViewportAnimation();
-    at(3000);
+    at(landedAt + 3000);
     assert.equal(app.mapPinFadeOpacity(), 1);
   });
 });
@@ -8093,16 +8104,16 @@ test("a camera move overlapping a zoom gesture is one hide and one reveal, which
         at(300);
         assert.equal(app.mapPinFadeOpacity(), 0, "the move still holds the pins hidden");
         assert.equal(app.markerGroupingPaused(), true);
-        stepCamera(600);
+        landCamera(stepCamera, 300);
       } else {
-        stepCamera(600);
-        at(700);
+        const landed = landCamera(stepCamera, 200);
+        at(landed + 100);
         assert.equal(app.mapPinFadeOpacity(), 0, "the gesture still holds the pins hidden");
         assert.equal(app.markerGroupingPaused(), true);
         app.endNearbyRadiusPinch();
       }
       assert.equal(app.markerGroupingPaused(), false);
-      at(2000);
+      at(6000);
       assert.equal(app.mapPinFadeOpacity(), 1, "one reveal at the end");
       assert.ok(app.buildActiveMapMarkers(app.worldToScreen, false).length > 0);
     });
@@ -8184,7 +8195,7 @@ test("a browse-origin slide overlapping a pure-pan camera tween keeps the pause 
     at(slideMs + 100);
     app.prepareCanvasForDraw();
     assert.equal(app.markerGroupingPaused(), true, "the slide has landed but the tween is still flying");
-    stepCamera(slideMs + 400);
+    landCamera(stepCamera, slideMs + 100);
     assert.equal(app.markerGroupingPaused(), false, "the last leg has landed");
     at(slideMs + 5000);
     assert.equal(app.mapPinFadeOpacity(), 1);
@@ -8297,7 +8308,7 @@ test("with reduced motion a zooming camera move hides the pins at once and shows
       app.moveCamera({ scale: 2, tx: 0, ty: 0 }, 600);
       assert.equal(app.mapPinFadeOpacity(), 0, "hidden straight away");
       stepCamera(0);
-      stepCamera(600);
+      landCamera(stepCamera, 0);
       assert.equal(app.mapPinFadeOpacity(), 1, "shown straight away on landing");
       assert.ok(app.buildActiveMapMarkers(app.worldToScreen, false).length > 0);
     });

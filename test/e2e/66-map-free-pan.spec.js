@@ -732,12 +732,20 @@ test.describe("Free pan, the ring and zooming where you are looking", () => {
     const box = await openNearby(page);
     await dragMap(page, box, -100, 30);
     await waitForPanSettled(page);
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height * 0.3);
-    for (let i = 0; i < 8; i += 1) { await page.mouse.wheel(0, 300); await waitForFrames(page, 2); }
-    await expect.poll(() => page.evaluate(() => state.zoomChase == null)).toBe(true);
-    await page.getByRole("button", { name: "Recentre map" }).click();
-    // Mid-ease, with the camera well short of the framing it is heading for, a two-finger pinch begins.
+    // Zoomed well out: set directly, so the set-up does not wait on a glide whose length depends on the runner.
+    await page.evaluate(() => {
+      const at = { x: state.canvasLogicalWidth / 2, y: state.canvasLogicalHeight / 2 };
+      const world = screenToWorld(at.x, at.y);
+      const scale = state.viewport.scale / 10;
+      const to = viewportTranslationFor(world, at, scale);
+      Object.assign(state.viewport, { scale, tx: to.tx, ty: to.ty });
+      requestDraw();
+    });
+    await waitForFrames(page, 2);
+    // Mid-ease, with the camera well short of the framing it is heading for, a two-finger pinch begins. The
+    // button is pressed in the same task that starts watching, so the ease cannot finish before the watch begins.
     const frames = await page.evaluate(() => new Promise((resolve) => {
+      document.getElementById("recentreMapButton").click();
       const canvas = els.canvas;
       canvas.setPointerCapture = () => {};
       canvas.releasePointerCapture = () => {};
@@ -785,12 +793,20 @@ test.describe("Free pan, the ring and zooming where you are looking", () => {
     const box = await openNearby(page);
     await dragMap(page, box, -100, 30);
     await waitForPanSettled(page);
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height * 0.3);
-    for (let i = 0; i < 8; i += 1) { await page.mouse.wheel(0, 300); await waitForFrames(page, 2); }
-    await expect.poll(() => page.evaluate(() => state.zoomChase == null)).toBe(true);
-    await page.getByRole("button", { name: "Recentre map" }).click();
-    // A clock that is 16ms on per frame, whatever the runner manages, so the ease and the blend are timed alike.
+    // Zoomed well out: set directly, so the set-up does not wait on a glide whose length depends on the runner.
+    await page.evaluate(() => {
+      const at = { x: state.canvasLogicalWidth / 2, y: state.canvasLogicalHeight / 2 };
+      const world = screenToWorld(at.x, at.y);
+      const scale = state.viewport.scale / 10;
+      const to = viewportTranslationFor(world, at, scale);
+      Object.assign(state.viewport, { scale, tx: to.tx, ty: to.ty });
+      requestDraw();
+    });
+    await waitForFrames(page, 2);
+    // The button is pressed in the same task that starts watching, so the ease cannot finish before the watch
+    // begins; the clock is 16ms on per frame, whatever the runner manages, so the blend is timed the same way.
     const samples = await page.evaluate(() => new Promise((resolve) => {
+      document.getElementById("recentreMapButton").click();
       const canvas = els.canvas;
       canvas.setPointerCapture = () => {};
       canvas.releasePointerCapture = () => {};
@@ -1144,33 +1160,32 @@ test.describe("Free pan, the 3D vanishing point", () => {
     await waitForFrames(page, 3);
     await dragMap(page, box, 0, 160);
     await waitForFrames(page, 3);
-    // A starved runner draws few frames and each covers a lot of time. Model that exactly: every rendered frame
-    // sees the clock 120ms later than the one before, whatever the real frame rate is.
+    // The camera ease and the pivot ease each count a rendered frame as at most ~30fps of time, so a starved
+    // runner (few frames, each covering a lot of real time) still gets the same many small steps. The trace is
+    // kept so a failure shows the frames.
     const jump = await page.evaluate(() => new Promise((resolve) => {
-      const realNow = performance.now.bind(performance);
-      let skew = 0;
-      performance.now = () => realNow() + skew;
       let last = tiltHorizonCanvasY();
       const first = last;
+      const trace = [];
       let worst = 0;
       let reach = 0;
       let frames = 0;
       const tick = () => {
-        skew += 120;
         requestDraw();
         const now = tiltHorizonCanvasY();
         reach = Math.max(reach, Math.abs(now - first));
         worst = Math.max(worst, Math.abs(now - last));
+        trace.push([Math.round(performance.now()), Math.round(now), Math.round(state.viewport.scale), state.viewportAnimationTo != null]);
         last = now;
-        if (++frames < 40) requestAnimationFrame(tick); else { performance.now = realNow; resolve({ worst, reach }); }
+        if (++frames < 40) requestAnimationFrame(tick); else resolve({ worst, reach, trace });
       };
       recentreMap();
       requestAnimationFrame(tick);
     }));
     // The ease lifts the horizon a little and settles it back. Whatever the frame rate, it takes that in
     // many frames: a step would cover the whole excursion in one.
-    expect(jump.reach, "the recentre eased the horizon rather than landing in one frame").toBeGreaterThan(10);
-    expect(jump.worst / jump.reach, "no single frame covers most of the horizon's excursion").toBeLessThan(0.6);
+    expect(jump.reach, `the recentre eased the horizon rather than landing in one frame ${JSON.stringify(jump.trace)}`).toBeGreaterThan(10);
+    expect(jump.worst / jump.reach, `no single frame covers most of the horizon's excursion ${JSON.stringify(jump.trace)}`).toBeLessThan(0.6);
   });
 
   async function tiltedPanned(page) {

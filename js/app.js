@@ -1848,6 +1848,7 @@ let _viewportTweenEased = 0;
 // can run between two of them; anything that eases against the wall clock and is drawn with the
 // tween's viewport (the camera origin slide) reads this instead, so the two always describe one instant.
 let _viewportTweenClock = null;
+const VIEWPORT_TWEEN_MAX_STEP_MS = 34;
 
 function moveCamera(targetViewport, durationMs, onComplete, options = {}) {
   let safeDuration = Math.max(MIN_VIEWPORT_ANIMATION_MS, Number(durationMs) || DEFAULT_VIEWPORT_ANIMATION_MS);
@@ -1985,6 +1986,11 @@ function moveCamera(targetViewport, durationMs, onComplete, options = {}) {
   state.viewportAnimationDuration = safeDuration;
   _tweenOwnedBySlide = ownedBySlide;
   _viewportTweenEased = 0;
+  // The tween's own clock counts at most ~30fps of time per frame (as the zoom chase does): a starved page
+  // or a long task lengthens the move instead of carrying the camera, and anything riding on the move (the
+  // pivot, the origin slide), most of the way in one rendered frame.
+  let tweenElapsed = 0;
+  let tweenLastStamp = null;
 
   const tick = (timestamp) => {
     // Keep the timestamp through rendering so a thrown frame cannot hide a stranded camera.
@@ -1998,9 +2004,10 @@ function moveCamera(targetViewport, durationMs, onComplete, options = {}) {
       state.viewportAnimationStartTime = timestamp;
     }
 
-    _viewportTweenClock = timestamp;
-    const elapsed = timestamp - state.viewportAnimationStartTime;
-    const progress = clamp(elapsed / state.viewportAnimationDuration, 0, 1);
+    if (tweenLastStamp != null) tweenElapsed += clamp(timestamp - tweenLastStamp, 0, VIEWPORT_TWEEN_MAX_STEP_MS);
+    tweenLastStamp = timestamp;
+    _viewportTweenClock = state.viewportAnimationStartTime + tweenElapsed;
+    const progress = clamp(tweenElapsed / state.viewportAnimationDuration, 0, 1);
     // Cubic ease-in-out: smooth acceleration then gentle deceleration
     const eased = progress < 0.5
       ? 4 * progress * progress * progress
