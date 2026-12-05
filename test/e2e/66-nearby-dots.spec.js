@@ -206,11 +206,10 @@ test.describe("Nearby numbered dots", () => {
     for (const tilted of [false, true]) {
       const mode = tilted ? "gentle tilt" : "flat";
 
-      test(`${scene} scene, ${mode}: the nearest finds are numbered dots by distance, in no badge, none touching, each by its find`, async ({ page }) => {
+      test(`${scene} scene, ${mode}: the nearest finds are dots with no number, in no badge, none touching, each by its find`, async ({ page }) => {
         await openScene(page, { scene, tilted });
         const { dpr, dots } = await readDots(page);
         expect(dots.length, "the nearest finds are drawn as dots").toBe(count);
-        expect(dots.map((dot) => dot.rank), "numbered 1 to n").toEqual(dots.map((_, i) => i + 1));
         expect(dots.map((dot) => dot.metres), "nearest first").toEqual(dots.map((dot) => dot.metres).sort((a, b) => a - b));
         if (scene === "parade") expect(dots.map((dot) => dot.name)).toEqual(["Hillside Tandoori", "Lidl", "Onest"]);
         expect(await groupedWithoutDots(page), "the scene is dense: as pins, a badge would hold some of these finds").toBeGreaterThan(0);
@@ -252,20 +251,12 @@ test.describe("Nearby numbered dots", () => {
       });
     }
 
-    test(`${scene} scene: the list's chips carry the dots' numbers, on exactly those rows, and are hidden from assistive tech`, async ({ page }) => {
+    test(`${scene} scene: the list rows carry no number chip`, async ({ page }) => {
       await openScene(page, { scene, tilted: false });
       const { dots } = await readDots(page);
       expect(dots.length, "the nearest finds are drawn as dots").toBe(count);
-      const chips = await page.evaluate(() => [...document.querySelectorAll(".nearest-item")].map((row) => {
-        const chip = row.querySelector(".nearest-rank");
-        return { key: row.dataset.overviewKey, digit: chip ? chip.textContent : null, hidden: chip ? chip.getAttribute("aria-hidden") : null };
-      }));
-      // The list can be heads-up ordered under a live compass, so the set of rows and the digit on each, not their order.
-      expect(chips.filter((chip) => chip.digit !== null).map((chip) => [chip.key, chip.digit]).sort()).toEqual(dots.map((dot) => [dot.key, String(dot.rank)]).sort());
-      expect(chips.filter((chip) => chip.digit !== null).every((chip) => chip.hidden === "true"), "the chips are aria-hidden").toBe(true);
-      // The chip takes the pin-ink token and the row text's weight, as the dot's ring and digit do.
-      const style = await page.locator(".nearest-rank").first().evaluate((chip) => { const cs = getComputedStyle(chip); return { border: cs.borderTopColor, color: cs.color, weight: cs.fontWeight }; });
-      expect(style, "the chip is dark pin green with a bold digit").toEqual({ border: "rgb(35, 61, 48)", color: "rgb(35, 61, 48)", weight: "800" });
+      await expect(page.locator(".nearest-item").first()).toBeVisible();
+      await expect(page.locator(".nearest-rank")).toHaveCount(0);
     });
 
     test(`${scene} scene: after a zoom gesture the dots are gone, the pins and badges return, and Zoom to nearest brings the dots back`, async ({ page }) => {
@@ -280,7 +271,7 @@ test.describe("Nearby numbered dots", () => {
       await zoomButton(page).click();
       await waitForUiToSettle(page);
       await expect.poll(() => dotCount(page)).toBe(count);
-      await expect(page.locator(".nearest-rank")).toHaveCount(count);
+      await expect(page.locator(".nearest-rank")).toHaveCount(0);
     });
   }
 
@@ -548,16 +539,4 @@ test.describe("Nearby numbered dots snapshots", () => {
     });
   }
 
-  test("snapshot: Nearby list, number chips on the dotted rows, one of them a high-value tree", async ({ page }) => {
-    await openScene(page, { scene: "trees", tilted: false });
-    await ready(page);
-    // The first rows are the dotted trees (nearest first, no compass); never-checked trees are high value, so their rows carry the
-    // gold edge the chip overlaps. The whole sheet is shot, not the list element: a list taller than the sheet would be clipped.
-    const rows = page.locator(".nearest-list .nearest-item");
-    await expect(page.locator(".nearest-list .nearest-rank").first()).toBeVisible();
-    await expect(page.locator(".nearest-list .nearest-rank")).toHaveText(["1", "2", "3", "4", "5"]);
-    await expect(rows.first(), "a high-value row carries a chip").toHaveClass(/is-high-value/);
-    await expect(page.locator("#inspector"), "the chips are inside the sheet's visible area").toBeVisible();
-    await expect(page.locator("#inspector")).toHaveScreenshot("nearby-numbered-dots-list-chips.png");
-  });
 });
