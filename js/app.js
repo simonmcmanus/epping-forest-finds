@@ -261,9 +261,6 @@ const state = {
   nearbyZoomRatio: null,
   nearbyZoomOffByGesture: false,
   nearbyZoomButtonShown: false,
-  // The dots' memo: { rows, result } for the frame rows it was built from (see nearbyDotRows). A state slot, not a
-  // top-level let: the list can render during script evaluation, before a later declaration in this file has run.
-  nearbyDotMemo: null,
   nearbyZoomRoomCache: null,
   nearbyZoomStatusTimer: null,
   // The initial load finishing can change which rows are nearest after the camera has fitted. nearbyFitScale is
@@ -437,8 +434,6 @@ const state = {
     mapHeld: false,
     startedAt: null,
     outgoingIconLookup: null,
-    // The numbered dots that were showing when the lookup above was taken: they leave with it (drawSelectionExitMarkers).
-    outgoingDots: null,
     outgoingStartOpacity: 1,
   },
   selectionMapTransitionToken: null,
@@ -3205,8 +3200,6 @@ function overviewRowKey(entry) {
 }
 
 function renderNearestItemsHtml(entries) {
-  // The frame rows are refreshed first: this list may be the first thing to see a changed location or filter.
-  if (nearbyPlainFramingApplies()) nearbyFrameRows();
   return entries.map((entry) => {
     const name = entry.type === "tree"
       ? treeDisplayName(entry.item)
@@ -3493,7 +3486,7 @@ function overviewNearestListHtml() {
   // find you are walking straight at can climb into the visible handful rather than being
   // cut off by a closer one behind your shoulder.
   const allEntries = headsUpSortedEntries(overviewItemsForActiveFilter());
-  const entries = nearestListEntries(allEntries);
+  const entries = allEntries.slice(0, state.nearestItemsCount);
   const activePointFilters = getActivePointFilterKeys();
   if (!allEntries.length) {
     if (state.overviewFilters.length > 0 && activePointFilters.length === 0) {
@@ -4847,8 +4840,6 @@ function startCameraOriginTransition() {
     && typeof activeIconLookup === "function"
     ? activeIconLookup()
     : null;
-  const outgoingDots = state.selectionTransition.outgoingIconLookup ? nearbyDotRows() : [];
-  state.selectionTransition.outgoingDots = outgoingDots.length ? outgoingDots : null;
   state.selectionTransition.outgoingStartOpacity = currentOpacity;
   const fromPoint = cameraOriginPoint();
   // A selection owns the camera from this frame onward. If a Nearby anchor move is still in
@@ -5923,6 +5914,10 @@ function nearbyPlainFramingApplies() {
 // the ring there is nothing to frame and the ring itself is shown. Memoised on the (itself
 // memoised) scan result, so per-frame fits are cheap.
 let _nearbyFrameMemo = null;
+// The tilted front frame's memos (see nearbyFrontRows, nearbyFrontFitScale), declared up here as the frame memo is.
+let _nearbyFrontMemo = null;
+let nearbyFrontFitDamped = false;
+let _nearbyFrontFit = null;
 //
 // `reuse`: take the last answer without scanning again. A zoom gesture and the per-draw button
 // sync ask this way (markNearbyAutoZoomOff, syncNearbyZoomButton): the list and item scans must wait
@@ -5945,6 +5940,7 @@ function nearbyFrameRows(reuse = false) {
 function nearbyFrameRowsFrom(memo, reuse) {
   if (!nearbyFrontFramingApplies()) {
     _nearbyFrontMemo = null;
+    _nearbyFrontFit = null;
     return memo.rows;
   }
   return nearbyFrontRows(memo, reuse);
@@ -5965,7 +5961,6 @@ function nearbyFrontFramingApplies() {
 const NEARBY_FRONT_HYSTERESIS = 0.17;
 // The last front answer: { rows, items, live, version }. `items` is who was framed (the hysteresis memory), `live` says
 // the rows really are the front ones (false while the fallback is showing), and `version` changes whenever the rows do.
-let _nearbyFrontMemo = null;
 
 function nearbyFrontRows(scan, reuse) {
   const last = _nearbyFrontMemo;
@@ -6008,6 +6003,48 @@ function nearbyFrontCulls() {
 // pins, dots and badges. (Road and place name labels keep their own rule.)
 function isBehindNearbyFront(worldPoint) {
   return Boolean(worldPoint) && nearbyFrontCulls() && tiltRotatedHeadingOffset(worldPoint) > 0;
+}
+
+// The tilted front frame's zoom: the scale at which the front rows' own projected positions (with a small margin, so a pin
+// is not on the edge) fill the visible map, as far as the tilt camera really draws them. It is never tighter than a circle of
+// NEARBY_FRAME_MIN_RADIUS_METRES (so one tree is not a close-up), and never wider than the walking-radius ring ahead of you.
+const NEARBY_FRONT_FIT_MARGIN_RATIO = 1.12;
+// The fit moves with the heading, which turns the rows on screen; so a plain tick (compass, GPS) is damped: a change under
+// NEARBY_FRONT_DEADBAND (3%) is ignored, a larger one is followed by an exponential smoother with a 300 ms time constant (the
+// log of the scale), and a gap of over 1.5 s since the last fit (or any deliberate refit) lands on the exact fit.
+const NEARBY_FRONT_DEADBAND = 0.03;
+const NEARBY_FRONT_DAMP_MS = 300;
+function nearbyFrontFitScale(focus, focusRect, useFinalBrowseState) {
+  const rows = _nearbyFrontMemo.rows;
+  const origin = nearbyOrigin();
+  const cameraOrigin = cameraOriginPoint(useFinalBrowseState);
+  if (!origin || !origin.point || !cameraOrigin || !rows.length) return null;
+  const fitPoints = [];
+  for (const entry of rows) {
+    const point = nearestFitPointForEntry(entry, origin.point);
+    if (point) fitPoints.push({
+      x: cameraOrigin.x + (point.x - cameraOrigin.x) * NEARBY_FRONT_FIT_MARGIN_RATIO,
+      y: cameraOrigin.y + (point.y - cameraOrigin.y) * NEARBY_FRONT_FIT_MARGIN_RATIO,
+    });
+  }
+  const options = { projectTilt: true, originPoint: cameraOrigin, useFinalBrowseState };
+  const rowsScale = maxScaleForHeadingUpPoints(fitPoints, focus, focusRect, { ...options, excludeBehindDuringTilt: false });
+  const ahead = { ...options, excludeBehindFront: true };
+  const floorScale = maxScaleForHeadingUpPoints(walkingRadiusCirclePoints(64, useFinalBrowseState, walkingRadiusWorldUnits(NEARBY_FRAME_MIN_RADIUS_METRES)), focus, focusRect, ahead);
+  const ringScale = maxScaleForHeadingUpPoints(walkingRadiusCirclePoints(64, useFinalBrowseState, walkingRadiusWorldUnits()), focus, focusRect, ahead);
+  let target = rowsScale == null ? floorScale : floorScale == null ? rowsScale : Math.min(rowsScale, floorScale);
+  if (target == null) return null;
+  if (ringScale != null) target = Math.max(target, ringScale);
+  const now = performance.now();
+  const last = _nearbyFrontFit;
+  let scale = target;
+  if (nearbyFrontFitDamped && last && now - last.at < 1500) {
+    const gap = Math.log(target / last.scale);
+    if (Math.abs(gap) < NEARBY_FRONT_DEADBAND) scale = last.scale;
+    else scale = last.scale * Math.exp(gap * (1 - Math.exp(-Math.max(0, now - last.at) / NEARBY_FRONT_DAMP_MS)));
+  }
+  _nearbyFrontFit = { scale, at: now };
+  return scale;
 }
 
 // Changes whenever the front rows do, so a cached pin set built for other rows is not reused.
@@ -6110,56 +6147,7 @@ function adoptNearbyFrameOnce() {
 function nearbyFrameCount(reuse = false) {
   if (!nearbyPlainFramingApplies()) return 0;
   const rows = nearbyFrameRows(reuse);
-  // What the button brings back is the dots: a row with no map point of its own (a trail or water row) has none, so the count
-  // is the dots' (the same list nearbyDotRows would draw) and falls back to the frame's rows when there would be none.
-  return nearbyDotCandidates(rows).length || rows.length;
-}
-
-// The five nearest finds on the default frame are drawn as dots instead of pins (js/renderer.js, drawNearbyDots):
-// left out of the grouping, so none is ever a member of a count badge. They exist only where the frame does -- plain
-// Nearby, auto zoom on, no browse point -- so after a zoom gesture, a browse, a selection, an expanded group or a secondary
-// screen the ordinary pins and badges are back. Any row type with a map point gets one.
-function nearbyDotsApply() {
-  // Not before the load snap has been asked for: until the nearest rows have landed the camera is still on the wide ring, and
-  // dots there would pile round You and then jump with the snap. A snap that is declined (sheet minimised, the camera already
-  // moved) leaves the dots on the camera where it is: they are the nearest five wherever it looks.
-  return state.nearbyInitialAdoptionDone && nearbyPlainFramingApplies() && !state.nearbyAutoZoomOff && !state.nearbyAnchor && nearbyFrameRows(true).length > 0;
-}
-
-// The dots, 1 to n by distance (ties by key); one per find, so a place listed under two filters has one. Memoised on the
-// rows. `entry` is the row, `key` its data-overview-key.
-// The dots the frame rows would be: one per find that has a map point, ranked 1 to n by distance (ties by key).
-function nearbyDotCandidates(rows) {
-  const seen = new Set();
-  const dots = [];
-  for (const entry of rows) {
-    if (!entry.item || !entry.item.point || seen.has(entry.item)) continue;
-    seen.add(entry.item);
-    dots.push({ entry, item: entry.item, type: entry.type, key: overviewRowKey(entry) });
-  }
-  dots.sort((a, b) => (a.entry.metres - b.entry.metres) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
-  dots.forEach((dot, i) => { dot.rank = i + 1; });
-  return dots;
-}
-
-function nearbyDotRows() {
-  if (!nearbyDotsApply()) return [];
-  const rows = nearbyFrameRows(true);
-  if (state.nearbyDotMemo && state.nearbyDotMemo.rows === rows) return state.nearbyDotMemo.result;
-  const dots = nearbyDotCandidates(rows);
-  state.nearbyDotMemo = { rows, result: dots };
-  return dots;
-}
-
-// The Nearby list's rows: the first nearestItemsCount of the heads-up ordered entries, plus any dotted find that cap would leave
-// out (a find behind you can sort past it), each in its sorted place after the cap. The dots are canvas-drawn, so their rows are
-// their text equivalent and must always exist.
-function nearestListEntries(allEntries) {
-  const limit = state.nearestItemsCount;
-  if (allEntries.length <= limit) return allEntries;
-  if (nearbyPlainFramingApplies()) nearbyFrameRows(); // the dots are read from fresh rows: this list may be the first to see a change
-  const dotted = new Set(nearbyDotRows().map((dot) => dot.item));
-  return dotted.size ? allEntries.filter((entry, index) => index < limit || dotted.has(entry.item)) : allEntries.slice(0, limit);
+  return rows.length;
 }
 
 // The reader has taken the camera with a zoom gesture (pinch, wheel, trackpad) on plain Nearby.
@@ -6479,6 +6467,10 @@ function refreshOutOfRadiusReveal(previousFilters) {
 // itself.
 function maxNearbyHeadingUpScale(focus, focusRect, useFinalBrowseState = false) {
   if (!state.userLocation) return state.viewport.scale;
+  if (nearbyFrontCulls()) {
+    const fitted = nearbyFrontFitScale(focus, focusRect, useFinalBrowseState);
+    if (fitted != null) return fitted;
+  }
   const points = nearbyCameraFitPoints(useFinalBrowseState);
   if (!points.length) return state.viewport.scale;
   // projectTilt: solve against where the tilt camera will actually draw these points rather
@@ -6706,6 +6698,8 @@ function alignHeadingUpNavigationViewport(options = {}) {
   // snapped the map out to the ring. A deliberate refit still happens: the radius slider, a filter
   // change and Filters opening (an animated survey fit) all pass `force` or `animate`.
   if (secondaryScreenActive() && !options.force && !options.animate) return false;
+  // A plain tick (compass, GPS) may be damped by the tilted front frame; a deliberate refit lands exactly.
+  nearbyFrontFitDamped = !options.force && !options.animate && !options.deliberate;
   clearHeadingUpCanvasTransform();
   const previousScale = state.viewport.scale;
   const previousTx = state.viewport.tx;

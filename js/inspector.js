@@ -34,10 +34,7 @@ function handleMapClick(event) {
   // nearby mega cluster to browse the rest. Gating this on "nothing selected" used to send that
   // tap straight to findHit below, which then matched the selected item's own pin sitting behind
   // the badge instead of expanding the cluster the tap visibly landed on.
-  // A numbered dot sits above every badge and pin, so a tap inside its drawn disc is that find, not the badge beneath; the rest of
-  // its 44 px target yields to a badge or pin that is hit there (findHit).
-  const dotHit = findDotHit(screen, NEARBY_DOT_DIAMETER_CSS_PX / 2);
-  const cluster = dotHit ? null : findClusterHit(screen);
+  const cluster = findClusterHit(screen);
   // The Community screen keeps its place: a group of marks is zoomed in on, never browsed as a Nearby group.
   if (cluster && communityScreenOpen()) {
     zoomToCommunityCluster(cluster);
@@ -192,39 +189,7 @@ function mapMarkersForHit(toScreen, tilted) {
   return markers;
 }
 
-// A tap on one of the five numbered dots (nearbyDotLayout): the nearest centre within the hit radius, as a hit like a
-// pin's, so a dot tap selects and records exactly as a pin tap does. The dots sit above every pin and badge.
-// The numbered dot nearest `screen` within `reachCssPx` of its centre, or null. A tap inside the drawn disc (radius 12) is
-// the dot's whatever lies beneath; the rest of the 44 px target (radius 22) only counts where no pin or badge is hit
-// (handleMapClick, findHit), so a marker whose body lies close to a dot can still be tapped.
-function findDotHit(screen, reachCssPx = NEARBY_DOT_HIT_RADIUS_CSS_PX) {
-  if (markerGroupingPaused()) return null; // as for the pins: nothing is tappable while a move or gesture has them fading
-  const rows = nearbyDotRows();
-  if (!rows.length) return null;
-  // The last painted layout is what the reader sees and taps. Only when nothing has been painted for these rows yet (a tap
-  // before the first frame) is it laid out here, once.
-  let layout = _nearbyDotLayout;
-  let painted = layout.length === rows.length;
-  for (let i = 0; painted && i < rows.length; i += 1) if (layout[i].item !== rows[i].item) painted = false;
-  if (!painted) {
-    layout = nearbyDotLayout(tiltActive()
-      ? worldToScreenForOverlayTilted
-      : nearbyHeadingUpActive()
-        ? worldToScreenForOverlay
-        : worldToScreen);
-  }
-  const radius = reachCssPx * pixelRatio();
-  let best = null;
-  for (const dot of layout) {
-    const distance = Math.hypot(dot.x - screen.x, dot.y - screen.y);
-    if (distance <= radius && (!best || distance < best.distance)) best = { type: dot.type, item: dot.item, distance, rank: dot.rank };
-  }
-  return best;
-}
-
-function findHit(screen, world, { withDots = true } = {}) {
-  const dotDisc = withDots ? findDotHit(screen, NEARBY_DOT_DIAMETER_CSS_PX / 2) : null;
-  if (dotDisc) return dotDisc;
+function findHit(screen, world) {
   const dpr = pixelRatio();
   const mapScale = mapEmojiScale();
   const tilted = tiltActive() || nearbyHeadingUpActive();
@@ -328,10 +293,6 @@ function findHit(screen, world, { withDots = true } = {}) {
   }
   if (bestWater) return bestWater;
 
-  // No pin is hit here: the rest of a dot's 44 px target is the dot's, ahead of any line or area beneath it.
-  const dotReach = withDots ? findDotHit(screen) : null;
-  if (dotReach) return dotReach;
-
   let bestPath = null;
   const pathClickRadius = 12 * dpr;
   for (const path of state.paths) {
@@ -415,7 +376,7 @@ function findHit(screen, world, { withDots = true } = {}) {
 // (higher on screen) is under the badge's face and the badge keeps the tap, as does a badge face away from
 // every pin. Ties keep the badge, matching the stable paint order.
 function pinDrawnOverCluster(screen, cluster) {
-  const hit = findHit(screen, screenToWorld(screen.x, screen.y), { withDots: false });
+  const hit = findHit(screen, screenToWorld(screen.x, screen.y));
   if (!hit || hit.type === "none" || !MARKER_TYPES.includes(hit.type) || !hit.item || !hit.item.point) return null;
   const toScreen = tiltActive() ? worldToScreenForOverlayTilted
     : nearbyHeadingUpActive() ? worldToScreenForOverlay : worldToScreen;
@@ -1464,7 +1425,6 @@ function holdSelectionMapUntilCameraSettles() {
     state.selectionTransition.mapHeld = false;
     state.selectionTransition.startedAt = null;
     state.selectionTransition.outgoingIconLookup = null;
-    state.selectionTransition.outgoingDots = null;
     state.selectionMapTransitionToken = null;
     requestDraw();
   };
