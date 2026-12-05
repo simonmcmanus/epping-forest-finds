@@ -2370,7 +2370,8 @@ test.describe("Reward on Nearby after a tree check", () => {
     });
     await verify.hover();
     await page.mouse.down();
-    await page.waitForTimeout(1200);
+    const heldFrom = await page.evaluate(() => performance.now());
+    await page.waitForFunction((t0) => performance.now() - t0 >= 1200, heldFrom);
     await page.mouse.up();
     // The press must have navigated to Nearby; otherwise fail here, plainly.
     await expect(page.locator(ROW), "the press on Verify should return to Nearby").toBeVisible();
