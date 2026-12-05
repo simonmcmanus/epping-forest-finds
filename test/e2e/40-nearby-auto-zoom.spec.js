@@ -1448,7 +1448,7 @@ const DENSE_SPOT = { latitude: 51.653164, longitude: 0.055194, accuracy: 10 };
 test.describe("Nearby auto zoom in a dense stretch of the forest", () => {
   test.use({ geolocation: DENSE_SPOT });
 
-  // The five framed rows against what the map actually draws: numbered dots, left out of every marker.
+  // The five framed rows against what the map actually draws: ordinary pins (or badge members where they crowd).
   async function fiveNearestOnTheMap(page) {
     await page.evaluate(() => {
       setOverviewFilters(["trees", "cows", "ponds_streams"], { persist: false });
@@ -1462,44 +1462,27 @@ test.describe("Nearby auto zoom in a dense stretch of the forest", () => {
     return page.evaluate(() => {
       const rect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
       const rows = nearbyFrameRows();
-      const markers = _lastMarkerBuild;
-      const marker = (entry) => markers.find((m) => m.items.includes(entry.item));
-      const dpr = pixelRatio();
-      const dots = nearbyDotLayout(tiltActive() ? worldToScreenForOverlayTilted : worldToScreen);
+      const toScreen = tiltActive() ? worldToScreenForOverlayTilted : worldToScreen;
       return {
         rows: rows.length,
-        radius: nearbyCameraRadiusMetres(),
-        // None of the five is a pin or in a badge: the dots stand in for them.
-        inMarkers: rows.filter((entry) => marker(entry)).length,
-        onScreen: rows.map((entry) => worldToScreen(entry.item.point))
+        onScreen: rows.map((entry) => toScreen(entry.item.point))
           .filter((p) => p.x >= rect.x && p.x <= rect.x + rect.width && p.y >= rect.y && p.y <= rect.y + rect.height).length,
-        // The dots as drawn (their own spots, fanned out), not only the finds' centres: 12 css px each side plus the 2 px gold
-        // ring and the 1.5 px halo.
-        dots: dots.length,
-        dotsInside: dots.filter((d) => {
-          const room = (12 + 3.5) * dpr;
-          return d.x - room >= rect.x && d.x + room <= rect.x + rect.width && d.y - room >= rect.y && d.y + room <= rect.y + rect.height;
-        }).length,
-        closestPairPx: Math.min(Infinity, ...dots.flatMap((d, i) => dots.slice(i + 1).map((o) => Math.hypot(d.x - o.x, d.y - o.y)))) / dpr,
+        inLookup: rows.filter((entry) => activeIconLookup()[entry.type].has(entry.item)).length,
+        hasDots: typeof nearbyDotRows === "function",
       };
     });
   }
 
   for (const [name, tilted] of [["flat", false], ["in the gentle tilt", true]]) {
-    test(`the five nearest finds are all drawn as numbered dots, framed tight, inside the visible map and apart, ${name}`, async ({ page }, testInfo) => {
-      // The phone case is the owner's: about 390x844 with the Nearby sheet at its default height.
+    test(`the five nearest finds are drawn as ordinary pins and are all inside the visible map, ${name}`, async ({ page }, testInfo) => {
       if (testInfo.project.name === "mobile") await page.setViewportSize({ width: 390, height: 844 });
       await openNearby(page);
       if (tilted) await holdPhoneUp(page, { map3d: false, beta: 35 });
       const shown = await fiveNearestOnTheMap(page);
       expect(shown.rows, "precondition: five rows to frame").toBe(5);
-      expect(shown.radius, "framed tight: the farthest is 38 m, not the 75 m the old step gave").toBeLessThanOrEqual(50);
       expect(shown.onScreen, "none of the five is cropped").toBe(5);
-      expect(shown.dots, "each of the five is drawn as a dot").toBe(5);
-      expect(shown.dotsInside, "and each dot, not only its find's centre, sits inside the visible map").toBe(5);
-      expect(shown.inMarkers, "none of the five is a pin or in a badge, however crowded the stretch").toBe(0);
-      // The finds stand 12 m apart or less on the live tree data at DENSE_SPOT, so their dots fan out; none touches another.
-      expect(shown.closestPairPx, "no two dots touch").toBeGreaterThanOrEqual(24 - 1e-6);
+      expect(shown.inLookup, "each of the five is among the ordinary pins").toBe(5);
+      expect(shown.hasDots, "there is no special dot treatment").toBe(false);
     });
   }
 });

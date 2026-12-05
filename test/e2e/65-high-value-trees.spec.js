@@ -307,23 +307,6 @@ test.describe("High-value trees on the map", () => {
     await expect(page).toHaveScreenshot("map-no-glow-before-overlay.png", { fullPage: false });
   });
 
-  // The default frame draws the nearest five as numbered dots; a high-value tree's dot keeps its gold ring (one ring, on that dot only).
-  test("snapshot: map, a high-value tree's numbered dot keeps its gold ring", async ({ page }) => {
-    await page.clock.setFixedTime(FROZEN_NOW);
-    const overlay = await mockOverlay(page);
-    await setup(page, "/nearby");
-    await expect.poll(() => page.evaluate(() => nearbyDotRows().length)).toBe(5);
-    const targets = await page.evaluate(() => nearbyDotRows().map((row) => [row.rank, communityTreeTarget(row.item)]));
-    // Four of the five have been checked twice; the third has never been checked.
-    overlay.entries = Object.fromEntries(targets.filter(([rank]) => rank !== 3).map(([, target]) => [target, { s: "confirmed", n: 2, t: 1 }]));
-    overlay.available = true;
-    await page.evaluate(() => communityLoadOverlay());
-    await page.waitForFunction(() => communityOverlay.generatedAt > 0);
-    await expect.poll(() => page.evaluate(() => nearbyDotRows().map((row) => Boolean(communityTreeHighValue(row.item))).join())).toBe("false,false,true,false,false");
-    await waitForUiToSettle(page);
-    await settleMapIconsAndDraw(page);
-    await expect(page).toHaveScreenshot("map-high-value-dot.png", { fullPage: false });
-  });
 });
 
 test.describe("High-value trees in the Nearby list", () => {
