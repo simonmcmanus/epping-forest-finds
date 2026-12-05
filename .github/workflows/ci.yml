@@ -348,15 +348,49 @@ jobs:
               ? 'See inline comments for details, and the findings on unchanged lines below.'
               : comments.length ? 'See inline comments for details.'
               : 'Findings are listed below under Findings on unchanged lines.';
-            // A clean result is an agent APPROVE on this head. Auto-merge is armed only
+            // A result with no P0/P1 finding (clean or P2-only) is an agent APPROVE on this head. Auto-merge is armed only
             // when a human has also approved this head (see .github/workflows/auto-merge.yml).
+            // Only P0/P1 findings block. P2 findings are still published but the review approves.
+            const blocking = result.findings.some(f => f.priority <= 1);
             await github.rest.pulls.createReview({...request, commit_id: expected,
-              event: result.findings.length ? 'REQUEST_CHANGES' : 'APPROVE',
+              event: blocking ? 'REQUEST_CHANGES' : 'APPROVE',
               body: marker + (result.findings.length ? `\n${index}\n${pointer}` : '') +
                 (notes.length ? `\n\nFindings on unchanged lines:\n\n${notes.join('\n\n')}` : ''), comments});
             const session = /^[a-zA-Z0-9_-]{1,100}$/.test(process.env.REVIEW_SESSION || '')
               ? process.env.REVIEW_SESSION : 'unavailable';
             await core.summary.addRaw(`Claude review: ${expected}\nBase: ${base}\nModel: sonnet; turn limit: 60\n${index}\nSession: ${session}\n`).write();
+
+  stacked-pr:
+    # Fails a PR whose history contains another open PR's head commit. Not a required check.
+    name: Not stacked on another PR
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Check for a stacked PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          gh pr list --repo "$GITHUB_REPOSITORY" --state open --limit 1000 --json number,headRefOid > "$RUNNER_TEMP/open-prs.json"
+          # Fetch each other open PR head (fork heads too) so ancestry can be checked locally.
+          failed=""
+          for n in $(node -e 'for (const p of JSON.parse(require("fs").readFileSync(process.argv[1]))) console.log(p.number)' "$RUNNER_TEMP/open-prs.json"); do
+            [ "$n" = "$NUMBER" ] || git fetch --no-tags --quiet origin "refs/pull/$n/head" || { echo "Could not fetch #$n"; failed="$failed $n"; }
+          done
+          # Exit 1 when stacked; exit 2 (job red, unavailable) when a head could not be fetched.
+          node scripts/check-stacked-pr.js --number "$NUMBER" --head "$HEAD_SHA" --base "$BASE_SHA" --prs "$RUNNER_TEMP/open-prs.json" --fetch-failed "$failed"
 
   unit:
     name: Unit tests

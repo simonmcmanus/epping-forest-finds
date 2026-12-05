@@ -84,8 +84,8 @@ agent frontmatter sets the normal model and turn budget. Escalate for a concrete
 - `pr-steward`: single post-push repair coordinator. It returns every edit/conflict resolution through
   the lead's review/test gates and resolves only verified bot findings after current-head checks.
   The human check remains separate. The lightweight GitHub reviewer independently checks the final
-  pushed commit; it does not replace local review or the human check. It APPROVEs a clean head and
-  otherwise REQUEST_CHANGES. The PR is auto-merged only when that same head also carries the
+  pushed commit; it does not replace local review or the human check. It REQUEST_CHANGES only for P0/P1
+  findings and otherwise APPROVEs (P2 findings are reported without blocking). The PR is auto-merged only when that same head also carries the
   `verified` label, applied by a person with write access after the head commit
   (`.github/workflows/auto-merge.yml`, which arms native auto-merge or, if the PR is already
   mergeable, squash-merges with the App token; it re-evaluates when a PR is marked ready, and a new push
