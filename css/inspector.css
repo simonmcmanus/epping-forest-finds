@@ -2084,10 +2084,10 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 /* A slot holding only the high-value wording (visually hidden) takes no space of its own. */
 .nearest-community-slot:not(:has(.nearest-community-clue)) { margin-left: 0; }
 .nearest-community-clue { display: inline-flex; align-items: center; color: #1f4d29; }
-.nearest-community-clue .community-icon { width: 16px; height: 16px; }
+.nearest-community-clue .community-icon { width: 20px; height: 20px; }
 .nearest-community-clue-problem { color: #5c4600; }
-.nearest-community-others { gap: 2px; margin-left: 4px; padding: 0 5px 0 3px; border: 1px solid currentColor; border-radius: 999px; background: transparent; opacity: 0.8; font-size: 11px; font-weight: 600; line-height: 16px; }
-.nearest-community-others .community-icon { width: 12px; height: 12px; fill: none; }
+.nearest-community-others { gap: 2px; margin-left: 4px; padding: 0 5px 0 3px; border: 1px solid currentColor; border-radius: 999px; background: transparent; opacity: 0.8; font-size: 12px; font-weight: 600; line-height: 18px; }
+.nearest-community-others .community-icon { width: 14px; height: 14px; fill: none; }
 .nearest-community-text { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 /* A row the user has checked keeps a quiet border (a pseudo-element, so only opacity ever changes) under the row's
    content, at 0.55 resting: green for a verify or confirm (--verified-green, the muted forest green of the row
