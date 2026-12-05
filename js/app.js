@@ -6044,12 +6044,8 @@ function nearbyFrontFitScale(focus, focusRect, useFinalBrowseState) {
 // included): see NEARBY_FRONT_DEADBAND. `target` is the exact fit; the answer is where the camera should be this tick.
 function smoothNearbyFitScale(target, focusRect) {
   const now = performance.now();
+  const last = _nearbyFrontFit;
   const tilted = tiltActive();
-  // No earlier fit to ease from (the first tick after the phone is raised, say): the camera's own scale is where it stands, in the
-  // fit's terms (before the zoom buffer resolveHeadingUpTargetScale takes off).
-  const last = _nearbyFrontFit || (tilted && state.viewport.scale > 0
-    ? { scale: state.viewport.scale / (1 - HEADING_UP_SCALE_BUFFER_RATIO), at: now - 16, entries: _nearbyFrameMemo ? _nearbyFrameMemo.entries : null, key: `${state.canvasLogicalWidth}x${state.canvasLogicalHeight}`, tilted: true }
-    : null);
   // Only the same scan and canvas size are smoothed: a new place, filter or window is a new frame.
   const key = `${state.canvasLogicalWidth}x${state.canvasLogicalHeight}`;
   const entries = _nearbyFrameMemo ? _nearbyFrameMemo.entries : null;

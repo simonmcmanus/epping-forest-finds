@@ -844,6 +844,12 @@ test.describe("Nearby auto zoom", () => {
       await holdPhoneUp(page, { map3d, beta });
       const before = await framedNow(page);
       expect(before.radius, "precondition: the tilted camera is on the five-row frame").toBe(before.frame);
+      // The camera first settles onto the tilted frame (the phone was only just raised); the step measured below is the flip.
+      await page.evaluate(() => new Promise((resolve) => {
+        let n = 0;
+        const warm = () => { alignHeadingUpNavigationViewport(); draw(); n += 1; if (n < 8) requestAnimationFrame(warm); else resolve(); };
+        requestAnimationFrame(warm);
+      }));
       const scales = await page.evaluate(() => new Promise((resolve) => {
         const out = [];
         const rect = els.canvas.getBoundingClientRect();
