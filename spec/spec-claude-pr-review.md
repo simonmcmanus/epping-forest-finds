@@ -58,11 +58,13 @@ affected findings and dependencies. Uncertain impact still requires the full app
   before invoking the model. It also rejects PR changes to either CI-owned
   cache marker, including deletion or rename, without spending a model call. The API call pins the review even if a new push races the final
   check. Identical publisher retries on the same head/base do not duplicate reviews.
-- A complete clean result produces an approval; any finding, whether on a changed or an
-  unchanged line, produces one `REQUEST_CHANGES` review with a short axis index. A finding on a
+- A complete result with no finding of priority P0 or P1 produces an approval; a P0 or P1
+  finding, whether on a changed or an unchanged line, produces one `REQUEST_CHANGES` review. P2
+  findings are published without blocking: the review is an approval that still carries them. Every
+  review that has findings carries a short axis index. A finding on a
   changed line becomes an inline comment. Only changed lines are posted inline: a finding on an
   unchanged line is, by design, published as a note in the review body under
-  "Findings on unchanged lines", giving its path, line, side and text. A result whose findings are
+  "Findings on unchanged lines", giving its path, line, side and text. A result whose blocking (P0/P1) findings are
   all on unchanged lines is still `REQUEST_CHANGES`, with notes in the body and no inline comments.
   The body points to inline comments only when there are some, otherwise to the unchanged-line notes.
   No model tool can publish, approve or resolve threads. Approval does not claim
