@@ -2490,6 +2490,12 @@ function beginRadiusEntryView() {
 
 function blendRadiusEntryView(entry = _radiusEntry) {
   if (!entry || entry !== _radiusEntry || entry.blend === false || prefersReducedMotion()) return;
+  // A camera tween (the animated refit a gesture's end asks for) starts from the view as blended so far and
+  // owns the camera from there: one writer at a time.
+  if (state.viewportAnimationTo != null) {
+    entry.blend = false;
+    return;
+  }
   const fit = { ...state.viewport };
   if (entry.blend == null) {
     entry.blend = Math.abs(Math.log(fit.scale / entry.from.scale)) > RADIUS_ENTRY_BLEND_MIN_LOG_JUMP;
@@ -2528,7 +2534,7 @@ function keepRadiusEntryBlending() {
   _radiusEntryFrame = requestAnimationFrame(() => {
     _radiusEntryFrame = null;
     const entry = _radiusEntry;
-    if (!entry || !entry.blend || state.freePan || state.dragging || state.selected) return;
+    if (!entry || !entry.blend || state.freePan || state.dragging || state.selected || state.viewportAnimationTo != null) return;
     if (!(isOverviewScreenActive() || secondaryScreenActive())) return;
     ensureOverviewTargetsVisible({ animate: false, durationMs: OVERVIEW_REFIT_ANIMATION_MS, force: true });
     blendRadiusEntryView(entry);
@@ -2920,10 +2926,11 @@ function returnAnchoredMapAfterDrag() {
 // PAN_SETTLE_MS after it stops, then scanned once around what is on screen (panReachFromViewport).
 const PAN_SETTLE_MS = 250;
 // The most the pan-reach scan covers (about the whole forest and its surroundings), and what it covers when
-// a corner of the view has no ground under it (a steep tilt looking at the sky): the most, so that no part
-// of what is on screen is ever left unscanned. A free-panned map cannot be zoomed out past the point where
-// the farthest corner of the canvas is beyond this (freePanScaleFloor, js/app.js), so a settled view is
-// always scanned in full and never shows a patch of pins in an otherwise empty map.
+// a corner of the view has no ground under it (a steep tilt looking at the sky): the most. A free-panned map
+// cannot be zoomed out past the point where the farthest corner of the canvas is beyond this
+// (freePanScaleFloor, js/app.js), so a flat settled view is scanned in full. Limit: the floor measures the
+// flat canvas, so a tilted view whose drawn ground runs on towards the horizon can show ground past the cap;
+// the scan there is the cap, centred on the middle of the screen.
 const PAN_REACH_MAX_METRES = 12000;
 const PAN_REACH_FALLBACK_METRES = PAN_REACH_MAX_METRES;
 let _panSettleTimer = null;

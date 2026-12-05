@@ -6460,6 +6460,8 @@ function prepareCanvasForDraw() {
   if (advanceLocationGlide()) requestDraw();
   _overlapRectCache = undefined;
   _tiltProjectionCache = undefined;
+  // A pivot release left from a pan is only ever drawn through a tilt: with 3D off it is dropped.
+  if (state.freePanPivotRelease && !tiltActive()) state.freePanPivotRelease = null;
   _nearbyRenderOriginCache = undefined;
   _flatProjectionEpoch++;
   clearHeadingUpCanvasTransform();
