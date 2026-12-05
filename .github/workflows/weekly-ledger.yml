@@ -443,7 +443,16 @@ jobs:
                   - https://theydonbois-pc.gov.uk/events/month/
                     (supersedes the old news-category assessment; distinguish
                     the lights/choir time from the market stalls' opening).
-                  - https://highamspark.london/events/
+                  - https://highamspark.london/events/ (accessible dated
+                    HTML calendar, verified 2026-11-15, list reads
+                    "Highams Park Christmas Fayre"). The same site also
+                    exposes a plain iCal feed,
+                    https://highamspark.london/events/?ical=1, fetched and
+                    parsed on 2026-12-05 and returning 17 events (a verified
+                    working feed). Fetch and parse that feed directly as the
+                    first source for Highams Park events, and de-dupe by
+                    title+date+venue against the HTML calendar and other
+                    sources.
                   - https://chingfordmarket.com/ and
                     https://www.yourdreamfactory.org/ (public events section)
                   - https://www.41steppingforestscouts.org.uk/events
