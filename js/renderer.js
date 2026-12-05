@@ -2181,7 +2181,7 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false) {
     const set = lookup && lookup[type];
     if (!set) continue;
     for (const item of set) {
-      if (!item.point) continue;
+      if (!item.point || isBehindNearbyFront(item.point)) continue; // tilted on plain Nearby: nothing behind you is drawn
       const sp = toScreen(item.point);
       if (!Number.isFinite(sp.x) || !Number.isFinite(sp.y)) continue;
       const loneScale = markerLoneScale(item, tilted);
@@ -2558,7 +2558,7 @@ function beginOverviewFilterPinTransition(previousLookup) {
   const nextLookup = buildNearbyIconLookup();
   const now = performance.now();
   _filterPinAnimations.clear();
-  // A find that was a pin and is now a numbered dot is not shrunk away under its own dot.
+  // A find that was a pin and is now a dot is not shrunk away under its own dot.
   if (nearbyPlainFramingApplies()) nearbyFrameRows();
   const nowDots = new Set(nearbyDotRows().map((dot) => dot.item));
   for (const type of ["tree", "landmark", "cow", "path", "water"]) {
@@ -3163,18 +3163,17 @@ function drawSelectionExitMarkers(ctx, toScreen, tilted = false) {
     // Pins caught mid-reveal leave from the opacity they were last seen at, never jumping up to 1.
     markerOpacity: (index) => Math.min(startOpacity, selectionOutgoingMarkerOpacity(index, now)),
   });
-  // The numbered dots that were showing leave in the same fade, last (the nearest finds stay longest), not in one cut.
+  // The dots that were showing leave in the same fade, last (the nearest finds stay longest), not in one cut.
   const dots = state.selectionTransition.outgoingDots;
   if (dots) paintNearbyDots(ctx, toScreen, dots, Math.min(startOpacity, selectionOutgoingMarkerOpacity(markers.length, now)));
 }
 
-// --- The five nearest finds as numbered dots (nearbyDotRows, js/app.js) -----------------------------------------------
-// Every visual choice is here. A dot is the inverse of a count badge (white, with a dark green ring and digit) so the two
+// --- The five nearest finds as dots (nearbyDotRows, js/app.js) -----------------------------------------------
+// Every visual choice is here. A dot is the inverse of a count badge (white, with a dark green ring, and no number) so the two
 // are never mistaken, and keeps its size whatever the zoom or tilt; only its position is projected.
 const NEARBY_DOT_DIAMETER_CSS_PX = 24;       // the WCAG 2.2 minimum target size
 const NEARBY_DOT_RING_CSS_PX = 2;
 const NEARBY_DOT_FILL = "#fff";
-const NEARBY_DOT_DIGIT_CSS_PX = 13;
 const NEARBY_DOT_GOLD_RING_CSS_PX = 2.5;     // a high-value tree's dot keeps the gold cue: a full-alpha ring outside the dark one...
 const NEARBY_DOT_GOLD_GAP_CSS_PX = 1;        // ...with a white gap between, so it never reads as a thicker dark ring or merges with a gold-edged pin
 const NEARBY_DOT_SHADOW = "rgba(0, 0, 0, 0.22)";   // an unblurred offset disc under the body: no per-frame blur on a phone
@@ -3209,12 +3208,6 @@ function nearbyDotGoldStyle() {
   if (!_nearbyDotGold || _nearbyDotGold.source !== gold) _nearbyDotGold = { source: gold, style: `rgb(${gold.ring})` };
   return _nearbyDotGold.style;
 }
-let _nearbyDotFont = null;
-function nearbyDotFont(dpr) {
-  if (!_nearbyDotFont || _nearbyDotFont.dpr !== dpr) _nearbyDotFont = { dpr, font: `700 ${NEARBY_DOT_DIGIT_CSS_PX * dpr}px system-ui` };
-  return _nearbyDotFont.font;
-}
-
 // From a dot's centre to the outside of its halo, in canvas px: a gold dot is larger by its gap and ring.
 function nearbyDotReach(gold, dpr) {
   return (NEARBY_DOT_DIAMETER_CSS_PX / 2 + (gold ? NEARBY_DOT_GOLD_GAP_CSS_PX + NEARBY_DOT_GOLD_RING_CSS_PX : 0) + NEARBY_DOT_HALO_CSS_PX) * dpr;
@@ -3377,7 +3370,7 @@ function paintNearbyDots(ctx, toScreen, rows, alpha) {
   ctx.globalAlpha = alpha;
   ctx.lineCap = "round";
   // 1. The leaders, under everything. A find whose true spot lies inside a dot (its own after a short nudge, or a neighbour's) has
-  // its tick under the bodies too: above them, the tick would sit on a digit.
+  // its tick under the bodies too: above them, the tick would sit on a dot.
   const tickClear = radius + (NEARBY_DOT_TICK_RADIUS_CSS_PX + NEARBY_DOT_CASING_CSS_PX) * dpr;
   for (const dot of layout) {
     if (!dot.nudged) continue;
@@ -3402,10 +3395,7 @@ function paintNearbyDots(ctx, toScreen, rows, alpha) {
     ctx.arc(dot.x, dot.y, radius + (dot.gold ? goldGap + goldRing : 0) + halo / 2, 0, Math.PI * 2);
     ctx.stroke();
   }
-  // 3. The bodies: white, a dark ring, the digit; a high-value tree's dot adds a white gap and a full-alpha gold ring.
-  ctx.font = nearbyDotFont(dpr);
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
+  // 3. The bodies: white, a dark ring; a high-value tree's dot adds a white gap and a full-alpha gold ring.
   for (const dot of layout) {
     ctx.beginPath();
     ctx.arc(dot.x, dot.y, radius - ring / 2, 0, Math.PI * 2);
@@ -3426,8 +3416,6 @@ function paintNearbyDots(ctx, toScreen, rows, alpha) {
       ctx.strokeStyle = nearbyDotGoldStyle();
       ctx.stroke();
     }
-    ctx.fillStyle = ink;
-    ctx.fillText(String(dot.rank), dot.x, dot.y + 0.5 * dpr);
     // The rectangle the You label avoids: one object per dot, reused from frame to frame.
     const spec = dot.spec || (dot.spec = { rect: { left: 0, right: 0, top: 0, bottom: 0 } });
     spec.rect.left = dot.x - radius; spec.rect.right = dot.x + radius; spec.rect.top = dot.y - radius; spec.rect.bottom = dot.y + radius;
@@ -3544,9 +3532,11 @@ function nearbyIconLookupCacheKey(reachesPastRing) {
   // exactly why resizing the ring from those screens left the same pins on the map.
   const scope = reachesPastRing ? "reach" : "ring";
   // Whether plain Nearby frames its five rows is part of the key: those rows join the tree sample only then, or, drawn as
-  // numbered dots, leave the pins altogether.
+  // dots, leave the pins altogether.
+  // Tilted with a heading the rows are the five in front of you, which change as you turn: refreshed first, and their version is part of the key.
+  if (typeof nearbyFrontFramingApplies === "function" && nearbyFrontFramingApplies()) nearbyFrameRows();
   const framing = typeof nearbyPlainFramingApplies === "function" && nearbyPlainFramingApplies()
-    ? (nearbyDotsApply() ? "dots" : "framed") : "open";
+    ? (nearbyDotsApply() ? "dots" : "framed") + nearbyFrontVersion() : "open";
   return `${scope}|${origin.latitude}|${origin.longitude}|${state.walkingDistanceMinutes}|${state.overviewFilters.join(",")}|${state.showAllOutsideRadius}|${state.cowLastUpdatedAt}|${framing}`;
 }
 
@@ -3837,7 +3827,7 @@ function buildFullNearbyIconLookup() {
     const rows = nearbyFrameRows();
     dotsOn = nearbyDotsApply();
     if (dotsOn) {
-      // The five nearest are drawn as numbered dots (drawNearbyDots), so they are not pins and never join a badge.
+      // The five nearest are drawn as dots (drawNearbyDots), so they are not pins and never join a badge.
       for (const entry of rows) if (result[entry.type]) result[entry.type].delete(entry.item);
     } else {
       // The rows plain Nearby frames are the pins the camera is zoomed on: the sample must not drop them.
@@ -4114,7 +4104,7 @@ function drawUser(ctx, toScreen, isTilted, phase = "all") {
   const descent = metrics && metrics.actualBoundingBoxDescent >= 0 ? metrics.actualBoundingBoxDescent : fontSize * 0.2;
   const rects = [];
   for (const spec of _drawnMarkerSpecs.concat(_drawnTransitionSpecs)) {
-    if (spec.rect) { // a numbered dot, already in canvas px
+    if (spec.rect) { // a dot, already in canvas px
       rects.push({ left: spec.rect.left - dpr, right: spec.rect.right + dpr, top: spec.rect.top - dpr, bottom: spec.rect.bottom + dpr });
       continue;
     }

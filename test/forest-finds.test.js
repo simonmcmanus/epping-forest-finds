@@ -588,6 +588,10 @@ globalThis.__forestFindsTest = {
   adoptNearbyFrameOnce,
   loadStepStatus,
   nearbyFrameRows,
+  tiltRotatedHeadingOffset,
+  NEARBY_FRAME_MIN_RADIUS_METRES,
+  NEARBY_FRAME_PIN_MARGIN_RATIO,
+  NEARBY_FRAME_STEP_METRES,
   nearbyDotsApply,
   nearbyDotRows,
   nearbyDotLayout,
@@ -4783,7 +4787,7 @@ test("the initial load finishing while the phone is already tilted snaps the til
       app.maybeAdoptInitialNearbyFrame();
       assert.equal(app.state.viewportAnimationFrame == null, true, "adopting the frame starts no animation");
       const framed = app.state.viewport.scale;
-      assert.ok(framed > ring * 1.5, `${map3d}: the tilted camera is on the tighter five-row frame (${framed} vs ${ring})`);
+      assert.ok(framed > ring * 1.1, `${map3d}: the tilted camera is on the tighter five-row frame (${framed} vs ${ring})`);
       assert.ok(Math.abs(framed / refitNearbyCamera() - 1) < 1e-6, "exactly where a fresh tilted fit puts it");
       app.state.trees = [...rows, { id: "tilt-later", recordNumber: "9799", commonName: "Later", ...makePoint(app, 51.6651, 0.045) }];
       app.maybeAdoptInitialNearbyFrame();
@@ -4792,9 +4796,9 @@ test("the initial load finishing while the phone is already tilted snaps the til
   }
 });
 
-test("the camera's circle is the five-row frame at every phone angle, flat to full 3D, never easing back to the ring", () => {
+test("with no heading yet, the camera's circle is the five-row frame at every phone angle, flat to full 3D, never easing back to the ring", () => {
   for (const map3d of [false, true]) {
-    withTiltedNearby({ map3d, beta: 0 }, () => {
+    withTiltedNearby({ map3d, beta: 0, heading: null }, () => {
       const frame = app.nearbyFrameRadiusMetres();
       const ring = app.walkingDistanceToMetres(app.state.walkingDistanceMinutes);
       assert.ok(frame < ring * 0.5, "precondition: the frame is much tighter than the ring");
@@ -4829,22 +4833,20 @@ test("full 3D never crops the farther of the nearest five: all of them ahead of 
   }
 });
 
-test("a nearest row behind you still counts toward the frame, so turning on the spot never re-zooms the tilted camera", () => {
+test("turning on the spot, the tilted camera frames the five nearest in front of you each time, and every one it draws is on screen", () => {
   withTiltedNearby({ map3d: true, beta: 60, heading: 0 }, () => {
-    const frame = app.nearbyFrameRadiusMetres();
-    const scales = [];
-    const hidden = [];
+    const radii = new Set();
     for (const heading of [0, 90, 180, 270]) {
       for (const key of ["compassHeading", "compassHeadingTarget", "renderedNavigationHeading"]) app.state[key] = heading;
-      scales.push(refitNearbyCamera());
-      assert.equal(app.nearbyCameraRadiusMetres(), frame, `facing ${heading}: the circle holds all five rows, whichever are behind`);
+      refitNearbyCamera();
+      const frontRows = app.overviewItemsForActiveFilter().filter((entry) => app.tiltRotatedHeadingOffset(entry.item.point) <= 0).sort((a, b) => a.metres - b.metres).slice(0, 5);
+      assert.ok(frontRows.length > 0, `facing ${heading}: something is in front`);
+      assert.deepEqual(app.nearbyFrameRows().map((row) => row.item), frontRows.map((row) => row.item), `facing ${heading}: the frame holds the nearest in front`);
       const rows = nearbyRowsDrawnOnScreen();
       assert.equal(rows.visible, rows.drawn, `facing ${heading}: every row the view draws is on screen`);
-      hidden.push(5 - rows.drawn);
+      radii.add(app.nearbyCameraRadiusMetres());
     }
-    assert.ok(Math.min(...hidden) < Math.max(...hidden), "precondition: which rows are behind you changes as you turn");
-    assert.ok(Math.max(...hidden) > 0, "precondition: full 3D really hides a nearest row behind you");
-    for (const scale of scales) assert.ok(Math.abs(scale / scales[0] - 1) < 0.005, `the zoom is the same at every heading (${scales.join(", ")})`);
+    assert.ok(radii.size > 1, "precondition: which finds are in front changes the frame as you turn right round");
   });
 });
 
@@ -4868,11 +4870,13 @@ test("Back onto a linked browse spot keeps the zoom the browse held, flat and in
     withTiltedNearby({ map3d: false, beta }, () => {
       const label = beta ? "gentle tilt" : "flat";
       const frame = app.nearbyFrameRadiusMetres();
-      refitNearbyCamera();
+      const framedScale = refitNearbyCamera();
       const spot = makePoint(app, 51.669, 0.049);
       app.setNearbyAnchor(spot.latitude, spot.longitude, spot.point);
       const held = app.state.nearbyZoomRatio;
-      assert.ok(Math.abs(app.nearbyCameraRadiusMetres() / frame - 1) < 1e-2, `${label}: the browse holds the frame the reader had`);
+      // Tilted with a heading the frame is the front half of its circle, so the held circle is the whole one that lands on the same zoom.
+      const sameZoom = () => Math.abs(refitNearbyCamera() / framedScale - 1) < 2e-2;
+      assert.ok(sameZoom(), `${label}: the browse holds the zoom the reader had`);
       // A place opened by its link clears the browse point (showRoutedSelection) and the hold stays for Back.
       app.state.selected = { type: "tree", item: app.state.trees[0] };
       app.state.nearbyAnchor = null;
@@ -4881,7 +4885,7 @@ test("Back onto a linked browse spot keeps the zoom the browse held, flat and in
       app.applyNearbyAnchorFromRoute({ latitude: spot.latitude, longitude: spot.longitude });
       assert.equal(app.state.nearbyAutoZoomOff, true, `${label}: still held on arriving back at the browse spot`);
       assert.equal(app.state.nearbyZoomRatio, held, `${label}: the same held zoom`);
-      assert.ok(Math.abs(app.nearbyCameraRadiusMetres() / frame - 1) < 1e-2, `${label}: the browse is framed as it was, not as the ring`);
+      assert.ok(sameZoom(), `${label}: the browse is framed as it was, not as the ring`);
     });
   }
 });
@@ -5192,7 +5196,7 @@ test("a pinch while the phone is tilted carries the zoom on screen exactly, at a
       assert.equal(app.nearbyCameraRadiusMetres(), frame, `${label}: the camera is on the frame`);
       app.markNearbyAutoZoomOff(); // the first tick of a pinch or wheel
       assert.equal(app.state.nearbyAutoZoomOff, true);
-      assert.ok(Math.abs(app.nearbyCameraRadiusMetres() / frame - 1) < 1e-3, `${label}: the held circle is the frame, not the ring`);
+      assert.ok(app.nearbyCameraRadiusMetres() < app.walkingDistanceToMetres(app.state.walkingDistanceMinutes) * 0.95, `${label}: the held circle is the frame's zoom, not the ring`);
       assert.ok(Math.abs(refitNearbyCamera() / before - 1) < 1e-3, `${label}: the camera does not jump as the reader takes the zoom`);
     });
   }
@@ -21390,7 +21394,7 @@ for (const kind of ["trees", "parade"]) {
       const api = dotsApi();
       assert.equal(api.nearbyDotsApply(), true, "the default frame draws dots");
       const layout = api.nearbyDotLayout(dotsToScreen(tilted)).map((dot) => ({ ...dot }));
-      assert.deepEqual(layout.map((dot) => dot.rank), rows.map((_, i) => i + 1), "numbered 1 to n by distance rank");
+      assert.deepEqual(layout.map((dot) => dot.rank), rows.map((_, i) => i + 1), "in distance order");
       assert.deepEqual(layout.map((dot) => dot.item), rows.map((row) => row.item), "each dot is that row's find");
       if (kind === "parade") assert.deepEqual([...layout.map((dot) => dot.item.name)], ["Hillside Tandoori", "Lidl", "Onest"], "162, 165 and 168 m");
       // Excluded from grouping: none of the dots' finds is among the pins, so none can be in a badge.
@@ -21423,6 +21427,99 @@ test("the dots are numbered by distance, ties by the finds' keys", () => {
   const keys = sameSpot.map((row) => app.treeHashKey(row.item));
   assert.deepEqual(keys, keys.slice().sort(), "tied finds are numbered in key order");
   assert.deepEqual(rows.map((row) => row.rank), rows.map((_, i) => i + 1), "ranks run 1 to n with no gaps");
+});
+
+// --- The nearest finds are plain dots, and a tilted view frames the five in front of you ---------------------------------
+const frontOfYou = (item) => app.tiltRotatedHeadingOffset(item.point) <= 0;
+
+test("the nearest finds are drawn as plain white dots with no number, and the list rows carry no number chip", () => {
+  dotsScene({ kind: "mixed" });
+  const ctx = dotRecordingContext();
+  app.paintNearbyDots(ctx, app.worldToScreen, dotsApi().nearbyDotRows(), 1);
+  assert.equal(dotBodyFills(ctx).length, 5, "five white dots are still drawn");
+  assert.equal(ctx.calls.filter((c) => c.name === "fillText").length, 0, "and none carries a digit");
+  const entries = app.overviewItemsForActiveFilter().slice().sort((a, b) => a.metres - b.metres);
+  assert.ok(!/nearest-rank/.test(app.renderNearestItemsHtml(entries)), "no list row carries a number chip");
+});
+
+test("tilted on plain Nearby with a heading, the camera frames the five nearest finds in front of you, not the five nearest overall", () => {
+  dotsScene({ kind: "trees", tilted: true });
+  const nearestOverall = app.overviewItemsForActiveFilter().slice().sort((a, b) => a.metres - b.metres).slice(0, 5).map((entry) => entry.item);
+  assert.ok(nearestOverall.some((item) => !frontOfYou(item)), "precondition: one of the five nearest finds is behind you");
+  const dots = dotsApi().nearbyDotRows();
+  assert.equal(dots.length, 5, "five dots");
+  assert.ok(dots.every((dot) => frontOfYou(dot.item)), "every dot is a find in front of you");
+  const nearestInFront = app.overviewItemsForActiveFilter().filter((entry) => frontOfYou(entry.item) && !entry.outOfRadius)
+    .sort((a, b) => a.metres - b.metres).slice(0, 5).map((entry) => entry.item);
+  assert.deepEqual(dots.map((dot) => dot.item), nearestInFront, "and they are the five nearest of those in front");
+  const farthest = Math.max(...app.nearbyFrameRows().map((row) => row.metres));
+  const expected = Math.max(app.NEARBY_FRAME_MIN_RADIUS_METRES, Math.ceil(farthest * app.NEARBY_FRAME_PIN_MARGIN_RATIO / app.NEARBY_FRAME_STEP_METRES) * app.NEARBY_FRAME_STEP_METRES);
+  assert.equal(app.nearbyCameraRadiusMetres(), expected, "the frame is sized by the farthest of those five");
+});
+
+test("tilted with a heading, a wide map is framed closer than with no heading (the whole-circle frame), and flat is unchanged", () => {
+  dotsScene({ kind: "trees", tilted: true });
+  app.setTestStage(1280, 800, false);
+  const front = refitNearbyCamera();
+  app.state.compassHeading = null; app.state.compassHeadingTarget = null; app.state.renderedNavigationHeading = null;
+  const whole = refitNearbyCamera();
+  assert.ok(front > whole * 1.1, `facing a heading frames what is in front closer (${front} vs ${whole})`);
+  dotsScene({ kind: "trees", tilted: false });
+  const flatRadius = app.nearbyCameraRadiusMetres();
+  const flatRows = app.nearbyFrameRows().map((row) => row.item);
+  app.state.compassHeading = 180; app.state.compassHeadingTarget = 180; app.state.renderedNavigationHeading = 180;
+  assert.equal(app.nearbyCameraRadiusMetres(), flatRadius, "flat: the heading never changes the frame");
+  assert.deepEqual(app.nearbyFrameRows().map((row) => row.item), flatRows, "flat: nor the five rows");
+});
+
+test("tilted with no heading yet, the frame stays on the five nearest overall", () => {
+  dotsScene({ kind: "trees", tilted: true });
+  const withHeading = app.nearbyFrameRows().map((row) => row.item);
+  app.state.compassHeading = null; app.state.compassHeadingTarget = null; app.state.renderedNavigationHeading = null;
+  const rows = app.nearbyFrameRows();
+  const nearest = app.overviewItemsForActiveFilter().slice().sort((a, b) => a.metres - b.metres).slice(0, 5).map((entry) => entry.item);
+  assert.deepEqual(rows.map((row) => row.item), nearest, "the five nearest, wherever they lie");
+  assert.notDeepEqual(rows.map((row) => row.item), withHeading, "precondition: a heading would have changed them");
+});
+
+test("tilted on plain Nearby, pins and badges behind you are not drawn, and turning round brings them back", () => {
+  dotsScene({ kind: "trees", tilted: true });
+  const lookup = app.activeIconLookup();
+  const markers = app.buildMapMarkers(lookup, app.worldToScreenForOverlayTilted, "main", true);
+  const drawn = markers.flatMap((marker) => marker.items);
+  assert.ok(drawn.length > 0, "precondition: some pins are drawn");
+  assert.ok(drawn.every((item) => frontOfYou(item)), "every pin drawn is in front of you");
+  assert.ok(app.state.trees.some((tree) => !frontOfYou(tree) && lookup.tree.has(tree)), "precondition: pins behind you exist in the data");
+  for (const key of ["compassHeading", "compassHeadingTarget", "renderedNavigationHeading"]) app.state[key] = 180;
+  app.resetMarkerGroupMemory();
+  app.nearbyFrameRows();
+  const turned = app.buildMapMarkers(app.activeIconLookup(), app.worldToScreenForOverlayTilted, "main", true).flatMap((marker) => marker.items);
+  assert.ok(turned.every((item) => frontOfYou(item)), "turned round, every pin drawn is again the ones in front of you");
+  const nowDots = app.nearbyFrameRows().map((row) => row.item);
+  assert.ok(nowDots.some((item) => !drawn.includes(item) && !app.nearbyDotRows().every((dot) => dot.item !== item)), "and the dots are the finds that were behind before");
+});
+
+test("the tilted frame does not flip as the heading wobbles by a few degrees, only when you really turn", () => {
+  dotsScene({ kind: "trees", tilted: true });
+  const set = (deg) => { for (const key of ["compassHeading", "compassHeadingTarget", "renderedNavigationHeading"]) app.state[key] = deg; };
+  const keys = () => app.nearbyFrameRows().map((row) => app.treeHashKey(row.item)).join();
+  const radius = app.nearbyCameraRadiusMetres();
+  const rows = keys();
+  const seen = new Set();
+  for (let step = 0; step < 40; step += 1) {
+    set(Math.sin(step) * 6); // a compass shaking +/- 6 degrees around north
+    seen.add(`${keys()}|${app.nearbyCameraRadiusMetres()}`);
+  }
+  assert.deepEqual([...seen], [`${rows}|${radius}`], "one frame throughout the wobble");
+  set(180);
+  assert.notEqual(keys(), rows, "turning right round does change which five are framed");
+});
+
+test("the five nearest finds in front are found beyond the first five nearest overall", () => {
+  dotsScene({ kind: "trees", tilted: true });
+  const dots = dotsApi().nearbyDotRows().map((dot) => dot.item);
+  const firstFive = app.overviewItemsForActiveFilter().slice().sort((a, b) => a.metres - b.metres).slice(0, 5).map((entry) => entry.item);
+  assert.ok(dots.some((item) => !firstFive.includes(item)), "a find outside the five nearest overall is framed");
 });
 
 test("the fan-out is deterministic and moves only a dot that would touch another", () => {
@@ -21553,41 +21650,7 @@ test("after a zoom gesture the badge returns: the parade's three places are one 
   assert.equal(markers[0].items.length, 3, "'3'");
 });
 
-test("the list's number chips are on exactly the five dot rows, numbered by distance wherever those rows sit in the list", () => {
-  dotsScene({ kind: "trees" });
-  const api = dotsApi();
-  const entries = app.overviewItemsForActiveFilter().slice().sort((a, b) => a.metres - b.metres);
-  const reordered = entries.slice(0, 5).reverse().concat(entries.slice(5)); // heads-up ordering can read 5 4 3 2 1
-  const chips = (html) => [...html.matchAll(/<li>[\s\S]*?<\/li>/g)].map((m) => {
-    const chip = m[0].match(/<span class="nearest-rank" aria-hidden="true">(\d)<\/span>/);
-    return chip ? Number(chip[1]) : null;
-  });
-  assert.deepEqual(chips(app.renderNearestItemsHtml(reordered)), [5, 4, 3, 2, 1].concat(entries.slice(5).map(() => null)), "chips follow the finds, not the positions");
-  assert.deepEqual([...api.nearbyDotRows().map((row) => row.rank)], [1, 2, 3, 4, 5]);
-  app.markNearbyAutoZoomOff();
-  assert.ok(chips(app.renderNearestItemsHtml(reordered)).every((chip) => chip === null), "no dots, no chips");
-  dotsScene({ kind: "parade" });
-  const parade = app.overviewItemsForActiveFilter().slice().sort((a, b) => a.metres - b.metres);
-  assert.deepEqual([...parade.map((entry) => entry.item.name)], ["Hillside Tandoori", "Lidl", "Onest"]);
-  assert.deepEqual(chips(app.renderNearestItemsHtml(parade)), [1, 2, 3], "the parade's rows read 1, 2, 3");
-});
-
-test("the list's number chips are written for the five nearest as the list is built, even when the frame was last worked out for another spot", () => {
-  dotsScene({ kind: "trees" });
-  assert.equal(dotsApi().nearbyDotRows().length, 5, "precondition: the dots are up for the first spot");
-  const oldDots = [...dotsApi().nearbyDotRows().map((row) => row.item)];
-  // You walk to the far corner: the rows are new, and the list is the first thing to look at them.
-  const far = app.state.trees[8];
-  app.state.userLocation = { ...far, isDefault: false };
-  app.selectOverview();
-  const nearest = app.overviewItemsForActiveFilter().slice().sort((a, b) => a.metres - b.metres).slice(0, 5).map((entry) => entry.item);
-  assert.ok(nearest.some((item) => !oldDots.includes(item)), "precondition: the nearest five are not the old five");
-  const html = app.els.inspectorBody.innerHTML;
-  const chipped = [...html.matchAll(/data-overview-key="([^"]*)"[\s\S]*?<\/li>/g)].filter((m) => /nearest-rank/.test(m[0])).map((m) => m[1]);
-  assert.deepEqual(chipped.sort(), [...nearest.map((item) => app.treeHashKey(item))].sort(), "the chips sit on the five nearest rows now, not on the old five");
-});
-
-test("every row type with a map point gets a dot: trees, places and cows, drawn white with a dark green ring and a dark green digit", () => {
+test("every row type with a map point gets a dot: trees, places and cows, drawn white with a dark green ring and no number", () => {
   dotsScene({ kind: "mixed" });
   const api = dotsApi();
   const rows = rowsByDistance();
@@ -21595,13 +21658,11 @@ test("every row type with a map point gets a dot: trees, places and cows, drawn 
   const dpr = app.pixelRatio();
   const ctx = dotRecordingContext();
   api.drawNearbyDots(ctx, app.worldToScreen, false);
-  const digits = ctx.calls.filter((c) => c.name === "fillText").map((c) => c.args[0]);
-  assert.deepEqual(digits, ["1", "2", "3", "4", "5"], "digits 1 to 5, nearest first");
+  assert.equal(ctx.calls.filter((c) => c.name === "fillText").length, 0, "no digits: the dots carry no number");
   const fills = dotBodyFills(ctx);
   assert.equal(fills.length, 5, "five white dots (the count badges are dark green: the inverse)");
   const rings = ctx.calls.filter((c) => c.name === "stroke" && c.strokeStyle === "#233d30" && c.lineWidth === app.NEARBY_DOT_RING_CSS_PX * dpr);
   assert.equal(rings.length, 5, "each with a dark green ring");
-  assert.ok(ctx.calls.filter((c) => c.name === "fillText").every((c) => c.fillStyle === "#233d30"), "and a dark green digit");
   const arcs = ctx.calls.filter((c) => c.name === "arc");
   assert.ok(arcs.some((c) => Math.abs(c.args[2] - (app.NEARBY_DOT_DIAMETER_CSS_PX * dpr) / 2) <= app.NEARBY_DOT_RING_CSS_PX * dpr), "24 px across");
 });
@@ -21663,7 +21724,8 @@ test("a high-value tree's dot keeps the gold cue, and only that dot", () => {
 for (const tilted of [false, true]) {
   test(`${tilted ? "in the gentle tilt" : "flat"} a dot is drawn at its tree's projected spot and keeps its size, and a dot beside you steps the You label aside`, () => {
     // A tree 10 m east of you: its dot sits right where the label would go (a tree on top of you would take every side).
-    dotsScene({ kind: "trees", tilted, extraTrees: [{ index: 30, name: "Beside", north: 0, east: 10, recordNumber: "9100" }] });
+    // (Tilted, a find has a dot only in front of you, so there it is 10 m ahead, a little to the right.)
+    dotsScene({ kind: "trees", tilted, extraTrees: [{ index: 30, name: "Beside", north: tilted ? 10 : 0, east: tilted ? 3 : 10, recordNumber: "9100" }] });
     const dpr = app.pixelRatio();
     const beside = app.state.trees.find((t) => t.commonName === "Beside");
     const api = dotsApi();
@@ -21834,7 +21896,6 @@ test("the Nearby list has a row (and its chip) for every dotted find, even one t
     for (const dot of dots) {
       const row = rows.find((html) => html.includes(`data-overview-key="${dot.key}"`));
       assert.ok(row, `dot ${dot.rank} has a row in the list`);
-      assert.ok(row.includes(`<span class="nearest-rank" aria-hidden="true">${dot.rank}</span>`), `and its chip, ${dot.rank}`);
     }
     assert.ok(rows.length <= app.state.nearestItemsCount + 1, "the cap still holds beyond the dotted rows");
   } finally {
@@ -22039,7 +22100,7 @@ test("a tick outside every dot, and the stretch of its leader beside it, are pai
   }
 });
 
-test("a tick whose true spot lies inside a dot (its own after a short nudge, or a neighbour's) is painted under the bodies, never over a digit", () => {
+test("a tick whose true spot lies inside a dot (its own after a short nudge, or a neighbour's) is painted under the bodies, never over a dot", () => {
   withoutYou(() => {
     const dpr = app.pixelRatio();
     const radius = (app.NEARBY_DOT_DIAMETER_CSS_PX / 2) * dpr;
@@ -22051,12 +22112,12 @@ test("a tick whose true spot lies inside a dot (its own after a short nudge, or 
     const layout = app.nearbyDotLayout(fakeToScreen, rows);
     assert.ok(layout[1].nudged && layout[2].nudged, "precondition: the second and third dots are nudged");
     app.paintNearbyDots(ctx, fakeToScreen, rows, 1);
-    const digits = ctx.calls.map((c, i) => (c.name === "fillText" ? i : -1)).filter((i) => i >= 0);
+    const firstBody = ctx.calls.findIndex((c, i) => c.name === "fill" && /^(#fff|#ffffff|white)$/i.test(String(c.fillStyle)) && ctx.calls[i - 1] && ctx.calls[i - 1].name === "arc" && Math.abs(ctx.calls[i - 1].args[2] - (app.NEARBY_DOT_DIAMETER_CSS_PX / 2 - app.NEARBY_DOT_RING_CSS_PX / 2) * dpr) < 1e-6);
     const tickAt = (dot) => ctx.calls.findIndex((c) => c.name === "arc" && Math.abs(c.args[2] - app.NEARBY_DOT_TICK_RADIUS_CSS_PX * dpr) < 1e-6 && Math.abs(c.args[0] - dot.trueX) < 1e-6 && Math.abs(c.args[1] - dot.trueY) < 1e-6);
     for (const dot of [layout[1], layout[2]]) {
       const insideADot = layout.some((other) => Math.hypot(other.x - dot.trueX, other.y - dot.trueY) <= radius);
       assert.ok(insideADot, "precondition: its true spot is inside a dot");
-      assert.ok(tickAt(dot) >= 0 && tickAt(dot) < digits[0], `the tick of dot ${dot.rank} is painted before the bodies and their digits`);
+      assert.ok(tickAt(dot) >= 0 && tickAt(dot) < firstBody, `the tick of dot ${dot.rank} is painted before the bodies`);
     }
   });
 });
