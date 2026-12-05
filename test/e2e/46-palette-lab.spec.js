@@ -6,9 +6,9 @@ const { skipOnboarding, mockCowApi } = require("./helpers");
 // one promise it makes: a chosen palette repaints the real app's panels, and Reset gives the app back
 // its own colours. They measure the computed colour inside the app frame, not the lab's own markup.
 
-/** Computed background of the first inspector panel in the app frame. */
+/** Computed background of the first inspector panel body (the area under the title band). */
 async function panelBackground(app) {
-  return app.locator(".inspector").first().evaluate((el) => getComputedStyle(el).backgroundColor);
+  return app.locator(".inspector-body").first().evaluate((el) => getComputedStyle(el).backgroundColor);
 }
 
 async function openSettingsInLab(page) {
@@ -17,7 +17,7 @@ async function openSettingsInLab(page) {
   await page.goto("/dev/palette-lab.html");
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   const app = page.frameLocator("#app-frame");
-  await expect(app.locator(".inspector").first()).toBeVisible();
+  await expect(app.locator(".inspector-body").first()).toBeVisible();
   return app;
 }
 
