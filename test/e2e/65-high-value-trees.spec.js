@@ -20,12 +20,15 @@ const pageColour = (page, css) => page.evaluate((value) => {
 }, css);
 const token = (page, name) => pageColour(page, `var(--${name})`);
 const transparent = (page) => pageColour(page, "transparent");
-// The gold edge is the reward gold at partial strength: the reward token's own red, green and blue channels, with an
-// alpha that is neither invisible nor solid. A different colour family, a solid edge or no edge at all fails.
+// The gold edge is the reward gold at the map pin's ring strength: the reward token's own red, green and blue
+// channels, with the same alpha the renderer draws the pin ring with (read back from the app, so a retuned strength
+// moves the pin and the edge together). A different colour family, a solid edge, an invisible one or one that
+// drifts from the pin ring's strength fails.
 const isGoldEdge = async (page, css) => {
   const gold = (await token(page, "c-reward")).match(/[\d.]+/g).slice(0, 3).join(",");
+  const pinRingAlpha = await page.evaluate(() => Number(highValueGold().ringStyle.match(/[\d.]+/g).pop()));
   const [r, g, b, a = 1] = (css.match(/[\d.]+/g) || []).map(Number);
-  return [r, g, b].join(",") === gold && a > 0 && a < 1;
+  return [r, g, b].join(",") === gold && pinRingAlpha > 0 && pinRingAlpha < 1 && Math.abs(a - pinRingAlpha) < 0.01;
 };
 
 const FOREST_LOCATION = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
