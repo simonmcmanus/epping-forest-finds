@@ -104,7 +104,7 @@
   gap: 8px;
   /* An inset card rather than a full-width band, so it reads as a temporary notice laid over
      the sheet instead of part of its permanent chrome. */
-  margin: 12px 12px 0;
+  margin: 12px 12px 6px;
   padding: 8px 8px 8px 10px;
   border: 1px solid rgba(var(--forest-rgb), 0.2);
   border-radius: 12px;
@@ -1824,7 +1824,7 @@ textarea.report-textarea {
 .inspector {
   border: 1px solid rgba(36, 72, 52, 0.14);
   border-radius: 18px;
-  background: rgba(255, 255, 255, 0.965);
+  background: var(--surface-soft);
   box-shadow: 0 22px 52px rgba(26, 58, 39, 0.17), 0 3px 12px rgba(26, 58, 39, 0.08);
 }
 
@@ -2073,15 +2073,18 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-verified-chip strong { font-size: 0.85rem; }
 .community-verified-chip:focus-visible { outline: 2px solid var(--nav); outline-offset: 2px; }
 /* Non-interactive "you reported this" clue inside a Nearby list row (the row itself is the button). */
-.nearest-community-slot { flex: none; margin-left: 6px; }
+/* The name line is as tall as the 20px verification badge, so a row with no badge (never checked) is no shorter than one with it. The slot is a flex box so the badge is not sized by the
+   line box's font strut (which varies by platform font metrics). */
+.nearest-header { min-height: 20px; }
+.nearest-community-slot { flex: none; display: flex; align-items: center; margin-left: 6px; }
 .nearest-community-slot:empty { display: none; }
 /* A slot holding only the high-value wording (visually hidden) takes no space of its own. */
 .nearest-community-slot:not(:has(.nearest-community-clue)) { margin-left: 0; }
 .nearest-community-clue { display: inline-flex; align-items: center; color: #1f4d29; }
-.nearest-community-clue .community-icon { width: 16px; height: 16px; }
+.nearest-community-clue .community-icon { width: 20px; height: 20px; }
 .nearest-community-clue-problem { color: #5c4600; }
-.nearest-community-others { gap: 2px; margin-left: 4px; padding: 0 5px 0 3px; border: 1px solid currentColor; border-radius: 999px; background: transparent; opacity: 0.8; font-size: 11px; font-weight: 600; line-height: 16px; }
-.nearest-community-others .community-icon { width: 12px; height: 12px; fill: none; }
+.nearest-community-others { gap: 2px; margin-left: 4px; padding: 0 5px 0 3px; border: 1px solid currentColor; border-radius: 999px; background: transparent; opacity: 0.8; font-size: 12px; font-weight: 600; line-height: 18px; }
+.nearest-community-others .community-icon { width: 14px; height: 14px; fill: none; }
 .nearest-community-text { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 /* A row the user has checked keeps a quiet border (a pseudo-element, so only opacity ever changes) under the row's
    content, at 0.55 resting: green for a verify or confirm (--verified-green, the muted forest green of the row
@@ -2093,7 +2096,7 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .nearest-item.is-verified, .nearest-item.is-reported, .nearest-item.is-just-verified, .nearest-item.is-just-reported, .community-log-item.is-verified, .community-log-item.is-reported { position: relative; isolation: isolate; }
 .nearest-item.is-verified::before, .nearest-item.is-reported::before, .nearest-item.is-just-verified::before, .nearest-item.is-just-reported::before, .community-log-item.is-verified::before, .community-log-item.is-reported::before {
   content: ""; position: absolute; inset: -1px; z-index: -1; border-radius: inherit; pointer-events: none;
-  border: 2px solid var(--verified-green); opacity: 0.55;
+  border: 1px solid var(--verified-green); opacity: 0.55;
 }
 .nearest-item.is-reported::before, .nearest-item.is-just-reported::before, .community-log-item.is-reported::before { border-color: var(--reported-amber); }
 /* The ring sits over the row's own 1px border, so a coloured border underneath would tint it (the green hover and
@@ -2109,7 +2112,7 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .nearest-item.is-just-verified::before, .nearest-item.is-just-reported::before { animation: nearest-wash 2340ms ease-out; }
 .nearest-item.is-just-verified .nearest-community-clue, .nearest-item.is-just-reported .nearest-community-clue { position: relative; animation: nearest-badge-pulse 560ms 140ms cubic-bezier(0.34, 1.4, 0.64, 1) backwards; }
 .nearest-item.is-just-verified .nearest-community-clue::after, .nearest-item.is-just-reported .nearest-community-clue::after {
-  content: ""; position: absolute; inset: -3px; border-radius: 50%; border: 2px solid currentColor; opacity: 0; pointer-events: none;
+  content: ""; position: absolute; inset: -3px; border-radius: 50%; border: 1px solid currentColor; opacity: 0; pointer-events: none;
   animation: nearest-badge-ring 620ms 140ms ease-out backwards;
 }
 @keyframes nearest-row-pulse { 0% { transform: none; } 40% { transform: scale(1.015); } 100% { transform: none; } }
@@ -2135,7 +2138,7 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .nearest-item.is-high-value:not(.is-verified, .is-reported, .is-just-verified, .is-just-reported)::before {
   content: ""; position: absolute; inset: -1px; z-index: -1; border-radius: inherit; pointer-events: none;
   /* The same cue as the map pin: its ring (--c-reward's gold at the pin ring's strength) and its soft gold glow. */
-  border: 1.75px solid rgba(var(--c-reward-rgb), 0.7); box-shadow: 0 0 6px 1px rgba(var(--c-reward-halo-rgb), 0.45);
+  border: 1px solid rgba(var(--c-reward-rgb), 0.7); box-shadow: 0 0 6px 1px rgba(var(--c-reward-halo-rgb), 0.45);
 }
 /* The check card of a high-value tree takes the same gold edge as its Nearby row (--c-reward again, deliberately),
    and its one plain sentence reads as part of the card. Never on a tree the walker has reported, never on places. */
@@ -2259,7 +2262,7 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-log-name a { color: inherit; text-decoration: none; }
 .community-log-status { font-size: 0.82rem; font-weight: 600; line-height: 1.35; color: var(--muted); }
 .community-pill {
-  justify-self: start; display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px 3px 6px;
+  justify-self: start; display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px 3px 6px; white-space: nowrap;
   border-radius: 999px; font-size: 0.74rem; font-weight: 800; background: #eef1ed; color: #4f5b53;
 }
 .community-pill .community-icon { width: 14px; height: 14px; }
@@ -2850,7 +2853,7 @@ dd {
 .community-issue-link, .community-log-item .community-link { position: relative; z-index: 1; }
 /* Points on a find: a 44px-tall disclosure (chip and chevron) at the right of the pill row, its target reaching down into the
    tile's padding so the tile keeps its height, opening a plain explanation under the text column. */
-.community-log-item .community-find-toggle { grid-column: 3; grid-row: 2; align-self: center; margin: -4px 0 -16px; }
+.community-log-item .community-find-toggle { grid-column: 3; grid-row: 2; align-self: center; margin: -4px 0 -16px -6px; }
 .community-log-item .community-log-main { grid-column: 2 / -1; }
 .community-log-item .community-find-points { grid-column: 2 / -1; min-width: 0; }
 .community-issue-link { grid-column: 2 / -1; margin-top: 12px; }
@@ -3104,6 +3107,17 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   box-shadow: var(--inspector-shadow);
 }
 
+/* One header tone on every inspector screen: the sheet chrome (and the transparent location-screen title over it)
+   is --surface-soft; the body under it is near-white on every screen (--surface-panel-body). */
+.inspector {
+  background: var(--surface-soft);
+}
+
+/* A little more air under each Nearby row than the shared tile gap (5px + 4px). */
+.inspector.nearby-overview .nearest-list {
+  gap: calc(var(--tile-gap) + 4px);
+}
+
 .inspector-title-section {
   background: var(--surface-soft);
   border-bottom: 1px solid var(--border-soft);
@@ -3149,20 +3163,43 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 }
 
 .inspector-body {
+  background: var(--surface-panel-body);
   padding-bottom: 18px;
   padding-top: 14px;
+  /* Grow to the sheet edge so a tall scroll area never shows the soft header tone below the body. */
+  flex: 1 0 auto;
+}
+
+.inspector-screen {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
 }
 
 .search-screen {
+  background: var(--surface-panel-body);
   gap: 14px;
 }
 
 .search-field {
   padding: 4px;
-  border: 1px solid var(--border-accent);
+  border: 2px solid var(--border-accent);
   border-radius: 16px;
-  background: var(--surface-tint);
+  background: var(--surface);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 3px 10px rgba(27, 65, 43, 0.05);
+}
+
+.search-field:focus-within {
+  box-shadow: 0 0 0 1px rgba(var(--accent-rgb), 0.35);
+}
+
+/* The filled #mapSearchClear is the one clear control; hide the browser's own plain cancel
+   cross that type="search" draws beside it. */
+.search-field .search-number::-webkit-search-cancel-button,
+.search-field .search-number::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+  display: none;
 }
 
 .search-field-icon {
@@ -3303,7 +3340,6 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 }
 
 .settings-form > .settings-walking,
-.search-field,
 .report-type-field {
   background: var(--surface-soft);
   border-color: var(--border-soft);

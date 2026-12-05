@@ -637,6 +637,9 @@ test.describe("High-value trees in the Nearby list", () => {
     await expect(card, "held back while the press is down").not.toHaveClass(/community-check-high-value/);
     await page.mouse.move(1, 1);
     await page.mouse.up();
+    // Releasing off the button leaves focus on it, and a card holding the walker's focus waits for them. Tapping
+    // on the page's own edge (outside any control) is what makes it idle.
+    await page.locator("#inspectorBody .tree-detail").click({ position: { x: 1, y: 1 } });
     await expect(card, "applied once the card is idle").toHaveClass(/community-check-high-value/);
   });
 

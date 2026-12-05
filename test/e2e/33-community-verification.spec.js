@@ -1591,7 +1591,7 @@ test.describe("Reported clue on Nearby list rows", () => {
     const cs = getComputedStyle(el, "::before");
     return { content: cs.content, opacity: Number(cs.opacity), border: cs.borderTopColor, width: cs.borderTopWidth, background: cs.backgroundColor };
   });
-  const RESTING_GREEN = { content: '""', opacity: 0.55, border: "rgb(47, 121, 83)", width: "2px", background: "rgba(0, 0, 0, 0)" };
+  const RESTING_GREEN = { content: '""', opacity: 0.55, border: "rgb(47, 121, 83)", width: "1px", background: "rgba(0, 0, 0, 0)" };
   const RESTING_AMBER = { ...RESTING_GREEN, border: "rgb(214, 138, 12)" };
   const placeRow = (page) => page.locator(`.nearest-item[data-overview-type="landmark"][data-overview-key="id:${PLACE.id}"]`);
 
@@ -2166,7 +2166,7 @@ test.describe("Reward on Nearby after a tree check", () => {
     await expect(page.locator(ROW)).toHaveClass(/is-just-verified/);
     const border = await page.locator(ROW).evaluate((el) => { const cs = getComputedStyle(el, "::before"); return { color: cs.borderTopColor, width: cs.borderTopWidth, bg: cs.backgroundColor }; });
     expect(border.color).toBe("rgb(47, 121, 83)");
-    expect(border.width).toBe("2px");
+    expect(border.width).toBe("1px");
     expect(border.bg).toBe("rgba(0, 0, 0, 0)");
   });
 
@@ -2185,7 +2185,7 @@ test.describe("Reward on Nearby after a tree check", () => {
     await expect(page.locator(ROW)).toHaveClass(/is-reported/);
     await expect(page.locator(ROW)).not.toHaveClass(/is-verified/);
     const resting = await page.locator(ROW).evaluate((el) => { const cs = getComputedStyle(el, "::before"); return { opacity: Number(cs.opacity), border: cs.borderTopColor, width: cs.borderTopWidth, bg: cs.backgroundColor }; });
-    expect(resting).toEqual({ opacity: 0.55, border: "rgb(214, 138, 12)", width: "2px", bg: "rgba(0, 0, 0, 0)" });
+    expect(resting).toEqual({ opacity: 0.55, border: "rgb(214, 138, 12)", width: "1px", bg: "rgba(0, 0, 0, 0)" });
   });
 
   test("the reward flashes an amber border on a row you reported, as heavy as the verified row's green one", async ({ page }) => {
@@ -2195,7 +2195,7 @@ test.describe("Reward on Nearby after a tree check", () => {
     await page.click("[data-action='community-report'][data-status='NOT_HERE']");
     await expect(page.locator(ROW)).toHaveClass(/is-just-reported/);
     const border = await page.locator(ROW).evaluate((el) => { const cs = getComputedStyle(el, "::before"); return { color: cs.borderTopColor, width: cs.borderTopWidth, bg: cs.backgroundColor }; });
-    expect(border).toEqual({ color: "rgb(214, 138, 12)", width: "2px", bg: "rgba(0, 0, 0, 0)" });
+    expect(border).toEqual({ color: "rgb(214, 138, 12)", width: "1px", bg: "rgba(0, 0, 0, 0)" });
     // The row already carries the report's ring, so the flash ends on it instead of fading to nothing.
     await expect(page.locator(ROW)).toHaveClass(/is-reported/);
   });
@@ -2241,7 +2241,7 @@ test.describe("Reward on Nearby after a tree check", () => {
     const resting = await page.locator(ROW).evaluate((el) => { const cs = getComputedStyle(el, "::before"); return { opacity: Number(cs.opacity), border: cs.borderTopColor, width: cs.borderTopWidth, bg: cs.backgroundColor }; });
     expect(resting.opacity).toBe(0.55);
     expect(resting.border).toBe("rgb(47, 121, 83)");
-    expect(resting.width).toBe("2px");
+    expect(resting.width).toBe("1px");
     expect(resting.bg).toBe("rgba(0, 0, 0, 0)");
     await expect(page.locator("#communityAnnounce")).toHaveText("Verified. Thanks, that's one more checked.");
   });
@@ -2659,7 +2659,7 @@ test.describe("Your Finds tile layout", () => {
       expect(tile.pillLeft, "and starts clear of the icon").toBeGreaterThan(tile.iconRight);
     }
     const heights = measured.map((tile) => tile.height);
-    expect(Math.max(...heights) - Math.min(...heights), "every tile is the same height").toBeLessThanOrEqual(1);
+    expect(Math.max(...heights) - Math.min(...heights), `every tile is the same height: ${measured.map((tile) => `${tile.text}=${tile.height}`).join("; ")}`).toBeLessThanOrEqual(1);
   });
 
   test("the Your Finds loading skeleton has the height, radius and spacing of a loaded tile", async ({ page }) => {

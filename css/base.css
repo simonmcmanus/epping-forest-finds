@@ -12,6 +12,8 @@
      green is guidance/action, gold is current/reward/attention, and red is an error. */
   --surface: #ffffff;
   --surface-soft: #f6f5f2;
+  /* The inspector panel body on every screen: near-white, clearly lighter than the header tone (--surface-soft). */
+  --surface-panel-body: #fdfcfb;
   --surface-tint: #eeeceb;
   --surface-selected: #e3e1dd;
   --surface-warning: #fff1cf;
@@ -175,7 +177,7 @@ textarea:focus-visible,
   padding: 0 10px;
   font: inherit;
   color: var(--ink);
-  background: #fff;
+  background: var(--surface);
 }
 
 .search-number::placeholder {

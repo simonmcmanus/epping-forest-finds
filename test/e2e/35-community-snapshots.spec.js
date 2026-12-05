@@ -555,7 +555,7 @@ test.describe("Nearby row clue snapshots", () => {
       expect(inside.color).toBe(colour);
       expect(inside.opacity, "inside the radius the ring is at full resting strength").toBe("0.55");
       expect(beyond.color, "beyond it the ring is the same colour").toBe(colour);
-      expect(beyond.width).toBe("2px");
+      expect(beyond.width).toBe("1px");
       expect(beyond.opacity, "but quieter").toBe("0.4675");
       expect(beyond.background, "on the quieter beyond-radius surface").not.toBe(inside.background);
       await expect(row.locator(".nearest-icon")).toHaveCSS("opacity", "0.7");

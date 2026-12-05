@@ -289,12 +289,17 @@ textarea#css-output {
     const root = frame.contentDocument && frame.contentDocument.documentElement;
     if (!root) return;
     for (const name of Object.keys(values)) root.style.setProperty(name, values[name]);
+    // The panel body reads its own token, so it follows a chosen Panel colour. At the app's own
+    // Panel value the app's own body tone stays, so Reset really gives the app back its colours.
+    if (values["--panel"] && values["--panel"] !== CURRENT["--panel"]) root.style.setProperty("--surface-panel-body", values["--panel"]);
+    else root.style.removeProperty("--surface-panel-body");
   }
   // Removes every inline override, so the frame shows the app's own stylesheet again.
   function clearFrame() {
     const root = frame.contentDocument && frame.contentDocument.documentElement;
     if (!root) return;
     for (const name of Object.keys(CURRENT)) root.style.removeProperty(name);
+    root.style.removeProperty("--surface-panel-body");
   }
 
   function cssText() {
