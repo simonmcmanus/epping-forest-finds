@@ -548,12 +548,6 @@
   line-height: 1.25;
 }
 
-.inspector.nearby-overview {
-background: #f6f5f2;
-
-}
-
-
 .inspector.nearby-overview .type {
   min-height: 2.5em;
   max-height: 2.5em;
