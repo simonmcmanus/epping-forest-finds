@@ -14,6 +14,14 @@ function itemLonLatForTap(item, tapLonLat) {
   return tapLonLat;
 }
 
+// A pin a free-panned map draws past the walking ring is a real, highlighted location: a tap on it
+// opens it like one inside the ring rather than moving the browse point.
+function isPanReachPin(hit) {
+  if (!panReachActive() || !hit.item) return false;
+  const set = activeIconLookup()[hit.type === "addedtree" ? "tree" : hit.type];
+  return Boolean(set && set.has(hit.item));
+}
+
 function handleMapClick(event) {
   const screen = canvasPoint(event);
 
@@ -86,7 +94,7 @@ function handleMapClick(event) {
   // ring does not decide what is worth opening: every location on screen is selectable there.
   const isLocationHit = ["tree", "addedtree", "cow", "landmark", "path", "water", "environment"].includes(hit.type);
   const onHighlightedLocation = isLocationHit
-    && (isFarFromForest() || !isOutsideNearestArea(itemLonLatForTap(hit.item, lonLat)));
+    && (isFarFromForest() || !isOutsideNearestArea(itemLonLatForTap(hit.item, lonLat)) || isPanReachPin(hit));
   if (hit.type === "none" || (isOverviewScreenActive() && !onHighlightedLocation)) {
     focusNearbyOnMapPoint(lonLat, world);
     return;

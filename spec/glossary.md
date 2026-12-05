@@ -81,6 +81,9 @@ The configurable distance (in minutes of walking time) used to filter nearby ite
 **Out of radius / radius fallback**
 When no items of a given type exist within the walking radius, the nearest item of that type is shown in the list with an out-of-radius style, under a label that names the walking radius ("Outside the 10 min walk") so the greyed rows read as deliberate. When every row is a fallback, a notice also explains no results were found within the selected walking time.
 
+**Free pan / pan reach**
+The state of the Nearby map after the user has dragged it (`state.freePan`): it stays where it was left, passive camera follow stands down and the "Recentre map" button is shown. Once it settles, its pins are scanned around what is on screen (`state.panReach`, up to `PAN_REACH_MAX_METRES`) rather than only inside the walking radius; the ring and the list are unchanged.
+
 **Browse anchor / nearby anchor**
 A map point (`state.nearbyAnchor`) the user has tapped on open map ground, previewing that spot's nearby items and radius without moving the real GPS "You" dot. Any open-ground tap sets it, at any distance, from any screen that draws the walking-radius ring — Nearby, Map setup, Settings and Report alike. Cleared via the "Use my location" control in `#nearbyAnchorBar`, which is inspector chrome and so stays reachable from all four. Code term: `nearbyOrigin()` resolves to this when set, otherwise the real location.
 

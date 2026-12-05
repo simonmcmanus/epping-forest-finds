@@ -133,7 +133,9 @@ function tiltRampedAnchor(isSelected, useFinalBrowseState = false) {
   // pivot -- is eased along with the origin slide, or entering (and leaving) a browsed spot
   // in 3D would jerk the whole view up or down the screen on a single frame. Hopping between
   // two browsed spots stays put: both ends are the centred pivot.
-  const to = nearbyPivotAnchorFraction(!tiltHidesWhatIsBehind());
+  // The anchor keeps its normal-pan value through a free pan (the cull below is what free pan turns off):
+  // the camera distance is derived from it, and the horizon must not move when a drag begins.
+  const to = nearbyPivotAnchorFraction(!tiltCullsBehindByAnchor());
   if (useFinalBrowseState) return to;
   const progress = nearbyOriginTransitionEasedProgress();
   if (progress == null) return to;
@@ -234,8 +236,43 @@ function tiltPerspectivePx(useFinalBrowseState = false) {
 // maxNearbyHeadingUpScale) -- so culling half of it would leave the framed circle empty of
 // roads, paths and full-size pins. Shared by the cull, the pin collapse and the camera fit
 // so the three cannot disagree about which half of the view exists.
-function tiltHidesWhatIsBehind() {
+function tiltCullsBehindByAnchor() {
   return Boolean(state.map3dEnabled) && !state.nearbyAnchor;
+}
+
+// A free-panned map is not first-person: the perspective pivot is a fixed point on screen rather than
+// the user, so nothing is "behind the user" and the ground behind them must stay visible while panning.
+function tiltHidesWhatIsBehind() {
+  return !state.freePan && tiltCullsBehindByAnchor();
+}
+
+// How much the cull of the ground behind the user is applied, 0 (everything shown, as on a free-panned map)
+// to 1 (the first-person cull). It eases between the two over TILT_CULL_EASE_MS instead of flipping with
+// state.freePan, so the labels behind the user fade in as a pan begins and out as the recentre lands rather
+// than popping. Frame time counts at most ~30fps per step; reduced motion switches at once.
+const TILT_CULL_EASE_MS = 250;
+let _tiltCullStrength = null;
+let _tiltCullAt = null;
+function tiltBehindCullStrength() {
+  const target = tiltHidesWhatIsBehind() ? 1 : 0;
+  const now = performance.now();
+  if (_tiltCullStrength == null || prefersReducedMotion()) {
+    _tiltCullStrength = target;
+  } else if (_tiltCullStrength !== target) {
+    const step = Math.min(Math.max(now - (_tiltCullAt == null ? now : _tiltCullAt), 0), 34) / TILT_CULL_EASE_MS;
+    _tiltCullStrength = target > _tiltCullStrength ? Math.min(target, _tiltCullStrength + step) : Math.max(target, _tiltCullStrength - step);
+    requestDraw();
+  }
+  _tiltCullAt = now;
+  return _tiltCullStrength;
+}
+
+// The opacity a label behind the user is drawn at: 1 ahead, and 1 - the cull's strength behind.
+function behindTiltAlpha(worldPoint) {
+  if (!tiltActive() || !state.userLocation || !worldPoint) return 1;
+  const strength = tiltBehindCullStrength();
+  if (strength <= 0 || tiltRotatedHeadingOffset(worldPoint) <= 0) return 1;
+  return 1 - strength;
 }
 
 function isBehindTiltHeading(worldPoint) {
@@ -350,15 +387,60 @@ function tiltUnprojectDy(yRel, sin, cos, perspectivePx) {
   return (lo + hi) / 2;
 }
 
+// Where the perspective pivot sits on screen (canvas px). Normally it is the camera origin's own screen
+// point, so it travels with the map. A real camera's vanishing point does not: while the map is free
+// panned the pivot is held at the screen point it had when the drag began (state.freePanPivot), so the
+// horizon and the perspective scale stay put while the ground slides beneath them. When free pan ends
+// the held pivot eases onto the camera origin's screen point (state.freePanPivotRelease) so the
+// projection never steps; the origin's point is the moving target, which keeps it continuous.
+function tiltPivotScreenPoint(worldPivot) {
+  if (state.freePan) {
+    if (!state.freePanPivot) state.freePanPivot = { x: worldPivot.x, y: worldPivot.y };
+    return state.freePanPivot;
+  }
+  const release = state.freePanPivotRelease;
+  if (!release) return worldPivot;
+  // Progress counts frames' time, a slow frame at most ~30fps long: a starved page (or a long task) must not
+  // carry the pivot, and with it the horizon, most of the way across in one rendered frame.
+  const now = performance.now();
+  // A release whose ease was never drawn (3D was off, the page hidden) is not carried to a later time.
+  if (now - release.startedAt > release.durationMs * 4 + 1000) {
+    state.freePanPivotRelease = null;
+    return worldPivot;
+  }
+  release.elapsed = (release.elapsed || 0) + Math.min(Math.max(now - (release.lastAt == null ? release.startedAt : release.lastAt), 0), 34);
+  release.lastAt = now;
+  const progress = clamp(release.elapsed / release.durationMs, 0, 1);
+  if (!(progress < 1)) {
+    state.freePanPivotRelease = null;
+    return worldPivot;
+  }
+  const eased = progress < 0.5 ? 4 * progress * progress * progress : 1 - Math.pow(-2 * progress + 2, 3) / 2;
+  requestDraw();
+  return {
+    x: release.from.x + (worldPivot.x - release.from.x) * eased,
+    y: release.from.y + (worldPivot.y - release.from.y) * eased,
+  };
+}
+
 // Per-frame snapshot of everything the tilt projection needs. This must be cached:
 // tiltPerspectivePx() reaches bestVisibleCanvasRect() and the navigation target points,
 // and pixelRatio() reads a DOM dataset attribute — all far too expensive to repeat for
 // every one of the hundreds of thousands of points a single draw projects. Invalidated
 // wherever _overlapRectCache is (declaration above).
 function tiltProjection() {
-  if (_tiltProjectionCache !== undefined) return _tiltProjectionCache;
+  // The projection is per frame, but a wheel step or a drag can move the viewport (and with it the camera
+  // origin's screen point) before the next frame: a cache built for another viewport is not reused.
+  const vp = state.viewport;
+  if (_tiltProjectionCache !== undefined
+    && (_tiltProjectionCache === null
+      || (_tiltProjectionCache.vpScale === vp.scale && _tiltProjectionCache.vpTx === vp.tx && _tiltProjectionCache.vpTy === vp.ty))) {
+    return _tiltProjectionCache;
+  }
   const tiltDeg = tiltRotateXDeg();
   if (tiltDeg <= 0 || !state.userLocation) {
+    // Nothing draws the pivot while flat, so a release left over from a pan must not wait for 3D to return.
+    state.freePanPivotRelease = null;
     _tiltProjectionCache = null;
     return _tiltProjectionCache;
   }
@@ -370,7 +452,7 @@ function tiltProjection() {
     _tiltProjectionCache = null;
     return _tiltProjectionCache;
   }
-  const origin = rawWorldToScreen(originWorld);
+  const origin = tiltPivotScreenPoint(rawWorldToScreen(originWorld));
   _tiltProjectionCache = {
     sin,
     cos: Math.cos(rad),
@@ -378,6 +460,9 @@ function tiltProjection() {
     originX: origin.x,
     originY: origin.y,
     dpr: pixelRatio(),
+    vpScale: vp.scale,
+    vpTx: vp.tx,
+    vpTy: vp.ty,
   };
   return _tiltProjectionCache;
 }

@@ -492,6 +492,10 @@ globalThis.__forestFindsTest = {
   walkInfoExpandableHtml,
   formatWalkTime,
   overviewItemsForActiveFilter,
+  scanOverviewItemsAround,
+  distanceFromPointToPath,
+  nearbyWaymarkedPathsWithinDistance,
+  panReachFromViewport,
   overviewNearestHtml,
   filterRailHtml,
   railSelection,
@@ -707,6 +711,8 @@ globalThis.__forestFindsTest = {
   cameraOriginPoint,
   tiltHidesWhatIsBehind,
   tiltProjection,
+  beginFreePan,
+  endFreePan,
   drawUserRadarOverlayTilted,
   drawUser,
   worldToScreenForOverlayTilted,
@@ -4302,6 +4308,98 @@ test("nearest list falls back to one closest item for each active type outside t
   assert.equal(app.state.overviewOutsideRadiusFallback, true);
   assert.equal(JSON.stringify(entries.map((entry) => entry.kind).sort()), JSON.stringify(["bus", "cafes", "cow", "pubs", "tree"]));
   assert.ok(entries.every((entry) => entry.metres > app.walkingDistanceToMetres(app.state.walkingDistanceMinutes)));
+});
+
+test("scanning around a point finds what is within reach of that point, not of the user", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.overviewFilters = ["trees", "pubs"];
+  addFixtureData(app);
+  const far = makePoint(app, 0.1, 0);
+  app.state.landmarks.push({ id: "pub-near-far", name: "Pub out there", category: "pub", ...makePoint(app, 0.1005, 0) });
+
+  const around = app.scanOverviewItemsAround(far.latitude, far.longitude, 300);
+  const ids = around.entries.map((entry) => entry.item.id).sort();
+  assert.equal(JSON.stringify(ids), JSON.stringify(["pub-near-far", "tree-1"]));
+  assert.equal(around.outsideRadiusFallback, false);
+  assert.ok(around.entries.every((entry) => !entry.outOfRadius && entry.metres <= 300));
+  // Nothing was cached or written: the list's own scan from the user is unchanged.
+  const list = app.overviewItemsForActiveFilter();
+  assert.ok(list.every((entry) => entry.outOfRadius), "from the user only fallbacks are out of range");
+  assert.equal(app.state.overviewOutsideRadiusFallback, true);
+});
+
+test("scanning where an active filter has nothing marks its nearest few as outside the radius", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.overviewFilters = ["cows"];
+  addFixtureData(app);
+  const near = makePoint(app, 0, 0);
+
+  const around = app.scanOverviewItemsAround(near.latitude, near.longitude, 200);
+  assert.equal(around.outsideRadiusFallback, true);
+  assert.equal(around.entries.length, 1);
+  assert.equal(around.entries[0].outOfRadius, true);
+});
+
+test("the pan-reach scan covers the visible map from its centre and is capped when zoomed far out", () => {
+  resetData(app);
+  const here = makePoint(app, 0, 0);
+  app.state.userLocation = here;
+  app.state.canvasLogicalWidth = 800;
+  app.state.canvasLogicalHeight = 600;
+  const centreOn = (scale) => {
+    app.state.viewport.scale = scale;
+    app.state.viewport.tx = 400 - here.point.x * scale;
+    app.state.viewport.ty = 300 - here.point.y * scale;
+  };
+
+  centreOn(app.state.viewport.scale || 1);
+  const near = app.panReachFromViewport();
+  assert.ok(Math.abs(near.latitude - here.latitude) < 0.0001 && Math.abs(near.longitude - here.longitude) < 0.0001);
+  const zoomedIn = (() => { centreOn(app.state.viewport.scale * 40); return app.panReachFromViewport().metres; })();
+  const zoomedOut = (() => { centreOn(1e-4); return app.panReachFromViewport().metres; })();
+  assert.ok(zoomedIn > 0 && zoomedIn < zoomedOut, "a wider view reaches further");
+  assert.equal(zoomedOut, 12000, "and never past the cap");
+});
+
+test("the waymarked-path scan returns exactly what measuring every path would, from several origins and radii", () => {
+  resetData(app);
+  const geojson = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "data", "local-paths.geojson"), "utf8"));
+  const lines = (geometry) => (geometry.type === "LineString" ? [geometry.coordinates] : geometry.type === "MultiLineString" ? geometry.coordinates : []);
+  app.state.paths = geojson.features.slice(0, 4000)
+    .map((feature) => ({
+      pathType: "waymarked_trail",
+      segments: lines(feature.geometry).map((line) => line.map(([lon, lat]) => app.projectLonLat(lon, lat))),
+    }))
+    .filter((p) => p.segments.length);
+  assert.ok(app.state.paths.length > 500);
+  const sample = app.state.paths[Math.floor(app.state.paths.length / 2)].segments[0][0];
+  const centre = app.unprojectPoint(sample);
+  for (const [dLat, dLon, metres] of [[0, 0, 400], [0.01, -0.02, 1500], [-0.03, 0.04, 3500], [0.2, 0.2, 800], [0.002, 0.001, 60]]) {
+    const lat = centre.latitude + dLat;
+    const lon = centre.longitude + dLon;
+    const expected = app.state.paths
+      .map((p) => ({ path: p, metres: app.distanceFromPointToPath(lat, lon, p) }))
+      .filter((entry) => Number.isFinite(entry.metres) && entry.metres <= metres)
+      .sort((a, b) => a.metres - b.metres);
+    const got = app.nearbyWaymarkedPathsWithinDistance(lat, lon, metres);
+    assert.equal(got.length, expected.length, `count at ${dLat},${dLon},${metres}`);
+    assert.ok(got.every((entry, i) => entry.path === expected[i].path && entry.metres === expected[i].metres));
+  }
+});
+
+test("the pan-reach scan falls back to the whole cap when a corner has no ground, and rounds its centre", () => {
+  resetData(app);
+  app.state.canvasLogicalWidth = 800;
+  app.state.canvasLogicalHeight = 600;
+  const here = app.projectLonLat(0.045123456, 51.665123456);
+  // A view whose top corners look at the sky (no ground): the area is the most the scan covers, so no
+  // ground on screen is left out.
+  const reach = app.panReachFromViewport((x, y) => (y === 0 ? { x: NaN, y: NaN } : here));
+  assert.equal(reach.metres, 12000);
+  assert.equal(reach.latitude, 51.66512);
+  assert.equal(reach.longitude, 0.04512);
 });
 
 test("nearest list uses in-radius matches before fallback", () => {
@@ -14443,6 +14541,38 @@ test("in 3D, returning to your own position eases the zoom back the same way", (
     app.state.viewport.scale > browsingScale * 1.1,
     "sanity: it ends back on the tighter first-person framing"
   );
+});
+
+test("free pan keeps the 3D vanishing point fixed on screen while the ground slides, and shows what is behind you", () => {
+  enterNearby3D(app);
+  app.prepareCanvasForDraw();
+  const horizonBefore = app.tiltHorizonCanvasY();
+  const user = app.state.userLocation.point;
+  const radius = app.walkingRadiusWorldUnits();
+  const behindUser = { x: user.x, y: user.y + radius * 0.8 };
+  const before = app.worldToScreen(user);
+
+  app.beginFreePan();
+  // Drag the map down the screen by 150 css px, the way a finger pulls the ground towards the camera.
+  const dpr = app.pixelRatio();
+  app.state.viewport.ty += 150 * dpr;
+  app.prepareCanvasForDraw();
+  const slid = app.worldToScreen(user);
+
+  assert.ok(Math.abs(app.tiltHorizonCanvasY() - horizonBefore) < 0.001, "the horizon row does not move with the drag");
+  assert.ok(Math.abs(slid.y - before.y) > 50 * dpr, "the ground under it did slide");
+  assert.equal(app.tiltHidesWhatIsBehind(), false, "nothing is culled as behind the user while panning");
+  assert.equal(app.isBehindTiltHeading(behindUser), false);
+
+  // Hit testing agrees with drawing: the point drawn under the finger unprojects back to the world point.
+  const back = app.screenToWorld(slid.x, slid.y);
+  assert.ok(Math.abs(back.x - user.x) < 1e-6 * Math.max(1, Math.abs(user.x)) + 1e-3);
+  assert.ok(Math.abs(back.y - user.y) < 1e-6 * Math.max(1, Math.abs(user.y)) + 1e-3);
+
+  app.endFreePan();
+  app.state.freePanPivotRelease = null;
+  app.prepareCanvasForDraw();
+  assert.equal(app.tiltHidesWhatIsBehind(), true, "culling returns with the first-person view");
 });
 
 test("3D hides what is behind you only while you are the pivot, not while browsing a spot", () => {

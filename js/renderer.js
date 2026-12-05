@@ -760,15 +760,18 @@ function drawPaths(ctx) {
     ctx.textBaseline = "middle";
     ctx.font = `700 ${Math.max(isCoarsePointer ? 9 : 10, Math.round((isCoarsePointer ? 9 : 10) * dpr))}px system-ui`;
     for (const item of limitedLabels) {
-      if (isBehindTiltHeading(item.anchor)) continue;
+      const behindAlpha = behindTiltAlpha(item.anchor);
+      if (behindAlpha <= 0) continue;
       const point = worldToScreen(item.anchor);
       if (!isNearCanvas(point, 28 * dpr)) continue;
+      ctx.globalAlpha = behindAlpha;
       ctx.strokeStyle = "rgba(255, 255, 255, 0.92)";
       ctx.lineWidth = 3 * dpr;
       ctx.strokeText(item.path.name, point.x, point.y);
       ctx.fillStyle = "rgba(45, 59, 52, 0.95)";
       ctx.fillText(item.path.name, point.x, point.y);
       registerMapLabelHit("path", item.path, point, item.path.name, ctx, 12 * dpr);
+      ctx.globalAlpha = 1;
     }
   }
 
@@ -1143,7 +1146,8 @@ function drawGreenSpaceLabels(ctx, labels, dpr) {
   for (const { feature, geometry, name } of labels) {
     const bounds = projectedEnvironmentGeometry(geometry);
     const worldCenter = { x: (bounds.minX + bounds.maxX) / 2, y: (bounds.minY + bounds.maxY) / 2 };
-    if (isBehindTiltHeading(worldCenter)) continue;
+    const behindAlpha = behindTiltAlpha(worldCenter);
+    if (behindAlpha <= 0) continue;
 
     const corners = [
       { x: bounds.minX, y: bounds.minY }, { x: bounds.maxX, y: bounds.minY },
@@ -1160,6 +1164,7 @@ function drawGreenSpaceLabels(ctx, labels, dpr) {
     if (textWidth + padding > screenMaxX - screenMinX) continue;
     if (fontSize + padding > screenMaxY - screenMinY) continue;
 
+    ctx.globalAlpha = behindAlpha;
     ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
     ctx.lineWidth = 3 * dpr;
     ctx.strokeText(name, point.x, point.y);
@@ -1185,9 +1190,11 @@ function drawNamedLocalityLabels(ctx, labels, dpr, zoomLevel) {
   ctx.font = `700 ${Math.max(isCoarsePointer ? 9 : 10, Math.round((isCoarsePointer ? 9 : 10) * dpr))}px system-ui`;
   for (const { feature, geometry, name } of labels) {
     const worldPoint = projectedEnvironmentGeometry(geometry).point;
-    if (!worldPoint || isBehindTiltHeading(worldPoint)) continue;
+    const behindAlpha = worldPoint ? behindTiltAlpha(worldPoint) : 0;
+    if (!worldPoint || behindAlpha <= 0) continue;
     const point = worldToScreen(worldPoint);
     if (!isNearCanvas(point, 28 * dpr)) continue;
+    ctx.globalAlpha = behindAlpha;
     ctx.strokeStyle = "rgba(255, 255, 255, 0.92)";
     ctx.lineWidth = 3 * dpr;
     ctx.strokeText(name, point.x, point.y);
@@ -1212,7 +1219,8 @@ function drawWaterFeatureLabels(ctx, labels, dpr, zoomLevel) {
     const worldPoint = isArea
       ? { x: (bounds.minX + bounds.maxX) / 2, y: (bounds.minY + bounds.maxY) / 2 }
       : bounds.point;
-    if (!worldPoint || isBehindTiltHeading(worldPoint)) continue;
+    const behindAlpha = worldPoint ? behindTiltAlpha(worldPoint) : 0;
+    if (!worldPoint || behindAlpha <= 0) continue;
     const point = worldToScreen(worldPoint);
     if (!isNearCanvas(point, 28 * dpr)) continue;
     if (!isArea && zoomLevel < (isCoarsePointer ? 1.45 : 1.15)) continue;
@@ -1225,6 +1233,7 @@ function drawWaterFeatureLabels(ctx, labels, dpr, zoomLevel) {
       const screenHeight = Math.max(...corners.map((corner) => corner.y)) - Math.min(...corners.map((corner) => corner.y));
       if (ctx.measureText(name).width + 20 * dpr > screenWidth || ctx.font.match(/([0-9]+(?:\.[0-9]+)?)px/)?.[1] * 1 + 20 * dpr > screenHeight) continue;
     }
+    ctx.globalAlpha = behindAlpha;
     ctx.strokeStyle = "rgba(255, 255, 255, 0.92)";
     ctx.lineWidth = 3 * dpr;
     ctx.strokeText(name, point.x, point.y);
@@ -1543,13 +1552,47 @@ function walkingRadiusScreenGeometry(overlay = false) {
   return { center, radiusPx, tilted, dpr };
 }
 
+// The ring and the wash outside it fade out while the map is free-panned (the ring belongs to where
+// the user is, and the map is no longer showing that) and fade back in when it is recentred. One
+// shared opacity, the same shape as the pin fade above: only the drawing fades, never the radius.
+const RING_FADE_MS = 200;
+const _ringFade = { from: 1, to: 1, startedAt: 0, duration: 0 };
+
+function walkingRingOpacity(now = performance.now()) {
+  const fade = _ringFade;
+  if (!fade.duration) return fade.to;
+  const t = clamp((now - fade.startedAt) / fade.duration, 0, 1);
+  return fade.from + (fade.to - fade.from) * t;
+}
+
+function walkingRingFadeInProgress(now = performance.now()) {
+  return _ringFade.duration > 0 && now - _ringFade.startedAt < _ringFade.duration;
+}
+
+function fadeWalkingRingTo(to, fullDurationMs = RING_FADE_MS, now = performance.now()) {
+  const current = walkingRingOpacity(now);
+  const duration = fullDurationMs * Math.abs(to - current);
+  if (typeof prefersReducedMotion === "function" && prefersReducedMotion() || !(duration > 0)) {
+    Object.assign(_ringFade, { from: to, to, startedAt: now, duration: 0 });
+  } else {
+    Object.assign(_ringFade, { from: current, to, startedAt: now, duration });
+  }
+  if (typeof requestDraw === "function") requestDraw();
+}
+
 function drawWalkingRadius(ctx) {
+  const opacity = walkingRingOpacity();
+  if (walkingRingFadeInProgress()) requestDraw();
+  if (!(opacity > 0.004)) return;
   const geometry = walkingRadiusScreenGeometry();
   if (!geometry) return;
   const { center, radiusPx, tilted, dpr } = geometry;
 
+  const alpha = ctx.globalAlpha;
+  ctx.globalAlpha = alpha * Math.min(1, opacity);
   drawWalkingRadiusDimming(ctx, center, radiusPx, tilted, nearbyUserCone(center, radiusPx, tilted));
   drawWalkingRadiusRimHighlight(ctx, center, radiusPx, tilted, dpr);
+  ctx.globalAlpha = alpha;
 }
 
 // Screen-space geometry for the wedge that ties the "You" dot to the walking-radius ring while
@@ -3242,6 +3285,22 @@ function selectedIconScale(minScale = 1.05, maxScale = 1.17) {
 // same way, on the same inputs.
 let _nearbyIconLookupCache = null;
 
+// The free-panned map's scan area (state.panReach, js/nav.js), in the lookup's cache key so settling
+// somewhere new rebuilds the pins and leaving free pan brings the ring's set back.
+function panReachKey() {
+  if (!panReachActive()) return "-";
+  const reach = state.panReach;
+  return `${reach.latitude},${reach.longitude},${reach.metres}`;
+}
+
+// The pins of a free-panned map reach past the ring only on the plain Nearby map: not with the
+// radius filter off (the ring's set is already everything), nor over an expanded group or a
+// secondary screen.
+function panReachActive() {
+  return Boolean(state.freePan && state.panReach && !state.showAllOutsideRadius
+    && !state.clusterExpanded && !secondaryScreenActive());
+}
+
 function nearbyIconLookupCacheKey(reachesPastRing) {
   const origin = typeof nearbyOrigin === "function" ? nearbyOrigin() : state.userLocation;
   if (!origin) {
@@ -3256,7 +3315,7 @@ function nearbyIconLookupCacheKey(reachesPastRing) {
   // this. The old filter-screen key named neither the radius nor the active filters, which is
   // exactly why resizing the ring from those screens left the same pins on the map.
   const scope = reachesPastRing ? "reach" : "ring";
-  return `${scope}|${origin.latitude}|${origin.longitude}|${state.walkingDistanceMinutes}|${state.overviewFilters.join(",")}|${state.showAllOutsideRadius}|${state.cowLastUpdatedAt}`;
+  return `${scope}|${panReachKey()}|${origin.latitude}|${origin.longitude}|${state.walkingDistanceMinutes}|${state.overviewFilters.join(",")}|${state.showAllOutsideRadius}|${state.cowLastUpdatedAt}`;
 }
 
 // Mirrors overviewItemsDatasetsUnchanged in index.html: a key built from primitives alone
@@ -3278,6 +3337,29 @@ function nearbyIconLookupDatasetsUnchanged(cache) {
 // -- widening the radius grew the candidate list but never changed what got drawn. Striding
 // across the full sorted range keeps representation from near to far, so a bigger radius
 // actually surfaces farther trees instead of only ever the closest cluster.
+// A free-panned map's trees: the `max` with the lowest fixed rank (a hash of where the tree stands), not an
+// even stride through the list. The ranking never changes, so scanning a smaller area (zooming in) keeps every
+// tree already drawn there and only adds more: a badge splits into the pins it was made of instead of
+// being redrawn from a different sample. Run once per rescan, never per frame.
+const MAX_PAN_REACH_TREES = 150;
+function treeStableRank(tree) {
+  const point = tree && tree.point;
+  if (!point) return 0;
+  let h = Math.imul(Math.round(point.x * 1e5) | 0, 0x9e3779b1) ^ Math.imul(Math.round(point.y * 1e5) | 0, 0x85ebca6b);
+  h ^= h >>> 15;
+  h = Math.imul(h, 0x2c1b3c6d);
+  h ^= h >>> 12;
+  return h >>> 0;
+}
+
+function sampleStableTrees(list, max) {
+  if (list.length <= max) return list;
+  return list.map((tree) => ({ tree, rank: treeStableRank(tree) }))
+    .sort((a, b) => a.rank - b.rank || 0)
+    .slice(0, max)
+    .map((entry) => entry.tree);
+}
+
 function sampleSpread(list, max) {
   if (list.length <= max) return list;
   const step = list.length / max;
@@ -3524,11 +3606,22 @@ function buildFullNearbyIconLookup() {
   // map drew no pins at all for a /nearby/<slug> page -- the list showed every match, the map
   // showed none of them. Gated the same way that fallback is -- see
   // activeFiltersShowFullListWithoutLocation's comment (js/app.js).
+  const reach = panReachActive() ? state.panReach : null;
   const sourceEntries = (!state.userLocation && activeFiltersShowFullListWithoutLocation())
     ? allEntriesForActiveFilters()
-    : overviewItemsForActiveFilter();
+    : reach
+      ? scanOverviewItemsAround(reach.latitude, reach.longitude, reach.metres).entries
+      : overviewItemsForActiveFilter();
+  const ringOrigin = reach ? nearbyOrigin() : null;
+  const ringMetres = walkingDistanceToMetres(state.walkingDistanceMinutes);
   for (const entry of sourceEntries) {
     if (!entry || !entry.item) continue;
+    // A free-panned map draws what is on screen past the ring too; only the ring's own set is "in radius".
+    if (ringOrigin && entry.outOfRadius) continue;
+    if (ringOrigin) {
+      const at = entry.item.point ? unprojectPoint(entry.item.point) : entry.item;
+      if (distanceMetres(ringOrigin.latitude, ringOrigin.longitude, at.latitude, at.longitude) > ringMetres) outOfRadius.add(entry.item);
+    }
     if (entry.outOfRadius) {
       outOfRadius.add(entry.item);
       if (!state.showAllOutsideRadius) continue;
@@ -3539,7 +3632,7 @@ function buildFullNearbyIconLookup() {
     else if (entry.type === "path" && entry.item.point) path.add(entry.item);
     else if (entry.type === "water" && entry.item.point) water.add(entry.item);
   }
-  const tree = new Set(sampleSpread(treeCandidates, MAX_MAP_TREES));
+  const tree = new Set(reach ? sampleStableTrees(treeCandidates, MAX_PAN_REACH_TREES) : sampleSpread(treeCandidates, MAX_MAP_TREES));
   const result = { tree, landmark, cow, path, water, outOfRadius };
   if (reachesPastRing) addNearestSelectedFilterReach(result);
   _nearbyIconLookupCache = {

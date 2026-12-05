@@ -323,6 +323,19 @@ const state = {
   // the drag owns the camera until release, so GPS fixes, compass ticks and refits must not
   // re-anchor it underneath the finger. See alignHeadingUpNavigationViewport.
   anchoredDragHold: false,
+  // Free pan: the Nearby map has been dragged and stays where the finger left it (js/nav.js,
+  // beginFreePan). Passive camera follow stands down until it ends. freePanHeading is the map
+  // heading it is held at, panReach the scan area ({latitude, longitude, metres}) the pins use
+  // once the map has settled.
+  freePan: false,
+  freePanHeading: null,
+  // The perspective pivot's screen point ({x, y}, canvas px) held while a free-panned map is tilted, and the
+  // ease back to the camera origin once free pan ends (js/tilt.js, tiltPivotScreenPoint).
+  freePanPivot: null,
+  freePanPivotRelease: null,
+  // The live two-finger (or Safari gesture) zoom of a free-panned map: {kind, baseScale, baseDistance, world, offset}.
+  freePanPinch: null,
+  panReach: null,
   // The pan ({dx, dy}) the current press has applied to the viewport so far (js/nav.js).
   dragApplied: null,
   // The map-scale wheel zoom in flight (zoomAt): { target, screenPoint, world, frame, last }.
@@ -2207,7 +2220,7 @@ function zoomAtNow(factor, screenPoint) {
   // overridden, so scrolling didn't reliably zoom toward the cursor or settle
   // anywhere predictable. Route wheel input through the same re-fit as everything
   // else instead, with force:true since this is an explicit user gesture.
-  if (navigationAnchorActive()) {
+  if (navigationAnchorActive() && !state.freePan) {
     alignHeadingUpNavigationViewport({ force: true });
     requestDraw();
     return;
@@ -2221,7 +2234,9 @@ function zoomAtNow(factor, screenPoint) {
   // small trackpad deltas reads as one continuous zoom instead of a jump per event. Successive
   // events re-aim the same glide (it is not restarted), and the point under the cursor stays fixed.
   const heading = priorChase && Number.isFinite(priorChase.target) ? priorChase.target : state.viewport.scale;
-  const target = clamp(heading * factor, state.fitScale * 0.65, state.fitScale * 220);
+  // The nearby framing can already sit past the usual ceiling: zooming in on a panned map never shrinks it.
+  const ceiling = state.freePan ? freePanScaleCeiling(heading) : state.fitScale * 220;
+  const target = clamp(heading * factor, state.freePan ? freePanScaleFloor(heading) : state.fitScale * 0.65, ceiling);
   const last = priorChase ? priorChase.last : null;
   const now = performance.now();
   const world = screenToWorld(screenPoint.x, screenPoint.y);
@@ -2241,6 +2256,46 @@ function zoomChaseFraction(dtMs) {
   return 1 - Math.exp(-clamp(Number(dtMs) || ZOOM_CHASE_FIRST_STEP_MS, 1, 34) / ZOOM_CHASE_TAU_MS);
 }
 
+// How far a free-panned map can be zoomed in: well past the usual 220x (to about 5cm a pixel) so that places
+// a few metres apart (whose pins and badges are at least a tappable 44px each) can fully separate, and never
+// below where the camera already is, so zooming in cannot shrink a framing that is past the ceiling.
+const FREE_PAN_ZOOM_CEILING_FACTOR = 48;
+function freePanScaleCeiling(current) {
+  // Scales are in device pixels and a pin box is 44 CSS pixels, so the ceiling follows the pixel ratio.
+  return Math.max(state.fitScale * 220 * FREE_PAN_ZOOM_CEILING_FACTOR * Math.max(1, pixelRatio()), current);
+}
+
+// How far a free-panned map can be zoomed out: the forest-wide framing at 0.65x, but never so far that the
+// farthest corner of the canvas is beyond what the pan-reach scan covers (PAN_REACH_MAX_METRES, js/nav.js).
+// Beyond that the scan would stop short of the screen and leave large areas looking empty. Never above where
+// the camera already is, so zooming out cannot snap the view in.
+function freePanScaleFloor(current) {
+  const base = state.fitScale * 0.65;
+  const width = state.canvasLogicalWidth;
+  const height = state.canvasLogicalHeight;
+  if (!(width > 0 && height > 0)) return Math.min(base, current);
+  let latitude = state.userLocation ? state.userLocation.latitude : 51.66;
+  const centre = screenToWorld(width / 2, height / 2);
+  if (centre && Number.isFinite(centre.x) && Number.isFinite(centre.y)) {
+    const at = unprojectPoint(centre);
+    if (Number.isFinite(at.latitude)) latitude = at.latitude;
+  }
+  const covered = (Math.hypot(width, height) / 2) * metresPerWorldUnit(latitude) / PAN_REACH_MAX_METRES;
+  return Math.min(Math.max(base, covered), current);
+}
+
+// The pan that keeps `world` under `screenPoint` at `scale`. A held heading-up rotation turns the map
+// about the camera origin, which is itself moved by the pan, so that has to be solved for too.
+function viewportTranslationFor(world, screenPoint, scale) {
+  const rotation = state.freePan && state.userLocation ? navigationMapRotationDegrees() : 0;
+  const origin = rotation ? cameraOriginPoint() : null;
+  if (!rotation || !origin) {
+    return { tx: screenPoint.x - world.x * scale, ty: screenPoint.y - world.y * scale };
+  }
+  const offset = rotateScreenPoint({ x: (world.x - origin.x) * scale, y: (world.y - origin.y) * scale }, { x: 0, y: 0 }, rotation);
+  return { tx: screenPoint.x - origin.x * scale - offset.x, ty: screenPoint.y - origin.y * scale - offset.y };
+}
+
 function cancelZoomChase() {
   const chase = state.zoomChase;
   if (!chase) return;
@@ -2257,8 +2312,9 @@ function stepZoomChase(dtMs) {
   const done = !Number.isFinite(gap) || Math.abs(gap) < ZOOM_CHASE_DONE_LOG_RATIO;
   const next = done ? chase.target : scale * Math.exp(gap * zoomChaseFraction(dtMs));
   state.viewport.scale = next;
-  state.viewport.tx = chase.screenPoint.x - chase.world.x * next;
-  state.viewport.ty = chase.screenPoint.y - chase.world.y * next;
+  const to = viewportTranslationFor(chase.world, chase.screenPoint, next);
+  state.viewport.tx = to.tx;
+  state.viewport.ty = to.ty;
   requestDraw();
   if (done) {
     state.zoomChase = null;
@@ -2844,14 +2900,22 @@ function overviewItemsForActiveFilter() {
     return _overviewItemsCache.result;
   }
 
-  state.overviewOutsideRadiusFallback = false;
   const maxMetres = walkingDistanceToMetres(state.walkingDistanceMinutes);
+  const scanned = scanOverviewItemsAround(latitude, longitude, maxMetres);
+  state.overviewOutsideRadiusFallback = scanned.outsideRadiusFallback;
+  return storeOverviewItemsCache(cacheKey, scanned.entries);
+}
 
+// The scan behind the Nearby list and the map pins: every match of the active filters within maxMetres
+// of a point, nearest first, with the nearest few of any filter that has none marked outOfRadius.
+// The list scans around the browse origin at the walking radius; the pins of a free-panned map
+// scan around what is on screen (panReachEntries). Pure: no cache, no state written.
+function scanOverviewItemsAround(latitude, longitude, maxMetres) {
   const hasFilters = state.overviewFilters.length > 0;
   if (hasFilters) {
     const activePointFilters = getActivePointFilterKeys();
     if (!activePointFilters.length) {
-      return storeOverviewItemsCache(cacheKey, []);
+      return { entries: [], outsideRadiusFallback: false };
     }
     const selectedEntries = [];
     const filterTypesWithResults = new Set();
@@ -2915,9 +2979,7 @@ function overviewItemsForActiveFilter() {
 
     const sortedEntries = uniqueSortedOverviewEntries(selectedEntries);
     const hasAnyFallback = sortedEntries.some(entry => entry.outOfRadius);
-    state.overviewOutsideRadiusFallback = hasAnyFallback && filterTypesWithResults.size === 0;
-
-    return storeOverviewItemsCache(cacheKey, sortedEntries);
+    return { entries: sortedEntries, outsideRadiusFallback: hasAnyFallback && filterTypesWithResults.size === 0 };
   }
 
   const entries = [];
@@ -2964,10 +3026,9 @@ function overviewItemsForActiveFilter() {
   const sortedEntries = entries.sort((a, b) => a.metres - b.metres);
   if (!sortedEntries.length) {
     const fallbackEntries = nearestFallbackEntriesForActiveFilter(latitude, longitude);
-    state.overviewOutsideRadiusFallback = fallbackEntries.length > 0;
-    return storeOverviewItemsCache(cacheKey, fallbackEntries);
+    return { entries: fallbackEntries, outsideRadiusFallback: fallbackEntries.length > 0 };
   }
-  return storeOverviewItemsCache(cacheKey, sortedEntries);
+  return { entries: sortedEntries, outsideRadiusFallback: false };
 }
 
 // --- Heads-up ordering ---------------------------------------------------------------
@@ -4062,7 +4123,7 @@ function startCalibrationViewportSync() {
       return;
     }
 
-    if (navigationAnchorActive()) {
+    if (navigationAnchorActive() && !state.freePan) {
       // force: true bypasses resolveHeadingUpTargetScale's "compass sensor is actively
       // firing, defer non-urgent zoom changes" deferral. That deferral exists to stop
       // zoom fighting an in-progress rotation -- but calibration holds rotation at 0
@@ -4807,6 +4868,10 @@ function startCameraOriginTransition() {
     ? activeIconLookup()
     : null;
   state.selectionTransition.outgoingStartOpacity = currentOpacity;
+  // Every way into a selection passes here before anything is fitted. A free-panned map is released
+  // only now, after the pins it was showing were captured as the outgoing set (so they fade out in
+  // order); the fit that follows is solved at the live heading and the held heading eases to it.
+  endFreePan({ durationMs: NEARBY_ORIGIN_TRANSITION_MS });
   const fromPoint = cameraOriginPoint();
   // A selection owns the camera from this frame onward. If a Nearby anchor move is still in
   // flight, leaving its transition alive lets prepareCanvasForDraw run an old Nearby refit over
@@ -5104,7 +5169,10 @@ function navigationMapRotationDegrees() {
 }
 
 function currentNavigationMapRotationDegrees() {
-  return headingUpActive() ? -normalizeDegrees(state.compassHeading) : 0;
+  if (!headingUpActive()) return 0;
+  // A free-panned map keeps the heading it was explored at, so the compass cannot swing it round the origin.
+  if (state.freePan && Number.isFinite(state.freePanHeading)) return -state.freePanHeading;
+  return -normalizeDegrees(state.compassHeading);
 }
 
 function selectionCameraTransitionActive() {
@@ -5947,7 +6015,7 @@ function maxNearbyHeadingUpScale(focus, focusRect, useFinalBrowseState = false) 
   // on the slide's own easing, the same way tiltRampedAnchor blends the pivot position, so
   // the zoom starts at exactly what was on screen and lands on the browse fit with nothing
   // in between that neither end would have chosen.
-  const browsing = !tiltHidesWhatIsBehind();
+  const browsing = !tiltCullsBehindByAnchor();
   const progress = useFinalBrowseState ? null : nearbyOriginTransitionEasedProgress();
   const fromBrowsing = progress == null ? browsing : state.nearbyOriginTransition.fromBrowsing;
   if (progress != null && fromBrowsing !== browsing) {
@@ -6021,7 +6089,7 @@ function deferAnimatedNearbyRefit(options) {
     const next = pendingNearbyRefitOptions;
     pendingNearbyRefitOptions = null;
     // A queued GPS follow holds still under a secondary screen, as a plain fix does.
-    if (next.queuedGpsFollow && (secondaryScreenActive() || state.searchScreenOpen)) return;
+    if (next.queuedGpsFollow && (secondaryScreenActive() || state.searchScreenOpen || state.freePan)) return;
     alignHeadingUpNavigationViewport(next);
   };
   pendingNearbyRefitFrame = requestAnimationFrame(retry);
@@ -6095,6 +6163,12 @@ function alignHeadingUpNavigationViewport(options = {}) {
   // A finger is dragging the anchored map: nothing re-anchors it until release, which asks for
   // the return itself with releaseDrag (js/nav.js, returnAnchoredMapAfterDrag).
   if (state.anchoredDragHold && !options.releaseDrag) return false;
+  // A free-panned map stays where it was left: only a deliberate refit (force/animate) moves it,
+  // and that is the camera going back, so it ends free pan.
+  if (state.freePan) {
+    if ((!options.force && !options.animate) || options.queuedGpsFollow) return false;
+    endFreePan();
+  }
   if (selectionCameraTransitionActive()) {
     // An animated refit that lands while another camera tween is running (tapping a place and
     // then Nearby quickly, or a filter pill mid-ease) used to be dropped here, so the camera
@@ -6386,9 +6460,12 @@ function prepareCanvasForDraw() {
   if (advanceLocationGlide()) requestDraw();
   _overlapRectCache = undefined;
   _tiltProjectionCache = undefined;
+  // A pivot release left from a pan is only ever drawn through a tilt: with 3D off it is dropped.
+  if (state.freePanPivotRelease && !tiltActive()) state.freePanPivotRelease = null;
   _nearbyRenderOriginCache = undefined;
   _flatProjectionEpoch++;
   clearHeadingUpCanvasTransform();
+  reconcileFreePan();
   // A browse-origin slide is driven from here rather than by moveCamera: the camera
   // is re-derived from the interpolated origin every frame (see nearbyRenderOriginPoint),
   // which is what holds the walking-radius circle still while the map moves behind it.
@@ -6415,7 +6492,10 @@ function prepareCanvasForDraw() {
   // The canvas size no longer depends on heading-up or tilt (see resizeCanvas), so nothing here
   // resizes it.
   if (headingUpActive()) {
-    if (state.headingUpEntryAnim != null) {
+    if (state.freePan && Number.isFinite(state.freePanHeading)) {
+      state.headingUpEntryAnim = null;
+      state.renderedNavigationHeading = state.freePanHeading;
+    } else if (state.headingUpEntryAnim != null) {
       const elapsed = performance.now() - state.headingUpEntryAnim.startTime;
       const progress = Math.min(1, elapsed / state.headingUpEntryAnim.duration);
       const eased = progress < 0.5
@@ -6880,6 +6960,7 @@ function centerOverviewOnUserLocation(options = {}) {
 }
 
 function keepOverviewCenteredOnUser(previousPoint) {
+  if (state.freePan) return;
   if (!overviewFollowsUser()) return;
 
   const previousScreen = previousPoint ? worldToScreen(previousPoint) : null;
@@ -7557,13 +7638,49 @@ function distanceFromUserToPath(path) {
   return distanceFromPointToPath(state.userLocation.latitude, state.userLocation.longitude, path);
 }
 
+// The lon/lat box around a path's vertices, computed once per path. A scan around a point skips
+// every path whose box is clearly farther than the radius without walking its segments.
+const _pathBoundsCache = new WeakMap();
+function pathLonLatBounds(path) {
+  let bounds = _pathBoundsCache.get(path);
+  if (bounds) return bounds;
+  bounds = { minLat: Infinity, maxLat: -Infinity, minLon: Infinity, maxLon: -Infinity };
+  for (const segment of path.segments || []) {
+    for (const point of segment) {
+      const lonLat = unprojectPoint(point);
+      if (lonLat.latitude < bounds.minLat) bounds.minLat = lonLat.latitude;
+      if (lonLat.latitude > bounds.maxLat) bounds.maxLat = lonLat.latitude;
+      if (lonLat.longitude < bounds.minLon) bounds.minLon = lonLat.longitude;
+      if (lonLat.longitude > bounds.maxLon) bounds.maxLon = lonLat.longitude;
+    }
+  }
+  _pathBoundsCache.set(path, bounds);
+  return bounds;
+}
+
+// A lower bound on the distance from a point to anything inside the path's box: the latitude gap is a
+// true great-circle lower bound, the longitude gap is scaled by the box's widest parallel and shaved
+// by 10% so the bound can only ever be too small, never reject a path that is within reach.
+function pathBoundsClearlyBeyond(latitude, longitude, bounds, maxMetres) {
+  if (!(bounds.minLat <= bounds.maxLat)) return false;
+  const dLat = Math.max(0, bounds.minLat - latitude, latitude - bounds.maxLat);
+  const dLon = Math.max(0, bounds.minLon - longitude, longitude - bounds.maxLon);
+  const widestLat = Math.max(Math.abs(bounds.minLat), Math.abs(bounds.maxLat), Math.abs(latitude));
+  const latMetres = toRadians(dLat) * EARTH_RADIUS_METRES;
+  const lonMetres = toRadians(dLon) * EARTH_RADIUS_METRES * Math.cos(toRadians(widestLat)) * 0.9;
+  return Math.max(latMetres, lonMetres) > maxMetres;
+}
+
 function nearbyWaymarkedPathsWithinDistance(latitude, longitude, maxMetres) {
   if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return [];
-  return state.paths
-    .filter((path) => isWaymarkedTrail(path))
-    .map((path) => ({ path, metres: distanceFromPointToPath(latitude, longitude, path) }))
-    .filter((entry) => Number.isFinite(entry.metres) && entry.metres <= maxMetres)
-    .sort((a, b) => a.metres - b.metres);
+  const found = [];
+  for (const path of state.paths) {
+    if (!isWaymarkedTrail(path)) continue;
+    if (path.segments && path.segments.length && pathBoundsClearlyBeyond(latitude, longitude, pathLonLatBounds(path), maxMetres)) continue;
+    const metres = distanceFromPointToPath(latitude, longitude, path);
+    if (Number.isFinite(metres) && metres <= maxMetres) found.push({ path, metres });
+  }
+  return found.sort((a, b) => a.metres - b.metres);
 }
 
 // latitude/longitude are optional -- callers that already resolved the right origin
@@ -7938,7 +8055,8 @@ function screenToWorld(x, y) {
   if (tiltActive() && state.userLocation) {
     const tiltDeg = tiltRotateXDeg();
     if (tiltDeg > 0) {
-      const origin = rawWorldToScreen(cameraOriginPoint());
+      const cam = tiltProjection();
+      const origin = cam ? { x: cam.originX, y: cam.originY } : rawWorldToScreen(cameraOriginPoint());
       const dpr = pixelRatio();
       const perspective = tiltPerspectivePx();
       const T = tiltDeg * Math.PI / 180;
