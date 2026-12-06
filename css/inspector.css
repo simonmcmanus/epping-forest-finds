@@ -600,7 +600,7 @@ a.settings-toggle:focus-visible {
   outline-offset: -4px;
 }
 
-/* The Community tab's ring is drawn on a pseudo-element above its points badge (which hangs over the top of the tab),
+/* The Community tab's ring is drawn on a pseudo-element clear of the points pill (which floats above the tab),
    so a long total never hides the ring's top edge. Same look as the other tabs' outline. */
 a.report-toggle:focus-visible {
   outline: none;
@@ -796,24 +796,34 @@ button.settings-toggle.has-update::after {
   box-shadow: 0 0 0 2px currentColor;
 }
 
-/* The points total (js/points-hud.js): a badge on the Community tab's icon (the face, or the people icon), hanging over
-   the icon's top-right corner like a notification badge on an app icon, in the Filters count's look (.filter-count):
-   20px high, a circle for one digit growing to a pill (it grows leftwards, its right edge fixed), a 1px ring, weight
-   900 at 0.77rem. The icon is centred in the tab and sits about 8px from its top, so the badge is placed from the tab's centre:
-   its right edge 22px right of centre (9px past the face's right edge) and 8px above the tab's top (flush with the nav card's top
-   edge, about 16px above the icon's top), so it overlaps only the top-right rim of the face (about a quarter of its height). Absolutely positioned, so the tab, the icon and the bar keep their size. It is part of the tab, but takes no taps itself: over the Community tab a tap reaches the link underneath, over the
-   Settings tab (where a long total spills) it reaches Settings. The ring sits under the number and the confetti above the pill (inside this element's own stacking context, so the
-   opaque pill body never hides a piece), and neither takes taps. */
+/* The points total (js/points-hud.js): a pill above the Community tab, a child of the nav card (not of the tab), with a small star
+   before the number. It is centred over the rightmost tab and straddles the card's top edge (14px above it, 6px in), so it floats
+   in the space above the bar and stays clear of the icon (the icon starts about 15px below the card's top). It takes the nav
+   grid's fifth cell (the Community tab's own) as its containing block and centres itself on its middle (even when wider than the cell), so it is exact at every width,
+   gap and text size with no arithmetic. Absolutely positioned, so the tab, the icon and the bar keep their size. 20px high,
+   a circle for one digit growing to a pill (growing both ways from the centre), a 1px ring, weight 900 at 0.77rem. A tap on the
+   pill opens Community, as the tab does (js/points-hud.js). The ring sits under the number and the confetti above the pill body
+   (inside this element's own stacking context, so the opaque body never hides a piece); the ring, burst and pieces never take taps. */
 .nav-points {
   position: absolute;
-  top: -8px;
-  left: calc(50% + 22px);
+  top: -14px;
+  grid-column: 5 / 6;
+  grid-row: 1;
+  left: 50%;
   width: max-content;
-  transform: translateX(-100%);
+  transform: translateX(-50%);
   z-index: 3;
-  pointer-events: none;
+  pointer-events: auto;
+  cursor: pointer;
   display: inline-grid;
   font-variant-numeric: tabular-nums;
+}
+
+.nav-points-star {
+  width: 11px;
+  height: 11px;
+  flex: none;
+  margin-right: 3px;
 }
 
 .nav-points .nav-points-body {
@@ -823,8 +833,9 @@ button.settings-toggle.has-update::after {
   min-width: 20px;
   height: 20px;
   padding: 0 5px;
-  display: inline-grid;
-  place-items: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border-radius: 999px;
   border: 1px solid currentColor;
   background: var(--c-reward-tint);
