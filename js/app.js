@@ -2669,19 +2669,55 @@ function fitCommunityOwnMarks(options = {}) {
   });
 }
 
+// The projection a tilted map draws world points through at a given viewport scale, for probing where a group
+// separates before the camera has moved there. Each point's offset from the tilt pivot (the camera origin)
+// is its world offset times the scale, heading-up rotated; the tilt then squashes and foreshortens it exactly
+// as tiltProjectScreenPoint does. The pivot's own screen position drops out because only offsets matter.
+// Null when the map is flat, so callers keep the flat probe.
+function tiltedSplitProjection() {
+  if (!tiltActive() || !state.userLocation) return null;
+  const tiltDeg = tiltRotateXDeg();
+  const perspectivePx = tiltPerspectivePx();
+  const origin = cameraOriginPoint();
+  if (!(tiltDeg > 0) || !(perspectivePx > 0) || !origin) return null;
+  const radians = toRadians(tiltDeg);
+  const sin = Math.sin(radians);
+  const cos = Math.cos(radians);
+  const dpr = pixelRatio();
+  const turn = toRadians(currentNavigationMapRotationDegrees());
+  const turnCos = Math.cos(turn);
+  const turnSin = Math.sin(turn);
+  const projectAt = (scale) => (point) => {
+    const dx = (point.x - origin.x) * scale;
+    const dy = (point.y - origin.y) * scale;
+    const flatX = (dx * turnCos - dy * turnSin) / dpr;
+    const flatY = (dx * turnSin + dy * turnCos) / dpr;
+    const depth = tiltDepthScale(flatY, sin, perspectivePx);
+    return { x: flatX * depth * dpr, y: flatY * cos * depth * dpr };
+  };
+  return { cos, origin, projectAt };
+}
+
 // A tap on a group of marks on the Community screen zooms the camera in on it, to at least the scale where
 // its members separate (clusterSplitScale, js/renderer.js), and stays on the screen: no selection, Nearby
 // anchor, walking radius, expanded group or URL change, unlike a Nearby group tap (focusNearbyOnClusterGroup).
 // `deliberate` snaps under reduced motion like every user-triggered move.
+// Tilted, the split is probed through the tilt (tiltedSplitProjection) rather than flat: the tilt squashes the
+// ground down the screen, so members that separate flat can still share a badge, and the zoom has to go on.
 function zoomToCommunityCluster(cluster) {
   const points = expandedClusterFitPoints(cluster);
   if (!points.length) return;
   const base = state.baseFitScale > 0 ? state.baseFitScale : state.viewport.scale;
+  const tiltedProbe = tiltedSplitProjection();
   // Past the usual 220x like a free-panned map (FREE_PAN_ZOOM_CEILING_FACTOR), so marks a metre or two apart
-  // still separate; never below where the camera already is, so a tap cannot zoom out.
-  const ceiling = Math.max(base * 220 * FREE_PAN_ZOOM_CEILING_FACTOR * Math.max(1, pixelRatio()), state.viewport.scale);
-  const split = clusterSplitScale(cluster, base, ceiling);
-  fitToPoints(points, false, {
+  // still separate (a little further under tilt, which squashes them); never below where the camera already
+  // is, so a tap cannot zoom out.
+  // The tilt shortens ground down the screen by cos(tilt) and ahead of the pivot the perspective shortens it
+  // further, so allow 1/cos^2 rather than just 1/cos.
+  const tiltReach = tiltedProbe ? 1 / (tiltedProbe.cos * tiltedProbe.cos) : 1;
+  const ceiling = Math.max(base * 220 * FREE_PAN_ZOOM_CEILING_FACTOR * Math.max(1, pixelRatio()) * tiltReach, state.viewport.scale);
+  const split = clusterSplitScale(cluster, base, ceiling, tiltedProbe ? tiltedProbe.projectAt : undefined);
+  const options = {
     focusVisibleArea: true,
     animate: true,
     deliberate: true,
@@ -2689,7 +2725,44 @@ function zoomToCommunityCluster(cluster) {
     minScale: Math.max(state.viewport.scale, split || 0),
     maxScale: ceiling,
     padding: OVERVIEW_FIT_PADDING_PX,
-  });
+  };
+  if (tiltedProbe) options.customFocusRect = tiltedClusterFocusRect(points, tiltedProbe, options);
+  fitToPoints(points, false, options);
+}
+
+// Where the flat fit has to centre a group so that, once the tilt has squashed it about its pivot (the camera
+// origin, which is wherever the user's position lands), the group's tilted extent is centred in the visible
+// area. A flat-centred fit leaves the tilted group to land wherever the pivot's offset throws it, and a tight
+// group zoomed to its split scale can end partly off the screen. The scale is the one the fit will land on
+// (applyBoundsToViewport: the bounds fit raised to minScale and capped at maxScale).
+function tiltedClusterFocusRect(points, probe, options) {
+  const rect = bestVisibleCanvasRect({ assumeInspectorOpen: false });
+  const padding = options.padding * pixelRatio();
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const point of points) {
+    minX = Math.min(minX, point.x); maxX = Math.max(maxX, point.x);
+    minY = Math.min(minY, point.y); maxY = Math.max(maxY, point.y);
+  }
+  const fit = Math.min((Math.max(1, rect.width) - padding * 2) / Math.max(0.0001, maxX - minX),
+    (Math.max(1, rect.height) - padding * 2) / Math.max(0.0001, maxY - minY));
+  const scale = Math.min(Math.max(fit, options.minScale), options.maxScale);
+  const toScreen = probe.projectAt(scale);
+  let tMinX = Infinity, tMinY = Infinity, tMaxX = -Infinity, tMaxY = -Infinity;
+  for (const point of points) {
+    const t = toScreen(point);
+    tMinX = Math.min(tMinX, t.x); tMaxX = Math.max(tMaxX, t.x);
+    tMinY = Math.min(tMinY, t.y); tMaxY = Math.max(tMaxY, t.y);
+  }
+  // Pivot-relative positions: the flat bounds' centre, and the tilted extent's centre.
+  const flatX = ((minX + maxX) / 2 - probe.origin.x) * scale;
+  const flatY = ((minY + maxY) / 2 - probe.origin.y) * scale;
+  // applyBoundsToViewport floors each range at 0.0001 and centres the floored box, so a group tighter than that
+  // is left off-centre by half the difference; shift the focus by the same amount to land it where wanted.
+  const floorX = (Math.max(0.0001, maxX - minX) - (maxX - minX)) * scale / 2;
+  const floorY = (Math.max(0.0001, maxY - minY) - (maxY - minY)) * scale / 2;
+  const centreX = rect.x + rect.width / 2 - (tMinX + tMaxX) / 2 + flatX + floorX;
+  const centreY = rect.y + rect.height / 2 - (tMinY + tMaxY) / 2 + flatY + floorY;
+  return { x: centreX - rect.width / 2, y: centreY - rect.height / 2, width: rect.width, height: rect.height };
 }
 
 function communityScreenHtml() {

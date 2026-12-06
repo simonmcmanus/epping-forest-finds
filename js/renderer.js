@@ -2390,14 +2390,17 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false) {
 // members already split there, and null when they never do within the range (members on one
 // spot, say), in which case the caller keeps its ordinary fit.
 const CLUSTER_SPLIT_SEARCH_STEPS = 12;
-function clusterSplitScale(group, minScale, maxScale) {
+// `projectAt(scale)` optionally supplies the projection to probe through instead of the flat one: a
+// function from a viewport scale to a world-point-to-screen function (the Community tap passes the tilt's).
+function clusterSplitScale(group, minScale, maxScale, projectAt) {
   const byType = clusterItemsByType(group);
   const count = Object.values(byType).reduce((sum, list) => sum + list.length, 0);
   if (count < 2 || !(minScale > 0) || !(maxScale >= minScale)) return null;
   const stillOneMarker = (scale) => {
     const key = "cluster-split-probe";
     _markerMemory.delete(key);
-    const markers = groupMapMarkers(byType, (p) => ({ x: p.x * scale, y: p.y * scale }), key);
+    const toScreen = projectAt ? projectAt(scale) : (p) => ({ x: p.x * scale, y: p.y * scale });
+    const markers = groupMapMarkers(byType, toScreen, key);
     _markerMemory.delete(key);
     return markers.length === 1;
   };
