@@ -160,6 +160,11 @@ class Canvas:
         return png_icon.encode_png(self.width, self.height, bytes(rgba))
 
 
+def glyph_size(size_at_scale_2):
+    """Font pixel size tuned at scale 2, scaled to SCALE (whole pixels, at least 1)."""
+    return max(1, int(size_at_scale_2 * SCALE / 2 + 0.5))
+
+
 def _forest_rings(forest_geojson, projection):
     rings = []
     for feature in forest_geojson.get("features", []):
@@ -203,7 +208,7 @@ def render_pins_png(forest_geojson, pins, projection=None, cow_icon_path=None):
     for town in TOWNS:
         x, y = projection.project(town["lon"], town["lat"])
         canvas.circle(x * SCALE, y * SCALE, 2.4 * SCALE, INK_SOFT)
-        canvas.text(x * SCALE, (y + 12) * SCALE, town["name"], 2, INK_SOFT)
+        canvas.text(x * SCALE, (y + 12) * SCALE, town["name"], glyph_size(2), INK_SOFT)
 
     for pin in pins:
         cx, cy = pin["x"] * SCALE, pin["y"] * SCALE
@@ -219,5 +224,5 @@ def render_pins_png(forest_geojson, pins, projection=None, cow_icon_path=None):
         canvas.circle(cx, cy, 8 * SCALE, colour)
         number = str(pin.get("number", ""))
         ink = DARK_TEXT if style_for(category)["css_class"] == "warning" else WHITE
-        canvas.text(cx, cy, number, 3 if len(number) == 1 else 2, ink)
+        canvas.text(cx, cy, number, glyph_size(3 if len(number) == 1 else 2), ink)
     return canvas.to_png()
