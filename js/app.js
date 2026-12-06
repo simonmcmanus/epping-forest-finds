@@ -242,6 +242,7 @@ const state = {
   cameraOriginTransition: null,
   activePointers: new Map(),
   pinchActive: false,
+  pinchHandover: null,
   pinchBaseDistance: null,
   pinchBaseMinutes: null,
   multiTouchOccurred: false,

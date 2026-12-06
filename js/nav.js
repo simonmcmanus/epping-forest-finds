@@ -2280,6 +2280,7 @@ function zoomGestureFloorMinutes() {
 // no pointerup/pointercancel/lostpointercapture, a Safari gesturestart with no gestureend, the
 // screen changing under it): without it the pins would stay hidden and the list stale for good.
 function endAllZoomGestures({ dropPointers = false } = {}) {
+  if (dropPointers) state.pinchHandover = null;
   setWalkingRadiusLimitFeedback(false);
   // A free-pan pinch whose end never arrives (its pointers are dropped below) lets the pins back.
   endFreePanPinch();
@@ -2855,6 +2856,10 @@ function releasePointerSafely(element, pointerId) {
 // back to one finger: without the latter, lifting one of two fingers left state.dragging false
 // while a finger was still on the glass, so the map went completely dead to that finger --
 // the user had to lift off entirely and start again.
+// After a radius pinch, the leftover finger drifts a little as the other lifts. It may not start a
+// pan (and so hide the ring) until it has travelled this far (CSS px).
+const PINCH_HANDOVER_SLOP_PX = 40;
+
 function beginMapDrag(clientX, clientY) {
   // A new drag also interrupts wheel light whose list has already settled.
   setWalkingRadiusLimitFeedback(false);
@@ -3164,6 +3169,7 @@ function setupMapCanvasHandlers() {
       state.multiTouchOccurred = true;
       state.dragging = false;
       state.anchoredDragHold = false;
+      state.pinchHandover = null;
       els.canvas.classList.remove("dragging");
       // Filters/Settings/Report keep drawing the same walking-radius circle behind them, so the
       // pinch that resizes it works there too -- refreshNearbyRadiusView already knows not to
@@ -3200,6 +3206,13 @@ function setupMapCanvasHandlers() {
     if (state.pinchActive) {
       updateNearbyRadiusPinch();
       return;
+    }
+
+    if (state.pinchHandover) {
+      const origin = state.pinchHandover;
+      if (Math.hypot(event.clientX - origin.x, event.clientY - origin.y) <= PINCH_HANDOVER_SLOP_PX) return;
+      state.pinchHandover = null;
+      beginMapDrag(event.clientX, event.clientY);
     }
 
     if (!state.dragging) return;
@@ -3260,10 +3273,12 @@ function setupMapCanvasHandlers() {
   function endMapPointer(event) {
     state.activePointers.delete(event.pointerId);
     releasePointerSafely(els.canvas, event.pointerId);
+    const wasRingPinch = state.pinchActive;
     if (state.activePointers.size < 2) {
       endNearbyRadiusPinch();
       endFreePanPinch();
     }
+    if (state.activePointers.size === 0) state.pinchHandover = null;
 
     if (state.activePointers.size === 1) {
       // Dropped from a multi-touch gesture back to one finger. That finger is still down and
@@ -3272,6 +3287,11 @@ function setupMapCanvasHandlers() {
       // stays as it is: this gesture already counts as a drag, never a tap.
       const [remaining] = Array.from(state.activePointers.values());
       state.moved = true;
+      if (wasRingPinch) {
+        // A radius pinch only resizes the ring: the leftover finger must not pan until it clearly moves.
+        state.pinchHandover = { x: remaining.x, y: remaining.y };
+        return;
+      }
       beginMapDrag(remaining.x, remaining.y);
       return;
     }
