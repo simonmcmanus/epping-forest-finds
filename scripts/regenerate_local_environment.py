@@ -1,4 +1,6 @@
+import argparse
 import json
+import os
 import urllib.request
 import urllib.parse
 import urllib.error
@@ -42,11 +44,113 @@ def classify_feature(tags):
     return "environment"
 
 
+def _pt(c):
+    return (c["lon"], c["lat"])
+
+
+def stitch_rings(segments):
+    """Join open way segments (lists of [lon, lat]) into closed rings.
+
+    Segments whose endpoints match are joined, reversing as needed. Returns only the
+    rings that close (4+ points, first == last); anything left open is dropped.
+    """
+    pending = [[list(p) for p in seg] for seg in segments if len(seg) >= 2]
+    rings = []
+    while pending:
+        ring = pending.pop(0)
+        while ring[0] != ring[-1]:
+            for i, seg in enumerate(pending):
+                if seg[0] == ring[-1]:
+                    ring.extend(seg[1:])
+                elif seg[-1] == ring[-1]:
+                    ring.extend(list(reversed(seg))[1:])
+                elif seg[-1] == ring[0]:
+                    ring[:0] = seg[:-1]
+                elif seg[0] == ring[0]:
+                    ring[:0] = list(reversed(seg))[:-1]
+                else:
+                    continue
+                pending.pop(i)
+                break
+            else:
+                break
+        if ring[0] == ring[-1] and len(ring) >= 4:
+            rings.append(ring)
+    return rings
+
+
+def multipolygon_polygons(element):
+    """Return Polygon coordinate arrays (outer ring first, then holes) for a relation."""
+    outer, inner = [], []
+    for member in element.get("members") or []:
+        geometry = member.get("geometry")
+        if member.get("type") != "way" or not isinstance(geometry, list):
+            continue
+        coords = [[c["lon"], c["lat"]] for c in geometry
+                  if isinstance(c.get("lon"), (int, float)) and isinstance(c.get("lat"), (int, float))]
+        if member.get("role") == "outer":
+            outer.append(coords)
+        elif member.get("role") == "inner":
+            inner.append(coords)
+    outer_rings = stitch_rings(outer)
+    inner_rings = stitch_rings(inner)
+    polygons = []
+    for ring in outer_rings:
+        holes = [h for h in inner_rings if point_in_ring(h[0], ring)]
+        polygons.append([ring] + holes)
+    return polygons
+
+
+def point_in_ring(point, ring):
+    x, y = point
+    inside = False
+    for a, b in zip(ring, ring[1:]):
+        if (a[1] > y) != (b[1] > y) and x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]:
+            inside = not inside
+    return inside
+
+
+def way_properties(key, osm_type, element, tags, feature_type):
+    return {
+        "id": key,
+        "osmType": osm_type,
+        "osmId": element.get("id"),
+        "name": tags.get("name"),
+        "featureType": feature_type,
+        "designation": tags.get("designation"),
+        "waterway": tags.get("waterway"),
+        "natural": tags.get("natural"),
+        "water": tags.get("water"),
+        "landuse": tags.get("landuse"),
+        "leisure": tags.get("leisure"),
+        "boundary": tags.get("boundary"),
+        "railway": tags.get("railway"),
+        "height": tags.get("height"),
+        "building:levels": tags.get("building:levels"),
+        "operator": tags.get("operator"),
+        "service": tags.get("service"),
+        "usage": tags.get("usage"),
+        "gauge": tags.get("gauge"),
+        "electrified": tags.get("electrified"),
+        "voltage": tags.get("voltage"),
+        "frequency": tags.get("frequency"),
+    }
+
+
+_parser = argparse.ArgumentParser()
+_parser.add_argument("--input", default=os.environ.get("OVERPASS_INPUT_JSON"),
+                     help="read this Overpass JSON file instead of calling Overpass")
+_args = _parser.parse_args()
+
 query_text = QUERY_PATH.read_text(encoding="utf-8")
 raw = None
 last_error = None
 
-for endpoint in OVERPASS_URLS:
+if _args.input:
+    raw = Path(_args.input).read_text(encoding="utf-8")
+    print(f"Read Overpass JSON from {_args.input}")
+
+for endpoint in ([] if raw is not None else OVERPASS_URLS):
     try:
         request = urllib.request.Request(
             endpoint,
@@ -104,6 +208,26 @@ for element in parsed.get("elements", []):
                 "featureType": "named_locality",
             },
         })
+        continue
+
+    if element.get("type") == "relation":
+        tags = element.get("tags") or {}
+        if tags.get("type") != "multipolygon":
+            continue
+        feature_type = classify_feature(tags)
+        for index, polygon in enumerate(multipolygon_polygons(element)):
+            key = f"relation/{element.get('id')}"
+            if index:
+                key = f"{key}/{index}"
+            if key in seen:
+                continue
+            seen.add(key)
+            features.append({
+                "type": "Feature",
+                "id": key,
+                "geometry": {"type": "Polygon", "coordinates": polygon},
+                "properties": way_properties(key, "relation", element, tags, feature_type),
+            })
         continue
 
     if element.get("type") != "way":
