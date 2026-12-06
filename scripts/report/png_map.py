@@ -23,7 +23,7 @@ except ImportError:  # run as a plain script
     from scripts.report.geo import MapProjection, simplify_points
     from scripts.report.places import TOWNS
 
-SCALE = 2
+SCALE = 3
 SUBROWS = 4
 BACKGROUND = (0xf4, 0xf4, 0xec)
 FOREST = (0x2e, 0x6b, 0x44)
