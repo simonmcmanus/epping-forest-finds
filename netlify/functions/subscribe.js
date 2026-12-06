@@ -27,6 +27,11 @@ function requestId(context) {
 const CONSENT_WORDING =
   "By choosing “Email me updates”, you agree to receive emails from Epping Forest Finds about access to the community features and weekly Epping Forest Ledger updates.";
 
+// The wording shown beside the beta invite page's checkbox (beta.html), recorded when the client sends
+// source "beta". Keep it identical to the text on that page.
+const BETA_CONSENT_WORDING =
+  "By ticking “Email me about events and new businesses around Epping Forest”, you agree to receive emails from Epping Forest Finds about local events, new businesses and road and access notices in the weekly Epping Forest Ledger.";
+
 /**
  * Deliberately permissive: one @, something either side, a dot in the domain.
  * Stricter patterns reject real addresses, and Brevo validates properly
@@ -112,6 +117,8 @@ exports.handler = async (event, context) => {
   }
 
   const email = payload.email.trim();
+  // Only the exact string "beta" selects the beta wording; anything else records the homepage wording.
+  const consentWording = payload.source === "beta" ? BETA_CONSENT_WORDING : CONSENT_WORDING;
 
   try {
     const upstream = await fetch(`${API_BASE}/contacts`, {
@@ -120,7 +127,7 @@ exports.handler = async (event, context) => {
       body: JSON.stringify({
         email,
         listIds: [Number(LIST_ID)],
-        attributes: { CONSENT_WORDING, CONSENT_AT: new Date().toISOString() },
+        attributes: { CONSENT_WORDING: consentWording, CONSENT_AT: new Date().toISOString() },
         updateEnabled: false,
       }),
     });
@@ -164,3 +171,4 @@ exports.handler = async (event, context) => {
 exports.isPlausibleEmail = isPlausibleEmail;
 exports.looksAutomated = looksAutomated;
 exports.CONSENT_WORDING = CONSENT_WORDING;
+exports.BETA_CONSENT_WORDING = BETA_CONSENT_WORDING;

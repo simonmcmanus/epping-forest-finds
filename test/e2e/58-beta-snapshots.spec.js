@@ -22,8 +22,11 @@ async function mockMe(page, signedIn) {
 async function mockRedeem(page, status, body) {
   await page.route("**/api/beta/redeem", (route) => json(route, status, body));
 }
-async function untickAndJoin(page) {
-  await page.getByLabel("Email me updates").uncheck();
+const OPTIN_LABEL = "Email me about events and new businesses around Epping Forest";
+async function tickOptIn(page) {
+  await page.getByLabel(OPTIN_LABEL, { exact: true }).check();
+}
+async function joinUnticked(page) {
   await page.getByRole("button", { name: "Join the beta", exact: true }).click();
 }
 async function mockSubscribe(page, status, body) {
@@ -52,15 +55,15 @@ test.describe("Beta sign-in page snapshots", () => {
   test("snapshot: beta page, ready to join, updates ticked", async ({ page }) => {
     await mockMe(page, true);
     await page.goto("/beta/a234e");
-    await expect(page.getByRole("button", { name: "Join the beta", exact: true })).toBeVisible();
-    await expect(page.getByLabel("Email me updates")).toBeChecked();
+    await tickOptIn(page);
+    await expect(page.getByLabel("Email address")).toBeVisible();
     await capture(page, "beta-ready-ticked.png");
   });
 
-  test("snapshot: beta page, ready to join, updates unticked", async ({ page }) => {
+  test("snapshot: beta page, ready to join, default unticked", async ({ page }) => {
     await mockMe(page, true);
     await page.goto("/beta/a234e");
-    await page.getByLabel("Email me updates").uncheck();
+    await expect(page.getByLabel(OPTIN_LABEL, { exact: true })).not.toBeChecked();
     await expect(page.getByLabel("Email address")).toBeHidden();
     await capture(page, "beta-ready-unticked.png");
   });
@@ -68,6 +71,7 @@ test.describe("Beta sign-in page snapshots", () => {
   test("snapshot: beta page, ready to join, email error", async ({ page }) => {
     await mockMe(page, true);
     await page.goto("/beta/a234e");
+    await tickOptIn(page);
     await page.getByLabel("Email address").fill("not an email");
     await page.getByRole("button", { name: "Join the beta", exact: true }).click();
     await expect(page.getByText("Enter a valid email address.")).toBeVisible();
@@ -78,6 +82,7 @@ test.describe("Beta sign-in page snapshots", () => {
     await mockMe(page, true);
     await mockSubscribe(page, 502, { error: "boom" });
     await page.goto("/beta/a234e");
+    await tickOptIn(page);
     await page.getByLabel("Email address").fill("sam@example.com");
     await page.getByRole("button", { name: "Join the beta", exact: true }).click();
     await expect(page.getByText("Sign-up is temporarily unavailable.", { exact: false })).toBeVisible();
@@ -92,6 +97,7 @@ test.describe("Beta sign-in page snapshots", () => {
     await page.route("**/api/subscribe", async (route) => { await gate; await json(route, 200, { ok: true }).catch(() => {}); });
     await page.route("**/api/beta/redeem", (route) => json(route, 409, { error: "That beta link has already been used." }));
     await page.goto("/beta/a234e");
+    await tickOptIn(page);
     await page.getByLabel("Email address").fill("sam@example.com");
     await page.getByRole("button", { name: "Join the beta", exact: true }).click();
     await expect(page.getByRole("button", { name: "Join the beta", exact: true })).toBeDisabled();
@@ -104,7 +110,7 @@ test.describe("Beta sign-in page snapshots", () => {
     await mockMe(page, true);
     await page.route("**/api/beta/redeem", NEVER);
     await page.goto("/beta/a234e");
-    await untickAndJoin(page);
+    await joinUnticked(page);
     await expect(page.locator("#message")).toHaveText("Joining the beta…");
     await capture(page, "beta-joining.png");
   });
@@ -115,7 +121,7 @@ test.describe("Beta sign-in page snapshots", () => {
     // The redirect target answers 204 No Content, which leaves the page where it is on the success message.
     await page.route("**/nearby", (route) => route.fulfill({ status: 204 }));
     await page.goto("/beta/a234e", { waitUntil: "commit" });
-    await untickAndJoin(page);
+    await joinUnticked(page);
     await expect(page.locator("#message")).toHaveText("Opening Nearby…");
     await capture(page, "beta-success.png");
   });
@@ -124,7 +130,7 @@ test.describe("Beta sign-in page snapshots", () => {
     await mockMe(page, true);
     await mockRedeem(page, 409, { error: "That beta link has already been used." });
     await page.goto("/beta/a234e");
-    await untickAndJoin(page);
+    await joinUnticked(page);
     await expect(page.getByRole("link", { name: "Use a different account" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Open Community" })).toBeVisible();
     await capture(page, "beta-already-used.png");
@@ -134,7 +140,7 @@ test.describe("Beta sign-in page snapshots", () => {
     await mockMe(page, true);
     await mockRedeem(page, 410, { error: "That beta link has been withdrawn." });
     await page.goto("/beta/a234e");
-    await untickAndJoin(page);
+    await joinUnticked(page);
     await expect(page.locator("#message")).toContainText("withdrawn");
     await capture(page, "beta-withdrawn.png");
   });
@@ -149,7 +155,7 @@ test.describe("Beta sign-in page snapshots", () => {
     await mockMe(page, true);
     await page.route("**/api/beta/redeem", (route) => route.fulfill({ status: 500, contentType: "text/html", body: "<h1>Bad gateway</h1>" }));
     await page.goto("/beta/a234e");
-    await untickAndJoin(page);
+    await joinUnticked(page);
     await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
     await capture(page, "beta-server-error.png");
   });
@@ -158,7 +164,7 @@ test.describe("Beta sign-in page snapshots", () => {
     await mockMe(page, true);
     await mockRedeem(page, 503, { error: "Storage unavailable. Try again." });
     await page.goto("/beta/a234e");
-    await untickAndJoin(page);
+    await joinUnticked(page);
     await expect(page.locator("#message")).toContainText("Storage unavailable. Try again.");
     await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
     await capture(page, "beta-storage-error.png");
@@ -174,10 +180,18 @@ test.describe("Beta sign-in page snapshots", () => {
       await capture(page, "beta-signed-out-dark.png");
     });
 
-    test("snapshot: beta page, ready to join, dark", async ({ page }) => {
+    test("snapshot: beta page, ready to join, default unticked, dark", async ({ page }) => {
       await mockMe(page, true);
       await page.goto("/beta/a234e");
-      await expect(page.getByLabel("Email me updates")).toBeChecked();
+      await expect(page.getByLabel(OPTIN_LABEL, { exact: true })).not.toBeChecked();
+      await capture(page, "beta-ready-unticked-dark.png");
+    });
+
+    test("snapshot: beta page, ready to join, updates ticked, dark", async ({ page }) => {
+      await mockMe(page, true);
+      await page.goto("/beta/a234e");
+      await tickOptIn(page);
+      await expect(page.getByLabel("Email address")).toBeVisible();
       await capture(page, "beta-ready-ticked-dark.png");
     });
 
@@ -185,7 +199,7 @@ test.describe("Beta sign-in page snapshots", () => {
       await mockMe(page, true);
       await mockRedeem(page, 409, { error: "That beta link has already been used." });
       await page.goto("/beta/a234e");
-    await untickAndJoin(page);
+    await joinUnticked(page);
       await expect(page.getByRole("link", { name: "Use a different account" })).toBeVisible();
       await capture(page, "beta-already-used-dark.png");
     });

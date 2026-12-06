@@ -220,3 +220,50 @@ test("Sign-up reports unavailable when Brevo is not configured", async () => {
     assert.equal(calls.length, 0);
   });
 });
+
+// Runs a valid sign-up against a freshly loaded function with Brevo configured and mocked, and returns the
+// consent wording that was stored with the contact.
+async function recordedConsentFor(extra) {
+  const modulePath = require.resolve("../netlify/functions/subscribe.js");
+  const saved = { key: process.env.BREVO_API_KEY, list: process.env.BREVO_LIST_ID, fetch: global.fetch };
+  const sent = [];
+  process.env.BREVO_API_KEY = "test-key";
+  process.env.BREVO_LIST_ID = "7";
+  global.fetch = async (_url, init) => {
+    sent.push(JSON.parse(init.body));
+    return { ok: true, status: 201, json: async () => ({}) };
+  };
+  delete require.cache[modulePath];
+  try {
+    const configured = require(modulePath);
+    const result = await configured.handler({
+      httpMethod: "POST",
+      body: JSON.stringify({ email: "walker@example.com", consent: true, ...extra })
+    });
+    assert.strictEqual(result.statusCode, 200);
+    assert.strictEqual(sent.length, 1);
+    return sent[0].attributes.CONSENT_WORDING;
+  } finally {
+    global.fetch = saved.fetch;
+    if (saved.key === undefined) delete process.env.BREVO_API_KEY; else process.env.BREVO_API_KEY = saved.key;
+    if (saved.list === undefined) delete process.env.BREVO_LIST_ID; else process.env.BREVO_LIST_ID = saved.list;
+    delete require.cache[modulePath];
+  }
+}
+
+test("a sign-up from the beta page records the beta consent wording", async () => {
+  const wording = await recordedConsentFor({ source: "beta" });
+  assert.strictEqual(
+    wording,
+    "By ticking “Email me about events and new businesses around Epping Forest”, you agree to receive emails from Epping Forest Finds about local events, new businesses and road and access notices in the weekly Epping Forest Ledger."
+  );
+  assert.strictEqual(wording, subscribe.BETA_CONSENT_WORDING);
+  assert.notStrictEqual(wording, subscribe.CONSENT_WORDING);
+});
+
+test("a homepage sign-up, with or without an unknown source, still records the homepage consent wording", async () => {
+  assert.strictEqual(await recordedConsentFor({}), subscribe.CONSENT_WORDING);
+  assert.strictEqual(await recordedConsentFor({ source: "homepage" }), subscribe.CONSENT_WORDING);
+  assert.strictEqual(await recordedConsentFor({ source: "Beta" }), subscribe.CONSENT_WORDING);
+  assert.strictEqual(await recordedConsentFor({ source: { x: 1 } }), subscribe.CONSENT_WORDING);
+});

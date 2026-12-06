@@ -256,8 +256,11 @@ h1 {
       addRetry(retry(redeem));
     });
   }
-  var CONSENT = "By choosing \u201cEmail me updates\u201d, you agree to receive emails from Epping Forest Finds about access to the community features and weekly Epping Forest Ledger updates.";
-  var UNAVAILABLE = "Sign-up is temporarily unavailable. Untick \u201cEmail me updates\u201d to join without updates, or try again.";
+  var OPTIN_LABEL = "Email me about events and new businesses around Epping Forest";
+  var BENEFIT = "Get the weekly Epping Forest Ledger: what's on, new businesses opening, and road closures and access notices, straight to your inbox. You can unsubscribe from any email.";
+  // Must match BETA_CONSENT_WORDING in netlify/functions/subscribe.js, which records it for source "beta".
+  var CONSENT = "By ticking \u201cEmail me about events and new businesses around Epping Forest\u201d, you agree to receive emails from Epping Forest Finds about local events, new businesses and road and access notices in the weekly Epping Forest Ledger.";
+  var UNAVAILABLE = "Sign-up is temporarily unavailable. Untick the email box to join without emails, or try again.";
   function validEmail(v) { return /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/.test(v); }
   function el(tag, attrs, text) {
     var n = document.createElement(tag);
@@ -272,11 +275,10 @@ h1 {
     var optin = el("div", { "class": "optin" });
     var row = el("div", { "class": "optin-row" });
     var box = el("input", { type: "checkbox", id: "signupOptIn", "aria-describedby": "signupHelp signupConsent" });
-    box.checked = true;
     row.appendChild(box);
-    row.appendChild(el("label", { "for": "signupOptIn" }, "Email me updates"));
+    row.appendChild(el("label", { "for": "signupOptIn" }, OPTIN_LABEL));
     optin.appendChild(row);
-    optin.appendChild(el("p", { "class": "optin-help", id: "signupHelp" }, "Occasional news about the beta, plus the weekly Epping Forest Ledger. You can unsubscribe from any email."));
+    optin.appendChild(el("p", { "class": "optin-help", id: "signupHelp" }, BENEFIT));
     optin.appendChild(el("p", { "class": "optin-consent", id: "signupConsent" }, CONSENT));
     var field = el("div", { "class": "email-field", id: "signupEmailField" });
     field.appendChild(el("label", { "for": "signupEmail" }, "Email address"));
@@ -285,6 +287,7 @@ h1 {
     var err = el("p", { "class": "field-error", id: "signupEmailError" });
     err.hidden = true;
     field.appendChild(err);
+    field.hidden = true;
     optin.appendChild(field);
     form.appendChild(optin);
     var join = el("button", { type: "submit", "class": "btn" }, "Join the beta");
@@ -323,7 +326,7 @@ h1 {
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: value, consent: true })
+        body: JSON.stringify({ email: value, consent: true, source: "beta" })
       }).then(function (res) {
         if (res.ok) { redeem(); return null; }
         return res.json().catch(function () { return {}; }).then(function (data) {

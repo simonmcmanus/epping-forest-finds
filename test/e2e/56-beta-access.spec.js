@@ -26,11 +26,15 @@ function trackRedeem(page, status, body) {
   return calls;
 }
 
-const CONSENT = "By choosing “Email me updates”, you agree to receive emails from Epping Forest Finds about access to the community features and weekly Epping Forest Ledger updates.";
+const OPTIN_LABEL = "Email me about events and new businesses around Epping Forest";
+const BENEFIT = "Get the weekly Epping Forest Ledger: what's on, new businesses opening, and road closures and access notices, straight to your inbox. You can unsubscribe from any email.";
+const CONSENT = "By ticking “Email me about events and new businesses around Epping Forest”, you agree to receive emails from Epping Forest Finds about local events, new businesses and road and access notices in the weekly Epping Forest Ledger.";
 // Signed-in people see a ready state first. Most redeem tests join without updates, so only the redeem API is involved.
 async function joinWithoutUpdates(page) {
-  await page.getByLabel("Email me updates").uncheck();
   await page.getByRole("button", { name: "Join the beta", exact: true }).click();
+}
+async function tickOptIn(page) {
+  await page.getByLabel(OPTIN_LABEL, { exact: true }).check();
 }
 function trackSubscribe(page, status, body) {
   const calls = [];
@@ -66,30 +70,37 @@ test.describe("Beta sign-in page", () => {
     expect(calls).toEqual([{ code: "a234e" }]);
   });
 
-  test("signed in, the person sees a ready state with Email me updates ticked and nothing is joined yet", async ({ page }) => {
+  test("signed in, the person sees a ready state with the email opt-in unticked and nothing is joined yet", async ({ page }) => {
     await mockMe(page, true);
     const redeemCalls = trackRedeem(page, 200, { ok: true });
     const subCalls = trackSubscribe(page, 200, { ok: true });
     await page.goto("/beta/a234e");
     await expect(page.getByRole("status")).toHaveText("Ready to join the beta.");
-    const box = page.getByLabel("Email me updates");
-    await expect(box).toBeChecked();
-    await expect(page.getByLabel("Email address")).toBeVisible();
-    await expect(page.getByText(CONSENT)).toBeVisible();
+    await expect(page.getByLabel(OPTIN_LABEL, { exact: true })).not.toBeChecked();
+    await expect(page.getByLabel("Email address")).toBeHidden();
+    await expect(page.getByText(BENEFIT)).toBeVisible();
+    await expect(page.getByText(CONSENT, { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Join the beta", exact: true })).toBeVisible();
     await waitForFrames(page, 20);
     expect(redeemCalls).toEqual([]);
     expect(subCalls).toEqual([]);
   });
 
-  test("unticking Email me updates hides the email field and joins without signing up", async ({ page }) => {
+  test("ticking the opt-in shows the email field and unticking hides it again", async ({ page }) => {
+    await mockMe(page, true);
+    await page.goto("/beta/a234e");
+    await tickOptIn(page);
+    await expect(page.getByLabel("Email address")).toBeVisible();
+    await page.getByLabel(OPTIN_LABEL, { exact: true }).uncheck();
+    await expect(page.getByLabel("Email address")).toBeHidden();
+  });
+
+  test("joining with the opt-in unticked needs no email and does not call the subscribe endpoint", async ({ page }) => {
     await mockMe(page, true);
     await mockNearby(page);
     const redeemCalls = trackRedeem(page, 200, { ok: true });
     const subCalls = trackSubscribe(page, 200, { ok: true });
     await page.goto("/beta/a234e");
-    await page.getByLabel("Email me updates").uncheck();
-    await expect(page.getByLabel("Email address")).toBeHidden();
     await page.getByRole("button", { name: "Join the beta", exact: true }).click();
     await page.waitForURL("**/nearby");
     expect(subCalls).toEqual([]);
@@ -101,6 +112,7 @@ test.describe("Beta sign-in page", () => {
     const redeemCalls = trackRedeem(page, 200, { ok: true });
     const subCalls = trackSubscribe(page, 200, { ok: true });
     await page.goto("/beta/a234e");
+    await tickOptIn(page);
     const email = page.getByLabel("Email address");
     await email.fill("not an email");
     await page.getByRole("button", { name: "Join the beta", exact: true }).click();
@@ -118,10 +130,11 @@ test.describe("Beta sign-in page", () => {
     const redeemCalls = trackRedeem(page, 200, { ok: true });
     const subCalls = trackSubscribe(page, 200, { ok: true });
     await page.goto("/beta/a234e");
+    await tickOptIn(page);
     await page.getByLabel("Email address").fill("sam@example.com");
     await page.getByRole("button", { name: "Join the beta", exact: true }).click();
     await page.waitForURL("**/nearby");
-    expect(subCalls).toEqual([{ email: "sam@example.com", consent: true }]);
+    expect(subCalls).toEqual([{ email: "sam@example.com", consent: true, source: "beta" }]);
     expect(redeemCalls).toEqual([{ code: "a234e" }]);
     expect(order).toEqual(["/api/subscribe", "/api/beta/redeem"]);
   });
@@ -131,9 +144,10 @@ test.describe("Beta sign-in page", () => {
     const redeemCalls = trackRedeem(page, 200, { ok: true });
     trackSubscribe(page, 502, { error: "boom" });
     await page.goto("/beta/a234e");
+    await tickOptIn(page);
     await page.getByLabel("Email address").fill("sam@example.com");
     await page.getByRole("button", { name: "Join the beta", exact: true }).click();
-    await expect(page.getByText("Sign-up is temporarily unavailable. Untick “Email me updates” to join without updates, or try again.")).toBeVisible();
+    await expect(page.getByText("Sign-up is temporarily unavailable. Untick the email box to join without emails, or try again.")).toBeVisible();
     await expect(page.getByRole("button", { name: "Join the beta", exact: true })).toBeEnabled();
     await waitForFrames(page, 20);
     expect(redeemCalls).toEqual([]);
@@ -144,6 +158,7 @@ test.describe("Beta sign-in page", () => {
     const redeemCalls = trackRedeem(page, 200, { ok: true });
     trackSubscribe(page, 400, { error: "That email address doesn't look right." });
     await page.goto("/beta/a234e");
+    await tickOptIn(page);
     await page.getByLabel("Email address").fill("sam@example.com");
     await page.getByRole("button", { name: "Join the beta", exact: true }).click();
     await expect(page.getByText("That email address doesn't look right.")).toBeVisible();
@@ -152,10 +167,10 @@ test.describe("Beta sign-in page", () => {
     expect(redeemCalls).toEqual([]);
   });
 
-  test("after sign-in the person returns to the ready state with the box ticked again", async ({ page }) => {
+  test("after sign-in the person returns to the ready state with the box unticked", async ({ page }) => {
     await mockMe(page, true);
     await page.goto("/beta/a234e");
-    await expect(page.getByLabel("Email me updates")).toBeChecked();
+    await expect(page.getByLabel(OPTIN_LABEL, { exact: true })).not.toBeChecked();
   });
 
   test("signed out, the status line invites the person to claim their invite", async ({ page }) => {
