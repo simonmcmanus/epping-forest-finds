@@ -1,7 +1,7 @@
 {
   "type": "FeatureCollection",
   "name": "Food & Drink",
-  "generatedAt": "2026-12-05T13:34:10.911394Z",
+  "generatedAt": "2026-12-06T08:12:12.565384Z",
   "source": {
     "name": "OpenStreetMap via Overpass API",
     "license": "Open Data Commons Open Database License (ODbL)",
@@ -1043,39 +1043,6 @@
         "phone": null,
         "address": "82 George Lane",
         "distanceToForestBoundaryMetres": 464.0,
-        "distanceLimitFromForestBoundaryMetres": 466.7
-      }
-    },
-    {
-      "type": "Feature",
-      "id": "node/1216059065",
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          0.0578517,
-          51.6512355
-        ]
-      },
-      "properties": {
-        "id": "node/1216059065",
-        "osmType": "node",
-        "osmId": 1216059065,
-        "name": "Fifteen York Hill",
-        "category": "pub",
-        "categoryLabel": "Pub",
-        "amenity": "pub",
-        "shop": null,
-        "highway": null,
-        "tourism": null,
-        "historic": null,
-        "railway": null,
-        "barrier": null,
-        "entrance": null,
-        "heritage": null,
-        "website": null,
-        "phone": null,
-        "address": "15 York Hill",
-        "distanceToForestBoundaryMetres": 412.0,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },

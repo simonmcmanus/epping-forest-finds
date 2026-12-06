@@ -763,7 +763,7 @@ test.describe("Identity and the nav", () => {
       const server = await openApp(page, { path: "/community", account: SAM, me: SAM, points: 7, linked: false, linkMode });
       await expect.poll(() => server.links.length).toBeGreaterThan(0);
       if (linkMode === "full") await expect(page.locator("#communityAccount")).toContainText("already has the most devices it can link");
-      if (linkMode === "full") await expect(page.locator("#communityAccount")).toContainText("Signed in as Sam Walker");
+      if (linkMode === "full") await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
       const face = page.locator("#reportToggle img.nav-avatar");
       for (const [label, tab, ready] of [["Community", null, ".community-contributions"], ["Nearby", "#nearbyToggle", "#inspectorTitle"], ["Search", "#searchToggle", "#mapSearchInput"], ["Settings", "#settingsToggle", "#settingsAccount"]]) {
         if (tab) await page.click(tab);
@@ -908,7 +908,7 @@ test.describe("Identity and the nav", () => {
         const server = await openApp(page, { path: "/community", account: ADA_STORED, me: CEE, points: 7, linkMode, stored: adaLinkedHere });
         await expect.poll(() => server.links.length).toBeGreaterThan(0);
         if (linkMode !== "abort") {
-          await expect(page.locator("#communityAccount")).toContainText("Signed in as Cee Walker");
+          await expect(page.locator("#inspectorType")).toContainText("Signed in as Cee Walker");
           await expect(page.locator("#communityAccount .community-account-note")).toContainText(linkMode === "full" ? "already has the most devices it can link" : "Service unavailable");
         }
         for (const [label, tab, ready] of [["Community", null, ".community-contributions"], ["Nearby", "#nearbyToggle", "#inspectorTitle"], ["Search", "#searchToggle", "#mapSearchInput"], ["Settings", "#settingsToggle", "#settingsAccount"]]) {

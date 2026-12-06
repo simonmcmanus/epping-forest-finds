@@ -1,39 +1,9 @@
 {
   "events": [
     {
-      "id": "theydon-bois-christmas-market-2026-11-27",
-      "name": "Theydon Bois Christmas lights and market",
-      "description": "Friday 27 November: Christmas lights and the primary school choir at the Village Hall at 5pm, followed by the village Christmas market from 5.30pm to 8pm.",
-      "lat": 51.672584,
-      "lon": 0.095643,
-      "startsAt": "2026-11-27T17:00:00.000Z",
-      "endsAt": "2026-11-27T18:00:00.000Z",
-      "sourceUrl": "https://theydonbois-pc.gov.uk/events/month/"
-    },
-    {
-      "id": "waltham-abbey-cavalcade-of-light-2026-11-27",
-      "name": "Waltham Abbey Cavalcade of Light",
-      "description": "The Cavalcade of Light takes place on Friday 27 November. Check the council listing for the route and timings.",
-      "lat": 51.686995,
-      "lon": -0.002539,
-      "startsAt": "2026-11-27T00:00:00.000Z",
-      "endsAt": "2026-11-28T00:00:00.000Z",
-      "sourceUrl": "https://www.walthamabbey-tc.gov.uk/events"
-    },
-    {
-      "id": "epping-christmas-market-2026-12-04",
-      "name": "Epping Christmas Market",
-      "description": "Friday 4 December, noon to 8pm: a traditional Christmas market with entertainment, food, gifts, crafts, Santa and festive fun.",
-      "lat": 51.702768,
-      "lon": 0.116763,
-      "startsAt": "2026-12-04T12:00:00.000Z",
-      "endsAt": "2026-12-04T13:00:00.000Z",
-      "sourceUrl": "https://www.eppingtowncouncil.gov.uk/Events_Diary_35167.aspx"
-    },
-    {
       "id": "highams-park-christmas-fayre-2026-12-06",
       "name": "Highams Park Christmas Fayre",
-      "description": "Sunday 6 December, 11am to 5pm: a free Christmas fayre for all the family. Check the community calendar for locations and activities.",
+      "description": "Sunday 6 December, 11am to 5pm: a free Christmas fayre for all the family. The food market is in Highams Park station car park and the craft market is on Signal Walk, in front of and inside Tesco.",
       "lat": 51.608066,
       "lon": -0.000753,
       "startsAt": "2026-12-06T11:00:00.000Z",
@@ -69,26 +39,6 @@
       "startsAt": "2026-12-19T11:00:00.000Z",
       "endsAt": "2026-12-19T12:00:00.000Z",
       "sourceUrl": "https://chingfordmarket.com/"
-    },
-    {
-      "id": "bull-christmas-market-2026-11-28",
-      "name": "The Bull Christmas Market",
-      "description": "Saturday 28 November from noon: festive stalls and live music at The Bull in Wanstead.",
-      "lat": 51.57655,
-      "lon": 0.027882,
-      "startsAt": "2026-11-28T12:00:00.000Z",
-      "endsAt": "2026-11-28T13:00:00.000Z",
-      "sourceUrl": "https://wansteadvillagedirectory.com/event/the-bull-christmas-market/"
-    },
-    {
-      "id": "woodford-charity-christmas-bazaar-2026-11-28",
-      "name": "Charity Christmas Bazaar",
-      "description": "Saturday 28 November from 10:30am: a charity Christmas bazaar at Woodford Memorial Hall, with tickets to visit Santa available at extra cost.",
-      "lat": 51.598253,
-      "lon": 0.020003,
-      "startsAt": "2026-11-28T10:30:00.000Z",
-      "endsAt": "2026-11-28T11:30:00.000Z",
-      "sourceUrl": "https://wansteadvillagedirectory.com/event/charity-christmas-bazaar-3/"
     }
   ]
 }
