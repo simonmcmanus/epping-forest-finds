@@ -637,6 +637,8 @@ const BOOT_LOCATION_TIMEOUT_MS = BOOT_GEOLOCATION_TIMEOUT_MS + 2000;
 // The live watch can deliver the page's first real fix when the one-shot request failed or timed out
 // (boot's success branch never ran). Set once that first fix has had its motion setup.
 let watchFirstFixMotionSetupDone = false;
+// True while the system motion prompt (iOS) is open, so no card is raised over it.
+let compassRequestInFlight = false;
 
 boot();
 
@@ -3661,7 +3663,13 @@ async function requestCompassPermissionIfNeeded({ fromGesture = false } = {}) {
   if (!fromGesture) return;
 
   try {
-    const permission = await DeviceOrientationEvent.requestPermission();
+    compassRequestInFlight = true;
+    let permission;
+    try {
+      permission = await DeviceOrientationEvent.requestPermission();
+    } finally {
+      compassRequestInFlight = false;
+    }
     state.compassPermission = permission === "granted" ? "granted" : "denied";
     try {
       localStorage.setItem(COMPASS_PERMISSION_KEY, state.compassPermission);
@@ -4478,7 +4486,7 @@ function ensureLocationWatch() {
         if (state.compassPermission === "unknown" && !compassPermissionCanBeRequested()) {
           requestCompassPermissionIfNeeded({ fromGesture: false });
         }
-        if (compassPermissionCanBeRequested() && state.compassPermission !== "granted") showMotionPrompt();
+        if (compassPermissionCanBeRequested() && state.compassPermission !== "granted" && !compassRequestInFlight) showMotionPrompt();
       }
       const point = state.userLocation.point;
       state.userInMapArea = pointInsideBounds(point, state.bounds);

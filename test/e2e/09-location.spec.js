@@ -864,6 +864,49 @@ test.describe("a slow first fix on launch", () => {
     await expect(page.locator("#consentBanner")).toContainText("Turn on the 3D view");
     expect(await page.evaluate(() => window.__compassRequests)).toBe(0);
   });
+
+  test("the 3D prompt does not cover the system motion prompt while a locate tap's request is pending", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.addInitScript(() => {
+      localStorage.setItem("ff-location-v1", "granted");
+      localStorage.setItem("ff-track-v1", "0");
+      window.__forestFindsGeolocationStubbed = true;
+      navigator.permissions.query = () => Promise.resolve({ state: "granted" });
+      // The launch request times out; the tap's own request then never answers, so the live watch
+      // delivers the first fix while the motion request is still open.
+      let oneShotCalls = 0;
+      navigator.geolocation.getCurrentPosition = (success, error) => {
+        oneShotCalls += 1;
+        if (oneShotCalls > 1) return;
+        setTimeout(() => error({ code: 3, TIMEOUT: 3, message: "Timeout expired" }), 50);
+      };
+      navigator.geolocation.watchPosition = (success) => {
+        window.__deliverWatchFix = () => success({
+          coords: { latitude: 51.6650, longitude: 0.0450, accuracy: 10, altitude: null, altitudeAccuracy: null, heading: null, speed: null },
+          timestamp: Date.now(),
+        });
+        return 1;
+      };
+      navigator.geolocation.clearWatch = () => {};
+      if (!window.DeviceOrientationEvent) window.DeviceOrientationEvent = class {};
+      window.__compassRequests = 0;
+      // Stays pending, like the system motion prompt while the user has not answered yet.
+      window.DeviceOrientationEvent.requestPermission = () => {
+        window.__compassRequests += 1;
+        return new Promise(() => {});
+      };
+    });
+    await page.goto("/nearby");
+    await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded === true);
+    await page.waitForFunction(() => typeof window.__deliverWatchFix === "function", null, { timeout: 15_000 });
+    await page.evaluate(() => locateUser({ initial: false }));
+    await expect.poll(() => page.evaluate(() => window.__compassRequests)).toBe(1);
+    await page.evaluate(() => window.__deliverWatchFix());
+    await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault, null, { timeout: 15_000 });
+    await page.waitForTimeout(500);
+    await expect(page.locator("#consentBanner")).not.toContainText("Turn on the 3D view");
+  });
 });
 
 test.describe("compass access on motion-permission browsers", () => {
