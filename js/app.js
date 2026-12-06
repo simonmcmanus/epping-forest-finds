@@ -1023,6 +1023,9 @@ async function boot() {
         // Timed out or no fix. The fallback reveal already happened, so only mark the step and
         // offer the non-blocking invite as a retry.
         setLoadStep("location", "error");
+        // Permission was not refused, so a slow cold fix (canopy, first GPS lock) must not leave the
+        // reader waiting for a tap: the live watch keeps retrying on its own and applies the first fix.
+        ensureLocationWatch();
         if (!locationAlreadyAsked) offerLocationInvite();
       }
     } else {
