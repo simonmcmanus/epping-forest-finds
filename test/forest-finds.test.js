@@ -16697,6 +16697,29 @@ test("an adventure cue that goes unopened is 'Not now'", () => {
   assert.deepEqual(calls, ["shown", "clear"]);
 });
 
+test("a cue brings its row into view on a fresh list but never moves a list the reader has scrolled", () => {
+  const { request } = adventureCueSetup();
+  const scrolls = [];
+  const row = { scrollIntoView: (options) => scrolls.push(options) };
+  const body = app.els.inspectorBody;
+  const hadBodyQuery = Object.getOwnPropertyDescriptor(body, "querySelector");
+  const scroller = { scrollTop: 180 };
+  const hadInspectorQuery = Object.getOwnPropertyDescriptor(app.els.inspector, "querySelector");
+  body.querySelector = () => row;
+  app.els.inspector.querySelector = () => scroller;
+  try {
+    assert.equal(request(), true);
+    assert.equal(scrolls.length, 0, "a scrolled list stays where the reader left it");
+    app.nearbyCueClear();
+    scroller.scrollTop = 0;
+    assert.equal(request(), true);
+    assert.equal(scrolls.length, 1, "a list at the top brings the cued row into view");
+  } finally {
+    if (hadBodyQuery) Object.defineProperty(body, "querySelector", hadBodyQuery); else delete body.querySelector;
+    if (hadInspectorQuery) Object.defineProperty(app.els.inspector, "querySelector", hadInspectorQuery); else delete app.els.inspector.querySelector;
+  }
+});
+
 // The overlay the app holds is replaced whole when one arrives; here it is edited in place (the exported object is
 // the one other tests also read), then refreshed the way the app refreshes everything that reads it.
 function setCommunityOverlay(generatedAt, entries) {
