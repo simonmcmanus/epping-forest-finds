@@ -785,6 +785,72 @@ test.describe("the first fix on launch", () => {
   });
 });
 
+test.describe("a slow first fix on launch", () => {
+  test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
+
+  test("location is picked up by itself when the first request fails but a live fix arrives later", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.addInitScript(() => {
+      localStorage.setItem("ff-location-v1", "granted");
+      window.__forestFindsGeolocationStubbed = true;
+      // The one-shot request gives up (a cold canopy fix times out) ...
+      navigator.geolocation.getCurrentPosition = (success, error) => {
+        setTimeout(() => error({ code: 3, TIMEOUT: 3, message: "Timeout expired" }), 50);
+      };
+      // ... but the live watch gets a fix a moment later.
+      navigator.geolocation.watchPosition = (success) => {
+        setTimeout(() => success({
+          coords: { latitude: 51.6650, longitude: 0.0450, accuracy: 10, altitude: null, altitudeAccuracy: null, heading: null, speed: null },
+          timestamp: Date.now(),
+        }), 1500);
+        return 1;
+      };
+      navigator.geolocation.clearWatch = () => {};
+    });
+    await page.goto("/nearby");
+    await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded === true);
+    await page.waitForFunction(
+      (latitude) => state.userLocation && !state.userLocation.isDefault && state.userLocation.latitude === latitude,
+      FOREST_LOCATION.latitude,
+      { timeout: 15_000 },
+    );
+  });
+
+  test("the 3D prompt appears by itself when the first fix arrives late through the live watch", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.addInitScript(() => {
+      localStorage.setItem("ff-location-v1", "granted");
+      localStorage.setItem("ff-track-v1", "0");
+      window.__forestFindsGeolocationStubbed = true;
+      navigator.permissions.query = () => Promise.resolve({ state: "granted" });
+      navigator.geolocation.getCurrentPosition = (success, error) => {
+        setTimeout(() => error({ code: 3, TIMEOUT: 3, message: "Timeout expired" }), 50);
+      };
+      navigator.geolocation.watchPosition = (success) => {
+        setTimeout(() => success({
+          coords: { latitude: 51.6650, longitude: 0.0450, accuracy: 10, altitude: null, altitudeAccuracy: null, heading: null, speed: null },
+          timestamp: Date.now(),
+        }), 1500);
+        return 1;
+      };
+      navigator.geolocation.clearWatch = () => {};
+      if (!window.DeviceOrientationEvent) window.DeviceOrientationEvent = class {};
+      window.__compassRequests = 0;
+      window.DeviceOrientationEvent.requestPermission = () => {
+        window.__compassRequests += 1;
+        return Promise.resolve("granted");
+      };
+    });
+    await page.goto("/nearby");
+    await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded === true);
+    await expect(page.locator("#consentBanner")).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator("#consentBanner")).toContainText("Turn on the 3D view");
+    expect(await page.evaluate(() => window.__compassRequests)).toBe(0);
+  });
+});
+
 test.describe("compass access on motion-permission browsers", () => {
   test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
 

@@ -50,13 +50,13 @@ test.describe("Beta sign-in page snapshots", () => {
     await capture(page, "beta-joining.png");
   });
 
-  test("snapshot: beta page, success opening Community", async ({ page }) => {
+  test("snapshot: beta page, success opening Nearby", async ({ page }) => {
     await mockMe(page, true);
     await mockRedeem(page, 200, { ok: true });
     // The redirect target answers 204 No Content, which leaves the page where it is on the success message.
-    await page.route("**/community", (route) => route.fulfill({ status: 204 }));
+    await page.route("**/nearby", (route) => route.fulfill({ status: 204 }));
     await page.goto("/beta/a234e", { waitUntil: "commit" });
-    await expect(page.locator("#message")).toHaveText("Opening Community…");
+    await expect(page.locator("#message")).toHaveText("Opening Nearby…");
     await capture(page, "beta-success.png");
   });
 

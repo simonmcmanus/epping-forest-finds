@@ -2088,7 +2088,7 @@ async function communityRefreshScore(force = true) {
       if (Date.now() - at < COMMUNITY_SCORE_MAX_AGE_MS) return;
     }
     localStorage.setItem(communityScoped(COMMUNITY_SCORE_AT_KEY), String(Date.now()));
-    const response = await fetch(`${COMMUNITY_OVERLAY_URL}?me=${encodeURIComponent(communityDeviceId())}`);
+    const response = await fetch(`${COMMUNITY_OVERLAY_URL}?me=${encodeURIComponent(communityDeviceId())}`, { signal: AbortSignal.timeout(6000) });
     if (!response.ok) return;
     const score = await response.json();
     localStorage.setItem(communityScoped(COMMUNITY_SCORE_KEY), JSON.stringify(score));
@@ -2139,7 +2139,7 @@ function communityRecoveryHtml() {
 
 // Adopt the reports the server holds for the restored id, so the log shows them again.
 async function communityAdoptServerReports(deviceId) {
-  const response = await fetch(`${COMMUNITY_OVERLAY_URL}?me=${encodeURIComponent(deviceId)}&list=1`);
+  const response = await fetch(`${COMMUNITY_OVERLAY_URL}?me=${encodeURIComponent(deviceId)}&list=1`, { signal: AbortSignal.timeout(6000) });
   if (!response.ok) return 0;
   const data = await response.json();
   const local = {};
@@ -3140,7 +3140,7 @@ function communityContributionsHtml() {
 function communityLogSectionHtml() {
   return `<section class="settings-section community-reports">
       <h3 class="settings-section-title">Your Finds<span id="communityReportsCount"></span></h3>
-      <div id="communityLog" class="is-loading">
+      <div id="communityLog" class="is-loading" aria-busy="true">
         <div data-log="legend"></div>
         <div data-log="filters"></div>
         <div data-log="body"><div class="community-skel-rows" aria-hidden="true"><span></span><span></span></div></div>
@@ -3190,6 +3190,7 @@ function communityResetHosts(note = "") {
   if (log) {
     // With a note (identity check failed) nothing is loading: no shimmering rows beside the note.
     log.classList.toggle("is-loading", !note);
+    log.setAttribute("aria-busy", note ? "false" : "true");
     log.querySelector('[data-log="legend"]').innerHTML = "";
     log.querySelector('[data-log="filters"]').innerHTML = "";
     log.querySelector('[data-log="body"]').innerHTML = note ? "" : `<div class="community-skel-rows" aria-hidden="true"><span></span><span></span></div>`;
@@ -3318,9 +3319,14 @@ function communityToggleFind(button) {
   if (open) communityOpenFinds.add(id); else communityOpenFinds.delete(id);
 }
 
+// True while a signed-in account's score and report list are being fetched on opening the screen: the hero and
+// log stay on their skeleton rather than draw local-only totals or "No reports yet" as if they were the account's.
+let communityServerDataPending = false;
+
 async function communityRenderContributions() {
   const host = document.getElementById("communityContributions");
   if (!host) return;
+  if (communityServerDataPending) return;
   // Not drawn from storage until we know whose it is (see communityOpenContributions), whoever asks.
   if (!communityIdentitySettled && navigator.onLine && !communityIdentityFailed) return;
   const remembered = communityReadAccount();
@@ -3416,6 +3422,7 @@ async function communityRenderContributions() {
     const held = document.activeElement;
     const heldKey = held && held.matches && held.matches(".community-find-toggle") && logHost.contains(held) ? held.dataset.key : null;
     logHost.classList.remove("is-loading");
+    logHost.setAttribute("aria-busy", "false");
     logHost.querySelector('[data-log="legend"]').innerHTML = communityLegendHtml(communityMapMarks());
     logHost.querySelector('[data-log="filters"]').innerHTML = filters;
     logHost.querySelector('[data-log="body"]').innerHTML = rows ? `<ul class="community-log">${rows}</ul>` : entries.length ? `<p class="community-empty community-empty-filter">${filter === "attention" ? "Nothing needs attention. Reports that fail to send or wait for review show here." : "No completed reports yet. They appear once others agree or a report is fixed."}</p>` : empty;
@@ -3491,6 +3498,8 @@ async function communityRefreshLog() {
       communityRefreshStatusSlots();
       communityPointsHudSync();
       communityMarksChanged();
+      // A list that answers after the screen has drawn (past the skeleton bound) still updates the hero and log.
+      if (state.selected && state.selected.type === "community" && !communityServerDataPending) communityRenderContributions();
     }
   } catch {}
 }
@@ -3809,7 +3818,19 @@ async function communityOpenContributions() {
     communityShowIdentityFailed();
     return;
   }
-  await communityRenderContributions();
-  await Promise.all([communityRefreshScore(), communityRefreshLog()]);
+  // A signed-in account's totals and reports live on the server: keep the skeleton until that has been tried
+  // (answered, failed or timed out). Anonymous and offline browsers draw from the device straight away.
+  const waitForServer = navigator.onLine && !!(known && known.signedIn);
+  if (!waitForServer) await communityRenderContributions();
+  communityServerDataPending = waitForServer;
+  try {
+    // The skeleton waits at most 6 s; the requests are not cancelled, so a late answer is still merged and drawn.
+    let bound;
+    const bounded = new Promise((resolve) => { bound = setTimeout(resolve, 6000); });
+    await Promise.race([Promise.all([communityRefreshScore(), communityRefreshLog()]), bounded]);
+    clearTimeout(bound);
+  } finally {
+    communityServerDataPending = false;
+  }
   await communityRenderContributions();
 }
