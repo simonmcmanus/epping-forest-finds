@@ -66,8 +66,9 @@ function text(html) {
 test("a far tree's check card offers the standing-next-to-it correction without opening the disclosure", () => {
   const { api } = loadCommunity({ fix: { accuracy: 8 } });
   const { open, folded } = visibleWithoutDisclosure(api.communitySectionHtml(LISTED));
-  assert.match(text(open), /I'm standing next to this tree/);
-  assert.match(text(open), /It's not at the listed spot/);
+  assert.match(text(open), /I'm standing next to this tree \(log my position\)/);
+  assert.match(text(open), /The tree isn't where the map says/);
+  assert.match(text(open), /Use this if the map has it in the wrong place/);
   assert.ok(!/aria-disabled/.test(open), "an accurate fix leaves the action ready");
   assert.ok(!/MOVED/.test(folded), "the same action is not offered a second time under Something not right?");
   assert.match(folded, /DIFFERENT_TREE/, "the other alternatives stay in the disclosure");

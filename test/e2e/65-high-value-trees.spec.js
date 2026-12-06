@@ -459,7 +459,7 @@ test.describe("High-value trees in the Nearby list", () => {
     await openTreePage(page, rows[0].key);
     const card = page.locator("#inspectorBody .community-check").first();
     await expect(card).toHaveClass(/community-check-high-value/);
-    await expect(card).toContainText("Not verified yet. Within 10 m you earn 1 point, plus 1 once confirmed.");
+    await expect(card).toContainText("This tree has not been verified yet. You can verify it by walking within 10 m of the tree, which earns you one point. Once another user verifies the same thing you will get two points.");
     expect(await isGoldEdge(page, await card.evaluate((el) => getComputedStyle(el).borderTopColor)), "the card has the gold edge").toBe(true);
     // The sentence leads the card, so it is on screen without scrolling.
     await expect(card.locator(".community-high-value-note")).toBeInViewport({ ratio: 1 });
@@ -481,7 +481,7 @@ test.describe("High-value trees in the Nearby list", () => {
     overlay.available = true;
     await page.evaluate(() => communityLoadOverlay());
     await expect(card).toHaveClass(/community-check-high-value/);
-    await expect(card).toContainText("Not verified yet");
+    await expect(card).toContainText("This tree has not been verified yet");
   });
 
   test("a hovered gold row keeps its own border clear so the ring is not tinted", async ({ page }) => {
@@ -495,8 +495,8 @@ test.describe("High-value trees in the Nearby list", () => {
   });
 
   for (const [name, entries, chip, label, words] of [
-    ["unchecked", {}, "up to +2", "up to 2 points if you verify it", "Not verified yet. Within 10 m you earn 1 point, plus 1 once confirmed."],
-    ["verified once", { "tree:17338": { s: "verified", n: 1, t: 1 } }, "+2", "2 points if you verify it", "One person has checked this tree. Verify it within 10 m to earn 2 points."],
+    ["unchecked", {}, "up to +2", "up to 2 points if you verify it", "This tree has not been verified yet. You can verify it by walking within 10 m of the tree, which earns you one point. Once another user verifies the same thing you will get two points."],
+    ["verified once", { "tree:17338": { s: "verified", n: 1, t: 1 } }, "+2", "2 points if you verify it", "One person has checked this tree. You can verify it by walking within 10 m of the tree, which earns you two points."],
   ]) {
     test(`far away at 320 px the folded ${name} card shows only the most it could earn, and the sentence once opened`, async ({ page }) => {
       await page.setViewportSize({ width: 320, height: 640 });
@@ -513,7 +513,7 @@ test.describe("High-value trees in the Nearby list", () => {
       await expect(chipEl).toHaveText(chip);
       await expect(chipEl).toHaveAttribute("aria-label", label);
       await expect(chipEl).toBeInViewport({ ratio: 1 });
-      await expect(toggle).not.toContainText(/Not verified yet|One person has checked|points need you/);
+      await expect(toggle).not.toContainText(/not been verified yet|One person has checked|points need you/);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
       // Opened (still far away), the plain sentence leads the open body, and no figure disagrees with it.
       await toggle.click();
@@ -712,18 +712,18 @@ test.describe("High-value trees in the Nearby list", () => {
     await openTreePage(page, rows[1].key);
     const card = page.locator("#inspectorBody .community-check").first();
     await expect(card).toHaveClass(/community-check-high-value/);
-    await expect(card).toContainText("One person has checked this tree. Verify it within 10 m to earn 2 points.");
+    await expect(card).toContainText("One person has checked this tree. You can verify it by walking within 10 m of the tree, which earns you two points.");
   });
 
-  test("a confirmed tree's card has no gold edge and no sentence", async ({ page }) => {
+  test("a confirmed tree's card has no gold edge and says it has been verified", async ({ page }) => {
     const rows = await openList(page);
     await openTreePage(page, rows[2].key);
     await expect(page.locator("#inspectorBody .community-check").first()).not.toHaveClass(/community-check-high-value/);
-    await expect(page.locator("#inspectorBody .community-high-value-note")).toHaveCount(0);
+    await expect(page.locator("#inspectorBody .community-check").first()).toContainText("This tree has been verified. You can still verify it by walking within 10 m of the tree, which earns you two points.");
   });
 
   for (const [which, index, words, name] of [
-    ["not checked yet", 0, "Not verified yet", "tree-detail-high-value-unchecked.png"],
+    ["not checked yet", 0, "This tree has not been verified yet", "tree-detail-high-value-unchecked.png"],
     ["needs a second check", 1, "One person has checked this tree", "tree-detail-high-value-second.png"],
   ]) {
     test(`snapshot: tree detail, high-value check card, near (${which})`, async ({ page }) => {
@@ -755,7 +755,7 @@ test.describe("High-value trees in the Nearby list", () => {
     const text = await card.evaluate((el) => el.textContent);
     expect(text.match(/\d+ points?/g) || [], "exactly one points figure").toHaveLength(1);
     // Far from the tree the one figure is the zone's 0; the +10 shows once the walker is within 10 m (unit-tested).
-    expect(text).not.toContain("Not verified yet");
+    expect(text).not.toContain("This tree has not been verified yet");
   });
 
   test("at 200% text on a 360 px phone the sentence is never cut and Verify can be reached", async ({ page }) => {

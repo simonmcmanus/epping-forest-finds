@@ -61,7 +61,7 @@ const COMMUNITY_TREE_CHOICES = [
 ];
 // The "map is wrong" correction is its own visible action in the card (communityCorrectionHtml), not one of
 // the choices folded under "Something not right?". It needs the reporter's own accurate position.
-const COMMUNITY_MOVED_CHOICE = { status: "MOVED", label: "I'm standing next to this tree", hint: "It's not at the listed spot", icon: "locate", needsPosition: true };
+const COMMUNITY_MOVED_CHOICE = { status: "MOVED", label: "I'm standing next to this tree (log my position)", hint: "Use this if the map has it in the wrong place", icon: "locate", needsPosition: true };
 const COMMUNITY_STATUS_TEXT = {
   VERIFIED: "Verified here",
   NO_TAG_LIKELY_SAME: "No tag found (looks right)",
@@ -963,15 +963,40 @@ function communityMaxVerifyPoints() {
   return COMMUNITY_POINTS.verify + COMMUNITY_POINTS.verifyConfirmed;
 }
 
-// The one plain sentence on a high-value tree's check card. Already within range it says "Verify it"; otherwise
-// (far, approaching) it states the 10 m rule.
+// Small point counts in words for the card's plain sentences ("one point", "two points"); larger ones stay digits.
+function communityPointsWords(n) {
+  const words = { 1: "one", 2: "two", 3: "three" };
+  return `${words[n] || n} point${n === 1 ? "" : "s"}`;
+}
+
+// The plain sentences on a tree's check card, built from the overlay state ("unchecked", "second" = verified once,
+// "confirmed") and the walker's tier. Within range ("near") the walking instruction is dropped; otherwise (far,
+// approaching) it states the 10 m rule. The numbers come from COMMUNITY_POINTS and agree with the range note and chip.
 function communityHighValueNote(highValue, tier = "") {
-  const within = tier === "near" ? "" : ` within ${COMMUNITY_NEAR_METRES} m`;
-  if (highValue === "unchecked") return tier === "near"
-    ? `Not verified yet. Verify it to earn ${communityPointsPhrase(COMMUNITY_POINTS.verify)}, plus ${COMMUNITY_POINTS.verifyConfirmed} once confirmed.`
-    : `Not verified yet. Within ${COMMUNITY_NEAR_METRES} m you earn ${communityPointsPhrase(COMMUNITY_POINTS.verify)}, plus ${COMMUNITY_POINTS.verifyConfirmed} once confirmed.`;
-  if (highValue === "second") return `One person has checked this tree. Verify it${within} to earn ${communityPointsPhrase(communityVerifyPoints("second"))}.`;
+  const near = tier === "near";
+  const walk = `You can verify it by walking within ${COMMUNITY_NEAR_METRES} m of the tree, which earns you`;
+  if (highValue === "unchecked") {
+    const first = near ? `Verify it now to earn ${communityPointsWords(COMMUNITY_POINTS.verify)}.` : `${walk} ${communityPointsWords(COMMUNITY_POINTS.verify)}.`;
+    return `This tree has not been verified yet. ${first} Once another user verifies the same thing you will get ${communityPointsWords(communityMaxVerifyPoints())}.`;
+  }
+  if (highValue === "second") {
+    const pay = communityPointsWords(communityVerifyPoints("second"));
+    return near ? `One person has checked this tree. Verify it now to earn ${pay}.` : `One person has checked this tree. ${walk} ${pay}.`;
+  }
+  if (highValue === "confirmed") {
+    const pay = communityPointsWords(communityVerifyPoints("second"));
+    return near ? `This tree has been verified. You can still verify it now to earn ${pay}.` : `This tree has been verified. You can still verify it by walking within ${COMMUNITY_NEAR_METRES} m of the tree, which earns you ${pay}.`;
+  }
   return "";
+}
+
+// Which sentence a tree's card carries: the high-value kind, or "confirmed" for a confirmed tree (it pays but does
+// not glow). Never on the adventure tree or a tree this device has reported on.
+function communityCardNoteKind(target, adventure, local, highValue) {
+  if (highValue) return highValue;
+  if (adventure || (local && local[target])) return "";
+  const entry = communityOverlay.generatedAt > 0 && communityOverlay.entries && communityOverlay.entries[target];
+  return entry && entry.s === "confirmed" ? "confirmed" : "";
 }
 
 // `payout` is what communityPayoutKind says the verify earns; it defaults to the high-value kind, which agrees with it
@@ -1061,7 +1086,7 @@ function communityCorrectionHint() {
 function communityCorrectionHtml(chosen) {
   const choice = COMMUNITY_MOVED_CHOICE;
   const ready = communityCurrentFix().ok;
-  return `<button class="community-chip community-correct${chosen ? " is-chosen" : ""}" type="button" data-action="community-report" data-status="${choice.status}" data-needs-position="1" data-community-correct${ready ? "" : ' aria-disabled="true"'}><span class="community-chip-icon">${communityIcon(choice.icon)}</span><span class="community-chip-label"><strong>${escapeHtml(choice.label)}</strong><small data-community-correct-hint>${escapeHtml(communityCorrectionHint())}</small></span></button>`;
+  return `<p class="community-correct-lead">The tree isn't where the map says?</p><button class="community-chip community-correct${chosen ? " is-chosen" : ""}" type="button" data-action="community-report" data-status="${choice.status}" data-needs-position="1" data-community-correct${ready ? "" : ' aria-disabled="true"'}><span class="community-chip-icon">${communityIcon(choice.icon)}</span><span class="community-chip-label"><strong>${escapeHtml(choice.label)}</strong><small data-community-correct-hint>${escapeHtml(communityCorrectionHint())}</small></span></button>`;
 }
 
 // Follows each fix so the action's line and state always match what a tap would do.
@@ -1087,7 +1112,8 @@ function communitySectionInnerHtml(target, editing, lat, lon, more = false, adve
   const chosen = local ? local.status : null;
   const highValue = communityCardHighValue(target, adventureCheck, local ? { [target]: local } : {});
   // In the far tier the header is hidden, so the open body leads with the sentence (hidden by CSS in other tiers).
-  const farNote = highValue ? `<p class="community-high-value-far-note">${escapeHtml(communityHighValueNote(highValue, "far"))}</p>` : "";
+  const noteKind = communityCardNoteKind(target, adventureCheck, local ? { [target]: local } : {}, highValue);
+  const farNote = noteKind ? `<p class="community-high-value-far-note">${escapeHtml(communityHighValueNote(noteKind, "far"))}</p>` : "";
   return `${farNote}${communityBadgeHtml(remote)}
       ${communityChoiceHtml(primary, chosen === primary.status)}
       ${communityCorrectionHtml(chosen === COMMUNITY_MOVED_CHOICE.status)}
@@ -1181,7 +1207,7 @@ function communityHighValueMaxChipHtml(highValue) {
 }
 
 // Put the lead sentences in, or take them out, to match what the card is now.
-function communitySyncHighValueLead(section, highValue) {
+function communitySyncHighValueLead(section, highValue, noteKind = highValue) {
   const quiet = section.querySelector(".community-quiet-subrow");
   if (quiet) {
     const old = quiet.querySelector(".community-high-value-lead");
@@ -1191,14 +1217,14 @@ function communitySyncHighValueLead(section, highValue) {
   // In the open header the sentence replaces the subtitle, so the card is no taller than an ordinary one.
   const sub = section.querySelector(".community-head .community-sub");
   if (sub) {
-    sub.classList.toggle("community-high-value-note", Boolean(highValue));
-    sub.textContent = highValue ? communityHighValueNote(highValue, section.dataset.tier || "") : (sub.dataset.sub || sub.textContent);
+    sub.classList.toggle("community-high-value-note", Boolean(noteKind));
+    sub.textContent = noteKind ? communityHighValueNote(noteKind, section.dataset.tier || "") : (sub.dataset.sub || sub.textContent);
   }
   const quietSub = section.querySelector("[data-community-sub]");
   if (quietSub) quietSub.textContent = communityQuietSub(communityMetresTo(Number(section.dataset.lat), Number(section.dataset.lon)), "tree", highValue);
 }
 
-function communityCardHtml({ kind, target, lat, lon, tier, reported, sectionClass = "", attrs = "", title, sub, body, highValue = "" }) {
+function communityCardHtml({ kind, target, lat, lon, tier, reported, sectionClass = "", attrs = "", title, sub, body, highValue = "", noteKind = highValue }) {
   const foldId = `communityFold-${String(target).replace(/[^a-z0-9]/gi, "")}`;
   const tierAttrs = tier ? ` data-tier="${tier}" data-tier-raw="${tier}"` : "";
   return `<section class="community-check${sectionClass}${reported ? " community-check-reported" : ""}"${attrs} data-community-target="${escapeHtml(target)}" data-lat="${escapeHtml(lat)}" data-lon="${escapeHtml(lon)}"${tierAttrs}>
@@ -1209,7 +1235,7 @@ function communityCardHtml({ kind, target, lat, lon, tier, reported, sectionClas
       </button>
       <div class="community-head${reported ? " community-head-reported" : ""}">
         <span class="community-head-icon">${communityIcon("shield")}</span>
-        <div><span class="community-here-cue">You're at the ${kind === "place" ? "place" : "tree"}</span><h3 class="community-title">${escapeHtml(title)}</h3><p class="community-sub${highValue ? " community-high-value-note" : ""}" data-sub="${escapeHtml(sub)}">${escapeHtml(highValue ? communityHighValueNote(highValue, tier) : sub)}</p></div>
+        <div><span class="community-here-cue">You're at the ${kind === "place" ? "place" : "tree"}</span><h3 class="community-title">${escapeHtml(title)}</h3><p class="community-sub${noteKind ? " community-high-value-note" : ""}" data-sub="${escapeHtml(sub)}">${escapeHtml(noteKind ? communityHighValueNote(noteKind, tier) : sub)}</p></div>
       </div>
       <div class="community-fold" id="${foldId}"><div class="community-fold-inner"><div class="community-body">${body}</div></div></div>
     </section>`;
@@ -1241,8 +1267,9 @@ function communityCardParts(kind, item) {
   return { target, tier, kind, html: communityCardHtml({
     kind, target, lat: item.latitude, lon: item.longitude, tier, reported,
     highValue,
+    noteKind: communityCardNoteKind(target, adventure, reported ? { [target]: true } : {}, highValue),
     sectionClass: highValue ? " community-check-high-value" : "",
-    attrs: ` data-adventure="${adventure ? "1" : "0"}" data-hv="${highValue}" data-payout="${communityPayoutKind(target)}"`,
+    attrs: ` data-adventure="${adventure ? "1" : "0"}" data-hv="${highValue}" data-note="${communityCardNoteKind(target, adventure, reported ? { [target]: true } : {}, highValue)}" data-payout="${communityPayoutKind(target)}"`,
     title: "Help check this tree", sub: "Is it where the map says it is?",
     body: communitySectionInnerHtml(target, false, Number(item.latitude), Number(item.longitude), false, adventure),
   }) };
@@ -1314,9 +1341,11 @@ function communityRefreshSections({ keepOpenForms = false } = {}) {
       const highValue = communityCardHighValue(target, section.dataset.adventure === "1", allLocal);
       section.classList.toggle("community-check-high-value", Boolean(highValue));
       section.dataset.payout = communityPayoutKind(target);
-      if ((section.dataset.hv || "") !== highValue) {
+      const noteKind = communityCardNoteKind(target, section.dataset.adventure === "1", allLocal, highValue);
+      if ((section.dataset.hv || "") !== highValue || (section.dataset.note || "") !== noteKind) {
         section.dataset.hv = highValue;
-        communitySyncHighValueLead(section, highValue);
+        section.dataset.note = noteKind;
+        communitySyncHighValueLead(section, highValue, noteKind);
       }
     }
     section.querySelector(".community-head")?.classList.toggle("community-head-reported", reported);
@@ -1598,8 +1627,8 @@ function communityApplyTier(section, want) {
   const opening = have === "far" && want !== "far" && !unfolded;
   const apply = () => {
     if (want) section.dataset.tier = want; else delete section.dataset.tier;
-    const hvSub = section.dataset.hv && section.querySelector(".community-head .community-sub");
-    if (hvSub) hvSub.textContent = communityHighValueNote(section.dataset.hv, want || "");
+    const hvSub = (section.dataset.note || section.dataset.hv) && section.querySelector(".community-head .community-sub");
+    if (hvSub) hvSub.textContent = communityHighValueNote(section.dataset.note || section.dataset.hv, want || "");
     if (needsMove) {
       // Moving a node drops focus from inside it; put it back where it was.
       const held = document.activeElement;

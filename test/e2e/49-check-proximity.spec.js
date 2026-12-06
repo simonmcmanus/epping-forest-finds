@@ -130,6 +130,69 @@ test.describe("Check card with no location", () => {
   });
 });
 
+test.describe("Check card header and position correction without location", () => {
+  test.use({ geolocation: undefined, permissions: [] });
+
+  test("the folded header is roomy with a 40 px shield and fits a 320 px phone", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await setup(page, TREE_HASH);
+    const toggle = page.locator(`${CARD} .community-quiet-toggle`);
+    await expect(toggle).toBeVisible();
+    const icon = await toggle.locator(".community-head-icon").boundingBox();
+    expect(icon.width).toBeGreaterThanOrEqual(39);
+    expect(icon.height).toBeGreaterThanOrEqual(39);
+    const box = await toggle.boundingBox();
+    expect(box.height).toBeGreaterThanOrEqual(60);
+    const scroll = await page.locator(`${CARD}`).evaluate((el) => el.scrollWidth <= el.clientWidth + 1);
+    expect(scroll).toBe(true);
+    const title = await toggle.locator(".community-quiet-title").boundingBox();
+    expect(title.x + title.width).toBeLessThanOrEqual(box.x + box.width);
+  });
+
+  test("the opened card shows the tree-is-not-where-the-map-says action with its location explanation, without opening Something not right?", async ({ page }) => {
+    await setup(page, TREE_HASH);
+    const card = page.locator(CARD);
+    await card.locator(".community-quiet-toggle").click();
+    await expect(card.getByText("The tree isn't where the map says?")).toBeVisible();
+    const action = card.getByRole("button", { name: /I'm standing next to this tree \(log my position\)/ });
+    await expect(action).toBeVisible();
+    await expect(card.locator(".community-more")).toHaveAttribute("aria-expanded", "false");
+    await expect(action).toHaveAttribute("aria-disabled", "true");
+    await expect(action).toContainText("Turn on location, then stand next to the tree");
+  });
+
+  test("an unchecked tree's opened card explains how to verify it and what it earns", async ({ page }) => {
+    await setup(page, TREE_HASH);
+    const card = page.locator(CARD);
+    await card.locator(".community-quiet-toggle").click();
+    await expect(card.locator(".community-high-value-far-note")).toHaveText("This tree has not been verified yet. You can verify it by walking within 10 m of the tree, which earns you one point. Once another user verifies the same thing you will get two points.");
+  });
+});
+
+test.describe("Check card sentences by verification state", () => {
+  test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 5 }, permissions: ["geolocation"] });
+
+  const cases = [
+    ["verified once, far", { s: "verified", n: 1, t: 1 }, 400, "One person has checked this tree. You can verify it by walking within 10 m of the tree, which earns you two points."],
+    ["verified once, near", { s: "verified", n: 1, t: 1 }, 5, "One person has checked this tree. Verify it now to earn two points."],
+    ["unchecked, near", null, 5, "This tree has not been verified yet. Verify it now to earn one point. Once another user verifies the same thing you will get two points."],
+    ["confirmed, far", { s: "confirmed", n: 2, t: 1 }, 400, "This tree has been verified. You can still verify it by walking within 10 m of the tree, which earns you two points."],
+    ["confirmed, near", { s: "confirmed", n: 2, t: 1 }, 5, "This tree has been verified. You can still verify it now to earn two points."],
+  ];
+  for (const [name, entry, metres, sentence] of cases) {
+    test(`the card says the right thing for a tree ${name}`, async ({ page, context }) => {
+      await page.route(OVERLAY_URL, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: entry ? { "tree:17338": entry } : {} }) }));
+      await setup(page, TREE_HASH);
+      await walkTo(page, context, metres);
+      const card = page.locator(CARD);
+      if (metres > 100) await card.locator(".community-quiet-toggle").click();
+      const note = card.locator(metres > 100 ? ".community-high-value-far-note" : ".community-head .community-sub");
+      await expect(note).toHaveText(sentence);
+      if (entry && entry.s === "confirmed") await expect(card).not.toHaveClass(/community-check-high-value/);
+    });
+  }
+});
+
 test.describe("Check card while walking up to a tree", () => {
   test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 5 }, permissions: ["geolocation"] });
   // The suite default is reduced motion; the animated paths (slide, fade, hint) are what is under test here.
@@ -321,7 +384,7 @@ test.describe("Check card while walking up to a tree", () => {
   test("the subtle hint plays on Verify only when the user is at the tree and the button is on screen", async ({ page, context }) => {
     // A short window, so the detail's scroll range is large enough that scrolled to the bottom the promoted
     // Verify is truly out of the panel's view (the check below proves it rather than assuming it).
-    await page.setViewportSize({ width: page.viewportSize().width, height: 680 });
+    await page.setViewportSize({ width: page.viewportSize().width, height: 760 });
     await setup(page, TREE_HASH);
     const scroller = page.locator(".inspector-scroll");
     await expect.poll(() => scroller.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(40);
@@ -972,7 +1035,8 @@ test.describe("Check chip and near cue layout on phones", () => {
           const cue = q(".community-here-cue"); const title = q(".community-title");
           return { cueBottom: cue.bottom, titleTop: title.top, cueLeft: cue.left, titleLeft: title.left, subLines: Math.round(sub.getBoundingClientRect().height / line) };
         });
-        expect(g.subLines).toBe(1);
+        // A tree's subtitle is its plain verification sentence, which wraps; a place keeps its one-line subtitle.
+        if (kind === "place") expect(g.subLines).toBe(1);
         expect(g.cueBottom).toBeLessThanOrEqual(g.titleTop + 0.5);
         expect(Math.abs(g.cueLeft - g.titleLeft)).toBeLessThanOrEqual(1);
       });
@@ -1140,7 +1204,7 @@ test.describe("Tree check card chip snapshots", () => {
     await expect(page.locator(CARD)).toHaveAttribute("data-tier", "near");
     await expect(page.locator(CHIP)).toBeVisible();
     await expect(page.locator(CHIP)).not.toHaveAttribute("aria-disabled", "true");
-    await expect(page.locator(`${CHIP} small`)).toHaveText("It's not at the listed spot");
+    await expect(page.locator(`${CHIP} small`)).toHaveText("Use this if the map has it in the wrong place");
     await settleCheckCard(page);
     await expect(page.locator(CARD)).toHaveClass(/community-check-high-value/); // the mocked overlay is empty, so this tree is high value
     await expect(page).toHaveScreenshot("tree-check-chip-ready.png", { fullPage: false });
