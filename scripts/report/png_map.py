@@ -130,16 +130,33 @@ class Canvas:
                 self.blend(x, y, colour, max(0.0, min(1.0, r + 0.5 - d)))
 
     def text(self, cx, cy, value, size, colour):
-        """Centred 5x7 text, `size` pixels per font pixel."""
+        """Centred 5x7 text, `size` pixels per font pixel, smoothed (bilinear upsample of the bitmap)."""
         value = str(value).upper()
         width = (len(value) * 6 - 1) * size
         x0, y0 = round(cx - width / 2), round(cy - 7 * size / 2)
         for n, ch in enumerate(value):
-            for ry, row in enumerate(GLYPHS.get(ch, GLYPHS[" "])):
-                for rx, bit in enumerate(row):
-                    if bit == "1":
-                        gx = x0 + n * 6 * size + rx * size
-                        self.rect(gx, y0 + ry * size, gx + size - 1, y0 + ry * size + size - 1, colour)
+            rows = GLYPHS.get(ch, GLYPHS[" "])
+            if ch not in GLYPHS or ch == " ":
+                continue
+            gx0 = x0 + n * 6 * size
+            for py in range(-size, 7 * size + size):
+                v = (py + 0.5) / size - 0.5
+                r0 = math.floor(v)
+                fy = v - r0
+                for px in range(-size, 5 * size + size):
+                    u = (px + 0.5) / size - 0.5
+                    c0 = math.floor(u)
+                    fx = u - c0
+                    cover = 0.0
+                    for dr, wy in ((0, 1 - fy), (1, fy)):
+                        for dc, wx in ((0, 1 - fx), (1, fx)):
+                            r, c = r0 + dr, c0 + dc
+                            if 0 <= r < 7 and 0 <= c < 5 and rows[r][c] == "1":
+                                cover += wy * wx
+                    # steepen so strokes keep full ink while diagonals and corners get soft edges
+                    alpha = max(0.0, min(1.0, (cover - 0.2) / 0.6))
+                    if alpha > 0:
+                        self.blend(gx0 + px, y0 + py, colour, alpha)
 
     def icon(self, cx, cy, size, png_path):
         w, h, rgba = png_icon.load_rgba(png_path.read_bytes())

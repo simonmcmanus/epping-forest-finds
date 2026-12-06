@@ -48,6 +48,25 @@ class MapPngTests(unittest.TestCase):
         pin = pixel(png, int(cx * png_map.SCALE) - 9, int(cy * png_map.SCALE) - 9)
         self.assertEqual(pin[:3], (0xfa, 0xb2, 0x19), "road pins are the warning colour")
 
+    def test_labels_have_soft_anti_aliased_edges(self):
+        bg, ink = png_map.BACKGROUND, png_map.INK_SOFT
+        canvas = png_map.Canvas(80, 40, bg)
+        canvas.text(40, 20, "EPPING", png_map.glyph_size(2), ink)
+        w, h, rgba = png_icon.load_rgba(canvas.to_png())
+        reds = {rgba[i * 4] for i in range(w * h)}
+        between = [r for r in reds if min(bg[0], ink[0]) + 8 < r < max(bg[0], ink[0]) - 8]
+        self.assertIn(ink[0], reds, "the label is drawn in full ink")
+        self.assertGreaterEqual(len(between), 3, "label edges blend smoothly from background to ink")
+
+    def test_pin_numbers_stay_legible_on_the_pin_disc(self):
+        canvas = png_map.Canvas(60, 60, png_map.WHITE)
+        canvas.circle(30, 30, 24, png_map.CATEGORY_RGB["closing"])
+        canvas.text(30, 30, "12", png_map.glyph_size(2), png_map.WHITE)
+        w, h, rgba = png_icon.load_rgba(canvas.to_png())
+        px = {tuple(rgba[(y * w + x) * 4:(y * w + x) * 4 + 3]) for y in range(20, 40) for x in range(15, 45)}
+        self.assertIn(png_map.WHITE, px, "digits are solid white")
+        self.assertIn(png_map.CATEGORY_RGB["closing"], px, "disc colour remains around the digits")
+
     def test_no_pins_still_renders(self):
         png = png_map.render_map_png(SQUARE, [], projection=self.proj)
         self.assertTrue(png.startswith(b"\x89PNG"))
