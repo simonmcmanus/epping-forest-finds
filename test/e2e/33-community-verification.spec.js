@@ -847,6 +847,18 @@ test.describe("Community tree verification with location shared", () => {
         expect(await page.evaluate(() => location.pathname)).toBe("/community");
       });
 
+      // Marks a metre or so apart: they only separate well past the usual 220x zoom ceiling.
+      test("a tapped group of very tight marks still ends on screen and separated", async ({ page }) => {
+        await openAtForest(page, { step: 8e-6, scale: 6000 });
+        await expect.poll(() => markerSizes(page)).toEqual([6]);
+        await tapCanvasPoint(page, await groupFace(page));
+        await waitForUiToSettle(page);
+        await waitForFrames(page, 30);
+        await waitForUiToSettle(page);
+        await expect.poll(() => membersSeparateAndOnScreen(page)).toBe(true);
+        expect(await page.evaluate(() => location.pathname)).toBe("/community");
+      });
+
       test("tapping Nearby right after a group tap glides out to Nearby's own framing", async ({ page }) => {
         await openAtForest(page);
         // Nearby's framing at this spot, for comparison.
