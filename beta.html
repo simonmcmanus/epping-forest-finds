@@ -211,8 +211,8 @@ h1 {
     }).then(function (res) {
       if (res.ok) {
         document.body.classList.add("joined");
-        say("Opening Community…", false);
-        location.replace("/community");
+        say("Opening Nearby…", false);
+        location.replace("/nearby");
         return null;
       }
       return res.json().catch(function () { return {}; }).then(function (data) {
@@ -220,8 +220,8 @@ h1 {
         if (res.status === 401) { showSignIn(); return; }
         if (res.status === 409 && data && data.member === true) {
           document.body.classList.add("joined");
-          say("Opening Community…", false);
-          location.replace("/community");
+          say("Opening Nearby…", false);
+          location.replace("/nearby");
           return;
         }
         if (res.status === 409) {
