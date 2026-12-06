@@ -52,7 +52,7 @@ function loadCommunity({ fix }) {
   return { api: context.__api, outbox };
 }
 
-// The part of the card a walker sees without opening the "Something not right?" disclosure.
+// Splits the card at the "Something not right?" disclosure: what a walker sees folded, and what is inside it.
 function visibleWithoutDisclosure(html) {
   const folded = html.indexOf('<div class="community-choices"');
   assert.ok(folded > 0, "the card keeps its folded alternatives");
@@ -63,25 +63,29 @@ function text(html) {
   return html.replace(/<svg[\s\S]*?<\/svg>/g, "").replace(/<[^>]+>/g, " ").replace(/&#039;/g, "'").replace(/\s+/g, " ");
 }
 
-test("a far tree's check card offers the standing-next-to-it correction without opening the disclosure", () => {
+test("the standing-next-to-it correction lives inside the collapsed Something not right? disclosure, not beside Verify", () => {
   const { api } = loadCommunity({ fix: { accuracy: 8 } });
   const { open, folded } = visibleWithoutDisclosure(api.communitySectionHtml(LISTED));
-  assert.match(text(open), /I'm standing next to this tree \(log my position\)/);
-  assert.match(text(open), /The tree isn't where the map says/);
-  assert.match(text(open), /Use this if the map has it in the wrong place/);
-  assert.ok(!/aria-disabled/.test(open), "an accurate fix leaves the action ready");
-  assert.ok(!/MOVED/.test(folded), "the same action is not offered a second time under Something not right?");
-  assert.match(folded, /DIFFERENT_TREE/, "the other alternatives stay in the disclosure");
+  assert.ok(!/standing next to this tree/.test(text(open)), "nothing about it is visible while the disclosure is folded");
+  assert.ok(!/MOVED/.test(open), "and it is not a separate always-visible chip");
+  assert.match(open, /aria-expanded="false"[^>]*><span>Something not right\?<\/span>/, "the disclosure is a closed toggle");
+  assert.match(open, /<button[^>]*class="community-or community-more"/, "a real button opens it");
+  assert.match(text(folded), /I'm standing next to this tree \(log my position\)/);
+  assert.match(text(folded), /The tree isn't where the map says/, "opened, the card says this is how to log the real position");
+  assert.match(text(folded), /Use this if the map has it in the wrong place/);
+  assert.match(folded, /<button[^>]*data-status="MOVED"[^>]*data-community-correct/, "the correction is a real button");
+  assert.ok(!/aria-disabled/.test(folded), "an accurate fix leaves the action ready");
+  assert.match(folded, /DIFFERENT_TREE/, "the other alternatives sit beside it in the disclosure");
 });
 
-test("the correction explains what to do when there is no usable location, and stays visible", () => {
+test("the correction explains what to do when there is no usable location, inside the disclosure", () => {
   const none = loadCommunity({ fix: null });
-  assert.match(text(visibleWithoutDisclosure(none.api.communitySectionHtml(LISTED)).open), /Turn on location, then stand next to the tree/);
+  assert.match(text(visibleWithoutDisclosure(none.api.communitySectionHtml(LISTED)).folded), /Turn on location, then stand next to the tree/);
   const poor = loadCommunity({ fix: { accuracy: 90 } });
-  const open = visibleWithoutDisclosure(poor.api.communitySectionHtml(LISTED)).open;
-  assert.match(text(open), /I'm standing next to this tree/);
-  assert.match(text(open), /Waiting for a more accurate GPS fix/);
-  assert.match(open, /aria-disabled="true"/);
+  const folded = visibleWithoutDisclosure(poor.api.communitySectionHtml(LISTED)).folded;
+  assert.match(text(folded), /I'm standing next to this tree/);
+  assert.match(text(folded), /Waiting for a more accurate GPS fix/);
+  assert.match(folded, /aria-disabled="true"/);
 });
 
 function fakeButton(html) {
