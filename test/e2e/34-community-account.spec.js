@@ -101,7 +101,37 @@ test.describe("Community sign-in", () => {
     await expect(page.locator(".community-empty")).toBeVisible();
   });
 
-  test("a signed-in visitor sees their name, can sign out, and their device is linked once", async ({ page }) => {
+  test("a signed-in visitor still leaves the skeleton when the Your Finds list request never answers", async ({ page }) => {
+    await page.route(ME_URL, (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ signedIn: true, name: "Sam Walker", account: "acct-sam" }) })
+    );
+    await page.route(LINK_URL, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) }));
+    // The totals answer, but the report list request is held and never fulfilled.
+    let release = () => {};
+    const gate = new Promise((resolve) => { release = resolve; });
+    let listHeld = 0;
+    await page.route(/\/api\/community\/overlay\?me=/, async (route) => {
+      if (new URL(route.request().url()).searchParams.get("list")) {
+        listHeld += 1;
+        await gate;
+        return route.abort().catch(() => {});
+      }
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ points: 7, reports: 0, verified: 0, confirmed: 0, validated: 0, fixed: 0, generatedAt: 1 }) });
+    });
+    await setup(page, "/community");
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
+    await expect.poll(() => listHeld).toBeGreaterThan(0);
+    const hero = page.locator("#communityContributions");
+    const log = page.locator("#communityLog");
+    await expect(log).not.toHaveClass(/is-loading/, { timeout: 15000 });
+    await expect(log).toHaveAttribute("aria-busy", "false");
+    await expect(hero).not.toHaveClass(/is-loading/);
+    await expect(hero).toHaveAttribute("aria-busy", "false");
+    await expect(page.locator(".community-empty")).toBeVisible();
+    release();
+  });
+
+  test("a signed-in visitor sees their name, can sign out, and their device is linked once",async ({ page }) => {
     await page.route(ME_URL, (route) =>
       route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ signedIn: true, name: "Sam Walker", account: "acct-sam" }) })
     );

@@ -3496,7 +3496,7 @@ async function communityRefreshLog() {
   if (!navigator.onLine) return;
   if (!(await communityWhenIdentityKnown())) return;
   try {
-    const response = await fetch(`${COMMUNITY_OVERLAY_URL}?me=${encodeURIComponent(communityDeviceId())}&list=1`);
+    const response = await fetch(`${COMMUNITY_OVERLAY_URL}?me=${encodeURIComponent(communityDeviceId())}&list=1`, { signal: AbortSignal.timeout(6000) });
     if (!response.ok) return;
     const data = await response.json();
     const outcomes = {};
