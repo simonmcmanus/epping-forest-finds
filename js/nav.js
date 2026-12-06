@@ -1093,6 +1093,14 @@ function setupReportKeyboardAvoidance() {
   if (!window.visualViewport) return;
   window.visualViewport.addEventListener("resize", handleReportViewportChange);
   window.visualViewport.addEventListener("scroll", handleReportViewportChange);
+  // iOS Safari can close the keyboard without a final visualViewport event (or fire it before the
+  // layout settles), leaving the sheet raised and the map canvas at its keyboard-open height. When a
+  // text field loses focus, re-read the viewport once the keyboard has had time to animate away.
+  document.addEventListener("focusout", (event) => {
+    if (!event.target?.matches?.("#mapSearchInput, #reportDetails")) return;
+    if (!els.inspector?.classList.contains("keyboard-avoiding")) return;
+    [0, 350].forEach((delay) => setTimeout(() => requestAnimationFrame(handleReportViewportChange), delay));
+  });
 }
 
 function handleReportViewportChange() {
@@ -1119,30 +1127,35 @@ function clearReportKeyboardInset() {
   if (!els.inspector || !els.inspector.classList.contains("keyboard-avoiding")) return;
   els.inspector.classList.remove("keyboard-avoiding");
   els.inspector.style.removeProperty("--keyboard-inset");
+  // The stage may have been measured while the keyboard was up and no window resize follows on iOS,
+  // so re-measure it now that the sheet is back in place.
+  requestAnimationFrame(refreshStageLayout);
 }
 
 function setupResizeHandler() {
   updateFilterUi();
-  window.addEventListener("resize", () => {
-    const activeNavTab = document.querySelector(".inspector-actions > .screen-active");
-    if (activeNavTab) navHighlightPosition(activeNavTab);
-    resizeCanvas();
-    if (state.bounds) {
-      if (typeof headingUpActive === "function" && headingUpActive()) {
-        // A resize changes the room the fit solves against, so it refits outright: the compass
-        // follow's hold band would keep the old scale, and the fit is never animated.
-        // A secondary screen holds the camera, so there it keeps the plain (guarded) call.
-        alignHeadingUpNavigationViewport(secondaryScreenActive() || state.freePan ? {} : { force: true, animate: false });
-      } else if (state.userLocation && selectedCompassTarget()) {
-        ensureUserAndSelectionVisible({ animate: true, durationMs: 360 });
-      } else if (state.userLocation && (isOverviewScreenActive() || secondaryScreenActive())) {
-        ensureOverviewTargetsVisible({ animate: false });
-      } else {
-        fitToBounds(false);
-      }
+  window.addEventListener("resize", refreshStageLayout);
+}
+
+function refreshStageLayout() {
+  const activeNavTab = document.querySelector(".inspector-actions > .screen-active");
+  if (activeNavTab) navHighlightPosition(activeNavTab);
+  resizeCanvas();
+  if (state.bounds) {
+    if (typeof headingUpActive === "function" && headingUpActive()) {
+      // A resize changes the room the fit solves against, so it refits outright: the compass
+      // follow's hold band would keep the old scale, and the fit is never animated.
+      // A secondary screen holds the camera, so there it keeps the plain (guarded) call.
+      alignHeadingUpNavigationViewport(secondaryScreenActive() || state.freePan ? {} : { force: true, animate: false });
+    } else if (state.userLocation && selectedCompassTarget()) {
+      ensureUserAndSelectionVisible({ animate: true, durationMs: 360 });
+    } else if (state.userLocation && (isOverviewScreenActive() || secondaryScreenActive())) {
+      ensureOverviewTargetsVisible({ animate: false });
+    } else {
+      fitToBounds(false);
     }
-    requestDraw();
-  });
+  }
+  requestDraw();
 }
 
 function setupInspectorHandlers() {

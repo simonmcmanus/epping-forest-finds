@@ -361,6 +361,26 @@ test.describe("Feedback / Report screen — keyboard avoidance (VisualViewport)"
     await simulateKeyboardInset(page, 0);
     await expect(page.locator("#inspector")).not.toHaveClass(/keyboard-avoiding/);
   });
+
+  test("Search screen: the sheet and map return to normal when iOS closes the keyboard without a final viewport event", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.click("#searchToggle");
+    await page.locator("#mapSearchInput").focus();
+    const normalBottom = (await page.locator("#inspector").boundingBox()).y;
+    await simulateKeyboardInset(page, 260);
+    await expect(page.locator("#inspector")).toHaveClass(/keyboard-avoiding/);
+    const raisedY = (await page.locator("#inspector").boundingBox()).y;
+    expect(normalBottom - raisedY).toBeGreaterThan(200);
+
+    // The keyboard closes: the visible area is full height again but no visualViewport event
+    // arrives. The input losing focus is the only signal left.
+    await page.evaluate(() => {
+      window.visualViewport.height = window.innerHeight;
+      document.getElementById("mapSearchInput").blur();
+    });
+    await expect(page.locator("#inspector")).not.toHaveClass(/keyboard-avoiding/);
+    await expect.poll(async () => (await page.locator("#inspector").boundingBox()).y).toBeCloseTo(normalBottom, 0);
+  });
 });
 
 test.describe("Reporting a mistake from a weekly report", () => {
