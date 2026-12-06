@@ -1349,3 +1349,55 @@ test.describe("Free pan behind the Search, Settings and Community panels", () =>
     });
   }
 });
+
+// On a tilted map the ground drawn towards the horizon is far past the corners of a flat canvas. The zoom-out
+// floor and the pan-reach scan measure that farthest drawn ground, so a pin out there is scanned and resolves.
+test.describe("Free pan, tilted: ground towards the horizon", () => {
+  test("zoomed right out on a tilted map, a pin on the farthest drawn ground resolves once the pan settles", async ({ page }) => {
+    const box = await openNearby(page, { headingUp: true });
+    await page.evaluate(() => {
+      state.map3dEnabled = true;
+      state.tiltBetaSmoothed = state.tiltBetaTarget = 72;
+      alignHeadingUpNavigationViewport({ force: true });
+      requestDraw();
+    });
+    await waitForFrames(page, 3);
+    expect(await page.evaluate(() => tiltActive())).toBe(true);
+    await dragMap(page, box, 0, 60);
+    await waitForPanSettled(page);
+    await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5);
+    for (let i = 0; i < 40; i += 1) await page.mouse.wheel(0, 300);
+    await waitForFrames(page, 10);
+    await page.evaluate(() => { stopViewportAnimation(); });
+    // A tree on the farthest drawn ground, in the middle of the screen.
+    const planted = await page.evaluate(() => {
+      const top = panReachTopRow();
+      const at = screenToWorld(state.canvasLogicalWidth / 2, top + 6);
+      const ll = unprojectPoint(at);
+      const tree = { id: "e2e-horizon-oak", commonName: "Oak", latitude: ll.latitude, longitude: ll.longitude, point: at };
+      state.trees.push(tree);
+      // The scan's lookup is keyed by what it covers, not by the tree list: a data refresh drops it.
+      state.cowLastUpdatedAt = `e2e-${Date.now()}`;
+      beginFreePan();
+      schedulePanSettle();
+      return { top, ll };
+    });
+    await expect.poll(() => page.evaluate(() => (
+      state.freePan && !markerGroupingPaused() && mapPinFadeOpacity() === 1 && state.panReach != null
+    ))).toBe(true);
+    const result = await page.evaluate(() => {
+      const reach = state.panReach;
+      const tree = state.trees.find((t) => t.id === "e2e-horizon-oak");
+      const away = distanceMetres(reach.latitude, reach.longitude, tree.latitude, tree.longitude);
+      return {
+        metres: reach.metres, away,
+        scanned: panReachScanMetres().metres,
+        resolved: scanOverviewItemsAround(reach.latitude, reach.longitude, reach.metres).entries.some((e) => e.item === tree),
+      };
+    });
+    expect(planted.top, "the horizon is on screen").toBeGreaterThan(0);
+    expect(result.scanned, "the farthest drawn ground is inside the scan cap").toBeLessThanOrEqual(12000 * 1.01);
+    expect(result.away, "the farthest drawn ground is inside the scan").toBeLessThanOrEqual(result.metres);
+    expect(result.resolved, "the scan resolves a pin near the horizon").toBe(true);
+  });
+});
