@@ -797,6 +797,8 @@ globalThis.__forestFindsTest = {
   ICON_PATHS,
   FILTER_GROUPS,
   worldToScreen,
+  searchResultPoint,
+  visibleCanvasRect,
   screenToWorld,
   pixelRatio,
   mapEmojiScale,
@@ -6788,19 +6790,40 @@ function centreViewportOnUser(app) {
   app.state.viewport.ty += 400 - at.y;
 }
 
-test("searching never moves the map camera, even when a match lies off screen", () => {
+test("searching fits the map to show every highlighted match, even one that started off screen", async () => {
   resetSearchData(app);
   app.state.userLocation = makePoint(app, 0, 0);
   addSearchFixtures(app);
   app.state.landmarks.push({ id: "far-pub", name: "Distant Forest Tavern", category: "pub", categoryTags: ["pub"], ...makePoint(app, 0.3, 0.3) });
+  app.state.landmarks.push({ id: "near-pub", name: "Near Forest Tavern", category: "pub", categoryTags: ["pub"], ...makePoint(app, 0.0005, 0.0005) });
   centreViewportOnUser(app);
-  const before = { ...app.state.viewport };
   app.state.searchScreenOpen = true;
-  app.searchResultsHtml("distant forest tavern");
-  app.searchResultsHtml("english oak");
-  assert.ok(app.state.searchHighlightResults.length > 0, "the query still has matches to highlight");
-  assert.deepEqual({ ...app.state.viewport }, before, "the viewport is untouched by the search");
-  assert.equal(app.state.viewportAnimationTo, null, "no camera animation is started by the search");
+  app.searchResultsHtml("forest tavern");
+  const points = app.state.searchHighlightResults.map((r) => app.searchResultPoint(r.type, r.item));
+  assert.ok(points.length >= 2, "the query highlights both taverns");
+
+  await new Promise((resolve) => setTimeout(resolve, 600));
+  const target = app.state.viewportAnimationTo || app.state.viewport;
+  assert.ok(target, "a camera move was started");
+  app.state.viewport = { ...target };
+  app.state.viewportAnimationTo = null;
+  const rect = app.visibleCanvasRect();
+  for (const point of points) {
+    const screen = app.worldToScreen(point);
+    assert.ok(screen.x >= rect.x && screen.x <= rect.x + rect.width && screen.y >= rect.y && screen.y <= rect.y + rect.height,
+      "every highlighted match is on screen after the search fit");
+  }
+});
+
+test("clearing the search query does not move the camera", async () => {
+  resetSearchData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  addSearchFixtures(app);
+  centreViewportOnUser(app);
+  app.state.searchScreenOpen = true;
+  app.searchResultsHtml("x");
+  await new Promise((resolve) => setTimeout(resolve, 600));
+  assert.equal(app.state.viewportAnimationTo, null, "a too-short query starts no camera move");
 });
 
 test("a search match that lies outside the visible map is still listed, marked as off the map", () => {

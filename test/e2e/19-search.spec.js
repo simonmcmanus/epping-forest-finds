@@ -366,11 +366,12 @@ test.describe("Searching the map with a location fix", () => {
     await setup(page);
   });
 
-  // The first match to appear fits the camera immediately (no debounce -- see
-  // updateSearchHighlight's comment); waiting for the animation to actually finish
+  // The camera fit starts SEARCH_CAMERA_FIT_DEBOUNCE_MS after the last results recompute, then
+  // animates; wait past the debounce, then for the animation to actually finish
   // (viewportAnimationTo clears once it lands) avoids reading the viewport mid-flight, which a
   // bare "is it onscreen yet" check can pass on well before the animation settles.
   async function waitForSearchFitToSettle(page) {
+    await page.waitForTimeout(400);
     await page.waitForFunction(() => state.viewportAnimationTo == null);
   }
 
