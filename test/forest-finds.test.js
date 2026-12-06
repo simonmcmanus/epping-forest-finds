@@ -16924,7 +16924,7 @@ test("a verify of a tree another person had already verified adds both points at
     assert.equal(points("tree:960031"), 2, "confirmed before: the server pays the same two");
     assert.equal(points("tree:960032"), 1, "unchecked: only the verify point");
     assert.equal(app.communityPendingScore({ "tree:1": { id: "old", status: "VERIFIED", ts: 1000 } }, 0).points, 1, "a report saved before this change keeps counting one");
-    assert.equal(app.communityPendingScore({ "tree:1": { id: "a", status: "VERIFIED", adventure: true, others: true, ts: 1000 } }, 0).points, 11, "the adventure's ten plus the confirmation point");
+    assert.equal(app.communityPendingScore({ "tree:1": { id: "a", status: "VERIFIED", adventure: true, others: true, ts: 1000 } }, 0).points, 2, "the adventure counts one verify point plus the confirmation point");
   });
 });
 
@@ -17879,9 +17879,9 @@ test("a Your Finds row explains the points each kind of find earned and what can
   assert.equal(restored.unknown[1], "Confirmed by others");
 });
 
-test("a fresh adventure verify adds ten points before the server knows", () => {
+test("a fresh adventure verify adds one verify point before the server knows", () => {
   const local = { "tree:1": { id: "a", status: "VERIFIED", adventure: true, ts: 1000 } };
-  assert.equal(JSON.stringify(app.communityPendingScore(local, 0)), JSON.stringify({ points: 10, verified: 1 }));
+  assert.equal(JSON.stringify(app.communityPendingScore(local, 0)), JSON.stringify({ points: 1, verified: 1 }));
 });
 
 test("a fresh verify adds a point and a verified count before the server knows", () => {
@@ -18233,19 +18233,19 @@ test("a first verify within range flies a +1 chip from the pressed button to the
   });
 });
 
-test("the first-location adventure earns +10 with a bigger burst, and a new tree earns +1", async () => {
+test("the first-location adventure shows the +1 verify point until the server confirms more, and a new tree earns +1", async () => {
   await withPointsHud(async (fx) => {
     app.pointsHudSync();
     await fx.submit({ target: "tree:1", status: "VERIFIED", adventure: true });
-    assert.deepEqual(chipTexts(fx), ["+10"]);
+    assert.deepEqual(chipTexts(fx), ["+1"]);
     fx.animations.find((a) => a.node.parent === fx.layer).finish();
-    assert.equal(fx.pieces().length, 60, "a bigger burst than the +1's 40 pieces");
+    assert.equal(fx.pieces().length, 40, "the provisional +1 gets the ordinary burst");
     fx.settle();
-    assert.equal(fx.shown(), "10");
+    assert.equal(fx.shown(), "1");
     await fx.submit({ status: "NEW_TREE", target: undefined, tagNumber: "T9" });
     assert.deepEqual(chipTexts(fx), ["+1"]);
     fx.settle();
-    assert.equal(fx.shown(), "11");
+    assert.equal(fx.shown(), "2");
   });
 });
 
@@ -18424,7 +18424,7 @@ test("the confetti never exceeds its cap of live pieces, however many bursts lan
     assert.equal(fx.pieces().length, app.POINTS_HUD_MAX_PIECES);
     fx.settle();
     assert.equal(fx.pieces().length, 0, "every piece removes itself");
-    assert.equal(fx.shown(), "30");
+    assert.equal(fx.shown(), "3");
   });
 });
 
@@ -18876,12 +18876,12 @@ test("a celebration cut short after the digits arrived still leaves the accessib
     app.pointsHudSync();
     await fx.submit({ target: "tree:1", status: "VERIFIED", adventure: true });
     fx.animations.find((a) => a.node.parent === fx.layer).finish();
-    fx.step(650); // the digits have reached 15 a moment before the count would have written the accessible text
-    assert.equal(fx.shown(), "15");
+    fx.step(435); // the digits have reached 6 a moment before the count would have written the accessible text
+    assert.equal(fx.shown(), "6");
     assert.equal(fx.accessibleText(), "5 points");
     app.pointsHudAbort();
-    assert.equal(fx.shown(), "15");
-    assert.equal(fx.accessibleText(), "15 points", "the accessible total is repainted, not left at the old one");
+    assert.equal(fx.shown(), "6");
+    assert.equal(fx.accessibleText(), "6 points", "the accessible total is repainted, not left at the old one");
   });
 });
 
@@ -19295,7 +19295,7 @@ test("a sync that changes nothing leaves a running count on its own curve", asyn
     await fx.submit({ target: "tree:1", status: "VERIFIED", adventure: true });
     fx.animations.find((a) => a.node.parent === fx.layer).finish();
     const start = fx.now();
-    const curve = app.pointsHudCountStart(5, 15, start, 700);
+    const curve = app.pointsHudCountStart(5, 6, start, 450);
     const seen = [];
     for (let i = 0; i < 6; i += 1) {
       app.pointsHudSync(); // a refresh that finds the same total, every frame
