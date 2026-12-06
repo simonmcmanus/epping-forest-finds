@@ -2983,7 +2983,9 @@ function beginFreePan() {
   pendingNearbyRefitOptions = null;
   // Every drag of a free pan hides the pins again and cancels the settle of the one before it.
   clearPanSettleTimer();
-  beginMarkerPause("pan");
+  // The pins wait for a rescan only where there is one. Behind a panel the panel owns the marks and nothing is
+  // scanned (panReachActive), so they stay and travel with the map.
+  if (!secondaryScreenActive()) beginMarkerPause("pan");
 }
 
 function hideRecentreMapButton() {
