@@ -3483,6 +3483,11 @@ function communityClearRemoteEntries() {
   }
   if (changed) communityWriteLocal(local);
   try { localStorage.removeItem(communityScoped(COMMUNITY_LOG_KEY)); } catch {}
+  // The cached score belongs to the account that just left; the next visitor must not see it.
+  try {
+    localStorage.removeItem(communityScoped(COMMUNITY_SCORE_KEY));
+    localStorage.removeItem(communityScoped(COMMUNITY_SCORE_AT_KEY));
+  } catch {}
 }
 
 async function communityRefreshLog() {
