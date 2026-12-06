@@ -2902,14 +2902,17 @@ function isTouchTapBesidePanel(event) {
 // secondary screens hold the camera wherever the user left it, so they are not pulled back.
 const ANCHORED_DRAG_RETURN_MS = 400;
 
-function returnAnchoredMapAfterDrag() {
-  if (state.searchScreenOpen || secondaryScreenActive()) return;
+// recentre: the recentre button's return, which frames the ring behind a Search/Settings/Community panel too;
+// a plain drag release there leaves the camera where the finger put it.
+function returnAnchoredMapAfterDrag({ recentre = false } = {}) {
+  if (!recentre && (state.searchScreenOpen || secondaryScreenActive())) return;
   // Reduced motion: the camera lands in one frame, with no ease to wait for.
   const animate = !prefersReducedMotion();
   alignHeadingUpNavigationViewport({
     animate,
     force: true,
     releaseDrag: true,
+    recentre,
     durationMs: ANCHORED_DRAG_RETURN_MS,
   });
   if (!animate) requestDraw();
@@ -2927,16 +2930,25 @@ function returnAnchoredMapAfterDrag() {
 const PAN_SETTLE_MS = 250;
 // The most the pan-reach scan covers (about the whole forest and its surroundings), and what it covers when
 // a corner of the view has no ground under it (a steep tilt looking at the sky): the most. A free-panned map
-// cannot be zoomed out past the point where the farthest corner of the canvas is beyond this
-// (freePanScaleFloor, js/app.js), so a flat settled view is scanned in full. Limit: the floor measures the
-// flat canvas, so a tilted view whose drawn ground runs on towards the horizon can show ground past the cap;
-// the scan there is the cap, centred on the middle of the screen.
+// cannot be zoomed out past the point where the farthest drawn ground on the canvas is beyond this
+// (freePanScaleFloor, js/app.js), so a settled view is scanned in full. On a tilted view the farthest drawn
+// ground is the row where the ground fades out towards the horizon (panReachTopRow), not the canvas corner.
 const PAN_REACH_MAX_METRES = 12000;
 const PAN_REACH_FALLBACK_METRES = PAN_REACH_MAX_METRES;
 let _panSettleTimer = null;
 
+// The Nearby map, and the Search, Filter, Settings and Community screens that keep it behind them
+// (secondaryScreenActive): a drag there is the same free pan, so the ring fade, the held 3D pivot and the
+// pan reach behave identically on every one of them.
 function freePanEligible() {
-  return Boolean(isOverviewScreenActive() && nearbyNavigationAnchorActive() && !state.clusterExpanded);
+  return Boolean((isOverviewScreenActive() || secondaryScreenActive()) && nearbyNavigationAnchorActive() && !state.clusterExpanded);
+}
+
+// Which screen a free pan began on: opening or leaving a screen is a deliberate move that ends it.
+function freePanScreenKey() {
+  if (state.searchScreenOpen) return "search";
+  if (state.filterScreenOpen && !mapSetupModalActive()) return "filter";
+  return state.selected ? state.selected.type : "nearby";
 }
 
 // Held while a free-panned map is being dragged or settling, and while the camera eases home after
@@ -2959,6 +2971,7 @@ function beginFreePan() {
     state.freePanPivotRelease = null;
     _tiltProjectionCache = undefined;
     state.freePan = true;
+    state.freePanScreen = freePanScreenKey();
     state.freePanHeading = headingUpActive()
       ? normalizeDegrees(Number.isFinite(state.renderedNavigationHeading) ? state.renderedNavigationHeading : state.compassHeading)
       : 0;
@@ -2970,7 +2983,9 @@ function beginFreePan() {
   pendingNearbyRefitOptions = null;
   // Every drag of a free pan hides the pins again and cancels the settle of the one before it.
   clearPanSettleTimer();
-  beginMarkerPause("pan");
+  // The pins wait for a rescan only where there is one. Behind a panel the panel owns the marks and nothing is
+  // scanned (panReachActive), so they stay and travel with the map.
+  if (!secondaryScreenActive()) beginMarkerPause("pan");
 }
 
 function hideRecentreMapButton() {
@@ -2979,7 +2994,14 @@ function hideRecentreMapButton() {
   // A keyboard user who just used the button must not lose their place to <body>.
   const hadFocus = document.activeElement === button;
   button.hidden = true;
-  if (hadFocus && els.canvas) els.canvas.focus({ preventScroll: true });
+  if (!hadFocus) return;
+  // Behind a Search, Settings or Community panel the canvas is not where the user is working: hand focus to the
+  // panel's heading (focusable by script only), so Tab continues into the panel and Escape still closes it.
+  const heading = secondaryScreenActive() ? document.getElementById("inspectorTitle") : null;
+  if (heading) {
+    heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+  } else if (els.canvas) els.canvas.focus({ preventScroll: true });
 }
 
 function schedulePanSettle() {
@@ -3010,23 +3032,48 @@ function settlePan() {
   requestDraw();
 }
 
-// The ground the pins of a settled free pan cover: centred on the middle of the canvas, out to its
-// farthest corner, capped at PAN_REACH_MAX_METRES. Rounded so a tiny nudge keeps the same scan.
-function panReachFromViewport(toWorld = screenToWorld) {
+// The canvas row that still shows ground at the top of the view. Flat, that is the top edge. Tilted, the
+// ground runs on towards the horizon and is drawn out to the far clip (tiltFarClipCssPx), beyond which the
+// distance fade has erased it, so the farthest drawn ground is that row, or the top edge if the clip lies off
+// the top of the canvas.
+function panReachTopRow() {
+  if (typeof tiltActive !== "function" || !tiltActive()) return 0;
+  const cam = tiltProjection();
+  const clip = tiltFarClipCssPx();
+  if (!cam || !Number.isFinite(clip)) return 0;
+  const far = tiltProjectScreenPoint({ x: cam.originX, y: cam.originY - clip * cam.dpr });
+  return Number.isFinite(far.y) ? clamp(far.y, 0, state.canvasLogicalHeight) : 0;
+}
+
+// How far the scan must reach, in metres, from the middle of the canvas to cover all the ground drawn on
+// it: out to the farthest corner of the area that shows ground (panReachTopRow), uncapped. Null when a corner
+// has no ground under it (or the canvas has no size). Shared by the scan (panReachFromViewport) and the
+// zoom-out floor (freePanScaleFloor, js/app.js) so the two cannot disagree.
+function panReachScanMetres(toWorld = screenToWorld) {
   const width = state.canvasLogicalWidth;
   const height = state.canvasLogicalHeight;
   if (!(width > 0 && height > 0)) return null;
   const centre = unprojectPoint(toWorld(width / 2, height / 2));
   if (!Number.isFinite(centre.latitude) || !Number.isFinite(centre.longitude)) return null;
+  const top = panReachTopRow();
   let metres = 0;
-  let allFinite = true;
-  for (const [x, y] of [[0, 0], [width, 0], [width, height], [0, height]]) {
+  for (const [x, y] of [[0, top], [width, top], [width, height], [0, height]]) {
     const corner = unprojectPoint(toWorld(x, y));
     const away = distanceMetres(centre.latitude, centre.longitude, corner.latitude, corner.longitude);
-    if (Number.isFinite(away)) metres = Math.max(metres, away);
-    else allFinite = false;
+    if (!Number.isFinite(away)) return { centre, metres: null };
+    metres = Math.max(metres, away);
   }
-  if (!allFinite || !(metres > 0)) metres = PAN_REACH_FALLBACK_METRES;
+  return { centre, metres: metres > 0 ? metres : null };
+}
+
+// The ground the pins of a settled free pan cover: centred on the middle of the canvas, out to the
+// farthest drawn ground (on a tilted view, towards the horizon), capped at PAN_REACH_MAX_METRES. Rounded
+// so a tiny nudge keeps the same scan.
+function panReachFromViewport(toWorld = screenToWorld) {
+  const scan = panReachScanMetres(toWorld);
+  if (!scan) return null;
+  const { centre } = scan;
+  const metres = scan.metres == null ? PAN_REACH_FALLBACK_METRES : scan.metres;
   return {
     latitude: Math.round(centre.latitude * 1e5) / 1e5,
     longitude: Math.round(centre.longitude * 1e5) / 1e5,
@@ -3078,14 +3125,14 @@ function endFreePan({ fade = false, durationMs = ANCHORED_DRAG_RETURN_MS } = {})
 
 // Called every frame (prepareCanvasForDraw): a free pan whose screen or selection has gone ends.
 function reconcileFreePan() {
-  if (state.freePan && !freePanEligible()) endFreePan();
+  if (state.freePan && (!freePanEligible() || state.freePanScreen !== freePanScreenKey())) endFreePan();
 }
 
 function recentreMap() {
   // A drag still in progress owns the camera: the button is ignored until it lets go.
   if (!state.freePan || state.dragging || state.activePointers.size) return;
   endFreePan({ fade: true });
-  returnAnchoredMapAfterDrag();
+  returnAnchoredMapAfterDrag({ recentre: true });
 }
 
 function setupMapCanvasHandlers() {

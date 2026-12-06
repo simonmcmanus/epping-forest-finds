@@ -329,6 +329,7 @@ const state = {
   // once the map has settled.
   freePan: false,
   freePanHeading: null,
+  freePanScreen: null,
   // The perspective pivot's screen point ({x, y}, canvas px) held while a free-panned map is tilted, and the
   // ease back to the camera origin once free pan ends (js/tilt.js, tiltPivotScreenPoint).
   freePanPivot: null,
@@ -2266,9 +2267,11 @@ function freePanScaleCeiling(current) {
 }
 
 // How far a free-panned map can be zoomed out: the forest-wide framing at 0.65x, but never so far that the
-// farthest corner of the canvas is beyond what the pan-reach scan covers (PAN_REACH_MAX_METRES, js/nav.js).
-// Beyond that the scan would stop short of the screen and leave large areas looking empty. Never above where
-// the camera already is, so zooming out cannot snap the view in.
+// farthest drawn ground is beyond what the pan-reach scan covers (PAN_REACH_MAX_METRES, js/nav.js). Flat, that
+// is the farthest canvas corner; tilted, ground drawn towards the horizon reaches further than the corners of
+// a flat canvas, so the scan's own measure (panReachScanMetres) is used and the floor rises with the tilt.
+// Beyond the floor the scan would stop short of the screen and leave large areas looking empty. Never above
+// where the camera already is, so zooming out cannot snap the view in.
 function freePanScaleFloor(current) {
   const base = state.fitScale * 0.65;
   const width = state.canvasLogicalWidth;
@@ -2280,13 +2283,23 @@ function freePanScaleFloor(current) {
     const at = unprojectPoint(centre);
     if (Number.isFinite(at.latitude)) latitude = at.latitude;
   }
-  const covered = (Math.hypot(width, height) / 2) * metresPerWorldUnit(latitude) / PAN_REACH_MAX_METRES;
+  let covered = (Math.hypot(width, height) / 2) * metresPerWorldUnit(latitude) / PAN_REACH_MAX_METRES;
+  if (tiltActive()) {
+    // Ground distances from the middle of the canvas are inversely proportional to the scale.
+    const scan = panReachScanMetres();
+    if (scan && scan.metres != null && state.viewport.scale > 0) {
+      covered = Math.max(covered, state.viewport.scale * scan.metres / PAN_REACH_MAX_METRES);
+    }
+  }
   return Math.min(Math.max(base, covered), current);
 }
 
 // The pan that keeps `world` under `screenPoint` at `scale`. A held heading-up rotation turns the map
 // about the camera origin, which is itself moved by the pan, so that has to be solved for too.
-function viewportTranslationFor(world, screenPoint, scale) {
+function viewportTranslationFor(world, drawnPoint, scale) {
+  // The viewport moves the flat map, which the tilt then projects, so the ground is pinned at the flat position
+  // that the tilt draws at the requested point (the point itself when 3D is off).
+  const screenPoint = tiltUnprojectCanvasPoint(drawnPoint.x, drawnPoint.y);
   const rotation = state.freePan && state.userLocation ? navigationMapRotationDegrees() : 0;
   const origin = rotation ? cameraOriginPoint() : null;
   if (!rotation || !origin) {
@@ -6192,7 +6205,8 @@ function alignHeadingUpNavigationViewport(options = {}) {
   // compass tick. That held only once there were results to frame, so it still happened between opening
   // Search and typing, and after clearing a query. The camera stays wherever it was for as long as
   // Search is open; leaving Search runs its own refit (goToInitialView) after the screen is closed.
-  if (state.searchScreenOpen) return false;
+  // The recentre button is a deliberate return, so it frames the ring there too.
+  if (state.searchScreenOpen && !options.recentre) return false;
   // Every secondary screen (Filters, Settings, Feedback, Community) holds the camera the same way:
   // opening one leaves the camera where it was, and so does a plain GPS fix or compass tick, which
   // call this with no options. Without it, opening one from a zoomed-in place and then getting a fix
@@ -8048,8 +8062,10 @@ function projectCanvasPoint(px, py) {
   return tiltProjectScreenPoint({ x: px, y: py });
 }
 
-function screenToWorld(x, y) {
-  // Handle tilt projection first (if active), then rotation
+// The canvas point the tilt's perspective projection draws at (x, y): the screen position the same ground has
+// before the tilt is applied. The identity when 3D is off. Both screenToWorld and the cursor-anchored zoom
+// (viewportTranslationFor) need it, since the viewport pans and zooms the flat map and the tilt is applied after.
+function tiltUnprojectCanvasPoint(x, y) {
   let screenX = x, screenY = y;
 
   if (tiltActive() && state.userLocation) {
@@ -8092,6 +8108,13 @@ function screenToWorld(x, y) {
       screenY = origin.y + dy * dpr;
     }
   }
+  return { x: screenX, y: screenY };
+}
+
+function screenToWorld(x, y) {
+  // Handle tilt projection first (if active), then rotation
+  const flat = tiltUnprojectCanvasPoint(x, y);
+  const screenX = flat.x, screenY = flat.y;
 
   // Handle rotation (heading-up mode)
   const rotation = navigationMapRotationDegrees();

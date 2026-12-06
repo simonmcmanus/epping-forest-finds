@@ -1163,4 +1163,70 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
     expect(Math.abs(result.finalScale - result.settledScale) / result.settledScale).toBeLessThan(0.001);
     expect(Math.abs(result.finalFocusY - result.settledFocusY)).toBeLessThan(0.5);
   });
+
+  test('group footprints follow the pins through a zoom and a tilt, as ground shapes', async ({ page }) => {
+    await setup(page);
+    await expect(page.locator('#inspectorBody .nearest-item').first()).toBeVisible();
+    await waitForUiToSettle(page);
+    // Each footprint's centre against where its own pins are drawn, and against where they would be flat.
+    const MEASURE = `(() => {
+      const tilted = tiltActive();
+      const toScreen = tilted ? worldToScreenForOverlayTilted : worldToScreen;
+      const markers = mapMarkersToPaint(toScreen, tilted);
+      const projection = footprintProjection(toScreen, tilted);
+      const list = markerFootprints(markers, projection.toFlat, projection.project);
+      const centre = pts => ({ x: pts.reduce((a, p) => a + p.x, 0) / pts.length, y: pts.reduce((a, p) => a + p.y, 0) / pts.length });
+      let ownOffset = 0, flatOffset = 0, spread = 0;
+      for (const { marker, points } of list) {
+        const hull = centre(points);
+        const drawn = centre(marker.items.map(item => toScreen(item.point)));
+        const flat = centre(marker.items.map(item => worldToScreenFlat(item.point)));
+        ownOffset = Math.max(ownOffset, Math.hypot(hull.x - drawn.x, hull.y - drawn.y));
+        flatOffset = Math.max(flatOffset, Math.hypot(hull.x - flat.x, hull.y - flat.y));
+        spread = Math.max(spread, Math.max(...points.map(p => p.x)) - Math.min(...points.map(p => p.x)));
+      }
+      return { tilted, count: list.length, ownOffset, flatOffset, spread, scale: state.viewport.scale, dpr: pixelRatio() };
+    })()`;
+    const flat = await page.evaluate(MEASURE);
+    expect(flat.count, 'the default view draws footprints').toBeGreaterThan(0);
+    expect(flat.ownOffset, 'a footprint is centred on its own pins').toBeLessThan(20 * flat.dpr);
+
+    // Zoom in about the centre and settle: the footprints are rebuilt for the new view.
+    await page.evaluate(`(() => {
+      stopViewportAnimation();
+      const centre = { x: state.canvasLogicalWidth / 2, y: state.canvasLogicalHeight / 2 };
+      const world = screenToWorld(centre.x, centre.y);
+      state.viewport.scale *= 1.8;
+      for (let i = 0; i < 2; i++) {
+        const now = worldToScreen(world);
+        state.viewport.tx += centre.x - now.x;
+        state.viewport.ty += centre.y - now.y;
+      }
+      state.emojiScaleAnimated = zoomEmojiScaleTarget();
+      resetMarkerGroupMemory();
+      draw();
+    })()`);
+    await waitForUiToSettle(page);
+    const zoomed = await page.evaluate(MEASURE);
+    expect(zoomed.scale, 'the view zoomed in').toBeGreaterThan(flat.scale);
+    expect(zoomed.count).toBeGreaterThan(0);
+    expect(zoomed.ownOffset, 'after the zoom a footprint is still centred on its own pins').toBeLessThan(20 * zoomed.dpr);
+
+    // Tilt: the footprints are ground shapes, so they move with the tilted pins and not with the flat ground.
+    await page.evaluate(async () => {
+      state.map3dEnabled = true;
+      state.compassHeadingTarget = 0; state.compassHeading = 0; state.renderedNavigationHeading = 0;
+      state.compassLastEventAt = performance.now();
+      state.tiltBetaTarget = 60; state.tiltBetaSmoothed = 60;
+      stopViewportAnimation();
+      for (let i = 0; i < 3; i += 1) { alignHeadingUpNavigationViewport({ force: true }); draw(); }
+      await new Promise(resolve => requestAnimationFrame(() => resolve(undefined)));
+    });
+    await waitForUiToSettle(page);
+    const tilted = await page.evaluate(MEASURE);
+    expect(tilted.tilted).toBe(true);
+    expect(tilted.count).toBeGreaterThan(0);
+    expect(tilted.ownOffset, 'tilted, a footprint is centred on its own tilted pins').toBeLessThan(20 * tilted.dpr);
+    expect(tilted.flatOffset, 'and the flat ground is not where it is drawn').toBeGreaterThan(tilted.ownOffset);
+  });
 });
