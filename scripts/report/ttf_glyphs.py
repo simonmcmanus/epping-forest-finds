@@ -11,6 +11,8 @@ import struct
 from pathlib import Path
 
 SUBROWS = 8
+_FONTS = {}
+_MASKS = {}
 
 
 class TrueTypeFont:
@@ -47,7 +49,11 @@ class TrueTypeFont:
 
     @classmethod
     def load(cls, path):
-        return cls(Path(path).read_bytes())
+        """Parsed font for `path`, read once per file path and reused."""
+        key = str(Path(path).resolve())
+        if key not in _FONTS:
+            _FONTS[key] = cls(Path(path).read_bytes())
+        return _FONTS[key]
 
     def _read_cmap(self):
         data = self.data
@@ -289,3 +295,20 @@ def coverage(polys, subrows=SUBROWS):
                 cover[(xx, row)] = cover.get((xx, row), 0.0) + 1 / subrows
             cover[(ib, row)] = cover.get((ib, row), 0.0) + (b - ib) / subrows
     return {k: min(1.0, v) for k, v in cover.items() if v > 0}
+
+
+def glyph_mask(font, char, scale, steps, fx, fy):
+    """Coverage of `char` at `scale` pixels per font unit with its origin at the sub-pixel
+    offset (fx, fy) inside pixel (0, 0) (baseline at y = fy, y down). Cached per font, character,
+    size and offset, so repeated labels reuse the rasterised glyph; shift it by whole pixels to place it."""
+    key = (id(font), char, scale, steps, fx, fy)
+    mask = _MASKS.get(key)
+    if mask is None:
+        polys = [[(fx + x * scale, fy - y * scale) for x, y in poly] for poly in font.outline(char, steps)]
+        mask = _MASKS[key] = tuple(coverage(polys).items())
+    return mask
+
+
+def cache_sizes():
+    """(fonts parsed, glyph masks held) -- for tests and diagnostics."""
+    return len(_FONTS), len(_MASKS)

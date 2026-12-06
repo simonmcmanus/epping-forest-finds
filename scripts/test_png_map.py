@@ -233,7 +233,8 @@ class KerningTests(unittest.TestCase):
         self.assertLess(width, plain)
 
     def test_a_font_without_a_kern_table_is_set_with_no_kerning(self):
-        font = ttf_glyphs.TrueTypeFont.load(png_map.FONT_PATH)
+        font = ttf_glyphs.TrueTypeFont(png_map.FONT_PATH.read_bytes())  # a private copy, not the shared cached font
+        self.assertLess(font.kerning("A", "V"), 0)
         font.tables.pop("kern")
         font._kern = None
         self.assertEqual(font.kerning("A", "V"), 0)
@@ -265,13 +266,21 @@ class GlyphCacheTests(unittest.TestCase):
         import time
         runs = []
         for _ in range(2):
-            canvas = png_map.Canvas(400, 60, png_map.BACKGROUND)
+            canvas = png_map.Canvas(500, 80, png_map.BACKGROUND)
             t0 = time.perf_counter()
-            for _ in range(20):
-                canvas.text(200, 30, "WALTHAM ABBEY", png_map.LABEL_EM, png_map.INK_SOFT)
+            canvas.text(250, 40, "WALTHAM ABBEY", 37, png_map.INK_SOFT)  # an em size no other test uses
             runs.append((time.perf_counter() - t0, bytes(canvas.px)))
         self.assertEqual(runs[0][1], runs[1][1])
-        self.assertLess(runs[1][0], runs[0][0] * 0.8, "repeated labels reuse cached glyph shapes")
+        self.assertLess(runs[1][0], runs[0][0] * 0.8, "a repeated label reuses cached glyph shapes")
+
+    def test_the_font_is_parsed_once_per_file_and_glyphs_are_kept_for_reuse(self):
+        self.assertIs(ttf_glyphs.TrueTypeFont.load(png_map.FONT_PATH), ttf_glyphs.TrueTypeFont.load(png_map.FONT_PATH))
+        canvas = png_map.Canvas(300, 60, png_map.BACKGROUND)
+        canvas.text(150, 30, "LOUGHTON", png_map.LABEL_EM, png_map.INK_SOFT)
+        held = ttf_glyphs.cache_sizes()[1]
+        self.assertGreaterEqual(held, 6)
+        canvas.text(150, 30, "LOUGHTON", png_map.LABEL_EM, png_map.INK_SOFT)
+        self.assertEqual(ttf_glyphs.cache_sizes()[1], held, "a repeated label adds nothing new")
 
 
 class BackfillTests(unittest.TestCase):

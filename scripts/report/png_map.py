@@ -49,14 +49,9 @@ PIN_NUDGE_MAX = 14             # SVG units a pin may move from its point to clea
 PIN_GAP = 1                    # SVG units of clear space kept between two pin discs
 PIN_SEPARATION = 2 * 9.5 + PIN_GAP  # SVG units between the centres of two ordinary pins
 
-_font_cache = []
-
-
 def font():
-    """The committed Liberation Sans (SIL OFL), parsed once."""
-    if not _font_cache:
-        _font_cache.append(ttf_glyphs.TrueTypeFont.load(FONT_PATH))
-    return _font_cache[0]
+    """The committed Liberation Sans (SIL OFL), parsed once per path."""
+    return ttf_glyphs.TrueTypeFont.load(FONT_PATH)
 
 
 def text_size(value, em):
@@ -157,8 +152,9 @@ class Canvas:
         baseline = cy + cap / 2
         steps = max(3, min(12, int(em / 5)))
         for i, ch in enumerate(value):
-            polys = [[(pen + x * scale, baseline - y * scale) for x, y in poly] for poly in f.outline(ch, steps)]
-            for (x, y), alpha in ttf_glyphs.coverage(polys).items():
+            ox, oy = math.floor(pen), math.floor(baseline)
+            for (x, y), alpha in ttf_glyphs.glyph_mask(f, ch, scale, steps, pen - ox, baseline - oy):
+                x, y = x + ox, y + oy
                 if 0 <= x < self.width and 0 <= y < self.height:  # clip to the canvas
                     self.blend(x, y, colour, alpha)
             pen += f.advance(ch) * scale
