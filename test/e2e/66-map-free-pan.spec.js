@@ -1495,3 +1495,125 @@ test.describe("Free pan under reduced motion", () => {
     expect(await page.evaluate(() => state.freePanPivotRelease), "no release ease is left running").toBeNull();
   });
 });
+
+// Issue #792: a zoom that starts on a map free-panned right out to its zoom-out floor must begin from where the
+// camera is, with no frame that jumps in. Flat and tilted, wheel and two-finger pinch, with the pan's settle timer
+// still pending (the gesture lands inside the settle window).
+test.describe("Free pan zoom starts from the camera, far out", () => {
+  test.use({ contextOptions: { reducedMotion: "no-preference" } });
+  const MAX_FRAME_RATIO = 1.5;
+
+  async function farOut(page, { tilted }) {
+    const box = await openNearby(page, { headingUp: tilted });
+    if (tilted) {
+      await page.evaluate(() => {
+        state.map3dEnabled = true;
+        state.tiltBetaSmoothed = state.tiltBetaTarget = 65;
+        alignHeadingUpNavigationViewport({ force: true });
+        requestDraw();
+      });
+      await waitForFrames(page, 3);
+      expect(await page.evaluate(() => tiltActive())).toBe(true);
+    }
+    await dragMap(page, box, -60, 30);
+    await expect.poll(() => page.evaluate(() => state.freePan)).toBe(true);
+    // Right out to the floor, set directly so the set-up does not depend on a glide's length, and the gesture
+    // below begins while the pan's settle is still pending.
+    const floor = await page.evaluate(() => {
+      for (let i = 0; i < 2; i += 1) {
+        const at = { x: state.canvasLogicalWidth / 2, y: state.canvasLogicalHeight / 2 };
+        const world = screenToWorld(at.x, at.y);
+        const scale = freePanScaleFloor(state.viewport.scale);
+        const to = viewportTranslationFor(world, at, scale);
+        Object.assign(state.viewport, { scale, tx: to.tx, ty: to.ty });
+        _tiltProjectionCache = undefined;
+      }
+      schedulePanSettle();
+      requestDraw();
+      return state.viewport.scale;
+    });
+    await waitForFrames(page, 2);
+    expect(await page.evaluate(() => state.viewport.scale), "the camera is at the floor").toBeCloseTo(floor, 8);
+    return box;
+  }
+
+  // The client position of a point a share of the way down the canvas, and what is on the ground under it.
+  const clientAt = (page, yShare) => page.evaluate((share) => {
+    const rect = (els.mapStage || els.canvas).getBoundingClientRect();
+    const dpr = pixelRatio();
+    return { x: rect.left + state.canvasLogicalWidth / 2 / dpr, y: rect.top + state.canvasLogicalHeight * share / dpr };
+  }, yShare);
+
+  // Records, once per frame, the camera's scale, how far apart two ground points beside the gesture's anchor are
+  // drawn, and how far the ground that was under the fingers or cursor has drifted from it. The anchor sits ahead
+  // of the held 3D pivot: a probe beside or behind the pivot is drawn ballooned on a tilted map, so a small zoom
+  // there is a big, correct move.
+  const startRecording = (page, yShare) => page.evaluate((share) => {
+    window.__frames = [];
+    const at = { x: state.canvasLogicalWidth / 2, y: state.canvasLogicalHeight * share };
+    const centre = screenToWorld(at.x, at.y);
+    const other = { x: centre.x + 0.0004, y: centre.y };
+    const tick = () => {
+      const a = worldToScreen(centre);
+      const b = worldToScreen(other);
+      window.__frames.push({ scale: state.viewport.scale, drawn: Math.hypot(a.x - b.x, a.y - b.y), drift: Math.hypot(a.x - at.x, a.y - at.y) });
+      window.__recording = requestAnimationFrame(tick);
+    };
+    window.__recording = requestAnimationFrame(tick);
+  }, yShare);
+  const stopRecording = (page) => page.evaluate(() => { cancelAnimationFrame(window.__recording); return window.__frames; });
+
+  function expectContinuous(frames, label) {
+    expect(frames.length, `${label}: frames were sampled`).toBeGreaterThan(10);
+    for (let i = 1; i < frames.length; i += 1) {
+      for (const key of ["scale", "drawn"]) {
+        const ratio = frames[i][key] / frames[i - 1][key];
+        expect(Math.max(ratio, 1 / ratio), `${label}: ${key} jumped ${frames[i - 1][key]} -> ${frames[i][key]} at frame ${i}`).toBeLessThan(MAX_FRAME_RATIO);
+      }
+    }
+    expect(frames[frames.length - 1].scale, `${label}: the zoom did go in`).toBeGreaterThan(frames[0].scale);
+    for (let i = 0; i < frames.length; i += 1) {
+      expect(frames[i].drift, `${label}: the ground under the gesture slid ${frames[i].drift}px away from it at frame ${i}`).toBeLessThan(3);
+    }
+  }
+
+  for (const tilted of [false, true]) {
+    const mode = tilted ? "tilted" : "flat";
+
+    test(`a wheel zoom in from the zoom-out floor on a ${mode} map starts without a jump`, async ({ page }) => {
+      await farOut(page, { tilted });
+      const cursor = await clientAt(page, 0.25);
+      await page.mouse.move(cursor.x, cursor.y);
+      await startRecording(page, 0.25);
+      for (let i = 0; i < 4; i += 1) { await page.mouse.wheel(0, -120); await waitForFrames(page, 2); }
+      await waitForFrames(page, 20);
+      expectContinuous(await stopRecording(page), `wheel, ${mode}`);
+    });
+
+    test(`a two-finger pinch out from the zoom-out floor on a ${mode} map starts without a jump`, async ({ page }) => {
+      await farOut(page, { tilted });
+      const mid = await clientAt(page, 0.5);
+      await page.evaluate(() => {
+        els.canvas.setPointerCapture = () => {};
+        els.canvas.releasePointerCapture = () => {};
+      });
+      const send = (list) => page.evaluate(([steps, at]) => {
+        for (const [type, id, dx] of steps) {
+          els.canvas.dispatchEvent(new PointerEvent(type, {
+            pointerId: id, clientX: at.x + dx, clientY: at.y,
+            bubbles: true, cancelable: true, pointerType: "touch",
+          }));
+        }
+      }, [list, mid]);
+      await startRecording(page, 0.5);
+      await send([["pointerdown", 6701, -50], ["pointerdown", 6702, 50]]);
+      for (let spread = 55; spread <= 110; spread += 5) {
+        await send([["pointermove", 6701, -spread], ["pointermove", 6702, spread]]);
+        await waitForFrames(page, 1);
+      }
+      await send([["pointerup", 6702, 110], ["pointerup", 6701, -110]]);
+      await waitForFrames(page, 10);
+      expectContinuous(await stopRecording(page), `pinch, ${mode}`);
+    });
+  }
+});

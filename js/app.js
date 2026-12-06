@@ -2296,7 +2296,10 @@ function freePanScaleFloor(current) {
 
 // The pan that keeps `world` under `screenPoint` at `scale`. A held heading-up rotation turns the map
 // about the camera origin, which is itself moved by the pan, so that has to be solved for too.
-function viewportTranslationFor(world, screenPoint, scale) {
+function viewportTranslationFor(world, drawnPoint, scale) {
+  // The viewport moves the flat map, which the tilt then projects, so the ground is pinned at the flat position
+  // that the tilt draws at the requested point (the point itself when 3D is off).
+  const screenPoint = tiltUnprojectCanvasPoint(drawnPoint.x, drawnPoint.y);
   const rotation = state.freePan && state.userLocation ? navigationMapRotationDegrees() : 0;
   const origin = rotation ? cameraOriginPoint() : null;
   if (!rotation || !origin) {
@@ -8059,8 +8062,10 @@ function projectCanvasPoint(px, py) {
   return tiltProjectScreenPoint({ x: px, y: py });
 }
 
-function screenToWorld(x, y) {
-  // Handle tilt projection first (if active), then rotation
+// The canvas point the tilt's perspective projection draws at (x, y): the screen position the same ground has
+// before the tilt is applied. The identity when 3D is off. Both screenToWorld and the cursor-anchored zoom
+// (viewportTranslationFor) need it, since the viewport pans and zooms the flat map and the tilt is applied after.
+function tiltUnprojectCanvasPoint(x, y) {
   let screenX = x, screenY = y;
 
   if (tiltActive() && state.userLocation) {
@@ -8103,6 +8108,13 @@ function screenToWorld(x, y) {
       screenY = origin.y + dy * dpr;
     }
   }
+  return { x: screenX, y: screenY };
+}
+
+function screenToWorld(x, y) {
+  // Handle tilt projection first (if active), then rotation
+  const flat = tiltUnprojectCanvasPoint(x, y);
+  const screenX = flat.x, screenY = flat.y;
 
   // Handle rotation (heading-up mode)
   const rotation = navigationMapRotationDegrees();
