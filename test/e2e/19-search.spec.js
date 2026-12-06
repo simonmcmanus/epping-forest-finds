@@ -367,22 +367,25 @@ test.describe("Searching the map with a location fix", () => {
   });
 
   // The camera fit starts SEARCH_CAMERA_FIT_DEBOUNCE_MS after the last results recompute, then
-  // animates; wait past the debounce, then for the animation to actually finish
-  // (viewportAnimationTo clears once it lands) avoids reading the viewport mid-flight, which a
-  // bare "is it onscreen yet" check can pass on well before the animation settles.
-  async function waitForSearchFitToSettle(page) {
-    await page.waitForTimeout(400);
+  // animates. Wait for the viewport to actually change from its pre-search value, then for the
+  // animation to finish (viewportAnimationTo clears once it lands), so it is never read mid-flight.
+  async function waitForSearchFitToSettle(page, before) {
+    await page.waitForFunction(
+      (prev) => state.viewport.scale !== prev.scale || state.viewport.tx !== prev.tx || state.viewport.ty !== prev.ty,
+      before
+    );
     await page.waitForFunction(() => state.viewportAnimationTo == null);
   }
 
   test("the camera fit keeps the user's own position on screen alongside the matches", async ({ page }) => {
     await page.click("#searchToggle");
+    const before = await page.evaluate(() => ({ scale: state.viewport.scale, tx: state.viewport.tx, ty: state.viewport.ty }));
     await page.fill("#mapSearchInput", FIXTURE_ROAD);
     await page.waitForFunction(
       (name) => state.searchHighlightResults.some((r) => r.item?.name === name),
       FIXTURE_ROAD
     );
-    await waitForSearchFitToSettle(page);
+    await waitForSearchFitToSettle(page, before);
 
     const onscreen = await page.evaluate(() => {
       const origin = nearbyOrigin();
@@ -394,12 +397,13 @@ test.describe("Searching the map with a location fix", () => {
 
   test("a later GPS fix does not snap the camera back to the Nearby ring", async ({ page, context }) => {
     await page.click("#searchToggle");
+    const before = await page.evaluate(() => ({ scale: state.viewport.scale, tx: state.viewport.tx, ty: state.viewport.ty }));
     await page.fill("#mapSearchInput", FIXTURE_ROAD);
     await page.waitForFunction(
       (name) => state.searchHighlightResults.some((r) => r.item?.name === name),
       FIXTURE_ROAD
     );
-    await waitForSearchFitToSettle(page);
+    await waitForSearchFitToSettle(page, before);
     const settledScale = await page.evaluate(() => state.viewport.scale);
 
     // A fresh GPS fix -- exactly what a real watchPosition update, or the foreground sensor

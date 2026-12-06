@@ -6790,7 +6790,20 @@ function centreViewportOnUser(app) {
   app.state.viewport.ty += 400 - at.y;
 }
 
-test("searching fits the map to show every highlighted match, even one that started off screen", async () => {
+// Collects the debounced search camera-fit timers so a test fires them deterministically, with no
+// real waiting. Cleared timers are dropped, as clearTimeout would.
+function captureSearchTimers(app) {
+  const armed = new Map();
+  let nextId = 1;
+  const realSet = app.swapGlobalFunction("setTimeout", (fn) => { armed.set(nextId, fn); return nextId++; });
+  const realClear = app.swapGlobalFunction("clearTimeout", (id) => { armed.delete(id); });
+  return {
+    firePending() { const due = [...armed.values()]; armed.clear(); due.forEach((fn) => fn()); },
+    restore() { app.swapGlobalFunction("setTimeout", realSet); app.swapGlobalFunction("clearTimeout", realClear); },
+  };
+}
+
+test("searching fits the map to show every highlighted match, even one that started off screen", () => {
   resetSearchData(app);
   app.state.userLocation = makePoint(app, 0, 0);
   addSearchFixtures(app);
@@ -6798,32 +6811,51 @@ test("searching fits the map to show every highlighted match, even one that star
   app.state.landmarks.push({ id: "near-pub", name: "Near Forest Tavern", category: "pub", categoryTags: ["pub"], ...makePoint(app, 0.0005, 0.0005) });
   centreViewportOnUser(app);
   app.state.searchScreenOpen = true;
-  app.searchResultsHtml("forest tavern");
-  const points = app.state.searchHighlightResults.map((r) => app.searchResultPoint(r.type, r.item));
-  assert.ok(points.length >= 2, "the query highlights both taverns");
-
-  await new Promise((resolve) => setTimeout(resolve, 600));
-  const target = app.state.viewportAnimationTo || app.state.viewport;
-  assert.ok(target, "a camera move was started");
-  app.state.viewport = { ...target };
-  app.state.viewportAnimationTo = null;
-  const rect = app.visibleCanvasRect();
-  for (const point of points) {
-    const screen = app.worldToScreen(point);
-    assert.ok(screen.x >= rect.x && screen.x <= rect.x + rect.width && screen.y >= rect.y && screen.y <= rect.y + rect.height,
-      "every highlighted match is on screen after the search fit");
+  const before = { ...app.state.viewport };
+  const timers = captureSearchTimers(app);
+  try {
+    app.searchResultsHtml("forest tavern");
+    const points = app.state.searchHighlightResults.map((r) => app.searchResultPoint(r.type, r.item));
+    assert.ok(points.length >= 2, "the query highlights both taverns");
+    timers.firePending();
+    const target = app.state.viewportAnimationTo || app.state.viewport;
+    assert.notDeepEqual({ scale: target.scale, tx: target.tx, ty: target.ty }, before, "the camera moved to fit the matches");
+    app.state.viewport = { ...target };
+    app.state.viewportAnimationTo = null;
+    const rect = app.visibleCanvasRect();
+    for (const point of points) {
+      const screen = app.worldToScreen(point);
+      assert.ok(screen.x >= rect.x && screen.x <= rect.x + rect.width && screen.y >= rect.y && screen.y <= rect.y + rect.height,
+        "every highlighted match is on screen after the search fit");
+    }
+  } finally {
+    timers.restore();
+    app.state.searchScreenOpen = false;
   }
 });
 
-test("clearing the search query does not move the camera", async () => {
+test("clearing the search query does not move the camera", () => {
   resetSearchData(app);
   app.state.userLocation = makePoint(app, 0, 0);
   addSearchFixtures(app);
   centreViewportOnUser(app);
   app.state.searchScreenOpen = true;
-  app.searchResultsHtml("x");
-  await new Promise((resolve) => setTimeout(resolve, 600));
-  assert.equal(app.state.viewportAnimationTo, null, "a too-short query starts no camera move");
+  const timers = captureSearchTimers(app);
+  try {
+    app.searchResultsHtml("english oak");
+    timers.firePending();
+    app.state.viewport = { ...(app.state.viewportAnimationTo || app.state.viewport) };
+    app.state.viewportAnimationTo = null;
+    const settled = { ...app.state.viewport };
+
+    app.searchResultsHtml("");
+    timers.firePending();
+    assert.equal(app.state.viewportAnimationTo, null, "a cleared query starts no camera move");
+    assert.deepEqual(app.state.viewport, settled, "the camera stays where the earlier search left it");
+  } finally {
+    timers.restore();
+    app.state.searchScreenOpen = false;
+  }
 });
 
 test("a search match that lies outside the visible map is still listed, marked as off the map", () => {
