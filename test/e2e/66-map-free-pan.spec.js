@@ -1677,7 +1677,7 @@ test.describe("Free pan on a selected place", () => {
     // The headless browser has no compass, and the app drops a heading nothing has refreshed for COMPASS_STALE_MS
     // (slow runs get there): refresh it the way a live sensor would, and put it back should the app drop it anyway.
     await page.evaluate(() => {
-      setInterval(() => {
+      window.__compassKeepAlive = setInterval(() => {
         state.compassLastEventAt = performance.now();
         if (Number.isFinite(state.compassHeading)) return;
         state.compassHeading = 90;
@@ -1702,7 +1702,7 @@ test.describe("Free pan on a selected place", () => {
     const p = worldToScreen(selectedCompassTarget().point);
     return { x: p.x, y: p.y };
   });
-  const recentre = (page) => page.getByRole("button", { name: "Recentre map" });
+  const recentre = (page) => page.getByRole("button", { name: "Back to route" });
   const apart = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
   test("dragging the map leaves it where it was released, shows Recentre map and keeps the place selected", async ({ page }) => {
@@ -1719,6 +1719,91 @@ test.describe("Free pan on a selected place", () => {
     await expect(recentre(page)).toBeVisible();
     expect(await page.evaluate(() => ({ free: state.freePan, type: state.selected?.type }))).toEqual({ free: true, type: "tree" });
     await expect(page.locator("#inspectorTitle")).toContainText(FIXTURE_TREE.commonName);
+  });
+
+  test("the control is a labelled Back to route button, clear of the other floating controls, and Nearby keeps the icon", async ({ page }) => {
+    const box = await openSelectedPlace(page);
+    await dragMap(page, box, -140, -90);
+    const button = recentre(page);
+    await expect(button).toBeVisible();
+    await expect(button).toHaveText("Back to route");
+    await expect(button).toHaveAttribute("title", "Back to route");
+    await expect(page.getByRole("button", { name: "Recentre map" })).toHaveCount(0);
+    const mine = await button.boundingBox();
+    expect(mine.height).toBeGreaterThanOrEqual(44);
+    for (const selector of ["#nearbyAnchorBar", "#inspector", ".inspector-actions", "#compassArrow", "#inspectorTitle"]) {
+      const other = page.locator(selector).first();
+      if (!(await other.count()) || !(await other.isVisible())) continue;
+      const theirs = await other.boundingBox();
+      if (!theirs) continue;
+      const apart = mine.x + mine.width <= theirs.x || mine.x >= theirs.x + theirs.width
+        || mine.y + mine.height <= theirs.y || mine.y >= theirs.y + theirs.height;
+      expect(apart, `the button does not overlap ${selector}`).toBe(true);
+    }
+    // Back on Nearby, a pan offers the round Recentre map icon again, with no text.
+    await page.evaluate(() => goToInitialView());
+    await expect.poll(() => page.evaluate(() => state.selected == null)).toBe(true);
+    await waitForUiToSettle(page);
+    await dragMap(page, box, -120, 40);
+    const icon = page.getByRole("button", { name: "Recentre map" });
+    await expect(icon).toBeVisible();
+    await expect(page.locator("#recentreMapButton .recentre-map-label")).toBeHidden();
+    await expect(page.getByRole("button", { name: "Back to route" })).toHaveCount(0);
+  });
+
+  test("the walking ring is left alone by a pan on a selected place and by Back to Nearby after it", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    const box = await openSelectedPlace(page);
+    const ringOpacities = [];
+    await page.evaluate(() => {
+      window.__ring = [];
+      const sample = () => { window.__ring.push(walkingRingOpacity()); window.__ringFrame = requestAnimationFrame(sample); };
+      sample();
+    });
+    await dragMap(page, box, -140, -90);
+    await expect(recentre(page)).toBeVisible();
+    await page.evaluate(() => goToInitialView());
+    await expect.poll(() => page.evaluate(() => state.selected == null)).toBe(true);
+    await waitForFrames(page, 30);
+    ringOpacities.push(...await page.evaluate(() => { cancelAnimationFrame(window.__ringFrame); return window.__ring; }));
+    expect(Math.min(...ringOpacities), "the ring never faded").toBe(1);
+  });
+
+  test("a pan survives losing the compass heading: the map stays, Recentre map stays and then frames the place", async ({ page, context }) => {
+    const box = await openSelectedPlace(page);
+    await dragMap(page, box, -140, -90);
+    await expect(recentre(page)).toBeVisible();
+    // The app drops a heading nothing has refreshed (recoverStalledCompass, a worse source, a recalibration).
+    await page.evaluate(() => {
+      clearInterval(window.__compassKeepAlive);
+      state.compassHeading = null;
+      state.compassHeadingTarget = null;
+      state.nearbyListHeading = null;
+      state.renderedNavigationHeading = null;
+      state.headingUpEntryAnim = null;
+      requestDraw();
+    });
+    await waitForFrames(page, 10);
+    // The map turns north-up as it does on Nearby; from there a fix must not move it.
+    const panned = await placeOnScreen(page);
+    const fixBefore = await page.evaluate(() => state.userLocation.point.y);
+    await context.setGeolocation({ ...FOREST_LOCATION, latitude: FOREST_LOCATION.latitude + 0.0004 });
+    await expect.poll(() => page.evaluate(() => state.userLocation.point.y)).not.toBe(fixBefore);
+    await waitForFrames(page, 40);
+    expect(await page.evaluate(() => ({ free: state.freePan, heading: state.compassHeading }))).toEqual({ free: true, heading: null });
+    await expect(recentre(page)).toBeVisible();
+    expect(apart(await placeOnScreen(page), panned), "the map stayed where it was left").toBeLessThan(2);
+
+    await recentre(page).click();
+    await expect(recentre(page)).toBeHidden();
+    await expect.poll(() => page.evaluate(() => state.viewportAnimationTo == null && !state.freePan)).toBe(true);
+    expect(await page.evaluate(() => {
+      const rect = bestVisibleCanvasRect();
+      const p = worldToScreen(selectedCompassTarget().point);
+      const u = worldToScreen(state.userLocation.point);
+      const inside = (q) => q.x >= rect.x && q.x <= rect.x + rect.width && q.y >= rect.y && q.y <= rect.y + rect.height;
+      return inside(p) && inside(u);
+    }), "the place and the user are framed again").toBe(true);
   });
 
   test("a GPS fix, a compass tick or a routing refit does not pull a panned map back", async ({ page, context }) => {
@@ -1797,7 +1882,7 @@ test.describe("Free pan on a selected place", () => {
     await page.mouse.move(cursor.x, cursor.y);
     await page.mouse.wheel(0, -300);
     await expect.poll(() => page.evaluate((s) => state.viewport.scale > s * 1.1, before)).toBe(true);
-    await expect.poll(() => page.evaluate(() => state.zoomChase == null), { timeout: 20_000 }).toBe(true);
+    await expect.poll(() => page.evaluate(() => state.zoomChase == null)).toBe(true);
     const dpr = await page.evaluate(() => pixelRatio());
     const at = await page.evaluate((w) => worldToScreen(w), world);
     const want = await page.evaluate((c) => canvasPoint({ clientX: c.x, clientY: c.y }), cursor);

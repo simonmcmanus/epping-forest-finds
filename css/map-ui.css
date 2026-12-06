@@ -459,6 +459,29 @@ a.nearest-item {
   display: none;
 }
 
+/* On a free-panned selected place the control says where it leads: a labelled pill, "Back to route"
+   (js/nav.js setRecentreMapButtonLabel), at the same corner and still 44px tall. */
+.recentre-map-button.is-route {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: auto;
+  padding: 0 16px 0 12px;
+  border-radius: 22px;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.recentre-map-button.is-route .recentre-map-label {
+  display: inline;
+}
+
+.recentre-map-button.is-route[hidden] {
+  display: none;
+}
+
 .recentre-map-button:hover {
   background: var(--hover-surface);
 }

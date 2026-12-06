@@ -340,7 +340,7 @@ test.describe("Free-panned map snapshot", () => {
     });
   }
 
-  test("snapshot: selected place panned away with the recentre button", async ({ page }) => {
+  test("snapshot: selected place panned away with Back to route", async ({ page }) => {
     await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
     await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
     await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault && state.trees.length > 0 && selectedCompassTarget());
@@ -357,8 +357,10 @@ test.describe("Free-panned map snapshot", () => {
     await page.mouse.down();
     await page.mouse.move(box.x + box.width * 0.25, box.y + box.height * 0.3, { steps: 6 });
     await page.mouse.up();
-    await expect(page.getByRole("button", { name: "Recentre map" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Back to route" })).toBeVisible();
     await page.waitForFunction(() => state.freePan && !markerGroupingPaused() && mapPinFadeOpacity() === 1);
+    await expect(page.locator("#inspector")).toBeVisible();
+    await expect(page.locator("#inspectorTitle")).toContainText(FIXTURE_TREE.commonName);
     await settle(page);
     await expect(page).toHaveScreenshot("map-free-pan-selected-place.png", { fullPage: false });
   });

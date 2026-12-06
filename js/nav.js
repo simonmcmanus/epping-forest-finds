@@ -2949,6 +2949,9 @@ const PAN_SETTLE_MS = 250;
 const PAN_REACH_MAX_METRES = 12000;
 const PAN_REACH_FALLBACK_METRES = PAN_REACH_MAX_METRES;
 let _panSettleTimer = null;
+// Whether the current free pan faded the walking ring out (not on a selected place, where no ring is drawn),
+// so it is the one that fades it back.
+let _freePanFadedRing = false;
 
 // The Nearby map, and the Search, Filter, Settings and Community screens that keep it behind them
 // (secondaryScreenActive): a drag there is the same free pan, so the ring fade, the held 3D pivot and the
@@ -2957,7 +2960,12 @@ let _panSettleTimer = null;
 // was left instead of easing back to the anchor.
 function freePanEligible() {
   if (state.clusterExpanded) return false;
-  if (selectedNavigationHeadingUpActive()) return !secondaryScreenActive() && !state.searchScreenOpen;
+  // A heading is needed to begin a pan on a selected place; once begun it outlives a lost heading (a stale
+  // sensor, a recalibration), as the Nearby pan does, for as long as the same place, a fix and the screen remain.
+  if (selectedCompassTarget()) {
+    return Boolean(state.userLocation && !secondaryScreenActive() && !state.searchScreenOpen
+      && (state.freePan || selectedNavigationHeadingUpActive()));
+  }
   return Boolean((isOverviewScreenActive() || secondaryScreenActive()) && nearbyNavigationAnchorActive());
 }
 
@@ -2996,8 +3004,10 @@ function beginFreePan() {
       ? normalizeDegrees(Number.isFinite(state.renderedNavigationHeading) ? state.renderedNavigationHeading : state.compassHeading)
       : 0;
     state.headingUpEntryAnim = null;
+    setRecentreMapButtonLabel(Boolean(selectedCompassTarget()));
     if (els.recentreMapButton) els.recentreMapButton.hidden = false;
-    fadeWalkingRingTo(0);
+    _freePanFadedRing = !selectedCompassTarget();
+    if (_freePanFadedRing) fadeWalkingRingTo(0);
   }
   // The user has taken the camera: a refit queued behind an earlier move must not fire later and pull it home.
   pendingNearbyRefitOptions = null;
@@ -3008,12 +3018,26 @@ function beginFreePan() {
   if (!secondaryScreenActive() && !selectedCompassTarget()) beginMarkerPause("pan");
 }
 
+// The control reads "Back to route" on a selected place, where the map has left the route to the place, and
+// stays the round "Recentre map" icon on Nearby and behind the panels.
+function setRecentreMapButtonLabel(route) {
+  const button = els.recentreMapButton;
+  if (!button) return;
+  const name = route ? "Back to route" : "Recentre map";
+  button.setAttribute("aria-label", name);
+  button.title = name;
+  button.classList.toggle("is-route", route);
+  const label = button.querySelector(".recentre-map-label");
+  if (label) label.hidden = !route;
+}
+
 function hideRecentreMapButton() {
   const button = els.recentreMapButton;
   if (!button || button.hidden) return;
   // A keyboard user who just used the button must not lose their place to <body>.
   const hadFocus = document.activeElement === button;
   button.hidden = true;
+  setRecentreMapButtonLabel(false);
   if (!hadFocus) return;
   // Behind a Search, Settings or Community panel the canvas is not where the user is working: hand focus to the
   // panel's heading (focusable by script only), so Tab continues into the panel and Escape still closes it.
@@ -3131,13 +3155,15 @@ function endFreePan({ fade = false, durationMs = ANCHORED_DRAG_RETURN_MS } = {})
       duration: durationMs,
     };
   }
-  if (fade && !reduced && !selectedCompassTarget()) {
+  const fadedRing = _freePanFadedRing;
+  _freePanFadedRing = false;
+  if (fade && !reduced && fadedRing) {
     // Held until the camera lands (settlePan waits out the tween), whether or not a pan pause was already open.
     beginMarkerPause("pan");
     _panSettleTimer = setTimeout(settlePan, ANCHORED_DRAG_RETURN_MS);
   } else {
     // Nothing is flying home: the ring is simply back.
-    fadeWalkingRingTo(1);
+    if (fadedRing) fadeWalkingRingTo(1);
     endMarkerPause("pan");
   }
   requestDraw();
@@ -3152,7 +3178,14 @@ function recentreMap() {
   // A drag still in progress owns the camera: the button is ignored until it lets go.
   if (!state.freePan || state.dragging || state.activePointers.size) return;
   endFreePan({ fade: true });
-  returnAnchoredMapAfterDrag({ recentre: true });
+  if (navigationAnchorActive()) returnAnchoredMapAfterDrag({ recentre: true });
+  // A selected place whose heading was lost mid-pan has no anchored framing: the plain selection fit is the way back.
+  else ensureUserAndSelectionVisible({
+    animate: !prefersReducedMotion(),
+    force: true,
+    durationMs: ANCHORED_DRAG_RETURN_MS,
+    deliberate: true,
+  });
 }
 
 function setupMapCanvasHandlers() {
