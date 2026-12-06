@@ -329,6 +329,7 @@ const state = {
   // once the map has settled.
   freePan: false,
   freePanHeading: null,
+  freePanScreen: null,
   // The perspective pivot's screen point ({x, y}, canvas px) held while a free-panned map is tilted, and the
   // ease back to the camera origin once free pan ends (js/tilt.js, tiltPivotScreenPoint).
   freePanPivot: null,
@@ -6192,7 +6193,8 @@ function alignHeadingUpNavigationViewport(options = {}) {
   // compass tick. That held only once there were results to frame, so it still happened between opening
   // Search and typing, and after clearing a query. The camera stays wherever it was for as long as
   // Search is open; leaving Search runs its own refit (goToInitialView) after the screen is closed.
-  if (state.searchScreenOpen) return false;
+  // The recentre button is a deliberate return, so it frames the ring there too.
+  if (state.searchScreenOpen && !options.recentre) return false;
   // Every secondary screen (Filters, Settings, Feedback, Community) holds the camera the same way:
   // opening one leaves the camera where it was, and so does a plain GPS fix or compass tick, which
   // call this with no options. Without it, opening one from a zoomed-in place and then getting a fix

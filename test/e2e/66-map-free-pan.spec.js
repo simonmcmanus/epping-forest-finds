@@ -1281,3 +1281,71 @@ test.describe("Free pan, the 3D vanishing point", () => {
     expect(Math.hypot(result.dx, result.dy), "the same ground is read as a fresh frame would read it").toBeLessThan(0.5);
   });
 });
+
+// Search, Settings and Community keep the Nearby map behind them, so dragging it there must behave
+// exactly as it does on Nearby: free pan starts, the ring fades, the recentre button appears and the
+// 3D vanishing point is held while the ground slides.
+test.describe("Free pan behind the Search, Settings and Community panels", () => {
+  const PANELS = [
+    { name: "Search", toggle: "#searchToggle", open: () => state.searchScreenOpen },
+    { name: "Settings", toggle: "#settingsToggle", open: () => state.selected?.type === "settings" },
+    { name: "Community", toggle: "#reportToggle", open: () => state.selected?.type === "community" },
+  ];
+  const tilt = (page) => page.evaluate(() => {
+    state.map3dEnabled = true;
+    state.tiltBetaSmoothed = state.tiltBetaTarget = 65;
+    alignHeadingUpNavigationViewport({ force: true });
+    requestDraw();
+  });
+
+  for (const panel of PANELS) {
+    test(`dragging the map behind ${panel.name} fades the ring, shows recentre and recentres like Nearby`, async ({ page }) => {
+      const box = await openNearby(page);
+      await page.locator(panel.toggle).click();
+      await expect.poll(() => page.evaluate(`(${panel.open})()`)).toBeTruthy();
+      await waitForUiToSettle(page);
+      expect(await page.evaluate(() => walkingRingOpacity()), "the ring is drawn before the drag").toBe(1);
+      const anchor = await userOnScreen(page);
+      await dragMap(page, box, -Math.round(box.width * 0.25), 40);
+      await expect.poll(() => page.evaluate(() => state.freePan)).toBe(true);
+      await expect.poll(() => page.evaluate(() => walkingRingOpacity())).toBe(0);
+      const button = page.getByRole("button", { name: "Recentre map" });
+      await expect(button).toBeVisible();
+      await waitForPanSettled(page);
+      const away = await userOnScreen(page);
+      expect(Math.hypot(away.x - anchor.x, away.y - anchor.y), "the map stays where it was released").toBeGreaterThan(60);
+      expect(await page.evaluate(`(${panel.open})()`), "the panel stays open").toBeTruthy();
+      await button.click();
+      await expect(button).toBeHidden();
+      // The panel's own ring framing is the way back, so the map leaves where the drag put it.
+      await expect.poll(async () => {
+        const now = await userOnScreen(page);
+        return Math.hypot(now.x - away.x, now.y - away.y);
+      }).toBeGreaterThan(40);
+      expect(await page.evaluate(() => state.freePan)).toBe(false);
+      await expect.poll(() => page.evaluate(() => state.viewportAnimationTo == null && !markerGroupingPaused())).toBe(true);
+      await expect.poll(() => page.evaluate(() => walkingRingOpacity())).toBe(1);
+    });
+
+    test(`dragging a tilted map behind ${panel.name} holds the horizon while the ground slides`, async ({ page }) => {
+      const box = await openNearby(page, { headingUp: true });
+      await tilt(page);
+      await waitForFrames(page, 3);
+      expect(await page.evaluate(() => tiltActive())).toBe(true);
+      await page.locator(panel.toggle).click();
+      await expect.poll(() => page.evaluate(`(${panel.open})()`)).toBeTruthy();
+      await waitForUiToSettle(page);
+      const horizon = () => page.evaluate(() => tiltHorizonCanvasY());
+      const before = { horizon: await horizon(), user: await userOnScreen(page) };
+      await dragMap(page, box, 0, 140, { release: false });
+      await waitForFrames(page, 2);
+      expect(await page.evaluate(() => state.freePan), "the drag is a free pan").toBe(true);
+      expect(Math.abs((await horizon()) - before.horizon), "horizon while dragging").toBeLessThan(0.5);
+      await page.mouse.up();
+      await waitForFrames(page, 2);
+      expect(Math.abs((await horizon()) - before.horizon), "horizon after the drag").toBeLessThan(0.5);
+      const after = await userOnScreen(page);
+      expect(Math.hypot(after.x - before.user.x, after.y - before.user.y), "the ground did slide").toBeGreaterThan(60);
+    });
+  }
+});

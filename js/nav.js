@@ -2902,14 +2902,17 @@ function isTouchTapBesidePanel(event) {
 // secondary screens hold the camera wherever the user left it, so they are not pulled back.
 const ANCHORED_DRAG_RETURN_MS = 400;
 
-function returnAnchoredMapAfterDrag() {
-  if (state.searchScreenOpen || secondaryScreenActive()) return;
+// recentre: the recentre button's return, which frames the ring behind a Search/Settings/Community panel too;
+// a plain drag release there leaves the camera where the finger put it.
+function returnAnchoredMapAfterDrag({ recentre = false } = {}) {
+  if (!recentre && (state.searchScreenOpen || secondaryScreenActive())) return;
   // Reduced motion: the camera lands in one frame, with no ease to wait for.
   const animate = !prefersReducedMotion();
   alignHeadingUpNavigationViewport({
     animate,
     force: true,
     releaseDrag: true,
+    recentre,
     durationMs: ANCHORED_DRAG_RETURN_MS,
   });
   if (!animate) requestDraw();
@@ -2935,8 +2938,18 @@ const PAN_REACH_MAX_METRES = 12000;
 const PAN_REACH_FALLBACK_METRES = PAN_REACH_MAX_METRES;
 let _panSettleTimer = null;
 
+// The Nearby map, and the Search, Filter, Settings and Community screens that keep it behind them
+// (secondaryScreenActive): a drag there is the same free pan, so the ring fade, the held 3D pivot and the
+// pan reach behave identically on every one of them.
 function freePanEligible() {
-  return Boolean(isOverviewScreenActive() && nearbyNavigationAnchorActive() && !state.clusterExpanded);
+  return Boolean((isOverviewScreenActive() || secondaryScreenActive()) && nearbyNavigationAnchorActive() && !state.clusterExpanded);
+}
+
+// Which screen a free pan began on: opening or leaving a screen is a deliberate move that ends it.
+function freePanScreenKey() {
+  if (state.searchScreenOpen) return "search";
+  if (state.filterScreenOpen && !mapSetupModalActive()) return "filter";
+  return state.selected ? state.selected.type : "nearby";
 }
 
 // Held while a free-panned map is being dragged or settling, and while the camera eases home after
@@ -2959,6 +2972,7 @@ function beginFreePan() {
     state.freePanPivotRelease = null;
     _tiltProjectionCache = undefined;
     state.freePan = true;
+    state.freePanScreen = freePanScreenKey();
     state.freePanHeading = headingUpActive()
       ? normalizeDegrees(Number.isFinite(state.renderedNavigationHeading) ? state.renderedNavigationHeading : state.compassHeading)
       : 0;
@@ -3078,14 +3092,14 @@ function endFreePan({ fade = false, durationMs = ANCHORED_DRAG_RETURN_MS } = {})
 
 // Called every frame (prepareCanvasForDraw): a free pan whose screen or selection has gone ends.
 function reconcileFreePan() {
-  if (state.freePan && !freePanEligible()) endFreePan();
+  if (state.freePan && (!freePanEligible() || state.freePanScreen !== freePanScreenKey())) endFreePan();
 }
 
 function recentreMap() {
   // A drag still in progress owns the camera: the button is ignored until it lets go.
   if (!state.freePan || state.dragging || state.activePointers.size) return;
   endFreePan({ fade: true });
-  returnAnchoredMapAfterDrag();
+  returnAnchoredMapAfterDrag({ recentre: true });
 }
 
 function setupMapCanvasHandlers() {
