@@ -26,7 +26,7 @@ function trackRedeem(page, status, body) {
   return calls;
 }
 
-const OPTIN_LABEL = "Email me about events and new businesses around Epping Forest";
+const OPTIN_LABEL = "Email me about events and new businesses around Epping Forest (optional)";
 const BENEFIT = "Get the weekly Epping Forest Ledger: what's on, new businesses opening, and road closures and access notices, straight to your inbox. You can unsubscribe from any email.";
 const CONSENT = "By ticking “Email me about events and new businesses around Epping Forest”, you agree to receive emails from Epping Forest Finds about local events, new businesses and road and access notices in the weekly Epping Forest Ledger.";
 // Signed-in people see a ready state first. Most redeem tests join without updates, so only the redeem API is involved.
@@ -77,6 +77,7 @@ test.describe("Beta sign-in page", () => {
     await page.goto("/beta/a234e");
     await expect(page.getByRole("status")).toHaveText("Ready to join the beta.");
     await expect(page.getByLabel(OPTIN_LABEL, { exact: true })).not.toBeChecked();
+    await expect(page.getByText("You don’t need to sign up to join the beta.")).toBeVisible();
     await expect(page.getByLabel("Email address")).toBeHidden();
     await expect(page.getByText(BENEFIT)).toBeVisible();
     await expect(page.getByText(CONSENT, { exact: true })).toBeVisible();

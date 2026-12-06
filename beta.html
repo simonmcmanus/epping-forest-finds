@@ -256,7 +256,8 @@ h1 {
       addRetry(retry(redeem));
     });
   }
-  var OPTIN_LABEL = "Email me about events and new businesses around Epping Forest";
+  var OPTIN_LABEL = "Email me about events and new businesses around Epping Forest (optional)";
+  var NOT_REQUIRED = "You don\u2019t need to sign up to join the beta.";
   var BENEFIT = "Get the weekly Epping Forest Ledger: what's on, new businesses opening, and road closures and access notices, straight to your inbox. You can unsubscribe from any email.";
   // Must match BETA_CONSENT_WORDING in netlify/functions/subscribe.js, which records it for source "beta".
   var CONSENT = "By ticking \u201cEmail me about events and new businesses around Epping Forest\u201d, you agree to receive emails from Epping Forest Finds about local events, new businesses and road and access notices in the weekly Epping Forest Ledger.";
@@ -274,10 +275,11 @@ h1 {
     var form = el("form", { "class": "join-form", novalidate: "" });
     var optin = el("div", { "class": "optin" });
     var row = el("div", { "class": "optin-row" });
-    var box = el("input", { type: "checkbox", id: "signupOptIn", "aria-describedby": "signupHelp signupConsent" });
+    var box = el("input", { type: "checkbox", id: "signupOptIn", "aria-describedby": "signupNotRequired signupHelp signupConsent" });
     row.appendChild(box);
     row.appendChild(el("label", { "for": "signupOptIn" }, OPTIN_LABEL));
     optin.appendChild(row);
+    optin.appendChild(el("p", { "class": "optin-help", id: "signupNotRequired" }, NOT_REQUIRED));
     optin.appendChild(el("p", { "class": "optin-help", id: "signupHelp" }, BENEFIT));
     optin.appendChild(el("p", { "class": "optin-consent", id: "signupConsent" }, CONSENT));
     var field = el("div", { "class": "email-field", id: "signupEmailField" });

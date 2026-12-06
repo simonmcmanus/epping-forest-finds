@@ -22,7 +22,7 @@ async function mockMe(page, signedIn) {
 async function mockRedeem(page, status, body) {
   await page.route("**/api/beta/redeem", (route) => json(route, status, body));
 }
-const OPTIN_LABEL = "Email me about events and new businesses around Epping Forest";
+const OPTIN_LABEL = "Email me about events and new businesses around Epping Forest (optional)";
 async function tickOptIn(page) {
   await page.getByLabel(OPTIN_LABEL, { exact: true }).check();
 }

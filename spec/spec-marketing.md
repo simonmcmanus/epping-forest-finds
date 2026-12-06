@@ -1069,7 +1069,7 @@ which addresses are on the list is an enumeration oracle.
   mailing scope, and is associated with the button via aria-describedby.
   Only submitting the form sends the affirmative consent flag to the endpoint.
 - **Beta invite page.** `/beta/<code>` (`beta.html`) offers a checkbox (`#signupOptIn`)
-  labelled “Email me about events and new businesses around Epping Forest”. It is
+  labelled “Email me about events and new businesses around Epping Forest (optional)”. It is
   **unticked by default**; the owner decided unticked by default. The email field
   (`#signupEmail`) stays hidden until it is ticked, and joining unticked redeems the
   beta with no call to `/api/subscribe`. A benefit line under it (linked by
