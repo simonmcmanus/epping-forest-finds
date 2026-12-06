@@ -175,6 +175,35 @@ test.describe("Community sign-in", () => {
     await expect(page.locator(".community-log-item")).toHaveCount(1);
   });
 
+  test("a signed-in visitor still leaves the skeleton when the account score request never answers", async ({ page }) => {
+    await page.route(ME_URL, (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ signedIn: true, name: "Sam Walker", account: "acct-sam" }) })
+    );
+    await page.route(LINK_URL, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) }));
+    // The report list answers, but the score request is held and never fulfilled.
+    let release = () => {};
+    const gate = new Promise((resolve) => { release = resolve; });
+    let scoreHeld = 0;
+    await page.route(/\/api\/community\/overlay\?me=/, async (route) => {
+      if (!new URL(route.request().url()).searchParams.get("list")) {
+        scoreHeld += 1;
+        await gate;
+        return route.abort().catch(() => {});
+      }
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, reports: [] }) });
+    });
+    await setup(page, "/community");
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
+    await expect.poll(() => scoreHeld).toBeGreaterThan(0);
+    const hero = page.locator("#communityContributions");
+    const log = page.locator("#communityLog");
+    await expect(hero).not.toHaveClass(/is-loading/, { timeout: 15000 });
+    await expect(hero).toHaveAttribute("aria-busy", "false");
+    await expect(log).not.toHaveClass(/is-loading/);
+    await expect(log).toHaveAttribute("aria-busy", "false");
+    release();
+  });
+
   test("a signed-in visitor sees their name, can sign out, and their device is linked once",async ({ page }) => {
     await page.route(ME_URL, (route) =>
       route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ signedIn: true, name: "Sam Walker", account: "acct-sam" }) })
