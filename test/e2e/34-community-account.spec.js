@@ -43,7 +43,7 @@ test.describe("Community sign-in", () => {
     expect(skeleton.loading).toBe(true);
     expect(skeleton.slots).toEqual(expect.arrayContaining(["rank", "points", "verified", "confirmed", "reports", "bar", "chips"]));
     expect(skeleton.filled).toEqual(["", ""]);
-    await expect(page.locator("#communityAccount")).toContainText("Signed in as Sam Walker");
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
     await expect(page.locator("#communityContributions")).not.toHaveClass(/is-loading/);
     await expect(page.locator("#communityContributions [data-hero='rank']")).toHaveText("Seedling");
     // Rendering again writes into the same elements rather than replacing them.
@@ -62,8 +62,8 @@ test.describe("Community sign-in", () => {
       return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) });
     });
     await setup(page, "/community");
-    await expect(page.locator("#communityAccount")).toContainText("Signed in as Sam Walker");
-    await expect(page.locator("#communityAccount a[href^='/api/auth/logout']")).toBeVisible();
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
+    await expect(page.locator("#communitySignOut")).toBeVisible();
     await expect.poll(() => links).toBe(1);
   });
 
@@ -168,7 +168,7 @@ test.describe("Community sign-in: history, account switching, storage", () => {
     me = { signedIn: true, name: "Alex", account: "acct-bbbb" };
     reports = [];
     await page.reload();
-    await expect(page.locator("#communityAccount")).toContainText("Signed in as Alex");
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Alex");
     await expect(page.locator(".community-log-item")).toHaveCount(0);
     await expect.poll(() => linked.length).toBe(2);
 
@@ -234,14 +234,14 @@ test.describe("Community sign-in: history, account switching, storage", () => {
     // 2. Account A signs in: this browser links to A and A's history shows.
     me = { signedIn: true, name: "Ada", account: "acct-aaaa" };
     await page.reload();
-    await expect(page.locator("#communityAccount")).toContainText("Signed in as Ada");
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Ada");
     await expect(page.locator(".community-log-item")).toHaveCount(1);
     await expect.poll(() => owners[primary]).toBe("acct-aaaa");
 
     // 3. Account B signs in on the same browser: the link is refused (409), so B gets an identity of its own.
     me = { signedIn: true, name: "Ben", account: "acct-bbbb" };
     await page.reload();
-    await expect(page.locator("#communityAccount")).toContainText("Signed in as Ben");
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Ben");
     await expect(page.locator("#communityAccount .community-account-note")).toContainText("starting fresh");
     const bens = await page.evaluate(() => communityDeviceId());
     expect(bens).not.toBe(primary);
@@ -268,7 +268,7 @@ test.describe("Community sign-in: history, account switching, storage", () => {
     // 5. A signs back in: A's own history is back and B's report is not in it.
     me = { signedIn: true, name: "Ada", account: "acct-aaaa" };
     await page.reload();
-    await expect(page.locator("#communityAccount")).toContainText("Signed in as Ada");
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Ada");
     expect(await page.evaluate(() => communityDeviceId())).toBe(primary);
     await expect(page.locator(".community-log-item")).toHaveCount(1);
     await expect(page.locator(".community-log-item")).toContainText("Verified here");
@@ -327,7 +327,7 @@ test.describe("Community sign-in: history, account switching, storage", () => {
     expect(seenWhileWaiting[0].rows).toBe(0);
     expect(seenWhileWaiting[0].text).not.toContain("Sam");
     release();
-    await expect(page.locator("#communityAccount")).toContainText("Signed in as Alex");
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Alex");
     await expect(page.locator(".community-log-item")).toHaveCount(0);
   });
 
@@ -361,21 +361,22 @@ test.describe("Community sign-in: history, account switching, storage", () => {
     await page.route(LIST_URL, (route) => route.fulfill(json({ generatedAt: 1, reports: me.account === "acct-aaaa" ? mine : [] })));
     await setup(page, "/community");
     await expect(page.locator(".community-log-item")).toHaveCount(1);
-    await expect(page.locator("#communityAccount")).toContainText("Sam");
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam");
 
     // The same page, same DOM: the account changes elsewhere and the screen is opened again.
     me = { signedIn: true, name: "Alex", account: "acct-bbbb" };
     hold = true;
     await page.evaluate(() => { window.__reopen = communityOpenContributions(); });
     // Read the DOM in one step: the held request is aborted by the app after 6 s, so slow assertions here would race it.
-    const whileHeld = await page.evaluate(() => ({ rows: document.querySelectorAll(".community-log-item").length, account: document.getElementById("communityAccount").textContent }));
+    const whileHeld = await page.evaluate(() => ({ rows: document.querySelectorAll(".community-log-item").length, account: document.getElementById("communityAccount").textContent, header: document.getElementById("inspectorType").textContent }));
     expect(whileHeld.rows).toBe(0);
     expect(whileHeld.account).not.toContain("Sam");
+    expect(whileHeld.header).toBe("Checks, points and new trees");
     await expect.poll(() => releases.length).toBeGreaterThan(0);
     hold = false;
     releases.forEach((release) => release());
     await expect(page.locator("#communityContributions")).not.toContainText("Couldn't check");
-    await expect(page.locator("#communityAccount")).toContainText("Signed in as Alex");
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Alex");
   });
 
   test("when /api/auth/me fails and a signed-in account is remembered, no score or log request goes out for it", async ({ page }) => {
@@ -409,7 +410,7 @@ test.describe("Community sign-in: history, account switching, storage", () => {
     await expect(account.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/api/auth/login?return=/community");
     down = false;
     await account.getByRole("button", { name: "Try again" }).click();
-    await expect(account).toContainText("Signed in as Sam");
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam");
     await expect(page.locator("#communityContributions")).not.toContainText("Couldn't check");
   });
 
@@ -489,13 +490,44 @@ test.describe("Community sign-in: history, account switching, storage", () => {
     await page.route(LINK_URL, (route) => route.fulfill(json({ ok: true })));
   }
 
+  test("signed in, the title panel shows the picture, the name and Sign out in the top-right corner; signed out it stays the tree", async ({ page }) => {
+    await page.route(PICTURE, (route) => route.fulfill({ status: 200, contentType: "image/png", body: PNG }));
+    await signedIn(page, { picture: PICTURE, name: "Simon <b>McManus</b>" });
+    await setup(page, "/community");
+    const title = page.locator(".inspector-title-section");
+    await expect(page.locator("#inspectorType")).toHaveText("Signed in as Simon <b>McManus</b>");
+    await expect(page.locator("#inspectorTitleEmoji img")).toHaveAttribute("src", PICTURE);
+    const signOut = title.getByRole("link", { name: "Sign out" });
+    await expect(signOut).toHaveAttribute("href", "/api/auth/logout?return=/community");
+    const [box, panel] = [await signOut.boundingBox(), await title.boundingBox()];
+    expect(box.width).toBeGreaterThanOrEqual(44);
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    expect(box.x + box.width).toBeGreaterThan(panel.x + panel.width - 20);
+    expect(box.y).toBeLessThan(panel.y + 30);
+    await expect(page.locator("#communityAccount")).not.toContainText("Signed in as");
+    await expect(page.locator("#communityAccount").getByRole("link", { name: "Sign out" })).toHaveCount(0);
+    // Leaving the screen takes Sign out away with it.
+    await page.click("#settingsToggle");
+    await expect(signOut).toBeHidden();
+  });
+
+  test("signed out, the title panel keeps the tree and the plain subtitle with no Sign out", async ({ page }) => {
+    await page.route(ME_URL, (route) => route.fulfill(json({ signedIn: false })));
+    await setup(page, "/community");
+    await expect(page.locator("#communityAccount")).toContainText("Sign in to take your points with you");
+    await expect(page.locator("#inspectorType")).toHaveText("Checks, points and new trees");
+    await expect(page.locator("#inspectorTitleEmoji img")).toHaveAttribute("src", /tree/);
+    await expect(page.locator("#communitySignOut")).toBeHidden();
+  });
+
   test("a signed-in visitor with a provider picture sees it as their icon in Community and Settings", async ({ page }) => {
     await page.route(PICTURE, (route) => route.fulfill({ status: 200, contentType: "image/png", body: PNG }));
     await signedIn(page, { picture: PICTURE });
     await setup(page, "/community");
-    await expect(page.locator("#communityAccount")).toContainText("Signed in as Sam");
-    await expect(page.locator("#communityAccount img")).toHaveAttribute("src", PICTURE);
-    await expect(page.locator("#communityAccount a[href^='/api/auth/logout']")).toBeVisible();
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam");
+    await expect(page.locator("#inspectorTitleEmoji img")).toHaveAttribute("src", PICTURE);
+    await expect(page.locator("#communityAccount img")).toHaveCount(0);
+    await expect(page.locator("#communitySignOut")).toBeVisible();
     await setup(page, "/settings");
     await expect(page.locator("#settingsAccount")).toContainText("Signed in as Sam");
     await expect(page.locator("#settingsAccountBody img")).toHaveAttribute("src", PICTURE);
@@ -505,19 +537,20 @@ test.describe("Community sign-in: history, account switching, storage", () => {
   test("without a picture there is no image in the account card or Settings", async ({ page }) => {
     await signedIn(page, {});
     await setup(page, "/community");
-    await expect(page.locator("#communityAccount")).toContainText("Signed in as Sam");
-    await expect(page.locator("#communityAccount img")).toHaveCount(0);
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam");
+    await expect(page.locator("#inspectorTitleEmoji img")).toHaveAttribute("src", /tree/);
     await setup(page, "/settings");
     await expect(page.locator("#settingsAccount")).toContainText("Signed in as Sam");
     await expect(page.locator("#settingsAccountBody img")).toHaveCount(0);
   });
 
-  test("a picture that fails to load is removed and the signed-in text stays", async ({ page }) => {
+  test("a picture that fails to load gives the title icon back to the tree and the signed-in text stays", async ({ page }) => {
     await page.route(PICTURE, (route) => route.fulfill({ status: 404, body: "" }));
     await signedIn(page, { picture: PICTURE });
     await setup(page, "/community");
-    await expect(page.locator("#communityAccount")).toContainText("Signed in as Sam");
-    await expect(page.locator("#communityAccount img")).toHaveCount(0);
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam");
+    await expect(page.locator("#inspectorTitleEmoji img")).toHaveAttribute("src", /tree/);
+    await expect(page.locator("#inspectorTitleEmoji img")).not.toHaveAttribute("src", PICTURE);
     await setup(page, "/settings");
     await expect(page.locator("#settingsAccount")).toContainText("Signed in as Sam");
     await expect(page.locator("#settingsAccountBody img")).toHaveCount(0);

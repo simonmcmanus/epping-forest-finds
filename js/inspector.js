@@ -1244,6 +1244,9 @@ function setInspectorSelectionChrome({ emoji, titleLink = null, showBack, captur
   // Back lives in the nav bar and is always rendered, so it is disabled rather than hidden: showing
   // or dimming it never moves the title or the tabs.
   els.inspectorBack.disabled = !showBack;
+  // Only the Community screen shows Sign out in the title panel (communityApplyHeader turns it on).
+  const signOut = document.getElementById("communitySignOut");
+  if (signOut) signOut.hidden = true;
   els.inspectorTitleEmoji.hidden = !emoji;
   els.inspectorTitleEmoji.setAttribute("aria-hidden", titleLink ? "false" : "true");
   if (emoji && emoji.includes("<")) {

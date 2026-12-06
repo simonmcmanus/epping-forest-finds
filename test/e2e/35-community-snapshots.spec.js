@@ -63,6 +63,7 @@ test.describe("Community screen snapshots", () => {
     await mockCommunity(page, { me: { signedIn: false } });
     await setup(page, "/community");
     await expect(page.locator("#communityAccount")).toContainText("Sign in to take your points with you");
+    await expect(page.locator("#inspectorType")).toHaveText("Checks, points and new trees");
     // The Your Finds section is always open, with its heading on show.
     await expect(page.getByRole("heading", { name: /Your Finds/ })).toBeVisible();
     await page.getByRole("heading", { name: /Your Finds/ }).scrollIntoViewIfNeeded();
@@ -81,12 +82,26 @@ test.describe("Community screen snapshots", () => {
       ],
     });
     await setup(page, "/community");
-    await expect(page.locator("#communityAccount")).toContainText("Signed in as Sam Walker");
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
     await expect(page.locator(".community-log-item")).toHaveCount(3);
     await expect(page.locator(".community-rank-points")).toContainText("7 points");
     await page.getByRole("heading", { name: /Your Finds/ }).scrollIntoViewIfNeeded();
     await settle(page);
     await expect(page).toHaveScreenshot("community-signed-in-history.png", { fullPage: false });
+  });
+
+  test("snapshot: community screen, signed in with a provider picture", async ({ page }) => {
+    const PICTURE = "https://pictures.example.test/sam.png";
+    const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await page.route(PICTURE, (route) => route.fulfill({ status: 200, contentType: "image/png", body: PNG }));
+    await mockCommunity(page, { me: { signedIn: true, name: "Sam Walker", account: "acct-snapshot", picture: PICTURE } });
+    await setup(page, "/community");
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
+    await expect(page.locator("#inspectorTitleEmoji img")).toHaveAttribute("src", PICTURE);
+    await expect(page.locator("#communitySignOut")).toBeVisible();
+    await settle(page);
+    await expect(page).toHaveScreenshot("community-signed-in-picture.png", { fullPage: false });
   });
 
   test("snapshot: community screen, Your Finds with a report needing attention", async ({ page }) => {

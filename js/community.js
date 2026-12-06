@@ -3567,10 +3567,35 @@ function accountAvatarHtml(account) {
   return `<img class="account-avatar" src="${escapeHtml(url)}" alt="" width="36" height="36" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`;
 }
 
+const COMMUNITY_HEADER_SUBTITLE = "Checks, points and new trees";
+
+// The Community title panel follows the account: signed in, the provider picture takes the tree's place, the
+// subtitle names the person and Sign out sits in the top-right corner; otherwise (signed out, still loading,
+// identity check failed) it is the tree and the plain subtitle. Only while the Community screen is the open one.
+function communityApplyHeader(account) {
+  if (typeof communityScreenOpen !== "function" || !communityScreenOpen()) return;
+  if (typeof els === "undefined" || !els.inspectorType || !els.inspectorTitleEmoji) return;
+  const signedIn = Boolean(account && account.signedIn);
+  const url = signedIn ? communityAvatarUrl(account) : "";
+  els.inspectorTitleEmoji.innerHTML = url
+    ? `<img class="account-avatar title-avatar" src="${escapeHtml(url)}" alt="" width="48" height="48" loading="lazy" referrerpolicy="no-referrer" onerror="communityTitleAvatarFailed(this)">`
+    : appIconHtml("tree", "app-icon title-icon");
+  if (signedIn) els.inspectorType.innerHTML = `Signed in as <strong>${escapeHtml(account.name)}</strong>`;
+  else els.inspectorType.textContent = COMMUNITY_HEADER_SUBTITLE;
+  const signOut = document.getElementById("communitySignOut");
+  if (signOut) signOut.hidden = !signedIn;
+}
+
+// A picture that cannot load gives the slot back to the tree.
+function communityTitleAvatarFailed(image) {
+  if (image.parentNode) image.parentNode.innerHTML = appIconHtml("tree", "app-icon title-icon");
+}
+
 // Writes into the account section drawn once by communityAccountHtml: the sentence, any note, and whether the
 // backup disclosure applies (signed out only). `null` puts it back to its loading state.
 function communityRenderAccount(account, note = "") {
   communityPointsHudSync(); // wherever the account is applied, the nav face and total follow it (the card may not be open)
+  communityApplyHeader(account);
   const host = document.getElementById("communityAccount");
   if (!host) return;
   const line = host.querySelector('[data-account="line"]');
@@ -3581,8 +3606,10 @@ function communityRenderAccount(account, note = "") {
   line.classList.remove("is-identity-failed");
   line.classList.toggle("community-account-quiet", !(account && account.signedIn));
   // No sign-in inside the native app: see settingsAccountHtml (js/app.js).
+  // Signed in, the sentence and Sign out live in the title panel (communityApplyHeader), so the line is empty.
+  line.hidden = Boolean(account && account.signedIn);
   line.innerHTML = account && account.signedIn
-    ? `<span class="community-account-copy">${accountAvatarHtml(account)}Signed in as <strong>${escapeHtml(account.name)}</strong>.</span><a href="/api/auth/logout?return=/community">Sign out</a>`
+    ? ""
     : (Native.isNative ? "" : `<a href="/api/auth/login?return=/community">Sign in to take your points with you</a>`);
   recover.hidden = Boolean(account && account.signedIn);
 }
@@ -3597,6 +3624,7 @@ function communityShowIdentityFailed() {
   const host = document.getElementById("communityAccount");
   if (!host) return;
   const line = host.querySelector('[data-account="line"]');
+  line.hidden = false;
   line.classList.remove("is-loading");
   line.classList.add("community-account-quiet", "is-identity-failed");
   line.innerHTML = `<button class="community-link" type="button" data-action="community-identity-retry">Try again</button>${Native.isNative ? "" : `<a class="community-link" href="/api/auth/login?return=/community">Sign in</a>`}`;
@@ -3611,9 +3639,11 @@ async function communityIdentityRetry() {
 }
 
 function communityResetAccount() {
+  communityApplyHeader(null);
   const host = document.getElementById("communityAccount");
   if (!host) return;
   const line = host.querySelector('[data-account="line"]');
+  line.hidden = false;
   line.classList.add("is-loading");
   line.classList.remove("community-account-quiet", "is-identity-failed");
   line.innerHTML = `<span class="community-skel-text" aria-hidden="true"></span>`;
