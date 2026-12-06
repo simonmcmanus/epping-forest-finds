@@ -18,6 +18,13 @@ const PLACE = businessIndex.entries.find((e) => e.key === "pubs" && e.lat != nul
 const REPORT_URL = "**/api/community/report";
 const OVERLAY_URL = "**/api/community/overlay";
 
+// Colours are asserted against the page's own tokens, never against literal rgb() text: a token (or keyword) is
+// resolved to the computed colour a browser gives it by reading it back through a probe element, so a palette
+// tweak moves the token and the page together, while a ring in the wrong colour family still fails.
+const pageColour = renderedColor;
+const token = (page, name) => pageColour(page, `var(--${name})`);
+const transparent = (page) => pageColour(page, "transparent");
+
 // Far from the thing (or with no location) the check is the quiet row. Unfold it first, as a walker would;
 // a no-op once the card is open or answered.
 async function openCheck(page) {
@@ -93,6 +100,8 @@ test.describe("Community tree verification", () => {
     await page.locator(".community-check .community-more").click();
     const channel = (css) => (css.match(/[\d.]+/g) || []).map(Number);
     const lum = ([r, g, b]) => { const [x, y, z] = [r, g, b].map((c) => { const v = c / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * x + 0.7152 * y + 0.0722 * z; };
+    const pressedFill = await token(page, "tile-press-bg");
+    const pressedBorder = await token(page, "tile-press-border");
     for (const selector of [".community-check .community-verify", ".community-check .community-choices .community-chip"]) {
       const control = page.locator(selector).first();
       await expect(control).toBeVisible();
@@ -102,10 +111,10 @@ test.describe("Community tree verification", () => {
       await page.mouse.down();
       await expect.poll(() => control.evaluate((el) => el.matches(":active"))).toBe(true);
       await waitForUiToSettle(page);
-      await expect.poll(() => control.evaluate((el) => getComputedStyle(el).backgroundColor), `${selector} pressed fill`).toBe("rgb(233, 242, 236)");
+      await expect.poll(() => control.evaluate((el) => getComputedStyle(el).backgroundColor), `${selector} pressed fill`).toBe(pressedFill);
       const look = await control.evaluate((el) => ({ border: getComputedStyle(el).borderTopColor, text: getComputedStyle(el.querySelector("strong")).color }));
-      expect(look.border, `${selector} pressed border`).toBe("rgba(47, 121, 83, 0.5)");
-      const [hi, lo] = [lum(channel(look.text)), lum([233, 242, 236])].sort((x, y) => y - x);
+      expect(look.border, `${selector} pressed border`).toBe(pressedBorder);
+      const [hi, lo] = [lum(channel(look.text)), lum(channel(pressedFill))].sort((x, y) => y - x);
       expect((hi + 0.05) / (lo + 0.05), `${selector} label on the pressed fill`).toBeGreaterThanOrEqual(4.5);
       await page.mouse.move(1, 1);
       await page.mouse.up();
@@ -1725,7 +1734,7 @@ test.describe("Reported clue on Nearby list rows", () => {
     await expectRing(tiles.filter({ hasText: "No tree found here" }), RESTING_AMBER);
     const note = await tileState(tiles.filter({ hasText: "A note" }));
     expect(note.ring).toBeNull();
-    expect(note.own).not.toBe("rgba(0, 0, 0, 0)");
+    expect(note.own).not.toBe(await transparent(page));
   });
   // The ring is drawn over the row's own 1px border, so a coloured border underneath (the green hover and pressed
   // border) would tint it: amber went olive. A ring row keeps no border colour of its own, so the ring shows as it rests.
@@ -2606,9 +2615,9 @@ test.describe("Your Finds tiles", () => {
       await looks(page, place);
       await holdDown(page, place, { x: 8, y: 8 });
       await looks(page, place);
-      await expect(place).toHaveCSS("background-color", "rgb(233, 242, 236)");
+      await expect(place).toHaveCSS("background-color", await token(page, "tile-press-bg"));
       // The place is a reported row, so it wears the amber ring and its own border stays transparent while pressed.
-      await expect(place).toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)");
+      await expect(place).toHaveCSS("border-top-color", await transparent(page));
       await expect(place).toHaveCSS("transform", expected);
       await letGo(page);
     });
@@ -2623,7 +2632,7 @@ test.describe("Your Finds tiles", () => {
       await page.mouse.move(box.x + 8, box.y + 8);
       // The tile is hovered, and being a ringed (reported) tile its own border stays transparent so the ring shows.
       await expect.poll(() => place.evaluate((el) => el.matches(":hover"))).toBe(true);
-      await expect(place).toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)");
+      await expect(place).toHaveCSS("border-top-color", await transparent(page));
       await waitForUiToSettle(page);
       await expect(place).toHaveCSS("transform", expected);
       await page.mouse.move(1, 1);

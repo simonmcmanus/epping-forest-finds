@@ -19,6 +19,12 @@ const { setup, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle, tapCanvas
 
 const PLACE = require("../../data/business-slugs.json").entries.find((e) => e.key === "pubs" && e.lat != null);
 
+// Colours are asserted against the page's own tokens, not literal rgb() text: a token (or keyword) is resolved to the
+// computed colour a browser gives it by reading it back through a probe element.
+const pageColour = renderedColor;
+const token = (page, name) => pageColour(page, `var(--${name})`);
+const transparent = (page) => pageColour(page, "transparent");
+
 const OVERLAY_ENTRIES = "**/api/community/overlay";
 const ME_URL = "**/api/auth/me";
 const LINK_URL = "**/api/auth/link";
@@ -232,8 +238,8 @@ test.describe("Community screen snapshots", () => {
     await page.mouse.down();
     await expect.poll(() => pressed.evaluate((el) => el.matches(":active"))).toBe(true);
     // The amber ring stays untinted: the tile's own border is clear and the ring keeps its amber.
-    await expect.poll(() => pressed.evaluate((el) => getComputedStyle(el, "::before").borderTopColor)).toBe("rgb(214, 138, 12)");
-    await expect.poll(() => pressed.evaluate((el) => getComputedStyle(el).borderTopColor)).toBe("rgba(0, 0, 0, 0)");
+    await expect.poll(() => pressed.evaluate((el) => getComputedStyle(el, "::before").borderTopColor)).toBe(await token(page, "reported-amber"));
+    await expect.poll(() => pressed.evaluate((el) => getComputedStyle(el).borderTopColor)).toBe(await transparent(page));
     await expect(page.locator("#communityLog")).toHaveScreenshot("community-your-finds-row-pressed-reported.png");
   });
 
@@ -520,7 +526,7 @@ test.describe("Nearby row clue snapshots", () => {
     const row = await openRow(page, {});
     const slot = await holdDown(page, row, "reduce");
     // Pressed fill and border, no sink.
-    await expect(row).toHaveCSS("background-color", "rgb(233, 242, 236)");
+    await expect(row).toHaveCSS("background-color", await token(page, "tile-press-bg"));
     await expect(row).toHaveCSS("transform", "none");
     await expect(slot).toHaveScreenshot("nearby-row-pressed-reduced-motion.png");
   });
@@ -555,7 +561,7 @@ test.describe("Nearby row clue snapshots", () => {
 
   const ringOf = (row) => row.evaluate((el) => {
     const ring = getComputedStyle(el, "::before");
-    return { color: ring.borderTopColor, width: ring.borderTopWidth, opacity: ring.opacity, background: getComputedStyle(el).backgroundColor };
+    return { color: ring.borderTopColor, width: ring.borderTopWidth, ownWidth: getComputedStyle(el).borderTopWidth, opacity: ring.opacity, background: getComputedStyle(el).backgroundColor };
   });
 
   for (const [label, status, cls, colour] of [["verified", "VERIFIED", /is-verified/, "var(--verified-green)"], ["reported", "NOT_HERE", /is-reported/, "var(--reported-amber)"]]) {
@@ -916,7 +922,7 @@ test.describe("Pressed search result and related card snapshots", () => {
     await tile.hover();
     await page.mouse.down();
     await expect.poll(() => tile.evaluate((el) => el.matches(":active"))).toBe(true);
-    await expect(tile).toHaveCSS("background-color", "rgb(233, 242, 236)");
+    await expect(tile).toHaveCSS("background-color", await token(page, "tile-press-bg"));
     await expect(tile).toHaveCSS("transform", "matrix(0.985, 0, 0, 0.985, 0, 0)");
   }
 

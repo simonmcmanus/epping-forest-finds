@@ -47,10 +47,13 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
         drawClusterMarker(ctx, 100, 100, 12, sources, 1);
         return { fills, texts };
       };
-      return { one: draw([iconPath('tree')]), two: draw([iconPath('tree'), iconPath('cafe')]) };
+      // The canvas's own reading of the keyword "white", so the pin face is compared with a colour, not hex text.
+      const probe = document.createElement('canvas').getContext('2d');
+      probe.fillStyle = 'white';
+      return { one: draw([iconPath('tree')]), two: draw([iconPath('tree'), iconPath('cafe')]), white: probe.fillStyle };
     });
     expect(result.one.fills).toEqual(result.two.fills);
-    expect(result.one.fills[0]).toBe('#ffffff');
+    expect(result.one.fills[0]).toBe(result.white);
     expect(result.one.texts).toEqual(result.two.texts);
   });
 

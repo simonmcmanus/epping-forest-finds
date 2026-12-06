@@ -1015,7 +1015,7 @@ test.describe("Admin login", () => {
     await expect(page.getByRole("button", { name: "Run reward check now" })).toBeVisible();
     await expect(page.locator("#adminCommunityStatus")).toHaveText("");
     const m = await page.evaluate(() => {
-      const box = (id) => { const el = document.getElementById(id); const cs = getComputedStyle(el); return { display: cs.display, height: el.getBoundingClientRect().height, mt: cs.marginTop, mb: cs.marginBottom }; };
+      const box = (id) => { const el = document.getElementById(id); const cs = getComputedStyle(el); return { display: cs.display, height: el.getBoundingClientRect().height, mt: parseFloat(cs.marginTop), mb: parseFloat(cs.marginBottom) }; };
       const status = document.getElementById("adminCommunityStatus").getBoundingClientRect();
       return { status: box("adminCommunityStatus"), result: box("communityValidateResult"), gap: document.getElementById("adminCommunityBody").getBoundingClientRect().top - status.bottom };
     });
