@@ -1064,7 +1064,7 @@ test.describe("Earning points", () => {
   test.describe("the adventure", () => {
     test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
 
-    test("an adventure check earns +10: a +10 chip, a bigger burst, and the total counts up from 3 to 13", async ({ page, context }) => {
+    test("an adventure check shows the +1 verify point until the server confirms more: a +1 chip and the total counts up from 3 to 4", async ({ page, context }) => {
       // The first-location adventure card, reached the way a walker reaches it: share a location, tap Start walk,
       // walk up to the tree and verify it.
       await watchPoints(page);
@@ -1090,18 +1090,19 @@ test.describe("Earning points", () => {
       await verify.click();
       const rec = await celebrationFinished(page);
 
-      expect(rec.chipOrigins.map((c) => c.text)).toEqual(["+10"]);
+      expect(rec.chipOrigins.map((c) => c.text)).toEqual(["+1"]);
       expect(rec.frames.filter((f) => f.chips.length).every((f) => f.number === "3")).toBe(true);
-      expect(Math.max(...rec.frames.map((f) => f.pieces))).toBe(60);
+      expect(Math.max(...rec.frames.map((f) => f.pieces))).toBe(40);
+      // The mock server never confirms the report, so the figure stays at the provisional verify point.
       expect(rec.frames.every((f) => f.pieces <= 80)).toBe(true);
       // The digits only ever climb, and end on the real total.
       const climbed = rec.numbers.map(Number);
       expect(climbed[0]).toBe(3);
-      expect(climbed[climbed.length - 1]).toBe(13);
+      expect(climbed[climbed.length - 1]).toBe(4);
       expect(climbed).toEqual([...climbed].sort((a, b) => a - b));
       await expectCelebrationOver(page);
-      await expectPoints(page, "13", "13 points");
-      expect((await announcementsMade(page, 1)).announced.points).toEqual(["+10 points. You have 13 points."]);
+      await expectPoints(page, "4", "4 points");
+      expect((await announcementsMade(page, 1)).announced.points).toEqual(["+1 point. You have 4 points."]);
     });
   });
 
