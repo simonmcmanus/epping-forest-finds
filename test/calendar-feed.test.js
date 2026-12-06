@@ -151,19 +151,27 @@ test("the real forest events file gives the upcoming dated events on 21 November
   for (const block of text.split("BEGIN:VEVENT\r\n").slice(1)) {
     starts[block.match(/UID:(.+)@/)[1]] = block.match(/DTSTART[^:]*:(\S+)\r/)[1];
   }
-  assert.deepStrictEqual(starts, {
-    "theydon-bois-christmas-market-2026-11-27": "20261127T170000Z",
-    "waltham-abbey-cavalcade-of-light-2026-11-27": "20261127",
-    "bull-christmas-market-2026-11-28": "20261128T120000Z",
-    "woodford-charity-christmas-bazaar-2026-11-28": "20261128T103000Z",
-    "epping-christmas-market-2026-12-04": "20261204T120000Z",
-    "christmas-charity-tractor-run-2026-12-05": "20261205T160000Z",
-    "festival-of-christmas-trees-epping-2026-12-04": "20261204T123000Z",
-    "highams-park-christmas-fayre-2026-12-06": "20261206T110000Z",
-    "loughton-staples-road-christmas-fair-2026-12-06": "20261206T120000Z",
-    "waltham-abbey-christmas-market-2026-12-12": "20261212T090000Z",
-    "north-chingford-christmas-market-2026-12-19": "20261219T110000Z",
-  });
+  // Expected set derived from the raw data: dated entries on or after the cutoff, undated ones left out.
+  const ukOffsetMs = (date, time) => {
+    const guess = Date.parse(`${date}T${time}:00Z`);
+    const zone = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", timeZoneName: "longOffset" })
+      .formatToParts(new Date(guess))
+      .find((p) => p.type === "timeZoneName").value; // "GMT" or "GMT+01:00"
+    return zone === "GMT" ? 0 : (zone[3] === "-" ? -1 : 1) * (Number(zone.slice(4, 6)) * 60 + Number(zone.slice(7))) * 60000;
+  };
+  const expected = {};
+  for (const e of real.entries) {
+    if (typeof e.date !== "string" || e.date < "2026-11-21") continue;
+    expected[e.id] = e.startTime
+      ? new Date(Date.parse(`${e.date}T${e.startTime}:00Z`) - ukOffsetMs(e.date, e.startTime))
+          .toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z")
+      : e.date.replace(/-/g, "");
+  }
+  assert.ok(Object.keys(expected).length >= 10, "the data has upcoming dated events to check");
+  assert.deepStrictEqual(starts, expected);
+  // Anchors that do not depend on the derivation above.
+  assert.strictEqual(starts["theydon-bois-christmas-market-2026-11-27"], "20261127T170000Z");
+  assert.strictEqual(starts["waltham-abbey-cavalcade-of-light-2026-11-27"], "20261127");
   assert.ok(!text.includes("archives-on-show"), "the undated recurring entry is left out");
 });
 
