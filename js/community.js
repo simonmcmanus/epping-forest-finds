@@ -3151,7 +3151,7 @@ function communityContributionsHtml() {
 function communityLogSectionHtml() {
   return `<section class="settings-section community-reports">
       <h3 class="settings-section-title">Your Finds<span id="communityReportsCount"></span></h3>
-      <div id="communityLog" class="is-loading">
+      <div id="communityLog" class="is-loading" aria-busy="true">
         <div data-log="legend"></div>
         <div data-log="filters"></div>
         <div data-log="body"><div class="community-skel-rows" aria-hidden="true"><span></span><span></span></div></div>
@@ -3201,6 +3201,7 @@ function communityResetHosts(note = "") {
   if (log) {
     // With a note (identity check failed) nothing is loading: no shimmering rows beside the note.
     log.classList.toggle("is-loading", !note);
+    log.setAttribute("aria-busy", note ? "false" : "true");
     log.querySelector('[data-log="legend"]').innerHTML = "";
     log.querySelector('[data-log="filters"]').innerHTML = "";
     log.querySelector('[data-log="body"]').innerHTML = note ? "" : `<div class="community-skel-rows" aria-hidden="true"><span></span><span></span></div>`;
@@ -3432,6 +3433,7 @@ async function communityRenderContributions() {
     const held = document.activeElement;
     const heldKey = held && held.matches && held.matches(".community-find-toggle") && logHost.contains(held) ? held.dataset.key : null;
     logHost.classList.remove("is-loading");
+    logHost.setAttribute("aria-busy", "false");
     logHost.querySelector('[data-log="legend"]').innerHTML = communityLegendHtml(communityMapMarks());
     logHost.querySelector('[data-log="filters"]').innerHTML = filters;
     logHost.querySelector('[data-log="body"]').innerHTML = rows ? `<ul class="community-log">${rows}</ul>` : entries.length ? `<p class="community-empty community-empty-filter">${filter === "attention" ? "Nothing needs attention. Reports that fail to send or wait for review show here." : "No completed reports yet. They appear once others agree or a report is fixed."}</p>` : empty;
