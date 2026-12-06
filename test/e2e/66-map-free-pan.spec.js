@@ -2042,14 +2042,15 @@ test.describe("Free pan on a selected place", () => {
     expect(await page.evaluate(() => state.freePan)).toBe(true);
     const zoomed = await page.evaluate(() => ({ scale: state.viewport.scale, target: state.zoomChase ? state.zoomChase.target : state.viewport.scale }));
     const fixBefore = await page.evaluate(() => state.userLocation.point.y);
-    await context.setGeolocation({ ...FOREST_LOCATION, latitude: FOREST_LOCATION.latitude + 0.0004 });
+    // A few metres: a real fix, small enough that the user marker moving does not itself shift the held-heading map.
+    await context.setGeolocation({ ...FOREST_LOCATION, latitude: FOREST_LOCATION.latitude + 0.00003 });
     await expect.poll(() => page.evaluate(() => state.userLocation.point.y)).not.toBe(fixBefore);
     await waitForFrames(page, 40);
-    // Not refitted back: the zoom only carries on towards where the wheel sent it, never back towards the home framing.
+    // Not refitted or re-panned: the glide carried on to where the wheel sent it, with the cursor's ground still pinned.
     const after = await page.evaluate(() => ({ scale: state.viewport.scale, free: state.freePan }));
     expect(after.free).toBe(true);
-    expect(after.scale).toBeGreaterThanOrEqual(zoomed.scale * 0.999);
-    expect(after.scale).toBeLessThanOrEqual(zoomed.target * 1.001);
+    expect(Math.abs(after.scale / zoomed.target - 1), "the zoom reached where the wheel sent it").toBeLessThan(0.002);
+    expect(await pinned(), "the ground under the cursor is still under it").toBeLessThan(4);
 
     // Recentre after a zoom returns to the selection framing.
     await recentre(page).click();
