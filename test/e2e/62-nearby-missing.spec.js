@@ -1,7 +1,7 @@
 // @ts-check
 // BDD: a walker beside something that is not on the Nearby list can say so from the list itself.
 const { test, expect } = require("@playwright/test");
-const { setup, settleMapIconsAndDraw, waitForUiToSettle } = require("./helpers");
+const { setup, settleMapIconsAndDraw, waitForUiToSettle, waitForFrames } = require("./helpers");
 
 const HERE = { latitude: 51.66512345678, longitude: 0.04512345678, accuracy: 10 };
 const toggle = (page) => page.getByRole("button", { name: "Something missing from here?" });
@@ -67,7 +67,7 @@ test.describe("Nearby: something missing from here", () => {
     await expect(page.locator(".nearby-missing .report-status")).toContainText(/tag number/i);
     await expect(tagField(page)).toBeFocused();
     await expect(tagField(page)).toHaveAttribute("aria-invalid", "true");
-    await page.waitForTimeout(300);
+    await waitForFrames(page, 20);
     expect(sent).toHaveLength(0);
   });
 
@@ -170,7 +170,7 @@ test.describe("Nearby: something missing from here", () => {
     expect(community[0]).toMatchObject({ kind: "tree", status: "NEW_TREE", tagNumber: "T-90017", accuracy: 10, note: "Oak by the gate" });
     expect(community[0].targetLat).toBeCloseTo(51.665123, 5);
     expect(community[0].targetLon).toBeCloseTo(0.045123, 5);
-    await page.waitForTimeout(300);
+    await waitForFrames(page, 20);
     expect(community).toHaveLength(1);
     expect(sent).toHaveLength(0);
     await expect(page.getByRole("button", { name: "Send report" })).toBeDisabled();
@@ -187,7 +187,7 @@ test.describe("Nearby: something missing from here", () => {
     await page.getByRole("button", { name: "Send report" }).click();
     await expect(page.locator(".nearby-missing .report-status")).toContainText(/accurate location/i);
     await expect(page.locator(".nearby-missing .report-status")).toContainText(/Step into the open/);
-    await page.waitForTimeout(300);
+    await waitForFrames(page, 20);
     expect(sent).toHaveLength(0);
     expect(community).toHaveLength(0);
   });
@@ -203,7 +203,7 @@ test.describe("Nearby: something missing from here", () => {
     await tagField(page).fill(known);
     await page.getByRole("button", { name: "Send report" }).click();
     await expect(page.locator(".nearby-missing .report-status")).toContainText("already on the map");
-    await page.waitForTimeout(300);
+    await waitForFrames(page, 20);
     expect(sent).toHaveLength(0);
     expect(community).toHaveLength(0);
   });
@@ -428,7 +428,7 @@ test.describe("Nearby: something missing from here", () => {
     await expect(page.locator(".nearby-missing .report-status")).toContainText(/review/i);
     await expect(page.getByRole("button", { name: "Send report" })).toBeDisabled();
     await page.getByRole("button", { name: "Send report" }).click({ force: true });
-    await page.waitForTimeout(300);
+    await waitForFrames(page, 20);
     expect(sent).toHaveLength(1);
     await expect(page.getByRole("button", { name: "Close" })).toBeVisible();
   });

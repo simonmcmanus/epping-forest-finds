@@ -6,18 +6,22 @@
 // pin's cue is read from its pixels; the overlay is mocked at the network boundary.
 const { test, expect } = require("@playwright/test");
 const { setup, settleMapIconsAndDraw, waitForUiToSettle, waitForFrames, tapCanvasPoint } = require("./helpers");
+
+// The colour the browser renders for a CSS value, so a test compares against the page's own token
+// (var(--verified-green)) and never against an rgb() typed into the test.
+const renderedColor = (page, value) => page.evaluate((v) => {
+  const probe = document.createElement("i");
+  probe.style.color = v;
+  document.body.appendChild(probe);
+  const colour = getComputedStyle(probe).color;
+  probe.remove();
+  return colour;
+}, value);
 const PLACE = require("../../data/business-slugs.json").entries.find((e) => e.key === "pubs" && e.lat != null);
 
 // Colours are asserted against the page's own tokens, not literal rgb() text: a token (or keyword) is resolved to the
 // computed colour a browser gives it by reading it back through a probe element.
-const pageColour = (page, css) => page.evaluate((value) => {
-  const probe = document.createElement("i");
-  probe.style.color = value;
-  document.body.appendChild(probe);
-  const resolved = getComputedStyle(probe).color;
-  probe.remove();
-  return resolved;
-}, css);
+const pageColour = renderedColor;
 const token = (page, name) => pageColour(page, `var(--${name})`);
 const transparent = (page) => pageColour(page, "transparent");
 // The gold edge is the reward gold at the map pin's ring strength: the reward token's own red, green and blue
@@ -810,13 +814,13 @@ test.describe("High-value trees in the Nearby list", () => {
     await page.goBack();
     await openTreePage(page, rows[2].key);
     const plain = await verifyEdge(page);
-    const verifiedGreen = await token(page, "verified-green");
+    const green = await renderedColor(page, "var(--verified-green)");
     for (const edge of [gold, plain]) {
-      expect(edge.color).toBe(verifiedGreen);
-      expect(parseFloat(edge.width), "the edge is drawn").toBeGreaterThan(0);
-      expect(edge.shadow).toContain(verifiedGreen);
+      expect(edge.color).toBe(green);
+      expect(parseFloat(edge.width), "a visible edge").toBeGreaterThan(0);
+      expect(edge.shadow).toContain(green);
     }
-    expect(gold.width, "the same edge weight on both cards").toBe(plain.width);
+    expect(gold.width, "the same edge on a high-value card").toBe(plain.width);
     expect(gold.height, "the edge adds no height").toBe(plain.height);
   });
 
@@ -877,7 +881,8 @@ test.describe("High-value trees in the Nearby list", () => {
     const state = await page.locator("#inspectorBody .community-check .community-verify").evaluate((el) => ({
       sheen: getComputedStyle(el, "::before").animationName, ring: getComputedStyle(el, "::after").animationName, hint: el.classList.contains("community-verify-hint"), edge: getComputedStyle(el).borderTopColor,
     }));
-    expect(state).toEqual({ sheen: "none", ring: "none", hint: false, edge: await token(page, "verified-green") });
+    expect(state).toMatchObject({ sheen: "none", ring: "none", hint: false });
+    expect(state.edge, "the darker green edge stays").toBe(await renderedColor(page, "var(--verified-green)"));
     // Even with the cue's class forced on, reduced motion leaves the button still.
     const forced = await page.locator("#inspectorBody .community-check .community-verify").evaluate((el) => {
       el.classList.add("community-verify-hint");

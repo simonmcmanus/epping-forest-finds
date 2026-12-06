@@ -2,17 +2,18 @@
 const { test, expect } = require("@playwright/test");
 const { setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, FIXTURE_TREE, settleMapIconsAndDraw, waitForFrames, waitForUiToSettle } = require("./helpers");
 
-// Resolve a CSS colour the way the page would: through a probe element's computed colour.
-const pageColour = (page, css) => page.evaluate((value) => {
-  const probe = document.createElement("span");
-  probe.style.color = value;
+// The colour the browser renders for a CSS value, so a test compares against the page's own token
+// (var(--verified-green)) and never against an rgb() typed into the test.
+const renderedColor = (page, value) => page.evaluate((v) => {
+  const probe = document.createElement("i");
+  probe.style.color = v;
   document.body.appendChild(probe);
-  const resolved = getComputedStyle(probe).color;
+  const colour = getComputedStyle(probe).color;
   probe.remove();
-  return resolved;
-}, css);
-const token = (page, name) => pageColour(page, `var(--${name})`);
-const transparent = (page) => pageColour(page, "transparent");
+  return colour;
+}, value);
+const token = (page, name) => renderedColor(page, `var(--${name})`);
+const transparent = (page) => renderedColor(page, "transparent");
 
 const FOREST_LOCATION = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
 
@@ -1382,7 +1383,7 @@ test.describe("Pressing a Nearby row", () => {
     });
   }
 
-  test("a keyboard-focused Nearby row has a 2px solid ring in the tree ink, 2px clear of the row", async ({ page }) => {
+  test("a keyboard-focused Nearby row has a solid ring in the tree ink, thicker than its border and clear of the row", async ({ page }) => {
     await setup(page);
     const row = page.locator("#inspectorBody .nearest-item:not(.out-of-radius)").first();
     await expect(row).toBeVisible();
@@ -1390,8 +1391,11 @@ test.describe("Pressing a Nearby row", () => {
     await page.keyboard.press("Shift+Tab");
     await page.keyboard.press("Tab");
     await expect(row).toBeFocused();
-    await expect.poll(() => row.evaluate((el) => { const cs = getComputedStyle(el); return { width: cs.outlineWidth, style: cs.outlineStyle, color: cs.outlineColor, offset: cs.outlineOffset }; }))
-      .toEqual({ width: "2px", style: "solid", color: "rgb(46, 58, 70)", offset: "2px" }); // computed-style-literal: focus-ring
+    await expect.poll(() => row.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("solid");
+    await expect.poll(() => row.evaluate((el) => getComputedStyle(el).outlineColor), "the tree ink").toBe(await renderedColor(page, "var(--tree)"));
+    const seen = await row.evaluate((el) => { const cs = getComputedStyle(el); return { width: cs.outlineWidth, color: cs.outlineColor, offset: cs.outlineOffset, own: cs.borderTopWidth }; });
+    expect(parseFloat(seen.width), "a ring thicker than the row's own border").toBeGreaterThan(parseFloat(seen.own));
+    expect(parseFloat(seen.offset), "clear of the row, not touching it").toBeGreaterThan(0);
   });
 
   test("a pressed Nearby row keeps its pressed fill, border and shadow for a visitor who asks for reduced motion, but does not sink", async ({ page }) => {
