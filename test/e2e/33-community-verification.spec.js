@@ -843,6 +843,35 @@ test.describe("Community tree verification with location shared", () => {
         expect(await page.evaluate(() => location.pathname)).toBe("/community");
       });
 
+      test("a tilted tap on a group of very tight marks still ends on screen and separated", async ({ page }) => {
+        await openAtForest(page, { step: 8e-6, scale: 6000 });
+        await page.evaluate(() => {
+          state.compassHeadingTarget = 0; state.compassHeading = 0; state.renderedNavigationHeading = 0;
+          state.compassLastEventAt = performance.now();
+          state.tiltBetaTarget = 40; state.tiltBetaSmoothed = 40;
+          alignHeadingUpNavigationViewport({ force: true });
+          draw();
+        });
+        expect(await page.evaluate(() => tiltActive())).toBe(true);
+        const groupFaceTilted = () => page.evaluate(() => {
+          const g = buildActiveMapMarkers(worldToScreenForOverlayTilted, true).sort((a, b) => b.items.length - a.items.length)[0];
+          const b = clusterBadgeGeometry(g.screenPt.x, g.screenPt.y, g.items.length, pixelRatio(), Math.max(0.65, tiltPinScale(g.worldPt)));
+          return { x: b.left + b.width / 2, y: (b.top + b.bottom) / 2, count: g.items.length };
+        });
+        await expect.poll(async () => (await groupFaceTilted()).count).toBe(6);
+        await tapCanvasPoint(page, await groupFaceTilted());
+        await waitForUiToSettle(page);
+        await waitForFrames(page, 30);
+        await waitForUiToSettle(page);
+        await expect.poll(() => page.evaluate(() => {
+          const markers = buildActiveMapMarkers(worldToScreenForOverlayTilted, true);
+          const six = markers.filter((m) => m.items.every((i) => i.key.startsWith("tree:90010") || i.key.startsWith("new:T-")));
+          return markers.length > 1 && six.length > 1 && six.every((m) => m.items.length < 6
+            && m.screenPt.x > 0 && m.screenPt.y > 0 && m.screenPt.x < state.canvasLogicalWidth && m.screenPt.y < state.canvasLogicalHeight);
+        })).toBe(true);
+        expect(await page.evaluate(() => location.pathname)).toBe("/community");
+      });
+
       // The ring's wash darkens everything beyond the walking radius on Nearby; the Community screen has no ring.
       test("the Community map draws no walking-radius ring, while Nearby does", async ({ page }) => {
         await openAtForest(page);
