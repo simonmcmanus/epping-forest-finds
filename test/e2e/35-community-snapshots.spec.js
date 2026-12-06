@@ -837,7 +837,7 @@ test.describe("Your Finds points", () => {
     const row = page.locator(".community-log-item");
     await expect(row).toHaveCount(1);
     await expect(row.locator(".community-points-chip")).toHaveText("?");
-    await expect(row.getByRole("button", { name: "? points not known, Tree #900004: why?" })).toBeVisible();
+    await expect(row.getByRole("button", { name: "? stars not known, Tree #900004: why?" })).toBeVisible();
     await row.locator(".community-find-toggle").click();
     await expect(row.locator(".community-find-points")).toContainText("Confirmed by others: not known yet");
     await expect(row.locator(".community-find-points")).not.toContainText("earned so far");
