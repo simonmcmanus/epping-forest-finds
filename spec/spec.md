@@ -145,10 +145,10 @@ calendar icon.
   Requirements" below.
 - **Nearby-event alert (in-app only — no OS push).** On every GPS fix, if a *live* event (its
   current time falls between `startsAt` and `endsAt`) is within the user's walking radius and
-  the Events filter is active, a dismissible banner appears over the map (`#eventNearbyBanner`,
-  same card styling as the compass-calibration banner) naming the event and the walk time.
-  Tapping it opens the event's detail view and dismisses the banner; dismissing it directly just
-  hides it. Each event alerts at most once per session — walking in and out of its radius, or
+  the Events filter is active and the Nearby list is on screen, the event's own row in the list is
+  pointed at (a light accent edge and one line, "On now, N min walk"; no overlay or banner). Off
+  the Nearby screen nothing is shown and the event is kept for when the list is back. The row opens
+  the event as usual and the cue goes after about 15 s or on any row tap. Each event alerts at most once per session — walking in and out of its radius, or
   lingering nearby, never re-shows it. Real OS-level push notifications are a native-app
   feature to revisit once there is a native wrapper (see `spec-native.md`); the static PWA has
   no push-subscription backend.
@@ -194,7 +194,7 @@ job is to be a map:
   - forest/buffer boundaries
   - live cows
 - The overlay waits for the non-tree map and place layers, then the map is rendered first and the overlay fades out (0.32s opacity transition) so the map is revealed beneath the dissolving card. Veteran-tree chunks continue in the background, allowing place-focused screens such as Filters and its pubs option to open without waiting for the full tree register; tree deep links still wait for the register so they resolve correctly.
-- A small version badge (`#sw-version`, `.version` class) is shown at the bottom-right of the loading overlay, populated via `caches.keys()` once the service worker is active. Displays the cache version (e.g. `v120`). Hidden until the SW is ready.
+- The cache version is not shown on the loading overlay. It appears in Settings as the "App version" line instead, populated via `caches.keys()` once the service worker is active.
 - A ~500ms pause after all steps complete lets the user see the finished state before the fade begins.
 - The location gate (shown when geolocation permission is not pre-granted) also fades out on dismissal.
 - **The reveal is never blocked indefinitely on the location request.** Boot starts the location request in parallel with the data load and waits for it before revealing the map, but that wait is bounded (`BOOT_LOCATION_TIMEOUT_MS`, `BOOT_GEOLOCATION_TIMEOUT_MS` + 2s). The Geolocation API's own `timeout` option does not start counting until the permission decision has been made, so a permission prompt left unanswered — or a stalled OS location service — means `getCurrentPosition` never calls back at all, neither success nor error. Without the bound the map would sit behind the loading overlay for ever. On timeout the boot takes the same path a genuine location failure takes: the map opens uncentred and the location gate offers a retry. The request itself asks for `BOOT_GEOLOCATION_TIMEOUT_MS` (20s) — enough room for a cold, high-accuracy outdoor fix, which tree canopy slows further still — so a too-short bound here previously meant someone whose location *was* available, just not yet fixed, saw the same "Get a more custom experience" invite a denial would, on every visit; the outer bound sits just above it and only bites when the browser is not honouring that timeout at all.

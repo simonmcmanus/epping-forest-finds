@@ -947,8 +947,6 @@ function setupPwa() {
       .then(() => caches.keys())
       .then(keys => {
         const { appVer, dataVer, versionString } = cacheVersionLabel(keys);
-        const swVerEl = document.getElementById("sw-version");
-        if (swVerEl) swVerEl.textContent = versionString;
         state.swVersion = versionString;
         state.appCacheVersion = appVer;
         state.dataCacheVersion = dataVer;
@@ -1206,18 +1204,6 @@ function setupInspectorHandlers() {
   if (els.compassCalibrationBannerDismiss) {
     els.compassCalibrationBannerDismiss.addEventListener("click", () => {
       if (typeof dismissCompassCalibrationPrompt === "function") dismissCompassCalibrationPrompt();
-    });
-  }
-
-  if (els.eventNearbyBannerOpen) {
-    els.eventNearbyBannerOpen.addEventListener("click", () => {
-      if (typeof openEventNearbyBanner === "function") openEventNearbyBanner();
-    });
-  }
-
-  if (els.eventNearbyBannerDismiss) {
-    els.eventNearbyBannerDismiss.addEventListener("click", () => {
-      if (typeof hideEventNearbyBanner === "function") hideEventNearbyBanner();
     });
   }
 }
