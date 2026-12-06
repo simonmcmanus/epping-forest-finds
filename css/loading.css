@@ -495,4 +495,3 @@
 @media (prefers-reduced-motion: reduce) {
   .loading-step.loading .step-icon::before { animation: none; }
 }
-
