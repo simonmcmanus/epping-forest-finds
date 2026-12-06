@@ -333,7 +333,7 @@ async function answerIdentity(page, server) {
 
 // The pill floats above the Community tab, in the nav bar's space: horizontally centred over the tab, straddling the nav card's
 // top edge, never over the icon's centre (the face) or the labels, nor the Settings update dot, and fully on screen.
-// It takes no taps: a tap at its centre reaches whatever is under it, never the pill.
+// A tap at its centre lands on the pill itself (it opens Community, like the tab); its ring and confetti take no taps.
 async function expectBadgeOnFace(page, label, { dot = false } = {}) {
   const g = await page.evaluate(() => {
     const rect = (el) => el.getBoundingClientRect();
@@ -369,7 +369,7 @@ async function expectBadgeOnFace(page, label, { dot = false } = {}) {
   expect(g.coversCentre, `${label}: covers the icon centre`).toBe(false);
   expect(g.meetsLabel, `${label}: meets the Community label`).toBe(false);
   expect(g.meetsSettingsLabel, `${label}: meets the Settings label`).toBe(false);
-  expect(g.takesTap, `${label}: takes no taps`).toBe(false);
+  expect(g.takesTap, `${label}: a tap at the pill's centre lands on the pill`).toBe(true);
   expect(g.star, `${label}: has a star`).not.toBeNull();
   expect(g.star.hidden, `${label}: the star is decorative`).toBe("true");
   expect(g.star.before, `${label}: the star comes before the number`).toBe(true);
@@ -583,6 +583,15 @@ test.describe("Community tab face and points total", () => {
     await expect(page.locator("#navPoints .nav-points-num")).toHaveText("7");
     await expect(page.locator("#navPoints .nav-points-text")).toHaveText("7 points");
     await expectBadgeOnFace(page, "7 points");
+  });
+
+  test("tapping the points pill opens Community, like the tab", async ({ page }) => {
+    await openApp(page, { points: 7 });
+    const tab = page.locator("#reportToggle");
+    await expect(tab).not.toHaveClass(/screen-active/);
+    const box = await page.locator("#navPoints .nav-points-body").boundingBox();
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(tab).toHaveClass(/screen-active/);
   });
 
   test("the points badge is muted at zero and gold from the first point", async ({ page }) => {

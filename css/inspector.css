@@ -801,8 +801,8 @@ button.settings-toggle.has-update::after {
    in the space above the bar and stays clear of the icon (the icon starts about 15px below the card's top). It takes the nav
    grid's fifth cell (the Community tab's own) as its containing block and centres itself on its middle (even when wider than the cell), so it is exact at every width,
    gap and text size with no arithmetic. Absolutely positioned, so the tab, the icon and the bar keep their size. 20px high,
-   a circle for one digit growing to a pill (growing both ways from the centre), a 1px ring, weight 900 at 0.77rem. It takes no taps
-   itself, so a tap anywhere reaches what is under it (the map, the sheet, a tab). The ring and the confetti sit under the number
+   a circle for one digit growing to a pill (growing both ways from the centre), a 1px ring, weight 900 at 0.77rem. A tap on the
+   pill opens Community, as the tab does (js/points-hud.js). The ring and the confetti sit under the number
    (inside this element's own stacking context), and never take taps. */
 .nav-points {
   position: absolute;
@@ -813,7 +813,8 @@ button.settings-toggle.has-update::after {
   width: max-content;
   transform: translateX(-50%);
   z-index: 3;
-  pointer-events: none;
+  pointer-events: auto;
+  cursor: pointer;
   display: inline-grid;
   font-variant-numeric: tabular-nums;
 }
