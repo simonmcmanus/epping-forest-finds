@@ -110,7 +110,7 @@ Draw order (back to front):
 4. **Environment** — hydrology lines/areas, nature designations, buildings
 5. **Roads** — major road segments (performance-gated by zoom level)
 6. **Paths** — footpaths, bridleways, trails
-7. **Walking radius** — the area *inside* the walking radius around the Nearby view's
+7. **Walking radius** (not drawn on the Community screen: `drawWalkingRadius` and the limit feedback return early while `communityScreenOpen()`, leaving the fade state alone, so the ring is back at its opacity on the next screen) — the area *inside* the walking radius around the Nearby view's
    effective centre (`nearbyOrigin()`: the browse anchor when one is set, otherwise the user
    — see "Browsing another spot" below; overview mode only) is left completely untouched
    ("clear"); everything *outside* it gets a darker, translucent wash (`rgba(18, 28, 23,
