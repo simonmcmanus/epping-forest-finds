@@ -2960,11 +2960,10 @@ let _freePanFadedRing = false;
 // was left instead of easing back to the anchor.
 function freePanEligible() {
   if (state.clusterExpanded) return false;
-  // A heading is needed to begin a pan on a selected place; once begun it outlives a lost heading (a stale
-  // sensor, a recalibration), as the Nearby pan does, for as long as the same place, a fix and the screen remain.
+  // A selected place with a fix pans freely with or without a compass heading, as the Nearby pan needs only a
+  // fix, and the pan outlives a heading lost mid-pan (a stale sensor, a recalibration).
   if (selectedCompassTarget()) {
-    return Boolean(state.userLocation && !secondaryScreenActive() && !state.searchScreenOpen
-      && (state.freePan || selectedNavigationHeadingUpActive()));
+    return Boolean(state.userLocation && !secondaryScreenActive() && !state.searchScreenOpen);
   }
   return Boolean((isOverviewScreenActive() || secondaryScreenActive()) && nearbyNavigationAnchorActive());
 }
@@ -2990,7 +2989,15 @@ function clearPanSettleTimer() {
   _panSettleTimer = null;
 }
 
+// "Back to route" only where a route to the place is drawn (none when far from the forest, none before the
+// walking graph is ready); otherwise the plain "Recentre map" icon.
+function recentreShowsRoute() {
+  return Boolean(selectedCompassTarget() && canGuideToPlaces() && state.routingGraphReady);
+}
+
 function beginFreePan() {
+  // A recentre's ring and pin return still waiting on its landing: this pan cancels that timer below.
+  const returnPending = !state.freePan && _panSettleTimer != null;
   if (!state.freePan) {
     // Hold the perspective pivot where it is drawn now, so the vanishing point stays put as the ground slides.
     _tiltProjectionCache = undefined;
@@ -3004,7 +3011,7 @@ function beginFreePan() {
       ? normalizeDegrees(Number.isFinite(state.renderedNavigationHeading) ? state.renderedNavigationHeading : state.compassHeading)
       : 0;
     state.headingUpEntryAnim = null;
-    setRecentreMapButtonLabel(Boolean(selectedCompassTarget()));
+    setRecentreMapButtonLabel(recentreShowsRoute());
     if (els.recentreMapButton) els.recentreMapButton.hidden = false;
     _freePanFadedRing = !selectedCompassTarget();
     if (_freePanFadedRing) fadeWalkingRingTo(0);
@@ -3013,6 +3020,11 @@ function beginFreePan() {
   pendingNearbyRefitOptions = null;
   // Every drag of a free pan hides the pins again and cancels the settle of the one before it.
   clearPanSettleTimer();
+  // A selected place's pan does not fade the ring or pause pins, so it settles what a recentre just left pending.
+  if (returnPending && selectedCompassTarget()) {
+    fadeWalkingRingTo(1);
+    endMarkerPause("pan");
+  }
   // The pins wait for a rescan only where there is one. Behind a panel, and on a selected place, the screen
   // owns the marks and nothing is scanned (panReachActive), so they stay and travel with the map.
   if (!secondaryScreenActive() && !selectedCompassTarget()) beginMarkerPause("pan");
@@ -3023,6 +3035,8 @@ function beginFreePan() {
 function setRecentreMapButtonLabel(route) {
   const button = els.recentreMapButton;
   if (!button) return;
+  // Called every frame of a pan (reconcileFreePan): only touch the page when the state changes.
+  if (button.classList.contains("is-route") === route) return;
   const name = route ? "Back to route" : "Recentre map";
   button.setAttribute("aria-label", name);
   button.title = name;
@@ -3171,6 +3185,7 @@ function endFreePan({ fade = false, durationMs = ANCHORED_DRAG_RETURN_MS } = {})
 
 // Called every frame (prepareCanvasForDraw): a free pan whose screen or selection has gone ends.
 function reconcileFreePan() {
+  if (state.freePan) setRecentreMapButtonLabel(recentreShowsRoute());
   if (state.freePan && (!freePanEligible() || state.freePanScreen !== freePanScreenKey())) endFreePan();
 }
 
@@ -3295,7 +3310,7 @@ function setupMapCanvasHandlers() {
       dx = event.clientX - state.dragStart.x;
       dy = event.clientY - state.dragStart.y;
     }
-    if (state.moved && state.anchoredDragHold && freePanEligible() && (!state.freePan || !_markerPauseSources.has("pan"))) beginFreePan();
+    if (state.moved && (state.anchoredDragHold || selectedCompassTarget()) && freePanEligible() && (!state.freePan || !_markerPauseSources.has("pan"))) beginFreePan();
     // An anchored drag (state.anchoredDragHold) pans below like any other and is eased home on
     // release; only a drag that began before the anchor existed keeps the pinned behaviour.
     if (!state.anchoredDragHold && typeof headingUpActive === "function" && headingUpActive()) {

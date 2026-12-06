@@ -1662,13 +1662,15 @@ test.describe("Free pan zoom starts from the camera, far out", () => {
 // as on Nearby. It stays where it was left, the recentre button is the way back, the wheel and pinch
 // zoom about the cursor, and choosing another place ends it. js/nav.js (freePanEligible).
 test.describe("Free pan on a selected place", () => {
-  async function openSelectedPlace(page) {
+  async function openSelectedPlace(page, { heading = true } = {}) {
     await skipOnboarding(page);
     await mockCowApi(page);
     await gotoAndWaitForMap(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`, { suppressAdventure: true });
     await expect(page.locator("[data-load-step='location']")).toHaveClass(/done/);
     await expect(page.locator("#inspectorTitle")).toContainText(FIXTURE_TREE.commonName);
-    await page.evaluate(() => {
+    // The walking graph is ready, so a route to the place is drawn.
+    await page.waitForFunction(() => state.routingGraphReady);
+    if (heading) await page.evaluate(() => {
       state.compassHeading = 90;
       state.compassHeadingTarget = 90;
       state.compassLastEventAt = performance.now();
@@ -1676,7 +1678,7 @@ test.describe("Free pan on a selected place", () => {
     });
     // The headless browser has no compass, and the app drops a heading nothing has refreshed for COMPASS_STALE_MS
     // (slow runs get there): refresh it the way a live sensor would, and put it back should the app drop it anyway.
-    await page.evaluate(() => {
+    if (heading) await page.evaluate(() => {
       window.__compassKeepAlive = setInterval(() => {
         state.compassLastEventAt = performance.now();
         if (Number.isFinite(state.compassHeading)) return;
@@ -1695,7 +1697,7 @@ test.describe("Free pan on a selected place", () => {
         if (el && !el.hidden) el.hidden = true;
       }
     });
-    expect(await page.evaluate(() => selectedNavigationHeadingUpActive()), "anchored selected navigation is on").toBe(true);
+    expect(await page.evaluate(() => selectedNavigationHeadingUpActive()), "anchored selected navigation is on").toBe(heading);
     return page.locator("#mapCanvas").boundingBox();
   }
   const placeOnScreen = (page) => page.evaluate(() => {
@@ -1769,7 +1771,7 @@ test.describe("Free pan on a selected place", () => {
     expect(Math.min(...ringOpacities), "the ring never faded").toBe(1);
   });
 
-  test("a pan survives losing the compass heading: the map stays, Recentre map stays and then frames the place", async ({ page, context }) => {
+  test("a pan survives losing the compass heading: the map stays, Back to route stays and then frames the place", async ({ page, context }) => {
     const box = await openSelectedPlace(page);
     await dragMap(page, box, -140, -90);
     await expect(recentre(page)).toBeVisible();
@@ -1902,5 +1904,114 @@ test.describe("Free pan on a selected place", () => {
     await expect.poll(() => page.evaluate((current) => treeHashKey(state.selected.item) !== current, FIXTURE_TREE.hashKey)).toBe(true);
     await expect.poll(() => page.evaluate(() => state.freePan)).toBe(false);
     await expect(recentre(page)).toBeHidden();
+  });
+  const framesPlaceAndUser = (page) => page.evaluate(() => {
+    const rect = bestVisibleCanvasRect();
+    const inside = (q) => q.x >= rect.x && q.x <= rect.x + rect.width && q.y >= rect.y && q.y <= rect.y + rect.height;
+    return inside(worldToScreen(selectedCompassTarget().point)) && inside(worldToScreen(state.userLocation.point));
+  });
+
+  test("with no compass heading a drag on a selected place still pans freely, offers Back to route and recentres", async ({ page }) => {
+    const box = await openSelectedPlace(page, { heading: false });
+    expect(await page.evaluate(() => Number.isFinite(state.compassHeading))).toBe(false);
+    await expect(recentre(page)).toBeHidden();
+    await dragMap(page, box, -140, -90);
+    await expect(recentre(page)).toBeVisible();
+    const released = await placeOnScreen(page);
+    await waitForFrames(page, 25);
+    expect(apart(await placeOnScreen(page), released), "the map stayed where it was left").toBeLessThan(2);
+    expect(await page.evaluate(() => ({ free: state.freePan, type: state.selected?.type }))).toEqual({ free: true, type: "tree" });
+    await recentre(page).click();
+    await expect(recentre(page)).toBeHidden();
+    await expect.poll(() => page.evaluate(() => state.viewportAnimationTo == null && !state.freePan)).toBe(true);
+    expect(await framesPlaceAndUser(page), "the place and the user are framed again").toBe(true);
+  });
+
+  test("with no compass heading the wheel zooms a panned selected place about the cursor", async ({ page }) => {
+    const box = await openSelectedPlace(page, { heading: false });
+    const cursor = { x: box.x + box.width * 0.6, y: box.y + box.height * 0.3 };
+    await page.mouse.move(cursor.x, cursor.y);
+    await dragMap(page, box, -Math.round(box.width * 0.15), 30);
+    await waitForFrames(page, 5);
+    const before = await page.evaluate(() => state.viewport.scale);
+    const world = await page.evaluate((c) => { const p = canvasPoint({ clientX: c.x, clientY: c.y }); return screenToWorld(p.x, p.y); }, cursor);
+    await page.mouse.move(cursor.x, cursor.y);
+    await page.mouse.wheel(0, -300);
+    await expect.poll(() => page.evaluate((s) => state.viewport.scale > s * 1.1, before)).toBe(true);
+    await expect.poll(() => page.evaluate(() => state.zoomChase == null)).toBe(true);
+    const dpr = await page.evaluate(() => pixelRatio());
+    const at = await page.evaluate((w) => worldToScreen(w), world);
+    const want = await page.evaluate((c) => canvasPoint({ clientX: c.x, clientY: c.y }), cursor);
+    expect(apart(at, want) / dpr, "the ground under the cursor stays under it").toBeLessThan(4);
+    expect(await page.evaluate(() => state.freePan)).toBe(true);
+  });
+
+  test("far from the forest there is no route, so the way back is the plain Recentre map icon", async ({ page }) => {
+    const box = await openSelectedPlace(page);
+    await page.evaluate(() => { state.farFromForest = true; });
+    await dragMap(page, box, -140, -90);
+    const icon = page.getByRole("button", { name: "Recentre map" });
+    await expect(icon).toBeVisible();
+    await expect(icon).toHaveAttribute("title", "Recentre map");
+    await expect(page.getByRole("button", { name: "Back to route" })).toHaveCount(0);
+    await expect(page.locator("#recentreMapButton .recentre-map-label")).toBeHidden();
+  });
+
+  test("a pan on a place picked just after a recentre leaves the ring and the pins to return", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    const box = await openNearby(page, { headingUp: true });
+    await dragMap(page, box, -Math.round(box.width * 0.3), 30);
+    await expect(page.getByRole("button", { name: "Recentre map" })).toBeVisible();
+    await page.evaluate(() => { window.__keep = setInterval(() => { state.compassLastEventAt = performance.now(); }, 100); });
+    // Recentre, and within its landing pick a place and drag it.
+    await page.getByRole("button", { name: "Recentre map" }).click();
+    await page.evaluate((key) => { location.hash = `#tree=${key}`; }, FIXTURE_TREE.hashKey);
+    await expect.poll(() => page.evaluate(() => state.selected?.type ?? null)).toBe("tree");
+    await page.waitForFunction(() => selectedNavigationHeadingUpActive() || true);
+    await dragMap(page, box, -140, -90);
+    await expect.poll(() => page.evaluate(() => state.freePan)).toBe(true);
+    await page.evaluate(() => goToInitialView());
+    await expect.poll(() => page.evaluate(() => state.selected == null)).toBe(true);
+    await expect.poll(() => page.evaluate(() => walkingRingOpacity() === 1 && !markerGroupingPaused()), { message: "the ring and the pins are back on Nearby" }).toBe(true);
+  });
+
+  test("Back to route works from the keyboard and hands focus to the map", async ({ page }) => {
+    const box = await openSelectedPlace(page);
+    await dragMap(page, box, -140, -90);
+    await recentre(page).focus();
+    await expect(recentre(page)).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(recentre(page)).toBeHidden();
+    await expect.poll(() => page.evaluate(() => document.activeElement && document.activeElement.id)).toBe("mapCanvas");
+  });
+
+  test.describe("on a 320px phone with large text", () => {
+    test.use({ viewport: { width: 320, height: 640 } });
+    test("the Back to route pill stays whole, on screen and clear of the other controls", async ({ page }) => {
+      const box = await openSelectedPlace(page);
+      await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+      await waitForFrames(page, 5);
+      await dragMap(page, { x: box.x, y: box.y, width: Math.min(box.width, 320), height: Math.min(box.height, 300) }, -60, -40);
+      const button = recentre(page);
+      await expect(button).toBeVisible();
+      const mine = await button.boundingBox();
+      const viewport = page.viewportSize();
+      expect(mine.x).toBeGreaterThanOrEqual(0);
+      expect(mine.y).toBeGreaterThanOrEqual(0);
+      expect(mine.x + mine.width).toBeLessThanOrEqual(viewport.width);
+      expect(mine.y + mine.height).toBeLessThanOrEqual(viewport.height);
+      expect(mine.height).toBeGreaterThanOrEqual(44);
+      expect(await button.evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1), "the label is not clipped").toBe(true);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "no horizontal page scroll").toBe(true);
+      for (const selector of ["#nearbyAnchorBar", "#inspector", ".inspector-actions", "#compassArrow", "#inspectorTitle", "#adventureBanner", "#consentBanner", "#locationInviteBanner", "#compassCalibrationBanner"]) {
+        const other = page.locator(selector).first();
+        if (!(await other.count()) || !(await other.isVisible())) continue;
+        const theirs = await other.boundingBox();
+        if (!theirs) continue;
+        const clear = mine.x + mine.width <= theirs.x || mine.x >= theirs.x + theirs.width
+          || mine.y + mine.height <= theirs.y || mine.y >= theirs.y + theirs.height;
+        expect(clear, `the pill does not overlap ${selector}`).toBe(true);
+      }
+    });
   });
 });

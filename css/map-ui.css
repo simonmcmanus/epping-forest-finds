@@ -467,9 +467,9 @@ a.nearest-item {
   gap: 8px;
   width: auto;
   padding: 0 16px 0 12px;
-  border-radius: 22px;
+  border-radius: 999px;
   font: inherit;
-  font-size: 0.9rem;
+  font-size: 0.88rem;
   font-weight: 700;
   white-space: nowrap;
 }
