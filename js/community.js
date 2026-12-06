@@ -331,7 +331,9 @@ function communityPendingScore(local, generatedAt = 0, waitingIds = new Set()) {
     if (!entry || entry.counted || entry.far || entry.failed || entry.kind === "place" || entry.kind === "feedback") continue;
     if (!(Math.max(Number(entry.ts) || 0, Number(entry.sentAt) || 0) > generatedAt || waitingIds.has(entry.id))) continue;
     if (entry.status === "VERIFIED") {
-      pending.points += entry.adventure ? COMMUNITY_POINTS.adventure : COMMUNITY_POINTS.verify;
+      // Only the server knows whether an adventure check was an eligible report (+10) or a plain verify (+1),
+      // so the provisional figure counts the verify point and never overstates.
+      pending.points += COMMUNITY_POINTS.verify;
       // Another person had already verified the tree when this report was made (see communitySubmitReport),
       // so the server pays the confirmation point as well. Reports saved before this field existed count one.
       if (entry.others) pending.points += COMMUNITY_POINTS.verifyConfirmed;
