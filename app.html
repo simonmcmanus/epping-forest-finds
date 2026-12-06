@@ -125,16 +125,6 @@
         </div>
       </div>
 
-      <div id="eventNearbyBanner" class="event-nearby-banner" role="status" aria-live="polite" hidden>
-        <div class="event-nearby-banner-card">
-          <button id="eventNearbyBannerOpen" class="event-nearby-banner-open" type="button">
-            <span class="event-nearby-banner-icon" aria-hidden="true"><img class="app-icon" src="data/icons/event.png" alt=""></span>
-            <span id="eventNearbyBannerText" class="event-nearby-banner-text"></span>
-          </button>
-          <button id="eventNearbyBannerDismiss" class="event-nearby-banner-dismiss" type="button" aria-label="Dismiss">✕</button>
-        </div>
-      </div>
-
       <div class="legend" aria-label="Map legend">
         <span style="color: var(--tree);"><i class="dot"></i>Trees</span>
         <span style="color: #2f72b2;">💧 Hydrology</span>
@@ -178,21 +168,6 @@
 
       <!-- First-location veteran tree invitation. It lives outside the inspector so the desktop
            panel's overflow/transition styles cannot clip or squash the fixed-position card. -->
-      <div id="adventureBanner" class="adventure-banner" role="dialog" aria-labelledby="adventureTitle" aria-describedby="adventureMessage adventureTag" hidden>
-        <div class="adventure-banner-art"><img src="data/icons/trees/logo.png" alt=""><span id="adventureDirection" class="adventure-direction" role="img" hidden>↑</span></div>
-        <div class="adventure-banner-copy">
-          <span class="adventure-eyebrow">A tree worth finding</span>
-          <strong id="adventureTitle" class="adventure-title">Find the nearest veteran tree</strong>
-          <p id="adventureMessage"></p>
-          <div id="adventureTag" class="adventure-tag" hidden></div>
-          <div id="adventureMeta" class="adventure-meta"></div>
-        </div>
-        <div class="adventure-banner-actions">
-          <button id="adventureDismiss" class="onboarding-skip-btn" type="button">Not now</button>
-          <button id="adventureStart" class="button" type="button">Start walk</button>
-        </div>
-      </div>
-
       <aside id="inspector" class="inspector" aria-live="polite">
         <div id="inspectorDragHandle" class="inspector-drag-handle" role="separator" aria-orientation="horizontal" aria-label="Drag to resize panel" aria-valuemin="20" aria-valuemax="85" aria-valuenow="50" tabindex="0"></div>
         <!-- Lives in the inspector chrome rather than in the Nearby list's own HTML so the way

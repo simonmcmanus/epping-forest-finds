@@ -1105,7 +1105,7 @@ test.describe("Earning points", () => {
     test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
 
     test("an adventure check earns +10: a +10 chip, a bigger burst, and the total counts up from 3 to 13", async ({ page, context }) => {
-      // The first-location adventure card, reached the way a walker reaches it: share a location, tap Start walk,
+      // The first-location adventure card, reached the way a walker reaches it: share a location, tap the cued row,
       // walk up to the tree and verify it.
       await watchPoints(page);
       await mockServer(page, { points: 3 });
@@ -1115,10 +1115,10 @@ test.describe("Earning points", () => {
       await gotoAndWaitForMap(page);
       // The generated /nearby shell paints its first-visit consent card before boot; location has been shared here.
       await page.evaluate(() => { els.consentBanner.hidden = true; });
-      const banner = page.locator("#adventureBanner");
-      await expect(banner).toBeVisible();
-      await expect(banner).toContainText("+10 points when verified");
-      await page.locator("#adventureStart").click();
+      const cue = page.locator("#inspectorBody .nearest-item.is-cue");
+      await expect(cue).toContainText("A tree worth finding");
+      await expect(cue).toContainText("earn 10 points");
+      await cue.click(); // tapping the cued row is Start walk
       await expect(page.locator("#inspectorBody .tree-detail")).toBeVisible();
       await walkTo(page, context, 4);
       const card = page.locator(CARD);

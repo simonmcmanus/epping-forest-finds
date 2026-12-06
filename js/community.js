@@ -1476,10 +1476,9 @@ function communityPresentSection(section, local = communityReadLocal(), accurate
   if (want === "near") communityAnnounceArrival(section, kind);
 }
 
-// A nudge card about this target is redundant once its check card is promoted to the top.
+// The Nearby cue about this target is redundant once its check card is promoted to the top.
 function communityDismissNudgeFor(target) {
-  const nudge = document.getElementById("communityNudge");
-  if (nudge && nudge.dataset.communityTarget === target) communityNudgeDismiss();
+  if (typeof nearbyCue !== "undefined" && nearbyCue && nearbyCue.kind === "nudge" && nearbyCue.target === target) communityNudgeDismiss();
 }
 
 function communityAnnounceArrival(section, kind) {
@@ -2191,14 +2190,13 @@ async function communityCopyCode() {
   }
 }
 
-// --- Nudges: when you are standing next to an unchecked tree ---
+// --- Nudges: when you are standing next to an unchecked tree (a cue on the Nearby list's top row) ---
 const COMMUNITY_NUDGE_OFF_KEY = "ff-community-nudges-off-v1";
 const COMMUNITY_NUDGE_SEEN_KEY = "ff-community-nudge-seen-v1";
 const COMMUNITY_NUDGE_METRES = 10;          // same as the server's NEAR_METRES (community-points.js): closer than this counts as a check
 const COMMUNITY_NUDGE_TREE_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 const COMMUNITY_NUDGE_GLOBAL_GAP_MS = 10 * 60 * 1000; // at most one prompt in this time
 let communityNudgeLastAt = 0;
-let communityNudgeTimer = null;
 
 
 function communityNudgesOn() {
@@ -2210,20 +2208,19 @@ function communityNudgeSeen() {
 }
 
 function communityNudgeDismiss() {
-  clearTimeout(communityNudgeTimer);
-  const el = document.getElementById("communityNudge");
-  if (el && typeof el.remove === "function") el.remove();
+  // Only the tree cue: an event cue is not this nudge's to remove (it clears itself, see js/inspector.js).
+  if (typeof nearbyCueClear === "function") nearbyCueClear("nudge");
 }
 
-// The decision, with no DOM: what should happen for this GPS fix? Returns "card" (offer on any
-// screen), "pulse" (draw the eye on the tree's own page) or "none".
-function communityNudgeDecision({ on, fixOk, isDefault, nearest, target, alreadyReported, seenAt, now, onThisTree, lastCardAt }) {
+// The decision, with no DOM: what should happen for this GPS fix? Returns "cue" (point at the tree's row
+// when Nearby is on screen), "pulse" (draw the eye on the tree's own page) or "none".
+function communityNudgeDecision({ on, fixOk, isDefault, nearest, target, alreadyReported, seenAt, now, onThisTree, lastCueAt }) {
   if (!on || !fixOk || isDefault) return "none";
   if (!nearest || !(nearest.metres <= COMMUNITY_NUDGE_METRES) || !target || alreadyReported) return "none";
   if (seenAt && now - seenAt < COMMUNITY_NUDGE_TREE_COOLDOWN_MS) return "none";
   if (onThisTree) return "pulse";
-  if (now - lastCardAt < COMMUNITY_NUDGE_GLOBAL_GAP_MS) return "none";
-  return "card";
+  if (now - lastCueAt < COMMUNITY_NUDGE_GLOBAL_GAP_MS) return "none";
+  return "cue";
 }
 
 const communityPulseTimers = new WeakMap();
@@ -2252,11 +2249,7 @@ function communityNudgeCheck(now = Date.now(), slideWaited = 0) {
   communityUpdateRangeNotes();
   // The first-location adventure is the more useful invitation at this moment. Keeping the
   // proximity nudge off the screen prevents two competing tree prompts from stacking together.
-  const adventureBanner = document.getElementById("adventureBanner");
-  if (adventureBanner && !adventureBanner.hidden) {
-    communityNudgeDismiss();
-    return;
-  }
+  if (typeof nearbyCue !== "undefined" && nearbyCue && nearbyCue.kind === "adventure") return;
   const nearest = state.nearestTree;
   const tree = nearest && nearest.tree;
   const target = tree ? communityTreeTarget(tree) : null;
@@ -2270,7 +2263,7 @@ function communityNudgeCheck(now = Date.now(), slideWaited = 0) {
     alreadyReported: Boolean(target && local[target]),
     seenAt: target ? seen[target] : 0,
     now, onThisTree,
-    lastCardAt: communityNudgeLastAt,
+    lastCueAt: communityNudgeLastAt,
   });
   if (decision === "none") return;
   if (decision === "pulse") {
@@ -2289,45 +2282,41 @@ function communityNudgeCheck(now = Date.now(), slideWaited = 0) {
     // One cue at a time: the nudge pulse takes the slot. A ring already playing on Verify yields, and a ring
     // that is due waits out the pulse's quiet window. Only a highlight (the user just pressed a pointer) is left alone.
     if (!section.classList.contains("community-highlight")) communityNudgePulse(section, now);
-  } else {
-    communityNudgeShow(tree, nearest.metres);
-    communityNudgeLastAt = now;
+    seen[target] = now;
+    try { localStorage.setItem(COMMUNITY_NUDGE_SEEN_KEY, JSON.stringify(seen)); } catch {}
+    return;
   }
-  seen[target] = now;
-  try { localStorage.setItem(COMMUNITY_NUDGE_SEEN_KEY, JSON.stringify(seen)); } catch {}
-}
-
-// The toast shows the same figure as the folded card: the most the tree could earn.
-function communityNudgeChipHtml(tree) {
-  // The card's answer, not the pin's: the toast leads to the check card, whatever the walking radius.
-  const target = communityTreeTarget(tree);
-  const adventure = typeof treeAdventureTargetIsActive === "function" && treeAdventureTargetIsActive(target);
-  const kind = communityCardHighValue(target, adventure);
-  return kind ? communityPointsChipHtml(communityMaxVerifyPoints(), { upTo: kind === "unchecked" }) : communityPointsChipFor("VERIFIED", "near", "", communityPayoutKind(communityTreeTarget(tree)));
-}
-
-function communityNudgeShow(tree, metres) {
-  communityNudgeDismiss();
-  const tag = typeof treeTagLabel === "function" ? treeTagLabel(tree) : null;
-  const name = tag ? `tree ${escapeHtml(tag)}` : "a veteran tree";
-  const el = document.createElement("div");
-  el.id = "communityNudge";
-  el.className = "community-nudge";
-  el.dataset.communityTarget = communityTreeTarget(tree);
-  el.setAttribute("role", "status");
-  const species = typeof treeSpeciesIconHtml === "function" ? treeSpeciesIconHtml(tree.commonName, tree.latinName, "community-nudge-art") : "";
-  el.innerHTML = `<span class="community-nudge-icon">${species || communityIcon("shield")}</span>
-    <div class="community-nudge-text"><em class="community-nudge-eyebrow">Nearby tree</em><strong>You're next to ${name}</strong><span>Tap to confirm · ${Math.max(1, Math.round(metres))} m away</span></div>
-    ${communityNudgeChipHtml(tree)}
-    <button type="button" class="community-nudge-go" data-community-nudge-go>Check it</button>
-    <button type="button" class="community-nudge-close" data-community-nudge-close aria-label="Not now">${communityIcon("x")}</button>`;
-  el.querySelector("[data-community-nudge-go]").addEventListener("click", () => {
-    communityNudgeDismiss();
-    focusOverviewItem("tree", treeHashKey(tree));
+  // Only counted as seen (and the quiet timers started) once the row was really drawn with the cue; off the
+  // Nearby list, or with the tree not the top row, nothing happens and the next fix tries again.
+  communityNudgeShow(tree, () => {
+    communityNudgeLastAt = now;
+    seen[target] = now;
+    try { localStorage.setItem(COMMUNITY_NUDGE_SEEN_KEY, JSON.stringify(seen)); } catch {}
   });
-  el.querySelector("[data-community-nudge-close]").addEventListener("click", communityNudgeDismiss);
-  document.body.appendChild(el);
-  communityNudgeTimer = setTimeout(communityNudgeDismiss, 20000);
+}
+
+// The first-location adventure's invitation, as the cue on the nearest veteran tree's Nearby row. An adventure check
+// pays COMMUNITY_POINTS.adventure, so that is the figure; with Community off there are no points to promise.
+function communityAdventureCueText() {
+  const points = typeof communityEnabled === "function" && communityEnabled() ? ` to earn ${communityPointsPhrase(COMMUNITY_POINTS.adventure)}` : "";
+  return `A tree worth finding · find it${points}`;
+}
+
+// The cue on the Nearby list's top row: "You're really close, earn N points now". N is what a verify of this
+// tree pays right now (communityVerifyPoints: the verify point, plus the confirmation point when someone else has
+// already verified it), never a hard-coded figure.
+function communityNudgeCueText(tree) {
+  const target = communityTreeTarget(tree);
+  return `You're really close, earn ${communityPointsPhrase(communityVerifyPoints(communityPayoutKind(target)))} now`;
+}
+
+// Points at the tree's own row in the Nearby list. Quiet by design: no overlay, only the list's top row (when the
+// tree is the top item) with a light accent and one line. Returns whether the cue was actually drawn.
+function communityNudgeShow(tree, onShown) {
+  return nearbyCueRequest({
+    kind: "nudge", type: "tree", key: treeHashKey(tree), topOnly: true,
+    target: communityTreeTarget(tree), text: communityNudgeCueText(tree), onShown,
+  });
 }
 
 if (typeof document !== "undefined" && document.addEventListener) {

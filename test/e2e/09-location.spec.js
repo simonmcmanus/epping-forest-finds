@@ -81,23 +81,15 @@ test.describe("Location and GPS — happy path", () => {
       // The generated /nearby shell paints its first-visit consent card before boot. This test
       // represents the next state: location has been shared and the consent card is gone.
       await page.evaluate(() => { els.consentBanner.hidden = true; });
-      const adventure = page.locator("#adventureBanner");
-      await expect(adventure).toBeVisible({ timeout: 10_000 });
-      await expect(adventure).toContainText("Find the nearest veteran tree");
-      await expect(adventure).toContainText("Take a 1 min walk to this English Oak");
-      await expect(adventure.locator("#adventureDirection")).toBeVisible();
-      await expect(adventure.locator("#adventureDirection")).toHaveAttribute("aria-label", "Direction to the suggested tree");
-      await expect(adventure.locator("#adventureTag span")).toHaveText("Look for this tag on the tree");
-      await expect(adventure.locator("#adventureTag strong")).toHaveText(/\d+/);
-      await expect(adventure.locator(".adventure-age small")).toHaveText("Estimated age");
-      await expect(adventure).toContainText("+10 points when verified");
-      await expect(page.locator("#communityNudge")).toBeHidden();
+      const row = page.locator("#inspectorBody .nearest-item.is-cue");
+      await expect(row).toBeVisible({ timeout: 10_000 });
+      await expect(row.locator(".nearest-cue")).toHaveText(/^A tree worth finding · find it to earn \d+ points$/);
+      await expect(page.locator(".nearest-cue")).toHaveCount(1);
       // The mocked overlay has been applied, so the map frame cannot precede any high-value cue.
       await page.waitForFunction(() => communityOverlay.generatedAt > 0);
       await waitForUiToSettle(page);
-      const box = await waitForStableBoundingBox(adventure, { timeout: 3_000 });
-      expect(box && box.width, "the adventure card should be fully laid out before capture").toBeGreaterThan(300);
-      expect(box && box.height, "the adventure card should be fully laid out before capture").toBeGreaterThan(140);
+      // Hold the cue's own timer so it cannot run out under the capture.
+      await page.evaluate(() => clearTimeout(nearbyCueTimer));
       await settleMapIconsAndDraw(page);
       await expect(page).toHaveScreenshot("veteran-tree-adventure.png", { fullPage: false });
     });
@@ -109,7 +101,7 @@ test.describe("Location and GPS — happy path", () => {
       await page.evaluate(() => localStorage.removeItem("ff-tree-adventure-seen-v1"));
       await gotoAndWaitForMap(page);
       await page.evaluate(() => { els.consentBanner.hidden = true; });
-      const adventure = page.locator("#adventureBanner");
+      const adventure = page.locator("#inspectorBody .nearest-item.is-cue");
       await expect(adventure).toBeVisible({ timeout: 10_000 });
       // The map is visible behind the notice. Find where the named tree sits once, while the notice
       // is open, then sample the overlay canvas at fixed pixels: the tree centre and a point in the
@@ -137,8 +129,8 @@ test.describe("Location and GPS — happy path", () => {
       }
       expect(seen.size, "the halo should pulse while the notice is open").toBeGreaterThan(1);
 
-      await page.locator("#adventureDismiss").click();
-      await expect(adventure).toBeHidden();
+      await page.evaluate(() => nearbyCueClear());
+      await expect(adventure).toHaveCount(0);
       // ...and the highlight is gone once it has closed.
       await expect.poll(async () => (await sample()).a).toBe(0);
       await expect.poll(async () => (await sample(spot.halo)).a).toBe(0);
@@ -151,8 +143,7 @@ test.describe("Location and GPS — happy path", () => {
       await page.evaluate(() => localStorage.removeItem("ff-tree-adventure-seen-v1"));
       await gotoAndWaitForMap(page);
       await page.evaluate(() => { els.consentBanner.hidden = true; });
-      const adventure = page.locator("#adventureBanner");
-      await expect(adventure).toBeVisible({ timeout: 10_000 });
+      await expect(page.locator("#inspectorBody .nearest-item.is-cue")).toBeVisible({ timeout: 10_000 });
       const spot = await page.evaluate(() => {
         const toScreen = typeof worldToScreenForOverlay === "function" ? worldToScreenForOverlay : worldToScreen;
         const p = toScreen(treeAdventureTargetItem.point);
@@ -192,16 +183,13 @@ test.describe("Location and GPS — happy path", () => {
     test("the veteran tree adventure still suggests a walk when the active radius has no nearest-tree result", async ({ page }) => {
       const debug = await page.evaluate(() => {
         localStorage.removeItem("ff-tree-adventure-seen-v1");
-        const banner = document.getElementById("adventureBanner");
-        if (banner) banner.hidden = true;
         if (els.consentBanner) els.consentBanner.hidden = true;
         // The invitation is based on the real GPS position, not on whichever walking radius the
         // Nearby screen currently happens to use for its filtered nearest-tree summary.
         state.nearestTree = null;
         adventureMaybeShow();
       });
-      await expect(page.locator("#adventureBanner")).toBeVisible();
-      await expect(page.locator("#adventureBanner")).toContainText("Take a");
+      await expect(page.locator("#inspectorBody .nearest-item.is-cue")).toContainText("A tree worth finding");
     });
 
     test("the veteran tree adventure still appears when the first features lookup fails on a poor connection", async ({ page }) => {
@@ -223,12 +211,11 @@ test.describe("Location and GPS — happy path", () => {
       // As in the snapshot case above, location has been shared and the consent card is gone.
       await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded && state.userLocation);
       await page.evaluate(() => { els.consentBanner.hidden = true; });
-      await expect(page.locator("#adventureBanner")).toBeVisible({ timeout: 20_000 });
-      await expect(page.locator("#adventureBanner")).toContainText("Find the nearest veteran tree");
+      await expect(page.locator("#inspectorBody .nearest-item.is-cue")).toContainText("A tree worth finding", { timeout: 20_000 });
     });
 
     test("the veteran tree adventure shows to everyone but mentions points only for Community testers", async ({ page }) => {
-      // Community is off for this visitor: the card still appears, without the points line.
+      // Community is off for this visitor: the cue still appears, without the points.
       await page.unroute("**/api/features**");
       await page.route("**/api/features**", (route) =>
         route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ community: false }) })
@@ -240,10 +227,8 @@ test.describe("Location and GPS — happy path", () => {
       await page.reload();
       await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded && state.userLocation);
       await page.evaluate(() => { els.consentBanner.hidden = true; });
-      const adventure = page.locator("#adventureBanner");
-      await expect(adventure).toBeVisible({ timeout: 20_000 });
-      await expect(adventure).toContainText("Find the nearest veteran tree");
-      await expect(adventure.locator(".adventure-age small")).toHaveText("Estimated age");
+      const adventure = page.locator("#inspectorBody .nearest-item.is-cue");
+      await expect(adventure).toContainText("A tree worth finding", { timeout: 20_000 });
       await expect(adventure).not.toContainText(/points/i);
     });
 

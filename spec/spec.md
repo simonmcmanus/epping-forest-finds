@@ -145,10 +145,10 @@ calendar icon.
   Requirements" below.
 - **Nearby-event alert (in-app only — no OS push).** On every GPS fix, if a *live* event (its
   current time falls between `startsAt` and `endsAt`) is within the user's walking radius and
-  the Events filter is active, a dismissible banner appears over the map (`#eventNearbyBanner`,
-  same card styling as the compass-calibration banner) naming the event and the walk time.
-  Tapping it opens the event's detail view and dismisses the banner; dismissing it directly just
-  hides it. Each event alerts at most once per session — walking in and out of its radius, or
+  the Events filter is active and the Nearby list is on screen, the event's own row in the list is
+  pointed at (a light accent edge and one line, "On now, N min walk"; no overlay or banner). Off
+  the Nearby screen nothing is shown and the event is kept for when the list is back. The row opens
+  the event as usual and the cue goes after about 15 s or on any row tap. Each event alerts at most once per session — walking in and out of its radius, or
   lingering nearby, never re-shows it. Real OS-level push notifications are a native-app
   feature to revisit once there is a native wrapper (see `spec-native.md`); the static PWA has
   no push-subscription backend.
