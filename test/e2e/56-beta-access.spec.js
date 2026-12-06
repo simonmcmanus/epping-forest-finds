@@ -26,6 +26,27 @@ function trackRedeem(page, status, body) {
   return calls;
 }
 
+const CONSENT = "By choosing “Email me updates”, you agree to receive emails from Epping Forest Finds about access to the community features and weekly Epping Forest Ledger updates.";
+// Signed-in people see a ready state first. Most redeem tests join without updates, so only the redeem API is involved.
+async function joinWithoutUpdates(page) {
+  await page.getByLabel("Email me updates").uncheck();
+  await page.getByRole("button", { name: "Join the beta", exact: true }).click();
+}
+function trackSubscribe(page, status, body) {
+  const calls = [];
+  page.route("**/api/subscribe", (route) => {
+    calls.push(route.request().postDataJSON());
+    route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+  });
+  return calls;
+}
+// Records the order of the two API calls.
+function trackOrder(page) {
+  const order = [];
+  page.on("request", (r) => { const p = new URL(r.url()).pathname; if (p === "/api/subscribe" || p === "/api/beta/redeem") order.push(p); });
+  return order;
+}
+
 test.describe("Beta sign-in page", () => {
   test("signed out, the person is offered sign-in that returns to their beta link", async ({ page }) => {
     await mockMe(page, false);
@@ -40,8 +61,101 @@ test.describe("Beta sign-in page", () => {
     await mockNearby(page);
     const calls = trackRedeem(page, 200, { ok: true });
     await page.goto("/beta/A234E");
+    await joinWithoutUpdates(page);
     await page.waitForURL("**/nearby");
     expect(calls).toEqual([{ code: "a234e" }]);
+  });
+
+  test("signed in, the person sees a ready state with Email me updates ticked and nothing is joined yet", async ({ page }) => {
+    await mockMe(page, true);
+    const redeemCalls = trackRedeem(page, 200, { ok: true });
+    const subCalls = trackSubscribe(page, 200, { ok: true });
+    await page.goto("/beta/a234e");
+    await expect(page.getByRole("status")).toHaveText("Ready to join the beta.");
+    const box = page.getByLabel("Email me updates");
+    await expect(box).toBeChecked();
+    await expect(page.getByLabel("Email address")).toBeVisible();
+    await expect(page.getByText(CONSENT)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Join the beta", exact: true })).toBeVisible();
+    await waitForFrames(page, 20);
+    expect(redeemCalls).toEqual([]);
+    expect(subCalls).toEqual([]);
+  });
+
+  test("unticking Email me updates hides the email field and joins without signing up", async ({ page }) => {
+    await mockMe(page, true);
+    await mockNearby(page);
+    const redeemCalls = trackRedeem(page, 200, { ok: true });
+    const subCalls = trackSubscribe(page, 200, { ok: true });
+    await page.goto("/beta/a234e");
+    await page.getByLabel("Email me updates").uncheck();
+    await expect(page.getByLabel("Email address")).toBeHidden();
+    await page.getByRole("button", { name: "Join the beta", exact: true }).click();
+    await page.waitForURL("**/nearby");
+    expect(subCalls).toEqual([]);
+    expect(redeemCalls).toEqual([{ code: "a234e" }]);
+  });
+
+  test("ticked with an invalid email, joining is blocked, the field is flagged and no API is called", async ({ page }) => {
+    await mockMe(page, true);
+    const redeemCalls = trackRedeem(page, 200, { ok: true });
+    const subCalls = trackSubscribe(page, 200, { ok: true });
+    await page.goto("/beta/a234e");
+    const email = page.getByLabel("Email address");
+    await email.fill("not an email");
+    await page.getByRole("button", { name: "Join the beta", exact: true }).click();
+    await expect(page.getByText("Enter a valid email address.")).toBeVisible();
+    await expect(email).toBeFocused();
+    await waitForFrames(page, 20);
+    expect(subCalls).toEqual([]);
+    expect(redeemCalls).toEqual([]);
+  });
+
+  test("ticked with a valid email, the signup is sent with consent before the beta is joined", async ({ page }) => {
+    await mockMe(page, true);
+    await mockNearby(page);
+    const order = trackOrder(page);
+    const redeemCalls = trackRedeem(page, 200, { ok: true });
+    const subCalls = trackSubscribe(page, 200, { ok: true });
+    await page.goto("/beta/a234e");
+    await page.getByLabel("Email address").fill("sam@example.com");
+    await page.getByRole("button", { name: "Join the beta", exact: true }).click();
+    await page.waitForURL("**/nearby");
+    expect(subCalls).toEqual([{ email: "sam@example.com", consent: true }]);
+    expect(redeemCalls).toEqual([{ code: "a234e" }]);
+    expect(order).toEqual(["/api/subscribe", "/api/beta/redeem"]);
+  });
+
+  test("a signup that fails with a server error blocks the join and offers a way forward", async ({ page }) => {
+    await mockMe(page, true);
+    const redeemCalls = trackRedeem(page, 200, { ok: true });
+    trackSubscribe(page, 502, { error: "boom" });
+    await page.goto("/beta/a234e");
+    await page.getByLabel("Email address").fill("sam@example.com");
+    await page.getByRole("button", { name: "Join the beta", exact: true }).click();
+    await expect(page.getByText("Sign-up is temporarily unavailable. Untick “Email me updates” to join without updates, or try again.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Join the beta", exact: true })).toBeEnabled();
+    await waitForFrames(page, 20);
+    expect(redeemCalls).toEqual([]);
+  });
+
+  test("a signup the server rejects shows the server's message next to the field and does not join", async ({ page }) => {
+    await mockMe(page, true);
+    const redeemCalls = trackRedeem(page, 200, { ok: true });
+    trackSubscribe(page, 400, { error: "That email address doesn't look right." });
+    await page.goto("/beta/a234e");
+    await page.getByLabel("Email address").fill("sam@example.com");
+    await page.getByRole("button", { name: "Join the beta", exact: true }).click();
+    await expect(page.getByText("That email address doesn't look right.")).toBeVisible();
+    await expect(page.getByLabel("Email address")).toBeFocused();
+    await waitForFrames(page, 20);
+    expect(redeemCalls).toEqual([]);
+  });
+
+  test("after sign-in the person returns to the ready state with the box ticked again", async ({ page }) => {
+    await mockMe(page, true);
+    await page.goto("/beta/a234e");
+    await expect(page.getByLabel("Email me updates")).toBeChecked();
   });
 
   test("signed out, the status line invites the person to claim their invite", async ({ page }) => {
@@ -54,6 +168,7 @@ test.describe("Beta sign-in page", () => {
     await mockMe(page, true);
     trackRedeem(page, 409, { error: "That beta link has already been used." });
     await page.goto("/beta/a234e");
+    await joinWithoutUpdates(page);
     const status = page.getByRole("status");
     await expect(status).toContainText("That beta link has already been used.");
     await expect(status).toContainText("Ask whoever sent you the link for a new one, or sign in with the account you used first.");
@@ -67,6 +182,7 @@ test.describe("Beta sign-in page", () => {
     await mockNearby(page);
     trackRedeem(page, 409, { error: "That beta link has already been used.", member: true });
     await page.goto("/beta/a234e");
+    await joinWithoutUpdates(page);
     await page.waitForURL("**/nearby");
     await expect(page.getByText("already been used")).toHaveCount(0);
   });
@@ -76,6 +192,7 @@ test.describe("Beta sign-in page", () => {
     await mockNearby(page);
     const calls = trackRedeem(page, 409, { error: "That beta link has already been used.", member: true });
     await page.goto("/beta/b234e");
+    await joinWithoutUpdates(page);
     await page.waitForURL("**/nearby");
     expect(calls).toEqual([{ code: "b234e" }]);
     await expect(page.getByText("already been used")).toHaveCount(0);
@@ -85,6 +202,7 @@ test.describe("Beta sign-in page", () => {
     await mockMe(page, true);
     trackRedeem(page, 410, { error: "That beta link has been withdrawn." });
     await page.goto("/beta/a234e");
+    await joinWithoutUpdates(page);
     await expect(page.getByRole("status")).toContainText("That beta link has been withdrawn.");
     await expect(page.getByRole("status")).toContainText("Ask whoever sent you the link for a new one.");
     await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
@@ -105,6 +223,7 @@ test.describe("Beta sign-in page", () => {
       return route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: "That beta link has already been used." }) });
     });
     await page.goto("/beta/a234e");
+    await joinWithoutUpdates(page);
     await expect(page.getByRole("status")).toContainText("Could not join the beta. Try again.");
     await page.getByRole("button", { name: "Retry" }).click();
     await expect(page.getByRole("status")).toContainText("already been used");
@@ -116,6 +235,7 @@ test.describe("Beta sign-in page", () => {
     await mockMe(page, true);
     await page.route("**/api/beta/redeem", (route) => route.fulfill({ status: 400, contentType: "application/json", body: "{}" }));
     await page.goto("/beta/a234e");
+    await joinWithoutUpdates(page);
     await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
   });
 
@@ -124,6 +244,7 @@ test.describe("Beta sign-in page", () => {
     await mockCommunity(page);
     trackRedeem(page, 409, { error: "That beta link has already been used." });
     await page.goto("/beta/a234e");
+    await joinWithoutUpdates(page);
     await expect(page.getByRole("status")).toContainText("That beta link has already been used.");
     await waitForFrames(page, 30);
     expect(new URL(page.url()).pathname).toBe("/beta/a234e");
@@ -133,6 +254,7 @@ test.describe("Beta sign-in page", () => {
     await mockMe(page, true);
     trackRedeem(page, 503, { error: "Storage unavailable. Try again." });
     await page.goto("/beta/a234e");
+    await joinWithoutUpdates(page);
     await expect(page.getByRole("status")).toContainText("Storage unavailable. Try again.");
     await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
   });

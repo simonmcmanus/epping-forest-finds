@@ -106,6 +106,22 @@ h1 {
 #message:focus { outline: none; }
 .joined #message { font-weight: 600; }
 .actions:empty { display: none; }
+[hidden] { display: none !important; }
+.join-form { text-align: left; margin: 0 0 4px; }
+.optin { padding: 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-alt); margin-bottom: 16px; }
+.optin-row { display: flex; align-items: flex-start; gap: 12px; min-height: 44px; }
+.optin-row input { flex: none; width: 24px; height: 24px; margin: 10px 0 0; accent-color: var(--accent); }
+.optin-row label { flex: 1; min-height: 44px; padding: 10px 0; font-weight: 700; cursor: pointer; }
+.optin-help, .optin-consent { margin: 0 0 8px 36px; }
+.optin-consent { font-size: .8125rem; color: var(--muted); }
+.optin-help { color: var(--text); font-size: .9375rem; }
+.email-field { margin: 12px 0 12px 0; }
+.email-field label { display: block; font-weight: 600; margin-bottom: 4px; }
+.email-field input { display: block; width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); color: var(--text); font: inherit; }
+.email-field input[aria-invalid="true"] { border-color: var(--error); }
+.email-field input:focus-visible, .optin-row input:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.field-error { margin: 4px 0 0; color: var(--error); font-size: .9375rem; }
+.join-form .btn { width: 100%; }
 .btn {
   display: inline-flex;
   align-items: center;
@@ -240,13 +256,101 @@ h1 {
       addRetry(retry(redeem));
     });
   }
+  var CONSENT = "By choosing \u201cEmail me updates\u201d, you agree to receive emails from Epping Forest Finds about access to the community features and weekly Epping Forest Ledger updates.";
+  var UNAVAILABLE = "Sign-up is temporarily unavailable. Untick \u201cEmail me updates\u201d to join without updates, or try again.";
+  function validEmail(v) { return /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/.test(v); }
+  function el(tag, attrs, text) {
+    var n = document.createElement(tag);
+    Object.keys(attrs || {}).forEach(function (k) { n.setAttribute(k, attrs[k]); });
+    if (text) n.textContent = text;
+    return n;
+  }
+  function showReady() {
+    clearActions();
+    say("Ready to join the beta.", false);
+    var form = el("form", { "class": "join-form", novalidate: "" });
+    var optin = el("div", { "class": "optin" });
+    var row = el("div", { "class": "optin-row" });
+    var box = el("input", { type: "checkbox", id: "signupOptIn", "aria-describedby": "signupHelp signupConsent" });
+    box.checked = true;
+    row.appendChild(box);
+    row.appendChild(el("label", { "for": "signupOptIn" }, "Email me updates"));
+    optin.appendChild(row);
+    optin.appendChild(el("p", { "class": "optin-help", id: "signupHelp" }, "Occasional news about the beta, plus the weekly Epping Forest Ledger. You can unsubscribe from any email."));
+    optin.appendChild(el("p", { "class": "optin-consent", id: "signupConsent" }, CONSENT));
+    var field = el("div", { "class": "email-field", id: "signupEmailField" });
+    field.appendChild(el("label", { "for": "signupEmail" }, "Email address"));
+    var email = el("input", { type: "email", id: "signupEmail", autocomplete: "email", required: "", inputmode: "email", spellcheck: "false" });
+    field.appendChild(email);
+    var err = el("p", { "class": "field-error", id: "signupEmailError" });
+    err.hidden = true;
+    field.appendChild(err);
+    optin.appendChild(field);
+    form.appendChild(optin);
+    var join = el("button", { type: "submit", "class": "btn" }, "Join the beta");
+    form.appendChild(join);
+    actionsEl.appendChild(form);
+
+    function setFieldError(text) {
+      err.textContent = text;
+      err.hidden = !text;
+      if (text) { email.setAttribute("aria-invalid", "true"); email.setAttribute("aria-describedby", "signupEmailError"); }
+      else { email.removeAttribute("aria-invalid"); email.removeAttribute("aria-describedby"); }
+    }
+    box.addEventListener("change", function () {
+      field.hidden = !box.checked;
+      setFieldError("");
+    });
+    email.addEventListener("input", function () { setFieldError(""); });
+    function busy(on) {
+      join.disabled = on;
+      form.setAttribute("aria-busy", on ? "true" : "false");
+    }
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      if (join.disabled) return;
+      if (!box.checked) { redeem(); return; }
+      var value = email.value.trim();
+      if (!validEmail(value)) {
+        setFieldError("Enter a valid email address.");
+        email.focus();
+        return;
+      }
+      setFieldError("");
+      say("Signing you up\u2026", false);
+      busy(true);
+      fetch("/api/subscribe", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: value, consent: true })
+      }).then(function (res) {
+        if (res.ok) { redeem(); return null; }
+        return res.json().catch(function () { return {}; }).then(function (data) {
+          busy(false);
+          if (res.status === 400) {
+            say("Ready to join the beta.", false);
+            setFieldError(data && typeof data.error === "string" && data.error ? data.error : "Enter a valid email address.");
+            email.focus();
+            return;
+          }
+          say(UNAVAILABLE, true);
+          messageEl.focus();
+        });
+      }).catch(function () {
+        busy(false);
+        say(UNAVAILABLE, true);
+        messageEl.focus();
+      });
+    });
+  }
   function start() {
     clearActions();
     say("Checking your sign-in…", false);
     fetch("/api/auth/me", { credentials: "same-origin" })
       .then(function (res) { if (!res.ok) throw new Error("me"); return res.json(); })
       .then(function (me) {
-        if (me && me.signedIn) redeem(); else showSignIn();
+        if (me && me.signedIn) showReady(); else showSignIn();
       })
       .catch(function () {
         say("Could not check your sign-in. Check your connection and try again.", true);

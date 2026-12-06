@@ -1068,6 +1068,15 @@ which addresses are on the list is an enumeration oracle.
   instead of a checkbox. The nearby consent statement explains the sender and
   mailing scope, and is associated with the button via aria-describedby.
   Only submitting the form sends the affirmative consent flag to the endpoint.
+- **Owner decision pending (beta invite page).** `/beta/<code>` (`beta.html`) offers
+  an **“Email me updates”** checkbox (`#signupOptIn`) that is **ticked by default**,
+  with an email field shown while it is ticked, and shows the same consent
+  statement (`CONSENT_WORDING`) next to it. This contradicts the rule above
+  (explicit button instead of a checkbox) and a pre-ticked box may not count as
+  an affirmative opt-in under PECR and UK GDPR. It is implemented as asked, but the
+  owner must decide whether to keep it ticked by default or change the rule. Do not
+  treat the rule above as rewritten until that is settled. Joining ticked sends
+  `{email, consent: true}` to `/api/subscribe` before the beta is redeemed.
 - Single opt-in. A visitor who submits the form is added to the list straight
   away; no confirmation email is sent. The endpoint calls Brevo create-contact
   with `listIds`, the consent attributes and `updateEnabled: false`, so a repeat
