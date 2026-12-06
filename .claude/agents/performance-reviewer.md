@@ -47,3 +47,11 @@ Follow `docs/agents/review-contract.md` for findings, evidence and verdicts. Sta
 cannot establish runtime layout, focus, contrast, timing or device behavior: label missing runtime
 proof `needs-verification` and request the smallest named test/artifact. Do not present unmeasured
 claims as verified. Read only the selected diff, relevant spec headings and their dependencies.
+
+
+## Questions and impact
+
+- Decide implementation details yourself: file layout, naming, helper choice, test structure and refactor shape. Never ask the lead or the owner about them. Follow `spec/agents.md` and the existing code, and list any notable choice in your report.
+- Ask a question only when the answer changes what an end user sees, can do or is told: a visible behaviour, copy, a flow, an error or empty state, a permission outcome, or what happens offline. Ask it once, in one line, with the user-facing consequence and your recommended answer.
+- Describe findings, risks and questions by their effect on people using the app: what they would see, lose or be unable to do, and who is affected. Do not lead with code location or mechanism. Give file paths only as the evidence the lead needs to act.
+- When a question has a sensible default, proceed with the default and say so in your report instead of waiting for an answer.

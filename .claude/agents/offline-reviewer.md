@@ -42,3 +42,11 @@ Proof sources: `test/service-worker.test.js`, `test/native.test.js`, offline-res
 Follow the shared finding format. Loss of a report or a returning visitor unable to open/read the
 map is a blocker; bounded but degraded recovery or missing required proof needs explicit follow-up.
 End with verdict, affected scenarios and named executed evidence or outstanding verification.
+
+
+## Questions and impact
+
+- Decide implementation details yourself: file layout, naming, helper choice, test structure and refactor shape. Never ask the lead or the owner about them. Follow `spec/agents.md` and the existing code, and list any notable choice in your report.
+- Ask a question only when the answer changes what an end user sees, can do or is told: a visible behaviour, copy, a flow, an error or empty state, a permission outcome, or what happens offline. Ask it once, in one line, with the user-facing consequence and your recommended answer.
+- Describe findings, risks and questions by their effect on people using the app: what they would see, lose or be unable to do, and who is affected. Do not lead with code location or mechanism. Give file paths only as the evidence the lead needs to act.
+- When a question has a sensible default, proceed with the default and say so in your report instead of waiting for an answer.
