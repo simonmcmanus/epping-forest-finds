@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from scripts.report import backfill_map_png, png_icon, png_map, render_report  # noqa: E402
+from scripts.report import backfill_map_png, png_icon, png_map, render_report, ttf_glyphs  # noqa: E402
 from scripts.report.geo import MapProjection  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -51,7 +51,7 @@ class MapPngTests(unittest.TestCase):
     def test_labels_have_soft_anti_aliased_edges(self):
         bg, ink = png_map.BACKGROUND, png_map.INK_SOFT
         canvas = png_map.Canvas(80, 40, bg)
-        canvas.text(40, 20, "EPPING", png_map.glyph_size(2), ink)
+        canvas.text(40, 20, "EPPING", png_map.LABEL_EM, ink)
         w, h, rgba = png_icon.load_rgba(canvas.to_png())
         reds = {rgba[i * 4] for i in range(w * h)}
         between = [r for r in reds if min(bg[0], ink[0]) + 8 < r < max(bg[0], ink[0]) - 8]
@@ -61,7 +61,7 @@ class MapPngTests(unittest.TestCase):
     def test_pin_numbers_stay_legible_on_the_pin_disc(self):
         canvas = png_map.Canvas(60, 60, png_map.WHITE)
         canvas.circle(30, 30, 24, png_map.CATEGORY_RGB["closing"])
-        canvas.text(30, 30, "12", png_map.glyph_size(2), png_map.WHITE)
+        canvas.text(30, 30, "12", png_map.LABEL_EM, png_map.WHITE)
         w, h, rgba = png_icon.load_rgba(canvas.to_png())
         px = {tuple(rgba[(y * w + x) * 4:(y * w + x) * 4 + 3]) for y in range(20, 40) for x in range(15, 45)}
         self.assertIn(png_map.WHITE, px, "digits are solid white")
@@ -82,6 +82,44 @@ class MapPngTests(unittest.TestCase):
             out = Path(d) / "reports" / "epping-forest-ledger-2026-01-01.html"
             render_report.write_report(sample, ROOT, out)
             self.assertTrue((Path(d) / "reports" / "epping-forest-ledger-2026-01-01-map.png").exists())
+
+
+class FontTests(unittest.TestCase):
+    """Map text is set in the committed Liberation Sans, read and drawn with the standard library only."""
+
+    def test_the_font_file_is_committed_with_its_licence(self):
+        self.assertTrue((ROOT / "assets/fonts/LiberationSans-Regular.ttf").exists())
+        self.assertIn("SIL OPEN FONT LICENSE", (ROOT / "assets/fonts/OFL.txt").read_text())
+
+    def test_the_reader_gives_sensible_advance_widths(self):
+        font = ttf_glyphs.TrueTypeFont.load(png_map.FONT_PATH)
+        self.assertGreater(font.advance("A"), 0)
+        self.assertGreater(font.advance("W"), font.advance("I"), "wide letters advance further than narrow ones")
+        self.assertGreater(font.advance(" "), 0)
+        self.assertGreater(len(font.outline("A")), 1, "A has an outer contour and a counter")
+
+    def test_text_has_solid_ink_and_anti_aliased_edges_inside_its_box(self):
+        bg, ink = png_map.BACKGROUND, png_map.INK_SOFT
+        canvas = png_map.Canvas(240, 80, bg)
+        canvas.text(120, 40, "EPPING", png_map.LABEL_EM, ink)
+        width, cap = png_map.text_size("EPPING", png_map.LABEL_EM)
+        w, h, rgba = png_icon.load_rgba(canvas.to_png())
+        inked = [(i % w, i // w) for i in range(w * h) if tuple(rgba[i * 4:i * 4 + 3]) != bg]
+        solid = [p for p in inked if tuple(rgba[(p[1] * w + p[0]) * 4:(p[1] * w + p[0]) * 4 + 3]) == ink]
+        self.assertGreater(len(solid), 100, "strokes have fully inked pixels")
+        self.assertGreater(len(inked) - len(solid), 100, "edges are blended, not hard")
+        xs, ys = [p[0] for p in inked], [p[1] for p in inked]
+        self.assertGreaterEqual(min(xs), 120 - width / 2 - 2)
+        self.assertLessEqual(max(xs), 120 + width / 2 + 2)
+        self.assertGreaterEqual(min(ys), 40 - cap / 2 - 2)
+        self.assertLessEqual(max(ys), 40 + cap / 2 + 2, "capitals sit on the baseline, nothing hangs below")
+
+    def test_round_letters_are_curved_not_blocky(self):
+        canvas = png_map.Canvas(60, 60, png_map.WHITE)
+        canvas.text(30, 30, "O", 40, (0, 0, 0))
+        w, h, rgba = png_icon.load_rgba(canvas.to_png())
+        greys = {rgba[i * 4] for i in range(w * h)}
+        self.assertGreater(len(greys), 12, "a round letter has many grey levels along its edge")
 
 
 class BackfillTests(unittest.TestCase):

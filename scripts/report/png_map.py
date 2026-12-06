@@ -11,14 +11,15 @@ Public entry points (both return bytes):
   render_pins_png(forest_geojson, pins, projection=None, cow_icon_path=None)     pins already in SVG space
 """
 import math
+from pathlib import Path
 
 try:
-    from . import png_icon, svg_map
+    from . import png_icon, svg_map, ttf_glyphs
     from .categories import style_for
     from .geo import MapProjection, simplify_points
     from .places import TOWNS
 except ImportError:  # run as a plain script
-    from scripts.report import png_icon, svg_map
+    from scripts.report import png_icon, svg_map, ttf_glyphs
     from scripts.report.categories import style_for
     from scripts.report.geo import MapProjection, simplify_points
     from scripts.report.places import TOWNS
@@ -40,29 +41,27 @@ CATEGORY_RGB = {
 }
 DARK_TEXT = (0x6b, 0x4a, 0x00)
 
-# 5x7 capital letters and digits; each row is a 5-bit pattern.
-_FONT = {
-    "0": "01110 10001 10011 10101 11001 10001 01110", "1": "00100 01100 00100 00100 00100 00100 01110",
-    "2": "01110 10001 00001 00010 00100 01000 11111", "3": "11110 00001 00001 01110 00001 00001 11110",
-    "4": "00010 00110 01010 10010 11111 00010 00010", "5": "11111 10000 11110 00001 00001 10001 01110",
-    "6": "00110 01000 10000 11110 10001 10001 01110", "7": "11111 00001 00010 00100 01000 01000 01000",
-    "8": "01110 10001 10001 01110 10001 10001 01110", "9": "01110 10001 10001 01111 00001 00010 01100",
-    "A": "01110 10001 10001 11111 10001 10001 10001", "B": "11110 10001 10001 11110 10001 10001 11110",
-    "C": "01110 10001 10000 10000 10000 10001 01110", "D": "11110 10001 10001 10001 10001 10001 11110",
-    "E": "11111 10000 10000 11110 10000 10000 11111", "F": "11111 10000 10000 11110 10000 10000 10000",
-    "G": "01110 10001 10000 10111 10001 10001 01111", "H": "10001 10001 10001 11111 10001 10001 10001",
-    "I": "01110 00100 00100 00100 00100 00100 01110", "J": "00111 00010 00010 00010 00010 10010 01100",
-    "K": "10001 10010 10100 11000 10100 10010 10001", "L": "10000 10000 10000 10000 10000 10000 11111",
-    "M": "10001 11011 10101 10101 10001 10001 10001", "N": "10001 11001 10101 10011 10001 10001 10001",
-    "O": "01110 10001 10001 10001 10001 10001 01110", "P": "11110 10001 10001 11110 10000 10000 10000",
-    "Q": "01110 10001 10001 10001 10101 10010 01101", "R": "11110 10001 10001 11110 10100 10010 10001",
-    "S": "01111 10000 10000 01110 00001 00001 11110", "T": "11111 00100 00100 00100 00100 00100 00100",
-    "U": "10001 10001 10001 10001 10001 10001 01110", "V": "10001 10001 10001 10001 10001 01010 00100",
-    "W": "10001 10001 10001 10101 10101 11011 10001", "X": "10001 10001 01010 00100 01010 10001 10001",
-    "Y": "10001 10001 01010 00100 00100 00100 00100", "Z": "11111 00001 00010 00100 01000 10000 11111",
-    " ": "00000 00000 00000 00000 00000 00000 00000",
-}
-GLYPHS = {k: [row for row in v.split()] for k, v in _FONT.items() if v}
+FONT_PATH = Path(__file__).resolve().parents[2] / "assets" / "fonts" / "LiberationSans-Regular.ttf"
+LABEL_EM = 10 * SCALE          # town labels: em size in pixels (cap height about 7 SVG units)
+PIN_EM_ONE_DIGIT = 13 * SCALE
+PIN_EM_TWO_DIGITS = 11 * SCALE
+PIN_NUDGE_MAX = 14             # SVG units a pin may move from its point to clear another pin
+
+_font_cache = []
+
+
+def font():
+    """The committed Liberation Sans (SIL OFL), parsed once."""
+    if not _font_cache:
+        _font_cache.append(ttf_glyphs.TrueTypeFont.load(FONT_PATH))
+    return _font_cache[0]
+
+
+def text_size(value, em):
+    """(advance width, cap height) in pixels of `value` set at `em` pixels."""
+    f = font()
+    scale = em / f.units_per_em
+    return sum(f.advance(ch) for ch in str(value)) * scale, f.cap_height * scale
 
 
 class Canvas:
@@ -129,34 +128,32 @@ class Canvas:
                 d = math.hypot(x + 0.5 - cx, y + 0.5 - cy)
                 self.blend(x, y, colour, max(0.0, min(1.0, r + 0.5 - d)))
 
-    def text(self, cx, cy, value, size, colour):
-        """Centred 5x7 text, `size` pixels per font pixel, smoothed (bilinear upsample of the bitmap)."""
-        value = str(value).upper()
-        width = (len(value) * 6 - 1) * size
-        x0, y0 = round(cx - width / 2), round(cy - 7 * size / 2)
-        for n, ch in enumerate(value):
-            rows = GLYPHS.get(ch, GLYPHS[" "])
-            if ch not in GLYPHS or ch == " ":
-                continue
-            gx0 = x0 + n * 6 * size
-            for py in range(-size, 7 * size + size):
-                v = (py + 0.5) / size - 0.5
-                r0 = math.floor(v)
-                fy = v - r0
-                for px in range(-size, 5 * size + size):
-                    u = (px + 0.5) / size - 0.5
-                    c0 = math.floor(u)
-                    fx = u - c0
-                    cover = 0.0
-                    for dr, wy in ((0, 1 - fy), (1, fy)):
-                        for dc, wx in ((0, 1 - fx), (1, fx)):
-                            r, c = r0 + dr, c0 + dc
-                            if 0 <= r < 7 and 0 <= c < 5 and rows[r][c] == "1":
-                                cover += wy * wx
-                    # steepen so strokes keep full ink while diagonals and corners get soft edges
-                    alpha = max(0.0, min(1.0, (cover - 0.2) / 0.6))
-                    if alpha > 0:
-                        self.blend(gx0 + px, y0 + py, colour, alpha)
+    def line(self, x1, y1, x2, y2, width, colour):
+        """Anti-aliased straight line of `width` pixels."""
+        dx, dy = x2 - x1, y2 - y1
+        length2 = dx * dx + dy * dy or 1.0
+        half = width / 2
+        for y in range(int(min(y1, y2) - half - 1), int(max(y1, y2) + half + 2)):
+            for x in range(int(min(x1, x2) - half - 1), int(max(x1, x2) + half + 2)):
+                t = max(0.0, min(1.0, ((x + 0.5 - x1) * dx + (y + 0.5 - y1) * dy) / length2))
+                d = math.hypot(x + 0.5 - (x1 + t * dx), y + 0.5 - (y1 + t * dy))
+                self.blend(x, y, colour, max(0.0, min(1.0, half + 0.5 - d)))
+
+    def text(self, cx, cy, value, em, colour):
+        """Text centred on (cx, cy) horizontally and on its capital height vertically,
+        set in Liberation Sans at `em` pixels with anti-aliased outlines."""
+        value = str(value)
+        f = font()
+        scale = em / f.units_per_em
+        width, cap = text_size(value, em)
+        pen = cx - width / 2
+        baseline = cy + cap / 2
+        steps = max(3, min(12, int(em / 5)))
+        for ch in value:
+            polys = [[(pen + x * scale, baseline - y * scale) for x, y in poly] for poly in f.outline(ch, steps)]
+            for (x, y), alpha in ttf_glyphs.coverage(polys).items():
+                self.blend(x, y, colour, alpha)
+            pen += f.advance(ch) * scale
 
     def icon(self, cx, cy, size, png_path):
         w, h, rgba = png_icon.load_rgba(png_path.read_bytes())
@@ -175,11 +172,6 @@ class Canvas:
         rgba[0::4], rgba[1::4], rgba[2::4] = self.px[0::3], self.px[1::3], self.px[2::3]
         rgba[3::4] = b"\xff" * (self.width * self.height)
         return png_icon.encode_png(self.width, self.height, bytes(rgba))
-
-
-def glyph_size(size_at_scale_2):
-    """Font pixel size tuned at scale 2, scaled to SCALE (whole pixels, at least 1)."""
-    return max(1, int(size_at_scale_2 * SCALE / 2 + 0.5))
 
 
 def _forest_rings(forest_geojson, projection):
@@ -225,7 +217,7 @@ def render_pins_png(forest_geojson, pins, projection=None, cow_icon_path=None):
     for town in TOWNS:
         x, y = projection.project(town["lon"], town["lat"])
         canvas.circle(x * SCALE, y * SCALE, 2.4 * SCALE, INK_SOFT)
-        canvas.text(x * SCALE, (y + 12) * SCALE, town["name"], glyph_size(2), INK_SOFT)
+        canvas.text(x * SCALE, (y + 12) * SCALE, str(town["name"]).upper(), LABEL_EM, INK_SOFT)
 
     for pin in pins:
         cx, cy = pin["x"] * SCALE, pin["y"] * SCALE
@@ -241,5 +233,5 @@ def render_pins_png(forest_geojson, pins, projection=None, cow_icon_path=None):
         canvas.circle(cx, cy, 8 * SCALE, colour)
         number = str(pin.get("number", ""))
         ink = DARK_TEXT if style_for(category)["css_class"] == "warning" else WHITE
-        canvas.text(cx, cy, number, glyph_size(3 if len(number) == 1 else 2), ink)
+        canvas.text(cx, cy, number, PIN_EM_ONE_DIGIT if len(number) == 1 else PIN_EM_TWO_DIGITS, ink)
     return canvas.to_png()
