@@ -520,7 +520,7 @@ test.describe("Community tab face and points total", () => {
   });
 
   for (const width of [320, 390, 1280]) {
-    test(`at ${width} px the points pill is on every screen, above the Community tab with a star, clear of the icon and the labels, and takes no taps`, async ({ page }) => {
+    test(`at ${width} px the points pill is on every screen, above the Community tab with a star, clear of the icon and the labels, and centred on it`, async ({ page }) => {
       await page.setViewportSize({ width, height: width < 700 ? 700 : 720 });
       await openApp(page, { points: 7 });
       const check = async (label, options = {}) => {
