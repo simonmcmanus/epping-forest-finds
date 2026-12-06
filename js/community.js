@@ -3722,7 +3722,10 @@ async function communityPostLink(deviceId) {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ deviceId }),
-  });
+    signal: AbortSignal.timeout(6000),
+  }).catch(() => null);
+  // No answer in time (or a network failure) is a failed link, the same as a refusal.
+  if (!response) return { ok: false, status: 0, error: "" };
   return { ok: response.ok, status: response.status, error: response.ok ? "" : (await response.json().catch(() => ({}))).error || "" };
 }
 
