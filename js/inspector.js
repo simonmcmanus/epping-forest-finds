@@ -1106,6 +1106,11 @@ function nearbyCueRequest(cue) {
   selectOverview();
   const shown = Boolean(nearbyCue && nearbyCue.shown);
   if (!shown) nearbyCue = null;
+  // A cue below the fold is no use: bring its row into view, once, without moving anything else.
+  else if (els.inspectorBody && typeof els.inspectorBody.querySelector === "function") {
+    const row = els.inspectorBody.querySelector(".nearest-item.is-cue");
+    if (row && typeof row.scrollIntoView === "function") row.scrollIntoView({ block: "nearest", behavior: "auto" });
+  }
   return shown;
 }
 
