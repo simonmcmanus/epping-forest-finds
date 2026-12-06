@@ -444,7 +444,7 @@ test.describe("High-value trees in the Nearby list", () => {
     await openTreePage(page, rows[0].key);
     const card = page.locator("#inspectorBody .community-check").first();
     await expect(card).toHaveClass(/community-check-high-value/);
-    await expect(card).toContainText("Not verified yet. Within 10 m you earn 1 star, plus 1 once confirmed.");
+    await expect(card).toContainText("Not verified yet. Within 10 m you earn 1 star, plus 1 star once confirmed.");
     expect(await isGoldEdge(page, await card.evaluate((el) => getComputedStyle(el).borderTopColor)), "the card has the gold edge").toBe(true);
     // The sentence leads the card, so it is on screen without scrolling.
     await expect(card.locator(".community-high-value-note")).toBeInViewport({ ratio: 1 });
@@ -480,7 +480,7 @@ test.describe("High-value trees in the Nearby list", () => {
   });
 
   for (const [name, entries, chip, label, words] of [
-    ["unchecked", {}, "up to +2", "up to 2 stars if you verify it", "Not verified yet. Within 10 m you earn 1 star, plus 1 once confirmed."],
+    ["unchecked", {}, "up to +2", "up to 2 stars if you verify it", "Not verified yet. Within 10 m you earn 1 star, plus 1 star once confirmed."],
     ["verified once", { "tree:17338": { s: "verified", n: 1, t: 1 } }, "+2", "2 stars if you verify it", "One person has checked this tree. Verify it within 10 m to earn 2 stars."],
   ]) {
     test(`far away at 320 px the folded ${name} card shows only the most it could earn, and the sentence once opened`, async ({ page }) => {

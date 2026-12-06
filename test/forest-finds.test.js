@@ -941,6 +941,7 @@ globalThis.__forestFindsTest = {
   communityAvatarUrl,
   communityReadScore,
   POINTS_CURRENCY,
+  communityFindPointsHtml,
   pointsCurrencyWord,
   pointsCurrencyPhrase,
   pointsCurrencyIconHtml,
@@ -16268,7 +16269,12 @@ test("each rank gets its own medal and the points chip shows what a check earns"
     assertHasElement(app.communityMedalHtml(app.communityRank(name === "Seedling" ? 0 : name === "Sapling" ? 5 : name === "Woodward" ? 20 : 50)), `.community-medal-${name.toLowerCase()}`);
   }
   assert.equal(visibleTextOf(app.communityPointsChipFor("VERIFIED", "near")), "+1");
-  assertShowsText(app.communityPointsChipFor("NOT_HERE", "near"), "up to +2");
+  assert.ok(app.communityPointsChipFor("NOT_HERE", "near").includes(app.POINTS_CURRENCY.iconPath), "the up-to chip shows the star");
+  assert.equal(app.communityPointsText("NOT_HERE", "near"), "You'll get up to 2 stars from this check");
+  const later = app.communityFindPointsHtml({ total: 0, earned: [], later: [["Another walker agrees", 2, true]], unknown: [], maybe: [], none: "", final: false, atLeast: false }, "f", true);
+  assertShowsText(later, "up to +2 stars", "the find panel's later list names the star like the chip");
+  assert.ok(later.includes(app.POINTS_CURRENCY.iconPath));
+  assertShowsText(app.communityPointsChipFor("NOT_HERE", "near"), "up to +2 stars");
   assertElementText(app.communityPointsChipFor("VERIFIED", "far"), ".is-zero", "+0");
   assertHasElement(app.communityPointsChipFor("VERIFIED", "none"), ".is-zero");
 });
@@ -16864,7 +16870,7 @@ test("a high-value tree's check card says plainly what a check earns, only while
     setCommunityOverlay(5, { "tree:930002": { s: "verified", n: 1, t: 1 }, "tree:930003": { s: "confirmed", n: 2, t: 1 } });
     const never = card("930001");
     assert.ok(never.includes("community-check-high-value"));
-    assert.ok(never.includes("Not verified yet. Within 10 m you earn 1 star, plus 1 once confirmed."));
+    assert.ok(never.includes("Not verified yet. Within 10 m you earn 1 star, plus 1 star once confirmed."));
     const second = card("930002");
     assert.ok(second.includes("community-check-high-value"));
     assert.ok(second.includes("One person has checked this tree. Verify it within 10 m to earn 2 stars."));
@@ -16878,8 +16884,8 @@ test("a high-value tree's check card says plainly what a check earns, only while
     assert.equal(app.communityRangeNoteText(null, "far", false, "unchecked"), "You're more than 10 m away", "the sentence carries the points, so the far note never shows a figure that disagrees with it");
     assert.equal(app.communityRangeNoteText(null, "none", false, "unchecked"), "Turn on location to earn stars");
     assert.equal(app.communityRangeNoteText(null, "far", false, ""), "You'll get 0 stars from this check", "an ordinary far card is unchanged");
-    assert.equal(app.communityHighValueNote("unchecked", "near"), "Not verified yet. Verify it to earn 1 star, plus 1 once confirmed.");
-    assert.equal(app.communityHighValueNote("unchecked", "approaching"), "Not verified yet. Within 10 m you earn 1 star, plus 1 once confirmed.");
+    assert.equal(app.communityHighValueNote("unchecked", "near"), "Not verified yet. Verify it to earn 1 star, plus 1 star once confirmed.");
+    assert.equal(app.communityHighValueNote("unchecked", "approaching"), "Not verified yet. Within 10 m you earn 1 star, plus 1 star once confirmed.");
     assert.equal(app.communityHighValueNote("second", "near"), "One person has checked this tree. Verify it to earn 2 stars.");
     assert.equal(app.communityHighValueNote("second", "far"), "One person has checked this tree. Verify it within 10 m to earn 2 stars.");
     assert.equal(app.communityRangeNoteText("NOT_HERE", "near", false, "unchecked"), "You'll get up to 2 stars from this check");
@@ -17099,7 +17105,7 @@ test("a tree others have verified, even twice, promises 2 stars on its check car
     assert.ok(note(960021).includes("You'll get 2 stars from this check"), "a confirmed tree still pays the verify point and the confirmation point");
     assert.ok(!card("960021").includes("community-check-high-value"), "a confirmed tree is not scarce, so the card does not glow");
     assert.ok(!note(960022).includes("You'll get 2 stars"), "an unchecked tree is not promised two");
-    assert.ok(card("960022").includes("Not verified yet"), "its sentence says 1 star plus 1 once confirmed");
+    assert.ok(card("960022").includes("Not verified yet"), "its sentence says 1 star plus 1 star once confirmed");
     // Before the overlay arrives nothing is known, so the ordinary one point stands.
     setCommunityOverlay(0, {});
     assert.ok(note(960021).includes("You'll get 1 star from this check"));

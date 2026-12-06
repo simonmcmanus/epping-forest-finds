@@ -48,7 +48,7 @@ function communityMedalHtml(rank) {
 
 function communityPointsChipHtml(points, { upTo = false } = {}) {
   const n = Math.max(0, Math.floor(Number(points) || 0));
-  return `<span class="community-points-chip${n ? "" : " is-zero"}">${upTo ? "up to " : ""}+${n}${pointsCurrencyIconHtml("community-points-chip-star")}</span>`;
+  return `<span class="community-points-chip${n ? "" : " is-zero"}">${upTo ? "up to " : ""}+${n}${pointsCurrencyIconHtml("community-points-chip-star")}${upTo ? `<span class="community-sr"> ${pointsCurrencyWord(n)}</span>` : ""}</span>`;
 }
 
 // `needsPosition` reports use the reporter's own GPS as the corrected / new spot.
@@ -968,8 +968,8 @@ function communityMaxVerifyPoints() {
 function communityHighValueNote(highValue, tier = "") {
   const within = tier === "near" ? "" : ` within ${COMMUNITY_NEAR_METRES} m`;
   if (highValue === "unchecked") return tier === "near"
-    ? `Not verified yet. Verify it to earn ${communityPointsPhrase(COMMUNITY_POINTS.verify)}, plus ${COMMUNITY_POINTS.verifyConfirmed} once confirmed.`
-    : `Not verified yet. Within ${COMMUNITY_NEAR_METRES} m you earn ${communityPointsPhrase(COMMUNITY_POINTS.verify)}, plus ${COMMUNITY_POINTS.verifyConfirmed} once confirmed.`;
+    ? `Not verified yet. Verify it to earn ${communityPointsPhrase(COMMUNITY_POINTS.verify)}, plus ${communityPointsPhrase(COMMUNITY_POINTS.verifyConfirmed)} once confirmed.`
+    : `Not verified yet. Within ${COMMUNITY_NEAR_METRES} m you earn ${communityPointsPhrase(COMMUNITY_POINTS.verify)}, plus ${communityPointsPhrase(COMMUNITY_POINTS.verifyConfirmed)} once confirmed.`;
   if (highValue === "second") return `One person has checked this tree. Verify it${within} to earn ${communityPointsPhrase(communityVerifyPoints("second"))}.`;
   return "";
 }
@@ -3232,7 +3232,7 @@ function communityFindPoints(entry, outcome, known = true) {
   const kind = entry.kind === "feedback" || entry.kind === "place" ? entry.kind : "tree";
   const done = ["confirmed", "validated", "fixed"].includes(outcome);
   if (outcome === "waiting") {
-    none = "Still waiting to send. Points are counted once it is sent.";
+    none = `Still waiting to send. ${POINTS_CURRENCY.plural[0].toUpperCase()}${POINTS_CURRENCY.plural.slice(1)} are counted once it is sent.`;
   } else if (entry.failed || outcome === "failed") {
     none = "This could not be sent, so it has earned nothing yet.";
     final = true;
@@ -3290,7 +3290,7 @@ function communityFindPointsHtml(points, id, open) {
     ? `<p class="community-find-later-title">May already be counted in your total</p><ul class="community-find-reasons is-later">${points.maybe.map(([text, n]) => `<li><span>${escapeHtml(text)}</span> <strong>+${n}</strong></li>`).join("")}</ul>`
     : "";
   const later = points.later.length
-    ? `<p class="community-find-later-title">Can still arrive later</p><ul class="community-find-reasons is-later">${points.later.map(([text, n, upTo]) => `<li><span>${escapeHtml(text)}</span> <strong>${upTo ? "up to " : ""}+${n}</strong></li>`).join("")}</ul>`
+    ? `<p class="community-find-later-title">Can still arrive later</p><ul class="community-find-reasons is-later">${points.later.map(([text, n, upTo]) => `<li><span>${escapeHtml(text)}</span> <strong>${upTo ? "up to " : ""}+${n}${pointsCurrencyIconHtml("community-points-chip-star")}${upTo ? `<span class="community-sr"> ${pointsCurrencyWord(n)}</span>` : ""}</strong></li>`).join("")}</ul>`
     : "";
   return `<div class="community-find-points" id="${escapeHtml(id)}"${open ? "" : " hidden"}><p class="community-find-total">${pointsCurrencyIconHtml("community-find-total-star")}<strong>${escapeHtml(heading)}</strong></p>${list}${none}${unknown}${maybe}${later}</div>`;
 }
