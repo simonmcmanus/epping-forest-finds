@@ -2089,7 +2089,7 @@ async function communityRefreshScore(force = true) {
       if (Date.now() - at < COMMUNITY_SCORE_MAX_AGE_MS) return;
     }
     localStorage.setItem(communityScoped(COMMUNITY_SCORE_AT_KEY), String(Date.now()));
-    const response = await fetch(`${COMMUNITY_OVERLAY_URL}?me=${encodeURIComponent(communityDeviceId())}`);
+    const response = await fetch(`${COMMUNITY_OVERLAY_URL}?me=${encodeURIComponent(communityDeviceId())}`, { signal: AbortSignal.timeout(6000) });
     if (!response.ok) return;
     const score = await response.json();
     localStorage.setItem(communityScoped(COMMUNITY_SCORE_KEY), JSON.stringify(score));
@@ -2140,7 +2140,7 @@ function communityRecoveryHtml() {
 
 // Adopt the reports the server holds for the restored id, so the log shows them again.
 async function communityAdoptServerReports(deviceId) {
-  const response = await fetch(`${COMMUNITY_OVERLAY_URL}?me=${encodeURIComponent(deviceId)}&list=1`);
+  const response = await fetch(`${COMMUNITY_OVERLAY_URL}?me=${encodeURIComponent(deviceId)}&list=1`, { signal: AbortSignal.timeout(6000) });
   if (!response.ok) return 0;
   const data = await response.json();
   const local = {};
@@ -3329,9 +3329,14 @@ function communityToggleFind(button) {
   if (open) communityOpenFinds.add(id); else communityOpenFinds.delete(id);
 }
 
+// True while a signed-in account's score and report list are being fetched on opening the screen: the hero and
+// log stay on their skeleton rather than draw local-only totals or "No reports yet" as if they were the account's.
+let communityServerDataPending = false;
+
 async function communityRenderContributions() {
   const host = document.getElementById("communityContributions");
   if (!host) return;
+  if (communityServerDataPending) return;
   // Not drawn from storage until we know whose it is (see communityOpenContributions), whoever asks.
   if (!communityIdentitySettled && navigator.onLine && !communityIdentityFailed) return;
   const remembered = communityReadAccount();
@@ -3820,7 +3825,15 @@ async function communityOpenContributions() {
     communityShowIdentityFailed();
     return;
   }
-  await communityRenderContributions();
-  await Promise.all([communityRefreshScore(), communityRefreshLog()]);
+  // A signed-in account's totals and reports live on the server: keep the skeleton until that has been tried
+  // (answered, failed or timed out). Anonymous and offline browsers draw from the device straight away.
+  const waitForServer = navigator.onLine && !!(known && known.signedIn);
+  if (!waitForServer) await communityRenderContributions();
+  communityServerDataPending = waitForServer;
+  try {
+    await Promise.all([communityRefreshScore(), communityRefreshLog()]);
+  } finally {
+    communityServerDataPending = false;
+  }
   await communityRenderContributions();
 }
