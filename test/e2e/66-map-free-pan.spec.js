@@ -1401,3 +1401,97 @@ test.describe("Free pan, tilted: ground towards the horizon", () => {
     expect(result.resolved, "the scan resolves a pin near the horizon").toBe(true);
   });
 });
+
+// Reduced motion: movement stays instant (the held 3D pivot lets go and the horizon steps in one frame), while
+// the one thing that is a pure opacity change, the labels behind the user, gets a short linear fade instead of
+// popping. Nothing in that fade moves: behindTiltAlpha only scales the opacity of a label's own position.
+test.describe("Free pan under reduced motion", () => {
+  test.use({ contextOptions: { reducedMotion: "reduce" } });
+
+  async function tiltedPanned(page) {
+    const box = await openNearby(page, { headingUp: true });
+    await page.evaluate(() => {
+      state.map3dEnabled = true;
+      state.tiltBetaSmoothed = state.tiltBetaTarget = 65;
+      alignHeadingUpNavigationViewport({ force: true });
+      requestDraw();
+    });
+    await waitForFrames(page, 3);
+    expect(await page.evaluate(() => tiltActive())).toBe(true);
+    expect(await page.evaluate(() => prefersReducedMotion())).toBe(true);
+    return box;
+  }
+
+  // Opacity of a label behind the user, read once per 16ms of a clock the page advances itself.
+  const sampleBehind = (page, act, frames) => page.evaluate(([actSource, frames]) => new Promise((resolve) => {
+    const user = state.userLocation.point;
+    const rotation = navigationMapRotationDegrees() * Math.PI / 180;
+    const point = { x: user.x + Math.sin(rotation) * 0.002, y: user.y + Math.cos(rotation) * 0.002 };
+    const realNow = performance.now.bind(performance);
+    // A clock that only moves 16ms per sampled frame, whatever the real frame rate is.
+    let clock = realNow();
+    performance.now = () => clock;
+    const alphas = [];
+    let n = 0;
+    const tick = () => {
+      clock += 16;
+      alphas.push(behindTiltAlpha(point));
+      if (++n < frames) requestAnimationFrame(tick); else { performance.now = realNow; resolve(alphas); }
+    };
+    // eslint-disable-next-line no-new-func
+    new Function(actSource)();
+    requestAnimationFrame(tick);
+  }), [act, frames]);
+
+  const framesToSettle = (series, target) => series.findIndex((v) => Math.abs(v - target) < 0.005) + 1;
+
+  test("the labels behind the user fade in over about 150ms, in opacity only, when a pan begins", async ({ page }) => {
+    await tiltedPanned(page);
+    expect(await page.evaluate(() => tiltHidesWhatIsBehind()), "behind the user is culled before the pan").toBe(true);
+    const alphas = await sampleBehind(page, "beginFreePan();", 30);
+    expect(alphas.filter((v) => v > 0.05 && v < 0.95).length, `it passes through intermediate opacities ${JSON.stringify(alphas.map((v) => +v.toFixed(2)))}`).toBeGreaterThanOrEqual(4);
+    for (let i = 1; i < alphas.length; i += 1) expect(alphas[i], `frame ${i} never turns back`).toBeGreaterThanOrEqual(alphas[i - 1] - 1e-9);
+    const settled = framesToSettle(alphas, 1);
+    expect(settled * 16, "it takes about 150ms, not one frame and not the full 250ms").toBeGreaterThan(100);
+    expect(settled * 16, "it takes about 150ms, not one frame and not the full 250ms").toBeLessThan(210);
+    expect(alphas[alphas.length - 1], "it ends fully shown").toBe(1);
+  });
+
+  test("the labels behind the user fade out over about 150ms when the recentre lands", async ({ page }) => {
+    await tiltedPanned(page);
+    await page.evaluate(() => beginFreePan());
+    await waitForFrames(page, 20);
+    expect(await page.evaluate(() => tiltBehindCullStrength()), "shown while panning").toBe(0);
+    const alphas = await sampleBehind(page, "recentreMap();", 30);
+    expect(alphas.filter((v) => v > 0.05 && v < 0.95).length, `it passes through intermediate opacities ${JSON.stringify(alphas.map((v) => +v.toFixed(2)))}`).toBeGreaterThanOrEqual(4);
+    const settled = framesToSettle(alphas, 0);
+    expect(settled * 16).toBeGreaterThan(100);
+    expect(settled * 16).toBeLessThan(210);
+    expect(alphas[alphas.length - 1], "it ends hidden again").toBe(0);
+  });
+
+  test("the held vanishing point lets go in one frame, so the horizon steps once and does not slide", async ({ page }) => {
+    const box = await tiltedPanned(page);
+    await dragMap(page, box, 0, 160);
+    await waitForFrames(page, 3);
+    const series = await page.evaluate(() => new Promise((resolve) => {
+      const realNow = performance.now.bind(performance);
+      let skew = 0;
+      performance.now = () => realNow() + skew;
+      endFreePan({ durationMs: 400 });
+      _tiltProjectionCache = undefined;
+      const horizons = [tiltHorizonCanvasY()];
+      let frames = 0;
+      const tick = () => {
+        skew += 16;
+        requestDraw();
+        _tiltProjectionCache = undefined;
+        horizons.push(tiltHorizonCanvasY());
+        if (++frames < 20) requestAnimationFrame(tick); else { performance.now = realNow; resolve(horizons); }
+      };
+      requestAnimationFrame(tick);
+    }));
+    for (let i = 1; i < series.length; i += 1) expect(Math.abs(series[i] - series[0]), `the horizon at frame ${i} is already where it stays ${JSON.stringify(series.map(Math.round))}`).toBeLessThan(0.5);
+    expect(await page.evaluate(() => state.freePanPivotRelease), "no release ease is left running").toBeNull();
+  });
+});
