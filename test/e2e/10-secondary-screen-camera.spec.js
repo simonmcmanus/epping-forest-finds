@@ -12,6 +12,9 @@ test.describe("Secondary screens preserve a consistent map view", () => {
 
   test.beforeEach(async ({ page }) => {
     await skipOnboarding(page);
+    // The Feedback tab is the Community tab only while Community is on for this person; say so here
+    // rather than relying on the helper's default.
+    await page.addInitScript(() => localStorage.setItem("ff-features-v1", JSON.stringify({ community: true })));
     await mockCowApi(page);
     await gotoAndWaitForMap(page);
     await expect(page.locator("[data-load-step='location']")).toHaveClass(/done/);
