@@ -52,7 +52,86 @@ test.describe("Community sign-in", () => {
     await expect(page.locator("#communityContributions [data-hero='points'][data-kept='1']")).toHaveCount(1);
   });
 
-  test("a signed-in visitor sees their name, can sign out, and their device is linked once", async ({ page }) => {
+  test("a signed-in visitor sees the loading skeleton, not zero points or an empty log, until their server totals arrive", async ({ page }) => {
+    await page.route(ME_URL, (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ signedIn: true, name: "Sam Walker", account: "acct-sam" }) })
+    );
+    await page.route(LINK_URL, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) }));
+    // The account's score and report list are held until the test lets them go.
+    let release = () => {};
+    const gate = new Promise((resolve) => { release = resolve; });
+    let held = 0;
+    await page.route(/\/api\/community\/overlay\?me=/, async (route) => {
+      held += 1;
+      await gate;
+      const list = new URL(route.request().url()).searchParams.get("list");
+      const body = list
+        ? { generatedAt: 1, reports: [{ id: "acct-report-0001", kind: "tree", target: `tree:${FIXTURE_TREE.recordNumber}`, status: "VERIFIED", ts: 3000, outcome: "confirmed" }] }
+        : { points: 7, reports: 1, verified: 1, confirmed: 1, validated: 0, fixed: 0, generatedAt: 1 };
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+    });
+    await setup(page, "/community");
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
+    await expect.poll(() => held).toBe(2);
+    const hero = page.locator("#communityContributions");
+    const log = page.locator("#communityLog");
+    await expect(hero).toHaveClass(/is-loading/);
+    await expect(hero).toHaveAttribute("aria-busy", "true");
+    await expect(log).toHaveClass(/is-loading/);
+    await expect(log).toHaveAttribute("aria-busy", "true");
+    await expect(page.locator(".community-empty")).toHaveCount(0);
+    await expect(hero.locator("[data-hero='points']")).toHaveText("");
+    release();
+    await expect(hero).not.toHaveClass(/is-loading/);
+    await expect(log).not.toHaveClass(/is-loading/);
+    await expect(hero.locator("[data-hero='points']")).toHaveText("7");
+    await expect(page.locator(".community-log-item")).toHaveCount(1);
+    await expect(page.locator(".community-empty")).toHaveCount(0);
+  });
+
+  test("a signed-in visitor still leaves the skeleton when the server totals fail", async ({ page }) => {
+    await page.route(ME_URL, (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ signedIn: true, name: "Sam Walker", account: "acct-sam" }) })
+    );
+    await page.route(LINK_URL, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) }));
+    await page.route(/\/api\/community\/overlay\?me=/, (route) => route.fulfill({ status: 500, body: "" }));
+    await setup(page, "/community");
+    await expect(page.locator("#communityContributions")).not.toHaveClass(/is-loading/);
+    await expect(page.locator("#communityLog")).not.toHaveClass(/is-loading/);
+    await expect(page.locator(".community-empty")).toBeVisible();
+  });
+
+  test("a signed-in visitor still leaves the skeleton when the Your Finds list request never answers", async ({ page }) => {
+    await page.route(ME_URL, (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ signedIn: true, name: "Sam Walker", account: "acct-sam" }) })
+    );
+    await page.route(LINK_URL, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) }));
+    // The totals answer, but the report list request is held and never fulfilled.
+    let release = () => {};
+    const gate = new Promise((resolve) => { release = resolve; });
+    let listHeld = 0;
+    await page.route(/\/api\/community\/overlay\?me=/, async (route) => {
+      if (new URL(route.request().url()).searchParams.get("list")) {
+        listHeld += 1;
+        await gate;
+        return route.abort().catch(() => {});
+      }
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ points: 7, reports: 0, verified: 0, confirmed: 0, validated: 0, fixed: 0, generatedAt: 1 }) });
+    });
+    await setup(page, "/community");
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
+    await expect.poll(() => listHeld).toBeGreaterThan(0);
+    const hero = page.locator("#communityContributions");
+    const log = page.locator("#communityLog");
+    await expect(log).not.toHaveClass(/is-loading/, { timeout: 15000 });
+    await expect(log).toHaveAttribute("aria-busy", "false");
+    await expect(hero).not.toHaveClass(/is-loading/);
+    await expect(hero).toHaveAttribute("aria-busy", "false");
+    await expect(page.locator(".community-empty")).toBeVisible();
+    release();
+  });
+
+  test("a signed-in visitor sees their name, can sign out, and their device is linked once",async ({ page }) => {
     await page.route(ME_URL, (route) =>
       route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ signedIn: true, name: "Sam Walker", account: "acct-sam" }) })
     );
