@@ -1008,27 +1008,6 @@ test.describe("Check chip and near cue layout on phones", () => {
     expect(g.quietShown).toBe(false);
     expect(g.summaryShown).toBe(true);
   });
-
-  test("a nudge about the tree whose check card is near is dismissed; a nudge about another tree stays", async ({ page, context }) => {
-    await setup(page, TREE_HASH);
-    await walkTo(page, context, 120);
-    await expect(page.locator(CARD)).toHaveAttribute("data-tier", "approaching");
-    await page.evaluate(() => communityNudgeShow(state.selected.item, 100));
-    await expect(page.locator("#communityNudge")).toHaveCount(1);
-    await walkTo(page, context, 4);
-    await expect(page.locator(CARD)).toHaveAttribute("data-tier", "near");
-    await expect(page.locator("#communityNudge")).toHaveCount(0);
-    // Another tree's nudge is not redundant with this card.
-    await page.evaluate(() => {
-      const other = state.trees.find((tree) => tree !== state.selected.item && communityTreeTarget(tree) !== communityTreeTarget(state.selected.item));
-      communityNudgeShow(other, 100);
-      communityUpdatePresentation();
-    });
-    await expect(page.locator("#communityNudge")).toHaveCount(1);
-    // And the same tree's nudge, shown while the card is already near, goes on the next presentation.
-    await page.evaluate(() => { communityNudgeShow(state.selected.item, 100); communityUpdatePresentation(); });
-    await expect(page.locator("#communityNudge")).toHaveCount(0);
-  });
 });
 
 // --- One cue at a time on the tree's own page: the nudge pulse takes the slot, the Verify ring waits ---

@@ -204,16 +204,16 @@ test.describe("Event snapshots", () => {
     await page.clock.setFixedTime(NOW);
     await mockEventsApi(page, [EVENT]);
     await setup(page);
-    await expect(page.locator("#eventNearbyBanner")).toBeVisible();
+    await expect(page.locator("#inspectorBody .nearest-item.is-cue")).toBeVisible();
   });
 
-  test("snapshot: live event nearby banner", async ({ page }) => {
+  test("snapshot: live event cue on its Nearby row", async ({ page }) => {
     await settle(page);
-    await expect(page).toHaveScreenshot("event-nearby-banner.png", { fullPage: false });
+    await expect(page).toHaveScreenshot("event-nearby-cue.png", { fullPage: false });
   });
 
   test("snapshot: event detail view", async ({ page }) => {
-    await page.locator("#eventNearbyBannerOpen").click();
+    await page.locator("#inspectorBody .nearest-item.is-cue").click();
     await expect(page.locator("#inspectorTitle")).toHaveText(EVENT.name);
     await settle(page);
     await expect(page).toHaveScreenshot("event-detail.png", { fullPage: false });
@@ -223,13 +223,13 @@ test.describe("Event snapshots", () => {
 test.describe("Tree nudge snapshot", () => {
   test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
 
-  test("snapshot: tree nudge card next to an unchecked tree", async ({ page }) => {
-    // The overlay never lands, so the toast shows the pre-feature "+1" chip and no tree carries a cue.
-    await page.route("**/api/community/overlay", (route) => route.abort("failed")); // pre-feature pixels: the overlay never lands, so no tree carries the cue
+  // The tree you are standing next to is the Nearby list's top row, with `neighbours` further trees below it.
+  async function standNextToTheTopTree(page, neighbours) {
+    // The overlay never lands, so no tree carries the high-value cue and the row's only accent is the nudge's own.
+    await page.route("**/api/community/overlay", (route) => route.abort("failed"));
     await setup(page, "/nearby");
     await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault && state.trees.length > 0);
-    // Pin the nearest tree and distance so the card's text is the same on every run.
-    await page.evaluate(() => {
+    await page.evaluate((count) => {
       // This snapshot covers the proximity nudge on its own, not the first-location adventure.
       localStorage.setItem("ff-tree-adventure-seen-v1", "1");
       const adventure = document.getElementById("adventureBanner");
@@ -241,12 +241,30 @@ test.describe("Tree nudge snapshot", () => {
       state.userLocation = { ...state.userLocation, accuracy: 8, isDefault: false };
       state.nearestTree = { tree, metres: 6 };
       window.nearestTreesTo = () => [{ tree, metres: 6 }];
+      // Pin the list's rows and distances so the snapshot is the same on every run.
+      const rows = [{ tree, metres: 6 }, ...state.trees.slice(1, 1 + count).map((other, i) => ({ tree: other, metres: 40 + i * 25 }))];
+      window.nearbyTreesWithinDistance = () => rows;
+      window.nearbyCowsWithinDistance = () => [];
+      _overviewItemsCache = null;
+      state.overviewFilters = [];
       communityNudgeCheck();
-    });
-    await expect(page.locator("#communityNudge")).toContainText("You're next to");
+    }, neighbours);
+    await expect(page.locator("#inspectorBody .nearest-item.is-cue .nearest-cue")).toContainText("You're really close");
     await settle(page);
-    await expect(page.locator("#communityNudge")).toBeVisible();
-    await expect(page).toHaveScreenshot("tree-nudge.png", { fullPage: false });
+  }
+
+  test("snapshot: nearby top row cue for a tree you are really close to", async ({ page }) => {
+    await standNextToTheTopTree(page, 0);
+    await expect(page.locator("#communityNudge")).toHaveCount(0);
+    await expect(page).toHaveScreenshot("tree-nearby-cue.png", { fullPage: false });
+  });
+
+  test("snapshot: nearby list with the cued really-close tree row among other rows", async ({ page }) => {
+    await standNextToTheTopTree(page, 3);
+    // The cued row is one of several ordinary rows, and the first of them.
+    await expect(page.locator("#inspectorBody .nearest-list > li").nth(1).locator(".nearest-item")).toBeVisible();
+    await expect(page.locator("#inspectorBody .nearest-list > li:first-child .nearest-item")).toHaveClass(/is-cue/);
+    await expect(page).toHaveScreenshot("tree-nearby-cue-in-list.png", { fullPage: false });
   });
 });
 

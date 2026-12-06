@@ -91,7 +91,7 @@ test.describe("Location and GPS — happy path", () => {
       await expect(adventure.locator("#adventureTag strong")).toHaveText(/\d+/);
       await expect(adventure.locator(".adventure-age small")).toHaveText("Estimated age");
       await expect(adventure).toContainText("+10 points when verified");
-      await expect(page.locator("#communityNudge")).toBeHidden();
+      await expect(page.locator(".nearest-cue")).toHaveCount(0);
       // The mocked overlay has been applied, so the map frame cannot precede any high-value cue.
       await page.waitForFunction(() => communityOverlay.generatedAt > 0);
       await waitForUiToSettle(page);

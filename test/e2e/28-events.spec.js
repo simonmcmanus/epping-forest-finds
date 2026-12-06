@@ -43,30 +43,50 @@ test.describe("Events", () => {
     await expect(page.locator("#inspectorBody")).toContainText("example.com");
   });
 
-  test("a live event within the walking radius surfaces an in-app banner, which opens the event and then can be dismissed", async ({ page }) => {
+  test("a live event within the walking radius is pointed at on its own row in the Nearby list, with no overlay, and the row still opens the event", async ({ page }) => {
     await mockEventsApi(page, [liveEventFixture()]);
     await setup(page);
 
-    await expect(page.locator("#eventNearbyBanner")).toBeVisible();
-    await expect(page.locator("#eventNearbyBannerText")).toContainText("Autumn Forest Fair is on now");
+    const row = page.locator("#inspectorBody .nearest-item.is-cue", { hasText: "Autumn Forest Fair" });
+    await expect(row).toBeVisible();
+    await expect(row.locator(".nearest-cue")).toContainText(/On now, \d+ min walk/);
+    // Nothing else on screen announces it: the old banner is gone.
+    await expect(page.locator("#eventNearbyBanner")).toHaveCount(0);
 
-    await page.locator("#eventNearbyBannerOpen").click();
+    await row.click();
     await expect(page.locator("#inspectorTitle")).toHaveText("Autumn Forest Fair");
-    // Opening it dismisses the banner -- it must not still be sitting there once its event is open.
-    await expect(page.locator("#eventNearbyBanner")).toBeHidden();
   });
 
-  test("dismissing the banner hides it without opening the event", async ({ page }) => {
+  test("the event is pointed at once: the cue goes by itself and does not come back for the same event", async ({ page }) => {
     await mockEventsApi(page, [liveEventFixture()]);
     await setup(page);
 
-    await expect(page.locator("#eventNearbyBanner")).toBeVisible();
-    await page.locator("#eventNearbyBannerDismiss").click();
-    await expect(page.locator("#eventNearbyBanner")).toBeHidden();
-    await expect(page.locator("#inspectorTitle")).not.toHaveText("Autumn Forest Fair");
+    await expect(page.locator("#inspectorBody .nearest-cue")).toHaveCount(1);
+    await page.evaluate(() => nearbyCueClear());
+    await expect(page.locator("#inspectorBody .nearest-cue")).toHaveCount(0);
+    // More GPS fixes for the same event in range: still nothing.
+    await page.evaluate(() => { checkEventProximityAlert(state.userLocation.latitude, state.userLocation.longitude); selectOverview(); });
+    await waitForFrames(page, 20);
+    await expect(page.locator("#inspectorBody .nearest-cue")).toHaveCount(0);
   });
 
-  test("an upcoming (not yet live) event never triggers the proximity banner", async ({ page }) => {
+  test("away from the Nearby list the event is not announced at all, and is pointed at when the list is back", async ({ page }) => {
+    await mockEventsApi(page, [liveEventFixture()]);
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await gotoAndWaitForMap(page, "/settings");
+    await waitForFrames(page, 30);
+    await expect(page.locator("#eventNearbyBanner")).toHaveCount(0);
+    await expect(page.locator(".nearest-cue")).toHaveCount(0);
+
+    await page.click("#nearbyToggle");
+    await expect(page.locator("#inspectorBody .nearest-item", { hasText: "Autumn Forest Fair" })).toBeVisible();
+    // The next GPS fix (the app gets one every few seconds) finds the list on screen.
+    await page.evaluate(() => checkEventProximityAlert(state.userLocation.latitude, state.userLocation.longitude));
+    await expect(page.locator("#inspectorBody .nearest-item.is-cue", { hasText: "Autumn Forest Fair" })).toBeVisible();
+  });
+
+  test("an upcoming (not yet live) event is never pointed at in the Nearby list", async ({ page }) => {
     const now = Date.now();
     await mockEventsApi(page, [liveEventFixture({
       id: "future-fair",
@@ -77,10 +97,10 @@ test.describe("Events", () => {
 
     // Give checkEventProximityAlert (run on every GPS fix) a real chance to have fired.
     await waitForFrames(page, 30);
-    await expect(page.locator("#eventNearbyBanner")).toBeHidden();
+    await expect(page.locator(".nearest-cue")).toHaveCount(0);
   });
 
-  test("turning off the Events filter stops the proximity banner from firing", async ({ page }) => {
+  test("turning off the Events filter stops the event cue from showing", async ({ page }) => {
     await skipOnboarding(page);
     // A filter set that excludes "events" must be in place for the very first GPS fix -- set
     // via the same localStorage key the app itself restores from on boot (js/app.js reads
@@ -94,6 +114,6 @@ test.describe("Events", () => {
     await gotoAndWaitForMap(page);
 
     await waitForFrames(page, 30);
-    await expect(page.locator("#eventNearbyBanner")).toBeHidden();
+    await expect(page.locator(".nearest-cue")).toHaveCount(0);
   });
 });
