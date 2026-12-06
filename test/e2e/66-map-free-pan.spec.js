@@ -1963,16 +1963,17 @@ test.describe("Free pan on a selected place", () => {
     await dragMap(page, box, -Math.round(box.width * 0.3), 30);
     await expect(page.getByRole("button", { name: "Recentre map" })).toBeVisible();
     await page.evaluate(() => { window.__keep = setInterval(() => { state.compassLastEventAt = performance.now(); }, 100); });
-    // Recentre, and within its landing pick a place and drag it.
-    await page.getByRole("button", { name: "Recentre map" }).click();
-    await page.evaluate((key) => { location.hash = `#tree=${key}`; }, FIXTURE_TREE.hashKey);
+    // Recentre, and within its landing (the ring and pins return only once the camera has landed) pick a place and drag it.
+    await page.evaluate((key) => {
+      els.recentreMapButton.click();
+      location.hash = `#tree=${key}`;
+    }, FIXTURE_TREE.hashKey);
     await expect.poll(() => page.evaluate(() => state.selected?.type ?? null)).toBe("tree");
-    await page.waitForFunction(() => selectedNavigationHeadingUpActive() || true);
     await dragMap(page, box, -140, -90);
     await expect.poll(() => page.evaluate(() => state.freePan)).toBe(true);
     await page.evaluate(() => goToInitialView());
     await expect.poll(() => page.evaluate(() => state.selected == null)).toBe(true);
-    await expect.poll(() => page.evaluate(() => walkingRingOpacity() === 1 && !markerGroupingPaused()), { message: "the ring and the pins are back on Nearby" }).toBe(true);
+    await expect.poll(() => page.evaluate(() => walkingRingOpacity() === 1 && !markerGroupingPaused() && !_markerPauseSources.has("pan")), { message: "the ring and the pins are back on Nearby" }).toBe(true);
   });
 
   test("Back to route works from the keyboard and hands focus to the map", async ({ page }) => {
