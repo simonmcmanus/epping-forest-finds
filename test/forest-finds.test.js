@@ -20390,6 +20390,71 @@ test("without a pivot the same big deliberate zoom still eases the camera centre
     `the centre-eased arc throws an off-centre marker out of its band: ${Math.min(...ys)}..${Math.max(...ys)}`);
 });
 
+// Issue #788: E2E specs must assert behaviour (a ring is drawn, an edge is thinner than the resting
+// tile's border, a fill equals a page token) rather than pin literal computed CSS values, so a style
+// tweak does not force test edits. This guard reads spec source by design (the issue asked for it);
+// it is the one allowed exception to "tests never assert source text".
+// An offender is a string literal (single, double or backtick quoted) holding a CSS colour function
+// (rgb(, rgba(, hsl(, hsla()), a hex colour (#rgb, #rrggbb, #rrggbbaa) or a px length such as "2px",
+// "0 0 0 2px rgba(...)" or "inset 0 0 0 1px ...", anywhere inside the string.
+// Allowlist, exactly:
+//  - a literal that is an argument of a `setProperty(` call (it feeds a value in, asserts nothing);
+//  - a literal on the right-hand side of a canvas `fillStyle =` assignment (same reason);
+//  - the focus-ring line tagged `computed-style-literal: focus-ring`, once each in
+//    33-community-verification.spec.js and 02-overview.spec.js (the 2px ring is the documented design value);
+//  - a literal assigned to an element's `.style.*` / `.style.cssText`, or passed to `addStyleTag(` (inputs
+//    handed to the page, never compared with computed output);
+//  - the first argument of `test(`, `test.describe(`, `test.step(` (a title) and of `matchMedia(` (a query);
+//  - comment-only lines; a hex colour must contain an a-f digit, so ids such as "Tree #900004" are not colours.
+// The contrast allowlist is empty.
+test("E2E specs pin no literal computed colour or length outside the focus-ring and contrast allowlist (issue #788)", () => {
+  const dir = path.join(__dirname, "e2e");
+  const stringRe = /(["'`])((?:\\.|(?!\1)[^\\])*)\1/g;
+  const cssValueRe = /\b(?:rgba?|hsla?)\(|-?\d*\.?\d+px\b|#(?=[0-9a-f]*[a-f])(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3})\b/i;
+  const focusRing = { "33-community-verification.spec.js": 1, "02-overview.spec.js": 1 };
+  const callArgRange = (line, name) => {
+    const ranges = [];
+    let from = 0;
+    for (;;) {
+      const at = line.indexOf(name, from);
+      if (at < 0) return ranges;
+      let depth = 0;
+      let end = line.length;
+      for (let k = at + name.length - 1; k < line.length; k++) {
+        if (line[k] === "(") depth++;
+        else if (line[k] === ")" && --depth === 0) { end = k; break; }
+      }
+      ranges.push([at + name.length, end]);
+      from = at + name.length;
+    }
+  };
+  const offenders = [];
+  const focusSeen = {};
+  for (const file of fs.readdirSync(dir).filter((f) => f.endsWith(".spec.js")).sort()) {
+    fs.readFileSync(path.join(dir, file), "utf8").split("\n").forEach((line, i) => {
+      if (/^\s*(?:\/\/|\/\*|\*)/.test(line)) return;
+      const inputArgs = [...callArgRange(line, "setProperty("), ...callArgRange(line, "addStyleTag("), ...callArgRange(line, "matchMedia(")];
+      const fill = /fillStyle\s*=|\.style(?:\.\w+|\[[^\]]+\])\s*=/.exec(line);
+      let flagged = false;
+      for (const m of line.matchAll(stringRe)) {
+        if (!cssValueRe.test(m[2])) continue;
+        const at = m.index;
+        if (/(?:\btest|\bdescribe|\bstep)(?:\.\w+)*\(\s*$/.test(line.slice(0, at))) continue;
+        if (inputArgs.some(([s0, e0]) => at >= s0 && at < e0)) continue;
+        if (fill && at > fill.index) continue;
+        flagged = true;
+      }
+      if (!flagged) return;
+      if (/computed-style-literal:\s*focus-ring/.test(line) && focusRing[file]) {
+        focusSeen[file] = (focusSeen[file] || 0) + 1;
+        if (focusSeen[file] <= focusRing[file]) return;
+      }
+      offenders.push(`${file}:${i + 1}: ${line.trim().slice(0, 100)}`);
+    });
+  }
+  assert.deepEqual(offenders, [], `literal computed CSS in E2E specs:\n${offenders.join("\n")}`);
+});
+
 runRegisteredTests().catch((error) => {
   console.error(error);
   process.exitCode = 1;

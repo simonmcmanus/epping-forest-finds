@@ -8,6 +8,18 @@
 
 const { test, expect } = require("@playwright/test");
 const { skipOnboarding, gotoAndWaitForMap } = require("./helpers");
+
+// Resolve a CSS colour the way the page would: through a probe element's computed colour.
+const pageColour = (page, css) => page.evaluate((value) => {
+  const probe = document.createElement("span");
+  probe.style.color = value;
+  document.body.appendChild(probe);
+  const resolved = getComputedStyle(probe).color;
+  probe.remove();
+  return resolved;
+}, css);
+const token = (page, name) => pageColour(page, `var(--${name})`);
+const transparent = (page) => pageColour(page, "transparent");
 const { buildInventory } = require("../../scripts/report/map-inventory.js");
 const { formatCount, readCounts } = require("../../scripts/count-datasets.js");
 
@@ -174,11 +186,12 @@ test.describe("the marketing homepage", () => {
     await page.goto("/");
     const hero = page.locator(".hero .cta-btn");
     await expect(hero).toHaveCount(2);
-    const filled = await hero.evaluateAll((buttons) =>
-      buttons.filter((button) => getComputedStyle(button).backgroundColor !== "rgba(0, 0, 0, 0)").length);
+    const none = await transparent(page);
+    const filled = await hero.evaluateAll((buttons, none) =>
+      buttons.filter((button) => getComputedStyle(button).backgroundColor !== none).length, none);
     expect(filled).toBe(1);
-    await expect(hero.filter({ hasText: "Keep me in the loop" })).toHaveCSS("background-color", "rgb(255, 255, 255)");
-    await expect(hero.filter({ hasText: "Read the latest Ledger" })).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await expect(hero.filter({ hasText: "Keep me in the loop" })).toHaveCSS("background-color", await token(page, "surface"));
+    await expect(hero.filter({ hasText: "Read the latest Ledger" })).toHaveCSS("background-color", await transparent(page));
   });
 
   test("explains what the app is without needing JavaScript", async ({ browser }) => {

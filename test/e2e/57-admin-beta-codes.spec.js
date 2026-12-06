@@ -1,5 +1,5 @@
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding } = require("./helpers");
+const { skipOnboarding, waitForFrames } = require("./helpers");
 
 const TRACKS = { locations: [], clicks: [], meta: { storeName: "tracking-test", context: "test", windowDays: 30 } };
 
@@ -219,7 +219,7 @@ test.describe("Admin beta page", () => {
     await expect(confirm).toHaveAttribute("aria-disabled", "true");
     await expect(confirm).toHaveCSS("opacity", "0.55");
     await confirm.click({ force: true });
-    await page.waitForTimeout(150);
+    await waitForFrames(page, 10);
     expect(revokes).toBe(1);
     release();
     await expect(panel.locator("li").nth(1)).toContainText(/revoked/);
@@ -348,7 +348,7 @@ test.describe("Admin beta page", () => {
     await expect(panel.locator("li")).toHaveCount(3);
     const button = panel.getByRole("button", { name: "Share link for b345f" });
     await button.click();
-    await page.waitForTimeout(150);
+    await waitForFrames(page, 10);
     await expect(panel.locator("#adminBetaStatus")).toHaveText("");
     await expect(button).toBeFocused();
   });

@@ -1,4 +1,5 @@
 const { test, expect } = require("@playwright/test");
+const { waitForFrames } = require("./helpers");
 
 // /beta/<code> is a standalone page outside the app. Auth0 and the redeem function are mocked at the network edge.
 async function mockMe(page, signedIn) {
@@ -109,7 +110,7 @@ test.describe("Beta sign-in page", () => {
     trackRedeem(page, 409, { error: "That beta link has already been used." });
     await page.goto("/beta/a234e");
     await expect(page.getByRole("status")).toContainText("That beta link has already been used.");
-    await page.waitForTimeout(500);
+    await waitForFrames(page, 30);
     expect(new URL(page.url()).pathname).toBe("/beta/a234e");
   });
 
@@ -126,7 +127,7 @@ test.describe("Beta sign-in page", () => {
     page.on("request", (r) => { if (new URL(r.url()).pathname.startsWith("/api/")) apiCalls.push(r.url()); });
     await page.goto("/beta/AB");
     await expect(page.getByRole("status")).toContainText("That beta link isn't valid.");
-    await page.waitForTimeout(300);
+    await waitForFrames(page, 20);
     expect(apiCalls).toEqual([]);
   });
 
