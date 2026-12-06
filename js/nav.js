@@ -3203,6 +3203,12 @@ function recentreMap() {
   });
 }
 
+// A selected place takes every map gesture (wheel, trackpad pinch, two fingers) as free pan without a drag first,
+// so zooming it never refits it back, and the way back is offered.
+function selectedPlaceTakesGestures() {
+  return Boolean(selectedCompassTarget() && freePanEligible());
+}
+
 function setupMapCanvasHandlers() {
   if (els.recentreMapButton) els.recentreMapButton.addEventListener("click", recentreMap);
   els.canvas.addEventListener("pointerdown", (event) => {
@@ -3237,8 +3243,8 @@ function setupMapCanvasHandlers() {
       // Filters/Settings/Report keep drawing the same walking-radius circle behind them, so the
       // pinch that resizes it works there too -- refreshNearbyRadiusView already knows not to
       // blow those screens' own content away when it re-derives the view.
-      if (state.freePan && freePanEligible()) {
-        // A panned map: the pinch zooms the map about the fingers, and free pan carries on.
+      if ((state.freePan || selectedPlaceTakesGestures()) && freePanEligible()) {
+        // A panned map (or a selected place): the pinch zooms the map about the fingers, and free pan carries on.
         if (state.activePointers.size === 2) {
           startFreePanPinch("pointers", currentPinchMidpoint(), currentPinchDistance());
         }
@@ -3417,7 +3423,7 @@ function setupMapCanvasHandlers() {
     const pixels = clamp(normalizeWheelPixels(event), -300, 300);
     if (!pixels) return;
     const rate = WHEEL_RADIUS_RATE_PER_PIXEL * (event.ctrlKey ? TRACKPAD_PINCH_RATE_MULTIPLIER : 1);
-    if (state.freePan) {
+    if (state.freePan || selectedPlaceTakesGestures()) {
       // A panned map zooms where the cursor is; the pins wait for it and are scanned once it stops.
       beginFreePan();
       zoomAt(Math.exp(-pixels * rate), canvasPoint(event));
@@ -3431,7 +3437,7 @@ function setupMapCanvasHandlers() {
   // from zooming the page itself; here they resize the ring instead, on the same screens the
   // wheel does. Safari alone fires them, so on every other browser these never run.
   els.canvas.addEventListener("gesturestart", (event) => {
-    if (state.freePan && freePanEligible() && !state.anchoredDragHold) {
+    if ((state.freePan || selectedPlaceTakesGestures()) && freePanEligible() && !state.anchoredDragHold) {
       event.preventDefault();
       startFreePanPinch("gesture", canvasPoint(event), 1);
       armFreePanGestureWatchdog();

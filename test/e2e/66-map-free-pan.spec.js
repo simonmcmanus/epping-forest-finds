@@ -2015,4 +2015,76 @@ test.describe("Free pan on a selected place", () => {
       }
     });
   });
+  // Every map gesture takes a selected place's camera without a drag first, and zooming it never refits it back.
+  test("a wheel on a selected place with no drag first zooms about the cursor, shows the control and stays through a GPS fix", async ({ page, context }) => {
+    const box = await openSelectedPlace(page);
+    await expect(recentre(page)).toBeHidden();
+    const before = await page.evaluate(() => state.viewport.scale);
+    const cursor = { x: box.x + box.width * 0.6, y: box.y + box.height * 0.3 };
+    const world = await page.evaluate((c) => { const p = canvasPoint({ clientX: c.x, clientY: c.y }); return screenToWorld(p.x, p.y); }, cursor);
+    await page.mouse.move(cursor.x, cursor.y);
+    await page.mouse.wheel(0, -300);
+    await expect.poll(() => page.evaluate((sc) => state.viewport.scale > sc * 1.1, before)).toBe(true);
+    await expect.poll(() => page.evaluate(() => state.zoomChase == null)).toBe(true);
+    const dpr = await page.evaluate(() => pixelRatio());
+    const want = await page.evaluate((c) => canvasPoint({ clientX: c.x, clientY: c.y }), cursor);
+    expect(apart(await page.evaluate((w) => worldToScreen(w), world), want) / dpr, "the ground under the cursor stays under it").toBeLessThan(4);
+    await expect(recentre(page)).toBeVisible();
+    expect(await page.evaluate(() => state.freePan)).toBe(true);
+    const zoomed = await page.evaluate(() => ({ ...state.viewport }));
+    const fixBefore = await page.evaluate(() => state.userLocation.point.y);
+    await context.setGeolocation({ ...FOREST_LOCATION, latitude: FOREST_LOCATION.latitude + 0.0004 });
+    await expect.poll(() => page.evaluate(() => state.userLocation.point.y)).not.toBe(fixBefore);
+    await waitForFrames(page, 40);
+    const after = await page.evaluate(() => ({ ...state.viewport, free: state.freePan }));
+    expect(after.free).toBe(true);
+    expect(Math.abs(after.scale / zoomed.scale - 1)).toBeLessThan(0.001);
+    expect(Math.abs(after.tx - zoomed.tx)).toBeLessThan(2);
+    expect(Math.abs(after.ty - zoomed.ty)).toBeLessThan(2);
+
+    // Recentre after a zoom returns to the selection framing.
+    await recentre(page).click();
+    await expect(recentre(page)).toBeHidden();
+    await expect.poll(() => page.evaluate(() => state.viewportAnimationTo == null && !state.freePan)).toBe(true);
+    expect(await framesPlaceAndUser(page), "the place and the user are framed again").toBe(true);
+    expect(await page.evaluate(() => state.viewport.scale)).toBeLessThan(zoomed.scale);
+  });
+
+  test("a two-finger pinch on a selected place with no drag first zooms about the midpoint and shows the control", async ({ page }) => {
+    await openSelectedPlace(page);
+    await expect(recentre(page)).toBeHidden();
+    const touch = (steps) => page.evaluate((list) => {
+      const canvas = els.canvas;
+      canvas.setPointerCapture = () => {};
+      canvas.releasePointerCapture = () => {};
+      const rect = canvas.getBoundingClientRect();
+      for (const [type, id, dx, dy] of list) {
+        canvas.dispatchEvent(new PointerEvent(type, {
+          pointerId: id, clientX: rect.left + rect.width / 2 + dx, clientY: rect.top + rect.height * 0.3 + dy,
+          bubbles: true, cancelable: true, pointerType: "touch",
+        }));
+      }
+    }, steps);
+    const mid = (dx, dy) => page.evaluate(([x, y]) => {
+      const rect = els.canvas.getBoundingClientRect();
+      return { x: rect.left + rect.width / 2 + x, y: rect.top + rect.height * 0.3 + y };
+    }, [dx, dy]);
+    const before = await page.evaluate(() => state.viewport.scale);
+    const centre = await mid(0, 0);
+    const world = await page.evaluate((c) => { const p = canvasPoint({ clientX: c.x, clientY: c.y }); return screenToWorld(p.x, p.y); }, centre);
+    await touch([["pointerdown", 6101, -30, 0], ["pointerdown", 6102, 30, 0]]);
+    await touch([["pointermove", 6102, 60, 0], ["pointermove", 6101, -60, 0], ["pointermove", 6102, 90, 0], ["pointermove", 6101, -90, 0]]);
+    await waitForFrames(page, 3);
+    expect(await page.evaluate((sc) => ({ big: state.viewport.scale > sc * 1.5, free: state.freePan }), before)).toEqual({ big: true, free: true });
+    const dpr = await page.evaluate(() => pixelRatio());
+    const want = await page.evaluate((c) => canvasPoint({ clientX: c.x, clientY: c.y }), centre);
+    expect(apart(await page.evaluate((w) => worldToScreen(w), world), want) / dpr, "the ground under the midpoint stays under it").toBeLessThan(6);
+    await touch([["pointerup", 6102, 90, 0], ["pointerup", 6101, -90, 0]]);
+    await expect(recentre(page)).toBeVisible();
+    expect(await page.evaluate(() => state.selected?.type)).toBe("tree");
+    await recentre(page).click();
+    await expect(recentre(page)).toBeHidden();
+    await expect.poll(() => page.evaluate(() => state.viewportAnimationTo == null && !state.freePan)).toBe(true);
+    expect(await framesPlaceAndUser(page), "the place and the user are framed again").toBe(true);
+  });
 });
