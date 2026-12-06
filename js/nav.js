@@ -947,8 +947,6 @@ function setupPwa() {
       .then(() => caches.keys())
       .then(keys => {
         const { appVer, dataVer, versionString } = cacheVersionLabel(keys);
-        const swVerEl = document.getElementById("sw-version");
-        if (swVerEl) swVerEl.textContent = versionString;
         state.swVersion = versionString;
         state.appCacheVersion = appVer;
         state.dataCacheVersion = dataVer;
@@ -1093,6 +1091,14 @@ function setupReportKeyboardAvoidance() {
   if (!window.visualViewport) return;
   window.visualViewport.addEventListener("resize", handleReportViewportChange);
   window.visualViewport.addEventListener("scroll", handleReportViewportChange);
+  // iOS Safari can close the keyboard without a final visualViewport event (or fire it before the
+  // layout settles), leaving the sheet raised and the map canvas at its keyboard-open height. When a
+  // text field loses focus, re-read the viewport once the keyboard has had time to animate away.
+  document.addEventListener("focusout", (event) => {
+    if (!event.target?.matches?.("#mapSearchInput, #reportDetails")) return;
+    if (!els.inspector?.classList.contains("keyboard-avoiding")) return;
+    [0, 350].forEach((delay) => setTimeout(() => requestAnimationFrame(handleReportViewportChange), delay));
+  });
 }
 
 function handleReportViewportChange() {
@@ -1119,30 +1125,39 @@ function clearReportKeyboardInset() {
   if (!els.inspector || !els.inspector.classList.contains("keyboard-avoiding")) return;
   els.inspector.classList.remove("keyboard-avoiding");
   els.inspector.style.removeProperty("--keyboard-inset");
+  // The stage may have been measured while the keyboard was up and no window resize follows on iOS,
+  // so re-measure the canvas now that the sheet is back in place. Only the size and a redraw: a
+  // refit here would override the framing of a place the user just opened from the search results.
+  requestAnimationFrame(() => {
+    resizeCanvas();
+    requestDraw();
+  });
 }
 
 function setupResizeHandler() {
   updateFilterUi();
-  window.addEventListener("resize", () => {
-    const activeNavTab = document.querySelector(".inspector-actions > .screen-active");
-    if (activeNavTab) navHighlightPosition(activeNavTab);
-    resizeCanvas();
-    if (state.bounds) {
-      if (typeof headingUpActive === "function" && headingUpActive()) {
-        // A resize changes the room the fit solves against, so it refits outright: the compass
-        // follow's hold band would keep the old scale, and the fit is never animated.
-        // A secondary screen holds the camera, so there it keeps the plain (guarded) call.
-        alignHeadingUpNavigationViewport(secondaryScreenActive() || state.freePan ? {} : { force: true, animate: false });
-      } else if (state.userLocation && selectedCompassTarget()) {
-        ensureUserAndSelectionVisible({ animate: true, durationMs: 360 });
-      } else if (state.userLocation && (isOverviewScreenActive() || secondaryScreenActive())) {
-        ensureOverviewTargetsVisible({ animate: false });
-      } else {
-        fitToBounds(false);
-      }
+  window.addEventListener("resize", refreshStageLayout);
+}
+
+function refreshStageLayout() {
+  const activeNavTab = document.querySelector(".inspector-actions > .screen-active");
+  if (activeNavTab) navHighlightPosition(activeNavTab);
+  resizeCanvas();
+  if (state.bounds) {
+    if (typeof headingUpActive === "function" && headingUpActive()) {
+      // A resize changes the room the fit solves against, so it refits outright: the compass
+      // follow's hold band would keep the old scale, and the fit is never animated.
+      // A secondary screen holds the camera, so there it keeps the plain (guarded) call.
+      alignHeadingUpNavigationViewport(secondaryScreenActive() || state.freePan ? {} : { force: true, animate: false });
+    } else if (state.userLocation && selectedCompassTarget()) {
+      ensureUserAndSelectionVisible({ animate: true, durationMs: 360 });
+    } else if (state.userLocation && (isOverviewScreenActive() || secondaryScreenActive())) {
+      ensureOverviewTargetsVisible({ animate: false });
+    } else {
+      fitToBounds(false);
     }
-    requestDraw();
-  });
+  }
+  requestDraw();
 }
 
 function setupInspectorHandlers() {
@@ -1189,18 +1204,6 @@ function setupInspectorHandlers() {
   if (els.compassCalibrationBannerDismiss) {
     els.compassCalibrationBannerDismiss.addEventListener("click", () => {
       if (typeof dismissCompassCalibrationPrompt === "function") dismissCompassCalibrationPrompt();
-    });
-  }
-
-  if (els.eventNearbyBannerOpen) {
-    els.eventNearbyBannerOpen.addEventListener("click", () => {
-      if (typeof openEventNearbyBanner === "function") openEventNearbyBanner();
-    });
-  }
-
-  if (els.eventNearbyBannerDismiss) {
-    els.eventNearbyBannerDismiss.addEventListener("click", () => {
-      if (typeof hideEventNearbyBanner === "function") hideEventNearbyBanner();
     });
   }
 }
@@ -1465,6 +1468,10 @@ function setupSearchAndNavHandlers() {
     }
     const searchResult = event.target.closest("[data-search-type][data-search-key]");
     if (searchResult) {
+      // iOS leaves focus in the field when a button is tapped, which keeps the keyboard up over
+      // the opened place; release it first, as Enter does.
+      const searchInput = document.getElementById("mapSearchInput");
+      if (searchInput && document.activeElement === searchInput) searchInput.blur();
       openSearchResult(searchResult.dataset.searchType, searchResult.dataset.searchKey);
       return;
     }
@@ -2280,6 +2287,7 @@ function zoomGestureFloorMinutes() {
 // no pointerup/pointercancel/lostpointercapture, a Safari gesturestart with no gestureend, the
 // screen changing under it): without it the pins would stay hidden and the list stale for good.
 function endAllZoomGestures({ dropPointers = false } = {}) {
+  if (dropPointers) state.pinchHandover = null;
   setWalkingRadiusLimitFeedback(false);
   // A free-pan pinch whose end never arrives (its pointers are dropped below) lets the pins back.
   endFreePanPinch();
@@ -2855,6 +2863,10 @@ function releasePointerSafely(element, pointerId) {
 // back to one finger: without the latter, lifting one of two fingers left state.dragging false
 // while a finger was still on the glass, so the map went completely dead to that finger --
 // the user had to lift off entirely and start again.
+// After a radius pinch, the leftover finger drifts a little as the other lifts. It may not start a
+// pan (and so hide the ring) until it has travelled this far (CSS px).
+const PINCH_HANDOVER_SLOP_PX = 40;
+
 function beginMapDrag(clientX, clientY) {
   // A new drag also interrupts wheel light whose list has already settled.
   setWalkingRadiusLimitFeedback(false);
@@ -3164,6 +3176,7 @@ function setupMapCanvasHandlers() {
       state.multiTouchOccurred = true;
       state.dragging = false;
       state.anchoredDragHold = false;
+      state.pinchHandover = null;
       els.canvas.classList.remove("dragging");
       // Filters/Settings/Report keep drawing the same walking-radius circle behind them, so the
       // pinch that resizes it works there too -- refreshNearbyRadiusView already knows not to
@@ -3200,6 +3213,13 @@ function setupMapCanvasHandlers() {
     if (state.pinchActive) {
       updateNearbyRadiusPinch();
       return;
+    }
+
+    if (state.pinchHandover) {
+      const origin = state.pinchHandover;
+      if (Math.hypot(event.clientX - origin.x, event.clientY - origin.y) <= PINCH_HANDOVER_SLOP_PX) return;
+      state.pinchHandover = null;
+      beginMapDrag(event.clientX, event.clientY);
     }
 
     if (!state.dragging) return;
@@ -3260,10 +3280,12 @@ function setupMapCanvasHandlers() {
   function endMapPointer(event) {
     state.activePointers.delete(event.pointerId);
     releasePointerSafely(els.canvas, event.pointerId);
+    const wasRingPinch = state.pinchActive;
     if (state.activePointers.size < 2) {
       endNearbyRadiusPinch();
       endFreePanPinch();
     }
+    if (state.activePointers.size === 0) state.pinchHandover = null;
 
     if (state.activePointers.size === 1) {
       // Dropped from a multi-touch gesture back to one finger. That finger is still down and
@@ -3272,6 +3294,11 @@ function setupMapCanvasHandlers() {
       // stays as it is: this gesture already counts as a drag, never a tap.
       const [remaining] = Array.from(state.activePointers.values());
       state.moved = true;
+      if (wasRingPinch) {
+        // A radius pinch only resizes the ring: the leftover finger must not pan until it clearly moves.
+        state.pinchHandover = { x: remaining.x, y: remaining.y };
+        return;
+      }
       beginMapDrag(remaining.x, remaining.y);
       return;
     }

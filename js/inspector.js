@@ -843,6 +843,7 @@ function selectOverview(animate = false) {
   const categoryLabel = nearbyCategoryLabel();
   els.inspectorTitle.textContent = categoryLabel ? `Nearby ${categoryLabel}` : "Nearby";
   const listHtml = overviewNearestListHtml();
+  nearbyCueSettle();
   const nearestSummary = `${listHtml}${nearbyMissingToggleHtml()}`;
   els.inspectorType.textContent = overviewHeadingText();
   const listKey = listHtml.replace(/<span class="walk-time">[^<]*<\/span>/, "");
@@ -1083,6 +1084,91 @@ function isOverviewScreenActive() {
   return !state.selected && (!state.filterScreenOpen || mapSetupModalActive()) && !state.searchScreenOpen;
 }
 
+// --- Nearby cue: a quiet in-list pointer at one row ---
+// Replaces the old full-width "You're next to a tree" and "event on now" overlays. The cue teaches how the
+// Nearby list works (the row to tap is in the list, with its own points) instead of interrupting the screen:
+// the row keeps its normal layout and gains a light accent edge and one line of text. It exists only while the
+// Nearby list is on screen and fades with the first of: tapping a row, leaving the cue's own timer.
+const NEARBY_CUE_MS = 15000;
+let nearbyCue = null; // { kind, type, key, text, topOnly, target, onShown, onOpen, onClear, shown }
+let nearbyCueTimer = null;
+
+// Asks for a cue on the row (type, key). Returns true only once that row was actually drawn with it: the
+// Nearby list is on screen, the row is in the list and, for topOnly, is its first row. `onShown` runs then, so
+// "seen" and "alerted" bookkeeping only counts cues the user could see.
+function nearbyCueRequest(cue) {
+  if (!isOverviewScreenActive()) return false;
+  if (nearbyCue && nearbyCue.shown) return false; // one cue at a time: the next fix asks again once it has gone
+  // A fix that cannot draw the cue (the row is not in the list, or not first) must not rebuild the list for nothing.
+  if (!nearbyCueRowIsListed(cue)) return false;
+  nearbyCueClear();
+  nearbyCue = { ...cue, shown: false };
+  selectOverview();
+  const shown = Boolean(nearbyCue && nearbyCue.shown);
+  if (!shown) nearbyCue = null;
+  // A cue below the fold is no use: bring its row into view, once, but never move a list the reader has scrolled.
+  else if (els.inspectorBody && typeof els.inspectorBody.querySelector === "function") {
+    const scroller = els.inspector && typeof els.inspector.querySelector === "function" ? els.inspector.querySelector(".inspector-scroll") : null;
+    const row = scroller && scroller.scrollTop > 0 ? null : els.inspectorBody.querySelector(".nearest-item.is-cue");
+    if (row && typeof row.scrollIntoView === "function") row.scrollIntoView({ block: "nearest", behavior: "auto" });
+  }
+  return shown;
+}
+
+// Whether the cue's row is in the list as it would be drawn now (from the data, so a list not yet rebuilt for this
+// fix still answers truly): the first in-radius row for a topOnly cue, any displayed row otherwise.
+function nearbyCueRowIsListed(cue) {
+  if (cue.type !== "tree" && cue.type !== "landmark") return true;
+  const entries = headsUpSortedEntries(overviewItemsForActiveFilter()).slice(0, state.nearestItemsCount).filter((entry) => !entry.outOfRadius);
+  const keyOf = (entry) => entry.type === "tree" ? treeHashKey(entry.item) : entry.type === "landmark" ? placeHashKey(entry.item) : null;
+  return (cue.topOnly ? entries.slice(0, 1) : entries).some((entry) => entry.type === cue.type && keyOf(entry) === cue.key);
+}
+
+// Clears the cue (the tree-nudge toggle must not remove an event cue, so it names its own kind).
+// `onlyKind` ("nudge", "event" or "adventure") clears just that kind of cue.
+function nearbyCueClear(onlyKind) {
+  if (onlyKind && nearbyCue && nearbyCue.kind !== onlyKind) return;
+  clearTimeout(nearbyCueTimer);
+  const gone = nearbyCue;
+  nearbyCue = null;
+  if (gone && gone.shown && typeof gone.onClear === "function") gone.onClear(Boolean(gone.opened));
+  const body = typeof els !== "undefined" && els.inspectorBody;
+  if (!body || typeof body.querySelectorAll !== "function") return;
+  body.querySelectorAll(".nearest-item.is-cue").forEach((row) => row.classList.remove("is-cue"));
+  body.querySelectorAll(".nearest-cue").forEach((el) => el.remove());
+}
+
+// Called once per list build: a cue that was on screen but whose row is no longer drawn with it (the tree stopped
+// being the top row, the event left the list) is over, so it must not keep blocking the next cue.
+function nearbyCueSettle() {
+  if (!nearbyCue || !nearbyCue.shown) return;
+  if (nearbyCue.emitted) { nearbyCue.emitted = false; return; }
+  nearbyCueClear();
+}
+
+// The reader opened the cued row: the cue's own "start" runs, then the cue is over.
+function nearbyCueOpened(type, key) {
+  const cue = nearbyCue;
+  if (cue && cue.shown && cue.type === type && cue.key === key) {
+    cue.opened = true;
+    if (typeof cue.onOpen === "function") cue.onOpen();
+  }
+  nearbyCueClear();
+}
+
+// Called while the list's rows are built (renderNearestItemsHtml): the class and line for this row, if it is the one.
+function nearbyCueForRow(type, key, isTop) {
+  const cue = nearbyCue;
+  if (!cue || cue.type !== type || cue.key !== key || (cue.topOnly && !isTop) || !isOverviewScreenActive()) return null;
+  cue.emitted = true;
+  if (!cue.shown) {
+    cue.shown = true;
+    nearbyCueTimer = setTimeout(nearbyCueClear, NEARBY_CUE_MS);
+    if (typeof cue.onShown === "function") cue.onShown();
+  }
+  return { cls: " is-cue", html: `<span class="nearest-cue">${escapeHtml(cue.text)}</span>` };
+}
+
 // --- Screen transition ---
 
 let _transitionSnapshot = null;
@@ -1215,6 +1301,8 @@ function drawInspectorIconMotion(motion) {
 }
 
 function setInspectorSelectionChrome({ emoji, titleLink = null, showBack, captureSnapshot = true, preserveNavHighlight = false }) {
+  // Any screen that is not the Nearby list ends a Nearby cue (Search, Settings, Report, a selected place).
+  if (nearbyCue && !isOverviewScreenActive()) nearbyCueClear();
   // Cancel any in-flight transition and capture a fresh snapshot before DOM changes
   if (_transitionAnimation) {
     _transitionAnimation.cancel();
@@ -1314,6 +1402,7 @@ function focusOverviewItem(type, key) {
     setStatus("Use my location first.");
     return;
   }
+  nearbyCueOpened(type, key);
   state.clusterZoomed = false;
   // The Nearby list only offers members of the expanded group, so a list pick is always one of them.
   const pickGroup = state.clusterExpanded;

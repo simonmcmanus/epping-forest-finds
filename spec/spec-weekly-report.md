@@ -651,7 +651,10 @@ still fails. Gate, live wait and dedupe apply unchanged.
   2x phones; pin numbers follow reading order (events "This week" then "Coming up", then businesses, road, grazing)
   and match the page. `render_report.py` writes it beside the edition
   page using `scripts/report/png_map.py`, which draws the forest outline, towns and numbered pins with the
-  standard library only (no imaging dependency), and the weekly Ledger commits it with the page. When the
+  standard library only (no imaging dependency; text is set in Liberation Sans, committed under
+  `assets/fonts/` with its OFL licence and read by `scripts/report/ttf_glyphs.py`). Town labels move to the
+  first free side of their dot and pins sharing a spot are nudged apart (at most 14 map units, with a short
+  leader), so labels and pins do not cover each other, and the weekly Ledger commits it with the page. When the
   PNG is in the checkout the script also waits for its public URL to return 200 before sending (same
   interval and timeout as the page). Editions published before the PNG existed (for example 2026-11-28)
   have none: the email then omits the image and keeps the full text and the "Read online" link.

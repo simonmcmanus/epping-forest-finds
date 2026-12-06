@@ -786,9 +786,8 @@ globalThis.__forestFindsTest = {
   eventStatusLabel,
   eventAlertEnabled,
   checkEventProximityAlert,
-  showEventNearbyBanner,
-  hideEventNearbyBanner,
-  openEventNearbyBanner,
+  nearbyCueRequest,
+  nearbyCueClear,
   placeHashKey,
   findPlaceByHashKey,
   focusOverviewItem,
@@ -921,6 +920,16 @@ globalThis.__forestFindsTest = {
   communityRelativeDay,
   communityPointsChipFor,
   communityNudgeDecision,
+  communityNudgeShow,
+  invalidateOverviewListKey,
+  communityAdventureCueText,
+  communityNudgeDismiss,
+  setInspectorSelectionChrome,
+  communityTreeTarget,
+  communityPayoutKind,
+  communityVerifyPoints,
+  communityPointsPhrase,
+  communityNudgeCueText,
   communityProximityTier,
   communityQuietSub,
   communityPendingScore,
@@ -12992,7 +13001,8 @@ test("beta-only tilt refreshes directional arrows while the 3D projection moves"
 
 test("changing the browse anchor outside setNearbyAnchor still moves the camera with it", () => {
   resetData(app);
-  app.state.userLocation = makePoint(app, 51.665, 0.045);
+  app.state.farFromForest = false;
+  app.state.userLocation = makePoint(app, 51.6612, 0.0431);
   app.state.trees.push({ id: "t1", commonName: "Oak", ...makePoint(app, 51.6653, 0.045) });
   app.selectOverview();
   app.prepareCanvasForDraw();
@@ -14369,7 +14379,8 @@ test("moving the nearby browse anchor reframes the same view instead of zooming 
 // Nearby screen sits when the phone is held up.
 function enterNearby3D(app) {
   resetData(app);
-  app.state.userLocation = makePoint(app, 51.665, 0.045);
+  app.state.farFromForest = false;
+  app.state.userLocation = makePoint(app, 51.6612, 0.0431);
   app.state.trees.push(
     { id: "t1", commonName: "Oak", ...makePoint(app, 51.6653, 0.045) },
     { id: "t2", commonName: "Beech", ...makePoint(app, 51.6648, 0.0455) }
@@ -14708,7 +14719,8 @@ function recordingCtx() {
 
 test("moving the nearby point holds the circle still on screen and slides the map behind it", () => {
   resetData(app);
-  app.state.userLocation = makePoint(app, 51.665, 0.045);
+  app.state.farFromForest = false;
+  app.state.userLocation = makePoint(app, 51.6612, 0.0431);
   app.state.trees.push({ id: "t1", commonName: "Oak", ...makePoint(app, 51.6653, 0.045) });
   app.selectOverview();
   app.ensureOverviewTargetsVisible({ animate: false, force: true });
@@ -14751,7 +14763,8 @@ test("moving the nearby point holds the circle still on screen and slides the ma
 
 test("while the map slides to a new browse spot the old pins are frozen and the new set arrives once, in the shared reveal", () => {
   resetData(app);
-  app.state.userLocation = makePoint(app, 51.665, 0.045);
+  app.state.farFromForest = false;
+  app.state.userLocation = makePoint(app, 51.6612, 0.0431);
   app.state.trees.push({ id: "t1", commonName: "Oak", ...makePoint(app, 51.6653, 0.045) });
   app.selectOverview();
   assert.equal(app.markerGroupingPaused(), false);
@@ -14774,7 +14787,8 @@ test("while the map slides to a new browse spot the old pins are frozen and the 
 
 test("relocating again mid-slide continues from what is on screen", () => {
   resetData(app);
-  app.state.userLocation = makePoint(app, 51.665, 0.045);
+  app.state.farFromForest = false;
+  app.state.userLocation = makePoint(app, 51.6612, 0.0431);
   app.state.trees.push({ id: "t1", commonName: "Oak", ...makePoint(app, 51.6653, 0.045) });
   app.selectOverview();
 
@@ -14994,7 +15008,8 @@ test("the nearby list reads from the browsed spot on the Filters screen too, not
 
 test("no off-ring arrow is drawn once the browse anchor moves away from the user", () => {
   resetData(app);
-  app.state.userLocation = makePoint(app, 51.665, 0.045);
+  app.state.farFromForest = false;
+  app.state.userLocation = makePoint(app, 51.6612, 0.0431);
   app.state.trees.push({ id: "t1", recordNumber: 1, commonName: "Oak", ...makePoint(app, 51.6653, 0.045) });
   const anchor = makePoint(app, 51.66, 0.033);
   app.setNearbyAnchor(anchor.latitude, anchor.longitude, anchor.point);
@@ -15723,60 +15738,68 @@ test("eventStatusLabel reports Happening now vs Upcoming", () => {
   assert.equal(app.eventStatusLabel({ startsAt: "2026-09-01T10:00:00Z" }, now), null);
 });
 
-test("a past event never reaches the proximity banner, even standing right on top of it", () => {
+// A live event as the Nearby list tells it: the event's own row gains the cue, and no overlay exists.
+function eventCueSetup(extra = {}) {
   resetData(app);
+  app.nearbyCueClear();
   app.state.overviewFilters = [];
   app.state.walkingDistanceMinutes = 10;
   app.state.eventNearbyAlertedIds = new Set();
-  app.state.eventNearbyBannerEventId = null;
-  app.els.eventNearbyBanner.hidden = true;
-  const now = Date.parse("2026-10-10T12:00:00Z");
-  app.state.landmarks.push({
-    id: "past-1", name: "Past market", dataSource: "event", categoryTags: ["event"],
-    startsAt: "2026-09-01T10:00:00Z", endsAt: "2026-09-01T16:00:00Z",
-    ...makePoint(app, 0, 0),
-  });
-  app.checkEventProximityAlert(0, 0, now);
-  assert.equal(app.els.eventNearbyBanner.hidden, true);
-});
-
-test("a live event within the walking radius opens the proximity banner exactly once per session", () => {
-  resetData(app);
-  app.state.overviewFilters = [];
-  app.state.walkingDistanceMinutes = 10;
-  app.state.eventNearbyAlertedIds = new Set();
-  app.state.eventNearbyBannerEventId = null;
-  app.els.eventNearbyBanner.hidden = true;
-  const now = Date.parse("2026-10-10T12:00:00Z");
+  app.state.farFromForest = false;
+  app.state.userLocation = makePoint(app, 0, 0);
   app.state.landmarks.push({
     id: "live-1", name: "Autumn Fair", dataSource: "event", categoryTags: ["event"],
     startsAt: "2026-10-10T10:00:00Z", endsAt: "2026-10-10T14:00:00Z",
-    ...makePoint(app, 0, 0),
+    ...makePoint(app, 0, 0), ...extra,
   });
+  app.selectOverview();
+}
+const EVENT_NOW = Date.parse("2026-10-10T12:00:00Z");
+const cueRows = () => app.els.inspectorBody.innerHTML.match(/<button class="nearest-item[^"]*is-cue[^"]*"[\s\S]*?<\/button>/g) || [];
 
-  app.checkEventProximityAlert(0, 0, now);
-  assert.equal(app.els.eventNearbyBanner.hidden, false);
-  assert.match(app.els.eventNearbyBannerText.textContent, /Autumn Fair is on now/);
-
-  app.els.eventNearbyBanner.hidden = true;
-  app.checkEventProximityAlert(0, 0, now);
-  assert.equal(app.els.eventNearbyBanner.hidden, true, "already-alerted events are never re-shown this session");
+test("a past event never gets a cue in the Nearby list, even standing right on top of it", () => {
+  eventCueSetup({ startsAt: "2026-09-01T10:00:00Z", endsAt: "2026-09-01T16:00:00Z" });
+  app.checkEventProximityAlert(0, 0, EVENT_NOW);
+  assert.equal(cueRows().length, 0);
 });
 
-test("a live event outside the walking radius or behind a disabled Events filter does not alert", () => {
-  resetData(app);
-  app.state.walkingDistanceMinutes = 5;
-  app.state.eventNearbyAlertedIds = new Set();
-  app.els.eventNearbyBanner.hidden = true;
-  const now = Date.parse("2026-10-10T12:00:00Z");
-  app.state.landmarks.push({
+test("a live event within the walking radius is pointed at on its Nearby row, once per session, with no overlay", () => {
+  eventCueSetup();
+  app.checkEventProximityAlert(0, 0, EVENT_NOW);
+  const rows = cueRows();
+  assert.equal(rows.length, 1, "exactly one row carries the cue");
+  assert.match(rows[0], /Autumn Fair/, "it is the event's own row");
+  assert.match(rows[0], /On now, \d+ min walk/);
+  assert.equal(app.state.eventNearbyAlertedIds.has("live-1"), true);
+
+  app.nearbyCueClear();
+  app.checkEventProximityAlert(0, 0, EVENT_NOW);
+  app.selectOverview();
+  assert.equal(cueRows().length, 0, "an already-pointed-at event is never cued again this session");
+});
+
+test("an event cue stays silent off the Nearby screen and is kept for when the list is back", () => {
+  eventCueSetup();
+  app.state.filterScreenOpen = true;
+  app.checkEventProximityAlert(0, 0, EVENT_NOW);
+  assert.equal(app.state.eventNearbyAlertedIds.has("live-1"), false, "nothing was shown, so nothing is spent");
+  app.state.filterScreenOpen = false;
+  app.selectOverview();
+  app.checkEventProximityAlert(0, 0, EVENT_NOW);
+  assert.equal(cueRows().length, 1, "back on Nearby the event is pointed at");
+});
+
+test("a live event outside the walking radius or behind a disabled Events filter is not cued", () => {
+  eventCueSetup();
+  app.state.landmarks[0] = {
     id: "far-1", name: "Far fair", dataSource: "event", categoryTags: ["event"],
     startsAt: "2026-10-10T10:00:00Z", endsAt: "2026-10-10T14:00:00Z",
     ...makePoint(app, 1, 0), // far outside any walking radius
-  });
-  app.state.overviewFilters = [];
-  app.checkEventProximityAlert(0, 0, now);
-  assert.equal(app.els.eventNearbyBanner.hidden, true, "outside the radius -- no alert");
+  };
+  app.state.walkingDistanceMinutes = 5;
+  app.selectOverview();
+  app.checkEventProximityAlert(0, 0, EVENT_NOW);
+  assert.equal(cueRows().length, 0, "outside the radius -- no cue");
 
   app.state.landmarks[0] = {
     id: "near-but-off-1", name: "Nearby but filtered out", dataSource: "event", categoryTags: ["event"],
@@ -15784,8 +15807,9 @@ test("a live event outside the walking radius or behind a disabled Events filter
     ...makePoint(app, 0, 0),
   };
   app.state.overviewFilters = ["trees"]; // Events explicitly not among the active filters
-  app.checkEventProximityAlert(0, 0, now);
-  assert.equal(app.els.eventNearbyBanner.hidden, true, "Events filter turned off -- no alert");
+  app.selectOverview();
+  app.checkEventProximityAlert(0, 0, EVENT_NOW);
+  assert.equal(cueRows().length, 0, "Events filter turned off -- no cue");
 });
 
 test("urlPartsForRouteValue routes a selected place to its own /find/<slug>/ page when it has one", () => {
@@ -16527,11 +16551,11 @@ test("bulk reads run a bounded number at a time, so a large ledger never opens a
   assert.ok(most > 1, "but they do run in parallel");
 });
 
-test("nudges: a card on any screen, a pulse on the tree's own page, and quiet otherwise", () => {
+test("nudges: a cue on the Nearby list, a pulse on the tree's own page, and quiet otherwise", () => {
   const now = 10 * 60 * 60 * 1000;
-  const base = { on: true, fixOk: true, isDefault: false, nearest: { metres: 6 }, target: "tree:1", alreadyReported: false, seenAt: 0, now, onThisTree: false, lastCardAt: 0 };
+  const base = { on: true, fixOk: true, isDefault: false, nearest: { metres: 6 }, target: "tree:1", alreadyReported: false, seenAt: 0, now, onThisTree: false, lastCueAt: 0 };
   const decide = (over) => app.communityNudgeDecision({ ...base, ...over });
-  assert.equal(decide({}), "card");
+  assert.equal(decide({}), "cue");
   assert.equal(decide({ onThisTree: true }), "pulse");
   assert.equal(decide({ on: false }), "none", "turned off");
   assert.equal(decide({ fixOk: false }), "none", "no accurate fix");
@@ -16540,9 +16564,175 @@ test("nudges: a card on any screen, a pulse on the tree's own page, and quiet ot
   assert.equal(decide({ nearest: null }), "none");
   assert.equal(decide({ alreadyReported: true }), "none", "already checked on this device");
   assert.equal(decide({ seenAt: now - 60 * 1000 }), "none", "asked about this tree within the day");
-  assert.equal(decide({ seenAt: now - 25 * 60 * 60 * 1000 }), "card", "a day later it may ask again");
-  assert.equal(decide({ lastCardAt: now - 60 * 1000 }), "none", "at most one card every ten minutes");
-  assert.equal(decide({ onThisTree: true, lastCardAt: now - 60 * 1000 }), "pulse", "the pulse ignores the card limits");
+  assert.equal(decide({ seenAt: now - 25 * 60 * 60 * 1000 }), "cue", "a day later it may ask again");
+  assert.equal(decide({ lastCueAt: now - 60 * 1000 }), "none", "at most one cue every ten minutes");
+  assert.equal(decide({ onThisTree: true, lastCueAt: now - 60 * 1000 }), "pulse", "the pulse ignores the cue limits");
+});
+
+test("a tree you are really close to is pointed at on the Nearby list's top row with the points it earns, and only when it is the top row", () => {
+  resetData(app);
+  app.nearbyCueClear();
+  app.state.farFromForest = false;
+  app.state.userLocation = makePoint(app, 51.6612, 0.0431);
+  app.state.trees.push({ id: "close-tree", commonName: "Oak", latinName: "Quercus", ...makePoint(app, 51.66125, 0.0431) });
+  app.state.trees.push({ id: "other-tree", commonName: "Beech", latinName: "Fagus", ...makePoint(app, 51.6627, 0.0431) });
+  app.selectOverview();
+  const top = app.state.trees[0];
+  const shown = app.communityNudgeShow(top);
+  assert.equal(shown, true);
+  const rows = app.els.inspectorBody.innerHTML.match(/<button class="nearest-item[^"]*is-cue[^"]*"[\s\S]*?<\/button>/g) || [];
+  assert.equal(rows.length, 1);
+  assert.match(rows[0], /You(?:'|&#039;)re really close, earn \d+ points? now/);
+  const earns = app.communityVerifyPoints(app.communityPayoutKind(app.communityTreeTarget(top)));
+  assert.ok(rows[0].includes(`earn ${app.communityPointsPhrase(earns)} now`), "the figure is what a verify pays, not a fixed number");
+  assert.equal(app.communityNudgeCueText(top).includes(`${earns} point`), true);
+
+  app.nearbyCueClear();
+  app.selectOverview();
+  assert.equal(app.communityNudgeShow(app.state.trees[1]), false, "a tree that is not the top row gets no cue");
+  assert.equal((app.els.inspectorBody.innerHTML.match(/nearest-cue/g) || []).length, 0);
+
+  app.state.filterScreenOpen = true;
+  assert.equal(app.communityNudgeShow(top), false, "off the Nearby screen nothing is shown");
+  app.state.filterScreenOpen = false;
+});
+
+test("a tree cue whose row stops being the top row no longer blocks the next cue", () => {
+  resetData(app);
+  app.nearbyCueClear();
+  app.state.farFromForest = false;
+  app.state.userLocation = makePoint(app, 51.6613, 0.0432);
+  app.state.trees.push({ id: "stale-a", commonName: "Oak", latinName: "Quercus", ...makePoint(app, 51.66135, 0.0432) });
+  app.selectOverview();
+  assert.equal(app.communityNudgeShow(app.state.trees[0]), true);
+  // A nearer tree takes the top row; the first tree's cue is gone with it.
+  app.state.trees = [...app.state.trees, { id: "stale-b", commonName: "Beech", latinName: "Fagus", ...makePoint(app, 51.66131, 0.0432) }];
+  app.selectOverview();
+  assert.equal(app.communityNudgeShow(app.state.trees[1]), true, "the new top row can be cued at once, not after the old cue's 15 s");
+  const rows = app.els.inspectorBody.innerHTML.match(/<button class="nearest-item[^"]*is-cue[^"]*"[\s\S]*?<\/button>/g) || [];
+  assert.equal(rows.length, 1);
+  assert.match(rows[0], /Beech/);
+});
+
+test("a cue goes when the reader leaves the Nearby screen, not only after its timer", () => {
+  eventCueSetup();
+  app.checkEventProximityAlert(0, 0, EVENT_NOW);
+  assert.equal(cueRows().length, 1);
+  app.state.searchScreenOpen = true;
+  app.setInspectorSelectionChrome({ emoji: "", showBack: false });
+  app.state.searchScreenOpen = false;
+  app.selectOverview();
+  assert.equal(cueRows().length, 0, "back on Nearby the old cue does not reappear");
+});
+
+test("turning tree nudges off does not remove an event's cue", () => {
+  eventCueSetup();
+  app.checkEventProximityAlert(0, 0, EVENT_NOW);
+  app.communityNudgeDismiss();
+  app.selectOverview();
+  assert.equal(cueRows().length, 1, "the event row keeps its cue");
+});
+
+test("a cue clears itself after its timer and a different cue can then be shown", () => {
+  eventCueSetup();
+  const armed = [];
+  const real = app.swapGlobalFunction("setTimeout", (fn, ms) => { armed.push({ fn, ms }); return armed.length; });
+  try {
+    app.checkEventProximityAlert(0, 0, EVENT_NOW);
+    assert.equal(cueRows().length, 1);
+    const timer = armed.find((entry) => entry.ms >= 10000);
+    assert.ok(timer, "the cue is on a timer of several seconds");
+    timer.fn();
+    app.selectOverview();
+    assert.equal(cueRows().length, 0, "gone once the timer has run");
+    app.state.trees.push({ id: "timer-tree", commonName: "Oak", latinName: "Quercus", ...makePoint(app, 0.00001, 0) });
+    app.state.trees = [...app.state.trees];
+    app.selectOverview();
+    assert.equal(app.nearbyCueRequest({ type: "tree", key: app.treeHashKey(app.state.trees[0]), topOnly: false, text: "x" }), true, "another cue is not blocked");
+  } finally {
+    app.swapGlobalFunction("setTimeout", real);
+  }
+});
+
+// The first-location adventure's invitation: a cue on the nearest tree's Nearby row, never a dialog.
+function adventureCueSetup() {
+  resetData(app);
+  app.nearbyCueClear();
+  app.state.farFromForest = false;
+  app.state.userLocation = makePoint(app, 51.6614, 0.0433);
+  app.state.trees = [{ id: "adv-tree", commonName: "Oak", latinName: "Quercus", location: { britishNationalGrid: {} }, ...makePoint(app, 51.66145, 0.0433) }];
+  app.selectOverview();
+  const tree = app.state.trees[0];
+  const calls = [];
+  const request = () => app.nearbyCueRequest({
+    kind: "adventure", type: "tree", key: app.treeHashKey(tree), topOnly: false, target: app.communityTreeTarget(tree),
+    text: app.communityAdventureCueText(),
+    onShown: () => calls.push("shown"), onOpen: () => calls.push("open"), onClear: (opened) => calls.push(opened ? "clear-opened" : "clear"),
+  });
+  return { tree, calls, request };
+}
+
+test("the adventure invitation reads 'A tree worth finding' and promises the adventure's points", () => {
+  const text = app.communityAdventureCueText();
+  assert.match(text, /^A tree worth finding · find it to earn \d+ points$/);
+  assert.ok(text.includes(`${app.COMMUNITY_POINTS.adventure} points`), "the figure is the adventure's, not a fixed number");
+});
+
+test("the adventure cue sits on the nearest tree's row, survives turning tree nudges off, and tapping the row starts the walk", () => {
+  const { tree, calls, request } = adventureCueSetup();
+  assert.equal(request(), true);
+  assert.deepEqual(calls, ["shown"]);
+  const rows = app.els.inspectorBody.innerHTML.match(/<button class="nearest-item[^"]*is-cue[^"]*"[\s\S]*?<\/button>/g) || [];
+  assert.equal(rows.length, 1);
+  assert.match(rows[0], /A tree worth finding/);
+  app.communityNudgeDismiss();
+  assert.deepEqual(calls, ["shown"], "the tree-nudge dismiss leaves the adventure cue alone");
+  app.focusOverviewItem("tree", app.treeHashKey(tree));
+  assert.deepEqual(calls, ["shown", "open", "clear-opened"], "opening the row is Start walk, then the cue is over");
+});
+
+test("an adventure cue that goes unopened is 'Not now'", () => {
+  const { calls, request } = adventureCueSetup();
+  request();
+  app.nearbyCueClear();
+  assert.deepEqual(calls, ["shown", "clear"]);
+});
+
+test("a cue brings its row into view on a fresh list but never moves a list the reader has scrolled", () => {
+  const { request } = adventureCueSetup();
+  const scrolls = [];
+  const row = { scrollIntoView: (options) => scrolls.push(options) };
+  const body = app.els.inspectorBody;
+  const hadBodyQuery = Object.getOwnPropertyDescriptor(body, "querySelector");
+  const scroller = { scrollTop: 180 };
+  const hadInspectorQuery = Object.getOwnPropertyDescriptor(app.els.inspector, "querySelector");
+  body.querySelector = () => row;
+  app.els.inspector.querySelector = () => scroller;
+  try {
+    assert.equal(request(), true);
+    assert.equal(scrolls.length, 0, "a scrolled list stays where the reader left it");
+    app.nearbyCueClear();
+    scroller.scrollTop = 0;
+    assert.equal(request(), true);
+    assert.equal(scrolls.length, 1, "a list at the top brings the cued row into view");
+  } finally {
+    if (hadBodyQuery) Object.defineProperty(body, "querySelector", hadBodyQuery); else delete body.querySelector;
+    if (hadInspectorQuery) Object.defineProperty(app.els.inspector, "querySelector", hadInspectorQuery); else delete app.els.inspector.querySelector;
+  }
+});
+
+test("a cued row carries the emphasis class on every draw while the cue is shown, and not after it clears", () => {
+  const { request } = adventureCueSetup();
+  assert.equal(request(), true);
+  const cued = () => /<button class="nearest-item[^"]*\bis-cue\b[^"]*"/.test(app.els.inspectorBody.innerHTML);
+  assert.equal(cued(), true);
+  app.invalidateOverviewListKey();
+  app.selectOverview();
+  assert.equal(cued(), true, "a re-render keeps the emphasis (and so its animation)");
+  app.nearbyCueClear();
+  app.invalidateOverviewListKey();
+  app.selectOverview();
+  assert.equal(cued(), false, "gone with the cue");
 });
 
 // The overlay the app holds is replaced whole when one arrives; here it is edited in place (the exported object is

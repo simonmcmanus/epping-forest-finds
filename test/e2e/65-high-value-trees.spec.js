@@ -5,25 +5,10 @@
 // overlay has loaded, and a tree the walker has verified stops showing it at once. The map is a canvas, so the
 // pin's cue is read from its pixels; the overlay is mocked at the network boundary.
 const { test, expect } = require("@playwright/test");
-const { setup, settleMapIconsAndDraw, waitForUiToSettle, waitForFrames, tapCanvasPoint } = require("./helpers");
+const { setup, settleMapIconsAndDraw, waitForUiToSettle, waitForFrames, tapCanvasPoint, renderedColor, token, transparent } = require("./helpers");
 
-// The colour the browser renders for a CSS value, so a test compares against the page's own token
-// (var(--verified-green)) and never against an rgb() typed into the test.
-const renderedColor = (page, value) => page.evaluate((v) => {
-  const probe = document.createElement("i");
-  probe.style.color = v;
-  document.body.appendChild(probe);
-  const colour = getComputedStyle(probe).color;
-  probe.remove();
-  return colour;
-}, value);
 const PLACE = require("../../data/business-slugs.json").entries.find((e) => e.key === "pubs" && e.lat != null);
 
-// Colours are asserted against the page's own tokens, not literal rgb() text: a token (or keyword) is resolved to the
-// computed colour a browser gives it by reading it back through a probe element.
-const pageColour = renderedColor;
-const token = (page, name) => pageColour(page, `var(--${name})`);
-const transparent = (page) => pageColour(page, "transparent");
 // The gold edge is the reward gold at the map pin's ring strength: the reward token's own red, green and blue
 // channels, with the same alpha the renderer draws the pin ring with (read back from the app, so a retuned strength
 // moves the pin and the edge together). A different colour family, a solid edge, an invisible one or one that
@@ -900,7 +885,7 @@ test.describe("High-value trees in the Nearby list", () => {
     expect(edge.style).toBe("solid");
     expect(edge.width).toBeGreaterThan(0);
     // A forced system colour (the page's own tokens are overridden too, so the brand green cannot be read back here).
-    expect([await pageColour(page, "ButtonText"), await pageColour(page, "CanvasText")], "a system colour, not the brand green").toContain(edge.color);
+    expect([await renderedColor(page, "ButtonText"), await renderedColor(page, "CanvasText")], "a system colour, not the brand green").toContain(edge.color);
   });
 
   test.describe("verifying a high-value tree", () => {
