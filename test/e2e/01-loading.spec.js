@@ -61,6 +61,10 @@ test.describe("Loading experience", () => {
 
   test("overlay does not show a version badge", async ({ page }) => {
     await page.goto("/nearby");
+    // The old badge was filled once the service worker was ready and the versioned caches
+    // existed, so wait for that condition; otherwise the absence check could pass too early.
+    await page.evaluate(() => navigator.serviceWorker.ready);
+    await page.waitForFunction(async () => (await caches.keys()).some((key) => /forest-finds-(dev-)?(app|data)-v\d+/.test(key)));
     await expect(page.locator("#loadingOverlay")).not.toContainText(/\bv\d+\b/);
     await expect(page.locator("#sw-version")).toHaveCount(0);
   });
