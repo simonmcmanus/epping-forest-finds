@@ -1465,6 +1465,10 @@ function setupSearchAndNavHandlers() {
     }
     const searchResult = event.target.closest("[data-search-type][data-search-key]");
     if (searchResult) {
+      // iOS leaves focus in the field when a button is tapped, which keeps the keyboard up over
+      // the opened place; release it first, as Enter does.
+      const searchInput = document.getElementById("mapSearchInput");
+      if (searchInput && document.activeElement === searchInput) searchInput.blur();
       openSearchResult(searchResult.dataset.searchType, searchResult.dataset.searchKey);
       return;
     }
