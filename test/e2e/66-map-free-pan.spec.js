@@ -1327,6 +1327,40 @@ test.describe("Free pan behind the Search, Settings and Community panels", () =>
       await expect.poll(() => page.evaluate(() => walkingRingOpacity())).toBe(1);
     });
 
+    test(`recentring from the keyboard behind ${panel.name} keeps focus in the panel and clear of its header controls`, async ({ page }) => {
+      const box = await openNearby(page);
+      await page.locator(panel.toggle).click();
+      await expect.poll(() => page.evaluate(`(${panel.open})()`)).toBeTruthy();
+      await waitForUiToSettle(page);
+      await dragMap(page, box, -Math.round(box.width * 0.25), 40);
+      const button = page.getByRole("button", { name: "Recentre map" });
+      await expect(button).toBeVisible();
+      await waitForPanSettled(page);
+      // Recentre sits clear of the panel's own header controls (back, close and the like).
+      const overlaps = await page.evaluate(() => {
+        const r = document.getElementById("recentreMapButton").getBoundingClientRect();
+        const body = document.getElementById("inspectorBody");
+        return [...document.querySelectorAll("#inspector button, #inspector a[href], #inspector input")]
+          .filter((el) => !body.contains(el) && el.offsetParent !== null)
+          .map((el) => ({ id: el.id || el.className, b: el.getBoundingClientRect() }))
+          .filter(({ b }) => b.width > 0 && b.height > 0 && b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top)
+          .map(({ id }) => id);
+      });
+      expect(overlaps, "Recentre overlaps no header control of the panel").toEqual([]);
+      await button.focus();
+      await page.keyboard.press("Enter");
+      await expect(button).toBeHidden();
+      expect(await page.evaluate(() => state.freePan)).toBe(false);
+      const where = () => page.evaluate(() => {
+        const el = document.activeElement;
+        return { inPanel: Boolean(el && el.closest("#inspector")), canvas: el === els.canvas, body: el === document.body };
+      });
+      expect(await where(), "focus stays in the panel, not on the canvas behind it").toEqual({ inPanel: true, canvas: false, body: false });
+      await page.keyboard.press("Tab");
+      expect(await where(), "Tab carries on through the panel").toEqual({ inPanel: true, canvas: false, body: false });
+      expect(await page.evaluate(`(${panel.open})()`), "the panel stays open").toBeTruthy();
+    });
+
     test(`dragging a tilted map behind ${panel.name} holds the horizon while the ground slides`, async ({ page }) => {
       const box = await openNearby(page, { headingUp: true });
       await tilt(page);
@@ -1478,9 +1512,12 @@ test.describe("Free pan under reduced motion", () => {
       const realNow = performance.now.bind(performance);
       let skew = 0;
       performance.now = () => realNow() + skew;
-      endFreePan({ durationMs: 400 });
+      // Sampled before the pan ends, so the step the release makes is part of the series.
       _tiltProjectionCache = undefined;
       const horizons = [tiltHorizonCanvasY()];
+      endFreePan({ durationMs: 400 });
+      _tiltProjectionCache = undefined;
+      horizons.push(tiltHorizonCanvasY());
       let frames = 0;
       const tick = () => {
         skew += 16;
@@ -1491,7 +1528,10 @@ test.describe("Free pan under reduced motion", () => {
       };
       requestAnimationFrame(tick);
     }));
-    for (let i = 1; i < series.length; i += 1) expect(Math.abs(series[i] - series[0]), `the horizon at frame ${i} is already where it stays ${JSON.stringify(series.map(Math.round))}`).toBeLessThan(0.5);
+    // The horizon steps once, on the frame the pan ends, then stays: every frame after that is where it landed.
+    const landed = series[1];
+    for (let i = 2; i < series.length; i += 1) expect(Math.abs(series[i] - landed), `the horizon at frame ${i} is already where it stays ${JSON.stringify(series.map(Math.round))}`).toBeLessThan(0.5);
+    expect(Math.abs(landed - series[0]), `the pan ending moves the horizon ${JSON.stringify(series.map(Math.round))}`).toBeGreaterThan(10);
     expect(await page.evaluate(() => state.freePanPivotRelease), "no release ease is left running").toBeNull();
   });
 });

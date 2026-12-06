@@ -269,4 +269,62 @@ test.describe("Free-panned map snapshot", () => {
     await settle(page);
     await expect(page).toHaveScreenshot("map-free-pan.png", { fullPage: false });
   });
+
+  // The same pan behind each panel that keeps the Nearby map underneath: ring faded, recentre shown, panel in place.
+  const panels = [
+    { name: "search", toggle: "#searchToggle", ready: () => state.searchScreenOpen },
+    { name: "settings", toggle: "#settingsToggle", ready: () => state.selected?.type === "settings" },
+    { name: "community", toggle: "#reportToggle", ready: () => state.selected?.type === "community" },
+  ];
+  for (const panel of panels) {
+    test(`snapshot: nearby map panned away behind ${panel.name} with the recentre button`, async ({ page }) => {
+      await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
+      await setup(page, "/nearby");
+      await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault && state.trees.length > 0);
+      await waitForUiToSettle(page);
+      await page.locator(panel.toggle).click();
+      await page.waitForFunction(`(${panel.ready})()`);
+      await waitForUiToSettle(page);
+      const box = await page.locator("#mapCanvas").boundingBox();
+      await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.2);
+      await page.mouse.down();
+      await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.25, { steps: 6 });
+      await page.mouse.up();
+      await expect(page.getByRole("button", { name: "Recentre map" })).toBeVisible();
+      await page.waitForFunction(() => state.freePan && !markerGroupingPaused() && mapPinFadeOpacity() === 1 && state.panReach != null && walkingRingOpacity() === 0);
+      await settle(page);
+      await expect(page).toHaveScreenshot(`map-free-pan-${panel.name}.png`, { fullPage: false });
+    });
+  }
+
+  test("snapshot: nearby map panned away in 3D with the horizon held", async ({ page }) => {
+    await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
+    await setup(page, "/nearby");
+    await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault && state.trees.length > 0);
+    await waitForUiToSettle(page);
+    await page.evaluate(() => {
+      state.compassHeading = 90;
+      state.compassHeadingTarget = 90;
+      state.compassLastEventAt = performance.now();
+      state.map3dEnabled = true;
+      state.tiltBetaSmoothed = state.tiltBetaTarget = 65;
+      alignHeadingUpNavigationViewport({ force: true });
+      requestDraw();
+    });
+    await page.waitForFunction(() => tiltActive());
+    await waitForUiToSettle(page);
+    const box = await page.locator("#mapCanvas").boundingBox();
+    await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.25);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.4, box.y + box.height * 0.4, { steps: 6 });
+    await page.mouse.up();
+    await expect(page.getByRole("button", { name: "Recentre map" })).toBeVisible();
+    // Zoomed out, so the receding ground the pan holds in perspective is in the frame.
+    await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.3);
+    for (let i = 0; i < 6; i += 1) await page.mouse.wheel(0, 300);
+    await page.waitForFunction(() => state.freePan && tiltActive() && !state.zoomChase && state.viewportAnimationTo == null);
+    await page.waitForFunction(() => state.freePan && tiltActive() && !markerGroupingPaused() && mapPinFadeOpacity() === 1 && state.panReach != null && walkingRingOpacity() === 0);
+    await settle(page);
+    await expect(page).toHaveScreenshot("map-free-pan-3d.png", { fullPage: false });
+  });
 });

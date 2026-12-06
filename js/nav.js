@@ -2992,7 +2992,14 @@ function hideRecentreMapButton() {
   // A keyboard user who just used the button must not lose their place to <body>.
   const hadFocus = document.activeElement === button;
   button.hidden = true;
-  if (hadFocus && els.canvas) els.canvas.focus({ preventScroll: true });
+  if (!hadFocus) return;
+  // Behind a Search, Settings or Community panel the canvas is not where the user is working: hand focus to the
+  // panel's heading (focusable by script only), so Tab continues into the panel and Escape still closes it.
+  const heading = secondaryScreenActive() ? document.getElementById("inspectorTitle") : null;
+  if (heading) {
+    heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+  } else if (els.canvas) els.canvas.focus({ preventScroll: true });
 }
 
 function schedulePanSettle() {
