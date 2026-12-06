@@ -16689,8 +16689,8 @@ test("a high-value tree's check card says plainly what a check earns, only while
     assert.equal(app.communityHighValueNote("second", "near"), "One person has checked this tree. Verify it now to earn two points.");
     assert.equal(app.communityHighValueNote("second", "far"), "One person has checked this tree. You can verify it by walking within 10 m of the tree, which earns you two points.");
     assert.equal(app.communityRangeNoteText("NOT_HERE", "near", false, "unchecked"), "You'll get up to 2 points from this check");
-    assert.ok(!never.includes("if you verify it\"") && !never.includes("community-high-value-lead"), "the folded row carries no points chip");
-    assert.ok(!second.includes("community-high-value-lead"), "a verified-once tree's folded row carries none either");
+    assert.ok(never.includes('aria-label="up to 2 points if you verify it"') && never.includes(">up to +2<"), "the folded row shows only the most a check could earn");
+    assert.ok(second.includes('aria-label="2 points if you verify it"') && second.includes(">+2<"));
     assert.ok(!never.includes("Stand next to it and tap Verify"), "and no purpose line");
     assert.ok(!/<small[^>]*>[^<]*not been verified yet/.test(never), "no sentence in the folded row");
     // The sentence sits under the Verify action, before the folded disclosure; the star marks every points figure.
@@ -16698,6 +16698,7 @@ test("a high-value tree's check card says plainly what a check earns, only while
     assert.ok(at1('class="community-verify') > -1 && at1("community-verify-note") > at1('class="community-verify'), "the sentence comes after the Verify button");
     assert.ok(at1("community-verify-note") < at1('class="community-choices"'), "and before the Something not right? choices");
     assert.ok(/<span class="community-points-inline"><svg[^>]*aria-hidden="true"[\s\S]*?<\/svg>two points<\/span>/.test(never), "the star sits beside the points in the sentence");
+    assert.ok(/class="community-points-chip"[^>]*><svg[^>]*aria-hidden="true"/.test(never), "and inside the points chip");
     assert.equal(app.communityPointsText("VERIFIED", "near", false, "second"), "You'll get 2 points from this check");
     assert.equal(app.communityPointsText("VERIFIED", "near", false, "unchecked"), "You'll get 1 point from this check");
     assert.equal(app.communityPointsText("VERIFIED", "near", false, ""), "You'll get 1 point from this check");

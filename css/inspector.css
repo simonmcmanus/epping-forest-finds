@@ -2160,7 +2160,13 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-points-star { width: 0.95em; height: 0.95em; flex: none; align-self: center; fill: currentColor; color: var(--c-reward-ink); }
 .community-points-chip .community-points-star { margin-right: 3px; }
 .community-points-chip.is-zero .community-points-star { color: var(--muted); }
-.community-quiet-subrow { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
+.community-quiet-subrow { display: flow-root; min-width: 0; }
+.community-quiet-subrow small { display: block; }
+/* The folded row's gold points chip floats right, beside the first line of the distance reason (no extra text line at 320 px). */
+.community-quiet-subrow .community-high-value-lead { float: right; margin: 0 0 0 2px; }
+.community-quiet-subrow .community-points-chip { box-sizing: border-box; min-height: 27px; margin: 0; padding: 0 6px; font-size: 0.8125rem; line-height: 1; white-space: nowrap; }
+.community-quiet-subrow .community-points-chip .community-points-star { width: 14px; height: 14px; margin-right: 3px; }
+.community-quiet-subrow:has(.community-high-value-lead) small::first-line { line-height: 27px; }
 .community-status-problem-chip { border-color: #d9a21b; background: var(--gold-tint); color: #5c4600; }
 .community-place-confirmed-marker { display: flex; align-items: center; gap: 7px; margin: 6px 0 12px; padding: 7px 9px; border: 1px solid rgba(var(--forest-rgb), 0.18); border-radius: 8px; background: #f1f7f2; color: var(--action-solid); font-size: 0.78rem; font-weight: 700; line-height: 1.25; }
 .community-place-confirmed-marker .community-icon { width: 16px; height: 16px; flex: none; }
@@ -3709,7 +3715,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   border: 0; border-radius: 8px; background: none; color: var(--muted); font: inherit; text-align: left; cursor: pointer;
 }
 .community-row-btn:focus-visible { outline: 2px solid var(--tree); outline-offset: 2px; }
-.community-quiet-toggle { display: none; align-items: flex-start; gap: 12px; padding: 10px 0; }
+.community-quiet-toggle { display: none; align-items: flex-start; gap: 8px; padding: 10px 0; }
 .community-quiet-toggle .community-head-icon, .community-placeholder-btn .community-head-icon { width: 40px; height: 40px; flex: none; border-radius: 10px; color: var(--muted); background: rgba(var(--forest-rgb), 0.06); }
 .community-quiet-toggle .community-head-icon .community-icon, .community-placeholder-btn .community-head-icon .community-icon { width: 24px; height: 24px; }
 .tree-detail .community-check .community-quiet-toggle .community-head-icon, .tree-detail .community-placeholder-btn .community-head-icon { width: 40px; height: 40px; border-radius: 10px; }

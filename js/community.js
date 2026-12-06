@@ -1214,8 +1214,23 @@ function communityPlaceholderHtml(target, tier, kind = "tree") {
   return `<div class="community-placeholder${tier === "near" ? " is-shown" : ""}" data-placeholder-for="${escapeHtml(target)}"><div class="community-placeholder-inner"><button type="button" class="community-row-btn community-placeholder-btn" data-action="community-goto-check"><span class="community-head-icon">${communityIcon("shield")}</span><span class="community-quiet-copy"><strong class="community-quiet-title">Help check this ${noun}</strong><small>You're at the ${noun}</small></span>${communityIcon("chevron", "community-icon community-quiet-chevron")}</button></div></div>`;
 }
 
-// Keep the folded row's supporting line in step with the card (the points live in the open card).
+// The folded row shows only the most a check could earn, as the gold points chip; the sentence waits for the open card.
+// It leads the sub-row so it can float to the right of the first line of the distance reason (css/inspector.css).
+function communityHighValueMaxChipHtml(highValue) {
+  if (!highValue) return "";
+  const max = communityMaxVerifyPoints();
+  const label = highValue === "unchecked" ? `up to ${communityPointsPhrase(max)} if you verify it` : `${communityPointsPhrase(max)} if you verify it`;
+  return `<span class="community-high-value-lead"><span class="community-points-chip" role="img" aria-label="${escapeHtml(label)}">${communityPointsStarHtml()}${highValue === "unchecked" ? "up to " : ""}+${max}</span></span>`;
+}
+
+// Put the chip in, or take it out, and keep the folded row's supporting line in step with the card.
 function communitySyncHighValueLead(section, highValue, noteKind = highValue) {
+  const quiet = section.querySelector(".community-quiet-subrow");
+  if (quiet) {
+    const old = quiet.querySelector(".community-high-value-lead");
+    if (old) old.remove();
+    if (highValue) quiet.insertAdjacentHTML("afterbegin", communityHighValueMaxChipHtml(highValue));
+  }
   const quietSub = section.querySelector("[data-community-sub]");
   if (quietSub) quietSub.textContent = communityQuietSub(communityMetresTo(Number(section.dataset.lat), Number(section.dataset.lon)), "tree", highValue);
 }
@@ -1226,7 +1241,7 @@ function communityCardHtml({ kind, target, lat, lon, tier, reported, sectionClas
   return `<section class="community-check${sectionClass}${reported ? " community-check-reported" : ""}"${attrs} data-community-target="${escapeHtml(target)}" data-lat="${escapeHtml(lat)}" data-lon="${escapeHtml(lon)}"${tierAttrs}>
       <button type="button" class="community-row-btn community-quiet-toggle" data-action="community-fold" aria-expanded="false" aria-controls="${foldId}">
         <span class="community-head-icon">${communityIcon("shield")}</span>
-        <span class="community-quiet-copy"><strong class="community-quiet-title">${escapeHtml(title)}</strong><span class="community-quiet-subrow"><small data-community-sub>${escapeHtml(communityQuietSub(communityMetresTo(Number(lat), Number(lon)), kind, highValue))}</small></span></span>
+        <span class="community-quiet-copy"><strong class="community-quiet-title">${escapeHtml(title)}</strong><span class="community-quiet-subrow">${communityHighValueMaxChipHtml(highValue)}<small data-community-sub>${escapeHtml(communityQuietSub(communityMetresTo(Number(lat), Number(lon)), kind, highValue))}</small></span></span>
         ${communityIcon("chevron", "community-icon community-quiet-chevron")}
       </button>
       <div class="community-head${reported ? " community-head-reported" : ""}">

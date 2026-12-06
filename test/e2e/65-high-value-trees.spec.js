@@ -499,7 +499,7 @@ test.describe("High-value trees in the Nearby list", () => {
     ["unchecked", {}, "up to +2", "up to 2 points if you verify it", "This tree has not been verified yet. You can verify it by walking within 10 m of the tree, which earns you one point. Once another user verifies the same thing you will get two points."],
     ["verified once", { "tree:17338": { s: "verified", n: 1, t: 1 } }, "+2", "2 points if you verify it", "One person has checked this tree. You can verify it by walking within 10 m of the tree, which earns you two points."],
   ]) {
-    test(`far away at 320 px the folded ${name} card shows only the distance reason, and the points sentence once opened`, async ({ page }) => {
+    test(`far away at 320 px the folded ${name} card shows only the most it could earn, and the sentence once opened`, async ({ page }) => {
       await page.setViewportSize({ width: 320, height: 640 });
       const overlay = await mockOverlay(page);
       overlay.entries = entries;
@@ -509,9 +509,11 @@ test.describe("High-value trees in the Nearby list", () => {
       await expect(card).toHaveClass(/community-check-high-value/);
       const toggle = card.locator(".community-quiet-toggle");
       await expect(toggle).toHaveAttribute("aria-expanded", "false");
-      await expect(toggle.locator(".community-points-chip")).toHaveCount(0);
-      await toggle.locator("[data-community-sub]").scrollIntoViewIfNeeded();
-      await expect(toggle.locator("[data-community-sub]")).toBeInViewport({ ratio: 1 });
+      const chipEl = toggle.locator(".community-high-value-lead .community-points-chip");
+      await chipEl.scrollIntoViewIfNeeded();
+      await expect(chipEl).toHaveText(chip);
+      await expect(chipEl).toHaveAttribute("aria-label", label);
+      await expect(chipEl).toBeInViewport({ ratio: 1 });
       await expect(toggle).not.toContainText(/not been verified yet|One person has checked|points need you/);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
       // Opened (still far away), the plain sentence leads the open body, and no figure disagrees with it.
@@ -784,9 +786,9 @@ test.describe("High-value trees in the Nearby list", () => {
     const card = page.locator("#inspectorBody .community-check").first();
     await expect(card).toHaveAttribute("data-tier", "far");
     await expect(card.locator(".community-quiet-toggle")).toHaveAttribute("aria-expanded", "false");
-    const lead = card.locator(".community-quiet-toggle [data-community-sub]");
+    const lead = card.locator(".community-high-value-lead .community-points-chip");
     await lead.scrollIntoViewIfNeeded();
-    await expect(lead).toContainText("Walk within 10 m to verify.");
+    await expect(lead).toHaveText("up to +2");
     await expect(lead).toBeInViewport({ ratio: 1 });
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
@@ -1008,9 +1010,9 @@ test.describe("High-value trees in the Nearby list", () => {
     const card = page.locator("#inspectorBody .community-check").first();
     await expect(card).toHaveAttribute("data-tier", "far");
     await expect(card.locator(".community-quiet-toggle")).toHaveAttribute("aria-expanded", "false");
-    const sub = card.locator(".community-quiet-toggle [data-community-sub]");
-    await sub.scrollIntoViewIfNeeded();
-    await expect(sub).toContainText("Walk within 10 m to verify.");
+    const chipEl = card.locator(".community-high-value-lead .community-points-chip");
+    await chipEl.scrollIntoViewIfNeeded();
+    await expect(chipEl).toHaveText("+2");
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("tree-detail-high-value-far-folded-second.png", { fullPage: false });

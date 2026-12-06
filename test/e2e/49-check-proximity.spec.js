@@ -201,10 +201,12 @@ test.describe("Check card header and position correction without location", () =
     expect(order.more).toBeGreaterThan(order.note);
   });
 
-  test("points show a star next to the words once opened, and the folded row carries no points chip", async ({ page }) => {
+  test("points show a star next to the words, and the folded row's chip is labelled", async ({ page }) => {
     await setup(page, TREE_HASH);
     const card = page.locator(CARD);
-    await expect(card.locator(".community-quiet-toggle .community-points-chip")).toHaveCount(0);
+    const chip = card.locator(".community-quiet-toggle .community-points-chip");
+    await expect(chip.locator("svg[aria-hidden='true']")).toHaveCount(1);
+    await expect(chip).toHaveAttribute("aria-label", /2 points/);
     await card.locator(".community-quiet-toggle").click();
     const inline = card.locator(".community-verify-note .community-points-inline");
     await expect(inline).toHaveCount(2);
@@ -263,15 +265,38 @@ test.describe("Check card while walking up to a tree", () => {
     await expect(card.locator("[data-community-distance]:visible")).toContainText(/1[12]\d m away\. Walk within 10 m to verify\./);
   });
 
-  test("the folded tree row is a title and one supporting line, with no chip, at 320 px", async ({ page }) => {
-    await page.setViewportSize({ width: 320, height: 640 });
-    await setup(page, TREE_HASH);
-    const toggle = page.locator(`${CARD} .community-quiet-toggle`);
-    await expect(toggle.locator("[data-community-sub]")).toHaveText(/^\d+(\.\d)? (m|km) away\. Walk within 10 m to verify\.$/);
-    await expect(toggle.locator("small:visible")).toHaveCount(1);
-    await expect(toggle.locator(".community-points-chip")).toHaveCount(0);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  });
+  for (const width of [320, 390]) {
+    test(`the folded tree row keeps a readable gold points chip inside the card at ${width} px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 640 });
+      await setup(page, TREE_HASH);
+      const card = page.locator(CARD);
+      const toggle = card.locator(".community-quiet-toggle");
+      await expect(toggle.locator("[data-community-sub]")).toHaveText(/^\d+(\.\d)? (m|km) away\. Walk within 10 m to verify\.$/);
+      await expect(toggle).not.toContainText("Stand next to it");
+      const chip = toggle.locator(".community-points-chip");
+      await expect(chip).toBeVisible();
+      await expect(chip).toHaveText("up to +2");
+      await expect(chip).toHaveAttribute("aria-label", "up to 2 points if you verify it");
+      const box = await chip.boundingBox();
+      const cardBox = await card.boundingBox();
+      expect(box.height).toBeGreaterThanOrEqual(26);
+      expect(box.x).toBeGreaterThanOrEqual(cardBox.x);
+      expect(box.x + box.width).toBeLessThanOrEqual(cardBox.x + cardBox.width);
+      const star = await chip.locator("svg").boundingBox();
+      expect(star.width).toBeGreaterThanOrEqual(14);
+      // The row stays at most three visual lines: title, then the distance line over at most two rows.
+      const lines = await toggle.evaluate((el) => {
+        const count = (node) => {
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          return new Set([...range.getClientRects()].map((r) => Math.round(r.top / 4))).size;
+        };
+        return { title: count(el.querySelector(".community-quiet-title")), sub: count(el.querySelector("[data-community-sub]")) };
+      });
+      expect(lines.title + lines.sub).toBeLessThanOrEqual(3);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    });
+  }
 
   test("the distance line says why it matters: walk within 10 m when far, and you can verify now when near", async ({ page, context }) => {
     await page.route("**/api/community/overlay", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: { "tree:17338": { s: "confirmed", n: 2, t: 1 } } }) }));
@@ -289,8 +314,9 @@ test.describe("Check card while walking up to a tree", () => {
     const card = page.locator(CARD);
     await expect(card).toHaveAttribute("data-tier", "far");
     await expect(card.locator(".community-quiet-toggle")).toContainText(/\d+(\.\d)? (m|km) away/);
-    // Nobody has checked this tree (the real overlay is empty), so in the open card; the folded row keeps just the distance reason.
-    await expect(card.locator(".community-quiet-toggle .community-points-chip")).toHaveCount(0);
+    // Nobody has checked this tree (the real overlay is empty), so the folded row shows the most it could earn
+    // as a chip beside the distance reason.
+    await expect(card.locator(".community-quiet-toggle .community-points-chip")).toHaveText("up to +2");
     await expect(card.locator(".community-quiet-toggle")).not.toContainText(/walk up to it/i);
 
     await walkTo(page, context, 120);
