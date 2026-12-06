@@ -268,9 +268,8 @@ const state = {
   cowDetailTimerId: null,
   cowFetchInFlight: false,
   // Live events already alerted on this session -- never re-shown even if the user lingers
-  // in range or walks in and out of the radius (see checkEventProximityAlert, js/nav.js).
+  // in range or walks in and out of the radius (see checkEventProximityAlert, js/event-alert.js).
   eventNearbyAlertedIds: new Set(),
-  eventNearbyBannerEventId: null,
   // Filter keys just switched on that have nothing inside the walking radius. Secondary screens
   // may reach their nearest match once; the Nearby screen itself remains anchored to the radius.
   // See refreshOutOfRadiusReveal/outOfRadiusFitPoints.
@@ -3243,7 +3242,7 @@ function allEntriesForActiveFilters() {
 // chips) and the no-location /nearby/<slug> fallback (no origin, dataset order, no distance chip:
 // walkInfoHtml(undefined) already renders as "") paths below.
 function renderNearestItemsHtml(entries) {
-  return entries.map((entry) => {
+  return entries.map((entry, index) => {
     const name = entry.type === "tree"
       ? treeDisplayName(entry.item)
       : entry.type === "cow"
@@ -3267,7 +3266,8 @@ function renderNearestItemsHtml(entries) {
     const treeTag = entry.type === "tree" ? treeTagLabel(entry.item) : null;
     const treeTagChip = treeTag ? ` · #${escapeHtml(treeTag)}` : "";
     const outOfRadiusClass = entry.outOfRadius ? " out-of-radius" : "";
-    return `<li><button class="nearest-item${outOfRadiusClass}${typeof communityNearestRowStateClass === "function" ? communityNearestRowStateClass(entry.type, entry.item) : ""}" type="button" data-overview-type="${entry.type}" data-overview-key="${escapeHtml(key)}">
+    const cue = !entry.outOfRadius && typeof nearbyCueForRow === "function" ? nearbyCueForRow(entry.type, key, index === 0) : null;
+    return `<li><button class="nearest-item${outOfRadiusClass}${cue ? cue.cls : ""}${typeof communityNearestRowStateClass === "function" ? communityNearestRowStateClass(entry.type, entry.item) : ""}" type="button" data-overview-type="${entry.type}" data-overview-key="${escapeHtml(key)}">
       <span class="nearest-icon" aria-hidden="true">${emoji}</span>
       <div class="nearest-content">
         <div class="nearest-header">
@@ -3276,7 +3276,7 @@ function renderNearestItemsHtml(entries) {
         <div class="nearest-footer">
           <span class="nearest-meta">${walkChip ? `${walkChip} · ` : ""}${escapeHtml(typeLabel)}${treeTagChip}</span>
           <span class="nearest-arrow" data-item-lat="${escapeHtml(entry.item.latitude)}" data-item-lon="${escapeHtml(entry.item.longitude)}" aria-hidden="true"${isFarFromForest() ? " hidden" : ""}>↑</span>
-        </div>
+        </div>${cue ? cue.html : ""}
       </div>
     </button></li>`;
   }).join("");
@@ -7190,7 +7190,6 @@ function syncNativeWalkingAids() {
 }
 
 function updateCompassOverlay() {
-  if (typeof updateTreeAdventureDirection === "function") updateTreeAdventureDirection();
   syncNativeWalkingAids();
   const target = selectedCompassTarget();
   const arrow = els.compassArrow;

@@ -458,7 +458,8 @@ test.describe("3D tilt view", () => {
       if (noticeOpen) {
         // The notice repaints the overlay on its own pulse timer while it is open.
         const target = treeAdventureTarget();
-        if (target) treeAdventureShow(target.tree, target.metres);
+        // The cue needs the Nearby list on screen; this test is about the map highlight, so start that directly.
+        if (target) { treeAdventureTargetItem = target.tree; treeAdventureHighlightStart(); }
         await new Promise((resolve) => setTimeout(resolve, 300));
       }
       draw();
