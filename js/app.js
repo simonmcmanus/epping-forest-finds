@@ -2712,8 +2712,18 @@ function tiltedCommunityFraming(points, scale, focus) {
     view.scale = scale;
     view.tx = focus.x - centroid.x * scale;
     view.ty = focus.y - centroid.y * scale;
-    const drawn = worldToScreenForOverlayTilted(centroid);
-    return { scale, tx: view.tx + focus.x - drawn.x, ty: view.ty + focus.y - drawn.y };
+    // The tilt follows a pan rigidly while its pivot rides with the camera, so one correction lands it. In a free
+    // pan the pivot is held on the screen instead, so the correction is repeated (bounded) until it settles.
+    // The first tiltPivotScreenPoint call here also advances a running free-pan release ease and requests a
+    // draw; that side effect is accepted.
+    for (let step = 0; step < COMMUNITY_CLUSTER_TILT_SOLVE_STEPS; step += 1) {
+      const drawn = worldToScreenForOverlayTilted(centroid);
+      const errX = focus.x - drawn.x, errY = focus.y - drawn.y;
+      if (Math.abs(errX) < 0.5 && Math.abs(errY) < 0.5) break;
+      view.tx += errX;
+      view.ty += errY;
+    }
+    return { scale, tx: view.tx, ty: view.ty };
   } finally {
     Object.assign(view, saved);
   }
@@ -2742,6 +2752,7 @@ function zoomToCommunityClusterTilted(cluster, points, base, ceiling) {
   });
 }
 const COMMUNITY_CLUSTER_TILT_MARGIN = 1.15;
+const COMMUNITY_CLUSTER_TILT_SOLVE_STEPS = 4;
 // Foreshortening asks for more zoom than the flat ceiling allows.
 const COMMUNITY_CLUSTER_TILT_CEILING_FACTOR = 8;
 
