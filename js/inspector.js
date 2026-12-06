@@ -1090,7 +1090,7 @@ function isOverviewScreenActive() {
 // the row keeps its normal layout and gains a light accent edge and one line of text. It exists only while the
 // Nearby list is on screen and fades with the first of: tapping a row, leaving the cue's own timer.
 const NEARBY_CUE_MS = 15000;
-let nearbyCue = null; // { type, key, text, topOnly, target, onShown, shown }
+let nearbyCue = null; // { kind, type, key, text, topOnly, target, onShown, onOpen, onClear, shown }
 let nearbyCueTimer = null;
 
 // Asks for a cue on the row (type, key). Returns true only once that row was actually drawn with it: the
@@ -1118,11 +1118,14 @@ function nearbyCueRowIsListed(cue) {
   return (cue.topOnly ? entries.slice(0, 1) : entries).some((entry) => entry.type === cue.type && keyOf(entry) === cue.key);
 }
 
-// Clears the cue, or with `onlyType` just a cue of that type (the tree-nudge toggle must not remove an event cue).
-function nearbyCueClear(onlyType) {
-  if (onlyType && nearbyCue && nearbyCue.type !== onlyType) return;
+// Clears the cue (the tree-nudge toggle must not remove an event cue, so it names its own kind).
+// `onlyKind` ("nudge", "event" or "adventure") clears just that kind of cue.
+function nearbyCueClear(onlyKind) {
+  if (onlyKind && nearbyCue && nearbyCue.kind !== onlyKind) return;
   clearTimeout(nearbyCueTimer);
+  const gone = nearbyCue;
   nearbyCue = null;
+  if (gone && gone.shown && typeof gone.onClear === "function") gone.onClear(Boolean(gone.opened));
   const body = typeof els !== "undefined" && els.inspectorBody;
   if (!body || typeof body.querySelectorAll !== "function") return;
   body.querySelectorAll(".nearest-item.is-cue").forEach((row) => row.classList.remove("is-cue"));
@@ -1134,6 +1137,16 @@ function nearbyCueClear(onlyType) {
 function nearbyCueSettle() {
   if (!nearbyCue || !nearbyCue.shown) return;
   if (nearbyCue.emitted) { nearbyCue.emitted = false; return; }
+  nearbyCueClear();
+}
+
+// The reader opened the cued row: the cue's own "start" runs, then the cue is over.
+function nearbyCueOpened(type, key) {
+  const cue = nearbyCue;
+  if (cue && cue.shown && cue.type === type && cue.key === key) {
+    cue.opened = true;
+    if (typeof cue.onOpen === "function") cue.onOpen();
+  }
   nearbyCueClear();
 }
 
@@ -1383,7 +1396,7 @@ function focusOverviewItem(type, key) {
     setStatus("Use my location first.");
     return;
   }
-  nearbyCueClear();
+  nearbyCueOpened(type, key);
   state.clusterZoomed = false;
   // The Nearby list only offers members of the expanded group, so a list pick is always one of them.
   const pickGroup = state.clusterExpanded;

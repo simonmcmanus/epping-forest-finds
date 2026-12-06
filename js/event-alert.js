@@ -35,7 +35,7 @@ function showEventNearbyCue(event, metres) {
   if (typeof nearbyCueRequest !== "function") return false;
   const minutes = Math.max(1, Math.round(metres / walkingDistanceToMetres(1)));
   return nearbyCueRequest({
-    type: "landmark", key: placeHashKey(event), topOnly: false,
+    kind: "event", type: "landmark", key: placeHashKey(event), topOnly: false,
     text: `On now, ${minutes} min walk`,
     // Marked alerted only once the row was really drawn with the cue, then never again this session: lingering in
     // range, or the next fix landing, must not point at the same event twice.

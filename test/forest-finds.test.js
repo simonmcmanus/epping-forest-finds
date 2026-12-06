@@ -921,6 +921,7 @@ globalThis.__forestFindsTest = {
   communityPointsChipFor,
   communityNudgeDecision,
   communityNudgeShow,
+  communityAdventureCueText,
   communityNudgeDismiss,
   setInspectorSelectionChrome,
   communityTreeTarget,
@@ -16650,6 +16651,50 @@ test("a cue clears itself after its timer and a different cue can then be shown"
   } finally {
     app.swapGlobalFunction("setTimeout", real);
   }
+});
+
+// The first-location adventure's invitation: a cue on the nearest tree's Nearby row, never a dialog.
+function adventureCueSetup() {
+  resetData(app);
+  app.nearbyCueClear();
+  app.state.farFromForest = false;
+  app.state.userLocation = makePoint(app, 51.6614, 0.0433);
+  app.state.trees = [{ id: "adv-tree", commonName: "Oak", latinName: "Quercus", location: { britishNationalGrid: {} }, ...makePoint(app, 51.66145, 0.0433) }];
+  app.selectOverview();
+  const tree = app.state.trees[0];
+  const calls = [];
+  const request = () => app.nearbyCueRequest({
+    kind: "adventure", type: "tree", key: app.treeHashKey(tree), topOnly: false, target: app.communityTreeTarget(tree),
+    text: app.communityAdventureCueText(),
+    onShown: () => calls.push("shown"), onOpen: () => calls.push("open"), onClear: (opened) => calls.push(opened ? "clear-opened" : "clear"),
+  });
+  return { tree, calls, request };
+}
+
+test("the adventure invitation reads 'A tree worth finding' and promises the adventure's points", () => {
+  const text = app.communityAdventureCueText();
+  assert.match(text, /^A tree worth finding · find it to earn \d+ points$/);
+  assert.ok(text.includes(`${app.COMMUNITY_POINTS.adventure} points`), "the figure is the adventure's, not a fixed number");
+});
+
+test("the adventure cue sits on the nearest tree's row, survives turning tree nudges off, and tapping the row starts the walk", () => {
+  const { tree, calls, request } = adventureCueSetup();
+  assert.equal(request(), true);
+  assert.deepEqual(calls, ["shown"]);
+  const rows = app.els.inspectorBody.innerHTML.match(/<button class="nearest-item[^"]*is-cue[^"]*"[\s\S]*?<\/button>/g) || [];
+  assert.equal(rows.length, 1);
+  assert.match(rows[0], /A tree worth finding/);
+  app.communityNudgeDismiss();
+  assert.deepEqual(calls, ["shown"], "the tree-nudge dismiss leaves the adventure cue alone");
+  app.focusOverviewItem("tree", app.treeHashKey(tree));
+  assert.deepEqual(calls, ["shown", "open", "clear-opened"], "opening the row is Start walk, then the cue is over");
+});
+
+test("an adventure cue that goes unopened is 'Not now'", () => {
+  const { calls, request } = adventureCueSetup();
+  request();
+  app.nearbyCueClear();
+  assert.deepEqual(calls, ["shown", "clear"]);
 });
 
 // The overlay the app holds is replaced whole when one arrives; here it is edited in place (the exported object is
