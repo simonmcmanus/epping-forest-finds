@@ -2292,15 +2292,17 @@ function endAllZoomGestures({ dropPointers = false } = {}) {
   // A free-pan pinch whose end never arrives (its pointers are dropped below) lets the pins back.
   endFreePanPinch();
   // A drag whose end never arrives must not keep the pan pause open: the map settles where it is.
-  if (state.freePan && (_markerPauseSources.has("pan") || state.dragging)) {
-    if (dropPointers) {
-      state.activePointers.clear();
-      state.dragging = false;
-      state.anchoredDragHold = false;
-      els.canvas.classList.remove("dragging");
-    }
-    schedulePanSettle();
+  // The pointers go whether or not a pan pause is open: a selected place's pinch holds no pause, and pointers the
+  // page will never hear lifted would keep settlePan waiting for them for ever.
+  const heldPause = state.freePan && (_markerPauseSources.has("pan") || state.dragging);
+  if (state.freePan && dropPointers) {
+    state.activePointers.clear();
+    state.dragging = false;
+    state.anchoredDragHold = false;
+    state.multiTouchOccurred = false;
+    els.canvas.classList.remove("dragging");
   }
+  if (heldPause) schedulePanSettle();
   const wheelPending = Number.isFinite(state.wheelRadiusTargetMinutes) || state.wheelRadiusSettleTimer != null;
   if (!zoomGestureLive() && !state.pinchActive && !Number.isFinite(state.gestureRadiusBaseMinutes) && !wheelPending) return;
   if (dropPointers) {
