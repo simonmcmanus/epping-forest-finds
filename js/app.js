@@ -4449,6 +4449,10 @@ function discardCompassHeadingFromWorseSource() {
   requestDraw();
 }
 
+// The live watch can deliver the page's first real fix when the one-shot request failed or timed out
+// (boot's success branch never ran). Set once that first fix has had its motion setup.
+let watchFirstFixMotionSetupDone = false;
+
 function ensureLocationWatch() {
   if (!Native.geolocation || state.locationWatchId != null) return;
   startLocationTracking();
@@ -4463,6 +4467,17 @@ function ensureLocationWatch() {
         preserveSelection: Boolean(state.selected?.item),
       });
       if (Native.heading) Native.heading.setLocation(latitude, longitude);
+      if (!watchFirstFixMotionSetupDone) {
+        // A late first fix (one-shot request timed out) reaches us only here, so boot's motion setup
+        // never ran: do it once now, or the 3D prompt would never be offered. showMotionPrompt guards
+        // its own preconditions (visible banner, stored decline, compass state, real location).
+        watchFirstFixMotionSetupDone = true;
+        dismissLocationInviteForRealFix();
+        if (state.compassPermission === "unknown" && !compassPermissionCanBeRequested()) {
+          requestCompassPermissionIfNeeded({ fromGesture: false });
+        }
+        if (compassPermissionCanBeRequested() && state.compassPermission !== "granted") showMotionPrompt();
+      }
       const point = state.userLocation.point;
       state.userInMapArea = pointInsideBounds(point, state.bounds);
       updateFarFromForest(latitude, longitude);
