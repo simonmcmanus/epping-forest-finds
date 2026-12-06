@@ -1249,8 +1249,6 @@ function locateUser({ initial, preserveSelection = false }) {
       const { latitude, longitude, previousPoint } = applyLocationFix(position, {
         preserveSelection: Boolean(shouldPreserveSelection),
       });
-      // The tap already runs the motion setup, so the watch's first callback must skip it.
-      watchFirstFixMotionSetupDone = true;
       ensureLocationWatch();
       setLoadStep("location", "done");
       syncSettingsLocationRow();
