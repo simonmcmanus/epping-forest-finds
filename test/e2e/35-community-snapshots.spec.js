@@ -365,6 +365,19 @@ test.describe("Community screen snapshots", () => {
     await expect(page).toHaveScreenshot("community-marks-grouped-and-individual.png", { fullPage: false });
   });
 
+  // With the walker's location shared the Nearby map shows the walking-radius ring; the Community map must not.
+  test.describe("with the user's location shared", () => {
+    test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 10 }, permissions: ["geolocation"] });
+    test("snapshot: community screen, marks grouped with a location and no walking ring", async ({ page }) => {
+      await openMarks(page, { singles: true });
+      await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault && state.userInMapArea);
+      await expect.poll(() => markerSizes(page)).toEqual([6, 1, 1]);
+      await waitForUiToSettle(page);
+      await settle(page);
+      await expect(page).toHaveScreenshot("community-marks-with-location-no-ring.png", { fullPage: false });
+    });
+  });
+
   test("snapshot: community screen, device already linked to another account", async ({ page }) => {
     await mockCommunity(page, {
       me: { signedIn: true, name: "Sam Walker", account: "acct-snapshot" },
