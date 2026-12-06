@@ -3,7 +3,8 @@ Minimal TrueType (glyf outline) reader and anti-aliased glyph rasteriser, standa
 library only, so the weekly job needs no imaging dependency to draw the email map's
 text. Reads head, maxp, loca, glyf, cmap (format 4), hhea and hmtx; flattens
 quadratic contours to polylines; fills them with the nonzero rule at sub-row precision.
-Kerning and hinting are ignored (the map text is short, upper-case labels and digits).
+Pair kerning is read from the 'kern' table (format 0 subtables); a font without one is set
+unkerned. Hinting is ignored.
 """
 import math
 import struct
@@ -42,6 +43,7 @@ class TrueTypeFont:
         if self.cap_height <= 0:
             self.cap_height = round(self.units_per_em * 0.7)
         self._outlines = {}
+        self._kern = None
 
     @classmethod
     def load(cls, path):
@@ -91,6 +93,38 @@ class TrueTypeFont:
         glyph = self.glyph_index(char)
         metric = min(glyph, self.num_hmetrics - 1)
         return struct.unpack_from(">H", self.data, self.tables["hmtx"][0] + 4 * metric)[0]
+
+    def kerning(self, left, right):
+        """Horizontal pair adjustment in font units (negative tightens; 0 when the font has no kern table)."""
+        if self._kern is None:
+            self._kern = self._read_kern()
+        return self._kern.get((self.glyph_index(left), self.glyph_index(right)), 0)
+
+    def _read_kern(self):
+        pairs = {}
+        table = self.tables.get("kern")
+        if not table:
+            return pairs
+        data, pos = self.data, table[0]
+        try:
+            version, count = struct.unpack_from(">HH", data, pos)
+            if version != 0:
+                return pairs
+            pos += 4
+            for _ in range(count):
+                _, length, coverage = struct.unpack_from(">HHH", data, pos)
+                if coverage >> 8 == 0 and coverage & 1 and not coverage & 4:
+                    n_pairs = struct.unpack_from(">H", data, pos + 6)[0]
+                    for i in range(n_pairs):
+                        a, b, value = struct.unpack_from(">HHh", data, pos + 14 + 6 * i)
+                        if coverage & 8:
+                            pairs[(a, b)] = value
+                        else:
+                            pairs[(a, b)] = pairs.get((a, b), 0) + value
+                pos += length
+        except struct.error:
+            return pairs
+        return pairs
 
     # glyph outlines -------------------------------------------------------
     def _raw_contours(self, glyph, depth=0):

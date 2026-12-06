@@ -46,7 +46,8 @@ LABEL_EM = 10 * SCALE          # town labels: em size in pixels (cap height abou
 PIN_EM_ONE_DIGIT = 13 * SCALE
 PIN_EM_TWO_DIGITS = 11 * SCALE
 PIN_NUDGE_MAX = 14             # SVG units a pin may move from its point to clear another pin
-PIN_SEPARATION = 13            # SVG units between pin centres: discs may overlap a little, numbers stay legible
+PIN_GAP = 1                    # SVG units of clear space kept between two pin discs
+PIN_SEPARATION = 2 * 9.5 + PIN_GAP  # SVG units between the centres of two ordinary pins
 
 _font_cache = []
 
@@ -62,7 +63,12 @@ def text_size(value, em):
     """(advance width, cap height) in pixels of `value` set at `em` pixels."""
     f = font()
     scale = em / f.units_per_em
-    return sum(f.advance(ch) for ch in str(value)) * scale, f.cap_height * scale
+    return _units_width(f, str(value)) * scale, f.cap_height * scale
+
+
+def _units_width(f, value):
+    """Advance of `value` in font units, with pair kerning."""
+    return sum(f.advance(ch) for ch in value) + sum(f.kerning(a, b) for a, b in zip(value, value[1:]))
 
 
 class Canvas:
@@ -150,11 +156,14 @@ class Canvas:
         pen = cx - width / 2
         baseline = cy + cap / 2
         steps = max(3, min(12, int(em / 5)))
-        for ch in value:
+        for i, ch in enumerate(value):
             polys = [[(pen + x * scale, baseline - y * scale) for x, y in poly] for poly in f.outline(ch, steps)]
             for (x, y), alpha in ttf_glyphs.coverage(polys).items():
-                self.blend(x, y, colour, alpha)
+                if 0 <= x < self.width and 0 <= y < self.height:  # clip to the canvas
+                    self.blend(x, y, colour, alpha)
             pen += f.advance(ch) * scale
+            if i + 1 < len(value):
+                pen += f.kerning(ch, value[i + 1]) * scale
 
     def icon(self, cx, cy, size, png_path):
         w, h, rgba = png_icon.load_rgba(png_path.read_bytes())
@@ -215,38 +224,95 @@ def _inside(box, bounds):
     return box[0] >= bounds[0] and box[1] >= bounds[1] and box[2] <= bounds[2] and box[3] <= bounds[3]
 
 
+def _dot_hits(cx, cy, radius, dots, dot_r=2.4 * SCALE):
+    """How many town dots (pixel centres) the pin disc at (cx, cy) would cover."""
+    return sum(math.hypot(cx - x, cy - y) < radius + dot_r for x, y in dots)
+
+
 def layout_map(projection, pins, cow_icon=False):
     """Place pin discs and town labels so they do not cover each other (pixel units).
 
-    Deterministic: pins first, in the order given, each at its default spot or else the
-    nearest free spot within PIN_NUDGE_MAX SVG units (8 directions, growing radius; centres at least PIN_SEPARATION apart); then
+    Deterministic: pins first, in the order given, each at its default spot (clamped inside
+    the search area when that falls outside it) or else the nearest free spot within
+    PIN_NUDGE_MAX SVG units of the default (8 directions, growing radius; no two discs
+    closer than their radii plus PIN_GAP); a short relaxation then pushes any still-touching
+    pins apart, never beyond the cap or the search area; then
     town labels, each below, above, right or left of its dot, first candidate that touches
     no pin, town dot or earlier label and stays inside the search area (the one touching
     least when none is clear). Returns {"labels": [...], "pins": [...]} of dicts in pixels."""
     corners = [(x * SCALE, y * SCALE) for x, y in projection.search_area_corners()]
     bounds = (corners[0][0], corners[0][1], corners[2][0], corners[2][1])
+    cap = PIN_NUDGE_MAX * SCALE
     placed_pins = []
+
+    def clamp(cx, cy, radius):
+        return (min(max(cx, bounds[0] + radius), bounds[2] - radius),
+                min(max(cy, bounds[1] + radius), bounds[3] - radius))
+
+    def clearance(cx, cy, radius):
+        """Smallest gap between this disc's edge and the others' edges plus PIN_GAP (>= 0 is clear)."""
+        return min((math.hypot(cx - o["cx"], cy - o["cy"]) - radius - o["radius"] - PIN_GAP * SCALE
+                    for o in placed_pins), default=math.inf)
+
     for pin in pins:
         category = pin.get("category")
         grazing = category == "grazing" and cow_icon
         radius = (11 if grazing else 9.5) * SCALE
         px, py = pin["x"] * SCALE, pin["y"] * SCALE
         dx0, dy0 = px, py - (12 * SCALE if grazing else 0)
-        candidates = [(dx0, dy0)]
+        sx, sy = clamp(dx0, dy0, radius)
+        candidates = [(sx, sy)]
         for ring in (6, 10, PIN_NUDGE_MAX):
             for k in range(8):
                 angle = k * math.pi / 4
-                candidates.append((dx0 + ring * SCALE * math.cos(angle), dy0 + ring * SCALE * math.sin(angle)))
-        chosen = (dx0, dy0)
+                cx, cy = sx + ring * SCALE * math.cos(angle), sy + ring * SCALE * math.sin(angle)
+                if (_inside((cx - radius, cy - radius, cx + radius, cy + radius), bounds)
+                        and math.hypot(cx - dx0, cy - dy0) <= cap + 1e-6):
+                    candidates.append((cx, cy))
+        chosen = max(candidates, key=lambda c: round(min(clearance(*c, radius), 0), 2))  # first clear one, else the least bad
         for cx, cy in candidates:
-            if not _inside((cx - radius, cy - radius, cx + radius, cy + radius), bounds) and (cx, cy) != (dx0, dy0):
-                continue
-            if all(math.hypot(cx - o["cx"], cy - o["cy"]) >= PIN_SEPARATION * SCALE for o in placed_pins):
+            if clearance(cx, cy, radius) >= 0:
                 chosen = (cx, cy)
                 break
         placed_pins.append({"number": pin.get("number", ""), "category": category, "grazing": grazing,
                             "x": dx0, "y": dy0, "px": px, "py": py, "cx": chosen[0], "cy": chosen[1],
                             "radius": radius})
+
+    dot_discs = [(x * SCALE, y * SCALE) for x, y in
+                 (projection.project(t["lon"], t["lat"]) for t in TOWNS)]
+    for _ in range(40):
+        moved = False
+        for i, a in enumerate(placed_pins):
+            for b in placed_pins[i + 1:]:
+                need = a["radius"] + b["radius"] + PIN_GAP * SCALE
+                dx, dy = b["cx"] - a["cx"], b["cy"] - a["cy"]
+                dist = math.hypot(dx, dy)
+                if dist >= need - 1e-6:
+                    continue
+                ux, uy = (dx / dist, dy / dist) if dist else (1.0, 0.0)
+                # the later pin gives way first; the earlier one only moves for what is left.
+                # Among directions that close the gap, prefer one that keeps off the town dots.
+                for pin, sign in ((b, 1), (a, -1)):
+                    other = a if pin is b else b
+                    short = need - math.hypot(b["cx"] - a["cx"], b["cy"] - a["cy"])
+                    if short <= 1e-6:
+                        break
+                    best = None
+                    for turn in (0, 0.5, -0.5, 1.0, -1.0, 1.5, -1.5):
+                        ca, sa = math.cos(turn), math.sin(turn)
+                        vx, vy = sign * (ux * ca - uy * sa), sign * (ux * sa + uy * ca)
+                        cx, cy = clamp(pin["cx"] + vx * (short + 1e-3), pin["cy"] + vy * (short + 1e-3), pin["radius"])
+                        off = math.hypot(cx - pin["x"], cy - pin["y"])
+                        if off > cap:
+                            cx, cy = pin["x"] + (cx - pin["x"]) * cap / off, pin["y"] + (cy - pin["y"]) * cap / off
+                        gap = math.hypot(cx - other["cx"], cy - other["cy"])
+                        score = (max(0.0, round(need - gap, 3)), _dot_hits(cx, cy, pin["radius"], dot_discs))
+                        if best is None or score < best[0]:
+                            best = (score, cx, cy)
+                    pin["cx"], pin["cy"] = best[1], best[2]
+                moved = True
+        if not moved:
+            break
 
     dots = []
     for town in TOWNS:
