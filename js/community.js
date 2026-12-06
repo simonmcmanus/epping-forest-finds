@@ -3005,7 +3005,7 @@ function communityFindAddedTree(tag) {
 }
 
 // The location a single community map mark stands for, as a selection ({ type, item }) the inspector can open,
-// or null when the mark has nothing to open (a coordinate-only place, or a record no longer in the data).
+// or null when the mark has nothing to open (a coordinate-only place, an untagged added tree, or a record no longer in the data).
 function communityMarkLocation(mark) {
   const key = String((mark && mark.key) || "");
   if (key.startsWith("tree:")) {
@@ -3013,13 +3013,14 @@ function communityMarkLocation(mark) {
     return tree ? { type: "tree", item: tree } : null;
   }
   if (key.startsWith("place:id:")) {
-    const place = findPlaceByHashKey(key.slice(9));
+    const place = findPlaceByHashKey(key.slice("place:".length));
     return place ? { type: "landmark", item: place } : null;
   }
   if (key.startsWith("new:")) {
     let tag = key.replace(/^new:(tree:)?/, "");
     if (/^-?\d+\.\d+,-?\d+\.\d+$/.test(tag)) tag = "";
-    const item = (tag && communityFindAddedTree(tag))
+    if (!tag) return null;
+    const item = communityFindAddedTree(tag)
       || communityAddedTreeItem({ lat: mark.latitude, lon: mark.longitude, tag, n: 0, confirmed: false });
     return { type: "addedtree", item };
   }
