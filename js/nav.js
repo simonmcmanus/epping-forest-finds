@@ -1128,8 +1128,12 @@ function clearReportKeyboardInset() {
   els.inspector.classList.remove("keyboard-avoiding");
   els.inspector.style.removeProperty("--keyboard-inset");
   // The stage may have been measured while the keyboard was up and no window resize follows on iOS,
-  // so re-measure it now that the sheet is back in place.
-  requestAnimationFrame(refreshStageLayout);
+  // so re-measure the canvas now that the sheet is back in place. Only the size and a redraw: a
+  // refit here would override the framing of a place the user just opened from the search results.
+  requestAnimationFrame(() => {
+    resizeCanvas();
+    requestDraw();
+  });
 }
 
 function setupResizeHandler() {

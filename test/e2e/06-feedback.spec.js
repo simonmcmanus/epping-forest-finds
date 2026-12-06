@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, FIXTURE_TREE, waitForStableBoundingBox } = require("./helpers");
+const { setup, FIXTURE_TREE, waitForStableBoundingBox, waitForFrames } = require("./helpers");
 
 test.describe("Feedback / Report screen", () => {
   test.beforeEach(async ({ page }) => {
@@ -380,6 +380,39 @@ test.describe("Feedback / Report screen — keyboard avoidance (VisualViewport)"
     });
     await expect(page.locator("#inspector")).not.toHaveClass(/keyboard-avoiding/);
     await expect.poll(async () => (await page.locator("#inspector").boundingBox()).y).toBeCloseTo(normalBottom, 0);
+  });
+
+  test("Search screen: tapping a result with the keyboard up keeps the place selected and framed when the keyboard closes", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.click("#searchToggle");
+    await page.fill("#mapSearchInput", "Railway Bell");
+    await page.locator("#mapSearchInput").focus();
+    await simulateKeyboardInset(page, 260);
+    await expect(page.locator("#inspector")).toHaveClass(/keyboard-avoiding/);
+    await expect(page.locator("#mapSearchResults .nearest-item").first()).toContainText("Railway Bell");
+
+    // Count whole-map refits from here on; opening a result frames the place itself, never the bounds.
+    await page.evaluate(() => {
+      window.__fitToBoundsCalls = 0;
+      const original = window.fitToBounds;
+      window.fitToBounds = function (...args) {
+        window.__fitToBoundsCalls += 1;
+        return original.apply(this, args);
+      };
+      document.querySelector("#mapSearchResults .nearest-item").click();
+      // The keyboard closes with no final viewport event, as on iOS.
+      window.visualViewport.height = window.innerHeight;
+      document.getElementById("mapSearchInput")?.blur();
+    });
+
+    await expect(page.locator("#inspectorTitle")).toContainText("Railway Bell");
+    await expect(page.locator("#inspector")).not.toHaveClass(/keyboard-avoiding/);
+    // Outlast the 350 ms focusout re-read and the frames after it.
+    await page.waitForTimeout(700);
+    await waitForFrames(page, 3);
+
+    await expect(page.locator("#inspectorTitle")).toContainText("Railway Bell");
+    expect(await page.evaluate(() => window.__fitToBoundsCalls)).toBe(0);
   });
 });
 
