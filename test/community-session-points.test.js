@@ -30,7 +30,7 @@ function loadCommunity({ fetch } = {}) {
     clearTimeout,
     fetch,
     // A short stand-in for the six second timeout, so the test does not wait for it.
-    AbortSignal: { timeout: (ms) => { const c = new AbortController(); setTimeout(() => c.abort(new Error("timeout")), 30); return c.signal; } },
+    AbortSignal: { timeout: (ms) => { const c = new AbortController(); setTimeout(() => c.abort(new DOMException("signal timed out", "TimeoutError")), 30); return c.signal; } },
     Date, Math, Number, String, JSON, Map, Set, Promise, Object, Array, Boolean, Error,
   };
   context.hasRealLocation = () => Boolean(context.state.userLocation) && !context.state.userLocation.isDefault;
