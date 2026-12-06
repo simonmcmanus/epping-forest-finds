@@ -997,6 +997,11 @@ moving the real GPS fix:
     half run off the bottom edge, and `nearbyFirstPersonFitZoom()` returns 1 rather than
     `NEARBY_TILT_FIT_ZOOM`, so the ring is framed rather than zoomed past — a browsed spot has no
     "ahead" to walk into, and its whole nearest area has to stay on screen.
+  - (The browse test is `state.nearbyAnchor`, not `state.map3dEnabled`: with full 3D off, as shipped, the
+    first-person You pivot still ramps to the bottom. `tiltAnchorFraction()` is normalised by the
+    largest tilt offered, `TILT_GENTLE_ROTATEX_MAX` under gentle tilt, so the "You" dot slides
+    smoothly down from the centre and reaches the bottom margin, 0.94 of the map area, at the
+    top of the offered tilt, matching `floorTiltedFocusY`.)
   - `tiltRampedAnchor` stops ramping the pivot toward the bottom of the screen
     (`HEADING_UP_ANCHOR_NEARBY_TILT`, 0.94) and pins it at the untilted centre
     (`HEADING_UP_ANCHOR_NEARBY`, 0.5), so the ring gets equal room above and below the pivot and

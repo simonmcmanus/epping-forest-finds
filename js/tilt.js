@@ -79,8 +79,11 @@ function tiltRenderStale() {
 }
 
 // Follow the rendered angle so gentle tilt only moves the anchor a little.
+// Normalised by the largest tilt actually offered (gentle tilt tops out below TILT_ROTATEX_MAX), so the
+// ramp reaches 1 at the top of the offered range -- the same rule floorTiltedFocusY uses.
 function tiltAnchorFraction() {
-  return tiltRotateXDeg() / TILT_ROTATEX_MAX;
+  const offeredMax = state.map3dEnabled ? TILT_ROTATEX_MAX : TILT_GENTLE_ROTATEX_MAX;
+  return Math.min(1, tiltRotateXDeg() / offeredMax);
 }
 
 // The vertical anchor fraction the heading-up pivot sits at within the visible map
@@ -135,7 +138,7 @@ function tiltRampedAnchor(isSelected, useFinalBrowseState = false) {
   // two browsed spots stays put: both ends are the centred pivot.
   // The anchor keeps its normal-pan value through a free pan (the cull below is what free pan turns off):
   // the camera distance is derived from it, and the horizon must not move when a drag begins.
-  const to = nearbyPivotAnchorFraction(!tiltCullsBehindByAnchor());
+  const to = nearbyPivotAnchorFraction(Boolean(state.nearbyAnchor));
   if (useFinalBrowseState) return to;
   const progress = nearbyOriginTransitionEasedProgress();
   if (progress == null) return to;
