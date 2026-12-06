@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForFrames, waitForUiToSettle, tapCanvasPoint } = require("./helpers");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForFrames, waitForUiToSettle, tapCanvasPoint, FIXTURE_TREE } = require("./helpers");
 
 // Free pan: on the Nearby map, a drag moves the map and it stays where the finger left it (no
 // easing home). A recentre button appears for the way back, the pins are paused while the map is
@@ -1656,4 +1656,166 @@ test.describe("Free pan zoom starts from the camera, far out", () => {
       expectContinuous(await stopRecording(page), `pinch, ${mode}`);
     });
   }
+});
+
+// A selected place (the location screen) with anchored navigation: a drag pans the map freely, exactly
+// as on Nearby. It stays where it was left, the recentre button is the way back, the wheel and pinch
+// zoom about the cursor, and choosing another place ends it. js/nav.js (freePanEligible).
+test.describe("Free pan on a selected place", () => {
+  async function openSelectedPlace(page) {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await gotoAndWaitForMap(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`, { suppressAdventure: true });
+    await expect(page.locator("[data-load-step='location']")).toHaveClass(/done/);
+    await expect(page.locator("#inspectorTitle")).toContainText(FIXTURE_TREE.commonName);
+    await page.evaluate(() => {
+      state.compassHeading = 90;
+      state.compassHeadingTarget = 90;
+      state.compassLastEventAt = performance.now();
+      alignHeadingUpNavigationViewport({ force: true });
+    });
+    // The headless browser has no compass, and the app drops a heading nothing has refreshed for COMPASS_STALE_MS
+    // (slow runs get there): refresh it the way a live sensor would, and put it back should the app drop it anyway.
+    await page.evaluate(() => {
+      setInterval(() => {
+        state.compassLastEventAt = performance.now();
+        if (Number.isFinite(state.compassHeading)) return;
+        state.compassHeading = 90;
+        state.compassHeadingTarget = 90;
+      }, 100);
+    });
+    await waitForFrames(page, 30);
+    await waitForUiToSettle(page);
+    // The framing a recentre lands on: a forced fit with nothing animating (the first fit above is the compass turning on).
+    await page.evaluate(() => alignHeadingUpNavigationViewport({ force: true, animate: false }));
+    await waitForFrames(page, 10);
+    await page.evaluate(() => {
+      for (const id of ["adventureBanner", "compassCalibrationBanner", "locationInviteBanner", "consentBanner"]) {
+        const el = document.getElementById(id);
+        if (el && !el.hidden) el.hidden = true;
+      }
+    });
+    expect(await page.evaluate(() => selectedNavigationHeadingUpActive()), "anchored selected navigation is on").toBe(true);
+    return page.locator("#mapCanvas").boundingBox();
+  }
+  const placeOnScreen = (page) => page.evaluate(() => {
+    const p = worldToScreen(selectedCompassTarget().point);
+    return { x: p.x, y: p.y };
+  });
+  const recentre = (page) => page.getByRole("button", { name: "Recentre map" });
+  const apart = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+  test("dragging the map leaves it where it was released, shows Recentre map and keeps the place selected", async ({ page }) => {
+    const box = await openSelectedPlace(page);
+    await waitForFrames(page, 30);
+    const home = await placeOnScreen(page);
+    await expect(recentre(page)).toBeHidden();
+
+    await dragMap(page, box, -140, -90);
+    const released = await placeOnScreen(page);
+    await waitForFrames(page, 25);
+    expect(apart(await placeOnScreen(page), released), "the map did not ease back").toBeLessThan(2);
+    expect(apart(released, home), "the map stayed where the drag left it").toBeGreaterThan(80);
+    await expect(recentre(page)).toBeVisible();
+    expect(await page.evaluate(() => ({ free: state.freePan, type: state.selected?.type }))).toEqual({ free: true, type: "tree" });
+    await expect(page.locator("#inspectorTitle")).toContainText(FIXTURE_TREE.commonName);
+  });
+
+  test("a GPS fix, a compass tick or a routing refit does not pull a panned map back", async ({ page, context }) => {
+    const box = await openSelectedPlace(page);
+    // Far enough that the place and its route run off the edge, where a refit would otherwise act.
+    await dragMap(page, box, -Math.round(box.width * 0.45), -Math.round(box.height * 0.5));
+    expect(await page.evaluate(() => {
+      const rect = bestVisibleCanvasRect();
+      const margin = headingUpFitMarginPx(rect);
+      return selectedNavigationTargetPoints().some((point) => {
+        const p = worldToScreen(point);
+        return p.x < rect.x + margin || p.x > rect.x + rect.width - margin || p.y < rect.y + margin || p.y > rect.y + rect.height - margin;
+      });
+    }), "the route is pushed past the edge of the map").toBe(true);
+    await waitForFrames(page, 5);
+    const released = await page.evaluate(() => ({ ...state.viewport }));
+
+    const fixBefore = await page.evaluate(() => state.userLocation.point.y);
+    await context.setGeolocation({ ...FOREST_LOCATION, latitude: FOREST_LOCATION.latitude + 0.0004 });
+    await expect.poll(() => page.evaluate(() => state.userLocation.point.y)).not.toBe(fixBefore);
+    await page.evaluate(() => {
+      state.compassHeading += 30;
+      state.compassHeadingTarget += 30;
+      state.compassLastEventAt = performance.now();
+      alignHeadingUpNavigationViewport();
+      // The walking graph finishing its build refits the route when it runs off the edge of the screen.
+      refitSelectionAfterRoutingGraphReady();
+      requestDraw();
+    });
+    await waitForFrames(page, 40);
+
+    const after = await page.evaluate(() => ({ ...state.viewport, free: state.freePan }));
+    expect(after.free).toBe(true);
+    expect(Math.abs(after.scale / released.scale - 1)).toBeLessThan(0.001);
+    expect(Math.abs(after.tx - released.tx)).toBeLessThan(2);
+    expect(Math.abs(after.ty - released.ty)).toBeLessThan(2);
+    await expect(recentre(page)).toBeVisible();
+  });
+
+  test("Recentre map eases back to the selected place's framing and hides", async ({ page }) => {
+    const box = await openSelectedPlace(page);
+    await waitForFrames(page, 30);
+    const home = await placeOnScreen(page);
+    await dragMap(page, box, 150, 100);
+    await expect(recentre(page)).toBeVisible();
+    const panned = await placeOnScreen(page);
+    const size = await recentre(page).boundingBox();
+    const panel = await page.locator("#inspector").boundingBox();
+    const clear = !panel
+      || size.y + size.height <= panel.y || size.y >= panel.y + panel.height
+      || size.x + size.width <= panel.x || size.x >= panel.x + panel.width;
+    expect(clear, "the button does not sit under the inspector").toBe(true);
+
+    await recentre(page).click();
+    await expect(recentre(page)).toBeHidden();
+    await expect.poll(async () => apart(await placeOnScreen(page), panned)).toBeGreaterThan(80);
+    await expect.poll(() => page.evaluate(() => state.viewportAnimationTo == null)).toBe(true);
+    // It landed on the selected-navigation framing: fitting afresh from here moves nothing.
+    const landed = await placeOnScreen(page);
+    await page.evaluate(() => alignHeadingUpNavigationViewport({ force: true, animate: false }));
+    expect(apart(await placeOnScreen(page), landed), "the landing is the framing the fit solves").toBeLessThan(4);
+    expect(apart(landed, home), "back near where the place was framed").toBeLessThan(120);
+    expect(await page.evaluate(() => ({ free: state.freePan, type: state.selected?.type }))).toEqual({ free: false, type: "tree" });
+  });
+
+  test("once panned, the wheel zooms the map about the cursor instead of refitting", async ({ page }) => {
+    const box = await openSelectedPlace(page);
+    await dragMap(page, box, -Math.round(box.width * 0.15), 30);
+    await waitForFrames(page, 5);
+    const before = await page.evaluate(() => state.viewport.scale);
+    const cursor = { x: box.x + box.width * 0.6, y: box.y + box.height * 0.3 };
+    const world = await page.evaluate((c) => {
+      const p = canvasPoint({ clientX: c.x, clientY: c.y });
+      return screenToWorld(p.x, p.y);
+    }, cursor);
+    await page.mouse.move(cursor.x, cursor.y);
+    await page.mouse.wheel(0, -300);
+    await expect.poll(() => page.evaluate((s) => state.viewport.scale > s * 1.1, before)).toBe(true);
+    await expect.poll(() => page.evaluate(() => state.zoomChase == null), { timeout: 20_000 }).toBe(true);
+    const dpr = await page.evaluate(() => pixelRatio());
+    const at = await page.evaluate((w) => worldToScreen(w), world);
+    const want = await page.evaluate((c) => canvasPoint({ clientX: c.x, clientY: c.y }), cursor);
+    expect(apart(at, want) / dpr, "the ground under the cursor stays under it").toBeLessThan(4);
+    expect(await page.evaluate(() => state.freePan)).toBe(true);
+    await expect(recentre(page)).toBeVisible();
+  });
+
+  test("choosing a different place ends free pan", async ({ page }) => {
+    const box = await openSelectedPlace(page);
+    await dragMap(page, box, -140, -90);
+    await expect(recentre(page)).toBeVisible();
+    await page.evaluate((current) => {
+      const other = state.trees.find((tree) => treeHashKey(tree) !== current);
+      location.hash = `#tree=${treeHashKey(other)}`;
+    }, FIXTURE_TREE.hashKey);
+    await expect.poll(() => page.evaluate((current) => treeHashKey(state.selected.item) !== current, FIXTURE_TREE.hashKey)).toBe(true);
+    await expect.poll(() => page.evaluate(() => state.freePan)).toBe(false);
+    await expect(recentre(page)).toBeHidden();
+  });
 });

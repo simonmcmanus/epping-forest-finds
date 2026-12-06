@@ -6785,6 +6785,8 @@ function refitSelectionAfterRoutingGraphReady() {
 
   const run = () => {
     if (!state.userLocation || !selectedCompassTarget()) return;
+    // A map the user has panned away stays where they left it; the route's marks travel with it.
+    if (state.freePan) return;
     if (state.viewportAnimationTo != null && framesWaited < ROUTING_REFIT_MAX_WAIT_FRAMES) {
       framesWaited += 1;
       requestAnimationFrame(run);

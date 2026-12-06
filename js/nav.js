@@ -2932,7 +2932,8 @@ function returnAnchoredMapAfterDrag({ recentre = false } = {}) {
 
 // --- Free pan -------------------------------------------------------------------------------------
 //
-// Dragging the Nearby map (the overview screen with a fix, nothing selected) pans it freely and it
+// Dragging the Nearby map (the overview screen with a fix, nothing selected), or a selected place with anchored
+// navigation, pans it freely and it
 // stays where the finger left it, north-up and heading-up alike. While it is free-panned
 // (state.freePan) the passive camera follow stands down (alignHeadingUpNavigationViewport,
 // keepOverviewCenteredOnUser, the resize refit), the map keeps the heading it was explored at, and
@@ -2951,15 +2952,22 @@ let _panSettleTimer = null;
 
 // The Nearby map, and the Search, Filter, Settings and Community screens that keep it behind them
 // (secondaryScreenActive): a drag there is the same free pan, so the ring fade, the held 3D pivot and the
-// pan reach behave identically on every one of them.
+// pan reach behave identically on every one of them. So is a drag on a selected place (the location screen)
+// while anchored selected navigation is on (a fix, a compass target and a heading): the map stays where it
+// was left instead of easing back to the anchor.
 function freePanEligible() {
-  return Boolean((isOverviewScreenActive() || secondaryScreenActive()) && nearbyNavigationAnchorActive() && !state.clusterExpanded);
+  if (state.clusterExpanded) return false;
+  if (selectedNavigationHeadingUpActive()) return !secondaryScreenActive() && !state.searchScreenOpen;
+  return Boolean((isOverviewScreenActive() || secondaryScreenActive()) && nearbyNavigationAnchorActive());
 }
 
-// Which screen a free pan began on: opening or leaving a screen is a deliberate move that ends it.
+// Which screen a free pan began on: opening or leaving a screen, or choosing another place, is a deliberate
+// move that ends it. A selected place is keyed on the selection itself (as manualCameraOverrideFor is), so
+// another place of the same type is another screen.
 function freePanScreenKey() {
   if (state.searchScreenOpen) return "search";
   if (state.filterScreenOpen && !mapSetupModalActive()) return "filter";
+  if (selectedCompassTarget()) return state.selected;
   return state.selected ? state.selected.type : "nearby";
 }
 
@@ -2995,9 +3003,9 @@ function beginFreePan() {
   pendingNearbyRefitOptions = null;
   // Every drag of a free pan hides the pins again and cancels the settle of the one before it.
   clearPanSettleTimer();
-  // The pins wait for a rescan only where there is one. Behind a panel the panel owns the marks and nothing is
-  // scanned (panReachActive), so they stay and travel with the map.
-  if (!secondaryScreenActive()) beginMarkerPause("pan");
+  // The pins wait for a rescan only where there is one. Behind a panel, and on a selected place, the screen
+  // owns the marks and nothing is scanned (panReachActive), so they stay and travel with the map.
+  if (!secondaryScreenActive() && !selectedCompassTarget()) beginMarkerPause("pan");
 }
 
 function hideRecentreMapButton() {
@@ -3123,7 +3131,7 @@ function endFreePan({ fade = false, durationMs = ANCHORED_DRAG_RETURN_MS } = {})
       duration: durationMs,
     };
   }
-  if (fade && !reduced) {
+  if (fade && !reduced && !selectedCompassTarget()) {
     // Held until the camera lands (settlePan waits out the tween), whether or not a pan pause was already open.
     beginMarkerPause("pan");
     _panSettleTimer = setTimeout(settlePan, ANCHORED_DRAG_RETURN_MS);

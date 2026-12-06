@@ -340,6 +340,29 @@ test.describe("Free-panned map snapshot", () => {
     });
   }
 
+  test("snapshot: selected place panned away with the recentre button", async ({ page }) => {
+    await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
+    await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+    await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault && state.trees.length > 0 && selectedCompassTarget());
+    await page.evaluate(() => {
+      state.compassHeading = 90;
+      state.compassHeadingTarget = 90;
+      state.compassLastEventAt = performance.now();
+      alignHeadingUpNavigationViewport({ force: true });
+      requestDraw();
+    });
+    await waitForUiToSettle(page);
+    const box = await page.locator("#mapCanvas").boundingBox();
+    await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.25);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.25, box.y + box.height * 0.3, { steps: 6 });
+    await page.mouse.up();
+    await expect(page.getByRole("button", { name: "Recentre map" })).toBeVisible();
+    await page.waitForFunction(() => state.freePan && !markerGroupingPaused() && mapPinFadeOpacity() === 1);
+    await settle(page);
+    await expect(page).toHaveScreenshot("map-free-pan-selected-place.png", { fullPage: false });
+  });
+
   test("snapshot: nearby map panned away in 3D with the horizon held", async ({ page }) => {
     await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
     await setup(page, "/nearby");

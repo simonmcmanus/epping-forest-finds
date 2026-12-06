@@ -3298,7 +3298,7 @@ function panReachKey() {
 // secondary screen.
 function panReachActive() {
   return Boolean(state.freePan && state.panReach && !state.showAllOutsideRadius
-    && !state.clusterExpanded && !secondaryScreenActive());
+    && !state.clusterExpanded && !secondaryScreenActive() && !selectedCompassTarget());
 }
 
 function nearbyIconLookupCacheKey(reachesPastRing) {
