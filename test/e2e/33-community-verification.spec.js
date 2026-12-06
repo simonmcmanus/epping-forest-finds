@@ -881,8 +881,8 @@ test.describe("Community tree verification with location shared", () => {
             await page.evaluate(() => {
               beginFreePan();
               // ...then the ground slides under that held pivot, as a drag does.
-              state.viewport.tx += 90 * pixelRatio();
-              state.viewport.ty += 120 * pixelRatio();
+              state.viewport.tx += 240 * pixelRatio();
+              state.viewport.ty += 200 * pixelRatio();
               setInspectorMinimized(true);
               draw();
             });
@@ -906,6 +906,20 @@ test.describe("Community tree verification with location shared", () => {
             const marks = await sixMarkers();
             return marks.length > 1 && marks.every((m) => m.n < 6 && m.x > 0 && m.y > 0 && m.x < m.w && m.y < m.h);
           }, { timeout: 15000 }).toBe(true);
+          // ...and, with the pivot held away from the camera, the group is centred on the visible map to within a few px.
+          if (freePan) {
+            const off = await page.evaluate(() => {
+              const r = bestVisibleCanvasRect();
+              const items = buildActiveMapMarkers(worldToScreenForOverlayTilted, true)
+                .filter((m) => m.items.every((i) => i.key.startsWith("tree:90010") || i.key.startsWith("new:T-")))
+                .flatMap((m) => m.items);
+              const c = { x: items.reduce((a, i) => a + i.point.x, 0) / items.length, y: items.reduce((a, i) => a + i.point.y, 0) / items.length };
+              const d = worldToScreenForOverlayTilted(c);
+              return { x: d.x - (r.x + r.width / 2), y: d.y - (r.y + r.height / 2), freePan: state.freePan };
+            });
+            expect(Math.abs(off.x)).toBeLessThan(3);
+            expect(Math.abs(off.y)).toBeLessThan(3);
+          }
           // ...and inside the map the sheet leaves visible, not just inside the canvas.
           expect(await page.evaluate(() => {
             const r = bestVisibleCanvasRect();

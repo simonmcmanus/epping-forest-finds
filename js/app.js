@@ -2700,7 +2700,8 @@ function zoomToCommunityCluster(cluster) {
 // flat fit neither separate the group nor keep it on screen. This is the same tap solved through the tilted
 // camera in one move: the scale is the smallest at which the group separates as drawn tilted
 // (clusterSplitScale with a tilted probe), and the pan puts the group's drawn centroid on the visible map's
-// centre. The tilt follows the flat camera's pan rigidly (the pivot moves with it), so one correction is exact.
+// centre. The drawn offset is corrected and, because a free-panned map holds the tilt's pivot on the screen
+// rather than on the camera, the correction is repeated a bounded number of times.
 function tiltedCommunityFraming(points, scale, focus) {
   const centroid = {
     x: points.reduce((sum, p) => sum + p.x, 0) / points.length,
