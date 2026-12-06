@@ -3319,14 +3319,16 @@ function communityToggleFind(button) {
   if (open) communityOpenFinds.add(id); else communityOpenFinds.delete(id);
 }
 
-// True while a signed-in account's score and report list are being fetched on opening the screen: the hero and
-// log stay on their skeleton rather than draw local-only totals or "No reports yet" as if they were the account's.
-let communityServerDataPending = false;
+// Counts the signed-in opens whose account score and report list are still being fetched: the hero and log stay
+// on their skeleton rather than draw local-only totals or "No reports yet" as if they were the account's. A count,
+// not a flag, so that when opens overlap the first to finish does not clear the skeleton the second still needs.
+let communityServerDataPending = 0;
+function communityServerDataIsPending() { return communityServerDataPending > 0; }
 
 async function communityRenderContributions() {
   const host = document.getElementById("communityContributions");
   if (!host) return;
-  if (communityServerDataPending) return;
+  if (communityServerDataIsPending()) return;
   // Not drawn from storage until we know whose it is (see communityOpenContributions), whoever asks.
   if (!communityIdentitySettled && navigator.onLine && !communityIdentityFailed) return;
   const remembered = communityReadAccount();
@@ -3499,7 +3501,7 @@ async function communityRefreshLog() {
       communityPointsHudSync();
       communityMarksChanged();
       // A list that answers after the screen has drawn (past the skeleton bound) still updates the hero and log.
-      if (state.selected && state.selected.type === "community" && !communityServerDataPending) communityRenderContributions();
+      if (state.selected && state.selected.type === "community" && !communityServerDataIsPending()) communityRenderContributions();
     }
   } catch {}
 }
@@ -3822,7 +3824,7 @@ async function communityOpenContributions() {
   // (answered, failed or timed out). Anonymous and offline browsers draw from the device straight away.
   const waitForServer = navigator.onLine && !!(known && known.signedIn);
   if (!waitForServer) await communityRenderContributions();
-  communityServerDataPending = waitForServer;
+  if (waitForServer) communityServerDataPending += 1;
   try {
     // The skeleton waits at most 6 s; the requests are not cancelled, so a late answer is still merged and drawn.
     let bound;
@@ -3830,7 +3832,7 @@ async function communityOpenContributions() {
     await Promise.race([Promise.all([communityRefreshScore(), communityRefreshLog()]), bounded]);
     clearTimeout(bound);
   } finally {
-    communityServerDataPending = false;
+    if (waitForServer) communityServerDataPending -= 1;
   }
   await communityRenderContributions();
 }
