@@ -843,6 +843,7 @@ function selectOverview(animate = false) {
   const categoryLabel = nearbyCategoryLabel();
   els.inspectorTitle.textContent = categoryLabel ? `Nearby ${categoryLabel}` : "Nearby";
   const listHtml = overviewNearestListHtml();
+  nearbyCueSettle();
   const nearestSummary = `${listHtml}${nearbyMissingToggleHtml()}`;
   els.inspectorType.textContent = overviewHeadingText();
   const listKey = listHtml.replace(/<span class="walk-time">[^<]*<\/span>/, "");
@@ -1098,6 +1099,8 @@ let nearbyCueTimer = null;
 function nearbyCueRequest(cue) {
   if (!isOverviewScreenActive()) return false;
   if (nearbyCue && nearbyCue.shown) return false; // one cue at a time: the next fix asks again once it has gone
+  // A fix that cannot draw the cue (the row is not in the list, or not first) must not rebuild the list for nothing.
+  if (!nearbyCueRowIsListed(cue)) return false;
   nearbyCueClear();
   nearbyCue = { ...cue, shown: false };
   selectOverview();
@@ -1106,7 +1109,18 @@ function nearbyCueRequest(cue) {
   return shown;
 }
 
-function nearbyCueClear() {
+// Whether the cue's row is in the list as it would be drawn now (from the data, so a list not yet rebuilt for this
+// fix still answers truly): the first in-radius row for a topOnly cue, any displayed row otherwise.
+function nearbyCueRowIsListed(cue) {
+  if (cue.type !== "tree" && cue.type !== "landmark") return true;
+  const entries = headsUpSortedEntries(overviewItemsForActiveFilter()).slice(0, state.nearestItemsCount).filter((entry) => !entry.outOfRadius);
+  const keyOf = (entry) => entry.type === "tree" ? treeHashKey(entry.item) : entry.type === "landmark" ? placeHashKey(entry.item) : null;
+  return (cue.topOnly ? entries.slice(0, 1) : entries).some((entry) => entry.type === cue.type && keyOf(entry) === cue.key);
+}
+
+// Clears the cue, or with `onlyType` just a cue of that type (the tree-nudge toggle must not remove an event cue).
+function nearbyCueClear(onlyType) {
+  if (onlyType && nearbyCue && nearbyCue.type !== onlyType) return;
   clearTimeout(nearbyCueTimer);
   nearbyCue = null;
   const body = typeof els !== "undefined" && els.inspectorBody;
@@ -1115,10 +1129,19 @@ function nearbyCueClear() {
   body.querySelectorAll(".nearest-cue").forEach((el) => el.remove());
 }
 
+// Called once per list build: a cue that was on screen but whose row is no longer drawn with it (the tree stopped
+// being the top row, the event left the list) is over, so it must not keep blocking the next cue.
+function nearbyCueSettle() {
+  if (!nearbyCue || !nearbyCue.shown) return;
+  if (nearbyCue.emitted) { nearbyCue.emitted = false; return; }
+  nearbyCueClear();
+}
+
 // Called while the list's rows are built (renderNearestItemsHtml): the class and line for this row, if it is the one.
 function nearbyCueForRow(type, key, isTop) {
   const cue = nearbyCue;
   if (!cue || cue.type !== type || cue.key !== key || (cue.topOnly && !isTop) || !isOverviewScreenActive()) return null;
+  cue.emitted = true;
   if (!cue.shown) {
     cue.shown = true;
     nearbyCueTimer = setTimeout(nearbyCueClear, NEARBY_CUE_MS);
@@ -1259,6 +1282,8 @@ function drawInspectorIconMotion(motion) {
 }
 
 function setInspectorSelectionChrome({ emoji, titleLink = null, showBack, captureSnapshot = true, preserveNavHighlight = false }) {
+  // Any screen that is not the Nearby list ends a Nearby cue (Search, Settings, Report, a selected place).
+  if (nearbyCue && !isOverviewScreenActive()) nearbyCueClear();
   // Cancel any in-flight transition and capture a fresh snapshot before DOM changes
   if (_transitionAnimation) {
     _transitionAnimation.cancel();

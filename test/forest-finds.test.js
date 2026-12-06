@@ -921,6 +921,8 @@ globalThis.__forestFindsTest = {
   communityPointsChipFor,
   communityNudgeDecision,
   communityNudgeShow,
+  communityNudgeDismiss,
+  setInspectorSelectionChrome,
   communityTreeTarget,
   communityPayoutKind,
   communityVerifyPoints,
@@ -16584,12 +16586,70 @@ test("a tree you are really close to is pointed at on the Nearby list's top row 
   assert.equal(app.communityNudgeCueText(top).includes(`${earns} point`), true);
 
   app.nearbyCueClear();
+  app.selectOverview();
   assert.equal(app.communityNudgeShow(app.state.trees[1]), false, "a tree that is not the top row gets no cue");
   assert.equal((app.els.inspectorBody.innerHTML.match(/nearest-cue/g) || []).length, 0);
 
   app.state.filterScreenOpen = true;
   assert.equal(app.communityNudgeShow(top), false, "off the Nearby screen nothing is shown");
   app.state.filterScreenOpen = false;
+});
+
+test("a tree cue whose row stops being the top row no longer blocks the next cue", () => {
+  resetData(app);
+  app.nearbyCueClear();
+  app.state.farFromForest = false;
+  app.state.userLocation = makePoint(app, 51.6613, 0.0432);
+  app.state.trees.push({ id: "stale-a", commonName: "Oak", latinName: "Quercus", ...makePoint(app, 51.66135, 0.0432) });
+  app.selectOverview();
+  assert.equal(app.communityNudgeShow(app.state.trees[0]), true);
+  // A nearer tree takes the top row; the first tree's cue is gone with it.
+  app.state.trees = [...app.state.trees, { id: "stale-b", commonName: "Beech", latinName: "Fagus", ...makePoint(app, 51.66131, 0.0432) }];
+  app.selectOverview();
+  assert.equal(app.communityNudgeShow(app.state.trees[1]), true, "the new top row can be cued at once, not after the old cue's 15 s");
+  const rows = app.els.inspectorBody.innerHTML.match(/<button class="nearest-item[^"]*is-cue[^"]*"[\s\S]*?<\/button>/g) || [];
+  assert.equal(rows.length, 1);
+  assert.match(rows[0], /Beech/);
+});
+
+test("a cue goes when the reader leaves the Nearby screen, not only after its timer", () => {
+  eventCueSetup();
+  app.checkEventProximityAlert(0, 0, EVENT_NOW);
+  assert.equal(cueRows().length, 1);
+  app.state.searchScreenOpen = true;
+  app.setInspectorSelectionChrome({ emoji: "", showBack: false });
+  app.state.searchScreenOpen = false;
+  app.selectOverview();
+  assert.equal(cueRows().length, 0, "back on Nearby the old cue does not reappear");
+});
+
+test("turning tree nudges off does not remove an event's cue", () => {
+  eventCueSetup();
+  app.checkEventProximityAlert(0, 0, EVENT_NOW);
+  app.communityNudgeDismiss();
+  app.selectOverview();
+  assert.equal(cueRows().length, 1, "the event row keeps its cue");
+});
+
+test("a cue clears itself after its timer and a different cue can then be shown", () => {
+  eventCueSetup();
+  const armed = [];
+  const real = app.swapGlobalFunction("setTimeout", (fn, ms) => { armed.push({ fn, ms }); return armed.length; });
+  try {
+    app.checkEventProximityAlert(0, 0, EVENT_NOW);
+    assert.equal(cueRows().length, 1);
+    const timer = armed.find((entry) => entry.ms >= 10000);
+    assert.ok(timer, "the cue is on a timer of several seconds");
+    timer.fn();
+    app.selectOverview();
+    assert.equal(cueRows().length, 0, "gone once the timer has run");
+    app.state.trees.push({ id: "timer-tree", commonName: "Oak", latinName: "Quercus", ...makePoint(app, 0.00001, 0) });
+    app.state.trees = [...app.state.trees];
+    app.selectOverview();
+    assert.equal(app.nearbyCueRequest({ type: "tree", key: app.treeHashKey(app.state.trees[0]), topOnly: false, text: "x" }), true, "another cue is not blocked");
+  } finally {
+    app.swapGlobalFunction("setTimeout", real);
+  }
 });
 
 // The overlay the app holds is replaced whole when one arrives; here it is edited in place (the exported object is

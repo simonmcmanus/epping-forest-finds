@@ -2208,7 +2208,8 @@ function communityNudgeSeen() {
 }
 
 function communityNudgeDismiss() {
-  if (typeof nearbyCueClear === "function") nearbyCueClear();
+  // Only the tree cue: an event cue is not this nudge's to remove (it clears itself, see js/inspector.js).
+  if (typeof nearbyCueClear === "function") nearbyCueClear("tree");
 }
 
 // The decision, with no DOM: what should happen for this GPS fix? Returns "cue" (point at the tree's row

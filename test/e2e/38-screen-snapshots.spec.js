@@ -224,11 +224,21 @@ test.describe("Tree nudge snapshot", () => {
   test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
 
   // The tree you are standing next to is the Nearby list's top row, with `neighbours` further trees below it.
-  async function standNextToTheTopTree(page, neighbours) {
-    // The overlay never lands, so no tree carries the high-value cue and the row's only accent is the nudge's own.
-    await page.route("**/api/community/overlay", (route) => route.abort("failed"));
+  async function standNextToTheTopTree(page, neighbours, { highValue = false } = {}) {
+    await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
+    // By default the overlay never lands, so no tree carries the high-value cue and the row's only accent is the
+    // nudge's own. With highValue the overlay lands once the test has said which tree one person has already
+    // verified (the top tree), so that tree needs a second check and is high value as well.
+    let giveEntries;
+    const entries = new Promise((resolve) => { giveEntries = resolve; });
+    await page.route("**/api/community/overlay", async (route) => {
+      if (!highValue) return route.abort("failed");
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1750000000000, entries: await entries }) });
+    });
     await setup(page, "/nearby");
     await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault && state.trees.length > 0);
+    if (highValue) giveEntries(await page.evaluate(() => ({ [communityTreeTarget(state.trees[0])]: { s: "verified", n: 1, t: 1 } })));
+    if (highValue) await page.waitForFunction(() => communityOverlay.generatedAt > 0);
     await page.evaluate((count) => {
       // This snapshot covers the proximity nudge on its own, not the first-location adventure.
       localStorage.setItem("ff-tree-adventure-seen-v1", "1");
@@ -250,7 +260,14 @@ test.describe("Tree nudge snapshot", () => {
       communityNudgeCheck();
     }, neighbours);
     await expect(page.locator("#inspectorBody .nearest-item.is-cue .nearest-cue")).toContainText("You're really close");
+    if (highValue) {
+      await page.waitForFunction(() => communityOverlay.generatedAt > 0);
+      await expect(page.locator("#inspectorBody .nearest-item.is-cue.is-high-value")).toHaveCount(1);
+    }
+    // The cue's own 15 s timer must not run out under the screenshot: hold it for the snapshot.
+    await page.evaluate(() => clearTimeout(nearbyCueTimer));
     await settle(page);
+    await expect(page.locator("#inspectorBody .nearest-item.is-cue")).toHaveCount(1);
   }
 
   test("snapshot: nearby top row cue for a tree you are really close to", async ({ page }) => {
@@ -265,6 +282,14 @@ test.describe("Tree nudge snapshot", () => {
     await expect(page.locator("#inspectorBody .nearest-list > li").nth(1).locator(".nearest-item")).toBeVisible();
     await expect(page.locator("#inspectorBody .nearest-list > li:first-child .nearest-item")).toHaveClass(/is-cue/);
     await expect(page).toHaveScreenshot("tree-nearby-cue-in-list.png", { fullPage: false });
+  });
+
+  test("snapshot: nearby cue on a really-close tree row that is also a high-value tree", async ({ page }) => {
+    await standNextToTheTopTree(page, 2, { highValue: true });
+    const row = page.locator("#inspectorBody .nearest-list > li:first-child .nearest-item");
+    await expect(row).toHaveClass(/is-high-value/);
+    await expect(row).toHaveClass(/is-cue/);
+    await expect(page).toHaveScreenshot("tree-nearby-cue-high-value.png", { fullPage: false });
   });
 });
 
