@@ -31,7 +31,7 @@ class MapPngTests(unittest.TestCase):
         self.proj = MapProjection()
         self.finding = {"number": 3, "category": "road", "lon": 0.04, "lat": 51.62, "title": "x"}
 
-    def test_it_is_a_png_at_twice_the_svg_size(self):
+    def test_it_is_a_png_at_the_current_scale_of_the_svg_size(self):
         png = png_map.render_map_png(SQUARE, [self.finding], projection=self.proj)
         w, h, _ = png_icon.load_rgba(png)
         self.assertEqual(w, self.proj.width * png_map.SCALE)
@@ -83,7 +83,7 @@ class BackfillTests(unittest.TestCase):
             if pin["category"] == "grazing":
                 continue
             colour = png_map.CATEGORY_RGB[pin["category"]]
-            got = pixel(png, int(pin["x"] * png_map.SCALE) - 9, int(pin["y"] * png_map.SCALE) - 9)
+            got = pixel(png, int(pin["x"] * png_map.SCALE) - 20, int(pin["y"] * png_map.SCALE))
             self.assertEqual(got[:3], colour, f"pin {pin['number']} colour")
 
     def test_the_picture_matches_the_one_publishing_draws(self):

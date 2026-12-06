@@ -137,11 +137,64 @@ class NormalizeFindingsTests(unittest.TestCase):
         findings, grazing = rr.normalize_findings(BASE_REPORT_DATA)
         self.assertEqual([f["number"] for f in findings], list(range(1, len(findings) + 1)))
 
-    def test_businesses_ordered_before_road_and_events(self):
+    def test_events_ordered_before_businesses_then_road(self):
         findings, _ = rr.normalize_findings(BASE_REPORT_DATA)
         categories_in_order = [f["category"] for f in findings]
-        self.assertLess(categories_in_order.index("opening"), categories_in_order.index("road"))
-        self.assertLess(categories_in_order.index("road"), categories_in_order.index("event"))
+        self.assertLess(categories_in_order.index("event"), categories_in_order.index("opening"))
+        self.assertLess(categories_in_order.index("closing"), categories_in_order.index("road"))
+
+    def test_event_listed_after_a_business_still_gets_number_one(self):
+        business = {"category": "opening", "title": "New Cafe", "place": "Epping", "status_label": "New",
+                    "body": "Opened.", "lon": 0.05, "lat": 51.62, "sources": []}
+        event = {"category": "event", "title": "Forest Fair", "place": "Loughton", "status_label": "Sat",
+                 "body": "A fair.", "lon": 0.04, "lat": 51.61, "sources": []}
+        data = {"date": "2026-11-22", "findings": [business, event]}
+        findings, _ = rr.normalize_findings(data)
+        numbers = {f["title"]: f["number"] for f in findings}
+        self.assertEqual(numbers, {"Forest Fair": 1, "New Cafe": 2})
+        with tempfile.TemporaryDirectory() as tmp:
+            html = rr.render_report(data, make_repo_root(Path(tmp), ["Pub"]))
+        self.assertLess(html.index('id="event"'), html.index('id="businesses"'))
+        self.assertLess(html.index('id="businesses"'), html.index('id="road"'))
+
+    def test_event_numbers_follow_the_this_week_then_coming_up_groups(self):
+        def event(title, when):
+            return {"category": "event", "title": title, "place": "Epping", "status_label": "Soon",
+                    "body": "An event.", "lon": 0.05, "lat": 51.62, "when": when, "sources": []}
+        data = {"date": "2026-11-22", "findings": [event("Later Show", "month"), event("Now Show", "week")]}
+        numbers = {f["title"]: f["number"] for f in rr.normalize_findings(data)[0]}
+        self.assertLess(numbers["Now Show"], numbers["Later Show"])
+        with tempfile.TemporaryDirectory() as tmp:
+            html = rr.render_report(data, make_repo_root(Path(tmp), ["Pub"]))
+        self.assertLess(html.index("This week</h3>"), html.index("Coming up in the next two months</h3>"))
+        self.assertLess(html.index("Now Show"), html.index("Later Show"))
+
+    def test_map_png_pins_use_the_same_numbers_as_the_page_chips(self):
+        from scripts.report import png_map
+        business = {"category": "opening", "title": "New Cafe", "place": "Epping", "status_label": "New",
+                    "body": "Opened.", "lon": 0.05, "lat": 51.62, "sources": []}
+        event = {"category": "event", "title": "Forest Fair", "place": "Loughton", "status_label": "Sat",
+                 "body": "A fair.", "lon": 0.04, "lat": 51.61, "sources": []}
+        data = {"date": "2026-11-22", "findings": [business, event]}
+        captured = []
+        original = png_map.render_map_png
+
+        def spy(geojson, findings, *args, **kwargs):
+            captured.extend((f["title"], f["number"]) for f in findings)
+            return original(geojson, findings, *args, **kwargs)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_repo_root(Path(tmp), ["Pub"])
+            html = rr.render_report(data, root)
+            png_map.render_map_png = spy
+            try:
+                rr.render_map_image(data, root)
+            finally:
+                png_map.render_map_png = original
+        self.assertEqual(captured, [("Forest Fair", 1), ("New Cafe", 2)])
+        import re
+        chips = re.findall(r'pin-chip [^"]*">(\d+)</span>.*?<h3>(?:<a[^>]*>)?([^<]+)', html, re.S)
+        self.assertEqual([(t, int(n)) for n, t in chips], captured)
 
     def test_grazing_added_only_when_moved_with_coords(self):
         data = dict(BASE_REPORT_DATA)
