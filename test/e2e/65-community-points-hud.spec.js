@@ -952,6 +952,46 @@ test.describe("Earning points", () => {
   // The chip, the bump and the confetti are the animated path; reduced motion has its own journey below.
   test.use({ contextOptions: { reducedMotion: "no-preference" } });
 
+  test("the confetti bursts out above the points badge, so pieces over the pill are seen and not hidden under it", async ({ page }) => {
+    await watchPoints(page);
+    await openApp(page, { path: TREE_PATH, points: 6 });
+    await expectPoints(page, "6", "6 points");
+    const verify = await readyToVerify(page);
+    await verify.click();
+    await page.waitForFunction(() => document.querySelectorAll("#navPoints .nav-points-piece").length > 0);
+    // The burst is held at its first instant, when every piece is still over the pill, and looked at as a person would.
+    const seen = await page.evaluate(() => {
+      const pieces = [...document.querySelectorAll("#navPoints .nav-points-piece")];
+      const style = document.createElement("style");
+      // The badge takes no taps; for this look only, let its parts be hit so that the topmost thing at a point can be asked.
+      style.textContent = "#navPoints, #navPoints * { pointer-events: auto !important; }";
+      document.head.appendChild(style);
+      for (const piece of pieces) {
+        for (const animation of piece.getAnimations()) {
+          animation.pause();
+          const timing = animation.effect.getTiming();
+          animation.currentTime = (Number(timing.delay) || 0);
+        }
+      }
+      const pill = document.querySelector("#navPoints .nav-points-body").getBoundingClientRect();
+      let overPill = 0;
+      let visible = 0;
+      for (const piece of pieces) {
+        const box = piece.getBoundingClientRect();
+        const x = box.left + box.width / 2;
+        const y = box.top + box.height / 2;
+        if (x < pill.left + 1 || x > pill.right - 1 || y < pill.top + 1 || y > pill.bottom - 1) continue;
+        overPill += 1;
+        const hit = document.elementFromPoint(x, y);
+        if (hit && hit.classList.contains("nav-points-piece")) visible += 1;
+      }
+      return { total: pieces.length, overPill, visible };
+    });
+    expect(seen.total).toBeGreaterThan(0);
+    expect(seen.overPill, "some pieces are over the pill early in the burst").toBeGreaterThan(0);
+    expect(seen.visible).toBe(seen.overPill);
+  });
+
   test("verifying a tree within range flies a +1 chip from the Verify button to the points total, which then counts up behind confetti", async ({ page }) => {
     await watchPoints(page);
     const server = await openApp(page, { path: TREE_PATH, points: 6 });

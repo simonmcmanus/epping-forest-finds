@@ -852,7 +852,7 @@ function pointsHudRing(parts) {
   pointsHudRun(animation, { release: pointsHudHold() });
 }
 
-// Confetti pieces live inside the pill's own stacking context, under the number, so the score stays readable.
+// Confetti pieces live inside the pill's own stacking context, above the pill body so none is hidden under it (they are small and brief, and the score stays readable).
 // There is a hard cap on live pieces, and every piece removes itself when it finishes or is cancelled.
 function pointsHudBurst(parts, n) {
   const state = pointsHudState;
