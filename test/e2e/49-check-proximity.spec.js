@@ -144,7 +144,7 @@ test.describe("Check card while walking up to a tree", () => {
     await expect(card.locator(".community-quiet-toggle")).toContainText("stars need you within 10 m");
     await walkTo(page, context, 120);
     await expect(card).toHaveAttribute("data-tier", "approaching");
-    await expect(card.locator("[data-community-distance]:visible")).toContainText(/1[12]\d m away \u00b7 get within 10 m for the point/);
+    await expect(card.locator("[data-community-distance]:visible")).toContainText(/1[12]\d m away \u00b7 get within 10 m for the star/);
   });
 
   test("far, approaching and near: the card wakes up, moves to the top, and leaves a pointer where it was", async ({ page, context }) => {
@@ -514,14 +514,14 @@ test.describe("Place check by proximity", () => {
     await expect(card).toHaveAttribute("data-tier", "far");
     await expect(card.locator(".community-quiet-toggle")).toContainText("Help check this place");
     await expect(card.locator(".community-quiet-toggle")).toContainText(/\d+(\.\d)? (m|km) away \u00b7 confirm it when you visit/);
-    await expect(card.locator(".community-quiet-toggle")).not.toContainText(/point/i);
+    await expect(card.locator(".community-quiet-toggle")).not.toContainText(/point|\bstars?\b/i);
     await expect(page.locator(POINTER)).toBeVisible();
     await expect(page.locator(POINTER)).toHaveAccessibleName(/check this place/i);
 
     await walkTo(page, context, 100);
     await expect(card).toHaveAttribute("data-tier", "approaching");
     await expect(card.locator("[data-community-distance]:visible")).toContainText(/^\d+ m away$/);
-    await expect(card.locator("[data-community-distance]:visible")).not.toContainText(/point|10 m/i);
+    await expect(card.locator("[data-community-distance]:visible")).not.toContainText(/point|\bstars?\b|10 m/i);
     await expect(card.locator("[data-action='community-place-choose'][data-status='OPEN_CONFIRMED']")).toBeVisible();
 
     // 30 m is outside a tree's 10 m zone but inside a place's 40 m one.
@@ -569,7 +569,7 @@ test.describe("Check card with no location (places)", () => {
     await openPlace(page);
     const toggle = page.locator(CARD).locator(".community-quiet-toggle");
     await expect(toggle).toContainText("Turn on location to see how far it is");
-    await expect(toggle).not.toContainText(/verify on the spot|walk up to it|point/i);
+    await expect(toggle).not.toContainText(/verify on the spot|walk up to it|point|\bstars?\b/i);
   });
 });
 

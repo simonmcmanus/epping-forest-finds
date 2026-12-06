@@ -464,7 +464,7 @@ test.describe("Community tab face and points total", () => {
     // Signed out elsewhere: opening Community asks who is signed in, and the face goes with the answer.
     server.me = { signedIn: false };
     await tab.click();
-    await expect(page.locator("#communityAccount")).toContainText("Sign in to take your points with you");
+    await expect(page.locator("#communityAccount")).toContainText("Sign in to take your stars with you");
     await expect(tab.locator("img")).toHaveCount(0);
     await expect(tab.locator("svg.nav-icon")).toBeVisible();
     await expect(tab).toHaveAccessibleName("Community");
@@ -841,7 +841,7 @@ test.describe("Identity and the nav", () => {
       expect(before.meStartedAt).not.toBeNull();
       expect(before.firstShownAt - before.meStartedAt).toBeLessThan(3000);
       await answerIdentity(page, server);
-      await expect(page.locator("#communityAccount")).toContainText("Sign in to take your points with you");
+      await expect(page.locator("#communityAccount")).toContainText("Sign in to take your stars with you");
       await expectPoints(page, "7", "7 stars");
       await expect(page.locator("#reportToggle img")).toHaveCount(0);
       expect((await readRecord(page)).numbers).toEqual(["7"]);

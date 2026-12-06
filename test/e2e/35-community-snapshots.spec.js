@@ -53,8 +53,8 @@ test.describe("Community screen snapshots", () => {
     await page.clock.setFixedTime(FROZEN_NOW);
     await mockCommunity(page, { me: { signedIn: false } });
     await setup(page, "/community");
-    await expect(page.locator("#communityAccount")).toContainText("Sign in to take your points with you");
-    await expect(page.locator("#inspectorType")).toHaveText("Checks, points and new trees");
+    await expect(page.locator("#communityAccount")).toContainText("Sign in to take your stars with you");
+    await expect(page.locator("#inspectorType")).toHaveText("Checks, stars and new trees");
     // The Your Finds section is always open, with its heading on show.
     await expect(page.getByRole("heading", { name: /Your Finds/ })).toBeVisible();
     await page.getByRole("heading", { name: /Your Finds/ }).scrollIntoViewIfNeeded();
