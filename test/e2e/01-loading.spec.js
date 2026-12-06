@@ -59,9 +59,10 @@ test.describe("Loading experience", () => {
     await expect(page.locator("#loadingOverlay")).toHaveClass(/inline/);
   });
 
-  test("overlay shows a version badge element", async ({ page }) => {
+  test("overlay does not show a version badge", async ({ page }) => {
     await page.goto("/nearby");
-    await expect(page.locator("#sw-version")).toBeAttached();
+    await expect(page.locator("#loadingOverlay")).not.toContainText(/\bv\d+\b/);
+    await expect(page.locator("#sw-version")).toHaveCount(0);
   });
 
   test("loading indicators use clear artwork and respect reduced motion", async ({ page }) => {
