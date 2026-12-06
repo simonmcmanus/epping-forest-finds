@@ -921,6 +921,7 @@ globalThis.__forestFindsTest = {
   communityPointsChipFor,
   communityNudgeDecision,
   communityNudgeShow,
+  invalidateOverviewListKey,
   communityAdventureCueText,
   communityNudgeDismiss,
   setInspectorSelectionChrome,
@@ -16718,6 +16719,20 @@ test("a cue brings its row into view on a fresh list but never moves a list the 
     if (hadBodyQuery) Object.defineProperty(body, "querySelector", hadBodyQuery); else delete body.querySelector;
     if (hadInspectorQuery) Object.defineProperty(app.els.inspector, "querySelector", hadInspectorQuery); else delete app.els.inspector.querySelector;
   }
+});
+
+test("a cued row carries the emphasis class on every draw while the cue is shown, and not after it clears", () => {
+  const { request } = adventureCueSetup();
+  assert.equal(request(), true);
+  const cued = () => /<button class="nearest-item[^"]*\bis-cue\b[^"]*"/.test(app.els.inspectorBody.innerHTML);
+  assert.equal(cued(), true);
+  app.invalidateOverviewListKey();
+  app.selectOverview();
+  assert.equal(cued(), true, "a re-render keeps the emphasis (and so its animation)");
+  app.nearbyCueClear();
+  app.invalidateOverviewListKey();
+  app.selectOverview();
+  assert.equal(cued(), false, "gone with the cue");
 });
 
 // The overlay the app holds is replaced whole when one arrives; here it is edited in place (the exported object is
