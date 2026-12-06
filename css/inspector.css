@@ -3961,3 +3961,12 @@ body.nearby-missing-open { overflow: hidden; }
 .community-signout:focus-visible { outline: 2px solid var(--tree); outline-offset: 2px; border-radius: 6px; }
 .inspector-title-section:has(.community-signout:not([hidden])) { padding-right: 84px; }
 .community-account-line[hidden] { display: none; }
+
+/* The shared star (js/points-currency.js) has a gold centre, the same reward gold as the chips; its outline stays the
+   text colour. At zero (the pill's and the chip's muted state) the centre is a faint wash of the muted text colour. */
+.nav-points-star,
+.community-points-chip-star,
+.community-points-big-star,
+.community-find-total-star { fill: var(--c-reward); }
+.nav-points-body.is-zero .nav-points-star,
+.community-points-chip.is-zero .community-points-chip-star { fill: currentColor; fill-opacity: 0.2; }
