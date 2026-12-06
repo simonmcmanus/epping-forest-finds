@@ -2680,6 +2680,10 @@ function zoomToCommunityCluster(cluster) {
   // Past the usual 220x like a free-panned map (FREE_PAN_ZOOM_CEILING_FACTOR), so marks a metre or two apart
   // still separate; never below where the camera already is, so a tap cannot zoom out.
   const ceiling = Math.max(base * 220 * FREE_PAN_ZOOM_CEILING_FACTOR * Math.max(1, pixelRatio()), state.viewport.scale);
+  if (tiltActive() && state.userLocation) {
+    zoomToCommunityClusterTilted(cluster, points, base, ceiling * COMMUNITY_CLUSTER_TILT_CEILING_FACTOR);
+    return;
+  }
   const split = clusterSplitScale(cluster, base, ceiling);
   fitToPoints(points, false, {
     focusVisibleArea: true,
@@ -2691,6 +2695,55 @@ function zoomToCommunityCluster(cluster) {
     padding: OVERVIEW_FIT_PADDING_PX,
   });
 }
+
+// Under tilt the ground is foreshortened and the perspective pivots on the user, so the flat split probe and
+// flat fit neither separate the group nor keep it on screen. This is the same tap solved through the tilted
+// camera in one move: the scale is the smallest at which the group separates as drawn tilted
+// (clusterSplitScale with a tilted probe), and the pan puts the group's drawn centroid on the visible map's
+// centre. The tilt follows the flat camera's pan rigidly (the pivot moves with it), so one correction is exact.
+function tiltedCommunityFraming(points, scale, focus) {
+  const centroid = {
+    x: points.reduce((sum, p) => sum + p.x, 0) / points.length,
+    y: points.reduce((sum, p) => sum + p.y, 0) / points.length,
+  };
+  const view = state.viewport;
+  const saved = { scale: view.scale, tx: view.tx, ty: view.ty };
+  try {
+    view.scale = scale;
+    view.tx = focus.x - centroid.x * scale;
+    view.ty = focus.y - centroid.y * scale;
+    const drawn = worldToScreenForOverlayTilted(centroid);
+    return { scale, tx: view.tx + focus.x - drawn.x, ty: view.ty + focus.y - drawn.y };
+  } finally {
+    Object.assign(view, saved);
+  }
+}
+
+function zoomToCommunityClusterTilted(cluster, points, base, ceiling) {
+  const rect = bestVisibleCanvasRect();
+  const focus = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+  const probeAt = (scale, run) => {
+    const framing = tiltedCommunityFraming(points, scale, focus);
+    const view = state.viewport;
+    const saved = { scale: view.scale, tx: view.tx, ty: view.ty };
+    try {
+      Object.assign(view, framing);
+      return run(worldToScreenForOverlayTilted, true);
+    } finally {
+      Object.assign(view, saved);
+    }
+  };
+  const split = clusterSplitScale(cluster, base, ceiling, probeAt);
+  // A little past the threshold so the regrouped layout does not sit on the edge of merging again.
+  const scale = Math.min(ceiling, Math.max(state.viewport.scale, (split || 0) * COMMUNITY_CLUSTER_TILT_MARGIN));
+  moveCamera(tiltedCommunityFraming(points, scale, focus), OVERVIEW_TARGETS_DEFAULT_ANIMATION_MS, undefined, {
+    deliberate: true,
+    focusPoint: focus,
+  });
+}
+const COMMUNITY_CLUSTER_TILT_MARGIN = 1.15;
+// Foreshortening asks for more zoom than the flat ceiling allows.
+const COMMUNITY_CLUSTER_TILT_CEILING_FACTOR = 8;
 
 function communityScreenHtml() {
   return `${communityAccountHtml()}
