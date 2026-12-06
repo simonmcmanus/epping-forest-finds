@@ -3496,7 +3496,7 @@ async function communityRefreshLog() {
   if (!navigator.onLine) return;
   if (!(await communityWhenIdentityKnown())) return;
   try {
-    const response = await fetch(`${COMMUNITY_OVERLAY_URL}?me=${encodeURIComponent(communityDeviceId())}&list=1`, { signal: AbortSignal.timeout(6000) });
+    const response = await fetch(`${COMMUNITY_OVERLAY_URL}?me=${encodeURIComponent(communityDeviceId())}&list=1`);
     if (!response.ok) return;
     const data = await response.json();
     const outcomes = {};
@@ -3509,6 +3509,8 @@ async function communityRefreshLog() {
       communityRefreshStatusSlots();
       communityPointsHudSync();
       communityMarksChanged();
+      // A list that answers after the screen has drawn (past the skeleton bound) still updates the hero and log.
+      if (state.selected && state.selected.type === "community" && !communityServerDataPending) communityRenderContributions();
     }
   } catch {}
 }
@@ -3833,7 +3835,11 @@ async function communityOpenContributions() {
   if (!waitForServer) await communityRenderContributions();
   communityServerDataPending = waitForServer;
   try {
-    await Promise.all([communityRefreshScore(), communityRefreshLog()]);
+    // The skeleton waits at most 6 s; the requests are not cancelled, so a late answer is still merged and drawn.
+    let bound;
+    const bounded = new Promise((resolve) => { bound = setTimeout(resolve, 6000); });
+    await Promise.race([Promise.all([communityRefreshScore(), communityRefreshLog()]), bounded]);
+    clearTimeout(bound);
   } finally {
     communityServerDataPending = false;
   }
