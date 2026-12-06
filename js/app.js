@@ -6049,7 +6049,10 @@ function maxNearbyHeadingUpScale(focus, focusRect, useFinalBrowseState = false) 
   // on the slide's own easing, the same way tiltRampedAnchor blends the pivot position, so
   // the zoom starts at exactly what was on screen and lands on the browse fit with nothing
   // in between that neither end would have chosen.
-  const browsing = !tiltCullsBehindByAnchor();
+  // Same condition tiltRampedAnchor uses to place the pivot (nearbyPivotAnchorFraction(Boolean(
+  // state.nearbyAnchor))), so the pivot and the fit rule cannot disagree: you as the pivot is
+  // first-person (bottom-edge pivot, ahead half, first-person zoom) whether or not full 3D is on.
+  const browsing = Boolean(state.nearbyAnchor);
   const progress = useFinalBrowseState ? null : nearbyOriginTransitionEasedProgress();
   const fromBrowsing = progress == null ? browsing : state.nearbyOriginTransition.fromBrowsing;
   if (progress != null && fromBrowsing !== browsing) {
