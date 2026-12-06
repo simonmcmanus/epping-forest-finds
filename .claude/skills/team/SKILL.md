@@ -110,8 +110,9 @@ compare CI-to-CI, rerun only the failed jobs at most once per head, file or upda
 ## 5. One push and PR per reviewed batch
 
 Once the batch is implemented and applicable local checks pass, push from the lead and open one
-draft PR by default so the preview deploys, titled exactly with the batch title from section 1 (the
-branch slug and session title come from the same words). Do not push partial items just to get CI. Keep pushing
+draft PR automatically, without asking the user, so the preview deploys. Opening that draft is part of
+the batch, not a separate request. Title it exactly with the batch title from section 1 (the branch slug
+and session title come from the same words). Do not push partial items just to get CI. Keep pushing
 repairs to that draft (each round batched into one push). Include one consolidated verification
 report and representative preview flow. CI must still finish on its exact current head. Never
 rebase, amend, force-push, approve or merge the PR.
@@ -250,7 +251,7 @@ it is follow-up. A material scope ambiguity is the only reason to ask the user.
 
 Before the lead records its outcome (section 5) it states: in-scope items closed, follow-up issues
 filed (numbers), and nothing outstanding. Never mark ready, or claim a PR satisfied, with an unfiled
-follow-up or an unaddressed in-scope item.
+follow-up or an unaddressed in-scope item. Once the PR merges, section 8 works these follow-ups.
 
 ## 6. Coordinate the PR without no-op model turns
 
@@ -343,3 +344,31 @@ spends no LLM turn on a PR that is satisfied or waiting. Per open PR:
 
 The sweep reports one line per open PR in its final message and fetches logs only for failures. It never
 approves, merges, applies `verified`, force-pushes, calls `update_pull_request_branch` or resolves a human thread.
+
+## 8. After merge: follow-up work, then archive
+
+A merge ends the PR's in-scope work, not the session. The lead session stays subscribed to the PR
+(section 5) and, as soon as the merge event arrives (or the first `pr-status.js` run shows the PR
+merged), carries out the steps below without waiting for a prompt:
+
+1. Record the merge in the sticky ready-gate comment: merged head SHA, merge commit, and the follow-up
+   issue numbers from section 5a (or "none").
+2. Work each open follow-up issue linked from the PR, in the order it was filed. Claim it first
+   (`docs/agents/issue-tracker.md`). Run each one through this playbook from section 1: one batch
+   per issue, or one batch for issues that share a subsystem and risk. Branch from current `main`.
+   Never stack a follow-up on an unmerged PR; if it depends on one, wait for that merge.
+   Route place-fact corrections to `data-curator`. A material scope question is the only reason to ask the user.
+3. Each follow-up PR is owned by this session: write its `<!-- pr-owner-session: ... -->` line into its
+   sticky comment, subscribe to it, and follow sections 5 to 5a through to its merge. Link each follow-up
+   PR from the original PR's sticky comment and from its issue. Use `Closes #n` in the follow-up PR body
+   so the merge closes its issue.
+4. When each follow-up PR merges, repeat step 1 for it and start the next follow-up, if any remain.
+5. Archive this session with `archive_session` once both hold: every follow-up PR from this session is
+   merged, and every follow-up issue linked from the original PR is closed. Before archiving, record
+   "all follow-up work merged" in the original PR's sticky comment. With no follow-ups, archive right
+   after step 1. If any PR this session opened is still open, or any follow-up is unfiled, keep the
+   session and name that blocker in the sticky comment.
+
+A session that ends before its PR merges records "follow-up pass pending: resume on merge" in the sticky
+comment. The section 7 sweep covers open PRs only, so a merged PR is resumed by its owner session through
+`unarchive_session` and this section, not by the sweep.

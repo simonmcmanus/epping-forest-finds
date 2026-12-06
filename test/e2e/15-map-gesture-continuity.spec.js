@@ -48,10 +48,14 @@ test.describe("Map gesture continuity", () => {
     const handedOver = await page.evaluate(() => ({
       dragging: state.dragging,
       pinchActive: state.pinchActive,
-      tx: state.viewport.tx,
     }));
     expect(handedOver.pinchActive, "the two-finger radius pinch has ended").toBe(false);
-    expect(handedOver.dragging, "the remaining finger is panning again").toBe(true);
+    expect(handedOver.dragging, "the leftover finger waits out the dead zone before it pans").toBe(false);
+
+    // It then travels well past the dead zone: the pan begins from where it is, and follows.
+    await fireCanvasPointers(page, [["pointermove", 3001, -10, 0]]);
+    expect(await page.evaluate(() => state.dragging), "the remaining finger is panning again").toBe(true);
+    const panStart = await page.evaluate(() => state.viewport.tx);
 
     await fireCanvasPointers(page, [
       ["pointermove", 3001, 50, 0],
@@ -64,10 +68,75 @@ test.describe("Map gesture continuity", () => {
       activePointers: state.activePointers.size,
       selected: state.selected,
     }));
-    expect(Math.abs(after.tx - handedOver.tx), "the map followed that finger").toBeGreaterThan(40);
+    expect(Math.abs(after.tx - panStart), "the map followed that finger").toBeGreaterThan(40);
     expect(after.dragging, "and the gesture is fully torn down once it lifts").toBe(false);
     expect(after.activePointers).toBe(0);
     expect(after.selected, "a multi-touch gesture never registers as a tap").toBeNull();
+  });
+
+  // Ending a ring pinch used to hand the leftover finger straight to a drag, so a few pixels of
+  // drift started a free pan and the walking-distance ring faded away.
+  test("lifting a finger after pinching the ring does not turn small drift into a free pan", async ({ page }) => {
+    await setup(page);
+    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+    await waitForUiToSettle(page);
+    await page.evaluate(() => { stopViewportAnimation(); });
+    const minutesBefore = await page.evaluate(() => state.walkingDistanceMinutes);
+
+    await fireCanvasPointers(page, [
+      ["pointerdown", 3301, -60, 0],
+      ["pointerdown", 3302, 60, 0],
+      ["pointermove", 3301, -90, 0],
+      ["pointermove", 3302, 90, 0],
+      ["pointerup", 3302, 90, 0],
+    ]);
+    await waitForUiToSettle(page);
+    const minutesPinched = await page.evaluate(() => state.walkingDistanceMinutes);
+    expect(minutesPinched, "sanity: the pinch resized the ring").not.toBe(minutesBefore);
+
+    await fireCanvasPointers(page, [
+      ["pointermove", 3301, -85, 5],
+      ["pointermove", 3301, -75, 10],
+    ]);
+    const drift = await page.evaluate(() => ({
+      freePan: state.freePan, dragging: state.dragging, minutes: state.walkingDistanceMinutes,
+      ring: walkingRingOpacity(),
+    }));
+    expect(drift.freePan, "small drift is not a free pan").toBe(false);
+    expect(drift.dragging).toBe(false);
+    expect(drift.minutes, "and the ring size is unchanged by it").toBe(minutesPinched);
+    expect(drift.ring, "and the ring stays drawn").toBe(1);
+
+    await fireCanvasPointers(page, [["pointerup", 3301, -75, 10]]);
+    const end = await page.evaluate(() => ({ selected: state.selected, freePan: state.freePan, pointers: state.activePointers.size }));
+    expect(end.selected, "lifting the last finger is not a tap").toBeNull();
+    expect(end.freePan).toBe(false);
+    expect(end.pointers).toBe(0);
+  });
+
+  test("after a ring pinch, the leftover finger still pans once it moves well beyond the dead zone", async ({ page }) => {
+    await setup(page);
+    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+    await waitForUiToSettle(page);
+    await page.evaluate(() => { stopViewportAnimation(); });
+
+    await fireCanvasPointers(page, [
+      ["pointerdown", 3401, -60, 0],
+      ["pointerdown", 3402, 60, 0],
+      ["pointermove", 3401, -90, 0],
+      ["pointermove", 3402, 90, 0],
+      ["pointerup", 3402, 90, 0],
+      ["pointermove", 3401, -20, 0],
+    ]);
+    const before = await page.evaluate(() => state.viewport.tx);
+    await fireCanvasPointers(page, [
+      ["pointermove", 3401, 30, 0],
+      ["pointermove", 3401, 80, 0],
+    ]);
+    const after = await page.evaluate(() => ({ tx: state.viewport.tx, dragging: state.dragging }));
+    expect(after.dragging, "the finger is now panning").toBe(true);
+    expect(Math.abs(after.tx - before), "the map follows it from where the pan began").toBeGreaterThan(40);
+    await fireCanvasPointers(page, [["pointerup", 3401, 80, 0]]);
   });
 
   // A cancelled gesture (system swipe, incoming call, the tab backgrounding) used to leave the

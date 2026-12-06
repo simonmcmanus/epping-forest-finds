@@ -1,29 +1,13 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, FIXTURE_TREE, skipOnboarding, mockCowApi, denyGeolocationUnlessGranted, gotoAndWaitForMap, waitForFrames, waitForUiToSettle, tapCanvasPoint } = require("./helpers");
+const { setup, FIXTURE_TREE, skipOnboarding, mockCowApi, denyGeolocationUnlessGranted, gotoAndWaitForMap, waitForFrames, waitForUiToSettle, tapCanvasPoint, renderedColor, token, transparent, RING_RESTING_OPACITY } = require("./helpers");
 const businessIndex = require("../../data/business-slugs.json");
 
-// The colour the browser renders for a CSS value, so a test compares against the page's own token
-// (var(--verified-green)) and never against an rgb() typed into the test.
-const renderedColor = (page, value) => page.evaluate((v) => {
-  const probe = document.createElement("i");
-  probe.style.color = v;
-  document.body.appendChild(probe);
-  const colour = getComputedStyle(probe).color;
-  probe.remove();
-  return colour;
-}, value);
 const PLACE = businessIndex.entries.find((e) => e.key === "pubs" && e.lat != null);
 
 const REPORT_URL = "**/api/community/report";
 const OVERLAY_URL = "**/api/community/overlay";
 
-// Colours are asserted against the page's own tokens, never against literal rgb() text: a token (or keyword) is
-// resolved to the computed colour a browser gives it by reading it back through a probe element, so a palette
-// tweak moves the token and the page together, while a ring in the wrong colour family still fails.
-const pageColour = renderedColor;
-const token = (page, name) => pageColour(page, `var(--${name})`);
-const transparent = (page) => pageColour(page, "transparent");
 
 // Far from the thing (or with no location) the check is the quiet row. Unfold it first, as a walker would;
 // a no-op once the card is open or answered.
@@ -847,6 +831,40 @@ test.describe("Community tree verification with location shared", () => {
         expect(await page.evaluate(() => location.pathname)).toBe("/community");
       });
 
+      // Marks a metre or so apart: they only separate well past the usual 220x zoom ceiling.
+      test("a tapped group of very tight marks still ends on screen and separated", async ({ page }) => {
+        await openAtForest(page, { step: 8e-6, scale: 6000 });
+        await expect.poll(() => markerSizes(page)).toEqual([6]);
+        await tapCanvasPoint(page, await groupFace(page));
+        await waitForUiToSettle(page);
+        await waitForFrames(page, 30);
+        await waitForUiToSettle(page);
+        await expect.poll(() => membersSeparateAndOnScreen(page)).toBe(true);
+        expect(await page.evaluate(() => location.pathname)).toBe("/community");
+      });
+
+      // The ring's wash darkens everything beyond the walking radius on Nearby; the Community screen has no ring.
+      test("the Community map draws no walking-radius ring, while Nearby does", async ({ page }) => {
+        await openAtForest(page);
+        const sample = () => page.evaluate(() => {
+          stopViewportAnimation();
+          const c = projectLonLat(0.045, 51.665);
+          const scale = 6000, r = bestVisibleCanvasRect({ assumeInspectorOpen: true });
+          state.viewport = { scale, tx: r.x + r.width / 2 - c.x * scale, ty: r.y + r.height / 2 - c.y * scale };
+          draw();
+          const x = Math.round(els.canvas.width * 0.04), y = Math.round(els.canvas.height * 0.04);
+          const d = els.canvas.getContext("2d").getImageData(x, y, 1, 1).data;
+          return d[0] + d[1] + d[2];
+        });
+        const community = await sample();
+        await page.click("#nearbyToggle");
+        await expect.poll(() => page.evaluate(() => state.selected)).toBeNull();
+        await waitForUiToSettle(page);
+        const nearby = await sample();
+        // Same ground, same view: only the ring's wash differs.
+        expect(nearby).toBeLessThan(community - 20);
+      });
+
       test("tapping Nearby right after a group tap glides out to Nearby's own framing", async ({ page }) => {
         await openAtForest(page);
         // Nearby's framing at this spot, for comparison.
@@ -1104,8 +1122,7 @@ test.describe("Community place checks", () => {
     await expect(row).not.toHaveClass(/is-just-verified/, { timeout: 8000 });
     const resting = await row.evaluate((el) => { const cs = getComputedStyle(el, "::before"); return { opacity: Number(cs.opacity), border: cs.borderTopColor }; });
     expect(resting.border, "the verified green").toBe(await renderedColor(page, "var(--verified-green)"));
-    expect(resting.opacity, "a quiet but visible ring").toBeGreaterThan(0);
-    expect(resting.opacity).toBeLessThan(1);
+    expect(resting.opacity, "the quiet resting ring strength").toBe(RING_RESTING_OPACITY);
   });
 
   test("confirming a place earns nothing, sends nothing and hides its check card", async ({ page }) => {
@@ -1226,6 +1243,11 @@ test.describe("Nudges to check a tree you are standing next to", () => {
       state.nearestTree = { tree, metres: 6 };
       // Later GPS ticks recompute the nearest tree from the real mock position; keep it this one.
       window.nearestTreesTo = () => [{ tree, metres: 6 }];
+      // The Nearby list's top row is this tree too, with the list rebuilt from the pinned figures.
+      window.nearbyTreesWithinDistance = () => [{ tree, metres: 6 }];
+      window.nearbyCowsWithinDistance = () => []; // the mocked cow herd is not nearer than the tree
+      _overviewItemsCache = null;
+      state.overviewFilters = [];
     });
   }
 
@@ -1234,38 +1256,44 @@ test.describe("Nudges to check a tree you are standing next to", () => {
       route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: {} }) }));
   });
 
-  test("on the Nearby screen a dismissible prompt offers to check the tree, once", async ({ page }) => {
+  test("on the Nearby screen the really-close tree's top row says what checking it earns, once, with no overlay", async ({ page }) => {
     await setup(page);
     await standNextToATree(page);
     await page.evaluate(() => communityNudgeCheck());
-    const nudge = page.locator("#communityNudge");
-    await expect(nudge).toContainText("You're next to");
-    await page.click("[data-community-nudge-close]");
-    await expect(nudge).toHaveCount(0);
-    // A GPS tick may have prompted for the tree first, so let the check run once more, clear it, then
-    // run it again: by now this tree has been asked about, and it is not asked again the same day.
-    await page.evaluate(() => { communityNudgeLastAt = 0; communityNudgeCheck(); communityNudgeDismiss(); communityNudgeLastAt = 0; communityNudgeCheck(); });
-    await expect(nudge).toHaveCount(0);
+    const row = page.locator("#inspectorBody .nearest-list > li:first-child .nearest-item");
+    await expect(row).toHaveClass(/is-cue/);
+    await expect(row.locator(".nearest-cue")).toHaveText(/You.re really close, earn \d+ points? now/);
+    // The figure is the one a verify pays (the same one the check card shows), never a fixed number.
+    const earns = await page.evaluate(() => communityPointsPhrase(communityVerifyPoints(communityPayoutKind(communityTreeTarget(state.trees[0])))));
+    await expect(row.locator(".nearest-cue")).toContainText(`earn ${earns} now`);
+    await expect(page.locator("#communityNudge")).toHaveCount(0);
+    // It is the ordinary row (name, distance, icon), not a second card.
+    await expect(row.locator(".nearest-icon")).toBeVisible();
+    await expect(row.locator(".nearest-meta")).toBeVisible();
+    await expect(page.locator("#inspectorBody .nearest-item.is-cue")).toHaveCount(1);
+    // Once: after it has gone, the same tree is not cued again the same day.
+    await page.evaluate(() => { nearbyCueClear(); communityNudgeLastAt = 0; communityNudgeCheck(); });
+    await expect(page.locator(".nearest-cue")).toHaveCount(0);
   });
 
-  test("the prompt shows on other screens too, not only Nearby", async ({ page }) => {
+  test("the cue is not shown away from the Nearby list, and the tree is not marked as seen", async ({ page }) => {
     await setup(page);
     await standNextToATree(page);
     await page.click("#reportToggle");
     await expect(page.locator(".community-contributions")).toBeVisible();
     await page.evaluate(() => communityNudgeCheck());
-    await expect(page.locator("#communityNudge")).toContainText("You're next to");
-    await expect(page.locator("#communityNudge")).toBeVisible();
+    await expect(page.locator(".nearest-cue")).toHaveCount(0);
+    await expect(page.locator("#communityNudge")).toHaveCount(0);
+    expect(await page.evaluate(() => JSON.stringify(communityNudgeSeen()))).toBe("{}");
   });
 
-  test("Check it opens the tree with its check card", async ({ page }) => {
+  test("tapping the cued row opens the tree with its check card", async ({ page }) => {
     await setup(page);
     await standNextToATree(page);
     await page.evaluate(() => communityNudgeCheck());
-    await page.click("[data-community-nudge-go]");
-    await expect(page.locator("#communityNudge")).toHaveCount(0);
+    await page.locator("#inspectorBody .nearest-item.is-cue").click();
     await expect(page.locator(".community-check")).toHaveCount(1);
-    await expect(page.locator("#communityNudge")).toHaveCount(0);
+    await expect(page.locator(".nearest-cue")).toHaveCount(0);
   });
 
   test("already on the tree's page there is no prompt, only a pulse on the check card", async ({ page }) => {
@@ -1276,15 +1304,17 @@ test.describe("Nudges to check a tree you are standing next to", () => {
     await standNextToATree(page);
     await page.evaluate(() => communityNudgeCheck());
     await expect(page.locator(".community-check.community-nudge-pulse")).toHaveCount(1);
-    await expect(page.locator("#communityNudge")).toHaveCount(0);
+    await expect(page.locator(".nearest-cue")).toHaveCount(0);
   });
 
   test("nudges stay quiet when turned off in Settings", async ({ page }) => {
     await setup(page, "/settings");
     await page.uncheck("#communityNudgeToggle");
     await standNextToATree(page);
+    await page.click("#nearbyToggle");
+    await expect(page.locator("#inspectorBody .nearest-list .nearest-item").first()).toBeVisible();
     await page.evaluate(() => { localStorage.setItem("ff-community-nudges-off-v1", "1"); communityNudgeCheck(); });
-    await expect(page.locator("#communityNudge")).toHaveCount(0);
+    await expect(page.locator(".nearest-cue")).toHaveCount(0);
   });
 });
 
@@ -1622,8 +1652,7 @@ test.describe("Reported clue on Nearby list rows", () => {
     expect(seen.content, "a ring is drawn").not.toBe("none");
     expect(seen.border).toBe(want);
     expect(seen.width, "as thick as the row's own border").toBe(ownWidth);
-    expect(seen.opacity, "quiet but visible").toBeGreaterThan(0);
-    expect(seen.opacity).toBeLessThan(1);
+    expect(seen.opacity, "the quiet resting ring strength").toBe(RING_RESTING_OPACITY);
     expect(seen.background).toBe(clear);
   };
   const placeRow = (page) => page.locator(`.nearest-item[data-overview-type="landmark"][data-overview-key="id:${PLACE.id}"]`);
@@ -2227,8 +2256,7 @@ test.describe("Reward on Nearby after a tree check", () => {
     expect(resting.border, "the reported amber, not the verified green").toBe(await renderedColor(page, "var(--reported-amber)"));
     expect(resting.width, "as thick as the row's own border").toBe(await page.locator(ROW).evaluate((el) => getComputedStyle(el).borderTopWidth));
     expect(resting.bg).toBe(await renderedColor(page, "transparent"));
-    expect(resting.opacity, "a quiet but visible ring").toBeGreaterThan(0);
-    expect(resting.opacity).toBeLessThan(1);
+    expect(resting.opacity, "the quiet resting ring strength").toBe(RING_RESTING_OPACITY);
   });
 
   test("the reward flashes an amber border on a row you reported, as heavy as the verified row's green one", async ({ page }) => {
@@ -2262,8 +2290,8 @@ test.describe("Reward on Nearby after a tree check", () => {
     await expect(page.locator(ROW)).toHaveClass(/is-reported/);
     const resting = await page.locator(ROW).evaluate((el) => { const cs = getComputedStyle(el, "::before"); return { opacity: Number(cs.opacity), border: cs.borderTopColor }; });
     expect(resting.border).toBe(await renderedColor(page, "var(--reported-amber)"));
-    expect(resting.opacity, "the static border settles quieter than it was shown").toBeLessThan(motion.opacity);
-    expect(resting.opacity).toBeGreaterThan(0);
+    expect(resting.opacity, "the static border settles to the quiet resting strength, quieter than it was shown").toBe(RING_RESTING_OPACITY);
+    expect(resting.opacity).toBeLessThan(motion.opacity);
   });
 
   test("with reduced motion the verified row gets a static tint and no scale or badge animation", async ({ page }) => {
@@ -2287,8 +2315,7 @@ test.describe("Reward on Nearby after a tree check", () => {
     await expect(page.locator(ROW)).not.toHaveClass(/is-just-verified/, { timeout: 5000 });
     await expect(page.locator(ROW)).toHaveClass(/is-verified/);
     const resting = await page.locator(ROW).evaluate((el) => { const cs = getComputedStyle(el, "::before"); return { opacity: Number(cs.opacity), border: cs.borderTopColor, width: cs.borderTopWidth, bg: cs.backgroundColor }; });
-    expect(resting.opacity, "quieter than the static reward border").toBeLessThan(1);
-    expect(resting.opacity).toBeGreaterThan(0);
+    expect(resting.opacity, "the quiet resting strength, quieter than the static reward border").toBe(RING_RESTING_OPACITY);
     expect(resting.border).toBe(await renderedColor(page, "var(--verified-green)"));
     expect(resting.width, "as thick as the row's own border").toBe(await page.locator(ROW).evaluate((el) => getComputedStyle(el).borderTopWidth));
     expect(resting.bg).toBe(await renderedColor(page, "transparent"));

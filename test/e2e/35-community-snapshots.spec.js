@@ -5,25 +5,10 @@
 // on the network.
 const { test, expect } = require("@playwright/test");
 
-// The colour the browser renders for a CSS value, so a test compares against the page's own token
-// (var(--verified-green)) and never against an rgb() typed into the test.
-const renderedColor = (page, value) => page.evaluate((v) => {
-  const probe = document.createElement("i");
-  probe.style.color = v;
-  document.body.appendChild(probe);
-  const colour = getComputedStyle(probe).color;
-  probe.remove();
-  return colour;
-}, value);
-const { setup, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle, tapCanvasPoint } = require("./helpers");
+const { setup, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle, tapCanvasPoint, renderedColor, token, transparent, RING_RESTING_OPACITY, RING_BEYOND_RADIUS_OPACITY } = require("./helpers");
 
 const PLACE = require("../../data/business-slugs.json").entries.find((e) => e.key === "pubs" && e.lat != null);
 
-// Colours are asserted against the page's own tokens, not literal rgb() text: a token (or keyword) is resolved to the
-// computed colour a browser gives it by reading it back through a probe element.
-const pageColour = renderedColor;
-const token = (page, name) => pageColour(page, `var(--${name})`);
-const transparent = (page) => pageColour(page, "transparent");
 
 const OVERLAY_ENTRIES = "**/api/community/overlay";
 const ME_URL = "**/api/auth/me";
@@ -380,6 +365,19 @@ test.describe("Community screen snapshots", () => {
     await expect(page).toHaveScreenshot("community-marks-grouped-and-individual.png", { fullPage: false });
   });
 
+  // With the walker's location shared the Nearby map shows the walking-radius ring; the Community map must not.
+  test.describe("with the user's location shared", () => {
+    test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 10 }, permissions: ["geolocation"] });
+    test("snapshot: community screen, marks grouped with a location and no walking ring", async ({ page }) => {
+      await openMarks(page, { singles: true });
+      await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault && state.userInMapArea);
+      await expect.poll(() => markerSizes(page)).toEqual([6, 1, 1]);
+      await waitForUiToSettle(page);
+      await settle(page);
+      await expect(page).toHaveScreenshot("community-marks-with-location-no-ring.png", { fullPage: false });
+    });
+  });
+
   test("snapshot: community screen, device already linked to another account", async ({ page }) => {
     await mockCommunity(page, {
       me: { signedIn: true, name: "Sam Walker", account: "acct-snapshot" },
@@ -586,11 +584,10 @@ test.describe("Nearby row clue snapshots", () => {
       const beyond = await ringOf(row);
       const want = await renderedColor(page, colour);
       expect(inside.color).toBe(want);
-      expect(Number(inside.opacity), "inside the radius the ring is visible").toBeGreaterThan(0);
+      expect(Number(inside.opacity), "inside the radius the ring is at its resting strength").toBe(RING_RESTING_OPACITY);
       expect(beyond.color, "beyond it the ring is the same colour").toBe(want);
       expect(beyond.width, "and as thick as inside the radius").toBe(inside.width);
-      expect(Number(beyond.opacity), "but quieter").toBeLessThan(Number(inside.opacity));
-      expect(Number(beyond.opacity), "yet still drawn").toBeGreaterThan(0);
+      expect(Number(beyond.opacity), "but quieter, at the beyond-radius strength").toBe(RING_BEYOND_RADIUS_OPACITY);
       expect(beyond.background, "on the quieter beyond-radius surface").not.toBe(inside.background);
       await expect(row.locator(".nearest-icon")).toHaveCSS("opacity", "0.7");
     });

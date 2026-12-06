@@ -327,7 +327,30 @@ async function waitForFrames(page, n) {
   }), n);
 }
 
+// The colour the browser renders for a CSS value, so a test compares against the page's own token
+// (var(--verified-green)) and never against an rgb() typed into the test.
+const renderedColor = (page, value) => page.evaluate((v) => {
+  const probe = document.createElement("i");
+  probe.style.color = v;
+  document.body.appendChild(probe);
+  const colour = getComputedStyle(probe).color;
+  probe.remove();
+  return colour;
+}, value);
+const token = (page, name) => renderedColor(page, `var(--${name})`);
+const transparent = (page) => renderedColor(page, "transparent");
+
+// The check ring's resting strength (css/inspector.css, `.nearest-item.is-verified::before`) and the strength it keeps on a
+// beyond-radius row, which has no row opacity of its own any more (0.55 x the old 0.85 row dim). No CSS token holds either.
+const RING_RESTING_OPACITY = 0.55;
+const RING_BEYOND_RADIUS_OPACITY = 0.4675;
+
 module.exports = {
+  renderedColor,
+  token,
+  transparent,
+  RING_RESTING_OPACITY,
+  RING_BEYOND_RADIUS_OPACITY,
   setup,
   waitForUiToSettle,
   waitForFrames,
