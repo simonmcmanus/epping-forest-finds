@@ -1,19 +1,7 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, FIXTURE_TREE, settleMapIconsAndDraw, waitForFrames, waitForUiToSettle } = require("./helpers");
+const { setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, FIXTURE_TREE, settleMapIconsAndDraw, waitForFrames, waitForUiToSettle, renderedColor, token, transparent } = require("./helpers");
 
-// The colour the browser renders for a CSS value, so a test compares against the page's own token
-// (var(--verified-green)) and never against an rgb() typed into the test.
-const renderedColor = (page, value) => page.evaluate((v) => {
-  const probe = document.createElement("i");
-  probe.style.color = v;
-  document.body.appendChild(probe);
-  const colour = getComputedStyle(probe).color;
-  probe.remove();
-  return colour;
-}, value);
-const token = (page, name) => renderedColor(page, `var(--${name})`);
-const transparent = (page) => renderedColor(page, "transparent");
 
 const FOREST_LOCATION = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
 

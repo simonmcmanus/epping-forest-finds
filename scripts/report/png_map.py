@@ -11,14 +11,15 @@ Public entry points (both return bytes):
   render_pins_png(forest_geojson, pins, projection=None, cow_icon_path=None)     pins already in SVG space
 """
 import math
+from pathlib import Path
 
 try:
-    from . import png_icon, svg_map
+    from . import png_icon, svg_map, ttf_glyphs
     from .categories import style_for
     from .geo import MapProjection, simplify_points
     from .places import TOWNS
 except ImportError:  # run as a plain script
-    from scripts.report import png_icon, svg_map
+    from scripts.report import png_icon, svg_map, ttf_glyphs
     from scripts.report.categories import style_for
     from scripts.report.geo import MapProjection, simplify_points
     from scripts.report.places import TOWNS
@@ -40,29 +41,28 @@ CATEGORY_RGB = {
 }
 DARK_TEXT = (0x6b, 0x4a, 0x00)
 
-# 5x7 capital letters and digits; each row is a 5-bit pattern.
-_FONT = {
-    "0": "01110 10001 10011 10101 11001 10001 01110", "1": "00100 01100 00100 00100 00100 00100 01110",
-    "2": "01110 10001 00001 00010 00100 01000 11111", "3": "11110 00001 00001 01110 00001 00001 11110",
-    "4": "00010 00110 01010 10010 11111 00010 00010", "5": "11111 10000 11110 00001 00001 10001 01110",
-    "6": "00110 01000 10000 11110 10001 10001 01110", "7": "11111 00001 00010 00100 01000 01000 01000",
-    "8": "01110 10001 10001 01110 10001 10001 01110", "9": "01110 10001 10001 01111 00001 00010 01100",
-    "A": "01110 10001 10001 11111 10001 10001 10001", "B": "11110 10001 10001 11110 10001 10001 11110",
-    "C": "01110 10001 10000 10000 10000 10001 01110", "D": "11110 10001 10001 10001 10001 10001 11110",
-    "E": "11111 10000 10000 11110 10000 10000 11111", "F": "11111 10000 10000 11110 10000 10000 10000",
-    "G": "01110 10001 10000 10111 10001 10001 01111", "H": "10001 10001 10001 11111 10001 10001 10001",
-    "I": "01110 00100 00100 00100 00100 00100 01110", "J": "00111 00010 00010 00010 00010 10010 01100",
-    "K": "10001 10010 10100 11000 10100 10010 10001", "L": "10000 10000 10000 10000 10000 10000 11111",
-    "M": "10001 11011 10101 10101 10001 10001 10001", "N": "10001 11001 10101 10011 10001 10001 10001",
-    "O": "01110 10001 10001 10001 10001 10001 01110", "P": "11110 10001 10001 11110 10000 10000 10000",
-    "Q": "01110 10001 10001 10001 10101 10010 01101", "R": "11110 10001 10001 11110 10100 10010 10001",
-    "S": "01111 10000 10000 01110 00001 00001 11110", "T": "11111 00100 00100 00100 00100 00100 00100",
-    "U": "10001 10001 10001 10001 10001 10001 01110", "V": "10001 10001 10001 10001 10001 01010 00100",
-    "W": "10001 10001 10001 10101 10101 11011 10001", "X": "10001 10001 01010 00100 01010 10001 10001",
-    "Y": "10001 10001 01010 00100 00100 00100 00100", "Z": "11111 00001 00010 00100 01000 10000 11111",
-    " ": "00000 00000 00000 00000 00000 00000 00000",
-}
-GLYPHS = {k: [row for row in v.split()] for k, v in _FONT.items() if v}
+FONT_PATH = Path(__file__).resolve().parents[2] / "assets" / "fonts" / "LiberationSans-Regular.ttf"
+LABEL_EM = 10 * SCALE          # town labels: em size in pixels (cap height about 7 SVG units)
+PIN_EM_ONE_DIGIT = 13 * SCALE
+PIN_EM_TWO_DIGITS = 11 * SCALE
+PIN_NUDGE_MAX = 14             # SVG units a pin may move from its point to clear another pin
+PIN_SEPARATION = 13            # SVG units between pin centres: discs may overlap a little, numbers stay legible
+
+_font_cache = []
+
+
+def font():
+    """The committed Liberation Sans (SIL OFL), parsed once."""
+    if not _font_cache:
+        _font_cache.append(ttf_glyphs.TrueTypeFont.load(FONT_PATH))
+    return _font_cache[0]
+
+
+def text_size(value, em):
+    """(advance width, cap height) in pixels of `value` set at `em` pixels."""
+    f = font()
+    scale = em / f.units_per_em
+    return sum(f.advance(ch) for ch in str(value)) * scale, f.cap_height * scale
 
 
 class Canvas:
@@ -129,17 +129,32 @@ class Canvas:
                 d = math.hypot(x + 0.5 - cx, y + 0.5 - cy)
                 self.blend(x, y, colour, max(0.0, min(1.0, r + 0.5 - d)))
 
-    def text(self, cx, cy, value, size, colour):
-        """Centred 5x7 text, `size` pixels per font pixel."""
-        value = str(value).upper()
-        width = (len(value) * 6 - 1) * size
-        x0, y0 = round(cx - width / 2), round(cy - 7 * size / 2)
-        for n, ch in enumerate(value):
-            for ry, row in enumerate(GLYPHS.get(ch, GLYPHS[" "])):
-                for rx, bit in enumerate(row):
-                    if bit == "1":
-                        gx = x0 + n * 6 * size + rx * size
-                        self.rect(gx, y0 + ry * size, gx + size - 1, y0 + ry * size + size - 1, colour)
+    def line(self, x1, y1, x2, y2, width, colour):
+        """Anti-aliased straight line of `width` pixels."""
+        dx, dy = x2 - x1, y2 - y1
+        length2 = dx * dx + dy * dy or 1.0
+        half = width / 2
+        for y in range(int(min(y1, y2) - half - 1), int(max(y1, y2) + half + 2)):
+            for x in range(int(min(x1, x2) - half - 1), int(max(x1, x2) + half + 2)):
+                t = max(0.0, min(1.0, ((x + 0.5 - x1) * dx + (y + 0.5 - y1) * dy) / length2))
+                d = math.hypot(x + 0.5 - (x1 + t * dx), y + 0.5 - (y1 + t * dy))
+                self.blend(x, y, colour, max(0.0, min(1.0, half + 0.5 - d)))
+
+    def text(self, cx, cy, value, em, colour):
+        """Text centred on (cx, cy) horizontally and on its capital height vertically,
+        set in Liberation Sans at `em` pixels with anti-aliased outlines."""
+        value = str(value)
+        f = font()
+        scale = em / f.units_per_em
+        width, cap = text_size(value, em)
+        pen = cx - width / 2
+        baseline = cy + cap / 2
+        steps = max(3, min(12, int(em / 5)))
+        for ch in value:
+            polys = [[(pen + x * scale, baseline - y * scale) for x, y in poly] for poly in f.outline(ch, steps)]
+            for (x, y), alpha in ttf_glyphs.coverage(polys).items():
+                self.blend(x, y, colour, alpha)
+            pen += f.advance(ch) * scale
 
     def icon(self, cx, cy, size, png_path):
         w, h, rgba = png_icon.load_rgba(png_path.read_bytes())
@@ -158,11 +173,6 @@ class Canvas:
         rgba[0::4], rgba[1::4], rgba[2::4] = self.px[0::3], self.px[1::3], self.px[2::3]
         rgba[3::4] = b"\xff" * (self.width * self.height)
         return png_icon.encode_png(self.width, self.height, bytes(rgba))
-
-
-def glyph_size(size_at_scale_2):
-    """Font pixel size tuned at scale 2, scaled to SCALE (whole pixels, at least 1)."""
-    return max(1, int(size_at_scale_2 * SCALE / 2 + 0.5))
 
 
 def _forest_rings(forest_geojson, projection):
@@ -191,6 +201,82 @@ def render_map_png(forest_geojson, findings, projection=None, cow_icon_path=None
     return render_pins_png(forest_geojson, pins, projection=projection, cow_icon_path=cow_icon_path)
 
 
+def _rect_hits_rect(a, b):
+    return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+
+
+def discs_touch_box(cx, cy, r, box):
+    """True when the disc of radius r at (cx, cy) overlaps the rectangle (x1, y1, x2, y2)."""
+    nx, ny = min(max(cx, box[0]), box[2]), min(max(cy, box[1]), box[3])
+    return math.hypot(cx - nx, cy - ny) < r
+
+
+def _inside(box, bounds):
+    return box[0] >= bounds[0] and box[1] >= bounds[1] and box[2] <= bounds[2] and box[3] <= bounds[3]
+
+
+def layout_map(projection, pins, cow_icon=False):
+    """Place pin discs and town labels so they do not cover each other (pixel units).
+
+    Deterministic: pins first, in the order given, each at its default spot or else the
+    nearest free spot within PIN_NUDGE_MAX SVG units (8 directions, growing radius; centres at least PIN_SEPARATION apart); then
+    town labels, each below, above, right or left of its dot, first candidate that touches
+    no pin, town dot or earlier label and stays inside the search area (the one touching
+    least when none is clear). Returns {"labels": [...], "pins": [...]} of dicts in pixels."""
+    corners = [(x * SCALE, y * SCALE) for x, y in projection.search_area_corners()]
+    bounds = (corners[0][0], corners[0][1], corners[2][0], corners[2][1])
+    placed_pins = []
+    for pin in pins:
+        category = pin.get("category")
+        grazing = category == "grazing" and cow_icon
+        radius = (11 if grazing else 9.5) * SCALE
+        px, py = pin["x"] * SCALE, pin["y"] * SCALE
+        dx0, dy0 = px, py - (12 * SCALE if grazing else 0)
+        candidates = [(dx0, dy0)]
+        for ring in (6, 10, PIN_NUDGE_MAX):
+            for k in range(8):
+                angle = k * math.pi / 4
+                candidates.append((dx0 + ring * SCALE * math.cos(angle), dy0 + ring * SCALE * math.sin(angle)))
+        chosen = (dx0, dy0)
+        for cx, cy in candidates:
+            if not _inside((cx - radius, cy - radius, cx + radius, cy + radius), bounds) and (cx, cy) != (dx0, dy0):
+                continue
+            if all(math.hypot(cx - o["cx"], cy - o["cy"]) >= PIN_SEPARATION * SCALE for o in placed_pins):
+                chosen = (cx, cy)
+                break
+        placed_pins.append({"number": pin.get("number", ""), "category": category, "grazing": grazing,
+                            "x": dx0, "y": dy0, "px": px, "py": py, "cx": chosen[0], "cy": chosen[1],
+                            "radius": radius})
+
+    dots = []
+    for town in TOWNS:
+        x, y = projection.project(town["lon"], town["lat"])
+        dots.append((town, x * SCALE, y * SCALE))
+    dot_r = 2.4 * SCALE
+    dot_boxes = [(x - dot_r, y - dot_r, x + dot_r, y + dot_r) for _, x, y in dots]
+    labels = []
+    for n, (town, x, y) in enumerate(dots):
+        name = str(town["name"]).upper()
+        width, cap = text_size(name, LABEL_EM)
+        pad = 1.5 * SCALE
+        gap = 12 * SCALE
+        side = dot_r + 3 * SCALE + width / 2
+        candidates = [(x, y + gap), (x, y - gap), (x + side, y), (x - side, y)]
+        best = None
+        for order, (cx, cy) in enumerate(candidates):
+            box = (cx - width / 2 - pad, cy - cap / 2 - pad, cx + width / 2 + pad, cy + cap / 2 + pad)
+            hits = sum(discs_touch_box(p["cx"], p["cy"], p["radius"], box) for p in placed_pins)
+            hits += sum(_rect_hits_rect(box, b) for i, b in enumerate(dot_boxes) if i != n)
+            hits += sum(_rect_hits_rect(box, other["box"]) for other in labels)
+            hits += 0 if _inside(box, bounds) else 1
+            if best is None or hits < best[0]:
+                best = (hits, cx, cy, box)
+            if hits == 0:
+                break
+        labels.append({"name": name, "cx": best[1], "cy": best[2], "box": best[3], "dot": (x, y)})
+    return {"labels": labels, "pins": placed_pins}
+
+
 def render_pins_png(forest_geojson, pins, projection=None, cow_icon_path=None):
     """Same drawing from pins already placed in SVG space: dicts of {number, category, x, y}.
     Used to redraw the image of a published edition from the pins on its page."""
@@ -205,24 +291,28 @@ def render_pins_png(forest_geojson, pins, projection=None, cow_icon_path=None):
 
     canvas.fill_rings(_forest_rings(forest_geojson, projection), FOREST, FOREST_OPACITY)
 
-    for town in TOWNS:
-        x, y = projection.project(town["lon"], town["lat"])
-        canvas.circle(x * SCALE, y * SCALE, 2.4 * SCALE, INK_SOFT)
-        canvas.text(x * SCALE, (y + 12) * SCALE, town["name"], glyph_size(2), INK_SOFT)
+    cow = bool(cow_icon_path and cow_icon_path.exists())
+    layout = layout_map(projection, pins, cow_icon=cow)
+    for label in layout["labels"]:
+        x, y = label["dot"]
+        canvas.circle(x, y, 2.4 * SCALE, INK_SOFT)
+        canvas.text(label["cx"], label["cy"], label["name"], LABEL_EM, INK_SOFT)
 
-    for pin in pins:
-        cx, cy = pin["x"] * SCALE, pin["y"] * SCALE
-        category = pin.get("category")
+    for pin in layout["pins"]:
+        cx, cy, category = pin["cx"], pin["cy"], pin["category"]
         colour = CATEGORY_RGB.get(category, CATEGORY_RGB["event"])
-        if category == "grazing" and cow_icon_path and cow_icon_path.exists():
-            cy -= 12 * SCALE
+        if math.hypot(cx - pin["x"], cy - pin["y"]) > 0.5 * SCALE:
+            # nudged clear of a neighbour: a short leader keeps it attached to its point
+            canvas.line(pin["px"], pin["py"], cx, cy, 1.5 * SCALE, colour)
+            canvas.circle(pin["px"], pin["py"], 2 * SCALE, colour)
+        if pin["grazing"]:
             canvas.circle(cx, cy, 11 * SCALE, colour)
             canvas.circle(cx, cy, 9.5 * SCALE, WHITE)
             canvas.icon(cx, cy, 14 * SCALE, cow_icon_path)
             continue
         canvas.circle(cx, cy, 9.5 * SCALE, WHITE)
         canvas.circle(cx, cy, 8 * SCALE, colour)
-        number = str(pin.get("number", ""))
+        number = str(pin["number"])
         ink = DARK_TEXT if style_for(category)["css_class"] == "warning" else WHITE
-        canvas.text(cx, cy, number, glyph_size(3 if len(number) == 1 else 2), ink)
+        canvas.text(cx, cy, number, PIN_EM_ONE_DIGIT if len(number) == 1 else PIN_EM_TWO_DIGITS, ink)
     return canvas.to_png()
