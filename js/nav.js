@@ -947,8 +947,6 @@ function setupPwa() {
       .then(() => caches.keys())
       .then(keys => {
         const { appVer, dataVer, versionString } = cacheVersionLabel(keys);
-        const swVerEl = document.getElementById("sw-version");
-        if (swVerEl) swVerEl.textContent = versionString;
         state.swVersion = versionString;
         state.appCacheVersion = appVer;
         state.dataCacheVersion = dataVer;
