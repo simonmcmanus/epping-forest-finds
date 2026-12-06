@@ -2160,9 +2160,7 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-points-star { width: 0.95em; height: 0.95em; flex: none; align-self: center; fill: currentColor; color: var(--c-reward-ink); }
 .community-points-chip .community-points-star { margin-right: 3px; }
 .community-points-chip.is-zero .community-points-star { color: var(--muted); }
-.community-quiet-copy .community-quiet-purpose { color: var(--ink); }
 .community-quiet-subrow { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
-.community-quiet-subrow .community-high-value-lead { display: inline-flex; }
 .community-status-problem-chip { border-color: #d9a21b; background: var(--gold-tint); color: #5c4600; }
 .community-place-confirmed-marker { display: flex; align-items: center; gap: 7px; margin: 6px 0 12px; padding: 7px 9px; border: 1px solid rgba(var(--forest-rgb), 0.18); border-radius: 8px; background: #f1f7f2; color: var(--action-solid); font-size: 0.78rem; font-weight: 700; line-height: 1.25; }
 .community-place-confirmed-marker .community-icon { width: 16px; height: 16px; flex: none; }
@@ -3711,14 +3709,14 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   border: 0; border-radius: 8px; background: none; color: var(--muted); font: inherit; text-align: left; cursor: pointer;
 }
 .community-row-btn:focus-visible { outline: 2px solid var(--tree); outline-offset: 2px; }
-.community-quiet-toggle { display: none; gap: 12px; padding: 10px 0; }
+.community-quiet-toggle { display: none; align-items: flex-start; gap: 12px; padding: 10px 0; }
 .community-quiet-toggle .community-head-icon, .community-placeholder-btn .community-head-icon { width: 40px; height: 40px; flex: none; border-radius: 10px; color: var(--muted); background: rgba(var(--forest-rgb), 0.06); }
 .community-quiet-toggle .community-head-icon .community-icon, .community-placeholder-btn .community-head-icon .community-icon { width: 24px; height: 24px; }
 .tree-detail .community-check .community-quiet-toggle .community-head-icon, .tree-detail .community-placeholder-btn .community-head-icon { width: 40px; height: 40px; border-radius: 10px; }
 .community-quiet-copy { flex: 1; min-width: 0; display: grid; gap: 2px; }
 .community-quiet-title { font-size: 0.82rem; font-weight: 650; color: var(--ink); }
 .community-quiet-copy small { font-size: 0.74rem; font-weight: 500; line-height: 1.3; color: var(--muted); }
-.community-quiet-chevron { width: 16px; height: 16px; flex: none; color: var(--muted); transition: transform 280ms var(--community-ease); }
+.community-quiet-chevron { width: 16px; height: 16px; flex: none; align-self: center; color: var(--muted); transition: transform 280ms var(--community-ease); }
 .community-quiet-toggle[aria-expanded="true"] .community-quiet-chevron { transform: rotate(90deg); }
 
 .community-check[data-tier="far"] { padding-top: 4px; padding-bottom: 4px; box-shadow: none; background: var(--surface); border: var(--c-hairline); }

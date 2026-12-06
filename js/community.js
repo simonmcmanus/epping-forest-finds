@@ -1146,7 +1146,6 @@ function communitySectionInnerHtml(target, editing, lat, lon, more = false, adve
 // slots holds the card, and the other always holds a pointer to it while the check is unanswered: a chip
 // in the top row when the card is lower down, a placeholder row in the usual slot when it is at the top.
 
-const COMMUNITY_TREE_PURPOSE = "Stand next to it and tap Verify to confirm it's here"; // the folded row says what the card is for
 const COMMUNITY_APPROACH_METRES = 150;        // inside this the quiet row opens out into the full card
 const COMMUNITY_APPROACH_EXIT_METRES = 180;   // ...and it only goes quiet again beyond this
 const COMMUNITY_PLACE_NEAR_METRES = 40;       // places are buildings, and GPS is poor beside them
@@ -1215,34 +1214,19 @@ function communityPlaceholderHtml(target, tier, kind = "tree") {
   return `<div class="community-placeholder${tier === "near" ? " is-shown" : ""}" data-placeholder-for="${escapeHtml(target)}"><div class="community-placeholder-inner"><button type="button" class="community-row-btn community-placeholder-btn" data-action="community-goto-check"><span class="community-head-icon">${communityIcon("shield")}</span><span class="community-quiet-copy"><strong class="community-quiet-title">Help check this ${noun}</strong><small>You're at the ${noun}</small></span>${communityIcon("chevron", "community-icon community-quiet-chevron")}</button></div></div>`;
 }
 
-// The high-value sentence as lead text under a card's title, in both the folded row and the open header.
-// The folded row shows only the most a check could earn, as the gold points chip; the sentence waits for the open card.
-function communityHighValueMaxChipHtml(highValue) {
-  if (!highValue) return "";
-  const max = communityMaxVerifyPoints();
-  const label = highValue === "unchecked" ? `up to ${communityPointsPhrase(max)} if you verify it` : `${communityPointsPhrase(max)} if you verify it`;
-  return `<span class="community-high-value-lead"><span class="community-points-chip" role="img" aria-label="${escapeHtml(label)}">${communityPointsStarHtml()}${highValue === "unchecked" ? "up to " : ""}+${max}</span></span>`;
-}
-
-// Put the lead sentences in, or take them out, to match what the card is now.
+// Keep the folded row's supporting line in step with the card (the points live in the open card).
 function communitySyncHighValueLead(section, highValue, noteKind = highValue) {
-  const quiet = section.querySelector(".community-quiet-subrow");
-  if (quiet) {
-    const old = quiet.querySelector(".community-high-value-lead");
-    if (old) old.remove();
-    if (highValue) quiet.insertAdjacentHTML("beforeend", communityHighValueMaxChipHtml(highValue));
-  }
   const quietSub = section.querySelector("[data-community-sub]");
   if (quietSub) quietSub.textContent = communityQuietSub(communityMetresTo(Number(section.dataset.lat), Number(section.dataset.lon)), "tree", highValue);
 }
 
-function communityCardHtml({ kind, target, lat, lon, tier, reported, sectionClass = "", attrs = "", title, sub, body, highValue = "", purpose = "" }) {
+function communityCardHtml({ kind, target, lat, lon, tier, reported, sectionClass = "", attrs = "", title, sub, body, highValue = "" }) {
   const foldId = `communityFold-${String(target).replace(/[^a-z0-9]/gi, "")}`;
   const tierAttrs = tier ? ` data-tier="${tier}" data-tier-raw="${tier}"` : "";
   return `<section class="community-check${sectionClass}${reported ? " community-check-reported" : ""}"${attrs} data-community-target="${escapeHtml(target)}" data-lat="${escapeHtml(lat)}" data-lon="${escapeHtml(lon)}"${tierAttrs}>
       <button type="button" class="community-row-btn community-quiet-toggle" data-action="community-fold" aria-expanded="false" aria-controls="${foldId}">
         <span class="community-head-icon">${communityIcon("shield")}</span>
-        <span class="community-quiet-copy"><strong class="community-quiet-title">${escapeHtml(title)}</strong>${purpose ? `<small class="community-quiet-purpose">${escapeHtml(purpose)}</small>` : ""}<span class="community-quiet-subrow"><small data-community-sub>${escapeHtml(communityQuietSub(communityMetresTo(Number(lat), Number(lon)), kind, highValue))}</small>${communityHighValueMaxChipHtml(highValue)}</span></span>
+        <span class="community-quiet-copy"><strong class="community-quiet-title">${escapeHtml(title)}</strong><span class="community-quiet-subrow"><small data-community-sub>${escapeHtml(communityQuietSub(communityMetresTo(Number(lat), Number(lon)), kind, highValue))}</small></span></span>
         ${communityIcon("chevron", "community-icon community-quiet-chevron")}
       </button>
       <div class="community-head${reported ? " community-head-reported" : ""}">
@@ -1279,7 +1263,6 @@ function communityCardParts(kind, item) {
   return { target, tier, kind, html: communityCardHtml({
     kind, target, lat: item.latitude, lon: item.longitude, tier, reported,
     highValue,
-    purpose: COMMUNITY_TREE_PURPOSE,
     sectionClass: highValue ? " community-check-high-value" : "",
     attrs: ` data-adventure="${adventure ? "1" : "0"}" data-hv="${highValue}" data-note="${communityCardNoteKind(target, adventure, reported ? { [target]: true } : {}, highValue)}" data-payout="${communityPayoutKind(target)}"`,
     title: "Help check this tree", sub: "Is it where the map says it is?",
