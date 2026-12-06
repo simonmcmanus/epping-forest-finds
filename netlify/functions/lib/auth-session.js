@@ -56,7 +56,9 @@ function parseCookies(text) {
 function sessionFrom(event, now = Date.now()) {
   const config = authConfig();
   if (!config) return null;
-  return verify(parseCookies(header(event, "cookie"))[SESSION_COOKIE], config.secret, now);
+  const payload = verify(parseCookies(header(event, "cookie"))[SESSION_COOKIE], config.secret, now);
+  // The sign-in state cookie is signed with the same key, so a real session is told apart by its subject id.
+  return payload && typeof payload.sub === "string" && payload.sub ? payload : null;
 }
 
 // Only same-site paths may be used after sign-in, so ?return= cannot send people off-site.
