@@ -334,7 +334,7 @@ async function answerIdentity(page, server) {
 // The pill floats above the Community tab, in the nav bar's space: horizontally centred over the tab, straddling the nav card's
 // top edge, never over the icon's centre (the face) or the labels, nor the Settings update dot, and fully on screen.
 // A tap at its centre lands on the pill itself (it opens Community, like the tab); its ring and confetti take no taps.
-async function expectBadgeOnFace(page, label, { dot = false } = {}) {
+async function expectBadgeOnFace(page, label, { dot = false, dialog = false } = {}) {
   const g = await page.evaluate(() => {
     const rect = (el) => el.getBoundingClientRect();
     const badge = rect(document.querySelector("#navPoints .nav-points-body"));
@@ -359,6 +359,7 @@ async function expectBadgeOnFace(page, label, { dot = false } = {}) {
       meetsSettingsLabel: meets(badge, rect(settings.querySelector(".nav-label"))),
       meetsDot: meets(badge, dotBox),
       takesTap: Boolean(hit && hit.closest("#navPoints")),
+      hitInDialog: Boolean(hit && hit.closest("[role=dialog]")),
       star: star ? { hidden: star.getAttribute("aria-hidden"), before: Boolean(star.compareDocumentPosition(document.querySelector("#navPoints .nav-points-num")) & Node.DOCUMENT_POSITION_FOLLOWING), width: rect(star).width } : null,
     };
   });
@@ -369,7 +370,8 @@ async function expectBadgeOnFace(page, label, { dot = false } = {}) {
   expect(g.coversCentre, `${label}: covers the icon centre`).toBe(false);
   expect(g.meetsLabel, `${label}: meets the Community label`).toBe(false);
   expect(g.meetsSettingsLabel, `${label}: meets the Settings label`).toBe(false);
-  expect(g.takesTap, `${label}: a tap at the pill's centre lands on the pill`).toBe(true);
+  expect(g.takesTap, dialog ? `${label}: a tap at the pill's centre is blocked by the open dialog` : `${label}: a tap at the pill's centre lands on the pill`).toBe(!dialog);
+  if (dialog) expect(g.hitInDialog, `${label}: the dialog covers the pill's centre`).toBe(true);
   expect(g.star, `${label}: has a star`).not.toBeNull();
   expect(g.star.hidden, `${label}: the star is decorative`).toBe("true");
   expect(g.star.before, `${label}: the star comes before the number`).toBe(true);
@@ -553,7 +555,7 @@ test.describe("Community tab face and points total", () => {
       await page.click("#settingsToggle");
       await expect(page.locator("#settingsAccount")).toBeVisible();
       await check("Settings");
-      // The pill is not a tap target: tapping the Community tab opens Community.
+      // Tapping the pill opens Community, the same as the tab; here the test clicks the tab.
       await page.locator("#reportToggle").click();
       await expect(page.locator(".community-contributions")).toBeVisible();
       await expect(page.locator("#reportToggle")).toHaveClass(/screen-active/);
