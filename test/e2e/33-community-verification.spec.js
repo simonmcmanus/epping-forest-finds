@@ -86,7 +86,7 @@ test.describe("Community tree verification", () => {
     const lum = ([r, g, b]) => { const [x, y, z] = [r, g, b].map((c) => { const v = c / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * x + 0.7152 * y + 0.0722 * z; };
     const pressedFill = await token(page, "tile-press-bg");
     const pressedBorder = await token(page, "tile-press-border");
-    for (const selector of [".community-check .community-verify", ".community-check .community-choices .community-chip"]) {
+    for (const selector of [".community-check .community-verify", ".community-check .community-choices .community-chip:not(.community-correct)"]) {
       const control = page.locator(selector).first();
       await expect(control).toBeVisible();
       await control.scrollIntoViewIfNeeded();
