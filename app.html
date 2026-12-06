@@ -163,7 +163,7 @@
         <a id="reportToggle" href="/community" class="close report-toggle" aria-label="Community" aria-current="false"><span class="nav-content"><svg class="app-icon nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20"/><circle cx="10" cy="8" r="3.5"/><path d="M20 20v-1.5a3.5 3.5 0 0 0-2.5-3.35M15.5 4.7a3.5 3.5 0 0 1 0 6.6"/></svg><span class="nav-label">Community</span></span></a>
         <!-- The points total, a pill above the Community tab (centred over it, straddling the nav card's top edge). Hidden until js/points-hud.js decides
              (Community on); the tab's name stays "Community" and the total is its accessible description. -->
-        <span id="navPoints" class="nav-points" hidden><span class="nav-points-ring" aria-hidden="true"></span><span class="nav-points-burst" aria-hidden="true"></span><span class="nav-points-body is-zero"><svg class="nav-points-star" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.2l-5.6 3 1.1-6.2L3 9.6l6.2-.9Z"/></svg><span class="nav-points-num" aria-hidden="true">0</span><span class="nav-points-text">0 points</span></span></span>
+        <span id="navPoints" class="nav-points" hidden><span class="nav-points-ring" aria-hidden="true"></span><span class="nav-points-burst" aria-hidden="true"></span><span class="nav-points-body is-zero"><span class="nav-points-star-slot" aria-hidden="true"></span><span class="nav-points-num" aria-hidden="true">0</span><span class="nav-points-text">0 stars</span></span></span>
       </nav>
 
       <!-- First-location veteran tree invitation. It lives outside the inspector so the desktop
@@ -250,6 +250,7 @@
   <script src="js/filter-state.js"></script>
   <script src="js/tracker.js"></script>
   <script src="js/outbox.js"></script>
+  <script src="js/points-currency.js"></script>
   <script src="js/community.js"></script>
   <script src="js/points-hud.js"></script>
   <script src="js/adventure.js"></script>

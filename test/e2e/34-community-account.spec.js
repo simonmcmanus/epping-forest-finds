@@ -326,7 +326,7 @@ test.describe("Community sign-in: history, account switching, storage", () => {
     expect(bens).not.toBe(primary);
     expect(owners[bens]).toBe("acct-bbbb");
     await expect(page.locator(".community-log-item")).toHaveCount(0);
-    await expect(page.locator(".community-rank-points")).toContainText("0 points");
+    await expect(page.locator(".community-rank-points")).toContainText("0 stars");
     // Requests the old page still had in flight when it reloaded can land at any point, so what the
     // new page asks for is checked from here: clear, make the page ask afresh, and look only at that.
     requested.length = 0;

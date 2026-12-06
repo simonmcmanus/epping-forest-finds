@@ -2596,7 +2596,7 @@ const NATIVE_DATA_STATUS_TEXT = {
 };
 
 const SETTINGS_MERGE_MESSAGES = {
-  merged: "Done: the other sign-in's points and devices are now in this account.",
+  merged: "Done: the other sign-in's stars and devices are now in this account.",
   same: "That sign-in is already part of this account, so there was nothing to merge.",
   failed: "Couldn't merge those sign-ins. Make sure you are still signed in here, then try again.",
 };
@@ -2647,7 +2647,7 @@ function openCommunity() {
   setNavScreenActive(els.reportToggle);
   els.inspectorTools.hidden = true;
   els.inspectorTitle.textContent = "Community";
-  els.inspectorType.textContent = "Checks, points and new trees";
+  els.inspectorType.textContent = COMMUNITY_HEADER_SUBTITLE;
   transitionInspectorBody(communityScreenHtml(), "forward");
   communityOpenContributions();
   springInspectorBack();

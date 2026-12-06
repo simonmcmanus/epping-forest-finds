@@ -819,6 +819,7 @@ button.settings-toggle.has-update::after {
   font-variant-numeric: tabular-nums;
 }
 
+.nav-points-star-slot { display: contents; }
 .nav-points-star {
   width: 11px;
   height: 11px;
@@ -1966,6 +1967,8 @@ textarea.report-textarea {
   font-size: 0.78rem; font-weight: 800; line-height: 1.5; color: var(--c-reward-ink);
   background: var(--c-reward-tint); box-shadow: inset 0 0 0 1px var(--c-reward-ring);
 }
+/* The one star (js/points-currency.js) after the chip's number: sized to the text, sitting on its baseline. */
+.community-points-chip-star { flex: none; width: 0.9em; height: 0.9em; margin-left: 2px; position: relative; top: -0.04em; }
 .community-points-chip.is-zero { color: var(--muted); background: #eef1ec; box-shadow: inset 0 0 0 1px rgba(23, 34, 30, 0.12); }
 
 /* The "+N" chip that flies from the pressed button to the nav's points total (js/points-hud.js): the points chip,
@@ -2870,6 +2873,7 @@ dd {
 .community-find-points[hidden] { display: none; }
 .community-find-points p { margin: 0 0 4px; }
 .community-find-total strong { font-size: 0.95rem; }
+.community-find-total-star { width: 1em; height: 1em; margin-right: 4px; vertical-align: -0.12em; color: var(--c-reward-ink); }
 .community-find-none, .community-find-later-title { color: var(--muted); }
 .community-find-later-title { font-weight: 700; margin-top: 6px; }
 .community-find-reasons { list-style: none; margin: 0 0 4px; padding: 0; display: grid; gap: 3px; }
@@ -2902,6 +2906,8 @@ dd {
 .community-account .community-recover { margin: 0 0 10px; }
 .community-rank-text { flex: 1; min-width: 0; }
 .community-points-big { display: grid; justify-items: end; line-height: 1; }
+.community-points-big-row { display: inline-flex; align-items: center; gap: 4px; }
+.community-points-big-star { flex: none; width: 1.6rem; height: 1.6rem; color: var(--tree); }
 .community-points-big strong { font-size: 2.1rem; font-weight: 800; color: var(--tree); }
 .community-points-big span { margin-top: 3px; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
 .community-badge-chip { width: 40px; height: 40px; color: var(--c-reward-ink); background: radial-gradient(circle at 35% 30%, #fff, var(--c-reward-tint)); box-shadow: inset 0 0 0 2px var(--c-reward), var(--c-lift); }

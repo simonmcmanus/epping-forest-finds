@@ -59,7 +59,7 @@ test.describe("Check card with no location", () => {
     await expect(toggle).toBeVisible();
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
     await expect(toggle).toContainText("Help check this tree");
-    await expect(toggle).toContainText("Turn on location to earn points");
+    await expect(toggle).toContainText("Turn on location to earn stars");
     await expect(toggle).not.toContainText(/verify on the spot|walk up to it/i);
     await expect(card.locator(".community-verify")).toBeHidden();
     const nearest = page.locator('h3.detail-section-heading:has-text("Nearest")');
@@ -99,7 +99,7 @@ test.describe("Check card with no location", () => {
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
     await expect(card.locator(".community-verify")).toBeVisible();
     // Never checked (the real overlay is empty), so the sentence carries the points and the note asks for location.
-    await expect(card.locator(".community-range")).toContainText("Turn on location to earn points");
+    await expect(card.locator(".community-range")).toContainText("Turn on location to earn stars");
     await page.evaluate(() => {
       const data = { generatedAt: Date.now(), entries: {} };
       navigator.serviceWorker.dispatchEvent(new MessageEvent("message", { data: { type: "COMMUNITY_UPDATED", data } }));
@@ -141,7 +141,7 @@ test.describe("Check card while walking up to a tree", () => {
     const card = page.locator(CARD);
     await expect(card).toHaveAttribute("data-tier", "far");
     await expect(card.locator(".community-quiet-toggle")).toContainText(/\d+(\.\d)? (m|km) away/);
-    await expect(card.locator(".community-quiet-toggle")).toContainText("points need you within 10 m");
+    await expect(card.locator(".community-quiet-toggle")).toContainText("stars need you within 10 m");
     await walkTo(page, context, 120);
     await expect(card).toHaveAttribute("data-tier", "approaching");
     await expect(card.locator("[data-community-distance]:visible")).toContainText(/1[12]\d m away \u00b7 get within 10 m for the point/);
@@ -153,7 +153,7 @@ test.describe("Check card while walking up to a tree", () => {
     await expect(card).toHaveAttribute("data-tier", "far");
     await expect(card.locator(".community-quiet-toggle")).toContainText(/\d+(\.\d)? (m|km) away/);
     // Nobody has checked this tree (the real overlay is empty), so the folded row shows the most it could earn
-    // as a chip in place of the usual "points need you within 10 m".
+    // as a chip in place of the usual "stars need you within 10 m".
     await expect(card.locator(".community-quiet-toggle .community-points-chip")).toHaveText("up to +2");
     await expect(card.locator(".community-quiet-toggle")).not.toContainText(/walk up to it/i);
 

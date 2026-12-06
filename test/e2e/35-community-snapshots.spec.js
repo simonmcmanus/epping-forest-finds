@@ -75,7 +75,11 @@ test.describe("Community screen snapshots", () => {
     await setup(page, "/community");
     await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
     await expect(page.locator(".community-log-item")).toHaveCount(3);
-    await expect(page.locator(".community-rank-points")).toContainText("7 points");
+    await expect(page.locator(".community-rank-points")).toContainText("7 stars");
+    // One star icon beside the big score and on every gold chip.
+    await expect(page.locator(".community-points-big svg")).toHaveCount(1);
+    await expect(page.locator(".community-points-big")).toContainText("7");
+    await expect(page.locator(".community-log-item .community-points-chip").first().locator("svg")).toHaveCount(1);
     await page.getByRole("heading", { name: /Your Finds/ }).scrollIntoViewIfNeeded();
     await settle(page);
     await expect(page).toHaveScreenshot("community-signed-in-history.png", { fullPage: false });
@@ -777,14 +781,14 @@ test.describe("Your Finds points", () => {
     await openYourFindsLog(page, 2);
     const row = rowFor(page, "English Oak");
     await expect(row.locator(".community-points-chip")).toHaveText("+2");
-    const toggle = row.getByRole("button", { name: "+2 points, English Oak: why?" });
+    const toggle = row.getByRole("button", { name: "+2 stars, English Oak: why?" });
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
     await expect(row.locator(".community-find-points")).toBeHidden();
     await toggle.focus();
     await page.keyboard.press("Enter");
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
     const panel = row.locator(".community-find-points");
-    await expect(panel).toContainText("+2 points earned so far");
+    await expect(panel).toContainText("+2 stars earned so far");
     await expect(panel).toContainText("Verified a tree you stood next to within 10 m");
     await expect(panel).toContainText("Another person confirmed the same tree");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -801,7 +805,7 @@ test.describe("Your Finds points", () => {
     await row.locator(".community-find-toggle").click();
     const panel = row.locator(".community-find-points");
     await expect(panel).toContainText("outside the 10 m check zone");
-    await expect(panel).toContainText("+0 points");
+    await expect(panel).toContainText("+0 stars");
     await expect(panel).not.toContainText("earned so far");
   });
 
