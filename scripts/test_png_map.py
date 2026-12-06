@@ -4,6 +4,7 @@ Unit tests for scripts/report/png_map.py: the static map image used in the Ledge
 
 Run with:  python3 scripts/test_png_map.py
 """
+import math
 import shutil
 import subprocess
 import sys
@@ -122,6 +123,65 @@ class FontTests(unittest.TestCase):
         self.assertGreater(len(greys), 12, "a round letter has many grey levels along its edge")
 
 
+class PlacementTests(unittest.TestCase):
+    """Town labels and pins keep clear of each other; pins stay attached to their point."""
+
+    def setUp(self):
+        self.proj = MapProjection()
+        from scripts.report.places import TOWNS
+        town = next(t for t in TOWNS if t["name"] == "Waltham Abbey")
+        self.tx, self.ty = self.proj.project(town["lon"], town["lat"])
+        # a pin whose default disc sits right on the town's default label (below its dot)
+        self.pins = [{"number": 3, "category": "event", "x": self.tx, "y": self.ty + 12},
+                     {"number": 4, "category": "road", "x": self.tx, "y": self.ty + 12}]
+
+    def ink_pixels(self, png):
+        w, h, rgba = png_icon.load_rgba(png)
+        sc = png_map.SCALE
+        x0, x1 = int((self.tx - 60) * sc), int((self.tx + 60) * sc)
+        y0, y1 = int((self.ty - 24) * sc), int((self.ty + 24) * sc)
+        return sum(1 for y in range(y0, y1) for x in range(x0, x1)
+                   if tuple(rgba[(y * w + x) * 4:(y * w + x) * 4 + 3]) == png_map.INK_SOFT)
+
+    def test_a_pin_does_not_hide_the_town_label(self):
+        bare = self.ink_pixels(png_map.render_pins_png(SQUARE, [], projection=self.proj))
+        with_pins = self.ink_pixels(png_map.render_pins_png(SQUARE, self.pins, projection=self.proj))
+        self.assertGreater(with_pins, bare * 0.95, "the whole Waltham Abbey label is still visible")
+
+    def test_no_pin_disc_overlaps_a_label_and_stacked_pins_are_pulled_apart(self):
+        layout = png_map.layout_map(self.proj, self.pins)
+        self.assertEqual(len(layout["pins"]), 2)
+        for pin in layout["pins"]:
+            for label in layout["labels"]:
+                self.assertFalse(png_map.discs_touch_box(pin["cx"], pin["cy"], pin["radius"], label["box"]),
+                                 f"pin {pin['number']} covers {label['name']}")
+        a, b = layout["pins"]
+        self.assertGreaterEqual(math.hypot(a["cx"] - b["cx"], a["cy"] - b["cy"]), png_map.PIN_SEPARATION * png_map.SCALE - 1e-6, "numbers of stacked pins stay readable")
+
+    def test_moved_pins_stay_close_to_their_point_and_get_a_leader(self):
+        layout = png_map.layout_map(self.proj, self.pins)
+        moved = 0
+        for pin in layout["pins"]:
+            drift = math.hypot(pin["cx"] - pin["x"], pin["cy"] - pin["y"]) / png_map.SCALE
+            self.assertLessEqual(drift, png_map.PIN_NUDGE_MAX + 1e-6)
+            moved += drift > 0.5
+        self.assertGreaterEqual(moved, 1, "two pins on one point cannot both stay put")
+
+    def test_placement_is_deterministic(self):
+        self.assertEqual(png_map.layout_map(self.proj, self.pins), png_map.layout_map(self.proj, self.pins))
+
+    def test_the_real_edition_layout_has_no_pin_over_a_label(self):
+        page = (ROOT / "reports/epping-forest-ledger-2026-12-06.html")
+        if not page.exists():
+            self.skipTest("edition page not in checkout")
+        pins = backfill_map_png.pins_from_edition(page.read_text(encoding="utf-8"))
+        layout = png_map.layout_map(self.proj, pins, cow_icon=True)
+        for pin in layout["pins"]:
+            for label in layout["labels"]:
+                self.assertFalse(png_map.discs_touch_box(pin["cx"], pin["cy"], pin["radius"], label["box"]),
+                                 f"pin {pin['number']} covers {label['name']}")
+
+
 class BackfillTests(unittest.TestCase):
     """An edition published without its map picture gets one that matches the page's own map."""
 
@@ -136,11 +196,11 @@ class BackfillTests(unittest.TestCase):
         self.assertGreater(len(numbers), 0)
         self.assertEqual(sorted(p["number"] for p in pins if p["category"] != "grazing"), numbers)
         png = backfill_map_png.map_png_for_edition(self.page, ROOT)
-        for pin in pins:
+        for pin in png_map.layout_map(MapProjection(), pins)["pins"]:
             if pin["category"] == "grazing":
                 continue
             colour = png_map.CATEGORY_RGB[pin["category"]]
-            got = pixel(png, int(pin["x"] * png_map.SCALE) - 20, int(pin["y"] * png_map.SCALE))
+            got = pixel(png, int(pin["cx"]) - 20, int(pin["cy"]))
             self.assertEqual(got[:3], colour, f"pin {pin['number']} colour")
 
     def test_the_picture_matches_the_one_publishing_draws(self):
