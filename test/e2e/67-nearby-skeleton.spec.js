@@ -106,8 +106,12 @@ test.describe("Nearby loading hold", () => {
     await page.goto("/app.html");
     await freezeAtPendingLocation(page);
     await letDatasetsArrive(page);
-    await page.evaluate(() => els.canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: -100, clientX: 200, clientY: 200, bubbles: true, cancelable: true })));
-    await page.clock.runFor(1000);
+    const radiusBefore = await page.evaluate(() => state.walkingDistanceMinutes);
+    const headingBefore = await page.locator("#inspectorType").innerText();
+    await page.evaluate(() => els.canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: -400, clientX: 200, clientY: 200, bubbles: true, cancelable: true })));
+    await page.clock.runFor(2000);
+    const radiusAfter = await page.evaluate(() => state.walkingDistanceMinutes);
+    expect(radiusAfter, "the wheel changed the walking radius").not.toBe(radiusBefore);
     await expect(page.locator("#inspectorBody .nearby-skeleton")).toBeVisible();
     await expect(page.locator("#inspectorBody")).toHaveAttribute("aria-busy", "true");
     expect(await renders(page)).toBe(0);
@@ -117,6 +121,10 @@ test.describe("Nearby loading hold", () => {
     await expect(page.locator("#inspectorBody")).not.toHaveAttribute("aria-busy", "true");
     await page.clock.runFor(3000);
     expect(await renders(page)).toBe(1);
+    // The one real render is at the radius the reader chose.
+    expect(await page.evaluate(() => state.walkingDistanceMinutes)).toBe(radiusAfter);
+    await expect(page.locator("#inspectorType")).not.toHaveText(headingBefore);
+    await expect(page.locator("#inspectorType")).toContainText(/within \d+ min walk/);
   });
 
   test("the skeleton is hidden from assistive tech and has no focusable placeholders", async ({ page }) => {
@@ -272,6 +280,24 @@ test.describe("Nearby loading hold on the static index", () => {
     await freezeAtPendingLocation(page);
     await letDatasetsArrive(page);
     expect(await page.evaluate(() => { railPatchPending = true; selectOverview(false); return railPatchPending; })).toBe(false);
+  });
+
+  test("a radius wheel on the held static list rebuilds it once at the new radius", async ({ page }) => {
+    await prepare(page);
+    await page.goto("/nearby");
+    await expectStaticIndex(page);
+    await freezeAtPendingLocation(page);
+    await letDatasetsArrive(page);
+    const radiusBefore = await page.evaluate(() => state.walkingDistanceMinutes);
+    const headingBefore = await page.locator("#inspectorType").innerText();
+    await page.evaluate(() => els.canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: -400, clientX: 200, clientY: 200, bubbles: true, cancelable: true })));
+    await page.clock.runFor(2000);
+    const radiusAfter = await page.evaluate(() => state.walkingDistanceMinutes);
+    expect(radiusAfter, "the wheel changed the walking radius").not.toBe(radiusBefore);
+    await expect(page.locator("#inspectorType")).not.toHaveText(headingBefore);
+    await expect(page.locator("#inspectorType")).toContainText(/within \d+ min walk/);
+    await expect(page.locator("#inspectorBody")).not.toHaveAttribute("aria-busy", "true");
+    expect(await renders(page)).toBe(1);
   });
 
   test("a radius wheel on another screen leaves the hold alone, and Nearby still gets its one held render", async ({ page }) => {

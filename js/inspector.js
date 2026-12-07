@@ -899,6 +899,9 @@ function endNearbyHoldForInput() {
   if (!_nearbySkeletonHold || _nearbyHoldMode !== "static" || !_serverRenderedNearbyList) return;
   if (!isOverviewScreenActive()) return;
   endNearbyHold();
+  // The static list was built for the default radius and filters: the render that follows the input must rebuild
+  // the live list (one render at the new radius), not keep the static one because no real fix has arrived.
+  _serverRenderedNearbyList = false;
 }
 
 function releaseNearbySkeleton({ timedOut = false } = {}) {
@@ -931,8 +934,14 @@ function selectOverview(animate = false) {
   // Keep live data/location/heading refreshes from replacing the held gesture's list
   // or re-announcing its floor note. Each input clears its state before the final refresh.
   if (!animate && (state.pinchActive || Number.isFinite(state.gestureRadiusBaseMinutes)
-    || Number.isFinite(state.wheelRadiusTargetMinutes))) return;
-  if ((state.filterScreenOpen && !mapSetupModalActive()) || state.searchScreenOpen) return;
+    || Number.isFinite(state.wheelRadiusTargetMinutes))) {
+    if (_nearbySkeletonHold) railPatchPending = false;
+    return;
+  }
+  if ((state.filterScreenOpen && !mapSetupModalActive()) || state.searchScreenOpen) {
+    if (_nearbySkeletonHold) railPatchPending = false;
+    return;
+  }
   const preserveScroll = !animate && els.inspector.classList.contains("nearby-overview");
   els.inspector.classList.add("nearby-overview");
   if (typeof updateDocumentTitle === "function") updateDocumentTitle();
@@ -988,6 +997,7 @@ function selectOverview(animate = false) {
   els.inspectorTitle.textContent = categoryLabel ? `Nearby ${categoryLabel}` : "Nearby";
   if (nearbySkeletonHolding()) {
     paintNearbyHold(animate);
+    railPatchPending = false;
     return;
   }
   const listHtml = overviewNearestListHtml();

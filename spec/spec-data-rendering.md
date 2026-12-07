@@ -1456,7 +1456,8 @@ A plain Nearby boot used to repaint its list several times (High Beach stand-in,
   stand-in list paints only to repaint on the fix; a static list stops dimming but is still not rebuilt. Otherwise it releases.
 - **Explicit changes apply at once, where there is a live list.** On the static index, while Nearby is the active screen,
   any rendered filter change (a rail tap, Map setup, or a popstate re-apply with `render:true`), a radius pinch or a wheel
-  ends the hold (`endNearbyHoldForInput()`), so the list never ignores the reader's input while GPS is pending. A skeleton
+  ends the hold (`endNearbyHoldForInput()`), so the list never ignores the reader's input while GPS is pending The static list is also marked stale, so the render that follows the input rebuilds it once at the new
+  radius or filters. A skeleton
   has no list to resize, so it keeps holding and the one real render uses the new filters or radius. Input while another
   screen (a place, Settings) is open does not touch the hold, so returning to Nearby still gets the one held render.
   A locate tap ends any hold.
