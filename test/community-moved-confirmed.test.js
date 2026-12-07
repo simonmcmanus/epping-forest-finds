@@ -219,3 +219,30 @@ test("the overlay list reads a counted confirmation as confirmed and one made el
     assert.equal(await outcomeOf("device-dddd"), "far");
   } finally { reportEndpoint.setStore(null); overlayEndpoint.setStore(null); }
 });
+
+test("the log reads confirmed for the two paid walkers, counted for the third (0 points), far for a walker elsewhere, and stays stable on a second rebuild", async () => {
+  const store = memoryStore();
+  reportEndpoint.setStore(store);
+  overlayEndpoint.setStore(store);
+  try {
+    const all = [...claims(),
+      confirm("report-0003", "device-cccc"), confirm("report-0004", "device-dddd"), confirm("report-0005", "device-eeee"),
+      confirm("report-0006", "device-ffff", { lat: LISTED.lat, lon: LISTED.lon })];
+    for (const { ts, ...r } of all) assert.equal((await reportEndpoint.handler({ httpMethod: "POST", body: JSON.stringify(r) })).statusCode, 200);
+    const outcomeOf = async (device) => {
+      const res = await overlayEndpoint.handler({ httpMethod: "GET", queryStringParameters: { me: device, list: "1" }, headers: {} });
+      return JSON.parse(res.body).reports[0].outcome;
+    };
+    const read = async () => [await outcomeOf("device-cccc"), await outcomeOf("device-dddd"), await outcomeOf("device-eeee"), await outcomeOf("device-ffff")];
+    await rebuildComputed(store, { fetchJson: registerFetch });
+    const first = await read();
+    assert.deepEqual(first, ["confirmed", "confirmed", "counted", "far"]);
+    const points = async (d) => (await overlayEndpoint.handler({ httpMethod: "GET", queryStringParameters: { me: d }, headers: {} }), JSON.parse((await overlayEndpoint.handler({ httpMethod: "GET", queryStringParameters: { me: d }, headers: {} })).body).points);
+    assert.equal(await points("device-eeee"), 0);
+    assert.equal(await points("device-cccc"), 10);
+    await rebuildComputed(store, { fetchJson: registerFetch });
+    assert.deepEqual(await read(), first);
+    const overlay = (await store.get("computed")).overlay;
+    assert.ok(!JSON.stringify(overlay).includes("report-000"), "the overlay carries no report ids");
+  } finally { reportEndpoint.setStore(null); overlayEndpoint.setStore(null); }
+});

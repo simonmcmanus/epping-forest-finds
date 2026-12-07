@@ -80,9 +80,10 @@ exports.handler = async (event) => {
     const movedUncounted = new Set(computed.movedUncounted || []);
     const movedAgreed = Array.isArray(computed.movedAgreed) ? new Set(computed.movedAgreed) : null;
     const movedConfirmed = Array.isArray(computed.movedConfirmed) ? new Set(computed.movedConfirmed) : null;
+    const movedConfirmPaid = Array.isArray(computed.movedConfirmPaid) ? new Set(computed.movedConfirmPaid) : null;
     const reports = mine.map((r) => {
       const entry = canonicalTarget(r) ? computed.overlay[canonicalTarget(r)] : null;
-      let outcome = reportOutcome(r, entry, computed.conflicts || [], validatedKeys, movedUncounted, movedAgreed, movedConfirmed);
+      let outcome = reportOutcome(r, entry, computed.conflicts || [], validatedKeys, movedUncounted, movedAgreed, movedConfirmed, movedConfirmPaid);
       if (r.issue && issueRewards.has(r.issue)) outcome = issueRewards.get(r.issue) === "fix" ? "fixed" : "confirmed";
       return { id: r.id, kind: r.kind, target: r.target || null, status: r.status, ts: r.ts, lat: r.lat, lon: r.lon, tagNumber: r.tagNumber, outcome };
     });

@@ -456,7 +456,7 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
       score.fixed += 1;
     }
   }
-  return { overlay, conflicts, conflictDetails, scores, rewards, adventureReports: [...adventureReports], movedUncounted: [...movedUncounted], movedAgreed: [...movedAgreed], movedConfirmed: [...movedConfirmed], adminPlaces, adminMoved };
+  return { overlay, conflicts, conflictDetails, scores, rewards, adventureReports: [...adventureReports], movedUncounted: [...movedUncounted], movedAgreed: [...movedAgreed], movedConfirmed: [...movedConfirmed], movedConfirmPaid: [...movedConfirmPaid], adminPlaces, adminMoved };
 }
 
 // What a contributor sees against one of their own reports, from the hourly snapshot.
@@ -472,12 +472,14 @@ function canonicalTarget(report) {
 // `movedAgreed` (optional Set of report ids from the snapshot): the MOVED reports that formed an overlay
 // entry. A MOVED report is upheld only if it is in that set (without the field, an older snapshot,
 // the distance to the entry is used instead).
-function reportOutcome(report, entry, conflicts, validatedKeys, movedUncounted = null, movedAgreed = null, movedConfirmed = null) {
+function reportOutcome(report, entry, conflicts, validatedKeys, movedUncounted = null, movedAgreed = null, movedConfirmed = null, movedConfirmPaid = null) {
   if (report.kind === "tree" && !isNear(report)) return "far";
   if (report.kind === "tree" && report.status === "MOVED_CONFIRMED") {
     // Counted by the rebuild, or not: with a moved entry to confirm and no count, the walker was too far
     // from its reported spot (or is one of its authors); with no entry it waits.
-    if (movedConfirmed && movedConfirmed.has(report.id)) return "confirmed";
+    // "confirmed" = counted and paid; "counted" = counted (it raises mv) but past the paid cap, so 0 points.
+    // An older snapshot without the paid list reads every counted one as confirmed.
+    if (movedConfirmed && movedConfirmed.has(report.id)) return !movedConfirmPaid || movedConfirmPaid.has(report.id) ? "confirmed" : "counted";
     return movedConfirmed && entry && entry.s === "questioned" && entry.st === "MOVED" ? "far" : "pending";
   }
   if (report.kind === "tree" && report.status === "MOVED" && movedUncounted && movedUncounted.has(report.id)) return "far";
