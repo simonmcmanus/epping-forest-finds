@@ -6285,6 +6285,21 @@ function wideFramingViewport(fromPoint, toPoint, focus, focusY, focusRect, start
   return viewportAbout(toPoint, floor);
 }
 
+// A place is selected and the first trusted heading has just arrived (nothing is drawn at a heading yet): the
+// turn from north-up and the camera move from the selection fit to the heading-up fit are one eased move
+// (animateToHeadingUpNavigationViewport sets renderedNavigationHeading, so this runs once). Called by whichever
+// of the compass tick's align and the next draw sees the heading first, so neither steps the camera un-animated.
+// Held off while another camera move is in flight and under Search or a secondary screen; the caller then
+// carries on (prepareCanvasForDraw eases the turn alone). Returns whether it started the move.
+function beginSelectedHeadingUpEntry(options = {}) {
+  if (state.renderedNavigationHeading != null || state.headingUpEntryAnim != null) return false;
+  if (!state.dataLoaded || !navigationAnchorActive() || !selectedNavigationHeadingUpActive()) return false;
+  if (state.freePan || state.anchoredDragHold || selectionCameraTransitionActive() || state.clusterZoomed) return false;
+  if (secondaryScreenActive() || (state.searchScreenOpen && !options.recentre)) return false;
+  animateToHeadingUpNavigationViewport(HEADING_UP_NAV_ANIMATION_MS);
+  return true;
+}
+
 function alignHeadingUpNavigationViewport(options = {}) {
   // Before real map data loads, state.trees/state.landmarks/etc are still empty, so the
   // points fed into maxHeadingUpNavigationScale/maxNearbyHeadingUpScale don't yet reflect
@@ -6302,15 +6317,7 @@ function alignHeadingUpNavigationViewport(options = {}) {
     if ((!options.force && !options.animate) || options.queuedGpsFollow) return false;
     endFreePan();
   }
-  // A place is selected and the first trusted heading has just arrived: turn and camera move together as
-  // one eased move (renderedNavigationHeading is set by animateToHeadingUpNavigationViewport, so this runs
-  // once). Skipped mid-tween, where prepareCanvasForDraw eases the turn alone. The caller redraws.
-  if (state.renderedNavigationHeading == null && state.headingUpEntryAnim == null
-    && selectedNavigationHeadingUpActive() && !selectionCameraTransitionActive()
-    && !secondaryScreenActive() && !(state.searchScreenOpen && !options.recentre)) {
-    animateToHeadingUpNavigationViewport(HEADING_UP_NAV_ANIMATION_MS);
-    return true;
-  }
+  if (beginSelectedHeadingUpEntry(options)) return true;
   if (selectionCameraTransitionActive()) {
     // An animated refit that lands while another camera tween is running (tapping a place and
     // then Nearby quickly, or a filter pill mid-ease) used to be dropped here, so the camera
@@ -6683,7 +6690,9 @@ function prepareCanvasForDraw() {
       // that was held off):
       // ease in from the north-up map that was on screen to the current heading (a snap with reduced motion).
       const targetHeading = normalizeDegrees(state.compassHeading);
-      if (!prefersReducedMotion() && Math.abs(shortestCompassDelta(0, targetHeading)) > 0.5) {
+      if (beginSelectedHeadingUpEntry()) {
+        requestDraw();
+      } else if (!prefersReducedMotion() && Math.abs(shortestCompassDelta(0, targetHeading)) > 0.5) {
         state.renderedNavigationHeading = 0;
         beginHeadingUpEntry(0, targetHeading);
         requestDraw();

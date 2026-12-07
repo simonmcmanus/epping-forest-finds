@@ -189,6 +189,10 @@ test("with a place selected before the first heading, the first heading turns th
   await setup(page, "/nearby");
   await enter3d(page);
   await goNorthUp(page);
+  await page.evaluate(() => { ensureRoutingGraph(); });
+  // The real route is known before the selection (as in the live-compass selection test), so its late arrival
+  // is not a second camera move.
+  await page.waitForFunction(() => state.routingGraphReady === true, null, { timeout: 30000 });
   await selectPlace(page);
   await waitForUiToSettle(page);
   await waitForCameraStill(page);
