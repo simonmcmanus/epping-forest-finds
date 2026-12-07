@@ -2154,7 +2154,7 @@ function setupTimeline() {
     const g = tlGeometry();
     if (!g || event.target.closest(".tl-range") && event.target !== els.chart && event.target !== els.hist) return;
     const rect = els.chart.getBoundingClientRect();
-    tl.head = g.min + tlClamp((event.clientX - rect.left) / rect.width, 0, 1) * (g.max - g.min);
+    tl.head = g.min + Math.round(tlClamp((event.clientX - rect.left) / rect.width, 0, 1) * g.n) * g.unit; // snaps to a step (an hour, a day or half an hour)
     syncTimelineUi();
     scheduleRender();
   });
