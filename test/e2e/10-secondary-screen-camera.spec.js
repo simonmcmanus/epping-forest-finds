@@ -4,14 +4,17 @@ const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle } = req
 
 const FOREST_LOCATION = { latitude: 51.6650, longitude: 0.0450, accuracy: 10 };
 
-// Map setup is a modal over Nearby; Settings and Feedback remain inspector screens. Map setup and
-// Feedback keep the walking-radius ring visible behind them, and so does Settings, where the
-// slider and pinch resize the radius the ring shows.
+// Map setup is a modal over Nearby; Settings and Feedback (the Community screen) remain inspector
+// screens. Map setup keeps the walking-radius ring visible behind it, and so does Settings, where the
+// slider and pinch resize the radius the ring shows. The Community screen draws no ring.
 test.describe("Secondary screens preserve a consistent map view", () => {
   test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
 
   test.beforeEach(async ({ page }) => {
     await skipOnboarding(page);
+    // The Feedback tab is the Community tab only while Community is on for this person; say so here
+    // rather than relying on the helper's default.
+    await page.addInitScript(() => localStorage.setItem("ff-features-v1", JSON.stringify({ community: true })));
     await mockCowApi(page);
     await gotoAndWaitForMap(page);
     await expect(page.locator("[data-load-step='location']")).toHaveClass(/done/);
@@ -106,11 +109,11 @@ test.describe("Secondary screens preserve a consistent map view", () => {
     ).toBe(true);
   });
 
-  test("the walking radius is drawn behind Map setup, Settings and Feedback", async ({ page }) => {
+  test("the walking radius is drawn behind Map setup and Settings, and not on Feedback (the Community screen)", async ({ page }) => {
     const screens = [
       { toggleId: "#filterToggle", ringDrawn: true },
       { toggleId: "#settingsToggle", ringDrawn: true },
-      { toggleId: "#reportToggle", ringDrawn: true },
+      { toggleId: "#reportToggle", ringDrawn: false },
     ];
     for (const { toggleId, ringDrawn } of screens) {
       await page.click(toggleId);

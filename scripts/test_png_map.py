@@ -4,6 +4,7 @@ Unit tests for scripts/report/png_map.py: the static map image used in the Ledge
 
 Run with:  python3 scripts/test_png_map.py
 """
+import math
 import shutil
 import subprocess
 import sys
@@ -12,7 +13,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from scripts.report import backfill_map_png, png_icon, png_map, render_report  # noqa: E402
+from scripts.report import backfill_map_png, png_icon, png_map, render_report, ttf_glyphs  # noqa: E402
 from scripts.report.geo import MapProjection  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -31,7 +32,7 @@ class MapPngTests(unittest.TestCase):
         self.proj = MapProjection()
         self.finding = {"number": 3, "category": "road", "lon": 0.04, "lat": 51.62, "title": "x"}
 
-    def test_it_is_a_png_at_twice_the_svg_size(self):
+    def test_it_is_a_png_at_the_current_scale_of_the_svg_size(self):
         png = png_map.render_map_png(SQUARE, [self.finding], projection=self.proj)
         w, h, _ = png_icon.load_rgba(png)
         self.assertEqual(w, self.proj.width * png_map.SCALE)
@@ -47,6 +48,25 @@ class MapPngTests(unittest.TestCase):
         cx, cy = self.proj.project(0.04, 51.62)
         pin = pixel(png, int(cx * png_map.SCALE) - 9, int(cy * png_map.SCALE) - 9)
         self.assertEqual(pin[:3], (0xfa, 0xb2, 0x19), "road pins are the warning colour")
+
+    def test_labels_have_soft_anti_aliased_edges(self):
+        bg, ink = png_map.BACKGROUND, png_map.INK_SOFT
+        canvas = png_map.Canvas(80, 40, bg)
+        canvas.text(40, 20, "EPPING", png_map.LABEL_EM, ink)
+        w, h, rgba = png_icon.load_rgba(canvas.to_png())
+        reds = {rgba[i * 4] for i in range(w * h)}
+        between = [r for r in reds if min(bg[0], ink[0]) + 8 < r < max(bg[0], ink[0]) - 8]
+        self.assertIn(ink[0], reds, "the label is drawn in full ink")
+        self.assertGreaterEqual(len(between), 3, "label edges blend smoothly from background to ink")
+
+    def test_pin_numbers_stay_legible_on_the_pin_disc(self):
+        canvas = png_map.Canvas(60, 60, png_map.WHITE)
+        canvas.circle(30, 30, 24, png_map.CATEGORY_RGB["closing"])
+        canvas.text(30, 30, "12", png_map.LABEL_EM, png_map.WHITE)
+        w, h, rgba = png_icon.load_rgba(canvas.to_png())
+        px = {tuple(rgba[(y * w + x) * 4:(y * w + x) * 4 + 3]) for y in range(20, 40) for x in range(15, 45)}
+        self.assertIn(png_map.WHITE, px, "digits are solid white")
+        self.assertIn(png_map.CATEGORY_RGB["closing"], px, "disc colour remains around the digits")
 
     def test_no_pins_still_renders(self):
         png = png_map.render_map_png(SQUARE, [], projection=self.proj)
@@ -65,6 +85,103 @@ class MapPngTests(unittest.TestCase):
             self.assertTrue((Path(d) / "reports" / "epping-forest-ledger-2026-01-01-map.png").exists())
 
 
+class FontTests(unittest.TestCase):
+    """Map text is set in the committed Liberation Sans, read and drawn with the standard library only."""
+
+    def test_the_font_file_is_committed_with_its_licence(self):
+        self.assertTrue((ROOT / "assets/fonts/LiberationSans-Regular.ttf").exists())
+        self.assertIn("SIL OPEN FONT LICENSE", (ROOT / "assets/fonts/OFL.txt").read_text())
+
+    def test_the_reader_gives_sensible_advance_widths(self):
+        font = ttf_glyphs.TrueTypeFont.load(png_map.FONT_PATH)
+        self.assertGreater(font.advance("A"), 0)
+        self.assertGreater(font.advance("W"), font.advance("I"), "wide letters advance further than narrow ones")
+        self.assertGreater(font.advance(" "), 0)
+        self.assertGreater(len(font.outline("A")), 1, "A has an outer contour and a counter")
+
+    def test_text_has_solid_ink_and_anti_aliased_edges_inside_its_box(self):
+        bg, ink = png_map.BACKGROUND, png_map.INK_SOFT
+        canvas = png_map.Canvas(240, 80, bg)
+        canvas.text(120, 40, "EPPING", png_map.LABEL_EM, ink)
+        width, cap = png_map.text_size("EPPING", png_map.LABEL_EM)
+        w, h, rgba = png_icon.load_rgba(canvas.to_png())
+        inked = [(i % w, i // w) for i in range(w * h) if tuple(rgba[i * 4:i * 4 + 3]) != bg]
+        solid = [p for p in inked if tuple(rgba[(p[1] * w + p[0]) * 4:(p[1] * w + p[0]) * 4 + 3]) == ink]
+        self.assertGreater(len(solid), 100, "strokes have fully inked pixels")
+        self.assertGreater(len(inked) - len(solid), 100, "edges are blended, not hard")
+        xs, ys = [p[0] for p in inked], [p[1] for p in inked]
+        self.assertGreaterEqual(min(xs), 120 - width / 2 - 2)
+        self.assertLessEqual(max(xs), 120 + width / 2 + 2)
+        self.assertGreaterEqual(min(ys), 40 - cap / 2 - 2)
+        self.assertLessEqual(max(ys), 40 + cap / 2 + 2, "capitals sit on the baseline, nothing hangs below")
+
+    def test_round_letters_are_curved_not_blocky(self):
+        canvas = png_map.Canvas(60, 60, png_map.WHITE)
+        canvas.text(30, 30, "O", 40, (0, 0, 0))
+        w, h, rgba = png_icon.load_rgba(canvas.to_png())
+        greys = {rgba[i * 4] for i in range(w * h)}
+        self.assertGreater(len(greys), 12, "a round letter has many grey levels along its edge")
+
+
+class PlacementTests(unittest.TestCase):
+    """Town labels and pins keep clear of each other; pins stay attached to their point."""
+
+    def setUp(self):
+        self.proj = MapProjection()
+        from scripts.report.places import TOWNS
+        town = next(t for t in TOWNS if t["name"] == "Waltham Abbey")
+        self.tx, self.ty = self.proj.project(town["lon"], town["lat"])
+        # a pin whose default disc sits right on the town's default label (below its dot)
+        self.pins = [{"number": 3, "category": "event", "x": self.tx, "y": self.ty + 12},
+                     {"number": 4, "category": "road", "x": self.tx, "y": self.ty + 12}]
+
+    def ink_pixels(self, png):
+        w, h, rgba = png_icon.load_rgba(png)
+        sc = png_map.SCALE
+        x0, x1 = int((self.tx - 60) * sc), int((self.tx + 60) * sc)
+        y0, y1 = int((self.ty - 24) * sc), int((self.ty + 24) * sc)
+        return sum(1 for y in range(y0, y1) for x in range(x0, x1)
+                   if tuple(rgba[(y * w + x) * 4:(y * w + x) * 4 + 3]) == png_map.INK_SOFT)
+
+    def test_a_pin_does_not_hide_the_town_label(self):
+        bare = self.ink_pixels(png_map.render_pins_png(SQUARE, [], projection=self.proj))
+        with_pins = self.ink_pixels(png_map.render_pins_png(SQUARE, self.pins, projection=self.proj))
+        self.assertGreater(with_pins, bare * 0.95, "the whole Waltham Abbey label is still visible")
+
+    def test_no_pin_disc_overlaps_a_label_and_stacked_pins_are_pulled_apart(self):
+        layout = png_map.layout_map(self.proj, self.pins)
+        self.assertEqual(len(layout["pins"]), 2)
+        for pin in layout["pins"]:
+            for label in layout["labels"]:
+                self.assertFalse(png_map.discs_touch_box(pin["cx"], pin["cy"], pin["radius"], label["box"]),
+                                 f"pin {pin['number']} covers {label['name']}")
+        a, b = layout["pins"]
+        self.assertGreaterEqual(math.hypot(a["cx"] - b["cx"], a["cy"] - b["cy"]), png_map.PIN_SEPARATION * png_map.SCALE - 1e-6, "numbers of stacked pins stay readable")
+
+    def test_moved_pins_stay_close_to_their_point_and_get_a_leader(self):
+        layout = png_map.layout_map(self.proj, self.pins)
+        moved = 0
+        for pin in layout["pins"]:
+            drift = math.hypot(pin["cx"] - pin["x"], pin["cy"] - pin["y"]) / png_map.SCALE
+            self.assertLessEqual(drift, png_map.PIN_NUDGE_MAX + 1e-6)
+            moved += drift > 0.5
+        self.assertGreaterEqual(moved, 1, "two pins on one point cannot both stay put")
+
+    def test_placement_is_deterministic(self):
+        self.assertEqual(png_map.layout_map(self.proj, self.pins), png_map.layout_map(self.proj, self.pins))
+
+    def test_the_real_edition_layout_has_no_pin_over_a_label(self):
+        page = (ROOT / "reports/epping-forest-ledger-2026-12-06.html")
+        if not page.exists():
+            self.skipTest("edition page not in checkout")
+        pins = backfill_map_png.pins_from_edition(page.read_text(encoding="utf-8"))
+        layout = png_map.layout_map(self.proj, pins, cow_icon=True)
+        for pin in layout["pins"]:
+            for label in layout["labels"]:
+                self.assertFalse(png_map.discs_touch_box(pin["cx"], pin["cy"], pin["radius"], label["box"]),
+                                 f"pin {pin['number']} covers {label['name']}")
+
+
 class BackfillTests(unittest.TestCase):
     """An edition published without its map picture gets one that matches the page's own map."""
 
@@ -79,11 +196,11 @@ class BackfillTests(unittest.TestCase):
         self.assertGreater(len(numbers), 0)
         self.assertEqual(sorted(p["number"] for p in pins if p["category"] != "grazing"), numbers)
         png = backfill_map_png.map_png_for_edition(self.page, ROOT)
-        for pin in pins:
+        for pin in png_map.layout_map(MapProjection(), pins)["pins"]:
             if pin["category"] == "grazing":
                 continue
             colour = png_map.CATEGORY_RGB[pin["category"]]
-            got = pixel(png, int(pin["x"] * png_map.SCALE) - 9, int(pin["y"] * png_map.SCALE) - 9)
+            got = pixel(png, int(pin["cx"]) - 20, int(pin["cy"]))
             self.assertEqual(got[:3], colour, f"pin {pin['number']} colour")
 
     def test_the_picture_matches_the_one_publishing_draws(self):

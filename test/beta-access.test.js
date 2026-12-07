@@ -168,6 +168,37 @@ test("the claimant's second redeem is 409 marked member, and nothing changes", a
   });
 });
 
+test("a member who opens a link claimed by someone else is 409 marked member, keeps their own access, and nothing is granted", async () => {
+  await withStore(gated(), async () => {
+    const x = (await create("A")).code;
+    const y = (await create("B")).code;
+    assert.equal((await redeemAs("auth0|a", x)).statusCode, 200);
+    assert.equal((await redeemAs("auth0|b", y)).statusCode, 200);
+    const wife = await redeemAs("auth0|b", x);
+    assert.equal(wife.statusCode, 409);
+    assert.equal(JSON.parse(wife.body).member, true);
+    assert.equal(await communityFor("auth0|b"), true);
+    const stranger = await redeemAs("auth0|c", x);
+    assert.equal(stranger.statusCode, 409);
+    assert.notEqual(JSON.parse(stranger.body).member, true);
+    assert.equal(await communityFor("auth0|c"), false);
+    assert.equal(await communityFor("auth0|a"), true);
+  });
+});
+
+test("a member redeeming a revoked code is 410, never marked member", async () => {
+  await withStore(gated(), async () => {
+    const x = (await create("A")).code;
+    const y = (await create("B")).code;
+    await redeemAs("auth0|a", x);
+    await redeemAs("auth0|b", y);
+    await adminPost({ action: "revoke", code: x });
+    const res = await redeemAs("auth0|b", x);
+    assert.equal(res.statusCode, 410);
+    assert.notEqual(JSON.parse(res.body).member, true);
+  });
+});
+
 test("a code belongs to one person: another account gets 409 and has no access", async () => {
   await withStore(gated(), async () => {
     const { code } = await create();

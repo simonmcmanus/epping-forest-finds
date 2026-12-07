@@ -1515,10 +1515,9 @@ function communityPresentSection(section, local = communityReadLocal(), accurate
   if (want === "near") communityAnnounceArrival(section, kind);
 }
 
-// A nudge card about this target is redundant once its check card is promoted to the top.
+// The Nearby cue about this target is redundant once its check card is promoted to the top.
 function communityDismissNudgeFor(target) {
-  const nudge = document.getElementById("communityNudge");
-  if (nudge && nudge.dataset.communityTarget === target) communityNudgeDismiss();
+  if (typeof nearbyCue !== "undefined" && nearbyCue && nearbyCue.kind === "nudge" && nearbyCue.target === target) communityNudgeDismiss();
 }
 
 function communityAnnounceArrival(section, kind) {
@@ -2128,7 +2127,7 @@ async function communityRefreshScore(force = true) {
       if (Date.now() - at < COMMUNITY_SCORE_MAX_AGE_MS) return;
     }
     localStorage.setItem(communityScoped(COMMUNITY_SCORE_AT_KEY), String(Date.now()));
-    const response = await fetch(`${COMMUNITY_OVERLAY_URL}?me=${encodeURIComponent(communityDeviceId())}`);
+    const response = await fetch(`${COMMUNITY_OVERLAY_URL}?me=${encodeURIComponent(communityDeviceId())}`, { signal: AbortSignal.timeout(6000) });
     if (!response.ok) return;
     const score = await response.json();
     localStorage.setItem(communityScoped(COMMUNITY_SCORE_KEY), JSON.stringify(score));
@@ -2179,7 +2178,7 @@ function communityRecoveryHtml() {
 
 // Adopt the reports the server holds for the restored id, so the log shows them again.
 async function communityAdoptServerReports(deviceId) {
-  const response = await fetch(`${COMMUNITY_OVERLAY_URL}?me=${encodeURIComponent(deviceId)}&list=1`);
+  const response = await fetch(`${COMMUNITY_OVERLAY_URL}?me=${encodeURIComponent(deviceId)}&list=1`, { signal: AbortSignal.timeout(6000) });
   if (!response.ok) return 0;
   const data = await response.json();
   const local = {};
@@ -2230,14 +2229,13 @@ async function communityCopyCode() {
   }
 }
 
-// --- Nudges: when you are standing next to an unchecked tree ---
+// --- Nudges: when you are standing next to an unchecked tree (a cue on the Nearby list's top row) ---
 const COMMUNITY_NUDGE_OFF_KEY = "ff-community-nudges-off-v1";
 const COMMUNITY_NUDGE_SEEN_KEY = "ff-community-nudge-seen-v1";
 const COMMUNITY_NUDGE_METRES = 10;          // same as the server's NEAR_METRES (community-points.js): closer than this counts as a check
 const COMMUNITY_NUDGE_TREE_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 const COMMUNITY_NUDGE_GLOBAL_GAP_MS = 10 * 60 * 1000; // at most one prompt in this time
 let communityNudgeLastAt = 0;
-let communityNudgeTimer = null;
 
 
 function communityNudgesOn() {
@@ -2249,20 +2247,19 @@ function communityNudgeSeen() {
 }
 
 function communityNudgeDismiss() {
-  clearTimeout(communityNudgeTimer);
-  const el = document.getElementById("communityNudge");
-  if (el && typeof el.remove === "function") el.remove();
+  // Only the tree cue: an event cue is not this nudge's to remove (it clears itself, see js/inspector.js).
+  if (typeof nearbyCueClear === "function") nearbyCueClear("nudge");
 }
 
-// The decision, with no DOM: what should happen for this GPS fix? Returns "card" (offer on any
-// screen), "pulse" (draw the eye on the tree's own page) or "none".
-function communityNudgeDecision({ on, fixOk, isDefault, nearest, target, alreadyReported, seenAt, now, onThisTree, lastCardAt }) {
+// The decision, with no DOM: what should happen for this GPS fix? Returns "cue" (point at the tree's row
+// when Nearby is on screen), "pulse" (draw the eye on the tree's own page) or "none".
+function communityNudgeDecision({ on, fixOk, isDefault, nearest, target, alreadyReported, seenAt, now, onThisTree, lastCueAt }) {
   if (!on || !fixOk || isDefault) return "none";
   if (!nearest || !(nearest.metres <= COMMUNITY_NUDGE_METRES) || !target || alreadyReported) return "none";
   if (seenAt && now - seenAt < COMMUNITY_NUDGE_TREE_COOLDOWN_MS) return "none";
   if (onThisTree) return "pulse";
-  if (now - lastCardAt < COMMUNITY_NUDGE_GLOBAL_GAP_MS) return "none";
-  return "card";
+  if (now - lastCueAt < COMMUNITY_NUDGE_GLOBAL_GAP_MS) return "none";
+  return "cue";
 }
 
 const communityPulseTimers = new WeakMap();
@@ -2291,11 +2288,7 @@ function communityNudgeCheck(now = Date.now(), slideWaited = 0) {
   communityUpdateRangeNotes();
   // The first-location adventure is the more useful invitation at this moment. Keeping the
   // proximity nudge off the screen prevents two competing tree prompts from stacking together.
-  const adventureBanner = document.getElementById("adventureBanner");
-  if (adventureBanner && !adventureBanner.hidden) {
-    communityNudgeDismiss();
-    return;
-  }
+  if (typeof nearbyCue !== "undefined" && nearbyCue && nearbyCue.kind === "adventure") return;
   const nearest = state.nearestTree;
   const tree = nearest && nearest.tree;
   const target = tree ? communityTreeTarget(tree) : null;
@@ -2309,7 +2302,7 @@ function communityNudgeCheck(now = Date.now(), slideWaited = 0) {
     alreadyReported: Boolean(target && local[target]),
     seenAt: target ? seen[target] : 0,
     now, onThisTree,
-    lastCardAt: communityNudgeLastAt,
+    lastCueAt: communityNudgeLastAt,
   });
   if (decision === "none") return;
   if (decision === "pulse") {
@@ -2328,45 +2321,41 @@ function communityNudgeCheck(now = Date.now(), slideWaited = 0) {
     // One cue at a time: the nudge pulse takes the slot. A ring already playing on Verify yields, and a ring
     // that is due waits out the pulse's quiet window. Only a highlight (the user just pressed a pointer) is left alone.
     if (!section.classList.contains("community-highlight")) communityNudgePulse(section, now);
-  } else {
-    communityNudgeShow(tree, nearest.metres);
-    communityNudgeLastAt = now;
+    seen[target] = now;
+    try { localStorage.setItem(COMMUNITY_NUDGE_SEEN_KEY, JSON.stringify(seen)); } catch {}
+    return;
   }
-  seen[target] = now;
-  try { localStorage.setItem(COMMUNITY_NUDGE_SEEN_KEY, JSON.stringify(seen)); } catch {}
-}
-
-// The toast shows the same figure as the folded card: the most the tree could earn.
-function communityNudgeChipHtml(tree) {
-  // The card's answer, not the pin's: the toast leads to the check card, whatever the walking radius.
-  const target = communityTreeTarget(tree);
-  const adventure = typeof treeAdventureTargetIsActive === "function" && treeAdventureTargetIsActive(target);
-  const kind = communityCardHighValue(target, adventure);
-  return kind ? communityPointsChipHtml(communityMaxVerifyPoints(), { upTo: kind === "unchecked" }) : communityPointsChipFor("VERIFIED", "near", "", communityPayoutKind(communityTreeTarget(tree)));
-}
-
-function communityNudgeShow(tree, metres) {
-  communityNudgeDismiss();
-  const tag = typeof treeTagLabel === "function" ? treeTagLabel(tree) : null;
-  const name = tag ? `tree ${escapeHtml(tag)}` : "a veteran tree";
-  const el = document.createElement("div");
-  el.id = "communityNudge";
-  el.className = "community-nudge";
-  el.dataset.communityTarget = communityTreeTarget(tree);
-  el.setAttribute("role", "status");
-  const species = typeof treeSpeciesIconHtml === "function" ? treeSpeciesIconHtml(tree.commonName, tree.latinName, "community-nudge-art") : "";
-  el.innerHTML = `<span class="community-nudge-icon">${species || communityIcon("shield")}</span>
-    <div class="community-nudge-text"><em class="community-nudge-eyebrow">Nearby tree</em><strong>You're next to ${name}</strong><span>Tap to confirm · ${Math.max(1, Math.round(metres))} m away</span></div>
-    ${communityNudgeChipHtml(tree)}
-    <button type="button" class="community-nudge-go" data-community-nudge-go>Check it</button>
-    <button type="button" class="community-nudge-close" data-community-nudge-close aria-label="Not now">${communityIcon("x")}</button>`;
-  el.querySelector("[data-community-nudge-go]").addEventListener("click", () => {
-    communityNudgeDismiss();
-    focusOverviewItem("tree", treeHashKey(tree));
+  // Only counted as seen (and the quiet timers started) once the row was really drawn with the cue; off the
+  // Nearby list, or with the tree not the top row, nothing happens and the next fix tries again.
+  communityNudgeShow(tree, () => {
+    communityNudgeLastAt = now;
+    seen[target] = now;
+    try { localStorage.setItem(COMMUNITY_NUDGE_SEEN_KEY, JSON.stringify(seen)); } catch {}
   });
-  el.querySelector("[data-community-nudge-close]").addEventListener("click", communityNudgeDismiss);
-  document.body.appendChild(el);
-  communityNudgeTimer = setTimeout(communityNudgeDismiss, 20000);
+}
+
+// The first-location adventure's invitation, as the cue on the nearest veteran tree's Nearby row. An adventure check
+// pays COMMUNITY_POINTS.adventure, so that is the figure; with Community off there are no points to promise.
+function communityAdventureCueText() {
+  const points = typeof communityEnabled === "function" && communityEnabled() ? ` to earn ${communityPointsPhrase(COMMUNITY_POINTS.adventure)}` : "";
+  return `A tree worth finding · find it${points}`;
+}
+
+// The cue on the Nearby list's top row: "You're really close, earn N points now". N is what a verify of this
+// tree pays right now (communityVerifyPoints: the verify point, plus the confirmation point when someone else has
+// already verified it), never a hard-coded figure.
+function communityNudgeCueText(tree) {
+  const target = communityTreeTarget(tree);
+  return `You're really close, earn ${communityPointsPhrase(communityVerifyPoints(communityPayoutKind(target)))} now`;
+}
+
+// Points at the tree's own row in the Nearby list. Quiet by design: no overlay, only the list's top row (when the
+// tree is the top item) with a light accent and one line. Returns whether the cue was actually drawn.
+function communityNudgeShow(tree, onShown) {
+  return nearbyCueRequest({
+    kind: "nudge", type: "tree", key: treeHashKey(tree), topOnly: true,
+    target: communityTreeTarget(tree), text: communityNudgeCueText(tree), onShown,
+  });
 }
 
 if (typeof document !== "undefined" && document.addEventListener) {
@@ -3054,6 +3043,29 @@ function communityFindAddedTree(tag) {
   return mark ? communityAddedTreeItem(mark) : null;
 }
 
+// The location a single community map mark stands for, as a selection ({ type, item }) the inspector can open,
+// or null when the mark has nothing to open (a coordinate-only place, an untagged added tree, or a record no longer in the data).
+function communityMarkLocation(mark) {
+  const key = String((mark && mark.key) || "");
+  if (key.startsWith("tree:")) {
+    const tree = findTreeByHashKey(`r${key.slice(5)}`);
+    return tree ? { type: "tree", item: tree } : null;
+  }
+  if (key.startsWith("place:id:")) {
+    const place = findPlaceByHashKey(key.slice("place:".length));
+    return place ? { type: "landmark", item: place } : null;
+  }
+  if (key.startsWith("new:")) {
+    let tag = key.replace(/^new:(tree:)?/, "");
+    if (/^-?\d+\.\d+,-?\d+\.\d+$/.test(tag)) tag = "";
+    if (!tag) return null;
+    const item = communityFindAddedTree(tag)
+      || communityAddedTreeItem({ lat: mark.latitude, lon: mark.longitude, tag, n: 0, confirmed: false });
+    return { type: "addedtree", item };
+  }
+  return null;
+}
+
 function showAddedTreeDetails(item) {
   setInspectorSelectionChrome({ emoji: appIconHtml("tree", "app-icon title-icon"), showBack: true });
   els.inspectorTools.hidden = true;
@@ -3190,7 +3202,7 @@ function communityContributionsHtml() {
 function communityLogSectionHtml() {
   return `<section class="settings-section community-reports">
       <h3 class="settings-section-title">Your Finds<span id="communityReportsCount"></span></h3>
-      <div id="communityLog" class="is-loading">
+      <div id="communityLog" class="is-loading" aria-busy="true">
         <div data-log="legend"></div>
         <div data-log="filters"></div>
         <div data-log="body"><div class="community-skel-rows" aria-hidden="true"><span></span><span></span></div></div>
@@ -3240,6 +3252,7 @@ function communityResetHosts(note = "") {
   if (log) {
     // With a note (identity check failed) nothing is loading: no shimmering rows beside the note.
     log.classList.toggle("is-loading", !note);
+    log.setAttribute("aria-busy", note ? "false" : "true");
     log.querySelector('[data-log="legend"]').innerHTML = "";
     log.querySelector('[data-log="filters"]').innerHTML = "";
     log.querySelector('[data-log="body"]').innerHTML = note ? "" : `<div class="community-skel-rows" aria-hidden="true"><span></span><span></span></div>`;
@@ -3368,9 +3381,16 @@ function communityToggleFind(button) {
   if (open) communityOpenFinds.add(id); else communityOpenFinds.delete(id);
 }
 
+// Counts the signed-in opens whose account score and report list are still being fetched: the hero and log stay
+// on their skeleton rather than draw local-only totals or "No reports yet" as if they were the account's. A count,
+// not a flag, so that when opens overlap the first to finish does not clear the skeleton the second still needs.
+let communityServerDataPending = 0;
+function communityServerDataIsPending() { return communityServerDataPending > 0; }
+
 async function communityRenderContributions() {
   const host = document.getElementById("communityContributions");
   if (!host) return;
+  if (communityServerDataIsPending()) return;
   // Not drawn from storage until we know whose it is (see communityOpenContributions), whoever asks.
   if (!communityIdentitySettled && navigator.onLine && !communityIdentityFailed) return;
   const remembered = communityReadAccount();
@@ -3466,6 +3486,7 @@ async function communityRenderContributions() {
     const held = document.activeElement;
     const heldKey = held && held.matches && held.matches(".community-find-toggle") && logHost.contains(held) ? held.dataset.key : null;
     logHost.classList.remove("is-loading");
+    logHost.setAttribute("aria-busy", "false");
     logHost.querySelector('[data-log="legend"]').innerHTML = communityLegendHtml(communityMapMarks());
     logHost.querySelector('[data-log="filters"]').innerHTML = filters;
     logHost.querySelector('[data-log="body"]').innerHTML = rows ? `<ul class="community-log">${rows}</ul>` : entries.length ? `<p class="community-empty community-empty-filter">${filter === "attention" ? "Nothing needs attention. Reports that fail to send or wait for review show here." : "No completed reports yet. They appear once others agree or a report is fixed."}</p>` : empty;
@@ -3541,6 +3562,8 @@ async function communityRefreshLog() {
       communityRefreshStatusSlots();
       communityPointsHudSync();
       communityMarksChanged();
+      // A list that answers after the screen has drawn (past the skeleton bound) still updates the hero and log.
+      if (state.selected && state.selected.type === "community" && !communityServerDataIsPending()) communityRenderContributions();
     }
   } catch {}
 }
@@ -3606,10 +3629,35 @@ function accountAvatarHtml(account) {
   return `<img class="account-avatar" src="${escapeHtml(url)}" alt="" width="36" height="36" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`;
 }
 
+const COMMUNITY_HEADER_SUBTITLE = "Checks, points and new trees";
+
+// The Community title panel follows the account: signed in, the provider picture takes the tree's place, the
+// subtitle names the person and Sign out sits in the top-right corner; otherwise (signed out, still loading,
+// identity check failed) it is the tree and the plain subtitle. Only while the Community screen is the open one.
+function communityApplyHeader(account) {
+  if (typeof communityScreenOpen !== "function" || !communityScreenOpen()) return;
+  if (typeof els === "undefined" || !els.inspectorType || !els.inspectorTitleEmoji) return;
+  const signedIn = Boolean(account && account.signedIn);
+  const url = signedIn ? communityAvatarUrl(account) : "";
+  els.inspectorTitleEmoji.innerHTML = url
+    ? `<img class="account-avatar title-avatar" src="${escapeHtml(url)}" alt="" width="48" height="48" loading="lazy" referrerpolicy="no-referrer" onerror="communityTitleAvatarFailed(this)">`
+    : appIconHtml("tree", "app-icon title-icon");
+  if (signedIn) els.inspectorType.innerHTML = `Signed in as <strong>${escapeHtml(account.name)}</strong>`;
+  else els.inspectorType.textContent = COMMUNITY_HEADER_SUBTITLE;
+  const signOut = document.getElementById("communitySignOut");
+  if (signOut) signOut.hidden = !signedIn;
+}
+
+// A picture that cannot load gives the slot back to the tree.
+function communityTitleAvatarFailed(image) {
+  if (image.parentNode) image.parentNode.innerHTML = appIconHtml("tree", "app-icon title-icon");
+}
+
 // Writes into the account section drawn once by communityAccountHtml: the sentence, any note, and whether the
 // backup disclosure applies (signed out only). `null` puts it back to its loading state.
 function communityRenderAccount(account, note = "") {
   communityPointsHudSync(); // wherever the account is applied, the nav face and total follow it (the card may not be open)
+  communityApplyHeader(account);
   const host = document.getElementById("communityAccount");
   if (!host) return;
   const line = host.querySelector('[data-account="line"]');
@@ -3620,8 +3668,10 @@ function communityRenderAccount(account, note = "") {
   line.classList.remove("is-identity-failed");
   line.classList.toggle("community-account-quiet", !(account && account.signedIn));
   // No sign-in inside the native app: see settingsAccountHtml (js/app.js).
+  // Signed in, the sentence and Sign out live in the title panel (communityApplyHeader), so the line is empty.
+  line.hidden = Boolean(account && account.signedIn);
   line.innerHTML = account && account.signedIn
-    ? `<span class="community-account-copy">${accountAvatarHtml(account)}Signed in as <strong>${escapeHtml(account.name)}</strong>.</span><a href="/api/auth/logout?return=/community">Sign out</a>`
+    ? ""
     : (Native.isNative ? "" : `<a href="/api/auth/login?return=/community">Sign in to take your points with you</a>`);
   recover.hidden = Boolean(account && account.signedIn);
 }
@@ -3636,6 +3686,7 @@ function communityShowIdentityFailed() {
   const host = document.getElementById("communityAccount");
   if (!host) return;
   const line = host.querySelector('[data-account="line"]');
+  line.hidden = false;
   line.classList.remove("is-loading");
   line.classList.add("community-account-quiet", "is-identity-failed");
   line.innerHTML = `<button class="community-link" type="button" data-action="community-identity-retry">Try again</button>${Native.isNative ? "" : `<a class="community-link" href="/api/auth/login?return=/community">Sign in</a>`}`;
@@ -3650,9 +3701,11 @@ async function communityIdentityRetry() {
 }
 
 function communityResetAccount() {
+  communityApplyHeader(null);
   const host = document.getElementById("communityAccount");
   if (!host) return;
   const line = host.querySelector('[data-account="line"]');
+  line.hidden = false;
   line.classList.add("is-loading");
   line.classList.remove("community-account-quiet", "is-identity-failed");
   line.innerHTML = `<span class="community-skel-text" aria-hidden="true"></span>`;
@@ -3829,7 +3882,19 @@ async function communityOpenContributions() {
     communityShowIdentityFailed();
     return;
   }
-  await communityRenderContributions();
-  await Promise.all([communityRefreshScore(), communityRefreshLog()]);
+  // A signed-in account's totals and reports live on the server: keep the skeleton until that has been tried
+  // (answered, failed or timed out). Anonymous and offline browsers draw from the device straight away.
+  const waitForServer = navigator.onLine && !!(known && known.signedIn);
+  if (!waitForServer) await communityRenderContributions();
+  if (waitForServer) communityServerDataPending += 1;
+  try {
+    // The skeleton waits at most 6 s; the requests are not cancelled, so a late answer is still merged and drawn.
+    let bound;
+    const bounded = new Promise((resolve) => { bound = setTimeout(resolve, 6000); });
+    await Promise.race([Promise.all([communityRefreshScore(), communityRefreshLog()]), bounded]);
+    clearTimeout(bound);
+  } finally {
+    if (waitForServer) communityServerDataPending -= 1;
+  }
   await communityRenderContributions();
 }

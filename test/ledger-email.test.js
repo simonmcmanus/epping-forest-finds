@@ -351,13 +351,13 @@ const campaign = (extra) => ledger.buildCampaign(EDITION, "https://site.test", {
 test("the email carries every section and card headline, the Read online link and the unsubscribe link", () => {
   const html = campaign({ editionHtml, mapUrl: `https://site.test/reports/epping-forest-ledger-${EDITION}-map.png` }).htmlContent;
   const text = textOf(html);
-  const wanted = headlines().filter((h) => !/^A little closer|^Take the forest/.test(h) || /Take the forest/.test(h));
+  const wanted = headlines().filter((h) => !/^A little closer|^Take the forest/.test(h));
   assert.ok(wanted.length > 8);
   for (const h of wanted) assert.ok(text.includes(h), `missing headline: ${h}`);
   assert.ok(text.includes("Read online"));
   assert.ok(html.includes(`href="https://site.test/reports/epping-forest-ledger-${EDITION}.html"`));
   assert.strictEqual(html.split("{{ unsubscribe }}").length - 1, 1);
-  assert.ok(text.includes("Sources used in this report"));
+  assert.ok(text.includes("Read the full Ledger"));
   assert.ok(text.includes("Epping Christmas Market"), "grazing/event cards are present");
   assert.ok(text.includes("Where the cattle are grazing"));
 });
@@ -426,7 +426,7 @@ test("a live send posts the concise body, adds the hosted map when the edition h
   await ledger.run([EDITION], options);
   const c = world.created[0];
   assert.ok(c.htmlContent.includes(`https://site.test/reports/epping-forest-ledger-${EDITION}-map.png`));
-  assert.ok(textOf(c.htmlContent).includes("Sources used in this report"));
+  assert.ok(!textOf(c.htmlContent).includes("Sources used in this report"));
   assert.ok(world.calls.site.some((u) => u.endsWith("-map.png")), "the map image is polled before sending");
 });
 
@@ -507,13 +507,26 @@ test("a lead does not split after St., Rd., Mr. and similar abbreviations", () =
   assert.ok(out2.includes("Ask Mr. Smith at No. 5 Ave. Road today. Next."));
 });
 
-test("source links with a non-https scheme are dropped but keep their label as text", () => {
+test("the email has no Sources list, no Take the forest section and no numbered list under the map", () => {
+  const html = campaign({ editionHtml, mapUrl: "https://site.test/m.png" }).htmlContent;
+  const text = textOf(html);
+  assert.ok(!text.includes("Sources used in this report"));
+  assert.ok(!/Take the forest|Get early access updates/i.test(text));
+  assert.ok(!text.includes("High Beech, Loughton water mains replacement Loughton"), "no map place list");
+  // The map is followed directly by the first section, not by a list of its pins.
+  const afterMap = html.slice(html.indexOf('src="https://site.test/m.png"'));
+  assert.ok(afterMap.indexOf("</a>") < afterMap.indexOf("<h2") || !afterMap.includes("<h2"));
+  assert.ok(!/<table[^>]*margin-top:10px/.test(afterMap.slice(0, afterMap.indexOf("<h2"))));
+  for (const h of headlines().filter((x) => !/^A little closer|^Take the forest/.test(x))) assert.ok(text.includes(h), `missing headline: ${h}`);
+  assert.ok(html.includes("Read the full Ledger"));
+});
+
+test("source links in the page never reach the email, whatever their scheme", () => {
   const sources = `<footer class="sources"><ul><li><a href="javascript:alert(1)">Bad JS</a></li><li><a href="data:text/html,x">Bad data</a></li><li><a href="http://plain.example/x">Plain http</a></li><li><a href="https://ok.example/x">Good</a></li></ul></footer>`;
   const out = require("../scripts/ledger-email-body.js").buildEmailBody(mini("<p>A.</p>", sources), ctx);
   assert.ok(!/javascript:|data:|http:\/\//i.test(out));
   const text = textOf(out);
-  assert.ok(text.includes("Bad JS") && text.includes("Bad data") && text.includes("Good"));
-  assert.ok(out.includes('href="https://ok.example/x"'));
+  assert.ok(!text.includes("Bad JS") && !text.includes("Good") && !out.includes("ok.example"));
 });
 
 test("template tags in edition text never reach Brevo, but the unsubscribe tag stays", () => {
@@ -673,4 +686,22 @@ test("events come first among the item sections, above shops and road closures, 
   assert.ok(events < shops, "events above shops");
   assert.ok(events < road, "events above road closures");
   assert.ok(Math.max(shops, road) < cattle, "grazing stays last");
+});
+
+test("a current edition (events first) is emailed events before businesses, road and grazing, with chips numbered from 1 at the first event", () => {
+  const b = require("../scripts/ledger-email-body.js");
+  const card = (kind, n, title) => `<div class="card ${kind}"><div class="card-head"><h3><span class="pin-chip ${kind}">${n}</span>${title}</h3></div><p>Body.</p></div>`;
+  const sec = (id, title, cards) => `<section id="${id}"><h2 class="section-title">${title}</h2><div class="cards">${cards}</div></section>`;
+  const page = `<h1 class="title">T</h1><section id="map"><h2 class="section-title">Map</h2><p class="section-sub">m</p></section>` +
+    sec("event", "Events", card("event", 1, "Fair one") + card("event", 2, "Fair two")) +
+    sec("businesses", "Shops", card("good", 3, "Cafe three")) +
+    sec("road", "Roads", card("warning", 4, "Closure four")) +
+    sec("grazing", "Cattle", card("grazing", 5, "Herd five"));
+  const out = b.buildEmailBody(page, { ...ctx, mapUrl: "https://site.test/m.png" });
+  const pos = ["Events", "Shops", "Roads", "Cattle"].map((t) => out.indexOf(`>${t}</`));
+  assert.ok(pos.every((p, i) => p >= 0 && (i === 0 || p > pos[i - 1])), `section order ${pos}`);
+  const chips = [...out.matchAll(/min-width:20px[^>]*>(\d+)<\/span>([^<]*)/g)].map((m) => [m[1], m[2]]);
+  assert.deepStrictEqual(chips.map((c) => c[0]), ["1", "2", "3", "4", "5"]);
+  assert.strictEqual(chips[0][1], "");
+  assert.ok(out.indexOf("Fair one") < out.indexOf("Cafe three"));
 });

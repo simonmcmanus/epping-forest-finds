@@ -5,25 +5,10 @@
 // on the network.
 const { test, expect } = require("@playwright/test");
 
-// The colour the browser renders for a CSS value, so a test compares against the page's own token
-// (var(--verified-green)) and never against an rgb() typed into the test.
-const renderedColor = (page, value) => page.evaluate((v) => {
-  const probe = document.createElement("i");
-  probe.style.color = v;
-  document.body.appendChild(probe);
-  const colour = getComputedStyle(probe).color;
-  probe.remove();
-  return colour;
-}, value);
-const { setup, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle, tapCanvasPoint } = require("./helpers");
+const { setup, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle, tapCanvasPoint, renderedColor, token, transparent, RING_RESTING_OPACITY, RING_BEYOND_RADIUS_OPACITY } = require("./helpers");
 
 const PLACE = require("../../data/business-slugs.json").entries.find((e) => e.key === "pubs" && e.lat != null);
 
-// Colours are asserted against the page's own tokens, not literal rgb() text: a token (or keyword) is resolved to the
-// computed colour a browser gives it by reading it back through a probe element.
-const pageColour = renderedColor;
-const token = (page, name) => pageColour(page, `var(--${name})`);
-const transparent = (page) => pageColour(page, "transparent");
 
 const OVERLAY_ENTRIES = "**/api/community/overlay";
 const ME_URL = "**/api/auth/me";
@@ -69,6 +54,7 @@ test.describe("Community screen snapshots", () => {
     await mockCommunity(page, { me: { signedIn: false } });
     await setup(page, "/community");
     await expect(page.locator("#communityAccount")).toContainText("Sign in to take your points with you");
+    await expect(page.locator("#inspectorType")).toHaveText("Checks, points and new trees");
     // The Your Finds section is always open, with its heading on show.
     await expect(page.getByRole("heading", { name: /Your Finds/ })).toBeVisible();
     await page.getByRole("heading", { name: /Your Finds/ }).scrollIntoViewIfNeeded();
@@ -87,12 +73,26 @@ test.describe("Community screen snapshots", () => {
       ],
     });
     await setup(page, "/community");
-    await expect(page.locator("#communityAccount")).toContainText("Signed in as Sam Walker");
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
     await expect(page.locator(".community-log-item")).toHaveCount(3);
     await expect(page.locator(".community-rank-points")).toContainText("7 points");
     await page.getByRole("heading", { name: /Your Finds/ }).scrollIntoViewIfNeeded();
     await settle(page);
     await expect(page).toHaveScreenshot("community-signed-in-history.png", { fullPage: false });
+  });
+
+  test("snapshot: community screen, signed in with a provider picture", async ({ page }) => {
+    const PICTURE = "https://pictures.example.test/sam.png";
+    const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await page.route(PICTURE, (route) => route.fulfill({ status: 200, contentType: "image/png", body: PNG }));
+    await mockCommunity(page, { me: { signedIn: true, name: "Sam Walker", account: "acct-snapshot", picture: PICTURE } });
+    await setup(page, "/community");
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
+    await expect(page.locator("#inspectorTitleEmoji img")).toHaveAttribute("src", PICTURE);
+    await expect(page.locator("#communitySignOut")).toBeVisible();
+    await settle(page);
+    await expect(page).toHaveScreenshot("community-signed-in-picture.png", { fullPage: false });
   });
 
   test("snapshot: community screen, Your Finds with a report needing attention", async ({ page }) => {
@@ -305,6 +305,20 @@ test.describe("Community screen snapshots", () => {
     await expect(page).toHaveScreenshot("community-your-finds-loading.png", { fullPage: false, animations: "disabled" });
   });
 
+  test("snapshot: community screen, signed in, account data loading", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await mockCommunity(page, { me: { signedIn: true, name: "Sam Walker", account: "acct-snapshot" } });
+    // The account's score and report list never answer, so the hero and log hold their skeleton for the shot.
+    await page.route(MINE_URL, () => new Promise(() => {}));
+    await setup(page, "/community");
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
+    await expect(page.locator("#communityContributions.is-loading")).toBeVisible();
+    await expect(page.locator("#communityLog.is-loading")).toBeVisible();
+    await expect(page.locator(".community-empty")).toHaveCount(0);
+    await settle(page);
+    await expect(page).toHaveScreenshot("community-signed-in-loading.png", { fullPage: false, animations: "disabled" });
+  });
+
   // Marks standing close together are one counted group on the map, drawn by the same pass as the Nearby pins.
   // The camera is framed by two invisible corners so the picture does not depend on the screen size.
   const GROUP = [[0, 0, "VERIFIED"], [1, 0, "VERIFIED"], [0, 1, "NOT_HERE"], [1, 1, "NOT_HERE"], [2, 0.5, "NEW_TREE"], [-1, 0.5, "VERIFIED"]];
@@ -363,6 +377,19 @@ test.describe("Community screen snapshots", () => {
     await expect(page.locator(".community-legend")).toContainText("Reported wrong");
     await settle(page);
     await expect(page).toHaveScreenshot("community-marks-grouped-and-individual.png", { fullPage: false });
+  });
+
+  // With the walker's location shared the Nearby map shows the walking-radius ring; the Community map must not.
+  test.describe("with the user's location shared", () => {
+    test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 10 }, permissions: ["geolocation"] });
+    test("snapshot: community screen, marks grouped with a location and no walking ring", async ({ page }) => {
+      await openMarks(page, { singles: true });
+      await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault && state.userInMapArea);
+      await expect.poll(() => markerSizes(page)).toEqual([6, 1, 1]);
+      await waitForUiToSettle(page);
+      await settle(page);
+      await expect(page).toHaveScreenshot("community-marks-with-location-no-ring.png", { fullPage: false });
+    });
   });
 
   test("snapshot: community screen, device already linked to another account", async ({ page }) => {
@@ -571,11 +598,10 @@ test.describe("Nearby row clue snapshots", () => {
       const beyond = await ringOf(row);
       const want = await renderedColor(page, colour);
       expect(inside.color).toBe(want);
-      expect(Number(inside.opacity), "inside the radius the ring is visible").toBeGreaterThan(0);
+      expect(Number(inside.opacity), "inside the radius the ring is at its resting strength").toBe(RING_RESTING_OPACITY);
       expect(beyond.color, "beyond it the ring is the same colour").toBe(want);
       expect(beyond.width, "and as thick as inside the radius").toBe(inside.width);
-      expect(Number(beyond.opacity), "but quieter").toBeLessThan(Number(inside.opacity));
-      expect(Number(beyond.opacity), "yet still drawn").toBeGreaterThan(0);
+      expect(Number(beyond.opacity), "but quieter, at the beyond-radius strength").toBe(RING_BEYOND_RADIUS_OPACITY);
       expect(beyond.background, "on the quieter beyond-radius surface").not.toBe(inside.background);
       await expect(row.locator(".nearest-icon")).toHaveCSS("opacity", "0.7");
     });

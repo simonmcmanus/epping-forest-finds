@@ -616,6 +616,9 @@ function pointsHudInit() {
   pointsHudSync();
   pointsHudResolveIdentity();
   pointsHudRefreshWaiting();
+  // A tap on the pill is a tap on the Community tab (its keyboard and screen reader path), so the app's own navigation runs.
+  const pill = document.getElementById(POINTS_HUD_ID);
+  if (pill && typeof pill.addEventListener === "function") pill.addEventListener("click", () => { const tab = document.getElementById("reportToggle"); if (tab) tab.click(); });
   // A picture that failed (offline, blocked) is tried again once the network is back, and an account that could
   // not be confirmed offline is confirmed now.
   window.addEventListener("online", () => { pointsHudState.avatarFailed = ""; pointsHudSync(); pointsHudResolveIdentity(); });
@@ -852,7 +855,7 @@ function pointsHudRing(parts) {
   pointsHudRun(animation, { release: pointsHudHold() });
 }
 
-// Confetti pieces live inside the pill's own stacking context, under the number, so the score stays readable.
+// Confetti pieces live inside the pill's own stacking context, above the pill body so none is hidden under it (they are small and brief, and the score stays readable).
 // There is a hard cap on live pieces, and every piece removes itself when it finishes or is cancelled.
 function pointsHudBurst(parts, n) {
   const state = pointsHudState;

@@ -12,6 +12,11 @@ async function mockCommunity(page) {
     route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>Community stub</title><p>Community</p>" })
   );
 }
+async function mockNearby(page) {
+  await page.route("**/nearby", (route) =>
+    route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>Nearby stub</title><p>Nearby</p>" })
+  );
+}
 function trackRedeem(page, status, body) {
   const calls = [];
   page.route("**/api/beta/redeem", (route) => {
@@ -30,12 +35,12 @@ test.describe("Beta sign-in page", () => {
     await expect(signIn).toHaveAttribute("href", "/api/auth/login?return=/beta/a234e");
   });
 
-  test("signed in with a valid code, the code is redeemed and the person lands on Community", async ({ page }) => {
+  test("signed in with a valid code, the code is redeemed and the person lands on Nearby", async ({ page }) => {
     await mockMe(page, true);
-    await mockCommunity(page);
+    await mockNearby(page);
     const calls = trackRedeem(page, 200, { ok: true });
     await page.goto("/beta/A234E");
-    await page.waitForURL("**/community");
+    await page.waitForURL("**/nearby");
     expect(calls).toEqual([{ code: "a234e" }]);
   });
 
@@ -57,12 +62,22 @@ test.describe("Beta sign-in page", () => {
     await expect(page.getByRole("link", { name: "Open Community" })).toHaveAttribute("href", "/community");
   });
 
-  test("a code already used by this very account goes straight to Community without the already-used text", async ({ page }) => {
+  test("a code already used by this very account goes straight to Nearby without the already-used text", async ({ page }) => {
     await mockMe(page, true);
-    await mockCommunity(page);
+    await mockNearby(page);
     trackRedeem(page, 409, { error: "That beta link has already been used.", member: true });
     await page.goto("/beta/a234e");
-    await page.waitForURL("**/community");
+    await page.waitForURL("**/nearby");
+    await expect(page.getByText("already been used")).toHaveCount(0);
+  });
+
+  test("someone who already has beta access opens a link claimed by another account and goes straight to Nearby", async ({ page }) => {
+    await mockMe(page, true);
+    await mockNearby(page);
+    const calls = trackRedeem(page, 409, { error: "That beta link has already been used.", member: true });
+    await page.goto("/beta/b234e");
+    await page.waitForURL("**/nearby");
+    expect(calls).toEqual([{ code: "b234e" }]);
     await expect(page.getByText("already been used")).toHaveCount(0);
   });
 
