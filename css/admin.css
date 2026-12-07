@@ -1528,6 +1528,7 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
    handle's centre still lands exactly on the histogram. */
 @media (pointer: coarse), (max-width: 720px) {
   .tl-range { left: -22px; right: auto; width: calc(100% + 44px); }
+  .tl-mode { gap: 4px; }
   .tl-range::-webkit-slider-thumb { width: 44px; border: 0; border-radius: 0; background: linear-gradient(var(--accent), var(--accent)) center / 14px 100% no-repeat, linear-gradient(#fff, #fff) center / 18px 100% no-repeat; }
   .tl-range::-moz-range-thumb { width: 44px; height: 44px; border: 0; border-radius: 0; background: linear-gradient(var(--accent), var(--accent)) center / 14px 100% no-repeat, linear-gradient(#fff, #fff) center / 18px 100% no-repeat; }
 }
@@ -1542,14 +1543,14 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
   .tl-btn { padding: 0 8px; }
   .tl-play { min-width: 56px; }
   .tl-select { flex: 1 1 64px; min-width: 0; }
-  .tl-mode { flex: none; }
+  .tl-mode { flex: none; gap: 4px; }
   .tl-mode-btn { padding: 0 6px; }
   .tl-chart { height: 36px; }
   .tl-range { height: 36px; }
   .tl-range::-webkit-slider-runnable-track { height: 36px; }
   .tl-range::-moz-range-track { height: 36px; }
-  .tl-range::-webkit-slider-thumb { height: 36px; }
-  .tl-range::-moz-range-thumb { height: 36px; }
+  .tl-range::-webkit-slider-thumb { height: 44px; margin-top: -4px; }
+  .tl-range::-moz-range-thumb { height: 44px; }
   .tl-clock { position: absolute; left: 10px; top: calc(6px + var(--tap) + 6px); margin: 0; padding: 0 4px; border-radius: 3px; background: rgba(0, 0, 0, 0.45); font-size: var(--fs-xs); pointer-events: none; }
   .tl-btn[hidden] { display: none; }
   /* A track or tap sheet covers the strip's place, so the strip steps aside while one is open (and the sheet keeps its own clearance). */

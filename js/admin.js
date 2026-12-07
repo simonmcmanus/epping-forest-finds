@@ -1051,6 +1051,7 @@ function setupMapViewportHandlers(canvas, zoomInBtn, zoomOutBtn, resetMapBtn) {
     // Place report pins are drawn last, so they take the tap first.
     const pin = findReportPinAt(canvas, point.x, point.y, touch ? 20 : 14);
     if (pin) {
+      _sheetOpener = null;
       closeTrackDetails();
       hideClickDetails();
       selectedReportKey = pin.key;
@@ -1063,6 +1064,7 @@ function setupMapViewportHandlers(canvas, zoomInBtn, zoomOutBtn, resetMapBtn) {
     const bubble = findPlaceAt(canvas, point.x, point.y);
     if (bubble) {
       // Place bubbles win over a route line underneath them.
+      _sheetOpener = null;
       closeTrackDetails();
       hideReportDetails();
       selectedClickKey = bubble.key;
@@ -1074,7 +1076,7 @@ function setupMapViewportHandlers(canvas, zoomInBtn, zoomOutBtn, resetMapBtn) {
     }
     if (viewMode !== "tracks" || activePage) return;
     const hit = findTrackAt(canvas, point.x, point.y, touch ? TRACK_TOLERANCE_TOUCH : TRACK_TOLERANCE_MOUSE);
-    if (hit) openTrackDetails(hit.uid, false, hit.walk);
+    if (hit) { openTrackDetails(hit.uid, false, hit.walk); _sheetOpener = null; } // a map tap has no button to return to
   });
 }
 
@@ -1858,7 +1860,7 @@ function hideReportDetails() {
     if (panel.contains(document.activeElement)) {
       let opener = reportOpenedFromList && key ? document.querySelector(`#adminReportsList [data-report-key="${CSS.escape(key)}"]`) : null;
       if (opener && !opener.closest("details")?.open) opener = document.getElementById("adminReportsListSummary"); // the list was folded
-      (opener || document.getElementById("adminCanvas"))?.focus();
+      (opener || sheetReturnTarget())?.focus();
     }
     panel.hidden = true;
   }
@@ -2408,6 +2410,7 @@ function refreshInView() {
 }
 
 function openPlaceSheet(key) {
+  rememberSheetOpener();
   closeTrackDetails();
   hideReportDetails();
   selectedClickKey = key;
@@ -2585,7 +2588,7 @@ function hideClickDetails() {
   selectedClickKey = null;
   const panel = document.getElementById("adminClickDetails");
   if (panel) {
-    if (panel.contains(document.activeElement)) document.getElementById("adminCanvas")?.focus();
+    if (panel.contains(document.activeElement)) sheetReturnTarget()?.focus();
     panel.hidden = true;
   }
   render();
@@ -2655,6 +2658,23 @@ function renderClickDetails(key) {
     <p class="admin-click-link"><a href="${placeHref(key)}">Open place page</a></p>
   `;
   panel.hidden = false;
+}
+
+// Where focus goes when a sheet closes: the control that opened it if it is still on screen, else the In view toggle on a phone (the
+// card it belongs to), else the map canvas. Remembered when a sheet opens from a button (not from the canvas, whose own tap needs no return).
+let _sheetOpener = null;
+function rememberSheetOpener() {
+  const el = document.activeElement;
+  _sheetOpener = el && el !== document.body && el.id !== "adminCanvas" && !el.closest(".admin-click-details") ? el : null;
+}
+function sheetReturnTarget() {
+  const shown = (el) => !!el && el.isConnected && el.getClientRects().length > 0;
+  const opener = _sheetOpener;
+  _sheetOpener = null;
+  if (shown(opener)) return opener;
+  const toggle = document.getElementById("adminInViewToggle");
+  if (shown(toggle)) return toggle;
+  return document.getElementById("adminCanvas");
 }
 
 // The tap details and the track details are the only overlays, over the map (one at a time). Closing one hands focus back when focus was inside.
@@ -2757,6 +2777,7 @@ function renderTrackDetails({ force = false } = {}) {
 
 // walk: which walk to show (0 = oldest); omitted, the user's most recent walk.
 function openTrackDetails(uid, fromList, walk) {
+  rememberSheetOpener();
   const walks = walksFor(uid);
   if (!walks.length) return;
   trackWalkSpan = walkSpan(walks[Number.isInteger(walk) ? walk : walks.length - 1]);
@@ -2792,7 +2813,7 @@ function closeTrackDetails() {
   if (panel) panel.hidden = true;
   if (hadFocus) {
     const opener = fromList ? document.querySelector(`#adminUserList [data-uid="track:${CSS.escape(uid || "")}"]`) : null;
-    (opener || document.getElementById("adminCanvas"))?.focus();
+    (opener || sheetReturnTarget())?.focus();
   }
   syncTrackButton();
   render();
@@ -4959,6 +4980,7 @@ async function adminBoot() {
     const button = event.target.closest("button[data-report-key]");
     if (!button) return;
     closeTrackDetails();
+    rememberSheetOpener();
     hideClickDetails();
     selectedReportKey = button.dataset.reportKey;
     reportOpenedFromList = true;
