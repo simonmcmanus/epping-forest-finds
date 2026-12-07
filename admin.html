@@ -108,6 +108,9 @@
             <div class="admin-legend-report" hidden><span class="admin-legend-pin accepted" aria-hidden="true"></span><span class="sr-only">Report </span>Accepted</div>
             <div class="admin-legend-report" hidden><span class="admin-legend-pin pending" aria-hidden="true"></span><span class="sr-only">Report </span>Waiting</div>
             <div class="admin-legend-report" hidden><span class="admin-legend-pin conflicting" aria-hidden="true"></span><span class="sr-only">Report </span>Conflicting</div>
+            <div class="admin-legend-moved" hidden><span class="admin-legend-moved-key listed" aria-hidden="true"></span>Register spot (hollow)</div>
+            <div class="admin-legend-moved" hidden><span class="admin-legend-moved-key confirmed" aria-hidden="true"></span>Reported spot, confirmed (solid line)</div>
+            <div class="admin-legend-moved" hidden><span class="admin-legend-moved-key unconfirmed" aria-hidden="true"></span>Reported spot, not confirmed (dashed line)</div>
             <div class="admin-legend-track"><span class="admin-track-key admin-track-key-start" aria-hidden="true"></span>Track start</div>
             <div class="admin-legend-track"><span class="admin-track-key admin-track-key-stop" aria-hidden="true"></span>Track stop</div>
           </div>
@@ -125,6 +128,27 @@
                 <ul id="adminReportsList" class="admin-reports-list"></ul>
               </details>
             </div>
+
+            <button id="movedToggleBtn" class="admin-map-control reports" type="button" aria-pressed="false" aria-describedby="adminMovedNote">Trees in the wrong place</button>
+
+            <!-- Moved-trees layer note: always in the page (empty until the layer is switched on), so its messages are announced. -->
+            <div id="adminMovedNoteBox" class="admin-reports-note is-idle">
+              <span id="adminMovedNote" role="status"></span>
+              <span id="adminMovedNotice" class="sr-only" role="status"></span>
+              <button id="adminMovedRetry" class="admin-layer-retry" type="button" hidden>Retry</button>
+              <button id="adminMovedFit" class="admin-layer-retry" type="button" hidden>Show all on the map</button>
+              <details id="adminMovedListBox" class="admin-reports-listbox" hidden>
+                <summary id="adminMovedListSummary">Moved trees list</summary>
+                <button id="adminMovedOrder" class="admin-layer-retry admin-moved-order" type="button">Sorted by distance, furthest first</button>
+                <div class="admin-moved-scroll" role="region" aria-label="Trees in the wrong place" tabindex="0">
+                  <table class="admin-moved-table">
+                    <caption class="sr-only">Trees reported in the wrong place</caption>
+                    <thead><tr><th scope="col">Tree</th><th scope="col">Distance</th><th scope="col">People</th><th scope="col">Confirmed</th><th scope="col">Last reported</th></tr></thead>
+                    <tbody id="adminMovedList"></tbody>
+                  </table>
+                </div>
+              </details>
+            </div>
           </div>
         </div>
 
@@ -136,6 +160,11 @@
         <section id="adminReportDetails" class="admin-click-details" role="region" aria-labelledby="adminReportDetailsTitle" hidden>
           <button id="adminReportDetailsClose" class="admin-click-details-close" type="button" aria-label="Close place report details (Esc)" title="Esc closes" aria-keyshortcuts="Escape">×</button>
           <div id="adminReportDetailsBody"></div>
+        </section>
+
+        <section id="adminMovedDetails" class="admin-click-details" role="region" aria-labelledby="adminMovedDetailsTitle" hidden>
+          <button id="adminMovedDetailsClose" class="admin-click-details-close" type="button" aria-label="Close moved tree details (Esc)" title="Esc closes" aria-keyshortcuts="Escape">×</button>
+          <div id="adminMovedDetailsBody"></div>
         </section>
 
         <section id="adminTrackDetails" class="admin-click-details" role="region" aria-labelledby="adminTrackDetailsTitle" hidden>

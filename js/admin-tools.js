@@ -158,7 +158,79 @@
     return (events || []).filter((e) => e && e.beta === true);
   }
 
-  const api = { splitWalks, pinchViewport, pointSegmentDistance, nearestTrackAt, summariseTrack, formatDuration, formatDistance, WINDOW_OPTIONS, DEFAULT_WINDOW, normaliseWindow, windowPhrase, windowShort, windowAttempts, onlyBeta };
+  // ---- Trees reported in the wrong place (the `moved` rows of GET /api/admin/reports) ----
+  const MOVED_MAX_ROWS = 2000;
+
+  function mercatorY(lat) {
+    const rad = clampNumber(lat, -85, 85) * Math.PI / 180;
+    return -Math.log(Math.tan(Math.PI / 4 + rad / 2)) * 180 / Math.PI;
+  }
+
+  // Raw rows -> rows the map can draw: only rows with both positions, whole-number counts, a distance (worked out when the server's is
+  // missing) and the two spots already projected to world units (wax/way listed, wbx/wby reported), so drawing does no maths per row but a scale and an offset.
+  function normaliseMovedRows(rows) {
+    const out = [];
+    for (const r of Array.isArray(rows) ? rows : []) {
+      if (!r || typeof r.target !== "string" || !r.target) continue;
+      const tlat = Number(r.tlat); const tlon = Number(r.tlon); const lat = Number(r.lat); const lon = Number(r.lon);
+      if (![tlat, tlon, lat, lon].every(Number.isFinite) || r.tlat == null || r.tlon == null || r.lat == null || r.lon == null) continue;
+      if (Math.abs(tlat) > 90 || Math.abs(lat) > 90 || Math.abs(tlon) > 180 || Math.abs(lon) > 180) continue;
+      const d = Number(r.d);
+      out.push({
+        target: r.target, tag: typeof r.tag === "string" ? r.tag.trim() : "",
+        tlat, tlon, lat, lon,
+        n: Math.max(0, Math.floor(Number(r.n)) || 0), mv: Math.max(0, Math.floor(Number(r.mv)) || 0), t: Number(r.t) || 0,
+        d: r.d != null && Number.isFinite(d) && d >= 0 ? d : metres(tlat, tlon, lat, lon),
+        wax: tlon, way: mercatorY(tlat), wbx: lon, wby: mercatorY(lat),
+      });
+      if (out.length >= MOVED_MAX_ROWS) break;
+    }
+    return out;
+  }
+
+  // A new array: "distance" = furthest first, "recent" = newest first; ties break on the register id so the order never shuffles.
+  function orderMoved(rows, order) {
+    const key = order === "recent" ? "t" : "d";
+    return (rows || []).slice().sort((a, b) => (b[key] - a[key]) || (b.d - a.d) || (a.target < b.target ? -1 : a.target > b.target ? 1 : 0));
+  }
+
+  // The box around every listed and reported spot (world units, ready for a fit), or null with no rows.
+  function movedWorldBox(rows) {
+    if (!rows || !rows.length) return null;
+    const box = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+    for (const r of rows) {
+      box.minX = Math.min(box.minX, r.wax, r.wbx); box.maxX = Math.max(box.maxX, r.wax, r.wbx);
+      box.minY = Math.min(box.minY, r.way, r.wby); box.maxY = Math.max(box.maxY, r.way, r.wby);
+    }
+    return box;
+  }
+
+  // The zoom and pan that put a world box in the middle of the canvas, clear of the edges.
+  // base: the map's fit at zoom 1 and no pan { scale, tx, ty }; the screen position is  s = base * zoom + c * (1 - zoom) + pan  (c = canvas centre).
+  function viewportForBox(box, size, base, limits) {
+    const pad = Math.max(48, Math.min(size.width, size.height) * 0.08);
+    const rangeX = Math.max(box.maxX - box.minX, 1e-6) * base.scale;
+    const rangeY = Math.max(box.maxY - box.minY, 1e-6) * base.scale;
+    const zoom = clampNumber(Math.min((size.width - pad * 2) / rangeX, (size.height - pad * 2) / rangeY), limits.min, limits.max);
+    const cx = size.width / 2; const cy = size.height / 2;
+    const midX = ((box.minX + box.maxX) / 2) * base.scale + base.tx;
+    const midY = ((box.minY + box.maxY) / 2) * base.scale + base.ty;
+    return { zoom, panX: cx - (midX * zoom + cx * (1 - zoom)), panY: cy - (midY * zoom + cy * (1 - zoom)) };
+  }
+
+  // Tap hit test over the drawn lines (canvas pixels): the nearest row whose line, or either end, is within `reach`; or null.
+  // fit: the map's { scale, tx, ty }. Allocates nothing per row.
+  function nearestMovedAt(rows, fit, x, y, reach) {
+    let best = null;
+    let bestDistance = Infinity;
+    for (const r of rows || []) {
+      const distance = pointSegmentDistance(x, y, r.wax * fit.scale + fit.tx, r.way * fit.scale + fit.ty, r.wbx * fit.scale + fit.tx, r.wby * fit.scale + fit.ty);
+      if (distance <= reach && distance < bestDistance) { best = r; bestDistance = distance; }
+    }
+    return best;
+  }
+
+  const api = { splitWalks, pinchViewport, pointSegmentDistance, nearestTrackAt, summariseTrack, formatDuration, formatDistance, WINDOW_OPTIONS, DEFAULT_WINDOW, normaliseWindow, windowPhrase, windowShort, windowAttempts, onlyBeta, normaliseMovedRows, orderMoved, movedWorldBox, viewportForBox, nearestMovedAt };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.AdminTools = api;
 })(typeof window !== "undefined" ? window : globalThis);
