@@ -101,6 +101,34 @@
   const changeOf = (value, previous) =>
     Number.isFinite(value) && Number.isFinite(previous) && previous !== 0 ? (value - previous) / previous : null;
 
+  // People active within a period split by whether the loaded data first saw them in it (new) or on an earlier day (returning).
+  function segmentsIn(events, firstT, inPeriod) {
+    const active = new Set();
+    const firstInPeriod = new Map();
+    for (const { t, uid } of events) {
+      if (!inPeriod(t)) continue;
+      active.add(uid);
+      if (!firstInPeriod.has(uid) || t < firstInPeriod.get(uid)) firstInPeriod.set(uid, t);
+    }
+    const isNew = new Set();
+    const returning = new Set();
+    for (const uid of active) {
+      if (inPeriod(firstT.get(uid))) isNew.add(uid);
+      if (dayKeyOf(firstT.get(uid)) < dayKeyOf(firstInPeriod.get(uid))) returning.add(uid);
+    }
+    return { active, new: isNew, returning };
+  }
+
+  // The people behind the Overview tiles for the latest comparison period: active, new and returning uids.
+  function peopleSegments({ locations, clicks, windowDays, now }) {
+    const periods = comparisonPeriods({ windowDays, now });
+    const events = [...timed(locations), ...timed(clicks)];
+    const firstT = new Map();
+    for (const { t, uid } of events) if (!firstT.has(uid) || t < firstT.get(uid)) firstT.set(uid, t);
+    const seg = segmentsIn(events, firstT, (t) => t >= periods.current.start && t <= periods.current.end);
+    return { ...seg, periodDays: periods.days };
+  }
+
   function overviewKpis({ locations, clicks, journeys, windowDays, now }) {
     const periods = comparisonPeriods({ windowDays, now });
     const events = [...timed(locations), ...timed(clicks)];
@@ -112,19 +140,9 @@
     const done = (journeys || []).filter((j) => j && j.arrived && Number.isFinite(timeOf(j.arrivedAt)));
 
     function figures(p, last) {
-      const active = new Set();
-      const firstInPeriod = new Map();
-      for (const { t, uid } of events) {
-        if (!inP(t, p, last)) continue;
-        active.add(uid);
-        if (!firstInPeriod.has(uid) || t < firstInPeriod.get(uid)) firstInPeriod.set(uid, t);
-      }
-      let newPeople = 0;
-      let returning = 0;
-      for (const uid of active) {
-        if (inP(firstT.get(uid), p, last)) newPeople++;
-        if (dayKeyOf(firstT.get(uid)) < dayKeyOf(firstInPeriod.get(uid))) returning++;
-      }
+      const { active, new: newSet, returning: retSet } = segmentsIn(events, firstT, (t) => inP(t, p, last));
+      const newPeople = newSet.size;
+      const returning = retSet.size;
       const periodWalks = walks.filter((w) => inP(w.startT, p, last));
       return {
         activePeople: active.size,
@@ -173,17 +191,15 @@
     return days.map((day) => ({ day, newPeople: perDay.get(day).newP.size, returningPeople: perDay.get(day).retP.size }));
   }
 
-  // 7x24 matrix [weekday Mon=0..Sun=6][local hour]: distinct (person, calendar day, hour) combinations.
+  // 7x24 matrix [weekday Mon=0..Sun=6][local hour]: distinct people active in that slot across the loaded window
+  // (a person counts once per slot however many weeks they were active in it).
   function activityPunchcard({ locations, clicks }) {
-    const matrix = Array.from({ length: 7 }, () => Array(24).fill(0));
-    const seen = new Set();
+    const slots = Array.from({ length: 7 }, () => Array.from({ length: 24 }, () => new Set()));
     for (const { t, uid } of [...timed(locations), ...timed(clicks)]) {
       const d = new Date(t);
-      const key = `${uid}|${dayKeyOf(t)}|${d.getHours()}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      matrix[(d.getDay() + 6) % 7][d.getHours()]++;
+      slots[(d.getDay() + 6) % 7][d.getHours()].add(uid);
     }
+    const matrix = slots.map((row) => row.map((set) => set.size));
     let max = 0;
     let busiestSlot = null;
     for (let w = 0; w < 7; w++) for (let h = 0; h < 24; h++) {
@@ -244,10 +260,12 @@
   function attachJourneys(places, journeys) {
     const matched = new Map();
     const list = [...places.values()];
+    const byItemId = new Map();
+    for (const p of list) for (const id of p.itemIds) if (!byItemId.has(id)) byItemId.set(id, p);
     for (const j of journeys || []) {
       if (!j || !Number.isFinite(timeOf(j.startedAt))) continue;
       const id = j.navId ?? (j.target && j.target.id) ?? null;
-      let hit = id != null ? list.find((p) => p.itemIds.has(String(id))) : null;
+      let hit = id != null ? byItemId.get(String(id)) || null : null;
       if (!hit && j.target && finite(j.target.targetLat) && finite(j.target.targetLng)) {
         let best = JOURNEY_MATCH_M;
         for (const p of list) {
@@ -278,7 +296,7 @@
     return Number.isFinite(limit) ? rows.slice(0, Math.max(0, limit)) : rows;
   }
 
-  function peopleTable({ locations, clicks, journeys, now } = {}) { // eslint-disable-line no-unused-vars
+  function peopleTable({ locations, clicks, journeys } = {}) {
     const rows = new Map();
     const row = (uid) => {
       if (!rows.has(uid)) rows.set(uid, { uid, firstT: Infinity, lastT: -Infinity, days: new Set(), walks: 0, minutes: 0, distanceM: 0, taps: 0, journeysStarted: 0, journeysArrived: 0, beta: false });
@@ -398,7 +416,7 @@
   }
 
   const api = {
-    comparisonPeriods, periodLabel, overviewKpis, dailyPeople, activityPunchcard, engagementFunnel, placeKey, topPlaces,
+    comparisonPeriods, periodLabel, overviewKpis, dailyPeople, activityPunchcard, peopleSegments, engagementFunnel, placeKey, topPlaces,
     peopleTable, personProfile, placeProfile, headlineInsights, hourLabel,
   };
   if (hasModule) module.exports = api;

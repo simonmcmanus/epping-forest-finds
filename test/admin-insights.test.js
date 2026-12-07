@@ -130,19 +130,37 @@ test("days are local calendar days even across the spring clock change", () => {
   assert.deepEqual(rows.map((r) => r.day), ["2026-03-28", "2026-03-29", "2026-03-30"]);
 });
 
-test("the punchcard counts a person once per hour on a given date, by weekday (Monday first) and local hour", () => {
+test("the punchcard counts distinct people per weekday and hour slot, by weekday (Monday first) and local hour", () => {
   const p = I.activityPunchcard({
     locations: [
-      ping("a", at(3, 14, 0)), ping("b", at(3, 14, 10)), ping("a", at(10, 14, 0)), // Saturdays 2pm
+      ping("a", at(3, 14, 0)), ping("b", at(3, 14, 10)), ping("a", at(10, 14, 0)), // Saturdays 2pm: a (twice, two weeks) and b
       ping("a", at(5, 9, 0)), // Monday 9am
     ],
-    clicks: [tap("a", at(3, 14, 30))], // same person and hour as a's ping: not counted twice
+    clicks: [tap("a", at(3, 14, 30)), tap("c", at(17, 14, 5))], // a again: not counted twice; c is a third person
   });
   assert.equal(p.matrix.length, 7);
   assert.equal(p.matrix[5][14], 3);
   assert.equal(p.matrix[0][9], 1);
   assert.equal(p.max, 3);
   assert.deepEqual(p.busiestSlot, { weekday: 5, hour: 14, value: 3 });
+});
+
+test("one person at noon on three Tuesdays is one person in that slot, not three", () => {
+  const p = I.activityPunchcard({ locations: [ping("a", at(6, 12)), ping("a", at(13, 12)), ping("a", at(20, 12))], clicks: [] });
+  assert.equal(p.matrix[1][12], 1);
+  assert.equal(p.max, 1);
+});
+
+test("people segments split the latest period into new, returning and everyone active", () => {
+  // 30-day window ending 31 Oct: current period is 16 to 31 Oct. a is first seen on 2 Oct (returning), b first seen on 20 Oct (new).
+  const s = I.peopleSegments({
+    locations: [ping("a", at(2)), ping("a", at(20)), ping("b", at(20)), ping("c", at(2))],
+    clicks: [], windowDays: 30, now: NOW,
+  });
+  assert.deepEqual([...s.active].sort(), ["a", "b"]);
+  assert.deepEqual([...s.new], ["b"]);
+  assert.deepEqual([...s.returning], ["a"]);
+  assert.equal(s.periodDays, 15);
 });
 
 test("the funnel counts distinct people at each step with the share of those who opened the app", () => {
