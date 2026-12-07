@@ -1256,6 +1256,8 @@ function isOverviewScreenActive() {
 // the row keeps its normal layout and gains a light accent edge and one line of text. It exists only while the
 // Nearby list is on screen and fades with the first of: tapping a row, leaving the cue's own timer.
 const NEARBY_CUE_MS = 15000;
+// How long a cue eases out before its markup goes (matches the CSS leave animation, 220 ms, plus a little slack).
+const NEARBY_CUE_LEAVE_MS = 260;
 let nearbyCue = null; // { kind, type, key, text, topOnly, target, onShown, onOpen, onClear, shown }
 let nearbyCueTimer = null;
 
@@ -1307,8 +1309,31 @@ function nearbyCueClear(onlyKind) {
   if (gone && gone.shown && typeof gone.onClear === "function") gone.onClear(Boolean(gone.opened));
   const body = typeof els !== "undefined" && els.inspectorBody;
   if (!body || typeof body.querySelectorAll !== "function") return;
-  body.querySelectorAll(".nearest-item.is-cue").forEach((row) => row.classList.remove("is-cue"));
-  body.querySelectorAll(".nearest-cue").forEach((el) => el.remove());
+  const instant = typeof prefersReducedMotion === "function" && prefersReducedMotion();
+  body.querySelectorAll(".nearest-item.is-cue").forEach((row) => {
+    if (row.classList.contains("is-cue-leaving")) return;
+    const cueEl = typeof row.querySelector === "function" ? row.querySelector(".nearest-cue") : null;
+    if (instant || typeof row.addEventListener !== "function") {
+      row.classList.remove("is-cue", "is-cue-in");
+      if (cueEl) cueEl.remove();
+      return;
+    }
+    // Ease out, then drop the markup: on the row's own leave animation, or a timer if that never fires.
+    // A list rebuild that replaces the row first makes the finish a harmless no-op.
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      row.removeEventListener("animationend", onEnd);
+      row.classList.remove("is-cue", "is-cue-in", "is-cue-leaving");
+      if (cueEl) cueEl.remove();
+    };
+    const onEnd = (event) => { if (event.target === row && event.animationName === "nearest-cue-leave") finish(); };
+    row.classList.remove("is-cue-in");
+    row.classList.add("is-cue-leaving");
+    row.addEventListener("animationend", onEnd);
+    setTimeout(finish, NEARBY_CUE_LEAVE_MS);
+  });
 }
 
 // Called once per list build: a cue that was on screen but whose row is no longer drawn with it (the tree stopped
@@ -1334,12 +1359,14 @@ function nearbyCueForRow(type, key, isTop) {
   const cue = nearbyCue;
   if (!cue || cue.type !== type || cue.key !== key || (cue.topOnly && !isTop) || !isOverviewScreenActive()) return null;
   cue.emitted = true;
+  // Only the first draw eases in; a later rebuild of the list redraws the settled state without replaying it.
+  const entering = !cue.shown;
   if (!cue.shown) {
     cue.shown = true;
     nearbyCueTimer = setTimeout(nearbyCueClear, NEARBY_CUE_MS);
     if (typeof cue.onShown === "function") cue.onShown();
   }
-  return { cls: " is-cue", html: `<span class="nearest-cue">${cue.html || escapeHtml(cue.text)}</span>` };
+  return { cls: entering ? " is-cue is-cue-in" : " is-cue", html: `<span class="nearest-cue">${cue.html || escapeHtml(cue.text)}</span>` };
 }
 
 // --- Screen transition ---

@@ -16910,6 +16910,71 @@ test("a cued row carries the emphasis class on every draw while the cue is shown
   assert.equal(cued(), false, "gone with the cue");
 });
 
+// A cued row in the real browser eases out before it goes; the stub DOM has no rows, so a small stand-in row is
+// handed to the clear (the same way other tests here stand in for querySelectorAll).
+function withCuedRowStandIn(run) {
+  const classes = new Set(["nearest-item", "is-cue", "is-cue-in"]);
+  const listeners = {};
+  let cueText = "A tree worth finding";
+  const cueEl = { remove() { cueText = ""; } };
+  const row = {
+    classList: {
+      add(...n) { n.forEach((x) => classes.add(x)); },
+      remove(...n) { n.forEach((x) => classes.delete(x)); },
+      contains: (n) => classes.has(n),
+    },
+    addEventListener(type, fn) { listeners[type] = fn; },
+    removeEventListener() {},
+    querySelector: (sel) => (sel === ".nearest-cue" && cueText ? cueEl : null),
+  };
+  const body = app.els.inspectorBody;
+  const had = Object.getOwnPropertyDescriptor(body, "querySelectorAll");
+  body.querySelectorAll = (sel) => (sel === ".nearest-item.is-cue" ? [row] : []);
+  const armed = [];
+  const realTimeout = app.swapGlobalFunction("setTimeout", (fn, ms) => { armed.push({ fn, ms }); return armed.length; });
+  try {
+    run({ row, classes, armed, listeners, text: () => cueText });
+  } finally {
+    app.swapGlobalFunction("setTimeout", realTimeout);
+    if (had) Object.defineProperty(body, "querySelectorAll", had); else delete body.querySelectorAll;
+  }
+}
+
+test("an ended adventure cue eases out: its text stays for the leave animation, then goes, and never blocks the next cue", () => {
+  const { request } = adventureCueSetup();
+  assert.equal(request(), true);
+  withCuedRowStandIn(({ classes, armed, text }) => {
+    const before = armed.length;
+    app.nearbyCueClear();
+    assert.ok(classes.has("is-cue-leaving"), "the row starts leaving");
+    assert.equal(text(), "A tree worth finding", "the cue is still on screen while it fades");
+    assert.equal(request(), true, "a leaving cue does not block the next one");
+    app.nearbyCueClear();
+    const leave = armed.slice(before).find((entry) => entry.ms > 0 && entry.ms < 1000);
+    assert.ok(leave, "the cue is removed after a short leave time");
+    leave.fn();
+    assert.equal(text(), "", "the cue text is gone once the leave time has passed");
+    assert.equal(classes.has("is-cue"), false);
+    assert.equal(classes.has("is-cue-leaving"), false);
+  });
+});
+
+test("an adventure cue's row is cleared at once for a reader who prefers reduced motion", () => {
+  const { request } = adventureCueSetup();
+  request();
+  const realMatch = app.windowStub.matchMedia;
+  app.windowStub.matchMedia = () => ({ matches: true });
+  try {
+    withCuedRowStandIn(({ classes, text }) => {
+      app.nearbyCueClear();
+      assert.equal(text(), "", "no leave animation: gone immediately");
+      assert.equal(classes.has("is-cue"), false);
+    });
+  } finally {
+    if (realMatch) app.windowStub.matchMedia = realMatch; else delete app.windowStub.matchMedia;
+  }
+});
+
 // The overlay the app holds is replaced whole when one arrives; here it is edited in place (the exported object is
 // the one other tests also read), then refreshed the way the app refreshes everything that reads it.
 function setCommunityOverlay(generatedAt, entries) {
