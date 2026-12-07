@@ -884,8 +884,11 @@ function beginNearbySkeleton(mode = "skeleton") {
   }
 }
 
-// Ends the hold without drawing anything: every way out goes through here.
-function endNearbyHold() {
+// Ends the hold without drawing anything: every way out goes through here. A cue asked for during the hold is still
+// pending (nearbyCueRequest); it is dropped unless the caller is about to render it (release), so it can never
+// draw later with stale text. Nothing is lost: "shown"/"seen" bookkeeping only runs when a cue is drawn.
+function endNearbyHold(keepPendingCue = false) {
+  if (!keepPendingCue && nearbyCue && !nearbyCue.shown) nearbyCue = null;
   clearTimeout(_nearbySkeletonTimer);
   _nearbySkeletonHold = false;
   _nearbyHoldLocating = false;
@@ -916,10 +919,14 @@ function releaseNearbySkeleton({ timedOut = false } = {}) {
     if (isOverviewScreenActive() && !state.pinchActive) paintNearbyHold();
     return;
   }
-  endNearbyHold();
+  endNearbyHold(true);
   // If a gesture or an open Filters/Search screen makes selectOverview return early, the next call
   // (the gesture's final refresh, closing the screen, a dataset arriving) draws the list: the hold is over.
   if (state.dataLoaded && isOverviewScreenActive()) selectOverview();
+  // The one render has had its chance to draw a cue asked for during the hold: reveal its row in the same
+  // frame, or drop it (the row was not there any more) so it cannot appear later.
+  if (nearbyCue && nearbyCue.shown) nearbyCueRevealRow();
+  else if (nearbyCue) nearbyCue = null;
 }
 
 // The server-rendered /nearby/<slug>/ page keeps its anchor chips for crawlers and no-JS visitors.
@@ -1268,13 +1275,17 @@ function nearbyCueRequest(cue) {
   selectOverview();
   const shown = Boolean(nearbyCue && nearbyCue.shown);
   if (!shown) nearbyCue = null;
-  // A cue below the fold is no use: bring its row into view, once, but never move a list the reader has scrolled.
-  else if (els.inspectorBody && typeof els.inspectorBody.querySelector === "function") {
-    const scroller = els.inspector && typeof els.inspector.querySelector === "function" ? els.inspector.querySelector(".inspector-scroll") : null;
-    const row = scroller && scroller.scrollTop > 0 ? null : els.inspectorBody.querySelector(".nearest-item.is-cue");
-    if (row && typeof row.scrollIntoView === "function") row.scrollIntoView({ block: "nearest", behavior: "auto" });
-  }
+  else nearbyCueRevealRow();
   return shown;
+}
+
+// A cue below the fold is no use: bring its row into view, once, but never move a list the reader has scrolled.
+// Runs right after the render that drew the cue (the immediate path above, or the release of the boot hold).
+function nearbyCueRevealRow() {
+  if (!els.inspectorBody || typeof els.inspectorBody.querySelector !== "function") return;
+  const scroller = els.inspector && typeof els.inspector.querySelector === "function" ? els.inspector.querySelector(".inspector-scroll") : null;
+  const row = scroller && scroller.scrollTop > 0 ? null : els.inspectorBody.querySelector(".nearest-item.is-cue");
+  if (row && typeof row.scrollIntoView === "function") row.scrollIntoView({ block: "nearest", behavior: "auto" });
 }
 
 // Whether the cue's row is in the list as it would be drawn now (from the data, so a list not yet rebuilt for this

@@ -6,12 +6,15 @@
 // The fake clock is paused before the page loads, so the 8s bound and the 2s tree wait only move when a test
 // advances them (a starved runner cannot fire them early); network and the page's own promises keep running.
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi } = require("./helpers");
+const { skipOnboarding, mockCowApi, mockEventsApi, gotoAndWaitForMap, setup, waitForFrames } = require("./helpers");
 
 const FOREST_FIX = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
 const TREE_ROUTE = /data\/trees\/|Veteran_Tree_Register/;
 
 test.use({ permissions: ["geolocation"] });
+
+// These tests step a paused fake clock against real network state, which takes many round trips on a starved runner.
+test.beforeEach(() => { test.slow(); });
 
 // Replaces geolocation with one that never answers until the test does, and counts every time a Nearby list
 // is drawn into #inspectorBody after the document is ready.
@@ -49,9 +52,18 @@ async function freezeAtPendingLocation(page) {
   await page.waitForFunction(() => window.__geo.length > 0 && state.dataLoaded === true, null, { polling: 100 });
 }
 
-// Lets the datasets stream in under the hold (their loaders yield on timers) without nearing the 8s bound.
-async function letDatasetsArrive(page) {
-  await page.clock.runFor(1500);
+// Lets every dataset finish arriving under the hold. The loaders yield on timers, so the clock must move, but only a
+// little and only once the real network has delivered: first wait for the network to go idle (no fake time passes
+// meanwhile), then nudge the clock until the page's own load steps report done. Fake time stays far below the 2s tree
+// wait and the 8s bound, however slow the runner. With the tree route held the network never goes idle, so the clock
+// moves in small steps against the steps that do not wait on trees (before the fix there is no tree wait to trip).
+async function letDatasetsArrive(page, { treesHeld = false } = {}) {
+  const steps = treesHeld ? ["paths", "roads", "environment"] : ["trees", "places", "paths", "roads", "environment", "forest"];
+  if (!treesHeld) await page.waitForLoadState("networkidle");
+  await advanceUntil(page, () => page.evaluate((keys) => keys.every((key) => {
+    const step = document.querySelector('[data-load-step="' + key + '"]');
+    return step && (step.classList.contains("done") || step.classList.contains("error"));
+  }), steps), treesHeld ? 5 : 20);
 }
 
 async function advanceUntil(page, check, stepMs = 100) {
@@ -83,7 +95,7 @@ test.describe("Nearby loading hold", () => {
     const release = await (async () => { await prepare(page); return holdTrees(page); })();
     await page.goto("/app.html");
     await freezeAtPendingLocation(page);
-    await letDatasetsArrive(page);
+    await letDatasetsArrive(page, { treesHeld: true });
     await fix(page);
     // Inside the 2s tree wait: position is known, the trees are not, so nothing is drawn yet.
     await page.clock.runFor(500);
@@ -92,8 +104,8 @@ test.describe("Nearby loading hold", () => {
     expect(await renders(page)).toBe(0);
 
     release();
-    // Small steps: the trees must land well inside the 2s wait, however long the fetch takes in real time.
-    await advanceUntil(page, () => rowsVisible(page), 25);
+    // 2ms steps: the trees must land well inside the 2s wait, however long the fetch takes in real time.
+    await advanceUntil(page, () => rowsVisible(page), 2);
     await expect(page.locator("#inspectorBody .nearby-skeleton")).toHaveCount(0);
     const order = await page.evaluate(() => [...document.querySelectorAll("#inspectorBody .nearest-item")].map((el) => el.getAttribute("data-overview-key")));
     await page.clock.runFor(3000);
@@ -157,6 +169,7 @@ test.describe("Nearby loading hold", () => {
     await prepare(page);
     await page.goto("/app.html");
     await freezeAtPendingLocation(page);
+    await letDatasetsArrive(page);
     await page.clock.runFor(9000);
     await expect(page.locator("#inspectorBody .nearby-locating")).toBeVisible();
     await expect(page.locator("#inspectorBody .nearby-skeleton")).toHaveCount(0);
@@ -446,3 +459,78 @@ async function failBoot(page) {
     await route.fulfill({ response, body: `${await response.text()}\nloadMapData = async () => { throw new Error("map data unavailable"); };` });
   });
 }
+
+// A cue asked for while boot holds the list (the live-event and first-tree cues are asked for at the first fix) is
+// drawn by the one render on release, with its row brought into view in that same render.
+test.describe("Nearby cues asked for during the hold", () => {
+  test.use({ geolocation: FOREST_FIX, permissions: ["geolocation"] });
+
+  test("a live event cue below the fold is on screen once the held list is drawn", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 500 });
+    await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
+    await mockEventsApi(page, [{
+      id: "live-fair", name: "Autumn Forest Fair", description: "Stalls.", lat: FOREST_FIX.latitude, lon: FOREST_FIX.longitude,
+      startsAt: "2026-06-13T10:00:00Z", endsAt: "2026-06-13T16:00:00Z", sourceUrl: "https://example.com/autumn-fair",
+    }]);
+    await setup(page);
+    const row = page.locator("#inspectorBody .nearest-item.is-cue");
+    await expect(row).toBeVisible();
+    await expect(row).toBeInViewport();
+    expect(await page.evaluate(() => document.querySelector(".inspector-scroll").scrollTop), "the row was scrolled into view").toBeGreaterThan(0);
+  });
+
+  test("the first-tree invitation is drawn after the hold and is not offered again once cleared", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.addInitScript(() => localStorage.setItem("ff-location-v1", "granted"));
+    await page.route("**/api/features**", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ community: true }) }));
+    await page.route("**/api/community/overlay", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: {} }) }));
+    await gotoAndWaitForMap(page);
+    await page.evaluate(() => { els.consentBanner.hidden = true; });
+    const row = page.locator("#inspectorBody .nearest-item.is-cue");
+    await expect(row).toBeVisible();
+    expect(await page.evaluate(() => localStorage.getItem("ff-tree-adventure-seen-v1"))).toBe("1");
+    await page.evaluate(() => { nearbyCueClear("adventure"); adventureMaybeShow(); });
+    await waitForFrames(page, 5);
+    await expect(row).toHaveCount(0);
+  });
+
+  test("an invitation asked for during the hold is drawn after it, once, and not offered again once cleared", async ({ page }) => {
+    await prepare(page);
+    const releaseTrees = await holdTrees(page);
+    await page.addInitScript(() => localStorage.setItem("ff-location-v1", "granted"));
+    await page.route("**/api/features**", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ community: true }) }));
+    await page.route("**/api/community/overlay", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: {} }) }));
+    await page.goto("/app.html");
+    await freezeAtPendingLocation(page);
+    await letDatasetsArrive(page, { treesHeld: true });
+    await fix(page);
+    await page.clock.runFor(300);
+    await page.evaluate(() => { els.consentBanner.hidden = true; });
+    // Position is known but the hold is still waiting for the trees (inside its 2s): the invitation is asked for now.
+    await page.evaluate(() => adventureMaybeShow());
+    await expect(page.locator("#inspectorBody .nearby-skeleton")).toBeVisible();
+    expect(await renders(page)).toBe(0);
+    releaseTrees();
+    await advanceUntil(page, () => page.evaluate(() => document.querySelector("#inspectorBody .nearest-item.is-cue") !== null), 2);
+    expect(await page.evaluate(() => localStorage.getItem("ff-tree-adventure-seen-v1"))).toBe("1");
+    await page.evaluate(() => { nearbyCueClear("adventure"); adventureMaybeShow(); });
+    await page.clock.runFor(1000);
+    await expect(page.locator("#inspectorBody .nearest-item.is-cue")).toHaveCount(0);
+  });
+
+  test("a cue whose row is not in the render at release is dropped, not drawn later", async ({ page }) => {
+    await prepare(page);
+    await page.goto("/app.html");
+    await freezeAtPendingLocation(page);
+    await letDatasetsArrive(page);
+    // A cue asked for during the hold, for a row that will not be there (internal state: a stale cue is only
+    // observable if its row later appears).
+    await page.evaluate(() => nearbyCueRequest({ kind: "event", type: "cow", key: "absent", topOnly: false, text: "stale" }));
+    await fix(page);
+    await advanceUntil(page, () => rowsVisible(page));
+    await page.clock.runFor(1000);
+    expect(await page.evaluate(() => nearbyCue)).toBeNull();
+    await expect(page.locator("#inspectorBody .nearest-cue")).toHaveCount(0);
+  });
+});
