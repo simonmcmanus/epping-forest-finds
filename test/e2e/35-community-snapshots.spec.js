@@ -362,6 +362,18 @@ test.describe("Community screen snapshots", () => {
     await expect(page).toHaveScreenshot("community-signed-in-cached-refreshing.png", { fullPage: false, animations: "disabled" });
   });
 
+  test("snapshot: community screen, signed in, sign-in check failed", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await page.addInitScript(() => localStorage.setItem("ff-community-account-v1", JSON.stringify({ signedIn: true, name: "Sam Walker", account: "acct-snapshot" })));
+    await mockCommunity(page, { me: { signedIn: true, name: "Sam Walker", account: "acct-snapshot" } });
+    await page.route(ME_URL, (route) => route.fulfill({ status: 500, body: "" }));
+    await setup(page, "/community");
+    await expect(page.locator("#communityContributions")).toContainText("Couldn't check your sign-in just now.");
+    await expect(page.locator("#communityAccount [data-action='community-identity-retry']")).toBeVisible();
+    await settle(page);
+    await expect(page).toHaveScreenshot("community-signed-in-check-failed.png", { fullPage: false, animations: "disabled" });
+  });
+
   // Marks standing close together are one counted group on the map, drawn by the same pass as the Nearby pins.
   // The camera is framed by two invisible corners so the picture does not depend on the screen size.
   const GROUP = [[0, 0, "VERIFIED"], [1, 0, "VERIFIED"], [0, 1, "NOT_HERE"], [1, 1, "NOT_HERE"], [2, 0.5, "NEW_TREE"], [-1, 0.5, "VERIFIED"]];

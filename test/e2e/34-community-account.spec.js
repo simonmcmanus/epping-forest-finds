@@ -509,7 +509,12 @@ test.describe("Community sign-in: history, account switching, storage", () => {
       if (hold) await new Promise((resolve) => { releases.push(resolve); });
       return route.fulfill(json(me));
     });
-    await page.route(LINK_URL, (route) => route.fulfill(json({ ok: true })));
+    let holdLink = false;
+    const linkReleases = [];
+    await page.route(LINK_URL, async (route) => {
+      if (holdLink) await new Promise((resolve) => { linkReleases.push(resolve); });
+      return route.fulfill(json({ ok: true }));
+    });
     await page.route(LIST_URL, (route) => route.fulfill(json({ generatedAt: 1, reports: me.account === "acct-aaaa" ? mine : [] })));
     await setup(page, "/community");
     await expect(page.locator(".community-log-item")).toHaveCount(1);
@@ -522,7 +527,15 @@ test.describe("Community sign-in: history, account switching, storage", () => {
     // The remembered account's own cached view may stay while the check is held (cache first); it must be gone once the answer names someone else.
     await expect.poll(() => releases.length).toBeGreaterThan(0);
     hold = false;
+    holdLink = true;
     releases.forEach((release) => release());
+    // The answer is in (someone else) but the device link is not decided: none of Sam's rows may be on screen.
+    await expect.poll(() => linkReleases.length).toBeGreaterThan(0);
+    await page.evaluate(() => communityRenderContributions());
+    await expect(page.locator(".community-log-item")).toHaveCount(0);
+    await expect(page.locator("#communityAccount")).not.toContainText("Sam");
+    holdLink = false;
+    linkReleases.forEach((release) => release());
     await expect(page.locator("#communityContributions")).not.toContainText("Couldn't check");
     await expect(page.locator("#inspectorType")).toContainText("Signed in as Alex");
     await expect(page.locator(".community-log-item")).toHaveCount(0);
@@ -802,5 +815,100 @@ test.describe("Community screen draws from the device first", () => {
     await expect(page.locator("#inspectorType")).toContainText("Signed in as Alex Doe");
     await expect(page.locator(".community-log-item")).toHaveCount(0);
     await expect(page.locator("#communityContributions [data-hero='points']")).toHaveText("0");
+  });
+
+  // Everything drawn in the window between /api/auth/me answering with a different account and its device link being decided.
+  for (const [label, links] of [["its device link is held", ["hold"]], ["its first link is refused and the retry is held", [409, "hold"]]]) {
+    test(`nothing of the previous account is drawn from storage while ${label}`, async ({ page }) => {
+      await seedReturnVisit(page);
+      await page.route(OVERLAY_URL, (route) => route.fulfill(json({ generatedAt: 1, entries: {} })));
+      await page.route(ME_URL, (route) => route.fulfill(json({ signedIn: true, name: "Alex Doe", account: "acct-alex" })));
+      await page.route(/\/api\/community\/overlay\?me=/, (route) => route.fulfill(json(new URL(route.request().url()).searchParams.get("list") ? { generatedAt: 2, reports: [] } : { points: 0, reports: 0, verified: 0, confirmed: 0, generatedAt: 2 })));
+      let calls = 0;
+      const releases = [];
+      await page.route(LINK_URL, async (route) => {
+        const step = links[Math.min(calls, links.length - 1)];
+        calls += 1;
+        if (step === 409) return route.fulfill(json({ error: "taken" }, 409));
+        await new Promise((resolve) => { releases.push(resolve); });
+        return route.fulfill(json({ ok: true }));
+      });
+      const loaded = setup(page, "/community");
+      await expect.poll(() => releases.length).toBeGreaterThan(0);
+      // Every route back into a redraw: a plain render, an outbox change, and a second open.
+      await page.evaluate(() => {
+        window.dispatchEvent(new CustomEvent("outbox:change", { detail: { pending: 0, ids: [] } }));
+        communityRenderContributions();
+        communityOpenContributions();
+      });
+      await page.waitForTimeout(300);
+      await expect(page.locator(".community-log-item")).toHaveCount(0);
+      await expect(page.locator("#communityContributions [data-hero='points']")).not.toHaveText("5");
+      releases.forEach((release) => release());
+      await loaded;
+      await expect(page.locator("#inspectorType")).toContainText("Signed in as Alex Doe");
+      await expect(page.locator(".community-log-item")).toHaveCount(0);
+    });
+  }
+
+  test("a signed-in first visit with nothing cached keeps the skeleton until the account's data arrives", async ({ page }) => {
+    await page.addInitScript((sam) => localStorage.setItem("ff-community-account-v1", JSON.stringify(sam)), SAM);
+    await page.route(OVERLAY_URL, (route) => route.fulfill(json({ generatedAt: 1, entries: {} })));
+    const release = await hold(page, { me: SAM, score: { points: 3, reports: 0, verified: 0, confirmed: 0, generatedAt: 2 }, list: { generatedAt: 2, reports: [] } });
+    const loaded = setup(page, "/community");
+    await expect(page.locator("#communityContributions")).toHaveClass(/is-loading/);
+    await expect(page.locator("#communityLog")).toHaveClass(/is-loading/);
+    await expect(page.locator(".community-empty")).toHaveCount(0);
+    release();
+    await loaded;
+    await expect(page.locator("#communityContributions [data-hero='points']")).toHaveText("3");
+    await expect(page.locator("#communityContributions")).not.toHaveClass(/is-loading/);
+  });
+
+  test("when the sign-in check fails behind a cached view, the cached rows give way to the failure note", async ({ page }) => {
+    await seedReturnVisit(page);
+    await page.route(OVERLAY_URL, (route) => route.fulfill(json({ generatedAt: 1, entries: {} })));
+    await page.route(ME_URL, (route) => route.fulfill({ status: 500, body: "" }));
+    await setup(page, "/community");
+    await expect(page.locator("#communityContributions")).toContainText("Couldn't check your sign-in just now.");
+    await expect(page.locator(".community-log-item")).toHaveCount(0);
+    await expect(page.locator("#communityContributions [data-hero='points']")).toHaveText("");
+  });
+
+  test("overlapping opens behind a cached view leave one consistent screen", async ({ page }) => {
+    await seedReturnVisit(page);
+    await page.route(OVERLAY_URL, (route) => route.fulfill(json({ generatedAt: 1, entries: {} })));
+    const release = await hold(page, { me: SAM, score: { points: 9, reports: 1, verified: 1, confirmed: 1, generatedAt: 2 }, list: { generatedAt: 2, reports: [{ id: "cached-report-0001", kind: "tree", target: `tree:${FIXTURE_TREE.recordNumber}`, status: "VERIFIED", ts: 3000, outcome: "confirmed" }] } });
+    const loaded = setup(page, "/community");
+    await expect(page.locator(".community-log-item")).toHaveCount(1);
+    await page.evaluate(() => { communityOpenContributions(); communityOpenContributions(); });
+    await expect(page.locator(".community-log-item")).toHaveCount(1);
+    await expect(page.locator("#communityContributions")).not.toHaveClass(/is-loading/);
+    release();
+    await loaded;
+    await expect(page.locator("#communityContributions [data-hero='points']")).toHaveText("9");
+    await expect(page.locator("#communityContributions")).not.toHaveClass(/is-loading/);
+    await expect(page.locator("#communityLog")).not.toHaveClass(/is-loading/);
+    await expect(page.locator(".community-log-item")).toHaveCount(1);
+  });
+
+  test("an open find panel and its focus survive the background refresh", async ({ page }) => {
+    await seedReturnVisit(page);
+    await page.route(OVERLAY_URL, (route) => route.fulfill(json({ generatedAt: 1, entries: {} })));
+    const release = await hold(page, { me: SAM, score: { points: 9, reports: 2, verified: 2, confirmed: 1, generatedAt: 2 }, list: { generatedAt: 2, reports: [
+      { id: "cached-report-0001", kind: "tree", target: `tree:${FIXTURE_TREE.recordNumber}`, status: "VERIFIED", ts: 3000, outcome: "confirmed" },
+      { id: "fresh-report-0002", kind: "place", target: "place:id:fresh", status: "OPEN_CONFIRMED", ts: 4000 },
+    ] } });
+    const loaded = setup(page, "/community");
+    const toggle = page.locator(".community-find-toggle").first();
+    await expect(toggle).toBeVisible();
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await toggle.focus();
+    release();
+    await loaded;
+    await expect(page.locator(".community-log-item")).toHaveCount(2);
+    await expect(page.locator(".community-find-toggle[aria-expanded='true']")).toHaveCount(1);
+    await expect(page.locator(".community-find-toggle[aria-expanded='true']")).toBeFocused();
   });
 });

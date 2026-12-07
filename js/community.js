@@ -3392,11 +3392,10 @@ function communityServerDataIsPending() { return communityServerDataPending > 0;
 // says it was someone else's (see the `switched` path in communityRefreshAccountOnce).
 let communityCachedPaints = 0;
 
-// Whether this device already holds something worth drawing at once: the remembered account's score or reports,
-// or an anonymous device's own. A first visit with a signed-in account but nothing cached has nothing to show.
-function communityHasCachedView(known) {
-  if (known && !known.signedIn) return true;
-  return Boolean(communityReadScore()) || Object.keys(communityReadLocal()).length > 0;
+// Whether this device already holds something worth drawing for the remembered scope: a cached score, outcomes
+// or reports. An empty device (anonymous or not) has nothing to show early, so it keeps the skeleton until known.
+function communityHasCachedView() {
+  return Boolean(communityReadScore()) || Object.keys(communityReadLocal()).length > 0 || Object.keys(communityReadLog()).length > 0;
 }
 
 async function communityRenderContributions() {
@@ -3404,6 +3403,8 @@ async function communityRenderContributions() {
   if (!host) return;
   if (communityServerDataIsPending()) return;
   // Not drawn from storage until we know whose it is (see communityOpenContributions), whoever asks.
+  // While /api/auth/me has answered but the device link is not decided, whose scope is in use is not known: nothing is drawn.
+  if (communityAccountSwitching) return;
   if (!communityIdentitySettled && navigator.onLine && !communityIdentityFailed && !communityCachedPaints) return;
   const remembered = communityReadAccount();
   if (communityIdentityFailed && remembered && remembered.signedIn) {
@@ -3892,7 +3893,8 @@ async function communityOpenContributions() {
   const paintedScope = scopeOf(remembered);
   // Stale-while-revalidate: with something cached the screen is drawn from it straight away and the checks below run
   // behind it. Otherwise (or offline, which only ever draws from the device) it starts from the skeleton.
-  const fromCache = navigator.onLine && !Native.isNative && communityHasCachedView(remembered);
+  // Never while an identity answer is being settled (communityAccountSwitching): the scope in storage is then undecided.
+  const fromCache = navigator.onLine && !Native.isNative && !communityAccountSwitching && communityHasCachedView();
   if (!navigator.onLine) communityRenderAccount(remembered);
   else if (fromCache) {
     communityRenderAccount(remembered);
