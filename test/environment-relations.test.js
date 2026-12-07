@@ -11,11 +11,11 @@ const { spawnSync } = require("node:child_process");
 const root = path.resolve(__dirname, "..");
 const fixture = path.join(__dirname, "fixtures", "overpass-reservoir-relation.json");
 
-function regenerate() {
+function regenerate(input = fixture) {
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "env-rel-"));
   fs.mkdirSync(path.join(cwd, "data"));
   fs.copyFileSync(path.join(root, "data", "local-environment.overpassql"), path.join(cwd, "data", "local-environment.overpassql"));
-  const run = spawnSync("python3", [path.join(root, "scripts", "regenerate_local_environment.py"), "--input", fixture], { cwd, encoding: "utf8" });
+  const run = spawnSync("python3", [path.join(root, "scripts", "regenerate_local_environment.py"), "--input", input], { cwd, encoding: "utf8" });
   assert.equal(run.status, 0, run.stderr);
   return JSON.parse(fs.readFileSync(path.join(cwd, "data", "local-environment.geojson"), "utf8"));
 }
@@ -40,4 +40,10 @@ test("a relation whose outline cannot be closed is left out", () => {
 test("the Overpass query also asks for relations so reservoirs are not dropped", () => {
   const query = fs.readFileSync(path.join(root, "data", "local-environment.overpassql"), "utf8");
   assert.match(query, /relation\["landuse"="reservoir"\]/);
+});
+
+test("untagged member ways returned beside a relation do not become features of their own", () => {
+  const geojson = regenerate(path.join(__dirname, "fixtures", "overpass-reservoir-relation-with-members.json"));
+  assert.ok(geojson.features.find((f) => f.id === "relation/900" && f.geometry.type === "Polygon"), "the relation still yields its polygon");
+  assert.deepEqual(geojson.features.filter((f) => f.properties.osmType === "way"), []);
 });

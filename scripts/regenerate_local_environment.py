@@ -234,6 +234,9 @@ for element in parsed.get("elements", []):
         continue
 
     tags = element.get("tags") or {}
+    if not tags:
+        # Every way the query filters match has a tag; an untagged way is only ever a relation member.
+        continue
     geometry = element.get("geometry") if isinstance(element.get("geometry"), list) else None
     if not geometry or len(geometry) < 2:
         continue
