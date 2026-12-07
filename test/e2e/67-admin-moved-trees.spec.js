@@ -172,4 +172,17 @@ test.describe("Admin trees in the wrong place", () => {
     await page.keyboard.press("Escape");
     await expect(page.locator("#adminMovedListSummary")).toBeFocused();
   });
+
+  test("on a phone both layer toggles, Retry, Show all and the list controls are at least 44px to tap, with the layer on", async ({ page }) => {
+    await openAdmin(page, answer(MOVED), { viewport: { width: 390, height: 844 } });
+    await toggle(page).click();
+    await page.getByRole("button", { name: "Place reports" }).click();
+    await expect(page.locator("#adminMovedNote")).toHaveText("2 trees reported in the wrong place.");
+    await page.click("#adminMovedListSummary");
+    const small = await page.evaluate(() => [...document.querySelectorAll(".admin-map-control, #adminMovedFit, #adminMovedOrder, #adminMovedListSummary, #adminMovedList button")]
+      .map((el) => ({ id: el.id || el.textContent.trim(), r: el.getBoundingClientRect() }))
+      .filter(({ r }) => r.width > 0 && (r.height < 43.95 || r.width < 43.95))
+      .map(({ id, r }) => `${id} ${Math.round(r.width)}x${Math.round(r.height)}`));
+    expect(small).toEqual([]);
+  });
 });

@@ -211,7 +211,9 @@ A second layer in the "Map layers" group, under Place reports: the **Trees in th
 
 **Details sheet** (`#adminMovedDetails`, same `.admin-click-details` look as the other sheets; one sheet at a time, so opening it closes the tap, Place report and track sheets and the reverse; tap or click a line or either end, about 14 px, 20 on touch; Escape or the close button closes it and returns focus to the list button that opened it (the list summary if the list is folded) or to the map). Headed "Tree in the wrong place: <tag or tree ID>", with the distance and whether it is confirmed, then Register spot and Reported spot (coordinates to 5 decimals, each with an **Open in Maps** link, named for which spot), Distance, People who reported it moved, Confirmed at the reported spot, Last reported and Tree ID, then "View this tree on the public map" (`/nearby#tree=r<record number>`, the link the Community screen uses) for `tree:` targets. Never a person, note or photo.
 
-**Tests.** `test/e2e/67-admin-moved-trees.spec.js` (journey, with the `moved` rows mocked) and `test/e2e/68-admin-moved-snapshots.spec.js` (`"snapshot: admin map, trees in the wrong place <state>, desktop|mobile"` for loaded, list open, details open, loading, empty and failed; admin runs in the desktop project only, so "mobile" is a 390 px viewport there).
+**Touch size.** On a phone or any coarse pointer (the same query as the other admin controls) both layer toggles, the list summaries, the list buttons and the moved table's row buttons are at least `--tap` (44 px) tall and wide; the long toggle label wraps. On a fine pointer the toggles keep the 32 px minimum.
+
+**Tests.** `test/e2e/67-admin-moved-trees.spec.js` (journey, with the `moved` rows mocked, including the 44 px touch-size check with both layers on) and `test/e2e/68-admin-moved-snapshots.spec.js` (`"snapshot: admin map, trees in the wrong place <state>, desktop|mobile"` for loaded, list open, details open, loading, empty and failed; admin runs in the desktop project only, so "mobile" is a 390 px viewport there).
 
 ## Navigation page
 

@@ -1178,6 +1178,11 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 .admin-moved-table button { min-height: 32px; padding: 2px 8px; border: 1px solid var(--border-dark); border-radius: var(--radius-sm); background: var(--surface-raised); color: var(--text-hi); font: inherit; cursor: pointer; }
 .admin-moved-table button:hover { background: var(--surface-raised-hover); }
 
+/* Same touch rule as the other map controls (the generic one above is outranked by these later, equally specific rules), while the long label can still wrap. */
+@media (pointer: coarse), (max-width: 720px) {
+  .admin-map-control.reports, .admin-reports-listbox summary, .admin-reports-list button, .admin-moved-table button { min-height: var(--tap); min-width: var(--tap); }
+}
+
 /* On a phone the controls are taller (touch-sized): sit below them and left of the legend. */
 @media (max-width: 720px) {
   .admin-layer-note { top: 76px; left: var(--sp-2); }
