@@ -2367,7 +2367,7 @@ function startNearbyRadiusPinch() {
   const distance = currentPinchDistance();
   if (distance == null) return;
   state.pinchActive = true;
-  endNearbyHold();
+  endNearbyHoldForInput();
   _radiusGesturePending = null;
   beginZoomGesture("pinch");
   state.pinchBaseDistance = distance;
@@ -2615,7 +2615,7 @@ function updateNearbyRadiusWheel(event) {
   // but a wheel only accumulates, so an unclamped value would leave the user scrolling back
   // through everything they overshot by before the ring moved again.
   state.wheelRadiusTargetMinutes = clamp(rawMinutes, floor, WALKING_RADIUS_MAX_MINUTES);
-  endNearbyHold();
+  endNearbyHoldForInput();
   clearTimeout(state.wheelRadiusSettleTimer);
   state.wheelRadiusSettleTimer = null;
   const now = performance.now();
@@ -2702,7 +2702,7 @@ function endNearbyRadiusWheel({ feedbackReleaseGraceMs = 0 } = {}) {
 // spreading apart (scale > 1) shrinks the radius.
 function startNearbyRadiusGesture() {
   state.gestureRadiusBaseMinutes = state.walkingDistanceMinutes;
-  endNearbyHold();
+  endNearbyHoldForInput();
   _radiusGesturePending = null;
   beginZoomGesture("safari");
   armSafariGestureWatchdog();

@@ -101,6 +101,24 @@ test.describe("Nearby loading hold", () => {
     expect(await page.evaluate(() => [...document.querySelectorAll("#inspectorBody .nearest-item")].map((el) => el.getAttribute("data-overview-key")))).toEqual(order);
   });
 
+  test("a radius wheel during the skeleton keeps the hold, then one real render and nothing left busy", async ({ page }) => {
+    await prepare(page);
+    await page.goto("/app.html");
+    await freezeAtPendingLocation(page);
+    await letDatasetsArrive(page);
+    await page.evaluate(() => els.canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: -100, clientX: 200, clientY: 200, bubbles: true, cancelable: true })));
+    await page.clock.runFor(1000);
+    await expect(page.locator("#inspectorBody .nearby-skeleton")).toBeVisible();
+    await expect(page.locator("#inspectorBody")).toHaveAttribute("aria-busy", "true");
+    expect(await renders(page)).toBe(0);
+    await fix(page);
+    await advanceUntil(page, () => rowsVisible(page));
+    await expect(page.locator("#inspectorBody .nearby-skeleton")).toHaveCount(0);
+    await expect(page.locator("#inspectorBody")).not.toHaveAttribute("aria-busy", "true");
+    await page.clock.runFor(3000);
+    expect(await renders(page)).toBe(1);
+  });
+
   test("the skeleton is hidden from assistive tech and has no focusable placeholders", async ({ page }) => {
     await prepare(page);
     await page.goto("/app.html");
@@ -195,14 +213,14 @@ test.describe("Nearby loading hold", () => {
     await expect(page.locator("#inspector")).toHaveScreenshot("nearby-still-locating.png");
   });
 
-  test("snapshot: Nearby, static list held while settling", async ({ page }) => {
+  test("snapshot: Nearby, static list on first paint", async ({ page }) => {
     await prepare(page);
     await page.goto("/nearby");
     await expectStaticIndex(page);
     await freezeAtPendingLocation(page);
     await expect(page.locator("#inspectorBody")).toHaveAttribute("aria-busy", "true");
     await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
-    await expect(page.locator("#inspector")).toHaveScreenshot("nearby-static-settling.png");
+    await expect(page.locator("#inspector")).toHaveScreenshot("nearby-static-first-paint.png");
   });
 });
 
@@ -238,10 +256,43 @@ test.describe("Nearby loading hold on the static index", () => {
     await freezeAtPendingLocation(page);
     await letDatasetsArrive(page);
     const before = await page.evaluate(() => document.querySelector("#inspectorBody .nearest-list")?.innerText);
-    await page.click('#inspectorBody [data-rail-key="nature"]');
+    // The live rail (buttons) has replaced the static anchors, so the tap is handled in place.
+    await expect(page.locator('#inspectorBody button.rail-pill[data-rail-key="nature"]')).toBeVisible();
+    await page.click('#inspectorBody button.rail-pill[data-rail-key="nature"]');
     // Well inside the 8s bound and the tree wait: only the tap can have changed the list.
     await page.clock.runFor(500);
     expect(await page.evaluate(() => document.querySelector("#inspectorBody .nearest-list")?.innerText)).not.toBe(before);
+    await expect(page.locator("#inspectorBody")).not.toHaveAttribute("aria-busy", "true");
+  });
+
+  test("a rail tap that changes nothing leaves no stale patch request for a later render", async ({ page }) => {
+    await prepare(page);
+    await page.goto("/nearby");
+    await expectStaticIndex(page);
+    await freezeAtPendingLocation(page);
+    await letDatasetsArrive(page);
+    expect(await page.evaluate(() => { railPatchPending = true; selectOverview(false); return railPatchPending; })).toBe(false);
+  });
+
+  test("a radius wheel on another screen leaves the hold alone, and Nearby still gets its one held render", async ({ page }) => {
+    await prepare(page);
+    await page.goto("/nearby");
+    await expectStaticIndex(page);
+    await freezeAtPendingLocation(page);
+    await letDatasetsArrive(page);
+    await page.click("#settingsToggle");
+    await advanceUntil(page, () => page.evaluate(() => document.getElementById("inspectorTitle").textContent === "Settings"));
+    await page.evaluate(() => els.canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: -100, clientX: 200, clientY: 200, bubbles: true, cancelable: true })));
+    await page.clock.runFor(1000);
+    await page.click("#nearbyToggle");
+    await advanceUntil(page, () => page.evaluate(() => document.getElementById("inspectorTitle").textContent === "Nearby"
+      && !document.querySelector("#inspectorBody .settings-form")));
+    await expect(page.locator("#inspectorBody .nearby-skeleton")).toBeVisible();
+    expect(await renders(page)).toBe(0);
+    await fix(page);
+    await advanceUntil(page, () => page.evaluate(() => !document.querySelector("#inspectorBody .nearby-skeleton") && document.querySelector("#inspectorBody .nearest-item") !== null));
+    await page.clock.runFor(3000);
+    expect(await renders(page)).toBe(1);
     await expect(page.locator("#inspectorBody")).not.toHaveAttribute("aria-busy", "true");
   });
 
@@ -272,6 +323,11 @@ test.describe("Nearby loading hold on the static index", () => {
   test("snapshot: Nearby, map data failed", async ({ page }) => {
     await skipOnboarding(page);
     await mockCowApi(page);
+    await page.clock.setFixedTime(new Date("2026-01-15T12:00:00Z"));
+    await page.addInitScript(() => {
+      const stub = { getCurrentPosition: (ok, err) => err({ code: 1, message: "denied" }), watchPosition: () => 1, clearWatch() {} };
+      Object.defineProperty(navigator, "geolocation", { value: stub, configurable: true });
+    });
     await failBoot(page);
     await page.goto("/nearby");
     await expectStaticIndex(page);

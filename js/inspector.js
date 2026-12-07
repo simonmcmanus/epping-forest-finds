@@ -839,17 +839,23 @@ function nearbyLocatingHtml() {
 
 // Draws the hold's placeholder. A screen entry (back arrow, Nearby tab) slides it in like any list;
 // a refresh in place does not.
+// aria-busy needs the value "true" (an empty attribute reads as false).
+function setNearbyBusy(busy) {
+  if (busy) els.inspectorBody.setAttribute("aria-busy", "true");
+  else els.inspectorBody.removeAttribute("aria-busy");
+}
+
 function paintNearbyHold(animate = false) {
   const body = els.inspectorBody;
   if (_nearbyHoldMode === "static") {
     // No visual treatment: the static list is the valid default list, and a dim would flash at boot.
-    body.toggleAttribute("aria-busy", !_nearbyHoldLocating);
+    setNearbyBusy(!_nearbyHoldLocating);
     return;
   }
   els.inspectorType.textContent = "Finding places near you…";
   const locating = _nearbyHoldLocating;
   if (locating ? body.querySelector(".nearby-locating") : nearbySkeletonShowing()) {
-    body.toggleAttribute("aria-busy", !locating);
+    setNearbyBusy(!locating);
     return;
   }
   _overviewListKey = undefined;
@@ -857,7 +863,7 @@ function paintNearbyHold(animate = false) {
   if (animate) transitionInspectorBody(html, "back", null, {});
   else body.innerHTML = html;
   // After the swap: a body replaced by another screen drops the busy mark (transitionInspectorBody).
-  body.toggleAttribute("aria-busy", !locating);
+  setNearbyBusy(!locating);
 }
 
 // Starts the hold. "skeleton" also paints at once, over the placeholder app.html ships. The bound means a
@@ -882,7 +888,17 @@ function endNearbyHold() {
   clearTimeout(_nearbySkeletonTimer);
   _nearbySkeletonHold = false;
   _nearbyHoldLocating = false;
-  els.inspectorBody?.removeAttribute?.("aria-busy");
+  els.inspectorBody?.removeAttribute("aria-busy");
+}
+
+// A reader's own change to what the list shows (a rendered filter change, a radius pinch or wheel). It ends the hold
+// only where the reader is looking at a live list on Nearby that would otherwise ignore them: bare /nearby's static
+// list. A skeleton has no list to resize, so it keeps holding and the one real render uses the new filters or radius;
+// input on another screen (a place, Settings) is not about Nearby's list and leaves the hold alone.
+function endNearbyHoldForInput() {
+  if (!_nearbySkeletonHold || _nearbyHoldMode !== "static" || !_serverRenderedNearbyList) return;
+  if (!isOverviewScreenActive()) return;
+  endNearbyHold();
 }
 
 function releaseNearbySkeleton({ timedOut = false } = {}) {
@@ -892,7 +908,7 @@ function releaseNearbySkeleton({ timedOut = false } = {}) {
   if (timedOut && state.dataLoaded && typeof locationRequestPending !== "undefined" && locationRequestPending && !hasRealLocation()) {
     _nearbyHoldLocating = true;
     // Whatever is on screen is no longer "busy", including when a gesture or another screen skips the repaint.
-    els.inspectorBody?.removeAttribute?.("aria-busy");
+    els.inspectorBody?.removeAttribute("aria-busy");
     if (isOverviewScreenActive() && !state.pinchActive) paintNearbyHold();
     return;
   }
@@ -928,6 +944,8 @@ function selectOverview(animate = false) {
     if (_serverRenderedNearbyList) {
       paintNearbyHold();
       swapStaticChipsForRail();
+      // A rail tap that changed nothing leaves nothing to patch; do not let the flag leak to a later render.
+      railPatchPending = false;
       return;
     }
     _nearbyHoldMode = "skeleton";
@@ -938,6 +956,7 @@ function selectOverview(animate = false) {
   // the same list, which read as a flicker. Once a real fix lands, the list is rebuilt for real.
   if (serverRenderedNearbyListStillValid()) {
     swapStaticChipsForRail();
+    railPatchPending = false;
     return;
   }
   _serverRenderedNearbyList = false;
@@ -1381,7 +1400,7 @@ function transitionInspectorBody(newHtml, direction, onDone, { preserveScroll = 
   _serverRenderedNearbyList = false;
   els.inspectorBody.innerHTML = newHtml;
   // A new screen in the body is not the held list: it is not "busy" (paintNearbyHold sets it again for its own).
-  els.inspectorBody.removeAttribute?.("aria-busy");
+  els.inspectorBody.removeAttribute("aria-busy");
   if (typeof updateDocumentTitle === "function") updateDocumentTitle();
   if (preserveScroll) {
     // GPS/heading refreshes update the current list; only screen entry starts at the top.

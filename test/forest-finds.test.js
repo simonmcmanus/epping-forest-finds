@@ -42,6 +42,7 @@ function createElementStub(id = "") {
     addEventListener() {},
     removeEventListener() {},
     setAttribute() {},
+    removeAttribute() {},
     getAttribute() { return null; },
     querySelector() { return null; },
     querySelectorAll() { return []; },
