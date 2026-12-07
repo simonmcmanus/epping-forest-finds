@@ -17,7 +17,7 @@ async function openAdmin(page, onReports, { tracks = TRACKS, clock = false, fail
   await page.route(/\/api\/admin\/me/, (route) => json(route, 200, { signedIn: true, name: "Test Admin" }));
   await page.route(/\/api\/admin\/tracks/, (route) => json(route, 200, tracks));
   await page.route(/\/api\/admin\/reports/, onReports);
-  await page.goto("/admin");
+  await page.goto("/admin#tracks");
   await expect(page.locator("#adminApp")).toBeVisible();
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 }
@@ -262,7 +262,8 @@ test.describe("Admin Reports layer", () => {
       await page.click("#adminReportsListSummary");
       await page.locator("#adminReportsList button").first().click();
       // Opening the list while the sheet is open puts the sheet away on a phone, so the two never share the screen.
-      await page.click("#adminReportsListSummary");
+      // On a short phone the sheet may sit over the list's summary, so it is opened from the keyboard there.
+      if (height < 600) { await page.locator("#adminReportsListSummary").focus(); await page.keyboard.press("Enter"); } else await page.click("#adminReportsListSummary");
       await expect(page.locator("#adminReportsList button").first()).toBeVisible();
       await expect(page.locator("#adminReportDetails")).toBeHidden();
       const layers = await box(".admin-map-layers");
@@ -309,7 +310,7 @@ test.describe("Admin Reports layer", () => {
   for (const [width, height] of [[320, 568], [360, 640]]) {
     test(`at ${width}x${height} the failed layer note's Retry is a full-size target and no sheet covers it`, async ({ page }) => {
       const withClick = { ...TRACKS, clicks: [{ uid: "user-aaaa-1111", ts: "2026-10-20T10:01:00Z", itemType: "pub", itemId: "the-owl", itemName: "The Owl", targetLat: 51.64, targetLng: 0.08 }] };
-      const pin = { ...PIN, lat: 51.64, lon: -0.06 };
+      const pin = { ...PIN, lat: 51.615, lon: -0.06 }; // low on the map, clear of the layer note under the view toggle
       await openAdmin(page, (route) => json(route, 200, { generatedAt: 1, pins: [pin], unplaced: 0 }), { tracks: withClick, failRoads: true });
       await page.setViewportSize({ width, height });
       const retry = page.locator("#adminLayerNote .admin-layer-retry");

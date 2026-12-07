@@ -33,7 +33,7 @@ async function openAdmin(page, { layers = {}, roads, forest, expectTracks = true
   }
   await page.route(/\/api\/admin\/me/, (route) => json(route, 200, { signedIn: true, name: "Test Admin" }));
   await page.route(/\/api\/admin\/tracks/, (route) => json(route, 200, tracks()));
-  await page.goto("/admin");
+  await page.goto("/admin#tracks");
   await expect(page.locator("#adminApp")).toBeVisible();
   if (expectTracks) await expect(page.locator(".admin-user-item")).not.toHaveCount(0);
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
