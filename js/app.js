@@ -2685,34 +2685,6 @@ function zoomToCommunityCluster(cluster) {
     return;
   }
   const split = clusterSplitScale(cluster, base, ceiling);
-  // Tilted, the overlay projects about the heading-up pivot (you), which sits below the middle of the map area
-  // and drops further as the phone tilts, and the perspective pulls ahead of it together and behind it apart.
-  // A flat fit centred on the middle left the group ahead of that pivot with its members strewn off the screen.
-  // Solve the tilted fit instead (the Nearby group tap's own maths): the largest scale at which the group's
-  // members, drawn through the tilt camera about the pivot, stay inside the map area, still no less than the
-  // scale where they separate and never below the current one.
-  if (tiltActive() && state.userLocation && cluster && points.length) {
-    const rect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
-    const focus = { x: rect.x + rect.width / 2, y: rect.y + rect.height * nearbyHeadingUpFocusY(true) };
-    const bounds = points.reduce((box, point) => ({
-      minX: Math.min(box.minX, point.x), maxX: Math.max(box.maxX, point.x),
-      minY: Math.min(box.minY, point.y), maxY: Math.max(box.maxY, point.y),
-    }), { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity });
-    const origin = { x: (bounds.minX + bounds.maxX) / 2, y: (bounds.minY + bounds.maxY) / 2 };
-    // The fit's own edge cushion is dropped (the rect is grown by it): a tapped group has to separate, and a
-    // cushion on the short side below the pivot left a phone's group short of the zoom that separates it.
-    const cushion = headingUpFitMarginPx(rect);
-    const fitRect = { x: rect.x - cushion, y: rect.y - cushion, width: rect.width + cushion * 2, height: rect.height + cushion * 2 };
-    const fit = maxScaleForHeadingUpPoints(points, focus, fitRect, { projectTilt: true, originPoint: origin, useFinalBrowseState: true, excludeBehindDuringTilt: false });
-    const scale = Math.min(ceiling, Math.max(state.viewport.scale, split || 0, fit || 0));
-    moveCamera(
-      { scale, tx: focus.x - origin.x * scale, ty: focus.y - origin.y * scale },
-      OVERVIEW_TARGETS_DEFAULT_ANIMATION_MS,
-      undefined,
-      { cinematic: false, deliberate: true, focusPoint: focus },
-    );
-    return;
-  }
   fitToPoints(points, false, {
     focusVisibleArea: true,
     animate: true,
