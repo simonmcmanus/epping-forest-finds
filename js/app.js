@@ -298,7 +298,7 @@ const state = {
   searchScreenOpen: false,
   searchQuery: "",
   // The top SEARCH_HIGHLIGHT_LIMIT results for the current query, kept so the renderer can ring
-  // them on the map and the camera can frame all of them at once (updateSearchHighlight). Reset
+  // them on the map and the camera can fit all of them (updateSearchHighlight). Reset
   // to [] wherever Search stands down (setInspectorSelectionChrome, js/inspector.js).
   searchHighlightResults: [],
   farNoticeShown: false,
@@ -6285,12 +6285,13 @@ function alignHeadingUpNavigationViewport(options = {}) {
   // whenever nothing is selected, which nearbyNavigationAnchorActive() makes true throughout
   // Search too -- and via ensureOverviewTargetsVisible, which every one of this function's other
   // callers (compass ticks, filter changes, GPS fixes) ultimately routes through under the same
-  // "no selection" condition. Search never moves the camera (updateSearchHighlight only highlights;
-  // matches off the map are marked "Off the map"), so applying the ring's framing here, unconditionally
-  // and without animation, snapped an open Search back out to the Nearby ring on the next GPS fix or
-  // compass tick. That held only once there were results to frame, so it still happened between opening
-  // Search and typing, and after clearing a query. The camera stays wherever it was for as long as
-  // Search is open; leaving Search runs its own refit (goToInitialView) after the screen is closed.
+  // "no selection" condition. While Search is open the camera belongs to the search fit
+  // (fitCameraToSearchHighlights, js/map-search.js, which frames the highlighted matches after a typing
+  // pause), so applying the ring's framing here, unconditionally and without animation, snapped an open
+  // Search back out to the Nearby ring on the next GPS fix or compass tick, undoing that fit. That held
+  // only once there were results to frame, so it still happened between opening Search and typing, and
+  // after clearing a query. The camera stays wherever it was (or where the search fit put it) for as
+  // long as Search is open; leaving Search runs its own refit (goToInitialView) after the screen is closed.
   // The recentre button is a deliberate return, so it frames the ring there too.
   if (state.searchScreenOpen && !options.recentre) return false;
   // Every secondary screen (Filters, Settings, Feedback, Community) holds the camera the same way:
