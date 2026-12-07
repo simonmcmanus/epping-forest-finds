@@ -87,6 +87,9 @@ The state of the Nearby map, a selected place's map, or the map behind the Searc
 **Browse anchor / nearby anchor**
 A map point (`state.nearbyAnchor`) the user has tapped on open map ground, previewing that spot's nearby items and radius without moving the real GPS "You" dot. Any open-ground tap sets it, at any distance, from any screen that draws the walking-radius ring — Nearby, Map setup, Settings and Report alike. Cleared via the "Use my location" control in `#nearbyAnchorBar`, which is inspector chrome and so stays reachable from all four. Code term: `nearbyOrigin()` resolves to this when set, otherwise the real location.
 
+**Stars**
+What a person earns for checking trees and places (internally still `points`). The name and the one star icon are defined only in `js/points-currency.js`; see `spec-community.md`.
+
 ---
 
 ## Map Elements
@@ -158,9 +161,6 @@ The rule that the tracking store name is derived entirely from the Netlify `CONT
 
 **Explicit click / derived navigation-click**
 The two sources of click-detail records in admin. An explicit click is a `click` event sent directly by the client. A derived navigation-click is synthesised by admin from a `location` event's `navTarget` field. Admin suppresses a derived event when a matching explicit click exists for the same user/target near the same time.
-
-**Stars**
-What a person earns for checking trees and places (internally still `points`). The name and the one star icon are defined only in `js/points-currency.js`; see `spec-community.md`.
 
 **Target key**
 The aggregation key for click-detail records in admin: `<itemType>:<itemId or itemName>`.
