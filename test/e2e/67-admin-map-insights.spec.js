@@ -330,7 +330,9 @@ test.describe("Admin map insights", () => {
     await page.getByLabel("Time frame").selectOption("7");
     await expect(page.locator("#tlPlay")).toHaveText("Play");
     const range = await page.evaluate(() => { const g = tlGeometry(); return { head: tl.head, min: g.min, max: g.max }; });
-        expect(range.head === null || (range.head >= range.min && range.head <= range.max)).toBe(true);
+    expect(range.head).not.toBeNull();
+    expect(range.head).toBeGreaterThanOrEqual(range.min);
+    expect(range.head).toBeLessThanOrEqual(range.max);
   });
 
   test.describe("with reduced motion", () => {
@@ -380,9 +382,15 @@ test.describe("Admin map insights snapshots", () => {
     await expect(MAP(page)).toHaveScreenshot("admin-map-replay-paused-midday.png");
   });
 
-  test("snapshot: admin map, tracks calm precondition: key open and place labels", async ({ page }) => {
+  test("tracks view shows the key and place labels", async ({ page }) => {
     await openAdmin(page);
     await settled(page);
+    if (page.viewportSize().width <= 720) {
+      // Folded on a phone: the In view pill unfolds the card and the key.
+      await expect(page.locator("#adminKey")).not.toHaveAttribute("open", "");
+      await page.locator("#adminInViewToggle").click();
+      await page.locator("#adminKey summary").click();
+    }
     await expect(page.locator("#adminKey")).toHaveAttribute("open", "");
     expect((await counts(page)).taps).toBeGreaterThan(0);
     expect((await bubblePoint(page)).name).toBeTruthy();
@@ -428,9 +436,22 @@ test.describe("Admin map insights snapshots", () => {
   test("snapshot: admin map, in view key closed", async ({ page }) => {
     await openAdmin(page);
     await settled(page);
+    // On a phone this state is the In view card expanded with the key still folded; on desktop the key is closed by hand.
+    if (await page.locator("#adminInViewToggle").isVisible()) {
+      await page.locator("#adminInViewToggle").click();
+      await expect(page.locator("#adminInViewToggle")).toHaveAttribute("aria-expanded", "true");
+    }
     if (await page.locator("#adminKey").evaluate((el) => el.open)) await page.locator("#adminKey summary").click();
     await expect(page.locator("#adminKey")).not.toHaveAttribute("open", "");
+    await settled(page);
     await expect(MAP(page)).toHaveScreenshot("admin-map-in-view-key-closed.png");
+  });
+
+  test("snapshot: admin map, timeline idle with motion", async ({ page }) => {
+    await openAdmin(page, "#tracks", { motion: true });
+    await expect(page.locator("#tlPlay")).toHaveText("Play");
+    await settled(page);
+    await expect(MAP(page)).toHaveScreenshot("admin-map-timeline-idle-motion.png");
   });
 
   test.describe("reduced motion", () => {

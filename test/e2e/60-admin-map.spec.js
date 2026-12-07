@@ -7,7 +7,7 @@ const { skipOnboarding } = require("./helpers");
 const BOUNDS = { minLat: 51.595, maxLat: 51.730, minLng: -0.110, maxLng: 0.155 };
 const merc = (lat) => -Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI / 180) / 2)) * 180 / Math.PI;
 
-// A walk of five pings a minute apart (about 350 m a hop, a walking pace the map draws as one line) from south-west to north-east, plus a second user elsewhere.
+// A walk of five pings a minute apart (about 350 m a hop, about 21 km/h, brisk walking under the 25 km/h break, so the map draws one line) from south-west to north-east, plus a second user elsewhere.
 const WALK = [[51.640, 0.000], [51.642, 0.004], [51.644, 0.008], [51.646, 0.012], [51.648, 0.016]];
 const at = (min) => new Date(Date.parse("2026-10-22T12:00:00Z") + min * 60000).toISOString();
 const ping = (uid, min, lat, lng, extra = {}) => ({ type: "location", uid, ts: at(min), lat, lng, heading: 0, navTarget: null, ...extra });
