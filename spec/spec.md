@@ -507,7 +507,7 @@ nothing to do with the Nearby view underneath them. Implemented by the router in
 - The walking distance selector and app version are **not** shown in the nearby list.
 - Every Nearby view ends with a quiet **Something missing from here?** control (the no-location view too,
   since the walker may be standing where the list is wrong). It never changes row order or counts and
-  survives the in-place list patch. The control is at least 48px tall. It is not part of the list's
+  survives the in-place list patch. The control is at least 48px tall, centred with extra space above, and carries a small map-pin-with-plus icon beside the label (decorative, hidden from assistive tech) while staying visually quiet. It is not part of the list's
   change check.
 - Tapping it opens the report as a **full-screen modal** (fixed, covering the whole viewport on a solid
   surface, scrollable when tall, respecting the phone safe-area insets), still launched from that footer
@@ -703,6 +703,7 @@ The Search, Filter, Settings, and Feedback screens all display the same fixed ma
   implied a walk the user had never chosen. A drawn route line always means "this is the
   destination you selected".
 - The selected-location compass arrow appears only when user location and a selected navigation target exist. It lives in the inspector title row, aligned to the far right edge of the modal and roughly three times the normal title-row arrow size; no separate top-of-screen title/distance box is shown.
+- The inspector panel title (`#inspectorTitle`) is one size, 1.25rem (20px), on every screen and every viewport, with one line-height and letter-spacing. Opening a place or tree record never resizes it, so the title does not jump when a screen swaps in. Covered by `test/e2e/67-inspector-title-size.spec.js`.
 - The user radar cone is drawn on the **main canvas** in non-tilt heading-up mode so the CSS `rotate` transform keeps it aligned. The cone's centre line always points in the direction the user is facing — straight up on screen in heading-up mode (any target selected or not), or at the absolute compass heading in flat/north-up mode; it never swings to point at the selected destination (that bearing is shown by the dotted route line instead). **In 3D tilt mode** (`tiltActive()` true), the radar moves to `#overlayCanvas` and each arc point is explicitly projected through `projectCanvasPoint` (the same shared projection as overlay pins and the terrain), drawing the cone as 24 line-segment steps so it appears to lie flat on the tilted ground plane instead of as a vertical fin.
 - The user radar cone outer edge represents roughly 60 metres in front of the user's current GPS position at the current map zoom.
 - In heading-up mode (nearby or selected), all overlay pins are drawn using a **depth-sorted painter's algorithm**: clusters from all types (trees, landmarks, cows, paths, water) are collected into a single list, sorted ascending by screen Y (distant items at the top of the screen first), then drawn in that order so nearer items always paint over farther ones. The selected item is drawn last via `drawSelectedOverlay` and is always on top.

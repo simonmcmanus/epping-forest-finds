@@ -83,7 +83,7 @@ test.describe("Location and GPS — happy path", () => {
       await page.evaluate(() => { els.consentBanner.hidden = true; });
       const row = page.locator("#inspectorBody .nearest-item.is-cue");
       await expect(row).toBeVisible({ timeout: 10_000 });
-      await expect(row.locator(".nearest-cue")).toHaveText(/^A tree worth finding · find it to earn \d+ points$/);
+      await expect(row.locator(".nearest-cue")).toHaveText(/^A tree worth finding · find it to earn \d+ stars$/);
       await expect(page.locator(".nearest-cue")).toHaveCount(1);
       // The mocked overlay has been applied, so the map frame cannot precede any high-value cue.
       await page.waitForFunction(() => communityOverlay.generatedAt > 0);
@@ -214,8 +214,8 @@ test.describe("Location and GPS — happy path", () => {
       await expect(page.locator("#inspectorBody .nearest-item.is-cue")).toContainText("A tree worth finding", { timeout: 20_000 });
     });
 
-    test("the veteran tree adventure shows to everyone but mentions points only for Community testers", async ({ page }) => {
-      // Community is off for this visitor: the cue still appears, without the points.
+    test("the veteran tree adventure shows to everyone but mentions stars only for Community testers", async ({ page }) => {
+      // Community is off for this visitor: the cue still appears, without the stars.
       await page.unroute("**/api/features**");
       await page.route("**/api/features**", (route) =>
         route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ community: false }) })
@@ -229,7 +229,7 @@ test.describe("Location and GPS — happy path", () => {
       await page.evaluate(() => { els.consentBanner.hidden = true; });
       const adventure = page.locator("#inspectorBody .nearest-item.is-cue");
       await expect(adventure).toContainText("A tree worth finding", { timeout: 20_000 });
-      await expect(adventure).not.toContainText(/points/i);
+      await expect(adventure).not.toContainText(/\b(points?|stars?)\b/i);
     });
 
     test("on a train, the You marker keeps moving between GPS fixes rather than holding still and then jumping", async ({ page, context }) => {
@@ -848,6 +848,49 @@ test.describe("a slow first fix on launch", () => {
     await expect(page.locator("#consentBanner")).toBeVisible({ timeout: 15_000 });
     await expect(page.locator("#consentBanner")).toContainText("Turn on the 3D view");
     expect(await page.evaluate(() => window.__compassRequests)).toBe(0);
+  });
+
+  test("the 3D prompt does not cover the system motion prompt while a locate tap's request is pending", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.addInitScript(() => {
+      localStorage.setItem("ff-location-v1", "granted");
+      localStorage.setItem("ff-track-v1", "0");
+      window.__forestFindsGeolocationStubbed = true;
+      navigator.permissions.query = () => Promise.resolve({ state: "granted" });
+      // The launch request times out; the tap's own request then never answers, so the live watch
+      // delivers the first fix while the motion request is still open.
+      let oneShotCalls = 0;
+      navigator.geolocation.getCurrentPosition = (success, error) => {
+        oneShotCalls += 1;
+        if (oneShotCalls > 1) return;
+        setTimeout(() => error({ code: 3, TIMEOUT: 3, message: "Timeout expired" }), 50);
+      };
+      navigator.geolocation.watchPosition = (success) => {
+        window.__deliverWatchFix = () => success({
+          coords: { latitude: 51.6650, longitude: 0.0450, accuracy: 10, altitude: null, altitudeAccuracy: null, heading: null, speed: null },
+          timestamp: Date.now(),
+        });
+        return 1;
+      };
+      navigator.geolocation.clearWatch = () => {};
+      if (!window.DeviceOrientationEvent) window.DeviceOrientationEvent = class {};
+      window.__compassRequests = 0;
+      // Stays pending, like the system motion prompt while the user has not answered yet.
+      window.DeviceOrientationEvent.requestPermission = () => {
+        window.__compassRequests += 1;
+        return new Promise(() => {});
+      };
+    });
+    await page.goto("/nearby");
+    await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded === true);
+    await page.waitForFunction(() => typeof window.__deliverWatchFix === "function", null, { timeout: 15_000 });
+    await page.evaluate(() => locateUser({ initial: false }));
+    await expect.poll(() => page.evaluate(() => window.__compassRequests)).toBe(1);
+    await page.evaluate(() => window.__deliverWatchFix());
+    await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault, null, { timeout: 15_000 });
+    await page.waitForTimeout(500);
+    await expect(page.locator("#consentBanner")).not.toContainText("Turn on the 3D view");
   });
 });
 
