@@ -5504,7 +5504,10 @@ function resolveHeadingUpTargetScale(maxScale, previousScale, force = false, now
   const settleTolerance = Math.max(HEADING_UP_SCALE_SETTLE_MIN, previousScale * HEADING_UP_SCALE_SETTLE_RATIO);
 
   // While the compass is quiet, or a caller has explicitly asked for this fit, the camera
-  // goes straight there: nothing is fighting it, so there is no jitter to smooth over.
+  // goes straight there: nothing is fighting it, so there is no jitter to smooth over. The
+  // settle tolerance is not applied here: as the phone tilts, each degree moves the fit by a
+  // little, and absorbing sub-2% moves held the zoom for a few degrees and then jumped, which
+  // read as a stutter. Settle absorption stays on the eased path, where the sensor is noisy.
   // force=true is explicit navigation (returning from the filter screen's wide survey view
   // back to the nearby screen, committing a selection), where the whole point is that the
   // requested framing takes effect.
@@ -5517,7 +5520,6 @@ function resolveHeadingUpTargetScale(maxScale, previousScale, force = false, now
   if (force || urgent || !headingUpCompassSensorActive(now)) {
     state.headingUpScaleEaseAt = null;
     state.headingUpScaleEasing = false;
-    if (Math.abs(previousScale - nextScale) <= settleTolerance) return previousScale;
     return nextScale;
   }
 
@@ -5705,7 +5707,12 @@ function maxScaleForHeadingUpPoints(points, focus, focusRect, options = {}) {
   // isBehindTiltHeading's spec note), so maxHeadingUpNavigationScale passes
   // excludeBehindDuringTilt: false to keep the fit actually framing them even when
   // they're behind the user's current heading.
-  const excludeBehindDuringTilt = Boolean(state.map3dEnabled) && options.excludeBehindDuringTilt !== false;
+  // An explicit request (the first-person Nearby fit, which pivots on you) excludes the behind half
+  // whether or not full 3D is on: its ahead-only fit is what frames the things in front of you.
+  // Callers that do not ask keep the 3D-only default.
+  const excludeBehindDuringTilt = options.excludeBehindDuringTilt === undefined
+    ? Boolean(state.map3dEnabled)
+    : options.excludeBehindDuringTilt !== false;
   // The point the camera will place at `focus`, which every constraint below measures its
   // point offsets from. It has to be the same point alignHeadingUpNavigationViewport
   // translates to `focus`, or the fit solves one framing and the camera applies another:
