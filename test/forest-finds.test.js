@@ -18683,18 +18683,72 @@ test("with reduced motion the total updates at once with a brief highlight, no c
   });
 });
 
+const chipAnimations = (fx) => fx.animations.filter((a) => a.node.parent === fx.layer && a.node.className !== "points-hud-star");
+const starAnimations = (fx) => fx.animations.filter((a) => a.node.className === "points-hud-star");
+
 test("a verify sends four stars along with the chip, which reach the total as it lands and leave nothing behind", async () => {
   await withPointsHud(async (fx) => {
     fx.setScore(4);
     app.pointsHudSync();
     await fx.submit({ target: "tree:1", status: "VERIFIED" });
     assert.equal(fx.stars().length, 4);
-    const ends = fx.animations.filter((a) => a.node.className === "points-hud-star").map((a) => a.node);
-    assert.equal(ends.length, 4);
-    fx.animations.filter((a) => a.node.parent === fx.layer).forEach((a) => a.finish());
+    const chipDuration = chipAnimations(fx)[0].options.duration;
+    const stars = starAnimations(fx);
+    assert.equal(stars.length, 4);
+    stars.forEach((a, i) => {
+      assert.ok(a.options.delay > 0, `star ${i} leaves the button a moment after the chip`);
+      assert.ok(Math.abs(a.options.delay + a.options.duration - chipDuration) < 0.001, `star ${i} arrives at the instant the chip does`);
+      if (i) assert.ok(a.options.delay > stars[i - 1].options.delay, `star ${i} leaves after star ${i - 1}`);
+    });
+    chipAnimations(fx).forEach((a) => a.finish());
+    stars.forEach((a) => a.finish());
     assert.equal(fx.stars().length, 0, "the stars remove themselves");
     fx.settle();
     assert.equal(fx.shown(), "5");
+  });
+});
+
+test("the first-location adventure sends six stars, all arriving with the chip", async () => {
+  await withPointsHud(async (fx) => {
+    app.pointsHudSync();
+    await fx.submit({ target: "tree:1", status: "VERIFIED", adventure: true });
+    assert.deepEqual(chipTexts(fx), ["+10"]);
+    assert.equal(fx.stars().length, 6);
+    const chipDuration = chipAnimations(fx)[0].options.duration;
+    starAnimations(fx).forEach((a, i) => assert.ok(Math.abs(a.options.delay + a.options.duration - chipDuration) < 0.001, `star ${i} arrives with the chip`));
+    fx.settle();
+    assert.equal(fx.stars().length, 0);
+  });
+});
+
+test("the score digits pulse when the chip lands and again when the count-up settles", async () => {
+  await withPointsHud(async (fx) => {
+    fx.setScore(4);
+    app.pointsHudSync();
+    await fx.submit({ target: "tree:1", status: "VERIFIED" });
+    const pulses = () => fx.animations.filter((a) => a.node === fx.num);
+    assert.equal(pulses().length, 0, "no pulse while the chip is in the air");
+    chipAnimations(fx).forEach((a) => a.finish());
+    assert.equal(pulses().length, 1, "the digits pulse as the chip lands");
+    fx.settle();
+    assert.equal(fx.shown(), "5");
+    assert.equal(pulses().length, 2, "and pulse again as the number settles on its final value");
+  });
+});
+
+test("cancelling a celebration mid-flight, or verifying rapidly, leaves no stars behind", async () => {
+  await withPointsHud(async (fx) => {
+    app.pointsHudSync();
+    await fx.submit({ target: "tree:1", status: "VERIFIED" });
+    assert.equal(fx.stars().length, 4);
+    app.pointsHudCancelAll();
+    assert.equal(fx.stars().length, 0, "cancelling removes the stars");
+    assert.equal(fx.chips().length, 0, "and the chip");
+    for (const tree of ["tree:2", "tree:3", "tree:4"]) await fx.submit({ target: tree, status: "VERIFIED" });
+    assert.equal(fx.stars().length, 12, "each rapid verify sends its own stars");
+    app.pointsHudCancelAll();
+    assert.equal(fx.stars().length, 0, "cancelling empties the layer of stars");
+    assert.equal(fx.layer.children.length, 0);
   });
 });
 
