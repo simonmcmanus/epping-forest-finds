@@ -18813,6 +18813,38 @@ test("the first-location adventure sends the ordinary four stars with its provis
   });
 });
 
+test("a +10 reward the server confirmed shows the +10 chip, the big burst of six stars and sixty pieces, and a count up to the confirmed total", async () => {
+  await withPointsHud(async (fx) => {
+    fx.setScore(3);
+    app.pointsHudSync();
+    fx.setScore(13, Date.now() + 1e9); // the server's score now holds the +10
+    assert.equal(app.pointsHudCelebrate({ points: 10 }), true);
+    assert.deepEqual(chipTexts(fx), ["+10"]);
+    assert.equal(fx.stars().length, 6);
+    fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-star")).finish();
+    assert.equal(fx.pieces().length, 60, "a bigger burst than the +1's 40 pieces");
+    fx.settle();
+    assert.equal(fx.shown(), "13");
+    assert.equal(fx.accessibleText(), "13 stars");
+  });
+});
+
+test("an adventure check shows the provisional +1 and then climbs to the total the server confirms", async () => {
+  await withPointsHud(async (fx) => {
+    fx.setScore(3);
+    app.pointsHudSync();
+    await fx.submit({ target: "tree:1", status: "VERIFIED", adventure: true });
+    fx.settle();
+    assert.equal(fx.shown(), "4", "only the verify point is counted before the server answers");
+    await fx.outboxDrained(); // the report is delivered
+    fx.setScore(13, Date.now() + 1e9); // the server confirmed the adventure's +10
+    app.pointsHudSync();
+    fx.settle();
+    assert.equal(fx.shown(), "13", "the score the server confirmed replaces the provisional one");
+    assert.equal(fx.accessibleText(), "13 stars");
+  });
+});
+
 test("the score digits pulse when the chip lands and again when the count-up settles", async () => {
   await withPointsHud(async (fx) => {
     fx.setScore(4);
