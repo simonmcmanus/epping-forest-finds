@@ -24,15 +24,35 @@ async function prepare(page) {
     const stub = { getCurrentPosition: (ok, err) => { window.__geo.push({ ok, err }); }, watchPosition: () => 1, clearWatch() {} };
     Object.defineProperty(navigator, "geolocation", { value: stub, configurable: true });
     window.__listRenders = 0;
+    // Diagnostics for a count mismatch (see expectRenders): who wrote the Nearby list, and when.
+    window.__renderLog = [];
+    window.__listRenderTimes = [];
     document.addEventListener("DOMContentLoaded", () => {
+      const body = document.getElementById("inspectorBody");
+      for (const name of ["selectOverview", "transitionInspectorBody", "patchOverviewBody", "showNearbyLocatingState", "releaseNearbySkeleton", "nearbyCueRequest"]) {
+        const original = window[name];
+        if (typeof original !== "function") continue;
+        window[name] = function (...args) {
+          window.__renderLog.push({
+            fakeNow: Date.now(), name,
+            stack: new Error().stack.split("\n").slice(2, 7).map((line) => line.trim()).join(" | "),
+            busy: body.getAttribute("aria-busy"),
+            hold: typeof nearbySkeletonHolding === "function" ? nearbySkeletonHolding() : null,
+          });
+          return original.apply(this, args);
+        };
+      }
       new MutationObserver((records) => {
         for (const record of records) {
           for (const node of record.addedNodes) {
             if (node.nodeType === 1 && (node.matches(".nearest-list") || node.querySelector(".nearest-list"))
-              && !node.closest(".nearby-skeleton") && !node.matches(".nearby-skeleton")) window.__listRenders += 1;
+              && !node.closest(".nearby-skeleton") && !node.matches(".nearby-skeleton")) {
+              window.__listRenders += 1;
+              window.__listRenderTimes.push({ fakeNow: Date.now(), perf: performance.now(), rows: node.querySelectorAll(".nearest-item").length });
+            }
           }
         }
-      }).observe(document.getElementById("inspectorBody"), { childList: true, subtree: true });
+      }).observe(body, { childList: true, subtree: true });
     });
   });
   await skipOnboarding(page);
@@ -71,7 +91,21 @@ async function advanceUntil(page, check, stepMs = 100) {
 }
 
 const rowsVisible = (page) => page.evaluate(() => document.querySelectorAll("#inspectorBody .nearest-item").length > 0);
-const renders = (page) => page.evaluate(() => window.__listRenders);
+// Asserts how many times a Nearby list was drawn; a mismatch reports who rendered and when, so a failure on a
+// machine we cannot inspect explains itself.
+async function expectRenders(page, expected) {
+  const seen = await page.evaluate(() => ({ count: window.__listRenders, times: window.__listRenderTimes, log: window.__renderLog }));
+  if (seen.count !== expected) {
+    throw new Error(`expected ${expected} list render(s), saw ${seen.count}. renders: ${JSON.stringify(seen.times)}. calls: ${JSON.stringify(seen.log)}`);
+  }
+}
+
+async function expectNoPendingCue(page) {
+  const seen = await page.evaluate(() => ({ cue: nearbyCue ? { kind: nearbyCue.kind, type: nearbyCue.type, key: nearbyCue.key, shown: nearbyCue.shown } : null, times: window.__listRenderTimes, log: window.__renderLog }));
+  if (seen.cue !== null) {
+    throw new Error(`expected no pending cue, found ${JSON.stringify(seen.cue)}. renders: ${JSON.stringify(seen.times)}. calls: ${JSON.stringify(seen.log)}`);
+  }
+}
 const fix = (page) => page.evaluate((f) => window.__geo[0].ok({ coords: f, timestamp: Date.now() }), FOREST_FIX);
 
 test.describe("Nearby loading hold", () => {
@@ -81,14 +115,14 @@ test.describe("Nearby loading hold", () => {
     await freezeAtPendingLocation(page);
     await expect(page.locator("#inspectorBody")).toHaveAttribute("aria-busy", "true");
     await letDatasetsArrive(page);
-    expect(await renders(page)).toBe(0);
+    await expectRenders(page, 0);
 
     await fix(page);
     await advanceUntil(page, () => page.evaluate(() => !document.getElementById("inspectorBody").hasAttribute("aria-busy")));
     await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
     await expect(page.locator("#inspectorBody .nearby-skeleton")).toHaveCount(0);
     await page.clock.runFor(3000);
-    expect(await renders(page)).toBe(1);
+    await expectRenders(page, 1);
   });
 
   test("a fix that lands before the nearest trees does not draw a list that the trees then reorder", async ({ page }) => {
@@ -101,7 +135,7 @@ test.describe("Nearby loading hold", () => {
     await page.clock.runFor(500);
     await expect(page.locator("#inspectorBody .nearby-skeleton")).toBeVisible();
     await expect(page.locator("#inspectorBody .nearest-item")).toHaveCount(0);
-    expect(await renders(page)).toBe(0);
+    await expectRenders(page, 0);
 
     release();
     // 2ms steps: the trees must land well inside the 2s wait, however long the fetch takes in real time.
@@ -109,7 +143,7 @@ test.describe("Nearby loading hold", () => {
     await expect(page.locator("#inspectorBody .nearby-skeleton")).toHaveCount(0);
     const order = await page.evaluate(() => [...document.querySelectorAll("#inspectorBody .nearest-item")].map((el) => el.getAttribute("data-overview-key")));
     await page.clock.runFor(3000);
-    expect(await renders(page)).toBe(1);
+    await expectRenders(page, 1);
     expect(await page.evaluate(() => [...document.querySelectorAll("#inspectorBody .nearest-item")].map((el) => el.getAttribute("data-overview-key")))).toEqual(order);
   });
 
@@ -141,13 +175,13 @@ test.describe("Nearby loading hold", () => {
     expect(radiusAfter, "the wheel changed the walking radius").not.toBe(radiusBefore);
     await expect(page.locator("#inspectorBody .nearby-skeleton")).toBeVisible();
     await expect(page.locator("#inspectorBody")).toHaveAttribute("aria-busy", "true");
-    expect(await renders(page)).toBe(0);
+    await expectRenders(page, 0);
     await fix(page);
     await advanceUntil(page, () => rowsVisible(page));
     await expect(page.locator("#inspectorBody .nearby-skeleton")).toHaveCount(0);
     await expect(page.locator("#inspectorBody")).not.toHaveAttribute("aria-busy", "true");
     await page.clock.runFor(3000);
-    expect(await renders(page)).toBe(1);
+    await expectRenders(page, 1);
     // The one real render is at the radius the reader chose.
     expect(await page.evaluate(() => state.walkingDistanceMinutes)).toBe(radiusAfter);
     await expect(page.locator("#inspectorType")).not.toHaveText(headingBefore);
@@ -174,13 +208,13 @@ test.describe("Nearby loading hold", () => {
     await expect(page.locator("#inspectorBody .nearby-locating")).toBeVisible();
     await expect(page.locator("#inspectorBody .nearby-skeleton")).toHaveCount(0);
     await expect(page.locator("#inspectorBody .nearest-item")).toHaveCount(0);
-    expect(await renders(page)).toBe(0);
+    await expectRenders(page, 0);
 
     await fix(page);
     await advanceUntil(page, () => rowsVisible(page));
     await expect(page.locator("#inspectorBody .nearby-locating")).toHaveCount(0);
     await page.clock.runFor(3000);
-    expect(await renders(page)).toBe(1);
+    await expectRenders(page, 1);
   });
 
   test("a refused location falls straight through to the real list", async ({ page }) => {
@@ -325,13 +359,13 @@ test.describe("Nearby loading hold on the static index", () => {
     await expect(page.locator("#inspectorType")).not.toHaveText(headingBefore);
     await expect(page.locator("#inspectorType")).toContainText(/within \d+ min walk/);
     await expect(page.locator("#inspectorBody")).not.toHaveAttribute("aria-busy", "true");
-    expect(await renders(page)).toBe(1);
+    await expectRenders(page, 1);
     // The fix then lands. The fixture fix sits at the stand-in's own spot, so the list is unchanged and no new list is
     // drawn (a fix elsewhere could add one render: the accepted trade-off, never a stale-radius list).
     await fix(page);
     await advanceUntil(page, () => page.evaluate(() => !!window.__geo[0] && state.userLocation && !state.userLocation.isDefault));
     await page.clock.runFor(3000);
-    expect(await renders(page)).toBe(1);
+    await expectRenders(page, 1);
     await expect(page.locator("#inspectorBody")).not.toHaveAttribute("aria-busy", "true");
   });
 
@@ -363,7 +397,7 @@ test.describe("Nearby loading hold on the static index", () => {
       await page.clock.runFor(2000);
       expect(await page.evaluate(() => state.walkingDistanceMinutes), "the gesture changed the walking radius").not.toBe(radiusBefore);
       await expect(page.locator("#inspectorBody")).not.toHaveAttribute("aria-busy", "true");
-      expect(await renders(page)).toBe(1);
+      await expectRenders(page, 1);
     });
   }
 
@@ -381,11 +415,11 @@ test.describe("Nearby loading hold on the static index", () => {
     await advanceUntil(page, () => page.evaluate(() => document.getElementById("inspectorTitle").textContent === "Nearby"
       && !document.querySelector("#inspectorBody .settings-form")));
     await expect(page.locator("#inspectorBody .nearby-skeleton")).toBeVisible();
-    expect(await renders(page)).toBe(0);
+    await expectRenders(page, 0);
     await fix(page);
     await advanceUntil(page, () => page.evaluate(() => !document.querySelector("#inspectorBody .nearby-skeleton") && document.querySelector("#inspectorBody .nearest-item") !== null));
     await page.clock.runFor(3000);
-    expect(await renders(page)).toBe(1);
+    await expectRenders(page, 1);
     await expect(page.locator("#inspectorBody")).not.toHaveAttribute("aria-busy", "true");
   });
 
@@ -399,7 +433,7 @@ test.describe("Nearby loading hold on the static index", () => {
     await expect(page.locator("#inspectorBody")).not.toHaveAttribute("aria-busy", "true");
     await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
     await expect(page.locator("#inspectorBody .nearest-list")).toHaveCSS("opacity", "1");
-    expect(await renders(page)).toBe(0);
+    await expectRenders(page, 0);
   });
 
   test("a map-data failure shows the load-failure message and leaves nothing busy", async ({ page }) => {
@@ -510,7 +544,7 @@ test.describe("Nearby cues asked for during the hold", () => {
     // Position is known but the hold is still waiting for the trees (inside its 2s): the invitation is asked for now.
     await page.evaluate(() => adventureMaybeShow());
     await expect(page.locator("#inspectorBody .nearby-skeleton")).toBeVisible();
-    expect(await renders(page)).toBe(0);
+    await expectRenders(page, 0);
     releaseTrees();
     await advanceUntil(page, () => page.evaluate(() => document.querySelector("#inspectorBody .nearest-item.is-cue") !== null), 2);
     expect(await page.evaluate(() => localStorage.getItem("ff-tree-adventure-seen-v1"))).toBe("1");
@@ -530,7 +564,7 @@ test.describe("Nearby cues asked for during the hold", () => {
     await fix(page);
     await advanceUntil(page, () => rowsVisible(page));
     await page.clock.runFor(1000);
-    expect(await page.evaluate(() => nearbyCue)).toBeNull();
+    await expectNoPendingCue(page);
     await expect(page.locator("#inspectorBody .nearest-cue")).toHaveCount(0);
   });
 });
