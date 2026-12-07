@@ -632,6 +632,8 @@ const BOOT_GEOLOCATION_TIMEOUT_MS = 20000;
 // honouring that timeout -- someone who has already granted location is answered
 // long before this fires.
 const BOOT_LOCATION_TIMEOUT_MS = BOOT_GEOLOCATION_TIMEOUT_MS + 2000;
+// How long the Nearby skeleton waits for the tree chunks once position has settled (see boot).
+const NEARBY_SKELETON_TREE_WAIT_MS = 2000;
 
 // The live watch can deliver the page's first real fix when the one-shot request failed or timed out
 // (boot's success branch never ran). Set once that first fix has had its motion setup.
@@ -733,6 +735,13 @@ async function boot() {
   // Before initRouter(), so the landing history entry already carries the place's URL.
   const restoredLastPlace = restoreLastPlaceUrl();
   initRouter();
+  // A plain Nearby launch holds its list until position and data settle (see beginNearbySkeleton): a skeleton
+  // over app.html's placeholder, or bare /nearby's own static list kept as drawn. Launches whose own content is
+  // real and specific (landings, places, other screens) skip it.
+  if (!findLandingSlug() && !isLandingPageArrival() && routeValueFromLocation() === "" && !isNearbyCategoryLandingPath()) {
+    if (_staticNearbyIndex) { if (_serverRenderedNearbyList) beginNearbySkeleton("static"); }
+    else beginNearbySkeleton("skeleton");
+  }
   // Keep the launch route available while the first GPS fix is arriving. applyLocationFix()
   // normally clears a live selection because locating from an already-open detail view returns
   // to Nearby, but a deep link must keep naming the screen the reader opened.
@@ -1044,6 +1053,12 @@ async function boot() {
       if (!locationRequestPending && !hasRealLocation()) setLoadStep("location", "error");
       await revealNoRealLocation({ locationAlreadyAsked, locationBlocked });
     }
+    // Position is settled (a fix, a refusal or no request). The nearest trees arrive in chunks that
+    // reorder the list, so give them a short bound before the one real render replaces the skeleton.
+    Promise.race([
+      Promise.all([mapData.treePromise, mapData.placesPromise]).catch(() => {}),
+      new Promise((resolve) => setTimeout(resolve, NEARBY_SKELETON_TREE_WAIT_MS)),
+    ]).then(() => releaseNearbySkeleton());
     showFilterHintIfFirstVisit();
 
     // Everything above was served from the service worker's caches on a return visit, which
@@ -1057,6 +1072,7 @@ async function boot() {
   } catch (error) {
     console.error(error);
     hideWithFade(els.loadingOverlay);
+    endNearbyHold();
     if (els.inspectorBody) {
       els.inspectorBody.innerHTML = `<p class="empty">Could not fully load map data. Try a hard refresh. If running locally, make sure the server is started from this folder.</p>`;
     }
@@ -1234,6 +1250,8 @@ function locateUser({ initial, preserveSelection = false }) {
   // A request that can change an empty Nearby list, or a landing's own list, shows a loading state in
   // its place rather than leaving the list blank or unchanged until the fix arrives. A list already
   // full of finds stays put. A refusal below restores the list.
+  // The reader's own request ends any boot hold: the fix that answers it must draw the list at once.
+  if (!initial) endNearbyHold();
   const landingRequest = !initial && isNearbyCategoryLandingPath() && isOverviewScreenActive();
   const listIsEmpty = isOverviewScreenActive() && !els.inspectorBody?.querySelector(".nearest-item");
   const showsLoadingState = landingRequest || listIsEmpty;
@@ -2384,6 +2402,9 @@ function setOverviewFilters(nextFilters, { persist = true, render = true, railTa
   const sanitizedFilters = sanitizeOverviewFilters(nextFilters);
   const filtersChanged = previousFilters.length !== sanitizedFilters.length
     || previousFilters.some((filterKey, index) => filterKey !== sanitizedFilters[index]);
+  // A change the reader makes to the live static list applies at once (see endNearbyHoldForInput); boot's own
+  // quiet calls pass render:false and do not.
+  if (render && filtersChanged) endNearbyHoldForInput();
   // Capture the currently visible pin set before changing state so the canvas renderer can
   // animate additions and removals by item identity. Initial boot calls this with render:false;
   // that path should remain a quiet data/setup render rather than replaying a filter animation.
