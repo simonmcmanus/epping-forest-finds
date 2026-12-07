@@ -862,6 +862,7 @@ button.settings-toggle.has-update::after {
   font-variant-numeric: tabular-nums;
 }
 
+.nav-points-star-slot { display: contents; }
 .nav-points-star {
   width: 11px;
   height: 11px;
@@ -2009,6 +2010,9 @@ textarea.report-textarea {
   font-size: 0.78rem; font-weight: 800; line-height: 1.5; color: var(--c-reward-ink);
   background: var(--c-reward-tint); box-shadow: inset 0 0 0 1px var(--c-reward-ring);
 }
+/* The one star (js/points-currency.js) after the chip's number: sized to the text, sitting on its baseline. */
+.community-points-chip-star { flex: none; width: 0.9em; height: 0.9em; margin-left: 2px; position: relative; top: -0.04em; }
+.community-points-chip-word { margin-left: 3px; white-space: nowrap; }
 .community-points-chip.is-zero { color: var(--muted); background: #eef1ec; box-shadow: inset 0 0 0 1px rgba(23, 34, 30, 0.12); }
 
 /* The "+N" chip that flies from the pressed button to the nav's points total (js/points-hud.js): the points chip,
@@ -2210,7 +2214,7 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-high-value-note { color: var(--ink); line-height: 1.3; }
 .community-verify-note { margin: 8px 0 0; font-size: 0.82rem; line-height: 1.3; font-weight: 500; color: var(--ink); }
 .community-points-inline { display: inline-flex; align-items: baseline; gap: 3px; white-space: nowrap; }
-.community-points-star { width: 0.95em; height: 0.95em; flex: none; align-self: center; fill: currentColor; color: var(--c-reward-ink); }
+.community-points-star { width: 0.95em; height: 0.95em; flex: none; align-self: center; color: var(--c-reward-ink); }
 .community-points-chip .community-points-star { margin-right: 3px; }
 .community-points-chip.is-zero .community-points-star { color: var(--muted); }
 .community-quiet-subrow { display: flow-root; min-width: 0; }
@@ -2220,6 +2224,8 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-quiet-subrow .community-points-chip { box-sizing: border-box; min-height: 27px; margin: 0; padding: 0 6px; font-size: 0.8125rem; line-height: 1; white-space: nowrap; }
 .community-quiet-subrow .community-points-chip .community-points-star { width: 14px; height: 14px; margin-right: 3px; }
 .community-quiet-subrow:has(.community-high-value-lead) small::first-line { line-height: 27px; }
+/* On the narrowest phones the folded chip keeps only "up to +2" and its star (the aria-label still says "stars") so the row stays within three lines. */
+@media (max-width: 359px) { .community-quiet-subrow .community-points-chip-word { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } }
 .community-status-problem-chip { border-color: #d9a21b; background: var(--gold-tint); color: #5c4600; }
 .community-place-confirmed-marker { display: flex; align-items: center; gap: 7px; margin: 6px 0 12px; padding: 7px 9px; border: 1px solid rgba(var(--forest-rgb), 0.18); border-radius: 8px; background: #f1f7f2; color: var(--action-solid); font-size: 0.78rem; font-weight: 700; line-height: 1.25; }
 .community-place-confirmed-marker .community-icon { width: 16px; height: 16px; flex: none; }
@@ -2424,11 +2430,27 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 }
 
 /* The Nearby footer control is a primary touch target at the foot of a long list. */
-.nearby-missing-footer > .report-issue-toggle {
-  min-height: 48px;
-  padding: 12px 8px;
-  margin-left: -8px;
+.nearby-missing-footer {
+  margin-top: 20px;
+  padding-top: 8px;
+  padding-bottom: 8px;
+  display: flex;
+  justify-content: center;
 }
+
+.nearby-missing-footer > .report-issue-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 12px 16px;
+  border-radius: 999px;
+  text-decoration: none;
+}
+
+.nearby-missing-footer > .report-issue-toggle:hover { background: rgba(0, 0, 0, 0.04); }
+.nearby-missing-footer > .report-issue-toggle:focus-visible { outline: 2px solid var(--forest, currentColor); outline-offset: 2px; }
+.nearby-missing-icon { width: 18px; height: 18px; flex-shrink: 0; display: block; }
 
 .nearby-missing-tag { min-height: 44px; }
 
@@ -2921,6 +2943,7 @@ dd {
 .community-find-points[hidden] { display: none; }
 .community-find-points p { margin: 0 0 4px; }
 .community-find-total strong { font-size: 0.95rem; }
+.community-find-total-star { width: 1em; height: 1em; margin-right: 4px; vertical-align: -0.12em; color: var(--c-reward-ink); }
 .community-find-none, .community-find-later-title { color: var(--muted); }
 .community-find-later-title { font-weight: 700; margin-top: 6px; }
 .community-find-reasons { list-style: none; margin: 0 0 4px; padding: 0; display: grid; gap: 3px; }
@@ -2953,6 +2976,8 @@ dd {
 .community-account .community-recover { margin: 0 0 10px; }
 .community-rank-text { flex: 1; min-width: 0; }
 .community-points-big { display: grid; justify-items: end; line-height: 1; }
+.community-points-big-row { display: inline-flex; align-items: center; gap: 4px; }
+.community-points-big-star { flex: none; width: 1.6rem; height: 1.6rem; color: var(--tree); }
 .community-points-big strong { font-size: 2.1rem; font-weight: 800; color: var(--tree); }
 .community-points-big span { margin-top: 3px; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
 .community-badge-chip { width: 40px; height: 40px; color: var(--c-reward-ink); background: radial-gradient(circle at 35% 30%, #fff, var(--c-reward-tint)); box-shadow: inset 0 0 0 2px var(--c-reward), var(--c-lift); }
@@ -4009,3 +4034,16 @@ body.nearby-missing-open { overflow: hidden; }
 .community-signout:focus-visible { outline: 2px solid var(--tree); outline-offset: 2px; border-radius: 6px; }
 .inspector-title-section:has(.community-signout:not([hidden])) { padding-right: 84px; }
 .community-account-line[hidden] { display: none; }
+
+/* The shared star (js/points-currency.js) has a gold centre, the same reward gold as the chips; its outline stays the
+   text colour. At zero (the pill's and the chip's muted state) the centre is a faint wash of the muted text colour. */
+.nav-points-star,
+.community-points-star,
+.community-points-chip-star,
+.community-points-big-star,
+.community-find-total-star { fill: var(--c-reward); }
+.nav-points-body.is-zero .nav-points-star,
+.community-points-chip.is-zero .community-points-chip-star,
+.community-points-chip.is-zero .community-points-star,
+.community-points-big.is-zero .community-points-big-star,
+.community-find-total.is-zero .community-find-total-star { fill: currentColor; fill-opacity: 0.2; }
