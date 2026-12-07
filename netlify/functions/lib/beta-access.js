@@ -97,10 +97,12 @@ async function redeem(store, session, value) {
   if (!record) return { ok: false, status: 404, error: INVALID };
   if (await revokedAtOf(store, code, record)) return WITHDRAWN;
   const used = { ok: false, status: 409, error: "That beta link has already been used." };
-  // A used code is used for everyone, including the account that claimed it; its access is left as it is.
-  // Only the holder, who still has a valid grant, is told so (member: true), so the page can send them on. Grants nothing.
-  if (record.claimedBy && (record.claimedBy !== account || (await betaMember(store, session)))) {
-    return record.claimedBy === account ? { ...used, member: true } : used;
+  // A used code is used for everyone, including the account that claimed it; access is left as it is.
+  // Anyone who already holds a valid grant (through this code or another) is told so (member: true), so the page
+  // can send them on. Grants and writes nothing. The revoke check above stays first, so a revoked code is never member.
+  if (record.claimedBy) {
+    if (await betaMember(store, session)) return { ...used, member: true };
+    if (record.claimedBy !== account) return used;
   }
   // The claimant whose grant never finished writing (a store error after the claim) retries the same link and is granted.
   if (record.claimedBy) return grant(store, account, code, used);

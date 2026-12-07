@@ -456,7 +456,7 @@ function drawOverlay() {
   if (isTilted) drawUserRadarOverlayTilted(ctx);
   else drawUserRadarOverlay(ctx, toScreen);
   // Keep the limit colour above the radar wash, below the pins and labels.
-  const radiusGeometry = walkingRadiusScreenGeometry(true);
+  const radiusGeometry = walkingRingHiddenOnScreen() ? null : walkingRadiusScreenGeometry(true);
   if (radiusGeometry) {
     const { center, radiusPx, tilted, dpr } = radiusGeometry;
     drawWalkingRadiusLimitFeedback(ctx, center, radiusPx, tilted, dpr);
@@ -1558,6 +1558,10 @@ function walkingRadiusScreenGeometry(overlay = false) {
 const RING_FADE_MS = 200;
 const _ringFade = { from: 1, to: 1, startedAt: 0, duration: 0 };
 
+function walkingRingHiddenOnScreen() {
+  return typeof communityScreenOpen === "function" && communityScreenOpen();
+}
+
 function walkingRingOpacity(now = performance.now()) {
   const fade = _ringFade;
   if (!fade.duration) return fade.to;
@@ -1581,6 +1585,9 @@ function fadeWalkingRingTo(to, fullDurationMs = RING_FADE_MS, now = performance.
 }
 
 function drawWalkingRadius(ctx) {
+  // The Community screen has no walking-radius ring. The fade state is left alone, so the ring
+  // is back, at the opacity it had, on the next screen.
+  if (walkingRingHiddenOnScreen()) return;
   const opacity = walkingRingOpacity();
   if (walkingRingFadeInProgress()) requestDraw();
   if (!(opacity > 0.004)) return;
@@ -2383,14 +2390,18 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false) {
 // members already split there, and null when they never do within the range (members on one
 // spot, say), in which case the caller keeps its ordinary fit.
 const CLUSTER_SPLIT_SEARCH_STEPS = 12;
-function clusterSplitScale(group, minScale, maxScale) {
+// `probeAt(scale, run)` swaps in another projection for the what-if builds: it calls
+// run(toScreen, tilted) with the group projected at `scale` the way the live map would draw it (the
+// Community tap passes the tilted camera, which the flat default does not match).
+function clusterSplitScale(group, minScale, maxScale, probeAt = null) {
   const byType = clusterItemsByType(group);
   const count = Object.values(byType).reduce((sum, list) => sum + list.length, 0);
   if (count < 2 || !(minScale > 0) || !(maxScale >= minScale)) return null;
   const stillOneMarker = (scale) => {
     const key = "cluster-split-probe";
     _markerMemory.delete(key);
-    const markers = groupMapMarkers(byType, (p) => ({ x: p.x * scale, y: p.y * scale }), key);
+    const build = (toScreen, tilted) => groupMapMarkers(byType, toScreen, key, tilted);
+    const markers = probeAt ? probeAt(scale, build) : build((p) => ({ x: p.x * scale, y: p.y * scale }), false);
     _markerMemory.delete(key);
     return markers.length === 1;
   };
@@ -3298,7 +3309,7 @@ function panReachKey() {
 // secondary screen.
 function panReachActive() {
   return Boolean(state.freePan && state.panReach && !state.showAllOutsideRadius
-    && !state.clusterExpanded && !secondaryScreenActive());
+    && !state.clusterExpanded && !secondaryScreenActive() && !selectedCompassTarget());
 }
 
 function nearbyIconLookupCacheKey(reachesPastRing) {
