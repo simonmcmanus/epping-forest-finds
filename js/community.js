@@ -2090,7 +2090,7 @@ async function communityRefreshScore(force = true) {
       if (Date.now() - at < COMMUNITY_SCORE_MAX_AGE_MS) return;
     }
     localStorage.setItem(communityScoped(COMMUNITY_SCORE_AT_KEY), String(Date.now()));
-    const response = await fetch(`${COMMUNITY_OVERLAY_URL}?me=${encodeURIComponent(communityDeviceId())}`);
+    const response = await fetch(`${COMMUNITY_OVERLAY_URL}?me=${encodeURIComponent(communityDeviceId())}`, { signal: AbortSignal.timeout(6000) });
     if (!response.ok) return;
     const score = await response.json();
     localStorage.setItem(communityScoped(COMMUNITY_SCORE_KEY), JSON.stringify(score));
@@ -2141,7 +2141,7 @@ function communityRecoveryHtml() {
 
 // Adopt the reports the server holds for the restored id, so the log shows them again.
 async function communityAdoptServerReports(deviceId) {
-  const response = await fetch(`${COMMUNITY_OVERLAY_URL}?me=${encodeURIComponent(deviceId)}&list=1`);
+  const response = await fetch(`${COMMUNITY_OVERLAY_URL}?me=${encodeURIComponent(deviceId)}&list=1`, { signal: AbortSignal.timeout(6000) });
   if (!response.ok) return 0;
   const data = await response.json();
   const local = {};
@@ -3006,6 +3006,29 @@ function communityFindAddedTree(tag) {
   return mark ? communityAddedTreeItem(mark) : null;
 }
 
+// The location a single community map mark stands for, as a selection ({ type, item }) the inspector can open,
+// or null when the mark has nothing to open (a coordinate-only place, an untagged added tree, or a record no longer in the data).
+function communityMarkLocation(mark) {
+  const key = String((mark && mark.key) || "");
+  if (key.startsWith("tree:")) {
+    const tree = findTreeByHashKey(`r${key.slice(5)}`);
+    return tree ? { type: "tree", item: tree } : null;
+  }
+  if (key.startsWith("place:id:")) {
+    const place = findPlaceByHashKey(key.slice("place:".length));
+    return place ? { type: "landmark", item: place } : null;
+  }
+  if (key.startsWith("new:")) {
+    let tag = key.replace(/^new:(tree:)?/, "");
+    if (/^-?\d+\.\d+,-?\d+\.\d+$/.test(tag)) tag = "";
+    if (!tag) return null;
+    const item = communityFindAddedTree(tag)
+      || communityAddedTreeItem({ lat: mark.latitude, lon: mark.longitude, tag, n: 0, confirmed: false });
+    return { type: "addedtree", item };
+  }
+  return null;
+}
+
 function showAddedTreeDetails(item) {
   setInspectorSelectionChrome({ emoji: appIconHtml("tree", "app-icon title-icon"), showBack: true });
   els.inspectorTools.hidden = true;
@@ -3142,7 +3165,7 @@ function communityContributionsHtml() {
 function communityLogSectionHtml() {
   return `<section class="settings-section community-reports">
       <h3 class="settings-section-title">Your Finds<span id="communityReportsCount"></span></h3>
-      <div id="communityLog" class="is-loading">
+      <div id="communityLog" class="is-loading" aria-busy="true">
         <div data-log="legend"></div>
         <div data-log="filters"></div>
         <div data-log="body"><div class="community-skel-rows" aria-hidden="true"><span></span><span></span></div></div>
@@ -3192,6 +3215,7 @@ function communityResetHosts(note = "") {
   if (log) {
     // With a note (identity check failed) nothing is loading: no shimmering rows beside the note.
     log.classList.toggle("is-loading", !note);
+    log.setAttribute("aria-busy", note ? "false" : "true");
     log.querySelector('[data-log="legend"]').innerHTML = "";
     log.querySelector('[data-log="filters"]').innerHTML = "";
     log.querySelector('[data-log="body"]').innerHTML = note ? "" : `<div class="community-skel-rows" aria-hidden="true"><span></span><span></span></div>`;
@@ -3320,9 +3344,16 @@ function communityToggleFind(button) {
   if (open) communityOpenFinds.add(id); else communityOpenFinds.delete(id);
 }
 
+// Counts the signed-in opens whose account score and report list are still being fetched: the hero and log stay
+// on their skeleton rather than draw local-only totals or "No reports yet" as if they were the account's. A count,
+// not a flag, so that when opens overlap the first to finish does not clear the skeleton the second still needs.
+let communityServerDataPending = 0;
+function communityServerDataIsPending() { return communityServerDataPending > 0; }
+
 async function communityRenderContributions() {
   const host = document.getElementById("communityContributions");
   if (!host) return;
+  if (communityServerDataIsPending()) return;
   // Not drawn from storage until we know whose it is (see communityOpenContributions), whoever asks.
   if (!communityIdentitySettled && navigator.onLine && !communityIdentityFailed) return;
   const remembered = communityReadAccount();
@@ -3418,6 +3449,7 @@ async function communityRenderContributions() {
     const held = document.activeElement;
     const heldKey = held && held.matches && held.matches(".community-find-toggle") && logHost.contains(held) ? held.dataset.key : null;
     logHost.classList.remove("is-loading");
+    logHost.setAttribute("aria-busy", "false");
     logHost.querySelector('[data-log="legend"]').innerHTML = communityLegendHtml(communityMapMarks());
     logHost.querySelector('[data-log="filters"]').innerHTML = filters;
     logHost.querySelector('[data-log="body"]').innerHTML = rows ? `<ul class="community-log">${rows}</ul>` : entries.length ? `<p class="community-empty community-empty-filter">${filter === "attention" ? "Nothing needs attention. Reports that fail to send or wait for review show here." : "No completed reports yet. They appear once others agree or a report is fixed."}</p>` : empty;
@@ -3498,6 +3530,8 @@ async function communityRefreshLog() {
       communityRefreshStatusSlots();
       communityPointsHudSync();
       communityMarksChanged();
+      // A list that answers after the screen has drawn (past the skeleton bound) still updates the hero and log.
+      if (state.selected && state.selected.type === "community" && !communityServerDataIsPending()) communityRenderContributions();
     }
   } catch {}
 }
@@ -3822,7 +3856,19 @@ async function communityOpenContributions() {
     communityShowIdentityFailed();
     return;
   }
-  await communityRenderContributions();
-  await Promise.all([communityRefreshScore(), communityRefreshLog()]);
+  // A signed-in account's totals and reports live on the server: keep the skeleton until that has been tried
+  // (answered, failed or timed out). Anonymous and offline browsers draw from the device straight away.
+  const waitForServer = navigator.onLine && !!(known && known.signedIn);
+  if (!waitForServer) await communityRenderContributions();
+  if (waitForServer) communityServerDataPending += 1;
+  try {
+    // The skeleton waits at most 6 s; the requests are not cancelled, so a late answer is still merged and drawn.
+    let bound;
+    const bounded = new Promise((resolve) => { bound = setTimeout(resolve, 6000); });
+    await Promise.race([Promise.all([communityRefreshScore(), communityRefreshLog()]), bounded]);
+    clearTimeout(bound);
+  } finally {
+    if (waitForServer) communityServerDataPending -= 1;
+  }
   await communityRenderContributions();
 }
