@@ -150,6 +150,8 @@ async function watchPoints(page) {
       meStartedAt: null, // when (performance.now) the page first asked who is signed in
       sawChip: false,
       sawPiece: false,
+      maxStars: 0, // most star glyphs seen in the flight layer at once
+      sawPulse: false, // the score digits were animating (pulsing) at some frame
       sawCelebrating: false,
       sawReward: false,
       chipOrigins: [], // where each "+N" chip first appeared (its centre, in viewport pixels), and which layer held it
@@ -190,6 +192,7 @@ async function watchPoints(page) {
         if (root.classList.contains("is-reward")) rec.sawReward = true;
         if (root.querySelector(".nav-points-piece")) rec.sawPiece = true;
       }
+      rec.maxStars = Math.max(rec.maxStars, document.querySelectorAll("#pointsHudLayer .points-hud-star").length);
       for (const chip of document.querySelectorAll(".points-hud-chip")) {
         rec.sawChip = true;
         if (seenChips.has(chip)) continue;
@@ -232,6 +235,7 @@ async function watchPoints(page) {
         const num = root && root.querySelector(".nav-points-num");
         const nav = document.querySelector("nav.inspector-actions");
         const scroller = document.querySelector(".inspector-scroll");
+        if (num && num.getAnimations().length) rec.sawPulse = true;
         const f = {
           number: num ? num.textContent : null,
           total: root ? root.dataset.total || null : null,
@@ -246,7 +250,8 @@ async function watchPoints(page) {
           scroll: scroller ? scroller.scrollTop : null,
         };
         rec.frames.push(f);
-        if (!f.celebrating && !f.reward && !f.chips.length && !f.pieces) rec.finished = true;
+        f.stars = document.querySelectorAll("#pointsHudLayer .points-hud-star").length;
+        if (!f.celebrating && !f.reward && !f.chips.length && !f.pieces && !f.stars) rec.finished = true;
       }
       requestAnimationFrame(frame);
     };
@@ -259,6 +264,8 @@ async function watchPoints(page) {
       rec.announceLog = [];
       rec.sawChip = false;
       rec.sawPiece = false;
+      rec.maxStars = 0;
+      rec.sawPulse = false;
       rec.sawCelebrating = false;
       rec.sawReward = false;
       rec.started = false;
@@ -331,10 +338,9 @@ async function answerIdentity(page, server) {
   await page.evaluate(() => window.dispatchEvent(new Event("online")));
 }
 
-// The badge is part of the Community tab and hangs over the user icon (or face): its right edge a little past the icon's,
-// its top near the icon's top, growing leftwards for long totals. Inside the nav card and the screen, never over the
-// icon's centre or the Community and Settings labels, nor the Settings update dot. (Six or seven digits may touch the
-// Settings icon's corner at the largest sizes: a documented limit, so that is not asserted.)
+// The pill floats above the Community tab, in the nav bar's space: horizontally centred over the tab, straddling the nav card's
+// top edge, never over the icon's centre (the face) or the labels, nor the Settings update dot, and fully on screen.
+// A tap at its centre lands on the pill itself (it opens Community, like the tab); its ring and confetti take no taps.
 async function expectBadgeOnFace(page, label, { dot = false, dialog = false } = {}) {
   const g = await page.evaluate(() => {
     const rect = (el) => el.getBoundingClientRect();
@@ -344,41 +350,41 @@ async function expectBadgeOnFace(page, label, { dot = false, dialog = false } = 
     const meets = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
     const shown = [...tabEl.querySelectorAll(".nav-icon")].find((el) => getComputedStyle(el).display !== "none");
     const icon = rect(shown);
+    const tab = rect(tabEl);
     const settings = document.getElementById("settingsToggle");
     const st = rect(settings);
-    // The update dot is a pseudo-element drawn 3px in from the Settings tab's top-left corner: its coloured 8px disc sits
-    // inside a 1.5px white ring. The disc is what must stay uncovered .
     const dotBox = { left: st.left + 4.5, top: st.top + 4.5, right: st.left + 12.5, bottom: st.top + 12.5 };
+    const star = document.querySelector("#navPoints .nav-points-star");
+    const hit = document.elementFromPoint(badge.left + badge.width / 2, badge.top + badge.height / 2);
     return {
       inViewport: badge.left >= 0 && badge.top >= 0 && badge.right <= innerWidth && badge.bottom <= innerHeight,
-      insideNav: badge.left >= nav.left - 0.5 && badge.right <= nav.right + 0.5 && badge.top >= nav.top - 1 && badge.bottom <= nav.bottom,
-      overFace: meets(badge, icon),
-      pastRight: badge.right - icon.right,
-      topGap: badge.top - nav.top,
-      coverage: Math.max(0, Math.min(badge.bottom, icon.bottom) - Math.max(badge.top, icon.top)) / icon.height,
-      hit: (() => { const el = document.elementFromPoint(badge.left + badge.width / 2, badge.top + badge.height / 2); return Boolean(el && tabEl.contains(el)); })(),
-      cornerGap: Math.hypot(badge.left + badge.width / 2 - icon.right, badge.top + badge.height / 2 - icon.top),
-      width: badge.width,
+      centreOffset: Math.abs(badge.left + badge.width / 2 - (tab.left + tab.width / 2)),
+      above: badge.top < nav.top,
+      overIcon: meets(badge, icon),
       coversCentre: icon.left + icon.width / 2 >= badge.left && icon.left + icon.width / 2 <= badge.right && icon.top + icon.height / 2 >= badge.top && icon.top + icon.height / 2 <= badge.bottom,
       meetsLabel: meets(badge, rect(tabEl.querySelector(".nav-label"))),
       meetsSettingsLabel: meets(badge, rect(settings.querySelector(".nav-label"))),
       meetsDot: meets(badge, dotBox),
-      boxes: JSON.stringify({ badge: [badge.left, badge.top, badge.right, badge.bottom], dot: [dotBox.left, dotBox.top, dotBox.right, dotBox.bottom], settings: [st.left, st.top, st.right, st.bottom] }),
+      takesTap: Boolean(hit && hit.closest("#navPoints")),
+      hitInDialog: Boolean(hit && hit.closest("[role=dialog]")),
+      star: star ? { hidden: star.getAttribute("aria-hidden"), before: Boolean(star.compareDocumentPosition(document.querySelector("#navPoints .nav-points-num")) & Node.DOCUMENT_POSITION_FOLLOWING), width: rect(star).width } : null,
     };
   });
   expect(g.inViewport, `${label}: fully on screen`).toBe(true);
-  expect(g.insideNav, `${label}: inside the nav card`).toBe(true);
-  expect(g.overFace, `${label}: over the icon`).toBe(true);
-  expect(g.pastRight, `${label}: past the icon's right edge`).toBeGreaterThanOrEqual(3);
-  expect(g.pastRight, `${label}: past the icon's right edge`).toBeLessThanOrEqual(15);
-  expect(Math.abs(g.topGap), `${label}: flush with the nav card's top edge`).toBeLessThanOrEqual(1.5);
-  expect(g.coverage, `${label}: how much of the icon's height it covers`).toBeLessThanOrEqual(0.32);
-  if (g.width < 30 && !dialog) expect(g.hit, `${label}: a tap at its centre reaches the Community tab`).toBe(true);
-  if (g.width < 30) expect(g.cornerGap, `${label}: centre near the icon's top-right corner`).toBeLessThanOrEqual(8);
+  expect(g.above, `${label}: rises above the nav card's top edge`).toBe(true);
+  expect(g.centreOffset, `${label}: centred over the Community tab`).toBeLessThanOrEqual(1.5);
+  expect(g.overIcon, `${label}: over the icon`).toBe(false);
   expect(g.coversCentre, `${label}: covers the icon centre`).toBe(false);
   expect(g.meetsLabel, `${label}: meets the Community label`).toBe(false);
   expect(g.meetsSettingsLabel, `${label}: meets the Settings label`).toBe(false);
-  if (dot) expect(g.meetsDot, `${label}: covers the Settings update dot ${g.boxes}`).toBe(false);
+  expect(g.takesTap, dialog ? `${label}: a tap at the pill's centre is blocked by the open dialog` : `${label}: a tap at the pill's centre lands on the pill`).toBe(!dialog);
+  if (dialog) expect(g.hitInDialog, `${label}: the dialog covers the pill's centre`).toBe(true);
+  expect(g.star, `${label}: has a star`).not.toBeNull();
+  expect(g.star.hidden, `${label}: the star is decorative`).toBe("true");
+  expect(g.star.before, `${label}: the star comes before the number`).toBe(true);
+  expect(g.star.width, `${label}: the star is small`).toBeGreaterThan(9);
+  expect(g.star.width, `${label}: the star is small`).toBeLessThanOrEqual(13);
+  if (dot) expect(g.meetsDot, `${label}: covers the Settings update dot`).toBe(false);
 }
 
 // --- Getting to a check ---------------------------------------------------------------------------------------
@@ -431,11 +437,11 @@ test.describe("Community tab face and points total", () => {
     await expect(tab).toHaveAccessibleName("Community");
     await expect(tab.locator("svg.nav-icon")).toBeVisible();
     await expect(tab.locator("img")).toHaveCount(0);
-    await expectPoints(page, "7", "7 points");
+    await expectPoints(page, "7", "7 stars");
     await expect(page.locator("#navPoints .nav-points-body")).not.toHaveClass(/is-zero/);
   });
 
-  for (const [stored, digits, spoken] of [[null, "0", "0 points"], [0, "0", "0 points"], [1, "1", "1 point"], [12345, "12,345", "12,345 points"]]) {
+  for (const [stored, digits, spoken] of [[null, "0", "0 stars"], [0, "0", "0 stars"], [1, "1", "1 star"], [12345, "12,345", "12,345 stars"]]) {
     test(`a stored total of ${stored === null ? "nothing" : stored} reads ${spoken} on the pill`, async ({ page }) => {
       await openApp(page, { points: stored });
       await expectPoints(page, digits, spoken);
@@ -465,7 +471,7 @@ test.describe("Community tab face and points total", () => {
     // Signed out elsewhere: opening Community asks who is signed in, and the face goes with the answer.
     server.me = { signedIn: false };
     await tab.click();
-    await expect(page.locator("#communityAccount")).toContainText("Sign in to take your points with you");
+    await expect(page.locator("#communityAccount")).toContainText("Sign in to take your stars with you");
     await expect(tab.locator("img")).toHaveCount(0);
     await expect(tab.locator("svg.nav-icon")).toBeVisible();
     await expect(tab).toHaveAccessibleName("Community");
@@ -521,11 +527,11 @@ test.describe("Community tab face and points total", () => {
   });
 
   for (const width of [320, 390, 1280]) {
-    test(`at ${width} px the points badge is on every screen, over the Community icon, clear of the labels, and a tap at its centre opens Community`, async ({ page }) => {
+    test(`at ${width} px the points pill is on every screen, above the Community tab with a star, clear of the icon and the labels, and centred on it`, async ({ page }) => {
       await page.setViewportSize({ width, height: width < 700 ? 700 : 720 });
       await openApp(page, { points: 7 });
       const check = async (label, options = {}) => {
-        await expectPoints(page, "7", "7 points");
+        await expectPoints(page, "7", "7 stars");
         // Pre-existing, not the badge's: focusing something can scroll the shell (.map-stage) by its 105 px of overflow
         // under touch emulation and carry the whole nav off the top, with or without the badge (same on main). It is
         // noted and put back, so the badge is measured where the nav belongs; an issue tracks the scroll itself.
@@ -556,37 +562,17 @@ test.describe("Community tab face and points total", () => {
       await page.click("#settingsToggle");
       await expect(page.locator("#settingsAccount")).toBeVisible();
       await check("Settings");
-      // The badge lets taps through to what is under it: over the Community tab, that opens Community.
-      const centre = await page.locator("#navPoints .nav-points-body").evaluate((el) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
-      await page.mouse.click(centre.x, centre.y);
+      // Tapping the pill opens Community, the same as the tab; here the test clicks the tab.
+      await page.locator("#reportToggle").click();
       await expect(page.locator(".community-contributions")).toBeVisible();
       await expect(page.locator("#reportToggle")).toHaveClass(/screen-active/);
       await check("Community");
     });
   }
 
-  test("a seven-digit total at 320 px lets a tap on the part over the Settings tab through to Settings", async ({ page }) => {
-    await page.setViewportSize({ width: 320, height: 640 });
-    await openApp(page, { points: 1234567 });
-    await expectPoints(page, "1,234,567", "1,234,567 points");
-    const spot = await page.evaluate(() => {
-      const b = document.querySelector("#navPoints .nav-points-body").getBoundingClientRect();
-      const s = document.getElementById("settingsToggle").getBoundingClientRect();
-      const left = Math.max(b.left, s.left);
-      const right = Math.min(b.right, s.right);
-      const top = Math.max(b.top, s.top);
-      const bottom = Math.min(b.bottom, s.bottom);
-      return right - left > 2 && bottom - top > 2 ? { x: (left + right) / 2, y: (top + bottom) / 2 } : null;
-    });
-    test.skip(!spot, "the badge does not reach over the Settings tab at this size");
-    await page.mouse.click(spot.x, spot.y);
-    await expect(page.locator("#settingsAccount")).toBeVisible();
-    await expect(page.locator("#settingsToggle")).toHaveClass(/screen-active/);
-  });
-
   test("with a six-digit total the Community tab still shows keyboard focus, and the badge does not take it", async ({ page }) => {
     await openApp(page, { points: 123456 });
-    await expectPoints(page, "123,456", "123,456 points");
+    await expectPoints(page, "123,456", "123,456 stars");
     await page.locator("#settingsToggle").focus();
     await page.keyboard.press("Tab");
     const tab = page.locator("#reportToggle");
@@ -594,26 +580,37 @@ test.describe("Community tab face and points total", () => {
     expect(await tab.evaluate((el) => el.matches(":focus-visible"))).toBe(true);
   });
 
-  test("the points badge is inside the Community tab, which keeps its name and is described by the total, and there is no star", async ({ page }) => {
+  test("the points pill sits above the Community tab with a decorative star, which keeps its name and is described by the total", async ({ page }) => {
     await openApp(page, { points: 7 });
     const tab = page.locator("#reportToggle");
-    await expect(tab.locator("#navPoints")).toHaveCount(1);
+    await expect(tab.locator("#navPoints")).toHaveCount(0);
     await expect(tab).toHaveAttribute("aria-label", "Community");
     await expect(tab).toHaveAccessibleName("Community");
-    await expect(tab).toHaveAccessibleDescription("7 points");
-    await expect(page.locator(".nav-points-star")).toHaveCount(0);
-    await expect(page.locator("#navPoints svg")).toHaveCount(0);
+    await expect(tab).toHaveAccessibleDescription("7 stars");
+    await expect(page.locator("#navPoints svg.nav-points-star")).toHaveCount(1);
+    await expect(page.locator("#navPoints svg")).toHaveAttribute("aria-hidden", "true");
     await expect(page.locator("#navPoints .nav-points-num")).toHaveText("7");
+    await expect(page.locator("#navPoints .nav-points-text")).toHaveText("7 stars");
+    await expectBadgeOnFace(page, "7 stars");
+  });
+
+  test("tapping the points pill opens Community, like the tab", async ({ page }) => {
+    await openApp(page, { points: 7 });
+    const tab = page.locator("#reportToggle");
+    await expect(tab).not.toHaveClass(/screen-active/);
+    const box = await page.locator("#navPoints .nav-points-body").boundingBox();
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(tab).toHaveClass(/screen-active/);
   });
 
   test("the points badge is muted at zero and gold from the first point", async ({ page }) => {
     await openApp(page, { points: 0 });
-    await expectPoints(page, "0", "0 points");
+    await expectPoints(page, "0", "0 stars");
     const body = page.locator("#navPoints .nav-points-body");
     const look = () => body.evaluate((el) => { const cs = getComputedStyle(el); return { background: cs.backgroundColor, color: cs.color }; });
     const zero = await look();
     await page.evaluate((score) => { localStorage.setItem("ff-community-score-v1", JSON.stringify(score)); pointsHudSync(); }, scoreOf(1));
-    await expectPoints(page, "1", "1 point");
+    await expectPoints(page, "1", "1 star");
     const gold = await look();
     expect(gold.background).not.toBe(zero.background);
     expect(gold.color).not.toBe(zero.color);
@@ -625,11 +622,11 @@ test.describe("Community tab face and points total", () => {
 // ============================================================================================================
 
 test.describe("Points total geometry", () => {
-  const TOTALS = [[0, "0", "0 points"], [7, "7", "7 points"], [12345, "12,345", "12,345 points"], [123456, "123,456", "123,456 points"], [1234567, "1,234,567", "1,234,567 points"]];
+  const TOTALS = [[0, "0", "0 stars"], [7, "7", "7 stars"], [12345, "12,345", "12,345 stars"], [123456, "123,456", "123,456 stars"], [1234567, "1,234,567", "1,234,567 stars"]];
 
   for (const zoomed of [false, true]) {
     for (const width of [320, 390, 1280]) {
-      test(`at ${width} px${zoomed ? " with the text at 200%" : ""} the badge stays inside the screen and the nav, over the Community icon, clear of the labels and the update dot, for totals from 0 to 1,234,567`, async ({ page }) => {
+      test(`at ${width} px${zoomed ? " with the text at 200%" : ""} the pill stays on screen above the Community tab, clear of the icon, the labels and the update dot, for totals from 0 to 1,234,567`, async ({ page }) => {
         await page.setViewportSize({ width, height: width < 700 ? 700 : 720 });
         await openApp(page, { points: 0 });
         if (zoomed) await page.addStyleTag({ content: "html { font-size: 200%; }" });
@@ -654,7 +651,7 @@ test.describe("Points total geometry", () => {
     const before = await navLayout(page);
     await answerIdentity(page, server);
     await expect(page.locator("#reportToggle.has-avatar")).toHaveCount(1);
-    await expectPoints(page, "7", "7 points");
+    await expectPoints(page, "7", "7 stars");
     await waitForFrames(page, 5);
     const after = await navLayout(page);
     expect(after.tabs).toEqual(before.tabs);
@@ -675,7 +672,7 @@ test.describe("Identity and the nav", () => {
   const BEN_PICTURE = "https://pictures.example.test/ben.png";
   const ADA = { signedIn: true, name: "Ada", account: "acct-ada", picture: ADA_PICTURE };
   const BEN = { signedIn: true, name: "Ben", account: "acct-ben", picture: BEN_PICTURE };
-  // A browser last used by Ada: her face is cached, her device holds 40 points and the browser's own id holds 5.
+  // A browser last used by Ada: her face is cached, her device holds 40 stars and the browser's own id holds 5.
   const lastUsedByAda = {
     "ff-community-device-v1": PRIMARY,
     "ff-community-account-v1": ADA,
@@ -716,7 +713,7 @@ test.describe("Identity and the nav", () => {
     // Answered: a fresh load, now that the server answers at once, shows the confirmed face and total together.
     server.releaseMe();
     await page.reload();
-    await expectPoints(page, "7", "7 points");
+    await expectPoints(page, "7", "7 stars");
     await expect(page.locator("#reportToggle img.nav-avatar")).toBeVisible();
     await expect(page.locator("#reportToggle.has-avatar")).toHaveCount(1);
     // (Asked for without a referrer; the browser may ask more than once on a fresh load, which is not the point here.)
@@ -743,7 +740,7 @@ test.describe("Identity and the nav", () => {
     // The page can still load; it is the browser that says it has no connection.
     await page.addInitScript(() => Object.defineProperty(navigator, "onLine", { get: () => false, configurable: true }));
     const server = await openApp(page, { account: SAM, me: SAM, points: 7, quick: true });
-    await expectPoints(page, "7", "7 points");
+    await expectPoints(page, "7", "7 stars");
     await expect(page.locator("#reportToggle img.nav-avatar")).toBeVisible();
     await expect(page.locator("#reportToggle svg.nav-icon")).toBeHidden();
     expect(server.meRequests).toBe(0);
@@ -752,7 +749,7 @@ test.describe("Identity and the nav", () => {
   test("offline, a remembered signed-in account that never linked a device here still shows its face and total from the cache", async ({ page }) => {
     await page.addInitScript(() => Object.defineProperty(navigator, "onLine", { get: () => false, configurable: true }));
     const server = await openApp(page, { account: SAM, me: SAM, points: 7, quick: true, linked: false });
-    await expectPoints(page, "7", "7 points");
+    await expectPoints(page, "7", "7 stars");
     await expect(page.locator("#reportToggle img.nav-avatar")).toBeVisible();
     expect(server.meRequests).toBe(0);
   });
@@ -768,7 +765,7 @@ test.describe("Identity and the nav", () => {
       for (const [label, tab, ready] of [["Community", null, ".community-contributions"], ["Nearby", "#nearbyToggle", "#inspectorTitle"], ["Search", "#searchToggle", "#mapSearchInput"], ["Settings", "#settingsToggle", "#settingsAccount"]]) {
         if (tab) await page.click(tab);
         await expect(page.locator(ready).first(), label).toBeVisible();
-        await expectPoints(page, "7", "7 points");
+        await expectPoints(page, "7", "7 stars");
         await expect(face, label).toBeVisible();
       }
     });
@@ -776,7 +773,7 @@ test.describe("Identity and the nav", () => {
 
   test("with nobody remembered as signed in, the total is shown at once while /api/auth/me is still being asked", async ({ page }) => {
     const server = await openApp(page, { points: 7, me: SAM, holdMe: true, quick: true });
-    await expectPoints(page, "7", "7 points");
+    await expectPoints(page, "7", "7 stars");
     await expect(page.locator("#reportToggle svg.nav-icon")).toBeVisible();
     await expect(page.locator("#reportToggle img")).toHaveCount(0);
     expect(server.pictureRequests).toEqual([]);
@@ -786,7 +783,7 @@ test.describe("Identity and the nav", () => {
     const server = await openAsAda(page, { signedIn: false });
     await expectNeutral(page, server);
     await answerIdentity(page, server);
-    await expectPoints(page, "5", "5 points");
+    await expectPoints(page, "5", "5 stars");
     await expect(page.locator("#reportToggle img")).toHaveCount(0);
     await expect(page.locator("#reportToggle svg.nav-icon")).toBeVisible();
     const rec = await readRecord(page);
@@ -800,7 +797,7 @@ test.describe("Identity and the nav", () => {
     const server = await openAsAda(page, { signedIn: true, name: "Ben", account: "acct-ben" }, { refuseLinkFor: [PRIMARY] });
     await expectNeutral(page, server);
     await answerIdentity(page, server);
-    await expectPoints(page, "12", "12 points");
+    await expectPoints(page, "12", "12 stars");
     await expect(page.locator("#reportToggle img")).toHaveCount(0);
     await expect(page.locator("#reportToggle svg.nav-icon")).toBeVisible();
     const rec = await readRecord(page);
@@ -810,7 +807,7 @@ test.describe("Identity and the nav", () => {
     expect(rec.sawPiece).toBe(false);
     // Nor does Ada's face or total come back on a cold load.
     await page.reload();
-    await expectPoints(page, "12", "12 points");
+    await expectPoints(page, "12", "12 stars");
     await expect(page.locator("#reportToggle img")).toHaveCount(0);
   });
 
@@ -824,7 +821,7 @@ test.describe("Identity and the nav", () => {
     await waitForFrames(page, 10);
     await expectNeutral(page, server);
     server.releaseLink();
-    await expectPoints(page, "5", "5 points");
+    await expectPoints(page, "5", "5 stars");
     const face = page.locator("#reportToggle img.nav-avatar");
     await expect(face).toHaveAttribute("src", BEN_PICTURE);
     await expect(face).toBeVisible();
@@ -843,7 +840,7 @@ test.describe("Identity and the nav", () => {
       await watchPoints(page);
       const server = await openApp(page, { path: "/community", points: 7, me: { signedIn: false }, holdMe: true, quick: true });
       await expect.poll(() => server.meRequests).toBeGreaterThan(0);
-      await expectPoints(page, "7", "7 points");
+      await expectPoints(page, "7", "7 stars");
       await expect(page.locator("#reportToggle svg.nav-icon")).toBeVisible();
       await expect(page.locator("#reportToggle img")).toHaveCount(0);
       // It was there while the question was still open, not once the page had given up on it (after 6 s).
@@ -851,8 +848,8 @@ test.describe("Identity and the nav", () => {
       expect(before.meStartedAt).not.toBeNull();
       expect(before.firstShownAt - before.meStartedAt).toBeLessThan(3000);
       await answerIdentity(page, server);
-      await expect(page.locator("#communityAccount")).toContainText("Sign in to take your points with you");
-      await expectPoints(page, "7", "7 points");
+      await expect(page.locator("#communityAccount")).toContainText("Sign in to take your stars with you");
+      await expectPoints(page, "7", "7 stars");
       await expect(page.locator("#reportToggle img")).toHaveCount(0);
       expect((await readRecord(page)).numbers).toEqual(["7"]);
     });
@@ -864,7 +861,7 @@ test.describe("Identity and the nav", () => {
       await waitForFrames(page, 10);
       await expectNeutral(page, server);
       await answerIdentity(page, server);
-      await expectPoints(page, "7", "7 points");
+      await expectPoints(page, "7", "7 stars");
       await expect(page.locator("#reportToggle img.nav-avatar")).toBeVisible();
       const rec = await readRecord(page);
       expect(rec.firstShown).toEqual({ number: "7", avatarSrc: PICTURE });
@@ -875,7 +872,7 @@ test.describe("Identity and the nav", () => {
       const server = await openAsAda(page, ADA, { holdLink: true, path: "/community" });
       // Ada is confirmed: her face and her total are on the nav.
       await answerIdentity(page, server);
-      await expectPoints(page, "40", "40 points");
+      await expectPoints(page, "40", "40 stars");
       const face = page.locator("#reportToggle img.nav-avatar");
       await expect(face).toHaveAttribute("src", ADA_PICTURE);
       await expect(face).toBeVisible();
@@ -885,10 +882,10 @@ test.describe("Identity and the nav", () => {
       await page.click("#reportToggle");
       await expect.poll(() => server.links.length).toBeGreaterThan(0);
       await waitForFrames(page, 10);
-      await expectPoints(page, "40", "40 points");
+      await expectPoints(page, "40", "40 stars");
       await expect(face).toHaveAttribute("src", ADA_PICTURE);
       server.releaseLink();
-      await expectPoints(page, "5", "5 points");
+      await expectPoints(page, "5", "5 stars");
       await expect(page.locator("#reportToggle img.nav-avatar")).toHaveAttribute("src", BEN_PICTURE);
       await expect(page.locator("#reportToggle img.nav-avatar")).toBeVisible();
       // Never one person's face with the other's total.
@@ -923,7 +920,7 @@ test.describe("Identity and the nav", () => {
         // A later load in which the link works: the new account's face and total are shown.
         server.linkMode = "ok";
         await page.reload();
-        await expectPoints(page, "7", "7 points");
+        await expectPoints(page, "7", "7 stars");
         await expect(page.locator("#reportToggle img.nav-avatar")).toHaveAttribute("src", CEE.picture);
         await expect(page.locator("#reportToggle img.nav-avatar")).toBeVisible();
       });
@@ -934,7 +931,7 @@ test.describe("Identity and the nav", () => {
     // The server's score is higher than the stored one, so the page's refresh after load shows whether load completed.
     const server = await openApp(page, { account: SAM, me: SAM, points: 7, serverPoints: 20, picture: "hang", freshScore: false });
     await expect.poll(() => server.pictureRequests.length).toBeGreaterThan(0);
-    await expectPoints(page, "20", "20 points");
+    await expectPoints(page, "20", "20 stars");
     const tab = page.locator("#reportToggle");
     await expect(tab).not.toHaveClass(/has-avatar/);
     await expect(tab.locator("svg.nav-icon")).toBeVisible();
@@ -955,7 +952,7 @@ test.describe("Earning points", () => {
   test("the confetti bursts out above the points badge, so pieces over the pill are seen and not hidden under it", async ({ page }) => {
     await watchPoints(page);
     await openApp(page, { path: TREE_PATH, points: 6 });
-    await expectPoints(page, "6", "6 points");
+    await expectPoints(page, "6", "6 stars");
     const verify = await readyToVerify(page);
     await verify.click();
     await page.waitForFunction(() => document.querySelectorAll("#navPoints .nav-points-piece").length > 0);
@@ -995,7 +992,7 @@ test.describe("Earning points", () => {
   test("verifying a tree within range flies a +1 chip from the Verify button to the points total, which then counts up behind confetti", async ({ page }) => {
     await watchPoints(page);
     const server = await openApp(page, { path: TREE_PATH, points: 6 });
-    await expectPoints(page, "6", "6 points");
+    await expectPoints(page, "6", "6 stars");
     const verify = await readyToVerify(page);
     // The chip is held at the start of its flight and looked at at chosen moments of it, so what is asserted does
     // not depend on how fast this machine draws frames; then it is let land.
@@ -1033,6 +1030,11 @@ test.describe("Earning points", () => {
     // The number waits for the chip: while it is in the air the total still says 6, and it ends on 7.
     expect(flying.every((f) => f.number === "6" && f.total === "6")).toBe(true);
     expect(rec.numbers).toEqual(["6", "7"]);
+    // Stars (4 to 6) rode along with the chip in the same overlay and are all gone now; the score digits pulsed on impact.
+    expect(rec.maxStars).toBeGreaterThanOrEqual(4);
+    expect(rec.maxStars).toBeLessThanOrEqual(6);
+    expect(rec.sawPulse).toBe(true);
+    await expect(page.locator("#pointsHudLayer .points-hud-star")).toHaveCount(0);
     expect(rec.sawCelebrating).toBe(true);
     // The nav card is marked as celebrating exactly while the pill is.
     expect(rec.frames.every((f) => f.navCelebrating === f.celebrating)).toBe(true);
@@ -1042,7 +1044,7 @@ test.describe("Earning points", () => {
     const tones = new Set(rec.frames.flatMap((f) => f.tones));
     expect([...tones].every((tone) => ["gold", "green", "cream", "leaf"].includes(tone))).toBe(true);
     await expectCelebrationOver(page);
-    await expectPoints(page, "7", "7 points");
+    await expectPoints(page, "7", "7 stars");
 
     // The sheet slid back to Nearby as it always did, and the report went to the server.
     await expect(page.locator("#inspectorBody .tree-detail")).toHaveCount(0);
@@ -1052,7 +1054,7 @@ test.describe("Earning points", () => {
 
     // Said aloud in its own region, after the Community region's thanks has been read, not over it.
     const spoken = await announcementsMade(page, 1);
-    expect(spoken.announced.points).toEqual(["+1 point. You have 7 points."]);
+    expect(spoken.announced.points).toEqual(["+1 star. You have 7 stars."]);
     expect(spoken.announced.community).toContain("Verified. Thanks, that's one more checked.");
     const thanks = spoken.announceLog.find((entry) => entry.region === "community" && /Verified\. Thanks/.test(entry.text));
     const earned = spoken.announceLog.find((entry) => entry.region === "points");
@@ -1062,15 +1064,15 @@ test.describe("Earning points", () => {
   test("the first point turns the muted zero total gold", async ({ page }) => {
     await watchPoints(page);
     await openApp(page, { path: TREE_PATH, points: 0 });
-    await expectPoints(page, "0", "0 points");
+    await expectPoints(page, "0", "0 stars");
     await expect(page.locator("#navPoints .nav-points-body")).toHaveClass(/is-zero/);
     const verify = await readyToVerify(page);
     await verify.click();
     const rec = await celebrationFinished(page);
     expect(rec.numbers).toEqual(["0", "1"]);
-    await expectPoints(page, "1", "1 point");
+    await expectPoints(page, "1", "1 star");
     await expect(page.locator("#navPoints .nav-points-body")).not.toHaveClass(/is-zero/);
-    expect((await announcementsMade(page, 1)).announced.points).toEqual(["+1 point. You have 1 point."]);
+    expect((await announcementsMade(page, 1)).announced.points).toEqual(["+1 star. You have 1 star."]);
   });
 
   test("the ring and the confetti never take a tap: whatever is under a piece is reached", async ({ page }) => {
@@ -1117,13 +1119,13 @@ test.describe("Earning points", () => {
       await page.evaluate(() => { els.consentBanner.hidden = true; });
       const cue = page.locator("#inspectorBody .nearest-item.is-cue");
       await expect(cue).toContainText("A tree worth finding");
-      await expect(cue).toContainText("earn 10 points");
+      await expect(cue).toContainText("earn 10 stars");
       await cue.click(); // tapping the cued row is Start walk
       await expect(page.locator("#inspectorBody .tree-detail")).toBeVisible();
       await walkTo(page, context, 4);
       const card = page.locator(CARD);
       await expect(card).toHaveAttribute("data-tier", "near");
-      await expectPoints(page, "3", "3 points");
+      await expectPoints(page, "3", "3 stars");
       const verify = card.locator(".community-verify");
       await expect(verify).toBeVisible();
       await verify.evaluate((el) => el.scrollIntoView({ block: "center" }));
@@ -1140,8 +1142,8 @@ test.describe("Earning points", () => {
       expect(climbed[climbed.length - 1]).toBe(13);
       expect(climbed).toEqual([...climbed].sort((a, b) => a - b));
       await expectCelebrationOver(page);
-      await expectPoints(page, "13", "13 points");
-      expect((await announcementsMade(page, 1)).announced.points).toEqual(["+10 points. You have 13 points."]);
+      await expectPoints(page, "13", "13 stars");
+      expect((await announcementsMade(page, 1)).announced.points).toEqual(["+10 stars. You have 13 stars."]);
     });
   });
 
@@ -1160,11 +1162,11 @@ test.describe("Earning points", () => {
     expect(rec.frames.every((f) => f.pieces <= 80)).toBe(true);
     expect(rec.numbers[rec.numbers.length - 1]).toBe("8");
     await expectCelebrationOver(page);
-    await expectPoints(page, "8", "8 points");
+    await expectPoints(page, "8", "8 stars");
     await expect(page.locator("#pointsHudLayer")).toBeEmpty();
     // The first earn is announced with the total as it was then, the second with its own, one after the other.
     const spoken = await announcementsMade(page, 2);
-    expect(spoken.announced.points).toEqual(["+1 point. You have 7 points.", "+1 point. You have 8 points."]);
+    expect(spoken.announced.points).toEqual(["+1 star. You have 7 stars.", "+1 star. You have 8 stars."]);
   });
 
   for (const [what, leave] of [
@@ -1189,7 +1191,7 @@ test.describe("Earning points", () => {
       const landed = rec.frames.slice(rec.frames.findLastIndex((f) => f.chips.length) + 1);
       expect(new Set(landed.map((f) => f.scroll)).size).toBeLessThanOrEqual(1);
       await expectCelebrationOver(page);
-      await expectPoints(page, "7", "7 points");
+      await expectPoints(page, "7", "7 stars");
       await expect(page.locator("#pointsHudLayer")).toBeEmpty();
       expect(await page.evaluate(() => document.activeElement && document.activeElement.closest("#navPoints, #pointsHudLayer, #pointsHudAnnounce") !== null)).toBe(false);
     });
@@ -1206,7 +1208,7 @@ test.describe("Earning points", () => {
     const rec = await celebrationFinished(page);
     expect(rec.sawChip).toBe(true);
     expect(rec.numbers).toEqual(["6", "7"]);
-    await expectPoints(page, "7", "7 points");
+    await expectPoints(page, "7", "7 stars");
     expect(server.posted).toHaveLength(0);
 
     // Back online the report is sent once, the page's score is refreshed from the server, and the total stays 7.
@@ -1214,7 +1216,7 @@ test.describe("Earning points", () => {
     await context.setOffline(false);
     await expect.poll(() => server.posted.length).toBe(1);
     await expect.poll(() => page.evaluate(() => { try { return JSON.parse(localStorage.getItem("ff-community-score-v1")).points; } catch { return null; } })).toBe(7);
-    await expectPoints(page, "7", "7 points");
+    await expectPoints(page, "7", "7 stars");
     const after = await celebrationNeverStarted(page);
     expect(after.sawChip).toBe(false);
     expect(after.sawCelebrating).toBe(false);
@@ -1229,7 +1231,7 @@ test.describe("Earning points", () => {
     await context.setOffline(true);
     await verify.click();
     await celebrationFinished(page);
-    await expectPoints(page, "7", "7 points");
+    await expectPoints(page, "7", "7 stars");
     // A snapshot built after the check was made but before it was sent cannot include it: it still says 6.
     const builtAt = Date.now();
     server.score = scoreOf(6, { generatedAt: builtAt });
@@ -1237,7 +1239,7 @@ test.describe("Earning points", () => {
     await context.setOffline(false);
     await expect.poll(() => server.posted.length).toBe(1);
     await page.waitForFunction((at) => { try { return JSON.parse(localStorage.getItem("ff-community-score-v1")).generatedAt === at; } catch { return false; } }, builtAt);
-    await expectPoints(page, "7", "7 points");
+    await expectPoints(page, "7", "7 stars");
     const after = await celebrationNeverStarted(page);
     expect(after.numbers).toEqual(["7"]);
     expect(after.sawChip).toBe(false);
@@ -1263,10 +1265,10 @@ test.describe("Earning points", () => {
       expect(Math.max(...rec.frames.map((f) => f.pieces))).toBe(40);
       expect(rec.numbers).toEqual(["6", "7"]);
       await expectCelebrationOver(page);
-      await expectPoints(page, "7", "7 points");
+      await expectPoints(page, "7", "7 stars");
       await expect.poll(() => server.posted.length).toBe(1);
       expect(server.posted[0]).toMatchObject({ kind: "tree", status: "NEW_TREE" });
-      expect((await announcementsMade(page, 1)).announced.points).toEqual(["+1 point. You have 7 points."]);
+      expect((await announcementsMade(page, 1)).announced.points).toEqual(["+1 star. You have 7 stars."]);
     });
   });
 
@@ -1279,7 +1281,7 @@ test.describe("Earning points", () => {
         stored: { "ff-community-local-v1": { [`tree:${FIXTURE_TREE.recordNumber}`]: { id: "earlier-verify-01", status: "VERIFIED", ts: Date.now() - 60_000 } } },
       });
       // The earlier verify is counted at once, so the total already includes it.
-      await expectPoints(page, "6", "6 points");
+      await expectPoints(page, "6", "6 stars");
       await standNextToTree(page);
       await page.click("[data-action='community-change']");
       const verify = page.locator(VERIFY);
@@ -1291,7 +1293,7 @@ test.describe("Earning points", () => {
       expect(rec.sawChip).toBe(false);
       expect(rec.sawCelebrating).toBe(false);
       expect(rec.sawPiece).toBe(false);
-      await expectPoints(page, "6", "6 points");
+      await expectPoints(page, "6", "6 stars");
     });
 
     test("confirming a place does not celebrate, and the total stays", async ({ page }) => {
@@ -1314,7 +1316,7 @@ test.describe("Earning points", () => {
       const rec = await celebrationNeverStarted(page);
       expect(rec.sawChip).toBe(false);
       expect(rec.sawCelebrating).toBe(false);
-      await expectPoints(page, "7", "7 points");
+      await expectPoints(page, "7", "7 stars");
     });
 
     test.describe("from too far away", () => {
@@ -1334,7 +1336,7 @@ test.describe("Earning points", () => {
         expect(rec.sawChip).toBe(false);
         expect(rec.sawCelebrating).toBe(false);
         expect(rec.sawPiece).toBe(false);
-        await expectPoints(page, "7", "7 points");
+        await expectPoints(page, "7", "7 stars");
       });
     });
   });
@@ -1345,11 +1347,11 @@ test.describe("Earning points", () => {
     const server = await mockServer(page, { points: 20 });
     await seed(page, { "ff-features-v1": { community: true }, "ff-community-score-v1": scoreOf(7) }, { freshScore: false });
     await setup(page);
-    await expectPoints(page, "20", "20 points");
+    await expectPoints(page, "20", "20 stars");
     // Opening Community asks again; a later, higher score lands the same quiet way.
     server.score = scoreOf(35, { generatedAt: 2 });
     await page.click("#reportToggle");
-    await expectPoints(page, "35", "35 points");
+    await expectPoints(page, "35", "35 stars");
     const rec = await celebrationNeverStarted(page);
     // Painted from storage at 7, never from 0, and each new total replaced the last in one step.
     expect(rec.numbers).toEqual(["7", "20", "35"]);
@@ -1377,15 +1379,17 @@ test.describe("Earning points with reduced motion", () => {
     const rec = await celebrationFinished(page);
     expect(rec.sawChip).toBe(false);
     expect(rec.sawPiece).toBe(false);
+    expect(rec.maxStars).toBe(0);
+    expect(rec.sawPulse).toBe(false);
     expect(rec.sawReward).toBe(true);
     // At once: the first moment the highlight is up, the number already says 7.
     expect(rec.frames[0]).toMatchObject({ number: "7", total: "7", reward: true });
     expect(rec.numbers).toEqual(["6", "7"]);
     await expect(page.locator("#navPoints")).not.toHaveClass(/is-reward/);
     await expectCelebrationOver(page);
-    await expectPoints(page, "7", "7 points");
+    await expectPoints(page, "7", "7 stars");
     const spoken = await announcementsMade(page, 1);
-    expect(spoken.announced.points).toEqual(["+1 point. You have 7 points."]);
+    expect(spoken.announced.points).toEqual(["+1 star. You have 7 stars."]);
     const thanks = spoken.announceLog.find((entry) => entry.region === "community" && /Verified\. Thanks/.test(entry.text));
     const earned = spoken.announceLog.find((entry) => entry.region === "points");
     expect(earned.t).toBeGreaterThan(thanks.t + 2000);
@@ -1408,9 +1412,9 @@ test.describe("Earning points with reduced motion", () => {
     expect(rec.numbers).toEqual(["6", "7", "8"]);
     await expect(page.locator("#navPoints")).not.toHaveClass(/is-reward/);
     await expectCelebrationOver(page);
-    await expectPoints(page, "8", "8 points");
+    await expectPoints(page, "8", "8 stars");
     const spoken = await announcementsMade(page, 2);
-    expect(spoken.announced.points).toEqual(["+1 point. You have 7 points.", "+1 point. You have 8 points."]);
+    expect(spoken.announced.points).toEqual(["+1 star. You have 7 stars.", "+1 star. You have 8 stars."]);
   });
 });
 
@@ -1434,7 +1438,7 @@ test.describe("Identity retry and the phone sheet", () => {
     await waitForFrames(page, 10);
     await expectNeutral2(page, server);
     server.releaseMe();
-    await expectPoints(page, "7", "7 points");
+    await expectPoints(page, "7", "7 stars");
     await expect(page.locator("#reportToggle img.nav-avatar")).toBeVisible();
     expect((await readRecord(page)).numbers).toEqual(["7"]);
   });
@@ -1447,7 +1451,7 @@ test.describe("Identity retry and the phone sheet", () => {
   }
 
   for (const [width, height, zoomed] of [[390, 844, false], [390, 844, true], [320, 640, true]]) {
-    test(`on a ${width} px phone${zoomed ? " with the text at 200%" : ""} the sheet stays where it is whether the pill is shown or not, and the pill never meets it`, async ({ page }) => {
+    test(`on a ${width} px phone${zoomed ? " with the text at 200%" : ""} the sheet stays where it is whether the pill is shown or not, and the pill rises above the nav card`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       const server = await openApp(page, { points: 0 });
       if (zoomed) await page.addStyleTag({ content: "html { font-size: 200%; }" });
@@ -1457,15 +1461,14 @@ test.describe("Identity retry and the phone sheet", () => {
         const pill = document.querySelector("#navPoints");
         return { sheet: box(document.getElementById("inspector")), nav: box(document.querySelector("nav.inspector-actions")), pill: pill.hidden ? null : box(pill.querySelector(".nav-points-body")) };
       });
-      for (const [total, digits, spoken] of [[0, "0", "0 points"], [1234567, "1,234,567", "1,234,567 points"]]) {
+      for (const [total, digits, spoken] of [[0, "0", "0 stars"], [1234567, "1,234,567", "1,234,567 stars"]]) {
         await page.evaluate((score) => { localStorage.setItem("ff-community-score-v1", JSON.stringify(score)); pointsHudSync(); }, scoreOf(total));
         await expectPoints(page, digits, spoken);
         await waitForUiToSettle(page);
         const shown = await rects();
-        // At large text the sheet already overlaps the nav card by a pixel (a pre-existing gap, issue #732): the badge, flush with
-        // the card's top, must add nothing to that.
-        const overlap = (top) => Math.max(0, shown.sheet.bottom - top);
-        expect(overlap(shown.pill.top), `${digits}: the badge (${JSON.stringify(shown.pill)}) adds nothing to the nav card's own overlap with the sheet (${JSON.stringify(shown.sheet)}, card ${JSON.stringify(shown.nav)})`).toBeLessThanOrEqual(overlap(shown.nav.top) + 0.5);
+        // The pill floats above the card and may overlap the sheet's bottom margin, but it must never move the sheet or the card.
+        expect(shown.pill.bottom, `${digits}: the pill sits on the nav card's top edge`).toBeGreaterThan(shown.nav.top);
+        expect(shown.pill.top, `${digits}: the pill rises above the nav card`).toBeLessThan(shown.nav.top);
       }
       const withPill = await rects();
       // Community off: no pill at all.
@@ -1554,7 +1557,7 @@ async function freezeWhenSeen(page, selector, at) {
 test.describe("Nav snapshots", () => {
   test("snapshot: nav, signed out with points", async ({ page }) => {
     await openApp(page, { points: 7 });
-    await expectPoints(page, "7", "7 points");
+    await expectPoints(page, "7", "7 stars");
     await expect(page.locator("#reportToggle svg.nav-icon")).toBeVisible();
     await expect(page.locator("#reportToggle img")).toHaveCount(0);
     await settle(page);
@@ -1563,7 +1566,7 @@ test.describe("Nav snapshots", () => {
 
   test("snapshot: nav, points at zero", async ({ page }) => {
     await openApp(page, { points: 0 });
-    await expectPoints(page, "0", "0 points");
+    await expectPoints(page, "0", "0 stars");
     await expect(page.locator("#navPoints .nav-points-body")).toHaveClass(/is-zero/);
     await settle(page);
     await expect(page).toHaveScreenshot("points-hud-zero.png", { clip: await navClip(page) });
@@ -1571,7 +1574,7 @@ test.describe("Nav snapshots", () => {
 
   test("snapshot: nav, large points total", async ({ page }) => {
     await openApp(page, { points: 12345 });
-    await expectPoints(page, "12,345", "12,345 points");
+    await expectPoints(page, "12,345", "12,345 stars");
     await settle(page);
     await expect(page).toHaveScreenshot("points-hud-large.png", { clip: await navClip(page) });
   });
@@ -1581,7 +1584,7 @@ test.describe("Nav snapshots", () => {
     const face = page.locator("#reportToggle img.nav-avatar");
     await expect(face).toBeVisible();
     await expect.poll(() => face.evaluate((img) => /** @type {HTMLImageElement} */ (img).complete && /** @type {HTMLImageElement} */ (img).naturalWidth > 0)).toBe(true);
-    await expectPoints(page, "123,456", "123,456 points");
+    await expectPoints(page, "123,456", "123,456 stars");
     await settle(page);
     await expect(page).toHaveScreenshot("points-hud-large-over-face.png", { clip: await navClip(page) });
   });
@@ -1589,7 +1592,7 @@ test.describe("Nav snapshots", () => {
   test("snapshot: nav, large points total at 320 px wide", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 640 });
     await openApp(page, { points: 12345 });
-    await expectPoints(page, "12,345", "12,345 points");
+    await expectPoints(page, "12,345", "12,345 stars");
     await settle(page);
     await expect(page).toHaveScreenshot("points-hud-large-320.png", { clip: await navClip(page) });
   });
@@ -1600,7 +1603,7 @@ test.describe("Nav snapshots", () => {
     await expect(face).toBeVisible();
     await expect.poll(() => face.evaluate((img) => /** @type {HTMLImageElement} */ (img).complete && /** @type {HTMLImageElement} */ (img).naturalWidth > 0)).toBe(true);
     await expect(page.locator("#reportToggle svg.nav-icon")).toBeHidden();
-    await expectPoints(page, "7", "7 points");
+    await expectPoints(page, "7", "7 stars");
     await settle(page);
     await expect(page).toHaveScreenshot("points-hud-signed-in-face.png", { clip: await navClip(page) });
   });
@@ -1615,7 +1618,7 @@ test.describe("Nav snapshots", () => {
     await expect(face).toBeVisible();
     await expect.poll(() => face.evaluate((img) => /** @type {HTMLImageElement} */ (img).complete && /** @type {HTMLImageElement} */ (img).naturalWidth > 0)).toBe(true);
     await expect(page.locator(".community-contributions")).toBeVisible();
-    await expectPoints(page, "7", "7 points");
+    await expectPoints(page, "7", "7 stars");
     await settle(page);
     await expect(page).toHaveScreenshot("points-hud-signed-in-face-community.png", { clip: await navClip(page) });
   });
@@ -1637,7 +1640,7 @@ test.describe("Nav snapshots", () => {
     await expect.poll(() => server.pictureRequests.length).toBeGreaterThan(0);
     await expect(page.locator("#reportToggle img")).toHaveCount(0);
     await expect(page.locator("#reportToggle svg.nav-icon")).toBeVisible();
-    await expectPoints(page, "7", "7 points");
+    await expectPoints(page, "7", "7 stars");
     await settle(page);
     await expect(page).toHaveScreenshot("points-hud-picture-failed.png", { clip: await navClip(page) });
   });
@@ -1659,7 +1662,7 @@ test.describe("Nav snapshots", () => {
     // write does), so what runs is the same celebration a Verify press starts.
     async function readyToEarn(page) {
       await openApp(page, { path: TREE_PATH, points: 6 });
-      await expectPoints(page, "6", "6 points");
+      await expectPoints(page, "6", "6 stars");
       const verify = await readyToVerify(page);
       await settle(page);
       await page.evaluate((score) => localStorage.setItem("ff-community-score-v1", JSON.stringify(score)), scoreOf(7));
@@ -1672,7 +1675,7 @@ test.describe("Nav snapshots", () => {
       await verify.evaluate((button) => pointsHudCelebrate({ points: 1, sourceEl: button }));
       const chip = page.locator(".points-hud-chip");
       await expect(chip).toHaveText("+1");
-      await expectPoints(page, "6", "6 points");
+      await expectPoints(page, "6", "6 stars");
       // The chip is paused half way, between the button and the pill.
       const clip = await page.evaluate(() => {
         const a = document.querySelector(".points-hud-chip").getBoundingClientRect();
@@ -1693,7 +1696,7 @@ test.describe("Nav snapshots", () => {
       // The chip lands, the burst starts and is held 400 ms in; the digits finish counting up in their own time.
       await expect(page.locator("#navPoints .nav-points-piece")).toHaveCount(40);
       await expect(page.locator(".points-hud-chip")).toHaveCount(0);
-      await expectPoints(page, "7", "7 points");
+      await expectPoints(page, "7", "7 stars");
       await expect(page).toHaveScreenshot("points-hud-confetti-burst.png", { clip: await burstClip(page), animations: "allow" });
     });
   });
@@ -1701,14 +1704,14 @@ test.describe("Nav snapshots", () => {
   test("snapshot: nav, points reduced-motion highlight", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await openApp(page, { points: 6 });
-    await expectPoints(page, "6", "6 points");
+    await expectPoints(page, "6", "6 stars");
     await settle(page);
     // The highlight clears itself after about a second: hold the page's timers so the shot is the lit pill.
     await page.clock.install();
     await page.clock.pauseAt(Date.now() + 1000);
     await page.evaluate((score) => { localStorage.setItem("ff-community-score-v1", JSON.stringify(score)); pointsHudCelebrate({ points: 1 }); }, scoreOf(7));
     await expect(page.locator("#navPoints")).toHaveClass(/is-reward/);
-    await expectPoints(page, "7", "7 points");
+    await expectPoints(page, "7", "7 stars");
     await expect(page.locator(".points-hud-chip")).toHaveCount(0);
     await expect(page).toHaveScreenshot("points-hud-reduced-motion-highlight.png", { clip: await navClip(page) });
   });

@@ -441,7 +441,7 @@ const NEARBY_MISSING_KINDS = [
 ];
 
 function nearbyMissingToggleHtml() {
-  return `<div class="report-issue nearby-missing-footer"><button class="report-issue-toggle" type="button" data-action="nearby-missing">Something missing from here?</button></div>`;
+  return `<div class="report-issue nearby-missing-footer"><button class="report-issue-toggle" type="button" data-action="nearby-missing"><svg class="nearby-missing-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 21s-6-5.2-6-10a6 6 0 0 1 12 0c0 4.8-6 10-6 10z"/><path d="M12 8.5v5M9.5 11h5"/></svg><span>Something missing from here?</span></button></div>`;
 }
 
 function nearbyMissingFix() {

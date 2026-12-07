@@ -35,6 +35,7 @@ in the main session. Only skip it for read-only questions.
   branch is kept, not replaced (`/team` section 1).
 - Commit messages end with the `Claude-Session: <url>` trailer only; never a `Co-Authored-By` line naming a model.
   This overrides the harness attribution reminder, so a session has nothing to note about leaving it out.
+- Every PR body lists the issues it fully fixes as `Closes #N`, one per line, with the keyword before each number (`Closes #704` and `Closes #706`, never `Closes #704 and #706`). Use a plain `#N` only for issues it relates to or refers to. GitHub closes an issue on merge only from a closing keyword, so check the body before marking ready.
 - Every PR body keeps a `## Claude session` section linking that same session URL so the owner can jump back
   into the session. Keep it through every rewrite; take the URL from the commits' `Claude-Session:` trailer.
 - Keep one sticky `<!-- ready-gate -->` PR comment, edited in place, naming the outstanding blocker (see `/team` section 5).
