@@ -797,9 +797,136 @@ function serverRenderedNearbyListStillValid() {
 // is pending (locateUser, js/app.js). Deliberately not routed through transitionInspectorBody: that
 // slides the whole body in, and this is a state change inside a list that is already on screen.
 function showNearbyLocatingState() {
+  endNearbyHold();
   _serverRenderedNearbyList = false;
   _overviewListKey = undefined;
-  els.inspectorBody.innerHTML = `<div class="nearby-locating" role="status" aria-live="polite"><span class="nearby-locating-spinner" aria-hidden="true"></span><p>Requesting your location…</p></div>`;
+  els.inspectorBody.innerHTML = nearbyLocatingHtml();
+}
+
+// --- Nearby settling hold ---
+// A plain app boot of Nearby used to repaint the list several times while it settled: the High Beach
+// stand-in, then the real fix, then the tree chunks moving the nearest rows. Instead boot holds the list
+// (beginNearbySkeleton) and selectOverview() draws nothing new until releaseNearbySkeleton() says position
+// and data have settled, so the real list lands once at release (a reader's own input during the static hold applies at
+// once and may add one render). Two modes: "skeleton" (app.html boot) paints a calm
+// shimmering placeholder from first paint; "static" (bare /nearby's generated index) keeps its server-rendered
+// list on screen, dimmed and aria-busy, and only suppresses rebuilds. Landings never hold.
+// The hold ends in one place (endNearbyHold): release, a reader's own locate tap, a boot error, or the bound.
+const NEARBY_SKELETON_MAX_MS = 8000;
+let _nearbySkeletonHold = false;
+let _nearbyHoldMode = "skeleton";
+// The bound passed while the first fix was still on its way: the hold stays (boot's own location bound ends
+// it) and the skeleton gives way to the "locating" state, so no stand-in list paints only to repaint on the fix.
+let _nearbyHoldLocating = false;
+let _nearbySkeletonTimer = null;
+
+function nearbySkeletonHtml() {
+  const pills = [64, 78, 58, 70].map((w) => `<span class="nearby-skel-pill" style="width:${w}px"></span>`).join("");
+  const rows = [74, 58, 66, 52, 70, 60].map((w) => `<li><div class="nearby-skel-row"><span class="nearby-skel-icon"></span><span class="nearby-skel-lines"><span class="nearby-skel-line" style="width:${w}%"></span><span class="nearby-skel-line nearby-skel-line--short"></span></span></div></li>`).join("");
+  return `<div class="nearby-skeleton" aria-hidden="true"><div class="nearby-skel-rail">${pills}</div><ul class="nearest-list nearby-skel-list">${rows}</ul></div>`;
+}
+
+function nearbySkeletonShowing() {
+  return Boolean(els.inspectorBody && els.inspectorBody.querySelector(".nearby-skeleton"));
+}
+
+function nearbySkeletonHolding() {
+  return _nearbySkeletonHold;
+}
+
+function nearbyLocatingHtml() {
+  return `<div class="nearby-locating" role="status" aria-live="polite"><span class="nearby-locating-spinner" aria-hidden="true"></span><p>Requesting your location…</p></div>`;
+}
+
+// Draws the hold's placeholder. A screen entry (back arrow, Nearby tab) slides it in like any list;
+// a refresh in place does not.
+// aria-busy needs the value "true" (an empty attribute reads as false).
+function setNearbyBusy(busy) {
+  if (busy) els.inspectorBody.setAttribute("aria-busy", "true");
+  else els.inspectorBody.removeAttribute("aria-busy");
+}
+
+function paintNearbyHold(animate = false) {
+  const body = els.inspectorBody;
+  if (_nearbyHoldMode === "static") {
+    // No visual treatment: the static list is the valid default list, and a dim would flash at boot.
+    setNearbyBusy(!_nearbyHoldLocating);
+    return;
+  }
+  els.inspectorType.textContent = "Finding places near you…";
+  const locating = _nearbyHoldLocating;
+  if (locating ? body.querySelector(".nearby-locating") : nearbySkeletonShowing()) {
+    setNearbyBusy(!locating);
+    return;
+  }
+  _overviewListKey = undefined;
+  const html = locating ? nearbyLocatingHtml() : nearbySkeletonHtml();
+  if (animate) transitionInspectorBody(html, "back", null, {});
+  else body.innerHTML = html;
+  // After the swap: a body replaced by another screen drops the busy mark (transitionInspectorBody).
+  setNearbyBusy(!locating);
+}
+
+// Starts the hold. "skeleton" also paints at once, over the placeholder app.html ships. The bound means a
+// stalled request can never leave it up: the timer lets the list render whatever it has.
+function beginNearbySkeleton(mode = "skeleton") {
+  _nearbySkeletonHold = true;
+  _nearbyHoldMode = mode;
+  _nearbyHoldLocating = false;
+  clearTimeout(_nearbySkeletonTimer);
+  _nearbySkeletonTimer = setTimeout(() => releaseNearbySkeleton({ timedOut: true }), NEARBY_SKELETON_MAX_MS);
+  els.inspector.classList.add("nearby-overview");
+  if (mode === "skeleton") {
+    els.inspectorTitle.textContent = "Nearby";
+    paintNearbyHold();
+  } else {
+    els.inspectorBody.setAttribute("aria-busy", "true");
+  }
+}
+
+// Ends the hold without drawing anything: every way out goes through here. A cue asked for during the hold is still
+// pending (nearbyCueRequest); it is dropped unless the caller is about to render it (release), so it can never
+// draw later with stale text. Nothing is lost: "shown"/"seen" bookkeeping only runs when a cue is drawn.
+function endNearbyHold(keepPendingCue = false) {
+  if (!keepPendingCue && nearbyCue && !nearbyCue.shown) nearbyCue = null;
+  clearTimeout(_nearbySkeletonTimer);
+  _nearbySkeletonHold = false;
+  _nearbyHoldLocating = false;
+  els.inspectorBody?.removeAttribute("aria-busy");
+}
+
+// A reader's own change to what the list shows (a rendered filter change, a radius pinch or wheel). It ends the hold
+// only where the reader is looking at a live list on Nearby that would otherwise ignore them: bare /nearby's static
+// list. A skeleton has no list to resize, so it keeps holding and the one real render uses the new filters or radius;
+// input on another screen (a place, Settings) is not about Nearby's list and leaves the hold alone.
+function endNearbyHoldForInput() {
+  if (!_nearbySkeletonHold || _nearbyHoldMode !== "static" || !_serverRenderedNearbyList) return;
+  if (!isOverviewScreenActive()) return;
+  endNearbyHold();
+  // The static list was built for the default radius and filters: the render that follows the input must rebuild
+  // the live list (one render at the new radius), not keep the static one because no real fix has arrived.
+  _serverRenderedNearbyList = false;
+}
+
+function releaseNearbySkeleton({ timedOut = false } = {}) {
+  if (!_nearbySkeletonHold) return;
+  // Bound reached while the first fix is still on its way: keep holding, but say so. Boot's own location
+  // bound releases it, and the list then renders once for the fix (or for the refusal).
+  if (timedOut && state.dataLoaded && typeof locationRequestPending !== "undefined" && locationRequestPending && !hasRealLocation()) {
+    _nearbyHoldLocating = true;
+    // Whatever is on screen is no longer "busy", including when a gesture or another screen skips the repaint.
+    els.inspectorBody?.removeAttribute("aria-busy");
+    if (isOverviewScreenActive() && !state.pinchActive) paintNearbyHold();
+    return;
+  }
+  endNearbyHold(true);
+  // If a gesture or an open Filters/Search screen makes selectOverview return early, the next call
+  // (the gesture's final refresh, closing the screen, a dataset arriving) draws the list: the hold is over.
+  if (state.dataLoaded && isOverviewScreenActive()) selectOverview();
+  // The one render has had its chance to draw a cue asked for during the hold: reveal its row in the same
+  // frame, or drop it (the row was not there any more) so it cannot appear later.
+  if (nearbyCue && nearbyCue.shown) nearbyCueRevealRow();
+  else if (nearbyCue) nearbyCue = null;
 }
 
 // The server-rendered /nearby/<slug>/ page keeps its anchor chips for crawlers and no-JS visitors.
@@ -815,18 +942,38 @@ function selectOverview(animate = false) {
   // Keep live data/location/heading refreshes from replacing the held gesture's list
   // or re-announcing its floor note. Each input clears its state before the final refresh.
   if (!animate && (state.pinchActive || Number.isFinite(state.gestureRadiusBaseMinutes)
-    || Number.isFinite(state.wheelRadiusTargetMinutes))) return;
-  if ((state.filterScreenOpen && !mapSetupModalActive()) || state.searchScreenOpen) return;
+    || Number.isFinite(state.wheelRadiusTargetMinutes))) {
+    if (_nearbySkeletonHold) railPatchPending = false;
+    return;
+  }
+  if ((state.filterScreenOpen && !mapSetupModalActive()) || state.searchScreenOpen) {
+    if (_nearbySkeletonHold) railPatchPending = false;
+    return;
+  }
   const preserveScroll = !animate && els.inspector.classList.contains("nearby-overview");
   els.inspector.classList.add("nearby-overview");
   if (typeof updateDocumentTitle === "function") updateDocumentTitle();
   if (findLandingAwaitingPlace()) return;
+  // Bare /nearby's static list stays as drawn while the hold is on; the one rebuild happens on release.
+  // Only while that list is still what is on screen: after a place or another screen replaced it, coming back
+  // paints the skeleton instead (screen-entry slide, and the one real render still comes on release).
+  if (nearbySkeletonHolding() && _nearbyHoldMode === "static") {
+    if (_serverRenderedNearbyList) {
+      paintNearbyHold();
+      swapStaticChipsForRail();
+      // A rail tap that changed nothing leaves nothing to patch; do not let the flag leak to a later render.
+      railPatchPending = false;
+      return;
+    }
+    _nearbyHoldMode = "skeleton";
+  }
   // A landing's server-rendered list already shows the High Beach default it would otherwise
   // rebuild here (default location, no real fix yet), so keep it. Every early caller -- boot's own
   // reveal, the tree chunks arriving after data has loaded -- would otherwise clear it and repaint
   // the same list, which read as a flicker. Once a real fix lands, the list is rebuilt for real.
   if (serverRenderedNearbyListStillValid()) {
     swapStaticChipsForRail();
+    railPatchPending = false;
     return;
   }
   _serverRenderedNearbyList = false;
@@ -856,6 +1003,11 @@ function selectOverview(animate = false) {
   syncInspectorToolsVisibility();
   const categoryLabel = nearbyCategoryLabel();
   els.inspectorTitle.textContent = categoryLabel ? `Nearby ${categoryLabel}` : "Nearby";
+  if (nearbySkeletonHolding()) {
+    paintNearbyHold(animate);
+    railPatchPending = false;
+    return;
+  }
   const listHtml = overviewNearestListHtml();
   nearbyCueSettle();
   const nearestSummary = `${listHtml}${nearbyMissingToggleHtml()}`;
@@ -1117,16 +1269,23 @@ function nearbyCueRequest(cue) {
   if (!nearbyCueRowIsListed(cue)) return false;
   nearbyCueClear();
   nearbyCue = { ...cue, shown: false };
+  // While boot holds the list nothing is drawn, so the cue stays pending: the one render on release draws the row
+  // with it (and "shown"/"alerted" bookkeeping runs then). Asking again later would find the moment gone.
+  if (nearbySkeletonHolding()) return false;
   selectOverview();
   const shown = Boolean(nearbyCue && nearbyCue.shown);
   if (!shown) nearbyCue = null;
-  // A cue below the fold is no use: bring its row into view, once, but never move a list the reader has scrolled.
-  else if (els.inspectorBody && typeof els.inspectorBody.querySelector === "function") {
-    const scroller = els.inspector && typeof els.inspector.querySelector === "function" ? els.inspector.querySelector(".inspector-scroll") : null;
-    const row = scroller && scroller.scrollTop > 0 ? null : els.inspectorBody.querySelector(".nearest-item.is-cue");
-    if (row && typeof row.scrollIntoView === "function") row.scrollIntoView({ block: "nearest", behavior: "auto" });
-  }
+  else nearbyCueRevealRow();
   return shown;
+}
+
+// A cue below the fold is no use: bring its row into view, once, but never move a list the reader has scrolled.
+// Runs right after the render that drew the cue (the immediate path above, or the release of the boot hold).
+function nearbyCueRevealRow() {
+  if (!els.inspectorBody || typeof els.inspectorBody.querySelector !== "function") return;
+  const scroller = els.inspector && typeof els.inspector.querySelector === "function" ? els.inspector.querySelector(".inspector-scroll") : null;
+  const row = scroller && scroller.scrollTop > 0 ? null : els.inspectorBody.querySelector(".nearest-item.is-cue");
+  if (row && typeof row.scrollIntoView === "function") row.scrollIntoView({ block: "nearest", behavior: "auto" });
 }
 
 // Whether the cue's row is in the list as it would be drawn now (from the data, so a list not yet rebuilt for this
@@ -1265,6 +1424,8 @@ function transitionInspectorBody(newHtml, direction, onDone, { preserveScroll = 
   // Replacing the initial Nearby content invalidates its server-rendered stand-in.
   _serverRenderedNearbyList = false;
   els.inspectorBody.innerHTML = newHtml;
+  // A new screen in the body is not the held list: it is not "busy" (paintNearbyHold sets it again for its own).
+  els.inspectorBody.removeAttribute("aria-busy");
   if (typeof updateDocumentTitle === "function") updateDocumentTitle();
   if (preserveScroll) {
     // GPS/heading refreshes update the current list; only screen entry starts at the top.
