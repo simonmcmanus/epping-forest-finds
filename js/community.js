@@ -2335,35 +2335,35 @@ function communityNudgeCheck(now = Date.now(), slideWaited = 0) {
 }
 
 function communityAdventureCueFacts(tree) {
-  const tag = tree && typeof treeTagLabel === "function" ? treeTagLabel(tree) : null;
   const age = tree && typeof estimateTreeAgeFromGirth === "function" ? estimateTreeAgeFromGirth(tree) : null;
   const match = typeof age === "string" ? age.match(/(\d+)\s*years/) : null;
   const years = match && Number(match[1]) > 0 ? Number(match[1]) : null;
-  return { tag, years };
+  return { years };
 }
 
-// The cue's card: a title, a chip each for the tag to look for and the tree's age (omitted without a girth), and the
-// action line. Every value is escaped; the plain-text twin is communityAdventureCueText.
+// What the action line adds when Community is on: the adventure bonus. Nothing to promise with Community off.
+function communityAdventureCuePoints() {
+  return typeof communityEnabled === "function" && communityEnabled() ? `earn ${communityPointsPhrase(COMMUNITY_POINTS.adventure)}` : "";
+}
+
+// The cue's card: the title, the tree's age as the headline fact (omitted without a girth) and the tap invitation
+// with the stars note (Community only). Every value is escaped; the plain-text twin is communityAdventureCueText.
 function communityAdventureCueHtml(tree) {
-  const { tag, years } = communityAdventureCueFacts(tree);
-  const points = typeof communityEnabled === "function" && communityEnabled() ? ` to earn ${communityPointsPhrase(COMMUNITY_POINTS.adventure)}` : "";
-  const chips = [
-    tag ? `<span class="nearest-cue-fact">Look for tag <strong>${escapeHtml(tag)}</strong></span>` : "",
-    years ? `<span class="nearest-cue-fact">About <strong>${escapeHtml(String(years))}</strong> years old</span>` : "",
-  ].join("");
+  const { years } = communityAdventureCueFacts(tree);
+  const points = communityAdventureCuePoints();
   return `<span class="nearest-cue-title">A tree worth finding</span>`
-    + (chips ? `<span class="nearest-cue-facts">${chips}</span>` : "")
-    + `<span class="nearest-cue-action">Find it${escapeHtml(points)}</span>`;
+    + (years ? `<span class="nearest-cue-age">About <strong>${escapeHtml(String(years))}</strong> years old</span>` : "")
+    + `<span class="nearest-cue-action"><span class="nearest-cue-tap">Tap to find out more<span class="nearest-cue-chevron" aria-hidden="true"></span></span>`
+    + (points ? `<span class="nearest-cue-note">${escapeHtml(points)}</span>` : "")
+    + `</span>`;
 }
 
 // The first-location adventure's invitation, as the cue on the nearest veteran tree's Nearby row. An adventure check
 // pays COMMUNITY_POINTS.adventure, so that is the figure; with Community off there are no points to promise.
 function communityAdventureCueText(tree) {
-  const points = typeof communityEnabled === "function" && communityEnabled() ? ` to earn ${communityPointsPhrase(COMMUNITY_POINTS.adventure)}` : "";
-  const facts = communityAdventureCueFacts(tree);
-  const tag = facts.tag ? ` · look for tag ${facts.tag}` : "";
-  const age = facts.years ? ` · about ${facts.years} years old` : "";
-  return `A tree worth finding${tag}${age} · find it${points}`;
+  const { years } = communityAdventureCueFacts(tree);
+  const points = communityAdventureCuePoints();
+  return `A tree worth finding${years ? ` · about ${years} years old` : ""} · tap to find out more${points ? ` · ${points}` : ""}`;
 }
 
 // The cue on the Nearby list's top row: "You're really close, earn N points now". N is what a verify of this

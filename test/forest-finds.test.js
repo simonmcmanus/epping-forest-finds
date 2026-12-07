@@ -16832,26 +16832,25 @@ function adventureCueSetup() {
   return { tree, calls, request };
 }
 
-test("the adventure invitation reads 'A tree worth finding' and promises the adventure's points", () => {
+test("the adventure invitation reads 'A tree worth finding', invites a tap and promises the adventure's stars", () => {
   const text = app.communityAdventureCueText();
-  assert.match(text, /^A tree worth finding · find it to earn \d+ stars$/, "without a tree there is no tag or age to name");
+  assert.match(text, /^A tree worth finding · tap to find out more · earn \d+ stars$/, "without a tree there is no age to name");
   assert.ok(text.includes(`${app.COMMUNITY_POINTS.adventure} stars`), "the figure is the adventure's, not a fixed number");
 });
 
-test("the adventure cue tells the reader the tag to look for and the tree's age, and drops the age without a girth", () => {
+test("the adventure cue shows the tree's age and no tag, and drops the age without a girth", () => {
   const { tree } = adventureCueSetup();
   Object.assign(tree, { tagNumber: "4321", girthMetres: 5 });
   const years = Number(app.estimateTreeAgeFromGirth(tree).match(/(\d+) years/)[1]);
   const html = app.communityAdventureCueHtml(tree);
-  assert.match(html, /Look for tag <strong>4321<\/strong>/);
-  assert.ok(html.includes(`About <strong>${years}</strong> years old`));
-  assert.match(html, /Find it to earn \d+ stars/);
-  assert.equal(app.communityAdventureCueText(tree).includes(`about ${years} years old`), true);
+  const plain = (markup) => markup.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+  assert.match(plain(html), new RegExp(`^A tree worth finding About ${years} years old Tap to find out more earn \\d+ stars$`));
+  assert.doesNotMatch(plain(html), /tag|4321/i);
+  assert.equal(app.communityAdventureCueText(tree), `A tree worth finding · about ${years} years old · tap to find out more · earn ${app.communityPointsPhrase(app.COMMUNITY_POINTS.adventure)}`);
   const bare = { ...tree, girthMetres: undefined };
-  const bareHtml = app.communityAdventureCueHtml(bare);
-  assert.match(bareHtml, /Look for tag <strong>4321<\/strong>/);
-  assert.doesNotMatch(bareHtml, /years old|null|NaN/);
-  assert.doesNotMatch(app.communityAdventureCueText(bare), /years old|null|NaN/);
+  assert.doesNotMatch(plain(app.communityAdventureCueHtml(bare)), /years old|null|NaN|tag/i);
+  assert.match(plain(app.communityAdventureCueHtml(bare)), /Tap to find out more/);
+  assert.doesNotMatch(app.communityAdventureCueText(bare), /years old|null|NaN|tag/i);
 });
 
 test("the adventure cue sits on the nearest tree's row, survives turning tree nudges off, and tapping the row starts the walk", () => {

@@ -2767,31 +2767,39 @@ dd {
 }
 
 /* Nearby cue: a pointer on one row of the Nearby list (a tree you are really close to, a live event, the first-location
-   adventure tree). The row is still the ordinary .nearest-item; it gains a wide gold edge, a light gold tint, a bold
-   line of text and a slow gold glow that breathes (1.8 s) for as long as the cue is shown: the class goes with the cue
-   (timer, tap, leaving Nearby), which ends the animation. The glow is an outer box-shadow only, so nothing moves or
-   reflows; reduced motion keeps just the static emphasis. The :is() forms out-rank the hover and pressed rules. A
-   high-value tree's own gold ring (::before) sits under the tint, so the two read as one gold row. */
+   adventure tree). The row is still the ordinary .nearest-item; it gains a gold edge and a light gold tint for as long
+   as the cue is shown: the class goes with the cue (timer, tap, leaving Nearby). Attention comes from one soft light
+   sweep that crosses the row every 3 s (a ::after layer moved with transform, so nothing reflows); the static edge and
+   tint carry the emphasis under reduced motion, where nothing animates. The :is() forms out-rank the hover and pressed
+   rules. A high-value tree's own gold ring (::before) sits under the tint, so the two read as one gold row. */
 .nearest-item.is-cue, .nearest-item.is-cue:is(:hover, :active) {
-  box-shadow: var(--tile-shadow), inset 6px 0 0 rgba(var(--c-reward-rgb), 0.95);
+  box-shadow: var(--tile-shadow), inset 0 0 0 2px rgba(var(--c-reward-rgb), 0.85);
   background: linear-gradient(rgba(var(--c-reward-rgb), 0.12), rgba(var(--c-reward-rgb), 0.12)), var(--surface);
 }
-.nearest-item.is-cue { animation: nearest-cue-breathe 1.8s ease-in-out infinite; }
-@keyframes nearest-cue-breathe {
-  0%, 100% { box-shadow: var(--tile-shadow), inset 6px 0 0 rgba(var(--c-reward-rgb), 0.95), 0 0 0 0 rgba(var(--c-reward-halo-rgb), 0); }
-  50% { box-shadow: var(--tile-shadow), inset 6px 0 0 rgba(var(--c-reward-rgb), 0.95), 0 0 10px 3px rgba(var(--c-reward-halo-rgb), 0.5); }
+.nearest-item.is-cue { align-items: start; position: relative; overflow: hidden; isolation: isolate; }
+.nearest-item.is-cue::after {
+  content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.6) 50%, transparent 65%);
+  transform: translateX(-100%); animation: nearest-cue-sweep 3s ease-in-out infinite;
 }
-@media (prefers-reduced-motion: reduce) { .nearest-item.is-cue { animation: none; } }
+@keyframes nearest-cue-sweep { 0% { transform: translateX(-100%); } 35%, 100% { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) { .nearest-item.is-cue::after { animation: none; display: none; } }
 .nearest-cue { font-size: .92rem; font-weight: 800; line-height: 1.3; color: var(--ink); }
-.nearest-cue:has(.nearest-cue-title) { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; }
-.nearest-cue-title { font-size: .68rem; font-weight: 800; letter-spacing: .09em; text-transform: uppercase; color: var(--gold-ink); }
-.nearest-cue-facts { display: flex; flex-wrap: wrap; gap: 5px; max-width: 100%; }
-.nearest-cue-fact {
-  padding: 2px 9px; border-radius: 999px; font-size: .78rem; font-weight: 600; line-height: 1.35; color: var(--muted);
-  background: rgba(var(--c-reward-rgb), 0.16); font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+.nearest-cue:has(.nearest-cue-title) {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+  margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(var(--c-reward-rgb), 0.35); min-height: 44px;
 }
-.nearest-cue-fact strong { font-weight: 800; color: var(--ink); }
-.nearest-cue-action { font-size: .95rem; font-weight: 800; color: var(--ink); }
+.nearest-cue-title { font-size: 1rem; font-weight: 800; line-height: 1.25; color: var(--c-reward-ink); }
+.nearest-cue-age { font-size: .9rem; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+.nearest-cue-age strong { font-size: 1.35rem; font-weight: 800; line-height: 1.1; color: var(--gold-ink); }
+.nearest-cue-action { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin-top: 4px; }
+.nearest-cue-tap { display: inline-flex; align-items: center; gap: 6px; font-size: .95rem; font-weight: 800; color: var(--c-reward-ink); }
+.nearest-cue-chevron {
+  width: 7px; height: 7px; border-top: 2.5px solid currentColor; border-right: 2.5px solid currentColor;
+  transform: rotate(45deg); border-radius: 1px;
+}
+.nearest-cue-note::first-letter { text-transform: uppercase; }
+.nearest-cue-note { font-size: .8rem; font-weight: 600; color: var(--muted); }
 .community-nudge-setting { display: flex; gap: 8px; align-items: center; margin: 12px 2px; color: #5b665b; font-size: .85rem; }
 .community-check.community-nudge-pulse { animation: community-pulse 1.3s ease-in-out 2; }
 @keyframes community-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(47, 107, 58, 0); } 50% { box-shadow: 0 0 0 6px rgba(47, 107, 58, .28); } }
