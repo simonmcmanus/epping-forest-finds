@@ -131,6 +131,79 @@ test.describe("Community sign-in", () => {
     release();
   });
 
+  test("a signed-in visitor keeps the skeleton while an earlier open finishes and a later open is still loading", async ({ page }) => {
+    await page.route(ME_URL, (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ signedIn: true, name: "Sam Walker", account: "acct-sam" }) })
+    );
+    await page.route(LINK_URL, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) }));
+    // Each open's score and list requests wait on that open's own gate: the first is released while the second is held.
+    let release1 = () => {};
+    let release2 = () => {};
+    const gate1 = new Promise((resolve) => { release1 = resolve; });
+    const gate2 = new Promise((resolve) => { release2 = resolve; });
+    let held = 0;
+    await page.route(/\/api\/community\/overlay\?me=/, async (route) => {
+      held += 1;
+      await (held <= 2 ? gate1 : gate2);
+      const list = new URL(route.request().url()).searchParams.get("list");
+      const body = list
+        ? { generatedAt: 1, reports: [{ id: "acct-report-0001", kind: "tree", target: `tree:${FIXTURE_TREE.recordNumber}`, status: "VERIFIED", ts: 3000, outcome: "confirmed" }] }
+        : { points: 7, reports: 1, verified: 1, confirmed: 1, validated: 0, fixed: 0, generatedAt: 1 };
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+    });
+    await setup(page, "/community");
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
+    await expect.poll(() => held).toBe(2);
+    // Open the screen a second time while the first open is still waiting on the server.
+    await page.evaluate(() => { communityOpenContributions(); });
+    await expect.poll(() => held).toBe(4);
+    const hero = page.locator("#communityContributions");
+    const log = page.locator("#communityLog");
+    release1();
+    // Give the first open's answers time to be merged and its render to run; the second open still holds the skeleton.
+    await page.waitForTimeout(500);
+    await expect(hero).toHaveClass(/is-loading/);
+    await expect(hero).toHaveAttribute("aria-busy", "true");
+    await expect(log).toHaveClass(/is-loading/);
+    await expect(log).toHaveAttribute("aria-busy", "true");
+    await expect(hero.locator("[data-hero='points']")).toHaveText("");
+    await expect(page.locator(".community-log-item")).toHaveCount(0);
+    release2();
+    await expect(hero).not.toHaveClass(/is-loading/);
+    await expect(log).not.toHaveClass(/is-loading/);
+    await expect(hero.locator("[data-hero='points']")).toHaveText("7");
+    await expect(page.locator(".community-log-item")).toHaveCount(1);
+  });
+
+  test("a signed-in visitor still leaves the skeleton when the account score request never answers", async ({ page }) => {
+    await page.route(ME_URL, (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ signedIn: true, name: "Sam Walker", account: "acct-sam" }) })
+    );
+    await page.route(LINK_URL, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) }));
+    // The report list answers, but the score request is held and never fulfilled.
+    let release = () => {};
+    const gate = new Promise((resolve) => { release = resolve; });
+    let scoreHeld = 0;
+    await page.route(/\/api\/community\/overlay\?me=/, async (route) => {
+      if (!new URL(route.request().url()).searchParams.get("list")) {
+        scoreHeld += 1;
+        await gate;
+        return route.abort().catch(() => {});
+      }
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, reports: [] }) });
+    });
+    await setup(page, "/community");
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
+    await expect.poll(() => scoreHeld).toBeGreaterThan(0);
+    const hero = page.locator("#communityContributions");
+    const log = page.locator("#communityLog");
+    await expect(hero).not.toHaveClass(/is-loading/, { timeout: 15000 });
+    await expect(hero).toHaveAttribute("aria-busy", "false");
+    await expect(log).not.toHaveClass(/is-loading/);
+    await expect(log).toHaveAttribute("aria-busy", "false");
+    release();
+  });
+
   test("a signed-in visitor sees their name, can sign out, and their device is linked once",async ({ page }) => {
     await page.route(ME_URL, (route) =>
       route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ signedIn: true, name: "Sam Walker", account: "acct-sam" }) })

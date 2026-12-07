@@ -298,7 +298,7 @@ const state = {
   searchScreenOpen: false,
   searchQuery: "",
   // The top SEARCH_HIGHLIGHT_LIMIT results for the current query, kept so the renderer can ring
-  // them on the map and the camera can frame all of them at once (updateSearchHighlight). Reset
+  // them on the map and the camera can fit all of them (updateSearchHighlight). Reset
   // to [] wherever Search stands down (setInspectorSelectionChrome, js/inspector.js).
   searchHighlightResults: [],
   farNoticeShown: false,
@@ -2680,6 +2680,10 @@ function zoomToCommunityCluster(cluster) {
   // Past the usual 220x like a free-panned map (FREE_PAN_ZOOM_CEILING_FACTOR), so marks a metre or two apart
   // still separate; never below where the camera already is, so a tap cannot zoom out.
   const ceiling = Math.max(base * 220 * FREE_PAN_ZOOM_CEILING_FACTOR * Math.max(1, pixelRatio()), state.viewport.scale);
+  if (tiltActive() && state.userLocation) {
+    zoomToCommunityClusterTilted(cluster, points, base, ceiling * COMMUNITY_CLUSTER_TILT_CEILING_FACTOR);
+    return;
+  }
   const split = clusterSplitScale(cluster, base, ceiling);
   // Tilted, the overlay projects about the heading-up pivot (you), which sits below the middle of the map area
   // and drops further as the phone tilts, and the perspective pulls ahead of it together and behind it apart.
@@ -2719,6 +2723,67 @@ function zoomToCommunityCluster(cluster) {
     padding: OVERVIEW_FIT_PADDING_PX,
   });
 }
+
+// Under tilt the ground is foreshortened and the perspective pivots on the user, so the flat split probe and
+// flat fit neither separate the group nor keep it on screen. This is the same tap solved through the tilted
+// camera in one move: the scale is the smallest at which the group separates as drawn tilted
+// (clusterSplitScale with a tilted probe), and the pan puts the group's drawn centroid on the visible map's
+// centre. The drawn offset is corrected and, because a free-panned map holds the tilt's pivot on the screen
+// rather than on the camera, the correction is repeated a bounded number of times.
+function tiltedCommunityFraming(points, scale, focus) {
+  const centroid = {
+    x: points.reduce((sum, p) => sum + p.x, 0) / points.length,
+    y: points.reduce((sum, p) => sum + p.y, 0) / points.length,
+  };
+  const view = state.viewport;
+  const saved = { scale: view.scale, tx: view.tx, ty: view.ty };
+  try {
+    view.scale = scale;
+    view.tx = focus.x - centroid.x * scale;
+    view.ty = focus.y - centroid.y * scale;
+    // The tilt follows a pan rigidly while its pivot rides with the camera, so one correction lands it. In a free
+    // pan the pivot is held on the screen instead, so the correction is repeated (bounded) until it settles.
+    // The first tiltPivotScreenPoint call here also advances a running free-pan release ease and requests a
+    // draw; that side effect is accepted.
+    for (let step = 0; step < COMMUNITY_CLUSTER_TILT_SOLVE_STEPS; step += 1) {
+      const drawn = worldToScreenForOverlayTilted(centroid);
+      const errX = focus.x - drawn.x, errY = focus.y - drawn.y;
+      if (Math.abs(errX) < 0.5 && Math.abs(errY) < 0.5) break;
+      view.tx += errX;
+      view.ty += errY;
+    }
+    return { scale, tx: view.tx, ty: view.ty };
+  } finally {
+    Object.assign(view, saved);
+  }
+}
+
+function zoomToCommunityClusterTilted(cluster, points, base, ceiling) {
+  const rect = bestVisibleCanvasRect();
+  const focus = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+  const probeAt = (scale, run) => {
+    const framing = tiltedCommunityFraming(points, scale, focus);
+    const view = state.viewport;
+    const saved = { scale: view.scale, tx: view.tx, ty: view.ty };
+    try {
+      Object.assign(view, framing);
+      return run(worldToScreenForOverlayTilted, true);
+    } finally {
+      Object.assign(view, saved);
+    }
+  };
+  const split = clusterSplitScale(cluster, base, ceiling, probeAt);
+  // A little past the threshold so the regrouped layout does not sit on the edge of merging again.
+  const scale = Math.min(ceiling, Math.max(state.viewport.scale, (split || 0) * COMMUNITY_CLUSTER_TILT_MARGIN));
+  moveCamera(tiltedCommunityFraming(points, scale, focus), OVERVIEW_TARGETS_DEFAULT_ANIMATION_MS, undefined, {
+    deliberate: true,
+    focusPoint: focus,
+  });
+}
+const COMMUNITY_CLUSTER_TILT_MARGIN = 1.15;
+const COMMUNITY_CLUSTER_TILT_SOLVE_STEPS = 4;
+// Foreshortening asks for more zoom than the flat ceiling allows.
+const COMMUNITY_CLUSTER_TILT_CEILING_FACTOR = 8;
 
 function communityScreenHtml() {
   return `${communityAccountHtml()}
@@ -6251,12 +6316,13 @@ function alignHeadingUpNavigationViewport(options = {}) {
   // whenever nothing is selected, which nearbyNavigationAnchorActive() makes true throughout
   // Search too -- and via ensureOverviewTargetsVisible, which every one of this function's other
   // callers (compass ticks, filter changes, GPS fixes) ultimately routes through under the same
-  // "no selection" condition. Search never moves the camera (updateSearchHighlight only highlights;
-  // matches off the map are marked "Off the map"), so applying the ring's framing here, unconditionally
-  // and without animation, snapped an open Search back out to the Nearby ring on the next GPS fix or
-  // compass tick. That held only once there were results to frame, so it still happened between opening
-  // Search and typing, and after clearing a query. The camera stays wherever it was for as long as
-  // Search is open; leaving Search runs its own refit (goToInitialView) after the screen is closed.
+  // "no selection" condition. While Search is open the camera belongs to the search fit
+  // (fitCameraToSearchHighlights, js/map-search.js, which frames the highlighted matches after a typing
+  // pause), so applying the ring's framing here, unconditionally and without animation, snapped an open
+  // Search back out to the Nearby ring on the next GPS fix or compass tick, undoing that fit. That held
+  // only once there were results to frame, so it still happened between opening Search and typing, and
+  // after clearing a query. The camera stays wherever it was (or where the search fit put it) for as
+  // long as Search is open; leaving Search runs its own refit (goToInitialView) after the screen is closed.
   // The recentre button is a deliberate return, so it frames the ring there too.
   if (state.searchScreenOpen && !options.recentre) return false;
   // Every secondary screen (Filters, Settings, Feedback, Community) holds the camera the same way:
@@ -6714,8 +6780,12 @@ function ensureUserAndSelectionVisible(options = {}) {
   // Unforced calls are the GPS follow, which must not fight a camera the user has moved by
   // hand -- the watchPosition handler calls this on every fix, so without this check a
   // panned-away map was dragged back to the fit roughly once a second.
-  if (options.force) clearManualCameraOverride();
-  else if (manualCameraOverrideActive()) return;
+  // A free-panned selection (its heading was lost mid-pan, so the anchored follow is off) is the user's own view
+  // too: the unforced follow stands down, and a forced fit is the camera going back, which ends the pan.
+  if (options.force) {
+    endFreePan();
+    clearManualCameraOverride();
+  } else if (state.freePan || manualCameraOverrideActive()) return;
   const shouldAnimate = options.animate !== false;
 
   // No shared location: there is no origin to fit the selection against, so the view simply centres
@@ -6836,6 +6906,8 @@ function refitSelectionAfterRoutingGraphReady() {
 
   const run = () => {
     if (!state.userLocation || !selectedCompassTarget()) return;
+    // A map the user has panned away stays where they left it; the route's marks travel with it.
+    if (state.freePan) return;
     if (state.viewportAnimationTo != null && framesWaited < ROUTING_REFIT_MAX_WAIT_FRAMES) {
       framesWaited += 1;
       requestAnimationFrame(run);
