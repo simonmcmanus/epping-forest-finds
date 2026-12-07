@@ -937,6 +937,8 @@ globalThis.__forestFindsTest = {
   communityPendingScore,
   communityBadges,
   communityMergeRemoteReports,
+  communityAdoptServerReports,
+  communityRefreshLog,
   communityStreaks,
   communityDisplayScore,
   communitySubmitReport,
@@ -21130,6 +21132,35 @@ test("standing on a reported spot whose stars are gone, the Nearby row says wher
     assert.equal(app.communityReportedLabel(entry), "At the reported spot");
     assert.equal(app.communityReportedLabel({ ...entry, metres: 40 }), "Reported spot, 40 m away");
   }, { entry: movedEntry({ mv: 2 }) });
+});
+
+test("restoring an account keeps a verify and a moved-spot confirmation of the same tree as two rows, in either order, and the next log refresh adds no duplicates", async () => {
+  const verify = { id: "verify-report-1", status: "VERIFIED", kind: "tree", target: MOVED_TARGET, ts: 1000, lat: MOVED_LISTED.latitude, lon: MOVED_LISTED.longitude, outcome: "pending" };
+  const confirm = { id: "confirm-report-1", status: "MOVED_CONFIRMED", kind: "tree", target: MOVED_TARGET, ts: 2000, lat: MOVED_REPORTED.latitude, lon: MOVED_REPORTED.longitude, outcome: "confirmed" };
+  for (const reports of [[confirm, verify], [verify, confirm]]) {
+    await withMovedTree(async () => {
+      const wasOnline = app.navigator.onLine;
+      app.navigator.onLine = true;
+      const realFetch = app.swapGlobalFunction("fetch", async () => ({ ok: true, json: async () => ({ generatedAt: 1, reports }) }));
+      const realIdentity = app.swapGlobalFunction("communityWhenIdentityKnown", async () => true);
+      const realList = app.swapGlobalFunction("outboxList", async () => []);
+      try {
+        await app.communityAdoptServerReports("restored-device-1");
+        await app.communityRefreshLog();
+        const local = app.communityReadLocal();
+        const rows = Object.entries(local).filter(([, entry]) => entry && /^(verify|confirm)-report-1$/.test(entry.id));
+        assert.deepEqual(rows.map(([, entry]) => entry.id).sort(), ["confirm-report-1", "verify-report-1"], "one row per report id");
+        assert.equal(local[MOVED_TARGET].id, "verify-report-1");
+        assert.equal(local[app.communityMovedConfirmKey(MOVED_TARGET)].id, "confirm-report-1");
+        assert.equal(Object.keys(local).length, 2, "nothing was added twice");
+      } finally {
+        app.swapGlobalFunction("fetch", realFetch);
+        app.swapGlobalFunction("communityWhenIdentityKnown", realIdentity);
+        app.swapGlobalFunction("outboxList", realList);
+        app.navigator.onLine = wasOnline;
+      }
+    });
+  }
 });
 
 runRegisteredTests().catch((error) => {

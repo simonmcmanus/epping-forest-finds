@@ -2657,7 +2657,8 @@ async function communityAdoptServerReports(deviceId) {
   const data = await response.json();
   const local = {};
   for (const r of data.reports || []) {
-    const key = r.target || (r.tagNumber ? `new:${r.tagNumber}` : null);
+    // The same slot rule as the log merge, so a confirmation never takes the place of a verify of the same tree.
+    const key = r.target && r.status === "MOVED_CONFIRMED" ? communityMovedConfirmKey(r.target) : r.target || (r.tagNumber ? `new:${r.tagNumber}` : null);
     if (!key || local[key]) continue;
     local[key] = { id: r.id, status: r.status, ts: r.ts, lat: r.lat, lon: r.lon, counted: true, ...(r.kind === "place" ? { kind: "place" } : {}), ...(r.tagNumber ? { name: `Tree ${r.tagNumber}` } : {}) };
   }

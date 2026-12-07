@@ -146,7 +146,10 @@ test.describe("A tree people say has moved", () => {
     await pushMoved(page, spots, { mv: 2 });
     const block = page.locator(".community-moved");
     await expect(block).toContainText("2 people have confirmed it at the reported spot");
-    await expect(block.getByRole("button", { name: /Verify the new location/ })).not.toContainText("+10");
+    const verify = block.getByRole("button", { name: /Verify the new location/ });
+    await expect(verify).toBeVisible();
+    await expect(verify).not.toHaveAttribute("aria-disabled", "true");
+    await expect(verify).not.toContainText("+10");
     await expect(block).toContainText("The first places for stars are taken. Your check still helps.");
   });
 
@@ -271,6 +274,21 @@ test.describe("A moved tree: more states", () => {
     await row.evaluate((el) => el.scrollIntoView({ block: "nearest" }));
     await settle(page);
     await expect(page).toHaveScreenshot("community-moved-counted-row.png", { fullPage: false });
+  });
+
+  test("Your Finds says a confirmation was counted without stars, and why", async ({ page }) => {
+    await page.addInitScript(([key, value]) => localStorage.setItem(key, value), [LOCAL_KEY, JSON.stringify(confirmedLocal())]);
+    await page.route("**/api/auth/me", (route) => route.fulfill(json({ signedIn: false })));
+    await page.route(/\/api\/community\/overlay\?me=/, (route) => route.fulfill(json(new URL(route.request().url()).searchParams.get("list")
+      ? { generatedAt: 1, reports: [{ id: "local-moved-confirmed", status: "MOVED_CONFIRMED", kind: "tree", target: TARGET, ts: new Date("2026-06-15T09:00:00Z").getTime(), outcome: "counted" }] }
+      : { ...SCORE, points: 0 })));
+    await setup(page, "/community");
+    const row = page.locator(".community-log-item");
+    await expect(row).toHaveCount(1);
+    await expect(row.locator(".community-pill")).toHaveText("Counted, no stars");
+    await row.locator(".community-find-toggle").click();
+    await expect(row).toContainText("Counted. The first places for stars were already taken, so no stars.");
+    await expect(row).not.toContainText("+10");
   });
 
   test("a walker's verify and confirmation of the same tree both show in Your Finds", async ({ page }) => {
