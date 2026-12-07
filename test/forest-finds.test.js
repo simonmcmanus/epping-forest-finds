@@ -42,6 +42,7 @@ function createElementStub(id = "") {
     addEventListener() {},
     removeEventListener() {},
     setAttribute() {},
+    removeAttribute() {},
     getAttribute() { return null; },
     querySelector() { return null; },
     querySelectorAll() { return []; },
@@ -18403,7 +18404,8 @@ function pointsHudFixture(app, { reducedMotion = false } = {}) {
     shown: () => parts[".nav-points-num"].textContent,
     shownNumber: () => Number(parts[".nav-points-num"].textContent.replace(/,/g, "")),
     accessibleText: () => parts[".nav-points-text"].textContent,
-    chips: () => layer.children,
+    chips: () => layer.children.filter((node) => node.className !== "points-hud-star"),
+    stars: () => layer.children.filter((node) => node.className === "points-hud-star"),
     pieces: () => parts[".nav-points-burst"].children,
     bump: () => animations.filter((a) => a.node === parts[".nav-points-body"]),
     ringAnimations: () => animations.filter((a) => a.node === parts[".nav-points-ring"]),
@@ -18501,7 +18503,7 @@ async function withPointsHud(options, body) {
 const chipTexts = (fx) => fx.chips().map((chip) => chip.textContent);
 // The centre a chip's animation starts and ends on, read from its transform: where it pops, and where it lands.
 const chipPath = (fx, index = 0) => {
-  const frames = fx.animations.filter((a) => a.node.parent === fx.layer)[index].keyframes;
+  const frames = fx.animations.filter((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-star"))[index].keyframes;
   const at = (frame) => frame.transform.match(/^translate\(([\d.-]+)px, ([\d.-]+)px\)/).slice(1).map(Number);
   return { from: at(frames[0]), to: at(frames[frames.length - 1]) };
 };
@@ -18550,7 +18552,7 @@ test("the total rests in the muted zero look and turns gold as the first point l
     assert.ok(fx.isZero(), "still shown at zero, in the muted look");
     await fx.submit({ target: "tree:1", status: "VERIFIED" });
     assert.ok(fx.isZero(), "it waits for the chip like the number does");
-    fx.animations.find((a) => a.node.parent === fx.layer).finish();
+    fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-star")).finish();
     assert.equal(fx.isZero(), false, "the first point turns it gold as it lands");
     fx.settle();
     assert.equal(fx.shown(), "1");
@@ -18574,7 +18576,7 @@ test("a first verify within range flies a +1 chip from the pressed button to the
     assert.equal(fx.shown(), "4", "the total waits for the chip");
     assert.ok(fx.celebrating());
     assert.equal(fx.pieces().length, 0, "no confetti until the chip lands");
-    fx.animations.find((a) => a.node.parent === fx.layer).finish();
+    fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-star")).finish();
     assert.equal(fx.chips().length, 0, "the chip is gone once it lands");
     assert.equal(fx.bump().length, 1, "the total bumps");
     assert.equal(fx.ringAnimations().length, 1, "a ring pulses behind it");
@@ -18595,7 +18597,7 @@ test("the first-location adventure earns +10 with a bigger burst, and a new tree
     app.pointsHudSync();
     await fx.submit({ target: "tree:1", status: "VERIFIED", adventure: true });
     assert.deepEqual(chipTexts(fx), ["+10"]);
-    fx.animations.find((a) => a.node.parent === fx.layer).finish();
+    fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-star")).finish();
     assert.equal(fx.pieces().length, 60, "a bigger burst than the +1's 40 pieces");
     fx.settle();
     assert.equal(fx.shown(), "10");
@@ -18646,7 +18648,7 @@ test("a second check made while the first +1 is still in the air ends on the rig
     await fx.submit({ target: "tree:2", status: "VERIFIED" });
     assert.deepEqual(chipTexts(fx), ["+1", "+1"]);
     assert.equal(fx.shown(), "2", "both chips are in the air, so the number has not moved");
-    const [first, second] = fx.animations.filter((a) => a.node.parent === fx.layer);
+    const [first, second] = fx.animations.filter((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-star"));
     first.finish();
     fx.step(600);
     assert.equal(fx.shown(), "3", "the first chip's point lands on its own");
@@ -18667,7 +18669,7 @@ test("a score refresh arriving mid-count carries the number on forward and never
     fx.setScore(5);
     app.pointsHudSync();
     await fx.submit({ target: "tree:1", status: "VERIFIED", adventure: true });
-    fx.animations.find((a) => a.node.parent === fx.layer).finish();
+    fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-star")).finish();
     const seen = [fx.shownNumber()];
     fx.step(100);
     seen.push(fx.shownNumber());
@@ -18695,7 +18697,7 @@ test("a score refresh arriving while the +1 is still in the air never dips the n
     fx.setScore(4, Date.now() + 1e9); // the server's total is below what the pill showed
     app.pointsHudSync();
     assert.equal(fx.shown(), "5", "no dip in the middle of the flight");
-    fx.animations.find((a) => a.node.parent === fx.layer).finish();
+    fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-star")).finish();
     fx.settle();
     assert.equal(fx.shown(), "4", "the true total once the chip has landed");
   });
@@ -18717,7 +18719,7 @@ test("a newer, higher total arriving mid-count is where the count ends", async (
     fx.setScore(5, 0);
     app.pointsHudSync();
     await fx.submit({ target: "tree:1", status: "VERIFIED", adventure: true });
-    fx.animations.find((a) => a.node.parent === fx.layer).finish();
+    fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-star")).finish();
     fx.step(100);
     await fx.outboxDrained();
     fx.setScore(40, Date.now() + 1e9);
@@ -18773,11 +18775,80 @@ test("with reduced motion the total updates at once with a brief highlight, no c
   });
 });
 
+const chipAnimations = (fx) => fx.animations.filter((a) => a.node.parent === fx.layer && a.node.className !== "points-hud-star");
+const starAnimations = (fx) => fx.animations.filter((a) => a.node.className === "points-hud-star");
+
+test("a verify sends four stars along with the chip, which reach the total as it lands and leave nothing behind", async () => {
+  await withPointsHud(async (fx) => {
+    fx.setScore(4);
+    app.pointsHudSync();
+    await fx.submit({ target: "tree:1", status: "VERIFIED" });
+    assert.equal(fx.stars().length, 4);
+    const chipDuration = chipAnimations(fx)[0].options.duration;
+    const stars = starAnimations(fx);
+    assert.equal(stars.length, 4);
+    stars.forEach((a, i) => {
+      assert.ok(a.options.delay > 0, `star ${i} leaves the button a moment after the chip`);
+      assert.ok(Math.abs(a.options.delay + a.options.duration - chipDuration) < 0.001, `star ${i} arrives at the instant the chip does`);
+      if (i) assert.ok(a.options.delay > stars[i - 1].options.delay, `star ${i} leaves after star ${i - 1}`);
+    });
+    chipAnimations(fx).forEach((a) => a.finish());
+    stars.forEach((a) => a.finish());
+    assert.equal(fx.stars().length, 0, "the stars remove themselves");
+    fx.settle();
+    assert.equal(fx.shown(), "5");
+  });
+});
+
+test("the first-location adventure sends six stars, all arriving with the chip", async () => {
+  await withPointsHud(async (fx) => {
+    app.pointsHudSync();
+    await fx.submit({ target: "tree:1", status: "VERIFIED", adventure: true });
+    assert.deepEqual(chipTexts(fx), ["+10"]);
+    assert.equal(fx.stars().length, 6);
+    const chipDuration = chipAnimations(fx)[0].options.duration;
+    starAnimations(fx).forEach((a, i) => assert.ok(Math.abs(a.options.delay + a.options.duration - chipDuration) < 0.001, `star ${i} arrives with the chip`));
+    fx.settle();
+    assert.equal(fx.stars().length, 0);
+  });
+});
+
+test("the score digits pulse when the chip lands and again when the count-up settles", async () => {
+  await withPointsHud(async (fx) => {
+    fx.setScore(4);
+    app.pointsHudSync();
+    await fx.submit({ target: "tree:1", status: "VERIFIED" });
+    const pulses = () => fx.animations.filter((a) => a.node === fx.num);
+    assert.equal(pulses().length, 0, "no pulse while the chip is in the air");
+    chipAnimations(fx).forEach((a) => a.finish());
+    assert.equal(pulses().length, 1, "the digits pulse as the chip lands");
+    fx.settle();
+    assert.equal(fx.shown(), "5");
+    assert.equal(pulses().length, 2, "and pulse again as the number settles on its final value");
+  });
+});
+
+test("cancelling a celebration mid-flight, or verifying rapidly, leaves no stars behind", async () => {
+  await withPointsHud(async (fx) => {
+    app.pointsHudSync();
+    await fx.submit({ target: "tree:1", status: "VERIFIED" });
+    assert.equal(fx.stars().length, 4);
+    app.pointsHudCancelAll();
+    assert.equal(fx.stars().length, 0, "cancelling removes the stars");
+    assert.equal(fx.chips().length, 0, "and the chip");
+    for (const tree of ["tree:2", "tree:3", "tree:4"]) await fx.submit({ target: tree, status: "VERIFIED" });
+    assert.equal(fx.stars().length, 12, "each rapid verify sends its own stars");
+    app.pointsHudCancelAll();
+    assert.equal(fx.stars().length, 0, "cancelling empties the layer of stars");
+    assert.equal(fx.layer.children.length, 0);
+  });
+});
+
 test("the confetti never exceeds its cap of live pieces, however many bursts land together", async () => {
   await withPointsHud(async (fx) => {
     app.pointsHudSync();
     for (const tree of ["tree:1", "tree:2", "tree:3"]) await fx.submit({ target: tree, status: "VERIFIED", adventure: true });
-    fx.animations.filter((a) => a.node.parent === fx.layer).forEach((a) => a.finish());
+    fx.animations.filter((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-star")).forEach((a) => a.finish());
     assert.equal(fx.pieces().length, app.POINTS_HUD_MAX_PIECES);
     fx.settle();
     assert.equal(fx.pieces().length, 0, "every piece removes itself");
@@ -19245,7 +19316,7 @@ test("a celebration cut short after the digits arrived still leaves the accessib
     fx.setScore(5);
     app.pointsHudSync();
     await fx.submit({ target: "tree:1", status: "VERIFIED", adventure: true });
-    fx.animations.find((a) => a.node.parent === fx.layer).finish();
+    fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-star")).finish();
     fx.step(650); // the digits have reached 15 a moment before the count would have written the accessible text
     assert.equal(fx.shown(), "15");
     assert.equal(fx.accessibleText(), "5 stars");
@@ -19603,7 +19674,7 @@ test("an earn is announced with the total as of that earn, and two earns landing
     app.pointsHudSync();
     await fx.submit({ target: "tree:1", status: "VERIFIED" });
     await fx.submit({ target: "tree:2", status: "VERIFIED" });
-    const [first, second] = fx.animations.filter((a) => a.node.parent === fx.layer);
+    const [first, second] = fx.animations.filter((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-star"));
     first.finish();
     second.finish(); // within the same 60 ms
     fx.advance(60000);
@@ -19619,7 +19690,7 @@ test("the points announcement waits until the Community one has been read, with 
       await fx.submit({ target: "tree:1", status: "VERIFIED" });
       // As communityHandleChoice does right after the save.
       app.communityAnnounce("Verified. Thanks, that's one more checked.");
-      if (!reducedMotion) fx.animations.find((a) => a.node.parent === fx.layer).finish();
+      if (!reducedMotion) fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-star")).finish();
       fx.advance(60000);
       const community = fx.communityAnnouncer.writes.find((w) => w.text);
       const points = fx.announcer.writes.find((w) => w.text);
@@ -19638,7 +19709,7 @@ test("the nav card drops its backdrop blur only while a celebration runs", async
     assert.equal(fx.nav.classList.contains("is-celebrating"), false);
     await fx.submit({ target: "tree:1", status: "VERIFIED" });
     assert.ok(fx.nav.classList.contains("is-celebrating"));
-    fx.animations.find((a) => a.node.parent === fx.layer).finish();
+    fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-star")).finish();
     assert.ok(fx.nav.classList.contains("is-celebrating"), "still, with the confetti out");
     fx.settle();
     assert.equal(fx.nav.classList.contains("is-celebrating"), false);
@@ -19650,7 +19721,7 @@ test("while counting, the number is only rewritten when it changes", async () =>
     fx.setScore(4);
     app.pointsHudSync();
     await fx.submit({ target: "tree:1", status: "VERIFIED" });
-    fx.animations.find((a) => a.node.parent === fx.layer).finish();
+    fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-star")).finish();
     const before = fx.num.writes.length;
     for (let i = 0; i < 30; i += 1) fx.step(16); // thirty frames across the whole count
     assert.equal(fx.shown(), "5");
@@ -19663,7 +19734,7 @@ test("a sync that changes nothing leaves a running count on its own curve", asyn
     fx.setScore(5);
     app.pointsHudSync();
     await fx.submit({ target: "tree:1", status: "VERIFIED", adventure: true });
-    fx.animations.find((a) => a.node.parent === fx.layer).finish();
+    fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-star")).finish();
     const start = fx.now();
     const curve = app.pointsHudCountStart(5, 15, start, 700);
     const seen = [];
