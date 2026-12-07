@@ -83,7 +83,7 @@ test.describe("Location and GPS — happy path", () => {
       await page.evaluate(() => { els.consentBanner.hidden = true; });
       const row = page.locator("#inspectorBody .nearest-item.is-cue");
       await expect(row).toBeVisible({ timeout: 10_000 });
-      await expect(row.locator(".nearest-cue")).toHaveText(/^A tree worth finding · find it to earn \d+ points$/);
+      await expect(row.locator(".nearest-cue")).toHaveText(/^A tree worth finding · find it to earn \d+ stars$/);
       await expect(page.locator(".nearest-cue")).toHaveCount(1);
       // The mocked overlay has been applied, so the map frame cannot precede any high-value cue.
       await page.waitForFunction(() => communityOverlay.generatedAt > 0);
@@ -214,8 +214,8 @@ test.describe("Location and GPS — happy path", () => {
       await expect(page.locator("#inspectorBody .nearest-item.is-cue")).toContainText("A tree worth finding", { timeout: 20_000 });
     });
 
-    test("the veteran tree adventure shows to everyone but mentions points only for Community testers", async ({ page }) => {
-      // Community is off for this visitor: the cue still appears, without the points.
+    test("the veteran tree adventure shows to everyone but mentions stars only for Community testers", async ({ page }) => {
+      // Community is off for this visitor: the cue still appears, without the stars.
       await page.unroute("**/api/features**");
       await page.route("**/api/features**", (route) =>
         route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ community: false }) })
@@ -229,7 +229,7 @@ test.describe("Location and GPS — happy path", () => {
       await page.evaluate(() => { els.consentBanner.hidden = true; });
       const adventure = page.locator("#inspectorBody .nearest-item.is-cue");
       await expect(adventure).toContainText("A tree worth finding", { timeout: 20_000 });
-      await expect(adventure).not.toContainText(/points/i);
+      await expect(adventure).not.toContainText(/\b(points?|stars?)\b/i);
     });
 
     test("on a train, the You marker keeps moving between GPS fixes rather than holding still and then jumping", async ({ page, context }) => {
