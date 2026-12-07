@@ -207,7 +207,7 @@ test("with a place selected before the first heading, the first heading turns th
     const gap = frames[i].t - frames[i - 1].t;
     expect(Math.abs(frames[i].scale / frames[i - 1].scale - 1), "the zoom glides (one big zoom move, a busy frame may carry a few percent), never jumps").toBeLessThan(Math.max(0.08, 0.002 * gap));
     expect(Math.hypot(frames[i].origin.x - frames[i - 1].origin.x, frames[i].origin.y - frames[i - 1].origin.y),
-      "the You marker's pivot glides (the one move zooms in a lot, so it travels up to ~13px a frame), never jumps").toBeLessThan(Math.max(30, 0.3 * gap));
+      "the You marker's pivot glides (the one move zooms in a lot, so it travels a good way each frame), never jumps").toBeLessThan(Math.max(30, 0.3 * gap));
   }
 });
 
