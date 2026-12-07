@@ -185,6 +185,32 @@ test("a compass turn during the entry ease is followed and the ease lands on the
   }
 });
 
+test("with a place selected before the first heading, the first heading turns the map and moves the camera as one eased move", async ({ page }) => {
+  await setup(page, "/nearby");
+  await enter3d(page);
+  await goNorthUp(page);
+  await selectPlace(page);
+  await waitForUiToSettle(page);
+  await waitForCameraStill(page);
+  expect(await page.evaluate(() => state.renderedNavigationHeading), "no heading drawn yet").toBeNull();
+  await startTrace(page);
+  await trustHeading(page, 130);
+  await landedHeading(page);
+  await waitForFrames(page, 4);
+  await waitForCameraStill(page);
+  const { frames, moves } = await stopTrace(page);
+  const shown = expectSmoothTurn(frames, "selected first heading");
+  expect(new Set(shown.map((h) => Math.round(h))).size, "it passes through several intermediate headings").toBeGreaterThan(5);
+  expect(Math.abs(shown[shown.length - 1] - 130), "lands on the live heading").toBeLessThan(1);
+  expect(moves, "at most one camera move").toBeLessThanOrEqual(1);
+  for (let i = 1; i < frames.length; i += 1) {
+    const gap = frames[i].t - frames[i - 1].t;
+    expect(Math.abs(frames[i].scale / frames[i - 1].scale - 1), "the zoom does not jump").toBeLessThan(Math.max(0.03, 0.001 * gap));
+    expect(Math.hypot(frames[i].origin.x - frames[i - 1].origin.x, frames[i].origin.y - frames[i - 1].origin.y),
+      "the You marker's pivot does not jump").toBeLessThan(Math.max(12, 0.1 * gap));
+  }
+});
+
 test("with reduced motion the first compass heading shows the map at that heading with no spin", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await setup(page, "/nearby");

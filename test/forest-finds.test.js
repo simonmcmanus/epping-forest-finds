@@ -688,6 +688,7 @@ globalThis.__forestFindsTest = {
   tiltPerspectivePx,
   isBehindTiltHeading,
   tiltPinScale,
+  tiltRotatedHeadingOffset,
   worldToScreenForOverlayTilted,
   metresPerWorldUnit,
   metresToWorldUnits,
@@ -5342,6 +5343,46 @@ test("the first nearby heading-up activation eases in and lands on the live head
   app.prepareCanvasForDraw();
   assert.equal(app.state.headingUpEntryAnim, null);
   assert.equal(app.state.renderedNavigationHeading, 150);
+});
+
+test("the heading ease keeps turning the same way when the live heading crosses the half-turn point mid-ease", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.compassHeading = 170; // no selection -> nearbyHeadingUpActive()
+
+  app.prepareCanvasForDraw();
+  const anim = app.state.headingUpEntryAnim;
+  assert.ok(anim, "the map turns in");
+  anim.duration = 1000;
+  // Part-way through, the user swings round to 190: the short way from 0 is now the other direction.
+  app.state.compassHeading = 190;
+  anim.startTime = app.performance.now() - 500;
+  app.prepareCanvasForDraw();
+  const midway = app.state.renderedNavigationHeading;
+  assert.ok(midway > 60 && midway < 190, `still turning the way it began, not reversing through north (${midway})`);
+  anim.startTime = app.performance.now() - 750;
+  app.prepareCanvasForDraw();
+  assert.ok(app.state.renderedNavigationHeading > midway, "keeps turning the same way");
+  anim.startTime -= 2000;
+  app.prepareCanvasForDraw();
+  assert.equal(app.state.headingUpEntryAnim, null);
+  assert.equal(app.state.renderedNavigationHeading, 190, "lands on the live heading");
+});
+
+test("the behind-the-user cull follows the drawn heading while the map eases into heading-up", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.compassHeading = 180;
+  app.prepareCanvasForDraw();
+  assert.ok(app.state.headingUpEntryAnim);
+  assert.equal(app.state.renderedNavigationHeading, 0);
+  const origin = app.cameraOriginPoint() || app.state.userLocation.point;
+  // North of the user is ahead on the drawn (still north-up) map, but behind once the live heading (south) is applied.
+  const north = { x: origin.x, y: origin.y - 100 };
+  assert.ok(app.tiltRotatedHeadingOffset(north) < 0, "ahead on the map as drawn");
+  app.state.headingUpEntryAnim = null;
+  app.state.renderedNavigationHeading = 180;
+  assert.ok(app.tiltRotatedHeadingOffset(north) > 0, "behind once the map has turned to face south");
 });
 
 test("a half-turn heading entry takes longer than a small one", () => {

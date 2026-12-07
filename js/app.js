@@ -4427,7 +4427,9 @@ function startCompassSmoothing() {
     // until the baked terrain projection has moved enough to need a repaint. Repainting the
     // entire terrain for every heading sample was the main source of the visible step/jitter.
     if (viewportChanged || tiltNeedsFullRedraw) requestDraw();
-    else if (typeof drawOverlay === "function") drawOverlay();
+    // During the heading-up entry ease prepareCanvasForDraw forces a full draw each frame that ends in
+    // drawOverlay, so painting it here too would double the per-frame overlay work.
+    else if (state.headingUpEntryAnim == null && typeof drawOverlay === "function") drawOverlay();
 
     const remaining = hasHeading
       ? Math.abs(shortestCompassDelta(state.compassHeading, state.compassHeadingTarget))
@@ -6300,6 +6302,15 @@ function alignHeadingUpNavigationViewport(options = {}) {
     if ((!options.force && !options.animate) || options.queuedGpsFollow) return false;
     endFreePan();
   }
+  // A place is selected and the first trusted heading has just arrived: turn and camera move together as
+  // one eased move (renderedNavigationHeading is set by animateToHeadingUpNavigationViewport, so this runs
+  // once). Skipped mid-tween, where prepareCanvasForDraw eases the turn alone. The caller redraws.
+  if (state.renderedNavigationHeading == null && state.headingUpEntryAnim == null
+    && selectedNavigationHeadingUpActive() && !selectionCameraTransitionActive()
+    && !secondaryScreenActive() && !(state.searchScreenOpen && !options.recentre)) {
+    animateToHeadingUpNavigationViewport(HEADING_UP_NAV_ANIMATION_MS);
+    return true;
+  }
   if (selectionCameraTransitionActive()) {
     // An animated refit that lands while another camera tween is running (tapping a place and
     // then Nearby quickly, or a filter pill mid-ease) used to be dropped here, so the camera
@@ -6566,7 +6577,7 @@ function animateToHeadingUpNavigationViewport(durationMs = HEADING_UP_NAV_ANIMAT
   const keepPlace = selectedCompassTarget() && selectedCompassTarget().point ? selectedCompassTarget().point : null;
   // One continuous move: the camera takes as long as the turn (or longer), and the turn takes as long as the
   // camera if moveCamera stretched a big zoom.
-  moveCamera({
+  const started = moveCamera({
     scale: targetScale,
     tx: focus.x - userPoint.x * targetScale,
     ty: focusY - userPoint.y * targetScale,
@@ -6575,7 +6586,7 @@ function animateToHeadingUpNavigationViewport(durationMs = HEADING_UP_NAV_ANIMAT
     keepOnScreenPoints: keepPlace ? [keepPlace] : selectedNavigationTargetPoints(),
     keepOnScreenPrimary: keepPlace, keepOnScreenRect: focusRect,
   });
-  if (entryAnim && state.viewportAnimationTo != null) {
+  if (entryAnim && started !== "ignored" && state.viewportAnimationTo != null) {
     entryAnim.duration = Math.max(entryAnim.duration, state.viewportAnimationDuration);
   }
 }
@@ -6666,8 +6677,10 @@ function prepareCanvasForDraw() {
         state.renderedNavigationHeading = normalizeDegrees(anim.from + delta * headingUpEntryEase(progress));
         requestDraw();
       }
-    } else if (state.renderedNavigationHeading === null && !selectedNavigationHeadingUpActive()) {
-      // Nearby heading-up (re-)activation, including the first trusted compass heading of the session:
+    } else if (state.renderedNavigationHeading === null) {
+      // Heading-up (re-)activation, including the first trusted compass heading of the session (the selected-
+      // place camera move is started by alignHeadingUpNavigationViewport; this keeps the turn eased even when
+      // that was held off):
       // ease in from the north-up map that was on screen to the current heading (a snap with reduced motion).
       const targetHeading = normalizeDegrees(state.compassHeading);
       if (!prefersReducedMotion() && Math.abs(shortestCompassDelta(0, targetHeading)) > 0.5) {
