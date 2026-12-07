@@ -480,7 +480,7 @@ test.describe("High-value trees in the Nearby list", () => {
   });
 
   for (const [name, entries, chip, label, words] of [
-    ["unchecked", {}, "up to +2", "up to 2 stars if you verify it", "Not verified yet. Within 10 m you earn 1 star, plus 1 star once confirmed."],
+    ["unchecked", {}, "up to +2 stars", "up to 2 stars if you verify it", "Not verified yet. Within 10 m you earn 1 star, plus 1 star once confirmed."],
     ["verified once", { "tree:17338": { s: "verified", n: 1, t: 1 } }, "+2", "2 stars if you verify it", "One person has checked this tree. Verify it within 10 m to earn 2 stars."],
   ]) {
     test(`far away at 320 px the folded ${name} card shows only the most it could earn, and the sentence once opened`, async ({ page }) => {
@@ -769,7 +769,7 @@ test.describe("High-value trees in the Nearby list", () => {
     await expect(card.locator(".community-quiet-toggle")).toHaveAttribute("aria-expanded", "false");
     const lead = card.locator(".community-high-value-lead .community-points-chip");
     await lead.scrollIntoViewIfNeeded();
-    await expect(lead).toHaveText("up to +2");
+    await expect(lead).toHaveText("up to +2 stars");
     await expect(lead).toBeInViewport({ ratio: 1 });
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);

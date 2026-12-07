@@ -48,7 +48,7 @@ function communityMedalHtml(rank) {
 
 function communityPointsChipHtml(points, { upTo = false } = {}) {
   const n = Math.max(0, Math.floor(Number(points) || 0));
-  return `<span class="community-points-chip${n ? "" : " is-zero"}">${upTo ? "up to " : ""}+${n}${pointsCurrencyIconHtml("community-points-chip-star")}${upTo ? `<span class="community-sr"> ${pointsCurrencyWord(n)}</span>` : ""}</span>`;
+  return `<span class="community-points-chip${n ? "" : " is-zero"}">${upTo ? "up to " : ""}+${n}${pointsCurrencyIconHtml("community-points-chip-star")}${upTo ? `<span class="community-points-chip-word"> ${pointsCurrencyWord(n)}</span>` : ""}</span>`;
 }
 
 // `needsPosition` reports use the reporter's own GPS as the corrected / new spot.
@@ -1177,7 +1177,7 @@ function communityHighValueMaxChipHtml(highValue) {
   if (!highValue) return "";
   const max = communityMaxVerifyPoints();
   const label = highValue === "unchecked" ? `up to ${communityPointsPhrase(max)} if you verify it` : `${communityPointsPhrase(max)} if you verify it`;
-  return `<span class="community-high-value-lead"><span class="community-points-chip" role="img" aria-label="${escapeHtml(label)}">${highValue === "unchecked" ? "up to " : ""}+${max}${pointsCurrencyIconHtml("community-points-chip-star")}</span></span>`;
+  return `<span class="community-high-value-lead"><span class="community-points-chip" role="img" aria-label="${escapeHtml(label)}">${highValue === "unchecked" ? "up to " : ""}+${max}${pointsCurrencyIconHtml("community-points-chip-star")}${highValue === "unchecked" ? `<span class="community-points-chip-word"> ${pointsCurrencyWord(max)}</span>` : ""}</span></span>`;
 }
 
 // Put the lead sentences in, or take them out, to match what the card is now.
@@ -3290,7 +3290,7 @@ function communityFindPointsHtml(points, id, open) {
     ? `<p class="community-find-later-title">May already be counted in your total</p><ul class="community-find-reasons is-later">${points.maybe.map(([text, n]) => `<li><span>${escapeHtml(text)}</span> <strong>+${n}</strong></li>`).join("")}</ul>`
     : "";
   const later = points.later.length
-    ? `<p class="community-find-later-title">Can still arrive later</p><ul class="community-find-reasons is-later">${points.later.map(([text, n, upTo]) => `<li><span>${escapeHtml(text)}</span> <strong>${upTo ? "up to " : ""}+${n}${pointsCurrencyIconHtml("community-points-chip-star")}${upTo ? `<span class="community-sr"> ${pointsCurrencyWord(n)}</span>` : ""}</strong></li>`).join("")}</ul>`
+    ? `<p class="community-find-later-title">Can still arrive later</p><ul class="community-find-reasons is-later">${points.later.map(([text, n, upTo]) => `<li><span>${escapeHtml(text)}</span> <strong>${upTo ? "up to " : ""}+${n}${pointsCurrencyIconHtml("community-points-chip-star")}${upTo ? `<span class="community-points-chip-word"> ${pointsCurrencyWord(n)}</span>` : ""}</strong></li>`).join("")}</ul>`
     : "";
   return `<div class="community-find-points" id="${escapeHtml(id)}"${open ? "" : " hidden"}><p class="community-find-total">${pointsCurrencyIconHtml("community-find-total-star")}<strong>${escapeHtml(heading)}</strong></p>${list}${none}${unknown}${maybe}${later}</div>`;
 }

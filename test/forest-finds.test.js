@@ -16889,7 +16889,7 @@ test("a high-value tree's check card says plainly what a check earns, only while
     assert.equal(app.communityHighValueNote("second", "near"), "One person has checked this tree. Verify it to earn 2 stars.");
     assert.equal(app.communityHighValueNote("second", "far"), "One person has checked this tree. Verify it within 10 m to earn 2 stars.");
     assert.equal(app.communityRangeNoteText("NOT_HERE", "near", false, "unchecked"), "You'll get up to 2 stars from this check");
-    assert.ok(never.includes('aria-label="up to 2 stars if you verify it"') && never.includes(">up to +2<"), "the folded row shows only the most a check could earn");
+    assert.ok(never.includes('aria-label="up to 2 stars if you verify it"') && visibleTextOf(never).includes("up to +2 stars"), "the folded row shows only the most a check could earn, with the word");
     assert.ok(second.includes('aria-label="2 stars if you verify it"') && second.includes(">+2<"));
     assert.ok(!/<small[^>]*>[^<]*Not verified yet/.test(never), "no sentence in the folded row");
     assert.equal(app.communityPointsText("VERIFIED", "near", false, "second"), "You'll get 2 stars from this check");
