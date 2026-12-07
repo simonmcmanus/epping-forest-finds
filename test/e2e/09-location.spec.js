@@ -84,7 +84,7 @@ test.describe("Location and GPS — happy path", () => {
       const row = page.locator("#inspectorBody .nearest-item.is-cue");
       await expect(row).toBeVisible({ timeout: 10_000 });
       await expect(row.locator(".nearest-cue")).toContainText(/A tree worth finding/);
-      await expect(row.locator(".nearest-cue-action")).toHaveText(/^Find it to earn \d+ points$/);
+      await expect(row.locator(".nearest-cue-action")).toHaveText(/^Find it to earn \d+ stars$/);
       await expect(row.locator(".nearest-cue-fact").first()).toContainText(/^Look for tag \d+/);
       await expect(page.locator(".nearest-cue")).toHaveCount(1);
       // The mocked overlay has been applied, so the map frame cannot precede any high-value cue.
