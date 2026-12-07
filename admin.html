@@ -45,35 +45,50 @@
   <!-- Admin app (hidden until authenticated) -->
   <div id="adminApp" class="admin-app" hidden>
 
-    <header class="admin-topbar">
+    <nav class="admin-rail" aria-label="Admin">
       <div class="admin-brand">
         <img class="admin-brand-mark" src="data/icons/favicon.png" alt="" width="28" height="28">
-        <span class="admin-topbar-title">Epping Forest Finds — User Analytics</span>
+        <div class="admin-brand-text">
+          <span class="admin-brand-title">Epping Forest Finds</span>
+          <span class="admin-eyebrow">Insights</span>
+        </div>
         <span id="adminEnvBadge" class="admin-env-badge" hidden></span>
       </div>
       <div class="admin-nav">
-        <div class="admin-tabs" role="group" aria-label="View">
-          <button id="tracksBtn" class="admin-btn active" type="button" aria-pressed="true">Tracks</button>
-          <button id="heatmapBtn" class="admin-btn" type="button" aria-pressed="false">Heatmap</button>
+        <div class="admin-nav-group" role="group" aria-labelledby="adminNavUnderstand">
+          <p id="adminNavUnderstand" class="admin-nav-heading">Understand</p>
+          <a id="overviewBtn" class="admin-nav-link" href="#overview"><svg class="admin-nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg><span>Overview</span></a>
+          <a id="peopleBtn" class="admin-nav-link" href="#people"><svg class="admin-nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M17 14c2.5 0 4.5 2 4.5 4.5"/></svg><span>People</span></a>
+          <a id="placesBtn" class="admin-nav-link" href="#places"><svg class="admin-nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg><span>Places</span></a>
+          <a id="navigationBtn" class="admin-nav-link" href="#navigation"><svg class="admin-nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><polygon points="3 11 21 3 13 21 11 13 3 11"/></svg><span>Navigation</span></a>
         </div>
-        <div class="admin-panel-btns" role="group" aria-label="Pages">
-          <button id="navigationBtn" class="admin-btn" type="button" aria-pressed="false">Navigation</button>
-          <button id="statsBtn" class="admin-btn" type="button" aria-pressed="false">Stats</button>
-          <button id="communityBtn" class="admin-btn" type="button" aria-pressed="false">Community</button>
-          <button id="betaBtn" class="admin-btn" type="button" aria-pressed="false">Beta</button>
+        <div class="admin-nav-group" role="group" aria-labelledby="adminNavExplore">
+          <p id="adminNavExplore" class="admin-nav-heading">Explore</p>
+          <a id="mapBtn" class="admin-nav-link" href="#tracks"><svg class="admin-nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 4 3 6.5V20l6-2.5 6 2.5 6-2.5V4l-6 2.5z"/><path d="M9 4v13.5M15 6.5V20"/></svg><span>Map</span></a>
+        </div>
+        <div class="admin-nav-group" role="group" aria-labelledby="adminNavManage">
+          <p id="adminNavManage" class="admin-nav-heading">Manage</p>
+          <a id="communityBtn" class="admin-nav-link" href="#community"><svg class="admin-nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 21s-7-4.4-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 11c0 5.6-7 10-7 10z"/></svg><span>Community</span></a>
+          <a id="betaBtn" class="admin-nav-link" href="#beta"><svg class="admin-nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4A2 2 0 0 0 19 18l-5-9V3"/></svg><span>Beta</span></a>
         </div>
       </div>
-      <div class="admin-actions">
-        <button id="refreshBtn" class="admin-btn" type="button">Refresh</button>
-        <button id="logoutBtn" class="admin-btn" type="button">Log out</button>
+      <div class="admin-rail-foot">
+        <p id="adminSignedIn" class="admin-signed-in" hidden>Signed in as <strong id="adminSignedInName"></strong></p>
+        <div class="admin-actions">
+          <button id="refreshBtn" class="admin-btn" type="button">Refresh</button>
+          <button id="logoutBtn" class="admin-btn" type="button">Log out</button>
+        </div>
       </div>
-    </header>
+    </nav>
+
+    <div class="admin-main">
 
     <!-- Non-blocking notice when a refresh fails; collapsed (but still rendered) while empty so the first message is announced. -->
     <div id="adminRefreshStatus" class="admin-refresh-status" role="status"></div>
 
-    <!-- Time frame and beta filter: apply to the map, Users list, Navigation and Stats. Options are filled in by js/admin.js. -->
+    <!-- Filters bar: stays above the content while pages scroll. Time frame and beta filter apply to Overview, People, Places, Navigation and the map. Options are filled in by js/admin.js. -->
     <div id="adminToolbar" class="admin-toolbar" role="group" aria-label="Data filters" aria-busy="false">
+      <span id="adminFilterTitle" class="admin-filter-title" aria-hidden="true">Overview</span>
       <label class="admin-toolbar-field" for="adminWindowSelect"><span>Time frame</span>
         <select id="adminWindowSelect" class="admin-select"></select>
       </label>
@@ -81,6 +96,8 @@
         <button id="adminAudienceAll" class="admin-seg-btn active" type="button" aria-pressed="true">Everyone</button>
         <button id="adminAudienceBeta" class="admin-seg-btn" type="button" aria-pressed="false">Beta users only</button>
       </div>
+      <!-- Focus chips (a person or a place the pages are narrowed to) are drawn here by renderFocusChips() in js/admin.js. -->
+      <div id="adminFocusChips" class="admin-focus-chips"></div>
       <p id="adminWindowNote" class="admin-toolbar-note" role="status"></p>
       <p id="adminFilterNote" class="admin-toolbar-note" role="status"></p>
     </div>
@@ -94,10 +111,16 @@
       <div class="admin-map-area">
         <canvas id="adminCanvas" tabindex="-1"></canvas>
 
-        <div class="admin-map-controls" aria-label="Map controls">
-          <button id="zoomInBtn" class="admin-map-control" type="button" aria-label="Zoom in">+</button>
-          <button id="zoomOutBtn" class="admin-map-control" type="button" aria-label="Zoom out">-</button>
-          <button id="resetMapBtn" class="admin-map-control reset" type="button">Reset</button>
+        <div class="admin-map-tools">
+          <div class="admin-map-modes" role="group" aria-label="Map view">
+            <button id="tracksBtn" class="admin-mode-btn active" type="button" aria-pressed="true">Tracks</button>
+            <button id="heatmapBtn" class="admin-mode-btn" type="button" aria-pressed="false">Heatmap</button>
+          </div>
+          <div class="admin-map-controls" aria-label="Map controls">
+            <button id="zoomInBtn" class="admin-map-control" type="button" aria-label="Zoom in">+</button>
+            <button id="zoomOutBtn" class="admin-map-control" type="button" aria-label="Zoom out">-</button>
+            <button id="resetMapBtn" class="admin-map-control reset" type="button">Reset</button>
+          </div>
         </div>
 
         <div class="admin-map-side">
@@ -150,6 +173,31 @@
         </section>
       </div>
 
+      <!-- Overview: the landing page. Headlines, KPI tiles and charts are drawn into #adminOverviewBody by js/admin.js. -->
+      <section id="adminOverview" class="admin-nav-view admin-page admin-overview" aria-labelledby="adminOverviewTitle">
+        <header class="admin-page-head">
+          <h2 id="adminOverviewTitle" class="admin-page-title" tabindex="-1">Overview</h2>
+          <p id="adminOverviewSub" class="admin-page-sub"></p>
+        </header>
+        <div id="adminOverviewBody" class="admin-overview-body"></div>
+      </section>
+
+      <!-- People page: a person's activity. Filled in by the People work (see spec-admin.md, Routing). -->
+      <section id="adminPeople" class="admin-nav-view admin-page" aria-labelledby="adminPeopleTitle" hidden>
+        <header class="admin-page-head">
+          <h2 id="adminPeopleTitle" class="admin-page-title" tabindex="-1">People</h2>
+        </header>
+        <div id="adminPeopleBody"></div>
+      </section>
+
+      <!-- Places page: what people tapped. Filled in by the Places work. -->
+      <section id="adminPlaces" class="admin-nav-view admin-page" aria-labelledby="adminPlacesTitle" hidden>
+        <header class="admin-page-head">
+          <h2 id="adminPlacesTitle" class="admin-page-title" tabindex="-1">Places</h2>
+        </header>
+        <div id="adminPlacesBody"></div>
+      </section>
+
       <!-- Navigation page: a page-level view beside the map, never an overlay on it. -->
       <section id="adminNavigation" class="admin-nav-view admin-page" aria-labelledby="adminNavigationTitle" hidden>
         <header class="admin-page-head">
@@ -157,15 +205,6 @@
           <p id="adminNavigationSub" class="admin-page-sub"></p>
         </header>
         <div id="adminNavigationBody" class="admin-nav-body"></div>
-      </section>
-
-      <!-- Stats page. -->
-      <section id="adminStatsPage" class="admin-nav-view admin-page" aria-labelledby="adminStatsTitle" hidden>
-        <header class="admin-page-head">
-          <h2 id="adminStatsTitle" class="admin-page-title" tabindex="-1">Stats</h2>
-          <p id="adminStatsSub" class="admin-page-sub"></p>
-        </header>
-        <div id="adminStatsBody" class="admin-nav-body"></div>
       </section>
 
       <!-- Community page: usage numbers for community reports. -->
@@ -210,11 +249,14 @@
       </section>
     </div>
 
+    </div>
+
   </div>
 
   <script src="js/shared.js"></script>
   <script src="js/navigation-metrics.js"></script>
   <script src="js/admin-tools.js"></script>
+  <script src="js/admin-insights.js"></script>
   <script src="js/admin.js"></script>
 </body>
 </html>

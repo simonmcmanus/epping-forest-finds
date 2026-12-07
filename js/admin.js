@@ -224,8 +224,15 @@ let loadedWindow = null; // the window the data on screen actually covers (a 5xx
 let betaOnly = false; // set from the address when the dashboard boots
 let selectedClickKey = null;
 let viewMode = "tracks"; // "tracks" | "heatmap" (the last map view; the Navigation page is a separate page-level view, not a map mode)
-const PAGE_VIEWS = ["navigation", "stats", "community", "beta"];
-let activePage = null; // "navigation" | "stats" | "community" | "beta" while that page is shown instead of the map
+// Routes are `#<view>` or `#<view>/<param>`. Map views (tracks, heatmap) show the map; every other view is a page shown instead of it.
+// `#stats` is an old alias for Overview.
+const PAGE_VIEWS = ["overview", "people", "places", "navigation", "community", "beta"];
+const MAP_VIEWS = ["tracks", "heatmap"];
+let activePage = null; // one of PAGE_VIEWS while that page is shown instead of the map
+let routeParam = null; // the `<param>` of `#<view>/<param>` (a person's uid, a place key), decoded; null when the route has none
+// What the pages are narrowed to. The People and Places pages set these and draw chips for them in renderFocusChips();
+// nothing sets them yet.
+const focus = { uid: null, placeKey: null };
 
 const ADMIN_MAP_LAYER_NAMES = { forest: "forest", buffer: "forest edge", environment: "water and railways", roads: "roads", paths: "paths" };
 
@@ -1514,7 +1521,7 @@ function syncSheetClearance() {
   if (!area) return;
   const top = area.getBoundingClientRect().top;
   let bottom = 0;
-  for (const el of [document.querySelector(".admin-map-side"), document.querySelector("#adminLayerNote:not(.is-idle)")]) {
+  for (const el of [document.querySelector(".admin-map-tools"), document.querySelector(".admin-map-side"), document.querySelector("#adminLayerNote:not(.is-idle)")]) {
     const rect = el && el.getBoundingClientRect();
     if (rect && rect.width > 2 && rect.height > 2) bottom = Math.max(bottom, rect.bottom - top);
   }
@@ -1785,7 +1792,6 @@ function buildUserList({ reveal = false } = {}) {
   }
   refreshScrollCues();
   refreshNavigationView();
-  refreshStatsView();
 }
 
 // Fade cue: mark the nav row and user strip with cue-start / cue-end while more of them is scrolled out of view at that edge.
@@ -2453,82 +2459,278 @@ function refreshNavigationView() {
   body.innerHTML = navigationViewHtml();
   const sub = document.getElementById("adminNavigationSub");
   const windowText = AdminTools.windowPhrase(loadedDays());
-  if (sub) sub.textContent = `Navigation journeys over ${windowText}, for ${audienceText()}.${selectedUid ? "" : " Choose a user in the Users list to filter these figures."}`;
+  if (sub) sub.textContent = `Navigation journeys over ${windowText}, for ${audienceText()}.${selectedUid ? " Choose another user, or all users, on the Map." : ""}`;
 }
 
-// ---- Stats page (summary cards and daily trends) ----
+// ---- Overview (the landing page: headlines, KPI tiles and charts) ----
 
-// The navigation summary on the Stats page: the headline figures and a link to the Navigation page, which has the detail.
-function statsNavigationHtml() {
-  const link = `<a href="#navigation">Open the Navigation page</a>`;
-  const journeys = navigationJourneysForView();
-  if (!journeys.length) return `<p class="nav-note">No navigation journeys in this window. ${link}.</p>`;
-  const s = summariseNavJourneys(journeys);
-  const rate = s.completionRate === null ? "n/a" : `${Math.round(s.completionRate * 100)}%`;
-  return `<p class="nav-note">Navigation: ${s.started} journey${s.started === 1 ? "" : "s"} started, ${s.completed} arrived (${rate}), ${(s.totalDistanceWalkedM / 1000).toFixed(1)} km walked. ${link}.</p>`;
+const OV_NEW_COLOUR = "#1f8a4c"; // new people: 4.4:1 on white
+const OV_RETURNING_COLOUR = "#6b93d1"; // returning people: 3.1:1 on white, and lighter than the green
+const OV_SPARK_W = 100;
+const OV_SPARK_H = 28;
+const WEEKDAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+const WEEKDAY_SHORT = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+// The "Try a longer time frame" button on an empty Overview calls this; adminBoot supplies it (the time frame code lives there).
+const overviewActions = { changeWindow: null };
+
+const ovCount = (n) => (Number.isFinite(n) ? n.toLocaleString("en-GB") : "—");
+const ovPlural = (n, one, many) => `${ovCount(n)} ${n === 1 ? one : many}`;
+
+// "just now", "5 minutes ago", "2 hours ago", "2 days ago".
+function relativeAgo(ts, now) {
+  const t = Date.parse(ts);
+  if (!Number.isFinite(t)) return "unknown";
+  const minutes = Math.max(0, Math.round((now - t) / 60000));
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} ${minutes === 1 ? "minute" : "minutes"} ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours} ${hours === 1 ? "hour" : "hours"} ago`;
+  const days = Math.round(hours / 24);
+  return `${days} ${days === 1 ? "day" : "days"} ago`;
 }
 
-function statsBarChartSvg(rows, key, what, unit, cls, width, sumsUp = true) {
-  const { p, ph, band, xLabels, cx, grid } = navChartFrame(rows, width);
-  const total = rows.reduce((a, r) => a + r[key], 0);
-  const max = Math.max(1, ...rows.map((r) => r[key]));
-  const bw = Math.min(width > NAV_SVG_W ? 26 : 22, band * 0.7);
-  const plural = (n) => `${n} ${n === 1 ? unit : `${unit}s`}`;
-  const bars = rows.map((r, i) => {
-    const h = (r[key] / max) * ph;
-    return `<rect class="nav-bar-${cls}" x="${(cx(i) - bw / 2).toFixed(1)}" y="${(p.t + ph - h).toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}">${navTitle(`${r.day}: ${plural(r[key])}`)}</rect>`;
+function overviewInputs(now) {
+  const locations = allData.locations;
+  const journeys = typeof deriveNavJourneys === "function"
+    ? combineNavJourneys(buildExplicitJourneys(allData.navigation || []), deriveNavJourneys(locations))
+    : [];
+  return { locations, clicks: adminClickEvents(), journeys, windowDays: loadedDays(), now };
+}
+
+// The change badge. The direction is in the words and the arrow, never in colour alone.
+function overviewDelta(item, vs) {
+  const { value, previous, change } = item;
+  if (previous === 0 && Number.isFinite(value) && value > 0) return { cls: "up", text: "New", sr: `new, none in ${vs}` };
+  if (!Number.isFinite(change)) return { cls: "flat", text: "—", sr: `no comparison with ${vs}` };
+  const pct = Math.round(Math.abs(change) * 100);
+  if (pct === 0) return { cls: "flat", text: "No change", sr: `no change on ${vs}` };
+  return change > 0
+    ? { cls: "up", text: `▲ ${pct}%`, sr: `up ${pct}% on ${vs}` }
+    : { cls: "down", text: `▼ ${pct}%`, sr: `down ${pct}% on ${vs}` };
+}
+
+function overviewSparkline(series) {
+  if (!Array.isArray(series) || series.length < 2) return "";
+  const max = Math.max(1, ...series);
+  const step = OV_SPARK_W / (series.length - 1);
+  const y = (v) => (OV_SPARK_H - 3 - (v / max) * (OV_SPARK_H - 6)).toFixed(1);
+  const d = series.map((v, i) => `${i ? "L" : "M"}${(i * step).toFixed(1)} ${y(v)}`).join("");
+  return `<svg class="ov-spark" viewBox="0 0 ${OV_SPARK_W} ${OV_SPARK_H}" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="${d}" fill="none" vector-effect="non-scaling-stroke"/></svg>`;
+}
+
+function overviewKpiTile({ label, item, format, href, vs, trendText }) {
+  const delta = overviewDelta(item, vs);
+  const peak = Array.isArray(item.spark) && item.spark.length ? Math.max(...item.spark) : 0;
+  const trend = item.spark && item.spark.length > 1 ? `<span class="sr-only">Daily trend over ${item.spark.length} days, highest ${ovCount(peak)}${trendText ? ` ${trendText}` : ""}.</span>` : "";
+  return `<li><a class="ov-kpi" href="${escapeHtml(href)}">`
+    + `<span class="ov-kpi-label">${escapeHtml(label)}</span>`
+    + `<span class="ov-kpi-value">${escapeHtml(format(item.value))}</span>`
+    + `<span class="ov-delta ov-delta-${delta.cls}"><span aria-hidden="true">${escapeHtml(delta.text)}</span><span class="sr-only">${escapeHtml(delta.sr)}</span></span>`
+    + `${overviewSparkline(item.spark)}${trend}</a></li>`;
+}
+
+// A rectangle with only its top corners rounded, anchored on its bottom edge.
+function roundedTopPath(x, y, w, h, r) {
+  const rad = Math.max(0, Math.min(r, w / 2, h));
+  return `M${x.toFixed(1)} ${(y + h).toFixed(1)}V${(y + rad).toFixed(1)}Q${x.toFixed(1)} ${y.toFixed(1)} ${(x + rad).toFixed(1)} ${y.toFixed(1)}H${(x + w - rad).toFixed(1)}Q${(x + w).toFixed(1)} ${y.toFixed(1)} ${(x + w).toFixed(1)} ${(y + rad).toFixed(1)}V${(y + h).toFixed(1)}Z`;
+}
+
+// New against returning people per day: stacked, flat on the baseline, rounded at the top, a 2px gap between the segments.
+function overviewPeopleChartSvg(rows) {
+  const { p, ph, band, xLabels, cx, width, grid } = navChartFrame(rows, NAV_SVG_WIDE_W);
+  const max = Math.max(1, ...rows.map((r) => r.newPeople + r.returningPeople));
+  const unit = ph / max;
+  const bw = Math.min(26, band * 0.7);
+  const base = p.t + ph;
+  const GAP = 2;
+  const marks = rows.map((r, i) => {
+    const x = cx(i) - bw / 2;
+    const text = `${r.day}: ${ovPlural(r.newPeople, "new person", "new people")}, ${ovPlural(r.returningPeople, "returning person", "returning people")}`;
+    const retH = r.returningPeople * unit;
+    const newH = r.newPeople * unit;
+    let out = "";
+    // Returning sits on the baseline; new people stack above it.
+    if (retH > 0) {
+      const top = !newH;
+      out += `<path class="ov-bar-returning" d="${top ? roundedTopPath(x, base - retH, bw, retH, 4) : `M${x.toFixed(1)} ${base}V${(base - retH).toFixed(1)}H${(x + bw).toFixed(1)}V${base}Z`}"/>`;
+    }
+    if (newH > 0) {
+      const y0 = base - retH - (retH > 0 ? GAP : 0);
+      out += `<path class="ov-bar-new" d="${roundedTopPath(x, y0 - newH, bw, newH, 4)}"/>`;
+    }
+    // One hit area per day, so a quiet day can be read too.
+    out += `<rect class="ov-hit" x="${(cx(i) - band / 2).toFixed(1)}" y="${p.t}" width="${band.toFixed(1)}" height="${ph}">${navTitle(text)}</rect>`;
+    return out;
   }).join("");
-  const busiest = rows.reduce((best, r) => (r[key] > best[key] ? r : best), rows[0]);
-  const label = `${what} per day, over ${rows.length} day${rows.length === 1 ? "" : "s"} from ${rows[0].day} to ${rows[rows.length - 1].day}: ${sumsUp ? `${plural(total)} in all, ` : ""}busiest day ${busiest.day} with ${busiest[key]}.`;
+  const totalNew = rows.reduce((a, r) => a + r.newPeople, 0);
+  const totalReturning = rows.reduce((a, r) => a + r.returningPeople, 0);
+  const label = `People active per day, new and returning, over ${rows.length} day${rows.length === 1 ? "" : "s"} from ${rows[0].day} to ${rows[rows.length - 1].day}: ${ovPlural(totalNew, "new person-day", "new person-days")} and ${ovPlural(totalReturning, "returning person-day", "returning person-days")}.`;
   return `<svg class="nav-chart" viewBox="0 0 ${width} ${NAV_SVG_H}" role="img" aria-label="${escapeHtml(label)}">`
     + grid([p.t, p.t + ph / 2])
-    + `<line class="nav-axis" x1="${p.l}" y1="${p.t + ph}" x2="${width - p.r}" y2="${p.t + ph}"/>`
-    + `<text x="${p.l - 4}" y="${p.t + 4}" text-anchor="end">${max}</text><text x="${p.l - 4}" y="${p.t + ph + 4}" text-anchor="end">0</text>`
-    + `${bars}${xLabels}</svg>`;
+    + `<line class="nav-axis" x1="${p.l}" y1="${base}" x2="${width - p.r}" y2="${base}"/>`
+    + `<text x="${p.l - 4}" y="${p.t + 4}" text-anchor="end">${max}</text><text x="${p.l - 4}" y="${base + 4}" text-anchor="end">0</text>`
+    + `${marks}${xLabels}</svg>`;
 }
 
-function statsViewHtml() {
-  const locs = filteredLocations();
-  const clicks = filteredClicks();
-  const uids = new Set([...locs, ...clicks].map((e) => e.uid));
-  const windowDays = loadedDays();
-  const card = (label, value, title) => `<li class="nav-card"${title ? ` title="${escapeHtml(title)}"` : ""}><span class="nav-card-value">${escapeHtml(String(value))}</span><span class="nav-card-label">${escapeHtml(label)}</span></li>`;
-  const cards = [
-    card("Users", uids.size),
-    card("Location pings", locs.length),
-    card("Taps", clicks.length),
-    card("Time window", AdminTools.windowShort(windowDays), windowDays ? `Last ${AdminTools.windowShort(windowDays)}` : "All history"),
-  ].join("");
-  const partial = lastMeta?.partial
-    ? `<p class="nav-note">Partial: too much data for one read, newest shown${lastMeta.oldestDay ? ` (back to ${escapeHtml(lastMeta.oldestDay)}${lastMeta.oldestDayIncomplete ? ", that day only in part" : ""})` : ""}.</p>`
-    : "";
-  const head = `<ul class="nav-cards">${cards}</ul>${partial}${statsNavigationHtml()}`;
-  const rows = typeof groupActivityByDay === "function" ? groupActivityByDay(locs, clicks) : [];
-  if (!rows.length) return `${head}<p class="nav-empty nav-empty-state">${betaOnly && !selectedUid ? BETA_EMPTY_TEXT : `No tracking activity in this window${selectedUid ? " for the selected user" : ""}.`}</p>`;
-  const swatch = (cls, text) => `<li><span class="nav-swatch nav-bar-${cls}"></span>${text}</li>`;
-  const note = (key, what) => {
-    const total = rows.reduce((a, r) => a + r[key], 0);
-    const best = rows.reduce((b, r) => (r[key] > b[key] ? r : b), rows[0]);
-    return `${what}: busiest day ${best.day} (${best[key]}), average ${(total / rows.length).toFixed(1)} a day.`;
+const hourShort = (h) => `${h % 12 === 0 ? 12 : h % 12}${h < 12 ? "am" : "pm"}`;
+
+// The 7 x 24 punchcard: one hue, light to dark, empty cells a neutral tint.
+function overviewPunchcardSvg(punchcard) {
+  const LEFT = 36;
+  const TOP = 18;
+  const CELL_W = 22;
+  const CELL_H = 20;
+  const GAP = 2;
+  const width = LEFT + 24 * CELL_W;
+  const height = TOP + 7 * CELL_H;
+  const lerp = (a, b, t) => Math.round(a + (b - a) * t);
+  const light = [212, 236, 221];
+  const dark = [20, 105, 58];
+  const colour = (v) => {
+    const t = punchcard.max ? v / punchcard.max : 0;
+    return `rgb(${lerp(light[0], dark[0], t)},${lerp(light[1], dark[1], t)},${lerp(light[2], dark[2], t)})`;
   };
-  const panel = (cls, title, key, what, unit, barCls, width, tableHead) => navPanel(cls, title, swatch(barCls, title.replace(/ by day$/, "")),
-    statsBarChartSvg(rows, key, what, unit, barCls, width, key !== "users"),
-    navTable(`${tableHead} per day`, `Daily ${tableHead.toLowerCase()}, scrollable`, ["Day", tableHead], rows.map((r) => [r.day, String(r[key])])), note(key, what));
-  return `${head}<div class="nav-grid">`
-    + panel("nav-panel-wide", "Users active by day", "users", "Users active", "user", "started", NAV_SVG_WIDE_W, "Users")
-    + panel("", "Location pings by day", "pings", "Location pings", "location ping", "completed", NAV_SVG_W, "Location pings")
-    + panel("", "Taps by day", "taps", "Taps", "tap", "b15to30", NAV_SVG_W, "Taps")
+  let cells = "";
+  for (let w = 0; w < 7; w++) {
+    for (let h = 0; h < 24; h++) {
+      const v = punchcard.matrix[w][h];
+      const fill = v > 0 ? colour(v) : "#eef1ee";
+      cells += `<rect class="ov-cell" x="${LEFT + h * CELL_W}" y="${TOP + w * CELL_H}" width="${CELL_W - GAP}" height="${CELL_H - GAP}" rx="3" fill="${fill}">${navTitle(`${WEEKDAY_NAMES[w]} ${AdminInsights.hourLabel(h)}: ${ovPlural(v, "person", "people")}`)}</rect>`;
+    }
+  }
+  const dayLabels = WEEKDAY_SHORT.map((d, w) => `<text x="${LEFT - 6}" y="${TOP + w * CELL_H + CELL_H / 2 + 3}" text-anchor="end">${d}</text>`).join("");
+  const hourLabels = [0, 3, 6, 9, 12, 15, 18, 21].map((h) => `<text x="${LEFT + h * CELL_W}" y="11">${hourShort(h)}</text>`).join("");
+  const slot = punchcard.busiestSlot;
+  const label = slot
+    ? `Activity by weekday and hour. Busiest: ${WEEKDAY_NAMES[slot.weekday]} around ${AdminInsights.hourLabel(slot.hour)}, ${ovPlural(slot.value, "person", "people")}.`
+    : "Activity by weekday and hour: no activity.";
+  return `<svg class="nav-chart ov-punchcard" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeHtml(label)}">${hourLabels}${dayLabels}${cells}</svg>`;
+}
+
+function overviewTopSlots(punchcard) {
+  const slots = [];
+  for (let w = 0; w < 7; w++) for (let h = 0; h < 24; h++) if (punchcard.matrix[w][h] > 0) slots.push({ w, h, v: punchcard.matrix[w][h] });
+  slots.sort((a, b) => b.v - a.v || a.w - b.w || a.h - b.h);
+  return slots.slice(0, 5);
+}
+
+function overviewFunnelHtml(funnel) {
+  const rows = funnel.map((s) => `<li class="ov-funnel-row"><span class="ov-funnel-label">${escapeHtml(s.label)}</span>`
+    + `<span class="ov-funnel-track" aria-hidden="true"><span style="width:${s.people ? Math.max(1.5, Math.round(s.shareOfFirst * 1000) / 10) : 0}%"></span></span>`
+    + `<span class="ov-funnel-figure">${escapeHtml(ovPlural(s.people, "person", "people"))}, ${Math.round(s.shareOfFirst * 100)}%</span></li>`).join("");
+  return `<ol class="ov-funnel">${rows}</ol><p class="nav-note">Each step counts people on their own, as a share of everyone who opened the app.</p>`;
+}
+
+function overviewPlacesHtml(places) {
+  if (!places.length) return `<p class="nav-empty ov-none">No places tapped in this window.</p>`;
+  const top = Math.max(1, places[0].taps);
+  return `<ul class="ov-list">${places.map((p) => `<li><a class="ov-row" href="#places/${escapeHtml(encodeURIComponent(p.key))}">`
+    + `<span class="ov-row-main"><span class="ov-row-name">${escapeHtml(p.name)}</span><span class="ov-row-sub">${escapeHtml(p.type)}</span>`
+    + `<span class="ov-row-bar" aria-hidden="true"><span style="width:${Math.max(3, Math.round((p.taps / top) * 100))}%"></span></span></span>`
+    + `<span class="ov-row-figures"><span>${escapeHtml(ovPlural(p.taps, "tap", "taps"))}</span><span>${escapeHtml(ovPlural(p.people, "person", "people"))}</span></span></a></li>`).join("")}</ul>`;
+}
+
+function overviewPeopleHtml(people, now) {
+  if (!people.length) return `<p class="nav-empty ov-none">No people active in this window.</p>`;
+  return `<ul class="ov-list">${people.map((p) => `<li><a class="ov-row" href="#people/${escapeHtml(encodeURIComponent(p.uid))}">`
+    + `<span class="ov-row-main"><span class="ov-chip"><span class="admin-user-dot" style="background:${userColour(p.uid)}" aria-hidden="true"></span>${escapeHtml(shortUid(p.uid))}</span>`
+    + `<span class="ov-row-sub">Last seen ${escapeHtml(relativeAgo(p.lastSeen, now))}</span></span>`
+    + `<span class="ov-row-figures"><span>${escapeHtml(ovPlural(p.activeDays, "active day", "active days"))}</span><span>${escapeHtml(ovPlural(p.walks, "walk", "walks"))}</span><span>${escapeHtml(ovPlural(p.taps, "tap", "taps"))}</span></span></a></li>`).join("")}</ul>`;
+}
+
+function overviewEmptyHtml() {
+  if (betaOnly && !allData.locations.length && !allData.clicks.length && !(allData.navigation || []).length) {
+    return `<div class="ov-empty"><p>${escapeHtml(BETA_EMPTY_TEXT)}</p></div>`;
+  }
+  const options = AdminTools.WINDOW_OPTIONS;
+  const at = options.findIndex((o) => o.value === (loadedWindow || requestedWindow));
+  const next = at >= 0 && at < options.length - 1 ? options[at + 1] : null;
+  return `<div class="ov-empty"><p>No activity in this window yet. Try a longer time frame.</p>`
+    + `${next ? `<button type="button" class="admin-btn admin-btn-primary" id="adminOverviewLonger" data-window="${escapeHtml(next.value)}">Show ${escapeHtml(next.value === "all" ? "all history" : next.label)}</button>` : ""}</div>`;
+}
+
+function overviewHtml(now) {
+  const input = overviewInputs(now);
+  const hasActivity = input.locations.length || input.clicks.length || (allData.navigation || []).length;
+  const partial = lastMeta?.partial
+    ? `<p class="nav-note ov-partial">Partial: too much data for one read, newest shown${lastMeta.oldestDay ? ` (back to ${escapeHtml(lastMeta.oldestDay)}${lastMeta.oldestDayIncomplete ? ", that day only in part" : ""})` : ""}.</p>`
+    : "";
+  if (!hasActivity) return `${partial}${overviewEmptyHtml()}`;
+
+  const kpis = AdminInsights.overviewKpis(input);
+  const days = AdminInsights.dailyPeople(input);
+  const punchcard = AdminInsights.activityPunchcard(input);
+  const funnel = AdminInsights.engagementFunnel(input);
+  const places = AdminInsights.topPlaces({ clicks: input.clicks, journeys: input.journeys, limit: 8 });
+  const people = AdminInsights.peopleTable(input)
+    .sort((a, b) => b.activeDays - a.activeDays || b.walks - a.walks || b.taps - a.taps || Date.parse(b.lastSeen) - Date.parse(a.lastSeen))
+    .slice(0, 8);
+  const period = AdminInsights.periodLabel(kpis.periods.days);
+  const vs = `the previous ${period}`;
+  const headlines = AdminInsights.headlineInsights({ kpis, punchcard, topPlaces: places, funnel, periodLabel: period });
+
+  const minutes = (v) => (v == null ? "—" : `${v < 10 ? Math.round(v * 10) / 10 : Math.round(v)} min`);
+  const tiles = [
+    { label: "Active people", item: kpis.activePeople, format: ovCount, href: "#people" },
+    { label: "New people", item: kpis.newPeople, format: ovCount, href: "#people" },
+    { label: "Returning", item: kpis.returningShare, format: (v) => (v == null ? "—" : `${Math.round(v * 100)}%`), href: "#people", trendText: "" },
+    { label: "Walks", item: kpis.walks, format: ovCount, href: "#tracks" },
+    { label: "Taps", item: kpis.taps, format: ovCount, href: "#places" },
+    { label: "Journeys completed", item: kpis.journeysCompleted, format: ovCount, href: "#navigation" },
+    { label: "Median walk", item: kpis.medianWalkMinutes, format: minutes, href: "#tracks" },
+  ].map((t) => overviewKpiTile({ ...t, vs })).join("");
+
+  const swatch = (colour, text) => `<li><span class="nav-swatch" style="background:${colour}"></span>${escapeHtml(text)}</li>`;
+  const totalNew = days.reduce((a, r) => a + r.newPeople, 0);
+  const totalReturning = days.reduce((a, r) => a + r.returningPeople, 0);
+  const peopleChart = days.length
+    ? `<ul class="nav-legend">${swatch(OV_NEW_COLOUR, `New (${ovCount(totalNew)} person-days)`)}${swatch(OV_RETURNING_COLOUR, `Returning (${ovCount(totalReturning)} person-days)`)}</ul>`
+      + overviewPeopleChartSvg(days)
+      + navTable("People active per day, new and returning", "Daily people figures, scrollable", ["Day", "New", "Returning"], days.map((r) => [r.day, String(r.newPeople), String(r.returningPeople)]))
+    : `<p class="nav-empty">No people active in this window.</p>`;
+
+  const slot = punchcard.busiestSlot;
+  const caption = slot ? `Busiest: ${WEEKDAY_NAMES[slot.weekday]}s around ${AdminInsights.hourLabel(slot.hour)} (${ovPlural(slot.value, "person", "people")}).` : "No activity yet.";
+  const topSlots = overviewTopSlots(punchcard);
+  const slotsTable = topSlots.length
+    ? navTable("Busiest weekday and hour slots", "Busiest slots, scrollable", ["Slot", "People"], topSlots.map((s) => [`${WEEKDAY_NAMES[s.w]} ${AdminInsights.hourLabel(s.h)}`, String(s.v)]))
+    : "";
+
+  return `${partial}`
+    + (headlines.length ? `<section class="ov-card ov-headlines" aria-labelledby="ovHeadlinesTitle"><h3 id="ovHeadlinesTitle">What stands out</h3><ul>${headlines.map((h) => `<li><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></svg><span>${escapeHtml(h)}</span></li>`).join("")}</ul></section>` : "")
+    + `<ul class="ov-kpis" aria-label="Key figures">${tiles}</ul>`
+    + `<section class="nav-panel ov-people-day" aria-labelledby="ovPeopleDayTitle"><h3 id="ovPeopleDayTitle">People by day</h3><p class="nav-note">Everyone active each day: people on their first day against people who had been before.</p>${peopleChart}</section>`
+    + `<div class="ov-two">`
+    + `<section class="nav-panel" aria-labelledby="ovWhenTitle"><h3 id="ovWhenTitle">When people use it</h3><p class="nav-note">${escapeHtml(caption)}</p>${overviewPunchcardSvg(punchcard)}${slotsTable}</section>`
+    + `<section class="nav-panel" aria-labelledby="ovFunnelTitle"><h3 id="ovFunnelTitle">From opening to arriving</h3>${overviewFunnelHtml(funnel)}</section>`
+    + `</div><div class="ov-two">`
+    + `<section class="nav-panel" aria-labelledby="ovPlacesTitle"><h3 id="ovPlacesTitle">Most tapped places</h3>${overviewPlacesHtml(places)}</section>`
+    + `<section class="nav-panel" aria-labelledby="ovPeopleTitle"><h3 id="ovPeopleTitle">Most active people</h3>${overviewPeopleHtml(people, now)}</section>`
     + `</div>`;
 }
 
-function refreshStatsView() {
-  const el = document.getElementById("adminStatsPage");
-  const body = document.getElementById("adminStatsBody");
+function refreshOverview() {
+  const el = document.getElementById("adminOverview");
+  const body = document.getElementById("adminOverviewBody");
   if (!el || !body || el.hidden) return;
-  body.innerHTML = statsViewHtml();
-  const sub = document.getElementById("adminStatsSub");
-  const windowText = AdminTools.windowPhrase(loadedDays());
-  if (sub) sub.textContent = `Users, location pings and taps over ${windowText}, for ${audienceText()}.${selectedUid ? "" : " Choose a user in the Users list to filter these figures."}`;
+  const now = Date.now();
+  body.innerHTML = overviewHtml(now);
+  const longer = document.getElementById("adminOverviewLonger");
+  if (longer && overviewActions.changeWindow) longer.addEventListener("click", () => overviewActions.changeWindow(longer.dataset.window));
+  const sub = document.getElementById("adminOverviewSub");
+  if (sub) {
+    const days = loadedDays();
+    const { days: half } = AdminInsights.comparisonPeriods({ windowDays: days, now });
+    const period = AdminInsights.periodLabel(half);
+    sub.textContent = `How people used the app over ${AdminTools.windowPhrase(days)}${betaOnly ? ", for beta users" : ""}. Changes compare the latest ${period} with the ${period} before.`;
+  }
+}
+
+// Focus chips ("Person 3f2a9c1d ×", "Place: Oak ×") for the People and Places pages go into #adminFocusChips. Nothing sets `focus` yet, so the area stays empty.
+function renderFocusChips() {
+  const area = document.getElementById("adminFocusChips");
+  if (!area) return;
+  area.textContent = "";
 }
 
 // ---- Boot ----
@@ -2652,6 +2854,7 @@ async function adminBoot() {
   // Redraw everything that depends on the data or the filters.
   function renderAll() {
     buildUserList();
+    refreshOverview();
     refreshClickDetails();
     refreshTrackDetails();
     updateFilterNote();
@@ -2727,8 +2930,16 @@ async function adminBoot() {
     updateFilterNote();
     syncToolbar();
     refreshScrollCues();
-    applyView(hashView(), { focusHeading: PAGE_VIEWS.includes(hashView()) });
+    const route = parseRoute();
+    if (route.alias) history.replaceState(null, "", `${location.pathname}${location.search}#${route.view}`);
+    applyView(route.view, { focusHeading: PAGE_VIEWS.includes(route.view), param: route.param });
     requestAnimationFrame(render);
+  }
+
+  // The signed-in name at the foot of the navigation (from GET /api/admin/me); hidden when there is none.
+  function setSignedInName(name) {
+    document.getElementById("adminSignedInName").textContent = name;
+    document.getElementById("adminSignedIn").hidden = !name;
   }
 
   function showLogin(message = "") {
@@ -2765,6 +2976,7 @@ async function adminBoot() {
     communityStatus.textContent = "";
     communityRetry.hidden = true;
     document.getElementById("adminClickDetailsBody").textContent = "";
+    setSignedInName("");
     setRefreshNote("");
     showLogin(message);
     loginBtn.focus();
@@ -2784,6 +2996,8 @@ async function adminBoot() {
       try { me = await adminFetch("/api/admin/me", { signal: controller.signal }); } finally { clearTimeout(abortTimer); }
       if (me.status === 401) { showLogin(signinMessage); return; }
       if (!me.ok) throw Object.assign(new Error(`Server error ${me.status}`), { status: me.status });
+      const who = await me.json().catch(() => null);
+      setSignedInName(who && typeof who.name === "string" ? who.name : "");
       const data = await loadData();
       setLoadedData(data);
       signedIn = true;
@@ -2798,30 +3012,50 @@ async function adminBoot() {
   }
   restoreSession();
 
-  const navigationBtn = document.getElementById("navigationBtn");
-  const statsBtn = document.getElementById("statsBtn");
-  const communityBtn = document.getElementById("communityBtn");
-  const betaBtn = document.getElementById("betaBtn");
+  const navLinks = {
+    overview: document.getElementById("overviewBtn"),
+    people: document.getElementById("peopleBtn"),
+    places: document.getElementById("placesBtn"),
+    navigation: document.getElementById("navigationBtn"),
+    map: document.getElementById("mapBtn"),
+    community: document.getElementById("communityBtn"),
+    beta: document.getElementById("betaBtn"),
+  };
   const mapArea = document.querySelector(".admin-map-area");
   const sidebar = document.querySelector(".admin-sidebar");
-  // Pages sit beside the map area, never over it: the map area is hidden while one is shown. Navigation and Stats keep the
-  // Users list as their filter; Community and Beta have no use for it and take the full width.
+  const filterTitle = document.getElementById("adminFilterTitle");
+  // Pages sit beside the map area, never over it: the map area is hidden while one is shown. The Users list is the map's
+  // user filter, so only the map shows it. The filters bar (time frame, audience) is for every page except Community and Beta.
   const PAGES = {
-    navigation: { el: document.getElementById("adminNavigation"), title: "adminNavigationTitle", btn: navigationBtn, users: true },
-    stats: { el: document.getElementById("adminStatsPage"), title: "adminStatsTitle", btn: statsBtn, users: true },
-    community: { el: document.getElementById("adminCommunity"), title: "adminCommunityTitle", btn: communityBtn, users: false },
-    beta: { el: document.getElementById("adminBeta"), title: "adminBetaTitle", btn: betaBtn, users: false },
+    overview: { el: document.getElementById("adminOverview"), title: "adminOverviewTitle", link: navLinks.overview, filters: true, label: "Overview" },
+    people: { el: document.getElementById("adminPeople"), title: "adminPeopleTitle", link: navLinks.people, filters: true, label: "People" },
+    places: { el: document.getElementById("adminPlaces"), title: "adminPlacesTitle", link: navLinks.places, filters: true, label: "Places" },
+    navigation: { el: document.getElementById("adminNavigation"), title: "adminNavigationTitle", link: navLinks.navigation, filters: true, label: "Navigation" },
+    community: { el: document.getElementById("adminCommunity"), title: "adminCommunityTitle", link: navLinks.community, filters: false, label: "Community" },
+    beta: { el: document.getElementById("adminBeta"), title: "adminBetaTitle", link: navLinks.beta, filters: false, label: "Beta" },
   };
-  const VIEW_HASHES = ["tracks", "heatmap", ...PAGE_VIEWS];
-  const hashView = () => {
-    const name = location.hash.replace(/^#/, "");
-    return VIEW_HASHES.includes(name) ? name : "tracks";
-  };
+  const ROUTE_VIEWS = [...MAP_VIEWS, ...PAGE_VIEWS];
+
+  // One route parser: `#<view>` or `#<view>/<param>`. `#stats` (the retired Stats page) is an alias for Overview.
+  // An empty or unknown hash is Overview. The param is decoded; a malformed one is kept as typed.
+  function parseRoute(hash = location.hash) {
+    const raw = String(hash || "").replace(/^#/, "");
+    const slash = raw.indexOf("/");
+    const name = slash === -1 ? raw : raw.slice(0, slash);
+    let param = slash === -1 ? "" : raw.slice(slash + 1);
+    try { param = decodeURIComponent(param); } catch { /* keep as typed */ }
+    if (name === "stats") return { view: "overview", param: null, alias: true };
+    if (!ROUTE_VIEWS.includes(name)) return { view: "overview", param: null };
+    return { view: name, param: param || null };
+  }
   const currentView = () => activePage || viewMode;
+  const routeHash = (name, param) => `#${name}${param ? `/${encodeURIComponent(param)}` : ""}`;
 
   // Show one view: a page (map area hidden, tap details closed) or a map view. Entering Community or Beta loads its data.
-  function applyView(name, { focusHeading = false } = {}) {
+  // The People and Places work reads `routeParam` (and sets `focus`) here, when `name` is "people" or "places".
+  function applyView(name, { focusHeading = false, param = null } = {}) {
     const wasPage = activePage;
+    routeParam = param;
     // Leaving a page hides its focused heading: decide before hiding (browsers fix focus up at different times), then hand it to the matching view button.
     const lostFocus = wasPage && PAGES[wasPage].el.contains(document.activeElement);
     if (PAGES[name]) {
@@ -2829,13 +3063,13 @@ async function adminBoot() {
       for (const [key, page] of Object.entries(PAGES)) page.el.hidden = key !== name;
       activePage = name;
       mapArea.hidden = true;
-      sidebar.hidden = !PAGES[name].users;
-      toolbar.hidden = !PAGES[name].users;
-      if (PAGES[name].users) buildUserList(); // drops the Track details button, which belongs to the Tracks view
+      sidebar.hidden = true;
+      toolbar.hidden = !PAGES[name].filters;
       setActiveView(name);
-      if (name === "navigation") refreshNavigationView();
-      else if (name === "stats") refreshStatsView();
-      else if (wasPage !== name) (name === "community" ? loadCommunity : loadBeta)();
+      if (name === "overview") refreshOverview();
+      else if (name === "navigation") refreshNavigationView();
+      else if (name === "community" || name === "beta") { if (wasPage !== name) (name === "community" ? loadCommunity : loadBeta)(); }
+      renderFocusChips();
       if (focusHeading) document.getElementById(PAGES[name].title).focus({ preventScroll: true });
       return;
     }
@@ -2850,33 +3084,59 @@ async function adminBoot() {
     if (name === "heatmap") closeTrackDetails();
     if (adminApp.hidden === false) buildUserList();
     setActiveView(name);
+    renderFocusChips();
     if (lostFocus) (name === "heatmap" ? heatmapBtn : tracksBtn).focus();
     if (wasPage) invalidateMapFit();
     render();
   }
-  // Clicks go through the hash so the browser's Back and Forward restore the view.
-  function goToView(name, opts) {
-    applyView(name, opts);
-    if (location.hash !== `#${name}` && !(name === "tracks" && !location.hash)) location.hash = name;
+  // Moves go through the hash so the browser's Back and Forward restore the view.
+  function goToView(name, param = null, opts = {}) {
+    applyView(name, { ...opts, param });
+    const target = routeHash(name, param);
+    if (location.hash !== target && !(name === "overview" && !param && !location.hash)) location.hash = target;
   }
   function resetView() {
-    applyView("tracks");
+    applyView("overview");
     if (location.hash) history.replaceState(null, "", location.pathname + location.search);
   }
-  function showMapView(mode) { goToView(mode); }
   function setActiveView(name) {
-    for (const [key, btn] of [["tracks", tracksBtn], ["heatmap", heatmapBtn], ...Object.entries(PAGES).map(([k, page]) => [k, page.btn])]) {
-      btn.classList.toggle("active", key === name);
-      btn.setAttribute("aria-pressed", key === name ? "true" : "false");
+    const onMap = !PAGES[name];
+    filterTitle.textContent = onMap ? "Map" : PAGES[name].label;
+    // The Map link returns to the map view last used.
+    navLinks.map.setAttribute("href", `#${onMap ? name : viewMode}`);
+    for (const [key, link] of Object.entries(navLinks)) {
+      const active = key === "map" ? onMap : key === name;
+      if (active) link.setAttribute("aria-current", "page"); else link.removeAttribute("aria-current");
+      link.classList.toggle("active", active);
     }
+    for (const [mode, btn] of [["tracks", tracksBtn], ["heatmap", heatmapBtn]]) {
+      btn.classList.toggle("active", onMap && mode === name);
+      btn.setAttribute("aria-pressed", onMap && mode === name ? "true" : "false");
+    }
+    // On a phone the nav row scrolls: keep the current item in view.
+    const current = navLinks[onMap ? "map" : name];
+    if (!adminApp.hidden && window.matchMedia("(max-width: 720px)").matches) current.scrollIntoView({ inline: "nearest", block: "nearest" });
   }
-  heatmapBtn.addEventListener("click", () => showMapView("heatmap"));
-  for (const [key, page] of Object.entries(PAGES)) page.btn.addEventListener("click", () => goToView(key, { focusHeading: true }));
+  tracksBtn.addEventListener("click", () => goToView("tracks"));
+  heatmapBtn.addEventListener("click", () => goToView("heatmap"));
+  // Route links (rail, tiles, rows) are plain `<a href="#view/param">`: a normal click goes through goToView, so focus moves to the new page's heading.
+  adminApp.addEventListener("click", (event) => {
+    const link = event.target.closest && event.target.closest('a[href^="#"]');
+    if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const route = parseRoute(link.getAttribute("href"));
+    event.preventDefault();
+    const next = route.alias ? { ...route, param: null } : route;
+    const same = next.view === currentView() && next.param === routeParam;
+    if (same) { if (PAGES[next.view]) document.getElementById(PAGES[next.view].title).focus({ preventScroll: true }); return; }
+    goToView(next.view, next.param, { focusHeading: PAGE_VIEWS.includes(next.view) });
+  });
   window.addEventListener("hashchange", () => {
     if (adminApp.hidden) return;
-    const name = hashView();
-    if (name !== currentView()) applyView(name, { focusHeading: PAGE_VIEWS.includes(name) });
+    const route = parseRoute();
+    if (route.alias) history.replaceState(null, "", `${location.pathname}${location.search}#${route.view}`);
+    if (route.view !== currentView() || route.param !== routeParam) applyView(route.view, { focusHeading: PAGE_VIEWS.includes(route.view), param: route.param });
   });
+  overviewActions.changeWindow = (value) => changeWindow(value);
 
   // ---- Community panel ----
   let communityToken = 0;
@@ -3298,8 +3558,6 @@ async function adminBoot() {
     loadBeta();
   });
 
-  tracksBtn.addEventListener("click", () => showMapView("tracks"));
-
   // Refresh and the 5-minute auto-refresh share this: a failure leaves the data on screen and says so (a 401 still signs out).
   // A repeated failure adds the time of the latest attempt and is announced again.
   async function refreshData() {
@@ -3408,7 +3666,7 @@ async function adminBoot() {
   }
   if (typeof ResizeObserver === "function") {
     const watch = new ResizeObserver(syncSheetClearance);
-    for (const el of [document.querySelector(".admin-map-area"), document.querySelector(".admin-map-side")]) if (el) watch.observe(el);
+    for (const el of [document.querySelector(".admin-map-area"), document.querySelector(".admin-map-side"), document.querySelector(".admin-map-tools")]) if (el) watch.observe(el);
     const layerNote = document.getElementById("adminLayerNote");
     if (layerNote) watch.observe(layerNote);
   }
