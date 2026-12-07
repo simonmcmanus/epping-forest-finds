@@ -1870,7 +1870,7 @@ function drawCurrentPositions(ctx, w, h) {
 
 const TL_TRAIL_MS = 10 * 60 * 1000;
 const TL_HOUR = 3600000;
-const TL_DAY = AdminTools.DAY_MS;
+const TL_DAY = 24 * 60 * 60 * 1000;
 
 // Per-walk typed arrays of times and positions, built once per data load (the walk arrays come from the cached track groups).
 const _walkTimesCache = new WeakMap();
