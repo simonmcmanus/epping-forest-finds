@@ -145,7 +145,10 @@ function pointsHudStarPlan(count, from, to) {
       const y = u * u * from.y + 2 * u * t * cy + t * t * to.y;
       return { offset: t, opacity, transform: `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%) scale(${scale.toFixed(3)}) rotate(${Math.round(t * 180 * (i % 2 ? 1 : -1))}deg)` };
     };
-    const keyframes = [at(0, 0.5, 0), at(0.15, 1.1, 1), at(0.5, 1, 1), at(0.85, 0.8, 1), at(1, 0.5, 0.9)];
+    const visible = Math.min(0.2, 70 / duration); // fully visible about 70 ms into the flight
+    // The effect easing is linear (an eased timeline would delay the fade-in) and the first segment is linear so the star is fully visible almost at once.
+    const first = { ...at(0, 0.5, 0), easing: "linear" };
+    const keyframes = [first, ...[at(visible, 1.15, 1), at(0.5, 1, 1), at(0.85, 0.8, 1)].map((k) => ({ ...k, easing: "ease-in-out" })), at(1, 0.5, 0.9)];
     stars.push({ delay, duration, keyframes });
   }
   return stars;
@@ -867,7 +870,7 @@ function pointsHudStars(layer, { count, from, to }) {
     node.setAttribute("aria-hidden", "true");
     node.textContent = "\u2605";
     layer.appendChild(node);
-    const animation = pointsHudAnimate(node, star.keyframes, { duration: star.duration, delay: star.delay, easing: "ease-in-out", fill: "both" });
+    const animation = pointsHudAnimate(node, star.keyframes, { duration: star.duration, delay: star.delay, easing: "linear", fill: "both" });
     pointsHudRun(animation, { node, release: pointsHudHold() });
   }
 }
