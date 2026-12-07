@@ -35,7 +35,9 @@ async function startTrace(page) {
     }
     const sample = () => {
       window.__frames.push({
-        heading: state.renderedNavigationHeading,
+        heading: state.renderedNavigationHeading, t: performance.now(),
+        origin: (() => { const o = rawWorldToScreen(cameraOriginPoint()); return { x: o.x, y: o.y }; })(),
+        live: state.compassHeading, easing: state.headingUpEntryAnim != null,
         scale: state.viewport.scale, tx: state.viewport.tx, ty: state.viewport.ty,
       });
       window.__traceRaf = requestAnimationFrame(sample);
@@ -85,32 +87,117 @@ async function selectPlace(page) {
   await page.waitForFunction(() => Boolean(state.selected));
 }
 
-test("the first compass heading of the session shows the map at that heading without spinning it", async ({ page }) => {
-  await setup(page, "/nearby");
-  await enter3d(page);
+/** Puts the map north-up (no trusted heading yet), as it is before the compass finishes calibrating. */
+async function goNorthUp(page) {
   await page.evaluate(() => {
     state.compassHeadingTarget = NaN;
     state.compassHeading = NaN;
     state.renderedNavigationHeading = null;
     state.headingUpEntryAnim = null;
-    state.headingUpEverEntered = false;
+    // The camera the map has on its own before a heading: fitted for the tilt, as the compass loop keeps it.
+    alignHeadingUpNavigationViewport({ force: true, animate: false });
+    requestDraw();
   });
   await waitForUiToSettle(page);
-  await startTrace(page);
-  await page.evaluate(() => {
-    state.compassHeadingTarget = 130;
-    state.compassHeading = 130;
+}
+
+/** The compass finishes calibrating on `heading`, as completeCompassCalibration does. */
+function trustHeading(page, heading) {
+  return page.evaluate((h) => {
+    state.compassHeadingTarget = h;
+    state.compassHeading = h;
     state.compassLastEventAt = performance.now();
     startCompassSmoothing();
     requestDraw();
-  });
-  await waitForFrames(page, 30);
+  }, heading);
+}
+
+const landedHeading = (page) => page.waitForFunction(
+  () => Number.isFinite(state.renderedNavigationHeading) && state.headingUpEntryAnim == null,
+  null, { polling: "raf", timeout: 10000 },
+);
+
+/**
+ * The drawn heading never jumps: between two frames it moves at most 0.5 degrees per millisecond (a half turn
+ * in about a second is the fastest the entry ease goes), so a slow frame on a busy 3D draw is not mistaken for
+ * a snap, while a one-frame jump to the heading is.
+ */
+function expectSmoothTurn(frames, label) {
+  const drawn = frames.filter((f) => Number.isFinite(f.heading));
+  expect(drawn.length, `${label}: the map was drawn at a heading`).toBeGreaterThan(0);
+  let previous = { heading: 0, t: drawn[0].t - 16 };
+  for (const f of drawn) {
+    const step = Math.abs(((f.heading - previous.heading + 540) % 360) - 180);
+    const allowed = Math.max(8, 0.5 * (f.t - previous.t));
+    expect(step, `${label}: no jump between frames (${previous.heading.toFixed(1)} to ${f.heading.toFixed(1)})`).toBeLessThanOrEqual(allowed);
+    previous = f;
+  }
+  return drawn.map((f) => f.heading);
+}
+
+test("the first compass heading of the session turns the map in smoothly instead of jumping to it", async ({ page }) => {
+  await setup(page, "/nearby");
+  await enter3d(page);
+  await goNorthUp(page);
+  await startTrace(page);
+  await trustHeading(page, 130);
+  await landedHeading(page);
+  await waitForFrames(page, 4);
   await waitForUiToSettle(page);
   const { frames, moves } = await stopTrace(page);
+  const shown = expectSmoothTurn(frames, "first heading");
+  expect(new Set(shown.map((h) => Math.round(h))).size, "it passes through several intermediate headings").toBeGreaterThan(5);
+  for (let i = 1; i < shown.length; i += 1) expect(shown[i], "the turn never doubles back").toBeGreaterThanOrEqual(shown[i - 1] - 0.01);
+  expect(Math.abs(shown[shown.length - 1] - 130), "lands on the live heading").toBeLessThan(1);
+  expect(moves, "at most one camera move").toBeLessThanOrEqual(1);
+  for (let i = 1; i < frames.length; i += 1) {
+    const gap = frames[i].t - frames[i - 1].t;
+    // The zoom the new heading asks for eases in with the turn: no frame carries more than 0.1% per ms of it.
+    expect(Math.abs(frames[i].scale / frames[i - 1].scale - 1), "the zoom does not jump as the heading arrives").toBeLessThan(Math.max(0.03, 0.001 * gap));
+    expect(Math.hypot(frames[i].origin.x - frames[i - 1].origin.x, frames[i].origin.y - frames[i - 1].origin.y),
+      "the You marker's pivot does not jump as the heading arrives").toBeLessThan(Math.max(12, 0.1 * gap));
+  }
+});
+
+test("a compass turn during the entry ease is followed and the ease lands on the live heading without a final step", async ({ page }) => {
+  await setup(page, "/nearby");
+  await enter3d(page);
+  await goNorthUp(page);
+  await startTrace(page);
+  await trustHeading(page, 100);
+  await page.waitForFunction(() => state.headingUpEntryAnim != null, null, { polling: "raf" });
+  await page.waitForTimeout(250);
+  // The user keeps turning while the map is still easing in: the compass filter carries the live heading on.
+  await page.evaluate(() => { state.compassHeadingTarget = 130; state.compassLastEventAt = performance.now(); });
+  await landedHeading(page);
+  await waitForFrames(page, 4);
+  const { frames } = await stopTrace(page);
+  const shown = expectSmoothTurn(frames, "turning mid-ease");
+  const drawn = frames.filter((f) => Number.isFinite(f.heading));
+  const landedAt = drawn.findIndex((f) => !f.easing);
+  expect(landedAt, "the ease ended").toBeGreaterThan(0);
+  expect(Math.abs(shown[shown.length - 1] - drawn[drawn.length - 1].live), "lands on the live heading").toBeLessThan(1);
+  // From the frame the ease ends the drawn heading is the live one: it did not land on a stale target and then step.
+  for (const f of drawn.slice(landedAt)) expect(Math.abs(f.heading - f.live), "drawn heading is the live heading once landed").toBeLessThan(1.5);
+  for (let i = Math.max(1, landedAt - 1); i <= landedAt + 1 && i < drawn.length; i += 1) {
+    expect(Math.abs(drawn[i].heading - drawn[i - 1].heading), "no step as the ease ends")
+      .toBeLessThan(Math.max(6, 0.1 * (drawn[i].t - drawn[i - 1].t)));
+  }
+});
+
+test("with reduced motion the first compass heading shows the map at that heading with no spin", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await setup(page, "/nearby");
+  await enter3d(page);
+  await goNorthUp(page);
+  await startTrace(page);
+  await trustHeading(page, 130);
+  await landedHeading(page);
+  await waitForFrames(page, 6);
+  const { frames } = await stopTrace(page);
   const shown = frames.map((f) => f.heading).filter((h) => Number.isFinite(h));
   expect(shown.length, "the map was drawn at a heading").toBeGreaterThan(0);
-  for (const h of shown) expect(Math.abs(h - 130), "never spins in from north").toBeLessThan(1);
-  expect(moves, "at most one camera move").toBeLessThanOrEqual(1);
+  for (const h of shown) expect(Math.abs(h - 130), "never turns through other headings").toBeLessThan(1);
 });
 
 test("a later compass arrival turns the map in and moves the camera at most once, landing on the Nearby framing", async ({ page }) => {
@@ -120,7 +207,6 @@ test("a later compass arrival turns the map in and moves the camera at most once
     state.compassHeadingTarget = NaN;
     state.compassHeading = NaN;
     state.renderedNavigationHeading = null;
-    state.headingUpEverEntered = true;
   });
   await waitForUiToSettle(page);
   await startTrace(page);
@@ -142,7 +228,7 @@ test("a later compass arrival turns the map in and moves the camera at most once
 test("selecting a place with the compass live is one camera move that lands on the direct framing", async ({ page }) => {
   await setup(page, "/nearby");
   await enter3d(page, { heading: 70 });
-  await page.evaluate(() => { state.headingUpEverEntered = true; ensureRoutingGraph(); });
+  await page.evaluate(() => { ensureRoutingGraph(); });
   // The real route is known before the selection, as it is for any later selection in a session.
   await page.waitForFunction(() => state.routingGraphReady === true, null, { timeout: 30000 });
   await startTrace(page);
@@ -193,7 +279,6 @@ test("resizing with a place selected in 3D refits at once with no animation", as
 test("a GPS fix arriving mid-move neither restarts nor snaps the move, and the camera lands on the right framing", async ({ page, context }) => {
   await setup(page, "/nearby");
   await enter3d(page, { heading: 20 });
-  await page.evaluate(() => { state.headingUpEverEntered = true; });
   await waitForUiToSettle(page);
   const target = await directFraming(page);
   // Start a move from a wider framing, as a returning refit does.
@@ -228,7 +313,6 @@ test("a GPS fix arriving mid-move neither restarts nor snaps the move, and the c
 test("a GPS fix mid-move then Settings opening before the move lands leaves the map still under Settings", async ({ page, context }) => {
   await setup(page, "/nearby");
   await enter3d(page, { heading: 20 });
-  await page.evaluate(() => { state.headingUpEverEntered = true; });
   await waitForUiToSettle(page);
   const target = await directFraming(page);
   await page.evaluate((t) => {

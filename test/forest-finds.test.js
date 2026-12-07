@@ -661,6 +661,7 @@ globalThis.__forestFindsTest = {
   animateToHeadingUpNavigationViewport,
   resizeCanvas,
   prepareCanvasForDraw,
+  headingUpEntryDurationMs,
   stopViewportAnimation,
   updateHeadingUpCanvasRotationTransform,
   startCompassSmoothing,
@@ -1155,11 +1156,6 @@ function resetData(app) {
   app.state.selectionMapTransitionToken = null;
   app.state.headingUpEntryAnim = null;
   app.state.renderedNavigationHeading = null;
-  // resetData simulates an app already well past first load, so heading-up activations here
-  // animate in as normal; the "very first activation this session snaps instead" behaviour
-  // (see animateToHeadingUpNavigationViewport) gets its own dedicated tests that set this back
-  // to false.
-  app.state.headingUpEverEntered = true;
   app.state.backgroundedUserLocation = null;
   app.state.compassHeading = null;
   app.state.compassHeadingTarget = null;
@@ -5316,44 +5312,44 @@ test("heading-up viewport alignment preserves animation target when rotation sta
   assert.equal(app.state.viewport.ty, 456);
 });
 
-test("the very first heading-up activation this session shows the heading directly instead of spinning in from north", () => {
+test("the first heading-up activation of the session eases in from north-up to the live heading", () => {
   resetData(app);
-  app.state.headingUpEverEntered = false;
   app.state.userLocation = makePoint(app, 0, 0);
   app.state.selected = { type: "tree", item: { id: "near-tree", ...makePoint(app, 0.001, 0) } };
   app.state.compassHeading = 90;
 
   app.animateToHeadingUpNavigationViewport(500);
 
-  assert.equal(app.state.headingUpEntryAnim, null, "boot already waited for a trusted heading, so there is nothing to animate from");
-  assert.equal(app.state.renderedNavigationHeading, 90, "the map should simply show the heading it already has");
-  assert.equal(app.state.headingUpEverEntered, true);
+  assert.ok(app.state.headingUpEntryAnim, "the map turns in rather than jumping to the heading");
+  assert.equal(app.state.renderedNavigationHeading, 0, "starting from the north-up map that was on screen");
+  assert.ok(app.state.headingUpEntryAnim.duration >= 650, "slow enough to read as a pan");
+  assert.equal(app.state.viewportAnimationDuration >= app.state.headingUpEntryAnim.duration - 1, true,
+    "the camera move lasts as long as the turn, one continuous move");
 });
 
-test("a later heading-up activation still spins in from north as before", () => {
+test("the first nearby heading-up activation eases in and lands on the live heading it has moved on to", () => {
   resetData(app);
-  app.state.headingUpEverEntered = true; // set by the first activation earlier this session
-  app.state.userLocation = makePoint(app, 0, 0);
-  app.state.selected = { type: "tree", item: { id: "near-tree", ...makePoint(app, 0.001, 0) } };
-  app.state.compassHeading = 90;
-
-  app.animateToHeadingUpNavigationViewport(500);
-
-  assert.ok(app.state.headingUpEntryAnim, "a re-activation (e.g. a new destination) still animates in");
-  assert.equal(app.state.renderedNavigationHeading, 0);
-});
-
-test("the very first nearby heading-up activation this session shows the heading directly", () => {
-  resetData(app);
-  app.state.headingUpEverEntered = false;
   app.state.userLocation = makePoint(app, 0, 0);
   app.state.compassHeading = 90; // no selection -> nearbyHeadingUpActive()
 
   app.prepareCanvasForDraw();
 
+  assert.ok(app.state.headingUpEntryAnim);
+  assert.equal(app.state.renderedNavigationHeading, 0);
+  // The user turned on while the map was easing in: the ease ends on the live heading, without a step.
+  app.state.compassHeading = 150;
+  app.state.headingUpEntryAnim.startTime -= app.state.headingUpEntryAnim.duration + 1;
+  app.prepareCanvasForDraw();
   assert.equal(app.state.headingUpEntryAnim, null);
-  assert.equal(app.state.renderedNavigationHeading, 90);
-  assert.equal(app.state.headingUpEverEntered, true);
+  assert.equal(app.state.renderedNavigationHeading, 150);
+});
+
+test("a half-turn heading entry takes longer than a small one", () => {
+  resetData(app);
+  const small = app.headingUpEntryDurationMs(20);
+  const half = app.headingUpEntryDurationMs(180);
+  assert.ok(small < half);
+  assert.ok(half >= 900 && half <= 1300, "cinematic, not instant and not sluggish");
 });
 
 test("heading-up nearby zoom changes wait for compass settle before applying", () => {
