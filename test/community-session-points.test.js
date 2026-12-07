@@ -36,7 +36,7 @@ function loadCommunity({ fetch } = {}) {
   context.hasRealLocation = () => Boolean(context.state.userLocation) && !context.state.userLocation.isDefault;
   context.globalThis = context;
   vm.createContext(context);
-  for (const file of ["js/shared.js", "js/normalize.js", "js/community.js"]) {
+  for (const file of ["js/shared.js", "js/normalize.js", "js/points-currency.js", "js/community.js"]) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, "..", file), "utf8"), context, { filename: file });
   }
   return { context, storage };
