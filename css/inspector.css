@@ -1980,7 +1980,12 @@ textarea.report-textarea {
   position: absolute; left: 0; top: 0; margin: 0; padding: 4px 12px; font-size: 1rem; line-height: 1.4; opacity: 0;
   box-shadow: inset 0 0 0 1px var(--c-reward-ring), var(--c-lift); will-change: transform, opacity;
 }
-@media (prefers-reduced-motion: reduce) { .points-hud-layer { display: none; } }
+/* Stars that ride along with the chip and arrive with it; placed by their animation alone. */
+.points-hud-star {
+  position: absolute; left: 0; top: 0; margin: 0; font-size: 1.7rem; line-height: 1; opacity: 0;
+  color: var(--c-reward); text-shadow: 0 0 1px #7a5400, 0 1px 1px #7a5400, 0 -1px 1px #7a5400, 1px 0 1px #7a5400, -1px 0 1px #7a5400, 0 0 6px var(--c-reward-ring); will-change: transform, opacity;
+}
+@media (prefers-reduced-motion: reduce) { .points-hud-layer { display: none; } .nav-points-num { animation: none; } }
 
 .community-check {
   margin: 16px 0 4px; padding: 16px; border-radius: var(--c-radius);

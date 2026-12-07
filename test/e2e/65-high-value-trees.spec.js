@@ -1014,9 +1014,8 @@ test.describe("High-value trees in the Nearby list", () => {
     const card = page.locator("#inspectorBody .community-check").first();
     await expect(card).toHaveAttribute("data-tier", "far");
     await expect(card).not.toHaveClass(/community-check-high-value/);
-    // No gold chip, but a confirmed tree still carries its plain "already verified" sentence under Verify.
     await expect(card.locator(".community-high-value-lead")).toHaveCount(0);
-    await expect(card.locator(".community-high-value-note")).toContainText("This tree has been verified. You can still verify it");
+    await expect(card.locator(".community-high-value-note")).toBeHidden();
     await card.scrollIntoViewIfNeeded();
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
