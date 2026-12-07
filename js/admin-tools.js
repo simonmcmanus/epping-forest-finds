@@ -158,7 +158,133 @@
     return (events || []).filter((e) => e && e.beta === true);
   }
 
-  const api = { splitWalks, pinchViewport, pointSegmentDistance, nearestTrackAt, summariseTrack, formatDuration, formatDistance, WINDOW_OPTIONS, DEFAULT_WINDOW, normaliseWindow, windowPhrase, windowShort, windowAttempts, onlyBeta };
+  // ---- Map insights: colours, place bubbles, time range, replay ----
+
+  // FNV-1a over the uid: the same person always gets the same palette entry, whatever order the data arrives in.
+  function hashString(text) {
+    let h = 0x811c9dc5;
+    const s = String(text == null ? "" : text);
+    for (let i = 0; i < s.length; i += 1) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 0x01000193) >>> 0;
+    }
+    return h >>> 0;
+  }
+  function colourForUid(uid, palette) {
+    return palette[hashString(uid) % palette.length];
+  }
+
+  // taps: [{ key, name, uid, lat, lng, t }] -> one entry per key { key, name, lat, lng (mean), taps, people, uids }, busiest first.
+  function aggregatePlaces(taps) {
+    const byKey = new Map();
+    for (const tap of taps || []) {
+      if (!tap || !Number.isFinite(tap.lat) || !Number.isFinite(tap.lng)) continue;
+      let p = byKey.get(tap.key);
+      if (!p) { p = { key: tap.key, name: tap.name, latSum: 0, lngSum: 0, taps: 0, uids: new Set() }; byKey.set(tap.key, p); }
+      p.latSum += tap.lat;
+      p.lngSum += tap.lng;
+      p.taps += 1;
+      p.uids.add(tap.uid);
+      if (!p.name && tap.name) p.name = tap.name;
+    }
+    return [...byKey.values()]
+      .map((p) => ({ key: p.key, name: p.name, lat: p.latSum / p.taps, lng: p.lngSum / p.taps, taps: p.taps, people: p.uids.size, uids: p.uids }))
+      .sort((a, b) => b.taps - a.taps || String(a.key).localeCompare(String(b.key)));
+  }
+
+  // Area follows taps (radius on a square-root scale, 5 to 22 px at zoom 1), growing gently with zoom (about 12% per doubling).
+  function bubbleRadius(taps, maxTaps, zoom) {
+    const share = Math.sqrt(clampNumber(taps / Math.max(1, maxTaps), 0, 1));
+    const grow = clampNumber(1 + 0.12 * Math.log2(Math.max(zoom, 0.01)), 0.9, 1.6);
+    return (5 + 17 * share) * grow;
+  }
+
+  // range: { from, to } in ms (inclusive) or null for everything.
+  function inRange(t, range) {
+    return !range || (t >= range.from && t <= range.to);
+  }
+  function filterByRange(items, timeOf, range) {
+    return range ? items.filter((item) => inRange(timeOf(item), range)) : items;
+  }
+
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  // Milliseconds since local midnight: One day mode folds every walk onto this clock.
+  function timeOfDayMs(ms) {
+    const d = new Date(ms);
+    return ((d.getHours() * 60 + d.getMinutes()) * 60 + d.getSeconds()) * 1000 + d.getMilliseconds();
+  }
+
+  // One walk's pings as typed arrays, built once per data load: { t, lat, lng, n, start, end }.
+  function buildWalkTimes(walk) {
+    const pings = (walk || []).filter((e) => e && Number.isFinite(Date.parse(e.ts)) && Number.isFinite(Number(e.lat)) && Number.isFinite(Number(e.lng)));
+    const n = pings.length;
+    const t = new Float64Array(n);
+    const lat = new Float64Array(n);
+    const lng = new Float64Array(n);
+    for (let i = 0; i < n; i += 1) { t[i] = Date.parse(pings[i].ts); lat[i] = Number(pings[i].lat); lng[i] = Number(pings[i].lng); }
+    return { t, lat, lng, n, start: n ? t[0] : NaN, end: n ? t[n - 1] : NaN };
+  }
+
+  // Index of the last ping at or before time (-1 when before the first).
+  function indexAtOrBefore(times, n, time) {
+    let lo = 0;
+    let hi = n - 1;
+    let found = -1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (times[mid] <= time) { found = mid; lo = mid + 1; } else hi = mid - 1;
+    }
+    return found;
+  }
+
+  // Where the walker is at `time`, written into `out` (no allocation per call); null outside the walk.
+  function positionAt(walk, time, out) {
+    if (!walk || !walk.n || time < walk.start || time > walk.end) return null;
+    const i = indexAtOrBefore(walk.t, walk.n, time);
+    if (i < 0) return null;
+    if (i >= walk.n - 1 || walk.t[i] === time) { out.lat = walk.lat[i]; out.lng = walk.lng[i]; return out; }
+    const f = (time - walk.t[i]) / (walk.t[i + 1] - walk.t[i]);
+    out.lat = walk.lat[i] + (walk.lat[i + 1] - walk.lat[i]) * f;
+    out.lng = walk.lng[i] + (walk.lng[i + 1] - walk.lng[i]) * f;
+    return out;
+  }
+
+  // The pings within trailMs behind the playhead: { from, to } indices, or null (outside the walk, or none that recent).
+  function trailRange(walk, time, trailMs) {
+    if (!walk || !walk.n || time < walk.start || time > walk.end) return null;
+    const to = indexAtOrBefore(walk.t, walk.n, time);
+    if (to < 0) return null;
+    let from = to;
+    while (from > 0 && walk.t[from - 1] >= time - trailMs) from -= 1;
+    return walk.t[from] >= time - trailMs ? { from, to } : null;
+  }
+
+  // One day mode: the walk's time of day against a playhead that is a time of day (ms since midnight).
+  // Returns the real time inside the walk that the playhead means, or NaN when the walk is not under way at that time of day.
+  function foldedTime(walk, tod) {
+    if (!walk || !walk.n) return NaN;
+    let rel = tod - timeOfDayMs(walk.start);
+    if (rel < 0) rel += DAY_MS;
+    return rel <= walk.end - walk.start ? walk.start + rel : NaN;
+  }
+  function positionAtFolded(walk, tod, out) {
+    const time = foldedTime(walk, tod);
+    return Number.isNaN(time) ? null : positionAt(walk, time, out);
+  }
+
+  // Counts of instants per equal bin across [from, to]; instants outside it are ignored.
+  function histogram(times, from, to, bins) {
+    const counts = new Array(bins).fill(0);
+    const span = to - from;
+    if (!(span > 0)) return counts;
+    for (const t of times) {
+      if (t < from || t > to) continue;
+      counts[Math.min(bins - 1, Math.floor(((t - from) / span) * bins))] += 1;
+    }
+    return counts;
+  }
+
+  const api = { hashString, colourForUid, aggregatePlaces, bubbleRadius, inRange, filterByRange, timeOfDayMs, buildWalkTimes, indexAtOrBefore, positionAt, trailRange, foldedTime, positionAtFolded, histogram, DAY_MS, splitWalks, pinchViewport, pointSegmentDistance, nearestTrackAt, summariseTrack, formatDuration, formatDistance, WINDOW_OPTIONS, DEFAULT_WINDOW, normaliseWindow, windowPhrase, windowShort, windowAttempts, onlyBeta };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.AdminTools = api;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -191,15 +191,22 @@ function saveViewport() {
 
 // ---- User colour assignment ----
 
-const _userColourMap = new Map();
-let _colourIndex = 0;
-
+// A person's colour is a hash of their id, so it is the same on Overview, People and the map whatever order the data arrives in.
 function userColour(uid) {
-  if (!_userColourMap.has(uid)) {
-    _userColourMap.set(uid, USER_COLOURS[_colourIndex % USER_COLOURS.length]);
-    _colourIndex++;
+  return AdminTools.colourForUid(uid, USER_COLOURS);
+}
+
+// The same colour, darkened so a route or dot keeps at least 3:1 against the pale map (the list dots use the palette itself on the dark panel).
+const _mapInkCache = new Map();
+function mapInk(uid) {
+  let ink = _mapInkCache.get(uid);
+  if (!ink) {
+    const hex = userColour(uid);
+    const [r, g, b] = [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * 0.5));
+    ink = `rgb(${r}, ${g}, ${b})`;
+    _mapInkCache.set(uid, ink);
   }
-  return _userColourMap.get(uid);
+  return ink;
 }
 
 function shortUid(uid) {
@@ -545,7 +552,7 @@ function render() {
   const w = W / dpr;
   const h = H / dpr;
 
-  drawBaseMap(ctx, w, h);
+  drawBaseMapCached(ctx, w, h, dpr, W, H);
 
   if (viewMode === "heatmap") {
     drawHeatmap(ctx, w, h);
@@ -556,6 +563,24 @@ function render() {
   if (viewMode !== "heatmap") drawTrackEnds(ctx, w, h); // over the last-position dot, which would hide the stop marker
   drawClickMarkers(ctx, w, h);
   drawReportPins(ctx, w, h);
+}
+
+// The base map only changes with the view or a layer arriving, so it is painted to an offscreen canvas and copied each frame (a replay redraws every frame).
+const _baseCache = { canvas: null, key: "", bounds: null };
+function drawBaseMapCached(ctx, w, h, dpr, pixelW, pixelH) {
+  const key = [pixelW, pixelH, adminViewport.zoom, adminViewport.panX, adminViewport.panY, adminMap.layers.length, adminMap.roads.length, adminMap.paths.length, adminMap.environmentFeatures.length].join("|");
+  if (!_baseCache.canvas || _baseCache.key !== key || _baseCache.bounds !== adminMap.bounds) {
+    const off = _baseCache.canvas || document.createElement("canvas");
+    off.width = pixelW;
+    off.height = pixelH;
+    const octx = off.getContext("2d");
+    octx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    drawBaseMap(octx, w, h);
+    _baseCache.canvas = off;
+    _baseCache.key = key;
+    _baseCache.bounds = adminMap.bounds;
+  }
+  ctx.drawImage(_baseCache.canvas, 0, 0, w, h);
 }
 
 function drawForestOutline(ctx, w, h) {
@@ -590,7 +615,7 @@ function drawBaseMap(ctx, w, h) {
   ctx.globalAlpha = BASE_MAP_OPACITY;
 
   // Every layer paints as soon as it has arrived (an unarrived layer holds no data, so drawing it is a no-op); the layer note says what is still loading.
-  // Land and environment stay soft so routes and markers dominate; roads and paths are drawn on top at full strength so streets read.
+  // The whole base map is calm (soft green land, blue-grey water, light grey roads, faint dashed paths) so routes, bubbles and heat are the brightest things on screen.
   // Until the forest arrives, or if it could not be loaded, the rough outline stays, so the map still shows where the forest is.
   if (!adminMap.layers.some((layer) => layer.key === "forest")) drawForestOutline(ctx, w, h);
   for (const layer of adminMap.layers) drawAdminLayer(ctx, w, h, layer);
@@ -602,8 +627,8 @@ function drawBaseMap(ctx, w, h) {
 
 function drawAdminLayer(ctx, w, h, layer) {
   const style = layer.key === "buffer"
-    ? { fill: "rgba(85, 167, 160, 0.24)", stroke: "rgba(20, 110, 105, 0.52)", width: 1.2 }
-    : { fill: "rgba(79, 139, 98, 0.29)", stroke: "rgba(21, 96, 56, 0.66)", width: 1.5 };
+    ? { fill: "rgba(150, 196, 178, 0.18)", stroke: "rgba(110, 160, 145, 0.30)", width: 1 }
+    : { fill: "rgba(128, 184, 128, 0.30)", stroke: "rgba(100, 156, 108, 0.40)", width: 1 };
 
   ctx.save();
   ctx.fillStyle = style.fill;
@@ -630,33 +655,32 @@ function drawAdminEnvironment(ctx, w, h) {
 
     if (type === "hydrology_area") {
       drawAdminPolygon(ctx, w, h, geometry, {
-        fill: "rgba(88, 151, 212, 0.22)",
-        stroke: "rgba(47, 114, 178, 0.55)",
-        width: 1,
+        fill: "rgba(150, 186, 214, 0.50)",
+        stroke: "rgba(128, 166, 198, 0.55)",
+        width: 0.8,
       });
     } else if (type === "nature_designation") {
       drawAdminPolygon(ctx, w, h, geometry, {
-        fill: "rgba(105, 163, 94, 0.11)",
-        stroke: "rgba(72, 130, 65, 0.35)",
+        fill: "rgba(120, 175, 120, 0.10)",
+        stroke: "rgba(100, 156, 108, 0.22)",
         width: 1,
       });
     } else if (type === "garden") {
       drawAdminPolygon(ctx, w, h, geometry, {
-        fill: "rgba(120, 175, 90, 0.16)",
-        stroke: "rgba(90, 140, 70, 0.36)",
+        fill: "rgba(150, 195, 120, 0.14)",
+        stroke: "rgba(120, 165, 100, 0.22)",
         width: 1,
       });
     } else if (type === "hydrology_line") {
       drawAdminLines(ctx, w, h, geometry, {
-        stroke: "rgba(47, 114, 178, 0.62)",
-        width: 1.25,
+        stroke: "rgba(128, 166, 198, 0.8)",
+        width: 1.1,
       });
     } else if (type === "railway") {
       drawAdminLines(ctx, w, h, geometry, {
-        stroke: "rgba(60, 60, 60, 0.72)",
-        casing: "rgba(255, 255, 255, 0.55)",
-        width: 1.5,
-        casingWidth: 3.2,
+        stroke: "rgba(150, 152, 156, 0.7)",
+        width: 1,
+        dash: [5, 3],
       });
     }
   }
@@ -703,40 +727,33 @@ function drawAdminPaths(ctx, w, h) {
   ctx.restore();
 }
 
+// Calm roads: light neutral greys, the hierarchy kept by width (and a little by tone), a soft white casing so crossings stay clean. Data stays the brightest thing on the map.
 function roadStyle(roadType) {
+  const casing = "rgba(255, 255, 255, 0.6)";
   switch (roadType) {
     case "motorway":
-      return { stroke: "#e0614a", casing: "rgba(90,30,20,0.75)", width: 3.6, casingWidth: 5.4 };
+      return { stroke: "#b3b7bc", casing, width: 3.4, casingWidth: 4.8 };
     case "trunk":
-      return { stroke: "#f09a45", casing: "rgba(100,55,15,0.72)", width: 3.3, casingWidth: 5 };
+      return { stroke: "#b8bcc0", casing, width: 3, casingWidth: 4.3 };
     case "primary":
-      return { stroke: "#f2c94c", casing: "rgba(100,80,10,0.70)", width: 2.9, casingWidth: 4.4 };
+      return { stroke: "#bec2c6", casing, width: 2.6, casingWidth: 3.8 };
     case "secondary":
-      return { stroke: "#f6efa0", casing: "rgba(90,85,40,0.68)", width: 2.5, casingWidth: 3.9 };
+      return { stroke: "#c5c9cc", casing, width: 2.2, casingWidth: 3.3 };
     case "tertiary":
-      return { stroke: "#ffffff", casing: "rgba(70,75,70,0.66)", width: 2.1, casingWidth: 3.4 };
+      return { stroke: "#ccd0d2", casing, width: 1.9, casingWidth: 2.9 };
     case "residential":
-      return { stroke: "#ffffff", casing: "rgba(60,68,60,0.62)", width: 1.6, casingWidth: 2.8 };
+      return { stroke: "#d3d6d8", casing, width: 1.45, casingWidth: 2.4 };
     case "service":
-      return { stroke: "#fbfbfb", casing: "rgba(60,68,60,0.40)", width: 1.1, casingWidth: 1.9 };
+      return { stroke: "#d9dcde", casing, width: 1, casingWidth: 1.7 };
     case "alley":
-      return { stroke: "#f4f4f4", casing: "rgba(60,68,60,0.30)", width: 0.8, casingWidth: 1.5 };
+      return { stroke: "#dde0e1", casing, width: 0.8, casingWidth: 1.4 };
     default:
-      return { stroke: "#ffffff", casing: "rgba(60,68,60,0.58)", width: 1.5, casingWidth: 2.6 };
+      return { stroke: "#d3d6d8", casing, width: 1.4, casingWidth: 2.3 };
   }
 }
 
+// Paths: one faint grey-green dashed hairline; the kinds differ by dash pattern only.
 function pathStyle(pathType) {
-  // Paths sit under the tracks, so they are thin and soft (kinds told apart by hue and dash); roads stay the strongest line.
-  const stroke = pathType === "bridleway"
-    ? "rgba(140, 100, 55, 0.68)"
-    : pathType === "byway"
-      ? "rgba(100, 88, 165, 0.68)"
-      : pathType === "permissive"
-        ? "rgba(80, 118, 168, 0.68)"
-        : pathType === "waymarked_trail"
-          ? "rgba(135, 95, 165, 0.68)"
-          : "rgba(86, 128, 100, 0.62)";
   const dash = pathType === "bridleway"
     ? [7, 4.5]
     : pathType === "byway"
@@ -745,8 +762,8 @@ function pathStyle(pathType) {
         ? [2.5, 3.5]
         : pathType === "waymarked_trail"
           ? [9, 5]
-          : [];
-  return { stroke, casing: "rgba(255,255,255,0.42)", width: 1, casingWidth: 2, dash };
+          : [3, 3];
+  return { stroke: "rgba(104, 138, 116, 0.5)", width: 0.9, dash };
 }
 
 function drawAdminPolygon(ctx, w, h, geometry, style) {
@@ -1330,9 +1347,9 @@ function placeNameAt(lat, lng) {
 function drawTracks(ctx, w, h) {
   // One line per walk, so a long break never draws a false straight line between two walks (grouped and sorted once per load, see trackGroups).
   for (const [uid, { walks }] of visibleTrackGroups()) {
-    const colour = userColour(uid);
-    ctx.strokeStyle = colour + "88";
-    ctx.lineWidth = selectedUid === uid ? 2.5 : 1.5;
+    const colour = mapInk(uid);
+    ctx.strokeStyle = colour;
+    ctx.lineWidth = selectedUid === uid ? 2.8 : 1.8;
     ctx.lineJoin = "round";
     ctx.lineCap = "round";
     ctx.beginPath();
@@ -1344,7 +1361,7 @@ function drawTracks(ctx, w, h) {
     }
     ctx.stroke();
     // A walk of one ping has no line: draw a small dot so it can be seen (and is what a tap on it hits).
-    ctx.fillStyle = colour + "cc";
+    ctx.fillStyle = colour;
     for (const walk of walks) {
       if (walk.length !== 1) continue;
       const { x, y } = latLngToCanvas(walk[0].lat, walk[0].lng, w, h);
@@ -1368,7 +1385,7 @@ function drawTracks(ctx, w, h) {
         ctx.lineTo(-len * 0.6, -len * 0.4);
         ctx.lineTo(-len * 0.6, len * 0.4);
         ctx.closePath();
-        ctx.fillStyle = colour + "bb";
+        ctx.fillStyle = colour;
         ctx.fill();
         ctx.restore();
       });
@@ -1692,7 +1709,7 @@ function drawCurrentPositions(ctx, w, h) {
   for (const [uid, e] of byUser) {
     if (e.lat == null || e.lng == null) continue;
     const { x, y } = latLngToCanvas(e.lat, e.lng, w, h);
-    const colour = userColour(uid);
+    const colour = mapInk(uid);
     const isSelected = uid === selectedUid;
     ctx.beginPath();
     ctx.arc(x, y, isSelected ? 7 : 5, 0, Math.PI * 2);
