@@ -18596,9 +18596,9 @@ test("the first-location adventure shows the +1 verify point until the server co
   await withPointsHud(async (fx) => {
     app.pointsHudSync();
     await fx.submit({ target: "tree:1", status: "VERIFIED", adventure: true });
-    assert.deepEqual(chipTexts(fx), ["+10"]);
+    assert.deepEqual(chipTexts(fx), ["+1"]);
     fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-star")).finish();
-    assert.equal(fx.pieces().length, 60, "a bigger burst than the +1's 40 pieces");
+    assert.equal(fx.pieces().length, 40, "the provisional +1 gets the ordinary burst");
     fx.settle();
     assert.equal(fx.shown(), "1");
     await fx.submit({ status: "NEW_TREE", target: undefined, tagNumber: "T9" });
@@ -18800,12 +18800,12 @@ test("a verify sends four stars along with the chip, which reach the total as it
   });
 });
 
-test("the first-location adventure sends six stars, all arriving with the chip", async () => {
+test("the first-location adventure sends the ordinary four stars with its provisional +1, all arriving with the chip", async () => {
   await withPointsHud(async (fx) => {
     app.pointsHudSync();
     await fx.submit({ target: "tree:1", status: "VERIFIED", adventure: true });
-    assert.deepEqual(chipTexts(fx), ["+10"]);
-    assert.equal(fx.stars().length, 6);
+    assert.deepEqual(chipTexts(fx), ["+1"]);
+    assert.equal(fx.stars().length, 4);
     const chipDuration = chipAnimations(fx)[0].options.duration;
     starAnimations(fx).forEach((a, i) => assert.ok(Math.abs(a.options.delay + a.options.duration - chipDuration) < 0.001, `star ${i} arrives with the chip`));
     fx.settle();
@@ -19317,8 +19317,8 @@ test("a celebration cut short after the digits arrived still leaves the accessib
     app.pointsHudSync();
     await fx.submit({ target: "tree:1", status: "VERIFIED", adventure: true });
     fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-star")).finish();
-    fx.step(650); // the digits have reached 15 a moment before the count would have written the accessible text
-    assert.equal(fx.shown(), "15");
+    fx.step(435); // the digits have reached 6 a moment before the count would have written the accessible text
+    assert.equal(fx.shown(), "6");
     assert.equal(fx.accessibleText(), "5 stars");
     app.pointsHudAbort();
     assert.equal(fx.shown(), "6");
