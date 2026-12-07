@@ -6683,8 +6683,12 @@ function ensureUserAndSelectionVisible(options = {}) {
   // Unforced calls are the GPS follow, which must not fight a camera the user has moved by
   // hand -- the watchPosition handler calls this on every fix, so without this check a
   // panned-away map was dragged back to the fit roughly once a second.
-  if (options.force) clearManualCameraOverride();
-  else if (manualCameraOverrideActive()) return;
+  // A free-panned selection (its heading was lost mid-pan, so the anchored follow is off) is the user's own view
+  // too: the unforced follow stands down, and a forced fit is the camera going back, which ends the pan.
+  if (options.force) {
+    endFreePan();
+    clearManualCameraOverride();
+  } else if (state.freePan || manualCameraOverrideActive()) return;
   const shouldAnimate = options.animate !== false;
 
   // No shared location: there is no origin to fit the selection against, so the view simply centres
@@ -6805,6 +6809,8 @@ function refitSelectionAfterRoutingGraphReady() {
 
   const run = () => {
     if (!state.userLocation || !selectedCompassTarget()) return;
+    // A map the user has panned away stays where they left it; the route's marks travel with it.
+    if (state.freePan) return;
     if (state.viewportAnimationTo != null && framesWaited < ROUTING_REFIT_MAX_WAIT_FRAMES) {
       framesWaited += 1;
       requestAnimationFrame(run);
