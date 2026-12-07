@@ -340,6 +340,28 @@ test.describe("Community screen snapshots", () => {
     await expect(page).toHaveScreenshot("community-signed-in-loading.png", { fullPage: false, animations: "disabled" });
   });
 
+  test("snapshot: community screen, signed in, cached view while refreshing", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await page.addInitScript(({ now }) => {
+      // The held sign-in check must not give up (the app's 6 s bound) before the shot is taken.
+      AbortSignal.timeout = () => new AbortController().signal;
+      localStorage.setItem("ff-community-account-v1", JSON.stringify({ signedIn: true, name: "Sam Walker", account: "acct-snapshot" }));
+      localStorage.setItem("ff-community-score-v1", JSON.stringify({ points: 7, verified: 4, confirmed: 1, generatedAt: 1 }));
+      localStorage.setItem("ff-community-log-v1", JSON.stringify({ "cached-snap-0001": "confirmed" }));
+      localStorage.setItem("ff-community-local-v1", JSON.stringify({ "tree:90001": { id: "cached-snap-0001", status: "VERIFIED", ts: now - 3_600_000, name: "Tree 90001", counted: true, remote: true } }));
+    }, { now: FROZEN_NOW.getTime() });
+    await mockCommunity(page, { me: { signedIn: true, name: "Sam Walker", account: "acct-snapshot" } });
+    // The sign-in check and the account's score never answer: the screen stays on what the device already holds.
+    await page.route(ME_URL, () => new Promise(() => {}));
+    await page.route(MINE_URL, () => new Promise(() => {}));
+    await setup(page, "/community");
+    await expect(page.locator("#communityContributions [data-hero='points']")).toHaveText("7");
+    await expect(page.locator("#communityContributions")).not.toHaveClass(/is-loading/);
+    await expect(page.locator(".community-log-item")).toHaveCount(1);
+    await settle(page);
+    await expect(page).toHaveScreenshot("community-signed-in-cached-refreshing.png", { fullPage: false, animations: "disabled" });
+  });
+
   // Marks standing close together are one counted group on the map, drawn by the same pass as the Nearby pins.
   // The camera is framed by two invisible corners so the picture does not depend on the screen size.
   const GROUP = [[0, 0, "VERIFIED"], [1, 0, "VERIFIED"], [0, 1, "NOT_HERE"], [1, 1, "NOT_HERE"], [2, 0.5, "NEW_TREE"], [-1, 0.5, "VERIFIED"]];

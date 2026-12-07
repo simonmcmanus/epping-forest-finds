@@ -723,3 +723,86 @@ test.describe("Community sign-in: history, account switching, storage", () => {
     await expect(page.locator("#settingsAccount")).not.toContainText("stars and devices are now in this account");
   });
 });
+
+test.describe("Community screen draws from the device first", () => {
+  const json = (body, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
+  const SAM = { signedIn: true, name: "Sam Walker", account: "acct-sam" };
+  const CACHED_REPORT = { id: "cached-report-0001", status: "VERIFIED", ts: 3000, remote: true, counted: true };
+
+  // A return visit: this device already holds Sam's score and one report from the server.
+  async function seedReturnVisit(page) {
+    await page.addInitScript(({ sam, report, tree }) => {
+      localStorage.setItem("ff-community-account-v1", JSON.stringify(sam));
+      localStorage.setItem("ff-community-linked-v1", `${localStorage.getItem("ff-community-device-v1") || ""}|${sam.account}`);
+      localStorage.setItem("ff-community-score-v1", JSON.stringify({ points: 5, verified: 1, confirmed: 1, generatedAt: 1 }));
+      localStorage.setItem("ff-community-log-v1", JSON.stringify({ [report.id]: "confirmed" }));
+      localStorage.setItem("ff-community-local-v1", JSON.stringify({ [`tree:${tree}`]: report }));
+    }, { sam: SAM, report: CACHED_REPORT, tree: FIXTURE_TREE.recordNumber });
+  }
+
+  async function hold(page, answers) {
+    let release = () => {};
+    const gate = new Promise((resolve) => { release = resolve; });
+    await page.route(LINK_URL, (route) => route.fulfill(json({ ok: true })));
+    await page.route(ME_URL, async (route) => { await gate; return route.fulfill(json(answers.me)); });
+    await page.route(/\/api\/community\/overlay\?me=/, async (route) => {
+      await gate;
+      return route.fulfill(json(new URL(route.request().url()).searchParams.get("list") ? answers.list : answers.score));
+    });
+    return release;
+  }
+
+  test("a returning signed-in visitor sees their cached points and finds at once, then they update in place", async ({ page }) => {
+    await seedReturnVisit(page);
+    await page.route(OVERLAY_URL, (route) => route.fulfill(json({ generatedAt: 1, entries: {} })));
+    const release = await hold(page, {
+      me: SAM,
+      score: { points: 9, reports: 2, verified: 2, confirmed: 1, validated: 0, fixed: 0, generatedAt: 2 },
+      list: { generatedAt: 2, reports: [
+        { id: "cached-report-0001", kind: "tree", target: `tree:${FIXTURE_TREE.recordNumber}`, status: "VERIFIED", ts: 3000, outcome: "confirmed" },
+        { id: "fresh-report-0002", kind: "place", target: "place:id:fresh", status: "OPEN_CONFIRMED", ts: 4000 },
+      ] },
+    });
+    // Looked at while the page is still loading: the held answers must not outlast their 6 s bound before we do.
+    const loaded = setup(page, "/community");
+    const hero = page.locator("#communityContributions");
+    // Nothing from the network has answered, yet the cached totals and rows are already on screen.
+    await expect(hero.locator("[data-hero='points']")).toHaveText("5");
+    await expect(hero).not.toHaveClass(/is-loading/);
+    await expect(page.locator("#communityLog")).not.toHaveClass(/is-loading/);
+    await expect(page.locator(".community-log-item")).toHaveCount(1);
+    release();
+    await loaded;
+    await expect(hero.locator("[data-hero='points']")).toHaveText("9");
+    await expect(page.locator(".community-log-item")).toHaveCount(2);
+    await expect(hero).not.toHaveClass(/is-loading/);
+  });
+
+  test("when the background sign-in check finds nobody signed in, the cached finds are gone straight away", async ({ page }) => {
+    await seedReturnVisit(page);
+    await page.route(OVERLAY_URL, (route) => route.fulfill(json({ generatedAt: 1, entries: {} })));
+    const release = await hold(page, { me: { signedIn: false }, score: { points: 0, reports: 0, verified: 0, confirmed: 0, generatedAt: 2 }, list: { generatedAt: 2, reports: [] } });
+    // Looked at while the page is still loading: the held answers must not outlast their 6 s bound before we do.
+    const loaded = setup(page, "/community");
+    await expect(page.locator(".community-log-item")).toHaveCount(1);
+    release();
+    await loaded;
+    await expect(page.locator(".community-log-item")).toHaveCount(0);
+    await expect(page.locator("#communityContributions [data-hero='points']")).toHaveText("0");
+    await expect(page.locator(".community-empty")).toBeVisible();
+  });
+
+  test("when the background check shows a different account, the first person's finds are never left on screen", async ({ page }) => {
+    await seedReturnVisit(page);
+    await page.route(OVERLAY_URL, (route) => route.fulfill(json({ generatedAt: 1, entries: {} })));
+    const release = await hold(page, { me: { signedIn: true, name: "Alex Doe", account: "acct-alex" }, score: { points: 0, reports: 0, verified: 0, confirmed: 0, generatedAt: 2 }, list: { generatedAt: 2, reports: [] } });
+    // Looked at while the page is still loading: the held answers must not outlast their 6 s bound before we do.
+    const loaded = setup(page, "/community");
+    await expect(page.locator(".community-log-item")).toHaveCount(1);
+    release();
+    await loaded;
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Alex Doe");
+    await expect(page.locator(".community-log-item")).toHaveCount(0);
+    await expect(page.locator("#communityContributions [data-hero='points']")).toHaveText("0");
+  });
+});

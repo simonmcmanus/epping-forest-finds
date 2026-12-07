@@ -3387,12 +3387,24 @@ function communityToggleFind(button) {
 let communityServerDataPending = 0;
 function communityServerDataIsPending() { return communityServerDataPending > 0; }
 
+// Counts the opens that drew from this device's own cache while /api/auth/me is still being asked (stale-while-
+// revalidate). Only the remembered account's own scope is read, and the screen is redrawn the moment the answer
+// says it was someone else's (see the `switched` path in communityRefreshAccountOnce).
+let communityCachedPaints = 0;
+
+// Whether this device already holds something worth drawing at once: the remembered account's score or reports,
+// or an anonymous device's own. A first visit with a signed-in account but nothing cached has nothing to show.
+function communityHasCachedView(known) {
+  if (known && !known.signedIn) return true;
+  return Boolean(communityReadScore()) || Object.keys(communityReadLocal()).length > 0;
+}
+
 async function communityRenderContributions() {
   const host = document.getElementById("communityContributions");
   if (!host) return;
   if (communityServerDataIsPending()) return;
   // Not drawn from storage until we know whose it is (see communityOpenContributions), whoever asks.
-  if (!communityIdentitySettled && navigator.onLine && !communityIdentityFailed) return;
+  if (!communityIdentitySettled && navigator.onLine && !communityIdentityFailed && !communityCachedPaints) return;
   const remembered = communityReadAccount();
   if (communityIdentityFailed && remembered && remembered.signedIn) {
     communityShowIdentityFailed();
@@ -3814,7 +3826,11 @@ async function communityRefreshAccountOnce() {
     // link stays behind. Cleared while the stored account still names the previous one, so it is that
     // account's own device scope that is cleaned.
     const switched = previous && previous.signedIn && (!account.signedIn || (previous.account && previous.account !== account.account));
-    if (switched) communityClearRemoteEntries();
+    if (switched) {
+      communityClearRemoteEntries();
+      // A view drawn from the cache was the previous account's: it goes now, not once the device link is done.
+      if (communityCachedPaints > 0) communityResetHosts();
+    }
     communityAccountMemory = account;
     try { localStorage.setItem(COMMUNITY_ACCOUNT_KEY, JSON.stringify(account)); } catch {}
     communityMarksInvalidate();
@@ -3871,23 +3887,42 @@ async function communityRefreshAccountOnce() {
 // rows for a moment. Offline there is nothing to ask and the last known account stands. If the network is there
 // but the answer is not, a signed-in browser shows no history at all; an anonymous one carries on as normal.
 async function communityOpenContributions() {
-  if (!navigator.onLine) communityRenderAccount(communityReadAccount());
-  else {
+  const remembered = communityReadAccount();
+  const scopeOf = (account) => `${account && account.signedIn ? account.account : ""}|${communityDeviceId()}`;
+  const paintedScope = scopeOf(remembered);
+  // Stale-while-revalidate: with something cached the screen is drawn from it straight away and the checks below run
+  // behind it. Otherwise (or offline, which only ever draws from the device) it starts from the skeleton.
+  const fromCache = navigator.onLine && !Native.isNative && communityHasCachedView(remembered);
+  if (!navigator.onLine) communityRenderAccount(remembered);
+  else if (fromCache) {
+    communityRenderAccount(remembered);
+    communityCachedPaints += 1;
+  } else {
     // A screen that is already drawn (reopened, or the account changed in another tab) still shows the last
     // account until this answers: put it back to a neutral state first.
     communityResetAccount();
     communityResetHosts();
   }
-  const identity = await communityRefreshAccount();
+  let identity;
+  try {
+    if (fromCache) await communityRenderContributions();
+    identity = await communityRefreshAccount();
+  } finally {
+    if (fromCache) communityCachedPaints -= 1;
+  }
   const known = communityReadAccount();
   if (identity === "failed" && known && known.signedIn) {
     communityShowIdentityFailed();
     return;
   }
   // A signed-in account's totals and reports live on the server: keep the skeleton until that has been tried
-  // (answered, failed or timed out). Anonymous and offline browsers draw from the device straight away.
-  const waitForServer = navigator.onLine && !!(known && known.signedIn);
-  if (!waitForServer) await communityRenderContributions();
+  // (answered, failed or timed out), unless the cached view is already on screen. Anonymous and offline browsers
+  // draw from the device straight away.
+  // If the answer put someone else's scope in charge, what was drawn from the cache is dropped first.
+  if (fromCache && scopeOf(known) !== paintedScope) communityResetHosts();
+  const stillShown = fromCache && !(document.getElementById("communityContributions") || document.createElement("div")).classList.contains("is-loading");
+  const waitForServer = navigator.onLine && !!(known && known.signedIn) && !stillShown;
+  if (!waitForServer && !stillShown) await communityRenderContributions();
   if (waitForServer) communityServerDataPending += 1;
   try {
     // The skeleton waits at most 6 s; the requests are not cancelled, so a late answer is still merged and drawn.
