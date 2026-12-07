@@ -297,6 +297,31 @@ test.describe("Admin map insights", () => {
     await expect(clock(page)).toContainText(/^\w{3} \d+ \w{3}.* to \w{3} \d+ \w{3}/);
   });
 
+  test("the person chip's × does what its page says: Show on map from a profile then × clears the selection and stays on the map", async ({ page }) => {
+    await openAdmin(page, `#people/${PEOPLE[1]}`);
+    await page.getByRole("button", { name: /^Show the walk on .* on the map$/ }).first().click();
+    await expect(page.getByRole("region", { name: "Track details" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    const chip = page.locator("#adminFocusChips .admin-chip");
+    await expect(chip).toContainText(PEOPLE[1].slice(0, 8));
+    await chip.getByRole("button", { name: /Clear person/ }).click();
+    await expect(page.locator("#adminFocusChips .admin-chip")).toHaveCount(0);
+    await expect(page).not.toHaveURL(/#people/);
+    await expect(page.locator('.admin-user-item[data-uid=""]')).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("button", { name: /Track details for/ })).toHaveCount(0);
+  });
+
+  test("the person chip's × on a profile opened from a map selection goes back to People", async ({ page }) => {
+    await openAdmin(page);
+    await page.locator(`.admin-user-item[data-uid="${PEOPLE[0]}"]`).click();
+    await expect(page.locator("#adminFocusChips .admin-chip")).toContainText(PEOPLE[0].slice(0, 8));
+    await page.getByRole("button", { name: /Track details for/ }).click();
+    await page.getByRole("region", { name: "Track details" }).getByRole("link", { name: "Open person page" }).click();
+    await expect(page).toHaveURL(new RegExp(`#people/${PEOPLE[0]}`));
+    await page.locator("#adminFocusChips").getByRole("button", { name: /Clear person/ }).click();
+    await expect(page).toHaveURL(/#people$/);
+  });
+
   test("a person has the same colour in the Users list, on the People page and in the map's track sheet", async ({ page }) => {
     await openAdmin(page);
     const dot = (loc) => loc.evaluate((el) => getComputedStyle(el).backgroundColor);
@@ -356,6 +381,10 @@ test.describe("Admin map insights", () => {
     await expect(page.locator("#adminApp")).toBeHidden();
     const held = await page.evaluate(() => ({ tracks: !!_tracksLayer.canvas, heat: !!_heat.canvas, hit: _hitTracks.list.length }));
     expect(held).toEqual({ tracks: false, heat: false, hit: 0 });
+    // Observable: the hidden dashboard keeps no person or place from that session in its pages or lists.
+    const text = await page.evaluate(() => document.getElementById("adminApp").textContent);
+    expect(text).not.toContain(PEOPLE[0].slice(0, 8));
+    expect(text).not.toContain(PLACES[0].name);
   });
 
   test.describe("with reduced motion", () => {

@@ -120,6 +120,15 @@ test.describe("Admin People", () => {
     await expect(page.locator(".pp-seg-chip")).toHaveCount(0);
   });
 
+  test("an unknown segment in the address (even an inherited object name) shows the whole People table", async ({ page }) => {
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await openAdmin(page, "#people?seg=constructor");
+    await expect(personRows(page)).toHaveText(["bbbbbbbb", "cccccccc", "aaaaaaaa"]);
+    await expect(page.locator(".pp-seg-chip")).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+
   test("the people table has a scroll hint on a phone", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 780 });
     await openAdmin(page, "#people");

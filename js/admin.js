@@ -2443,9 +2443,10 @@ function refreshInView() {
 }
 
 function openPlaceSheet(key) {
-  rememberSheetOpener();
+  const opener = currentSheetOpener();
   closeTrackDetails();
   hideReportDetails();
+  _sheetOpener = opener; // after the swap: closing the old sheet must not consume it or move focus early
   selectedClickKey = key;
   renderClickDetails(key);
   render();
@@ -2697,9 +2698,12 @@ function renderClickDetails(key) {
 // Where focus goes when a sheet closes: the control that opened it if it is still on screen, else the In view toggle on a phone (the
 // card it belongs to), else the map canvas. Remembered when a sheet opens from a button (not from the canvas, whose own tap needs no return).
 let _sheetOpener = null;
-function rememberSheetOpener() {
+function currentSheetOpener() {
   const el = document.activeElement;
-  _sheetOpener = el && el !== document.body && el.id !== "adminCanvas" && !el.closest(".admin-click-details") ? el : null;
+  return el && el !== document.body && el.id !== "adminCanvas" && !el.closest(".admin-click-details") ? el : null;
+}
+function rememberSheetOpener() {
+  _sheetOpener = currentSheetOpener();
 }
 function sheetReturnTarget() {
   const shown = (el) => !!el && el.isConnected && el.getClientRects().length > 0;
@@ -3349,12 +3353,12 @@ function dayShort(day) {
 
 // Charts are drawn at the width they are shown at, so their text keeps its CSS size (about 12px) on a phone instead of shrinking with the picture.
 let ovChartWidthUsed = 0;
-let ovChartNeedsWidth = false;
+const ovChartNeedsWidth = new Set(); // hosts drawn while hidden
 function ovChartWidth(hostId) {
   const host = document.getElementById(hostId);
   const w = host ? host.clientWidth : 0;
   ovChartWidthUsed = w;
-  ovChartNeedsWidth = !w; // drawn while hidden: draw again when the page is shown
+  if (w) ovChartNeedsWidth.delete(hostId); else ovChartNeedsWidth.add(hostId); // drawn while hidden: draw again when the page is shown
   // The host's width less its card padding (2 x 12px on phones, 2 x 18px beyond) and border.
   const inner = w ? w - (window.matchMedia("(max-width: 720px)").matches ? 26 : 38) : 840;
   return Math.round(Math.max(240, Math.min(1100, inner)));
@@ -3740,7 +3744,7 @@ function peopleListHtml(now) {
   st.segSet = null;
   if (!rows.length) return overviewEmptyHtml("adminPeople");
   let segChip = "";
-  if (SEGMENTS[routeSeg]) {
+  if (Object.hasOwn(SEGMENTS, routeSeg)) {
     const segments = AdminInsights.peopleSegments(input);
     st.segSet = segments[routeSeg];
     const count = rows.filter((r) => st.segSet.has(r.uid)).length;
@@ -3991,7 +3995,7 @@ function renderFocusChips() {
     items.push({ text: `Place: ${place ? place.name : focus.placeKey.replace(/^[^:]*:/, "")}`, back: "#places", clear: "Clear place, back to all places" });
   }
   // Redrawn only when it changed, so a data refresh never drops focus from a chip's ×.
-  const sig = items.map((i) => i.text).join("|");
+  const sig = items.map((i) => `${i.onMap ? "map" : i.back}:${i.text}`).join("|");
   if (area.dataset.sig === sig && (sig || !area.firstChild)) return;
   area.dataset.sig = sig;
   area.textContent = "";
@@ -4008,7 +4012,9 @@ function renderFocusChips() {
     x.addEventListener("click", () => {
       if (!item.onMap) { location.hash = item.back; return; }
       clearSelectedUser();
-      document.querySelector('#adminUserList [data-uid=""]')?.focus(); // the chip is gone: the All users row is where the choice is made
+      // the chip is gone: the All users row is where the choice is made (not shown on some phones: the canvas then)
+      const all = document.querySelector('#adminUserList [data-uid=""]');
+      (all && all.isConnected && all.getClientRects().length ? all : document.getElementById("adminCanvas"))?.focus();
     });
     chip.append(label, x);
     area.append(chip);
@@ -4282,6 +4288,9 @@ async function adminBoot() {
     reportsToken++;
     resetReportsLayer();
     resetView();
+    buildUserList(); // the Users list and the In view card held this session's people and places: empty them too
+    for (const id of ["adminInViewPlaces", "adminInViewSummary"]) { const el = document.getElementById(id); if (el) el.textContent = ""; }
+    _inView.locations = null;
     resetBetaPanel();
     communityToken++;
     communityBody.textContent = "";
@@ -4360,7 +4369,7 @@ async function adminBoot() {
     try { param = decodeURIComponent(param); } catch { /* keep as typed */ }
     if (name === "stats") return { view: "overview", param: null, alias: true };
     if (!ROUTE_VIEWS.includes(name)) return { view: "overview", param: null };
-    const seg = name === "people" && !param && SEGMENTS[query.get("seg")] ? query.get("seg") : "";
+    const seg = name === "people" && !param && Object.hasOwn(SEGMENTS, query.get("seg")) ? query.get("seg") : "";
     return { view: name, param: param || null, seg, sort: name === "places" && !param ? query.get("sort") || "" : "" };
   }
   const currentView = () => activePage || viewMode;
@@ -4391,7 +4400,7 @@ async function adminBoot() {
       const refreshers = { overview: refreshOverview, people: refreshPeople, places: refreshPlaces, navigation: refreshNavigationView };
       if (refreshers[name]) {
         refreshers[name]();
-        if (ovChartNeedsWidth) refreshers[name](); // its charts were first drawn while hidden (no width): draw them again at the shown width
+        if (ovChartNeedsWidth.has(`admin${name[0].toUpperCase()}${name.slice(1)}Body`)) refreshers[name](); // its charts were first drawn while hidden (no width): draw them again at the shown width
       }
       if (name === "community" || name === "beta") { if (wasPage !== name) (name === "community" ? loadCommunity : loadBeta)(); }
       renderFocusChips();
