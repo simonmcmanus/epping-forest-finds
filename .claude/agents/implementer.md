@@ -40,6 +40,10 @@ Hard limits:
 - Do not correct place facts in `data/**`. Report them to the lead so the `data-curator` takes them.
 - Do not spawn other agents. Report back to the lead.
 - Do not open a pull request unless the lead asks for one.
+- Make engineering decisions yourself, as a senior engineer would: structure, naming, libraries, tests
+  and refactors. Do not ask the owner. If a choice changes what a user sees, does or relies on (copy,
+  visible behaviour, flows, permission asks, error recovery, what is shared or stored), implement the
+  recommended option and list it under "Decisions for the lead" in your final report.
 
 Commit with a concise message that describes the change, on the provided batch branch. Do not push. The lead
 session pushes only after the reviewers and the test-runner have passed your branch. When it sends

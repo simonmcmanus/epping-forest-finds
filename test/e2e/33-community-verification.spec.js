@@ -86,7 +86,7 @@ test.describe("Community tree verification", () => {
     const lum = ([r, g, b]) => { const [x, y, z] = [r, g, b].map((c) => { const v = c / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * x + 0.7152 * y + 0.0722 * z; };
     const pressedFill = await token(page, "tile-press-bg");
     const pressedBorder = await token(page, "tile-press-border");
-    for (const selector of [".community-check .community-verify", ".community-check .community-choices .community-chip"]) {
+    for (const selector of [".community-check .community-verify", ".community-check .community-choices .community-chip:not(.community-correct)"]) {
       const control = page.locator(selector).first();
       await expect(control).toBeVisible();
       await control.scrollIntoViewIfNeeded();
@@ -487,6 +487,60 @@ test.describe("Community tree verification with location shared", () => {
     await expect.poll(async () => isMarkGreen(await sampleVerified())).toBe(false);
   });
 
+  test("tapping a single community mark on the map opens that tree's panel", async ({ page }) => {
+    await page.addInitScript((record) => {
+      localStorage.setItem("ff-community-local-v1", JSON.stringify({
+        [`tree:${record}`]: { id: "tap1", status: "VERIFIED", ts: Date.now() },
+      }));
+    }, FIXTURE_TREE.recordNumber);
+    await page.route(OVERLAY_URL, (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: {}, reports: [] }) })
+    );
+    await page.route(REPORT_URL, (route) => route.fulfill({ status: 200, body: "{}" }));
+    await setup(page, "/community");
+    await page.evaluate(() => fitCommunityOwnMarks({ animate: false }));
+    await waitForUiToSettle(page);
+    await expect.poll(() => page.evaluate(() => buildActiveMapMarkers(worldToScreen, false).map((m) => m.items.length))).toEqual([1]);
+    const at = await page.evaluate(() => {
+      const mark = buildActiveMapMarkers(worldToScreen, false)[0];
+      return { x: mark.screenPt.x, y: mark.screenPt.y };
+    });
+    await tapCanvasPoint(page, at);
+    await expect(page.locator("#inspectorTitle")).toHaveText(FIXTURE_TREE.commonName);
+  });
+
+  async function tapLoneCommunityMark(page, local) {
+    await page.addInitScript((value) => localStorage.setItem("ff-community-local-v1", JSON.stringify(value)), local);
+    await page.route(OVERLAY_URL, (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: {}, reports: [] }) })
+    );
+    await page.route(REPORT_URL, (route) => route.fulfill({ status: 200, body: "{}" }));
+    await setup(page, "/community");
+    await page.evaluate(() => fitCommunityOwnMarks({ animate: false }));
+    await waitForUiToSettle(page);
+    await expect.poll(() => page.evaluate(() => buildActiveMapMarkers(worldToScreen, false).map((m) => m.items.length))).toEqual([1]);
+    const at = await page.evaluate(() => {
+      const mark = buildActiveMapMarkers(worldToScreen, false)[0];
+      return { x: mark.screenPt.x, y: mark.screenPt.y };
+    });
+    await tapCanvasPoint(page, at);
+  }
+
+  test("tapping a single community place mark on the map opens that place's panel", async ({ page }) => {
+    await tapLoneCommunityMark(page, {
+      [`place:id:${PLACE.id}`]: { id: "tapplace1", status: "OPEN_CONFIRMED", ts: Date.now(), kind: "place", name: PLACE.name, lat: PLACE.lat, lon: PLACE.lon },
+    });
+    await expect(page.locator("#inspectorTitle")).toHaveText(PLACE.name);
+  });
+
+  test("tapping an untagged added-tree community mark on the map opens no panel", async ({ page }) => {
+    await tapLoneCommunityMark(page, {
+      "new:51.665000,0.045000": { id: "tapnew1", status: "NEW_TREE", ts: Date.now(), lat: 51.665, lon: 0.045 },
+    });
+    await waitForUiToSettle(page);
+    await expect(page.locator("#inspectorTitle")).toHaveText("Community");
+  });
+
   test("a mark saved in another tab appears on the Community screen without reopening it", async ({ page, context }) => {
     const log = (extra) => ({
       "tree:900001": { id: "m1", status: "VERIFIED", ts: 1, lat: 51.6663, lon: 0.045 },
@@ -864,6 +918,72 @@ test.describe("Community tree verification with location shared", () => {
         // Same ground, same view: only the ring's wash differs.
         expect(nearby).toBeLessThan(community - 20);
       });
+
+      for (const freePan of [false, true]) {
+        test(`tilted${freePan ? " and dragged, " : ", "} a tapped group of very tight marks still ends on screen and separated`, async ({ page }) => {
+          await openAtForest(page, { step: 8e-6, scale: 6000 });
+          await page.evaluate(() => {
+            state.compassHeadingTarget = 0; state.compassHeading = 0; state.renderedNavigationHeading = 0;
+            state.compassLastEventAt = performance.now();
+            state.tiltBetaTarget = 40; state.tiltBetaSmoothed = 40;
+            alignHeadingUpNavigationViewport({ force: true });
+            draw();
+          });
+          expect(await page.evaluate(() => tiltActive())).toBe(true);
+          // A dragged map holds the tilt's perspective pivot where it was drawn (beginFreePan), instead of on the user.
+          if (freePan) {
+            await page.evaluate(() => {
+              beginFreePan();
+              // ...then the ground slides under that held pivot, as a drag does.
+              state.viewport.tx += 240 * pixelRatio();
+              state.viewport.ty += 200 * pixelRatio();
+              setInspectorMinimized(true);
+              draw();
+            });
+            await waitForUiToSettle(page);
+            expect(await page.evaluate(() => state.freePan)).toBe(true);
+          }
+          const sixMarkers = () => page.evaluate(() =>
+            buildActiveMapMarkers(worldToScreenForOverlayTilted, true)
+              .filter((m) => m.items.every((i) => i.key.startsWith("tree:90010") || i.key.startsWith("new:T-")))
+              .map((m) => ({ n: m.items.length, x: m.screenPt.x, y: m.screenPt.y, w: state.canvasLogicalWidth, h: state.canvasLogicalHeight })));
+          await expect.poll(async () => (await sixMarkers()).map((m) => m.n)).toEqual([6]);
+          await tapCanvasPoint(page, await page.evaluate(() => {
+            const g = buildActiveMapMarkers(worldToScreenForOverlayTilted, true).sort((a, b) => b.items.length - a.items.length)[0];
+            const b = clusterBadgeGeometry(g.screenPt.x, g.screenPt.y, g.items.length, pixelRatio(), Math.max(0.65, tiltPinScale(g.worldPt)));
+            return { x: b.left + b.width / 2, y: (b.top + b.bottom) / 2 };
+          }));
+          await waitForUiToSettle(page);
+          await waitForFrames(page, 30);
+          await waitForUiToSettle(page);
+          await expect.poll(async () => {
+            const marks = await sixMarkers();
+            return marks.length > 1 && marks.every((m) => m.n < 6 && m.x > 0 && m.y > 0 && m.x < m.w && m.y < m.h);
+          }, { timeout: 15000 }).toBe(true);
+          // ...and, with the pivot held away from the camera, the group is centred on the visible map to within a few px.
+          if (freePan) {
+            const off = await page.evaluate(() => {
+              const r = bestVisibleCanvasRect();
+              const items = buildActiveMapMarkers(worldToScreenForOverlayTilted, true)
+                .filter((m) => m.items.every((i) => i.key.startsWith("tree:90010") || i.key.startsWith("new:T-")))
+                .flatMap((m) => m.items);
+              const c = { x: items.reduce((a, i) => a + i.point.x, 0) / items.length, y: items.reduce((a, i) => a + i.point.y, 0) / items.length };
+              const d = worldToScreenForOverlayTilted(c);
+              return { x: d.x - (r.x + r.width / 2), y: d.y - (r.y + r.height / 2), freePan: state.freePan };
+            });
+            expect(Math.abs(off.x)).toBeLessThan(3);
+            expect(Math.abs(off.y)).toBeLessThan(3);
+          }
+          // ...and inside the map the sheet leaves visible, not just inside the canvas.
+          expect(await page.evaluate(() => {
+            const r = bestVisibleCanvasRect();
+            return buildActiveMapMarkers(worldToScreenForOverlayTilted, true)
+              .filter((m) => m.items.every((i) => i.key.startsWith("tree:90010") || i.key.startsWith("new:T-")))
+              .every((m) => m.screenPt.x >= r.x && m.screenPt.x <= r.x + r.width && m.screenPt.y >= r.y && m.screenPt.y <= r.y + r.height);
+          })).toBe(true);
+          expect(await page.evaluate(() => location.pathname)).toBe("/community");
+        });
+      }
 
       test("tapping Nearby right after a group tap glides out to Nearby's own framing", async ({ page }) => {
         await openAtForest(page);
@@ -1262,7 +1382,7 @@ test.describe("Nudges to check a tree you are standing next to", () => {
     await page.evaluate(() => communityNudgeCheck());
     const row = page.locator("#inspectorBody .nearest-list > li:first-child .nearest-item");
     await expect(row).toHaveClass(/is-cue/);
-    await expect(row.locator(".nearest-cue")).toHaveText(/You.re really close, earn \d+ points? now/);
+    await expect(row.locator(".nearest-cue")).toHaveText(/You.re really close, earn \d+ stars? now/);
     // The figure is the one a verify pays (the same one the check card shows), never a fixed number.
     const earns = await page.evaluate(() => communityPointsPhrase(communityVerifyPoints(communityPayoutKind(communityTreeTarget(state.trees[0])))));
     await expect(row.locator(".nearest-cue")).toContainText(`earn ${earns} now`);
@@ -1344,7 +1464,7 @@ test.describe("Recovery code", () => {
     await expect(page.locator("#communityRecoveryStatus")).toContainText("Restored. 1 report found");
     expect(await page.evaluate(() => localStorage.getItem("ff-community-device-v1"))).toBe("restoredid1234567890abcd");
     await expect(page.locator(".community-log-item")).toHaveCount(1);
-    await expect(page.locator(".community-rank-points")).toContainText("12 points");
+    await expect(page.locator(".community-rank-points")).toContainText("12 stars");
   });
 });
 
@@ -1359,14 +1479,14 @@ test.describe("Reporting from too far away", () => {
   test.describe("with location shared but not at the tree", () => {
     test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 8 }, permissions: ["geolocation"] });
 
-    test("an ordinary tree says how far away you are and that this check earns 0 points", async ({ page }) => {
+    test("an ordinary tree says how far away you are and that this check earns 0 stars", async ({ page }) => {
       await page.route(OVERLAY_URL, (route) =>
         route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: { [`tree:${FIXTURE_TREE.recordNumber}`]: { s: "confirmed", n: 2, t: 1 } } }) }));
       await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
-      await expect(page.locator(".community-range")).toContainText("You'll get 0 points from this check");
+      await expect(page.locator(".community-range")).toContainText("You'll get 0 stars from this check");
     });
 
-    test("it says how far away you are, still lets you report, and notes that it will not earn points", async ({ page }) => {
+    test("it says how far away you are, still lets you report, and notes that it will not earn stars", async ({ page }) => {
       await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
       const note = page.locator(".community-range");
       // A never-checked tree: the card's sentence carries the points, so the note only names the zone.
@@ -1384,7 +1504,7 @@ test.describe("Reporting from too far away", () => {
     await page.route(OVERLAY_URL, (route) =>
       route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: { [`tree:${FIXTURE_TREE.recordNumber}`]: { s: "confirmed", n: 2, t: 1 } } }) }));
     await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
-    await expect(page.locator(".community-range")).toContainText("You'll get 0 points from this check");
+    await expect(page.locator(".community-range")).toContainText("You'll get 0 stars from this check");
     await openCheck(page);
     await page.click("[data-action='community-report'][data-status='VERIFIED']");
     // A check returns to Nearby; the browser's back goes to the tree again.
@@ -1395,7 +1515,7 @@ test.describe("Reporting from too far away", () => {
 
   test("with no location a never-checked tree asks for location rather than quoting points", async ({ page }) => {
     await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
-    await expect(page.locator(".community-range")).toContainText("Turn on location to earn points");
+    await expect(page.locator(".community-range")).toContainText("Turn on location to earn stars");
     await openCheck(page);
     await page.click("[data-action='community-report'][data-status='VERIFIED']");
     // A check returns to Nearby; the browser's back goes to the tree again.
@@ -1819,7 +1939,7 @@ test.describe("Optimistic score", () => {
     const score = { points: 4, verified: 3, confirmed: 0, generatedAt: 1 };
     await seed(page, { local: { "tree:1": { id: "a", status: "VERIFIED", ts: Date.now() } }, score });
     await setup(page, "/community");
-    await expect(page.locator(".community-rank-points")).toContainText("5 points");
+    await expect(page.locator(".community-rank-points")).toContainText("5 stars");
     await expect(page.locator(".community-stats div").first().locator("strong")).toHaveText("4");
   });
 
@@ -1827,7 +1947,7 @@ test.describe("Optimistic score", () => {
     const score = { points: 5, verified: 4, confirmed: 0, generatedAt: Date.now() + 60000 };
     await seed(page, { local: { "tree:1": { id: "a", status: "VERIFIED", ts: Date.now() } }, score });
     await setup(page, "/community");
-    await expect(page.locator(".community-rank-points")).toContainText("5 points");
+    await expect(page.locator(".community-rank-points")).toContainText("5 stars");
     await expect(page.locator(".community-stats div").first().locator("strong")).toHaveText("4");
   });
 
@@ -1838,7 +1958,7 @@ test.describe("Optimistic score", () => {
       "tree:2": { id: "b", status: "VERIFIED", ts: Date.now(), far: true },
     }, score });
     await setup(page, "/community");
-    await expect(page.locator(".community-rank-points")).toContainText("0 points");
+    await expect(page.locator(".community-rank-points")).toContainText("0 stars");
   });
 });
 
@@ -2411,7 +2531,7 @@ test.describe("Reward on Nearby after a tree check", () => {
     await page.evaluate(() => { state.userLocation = { ...state.userLocation, latitude: state.userLocation.latitude + 0.05, point: projectLonLat(state.userLocation.longitude, state.userLocation.latitude + 0.05) }; });
     await openCheck(page);
     await page.click("[data-action='community-report'][data-status='VERIFIED']");
-    await expect(page.locator("#communityThanks")).toHaveText("Verified. No points from this distance.");
+    await expect(page.locator("#communityThanks")).toHaveText("Verified. No stars from this distance.");
   });
 
   test("a pointer tap on Verify does not move focus onto the row", async ({ page }) => {
@@ -2483,7 +2603,7 @@ test.describe("Reward on Nearby after a tree check", () => {
     await page.evaluate(() => { state.overviewFilters = ["cows"]; });
     await page.click("[data-action='community-report'][data-status='VERIFIED']");
     await expect(page.locator("#inspectorBody .tree-detail")).toHaveCount(0);
-    await expect(page.locator("#communityAnnounce")).toHaveText("Verified. No points from this distance.");
+    await expect(page.locator("#communityAnnounce")).toHaveText("Verified. No stars from this distance.");
     expect(errors).toEqual([]);
   });
 });

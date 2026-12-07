@@ -245,6 +245,20 @@ function findHit(screen, world) {
       return { type: state.selected.type, item: selectedItem, distance: selectedDistance };
     }
   }
+  // Community screen: a lone community mark opens the location it stands for, like a Nearby pin tap.
+  if (communityScreenOpen() && typeof communityMarkLocation === "function") {
+    let bestMark = null;
+    for (const mark of iconLookup[COMMUNITY_MARKER_TYPE] || []) {
+      const marker = markerByItem.get(mark);
+      if (!marker || marker.items.length !== 1) continue;
+      const distance = pinDistance(toScreen(mark.point), mark);
+      if (distance >= mapMarkerPinHitRadius(dpr, pinScaleFor(mark))) continue;
+      if (bestMark && distance >= bestMark.distance) continue;
+      const location = communityMarkLocation(mark);
+      if (location) bestMark = { ...location, distance };
+    }
+    if (bestMark) return bestMark;
+  }
   function isTappablePin(type, item) {
     const marker = markerByItem.get(item);
     if (item === selectedItem) return true;

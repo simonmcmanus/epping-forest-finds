@@ -18,7 +18,7 @@ test.describe("Community sign-in", () => {
       route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ signedIn: false }) })
     );
     await setup(page, "/community");
-    await expect(page.locator("#communityAccount")).toContainText("Sign in to take your points with you");
+    await expect(page.locator("#communityAccount")).toContainText("Sign in to take your stars with you");
     await expect(page.locator("#communityAccount a[href^='/api/auth/login']")).toBeVisible();
     await expect(page.locator(".community-contributions")).toBeVisible();
   });
@@ -128,6 +128,79 @@ test.describe("Community sign-in", () => {
     await expect(hero).not.toHaveClass(/is-loading/);
     await expect(hero).toHaveAttribute("aria-busy", "false");
     await expect(page.locator(".community-empty")).toBeVisible();
+    release();
+  });
+
+  test("a signed-in visitor keeps the skeleton while an earlier open finishes and a later open is still loading", async ({ page }) => {
+    await page.route(ME_URL, (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ signedIn: true, name: "Sam Walker", account: "acct-sam" }) })
+    );
+    await page.route(LINK_URL, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) }));
+    // Each open's score and list requests wait on that open's own gate: the first is released while the second is held.
+    let release1 = () => {};
+    let release2 = () => {};
+    const gate1 = new Promise((resolve) => { release1 = resolve; });
+    const gate2 = new Promise((resolve) => { release2 = resolve; });
+    let held = 0;
+    await page.route(/\/api\/community\/overlay\?me=/, async (route) => {
+      held += 1;
+      await (held <= 2 ? gate1 : gate2);
+      const list = new URL(route.request().url()).searchParams.get("list");
+      const body = list
+        ? { generatedAt: 1, reports: [{ id: "acct-report-0001", kind: "tree", target: `tree:${FIXTURE_TREE.recordNumber}`, status: "VERIFIED", ts: 3000, outcome: "confirmed" }] }
+        : { points: 7, reports: 1, verified: 1, confirmed: 1, validated: 0, fixed: 0, generatedAt: 1 };
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+    });
+    await setup(page, "/community");
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
+    await expect.poll(() => held).toBe(2);
+    // Open the screen a second time while the first open is still waiting on the server.
+    await page.evaluate(() => { communityOpenContributions(); });
+    await expect.poll(() => held).toBe(4);
+    const hero = page.locator("#communityContributions");
+    const log = page.locator("#communityLog");
+    release1();
+    // Give the first open's answers time to be merged and its render to run; the second open still holds the skeleton.
+    await page.waitForTimeout(500);
+    await expect(hero).toHaveClass(/is-loading/);
+    await expect(hero).toHaveAttribute("aria-busy", "true");
+    await expect(log).toHaveClass(/is-loading/);
+    await expect(log).toHaveAttribute("aria-busy", "true");
+    await expect(hero.locator("[data-hero='points']")).toHaveText("");
+    await expect(page.locator(".community-log-item")).toHaveCount(0);
+    release2();
+    await expect(hero).not.toHaveClass(/is-loading/);
+    await expect(log).not.toHaveClass(/is-loading/);
+    await expect(hero.locator("[data-hero='points']")).toHaveText("7");
+    await expect(page.locator(".community-log-item")).toHaveCount(1);
+  });
+
+  test("a signed-in visitor still leaves the skeleton when the account score request never answers", async ({ page }) => {
+    await page.route(ME_URL, (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ signedIn: true, name: "Sam Walker", account: "acct-sam" }) })
+    );
+    await page.route(LINK_URL, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) }));
+    // The report list answers, but the score request is held and never fulfilled.
+    let release = () => {};
+    const gate = new Promise((resolve) => { release = resolve; });
+    let scoreHeld = 0;
+    await page.route(/\/api\/community\/overlay\?me=/, async (route) => {
+      if (!new URL(route.request().url()).searchParams.get("list")) {
+        scoreHeld += 1;
+        await gate;
+        return route.abort().catch(() => {});
+      }
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, reports: [] }) });
+    });
+    await setup(page, "/community");
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
+    await expect.poll(() => scoreHeld).toBeGreaterThan(0);
+    const hero = page.locator("#communityContributions");
+    const log = page.locator("#communityLog");
+    await expect(hero).not.toHaveClass(/is-loading/, { timeout: 15000 });
+    await expect(hero).toHaveAttribute("aria-busy", "false");
+    await expect(log).not.toHaveClass(/is-loading/);
+    await expect(log).toHaveAttribute("aria-busy", "false");
     release();
   });
 
@@ -257,7 +330,7 @@ test.describe("Community sign-in: history, account switching, storage", () => {
     await expect(page.locator(".community-log-item")).toHaveCount(1);
     me = { signedIn: false };
     await page.reload();
-    await expect(page.locator("#communityAccount")).toContainText("Sign in to take your points with you");
+    await expect(page.locator("#communityAccount")).toContainText("Sign in to take your stars with you");
     await expect(page.locator(".community-log-item")).toHaveCount(0);
     me = { signedIn: true, name: "Alex", account: "acct-bbbb" };
     await page.reload();
@@ -326,7 +399,7 @@ test.describe("Community sign-in: history, account switching, storage", () => {
     expect(bens).not.toBe(primary);
     expect(owners[bens]).toBe("acct-bbbb");
     await expect(page.locator(".community-log-item")).toHaveCount(0);
-    await expect(page.locator(".community-rank-points")).toContainText("0 points");
+    await expect(page.locator(".community-rank-points")).toContainText("0 stars");
     // Requests the old page still had in flight when it reloaded can land at any point, so what the
     // new page asks for is checked from here: clear, make the page ask afresh, and look only at that.
     requested.length = 0;
@@ -450,7 +523,7 @@ test.describe("Community sign-in: history, account switching, storage", () => {
     const whileHeld = await page.evaluate(() => ({ rows: document.querySelectorAll(".community-log-item").length, account: document.getElementById("communityAccount").textContent, header: document.getElementById("inspectorType").textContent }));
     expect(whileHeld.rows).toBe(0);
     expect(whileHeld.account).not.toContain("Sam");
-    expect(whileHeld.header).toBe("Checks, points and new trees");
+    expect(whileHeld.header).toBe("Checks, stars and new trees");
     await expect.poll(() => releases.length).toBeGreaterThan(0);
     hold = false;
     releases.forEach((release) => release());
@@ -593,8 +666,8 @@ test.describe("Community sign-in: history, account switching, storage", () => {
   test("signed out, the title panel keeps the tree and the plain subtitle with no Sign out", async ({ page }) => {
     await page.route(ME_URL, (route) => route.fulfill(json({ signedIn: false })));
     await setup(page, "/community");
-    await expect(page.locator("#communityAccount")).toContainText("Sign in to take your points with you");
-    await expect(page.locator("#inspectorType")).toHaveText("Checks, points and new trees");
+    await expect(page.locator("#communityAccount")).toContainText("Sign in to take your stars with you");
+    await expect(page.locator("#inspectorType")).toHaveText("Checks, stars and new trees");
     await expect(page.locator("#inspectorTitleEmoji img")).toHaveAttribute("src", /tree/);
     await expect(page.locator("#communitySignOut")).toBeHidden();
   });
@@ -643,10 +716,10 @@ test.describe("Community sign-in: history, account switching, storage", () => {
     const merge = page.locator("#settingsMerge");
     await expect(merge).toHaveText("Merge another sign-in");
     await expect(merge).toHaveAttribute("href", "/api/auth/login?return=/settings&merge=1");
-    await expect(page.locator("#settingsAccount")).toContainText("points and devices are now in this account");
+    await expect(page.locator("#settingsAccount")).toContainText("stars and devices are now in this account");
     // Shown once: the outcome cookie is cleared as soon as it has been read.
     expect((await context.cookies()).some((c) => c.name === "ff_merge_result")).toBe(false);
     await page.reload();
-    await expect(page.locator("#settingsAccount")).not.toContainText("points and devices are now in this account");
+    await expect(page.locator("#settingsAccount")).not.toContainText("stars and devices are now in this account");
   });
 });
