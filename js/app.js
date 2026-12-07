@@ -242,6 +242,7 @@ const state = {
   cameraOriginTransition: null,
   activePointers: new Map(),
   pinchActive: false,
+  pinchHandover: null,
   pinchBaseDistance: null,
   pinchBaseMinutes: null,
   multiTouchOccurred: false,
@@ -267,9 +268,8 @@ const state = {
   cowDetailTimerId: null,
   cowFetchInFlight: false,
   // Live events already alerted on this session -- never re-shown even if the user lingers
-  // in range or walks in and out of the radius (see checkEventProximityAlert, js/nav.js).
+  // in range or walks in and out of the radius (see checkEventProximityAlert, js/event-alert.js).
   eventNearbyAlertedIds: new Set(),
-  eventNearbyBannerEventId: null,
   // Filter keys just switched on that have nothing inside the walking radius. Secondary screens
   // may reach their nearest match once; the Nearby screen itself remains anchored to the radius.
   // See refreshOutOfRadiusReveal/outOfRadiusFitPoints.
@@ -298,7 +298,7 @@ const state = {
   searchScreenOpen: false,
   searchQuery: "",
   // The top SEARCH_HIGHLIGHT_LIMIT results for the current query, kept so the renderer can ring
-  // them on the map and the camera can frame all of them at once (updateSearchHighlight). Reset
+  // them on the map and the camera can fit all of them (updateSearchHighlight). Reset
   // to [] wherever Search stands down (setInspectorSelectionChrome, js/inspector.js).
   searchHighlightResults: [],
   farNoticeShown: false,
@@ -1022,6 +1022,9 @@ async function boot() {
         // Timed out or no fix. The fallback reveal already happened, so only mark the step and
         // offer the non-blocking invite as a retry.
         setLoadStep("location", "error");
+        // Permission was not refused, so a slow cold fix (canopy, first GPS lock) must not leave the
+        // reader waiting for a tap: the live watch keeps retrying on its own and applies the first fix.
+        ensureLocationWatch();
         if (!locationAlreadyAsked) offerLocationInvite();
       }
     } else {
@@ -2674,18 +2677,85 @@ function zoomToCommunityCluster(cluster) {
   const points = expandedClusterFitPoints(cluster);
   if (!points.length) return;
   const base = state.baseFitScale > 0 ? state.baseFitScale : state.viewport.scale;
-  const split = clusterSplitScale(cluster, base, base * 220);
+  // Past the usual 220x like a free-panned map (FREE_PAN_ZOOM_CEILING_FACTOR), so marks a metre or two apart
+  // still separate; never below where the camera already is, so a tap cannot zoom out.
+  const ceiling = Math.max(base * 220 * FREE_PAN_ZOOM_CEILING_FACTOR * Math.max(1, pixelRatio()), state.viewport.scale);
+  if (tiltActive() && state.userLocation) {
+    zoomToCommunityClusterTilted(cluster, points, base, ceiling * COMMUNITY_CLUSTER_TILT_CEILING_FACTOR);
+    return;
+  }
+  const split = clusterSplitScale(cluster, base, ceiling);
   fitToPoints(points, false, {
     focusVisibleArea: true,
     animate: true,
     deliberate: true,
     durationMs: OVERVIEW_TARGETS_DEFAULT_ANIMATION_MS,
     minScale: Math.max(state.viewport.scale, split || 0),
-    // The usual 220x ceiling, but never below where the camera already is, so a tap cannot zoom out.
-    maxScale: Math.max(base * 220, state.viewport.scale),
+    maxScale: ceiling,
     padding: OVERVIEW_FIT_PADDING_PX,
   });
 }
+
+// Under tilt the ground is foreshortened and the perspective pivots on the user, so the flat split probe and
+// flat fit neither separate the group nor keep it on screen. This is the same tap solved through the tilted
+// camera in one move: the scale is the smallest at which the group separates as drawn tilted
+// (clusterSplitScale with a tilted probe), and the pan puts the group's drawn centroid on the visible map's
+// centre. The drawn offset is corrected and, because a free-panned map holds the tilt's pivot on the screen
+// rather than on the camera, the correction is repeated a bounded number of times.
+function tiltedCommunityFraming(points, scale, focus) {
+  const centroid = {
+    x: points.reduce((sum, p) => sum + p.x, 0) / points.length,
+    y: points.reduce((sum, p) => sum + p.y, 0) / points.length,
+  };
+  const view = state.viewport;
+  const saved = { scale: view.scale, tx: view.tx, ty: view.ty };
+  try {
+    view.scale = scale;
+    view.tx = focus.x - centroid.x * scale;
+    view.ty = focus.y - centroid.y * scale;
+    // The tilt follows a pan rigidly while its pivot rides with the camera, so one correction lands it. In a free
+    // pan the pivot is held on the screen instead, so the correction is repeated (bounded) until it settles.
+    // The first tiltPivotScreenPoint call here also advances a running free-pan release ease and requests a
+    // draw; that side effect is accepted.
+    for (let step = 0; step < COMMUNITY_CLUSTER_TILT_SOLVE_STEPS; step += 1) {
+      const drawn = worldToScreenForOverlayTilted(centroid);
+      const errX = focus.x - drawn.x, errY = focus.y - drawn.y;
+      if (Math.abs(errX) < 0.5 && Math.abs(errY) < 0.5) break;
+      view.tx += errX;
+      view.ty += errY;
+    }
+    return { scale, tx: view.tx, ty: view.ty };
+  } finally {
+    Object.assign(view, saved);
+  }
+}
+
+function zoomToCommunityClusterTilted(cluster, points, base, ceiling) {
+  const rect = bestVisibleCanvasRect();
+  const focus = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+  const probeAt = (scale, run) => {
+    const framing = tiltedCommunityFraming(points, scale, focus);
+    const view = state.viewport;
+    const saved = { scale: view.scale, tx: view.tx, ty: view.ty };
+    try {
+      Object.assign(view, framing);
+      return run(worldToScreenForOverlayTilted, true);
+    } finally {
+      Object.assign(view, saved);
+    }
+  };
+  const split = clusterSplitScale(cluster, base, ceiling, probeAt);
+  // A little past the threshold so the regrouped layout does not sit on the edge of merging again.
+  const scale = Math.min(ceiling, Math.max(state.viewport.scale, (split || 0) * COMMUNITY_CLUSTER_TILT_MARGIN));
+  moveCamera(tiltedCommunityFraming(points, scale, focus), OVERVIEW_TARGETS_DEFAULT_ANIMATION_MS, undefined, {
+    deliberate: true,
+    focusPoint: focus,
+  });
+}
+const COMMUNITY_CLUSTER_TILT_MARGIN = 1.15;
+const COMMUNITY_CLUSTER_TILT_SOLVE_STEPS = 4;
+// Foreshortening asks for more zoom than the flat ceiling allows.
+const COMMUNITY_CLUSTER_TILT_CEILING_FACTOR = 8;
 
 function communityScreenHtml() {
   return `${communityAccountHtml()}
@@ -3242,7 +3312,7 @@ function allEntriesForActiveFilters() {
 // chips) and the no-location /nearby/<slug> fallback (no origin, dataset order, no distance chip:
 // walkInfoHtml(undefined) already renders as "") paths below.
 function renderNearestItemsHtml(entries) {
-  return entries.map((entry) => {
+  return entries.map((entry, index) => {
     const name = entry.type === "tree"
       ? treeDisplayName(entry.item)
       : entry.type === "cow"
@@ -3266,7 +3336,8 @@ function renderNearestItemsHtml(entries) {
     const treeTag = entry.type === "tree" ? treeTagLabel(entry.item) : null;
     const treeTagChip = treeTag ? ` · #${escapeHtml(treeTag)}` : "";
     const outOfRadiusClass = entry.outOfRadius ? " out-of-radius" : "";
-    return `<li><button class="nearest-item${outOfRadiusClass}${typeof communityNearestRowStateClass === "function" ? communityNearestRowStateClass(entry.type, entry.item) : ""}" type="button" data-overview-type="${entry.type}" data-overview-key="${escapeHtml(key)}">
+    const cue = !entry.outOfRadius && typeof nearbyCueForRow === "function" ? nearbyCueForRow(entry.type, key, index === 0) : null;
+    return `<li><button class="nearest-item${outOfRadiusClass}${cue ? cue.cls : ""}${typeof communityNearestRowStateClass === "function" ? communityNearestRowStateClass(entry.type, entry.item) : ""}" type="button" data-overview-type="${entry.type}" data-overview-key="${escapeHtml(key)}">
       <span class="nearest-icon" aria-hidden="true">${emoji}</span>
       <div class="nearest-content">
         <div class="nearest-header">
@@ -3275,7 +3346,7 @@ function renderNearestItemsHtml(entries) {
         <div class="nearest-footer">
           <span class="nearest-meta">${walkChip ? `${walkChip} · ` : ""}${escapeHtml(typeLabel)}${treeTagChip}</span>
           <span class="nearest-arrow" data-item-lat="${escapeHtml(entry.item.latitude)}" data-item-lon="${escapeHtml(entry.item.longitude)}" aria-hidden="true"${isFarFromForest() ? " hidden" : ""}>↑</span>
-        </div>
+        </div>${cue ? cue.html : ""}
       </div>
     </button></li>`;
   }).join("");
@@ -4445,6 +4516,10 @@ function discardCompassHeadingFromWorseSource() {
   requestDraw();
 }
 
+// The live watch can deliver the page's first real fix when the one-shot request failed or timed out
+// (boot's success branch never ran). Set once that first fix has had its motion setup.
+let watchFirstFixMotionSetupDone = false;
+
 function ensureLocationWatch() {
   if (!Native.geolocation || state.locationWatchId != null) return;
   startLocationTracking();
@@ -4459,6 +4534,17 @@ function ensureLocationWatch() {
         preserveSelection: Boolean(state.selected?.item),
       });
       if (Native.heading) Native.heading.setLocation(latitude, longitude);
+      if (!watchFirstFixMotionSetupDone) {
+        // A late first fix (one-shot request timed out) reaches us only here, so boot's motion setup
+        // never ran: do it once now, or the 3D prompt would never be offered. showMotionPrompt guards
+        // its own preconditions (visible banner, stored decline, compass state, real location).
+        watchFirstFixMotionSetupDone = true;
+        dismissLocationInviteForRealFix();
+        if (state.compassPermission === "unknown" && !compassPermissionCanBeRequested()) {
+          requestCompassPermissionIfNeeded({ fromGesture: false });
+        }
+        if (compassPermissionCanBeRequested() && state.compassPermission !== "granted") showMotionPrompt();
+      }
       const point = state.userLocation.point;
       state.userInMapArea = pointInsideBounds(point, state.bounds);
       updateFarFromForest(latitude, longitude);
@@ -6199,12 +6285,13 @@ function alignHeadingUpNavigationViewport(options = {}) {
   // whenever nothing is selected, which nearbyNavigationAnchorActive() makes true throughout
   // Search too -- and via ensureOverviewTargetsVisible, which every one of this function's other
   // callers (compass ticks, filter changes, GPS fixes) ultimately routes through under the same
-  // "no selection" condition. Search never moves the camera (updateSearchHighlight only highlights;
-  // matches off the map are marked "Off the map"), so applying the ring's framing here, unconditionally
-  // and without animation, snapped an open Search back out to the Nearby ring on the next GPS fix or
-  // compass tick. That held only once there were results to frame, so it still happened between opening
-  // Search and typing, and after clearing a query. The camera stays wherever it was for as long as
-  // Search is open; leaving Search runs its own refit (goToInitialView) after the screen is closed.
+  // "no selection" condition. While Search is open the camera belongs to the search fit
+  // (fitCameraToSearchHighlights, js/map-search.js, which frames the highlighted matches after a typing
+  // pause), so applying the ring's framing here, unconditionally and without animation, snapped an open
+  // Search back out to the Nearby ring on the next GPS fix or compass tick, undoing that fit. That held
+  // only once there were results to frame, so it still happened between opening Search and typing, and
+  // after clearing a query. The camera stays wherever it was (or where the search fit put it) for as
+  // long as Search is open; leaving Search runs its own refit (goToInitialView) after the screen is closed.
   // The recentre button is a deliberate return, so it frames the ring there too.
   if (state.searchScreenOpen && !options.recentre) return false;
   // Every secondary screen (Filters, Settings, Feedback, Community) holds the camera the same way:
@@ -6662,8 +6749,12 @@ function ensureUserAndSelectionVisible(options = {}) {
   // Unforced calls are the GPS follow, which must not fight a camera the user has moved by
   // hand -- the watchPosition handler calls this on every fix, so without this check a
   // panned-away map was dragged back to the fit roughly once a second.
-  if (options.force) clearManualCameraOverride();
-  else if (manualCameraOverrideActive()) return;
+  // A free-panned selection (its heading was lost mid-pan, so the anchored follow is off) is the user's own view
+  // too: the unforced follow stands down, and a forced fit is the camera going back, which ends the pan.
+  if (options.force) {
+    endFreePan();
+    clearManualCameraOverride();
+  } else if (state.freePan || manualCameraOverrideActive()) return;
   const shouldAnimate = options.animate !== false;
 
   // No shared location: there is no origin to fit the selection against, so the view simply centres
@@ -6784,6 +6875,8 @@ function refitSelectionAfterRoutingGraphReady() {
 
   const run = () => {
     if (!state.userLocation || !selectedCompassTarget()) return;
+    // A map the user has panned away stays where they left it; the route's marks travel with it.
+    if (state.freePan) return;
     if (state.viewportAnimationTo != null && framesWaited < ROUTING_REFIT_MAX_WAIT_FRAMES) {
       framesWaited += 1;
       requestAnimationFrame(run);
@@ -7189,7 +7282,6 @@ function syncNativeWalkingAids() {
 }
 
 function updateCompassOverlay() {
-  if (typeof updateTreeAdventureDirection === "function") updateTreeAdventureDirection();
   syncNativeWalkingAids();
   const target = selectedCompassTarget();
   const arrow = els.compassArrow;

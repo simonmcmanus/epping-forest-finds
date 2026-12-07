@@ -38,6 +38,32 @@ test.describe("Searching the map", () => {
     await expect(result.locator(":scope > .nearest-icon + .nearest-content")).toBeVisible();
   });
 
+  test("picking a search result dismisses the keyboard by releasing the search field", async ({ page }) => {
+    await page.click("#searchToggle");
+    await page.fill("#mapSearchInput", FIXTURE_PLACE);
+    await page.focus("#mapSearchInput");
+    await expect(page.locator("#mapSearchResults .nearest-item").first()).toContainText(FIXTURE_PLACE);
+    // Record whether the field still holds focus at the moment the place opens; once the
+    // results screen is replaced the field is gone, so the end state alone proves nothing.
+    await page.evaluate(() => {
+      window.__focusWhenOpened = null;
+      const original = window.openSearchResult;
+      window.openSearchResult = function (...args) {
+        window.__focusWhenOpened = document.activeElement === document.getElementById("mapSearchInput");
+        return original.apply(this, args);
+      };
+    });
+
+    // iOS Safari does not move focus to a tapped button, so the field keeps it unless the app
+    // lets go. A scripted click reproduces that (Playwright's own click would focus the button).
+    await page.evaluate(() => document.querySelector("#mapSearchResults .nearest-item").click());
+
+    await page.waitForFunction(
+      () => document.getElementById("inspectorTitle")?.textContent?.includes("Railway Bell")
+    );
+    expect(await page.evaluate(() => window.__focusWhenOpened)).toBe(false);
+  });
+
   test("a place featured in the Ledger links back to its edition", async ({ page }) => {
     await page.click("#searchToggle");
     await page.fill("#mapSearchInput", LEDGER_FEATURED_PLACE);
@@ -340,22 +366,26 @@ test.describe("Searching the map with a location fix", () => {
     await setup(page);
   });
 
-  // The first match to appear fits the camera immediately (no debounce -- see
-  // updateSearchHighlight's comment); waiting for the animation to actually finish
-  // (viewportAnimationTo clears once it lands) avoids reading the viewport mid-flight, which a
-  // bare "is it onscreen yet" check can pass on well before the animation settles.
-  async function waitForSearchFitToSettle(page) {
+  // The camera fit starts SEARCH_CAMERA_FIT_DEBOUNCE_MS after the last results recompute, then
+  // animates. Wait for the viewport to actually change from its pre-search value, then for the
+  // animation to finish (viewportAnimationTo clears once it lands), so it is never read mid-flight.
+  async function waitForSearchFitToSettle(page, before) {
+    await page.waitForFunction(
+      (prev) => state.viewport.scale !== prev.scale || state.viewport.tx !== prev.tx || state.viewport.ty !== prev.ty,
+      before
+    );
     await page.waitForFunction(() => state.viewportAnimationTo == null);
   }
 
   test("the camera fit keeps the user's own position on screen alongside the matches", async ({ page }) => {
     await page.click("#searchToggle");
+    const before = await page.evaluate(() => ({ scale: state.viewport.scale, tx: state.viewport.tx, ty: state.viewport.ty }));
     await page.fill("#mapSearchInput", FIXTURE_ROAD);
     await page.waitForFunction(
       (name) => state.searchHighlightResults.some((r) => r.item?.name === name),
       FIXTURE_ROAD
     );
-    await waitForSearchFitToSettle(page);
+    await waitForSearchFitToSettle(page, before);
 
     const onscreen = await page.evaluate(() => {
       const origin = nearbyOrigin();
@@ -367,12 +397,13 @@ test.describe("Searching the map with a location fix", () => {
 
   test("a later GPS fix does not snap the camera back to the Nearby ring", async ({ page, context }) => {
     await page.click("#searchToggle");
+    const before = await page.evaluate(() => ({ scale: state.viewport.scale, tx: state.viewport.tx, ty: state.viewport.ty }));
     await page.fill("#mapSearchInput", FIXTURE_ROAD);
     await page.waitForFunction(
       (name) => state.searchHighlightResults.some((r) => r.item?.name === name),
       FIXTURE_ROAD
     );
-    await waitForSearchFitToSettle(page);
+    await waitForSearchFitToSettle(page, before);
     const settledScale = await page.evaluate(() => state.viewport.scale);
 
     // A fresh GPS fix -- exactly what a real watchPosition update, or the foreground sensor

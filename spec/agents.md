@@ -193,6 +193,8 @@ so. Never claim completion while required checks, actionable findings or the own
 - A PR's in-scope work is finished without prompting; follow-up work not specific to the request is
   filed as a deduplicated GitHub issue and linked from the PR. See `.claude/skills/team/SKILL.md`
   section 5a.
+- After a PR merges, its lead session works the linked follow-up issues as new batch PRs and archives
+  itself once they have all merged. See `.claude/skills/team/SKILL.md` section 8.
 - A check run on a head records the workflow version that ran on that head, so a failure on an old
   head may come from an earlier workflow. Re-run after the fix reaches main, and never treat it as a
   current defect without reading its log. `.github/workflows/ready-gate.yml` returns a PR to draft if

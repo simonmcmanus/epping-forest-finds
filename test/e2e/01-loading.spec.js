@@ -59,11 +59,6 @@ test.describe("Loading experience", () => {
     await expect(page.locator("#loadingOverlay")).toHaveClass(/inline/);
   });
 
-  test("overlay shows a version badge element", async ({ page }) => {
-    await page.goto("/nearby");
-    await expect(page.locator("#sw-version")).toBeAttached();
-  });
-
   test("loading indicators use clear artwork and respect reduced motion", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.route("**/data/**/*.json", route => route.abort());
@@ -183,5 +178,23 @@ test.describe("Loading experience", () => {
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("map-ready.png", { fullPage: false });
+  });
+});
+
+test.describe("version badge", () => {
+  test.use({ serviceWorkers: "allow" });
+  test.beforeEach(async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+  });
+
+  test("overlay does not show a version badge", async ({ page }) => {
+    await page.goto("/nearby");
+    // The old badge was filled once the service worker was ready and the versioned caches
+    // existed, so wait for that condition; otherwise the absence check could pass too early.
+    await page.evaluate(() => navigator.serviceWorker.ready);
+    await page.waitForFunction(async () => (await caches.keys()).some((key) => /forest-finds-(dev-)?(app|data)-v\d+/.test(key)));
+    await expect(page.locator("#loadingOverlay")).not.toContainText(/\bv\d+\b/);
+    await expect(page.locator("#sw-version")).toHaveCount(0);
   });
 });

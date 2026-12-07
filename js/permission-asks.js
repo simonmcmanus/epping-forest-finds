@@ -139,6 +139,20 @@ function hideNoticeCard(banner, { collapse = false } = {}) {
 // map and Nearby list behind it are already usable, so this never covers the whole screen. Same
 // floating treatment as showConsentBanner()'s own card, and never at the same time as it. With canRequest false (location blocked or unsupported)
 // it explains instead of offering a button that could not work.
+let locationInviteTeardown = null;
+
+// A real fix that arrives on its own (the live watch after a failed first request) answers the retry
+// invite, so it must not stay up asking for what the visitor already has. The far-from-forest notice
+// is about the fix itself and is left to its own rules.
+function dismissLocationInviteForRealFix() {
+  const banner = els.locationInviteBanner;
+  if (!banner || banner.hidden || state.farNoticeOpen) return;
+  if (locationInviteTeardown) locationInviteTeardown();
+  // Closed at once (no fade): the 3D card is raised straight after and is held back while this shows.
+  hideNoticeCard(banner);
+  banner.cancelPendingHide();
+}
+
 function showLocationInviteBanner(message, { canRequest = true, title = "Get a more custom experience", recordsChoice = true, onClose = null } = {}) {
   const banner = els.locationInviteBanner;
   if (!banner) return;
@@ -149,10 +163,13 @@ function showLocationInviteBanner(message, { canRequest = true, title = "Get a m
   if (els.locationInviteButton) els.locationInviteButton.hidden = !canRequest;
   if (els.locationInviteDismiss) els.locationInviteDismiss.textContent = canRequest ? "Not now" : "OK";
 
+  if (locationInviteTeardown) locationInviteTeardown();
   function cleanup() {
     els.locationInviteButton?.removeEventListener("click", onAccept);
     els.locationInviteDismiss?.removeEventListener("click", onDecline);
+    if (locationInviteTeardown === cleanup) locationInviteTeardown = null;
   }
+  locationInviteTeardown = cleanup;
 
   function onAccept() {
     cleanup();

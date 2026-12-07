@@ -4,10 +4,8 @@
 
 const TREE_ADVENTURE_SEEN_KEY = "ff-tree-adventure-seen-v1";
 const TREE_ADVENTURE_ACTIVE_KEY = "ff-tree-adventure-active-v1";
-const TREE_ADVENTURE_REWARD = 10;
 let treeAdventureRetryTimer = null;
 let treeAdventureTargetItem = null;
-let treeAdventureArrowAngle = null;
 let treeAdventureOverlayAttempted = false;
 let treeAdventureOverlayWait = null;
 let treeAdventureFeatureAttempts = 0;
@@ -15,7 +13,7 @@ const TREE_ADVENTURE_FEATURE_ATTEMPTS = 6;
 
 // Map highlight for the tree the open notice names. It lives exactly as long as the notice is
 // open; the pulse loop redraws only the overlay canvas (where drawAdventureHighlight paints) and
-// is cancelled the moment the notice closes, so nothing keeps running behind a hidden card.
+// is cancelled the moment the cue goes, so nothing keeps running.
 const TREE_ADVENTURE_PULSE_MS = 1500;
 let treeAdventureHighlightOn = false;
 let treeAdventurePulseFrame = null;
@@ -89,27 +87,6 @@ function treeAdventureSeen() {
   try { return localStorage.getItem(TREE_ADVENTURE_SEEN_KEY) === "1"; } catch { return false; }
 }
 
-function treeAdventureAge(tree) {
-  if (typeof estimateTreeAgeFromGirth !== "function") return null;
-  const estimated = estimateTreeAgeFromGirth(tree);
-  const match = estimated && String(estimated).match(/~(\d+) years/);
-  return match ? match[1] : null;
-}
-
-function treeAdventureWalkMetres(tree, straightLineMetres) {
-  if (typeof selectedRouteMetres === "function") {
-    const routed = selectedRouteMetres(tree);
-    if (Number.isFinite(routed)) return routed;
-  }
-  return straightLineMetres;
-}
-
-function treeAdventureWalkLabel(metres) {
-  if (!Number.isFinite(metres)) return "A short walk";
-  const minutes = Math.max(1, Math.round(metres / (5000 / 60)));
-  return `${minutes} min walk`;
-}
-
 function treeAdventureTag(tree) {
   if (typeof treeTagLabel === "function") return treeTagLabel(tree);
   if (!tree || tree.tagNumber == null) return null;
@@ -168,21 +145,6 @@ function treeAdventureRetry(delay = 800) {
   }, delay);
 }
 
-function treeAdventureDismiss() {
-  const banner = els.adventureBanner;
-  if (!banner) return;
-  treeAdventureHighlightStop();
-  banner.classList.add("fading-out");
-  window.setTimeout(() => {
-    // A newer notice may have opened during the fade; leave its target and card alone.
-    if (treeAdventureHighlightOn) return;
-    banner.hidden = true;
-    banner.classList.remove("fading-out");
-    treeAdventureTargetItem = null;
-    treeAdventureArrowAngle = null;
-  }, prefersReducedMotion() ? 0 : 320);
-}
-
 function treeAdventureWaitForCommunityOverlay() {
   if (treeAdventureOverlayWait) return true;
   if (treeAdventureOverlayAttempted || typeof communityOverlay === "undefined"
@@ -198,89 +160,34 @@ function treeAdventureWaitForCommunityOverlay() {
   return true;
 }
 
-// Keep the invitation's small arrow on the same projected ground plane as the map and the
-// selected-location compass arrow. This makes it useful in 3D/heading-up mode instead of being
-// a decorative, north-up glyph that disagrees with the direction the map is showing.
-function updateTreeAdventureDirection() {
-  const arrow = els.adventureDirection;
-  const banner = els.adventureBanner;
-  if (!arrow || !banner || banner.hidden || !treeAdventureTargetItem || !state.userLocation
-      || state.userLocation.isDefault || typeof bearingDegrees !== "function"
-      || typeof directionArrowTransform !== "function") {
-    if (arrow) arrow.hidden = true;
-    treeAdventureArrowAngle = null;
-    return;
-  }
-  const target = communityTreeTarget(treeAdventureTargetItem);
-  if (!target) {
-    arrow.hidden = true;
-    treeAdventureArrowAngle = null;
-    return;
-  }
-  const bearing = bearingDegrees(
-    state.userLocation.latitude,
-    state.userLocation.longitude,
-    target.latitude,
-    target.longitude,
-  );
-  const relative = Number.isFinite(state.compassHeading)
-    ? shortestCompassDelta(state.compassHeading, bearing)
-    : bearing;
-  const projected = typeof directionArrowAngleForWorldPoint === "function"
-    ? directionArrowAngleForWorldPoint(target.point, relative, treeAdventureArrowAngle)
-    : relative;
-  const unwrapped = unwrapAngle(treeAdventureArrowAngle, projected);
-  const tilted = typeof tiltActive === "function" && tiltActive();
-  treeAdventureArrowAngle = tilted
-    ? smoothDirectionArrowAngle(treeAdventureArrowAngle, unwrapped)
-    : unwrapped;
-  arrow.hidden = false;
-  arrow.classList.toggle("adventure-direction--tilted", tilted);
-  arrow.style.transform = directionArrowTransform(treeAdventureArrowAngle);
-  arrow.setAttribute("aria-label", "Direction to the suggested tree");
+// The invitation is a cue on the Nearby list row of the nearest veteran tree (the list's top row), not an
+// overlay: see nearbyCueRequest (js/inspector.js). It teaches the list by pointing at the row, and tapping the
+// row is the walk: it opens the tree as Start walk did. The cue going without a tap is "Not now". The map
+// highlight for the tree lives exactly as long as the cue. Returns whether the cue was drawn.
+function treeAdventureShow(tree, straightLineMetres) {
+  if (!tree || !hasRealLocation() || state.userLocation.isDefault) return false;
+  const target = communityTreeTarget(tree);
+  if (!target || typeof nearbyCueRequest !== "function") return false;
+  if (typeof communityNudgeDismiss === "function") communityNudgeDismiss();
+  return nearbyCueRequest({
+    kind: "adventure", type: "tree", key: treeHashKey(tree), topOnly: false, target,
+    text: communityAdventureCueText(),
+    onShown: () => {
+      treeAdventureTargetItem = tree;
+      treeAdventureWrite(TREE_ADVENTURE_ACTIVE_KEY, { target, shownAt: Date.now() });
+      treeAdventureHighlightStart();
+    },
+    onOpen: () => treeAdventureWrite(TREE_ADVENTURE_ACTIVE_KEY, { target, startedAt: Date.now() }),
+    onClear: (opened) => {
+      treeAdventureHighlightStop();
+      treeAdventureTargetItem = null;
+      if (!opened) treeAdventureWrite(TREE_ADVENTURE_ACTIVE_KEY, { target, status: "dismissed", dismissedAt: Date.now() });
+    },
+  });
 }
 
-function treeAdventureShow(tree, straightLineMetres) {
-  const banner = els.adventureBanner;
-  if (!banner || !tree || !hasRealLocation() || state.userLocation.isDefault) return false;
-  if (typeof communityNudgeDismiss === "function") communityNudgeDismiss();
-  treeAdventureTargetItem = tree;
-  treeAdventureArrowAngle = null;
-  const walkMetres = treeAdventureWalkMetres(tree, straightLineMetres);
-  const species = tree.commonName || "veteran tree";
-  const age = treeAdventureAge(tree);
-  const tag = treeAdventureTag(tree);
-  const target = communityTreeTarget(tree);
-  if (!target) return false;
-
-  els.adventureTitle.textContent = "Find the nearest veteran tree";
-  els.adventureMessage.textContent = `Take a ${treeAdventureWalkLabel(walkMetres)} to this ${species}.`;
-  if (els.adventureTag) {
-    els.adventureTag.hidden = !tag;
-    els.adventureTag.innerHTML = tag
-      ? `<span>Look for this tag on the tree</span><strong>${escapeHtml(tag)}</strong>`
-      : "";
-  }
-  const showPoints = typeof communityEnabled === "function" && communityEnabled();
-  els.adventureMeta.innerHTML = `${age ? `<span class="adventure-age"><small>Estimated age</small><strong>${escapeHtml(age)} years</strong></span>` : ""}${showPoints ? `<span class="adventure-reward">+${TREE_ADVENTURE_REWARD} points when verified</span>` : ""}`;
-  treeAdventureWrite(TREE_ADVENTURE_ACTIVE_KEY, { target, shownAt: Date.now() });
-  banner.hidden = false;
-  banner.classList.remove("fading-out");
-  updateTreeAdventureDirection();
-  treeAdventureHighlightStart();
-
-  const start = () => {
-    treeAdventureDismiss();
-    treeAdventureWrite(TREE_ADVENTURE_ACTIVE_KEY, { target, startedAt: Date.now() });
-    if (typeof focusOverviewItem === "function") focusOverviewItem("tree", treeHashKey(tree));
-  };
-  const dismiss = () => {
-    treeAdventureWrite(TREE_ADVENTURE_ACTIVE_KEY, { target, status: "dismissed", dismissedAt: Date.now() });
-    treeAdventureDismiss();
-  };
-  els.adventureStart.onclick = start;
-  els.adventureDismiss.onclick = dismiss;
-  return true;
+function treeAdventureDismiss() {
+  if (typeof nearbyCueClear === "function") nearbyCueClear("adventure");
 }
 
 function adventureMaybeShow() {
