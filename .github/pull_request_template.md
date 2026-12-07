@@ -50,7 +50,8 @@
 
 <!-- List every local or on-demand specialist that reviewed this PR. Record the head SHA each one
      reviewed; if you push again, rerun only the affected specialists and update the SHA.
-     Use "not selected" with the reason for any specialist whose risk does not apply.
+     Use "not selected" with the reason for any specialist whose risk does not apply. Selection is the
+     lead's call: "not selected" is a finished state and never holds the PR back from ready.
      An on-demand run can be requested with a PR comment: `@claude review <specialist-name>`. -->
 
 | Specialist | Status | Reviewed SHA | Verdict / link |

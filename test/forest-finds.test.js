@@ -42,6 +42,7 @@ function createElementStub(id = "") {
     addEventListener() {},
     removeEventListener() {},
     setAttribute() {},
+    removeAttribute() {},
     getAttribute() { return null; },
     querySelector() { return null; },
     querySelectorAll() { return []; },
@@ -6825,6 +6826,7 @@ function captureSearchTimers(app) {
   const realSet = app.swapGlobalFunction("setTimeout", (fn) => { armed.set(nextId, fn); return nextId++; });
   const realClear = app.swapGlobalFunction("clearTimeout", (id) => { armed.delete(id); });
   return {
+    pendingCount() { return armed.size; },
     firePending() { const due = [...armed.values()]; armed.clear(); due.forEach((fn) => fn()); },
     restore() { app.swapGlobalFunction("setTimeout", realSet); app.swapGlobalFunction("clearTimeout", realClear); },
   };
@@ -6879,6 +6881,96 @@ test("clearing the search query does not move the camera", () => {
     timers.firePending();
     assert.equal(app.state.viewportAnimationTo, null, "a cleared query starts no camera move");
     assert.deepEqual(app.state.viewport, settled, "the camera stays where the earlier search left it");
+  } finally {
+    timers.restore();
+    app.state.searchScreenOpen = false;
+  }
+});
+
+const viewportTarget = (app) => {
+  const v = app.state.viewportAnimationTo || app.state.viewport;
+  return { scale: v.scale, tx: v.tx, ty: v.ty };
+};
+
+test("typing several search queries within the pause fits the camera once, to the last query's matches", () => {
+  resetSearchData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  addSearchFixtures(app);
+  app.state.searchScreenOpen = true;
+  const timers = captureSearchTimers(app);
+  try {
+    centreViewportOnUser(app);
+    app.searchResultsHtml("oak 1234");
+    timers.firePending();
+    const expected = viewportTarget(app);
+
+    centreViewportOnUser(app);
+    app.state.viewportAnimationTo = null;
+    app.searchResultsHtml("oak");
+    app.searchResultsHtml("oak 9");
+    app.searchResultsHtml("oak 1234");
+    assert.equal(timers.pendingCount(), 1, "the three keystrokes leave a single pending camera fit");
+    assert.equal(app.state.viewportAnimationTo, null, "the camera has not moved before the pause ends");
+    timers.firePending();
+    assert.ok(app.state.viewportAnimationTo, "the camera fit starts once the pause ends");
+    assert.deepEqual(viewportTarget(app), expected, "the fit frames the last query's matches");
+    app.state.viewportAnimationTo = null;
+    timers.firePending();
+    assert.equal(app.state.viewportAnimationTo, null, "no further camera fit follows");
+  } finally {
+    timers.restore();
+    app.state.searchScreenOpen = false;
+  }
+});
+
+test("closing Search before the pause ends drops the camera fit", () => {
+  resetSearchData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  addSearchFixtures(app);
+  centreViewportOnUser(app);
+  app.state.viewportAnimationTo = null;
+  app.state.searchScreenOpen = true;
+  const before = { ...app.state.viewport };
+  const timers = captureSearchTimers(app);
+  try {
+    app.searchResultsHtml("forest");
+    assert.ok(app.state.searchHighlightResults.length, "the query highlights matches");
+    app.state.searchScreenOpen = false;
+    timers.firePending();
+    assert.equal(app.state.viewportAnimationTo, null, "no camera move starts after Search closed");
+    assert.deepEqual(app.state.viewport, before, "the camera stays where it was");
+  } finally {
+    timers.restore();
+    app.state.searchScreenOpen = false;
+  }
+});
+
+test("picking a result before the pause ends keeps the result's own framing, not the search fit", () => {
+  resetSearchData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  addSearchFixtures(app);
+  const timers = captureSearchTimers(app);
+  // Opens the result the way a tap on a row does and lets every pending timer run; `searchFirst`
+  // adds a search whose camera fit is still waiting when the result is picked.
+  const pickAndSettle = (searchFirst) => {
+    timers.firePending();
+    centreViewportOnUser(app);
+    app.state.viewportAnimationTo = null;
+    app.state.searchScreenOpen = true;
+    if (searchFirst) {
+      app.searchResultsHtml("forest");
+      assert.ok(app.state.searchHighlightResults.length > 1, "several matches are highlighted");
+    }
+    const stores = app.searchMapFeatures("village stores")[0];
+    app.openSearchResult(stores.type, stores.key);
+    timers.firePending();
+    return { target: viewportTarget(app), selected: app.state.selected };
+  };
+  try {
+    const alone = pickAndSettle(false);
+    const withPendingFit = pickAndSettle(true);
+    assert.equal(withPendingFit.selected.item.id, "shop-1", "the picked place is selected");
+    assert.deepEqual(withPendingFit.target, alone.target, "the late search fit does not override the result's framing");
   } finally {
     timers.restore();
     app.state.searchScreenOpen = false;
@@ -17209,7 +17301,7 @@ test("a verify of a tree another person had already verified adds both points at
     assert.equal(points("tree:960031"), 2, "confirmed before: the server pays the same two");
     assert.equal(points("tree:960032"), 1, "unchecked: only the verify point");
     assert.equal(app.communityPendingScore({ "tree:1": { id: "old", status: "VERIFIED", ts: 1000 } }, 0).points, 1, "a report saved before this change keeps counting one");
-    assert.equal(app.communityPendingScore({ "tree:1": { id: "a", status: "VERIFIED", adventure: true, others: true, ts: 1000 } }, 0).points, 11, "the adventure's ten plus the confirmation point");
+    assert.equal(app.communityPendingScore({ "tree:1": { id: "a", status: "VERIFIED", adventure: true, others: true, ts: 1000 } }, 0).points, 2, "the adventure counts one verify point plus the confirmation point");
   });
 });
 
@@ -18165,9 +18257,9 @@ test("a Your Finds row explains the points each kind of find earned and what can
   assert.equal(restored.unknown[1], "Confirmed by others");
 });
 
-test("a fresh adventure verify adds ten points before the server knows", () => {
+test("a fresh adventure verify adds one verify point before the server knows", () => {
   const local = { "tree:1": { id: "a", status: "VERIFIED", adventure: true, ts: 1000 } };
-  assert.equal(JSON.stringify(app.communityPendingScore(local, 0)), JSON.stringify({ points: 10, verified: 1 }));
+  assert.equal(JSON.stringify(app.communityPendingScore(local, 0)), JSON.stringify({ points: 1, verified: 1 }));
 });
 
 test("a fresh verify adds a point and a verified count before the server knows", () => {
@@ -18521,19 +18613,19 @@ test("a first verify within range flies a +1 chip from the pressed button to the
   });
 });
 
-test("the first-location adventure earns +10 with a bigger burst, and a new tree earns +1", async () => {
+test("the first-location adventure shows the +1 verify point until the server confirms more, and a new tree earns +1", async () => {
   await withPointsHud(async (fx) => {
     app.pointsHudSync();
     await fx.submit({ target: "tree:1", status: "VERIFIED", adventure: true });
-    assert.deepEqual(chipTexts(fx), ["+10"]);
+    assert.deepEqual(chipTexts(fx), ["+1"]);
     fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-star")).finish();
-    assert.equal(fx.pieces().length, 60, "a bigger burst than the +1's 40 pieces");
+    assert.equal(fx.pieces().length, 40, "the provisional +1 gets the ordinary burst");
     fx.settle();
-    assert.equal(fx.shown(), "10");
+    assert.equal(fx.shown(), "1");
     await fx.submit({ status: "NEW_TREE", target: undefined, tagNumber: "T9" });
     assert.deepEqual(chipTexts(fx), ["+1"]);
     fx.settle();
-    assert.equal(fx.shown(), "11");
+    assert.equal(fx.shown(), "2");
   });
 });
 
@@ -18729,12 +18821,12 @@ test("a verify sends four stars along with the chip, which reach the total as it
   });
 });
 
-test("the first-location adventure sends six stars, all arriving with the chip", async () => {
+test("the first-location adventure sends the ordinary four stars with its provisional +1, all arriving with the chip", async () => {
   await withPointsHud(async (fx) => {
     app.pointsHudSync();
     await fx.submit({ target: "tree:1", status: "VERIFIED", adventure: true });
-    assert.deepEqual(chipTexts(fx), ["+10"]);
-    assert.equal(fx.stars().length, 6);
+    assert.deepEqual(chipTexts(fx), ["+1"]);
+    assert.equal(fx.stars().length, 4);
     const chipDuration = chipAnimations(fx)[0].options.duration;
     starAnimations(fx).forEach((a, i) => assert.ok(Math.abs(a.options.delay + a.options.duration - chipDuration) < 0.001, `star ${i} arrives with the chip`));
     fx.settle();
@@ -18781,7 +18873,7 @@ test("the confetti never exceeds its cap of live pieces, however many bursts lan
     assert.equal(fx.pieces().length, app.POINTS_HUD_MAX_PIECES);
     fx.settle();
     assert.equal(fx.pieces().length, 0, "every piece removes itself");
-    assert.equal(fx.shown(), "30");
+    assert.equal(fx.shown(), "3");
   });
 });
 
@@ -19246,12 +19338,12 @@ test("a celebration cut short after the digits arrived still leaves the accessib
     app.pointsHudSync();
     await fx.submit({ target: "tree:1", status: "VERIFIED", adventure: true });
     fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-star")).finish();
-    fx.step(650); // the digits have reached 15 a moment before the count would have written the accessible text
-    assert.equal(fx.shown(), "15");
+    fx.step(435); // the digits have reached 6 a moment before the count would have written the accessible text
+    assert.equal(fx.shown(), "6");
     assert.equal(fx.accessibleText(), "5 stars");
     app.pointsHudAbort();
-    assert.equal(fx.shown(), "15");
-    assert.equal(fx.accessibleText(), "15 stars", "the accessible total is repainted, not left at the old one");
+    assert.equal(fx.shown(), "6");
+    assert.equal(fx.accessibleText(), "6 stars", "the accessible total is repainted, not left at the old one");
   });
 });
 
@@ -19665,7 +19757,7 @@ test("a sync that changes nothing leaves a running count on its own curve", asyn
     await fx.submit({ target: "tree:1", status: "VERIFIED", adventure: true });
     fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-star")).finish();
     const start = fx.now();
-    const curve = app.pointsHudCountStart(5, 15, start, 700);
+    const curve = app.pointsHudCountStart(5, 6, start, 450);
     const seen = [];
     for (let i = 0; i < 6; i += 1) {
       app.pointsHudSync(); // a refresh that finds the same total, every frame

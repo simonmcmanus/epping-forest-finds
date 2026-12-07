@@ -347,7 +347,9 @@ function communityPendingScore(local, generatedAt = 0, waitingIds = new Set(), o
     if (!entry || entry.counted || entry.far || entry.failed || entry.kind === "place" || entry.kind === "feedback") continue;
     if (!(Math.max(Number(entry.ts) || 0, Number(entry.sentAt) || 0) > generatedAt || waitingIds.has(entry.id))) continue;
     if (entry.status === "VERIFIED") {
-      pending.points += entry.adventure ? COMMUNITY_POINTS.adventure : COMMUNITY_POINTS.verify;
+      // Only the server knows whether an adventure check was an eligible report (+10) or a plain verify (+1),
+      // so the provisional figure counts the verify point and never overstates.
+      pending.points += COMMUNITY_POINTS.verify;
       // Another person had already verified the tree when this report was made (see communitySubmitReport),
       // so the server pays the confirmation point as well. Reports saved before this field existed count one.
       if (entry.others) pending.points += COMMUNITY_POINTS.verifyConfirmed;
@@ -4043,6 +4045,11 @@ function communityClearRemoteEntries() {
   }
   if (changed) communityWriteLocal(local);
   try { localStorage.removeItem(communityScoped(COMMUNITY_LOG_KEY)); } catch {}
+  // The cached score belongs to the account that just left; the next visitor must not see it.
+  try {
+    localStorage.removeItem(communityScoped(COMMUNITY_SCORE_KEY));
+    localStorage.removeItem(communityScoped(COMMUNITY_SCORE_AT_KEY));
+  } catch {}
 }
 
 async function communityRefreshLog() {
@@ -4284,7 +4291,13 @@ async function communityPostLink(deviceId) {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ deviceId }),
+    signal: AbortSignal.timeout(6000),
+  }).catch((error) => {
+    // No answer in time is a failed link, the same as a refusal. Any other failure still throws to the caller.
+    if (error && (error.name === "TimeoutError" || error.name === "AbortError")) return null;
+    throw error;
   });
+  if (!response) return { ok: false, status: 0, error: "" };
   return { ok: response.ok, status: response.status, error: response.ok ? "" : (await response.json().catch(() => ({}))).error || "" };
 }
 

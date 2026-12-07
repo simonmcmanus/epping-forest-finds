@@ -722,3 +722,17 @@ test("the callback refuses to merge when the person is no longer signed in as th
     } finally { login.setStore(null); callback.setStore(null); }
   }, { fetchImpl: providerOk({ sub: "auth0|a", name: "Sam" }) });
 });
+
+test("a sign-in state cookie replayed as the session cookie is not a signed-in account", () => {
+  const saved = { ...process.env };
+  try {
+    Object.assign(process.env, { AUTH0_DOMAIN: "a.example", AUTH0_CLIENT_ID: "id", AUTH0_CLIENT_SECRET: "s", AUTH_SECRET: KEY });
+    const state = auth.sign({ state: "abc", ret: "/community", exp: Date.now() + 1000 }, KEY);
+    assert.strictEqual(auth.sessionFrom({ headers: { cookie: `ff_session=${encodeURIComponent(state)}` } }), null);
+    const real = auth.sign({ sub: "auth0|9", name: "Sam", exp: Date.now() + 1000 }, KEY);
+    assert.strictEqual(auth.sessionFrom({ headers: { cookie: `ff_session=${encodeURIComponent(real)}` } }).sub, "auth0|9");
+  } finally {
+    for (const key of Object.keys(process.env)) if (!(key in saved)) delete process.env[key];
+    Object.assign(process.env, saved);
+  }
+});
