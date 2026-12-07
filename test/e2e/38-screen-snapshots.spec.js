@@ -204,16 +204,16 @@ test.describe("Event snapshots", () => {
     await page.clock.setFixedTime(NOW);
     await mockEventsApi(page, [EVENT]);
     await setup(page);
-    await expect(page.locator("#eventNearbyBanner")).toBeVisible();
+    await expect(page.locator("#inspectorBody .nearest-item.is-cue")).toBeVisible();
   });
 
-  test("snapshot: live event nearby banner", async ({ page }) => {
+  test("snapshot: live event cue on its Nearby row", async ({ page }) => {
     await settle(page);
-    await expect(page).toHaveScreenshot("event-nearby-banner.png", { fullPage: false });
+    await expect(page).toHaveScreenshot("event-nearby-cue.png", { fullPage: false });
   });
 
   test("snapshot: event detail view", async ({ page }) => {
-    await page.locator("#eventNearbyBannerOpen").click();
+    await page.locator("#inspectorBody .nearest-item.is-cue").click();
     await expect(page.locator("#inspectorTitle")).toHaveText(EVENT.name);
     await settle(page);
     await expect(page).toHaveScreenshot("event-detail.png", { fullPage: false });
@@ -223,13 +223,23 @@ test.describe("Event snapshots", () => {
 test.describe("Tree nudge snapshot", () => {
   test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
 
-  test("snapshot: tree nudge card next to an unchecked tree", async ({ page }) => {
-    // The overlay never lands, so the toast shows the pre-feature "+1" chip and no tree carries a cue.
-    await page.route("**/api/community/overlay", (route) => route.abort("failed")); // pre-feature pixels: the overlay never lands, so no tree carries the cue
+  // The tree you are standing next to is the Nearby list's top row, with `neighbours` further trees below it.
+  async function standNextToTheTopTree(page, neighbours, { highValue = false } = {}) {
+    await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
+    // By default the overlay never lands, so no tree carries the high-value cue and the row's only accent is the
+    // nudge's own. With highValue the overlay lands once the test has said which tree one person has already
+    // verified (the top tree), so that tree needs a second check and is high value as well.
+    let giveEntries;
+    const entries = new Promise((resolve) => { giveEntries = resolve; });
+    await page.route("**/api/community/overlay", async (route) => {
+      if (!highValue) return route.abort("failed");
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1750000000000, entries: await entries }) });
+    });
     await setup(page, "/nearby");
     await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault && state.trees.length > 0);
-    // Pin the nearest tree and distance so the card's text is the same on every run.
-    await page.evaluate(() => {
+    if (highValue) giveEntries(await page.evaluate(() => ({ [communityTreeTarget(state.trees[0])]: { s: "verified", n: 1, t: 1 } })));
+    if (highValue) await page.waitForFunction(() => communityOverlay.generatedAt > 0);
+    await page.evaluate((count) => {
       // This snapshot covers the proximity nudge on its own, not the first-location adventure.
       localStorage.setItem("ff-tree-adventure-seen-v1", "1");
       const adventure = document.getElementById("adventureBanner");
@@ -241,12 +251,45 @@ test.describe("Tree nudge snapshot", () => {
       state.userLocation = { ...state.userLocation, accuracy: 8, isDefault: false };
       state.nearestTree = { tree, metres: 6 };
       window.nearestTreesTo = () => [{ tree, metres: 6 }];
+      // Pin the list's rows and distances so the snapshot is the same on every run.
+      const rows = [{ tree, metres: 6 }, ...state.trees.slice(1, 1 + count).map((other, i) => ({ tree: other, metres: 40 + i * 25 }))];
+      window.nearbyTreesWithinDistance = () => rows;
+      window.nearbyCowsWithinDistance = () => [];
+      _overviewItemsCache = null;
+      state.overviewFilters = [];
       communityNudgeCheck();
-    });
-    await expect(page.locator("#communityNudge")).toContainText("You're next to");
+    }, neighbours);
+    await expect(page.locator("#inspectorBody .nearest-item.is-cue .nearest-cue")).toContainText("You're really close");
+    if (highValue) {
+      await page.waitForFunction(() => communityOverlay.generatedAt > 0);
+      await expect(page.locator("#inspectorBody .nearest-item.is-cue.is-high-value")).toHaveCount(1);
+    }
+    // The cue's own 15 s timer must not run out under the screenshot: hold it for the snapshot.
+    await page.evaluate(() => clearTimeout(nearbyCueTimer));
     await settle(page);
-    await expect(page.locator("#communityNudge")).toBeVisible();
-    await expect(page).toHaveScreenshot("tree-nudge.png", { fullPage: false });
+    await expect(page.locator("#inspectorBody .nearest-item.is-cue")).toHaveCount(1);
+  }
+
+  test("snapshot: nearby top row cue for a tree you are really close to", async ({ page }) => {
+    await standNextToTheTopTree(page, 0);
+    await expect(page.locator("#communityNudge")).toHaveCount(0);
+    await expect(page).toHaveScreenshot("tree-nearby-cue.png", { fullPage: false });
+  });
+
+  test("snapshot: nearby list with the cued really-close tree row among other rows", async ({ page }) => {
+    await standNextToTheTopTree(page, 3);
+    // The cued row is one of several ordinary rows, and the first of them.
+    await expect(page.locator("#inspectorBody .nearest-list > li").nth(1).locator(".nearest-item")).toBeVisible();
+    await expect(page.locator("#inspectorBody .nearest-list > li:first-child .nearest-item")).toHaveClass(/is-cue/);
+    await expect(page).toHaveScreenshot("tree-nearby-cue-in-list.png", { fullPage: false });
+  });
+
+  test("snapshot: nearby cue on a really-close tree row that is also a high-value tree", async ({ page }) => {
+    await standNextToTheTopTree(page, 2, { highValue: true });
+    const row = page.locator("#inspectorBody .nearest-list > li:first-child .nearest-item");
+    await expect(row).toHaveClass(/is-high-value/);
+    await expect(row).toHaveClass(/is-cue/);
+    await expect(page).toHaveScreenshot("tree-nearby-cue-high-value.png", { fullPage: false });
   });
 });
 
@@ -268,5 +311,88 @@ test.describe("Free-panned map snapshot", () => {
     await page.waitForFunction(() => state.freePan && !markerGroupingPaused() && mapPinFadeOpacity() === 1 && state.panReach != null && walkingRingOpacity() === 0);
     await settle(page);
     await expect(page).toHaveScreenshot("map-free-pan.png", { fullPage: false });
+  });
+
+  // The same pan behind each panel that keeps the Nearby map underneath: ring faded, recentre shown, panel in place.
+  const panels = [
+    { name: "search", toggle: "#searchToggle", ready: () => state.searchScreenOpen },
+    { name: "settings", toggle: "#settingsToggle", ready: () => state.selected?.type === "settings" },
+    { name: "community", toggle: "#reportToggle", ready: () => state.selected?.type === "community" },
+  ];
+  for (const panel of panels) {
+    test(`snapshot: nearby map panned away behind ${panel.name} with the recentre button`, async ({ page }) => {
+      await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
+      await setup(page, "/nearby");
+      await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault && state.trees.length > 0);
+      await waitForUiToSettle(page);
+      await page.locator(panel.toggle).click();
+      await page.waitForFunction(`(${panel.ready})()`);
+      await waitForUiToSettle(page);
+      const box = await page.locator("#mapCanvas").boundingBox();
+      await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.2);
+      await page.mouse.down();
+      await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.25, { steps: 6 });
+      await page.mouse.up();
+      await expect(page.getByRole("button", { name: "Recentre map" })).toBeVisible();
+      await page.waitForFunction(() => state.freePan && !markerGroupingPaused() && mapPinFadeOpacity() === 1 && state.panReach != null && walkingRingOpacity() === 0);
+      await settle(page);
+      await expect(page).toHaveScreenshot(`map-free-pan-${panel.name}.png`, { fullPage: false });
+    });
+  }
+
+  test("snapshot: selected place panned away with Back to route", async ({ page }) => {
+    await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
+    await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+    await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault && state.trees.length > 0 && selectedCompassTarget());
+    await page.evaluate(() => {
+      state.compassHeading = 90;
+      state.compassHeadingTarget = 90;
+      state.compassLastEventAt = performance.now();
+      alignHeadingUpNavigationViewport({ force: true });
+      requestDraw();
+    });
+    await waitForUiToSettle(page);
+    const box = await page.locator("#mapCanvas").boundingBox();
+    await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.25);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.25, box.y + box.height * 0.3, { steps: 6 });
+    await page.mouse.up();
+    await expect(page.getByRole("button", { name: "Back to route" })).toBeVisible();
+    await page.waitForFunction(() => state.freePan && !markerGroupingPaused() && mapPinFadeOpacity() === 1);
+    await expect(page.locator("#inspector")).toBeVisible();
+    await expect(page.locator("#inspectorTitle")).toContainText(FIXTURE_TREE.commonName);
+    await settle(page);
+    await expect(page).toHaveScreenshot("map-free-pan-selected-place.png", { fullPage: false });
+  });
+
+  test("snapshot: nearby map panned away in 3D with the horizon held", async ({ page }) => {
+    await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
+    await setup(page, "/nearby");
+    await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault && state.trees.length > 0);
+    await waitForUiToSettle(page);
+    await page.evaluate(() => {
+      state.compassHeading = 90;
+      state.compassHeadingTarget = 90;
+      state.compassLastEventAt = performance.now();
+      state.map3dEnabled = true;
+      state.tiltBetaSmoothed = state.tiltBetaTarget = 65;
+      alignHeadingUpNavigationViewport({ force: true });
+      requestDraw();
+    });
+    await page.waitForFunction(() => tiltActive());
+    await waitForUiToSettle(page);
+    const box = await page.locator("#mapCanvas").boundingBox();
+    await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.25);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.4, box.y + box.height * 0.4, { steps: 6 });
+    await page.mouse.up();
+    await expect(page.getByRole("button", { name: "Recentre map" })).toBeVisible();
+    // Zoomed out, so the receding ground the pan holds in perspective is in the frame.
+    await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.3);
+    for (let i = 0; i < 6; i += 1) await page.mouse.wheel(0, 300);
+    await page.waitForFunction(() => state.freePan && tiltActive() && !state.zoomChase && state.viewportAnimationTo == null);
+    await page.waitForFunction(() => state.freePan && tiltActive() && !markerGroupingPaused() && mapPinFadeOpacity() === 1 && state.panReach != null && walkingRingOpacity() === 0);
+    await settle(page);
+    await expect(page).toHaveScreenshot("map-free-pan-3d.png", { fullPage: false });
   });
 });

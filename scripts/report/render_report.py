@@ -177,14 +177,23 @@ def escape(value):
 
 def normalize_findings(report_data):
     """Returns (findings, grazing_finding_or_None) with sequential map
-    numbers assigned in a stable order: businesses, then road/access, then
-    events, then the grazing update last (only if it changed and has a
+    numbers assigned in the order the page and email display them: events
+    ("This week" before "Coming up"), then businesses, then road/access, then
+    the grazing update last (only if it changed and has a
     location worth pinning)."""
     raw = list(report_data.get("findings", []))
     grazing = report_data.get("grazing")
 
-    order_key = {"opening": 0, "closing": 0, "road": 1, "event": 2, "grazing": 3}
-    raw.sort(key=lambda f: order_key.get(f.get("category"), 9))
+    subgroup_order = {key: i for i, (key, _) in enumerate(EVENT_SUBGROUPS)}
+
+    def reading_order(f):
+        category = f.get("category")
+        if category == "event":
+            # An event with no (or an unknown) "when" shows under "This week".
+            return (0, subgroup_order.get(f.get("when"), 0))
+        return ({"opening": 1, "closing": 1, "road": 2, "grazing": 3}.get(category, 9), 0)
+
+    raw.sort(key=reading_order)
 
     grazing_finding = None
     if grazing and grazing.get("moved") and grazing.get("lon") is not None and grazing.get("lat") is not None:
@@ -831,11 +840,11 @@ def render_report(report_data, repo_root):
 
   {map_section}
 
+  {event_section}
+
   {business_section}
 
   {road_section}
-
-  {event_section}
 
   {grazing_section}
 

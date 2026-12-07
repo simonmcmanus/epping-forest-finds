@@ -38,6 +38,32 @@ test.describe("Searching the map", () => {
     await expect(result.locator(":scope > .nearest-icon + .nearest-content")).toBeVisible();
   });
 
+  test("picking a search result dismisses the keyboard by releasing the search field", async ({ page }) => {
+    await page.click("#searchToggle");
+    await page.fill("#mapSearchInput", FIXTURE_PLACE);
+    await page.focus("#mapSearchInput");
+    await expect(page.locator("#mapSearchResults .nearest-item").first()).toContainText(FIXTURE_PLACE);
+    // Record whether the field still holds focus at the moment the place opens; once the
+    // results screen is replaced the field is gone, so the end state alone proves nothing.
+    await page.evaluate(() => {
+      window.__focusWhenOpened = null;
+      const original = window.openSearchResult;
+      window.openSearchResult = function (...args) {
+        window.__focusWhenOpened = document.activeElement === document.getElementById("mapSearchInput");
+        return original.apply(this, args);
+      };
+    });
+
+    // iOS Safari does not move focus to a tapped button, so the field keeps it unless the app
+    // lets go. A scripted click reproduces that (Playwright's own click would focus the button).
+    await page.evaluate(() => document.querySelector("#mapSearchResults .nearest-item").click());
+
+    await page.waitForFunction(
+      () => document.getElementById("inspectorTitle")?.textContent?.includes("Railway Bell")
+    );
+    expect(await page.evaluate(() => window.__focusWhenOpened)).toBe(false);
+  });
+
   test("a place featured in the Ledger links back to its edition", async ({ page }) => {
     await page.click("#searchToggle");
     await page.fill("#mapSearchInput", LEDGER_FEATURED_PLACE);

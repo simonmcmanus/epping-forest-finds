@@ -249,17 +249,20 @@ function tiltHidesWhatIsBehind() {
 // How much the cull of the ground behind the user is applied, 0 (everything shown, as on a free-panned map)
 // to 1 (the first-person cull). It eases between the two over TILT_CULL_EASE_MS instead of flipping with
 // state.freePan, so the labels behind the user fade in as a pan begins and out as the recentre lands rather
-// than popping. Frame time counts at most ~30fps per step; reduced motion switches at once.
+// than popping. Frame time counts at most ~30fps per step. The cull only scales the opacity of the labels
+// behind the user, nothing moves, so reduced motion keeps a shorter linear fade (TILT_CULL_EASE_REDUCED_MS)
+// rather than a one-frame pop; the spatial changes of a pan ending (pivot release, horizon) stay instant.
 const TILT_CULL_EASE_MS = 250;
+const TILT_CULL_EASE_REDUCED_MS = 150;
 let _tiltCullStrength = null;
 let _tiltCullAt = null;
 function tiltBehindCullStrength() {
   const target = tiltHidesWhatIsBehind() ? 1 : 0;
   const now = performance.now();
-  if (_tiltCullStrength == null || prefersReducedMotion()) {
+  if (_tiltCullStrength == null) {
     _tiltCullStrength = target;
   } else if (_tiltCullStrength !== target) {
-    const step = Math.min(Math.max(now - (_tiltCullAt == null ? now : _tiltCullAt), 0), 34) / TILT_CULL_EASE_MS;
+    const step = Math.min(Math.max(now - (_tiltCullAt == null ? now : _tiltCullAt), 0), 34) / (prefersReducedMotion() ? TILT_CULL_EASE_REDUCED_MS : TILT_CULL_EASE_MS);
     _tiltCullStrength = target > _tiltCullStrength ? Math.min(target, _tiltCullStrength + step) : Math.max(target, _tiltCullStrength - step);
     requestDraw();
   }

@@ -494,6 +494,9 @@ remain under their public report URLs. These addresses are built from
 
 ## Sections that are always there
 
+Page section order: map, Events, Businesses, Road and access, Grazing. Events
+come before businesses, and the pin numbers follow that reading order.
+
 Individual editions lead with a small uppercase “Epping Forest Ledger” label
 above a large date headline. The longhorn photograph is a supporting thumbnail
 (152 × 114px on desktop, 88 × 66px on phones), aligned at the top right beside
@@ -630,19 +633,28 @@ still fails. Gate, live wait and dedupe apply unchanged.
   every style inline, no `<style>`, SVG, `data:` URIs, scripts or CSS variables, light colours set
   explicitly on every block so dark-mode clients stay readable, absolute `https` links only, alt text on
   every image. In order it has: the headline and intro, the stat strip, a prominent "Read the full Ledger"
-  button, the map image, every section with every card (events including "coming up" first, then shops and pubs, then road and
-  access, then grazing cattle; the edition page keeps its own order), the app advert, the Sources list, the AI note, a second "Read the full
-  Ledger" button and the single `{{ unsubscribe }}` link. Each card is its headline, its place line and a
+  button, the map image with its caption and link (no list of the map's places under it: the cards are the one
+  listing), every section with every card in reading order (events, "This week" then "Coming up", then shops and pubs,
+  then road and access, then grazing cattle; this is the page order, and older pages that list shops first are still
+  emailed events first), the AI note, a second "Read the full Ledger" button and the single `{{ unsubscribe }}` link.
+  There is no "Take the forest with you" section or early-access link and no Sources list in the email: subscribers
+  have signed up already, and the full Ledger has both. Card chip numbers come from the edition page, so they follow
+  reading order and match the map pins. Each card is its headline, its place line and a
   lead of at most two whole sentences (the first sentence is always kept; the second is dropped if the two
   together pass 300 characters), never the full text. Headlines, section titles and "Read more" links go to
   the section's anchor (`#road`, `#event`, ...) on the edition page; cards have no anchors of their own.
-  The empty "Nothing to report" card has no link. Per-card source links are not repeated; the Sources list
-  and the full text are on the edition page. If the file cannot be read or has none of the expected
+  The empty "Nothing to report" card has no link. Per-card source links are not repeated; sources and the full
+  text are on the edition page. If the file cannot be read or has none of the expected
   sections the short intro-and-link email is sent instead, never a failure.
 - **Map image.** The map in the email is a hosted PNG, `reports/epping-forest-ledger-YYYY-MM-DD-map.png`,
-  linked by absolute URL (inline SVG cannot be emailed). `render_report.py` writes it beside the edition
+  linked by absolute URL (inline SVG cannot be emailed). It is drawn at 3x (about 1440px wide) so it stays sharp on
+  2x phones; pin numbers follow reading order (events "This week" then "Coming up", then businesses, road, grazing)
+  and match the page. `render_report.py` writes it beside the edition
   page using `scripts/report/png_map.py`, which draws the forest outline, towns and numbered pins with the
-  standard library only (no imaging dependency), and the weekly Ledger commits it with the page. When the
+  standard library only (no imaging dependency; text is set in Liberation Sans, committed under
+  `assets/fonts/` with its OFL licence and read by `scripts/report/ttf_glyphs.py`). Town labels move to the
+  first free side of their dot and pins sharing a spot are nudged apart (at most 14 map units, with a short
+  leader), so labels and pins do not cover each other, and the weekly Ledger commits it with the page. When the
   PNG is in the checkout the script also waits for its public URL to return 200 before sending (same
   interval and timeout as the page). Editions published before the PNG existed (for example 2026-11-28)
   have none: the email then omits the image and keeps the full text and the "Read online" link.
@@ -652,7 +664,7 @@ still fails. Gate, live wait and dedupe apply unchanged.
 - **Size cap.** Gmail clips messages near 102KB, so the HTML is kept under `EMAIL_SIZE_CAP` (90,000
   bytes). The concise format is about 25-45KB for every current edition. If an edition ever passed the
   cap, reductions are applied in this fixed order until it fits: headlines only (no leads); then also no
-  stat strip; then also no Sources list; then also no AI note and no map key list; then only the first N
+  stat strip; then also no AI note; then only the first N
   cards of each section (the largest N that fits; the event "This week" / "Coming up" subgroup headings
   are kept unless no card is left under them); and as a final guard no section sub text. Section titles and their links, both "Read the full
   Ledger" buttons, the map image and the unsubscribe link are never dropped. The cap is guaranteed for any

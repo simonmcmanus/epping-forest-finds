@@ -141,7 +141,7 @@ test.describe("the native app shell", () => {
     await expect(page.locator("#refreshAppButton")).toBeHidden();
   });
 
-  test("Community says points stay on this device instead of waiting on a sign-in the app cannot reach", async ({ page }) => {
+  test("Community, signed out in the native app, says points stay on this device instead of waiting on a sign-in the app cannot reach", async ({ page }) => {
     await skipOnboarding(page);
     await mockCowApi(page);
     await runAsNativeApp(page);
@@ -151,6 +151,7 @@ test.describe("the native app shell", () => {
     await page.route("**/api/auth/**", (route) => { identityChecks += 1; return route.abort(); });
     await gotoAndWaitForMap(page, "/community");
     const account = page.locator("#communityAccount");
+    // Signed out by design here: the app cannot reach /api/auth/*, so the signed-out account card is what shows.
     await expect(account).toContainText("Your points stay on this device");
     await expect(account.locator(".is-loading")).toHaveCount(0);
     await expect(account.locator("a[href^='/api/auth/login']")).toHaveCount(0);
