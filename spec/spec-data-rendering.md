@@ -1428,6 +1428,52 @@ Every write to `state.viewport` (scale, `tx`, `ty`), grouped by how it moves the
 
 ---
 
+## Nearby loading hold
+
+A plain Nearby boot used to repaint its list several times (High Beach stand-in, real fix, dataset and tree arrivals).
+`boot()` now holds the list (`beginNearbySkeleton(mode)`, `js/inspector.js`) and the list renders once, at release. (A
+reader's own input during the static hold is applied at once, see below, so that path can render twice.)
+
+- **Where it applies.** Bare `/nearby` (the generated static index, the production entry URL) and an `app.html` launch.
+  Not `/nearby/<slug>/` or `/find/<slug>/` landings, selection hashes, other screens, a non-default-filter static
+  index, or a no-JS visitor.
+- **Static index mode.** The server-rendered list stays on screen (it is the valid default list) with
+  `aria-busy="true"` on `#inspectorBody`; `selectOverview()` rebuilds nothing until release. There is deliberately no
+  visual treatment: JS adds it after first paint, so a dim would flash at boot (and flash for nothing when the rebuild is
+  the same list). No skeleton replaces it, so there is no static, skeleton, list triple jump. If the reader leaves Nearby
+  during the hold (a place, Settings) and returns, the static list is gone, so the mode becomes "skeleton": the skeleton
+  slides in as the screen entry and the one real render still comes on release. `aria-busy` is dropped whenever another
+  screen replaces the body.
+- **Skeleton mode (`app.html`).** A skeleton (`.nearby-skeleton`: rail pills and six shimmering rows, `aria-hidden`, no
+  focusable placeholders, shimmer off under `prefers-reduced-motion`) is painted at first paint with `#inspectorType`
+  reading "Finding places near you…". Its rail, rows and heading match the real list's boxes so the swap does not shift
+  layout (tested). A screen entry (back, Nearby tab) slides it in like any list.
+- **Release (`releaseNearbySkeleton()`).** Once position has settled (a fix, a refusal or no request) and the trees and
+  places have arrived or `NEARBY_SKELETON_TREE_WAIT_MS` (2 s) has passed, the hold ends and the list renders once. The hold
+  lasts that whole span, not only until a fix and data are in, so tree arrival cannot reorder a list already drawn.
+  If a gesture or an open Filters/Search screen makes `selectOverview()` return early, the next call draws the list.
+- **Bound.** `NEARBY_SKELETON_MAX_MS` (8 s) from boot. If the first fix is still on its way the hold stays (boot's own
+  location bound, `BOOT_LOCATION_TIMEOUT_MS`, ends it) and the skeleton becomes the "Requesting your location…" state, so no
+  stand-in list paints only to repaint on the fix; a static list stops dimming but is still not rebuilt. Otherwise it releases.
+- **Explicit changes apply at once, where there is a live list.** On the static index, while Nearby is the active screen,
+  any rendered filter change (a rail tap, Map setup, or a popstate re-apply with `render:true`), a radius pinch or a wheel
+  ends the hold (`endNearbyHoldForInput()`), so the list never ignores the reader's input while GPS is pending. The static
+  list is also marked stale, so the render that follows the input rebuilds it at the new radius or filters. That path can
+  paint once for the input and once more when the fix lands: accepted, since a list at a stale radius would be worse.
+  A skeleton has no list to resize, so it keeps holding and the one real render uses the new filters or radius. Input while another
+  screen (a place, Settings) is open does not touch the hold, so returning to Nearby still gets the one held render.
+  A locate tap ends any hold.
+- **One way out.** `endNearbyHold()` is shared by release, a reader's own locate tap (`locateUser`, not initial),
+  `showNearbyLocatingState()` and boot's error path, and clears `aria-busy`.
+- **No "still loading" copy, on purpose.** `loadMapData()` does not wait on the network (`state.dataLoaded` is true almost
+  at once; datasets arrive incrementally), so the hold can never run out of time with the data unloaded. If it somehow does,
+  the skeleton stays only until the next `selectOverview()` (every dataset arrival calls it) or boot's error path ends it.
+- **Boot failure.** On the production entry (bare `/nearby`, static index) the reader sees boot's "Could not fully load map
+  data" message and nothing is busy; an `app.html` launch ends in the ordinary overview instead (its post-boot render
+  replaces the message). Snapshot: "Nearby, map data failed" (static index).
+- Snapshots (`test/e2e/67-nearby-skeleton.spec.js`): "Nearby, loading skeleton", "Nearby, still locating after the wait",
+  "Nearby, static list held while settling" (needs the build's `nearby-index.html`, as the visual job runs it).
+
 ## Loading Overlay
 
 - `#loadingOverlay` starts `hidden` in `app.html`, so a no-JS visitor or a crawler sees the
@@ -1705,7 +1751,7 @@ The full routing model — the URL for each screen, history entries, back/forwar
 - **The sheet's content does not bounce past its edges, and the heading colour fills in above it.** The scroller (`.inspector-scroll`) sets `overscroll-behavior-y: none`, so a pull-down past the top of the panel stops at the edge instead of rubber-banding. Where a browser still bounces, the area it uncovers above the heading is a band that inherits the title's background, so it matches the grip strip and the heading rather than the white panel behind. Location screens (a tree or place) keep a transparent heading, so their band stays the panel's white.
 - **Nav bar is a fixed bottom tab bar, separate from the inspector sheet.** `<nav class="inspector-actions">` (`app.html`) is a sibling of `#inspector`, not nested inside it — the common pattern in apps like Monzo. On the mobile bottom-sheet layouts (`max-width: 760px` and the landscape `pointer: coarse`/`max-height: 500px` override, `css/map-ui.css`) it is `position: fixed` to the bottom of the screen, its own rounded card with a shadow, 20px corners and a bottom gap of 10px plus `env(safe-area-inset-bottom, 0px)` to clear rounded screens and the home indicator. The inspector sheet reserves the same additional inset in its bottom offset and height budget, retaining its 10px gap above the nav; on desktop it sits in the same spot as a card above the (top-right) inspector panel instead. Either way `#inspector`'s own `top`/`bottom` offset leaves a 10px gap above/below the bar (via the shared `--nav-bar-h` custom property, `css/base.css`) so the two read as distinct panels rather than one tall one. `bestVisibleCanvasRect()`/`inspectorCanvasOverlapRect()` (`js/app.js`) treat the nav bar's footprint as obstructing the map the same as the inspector sheet's — the union of both elements' rects, since the bar is always present regardless of the sheet's own open/minimized state.
 - The active tab (`.screen-active`) is highlighted with the current/reward role (`--current-soft` background, `--current-ink` icon/label, `css/base.css`/`css/inspector.css`), not a solid dark block. `#nearbyToggle` carries `.screen-active`/`aria-current="page"` already in `app.html`'s own markup (the other three carry `aria-current="false"`), rather than only gaining it once `setNavScreenActive(els.nearbyToggle)` (`js/inspector.js`'s `selectOverview()`) runs — Nearby is always the screen a fresh load lands on, so a no-JS visitor or the instant before boot() runs saw a flat, unhighlighted nav row that then visibly changed the moment JS took over. The static page now already looks like the screen it's showing.
-- **The Community tab can wear the signed-in face, and the nav carries the points total.** With Community on, a signed-in person with a usable picture sees it, round (26px, against the 24px line icons, with a -1px margin so the tab keeps its height), in place of the Community tab's people icon (`.nav-avatar` beside the icon, `.has-avatar` on `#reportToggle`; the press and active highlight work as for any icon). Signed out, no picture, a picture that fails to load, the native app or Community off: the standard icon. While a remembered signed-in account has not been confirmed by `/api/auth/me` (online), neither face nor total shows. `#navPoints`, a pill with a small star before the number (a child of the nav card, centred above the Community tab and straddling the card's top edge, 20px high with 0.77rem weight-900 digits, a 1px ring; absolutely positioned, so the tab, the icon and the bar keep their size), shows the person's points from every screen. It never covers the face, the tab or the label, and it takes no taps (a tap goes to what is underneath). The Settings update dot sits at the top-left of its tab, out of the way of a long total growing leftwards. It is muted at 0 and gold from the first point. It is `hidden` in the static markup, so a no-JS visitor sees the nav unchanged. Behaviour, the earn celebration, the identity rule and the announcement are in `spec-community.md` ("Nav avatar and points total"); `js/points-hud.js` owns them and `js/app.js` only calls its init (guarded) and sync at boot and in `applyFeatureGates()`.
+- **The Community tab can wear the signed-in face, and the nav carries the points total.** With Community on, a signed-in person with a usable picture sees it, round (26px, against the 24px line icons, with a -1px margin so the tab keeps its height), in place of the Community tab's people icon (`.nav-avatar` beside the icon, `.has-avatar` on `#reportToggle`; the press and active highlight work as for any icon). Signed out, no picture, a picture that fails to load, the native app or Community off: the standard icon. While a remembered signed-in account has not been confirmed by `/api/auth/me` (online), neither face nor total shows. `#navPoints`, a pill with a small star before the number (a child of the nav card, centred above the Community tab and straddling the card's top edge, 20px high with 0.77rem weight-900 digits, a 1px ring; absolutely positioned, so the tab, the icon and the bar keep their size), shows the person's stars from every screen (the name and icon come from `js/points-currency.js`). It never covers the face, the tab or the label, and it takes no taps (a tap goes to what is underneath). The Settings update dot sits at the top-left of its tab, out of the way of a long total growing leftwards. It is muted at 0 and gold from the first star. It is `hidden` in the static markup, so a no-JS visitor sees the nav unchanged. Behaviour, the earn celebration, the identity rule and the announcement are in `spec-community.md` ("Nav avatar and points total"); `js/points-hud.js` owns them and `js/app.js` only calls its init (guarded) and sync at boot and in `applyFeatureGates()`.
 - **Selection camera timing follows the panel's actual motion.** `zoomToSelection()` and the return-to-Nearby refit (`js/inspector.js`/`js/nav.js`) wait for the inspector's computed `height`/`max-height` transition only when the current CSS has one, matching the inspector event and property rather than accepting a descendant's `transitionend`. Desktop and fixed-height states refit on the next layout frame; the manually resized mobile sheet waits for its height transition, with a timeout guard for interrupted or reduced-motion cases.
 - **Live Nearby updates preserve vertical scroll.** GPS and compass updates refresh the current Nearby list (including category landing lists) without returning the panel to the top. Preservation applies only when Nearby was already displayed; entering from another screen still starts at the top, including non-animated entries and reduced motion.
 - **Inspector screen transitions do not cancel their children.** The outgoing screen slide owns the parent animation and may be cancelled when another screen replaces it, but cleanup must not call `getAnimations()` on the incoming screen: that also finds descendant animations such as the walking-distance chip and cuts their entry reveal short. Nearby reorder transitions are temporary and restore the stylesheet's normal item transition after they finish.

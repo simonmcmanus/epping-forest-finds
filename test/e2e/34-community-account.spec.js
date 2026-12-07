@@ -18,7 +18,7 @@ test.describe("Community sign-in", () => {
       route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ signedIn: false }) })
     );
     await setup(page, "/community");
-    await expect(page.locator("#communityAccount")).toContainText("Sign in to take your points with you");
+    await expect(page.locator("#communityAccount")).toContainText("Sign in to take your stars with you");
     await expect(page.locator("#communityAccount a[href^='/api/auth/login']")).toBeVisible();
     await expect(page.locator(".community-contributions")).toBeVisible();
   });
@@ -330,7 +330,7 @@ test.describe("Community sign-in: history, account switching, storage", () => {
     await expect(page.locator(".community-log-item")).toHaveCount(1);
     me = { signedIn: false };
     await page.reload();
-    await expect(page.locator("#communityAccount")).toContainText("Sign in to take your points with you");
+    await expect(page.locator("#communityAccount")).toContainText("Sign in to take your stars with you");
     await expect(page.locator(".community-log-item")).toHaveCount(0);
     me = { signedIn: true, name: "Alex", account: "acct-bbbb" };
     await page.reload();
@@ -399,7 +399,7 @@ test.describe("Community sign-in: history, account switching, storage", () => {
     expect(bens).not.toBe(primary);
     expect(owners[bens]).toBe("acct-bbbb");
     await expect(page.locator(".community-log-item")).toHaveCount(0);
-    await expect(page.locator(".community-rank-points")).toContainText("0 points");
+    await expect(page.locator(".community-rank-points")).toContainText("0 stars");
     // Requests the old page still had in flight when it reloaded can land at any point, so what the
     // new page asks for is checked from here: clear, make the page ask afresh, and look only at that.
     requested.length = 0;
@@ -523,7 +523,7 @@ test.describe("Community sign-in: history, account switching, storage", () => {
     const whileHeld = await page.evaluate(() => ({ rows: document.querySelectorAll(".community-log-item").length, account: document.getElementById("communityAccount").textContent, header: document.getElementById("inspectorType").textContent }));
     expect(whileHeld.rows).toBe(0);
     expect(whileHeld.account).not.toContain("Sam");
-    expect(whileHeld.header).toBe("Checks, points and new trees");
+    expect(whileHeld.header).toBe("Checks, stars and new trees");
     await expect.poll(() => releases.length).toBeGreaterThan(0);
     hold = false;
     releases.forEach((release) => release());
@@ -666,8 +666,8 @@ test.describe("Community sign-in: history, account switching, storage", () => {
   test("signed out, the title panel keeps the tree and the plain subtitle with no Sign out", async ({ page }) => {
     await page.route(ME_URL, (route) => route.fulfill(json({ signedIn: false })));
     await setup(page, "/community");
-    await expect(page.locator("#communityAccount")).toContainText("Sign in to take your points with you");
-    await expect(page.locator("#inspectorType")).toHaveText("Checks, points and new trees");
+    await expect(page.locator("#communityAccount")).toContainText("Sign in to take your stars with you");
+    await expect(page.locator("#inspectorType")).toHaveText("Checks, stars and new trees");
     await expect(page.locator("#inspectorTitleEmoji img")).toHaveAttribute("src", /tree/);
     await expect(page.locator("#communitySignOut")).toBeHidden();
   });
@@ -716,10 +716,10 @@ test.describe("Community sign-in: history, account switching, storage", () => {
     const merge = page.locator("#settingsMerge");
     await expect(merge).toHaveText("Merge another sign-in");
     await expect(merge).toHaveAttribute("href", "/api/auth/login?return=/settings&merge=1");
-    await expect(page.locator("#settingsAccount")).toContainText("points and devices are now in this account");
+    await expect(page.locator("#settingsAccount")).toContainText("stars and devices are now in this account");
     // Shown once: the outcome cookie is cleared as soon as it has been read.
     expect((await context.cookies()).some((c) => c.name === "ff_merge_result")).toBe(false);
     await page.reload();
-    await expect(page.locator("#settingsAccount")).not.toContainText("points and devices are now in this account");
+    await expect(page.locator("#settingsAccount")).not.toContainText("stars and devices are now in this account");
   });
 });

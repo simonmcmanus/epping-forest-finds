@@ -10,6 +10,10 @@ const POINTS_HUD_COUNT_MS = 450;
 const POINTS_HUD_COUNT_BIG_MS = 700;
 const POINTS_HUD_BUMP_MS = 380;
 const POINTS_HUD_RING_MS = 650;
+const POINTS_HUD_PULSE_MS = 360;
+const POINTS_HUD_STARS = 4;
+const POINTS_HUD_BIG_STARS = 6;
+const POINTS_HUD_STAR_STAGGER_MS = 55;
 const POINTS_HUD_HIGHLIGHT_MS = 1200;
 const POINTS_HUD_ANNOUNCE_DELAY_MS = 60;
 const POINTS_HUD_ANNOUNCE_GAP_MS = 600;
@@ -33,15 +37,15 @@ function pointsHudFormat(value) {
   return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 }
 
-// What a screen reader says for the total: "1 point", "12 points", "1,234 points".
+// What a screen reader says for the total: "1 star", "12 stars", "1,234 stars" (the name comes from js/points-currency.js).
 function pointsHudLabel(value) {
   const n = Math.max(0, Math.floor(Number(value) || 0));
-  return `${pointsHudFormat(n)} ${n === 1 ? "point" : "points"}`;
+  return pointsCurrencyPhrase(n, pointsHudFormat(n));
 }
 
 function pointsHudAnnouncement(points, total) {
   const n = Math.max(0, Math.floor(Number(points) || 0));
-  return `+${n} ${n === 1 ? "point" : "points"}. You have ${pointsHudLabel(total)}.`;
+  return `+${n} ${pointsCurrencyWord(n)}. You have ${pointsHudLabel(total)}.`;
 }
 
 // What a check earned: how far the total rose, never below zero (a re-check of a counted tree, a check from
@@ -115,6 +119,39 @@ function pointsHudFlightKeyframes(from, to) {
     keyframes.push(at(p, 1 - 0.3 * e, 1, popEnd + (1 - popEnd) * t));
   }
   return { keyframes, duration };
+}
+
+// The stars that ride along with the chip: `count` of them leave the button one after another, curve to either
+// side of the chip's line and all reach the points total at the instant the chip does (so each flight is shorter
+// the later it starts). Deterministic, no random numbers. Positions are star centres in viewport pixels.
+function pointsHudStarPlan(count, from, to) {
+  const total = POINTS_HUD_CHIP_POP_MS + POINTS_HUD_CHIP_FLIGHT_MS;
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const distance = Math.hypot(dx, dy) || 1;
+  const nx = -dy / distance;
+  const ny = dx / distance;
+  const stars = [];
+  for (let i = 0; i < count; i += 1) {
+    const side = count > 1 ? i / (count - 1) * 2 - 1 : 0; // -1 .. 1
+    const bow = side * Math.min(60, distance * 0.25) + (i % 2 ? 8 : -8);
+    const cx = (from.x + to.x) / 2 + nx * bow;
+    const cy = (from.y + to.y) / 2 + ny * bow;
+    const delay = POINTS_HUD_CHIP_POP_MS * 0.5 + i * POINTS_HUD_STAR_STAGGER_MS;
+    const duration = total - delay;
+    const at = (t, scale, opacity) => {
+      const u = 1 - t;
+      const x = u * u * from.x + 2 * u * t * cx + t * t * to.x;
+      const y = u * u * from.y + 2 * u * t * cy + t * t * to.y;
+      return { offset: t, opacity, transform: `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%) scale(${scale.toFixed(3)}) rotate(${Math.round(t * 180 * (i % 2 ? 1 : -1))}deg)` };
+    };
+    const visible = Math.min(0.2, 70 / duration); // fully visible about 70 ms into the flight
+    // The effect easing is linear (an eased timeline would delay the fade-in) and the first segment is linear so the star is fully visible almost at once.
+    const first = { ...at(0, 0.5, 0), easing: "linear" };
+    const keyframes = [first, ...[at(visible, 1.15, 1), at(0.5, 1, 1), at(0.85, 0.8, 1)].map((k) => ({ ...k, easing: "ease-in-out" })), at(1, 0.5, 0.9)];
+    stars.push({ delay, duration, keyframes });
+  }
+  return stars;
 }
 
 const pointsHudFrac = (x) => x - Math.floor(x);
@@ -387,6 +424,7 @@ function pointsHudTick() {
     state.anim = null;
     state.countNode = null;
     pointsHudPaint(anim.final);
+    if (anim.final > anim.from) pointsHudPulse(pointsHudParts());
     if (state.releaseCount) { const release = state.releaseCount; state.releaseCount = null; release(); }
     return;
   }
@@ -612,6 +650,8 @@ function pointsHudResolveIdentity() {
 function pointsHudInit() {
   if (pointsHudState.wired || typeof window === "undefined" || typeof window.addEventListener !== "function") return;
   pointsHudState.wired = true;
+  const starSlot = document.querySelector && document.querySelector(`#${POINTS_HUD_ID} .nav-points-star-slot`);
+  if (starSlot) starSlot.innerHTML = pointsCurrencyIconHtml("nav-points-star");
   pointsHudAnnouncer();
   pointsHudSync();
   pointsHudResolveIdentity();
@@ -816,11 +856,40 @@ function pointsHudFly(parts, { n, add, big, sourceEl, release }) {
   chip.className = "community-points-chip points-hud-chip";
   chip.setAttribute("aria-hidden", "true");
   chip.dataset.pointsChip = String(n);
-  chip.textContent = `+${n}`;
+  chip.innerHTML = `+${n}${pointsCurrencyIconHtml("community-points-chip-star")}`;
   layer.appendChild(chip);
   const { keyframes, duration } = pointsHudFlightKeyframes(from, to);
   const animation = pointsHudAnimate(chip, keyframes, { duration, easing: "linear", fill: "both" });
   pointsHudRun(animation, { node: chip, release, done: () => pointsHudLand({ n, add, big }) });
+  pointsHudStars(layer, { count: big ? POINTS_HUD_BIG_STARS : POINTS_HUD_STARS, from, to });
+}
+
+// Stars travel with the chip and arrive with it. Each removes itself when it finishes or is cancelled.
+function pointsHudStars(layer, { count, from, to }) {
+  for (const star of pointsHudStarPlan(count, from, to)) {
+    const node = document.createElement("span");
+    node.className = "points-hud-star";
+    node.setAttribute("aria-hidden", "true");
+    node.textContent = "\u2605";
+    layer.appendChild(node);
+    const animation = pointsHudAnimate(node, star.keyframes, { duration: star.duration, delay: star.delay, easing: "linear", fill: "both" });
+    pointsHudRun(animation, { node, release: pointsHudHold() });
+  }
+}
+
+// The score text swells and glows for a moment. It is called when the chip lands and again when the count-up
+// settles on the final value, so the number pulses on impact and as it arrives.
+function pointsHudPulse(parts) {
+  if (!parts || !parts.num || typeof parts.num.animate !== "function") return;
+  const animation = parts.num.animate(
+    [
+      { transform: "scale(1)", textShadow: "0 0 0 rgba(224, 168, 32, 0)" },
+      { transform: "scale(1.45)", textShadow: "0 0 8px rgba(224, 168, 32, 0.95)", offset: 0.4 },
+      { transform: "scale(1)", textShadow: "0 0 0 rgba(224, 168, 32, 0)" },
+    ],
+    { duration: POINTS_HUD_PULSE_MS, easing: "cubic-bezier(0.2, 0.8, 0.3, 1)" },
+  );
+  pointsHudRun(animation, { release: pointsHudHold() });
 }
 
 // The chip has arrived: the points it carried now count in the number.
@@ -830,6 +899,7 @@ function pointsHudLand({ n, add, big }) {
   const parts = pointsHudParts();
   if (!parts || parts.root.hidden) { pointsHudSync(); return; }
   pointsHudBump(parts);
+  pointsHudPulse(parts);
   pointsHudRing(parts);
   pointsHudBurst(parts, n);
   pointsHudCountTo(pointsHudHeldTarget(), big);
