@@ -182,6 +182,107 @@ class PlacementTests(unittest.TestCase):
                                  f"pin {pin['number']} covers {label['name']}")
 
 
+class PinSpacingTests(unittest.TestCase):
+    """Pin discs never overlap each other, and a moved pin stays attached to its point."""
+
+    def setUp(self):
+        self.proj = MapProjection()
+        x1, y1 = self.proj.search_area_corners()[0]
+        x2, y2 = self.proj.search_area_corners()[2]
+        self.mid = ((x1 + x2) / 2, (y1 + y2) / 2)
+        self.bounds = (x1 * png_map.SCALE, y1 * png_map.SCALE, x2 * png_map.SCALE, y2 * png_map.SCALE)
+
+    def test_two_pins_closer_than_two_disc_radii_do_not_overlap_and_stay_within_the_cap(self):
+        mx, my = self.mid
+        pins = [{"number": 6, "category": "event", "x": mx, "y": my},
+                {"number": 11, "category": "event", "x": mx + 8, "y": my}]
+        layout = png_map.layout_map(self.proj, pins)
+        a, b = layout["pins"]
+        gap = math.hypot(a["cx"] - b["cx"], a["cy"] - b["cy"])
+        self.assertGreater(gap, a["radius"] + b["radius"], "pin discs do not overlap")
+        for pin in layout["pins"]:
+            drift = math.hypot(pin["cx"] - pin["x"], pin["cy"] - pin["y"]) / png_map.SCALE
+            self.assertLessEqual(drift, png_map.PIN_NUDGE_MAX + 1e-6)
+
+    def test_a_pin_at_the_edge_of_the_search_area_is_placed_fully_inside_it(self):
+        mx, my = self.mid
+        left = self.bounds[0] / png_map.SCALE
+        pins = [{"number": 1, "category": "event", "x": left, "y": my}]
+        pin = png_map.layout_map(self.proj, pins)["pins"][0]
+        r = pin["radius"]
+        self.assertGreaterEqual(pin["cx"] - r, self.bounds[0] - 1e-6)
+        self.assertLessEqual(pin["cx"] + r, self.bounds[2] + 1e-6)
+        self.assertGreaterEqual(pin["cy"] - r, self.bounds[1] - 1e-6)
+        self.assertLessEqual(pin["cy"] + r, self.bounds[3] + 1e-6)
+        self.assertLessEqual(math.hypot(pin["cx"] - pin["px"], pin["cy"] - pin["py"]) / png_map.SCALE,
+                             png_map.PIN_NUDGE_MAX + 1e-6)
+
+
+class KerningTests(unittest.TestCase):
+    def setUp(self):
+        self.font = ttf_glyphs.TrueTypeFont.load(png_map.FONT_PATH)
+
+    def test_known_pairs_tighten(self):
+        for pair in ("AV", "LT", "TA"):
+            self.assertLess(self.font.kerning(pair[0], pair[1]), 0, pair)
+        self.assertEqual(self.font.kerning("E", "E"), 0)
+
+    def test_set_text_is_narrower_than_the_sum_of_its_advances(self):
+        width, _ = png_map.text_size("AV", 100)
+        plain = (self.font.advance("A") + self.font.advance("V")) * 100 / self.font.units_per_em
+        self.assertLess(width, plain)
+
+    def test_a_font_without_a_kern_table_is_set_with_no_kerning(self):
+        font = ttf_glyphs.TrueTypeFont(png_map.FONT_PATH.read_bytes())  # a private copy, not the shared cached font
+        self.assertLess(font.kerning("A", "V"), 0)
+        font.tables.pop("kern")
+        font._kern = None
+        self.assertEqual(font.kerning("A", "V"), 0)
+
+
+class CanvasTextTests(unittest.TestCase):
+    def test_a_label_running_past_the_right_edge_is_clipped_not_wrapped(self):
+        bg, ink = png_map.BACKGROUND, png_map.INK_SOFT
+        wide = png_map.Canvas(60, 40, bg)
+        wide.text(70, 20, "EPPING", png_map.LABEL_EM, ink)
+        self.assertEqual(len(wide.px), 60 * 40 * 3)
+        reference = png_map.Canvas(200, 40, bg)
+        reference.text(70, 20, "EPPING", png_map.LABEL_EM, ink)
+        for y in range(40):
+            self.assertEqual(bytes(wide.px[y * 60 * 3:(y + 1) * 60 * 3]),
+                             bytes(reference.px[y * 200 * 3:y * 200 * 3 + 60 * 3]), f"row {y}")
+        # nothing wrapped onto the left edge
+        self.assertTrue(all(tuple(wide.px[(y * 60) * 3:(y * 60) * 3 + 3]) == bg for y in range(40)))
+
+    def test_a_label_off_every_edge_does_not_raise(self):
+        canvas = png_map.Canvas(30, 30, png_map.BACKGROUND)
+        for cx, cy in ((-20, 15), (50, 15), (15, -5), (15, 40)):
+            canvas.text(cx, cy, "WALTHAM", png_map.LABEL_EM, png_map.INK_SOFT)
+        self.assertEqual(len(canvas.px), 30 * 30 * 3)
+
+
+class GlyphCacheTests(unittest.TestCase):
+    def test_the_same_label_twice_gives_identical_bytes_and_the_repeat_is_not_slower(self):
+        import time
+        runs = []
+        for _ in range(2):
+            canvas = png_map.Canvas(500, 80, png_map.BACKGROUND)
+            t0 = time.perf_counter()
+            canvas.text(250, 40, "WALTHAM ABBEY", 37, png_map.INK_SOFT)  # an em size no other test uses
+            runs.append((time.perf_counter() - t0, bytes(canvas.px)))
+        self.assertEqual(runs[0][1], runs[1][1])
+        self.assertLess(runs[1][0], runs[0][0] * 0.8, "a repeated label reuses cached glyph shapes")
+
+    def test_the_font_is_parsed_once_per_file_and_glyphs_are_kept_for_reuse(self):
+        self.assertIs(ttf_glyphs.TrueTypeFont.load(png_map.FONT_PATH), ttf_glyphs.TrueTypeFont.load(png_map.FONT_PATH))
+        canvas = png_map.Canvas(300, 60, png_map.BACKGROUND)
+        canvas.text(150, 30, "LOUGHTON", png_map.LABEL_EM, png_map.INK_SOFT)
+        held = ttf_glyphs.cache_sizes()[1]
+        self.assertGreaterEqual(held, 6)
+        canvas.text(150, 30, "LOUGHTON", png_map.LABEL_EM, png_map.INK_SOFT)
+        self.assertEqual(ttf_glyphs.cache_sizes()[1], held, "a repeated label adds nothing new")
+
+
 class BackfillTests(unittest.TestCase):
     """An edition published without its map picture gets one that matches the page's own map."""
 

@@ -3,13 +3,16 @@ Minimal TrueType (glyf outline) reader and anti-aliased glyph rasteriser, standa
 library only, so the weekly job needs no imaging dependency to draw the email map's
 text. Reads head, maxp, loca, glyf, cmap (format 4), hhea and hmtx; flattens
 quadratic contours to polylines; fills them with the nonzero rule at sub-row precision.
-Kerning and hinting are ignored (the map text is short, upper-case labels and digits).
+Pair kerning is read from the 'kern' table (format 0 subtables); a font without one is set
+unkerned. Hinting is ignored.
 """
 import math
 import struct
 from pathlib import Path
 
 SUBROWS = 8
+_FONTS = {}
+_MASKS = {}
 
 
 class TrueTypeFont:
@@ -42,10 +45,15 @@ class TrueTypeFont:
         if self.cap_height <= 0:
             self.cap_height = round(self.units_per_em * 0.7)
         self._outlines = {}
+        self._kern = None
 
     @classmethod
     def load(cls, path):
-        return cls(Path(path).read_bytes())
+        """Parsed font for `path`, read once per file path and reused."""
+        key = str(Path(path).resolve())
+        if key not in _FONTS:
+            _FONTS[key] = cls(Path(path).read_bytes())
+        return _FONTS[key]
 
     def _read_cmap(self):
         data = self.data
@@ -91,6 +99,38 @@ class TrueTypeFont:
         glyph = self.glyph_index(char)
         metric = min(glyph, self.num_hmetrics - 1)
         return struct.unpack_from(">H", self.data, self.tables["hmtx"][0] + 4 * metric)[0]
+
+    def kerning(self, left, right):
+        """Horizontal pair adjustment in font units (negative tightens; 0 when the font has no kern table)."""
+        if self._kern is None:
+            self._kern = self._read_kern()
+        return self._kern.get((self.glyph_index(left), self.glyph_index(right)), 0)
+
+    def _read_kern(self):
+        pairs = {}
+        table = self.tables.get("kern")
+        if not table:
+            return pairs
+        data, pos = self.data, table[0]
+        try:
+            version, count = struct.unpack_from(">HH", data, pos)
+            if version != 0:
+                return pairs
+            pos += 4
+            for _ in range(count):
+                _, length, coverage = struct.unpack_from(">HHH", data, pos)
+                if coverage >> 8 == 0 and coverage & 1 and not coverage & 4:
+                    n_pairs = struct.unpack_from(">H", data, pos + 6)[0]
+                    for i in range(n_pairs):
+                        a, b, value = struct.unpack_from(">HHh", data, pos + 14 + 6 * i)
+                        if coverage & 8:
+                            pairs[(a, b)] = value
+                        else:
+                            pairs[(a, b)] = pairs.get((a, b), 0) + value
+                pos += length
+        except struct.error:
+            return pairs
+        return pairs
 
     # glyph outlines -------------------------------------------------------
     def _raw_contours(self, glyph, depth=0):
@@ -255,3 +295,20 @@ def coverage(polys, subrows=SUBROWS):
                 cover[(xx, row)] = cover.get((xx, row), 0.0) + 1 / subrows
             cover[(ib, row)] = cover.get((ib, row), 0.0) + (b - ib) / subrows
     return {k: min(1.0, v) for k, v in cover.items() if v > 0}
+
+
+def glyph_mask(font, char, scale, steps, fx, fy):
+    """Coverage of `char` at `scale` pixels per font unit with its origin at the sub-pixel
+    offset (fx, fy) inside pixel (0, 0) (baseline at y = fy, y down). Cached per font, character,
+    size and offset, so repeated labels reuse the rasterised glyph; shift it by whole pixels to place it."""
+    key = (id(font), char, scale, steps, fx, fy)
+    mask = _MASKS.get(key)
+    if mask is None:
+        polys = [[(fx + x * scale, fy - y * scale) for x, y in poly] for poly in font.outline(char, steps)]
+        mask = _MASKS[key] = tuple(coverage(polys).items())
+    return mask
+
+
+def cache_sizes():
+    """(fonts parsed, glyph masks held) -- for tests and diagnostics."""
+    return len(_FONTS), len(_MASKS)
