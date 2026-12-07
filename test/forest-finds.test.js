@@ -987,6 +987,18 @@ globalThis.__forestFindsTest = {
   communityPlaceStatusDetailHtml,
   communityOverlay,
   communityWriteLocal,
+  communityIsMovedEntry,
+  communityStatusRowState,
+  communityMovedVerifyState,
+  communityMovedFigureLayout,
+  communityMovedFigureHtml,
+  communityMovedBlockHtml,
+  communityMovedReports,
+  communityMovedOffers,
+  communityReportedHereEntries,
+  communityMapMarks,
+  communityMarkLocation,
+  COMMUNITY_MOVED_COPY,
   communityHighValueKind,
   communityHighValueNote,
   communitySubmitReport,
@@ -20732,6 +20744,227 @@ test("E2E specs pin no literal computed colour or length outside the focus-ring 
     });
   }
   assert.deepEqual(offenders, [], `literal computed CSS in E2E specs:\n${offenders.join("\n")}`);
+});
+
+// --- A tree people say has moved: the reported spot beside the official record, and the +10 to verify it ---
+const MOVED_LISTED = { latitude: 51.66, longitude: 0.04 };
+const MOVED_REPORTED = { latitude: MOVED_LISTED.latitude + 120 / 110540, longitude: MOVED_LISTED.longitude };
+const MOVED_TARGET = "tree:960100";
+function movedEntry(extra = {}) {
+  return { s: "questioned", st: "MOVED", n: 2, t: 1, tlat: MOVED_LISTED.latitude, tlon: MOVED_LISTED.longitude, lat: MOVED_REPORTED.latitude, lon: MOVED_REPORTED.longitude, ...extra };
+}
+function withMovedTree(fn, { at = MOVED_REPORTED, minutes = 5, entry = movedEntry() } = {}) {
+  const savedTrees = app.state.trees;
+  const tree = { recordNumber: "960100", commonName: "Oak", ...makePoint(app, MOVED_LISTED.latitude, MOVED_LISTED.longitude) };
+  app.state.trees = [tree];
+  const done = () => { app.state.trees = savedTrees; };
+  let result;
+  try {
+    result = withWalker(() => {
+      if (app.state.userLocation) app.state.userLocation.accuracy = 8;
+      setCommunityOverlay(5, { [MOVED_TARGET]: entry });
+      return fn(tree);
+    }, { at, minutes });
+  } catch (error) {
+    done();
+    throw error;
+  }
+  if (result && typeof result.then === "function") return result.finally(done);
+  done();
+  return result;
+}
+
+test("a tree people say is somewhere else is the top check for a walker who has not reported on it, within reach of the reported spot", () => {
+  const base = { enabled: true, target: MOVED_TARGET, loaded: true, entry: movedEntry(), reported: false };
+  const kind = (over) => app.communityHighValueKind({ ...base, ...over });
+  assert.equal(kind({}), "moved");
+  assert.equal(kind({ inReach: true }), "moved");
+  assert.equal(kind({ inReach: false }), "", "out of the walker's reach, like an unchecked tree");
+  assert.equal(kind({ reported: true }), "", "its author, or anyone who reported on it, cannot earn it");
+  assert.equal(kind({ loaded: false }), "");
+  assert.equal(kind({ enabled: false }), "");
+  assert.equal(kind({ entry: movedEntry({ lat: undefined, lon: undefined }) }), "", "with no reported spot it is an ordinary questioned tree");
+  assert.equal(kind({ entry: { s: "questioned", st: "NOT_HERE", n: 2 } }), "", "other questions are unchanged");
+  assert.equal(kind({ entry: { s: "verified", n: 1 } }), "second", "and so are the other kinds");
+});
+
+test("a moved tree's gold marks the reported spot and its Nearby row, never the official pin, and the card keeps its own wording", () => {
+  withMovedTree((tree) => {
+    assert.equal(app.communityTreeHighValue(tree), "", "the register pin is not marked");
+    assert.equal(app.communitySelectedTreeHighValue(tree), "", "nor is the open tree's pin");
+    assert.ok(app.communityNearestRowStateClass("tree", tree).includes("is-moved-offer"), "the row is the offer");
+    assert.ok(visibleTextOf(app.communityNearestClueSlotHtml("tree", tree)).includes("Reported here"), "in words as well as colour");
+    assert.ok(visibleTextOf(app.communityNearestClueSlotHtml("tree", tree)).includes("+10"), "with the prize");
+    assert.ok(!app.communitySectionHtml(tree).includes("community-check-high-value"), "the check card is for the listed spot");
+  });
+});
+
+test("verifying the new location counts only within 10 m of the reported spot with a fix accurate to 30 m", () => {
+  const state = (metres, accuracy) => app.communityMovedVerifyState(metres, accuracy).state;
+  assert.equal(state(NaN, 5), "none", "no position");
+  assert.equal(state(10, 30), "near", "the edges count");
+  assert.equal(state(10.5, 5), "far");
+  assert.equal(state(400, 5), "far");
+  assert.equal(state(4, 31), "poor", "close, but a fix too coarse to stand on the spot");
+  assert.equal(state(4, undefined), "poor");
+  assert.equal(app.communityMovedVerifyState(250, 5).metres, 250);
+});
+
+test("the figure puts north up, scales both spots to fit and names itself for assistive technology", () => {
+  const box = { width: 300, height: 140, padX: 64, padY: 44 };
+  const within = (p) => p.x >= box.padX - 0.5 && p.x <= box.width - box.padX + 0.5 && p.y >= box.padY - 0.5 && p.y <= box.height - box.padY + 0.5;
+  const north = app.communityMovedFigureLayout(51.66, 0.04, 51.66 + 100 / 110540, 0.04);
+  assert.ok(north.reported.y < north.listed.y, "north of the listed spot is higher up the picture");
+  assert.equal(north.reported.x, north.listed.x);
+  assert.equal(north.direction, "north");
+  assert.ok(within(north.reported) && within(north.listed), "both spots fit");
+  assert.ok(Math.abs(north.metres - 100) < 1);
+  const east = app.communityMovedFigureLayout(51.66, 0.04, 51.66, 0.04 + 60 / (111320 * Math.cos(51.66 * Math.PI / 180)));
+  assert.ok(east.reported.x > east.listed.x && east.reported.y === east.listed.y, "east is to the right");
+  assert.equal(east.direction, "east");
+  const southWest = app.communityMovedFigureLayout(51.66, 0.04, 51.66 - 300 / 110540, 0.04 - 400 / (111320 * Math.cos(51.66 * Math.PI / 180)));
+  assert.ok(southWest.reported.x < southWest.listed.x && southWest.reported.y > southWest.listed.y);
+  assert.ok(within(southWest.reported) && within(southWest.listed), "a long diagonal still fits");
+  assert.equal(southWest.direction, "south-west");
+  assert.ok(Math.abs(southWest.metres - 500) < 5);
+  const same = app.communityMovedFigureLayout(51.66, 0.04, 51.66, 0.04);
+  assert.deepEqual(same.listed, same.reported, "no distance, one point in the middle");
+  const html = app.communityMovedFigureHtml({ target: MOVED_TARGET, tlat: 51.66, tlon: 0.04, lat: 51.66 + 100 / 110540, lon: 0.04 });
+  assert.match(html, /role="img"/);
+  assert.match(html, /aria-labelledby="communityMovedFig[\w-]+-t communityMovedFig[\w-]+-d"/);
+  assert.ok(visibleTextOf(html).includes("100 m to the north"), "the description gives the distance and way");
+  assert.ok(visibleTextOf(html).includes("Listed spot") && visibleTextOf(html).includes("Reported spot"));
+});
+
+test("a moved tree's block explains it, shows both spots and offers 'Verify the new location' with its +10 stars to someone who has not reported", () => {
+  withMovedTree((tree) => {
+    const html = app.communityMovedBlockHtml(MOVED_TARGET);
+    const text = visibleTextOf(html).replace(/\s+/g, " ");
+    assert.ok(text.includes("Questioned by the community"));
+    assert.ok(text.includes("People say this tree is at a different place from where the register has it."));
+    assert.ok(text.includes("about 120 m to the north"), text);
+    assert.ok(text.includes("2 people have reported it"));
+    assert.ok(text.includes("The official record is unchanged."));
+    assert.ok(text.includes("See the reported spot") && text.includes("Open in Maps"));
+    assert.ok(text.includes("Verify the new location"));
+    assert.ok(text.includes("+10") && text.includes("stars"), "the gold chip uses the currency word");
+    assert.match(html, /<svg class="community-moved-fig"/);
+    assert.ok(!text.includes("confirmed it at the reported spot"), "no confirmations yet");
+    app.communityOverlay.entries[MOVED_TARGET] = movedEntry({ mv: 3 });
+    app.communityRefreshStatusSlots();
+    assert.ok(visibleTextOf(app.communityMovedBlockHtml(MOVED_TARGET)).includes("3 people have confirmed it at the reported spot"));
+    // The walker has reported on the tree (as its author, say): no action to verify it.
+    app.communityWriteLocal({ [MOVED_TARGET]: { id: "mine", status: "MOVED", ts: 1, lat: MOVED_REPORTED.latitude, lon: MOVED_REPORTED.longitude } });
+    assert.ok(!visibleTextOf(app.communityMovedBlockHtml(MOVED_TARGET)).includes("Verify the new location"));
+    app.communityWriteLocal({ [MOVED_TARGET]: { id: "mine", status: "MOVED_CONFIRMED", ts: 1 } });
+    assert.ok(visibleTextOf(app.communityMovedBlockHtml(MOVED_TARGET)).includes("You reported: I can see it at the reported spot"));
+    assert.ok(!app.communityBadgeHtml(movedEntry()).includes("community-badge"), "the card does not repeat the block");
+  });
+});
+
+test("a walker far from the reported spot is told to walk there, with the distance, and a walker at it can verify", () => {
+  withMovedTree(() => {
+    const guide = () => visibleTextOf(app.communityMovedBlockHtml(MOVED_TARGET)).replace(/\s+/g, " ");
+    assert.ok(guide().includes("You're at the reported spot. You can verify it now."), "standing at the reported spot");
+    assert.doesNotMatch(app.communityMovedBlockHtml(MOVED_TARGET), /community-moved-verify-btn"[^>]*aria-disabled/);
+  });
+  withMovedTree(() => {
+    const html = app.communityMovedBlockHtml(MOVED_TARGET);
+    assert.match(visibleTextOf(html).replace(/\s+/g, " "), /Walk to the reported spot to verify it, 12[01] m away/, "at the listed spot, about 120 m from the reported one");
+    assert.match(html, /community-moved-verify-btn"[^>]*aria-disabled="true"/, "the action is inert until a tap would count");
+  }, { at: MOVED_LISTED });
+  withMovedTree(() => {
+    assert.ok(visibleTextOf(app.communityMovedBlockHtml(MOVED_TARGET)).includes("Turn on location, then walk to the reported spot to verify it"));
+  }, { at: null });
+});
+
+test("verifying a moved tree sends MOVED_CONFIRMED with the listed spot as the target and the walker's own fix, and counts the +10 at once", async () => {
+  await withMovedTree(async () => {
+    const sent = [];
+    const realAdd = app.swapGlobalFunction("outboxAdd", async (item) => { sent.push(item); return {}; });
+    const realFlush = app.swapGlobalFunction("outboxFlush", async () => {});
+    try {
+      const record = await app.communitySubmitReport({ kind: "tree", target: MOVED_TARGET, status: "MOVED_CONFIRMED", targetLat: MOVED_LISTED.latitude, targetLon: MOVED_LISTED.longitude, accuracy: 8 });
+      assert.equal(sent.length, 1);
+      const payload = JSON.parse(JSON.stringify(sent[0].payload));
+      assert.equal(sent[0].url, "/api/community/report");
+      assert.equal(payload.kind, "tree");
+      assert.equal(payload.target, MOVED_TARGET);
+      assert.equal(payload.status, "MOVED_CONFIRMED");
+      assert.equal(payload.targetLat, MOVED_LISTED.latitude, "the listed position, as the report's target");
+      assert.equal(payload.targetLon, MOVED_LISTED.longitude);
+      assert.ok(Math.abs(payload.lat - MOVED_REPORTED.latitude) < 1e-5 && Math.abs(payload.lon - MOVED_REPORTED.longitude) < 1e-5, "the walker's own fix");
+      assert.equal(payload.accuracy, 8);
+      assert.ok(!("newLat" in payload) && !("newLon" in payload), "it never claims a new position");
+      assert.ok(payload.id && payload.deviceId);
+      assert.ok(!record.far, "made at the reported spot");
+      assert.ok(Math.abs(record.lat - MOVED_REPORTED.latitude) < 1e-5, "marked on the map where the walker stood");
+      assert.equal(app.communityPendingScore({ [MOVED_TARGET]: record }, 0).points, app.COMMUNITY_POINTS.movedConfirm);
+      assert.equal(app.COMMUNITY_POINTS.movedConfirm, require("../netlify/functions/lib/community-points.js").POINTS.movedConfirm, "the same figure as the server pays");
+      assert.equal(app.communityStatusRowState("MOVED_CONFIRMED"), "verified", "a confirmation is a positive report");
+      assert.equal(app.communityMapMarks({ ownOnly: true }).find((m) => m.key === MOVED_TARGET).kind, "verified");
+    } finally {
+      app.swapGlobalFunction("outboxAdd", realAdd);
+      app.swapGlobalFunction("outboxFlush", realFlush);
+    }
+  });
+});
+
+test("a confirmation from outside the 10 m zone, or with a coarse fix, is saved but earns nothing", async () => {
+  const attempt = async (at, accuracy) => {
+    let record;
+    await withMovedTree(async () => {
+      const realAdd = app.swapGlobalFunction("outboxAdd", async () => ({}));
+      const realFlush = app.swapGlobalFunction("outboxFlush", async () => {});
+      try {
+        record = await app.communitySubmitReport({ kind: "tree", target: MOVED_TARGET, status: "MOVED_CONFIRMED", targetLat: MOVED_LISTED.latitude, targetLon: MOVED_LISTED.longitude, accuracy });
+      } finally {
+        app.swapGlobalFunction("outboxAdd", realAdd);
+        app.swapGlobalFunction("outboxFlush", realFlush);
+      }
+    }, { at });
+    return record;
+  };
+  const far = await attempt(MOVED_LISTED, 5);
+  assert.equal(far.far, true);
+  assert.equal(app.communityPendingScore({ [MOVED_TARGET]: far }, 0).points, 0);
+  const coarse = await attempt(MOVED_REPORTED, 60);
+  assert.equal(coarse.far, true, "a fix coarser than 30 m cannot stand on the spot");
+});
+
+test("a moved tree is listed in Nearby where people say it is when the walker is nearer to that spot, and only for someone who has not reported", () => {
+  withMovedTree((tree) => {
+    const around = (entries, at = MOVED_REPORTED) => app.communityReportedHereEntries(entries, at.latitude, at.longitude, 600);
+    const plain = { kind: "tree", type: "tree", item: tree, metres: 120 };
+    const listed = around([plain]);
+    assert.equal(listed.length, 1);
+    assert.equal(listed[0].reportedHere.latitude, MOVED_REPORTED.latitude);
+    assert.ok(listed[0].metres < 1, "its distance is measured to the reported spot");
+    assert.equal(plain.metres, 120, "the cached list's own entry is never edited");
+    const added = around([]);
+    assert.equal(added.length, 1, "added when only the reported spot is inside the radius");
+    assert.equal(added[0].item, tree);
+    const small = app.communityReportedHereEntries([], MOVED_REPORTED.latitude, MOVED_REPORTED.longitude, 50);
+    assert.equal(small.length, 1);
+    assert.equal(app.communityReportedHereEntries([], MOVED_REPORTED.latitude + 0.01, MOVED_REPORTED.longitude, 600).length, 0, "out of the radius");
+    const nearerListed = [{ kind: "tree", type: "tree", item: tree, metres: 5 }];
+    assert.equal(app.communityReportedHereEntries(nearerListed, MOVED_LISTED.latitude, MOVED_LISTED.longitude, 600)[0].reportedHere, undefined, "nearer the listed spot: the plain row stays");
+    app.communityWriteLocal({ [MOVED_TARGET]: { id: "mine", status: "MOVED", ts: 1 } });
+    assert.equal(around([]).length, 0, "someone who has reported on the tree is not offered it");
+  });
+});
+
+test("the Community screen marks a moved tree at its reported spot, as 'Reported here', and tapping it opens the tree", () => {
+  withMovedTree((tree) => {
+    const marks = app.communityMapMarks();
+    const mark = marks.find((m) => m.kind === "moved");
+    assert.ok(mark, "a mark at the reported spot");
+    assert.equal(mark.lat, MOVED_REPORTED.latitude);
+    assert.equal(mark.lon, MOVED_REPORTED.longitude);
+    assert.equal(app.communityMapMarks({ ownOnly: true }).some((m) => m.kind === "moved"), false, "the framing of a walker's own marks leaves it out");
+    assert.equal(app.communityMarkLocation(mark).item, tree);
+    assert.equal(app.COMMUNITY_MOVED_COPY.reportedHere, "Reported here");
+  });
 });
 
 runRegisteredTests().catch((error) => {

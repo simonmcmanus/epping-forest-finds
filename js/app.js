@@ -2658,7 +2658,7 @@ function openCommunity() {
 
 // Frames every mark the user has made (or the whole forest when there are none), not where they stand.
 function fitCommunityOwnMarks(options = {}) {
-  const points = communityMapMarks().map((mark) => projectLonLat(mark.lon, mark.lat));
+  const points = communityMapMarks({ ownOnly: true }).map((mark) => projectLonLat(mark.lon, mark.lat));
   fitToPoints(points, false, {
     focusVisibleArea: true,
     assumeInspectorOpen: true,
@@ -2977,7 +2977,9 @@ function overviewItemsForActiveFilter() {
     return overviewItemsUnlimited(latitude, longitude);
   }
 
-  const cacheKey = `${latitude}|${longitude}|${state.walkingDistanceMinutes}|${state.overviewFilters.join(",")}|${state.cowLastUpdatedAt}`;
+  // The trees on offer at a reported spot are part of what the list holds (communityReportedHereEntries).
+  const movedOffers = typeof communityMovedOfferStamp === "function" ? communityMovedOfferStamp() : "";
+  const cacheKey = `${latitude}|${longitude}|${state.walkingDistanceMinutes}|${state.overviewFilters.join(",")}|${state.cowLastUpdatedAt}|${movedOffers}`;
   if (_overviewItemsCache && _overviewItemsCache.key === cacheKey && overviewItemsDatasetsUnchanged(_overviewItemsCache)) {
     state.overviewOutsideRadiusFallback = _overviewItemsCache.outsideRadiusFallback;
     return _overviewItemsCache.result;
@@ -3060,7 +3062,8 @@ function scanOverviewItemsAround(latitude, longitude, maxMetres) {
       }
     }
 
-    const sortedEntries = uniqueSortedOverviewEntries(selectedEntries);
+    const uniqueEntries = uniqueSortedOverviewEntries(selectedEntries);
+    const sortedEntries = activePointFilters.includes("trees") ? withReportedHereEntries(uniqueEntries, latitude, longitude, maxMetres) : uniqueEntries;
     const hasAnyFallback = sortedEntries.some(entry => entry.outOfRadius);
     return { entries: sortedEntries, outsideRadiusFallback: hasAnyFallback && filterTypesWithResults.size === 0 };
   }
@@ -3106,12 +3109,18 @@ function scanOverviewItemsAround(latitude, longitude, maxMetres) {
       metres,
     }))
   );
-  const sortedEntries = entries.sort((a, b) => a.metres - b.metres);
+  const sortedEntries = withReportedHereEntries(entries.sort((a, b) => a.metres - b.metres), latitude, longitude, maxMetres);
   if (!sortedEntries.length) {
     const fallbackEntries = nearestFallbackEntriesForActiveFilter(latitude, longitude);
     return { entries: fallbackEntries, outsideRadiusFallback: fallbackEntries.length > 0 };
   }
   return { entries: sortedEntries, outsideRadiusFallback: false };
+}
+
+// A tree people report at another spot than the register's is listed where they say it is when the walker is
+// nearer to that spot (js/community.js); without Community the list is exactly what it was.
+function withReportedHereEntries(entries, latitude, longitude, maxMetres) {
+  return typeof communityReportedHereEntries === "function" ? communityReportedHereEntries(entries, latitude, longitude, maxMetres) : entries;
 }
 
 // --- Heads-up ordering ---------------------------------------------------------------
@@ -3344,8 +3353,8 @@ function renderNearestItemsHtml(entries) {
           <span class="nearest-name">${escapeHtml(name)}</span>${typeof communityNearestClueSlotHtml === "function" ? communityNearestClueSlotHtml(entry.type, entry.item) : ""}
         </div>
         <div class="nearest-footer">
-          <span class="nearest-meta">${walkChip ? `${walkChip} · ` : ""}${escapeHtml(typeLabel)}${treeTagChip}</span>
-          <span class="nearest-arrow" data-item-lat="${escapeHtml(entry.item.latitude)}" data-item-lon="${escapeHtml(entry.item.longitude)}" aria-hidden="true"${isFarFromForest() ? " hidden" : ""}>↑</span>
+          <span class="nearest-meta">${walkChip ? `${walkChip} · ` : ""}${entry.reportedHere ? `<strong class="nearest-reported-here">${escapeHtml(COMMUNITY_MOVED_COPY.reportedHere)}</strong> · ` : ""}${escapeHtml(typeLabel)}${treeTagChip}</span>
+          <span class="nearest-arrow" data-item-lat="${escapeHtml((entry.reportedHere || entry.item).latitude)}" data-item-lon="${escapeHtml((entry.reportedHere || entry.item).longitude)}" aria-hidden="true"${isFarFromForest() ? " hidden" : ""}>↑</span>
         </div>${cue ? cue.html : ""}
       </div>
     </button></li>`;

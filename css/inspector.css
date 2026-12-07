@@ -3988,3 +3988,38 @@ body.nearby-missing-open { overflow: hidden; }
 .community-points-chip.is-zero .community-points-star,
 .community-points-big.is-zero .community-points-big-star,
 .community-find-total.is-zero .community-find-total-star { fill: currentColor; fill-opacity: 0.2; }
+
+/* A tree people say has moved (js/community.js communityMovedBlockHtml): the questioned card with the two spots
+   drawn side by side, how to see the reported spot and, for a walker who can still verify it, the one primary action.
+   Nothing here moves or hides the official record. */
+.community-moved-slot:empty { display: none; }
+.community-moved.community-badge { grid-template-columns: auto minmax(0, 1fr); margin: 10px 0; }
+.community-moved-body { display: grid; gap: 10px; min-width: 0; }
+.community-moved-figure { margin: 0; padding: 6px; border-radius: 10px; background: #fff; border: 1px solid rgba(217, 162, 27, 0.5); }
+.community-moved-fig { display: block; width: 100%; height: auto; max-height: 150px; }
+.community-moved-fig-line { stroke: #7a5208; stroke-width: 1.5; stroke-dasharray: 5 4; stroke-linecap: round; }
+.community-moved-fig-listed { fill: #fff; stroke: #4a4f55; stroke-width: 2.5; }
+.community-moved-fig-reported { fill: var(--c-reward); stroke: #7a5208; stroke-width: 2.5; }
+.community-moved-fig-label, .community-moved-fig-length, .community-moved-fig-north text { font-family: inherit; font-size: 11px; font-weight: 700; fill: #3b3f45; paint-order: stroke; stroke: #fff; stroke-width: 3px; stroke-linejoin: round; }
+.community-moved-fig-label.is-reported, .community-moved-fig-length { fill: #5c4600; }
+.community-moved-fig-north path { fill: none; stroke: #3b3f45; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.community-moved-fig-north text { font-size: 10px; text-anchor: middle; }
+.community-moved-links { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+.community-moved-links .community-link { min-height: 36px; display: inline-flex; align-items: center; padding: 0 4px; color: #5c4600; }
+.community-moved-verify { display: grid; gap: 6px; }
+.community-moved-verify-btn { justify-content: flex-start; }
+.community-moved-verify-btn .community-verify-copy { flex: 1 1 auto; }
+.community-moved-verify-btn .community-moved-chip { flex: none; margin: 0; white-space: nowrap; }
+.community-moved-verify-btn[aria-disabled="true"] { border-style: dashed; border-color: #8a8e94; background: #f5f5f5; box-shadow: none; cursor: not-allowed; }
+.community-moved-verify-btn[aria-disabled="true"]:hover, .community-moved-verify-btn[aria-disabled="true"]:active { background: #f5f5f5; border-color: #8a8e94; transform: none; }
+.community-moved-guide { margin: 0; font-size: 0.82rem; line-height: 1.3; font-weight: 600; color: var(--ink); }
+.community-moved-status:empty { display: none; }
+.community-moved-reported { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 0.85rem; font-weight: 650; color: #1f4d29; }
+.community-moved-reported .community-icon { flex: none; width: 20px; height: 20px; }
+/* The Nearby row of a tree at its reported spot: the row's own gold edge, strengthened (thicker, a stronger glow),
+   and the gold "+10 stars" chip in its header. The words "Reported here" are visible in the row's meta line. */
+.nearest-item.is-moved-offer:not(.is-verified, .is-reported, .is-just-verified, .is-just-reported)::before {
+  border-width: 2px; inset: -2px; box-shadow: 0 0 9px 2px rgba(var(--c-reward-halo-rgb), 0.6);
+}
+.nearest-reported-here { color: var(--c-reward-ink); font-weight: 800; }
+.nearest-community-slot .community-moved-chip { margin: 0 0 0 6px; white-space: nowrap; }

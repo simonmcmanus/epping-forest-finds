@@ -81,6 +81,7 @@ const COMMUNITY_STATUS_TEXT = {
   DIFFERENT_TREE: "A different tree is here",
   NOT_HERE: "No tree found here",
   MOVED: "Listed spot looks wrong",
+  MOVED_CONFIRMED: "I can see it at the reported spot",
   NEW_TREE: "Added from your location",
   FEEDBACK: "Feedback sent",
   OPEN_CONFIRMED: "Confirmed still right",
@@ -97,6 +98,7 @@ const COMMUNITY_STATUS_ICON = {
   DIFFERENT_TREE: "swap",
   NOT_HERE: "cross",
   MOVED: "locate",
+  MOVED_CONFIRMED: "check",
   NEW_TREE: "plus",
   FEEDBACK: "edit",
   OPEN_CONFIRMED: "check",
@@ -334,7 +336,7 @@ function communityReadScore() {
 // Mirrors POINTS in netlify/functions/lib/community-points.js (a unit test keeps them equal).
 const COMMUNITY_POINTS = {
   verify: 1, adventure: 10, verifyConfirmed: 1, newTree: 1, newTreeSecondFinder: 3,
-  correction: 2, register: 10, fix: 1, placeConfirmed: 3,
+  correction: 2, register: 10, fix: 1, placeConfirmed: 3, movedConfirm: 10,
 };
 
 function communityPendingScore(local, generatedAt = 0, waitingIds = new Set()) {
@@ -350,6 +352,9 @@ function communityPendingScore(local, generatedAt = 0, waitingIds = new Set()) {
       pending.verified += 1;
     } else if (entry.status === "NEW_TREE") {
       pending.points += COMMUNITY_POINTS.newTree;
+    } else if (entry.status === "MOVED_CONFIRMED") {
+      // Made at the reported spot (a far one was skipped above), so the +10 is certain once the server counts it.
+      pending.points += COMMUNITY_POINTS.movedConfirm;
     }
   }
   return pending;
@@ -469,7 +474,10 @@ function communityPointsHudSync() {
 // nav's points total (js/points-hud.js). The celebration is fire-and-forget and never holds this up.
 async function communitySubmitReport({ kind = "tree", target, status, targetLat, targetLon, newLat, newLon, note, tagNumber, accuracy, photo, adventure = false, sourceEl = null }) {
   const pointsBefore = typeof pointsHudBegin === "function" ? pointsHudBegin() : null;
-  const here = typeof hasRealLocation === "function" && hasRealLocation() ? state.userLocation : null;
+  const real = typeof hasRealLocation === "function" && hasRealLocation();
+  // A confirmation at a moved tree's reported spot is judged on where the walker truly is (the same fix whose
+  // accuracy is sent), not on the You marker, which is still gliding toward it.
+  const here = real ? (kind === "tree" && status === "MOVED_CONFIRMED" ? communityFixLatLon() : state.userLocation) : null;
   const id = communityRandomId();
   const payload = {
     id,
@@ -491,12 +499,17 @@ async function communitySubmitReport({ kind = "tree", target, status, targetLat,
   };
   const local = communityReadLocal();
   const key = target || `new:${tagNumber || `${payload.lat},${payload.lon}`}`;
-  const markLat = Number.isFinite(Number(targetLat)) ? Number(targetLat) : payload.lat;
-  const markLon = Number.isFinite(Number(targetLon)) ? Number(targetLon) : payload.lon;
+  // A confirmation at a moved tree's reported spot is marked where the walker stood (the reported spot), not at the
+  // listed position the payload carries as its target.
+  const markAtFix = kind === "tree" && status === "MOVED_CONFIRMED" && payload.lat !== undefined;
+  const markLat = markAtFix ? payload.lat : Number.isFinite(Number(targetLat)) ? Number(targetLat) : payload.lat;
+  const markLon = markAtFix ? payload.lon : Number.isFinite(Number(targetLon)) ? Number(targetLon) : payload.lon;
   // Made from too far away (or with no position), it is still saved, but it will not score.
   // A MOVED correction is made from the true spot, so it is checked against the spot it claims, not the
   // listed one (server: isNear in community-consensus.js): it counts with an accurate fix.
-  const far = kind === "tree" && (status === "MOVED"
+  const far = kind === "tree" && (status === "MOVED_CONFIRMED"
+    ? communityMovedVerifyState(communityMovedFixMetres(communityOverlay.entries && communityOverlay.entries[target], payload.lat, payload.lon), accuracy).state !== "near"
+    : status === "MOVED"
     ? !(Number.isFinite(Number(accuracy)) && Number(accuracy) <= COMMUNITY_MAX_ACCURACY_METRES && payload.lat !== undefined && payload.lon !== undefined
         && Number.isFinite(Number(newLat)) && Number.isFinite(Number(newLon))
         && distanceMetres(payload.lat, payload.lon, Number(newLat), Number(newLon)) <= COMMUNITY_MOVED_REACH_METRES)
@@ -548,11 +561,319 @@ function communityQueuePlaceLedgerReport({ id, status, target, lat, lon }) {
 
 function communityBadgeHtml(entry) {
   if (!entry) return "";
+  // A moved tree's block (communityMovedBlockHtml) says this and more, beside the facts rather than inside the card.
+  if (communityIsMovedEntry(entry)) return "";
   if (entry.s === "questioned") {
     return `<div class="community-badge community-badge-questioned">${communityIcon("alert")}
         <p><strong>Questioned by the community</strong><span>${escapeHtml(COMMUNITY_STATUS_TEXT[entry.st] || "Needs checking")} (${escapeHtml(entry.n)} people). The official record is unchanged.</span></p></div>`;
   }
   return "";
+}
+
+// --- A tree others say has moved: the reported spot, shown beside the official record, never instead of it ---
+// Everything a walker reads about it is here, so the wording is easy to change.
+const COMMUNITY_MOVED_COPY = {
+  title: "Questioned by the community",
+  explain: "People say this tree is at a different place from where the register has it.",
+  unchanged: "The official record is unchanged.",
+  verify: "Verify the new location",
+  seeSpot: "See the reported spot",
+  openMaps: "Open in Maps",
+  reportedHere: "Reported here",
+  listedSpot: "Listed spot",
+  reportedSpot: "Reported spot",
+  atSpot: "You're at the reported spot. You can verify it now.",
+  noLocation: "Turn on location, then walk to the reported spot to verify it",
+  waitingFix: "Waiting for a more accurate GPS fix",
+  walk: (metres) => `Walk to the reported spot to verify it, ${formatDistance(metres)} away`,
+  offer: () => `Someone reported this tree here, not where the register has it. Verify it's here to earn ${communityPointsPhrase(COMMUNITY_POINTS.movedConfirm)}.`,
+};
+
+// A tree the shared overlay shows as moved: questioned for MOVED, with the reported spot (lat/lon) and the register
+// position (tlat/tlon). Without a usable reported spot there is nothing to show, so it is an ordinary questioned tree.
+function communityIsMovedEntry(entry) {
+  return Boolean(entry) && entry.s === "questioned" && entry.st === "MOVED" && Number.isFinite(entry.lat) && Number.isFinite(entry.lon);
+}
+
+// The tree for a register record number, from the same record map the Community screen's marks use.
+function communityTreeForRecord(record) {
+  communityRecordCoords(record);
+  return communityTreeByRecord.get(String(record)) || null;
+}
+
+// The precomputed list the map and the Nearby list read: one row per moved tree, rebuilt when the overlay is applied,
+// a report is written or the register's trees change, never per frame.
+let communityMovedCache = null;
+
+function communityMovedReports() {
+  const trees = typeof state !== "undefined" ? state.trees : null;
+  const count = trees ? trees.length : 0;
+  const cache = communityMovedCache;
+  if (cache && cache.trees === trees && cache.count === count) return cache.list;
+  const list = [];
+  for (const [target, entry] of Object.entries((communityOverlay && communityOverlay.entries) || {})) {
+    if (!target.startsWith("tree:") || !communityIsMovedEntry(entry)) continue;
+    const tree = communityTreeForRecord(target.slice(5));
+    const tlat = Number.isFinite(entry.tlat) ? entry.tlat : tree ? Number(tree.latitude) : NaN;
+    const tlon = Number.isFinite(entry.tlon) ? entry.tlon : tree ? Number(tree.longitude) : NaN;
+    if (!(Number.isFinite(tlat) && Number.isFinite(tlon))) continue;
+    list.push({
+      target, tree, tlat, tlon, lat: entry.lat, lon: entry.lon,
+      n: Number(entry.n) || 0, mv: Number(entry.mv) || 0,
+      metres: distanceMetres(tlat, tlon, entry.lat, entry.lon),
+      point: projectLonLat(entry.lon, entry.lat), listedPoint: projectLonLat(tlon, tlat),
+    });
+  }
+  communityMovedCache = { trees, count, list };
+  return list;
+}
+
+function communityMovedInvalidate() {
+  communityMovedCache = null;
+}
+
+// The moved trees this walker could still verify at the reported spot: this device has no report on the tree (its own
+// MOVED claim or any other report means it cannot, or has already), Community is on and the overlay has loaded.
+function communityMovedOffers() {
+  if (!communityEnabled() || !(communityOverlay.generatedAt > 0)) return [];
+  const memo = communityHighValueMemo;
+  if (memo.local === null) memo.local = communityReadLocal();
+  return communityMovedReports().filter((moved) => moved.tree && !memo.local[moved.target]);
+}
+
+// Which trees are on offer, as one string: the Nearby list's cache key and its re-render check. Memoised with the
+// high-value answers, so it is forgotten with them.
+function communityMovedOfferStamp() {
+  const memo = communityHighValueMemo;
+  if (memo.movedStamp === null) memo.movedStamp = communityMovedOffers().map((moved) => moved.target).join(",");
+  return memo.movedStamp;
+}
+
+// The Nearby list's entries with an offered moved tree listed where people say it is: its distance is measured to the
+// reported spot, and it is added to the list when only that spot is inside the walking radius. A tree whose listed
+// spot is the nearer one keeps its plain row. Returns the same array when nothing changes; never edits it.
+function communityReportedHereEntries(entries, latitude, longitude, maxMetres) {
+  const offers = communityMovedOffers();
+  if (!offers.length) return entries;
+  let out = null;
+  for (const moved of offers) {
+    const metres = distanceMetres(latitude, longitude, moved.lat, moved.lon);
+    if (!(metres <= maxMetres)) continue;
+    const list = out || entries;
+    const index = list.findIndex((entry) => entry.type === "tree" && entry.item === moved.tree);
+    if (index >= 0 && !(metres < list[index].metres)) continue;
+    out = out || entries.slice();
+    const reportedHere = { latitude: moved.lat, longitude: moved.lon };
+    if (index >= 0) {
+      const { outOfRadius, outOfRadiusFilterKey, ...rest } = out[index];
+      out[index] = { ...rest, metres, reportedHere };
+    } else {
+      out.push({ kind: "tree", type: "tree", item: moved.tree, metres, reportedHere });
+    }
+  }
+  return out ? out.sort((a, b) => a.metres - b.metres) : entries;
+}
+
+// Metres from a fix to the reported spot, or NaN when either is unknown.
+function communityMovedFixMetres(entry, lat, lon) {
+  if (!communityIsMovedEntry(entry) || !Number.isFinite(lat) || !Number.isFinite(lon)) return NaN;
+  return distanceMetres(lat, lon, entry.lat, entry.lon);
+}
+
+// Can the walker verify the new location from here? The server's own rule: a fix within COMMUNITY_NEAR_METRES of the
+// reported spot, accurate to COMMUNITY_MAX_ACCURACY_METRES. "none" without a position, "far" outside the zone, "poor"
+// inside it with a fix too coarse to stand on the spot, "near" when it will count.
+function communityMovedVerifyState(metres, accuracy) {
+  if (!Number.isFinite(metres)) return { state: "none", metres: NaN };
+  if (metres > COMMUNITY_NEAR_METRES) return { state: "far", metres };
+  return { state: Number(accuracy) <= COMMUNITY_MAX_ACCURACY_METRES ? "near" : "poor", metres };
+}
+
+function communityMovedGuideText(verify, accuracy) {
+  if (verify.state === "near") return COMMUNITY_MOVED_COPY.atSpot;
+  if (verify.state === "far") return COMMUNITY_MOVED_COPY.walk(verify.metres);
+  if (verify.state === "poor") return Number.isFinite(accuracy) ? `${COMMUNITY_MOVED_COPY.waitingFix} (now ${Math.round(accuracy)} m)` : COMMUNITY_MOVED_COPY.waitingFix;
+  return COMMUNITY_MOVED_COPY.noLocation;
+}
+
+// The compass word for the way from the listed spot to the reported one.
+function communityMovedDirection(tlat, tlon, lat, lon) {
+  const names = ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"];
+  return names[Math.round(bearingDegrees(tlat, tlon, lat, lon) / 45) % 8];
+}
+
+// Where the two spots go in the figure: north is up, one scale for both axes, the pair centred and scaled to fill
+// the box inside its padding (room for the labels and the north arrow). Pure.
+function communityMovedFigureLayout(tlat, tlon, lat, lon, { width = 300, height = 140, padX = 64, padY = 44 } = {}) {
+  const north = (lat - tlat) * 110540;
+  const east = (lon - tlon) * 111320 * Math.cos(((lat + tlat) / 2) * Math.PI / 180);
+  const fitX = Math.abs(east) > 0 ? (width - padX * 2) / Math.abs(east) : Infinity;
+  const fitY = Math.abs(north) > 0 ? (height - padY * 2) / Math.abs(north) : Infinity;
+  const scale = Math.min(fitX, fitY);
+  const k = Number.isFinite(scale) ? scale : 0;
+  const round = (n) => Math.round(n * 10) / 10;
+  return {
+    width, height,
+    listed: { x: round(width / 2 - (east / 2) * k), y: round(height / 2 + (north / 2) * k) },
+    reported: { x: round(width / 2 + (east / 2) * k), y: round(height / 2 - (north / 2) * k) },
+    metres: Math.hypot(east, north),
+    direction: communityMovedDirection(tlat, tlon, lat, lon),
+  };
+}
+
+// The picture of the two spots: the listed one (an outline), the reported one (gold, solid), a dashed line between
+// them and the distance on it. It carries its own name and description, so the text beside it never has to repeat it.
+function communityMovedFigureHtml(moved) {
+  const layout = communityMovedFigureLayout(moved.tlat, moved.tlon, moved.lat, moved.lon);
+  const { listed, reported, width, height } = layout;
+  const id = `communityMovedFig-${String(moved.target).replace(/[^a-z0-9]/gi, "")}`;
+  const distance = formatDistance(layout.metres);
+  const title = "Where people say this tree is";
+  const desc = `The register lists the tree at the listed spot. People report it ${distance} to the ${layout.direction}, at the reported spot. North is up.`;
+  const clampX = (x) => Math.min(width - 38, Math.max(38, x));
+  const labelY = (self, other) => (self.y < other.y || (self.y === other.y && self === reported) ? self.y - 13 : self.y + 21);
+  const mid = { x: (listed.x + reported.x) / 2, y: (listed.y + reported.y) / 2 };
+  const steep = Math.abs(reported.y - listed.y) > Math.abs(reported.x - listed.x);
+  const lengthLabel = steep ? `<text class="community-moved-fig-length" x="${mid.x + 9}" y="${mid.y + 4}" text-anchor="start">${escapeHtml(distance)}</text>`
+    : `<text class="community-moved-fig-length" x="${mid.x}" y="${mid.y - 7}" text-anchor="middle">${escapeHtml(distance)}</text>`;
+  return `<svg class="community-moved-fig" viewBox="0 0 ${width} ${height}" role="img" aria-labelledby="${id}-t ${id}-d" focusable="false">
+      <title id="${id}-t">${escapeHtml(title)}</title><desc id="${id}-d">${escapeHtml(desc)}</desc>
+      <line class="community-moved-fig-line" x1="${listed.x}" y1="${listed.y}" x2="${reported.x}" y2="${reported.y}"/>
+      <circle class="community-moved-fig-listed" cx="${listed.x}" cy="${listed.y}" r="7"/>
+      <circle class="community-moved-fig-reported" cx="${reported.x}" cy="${reported.y}" r="8"/>
+      ${lengthLabel}
+      <text class="community-moved-fig-label" x="${clampX(listed.x)}" y="${labelY(listed, reported)}" text-anchor="middle">${escapeHtml(COMMUNITY_MOVED_COPY.listedSpot)}</text>
+      <text class="community-moved-fig-label is-reported" x="${clampX(reported.x)}" y="${labelY(reported, listed)}" text-anchor="middle">${escapeHtml(COMMUNITY_MOVED_COPY.reportedSpot)}</text>
+      <g class="community-moved-fig-north" transform="translate(${width - 16} 4)"><path d="M0 26V12M-4 17 0 12 4 17"/><text x="0" y="9" text-anchor="middle">N</text></g>
+    </svg>`;
+}
+
+// The "+10 stars" chip: the points figure and the currency word, from the one currency constant.
+function communityMovedChipHtml() {
+  const n = COMMUNITY_POINTS.movedConfirm;
+  return `<span class="community-points-chip community-moved-chip" role="img" aria-label="${escapeHtml(pointsCurrencyPhrase(n))}">${communityPointsStarHtml()}+${n}<span class="community-points-chip-word"> ${pointsCurrencyWord(n)}</span></span>`;
+}
+
+function communityMovedVerifyNow(moved) {
+  const fix = communityCurrentFix();
+  const here = fix.reason === "none" ? null : communityFixLatLon();
+  const metres = here ? distanceMetres(here.latitude, here.longitude, moved.lat, moved.lon) : NaN;
+  return { verify: communityMovedVerifyState(metres, fix.accuracy), fix };
+}
+
+// The walker's part: nothing for someone who has already reported on the tree (its author, or a confirmation of their
+// own), a compact "You reported" line for a confirmation, otherwise the primary action with its guidance.
+function communityMovedActionHtml(moved) {
+  const mine = communityReadLocal()[moved.target];
+  if (mine) {
+    if (mine.status !== "MOVED_CONFIRMED") return "";
+    return `<p class="community-moved-reported">${communityIcon("check")}<span>You reported: ${escapeHtml(COMMUNITY_STATUS_TEXT.MOVED_CONFIRMED)}</span></p>`;
+  }
+  if (!communityEnabled()) return "";
+  const { verify, fix } = communityMovedVerifyNow(moved);
+  return `<div class="community-moved-verify" data-moved-verify data-target="${escapeHtml(moved.target)}">
+      <button type="button" class="community-verify community-moved-verify-btn" data-action="community-moved-verify"${verify.state === "near" ? "" : ' aria-disabled="true"'}>${communityIcon("check", "community-icon community-verify-icon")}<span class="community-verify-copy"><strong>${escapeHtml(COMMUNITY_MOVED_COPY.verify)}</strong></span>${communityMovedChipHtml()}</button>
+      <p class="community-moved-guide" data-moved-guide data-moved-state="${verify.state}">${escapeHtml(communityMovedGuideText(verify, fix.accuracy))}</p>
+      <p class="report-note community-status community-moved-status" aria-live="polite"></p>
+    </div>`;
+}
+
+// What the block shows apart from the walker's live distance: a change here rebuilds it, a new fix only patches the
+// guidance (communityUpdateMovedBlocks), so a press in progress is never replaced.
+function communityMovedSignature(moved) {
+  const mine = communityReadLocal()[moved.target];
+  return [moved.n, moved.mv, moved.lat, moved.lon, moved.tlat, moved.tlon, mine ? mine.status : "", communityEnabled()].join("|");
+}
+
+function communityMovedBlockHtml(target) {
+  const moved = communityMovedReports().find((m) => m.target === target);
+  if (!moved || !communityEnabled()) return "";
+  const people = `${moved.n} ${moved.n === 1 ? "person has" : "people have"} reported it`;
+  const confirmed = moved.mv > 0 ? ` ${moved.mv} ${moved.mv === 1 ? "person has" : "people have"} confirmed it at the reported spot.` : "";
+  const mapsUrl = `https://maps.google.com/?q=${moved.lat.toFixed(6)},${moved.lon.toFixed(6)}`;
+  const direction = communityMovedDirection(moved.tlat, moved.tlon, moved.lat, moved.lon);
+  return `<section class="community-badge community-badge-questioned community-moved" aria-label="${escapeHtml(COMMUNITY_MOVED_COPY.title)}">
+      ${communityIcon("alert")}
+      <div class="community-moved-body">
+        <p><strong>${escapeHtml(COMMUNITY_MOVED_COPY.title)}</strong><span>${escapeHtml(COMMUNITY_MOVED_COPY.explain)} The reported spot is about ${escapeHtml(formatDistance(communityMovedFigureLayout(moved.tlat, moved.tlon, moved.lat, moved.lon).metres))} to the ${direction}. ${escapeHtml(people)}.${escapeHtml(confirmed)} ${escapeHtml(COMMUNITY_MOVED_COPY.unchanged)}</span></p>
+        <figure class="community-moved-figure">${communityMovedFigureHtml(moved)}</figure>
+        <div class="community-moved-links">
+          <button type="button" class="community-link community-moved-see" data-action="community-see-moved" data-target="${escapeHtml(moved.target)}">${escapeHtml(COMMUNITY_MOVED_COPY.seeSpot)}</button>
+          <a class="community-link community-moved-maps" href="${escapeHtml(mapsUrl)}" target="_blank" rel="noreferrer">${escapeHtml(COMMUNITY_MOVED_COPY.openMaps)}</a>
+        </div>
+        ${communityMovedActionHtml(moved)}
+      </div>
+    </section>`;
+}
+
+function communityMovedSlotHtml(target) {
+  const moved = communityMovedReports().find((m) => m.target === target);
+  const signature = moved ? communityMovedSignature(moved) : "";
+  return `<div class="community-moved-slot" data-moved-target="${escapeHtml(target)}" data-moved-signature="${escapeHtml(signature)}">${communityMovedBlockHtml(target)}</div>`;
+}
+
+// Redraws the blocks whose content changed (the overlay, a report) and follows the walker's fix in the rest.
+function communityRefreshMovedBlocks() {
+  communityLiveAll(".community-moved-slot").forEach((slot) => {
+    const target = slot.dataset.movedTarget;
+    const moved = communityMovedReports().find((m) => m.target === target);
+    const signature = moved && communityEnabled() ? communityMovedSignature(moved) : "";
+    if ((slot.dataset.movedSignature || "") === signature) return;
+    slot.dataset.movedSignature = signature;
+    slot.innerHTML = communityMovedBlockHtml(target);
+  });
+  communityUpdateMovedBlocks();
+}
+
+// Every fix: the guidance follows the walker, and the action stays inert until a tap would count.
+function communityUpdateMovedBlocks() {
+  communityLiveAll("[data-moved-verify]").forEach((wrap) => {
+    const moved = communityMovedReports().find((m) => m.target === wrap.dataset.target);
+    if (!moved) return;
+    const { verify, fix } = communityMovedVerifyNow(moved);
+    const guide = wrap.querySelector("[data-moved-guide]");
+    const text = communityMovedGuideText(verify, fix.accuracy);
+    if (guide && guide.textContent !== text) guide.textContent = text;
+    if (guide) guide.dataset.movedState = verify.state;
+    const button = wrap.querySelector("[data-action='community-moved-verify']");
+    if (button) {
+      if (verify.state === "near") button.removeAttribute("aria-disabled"); else button.setAttribute("aria-disabled", "true");
+    }
+  });
+}
+
+async function communityHandleMovedVerify(button, event) {
+  const wrap = button.closest("[data-moved-verify]");
+  const moved = wrap && communityMovedReports().find((m) => m.target === wrap.dataset.target);
+  if (!moved) return;
+  const { verify, fix } = communityMovedVerifyNow(moved);
+  const statusEl = wrap.querySelector(".community-status");
+  if (verify.state !== "near") {
+    if (statusEl) statusEl.textContent = communityMovedGuideText(verify, fix.accuracy);
+    return;
+  }
+  const keyboard = wrap.contains(document.activeElement) && Boolean(event) && event.detail === 0;
+  await communitySubmitReport({ kind: "tree", target: moved.target, status: "MOVED_CONFIRMED", targetLat: moved.tlat, targetLon: moved.tlon, accuracy: fix.accuracy, sourceEl: button });
+  communityRefreshStatusSlots();
+  if (communityTreeDetailIsOpen(moved.target)) communityReturnToNearbyWithReward(moved.target, true, keyboard);
+}
+
+// Frames the listed and the reported spot together in the part of the map the sheet leaves visible.
+function communitySeeMovedSpot(button) {
+  const moved = communityMovedReports().find((m) => m.target === button.dataset.target);
+  if (!moved || typeof fitToPoints !== "function") return;
+  fitToPoints([moved.listedPoint, moved.point], false, { focusVisibleArea: true, assumeInspectorOpen: true, padding: 60 });
+}
+
+if (typeof document !== "undefined" && document.addEventListener) {
+  document.addEventListener("click", (event) => {
+    const target = event.target && event.target.closest ? event.target : null;
+    if (!target) return;
+    const verify = target.closest("[data-action='community-moved-verify']");
+    if (verify) { communityHandleMovedVerify(verify, event); return; }
+    const see = target.closest("[data-action='community-see-moved']");
+    if (see) communitySeeMovedSpot(see);
+  });
 }
 
 // The verified marker for a tree sits in its top row, beside the walking-distance pill. Its detail
@@ -620,9 +941,10 @@ function communityVerifiedDetailHtml(target) {
 
 function communityVerifiedSlotsHtml(tree) {
   const target = communityTreeTarget(tree);
-  if (!target || !communityEnabled()) return { chip: "", detail: "", pointer: "" };
+  if (!target || !communityEnabled()) return { chip: "", detail: "", pointer: "", moved: "" };
   const hasCard = tree.latitude != null && tree.longitude != null;
   return {
+    moved: communityMovedSlotHtml(target),
     chip: `<span class="community-verified-slot" data-verified-target="${escapeHtml(target)}">${communityVerifiedChipHtml(target)}</span>`,
     detail: `<div class="community-verified-detail-slot" data-verified-target="${escapeHtml(target)}">${communityVerifiedDetailHtml(target)}</div>`,
     pointer: hasCard ? communityPointerSlotHtml(target, "tree", communityInitialTier(target, Number(tree.latitude), Number(tree.longitude), "tree")) : "",
@@ -644,7 +966,7 @@ function communityNearestClueInnerHtml(target, localReports, place) {
   const mine = (localReports || communityReadLocal())[target];
   let html = "";
   if (mine && mine.status) {
-    const positive = mine.status === "VERIFIED" || mine.status === "OPEN_CONFIRMED";
+    const positive = communityStatusIsPositive(mine.status);
     const text = positive ? "Verified by you" : "Problem reported by you";
     html += `<span class="nearest-community-clue${positive ? "" : " nearest-community-clue-problem"}">${communityIcon(positive ? "shield" : "alert")}<span class="nearest-community-text">${text}</span></span>`;
   }
@@ -662,6 +984,8 @@ function communityNearestClueInnerHtml(target, localReports, place) {
   const highValue = target.startsWith("tree:") ? communityHighValueKindForTarget(target, place || null) : "";
   // The leading full stop keeps the row's spoken name sensible after "Verified by 1 person".
   if (highValue) html += `<span class="nearest-community-text nearest-community-highvalue">. ${COMMUNITY_HIGH_VALUE_TEXT[highValue]}</span>`;
+  // The offer at the reported spot shows its prize in the row itself, as the gold chip the check card uses.
+  if (highValue === "moved") html += communityMovedChipHtml();
   return html;
 }
 
@@ -687,7 +1011,9 @@ function communityNearestRowStateClass(type, item) {
   const target = communityNearestTarget(type, item);
   const rowState = communityNearestRowState(target);
   if (rowState) return ` is-${rowState}`;
-  return type === "tree" && communityHighValueKindForTarget(target, item) ? " is-high-value" : "";
+  if (type !== "tree") return "";
+  const kind = communityHighValueKindForTarget(target, item);
+  return kind === "moved" ? " is-high-value is-moved-offer" : kind ? " is-high-value" : "";
 }
 
 // --- High-value trees: a quiet cue on the map and in the Nearby list ---
@@ -695,14 +1021,17 @@ function communityNearestRowStateClass(type, item) {
 // checked it yet, or one other person has and it needs a second. Own repeat reports earn nothing
 // (docs/community-points.md), so a tree this device has already reported on is not high value, and an
 // overlay that has not arrived says nothing about any tree, so absence of data never reads as "unchecked".
-// Returns "unchecked", "second" or "" (not high value). Pure: every input is passed in.
-const COMMUNITY_HIGH_VALUE_TEXT = { unchecked: "Not checked yet", second: "Needs a second check" };
+// Returns "unchecked", "second", "moved" or "" (not high value). Pure: every input is passed in.
+const COMMUNITY_HIGH_VALUE_TEXT = { unchecked: "Not checked yet", second: "Needs a second check", moved: COMMUNITY_MOVED_COPY.reportedHere };
 
 // `inReach` is the position rule for a pin or row: false means the tree is outside the walker's walking radius (or
 // they have no real location), where "unchecked" is not drawn; "second" is drawn wherever the tree is visible.
 // Left undefined (the check card, which is only open for the tree in hand) it does not apply.
 function communityHighValueKind({ enabled, target, loaded, entry, reported, inReach }) {
   if (!enabled || !target || !loaded || reported) return "";
+  // A tree people say is somewhere else pays the most: a walker standing at the reported spot can confirm it (+10).
+  // Its position rule is the reported spot's, so the caller judges `inReach` against that, not the register's.
+  if (communityIsMovedEntry(entry)) return inReach === false ? "" : "moved";
   if (entry == null) return inReach === false ? "" : "unchecked";
   return entry.s === "verified" ? "second" : "";
 }
@@ -727,7 +1056,7 @@ function communityPayoutKind(target) {
 const COMMUNITY_REACH_HYSTERESIS_METRES = 15;
 
 function communityHighValueFreshMemo() {
-  return { enabled: null, local: null, adventure: null, kinds: new WeakMap(), openKinds: new WeakMap(), hasFix: false, lat: 0, lon: 0, radius: -1 };
+  return { enabled: null, local: null, adventure: null, movedStamp: null, kinds: new WeakMap(), openKinds: new WeakMap(), hasFix: false, lat: 0, lon: 0, radius: -1 };
 }
 let communityHighValueMemo = communityHighValueFreshMemo();
 
@@ -755,7 +1084,9 @@ function communityHighValueInReach(memo, place) {
 // there) or for a tree this device has reported on; otherwise the tree's high-value kind.
 function communityCardHighValue(target, adventure, local) {
   if (adventure || (local || communityReadLocal())[target]) return "";
-  return communityHighValueKindForTarget(target);
+  const kind = communityHighValueKindForTarget(target);
+  // The check card is for the listed spot; a moved tree's +10 is the reported-spot action beside the facts instead.
+  return kind === "moved" ? "" : kind;
 }
 
 // With no `place` the answer ignores position (the card). With one (a register tree, or anything with a latitude
@@ -767,6 +1098,8 @@ function communityHighValueKindForTarget(target, place, openCard = false) {
   if (!memo.enabled || !target) return "";
   if (memo.local === null) memo.local = communityReadLocal();
   let inReach;
+  const entries = communityOverlay.entries;
+  const entry = entries ? entries[target] : undefined;
   if (place !== undefined) {
     if (memo.adventure === null) {
       const active = typeof treeAdventureActiveTarget === "function" ? treeAdventureActiveTarget() : null;
@@ -776,22 +1109,22 @@ function communityHighValueKindForTarget(target, place, openCard = false) {
     // The tree whose card is open is judged like its card, wherever it is: its pin and its gold card agree.
     if (!openCard) {
       communityHighValueSyncReach(memo);
-      inReach = communityHighValueInReach(memo, place);
+      // A moved tree is where people say it is, so its reach is judged from there.
+      inReach = communityHighValueInReach(memo, communityIsMovedEntry(entry) ? { latitude: entry.lat, longitude: entry.lon } : place);
     }
   }
-  const entries = communityOverlay.entries;
   return communityHighValueKind({
     enabled: true,
     target,
     loaded: communityOverlay.generatedAt > 0,
-    entry: entries ? entries[target] : undefined,
+    entry,
     reported: Boolean(memo.local[target]),
     inReach,
   });
 }
 
-// "unchecked", "second" or "" for a register tree, by identity.
-function communityTreeHighValue(tree) {
+// "unchecked", "second", "moved" or "" for a register tree, by identity.
+function communityTreeKind(tree) {
   if (!tree) return "";
   // Notice a moved walker or a changed radius first: it replaces the per-tree answers.
   communityHighValueSyncReach(communityHighValueMemo);
@@ -804,6 +1137,13 @@ function communityTreeHighValue(tree) {
   return kind;
 }
 
+// The cue on a register tree's own pin. A moved tree's gold marks the reported spot (communityMovedOffers), never
+// the official pin, which stays as the register has it.
+function communityTreeHighValue(tree) {
+  const kind = communityTreeKind(tree);
+  return kind === "moved" ? "" : kind;
+}
+
 // The same for the tree that is selected (its check card is open or the walker is heading to it): its pin keeps the
 // cue the card carries, so position does not take it away, but the adventure tree is still plain. Memo hits only.
 function communitySelectedTreeHighValue(tree) {
@@ -814,13 +1154,14 @@ function communitySelectedTreeHighValue(tree) {
     kind = communityHighValueKindForTarget(communityTreeTarget(tree), tree, true);
     kinds.set(tree, kind);
   }
-  return kind;
+  return kind === "moved" ? "" : kind;
 }
 
 // Something the answer depends on changed: forget what was worked out and repaint the map, so a glow
 // appears or goes without waiting for a pan.
 function communityHighValueChanged() {
   communityHighValueMemo = communityHighValueFreshMemo();
+  communityMovedInvalidate();
   if (typeof requestDraw === "function") requestDraw();
 }
 
@@ -836,7 +1177,12 @@ function communityNearestRowState(target, localReports) {
 // confirm, "reported" for any other status, "" for none.
 function communityStatusRowState(status) {
   if (!status) return "";
-  return status === "VERIFIED" || status === "OPEN_CONFIRMED" ? "verified" : "reported";
+  return communityStatusIsPositive(status) ? "verified" : "reported";
+}
+
+// A report that says "yes, this is right": a verify, a place confirmation, or a confirmation at a moved tree's reported spot.
+function communityStatusIsPositive(status) {
+  return status === "VERIFIED" || status === "OPEN_CONFIRMED" || status === "MOVED_CONFIRMED";
 }
 
 function communityRefreshStatusSlots() {
@@ -853,7 +1199,9 @@ function communityRefreshStatusSlots() {
       const rowState = communityNearestRowState(target, slotLocal);
       row.classList.toggle("is-verified", rowState === "verified");
       row.classList.toggle("is-reported", rowState === "reported");
-      row.classList.toggle("is-high-value", !rowState && target.startsWith("tree:") && Boolean(communityHighValueKindForTarget(target, place)));
+      const kind = !rowState && target.startsWith("tree:") ? communityHighValueKindForTarget(target, place) : "";
+      row.classList.toggle("is-high-value", Boolean(kind));
+      row.classList.toggle("is-moved-offer", kind === "moved");
     }
   });
   // A tree's check card carries the high-value border and sentence: redo it only if its state changed.
@@ -896,6 +1244,18 @@ function communityRefreshStatusSlots() {
   communityLiveAll(".community-verified-detail-slot").forEach((slot) => {
     slot.innerHTML = communityVerifiedDetailHtml(slot.dataset.verifiedTarget);
   });
+  communityRefreshMovedBlocks();
+  communityRefreshMovedOffers();
+}
+
+// The trees on offer at a reported spot are listed in the Nearby list where people say they are, so when that set
+// changes (the overlay arrives, a report is written) a list that is on screen is drawn again.
+let communityMovedStampSeen = "";
+function communityRefreshMovedOffers() {
+  const stamp = communityMovedOfferStamp();
+  if (stamp === communityMovedStampSeen) return;
+  communityMovedStampSeen = stamp;
+  if (typeof isOverviewScreenActive === "function" && isOverviewScreenActive() && typeof selectOverview === "function") selectOverview();
 }
 
 if (typeof document !== "undefined" && document.addEventListener) {
@@ -1078,7 +1438,7 @@ function communityUpdateRangeNotes() {
 
 // "You reported: ..." as one quiet line; the thank-you and points detail opens on demand.
 function communityMineHtml(title, status, adventure = false) {
-  const confirmed = status === "VERIFIED" || status === "OPEN_CONFIRMED";
+  const confirmed = communityStatusIsPositive(status);
   const icon = COMMUNITY_STATUS_ICON[status] || (confirmed ? "check" : "alert");
   const reviewNote = !confirmed && (status === "CLOSED" || status === "MOVED" || status === "RENAMED" || status === "DETAILS_CHANGED" || status === "WRONG_CATEGORY")
     ? "A person will review this"
@@ -1430,6 +1790,7 @@ function communityUpdatePresentation(local = communityReadLocal()) {
   const accurate = communityCurrentFix().ok;
   communityLiveAll(".community-check[data-community-target]").forEach((section) => communityPresentSection(section, local, accurate));
   communityUpdateCorrections();
+  communityUpdateMovedBlocks();
   communityWatchPointerRows();
   communityHintSync();
 }
@@ -2076,6 +2437,7 @@ let communityOverlayRefreshBound = false;
 function communityApplyOverlay(data) {
   if (!data || typeof data.entries !== "object") return;
   communityOverlay = { generatedAt: data.generatedAt || 0, entries: data.entries };
+  communityMarksInvalidate(); // the Community screen's "Reported here" marks come from the overlay
   communityHighValueChanged(); // the cards below read the high-value answers
   communityRefreshSections({ keepOpenForms: true });
   communityRefreshStatusSlots();
@@ -2954,6 +3316,7 @@ const COMMUNITY_MARK_STYLE = {
   verified: { color: "#2f8a4f", halo: "rgba(47, 138, 79, 0.25)", label: "Verified" },
   questioned: { color: "#d68a0c", halo: "rgba(214, 138, 12, 0.28)", label: "Reported wrong" },
   added: { color: "#2b6cb0", halo: "rgba(43, 108, 176, 0.25)", label: "Added by you" },
+  moved: { color: "#b7791f", halo: "rgba(240, 184, 58, 0.34)", label: COMMUNITY_MOVED_COPY.reportedHere },
 };
 let communityTreeByRecord = null;
 let communityTreeByRecordTrees = null;
@@ -2978,7 +3341,7 @@ function communityRecordCoords(record) {
 
 function communityMarkKind(entry) {
   if (entry.status === "NEW_TREE") return "added";
-  return entry.status === "VERIFIED" || entry.status === "OPEN_CONFIRMED" ? "verified" : "questioned";
+  return communityStatusIsPositive(entry.status) ? "verified" : "questioned";
 }
 
 // The shared verdict on the tree whose page is open (from the overlay, so everyone's reports show), drawn
@@ -2992,8 +3355,10 @@ function communitySelectedTreeMarks() {
   return [{ lat: Number(item.latitude), lon: Number(item.longitude), kind: entry.s === "questioned" ? "questioned" : "verified", key }];
 }
 
-// [{ lat, lon, kind, status, key }] for every report this device has made that has a position.
-function communityMapMarks() {
+// [{ lat, lon, kind, status, key }] for every report this device has made that has a position, and, unless
+// `ownOnly`, a "Reported here" mark at the reported spot of every moved tree in the shared overlay (the official pin
+// is not one of them: it stays where the register has it).
+function communityMapMarks({ ownOnly = false } = {}) {
   const marks = [];
   for (const [key, entry] of Object.entries(communityReadLocal())) {
     let lat = Number(entry.lat);
@@ -3004,6 +3369,9 @@ function communityMapMarks() {
     }
     if (!(Number.isFinite(lat) && Number.isFinite(lon))) continue;
     marks.push({ lat, lon, kind: communityMarkKind(entry), status: entry.status, key });
+  }
+  if (!ownOnly) {
+    for (const moved of communityMovedReports()) marks.push({ lat: moved.lat, lon: moved.lon, kind: "moved", status: "MOVED", key: `moved:${moved.target}` });
   }
   return marks;
 }
@@ -3046,7 +3414,8 @@ function communityFindAddedTree(tag) {
 // The location a single community map mark stands for, as a selection ({ type, item }) the inspector can open,
 // or null when the mark has nothing to open (a coordinate-only place, an untagged added tree, or a record no longer in the data).
 function communityMarkLocation(mark) {
-  const key = String((mark && mark.key) || "");
+  // A "Reported here" mark opens the tree it stands for, like that tree's own mark.
+  const key = String((mark && mark.key) || "").replace(/^moved:/, "");
   if (key.startsWith("tree:")) {
     const tree = findTreeByHashKey(`r${key.slice(5)}`);
     return tree ? { type: "tree", item: tree } : null;
@@ -3113,7 +3482,7 @@ function communityFitPoints() {
 }
 
 function communityLegendHtml(marks) {
-  const kinds = ["verified", "questioned", "added"].filter((kind) => marks.some((m) => m.kind === kind));
+  const kinds = ["verified", "questioned", "added", "moved"].filter((kind) => marks.some((m) => m.kind === kind));
   if (!kinds.length) return "";
   return `<p class="community-legend" aria-label="Highlighted on the map">On the map: ${kinds.map((kind) => `<span class="community-legend-item"><span class="community-dot" style="background:${COMMUNITY_MARK_STYLE[kind].color}"></span>${COMMUNITY_MARK_STYLE[kind].label}</span>`).join("")}</p>`;
 }
@@ -3310,6 +3679,9 @@ function communityFindPoints(entry, outcome, known = true) {
     final = true;
   } else if (entry.remote && !known) {
     unknown.push(`${POINTS_CURRENCY.plural[0].toUpperCase()}${POINTS_CURRENCY.plural.slice(1)} for this find`, "Confirmed by others");
+  } else if (entry.status === "MOVED_CONFIRMED") {
+    if (outcome === "confirmed") earned.push(["Confirmed a moved tree at its reported spot", P.movedConfirm]);
+    else { none = `Confirming at the reported spot earns ${communityPointsPhrase(P.movedConfirm)} once the server counts it.`; later.push(["Confirmed at the reported spot", P.movedConfirm]); }
   } else if (entry.status === "VERIFIED") {
     earned.push([entry.adventure ? "First nearby-tree adventure" : `Verified a tree you stood next to within ${COMMUNITY_NEAR_METRES} m`, entry.adventure ? P.adventure : P.verify]);
     if (outcome === "confirmed" || outcome === "validated") earned.push(["Another person confirmed the same tree", P.verifyConfirmed]);
