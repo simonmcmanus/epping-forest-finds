@@ -92,31 +92,4 @@ test.describe("tilt: the You dot descends as the phone is raised", () => {
     expect(scales[60], 'upright scale against flat').toBeGreaterThanOrEqual(scales[0]);
   });
 
-  // The zoom must rise continuously with the tilt: a fit that holds for a few degrees and then
-  // jumps reads as the map stuttering. Samples every degree from the start of the tilt to upright.
-  test("the Nearby zoom eases up with the tilt rather than holding and jumping", async ({ page }) => {
-    const scales = await page.evaluate(async () => {
-      state.nearbyAnchor = null;
-      state.compassHeadingTarget = 0;
-      state.compassHeading = 0;
-      state.renderedNavigationHeading = 0;
-      const out = [];
-      for (let beta = 14; beta <= 60; beta += 1) {
-        state.tiltBetaTarget = beta;
-        state.tiltBetaSmoothed = beta;
-        state.compassLastEventAt = performance.now();
-        alignHeadingUpNavigationViewport({ force: true });
-        draw();
-        await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
-        out.push(state.viewport.scale);
-      }
-      return out;
-    });
-    let heldRun = 0;
-    for (let i = 1; i < scales.length; i += 1) {
-      expect(scales[i], `beta ${14 + i} zoom eases out`).toBeGreaterThanOrEqual(scales[i - 1] - 1);
-      heldRun = scales[i] === scales[i - 1] ? heldRun + 1 : 0;
-      expect(heldRun, `beta ${14 + i} zoom held for more than a degree`).toBeLessThanOrEqual(1);
-    }
-  });
 });

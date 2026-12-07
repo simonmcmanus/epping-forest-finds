@@ -5520,6 +5520,7 @@ function resolveHeadingUpTargetScale(maxScale, previousScale, force = false, now
   if (force || urgent || !headingUpCompassSensorActive(now)) {
     state.headingUpScaleEaseAt = null;
     state.headingUpScaleEasing = false;
+    if (Math.abs(previousScale - nextScale) <= settleTolerance) return previousScale;
     return nextScale;
   }
 
