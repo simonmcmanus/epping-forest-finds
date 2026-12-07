@@ -150,6 +150,8 @@ async function watchPoints(page) {
       meStartedAt: null, // when (performance.now) the page first asked who is signed in
       sawChip: false,
       sawPiece: false,
+      maxStars: 0, // most star glyphs seen in the flight layer at once
+      sawPulse: false, // the score digits were animating (pulsing) at some frame
       sawCelebrating: false,
       sawReward: false,
       chipOrigins: [], // where each "+N" chip first appeared (its centre, in viewport pixels), and which layer held it
@@ -190,6 +192,7 @@ async function watchPoints(page) {
         if (root.classList.contains("is-reward")) rec.sawReward = true;
         if (root.querySelector(".nav-points-piece")) rec.sawPiece = true;
       }
+      rec.maxStars = Math.max(rec.maxStars, document.querySelectorAll("#pointsHudLayer .points-hud-star").length);
       for (const chip of document.querySelectorAll(".points-hud-chip")) {
         rec.sawChip = true;
         if (seenChips.has(chip)) continue;
@@ -232,6 +235,7 @@ async function watchPoints(page) {
         const num = root && root.querySelector(".nav-points-num");
         const nav = document.querySelector("nav.inspector-actions");
         const scroller = document.querySelector(".inspector-scroll");
+        if (num && num.getAnimations().length) rec.sawPulse = true;
         const f = {
           number: num ? num.textContent : null,
           total: root ? root.dataset.total || null : null,
@@ -246,7 +250,8 @@ async function watchPoints(page) {
           scroll: scroller ? scroller.scrollTop : null,
         };
         rec.frames.push(f);
-        if (!f.celebrating && !f.reward && !f.chips.length && !f.pieces) rec.finished = true;
+        f.stars = document.querySelectorAll("#pointsHudLayer .points-hud-star").length;
+        if (!f.celebrating && !f.reward && !f.chips.length && !f.pieces && !f.stars) rec.finished = true;
       }
       requestAnimationFrame(frame);
     };
@@ -259,6 +264,8 @@ async function watchPoints(page) {
       rec.announceLog = [];
       rec.sawChip = false;
       rec.sawPiece = false;
+      rec.maxStars = 0;
+      rec.sawPulse = false;
       rec.sawCelebrating = false;
       rec.sawReward = false;
       rec.started = false;
@@ -1023,6 +1030,11 @@ test.describe("Earning points", () => {
     // The number waits for the chip: while it is in the air the total still says 6, and it ends on 7.
     expect(flying.every((f) => f.number === "6" && f.total === "6")).toBe(true);
     expect(rec.numbers).toEqual(["6", "7"]);
+    // Stars (4 to 6) rode along with the chip in the same overlay and are all gone now; the score digits pulsed on impact.
+    expect(rec.maxStars).toBeGreaterThanOrEqual(4);
+    expect(rec.maxStars).toBeLessThanOrEqual(6);
+    expect(rec.sawPulse).toBe(true);
+    await expect(page.locator("#pointsHudLayer .points-hud-star")).toHaveCount(0);
     expect(rec.sawCelebrating).toBe(true);
     // The nav card is marked as celebrating exactly while the pill is.
     expect(rec.frames.every((f) => f.navCelebrating === f.celebrating)).toBe(true);
@@ -1367,6 +1379,8 @@ test.describe("Earning points with reduced motion", () => {
     const rec = await celebrationFinished(page);
     expect(rec.sawChip).toBe(false);
     expect(rec.sawPiece).toBe(false);
+    expect(rec.maxStars).toBe(0);
+    expect(rec.sawPulse).toBe(false);
     expect(rec.sawReward).toBe(true);
     // At once: the first moment the highlight is up, the number already says 7.
     expect(rec.frames[0]).toMatchObject({ number: "7", total: "7", reward: true });
