@@ -3897,7 +3897,10 @@ async function communityOpenContributions() {
   const fromCache = navigator.onLine && !Native.isNative && !communityAccountSwitching && communityHasCachedView();
   if (!navigator.onLine) communityRenderAccount(remembered);
   else if (fromCache) {
-    communityRenderAccount(remembered);
+    // Nothing that names a remembered signed-in account (face, name, avatar request) until /api/auth/me confirms it:
+    // its account section and header stay neutral. Only the hero and log draw from the cache.
+    if (remembered && remembered.signedIn) communityResetAccount();
+    else communityRenderAccount(remembered);
     communityCachedPaints += 1;
   } else {
     // A screen that is already drawn (reopened, or the account changed in another tab) still shows the last

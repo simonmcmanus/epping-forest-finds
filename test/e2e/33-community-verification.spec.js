@@ -2796,7 +2796,9 @@ test.describe("Your Finds tile layout", () => {
 
   async function openFinds(page, { holdSignIn = false } = {}) {
     const now = Date.now();
-    await page.addInitScript(({ now }) => {
+    // The finds live on the device. A device that already holds them draws them at once (cache first), so to reach the
+    // genuine loading skeleton the held test starts with nothing stored and the finds are stored just before the answer.
+    const seedFinds = ({ now }) => {
       if (localStorage.getItem("seeded-tile-layout")) return;
       localStorage.setItem("seeded-tile-layout", "1");
       localStorage.setItem("ff-community-local-v1", JSON.stringify({
@@ -2805,7 +2807,8 @@ test.describe("Your Finds tile layout", () => {
         "tree:5": { id: "lay-moved-05", kind: "tree", status: "MOVED", ts: now - 3 * 86_400_000 },
         "tree:6": { id: "lay-closed-06", kind: "tree", status: "NOT_HERE", ts: now - 7 * 86_400_000 },
       }));
-    }, { now });
+    };
+    if (!holdSignIn) await page.addInitScript(seedFinds, { now });
     await page.route(OVERLAY_URL, (route) => route.fulfill(json({ generatedAt: 1, entries: {} })));
     await page.route("**/api/auth/me", (route) => route.fulfill(json({ signedIn: false })));
     // Held: the sign-in request is left pending without the app's own few-seconds give-up (a route that waits is
@@ -2831,7 +2834,10 @@ test.describe("Your Finds tile layout", () => {
         : { points: 1, reports: 4, verified: 2, confirmed: 0, validated: 0, fixed: 0, generatedAt: 1 }));
     });
     await setup(page, "/community");
-    return () => page.evaluate(() => window.__answerSignIn());
+    return async () => {
+      if (holdSignIn) await page.evaluate(seedFinds, { now });
+      await page.evaluate(() => window.__answerSignIn());
+    };
   }
 
   const boxes = (locator) => locator.evaluateAll((els) => els.map((el) => {

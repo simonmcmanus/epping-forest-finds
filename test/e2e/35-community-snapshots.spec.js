@@ -1094,7 +1094,8 @@ test.describe("Your Finds tile with a long name", () => {
   });
 
   test("the Your Finds loading skeleton rows keep the 5.5rem floor under a larger text size", async ({ page }) => {
-    await seed(page);
+    // Nothing stored on the device: a device holding finds would draw them at once (cache first) rather than show the skeleton.
+    await mockCommunity(page, { me: { signedIn: false } });
     await page.addInitScript(() => {
       const realFetch = window.fetch.bind(window);
       window.fetch = (input, init) => {
