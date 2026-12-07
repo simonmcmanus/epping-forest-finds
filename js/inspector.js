@@ -797,67 +797,106 @@ function serverRenderedNearbyListStillValid() {
 // is pending (locateUser, js/app.js). Deliberately not routed through transitionInspectorBody: that
 // slides the whole body in, and this is a state change inside a list that is already on screen.
 function showNearbyLocatingState() {
-  clearTimeout(_nearbySkeletonTimer);
-  _nearbySkeletonHold = false;
-  els.inspectorBody?.removeAttribute("aria-busy");
+  endNearbyHold();
   _serverRenderedNearbyList = false;
   _overviewListKey = undefined;
-  els.inspectorBody.innerHTML = `<div class="nearby-locating" role="status" aria-live="polite"><span class="nearby-locating-spinner" aria-hidden="true"></span><p>Requesting your location…</p></div>`;
+  els.inspectorBody.innerHTML = nearbyLocatingHtml();
 }
 
-// --- Nearby skeleton ---
+// --- Nearby settling hold ---
 // A plain app boot of Nearby used to repaint the list several times while it settled: the High Beach
-// stand-in, then the real fix, then the tree chunks moving the nearest rows. Instead the list area shows
-// a calm skeleton from first paint (beginNearbySkeleton, boot) and selectOverview() draws nothing else
-// until releaseNearbySkeleton() says position and data have settled, so the real list lands once.
-// Server-rendered landings never hold: their own list is already real content.
+// stand-in, then the real fix, then the tree chunks moving the nearest rows. Instead boot holds the list
+// (beginNearbySkeleton) and selectOverview() draws nothing new until releaseNearbySkeleton() says position
+// and data have settled, so the real list lands once. Two modes: "skeleton" (app.html boot) paints a calm
+// shimmering placeholder from first paint; "static" (bare /nearby's generated index) keeps its server-rendered
+// list on screen, dimmed and aria-busy, and only suppresses rebuilds. Landings never hold.
+// The hold ends in one place (endNearbyHold): release, a reader's own locate tap, a boot error, or the bound.
 const NEARBY_SKELETON_MAX_MS = 8000;
 let _nearbySkeletonHold = false;
+let _nearbyHoldMode = "skeleton";
+// The bound passed while the first fix was still on its way: the hold stays (boot's own location bound ends
+// it) and the skeleton gives way to the "locating" state, so no stand-in list paints only to repaint on the fix.
+let _nearbyHoldLocating = false;
 let _nearbySkeletonTimer = null;
 
 function nearbySkeletonHtml() {
   const pills = [64, 78, 58, 70].map((w) => `<span class="nearby-skel-pill" style="width:${w}px"></span>`).join("");
-  const rows = [74, 58, 66, 52, 70, 60].map((w) => `<li class="nearby-skel-row"><span class="nearby-skel-icon"></span><span class="nearby-skel-lines"><span class="nearby-skel-line" style="width:${w}%"></span><span class="nearby-skel-line nearby-skel-line--short"></span></span></li>`).join("");
-  return `<div class="nearby-skeleton" aria-hidden="true"><div class="nearby-skel-rail">${pills}</div><ul class="nearby-skel-list">${rows}</ul></div>`;
+  const rows = [74, 58, 66, 52, 70, 60].map((w) => `<li><div class="nearby-skel-row"><span class="nearby-skel-icon"></span><span class="nearby-skel-lines"><span class="nearby-skel-line" style="width:${w}%"></span><span class="nearby-skel-line nearby-skel-line--short"></span></span></div></li>`).join("");
+  return `<div class="nearby-skeleton" aria-hidden="true"><div class="nearby-skel-rail">${pills}</div><ul class="nearest-list nearby-skel-list">${rows}</ul></div>`;
 }
 
 function nearbySkeletonShowing() {
   return Boolean(els.inspectorBody && els.inspectorBody.querySelector(".nearby-skeleton"));
 }
 
-function paintNearbySkeleton() {
-  els.inspectorType.textContent = "Finding places near you…";
-  if (nearbySkeletonShowing()) return;
-  _overviewListKey = undefined;
-  els.inspectorBody.setAttribute("aria-busy", "true");
-  els.inspectorBody.innerHTML = nearbySkeletonHtml();
-}
-
 function nearbySkeletonHolding() {
-  return _nearbySkeletonHold && (!hasRealLocation() || !state.dataLoaded);
+  return _nearbySkeletonHold;
 }
 
-// Starts the hold and paints the skeleton at once, over the placeholder app.html ships. The bound
-// means a stalled request can never leave it up: the timer lets the list render whatever it has.
-function beginNearbySkeleton() {
+function nearbyLocatingHtml() {
+  return `<div class="nearby-locating" role="status" aria-live="polite"><span class="nearby-locating-spinner" aria-hidden="true"></span><p>Requesting your location…</p></div>`;
+}
+
+// Draws the hold's placeholder. A screen entry (back arrow, Nearby tab) slides it in like any list;
+// a refresh in place does not.
+function paintNearbyHold(animate = false) {
+  const body = els.inspectorBody;
+  body.setAttribute("aria-busy", "true");
+  if (_nearbyHoldMode === "static") {
+    body.classList.toggle("nearby-settling", !_nearbyHoldLocating);
+    return;
+  }
+  els.inspectorType.textContent = "Finding places near you…";
+  const locating = _nearbyHoldLocating;
+  if (locating ? body.querySelector(".nearby-locating") : nearbySkeletonShowing()) return;
+  _overviewListKey = undefined;
+  const html = locating ? nearbyLocatingHtml() : nearbySkeletonHtml();
+  if (animate) transitionInspectorBody(html, "back", null, {});
+  else body.innerHTML = html;
+}
+
+// Starts the hold. "skeleton" also paints at once, over the placeholder app.html ships. The bound means a
+// stalled request can never leave it up: the timer lets the list render whatever it has.
+function beginNearbySkeleton(mode = "skeleton") {
   _nearbySkeletonHold = true;
+  _nearbyHoldMode = mode;
+  _nearbyHoldLocating = false;
   clearTimeout(_nearbySkeletonTimer);
   _nearbySkeletonTimer = setTimeout(() => releaseNearbySkeleton({ timedOut: true }), NEARBY_SKELETON_MAX_MS);
   els.inspector.classList.add("nearby-overview");
-  els.inspectorTitle.textContent = "Nearby";
-  paintNearbySkeleton();
+  if (mode === "skeleton") {
+    els.inspectorTitle.textContent = "Nearby";
+    paintNearbyHold();
+  } else {
+    els.inspectorBody.setAttribute("aria-busy", "true");
+    els.inspectorBody.classList.add("nearby-settling");
+  }
+}
+
+// Ends the hold without drawing anything: every way out goes through here.
+function endNearbyHold() {
+  clearTimeout(_nearbySkeletonTimer);
+  _nearbySkeletonHold = false;
+  _nearbyHoldLocating = false;
+  if (els.inspectorBody) {
+    els.inspectorBody.removeAttribute("aria-busy");
+    els.inspectorBody.classList.remove("nearby-settling");
+  }
 }
 
 function releaseNearbySkeleton({ timedOut = false } = {}) {
-  clearTimeout(_nearbySkeletonTimer);
   if (!_nearbySkeletonHold) return;
-  _nearbySkeletonHold = false;
-  els.inspectorBody?.removeAttribute("aria-busy");
-  if (!nearbySkeletonShowing()) return;
-  if (state.dataLoaded && isOverviewScreenActive()) selectOverview();
-  else if (timedOut && !state.dataLoaded) {
-    els.inspectorBody.innerHTML = `<p class="empty" role="status">Still loading nearby places. This is taking longer than usual.</p>`;
+  // Bound reached while the first fix is still on its way: keep holding, but say so. Boot's own location
+  // bound releases it, and the list then renders once for the fix (or for the refusal).
+  if (timedOut && state.dataLoaded && typeof locationRequestPending !== "undefined" && locationRequestPending && !hasRealLocation()) {
+    _nearbyHoldLocating = true;
+    if (isOverviewScreenActive() && !state.pinchActive) paintNearbyHold();
+    return;
   }
+  endNearbyHold();
+  // If a gesture or an open Filters/Search screen makes selectOverview return early, the next call
+  // (the gesture's final refresh, closing the screen, a dataset arriving) draws the list: the hold is over.
+  if (state.dataLoaded && isOverviewScreenActive()) selectOverview();
 }
 
 // The server-rendered /nearby/<slug>/ page keeps its anchor chips for crawlers and no-JS visitors.
@@ -879,6 +918,12 @@ function selectOverview(animate = false) {
   els.inspector.classList.add("nearby-overview");
   if (typeof updateDocumentTitle === "function") updateDocumentTitle();
   if (findLandingAwaitingPlace()) return;
+  // Bare /nearby's static list stays as drawn while the hold is on; the one rebuild happens on release.
+  if (nearbySkeletonHolding() && _nearbyHoldMode === "static") {
+    paintNearbyHold();
+    swapStaticChipsForRail();
+    return;
+  }
   // A landing's server-rendered list already shows the High Beach default it would otherwise
   // rebuild here (default location, no real fix yet), so keep it. Every early caller -- boot's own
   // reveal, the tree chunks arriving after data has loaded -- would otherwise clear it and repaint
@@ -915,7 +960,7 @@ function selectOverview(animate = false) {
   const categoryLabel = nearbyCategoryLabel();
   els.inspectorTitle.textContent = categoryLabel ? `Nearby ${categoryLabel}` : "Nearby";
   if (nearbySkeletonHolding()) {
-    paintNearbySkeleton();
+    paintNearbyHold(animate);
     return;
   }
   const listHtml = overviewNearestListHtml();

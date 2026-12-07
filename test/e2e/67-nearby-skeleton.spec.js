@@ -1,17 +1,21 @@
 // @ts-check
 // The Nearby list used to repaint several times while the app booted (the High Beach stand-in, then the
-// real fix, then tree chunks). It now shows a calm skeleton from first paint and renders the real list
-// once position and data have settled, and never holds the skeleton past a bound.
+// real fix, then tree chunks). Boot now holds it: /app shows a skeleton from first paint, bare /nearby keeps
+// its own static list (when the build has written it) dimmed and busy, and the real list renders once position
+// and the nearest trees have settled. A bound means nothing is held for ever.
+// The fake clock is paused once the first paint is up so the 8s bound and the 2s tree wait only move when a
+// test advances them; network and the page's own promises keep running.
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, waitForUiToSettle } = require("./helpers");
+const { skipOnboarding, mockCowApi } = require("./helpers");
 
 const FOREST_FIX = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
+const TREE_ROUTE = /data\/trees\/|Veteran_Tree_Register/;
 
 test.use({ permissions: ["geolocation"] });
 
-// Replaces the browser's geolocation with one that never answers until the test does, so the
-// pending-location state can be held on screen; and counts every time a Nearby list is drawn.
-async function holdLocationAndCountListRenders(page) {
+// Replaces geolocation with one that never answers until the test does, and counts every time a Nearby list
+// is drawn into #inspectorBody after the document is ready.
+async function prepare(page) {
   await page.addInitScript(() => {
     window.__geo = [];
     const stub = { getCurrentPosition: (ok, err) => { window.__geo.push({ ok, err }); }, watchPosition: () => 1, clearWatch() {} };
@@ -21,7 +25,8 @@ async function holdLocationAndCountListRenders(page) {
       new MutationObserver((records) => {
         for (const record of records) {
           for (const node of record.addedNodes) {
-            if (node.nodeType === 1 && (node.matches(".nearest-list") || node.querySelector(".nearest-list"))) window.__listRenders += 1;
+            if (node.nodeType === 1 && (node.matches(".nearest-list") || node.querySelector(".nearest-list"))
+              && !node.closest(".nearby-skeleton") && !node.matches(".nearby-skeleton")) window.__listRenders += 1;
           }
         }
       }).observe(document.getElementById("inspectorBody"), { childList: true, subtree: true });
@@ -29,39 +34,77 @@ async function holdLocationAndCountListRenders(page) {
   });
   await skipOnboarding(page);
   await mockCowApi(page);
+  await page.clock.install();
 }
 
-async function waitForDatasets(page) {
-  await page.waitForFunction(() => state.dataLoaded === true
-    && ["trees", "places", "paths", "roads", "environment", "forest"].every((key) => {
-      const step = document.querySelector('[data-load-step="' + key + '"]');
-      return step && (step.classList.contains("done") || step.classList.contains("error"));
-    }));
-  await page.waitForFunction(() => window.__geo.length > 0);
+function holdTrees(page) {
+  let release;
+  const released = new Promise((resolve) => { release = resolve; });
+  return page.route(TREE_ROUTE, async (route) => { await released; await route.continue(); }).then(() => release);
 }
 
-test.describe("Nearby loading skeleton", () => {
-  test("shows a skeleton instead of a churning list while location is pending, then the real list once", async ({ page }) => {
-    await holdLocationAndCountListRenders(page);
+// Freezes the page's timers once boot has reached the point where the first fix is awaited.
+async function freezeAtPendingLocation(page) {
+  await page.waitForFunction(() => window.__geo.length > 0 && state.dataLoaded === true, null, { polling: 100 });
+  await page.clock.pauseAt(new Date(Date.now() + 1000));
+}
+
+// Lets the datasets stream in under the hold (their loaders yield on timers) without nearing the 8s bound.
+async function letDatasetsArrive(page) {
+  await page.clock.runFor(1500);
+}
+
+async function advanceUntil(page, check, stepMs = 100) {
+  await expect.poll(async () => { await page.clock.runFor(stepMs); return check(); }, { intervals: [10], timeout: 30_000 }).toBe(true);
+}
+
+const rowsVisible = (page) => page.evaluate(() => document.querySelectorAll("#inspectorBody .nearest-item").length > 0);
+const renders = (page) => page.evaluate(() => window.__listRenders);
+const fix = (page) => page.evaluate((f) => window.__geo[0].ok({ coords: f, timestamp: Date.now() }), FOREST_FIX);
+
+test.describe("Nearby loading hold", () => {
+  test("bare Nearby holds its list while the fix is pending, then redraws it once", async ({ page }) => {
+    await prepare(page);
     await page.goto("/nearby");
-    const skeleton = page.locator("#inspectorBody .nearby-skeleton");
-    await expect(skeleton).toBeVisible();
-    await waitForDatasets(page);
-    // Data is in and the map is up, but the fix is still pending: no stand-in list, no rows.
-    await expect(skeleton).toBeVisible();
-    await expect(page.locator("#inspectorBody .nearest-item")).toHaveCount(0);
-    expect(await page.evaluate(() => window.__listRenders)).toBe(0);
+    await freezeAtPendingLocation(page);
+    await expect(page.locator("#inspectorBody")).toHaveAttribute("aria-busy", "true");
+    await letDatasetsArrive(page);
+    expect(await renders(page)).toBe(0);
 
-    await page.evaluate((fix) => window.__geo[0].ok({ coords: fix, timestamp: Date.now() }), FOREST_FIX);
+    await fix(page);
+    await advanceUntil(page, () => page.evaluate(() => !document.getElementById("inspectorBody").hasAttribute("aria-busy")));
     await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
-    await expect(skeleton).toHaveCount(0);
-    await waitForUiToSettle(page);
-    expect(await page.evaluate(() => window.__listRenders)).toBe(1);
+    await expect(page.locator("#inspectorBody .nearby-skeleton")).toHaveCount(0);
+    await page.clock.runFor(3000);
+    expect(await renders(page)).toBe(1);
+  });
+
+  test("a fix that lands before the nearest trees does not draw a list that the trees then reorder", async ({ page }) => {
+    const release = await (async () => { await prepare(page); return holdTrees(page); })();
+    await page.goto("/app.html");
+    await freezeAtPendingLocation(page);
+    await letDatasetsArrive(page);
+    await fix(page);
+    // Inside the 2s tree wait: position is known, the trees are not, so nothing is drawn yet.
+    await page.clock.runFor(500);
+    await expect(page.locator("#inspectorBody .nearby-skeleton")).toBeVisible();
+    await expect(page.locator("#inspectorBody .nearest-item")).toHaveCount(0);
+    expect(await renders(page)).toBe(0);
+
+    release();
+    // Small steps: the trees must land well inside the 2s wait, however long the fetch takes in real time.
+    await advanceUntil(page, () => rowsVisible(page), 25);
+    await expect(page.locator("#inspectorBody .nearby-skeleton")).toHaveCount(0);
+    const order = await page.evaluate(() => [...document.querySelectorAll("#inspectorBody .nearest-item")].map((el) => el.getAttribute("data-overview-key")));
+    await page.clock.runFor(3000);
+    expect(await renders(page)).toBe(1);
+    expect(await page.evaluate(() => [...document.querySelectorAll("#inspectorBody .nearest-item")].map((el) => el.getAttribute("data-overview-key")))).toEqual(order);
   });
 
   test("the skeleton is hidden from assistive tech and has no focusable placeholders", async ({ page }) => {
-    await holdLocationAndCountListRenders(page);
-    await page.goto("/nearby");
+    await prepare(page);
+    await page.goto("/app.html");
+    await freezeAtPendingLocation(page);
     const skeleton = page.locator("#inspectorBody .nearby-skeleton");
     await expect(skeleton).toBeVisible();
     await expect(skeleton).toHaveAttribute("aria-hidden", "true");
@@ -69,14 +112,21 @@ test.describe("Nearby loading skeleton", () => {
     await expect(page.locator("#inspectorType")).toHaveText("Finding places near you…");
   });
 
-  test("a stalled location request cannot hold the skeleton for ever", async ({ page }) => {
-    test.setTimeout(60_000);
-    await holdLocationAndCountListRenders(page);
-    await page.goto("/nearby");
-    await expect(page.locator("#inspectorBody .nearby-skeleton")).toBeVisible();
-    await waitForDatasets(page);
-    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible({ timeout: 20_000 });
+  test("a slow first fix is shown as locating once the bound passes, never as a stand-in list that repaints", async ({ page }) => {
+    await prepare(page);
+    await page.goto("/app.html");
+    await freezeAtPendingLocation(page);
+    await page.clock.runFor(9000);
+    await expect(page.locator("#inspectorBody .nearby-locating")).toBeVisible();
     await expect(page.locator("#inspectorBody .nearby-skeleton")).toHaveCount(0);
+    await expect(page.locator("#inspectorBody .nearest-item")).toHaveCount(0);
+    expect(await renders(page)).toBe(0);
+
+    await fix(page);
+    await advanceUntil(page, () => rowsVisible(page));
+    await expect(page.locator("#inspectorBody .nearby-locating")).toHaveCount(0);
+    await page.clock.runFor(3000);
+    expect(await renders(page)).toBe(1);
   });
 
   test("a refused location falls straight through to the real list", async ({ page }) => {
@@ -86,17 +136,81 @@ test.describe("Nearby loading skeleton", () => {
       const stub = { getCurrentPosition: (ok, err) => err({ code: 1, message: "denied" }), watchPosition: () => 1, clearWatch() {} };
       Object.defineProperty(navigator, "geolocation", { value: stub, configurable: true });
     });
-    await page.goto("/nearby");
+    await page.goto("/app.html");
     await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
     await expect(page.locator("#inspectorBody .nearby-skeleton")).toHaveCount(0);
+    await expect(page.locator("#inspectorBody")).not.toHaveAttribute("aria-busy", "true");
+  });
+
+  test("a map-data failure ends the hold: no skeleton left, no busy state, the ordinary empty Nearby", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await failBoot(page);
+    await page.goto("/app.html");
+    await expect(page.locator("#inspectorBody")).toContainText("Use your location to list the nearest");
+    await expect(page.locator("#inspectorBody .nearby-skeleton")).toHaveCount(0);
+    await expect(page.locator("#inspectorBody")).not.toHaveAttribute("aria-busy", "true");
+  });
+
+  test("the skeleton lines up with the real rail, rows and heading so the swap does not shift the layout", async ({ page }) => {
+    await prepare(page);
+    await page.goto("/app.html");
+    await freezeAtPendingLocation(page);
+    const measure = (railSel, rowSel) => page.evaluate(([railSelector, rowSelector]) => {
+      const box = (el) => { const r = el.getBoundingClientRect(); return { top: r.top, height: r.height }; };
+      return {
+        heading: box(document.querySelector(".inspector-title-section")),
+        rail: box(document.querySelector(railSelector)),
+        row: box(document.querySelector(rowSelector)),
+        scrollTop: document.querySelector(".inspector-scroll").scrollTop,
+      };
+    }, [railSel, rowSel]);
+    await expect(page.locator(".nearby-skel-row").first()).toBeVisible();
+    const before = await measure(".nearby-skel-rail", ".nearby-skel-row");
+    await fix(page);
+    await advanceUntil(page, () => rowsVisible(page));
+    const after = await measure(".filter-rail", ".nearest-item");
+    for (const part of ["heading", "rail", "row"]) {
+      expect(Math.abs(before[part].top - after[part].top), `${part} top`).toBeLessThanOrEqual(4);
+      expect(Math.abs(before[part].height - after[part].height), `${part} height`).toBeLessThanOrEqual(4);
+    }
+    expect(after.scrollTop).toBe(before.scrollTop);
   });
 
   test("snapshot: Nearby, loading skeleton", async ({ page }) => {
-    await holdLocationAndCountListRenders(page);
-    await page.goto("/nearby");
-    await waitForDatasets(page);
+    await prepare(page);
+    await page.goto("/app.html");
+    await freezeAtPendingLocation(page);
     await expect(page.locator("#inspectorBody .nearby-skeleton")).toBeVisible();
     await expect(page.locator("#inspectorBody .nearest-item")).toHaveCount(0);
     await expect(page.locator("#inspector")).toHaveScreenshot("nearby-loading-skeleton.png");
   });
+
+  test("snapshot: Nearby, still locating after the wait", async ({ page }) => {
+    await prepare(page);
+    await page.goto("/app.html");
+    await freezeAtPendingLocation(page);
+    await page.clock.runFor(9000);
+    await expect(page.locator("#inspectorBody .nearby-locating")).toBeVisible();
+    await expect(page.locator("#inspector")).toHaveScreenshot("nearby-still-locating.png");
+  });
+
+  test("snapshot: Nearby, static list held while settling", async ({ page }) => {
+    await prepare(page);
+    await page.goto("/nearby");
+    // Needs the build's static index (npm run build, as the visual job runs first).
+    await expect(page.locator("#inspectorBody[data-server-rendered-nearby]")).toBeAttached();
+    await freezeAtPendingLocation(page);
+    await expect(page.locator("#inspectorBody")).toHaveAttribute("aria-busy", "true");
+    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+    await expect(page.locator("#inspector")).toHaveScreenshot("nearby-static-settling.png");
+  });
 });
+
+// Forces boot's data step to fail, as a dead network or a broken deploy would, by making loadMapData throw.
+async function failBoot(page) {
+  await page.route(/js\/loader\.js/, async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, body: `${await response.text()}\nloadMapData = async () => { throw new Error("map data unavailable"); };` });
+  });
+}

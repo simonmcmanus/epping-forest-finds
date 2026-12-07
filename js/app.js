@@ -729,10 +729,13 @@ async function boot() {
   // Before initRouter(), so the landing history entry already carries the place's URL.
   const restoredLastPlace = restoreLastPlaceUrl();
   initRouter();
-  // A plain Nearby launch shows a skeleton list from first paint until position and data settle (see
-  // beginNearbySkeleton). Launches whose own content is already real (landings, places, other screens) skip it.
-  if (!_serverRenderedNearbyList && !_staticNearbyIndex && !findLandingSlug() && !isLandingPageArrival()
-    && routeValueFromLocation() === "") beginNearbySkeleton();
+  // A plain Nearby launch holds its list until position and data settle (see beginNearbySkeleton): a skeleton
+  // over app.html's placeholder, or bare /nearby's own static list kept as drawn. Launches whose own content is
+  // real and specific (landings, places, other screens) skip it.
+  if (!findLandingSlug() && !isLandingPageArrival() && routeValueFromLocation() === "" && !isNearbyCategoryLandingPath()) {
+    if (_staticNearbyIndex) { if (_serverRenderedNearbyList) beginNearbySkeleton("static"); }
+    else beginNearbySkeleton("skeleton");
+  }
   // Keep the launch route available while the first GPS fix is arriving. applyLocationFix()
   // normally clears a live selection because locating from an already-open detail view returns
   // to Nearby, but a deep link must keep naming the screen the reader opened.
@@ -1045,7 +1048,7 @@ async function boot() {
     // Position is settled (a fix, a refusal or no request). The nearest trees arrive in chunks that
     // reorder the list, so give them a short bound before the one real render replaces the skeleton.
     Promise.race([
-      Promise.resolve(mapData.treePromise).catch(() => {}),
+      Promise.all([mapData.treePromise, mapData.placesPromise]).catch(() => {}),
       new Promise((resolve) => setTimeout(resolve, NEARBY_SKELETON_TREE_WAIT_MS)),
     ]).then(() => releaseNearbySkeleton());
     showFilterHintIfFirstVisit();
@@ -1061,8 +1064,7 @@ async function boot() {
   } catch (error) {
     console.error(error);
     hideWithFade(els.loadingOverlay);
-    clearTimeout(_nearbySkeletonTimer);
-    _nearbySkeletonHold = false;
+    endNearbyHold();
     if (els.inspectorBody) {
       els.inspectorBody.innerHTML = `<p class="empty">Could not fully load map data. Try a hard refresh. If running locally, make sure the server is started from this folder.</p>`;
     }
@@ -1240,6 +1242,8 @@ function locateUser({ initial, preserveSelection = false }) {
   // A request that can change an empty Nearby list, or a landing's own list, shows a loading state in
   // its place rather than leaving the list blank or unchanged until the fix arrives. A list already
   // full of finds stays put. A refusal below restores the list.
+  // The reader's own request ends any boot hold: the fix that answers it must draw the list at once.
+  if (!initial) endNearbyHold();
   const landingRequest = !initial && isNearbyCategoryLandingPath() && isOverviewScreenActive();
   const listIsEmpty = isOverviewScreenActive() && !els.inspectorBody?.querySelector(".nearest-item");
   const showsLoadingState = landingRequest || listIsEmpty;

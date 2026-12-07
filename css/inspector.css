@@ -92,15 +92,27 @@
   background: linear-gradient(100deg, #e9eee8 30%, #f7faf6 50%, #e9eee8 70%) 120% 0 / 240% 100%;
   animation: nearby-skel-shimmer 1.3s linear infinite;
 }
-.nearby-skel-rail { display: flex; gap: 8px; padding: 6px 0 10px; overflow: hidden; }
+/* Same box as the real rail (.filter-rail) and rows (.nearest-item) so the swap does not shift the layout. */
+.nearby-skel-rail {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: -14px -16px 6px;
+  padding: 8px 18px;
+  border-top: 1px solid var(--border-soft);
+  border-bottom: 1px solid var(--border-soft);
+  background: var(--panel);
+  overflow: hidden;
+}
 .nearby-skel-pill { flex: none; height: 40px; border-radius: 20px; }
-.nearby-skel-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--tile-gap); }
+.nearby-skel-list { list-style: none; margin: 0; padding: 0; display: grid; }
 .nearby-skel-row {
   display: flex;
   align-items: center;
   gap: 12px;
+  box-sizing: border-box;
   padding: var(--tile-padding);
-  min-height: 3.6rem;
+  min-height: 4.625rem;
   border: 1px solid var(--tile-border);
   border-radius: var(--tile-radius);
   background: var(--surface);
@@ -109,7 +121,10 @@
 .nearby-skel-lines { flex: 1; display: grid; gap: 8px; }
 .nearby-skel-line { height: 0.9em; }
 .nearby-skel-line--short { width: 38%; height: 0.7em; }
+/* Bare /nearby's own static list while boot holds its rebuild (beginNearbySkeleton, "static"). */
+.nearby-settling .nearest-list { opacity: 0.6; transition: opacity 200ms ease; }
 @media (prefers-reduced-motion: reduce) {
+  .nearby-settling .nearest-list { transition: none; }
   .nearby-skel-pill, .nearby-skel-icon, .nearby-skel-line { animation: none; }
 }
 
