@@ -19,13 +19,13 @@ const FROZEN_NOW = new Date("2026-06-15T10:00:00Z");
 const REPORT_URL = "**/api/community/report";
 const SCORE = { points: 7, reports: 4, verified: 4, confirmed: 1, validated: 0, fixed: 0, generatedAt: 1 };
 
-async function mockCommunity(page, { me, link = { status: 200, body: { ok: true } }, reports = [] }) {
+async function mockCommunity(page, { me, link = { status: 200, body: { ok: true } }, reports = [], score = SCORE }) {
   await page.route(OVERLAY_ENTRIES, (route) => route.fulfill(json({ generatedAt: 1, entries: {} })));
   await page.route(ME_URL, (route) => route.fulfill(json(me)));
   await page.route(LINK_URL, (route) => route.fulfill(json(link.body, link.status)));
   await page.route(MINE_URL, (route) => {
     const url = new URL(route.request().url());
-    return route.fulfill(url.searchParams.get("list") ? json({ generatedAt: 1, reports }) : json(SCORE));
+    return route.fulfill(url.searchParams.get("list") ? json({ generatedAt: 1, reports }) : json(score));
   });
 }
 
@@ -60,6 +60,23 @@ test.describe("Community screen snapshots", () => {
     await page.getByRole("heading", { name: /Your Finds/ }).scrollIntoViewIfNeeded();
     await settle(page);
     await expect(page).toHaveScreenshot("community-signed-out.png", { fullPage: false });
+  });
+
+  test("a Community screen with no stars shows the hero star's centre muted, and gold once there are stars", async ({ page }) => {
+    const fill = () => page.locator(".community-points-big-star").evaluate((el) => getComputedStyle(el).fill);
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await mockCommunity(page, { me: { signedIn: false }, score: { ...SCORE, points: 0, verified: 0, confirmed: 0 } });
+    await setup(page, "/community");
+    await expect(page.locator(".community-rank-points")).toContainText("0 stars");
+    expect(await fill()).not.toBe(await token(page, "c-reward"));
+  });
+
+  test("a Community screen with stars shows the hero star's centre in gold", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await mockCommunity(page, { me: { signedIn: false } });
+    await setup(page, "/community");
+    await expect(page.locator(".community-rank-points")).toContainText("7 stars");
+    expect(await page.locator(".community-points-big-star").evaluate((el) => getComputedStyle(el).fill)).toBe(await token(page, "c-reward"));
   });
 
   test("snapshot: community screen, signed in with history from other devices", async ({ page }) => {

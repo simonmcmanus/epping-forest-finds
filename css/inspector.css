@@ -3970,4 +3970,6 @@ body.nearby-missing-open { overflow: hidden; }
 .community-points-big-star,
 .community-find-total-star { fill: var(--c-reward); }
 .nav-points-body.is-zero .nav-points-star,
-.community-points-chip.is-zero .community-points-chip-star { fill: currentColor; fill-opacity: 0.2; }
+.community-points-chip.is-zero .community-points-chip-star,
+.community-points-big.is-zero .community-points-big-star,
+.community-find-total.is-zero .community-find-total-star { fill: currentColor; fill-opacity: 0.2; }

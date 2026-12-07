@@ -3292,7 +3292,7 @@ function communityFindPointsHtml(points, id, open) {
   const later = points.later.length
     ? `<p class="community-find-later-title">Can still arrive later</p><ul class="community-find-reasons is-later">${points.later.map(([text, n, upTo]) => `<li><span>${escapeHtml(text)}</span> <strong>${upTo ? "up to " : ""}+${n}${pointsCurrencyIconHtml("community-points-chip-star")}${upTo ? `<span class="community-points-chip-word"> ${pointsCurrencyWord(n)}</span>` : ""}</strong></li>`).join("")}</ul>`
     : "";
-  return `<div class="community-find-points" id="${escapeHtml(id)}"${open ? "" : " hidden"}><p class="community-find-total">${pointsCurrencyIconHtml("community-find-total-star")}<strong>${escapeHtml(heading)}</strong></p>${list}${none}${unknown}${maybe}${later}</div>`;
+  return `<div class="community-find-points" id="${escapeHtml(id)}"${open ? "" : " hidden"}><p class="community-find-total${total === 0 ? " is-zero" : ""}">${pointsCurrencyIconHtml("community-find-total-star")}<strong>${escapeHtml(heading)}</strong></p>${list}${none}${unknown}${maybe}${later}</div>`;
 }
 
 function communityFindChipHtml(points) {
@@ -3402,6 +3402,8 @@ async function communityRenderContributions() {
   host.setAttribute("aria-busy", "false");
   setHero("rank-points", `${score.points} ${currencyWord} · ${rank.next ? `${rank.next.min - score.points} to ${rank.next.name}` : "Top rank"}`);
   setHero("points", String(score.points));
+  const bigScore = host.querySelector(".community-points-big");
+  if (bigScore) bigScore.classList.toggle("is-zero", !(score.points > 0));
   setHero("points-label", currencyWord);
   setHero("verified", String(score.verified));
   setHero("confirmed", String(score.confirmed));
