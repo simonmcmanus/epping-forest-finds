@@ -255,6 +255,12 @@ test.describe("Admin Overview", () => {
     const scale = await page.locator("svg.ov-chart").first().evaluate((el) => el.getBoundingClientRect().width / el.viewBox.baseVal.width);
     expect(scale).toBeGreaterThan(0.95);
     expect(scale).toBeLessThan(1.05);
+    // Away to another page and back: the chart is still drawn at the phone's width, not the 840 fallback.
+    await page.getByRole("link", { name: "People", exact: true }).first().click();
+    await page.getByRole("link", { name: "Overview", exact: true }).first().click();
+    await expect(label).toBeVisible();
+    const again = await label.evaluate((el) => el.getBoundingClientRect().height / (el.ownerSVGElement.getBoundingClientRect().width / el.ownerSVGElement.viewBox.baseVal.width));
+    expect(again).toBeGreaterThanOrEqual(11);
     const punch = page.getByRole("region", { name: "Activity by weekday and hour, scrollable" });
     await expect(punch).toHaveAttribute("tabindex", "0");
     expect(await punch.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeGreaterThan(0);

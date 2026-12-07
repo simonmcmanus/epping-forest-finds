@@ -257,6 +257,7 @@ let viewMode = "tracks"; // "tracks" | "heatmap" (the last map view; the Navigat
 const PAGE_VIEWS = ["overview", "people", "places", "navigation", "community", "beta"];
 const MAP_VIEWS = ["tracks", "heatmap"];
 let activePage = null; // one of PAGE_VIEWS while that page is shown instead of the map
+let routeSort = ""; // the `?sort=` of `#places?sort=taps`
 let routeSeg = ""; // the `?seg=` of `#people?seg=new|returning|active`: the part of the period's people the People table is limited to
 let routeParam = null; // the `<param>` of `#<view>/<param>` (a person's uid, a place key), decoded; null when the route has none
 // The person or place the open profile is about (route `#people/<uid>`, `#places/<key>`). renderFocusChips() draws a chip for each.
@@ -1328,6 +1329,26 @@ function resetDataCaches() {
   _adminClickEventsCacheSource = null;
   _adminClickEventsCacheLocations = null;
   _adminClickEventsCache = null;
+  // Everything derived from the pings goes too: the journeys and places built from them, route hit lists, painted layers (and their pixels), bubble layout and heat grid.
+  _journeyCache = { locations: null, navigation: null, journeys: null };
+  _placesCache = { clicks: null, journeys: null, rows: null };
+  _hitTracks = { fit: null, locations: null, uid: null, sig: "", list: [] };
+  _bubbleLayout = { places: null, fit: null, list: [] };
+  _heatBuf = { lw: 0, lh: 0, grid: null, image: null };
+  _walkTimesCache = new WeakMap();
+  releaseMapCanvases();
+  _heat = { key: "", locations: null, zoom: 0, panX: 0, panY: 0, canvas: null };
+  _tracksLayer.canvas = null; _tracksLayer.key = ""; _tracksLayer.locations = null; _tracksLayer.sizeKey = "";
+  _baseCache.canvas = null; _baseCache.key = ""; _baseCache.sizeKey = "";
+}
+
+// A page hides the map: free its offscreen canvases (a tall phone map is several megapixels each). They repaint when the map comes back.
+function releaseMapCanvases() {
+  for (const layer of [_baseCache, _tracksLayer, _heat]) {
+    if (layer.canvas) { layer.canvas.width = 0; layer.canvas.height = 0; }
+    layer.key = "";
+    if ("sizeKey" in layer) layer.sizeKey = "";
+  }
 }
 
 function trackGroups() {
@@ -1497,10 +1518,22 @@ function drawTracks(ctx, w, h) {
 }
 
 // During a replay the routes sit back (30%) and are unchanged from frame to frame, so they are painted once to an offscreen layer and copied each frame.
-const _tracksLayer = { canvas: null, key: "", locations: null, bounds: null };
+const _tracksLayer = { canvas: null, key: "", locations: null, bounds: null, sizeKey: "", zoom: 1, panX: 0, panY: 0 };
 function drawTracksLayer(ctx, w, h, dpr, pixelW, pixelH) {
-  const key = [pixelW, pixelH, adminViewport.zoom, adminViewport.panX, adminViewport.panY, selectedUid || "", rangeSignature(), tl.mode].join("|");
-  if (!_tracksLayer.canvas || _tracksLayer.key !== key || _tracksLayer.locations !== allData.locations || _tracksLayer.bounds !== adminMap.bounds) {
+  const sizeKey = [pixelW, pixelH, selectedUid || "", rangeSignature(), tl.mode].join("|");
+  const key = `${sizeKey}|${adminViewport.zoom}|${adminViewport.panX}|${adminViewport.panY}`;
+  const same = _tracksLayer.canvas && _tracksLayer.locations === allData.locations && _tracksLayer.bounds === adminMap.bounds;
+  if (same && _tracksLayer.key !== key && _tracksLayer.sizeKey === sizeKey && mapInMotion()) {
+    // Mid-gesture (a pan or pinch during a replay): move and scale the routes already painted, and repaint them once the map settles.
+    const r = adminViewport.zoom / _tracksLayer.zoom;
+    const cx = w / 2;
+    const cy = h / 2;
+    ctx.globalAlpha = 0.3;
+    ctx.drawImage(_tracksLayer.canvas, cx + adminViewport.panX - r * (cx + _tracksLayer.panX), cy + adminViewport.panY - r * (cy + _tracksLayer.panY), w * r, h * r);
+    ctx.globalAlpha = 1;
+    return;
+  }
+  if (!same || _tracksLayer.key !== key) {
     const off = _tracksLayer.canvas || document.createElement("canvas");
     if (off.width !== pixelW || off.height !== pixelH) { off.width = pixelW; off.height = pixelH; }
     const octx = off.getContext("2d");
@@ -1508,7 +1541,7 @@ function drawTracksLayer(ctx, w, h, dpr, pixelW, pixelH) {
     octx.clearRect(0, 0, off.width, off.height);
     octx.setTransform(dpr, 0, 0, dpr, 0, 0);
     drawTracks(octx, w, h);
-    Object.assign(_tracksLayer, { canvas: off, key, locations: allData.locations, bounds: adminMap.bounds });
+    Object.assign(_tracksLayer, { canvas: off, key, locations: allData.locations, bounds: adminMap.bounds, sizeKey, zoom: adminViewport.zoom, panX: adminViewport.panX, panY: adminViewport.panY });
   }
   ctx.globalAlpha = 0.3;
   ctx.drawImage(_tracksLayer.canvas, 0, 0, w, h);
@@ -1953,7 +1986,7 @@ const TL_HOUR = 3600000;
 const TL_DAY = 24 * 60 * 60 * 1000;
 
 // Per-walk typed arrays of times and positions, built once per data load (the walk arrays come from the cached track groups).
-const _walkTimesCache = new WeakMap();
+let _walkTimesCache = new WeakMap();
 function walkTimes(walk) {
   let wt = _walkTimesCache.get(walk);
   if (!wt) { wt = AdminTools.buildWalkTimes(walk); _walkTimesCache.set(walk, wt); }
@@ -2365,9 +2398,9 @@ function refreshInView() {
   const list = document.getElementById("adminInViewPlaces");
   if (!canvas || !summaryEl || !list || activePage) return;
   const { width: w, height: h } = canvasCssSize(canvas);
-  if (!w || !h) return;
   const range = tl.range;
   Object.assign(_inView, { w, h, zoom: adminViewport.zoom, panX: adminViewport.panX, panY: adminViewport.panY, from: range ? range.from : NaN, to: range ? range.to : NaN, uid: selectedUid, mode: tl.mode, locations: allData.locations, clicks: allData.clicks });
+  if (!w || !h) return; // nothing to render at no size; the panel is no longer stale
   const inside = (p) => p.x >= 0 && p.x <= w && p.y >= 0 && p.y <= h;
   const fit = mapFit(w, h);
   const people = new Set();
@@ -2520,7 +2553,7 @@ function buildUserList({ reveal = false } = {}) {
   allRow.dataset.uid = "";
   allRow.setAttribute("aria-pressed", !selectedUid ? "true" : "false");
   allRow.innerHTML = `<span class="admin-user-dot" style="background:#aaa"></span><span class="admin-user-label">${betaOnly ? "All beta users" : "All users"}</span><span class="admin-user-meta">${users.length} user${users.length === 1 ? "" : "s"}</span>`;
-  allRow.addEventListener("click", () => { selectedUid = null; closeTrackDetails(); buildUserList({ reveal: true }); refreshTimeline(); render(); });
+  allRow.addEventListener("click", clearSelectedUser);
   list.appendChild(allRow);
   items.forEach((el) => {
     list.appendChild(el);
@@ -2550,6 +2583,7 @@ function buildUserList({ reveal = false } = {}) {
     const calm = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (chosen) chosen.scrollIntoView({ inline: "nearest", block: "nearest", behavior: calm ? "auto" : "smooth" });
   }
+  renderFocusChips();
   refreshScrollCues();
   refreshNavigationView();
 }
@@ -3315,10 +3349,12 @@ function dayShort(day) {
 
 // Charts are drawn at the width they are shown at, so their text keeps its CSS size (about 12px) on a phone instead of shrinking with the picture.
 let ovChartWidthUsed = 0;
+let ovChartNeedsWidth = false;
 function ovChartWidth(hostId) {
   const host = document.getElementById(hostId);
   const w = host ? host.clientWidth : 0;
   ovChartWidthUsed = w;
+  ovChartNeedsWidth = !w; // drawn while hidden: draw again when the page is shown
   // The host's width less its card padding (2 x 12px on phones, 2 x 18px beyond) and border.
   const inner = w ? w - (window.matchMedia("(max-width: 720px)").matches ? 26 : 38) : 840;
   return Math.round(Math.max(240, Math.min(1100, inner)));
@@ -3932,16 +3968,33 @@ function bindInsightPages() {
 }
 
 // Focus chips ("Person 3f2a9c1d ×", "Place: Oak ×") show which person or place is open. They reflect the route; × returns to the list.
+// Choosing "All users" in the list, or the person chip's ×, on the map: show everyone again.
+function clearSelectedUser() {
+  selectedUid = null;
+  closeTrackDetails();
+  buildUserList({ reveal: true });
+  refreshTimeline();
+  render();
+}
+
 function renderFocusChips() {
   const area = document.getElementById("adminFocusChips");
   if (!area) return;
-  area.textContent = "";
   const items = [];
-  if (focus.uid) items.push({ text: `Person ${shortUid(focus.uid)}`, back: "#people", clear: "Clear person, back to all people" });
+  // On a profile the chip reflects the route; on the map it reflects the chosen user (the same selection as the Users list).
+  if (activePage ? focus.uid : selectedUid) {
+    if (activePage) items.push({ text: `Person ${shortUid(focus.uid)}`, back: "#people", clear: "Clear person, back to all people" });
+    else items.push({ text: `Person ${shortUid(selectedUid)}`, onMap: true, clear: "Clear person, show all users" });
+  }
   if (focus.placeKey) {
     const place = allTopPlaces().find((p) => p.key === focus.placeKey);
     items.push({ text: `Place: ${place ? place.name : focus.placeKey.replace(/^[^:]*:/, "")}`, back: "#places", clear: "Clear place, back to all places" });
   }
+  // Redrawn only when it changed, so a data refresh never drops focus from a chip's ×.
+  const sig = items.map((i) => i.text).join("|");
+  if (area.dataset.sig === sig && (sig || !area.firstChild)) return;
+  area.dataset.sig = sig;
+  area.textContent = "";
   for (const item of items) {
     const chip = document.createElement("span");
     chip.className = "admin-chip";
@@ -3952,7 +4005,11 @@ function renderFocusChips() {
     x.className = "admin-chip-x";
     x.setAttribute("aria-label", item.clear);
     x.textContent = "×";
-    x.addEventListener("click", () => { location.hash = item.back; });
+    x.addEventListener("click", () => {
+      if (!item.onMap) { location.hash = item.back; return; }
+      clearSelectedUser();
+      document.querySelector('#adminUserList [data-uid=""]')?.focus(); // the chip is gone: the All users row is where the choice is made
+    });
     chip.append(label, x);
     area.append(chip);
   }
@@ -4315,6 +4372,7 @@ async function adminBoot() {
     const wasPage = activePage;
     routeParam = param;
     routeSeg = seg;
+    routeSort = sort;
     if (name === "places" && sort === "taps") { ppState.places.key = "taps"; ppState.places.dir = "desc"; }
     // Leaving a page hides its focused heading: decide before hiding (browsers fix focus up at different times), then hand it to the matching view button.
     const lostFocus = wasPage && PAGES[wasPage].el.contains(document.activeElement);
@@ -4322,6 +4380,7 @@ async function adminBoot() {
       closeClickDetails();
       for (const [key, page] of Object.entries(PAGES)) page.el.hidden = key !== name;
       activePage = name;
+      releaseMapCanvases();
       stopPlayback();
       mapArea.hidden = true;
       sidebar.hidden = true;
@@ -4329,11 +4388,12 @@ async function adminBoot() {
       setActiveView(name);
       focus.uid = name === "people" ? param : null;
       focus.placeKey = name === "places" ? param : null;
-      if (name === "overview") refreshOverview();
-      else if (name === "people") refreshPeople();
-      else if (name === "places") refreshPlaces();
-      else if (name === "navigation") refreshNavigationView();
-      else if (name === "community" || name === "beta") { if (wasPage !== name) (name === "community" ? loadCommunity : loadBeta)(); }
+      const refreshers = { overview: refreshOverview, people: refreshPeople, places: refreshPlaces, navigation: refreshNavigationView };
+      if (refreshers[name]) {
+        refreshers[name]();
+        if (ovChartNeedsWidth) refreshers[name](); // its charts were first drawn while hidden (no width): draw them again at the shown width
+      }
+      if (name === "community" || name === "beta") { if (wasPage !== name) (name === "community" ? loadCommunity : loadBeta)(); }
       renderFocusChips();
       if (focusHeading) document.getElementById(PAGES[name].title).focus({ preventScroll: true });
       return;
@@ -4393,7 +4453,7 @@ async function adminBoot() {
     const route = parseRoute(link.getAttribute("href"));
     event.preventDefault();
     const next = route.alias ? { ...route, param: null } : route;
-    const same = next.view === currentView() && next.param === routeParam && (next.seg || "") === routeSeg;
+    const same = next.view === currentView() && next.param === routeParam && (next.seg || "") === routeSeg && (next.sort || "") === routeSort;
     if (same) { if (PAGES[next.view]) document.getElementById(PAGES[next.view].title).focus({ preventScroll: true }); return; }
     goToView(next.view, next.param, { focusHeading: PAGE_VIEWS.includes(next.view), seg: next.seg, sort: next.sort });
   });
@@ -4401,7 +4461,7 @@ async function adminBoot() {
     if (adminApp.hidden) return;
     const route = parseRoute();
     if (route.alias) history.replaceState(null, "", `${location.pathname}${location.search}#${route.view}`);
-    if (route.view !== currentView() || route.param !== routeParam || (route.seg || "") !== routeSeg) applyView(route.view, { focusHeading: PAGE_VIEWS.includes(route.view), param: route.param, seg: route.seg, sort: route.sort });
+    if (route.view !== currentView() || route.param !== routeParam || (route.seg || "") !== routeSeg || (route.sort || "") !== routeSort) applyView(route.view, { focusHeading: PAGE_VIEWS.includes(route.view), param: route.param, seg: route.seg, sort: route.sort });
   });
   overviewActions.changeWindow = (value) => changeWindow(value);
   bindInsightPages();

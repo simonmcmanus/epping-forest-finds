@@ -335,6 +335,29 @@ test.describe("Admin map insights", () => {
     expect(range.head).toBeLessThanOrEqual(range.max);
   });
 
+  test("closing a place sheet opened from an In view place returns focus to that place, and the timeline is back on a phone", async ({ page }) => {
+    await openAdmin(page);
+    if (page.viewportSize().width <= 720) await page.locator("#adminInViewToggle").click();
+    const place = page.locator(".admin-inview-place").first();
+    await place.click();
+    const sheet = page.getByRole("region", { name: "Tap details" });
+    await expect(sheet).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(sheet).toBeHidden();
+    await expect(place).toBeFocused();
+    await expect(page.locator("#adminTimeline")).toBeVisible();
+  });
+
+  test("signing out leaves no route or heat pixels held for the next person to sign in", async ({ page }) => {
+    await page.route(/\/api\/admin\/logout/, (r) => json(r, 200, { ok: true }));
+    await openAdmin(page);
+    await settled(page);
+    await page.click("#logoutBtn");
+    await expect(page.locator("#adminApp")).toBeHidden();
+    const held = await page.evaluate(() => ({ tracks: !!_tracksLayer.canvas, heat: !!_heat.canvas, hit: _hitTracks.list.length }));
+    expect(held).toEqual({ tracks: false, heat: false, hit: 0 });
+  });
+
   test.describe("with reduced motion", () => {
     test("Step moves the playhead one jump at a time and nothing animates by itself", async ({ page }) => {
       await openAdmin(page, "#tracks", { clock: true });

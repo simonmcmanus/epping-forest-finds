@@ -258,6 +258,14 @@ test.describe("Admin Places", () => {
     await expect(page.locator("#adminPlacesTable .pp-bar").first()).toHaveAttribute("aria-hidden", "true");
   });
 
+  test("opening #places?sort=taps while already on Places sorts by taps", async ({ page }) => {
+    await openAdmin(page, "#places");
+    await page.locator("#adminPlacesTable").getByRole("button", { name: /^Place/ }).click();
+    await expect(page.locator("#adminPlacesTable th[aria-sort='ascending']")).toContainText("Place");
+    await page.evaluate(() => { location.hash = "#places?sort=taps"; });
+    await expect(page.locator("#adminPlacesTable th[aria-sort='descending']")).toContainText("Taps");
+  });
+
   test("headings sort, the type filter and the search narrow the list", async ({ page }) => {
     await openAdmin(page, "#places");
     await page.locator("#adminPlacesTable").getByRole("button", { name: /^Place/ }).click();
