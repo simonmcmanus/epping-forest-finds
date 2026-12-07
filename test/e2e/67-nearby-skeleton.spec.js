@@ -3,8 +3,8 @@
 // real fix, then tree chunks). Boot now holds it: /app shows a skeleton from first paint, bare /nearby keeps
 // its own static list (when the build has written it) dimmed and busy, and the real list renders once position
 // and the nearest trees have settled. A bound means nothing is held for ever.
-// The fake clock is paused once the first paint is up so the 8s bound and the 2s tree wait only move when a
-// test advances them; network and the page's own promises keep running.
+// The fake clock is paused before the page loads, so the 8s bound and the 2s tree wait only move when a test
+// advances them (a starved runner cannot fire them early); network and the page's own promises keep running.
 const { test, expect } = require("@playwright/test");
 const { skipOnboarding, mockCowApi } = require("./helpers");
 
@@ -35,6 +35,7 @@ async function prepare(page) {
   await skipOnboarding(page);
   await mockCowApi(page);
   await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 1000));
 }
 
 function holdTrees(page) {
@@ -43,10 +44,9 @@ function holdTrees(page) {
   return page.route(TREE_ROUTE, async (route) => { await released; await route.continue(); }).then(() => release);
 }
 
-// Freezes the page's timers once boot has reached the point where the first fix is awaited.
+// Waits for boot to reach the point where the first fix is awaited (the clock is already paused).
 async function freezeAtPendingLocation(page) {
   await page.waitForFunction(() => window.__geo.length > 0 && state.dataLoaded === true, null, { polling: 100 });
-  await page.clock.pauseAt(new Date(Date.now() + 1000));
 }
 
 // Lets the datasets stream in under the hold (their loaders yield on timers) without nearing the 8s bound.
@@ -142,12 +142,12 @@ test.describe("Nearby loading hold", () => {
     await expect(page.locator("#inspectorBody")).not.toHaveAttribute("aria-busy", "true");
   });
 
-  test("a map-data failure ends the hold: no skeleton left, no busy state, the ordinary empty Nearby", async ({ page }) => {
+  test("a map-data failure on an app.html launch ends the hold: no skeleton left, nothing busy", async ({ page }) => {
     await skipOnboarding(page);
     await mockCowApi(page);
     await failBoot(page);
     await page.goto("/app.html");
-    await expect(page.locator("#inspectorBody")).toContainText("Use your location to list the nearest");
+    await page.waitForFunction(() => routerBooting === false);
     await expect(page.locator("#inspectorBody .nearby-skeleton")).toHaveCount(0);
     await expect(page.locator("#inspectorBody")).not.toHaveAttribute("aria-busy", "true");
   });
@@ -198,12 +198,108 @@ test.describe("Nearby loading hold", () => {
   test("snapshot: Nearby, static list held while settling", async ({ page }) => {
     await prepare(page);
     await page.goto("/nearby");
-    // Needs the build's static index (npm run build, as the visual job runs first).
-    await expect(page.locator("#inspectorBody[data-server-rendered-nearby]")).toBeAttached();
+    await expectStaticIndex(page);
     await freezeAtPendingLocation(page);
     await expect(page.locator("#inspectorBody")).toHaveAttribute("aria-busy", "true");
     await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
     await expect(page.locator("#inspector")).toHaveScreenshot("nearby-static-settling.png");
+  });
+});
+
+// Bare /nearby is the generated static index in production, so these run against the built tree
+// (npm run build, as CI does before the browser jobs).
+async function expectStaticIndex(page) {
+  await expect(page.locator("#inspectorBody[data-server-rendered-nearby]")).toBeAttached();
+}
+
+test.describe("Nearby loading hold on the static index", () => {
+  test("leaving Nearby during the hold and coming back shows Nearby again, not the screen left", async ({ page }) => {
+    await prepare(page);
+    await page.goto("/nearby");
+    await expectStaticIndex(page);
+    await freezeAtPendingLocation(page);
+    await letDatasetsArrive(page);
+    await page.click("#settingsToggle");
+    await advanceUntil(page, () => page.evaluate(() => document.getElementById("inspectorTitle").textContent === "Settings"));
+    await expect(page.locator("#inspectorBody")).not.toHaveAttribute("aria-busy", "true");
+    await page.click("#nearbyToggle");
+    await advanceUntil(page, () => page.evaluate(() => document.getElementById("inspectorTitle").textContent === "Nearby"
+      && !document.querySelector("#inspectorBody .settings-form")));
+    await expect(page.locator("#inspectorBody .nearby-skeleton, #inspectorBody .nearest-item").first()).toBeVisible();
+    await expect(page.locator("#inspectorBody .settings-form")).toHaveCount(0);
+    await fix(page);
+    await advanceUntil(page, () => page.evaluate(() => !document.querySelector("#inspectorBody .nearby-skeleton") && document.querySelector("#inspectorBody .nearest-item") !== null));
+  });
+
+  test("tapping a filter chip during the hold changes the list at once", async ({ page }) => {
+    await prepare(page);
+    await page.goto("/nearby");
+    await expectStaticIndex(page);
+    await freezeAtPendingLocation(page);
+    await letDatasetsArrive(page);
+    const before = await page.evaluate(() => document.querySelector("#inspectorBody .nearest-list")?.innerText);
+    await page.click('#inspectorBody [data-rail-key="nature"]');
+    // Well inside the 8s bound and the tree wait: only the tap can have changed the list.
+    await page.clock.runFor(500);
+    expect(await page.evaluate(() => document.querySelector("#inspectorBody .nearest-list")?.innerText)).not.toBe(before);
+    await expect(page.locator("#inspectorBody")).not.toHaveAttribute("aria-busy", "true");
+  });
+
+  test("the held list is neither dimmed nor busy-looking, and a hung location leaves it settled", async ({ page }) => {
+    await prepare(page);
+    await page.goto("/nearby");
+    await expectStaticIndex(page);
+    await freezeAtPendingLocation(page);
+    await expect(page.locator("#inspectorBody .nearest-list")).toHaveCSS("opacity", "1");
+    await page.clock.runFor(9000);
+    await expect(page.locator("#inspectorBody")).not.toHaveAttribute("aria-busy", "true");
+    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+    await expect(page.locator("#inspectorBody .nearest-list")).toHaveCSS("opacity", "1");
+    expect(await renders(page)).toBe(0);
+  });
+
+  test("a map-data failure shows the load-failure message and leaves nothing busy", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await failBoot(page);
+    await page.goto("/nearby");
+    await expectStaticIndex(page);
+    await page.waitForFunction(() => routerBooting === false);
+    await expect(page.locator("#inspectorBody")).toContainText("Could not fully load map data");
+    await expect(page.locator("#inspectorBody")).not.toHaveAttribute("aria-busy", "true");
+  });
+
+  test("snapshot: Nearby, map data failed", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await failBoot(page);
+    await page.goto("/nearby");
+    await expectStaticIndex(page);
+    await page.waitForFunction(() => routerBooting === false);
+    await expect(page.locator("#inspectorBody")).toContainText("Could not fully load map data");
+    await expect(page.locator("#inspector")).toHaveScreenshot("nearby-map-data-failed.png");
+  });
+
+  test("a category landing and a non-default-filter index are never held", async ({ page }) => {
+    await prepare(page);
+    await page.goto("/nearby/pubs/");
+    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+    await freezeAtPendingLocation(page);
+    await expect(page.locator("#inspectorBody")).not.toHaveAttribute("aria-busy", "true");
+    await page.goto("/nearby?show=pubs");
+    await page.waitForFunction(() => window.__geo.length > 0 && state.dataLoaded === true, null, { polling: 100 });
+    await expect(page.locator("#inspectorBody")).not.toHaveAttribute("aria-busy", "true");
+  });
+});
+
+test.describe("Nearby static index without JavaScript", () => {
+  test.use({ javaScriptEnabled: false });
+  test("keeps its real list, not marked busy", async ({ page }) => {
+    await page.goto("/nearby");
+    await expectStaticIndex(page);
+    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+    await expect(page.locator("#inspectorBody")).not.toHaveAttribute("aria-busy", "true");
+    await expect(page.locator("#inspectorBody .nearest-list")).toHaveCSS("opacity", "1");
   });
 });
 

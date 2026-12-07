@@ -1436,9 +1436,13 @@ A plain Nearby boot used to repaint its list several times (High Beach stand-in,
 - **Where it applies.** Bare `/nearby` (the generated static index, the production entry URL) and an `app.html` launch.
   Not `/nearby/<slug>/` or `/find/<slug>/` landings, selection hashes, other screens, a non-default-filter static
   index, or a no-JS visitor.
-- **Static index mode.** The server-rendered list stays on screen (it is the valid default list), dimmed
-  (`.nearby-settling`) with `aria-busy="true"` on `#inspectorBody`; `selectOverview()` rebuilds nothing until release.
-  No skeleton replaces it, so there is no static, skeleton, list triple jump.
+- **Static index mode.** The server-rendered list stays on screen (it is the valid default list) with
+  `aria-busy="true"` on `#inspectorBody`; `selectOverview()` rebuilds nothing until release. There is deliberately no
+  visual treatment: JS adds it after first paint, so a dim would flash at boot (and flash for nothing when the rebuild is
+  the same list). No skeleton replaces it, so there is no static, skeleton, list triple jump. If the reader leaves Nearby
+  during the hold (a place, Settings) and returns, the static list is gone, so the mode becomes "skeleton": the skeleton
+  slides in as the screen entry and the one real render still comes on release. `aria-busy` is dropped whenever another
+  screen replaces the body.
 - **Skeleton mode (`app.html`).** A skeleton (`.nearby-skeleton`: rail pills and six shimmering rows, `aria-hidden`, no
   focusable placeholders, shimmer off under `prefers-reduced-motion`) is painted at first paint with `#inspectorType`
   reading "Finding places near you…". Its rail, rows and heading match the real list's boxes so the swap does not shift
@@ -1450,9 +1454,16 @@ A plain Nearby boot used to repaint its list several times (High Beach stand-in,
 - **Bound.** `NEARBY_SKELETON_MAX_MS` (8 s) from boot. If the first fix is still on its way the hold stays (boot's own
   location bound, `BOOT_LOCATION_TIMEOUT_MS`, ends it) and the skeleton becomes the "Requesting your location…" state, so no
   stand-in list paints only to repaint on the fix; a static list stops dimming but is still not rebuilt. Otherwise it releases.
+- **Explicit changes apply at once.** A rail or Map setup filter change (`setOverviewFilters` with `render`), a radius
+  pinch or wheel, and a locate tap end the hold, so the list never ignores a reader's own input while GPS is pending.
 - **One way out.** `endNearbyHold()` is shared by release, a reader's own locate tap (`locateUser`, not initial),
-  `showNearbyLocatingState()` and boot's error path, and clears `aria-busy` and the dimming. After a boot data failure the
-  ordinary empty Nearby shows; nothing is left holding.
+  `showNearbyLocatingState()` and boot's error path, and clears `aria-busy`.
+- **No "still loading" copy, on purpose.** `loadMapData()` does not wait on the network (`state.dataLoaded` is true almost
+  at once; datasets arrive incrementally), so the hold can never run out of time with the data unloaded. If it somehow does,
+  the skeleton stays only until the next `selectOverview()` (every dataset arrival calls it) or boot's error path ends it.
+- **Boot failure.** On the production entry (bare `/nearby`, static index) the reader sees boot's "Could not fully load map
+  data" message and nothing is busy; an `app.html` launch ends in the ordinary overview instead (its post-boot render
+  replaces the message). Snapshot: "Nearby, map data failed" (static index).
 - Snapshots (`test/e2e/67-nearby-skeleton.spec.js`): "Nearby, loading skeleton", "Nearby, still locating after the wait",
   "Nearby, static list held while settling" (needs the build's `nearby-index.html`, as the visual job runs it).
 

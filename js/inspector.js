@@ -841,18 +841,23 @@ function nearbyLocatingHtml() {
 // a refresh in place does not.
 function paintNearbyHold(animate = false) {
   const body = els.inspectorBody;
-  body.setAttribute("aria-busy", "true");
   if (_nearbyHoldMode === "static") {
-    body.classList.toggle("nearby-settling", !_nearbyHoldLocating);
+    // No visual treatment: the static list is the valid default list, and a dim would flash at boot.
+    body.toggleAttribute("aria-busy", !_nearbyHoldLocating);
     return;
   }
   els.inspectorType.textContent = "Finding places near you…";
   const locating = _nearbyHoldLocating;
-  if (locating ? body.querySelector(".nearby-locating") : nearbySkeletonShowing()) return;
+  if (locating ? body.querySelector(".nearby-locating") : nearbySkeletonShowing()) {
+    body.toggleAttribute("aria-busy", !locating);
+    return;
+  }
   _overviewListKey = undefined;
   const html = locating ? nearbyLocatingHtml() : nearbySkeletonHtml();
   if (animate) transitionInspectorBody(html, "back", null, {});
   else body.innerHTML = html;
+  // After the swap: a body replaced by another screen drops the busy mark (transitionInspectorBody).
+  body.toggleAttribute("aria-busy", !locating);
 }
 
 // Starts the hold. "skeleton" also paints at once, over the placeholder app.html ships. The bound means a
@@ -869,7 +874,6 @@ function beginNearbySkeleton(mode = "skeleton") {
     paintNearbyHold();
   } else {
     els.inspectorBody.setAttribute("aria-busy", "true");
-    els.inspectorBody.classList.add("nearby-settling");
   }
 }
 
@@ -878,10 +882,7 @@ function endNearbyHold() {
   clearTimeout(_nearbySkeletonTimer);
   _nearbySkeletonHold = false;
   _nearbyHoldLocating = false;
-  if (els.inspectorBody) {
-    els.inspectorBody.removeAttribute("aria-busy");
-    els.inspectorBody.classList.remove("nearby-settling");
-  }
+  els.inspectorBody?.removeAttribute?.("aria-busy");
 }
 
 function releaseNearbySkeleton({ timedOut = false } = {}) {
@@ -890,6 +891,8 @@ function releaseNearbySkeleton({ timedOut = false } = {}) {
   // bound releases it, and the list then renders once for the fix (or for the refusal).
   if (timedOut && state.dataLoaded && typeof locationRequestPending !== "undefined" && locationRequestPending && !hasRealLocation()) {
     _nearbyHoldLocating = true;
+    // Whatever is on screen is no longer "busy", including when a gesture or another screen skips the repaint.
+    els.inspectorBody?.removeAttribute?.("aria-busy");
     if (isOverviewScreenActive() && !state.pinchActive) paintNearbyHold();
     return;
   }
@@ -919,10 +922,15 @@ function selectOverview(animate = false) {
   if (typeof updateDocumentTitle === "function") updateDocumentTitle();
   if (findLandingAwaitingPlace()) return;
   // Bare /nearby's static list stays as drawn while the hold is on; the one rebuild happens on release.
+  // Only while that list is still what is on screen: after a place or another screen replaced it, coming back
+  // paints the skeleton instead (screen-entry slide, and the one real render still comes on release).
   if (nearbySkeletonHolding() && _nearbyHoldMode === "static") {
-    paintNearbyHold();
-    swapStaticChipsForRail();
-    return;
+    if (_serverRenderedNearbyList) {
+      paintNearbyHold();
+      swapStaticChipsForRail();
+      return;
+    }
+    _nearbyHoldMode = "skeleton";
   }
   // A landing's server-rendered list already shows the High Beach default it would otherwise
   // rebuild here (default location, no real fix yet), so keep it. Every early caller -- boot's own
@@ -1372,6 +1380,8 @@ function transitionInspectorBody(newHtml, direction, onDone, { preserveScroll = 
   // Replacing the initial Nearby content invalidates its server-rendered stand-in.
   _serverRenderedNearbyList = false;
   els.inspectorBody.innerHTML = newHtml;
+  // A new screen in the body is not the held list: it is not "busy" (paintNearbyHold sets it again for its own).
+  els.inspectorBody.removeAttribute?.("aria-busy");
   if (typeof updateDocumentTitle === "function") updateDocumentTitle();
   if (preserveScroll) {
     // GPS/heading refreshes update the current list; only screen entry starts at the top.

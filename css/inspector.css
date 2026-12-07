@@ -121,10 +121,7 @@
 .nearby-skel-lines { flex: 1; display: grid; gap: 8px; }
 .nearby-skel-line { height: 0.9em; }
 .nearby-skel-line--short { width: 38%; height: 0.7em; }
-/* Bare /nearby's own static list while boot holds its rebuild (beginNearbySkeleton, "static"). */
-.nearby-settling .nearest-list { opacity: 0.6; transition: opacity 200ms ease; }
 @media (prefers-reduced-motion: reduce) {
-  .nearby-settling .nearest-list { transition: none; }
   .nearby-skel-pill, .nearby-skel-icon, .nearby-skel-line { animation: none; }
 }
 
