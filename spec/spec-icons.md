@@ -438,7 +438,8 @@ columns keep all five labels visible on narrow phones. Charcoal icons become
 white on the solid charcoal current-screen tile. These navigation glyphs do
 not use the illustrated PNG registry assets; screen headings retain those
 illustrations. No external icon library is loaded. The nav's points total (`#navPoints`) is a pill above the Community tab with
-a small decorative inline-SVG star before the number.
+a small decorative inline-SVG star before the number. That star (and every other star beside a points count) is drawn by
+`pointsCurrencyIconHtml` in `js/points-currency.js`, the single source of the star icon and the word "star".
 
 The inspector's Back arrow remains inline SVG, with a 30px glyph in a 44px
 target beside the title. The Search heading retains `searchIconHtml()` in

@@ -159,5 +159,8 @@ The rule that the tracking store name is derived entirely from the Netlify `CONT
 **Explicit click / derived navigation-click**
 The two sources of click-detail records in admin. An explicit click is a `click` event sent directly by the client. A derived navigation-click is synthesised by admin from a `location` event's `navTarget` field. Admin suppresses a derived event when a matching explicit click exists for the same user/target near the same time.
 
+**Stars**
+What a person earns for checking trees and places (internally still `points`). The name and the one star icon are defined only in `js/points-currency.js`; see `spec-community.md`.
+
 **Target key**
 The aggregation key for click-detail records in admin: `<itemType>:<itemId or itemName>`.

@@ -152,7 +152,7 @@ test.describe("the native app shell", () => {
     await gotoAndWaitForMap(page, "/community");
     const account = page.locator("#communityAccount");
     // Signed out by design here: the app cannot reach /api/auth/*, so the signed-out account card is what shows.
-    await expect(account).toContainText("Your points stay on this device");
+    await expect(account).toContainText("Your stars stay on this device");
     await expect(account.locator(".is-loading")).toHaveCount(0);
     await expect(account.locator("a[href^='/api/auth/login']")).toHaveCount(0);
     await expect(page.locator(".community-contributions")).toBeVisible();
