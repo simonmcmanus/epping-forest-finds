@@ -5504,10 +5504,7 @@ function resolveHeadingUpTargetScale(maxScale, previousScale, force = false, now
   const settleTolerance = Math.max(HEADING_UP_SCALE_SETTLE_MIN, previousScale * HEADING_UP_SCALE_SETTLE_RATIO);
 
   // While the compass is quiet, or a caller has explicitly asked for this fit, the camera
-  // goes straight there: nothing is fighting it, so there is no jitter to smooth over. The
-  // settle tolerance is not applied here: as the phone tilts, each degree moves the fit by a
-  // little, and absorbing sub-2% moves held the zoom for a few degrees and then jumped, which
-  // read as a stutter. Settle absorption stays on the eased path, where the sensor is noisy.
+  // goes straight there: nothing is fighting it, so there is no jitter to smooth over.
   // force=true is explicit navigation (returning from the filter screen's wide survey view
   // back to the nearby screen, committing a selection), where the whole point is that the
   // requested framing takes effect.
