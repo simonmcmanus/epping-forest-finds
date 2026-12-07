@@ -18212,7 +18212,8 @@ test("a Your Finds row explains the points each kind of find earned and what can
   const total = (entry, outcome) => app.communityFindPoints(entry, outcome).total;
   assert.equal(total({ status: "VERIFIED", kind: "tree" }, "pending"), 1);
   assert.equal(total({ status: "VERIFIED", kind: "tree" }, "confirmed"), 2);
-  assert.equal(total({ status: "VERIFIED", kind: "tree", adventure: true }, "pending"), 10);
+  assert.equal(total({ status: "VERIFIED", kind: "tree", adventure: true }, "pending"), 1, "an adventure check the server has not paid is the verify point only");
+  assert.equal(app.communityFindPoints({ status: "VERIFIED", kind: "tree", adventure: true }, "pending", true, true).total, 10, "once the server paid the adventure reward");
   assert.equal(total({ status: "VERIFIED", kind: "tree", far: true }, "far"), 0);
   assert.equal(total({ status: "NEW_TREE", kind: "tree" }, "pending"), 1);
   assert.equal(total({ status: "NOT_HERE", kind: "tree" }, "pending"), 0);
