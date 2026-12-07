@@ -3916,6 +3916,8 @@ async function communityOpenContributions() {
     if (fromCache) communityCachedPaints -= 1;
   }
   const known = communityReadAccount();
+  // Went offline before the check started: nothing to ask, the last known account stands (as in the offline branch above).
+  if (identity === "offline") communityRenderAccount(known);
   if (identity === "failed" && known && known.signedIn) {
     communityShowIdentityFailed();
     return;

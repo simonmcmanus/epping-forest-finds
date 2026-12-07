@@ -913,4 +913,23 @@ test.describe("Community screen draws from the device first", () => {
     await expect(page.locator(".community-find-toggle[aria-expanded='true']")).toHaveCount(1);
     await expect(page.locator(".community-find-toggle[aria-expanded='true']")).toBeFocused();
   });
+
+  test("going offline just after a cached open starts leaves the remembered account drawn, not a skeleton", async ({ page }) => {
+    await seedReturnVisit(page);
+    await page.route(OVERLAY_URL, (route) => route.fulfill(json({ generatedAt: 1, entries: {} })));
+    await page.route(ME_URL, (route) => route.fulfill(json(SAM)));
+    await page.route(LINK_URL, (route) => route.fulfill(json({ ok: true })));
+    await setup(page, "/community");
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
+    // Reopen, and lose the network in the same breath: the open is still waiting on its first read when /me would be asked.
+    await page.evaluate(async () => {
+      const opened = communityOpenContributions();
+      Object.defineProperty(navigator, "onLine", { get: () => false, configurable: true });
+      await opened;
+    });
+    await expect(page.locator("#communityAccount [data-account='line']")).not.toHaveClass(/is-loading/);
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
+    await expect(page.locator("#communityContributions")).not.toHaveClass(/is-loading/);
+    await expect(page.locator(".community-log-item")).toHaveCount(1);
+  });
 });
