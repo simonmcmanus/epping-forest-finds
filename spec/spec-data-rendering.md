@@ -1428,6 +1428,24 @@ Every write to `state.viewport` (scale, `tx`, `ty`), grouped by how it moves the
 
 ---
 
+## Nearby loading skeleton
+
+- A plain app launch of Nearby (bare `/app` or `/nearby` with no landing, selection hash or other screen, and no
+  server-rendered list) paints a skeleton in `#inspectorBody` from first paint: placeholder rail pills and six
+  shimmering rows (`.nearby-skeleton`, `beginNearbySkeleton()` in `js/inspector.js`, called from `boot()` after
+  `initRouter()`). The Nearby heading stays; `#inspectorType` reads "Finding places near you…" until the list lands.
+- While the skeleton is held, `selectOverview()` draws nothing but the skeleton, so the High Beach stand-in list, the real-fix
+  list and the early dataset arrivals no longer repaint the list. `boot()` releases it once position has settled (a fix,
+  a refusal or no request) and the tree chunks have arrived or `NEARBY_SKELETON_TREE_WAIT_MS` (2 s) has passed; the
+  real list then renders once (`releaseNearbySkeleton()`).
+- Bounded: `NEARBY_SKELETON_MAX_MS` (8 s) from boot releases it whatever is still pending, falling through to the ordinary list
+  (or, if the data never loaded, a "still loading" note). A boot failure replaces it with the existing error message, and
+  `showNearbyLocatingState()` ("Requesting your location…") ends the hold.
+- Server-rendered landings (`/nearby/<slug>/`, `/find/<slug>/`, bare `/nearby`'s static index) never hold: their list is
+  real content, and a no-JS visitor never sees the skeleton.
+- The skeleton is `aria-hidden` with no focusable placeholders; shimmer (`nearby-skel-shimmer`) stops under
+  `prefers-reduced-motion`. Snapshot: "snapshot: Nearby, loading skeleton" (`test/e2e/67-nearby-skeleton.spec.js`).
+
 ## Loading Overlay
 
 - `#loadingOverlay` starts `hidden` in `app.html`, so a no-JS visitor or a crawler sees the

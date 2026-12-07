@@ -797,9 +797,67 @@ function serverRenderedNearbyListStillValid() {
 // is pending (locateUser, js/app.js). Deliberately not routed through transitionInspectorBody: that
 // slides the whole body in, and this is a state change inside a list that is already on screen.
 function showNearbyLocatingState() {
+  clearTimeout(_nearbySkeletonTimer);
+  _nearbySkeletonHold = false;
+  els.inspectorBody?.removeAttribute("aria-busy");
   _serverRenderedNearbyList = false;
   _overviewListKey = undefined;
   els.inspectorBody.innerHTML = `<div class="nearby-locating" role="status" aria-live="polite"><span class="nearby-locating-spinner" aria-hidden="true"></span><p>Requesting your location…</p></div>`;
+}
+
+// --- Nearby skeleton ---
+// A plain app boot of Nearby used to repaint the list several times while it settled: the High Beach
+// stand-in, then the real fix, then the tree chunks moving the nearest rows. Instead the list area shows
+// a calm skeleton from first paint (beginNearbySkeleton, boot) and selectOverview() draws nothing else
+// until releaseNearbySkeleton() says position and data have settled, so the real list lands once.
+// Server-rendered landings never hold: their own list is already real content.
+const NEARBY_SKELETON_MAX_MS = 8000;
+let _nearbySkeletonHold = false;
+let _nearbySkeletonTimer = null;
+
+function nearbySkeletonHtml() {
+  const pills = [64, 78, 58, 70].map((w) => `<span class="nearby-skel-pill" style="width:${w}px"></span>`).join("");
+  const rows = [74, 58, 66, 52, 70, 60].map((w) => `<li class="nearby-skel-row"><span class="nearby-skel-icon"></span><span class="nearby-skel-lines"><span class="nearby-skel-line" style="width:${w}%"></span><span class="nearby-skel-line nearby-skel-line--short"></span></span></li>`).join("");
+  return `<div class="nearby-skeleton" aria-hidden="true"><div class="nearby-skel-rail">${pills}</div><ul class="nearby-skel-list">${rows}</ul></div>`;
+}
+
+function nearbySkeletonShowing() {
+  return Boolean(els.inspectorBody && els.inspectorBody.querySelector(".nearby-skeleton"));
+}
+
+function paintNearbySkeleton() {
+  els.inspectorType.textContent = "Finding places near you…";
+  if (nearbySkeletonShowing()) return;
+  _overviewListKey = undefined;
+  els.inspectorBody.setAttribute("aria-busy", "true");
+  els.inspectorBody.innerHTML = nearbySkeletonHtml();
+}
+
+function nearbySkeletonHolding() {
+  return _nearbySkeletonHold && (!hasRealLocation() || !state.dataLoaded);
+}
+
+// Starts the hold and paints the skeleton at once, over the placeholder app.html ships. The bound
+// means a stalled request can never leave it up: the timer lets the list render whatever it has.
+function beginNearbySkeleton() {
+  _nearbySkeletonHold = true;
+  clearTimeout(_nearbySkeletonTimer);
+  _nearbySkeletonTimer = setTimeout(() => releaseNearbySkeleton({ timedOut: true }), NEARBY_SKELETON_MAX_MS);
+  els.inspector.classList.add("nearby-overview");
+  els.inspectorTitle.textContent = "Nearby";
+  paintNearbySkeleton();
+}
+
+function releaseNearbySkeleton({ timedOut = false } = {}) {
+  clearTimeout(_nearbySkeletonTimer);
+  if (!_nearbySkeletonHold) return;
+  _nearbySkeletonHold = false;
+  els.inspectorBody?.removeAttribute("aria-busy");
+  if (!nearbySkeletonShowing()) return;
+  if (state.dataLoaded && isOverviewScreenActive()) selectOverview();
+  else if (timedOut && !state.dataLoaded) {
+    els.inspectorBody.innerHTML = `<p class="empty" role="status">Still loading nearby places. This is taking longer than usual.</p>`;
+  }
 }
 
 // The server-rendered /nearby/<slug>/ page keeps its anchor chips for crawlers and no-JS visitors.
@@ -856,6 +914,10 @@ function selectOverview(animate = false) {
   syncInspectorToolsVisibility();
   const categoryLabel = nearbyCategoryLabel();
   els.inspectorTitle.textContent = categoryLabel ? `Nearby ${categoryLabel}` : "Nearby";
+  if (nearbySkeletonHolding()) {
+    paintNearbySkeleton();
+    return;
+  }
   const listHtml = overviewNearestListHtml();
   nearbyCueSettle();
   const nearestSummary = `${listHtml}${nearbyMissingToggleHtml()}`;

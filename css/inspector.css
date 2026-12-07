@@ -82,6 +82,37 @@
   }
 }
 
+/* The Nearby list's loading skeleton (nearbySkeletonHtml, js/inspector.js): shown from first paint until
+   position and data settle, so the real list lands once. Same shimmer as the Community skeleton; rows
+   take the tile tokens' radius and gap so the swap does not shift the layout. */
+@keyframes nearby-skel-shimmer { from { background-position: 120% 0; } to { background-position: -120% 0; } }
+.nearby-skel-pill, .nearby-skel-icon, .nearby-skel-line {
+  display: block;
+  border-radius: 6px;
+  background: linear-gradient(100deg, #e9eee8 30%, #f7faf6 50%, #e9eee8 70%) 120% 0 / 240% 100%;
+  animation: nearby-skel-shimmer 1.3s linear infinite;
+}
+.nearby-skel-rail { display: flex; gap: 8px; padding: 6px 0 10px; overflow: hidden; }
+.nearby-skel-pill { flex: none; height: 40px; border-radius: 20px; }
+.nearby-skel-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--tile-gap); }
+.nearby-skel-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: var(--tile-padding);
+  min-height: 3.6rem;
+  border: 1px solid var(--tile-border);
+  border-radius: var(--tile-radius);
+  background: var(--surface);
+}
+.nearby-skel-icon { flex: none; width: 36px; height: 36px; border-radius: 10px; }
+.nearby-skel-lines { flex: 1; display: grid; gap: 8px; }
+.nearby-skel-line { height: 0.9em; }
+.nearby-skel-line--short { width: 38%; height: 0.7em; }
+@media (prefers-reduced-motion: reduce) {
+  .nearby-skel-pill, .nearby-skel-icon, .nearby-skel-line { animation: none; }
+}
+
 .inspector.minimized {
   top: auto;
   bottom: 14px;
