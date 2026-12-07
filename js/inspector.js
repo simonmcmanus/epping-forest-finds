@@ -1262,6 +1262,9 @@ function nearbyCueRequest(cue) {
   if (!nearbyCueRowIsListed(cue)) return false;
   nearbyCueClear();
   nearbyCue = { ...cue, shown: false };
+  // While boot holds the list nothing is drawn, so the cue stays pending: the one render on release draws the row
+  // with it (and "shown"/"alerted" bookkeeping runs then). Asking again later would find the moment gone.
+  if (nearbySkeletonHolding()) return false;
   selectOverview();
   const shown = Boolean(nearbyCue && nearbyCue.shown);
   if (!shown) nearbyCue = null;
