@@ -174,6 +174,9 @@ Draw order (back to front):
 
 ---
 
+## Reported-here markers (moved trees)
+A tree whose overlay entry is `questioned` / `MOVED` with a reported spot is drawn twice on the ordinary map, never replaced: its register pin stays exactly where the register has it (never moved, hidden or recoloured), and `drawMovedReports` (`js/renderer.js`, on `#overlayCanvas` right after the Nearby anchor marker) adds a "Reported here" disc (gold ring-and-dot, the Community screen's `moved` mark kind) at the reported spot with a thin dashed line back to the register pin. The list is the precomputed `communityMovedReports()` (rebuilt when the overlay is applied, a report is written or the register's trees change, not per frame; a frame only projects and culls it). A tree this walker could verify there (`communityTreeKind` = `moved`) also wears the gold high-value ring on the reported marker, not on the register pin. Not drawn while the Community screen is open, where the same spot is one of that screen's grouped marks (`communityMapMarks`, labelled "Reported here", opening the tree on tap; `fitCommunityOwnMarks` frames only the walker's own marks). The canvas keeps its single text alternative; the tree's page carries the figure with its own accessible name and description. The Nearby list lists an offered moved tree where people say it is (`communityReportedHereEntries`, applied at the end of `scanOverviewItemsAround`; the list's cache key includes the offered set) with its distance and heads-up bearing taken from the reported spot, a visible "Reported here" label and the gold "+10 stars" chip. See `spec-community.md` "A tree people say has moved".
+
 ## Map Layers
 
 ### Forest & Buffer Polygons
