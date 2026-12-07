@@ -3649,14 +3649,20 @@ const COMMUNITY_HEADER_SUBTITLE = `Checks, ${POINTS_CURRENCY.plural} and new tre
 // The Community title panel follows the account: signed in, the provider picture takes the tree's place, the
 // subtitle names the person and Sign out sits in the top-right corner; otherwise (signed out, still loading,
 // identity check failed) it is the tree and the plain subtitle. Only while the Community screen is the open one.
+let communityHeaderIcon = null;
 function communityApplyHeader(account) {
   if (typeof communityScreenOpen !== "function" || !communityScreenOpen()) return;
   if (typeof els === "undefined" || !els.inspectorType || !els.inspectorTitleEmoji) return;
   const signedIn = Boolean(account && account.signedIn);
   const url = signedIn ? communityAvatarUrl(account) : "";
-  els.inspectorTitleEmoji.innerHTML = url
+  const iconHtml = url
     ? `<img class="account-avatar title-avatar" src="${escapeHtml(url)}" alt="" width="48" height="48" loading="lazy" referrerpolicy="no-referrer" onerror="communityTitleAvatarFailed(this)">`
     : appIconHtml("tree", "app-icon title-icon");
+  // Redrawn only when it differs: replacing an identical icon detaches the node the screen (and a tap on it) holds.
+  if (!(communityHeaderIcon && communityHeaderIcon.html === iconHtml && communityHeaderIcon.node.parentNode === els.inspectorTitleEmoji)) {
+    els.inspectorTitleEmoji.innerHTML = iconHtml;
+    communityHeaderIcon = { html: iconHtml, node: els.inspectorTitleEmoji.firstElementChild };
+  }
   if (signedIn) els.inspectorType.innerHTML = `Signed in as <strong>${escapeHtml(account.name)}</strong>`;
   else els.inspectorType.textContent = COMMUNITY_HEADER_SUBTITLE;
   const signOut = document.getElementById("communitySignOut");

@@ -450,7 +450,7 @@ test.describe("Community sign-in: history, account switching, storage", () => {
     expect(posted[0].deviceId).toBe(ids[0]);
   });
 
-  test("the previous account's rows and name are never drawn while a new sign-in is still being resolved", async ({ page }) => {
+  test("the previous account's name is never drawn while a new sign-in is resolving, and its rows are gone once it answers", async ({ page }) => {
     let me = { signedIn: true, name: "Sam", account: "acct-aaaa" };
     const mine = [{ id: "sams-report-0001", kind: "tree", target: `tree:${FIXTURE_TREE.recordNumber}`, status: "VERIFIED", ts: Date.now() - 1000, outcome: "confirmed" }];
     let release;
@@ -458,11 +458,8 @@ test.describe("Community sign-in: history, account switching, storage", () => {
     const seenWhileWaiting = [];
     await page.route(ME_URL, async (route) => {
       if (hold) {
-        // The identity answer is still on its way: record what the screen shows right now.
-        seenWhileWaiting.push(await page.evaluate(() => ({
-          rows: document.querySelectorAll(".community-log-item").length,
-          text: (document.getElementById("communityAccount") || {}).textContent || "",
-        })));
+        // The identity answer is still on its way; the test samples the screen once its cached view has drawn.
+        seenWhileWaiting.push(true);
         await new Promise((resolve) => { release = resolve; });
       }
       return route.fulfill(json(me));
@@ -476,8 +473,16 @@ test.describe("Community sign-in: history, account switching, storage", () => {
     hold = true;
     await page.reload();
     await expect.poll(() => seenWhileWaiting.length).toBe(1);
-    expect(seenWhileWaiting[0].rows).toBe(0);
-    expect(seenWhileWaiting[0].text).not.toContain("Sam");
+    // Cache first: Sam's cached view may be drawn now, but nothing names Sam (no account text, header or avatar) until /me answers.
+    await expect(page.locator("#communityContributions")).not.toHaveClass(/is-loading/);
+    const whileHeld = await page.evaluate(() => ({
+      account: (document.getElementById("communityAccount") || {}).textContent || "",
+      header: document.getElementById("inspectorType").textContent,
+      avatars: document.querySelectorAll("#communityAccount img, .title-avatar").length,
+    }));
+    expect(whileHeld.account).not.toContain("Sam");
+    expect(whileHeld.header).not.toContain("Sam");
+    expect(whileHeld.avatars).toBe(0);
     release();
     await expect(page.locator("#inspectorType")).toContainText("Signed in as Alex");
     await expect(page.locator(".community-log-item")).toHaveCount(0);
