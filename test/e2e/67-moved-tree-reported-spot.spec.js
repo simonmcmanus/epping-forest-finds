@@ -93,7 +93,7 @@ test.describe("A tree people say has moved", () => {
     expect(posted[0].newLat).toBeUndefined();
     // The saved report shows in Your Finds, as the other checks do.
     const local = await page.evaluate(() => communityReadLocal());
-    expect(local[TARGET].status).toBe("MOVED_CONFIRMED");
+    expect(local[`moved-confirm:${TARGET}`].status).toBe("MOVED_CONFIRMED");
   });
 
   test("tapping the action while still walking there sends nothing and repeats the guidance", async ({ page, context }) => {
@@ -147,6 +147,7 @@ test.describe("A tree people say has moved", () => {
     const block = page.locator(".community-moved");
     await expect(block).toContainText("2 people have confirmed it at the reported spot");
     await expect(block.getByRole("button", { name: /Verify the new location/ })).not.toContainText("+10");
+    await expect(block).toContainText("The first places for stars are taken. Your check still helps.");
   });
 
   test("snapshot: tree page, moved by the community, walker far from the reported spot", async ({ page, context }) => {
@@ -183,7 +184,7 @@ test.describe("A moved tree: more states", () => {
   const settle = async (page) => { await waitForUiToSettle(page); await settleMapIconsAndDraw(page); };
   const SCORE = { points: 10, reports: 1, verified: 0, confirmed: 0, validated: 0, fixed: 0, generatedAt: 1 };
   const LOCAL_KEY = "ff-community-local-v1";
-  const confirmedLocal = () => ({ [TARGET]: { id: "local-moved-confirmed", status: "MOVED_CONFIRMED", ts: new Date("2026-06-15T09:00:00Z").getTime() } });
+  const confirmedLocal = (extra = {}) => ({ [`moved-confirm:${TARGET}`]: { ...extra, id: "local-moved-confirmed", status: "MOVED_CONFIRMED", ts: new Date("2026-06-15T09:00:00Z").getTime() } });
 
   test("snapshot: tree page, moved by the community, walker with a coarse GPS fix", async ({ page, context }) => {
     await openMovedTree(page, context, "reported", 60);
@@ -223,6 +224,63 @@ test.describe("A moved tree: more states", () => {
     await expect(page.locator(".nearest-item", { hasText: /Reported spot, \d+ m away/ })).toBeVisible();
     await settle(page);
     await expect(page).toHaveScreenshot("nearby-moved-neutral.png", { fullPage: false });
+  });
+
+  test("snapshot: tree page, moved by the community, stars already taken", async ({ page, context }) => {
+    await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+    const spots = await movedSpots(page);
+    await walkTo(page, context, spots.reported);
+    await pushMoved(page, spots, { mv: 2 });
+    await expect(page.locator(".community-moved-taken")).toContainText("The first places for stars are taken. Your check still helps.");
+    const button = page.locator(".community-moved-verify-btn");
+    await expect(button).not.toContainText("+10");
+    await expect(button).not.toHaveAttribute("aria-disabled", "true");
+    await page.locator(".community-moved").evaluate((el) => el.scrollIntoView({ block: "start" }));
+    await settle(page);
+    await expect(page).toHaveScreenshot("tree-moved-stars-taken.png", { fullPage: false });
+  });
+
+  test("snapshot: nearby, standing on a reported spot whose stars are taken", async ({ page, context }) => {
+    await setup(page, "/nearby");
+    const spots = await movedSpots(page);
+    await walkTo(page, context, northOf(spots.reported, 5));
+    await pushMoved(page, spots, { mv: 2 });
+    const row = page.locator(".nearest-item", { hasText: "At the reported spot" });
+    await expect(row).toBeVisible();
+    await expect(row).not.toContainText("+10");
+    await expect(page.locator(".nearest-item.is-moved-offer")).toHaveCount(0);
+    await row.evaluate((el) => el.scrollIntoView({ block: "nearest" }));
+    await settle(page);
+    await expect(page).toHaveScreenshot("nearby-moved-stars-taken.png", { fullPage: false });
+  });
+
+  test("snapshot: community screen, Your Finds row for a confirmation counted without stars", async ({ page }) => {
+    const local = confirmedLocal();
+    await page.addInitScript(([key, value]) => localStorage.setItem(key, value), [LOCAL_KEY, JSON.stringify(local)]);
+    await page.route("**/api/auth/me", (route) => route.fulfill(json({ signedIn: false })));
+    await page.route(/\/api\/community\/overlay\?me=/, (route) => route.fulfill(json(new URL(route.request().url()).searchParams.get("list")
+      ? { generatedAt: 1, reports: [{ id: "local-moved-confirmed", status: "MOVED_CONFIRMED", kind: "tree", target: TARGET, ts: new Date("2026-06-15T09:00:00Z").getTime(), outcome: "counted" }] }
+      : { ...SCORE, points: 0 })));
+    await setup(page, "/community");
+    const row = page.locator(".community-log-item");
+    await expect(row).toHaveCount(1);
+    await expect(row).toContainText("Counted, no stars");
+    await row.locator(".community-find-toggle").click();
+    await expect(row).toContainText("Counted. The first places for stars were already taken, so no stars.");
+    await expect(row).not.toContainText("+10");
+    await row.evaluate((el) => el.scrollIntoView({ block: "nearest" }));
+    await settle(page);
+    await expect(page).toHaveScreenshot("community-moved-counted-row.png", { fullPage: false });
+  });
+
+  test("a walker's verify and confirmation of the same tree both show in Your Finds", async ({ page }) => {
+    const local = { ...confirmedLocal(), [TARGET]: { id: "local-verify", status: "VERIFIED", ts: new Date("2026-06-15T08:00:00Z").getTime() } };
+    await page.addInitScript(([key, value]) => localStorage.setItem(key, value), [LOCAL_KEY, JSON.stringify(local)]);
+    await page.route("**/api/auth/me", (route) => route.fulfill(json({ signedIn: false })));
+    await page.route(/\/api\/community\/overlay\?me=/, (route) => route.fulfill(json(new URL(route.request().url()).searchParams.get("list") ? { generatedAt: 1, reports: [] } : SCORE)));
+    await setup(page, "/community");
+    await expect(page.locator(".community-log-item")).toHaveCount(2);
+    await expect(page.locator(".community-log-item", { hasText: "I can see it at the reported spot" })).toHaveCount(1);
   });
 
   test("snapshot: map, a moved tree's Reported here marker and its label", async ({ page, context }) => {

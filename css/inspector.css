@@ -4023,3 +4023,5 @@ body.nearby-missing-open { overflow: hidden; }
 }
 .nearest-reported-here { color: var(--c-reward-ink); font-weight: 800; }
 .nearest-community-slot .community-moved-chip { margin: 0 0 0 6px; white-space: nowrap; }
+
+.community-moved-taken { margin: 6px 0 0; font-size: 0.82rem; line-height: 1.3; color: var(--muted, #5b6b60); }

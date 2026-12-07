@@ -990,6 +990,10 @@ globalThis.__forestFindsTest = {
   communityIsMovedEntry,
   communityReportedLabel,
   communityMovedGuideText,
+  communityMovedConfirmKey,
+  communityTargetLabel,
+  communityMovedConfirmPays,
+  communityMovedMine,
   MOVED_CONFIRM_PAID_MAX,
   communityStatusRowState,
   communityMovedVerifyState,
@@ -20860,7 +20864,7 @@ test("a moved tree's block explains it, shows both spots and offers 'Verify the 
     // The walker has reported on the tree (as its author, say): no action to verify it.
     app.communityWriteLocal({ [MOVED_TARGET]: { id: "mine", status: "MOVED", ts: 1, lat: MOVED_REPORTED.latitude, lon: MOVED_REPORTED.longitude } });
     assert.ok(!visibleTextOf(app.communityMovedBlockHtml(MOVED_TARGET)).includes("Verify the new location"));
-    app.communityWriteLocal({ [MOVED_TARGET]: { id: "mine", status: "MOVED_CONFIRMED", ts: 1 } });
+    app.communityWriteLocal({ [app.communityMovedConfirmKey(MOVED_TARGET)]: { id: "mine", status: "MOVED_CONFIRMED", ts: 1 } });
     assert.ok(visibleTextOf(app.communityMovedBlockHtml(MOVED_TARGET)).includes("You reported: I can see it at the reported spot"));
     assert.ok(!app.communityBadgeHtml(movedEntry()).includes("community-badge"), "the card does not repeat the block");
   });
@@ -20906,7 +20910,7 @@ test("verifying a moved tree sends MOVED_CONFIRMED with the listed spot as the t
       assert.equal(app.communityPendingScore({ [MOVED_TARGET]: record }, 0).points, app.COMMUNITY_POINTS.movedConfirm);
       assert.equal(app.COMMUNITY_POINTS.movedConfirm, require("../netlify/functions/lib/community-points.js").POINTS.movedConfirm, "the same figure as the server pays");
       assert.equal(app.communityStatusRowState("MOVED_CONFIRMED"), "verified", "a confirmation is a positive report");
-      assert.equal(app.communityMapMarks({ ownOnly: true }).find((m) => m.key === MOVED_TARGET).kind, "verified");
+      assert.equal(app.communityMapMarks({ ownOnly: true }).find((m) => m.key === app.communityMovedConfirmKey(MOVED_TARGET)).kind, "verified");
     } finally {
       app.swapGlobalFunction("outboxAdd", realAdd);
       app.swapGlobalFunction("outboxFlush", realFlush);
@@ -20995,7 +20999,7 @@ test("once two confirmations have been counted the stars are gone: no chip, no c
     app.communityRefreshStatusSlots();
     const block = visibleTextOf(app.communityMovedBlockHtml(MOVED_TARGET)).replace(/\s+/g, " ");
     assert.ok(block.includes("Verify the new location"), "still possible to confirm");
-    assert.ok(!block.includes("+10") && !block.includes("stars"), "framed without stars");
+    assert.ok(!block.includes("+10") && !block.includes("earn"), "no promise of stars");
     assert.equal(app.communityNearestRowStateClass("tree", tree, true).includes("is-moved-offer"), false);
     assert.ok(!visibleTextOf(app.communityNearestClueSlotHtml("tree", tree, true)).includes("+10"));
   });
@@ -21031,6 +21035,101 @@ test("the guidance reuses the add-a-tree wording for a coarse fix, says nothing 
   assert.equal(guide("far", 5, 300), "Walk to the reported spot to verify it, 300 m away.");
   for (const line of [guide("none"), guide("near", 5), guide("far", 5, 300), guide("poor", 40), guide("poor")]) assert.match(line, /\.$/);
   assert.ok(!/GPS fix/.test([guide("poor", 40), guide("poor")].join(" ")));
+});
+
+async function submitConfirmation(accuracy = 8) {
+  const realAdd = app.swapGlobalFunction("outboxAdd", async () => ({}));
+  const realFlush = app.swapGlobalFunction("outboxFlush", async () => {});
+  try {
+    return await app.communitySubmitReport({ kind: "tree", target: MOVED_TARGET, status: "MOVED_CONFIRMED", targetLat: MOVED_LISTED.latitude, targetLon: MOVED_LISTED.longitude, accuracy });
+  } finally {
+    app.swapGlobalFunction("outboxAdd", realAdd);
+    app.swapGlobalFunction("outboxFlush", realFlush);
+  }
+}
+
+test("confirming a tree at its reported spot keeps the walker's own verify of the same tree, in either order, and both count", async () => {
+  const confirmKey = () => app.communityMovedConfirmKey(MOVED_TARGET);
+  // A verify first, then the confirmation.
+  await withMovedTree(async () => {
+    app.communityWriteLocal({ [MOVED_TARGET]: { id: "verify-1", status: "VERIFIED", ts: 1000, lat: MOVED_LISTED.latitude, lon: MOVED_LISTED.longitude } });
+    await submitConfirmation();
+    const local = app.communityReadLocal();
+    assert.equal(local[MOVED_TARGET].status, "VERIFIED", "the verify row is still there");
+    assert.equal(local[confirmKey()].status, "MOVED_CONFIRMED", "and the confirmation has its own row");
+    assert.equal(app.communityPendingScore(local, 0).points, app.COMMUNITY_POINTS.verify + app.COMMUNITY_POINTS.movedConfirm, "both are waiting to be counted");
+    assert.equal(app.communityPendingScore(local, 0).verified, 1);
+  });
+  // The confirmation first, then a verify at the listed spot.
+  await withMovedTree(async () => {
+    await submitConfirmation();
+    app.state.userLocation = makePoint(app, MOVED_LISTED.latitude, MOVED_LISTED.longitude);
+    app.state.userLocation.accuracy = 8;
+    const realAdd = app.swapGlobalFunction("outboxAdd", async () => ({}));
+    const realFlush = app.swapGlobalFunction("outboxFlush", async () => {});
+    try {
+      await app.communitySubmitReport({ kind: "tree", target: MOVED_TARGET, status: "VERIFIED", targetLat: MOVED_LISTED.latitude, targetLon: MOVED_LISTED.longitude, accuracy: 8 });
+    } finally {
+      app.swapGlobalFunction("outboxAdd", realAdd);
+      app.swapGlobalFunction("outboxFlush", realFlush);
+    }
+    const local = app.communityReadLocal();
+    assert.equal(local[MOVED_TARGET].status, "VERIFIED");
+    assert.equal(local[confirmKey()].status, "MOVED_CONFIRMED", "the confirmation survives the verify");
+    assert.equal(app.communityPendingScore(local, 0).points, app.COMMUNITY_POINTS.verify + app.COMMUNITY_POINTS.movedConfirm);
+    assert.equal(app.communityMapMarks({ ownOnly: true }).length, 2, "both rows are marked");
+    assert.equal(app.communityTargetLabel(confirmKey(), local[confirmKey()]).text, app.communityTargetLabel(MOVED_TARGET, local[MOVED_TARGET]).text, "both rows name the same tree");
+  });
+  app.communityWriteLocal({});
+});
+
+test("a stale overlay that offered stars: once the overlay shows the paid places taken, the pending +10 is taken back and the row says why", () => {
+  withMovedTree(() => {
+    const record = { id: "c", status: "MOVED_CONFIRMED", ts: 1000 };
+    const key = app.communityMovedConfirmKey(MOVED_TARGET);
+    assert.equal(app.communityPendingScore({ [key]: record }, 0).points, 10);
+    assert.equal(app.communityFindPoints(record, "pending", false, key).final, false, "still promised while the places are open");
+    setCommunityOverlay(9, { [MOVED_TARGET]: movedEntry({ mv: 2 }) });
+    assert.equal(app.communityPendingScore({ [key]: record }, 0).points, 0, "the places went before it was checked");
+    const says = app.communityFindPoints(record, "pending", false, key);
+    assert.equal(says.total, 0);
+    assert.match(says.none, /first places for stars are already taken, so this earns no stars/);
+    assert.ok(!/earns 10 stars/.test(says.none), "no prize wording once unpaid");
+  });
+});
+
+test("a confirmation the server counted but did not pay says so, never earned +10, and an unknown answer is not printed", () => {
+  const counted = app.communityFindPoints({ id: "c", status: "MOVED_CONFIRMED", ts: 1 }, "counted", true);
+  assert.equal(counted.total, 0);
+  assert.equal(counted.none, "Counted. The first places for stars were already taken, so no stars.");
+  assert.equal(counted.final, true);
+  const unpaid = app.communityFindPoints({ id: "c", status: "MOVED_CONFIRMED", ts: 1, unpaid: true }, "pending", false);
+  assert.equal(unpaid.total, 0);
+  assert.ok(!/earns 10 stars/.test(unpaid.none));
+  assert.equal(app.communityFindPoints({ id: "c", status: "MOVED_CONFIRMED", ts: 1 }, "confirmed", true).total, 10, "paid is paid");
+  assert.match(app.communityFindPoints({ id: "c", status: "MOVED_CONFIRMED", ts: 1 }, "pending", false).none, /earns 10 stars once it is checked/);
+});
+
+test("with the paid places taken the tree page says so quietly, still lets the walker verify, and shows no +10", () => {
+  withMovedTree(() => {
+    const html = app.communityMovedBlockHtml(MOVED_TARGET);
+    const text = visibleTextOf(html).replace(/\s+/g, " ");
+    assert.ok(text.includes("The first places for stars are taken. Your check still helps."));
+    assert.ok(!/\+10/.test(text), "no promise");
+    assert.match(html, /community-moved-verify-btn/);
+    assert.doesNotMatch(html, /community-moved-verify-btn"[^>]*aria-disabled/, "standing at the spot, it still works");
+  }, { entry: movedEntry({ mv: 2 }) });
+  withMovedTree(() => {
+    assert.ok(!visibleTextOf(app.communityMovedBlockHtml(MOVED_TARGET)).includes("places for stars"));
+  });
+});
+
+test("standing on a reported spot whose stars are gone, the Nearby row says where the walker is, with no chip", () => {
+  withMovedTree((tree) => {
+    const entry = { item: tree, reportedHere: { latitude: MOVED_REPORTED.latitude, longitude: MOVED_REPORTED.longitude }, metres: 5 };
+    assert.equal(app.communityReportedLabel(entry), "At the reported spot");
+    assert.equal(app.communityReportedLabel({ ...entry, metres: 40 }), "Reported spot, 40 m away");
+  }, { entry: movedEntry({ mv: 2 }) });
 });
 
 runRegisteredTests().catch((error) => {
