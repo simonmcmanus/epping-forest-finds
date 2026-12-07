@@ -411,6 +411,7 @@ const state = {
   navigationHeadingUp: false,
   renderedNavigationHeading: null,
   headingUpEntryAnim: null,
+  headingUpEntryFitPending: false, // the first heading arrived mid camera move: the first fit after it lands animates once
   // GPS fix recorded the moment the tab was last hidden, so recoverStalledCompass can tell
   // a phone that was actually carried somewhere from one that was simply put down --
   // see hasMovedSinceBackgrounding().
@@ -4460,7 +4461,7 @@ function startCompassSmoothing() {
       // long-standing behaviour; the occasional zoom jump it causes is the lesser evil, and
       // wants fixing inside the loop (easing state.viewport.scale per frame) rather than by
       // handing the viewport to an animator at the moment the loop stops running.
-      const finalViewportChanged = alignHeadingUpNavigationViewport();
+      const finalViewportChanged = alignHeadingUpNavigationViewport({ settle: true });
       if (headingUpActive()) {
         updateHeadingUpCanvasRotationTransform();
         if (finalViewportChanged || tiltRenderStale()) requestDraw();
@@ -6294,8 +6295,15 @@ function wideFramingViewport(fromPoint, toPoint, focus, focusY, focusRect, start
 function beginSelectedHeadingUpEntry(options = {}) {
   if (state.renderedNavigationHeading != null || state.headingUpEntryAnim != null) return false;
   if (!state.dataLoaded || !navigationAnchorActive() || !selectedNavigationHeadingUpActive()) return false;
-  if (state.freePan || state.anchoredDragHold || selectionCameraTransitionActive() || state.clusterZoomed) return false;
+  if (state.freePan || state.anchoredDragHold || state.clusterZoomed) return false;
   if (secondaryScreenActive() || (state.searchScreenOpen && !options.recentre)) return false;
+  if (selectionCameraTransitionActive()) {
+    // A move is in flight (a selection tween): only the turn eases now, and the first fit once it has landed
+    // animates too (consumed in alignHeadingUpNavigationViewport) rather than stepping the camera mid-turn.
+    state.headingUpEntryFitPending = true;
+    return false;
+  }
+  state.headingUpEntryFitPending = false;
   animateToHeadingUpNavigationViewport(HEADING_UP_NAV_ANIMATION_MS);
   return true;
 }
@@ -6317,7 +6325,7 @@ function alignHeadingUpNavigationViewport(options = {}) {
     if ((!options.force && !options.animate) || options.queuedGpsFollow) return false;
     endFreePan();
   }
-  if (beginSelectedHeadingUpEntry(options)) return true;
+  if (!options.force && !options.animate && beginSelectedHeadingUpEntry(options)) return true;
   if (selectionCameraTransitionActive()) {
     // An animated refit that lands while another camera tween is running (tapping a place and
     // then Nearby quickly, or a filter pill mid-ease) used to be dropped here, so the camera
@@ -6330,6 +6338,15 @@ function alignHeadingUpNavigationViewport(options = {}) {
     return false;
   }
   if (state.clusterZoomed) return false;
+  // The first heading arrived while the selection's camera move was in flight and that move has now landed:
+  // animate the fit once. Never from the smoothing loop's settle call (see the REVERTED note in the compass tick).
+  if (state.headingUpEntryFitPending && !options.settle) {
+    state.headingUpEntryFitPending = false;
+    if (selectedNavigationHeadingUpActive() && !options.force && !options.animate) {
+      animateToHeadingUpNavigationViewport(HEADING_UP_NAV_ANIMATION_MS);
+      return true;
+    }
+  }
   // This is the walking-radius ring's own framing (nearbyNavigationFocusPoint/
   // maxNearbyHeadingUpScale below), reached both directly -- every watchPosition fix calls it
   // whenever nothing is selected, which nearbyNavigationAnchorActive() makes true throughout
@@ -6705,6 +6722,7 @@ function prepareCanvasForDraw() {
   } else {
     state.renderedNavigationHeading = null;
     state.headingUpEntryAnim = null;
+    state.headingUpEntryFitPending = false;
   }
   // The draw that follows projects every main-canvas point through this angle; record it so
   // later overlay-only frames can tell whether the terrain still matches (tiltRenderStale).

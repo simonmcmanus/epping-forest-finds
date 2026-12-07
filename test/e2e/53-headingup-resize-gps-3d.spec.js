@@ -215,6 +215,38 @@ test("with a place selected before the first heading, the first heading turns th
   }
 });
 
+test("a first heading arriving while the selection's camera move is still running turns the map and refits without a zoom or pivot jump", async ({ page }) => {
+  await setup(page, "/nearby");
+  await enter3d(page);
+  await goNorthUp(page);
+  await page.evaluate(() => { ensureRoutingGraph(); });
+  await page.waitForFunction(() => state.routingGraphReady === true, null, { timeout: 30000 });
+  await startTrace(page);
+  await selectPlace(page);
+  // The compass calibrates while the selection's tween is in flight.
+  await page.waitForFunction(() => state.viewportAnimationTo != null, null, { polling: "raf", timeout: 5000 });
+  await trustHeading(page, 130);
+  await landedHeading(page);
+  await waitForFrames(page, 4);
+  await waitForUiToSettle(page);
+  await waitForCameraStill(page);
+  const { frames, moves } = await stopTrace(page);
+  const shown = expectSmoothTurn(frames, "heading during the selection move");
+  expect(Math.abs(shown[shown.length - 1] - 130), "lands on the live heading").toBeLessThan(1);
+  expect(moves, "the selection move and one refit at most").toBeLessThanOrEqual(2);
+  // The refit zooms a long way in one eased move, so a frame may carry a good share of it; a jump is a frame
+  // far beyond the frames either side of it (the ease's steps rise and fall gradually).
+  const step = (i) => Math.abs(frames[i].scale / frames[i - 1].scale - 1);
+  for (let i = 1; i < frames.length; i += 1) {
+    const gap = frames[i].t - frames[i - 1].t;
+    const around = Math.max(i > 1 ? step(i - 1) : 0, i + 1 < frames.length ? step(i + 1) : 0);
+    expect(step(i), "the zoom glides, never jumps").toBeLessThan(Math.max(0.03, 0.002 * gap, 2.5 * around));
+    const hop = (k) => Math.hypot(frames[k].origin.x - frames[k - 1].origin.x, frames[k].origin.y - frames[k - 1].origin.y);
+    const hopAround = Math.max(i > 1 ? hop(i - 1) : 0, i + 1 < frames.length ? hop(i + 1) : 0);
+    expect(hop(i), "the You marker's pivot glides, never jumps").toBeLessThan(Math.max(30, 0.3 * gap, 2.5 * hopAround));
+  }
+});
+
 test("with reduced motion the first compass heading shows the map at that heading with no spin", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await setup(page, "/nearby");
