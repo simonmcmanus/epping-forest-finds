@@ -36,7 +36,7 @@ for (const [label, size] of VIEWS) {
     test(`snapshot: admin Community leaderboard, populated (${label})`, async ({ page }) => {
       await openCommunity(page, { generatedAt: STATS.generatedAt, total: 83, rows: TIDY_ROWS });
       const panel = page.locator(".admin-leaderboard");
-      await expect(panel.getByRole("table", { name: "Community leaderboard by all-time points" })).toBeVisible();
+      await expect(panel.getByRole("table", { name: "Community leaderboard by all-time stars" })).toBeVisible();
       await expect(panel).toContainText("Top 3 of 83 contributors.");
       await panel.scrollIntoViewIfNeeded();
       await expect(page).toHaveScreenshot(`admin-leaderboard-populated-${label}.png`, { fullPage: false });
@@ -44,7 +44,7 @@ for (const [label, size] of VIEWS) {
 
     test(`snapshot: admin Community leaderboard, empty (${label})`, async ({ page }) => {
       await openCommunity(page, { generatedAt: STATS.generatedAt, total: 0, rows: [] });
-      await expect(page.locator(".admin-leaderboard")).toContainText("No points yet.");
+      await expect(page.locator(".admin-leaderboard")).toContainText("No stars yet.");
       await page.locator(".admin-leaderboard").scrollIntoViewIfNeeded();
       await expect(page).toHaveScreenshot(`admin-leaderboard-empty-${label}.png`, { fullPage: false });
     });
@@ -52,7 +52,7 @@ for (const [label, size] of VIEWS) {
     test(`snapshot: admin Community leaderboard, leaderboard failed to load (${label})`, async ({ page }) => {
       await openCommunity(page, null);
       await expect(page.locator(".admin-leaderboard")).toContainText("Could not load the leaderboard.");
-      await expect(page.locator(".admin-leaderboard")).not.toContainText("No points yet.");
+      await expect(page.locator(".admin-leaderboard")).not.toContainText("No stars yet.");
       await page.locator(".admin-leaderboard").scrollIntoViewIfNeeded();
       await expect(page).toHaveScreenshot(`admin-leaderboard-failed-${label}.png`, { fullPage: false });
     });
@@ -69,8 +69,8 @@ for (const [label, size] of VIEWS) {
 test.describe("Admin leaderboard behaviour", () => {
   test("shows each contributor's columns in a labelled table and never runs a name as markup", async ({ page }) => {
     await openCommunity(page, { generatedAt: STATS.generatedAt, total: 3, rows: ROWS });
-    const table = page.getByRole("table", { name: "Community leaderboard by all-time points" });
-    await expect(table.getByRole("columnheader")).toHaveText(["#", "Name", "Points", "Title", "Reports", "Verified", "Confirmed", "Register validated"]);
+    const table = page.getByRole("table", { name: "Community leaderboard by all-time stars" });
+    await expect(table.getByRole("columnheader")).toHaveText(["#", "Name", "Stars", "Title", "Reports", "Verified", "Confirmed", "Register validated"]);
     const first = table.getByRole("row").nth(1);
     await expect(first.getByRole("rowheader")).toHaveText("Priya");
     await expect(first.getByRole("cell")).toHaveText(["1", "64", "Warden", "52", "40", "18", "2"]);
@@ -93,7 +93,7 @@ test.describe("Admin leaderboard behaviour", () => {
     await openCommunity(page, null);
     await expect(page.locator(".admin-leaderboard")).toContainText("Could not load the leaderboard.");
     await expect(page.locator("#communityFigures")).toContainText("Last 7 days with reports");
-    await expect(page.locator(".admin-leaderboard")).not.toContainText("No points yet.");
+    await expect(page.locator(".admin-leaderboard")).not.toContainText("No stars yet.");
   });
 
   test("on a phone the leaderboard scrolls inside its own region, not the page", async ({ page }) => {

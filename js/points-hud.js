@@ -33,15 +33,15 @@ function pointsHudFormat(value) {
   return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 }
 
-// What a screen reader says for the total: "1 point", "12 points", "1,234 points".
+// What a screen reader says for the total: "1 star", "12 stars", "1,234 stars" (the name comes from js/points-currency.js).
 function pointsHudLabel(value) {
   const n = Math.max(0, Math.floor(Number(value) || 0));
-  return `${pointsHudFormat(n)} ${n === 1 ? "point" : "points"}`;
+  return pointsCurrencyPhrase(n, pointsHudFormat(n));
 }
 
 function pointsHudAnnouncement(points, total) {
   const n = Math.max(0, Math.floor(Number(points) || 0));
-  return `+${n} ${n === 1 ? "point" : "points"}. You have ${pointsHudLabel(total)}.`;
+  return `+${n} ${pointsCurrencyWord(n)}. You have ${pointsHudLabel(total)}.`;
 }
 
 // What a check earned: how far the total rose, never below zero (a re-check of a counted tree, a check from
@@ -612,6 +612,8 @@ function pointsHudResolveIdentity() {
 function pointsHudInit() {
   if (pointsHudState.wired || typeof window === "undefined" || typeof window.addEventListener !== "function") return;
   pointsHudState.wired = true;
+  const starSlot = document.querySelector && document.querySelector(`#${POINTS_HUD_ID} .nav-points-star-slot`);
+  if (starSlot) starSlot.innerHTML = pointsCurrencyIconHtml("nav-points-star");
   pointsHudAnnouncer();
   pointsHudSync();
   pointsHudResolveIdentity();
@@ -816,7 +818,7 @@ function pointsHudFly(parts, { n, add, big, sourceEl, release }) {
   chip.className = "community-points-chip points-hud-chip";
   chip.setAttribute("aria-hidden", "true");
   chip.dataset.pointsChip = String(n);
-  chip.textContent = `+${n}`;
+  chip.innerHTML = `+${n}${pointsCurrencyIconHtml("community-points-chip-star")}`;
   layer.appendChild(chip);
   const { keyframes, duration } = pointsHudFlightKeyframes(from, to);
   const animation = pointsHudAnimate(chip, keyframes, { duration, easing: "linear", fill: "both" });

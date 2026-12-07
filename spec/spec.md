@@ -507,7 +507,7 @@ nothing to do with the Nearby view underneath them. Implemented by the router in
 - The walking distance selector and app version are **not** shown in the nearby list.
 - Every Nearby view ends with a quiet **Something missing from here?** control (the no-location view too,
   since the walker may be standing where the list is wrong). It never changes row order or counts and
-  survives the in-place list patch. The control is at least 48px tall. It is not part of the list's
+  survives the in-place list patch. The control is at least 48px tall, centred with extra space above, and carries a small map-pin-with-plus icon beside the label (decorative, hidden from assistive tech) while staying visually quiet. It is not part of the list's
   change check.
 - Tapping it opens the report as a **full-screen modal** (fixed, covering the whole viewport on a solid
   surface, scrollable when tall, respecting the phone safe-area insets), still launched from that footer
@@ -618,7 +618,7 @@ the only one.
   on-screen keyboard on a phone. <kbd>↓</kbd> from the field moves focus into the list instead,
   for stepping to a result other than the first — see "Keyboard navigation" above, which this
   shares with the Nearby list.
-- **The map highlights the results, not just the list.** The top 10 matches (nearest first) are drawn with their ordinary map pins — no separate ring or highlight styling, and not dimmed or hidden by whatever category filters are active — while everything else in those categories is left off the map. Search offers no control of its own to clear those filters; the Filters icon next to the Nearby heading is one tap away instead. The camera fits itself to those matches plus the user's own position, live as the query changes, rather than showing the same fixed view as the Filter, Settings and Feedback screens. See "Search's camera and highlighting" in `spec/spec-data-rendering.md` for the mechanics.
+- **The map highlights the results, not just the list.** The top 10 matches (nearest first) are drawn with their ordinary map pins — no separate ring or highlight styling, and not dimmed or hidden by whatever category filters are active — while everything else in those categories is left off the map. Search offers no control of its own to clear those filters; the Filters icon next to the Nearby heading is one tap away instead. The camera fits itself to those matches plus the user's own position, after a short typing pause as the query changes, rather than showing the same fixed view as the Filter, Settings and Feedback screens. See "Search's camera and highlighting" in `spec/spec-data-rendering.md` for the mechanics.
 
 ## Settings Screen
 
