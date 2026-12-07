@@ -797,6 +797,8 @@ globalThis.__forestFindsTest = {
   ICON_PATHS,
   FILTER_GROUPS,
   worldToScreen,
+  searchResultPoint,
+  visibleCanvasRect,
   screenToWorld,
   pixelRatio,
   mapEmojiScale,
@@ -6794,19 +6796,72 @@ function centreViewportOnUser(app) {
   app.state.viewport.ty += 400 - at.y;
 }
 
-test("searching never moves the map camera, even when a match lies off screen", () => {
+// Collects the debounced search camera-fit timers so a test fires them deterministically, with no
+// real waiting. Cleared timers are dropped, as clearTimeout would.
+function captureSearchTimers(app) {
+  const armed = new Map();
+  let nextId = 1;
+  const realSet = app.swapGlobalFunction("setTimeout", (fn) => { armed.set(nextId, fn); return nextId++; });
+  const realClear = app.swapGlobalFunction("clearTimeout", (id) => { armed.delete(id); });
+  return {
+    firePending() { const due = [...armed.values()]; armed.clear(); due.forEach((fn) => fn()); },
+    restore() { app.swapGlobalFunction("setTimeout", realSet); app.swapGlobalFunction("clearTimeout", realClear); },
+  };
+}
+
+test("searching fits the map to show every highlighted match, even one that started off screen", () => {
   resetSearchData(app);
   app.state.userLocation = makePoint(app, 0, 0);
   addSearchFixtures(app);
   app.state.landmarks.push({ id: "far-pub", name: "Distant Forest Tavern", category: "pub", categoryTags: ["pub"], ...makePoint(app, 0.3, 0.3) });
+  app.state.landmarks.push({ id: "near-pub", name: "Near Forest Tavern", category: "pub", categoryTags: ["pub"], ...makePoint(app, 0.0005, 0.0005) });
   centreViewportOnUser(app);
-  const before = { ...app.state.viewport };
   app.state.searchScreenOpen = true;
-  app.searchResultsHtml("distant forest tavern");
-  app.searchResultsHtml("english oak");
-  assert.ok(app.state.searchHighlightResults.length > 0, "the query still has matches to highlight");
-  assert.deepEqual({ ...app.state.viewport }, before, "the viewport is untouched by the search");
-  assert.equal(app.state.viewportAnimationTo, null, "no camera animation is started by the search");
+  const before = { ...app.state.viewport };
+  const timers = captureSearchTimers(app);
+  try {
+    app.searchResultsHtml("forest tavern");
+    const points = app.state.searchHighlightResults.map((r) => app.searchResultPoint(r.type, r.item));
+    assert.ok(points.length >= 2, "the query highlights both taverns");
+    timers.firePending();
+    const target = app.state.viewportAnimationTo || app.state.viewport;
+    assert.notDeepEqual({ scale: target.scale, tx: target.tx, ty: target.ty }, before, "the camera moved to fit the matches");
+    app.state.viewport = { ...target };
+    app.state.viewportAnimationTo = null;
+    const rect = app.visibleCanvasRect();
+    for (const point of points) {
+      const screen = app.worldToScreen(point);
+      assert.ok(screen.x >= rect.x && screen.x <= rect.x + rect.width && screen.y >= rect.y && screen.y <= rect.y + rect.height,
+        "every highlighted match is on screen after the search fit");
+    }
+  } finally {
+    timers.restore();
+    app.state.searchScreenOpen = false;
+  }
+});
+
+test("clearing the search query does not move the camera", () => {
+  resetSearchData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  addSearchFixtures(app);
+  centreViewportOnUser(app);
+  app.state.searchScreenOpen = true;
+  const timers = captureSearchTimers(app);
+  try {
+    app.searchResultsHtml("english oak");
+    timers.firePending();
+    app.state.viewport = { ...(app.state.viewportAnimationTo || app.state.viewport) };
+    app.state.viewportAnimationTo = null;
+    const settled = { ...app.state.viewport };
+
+    app.searchResultsHtml("");
+    timers.firePending();
+    assert.equal(app.state.viewportAnimationTo, null, "a cleared query starts no camera move");
+    assert.deepEqual(app.state.viewport, settled, "the camera stays where the earlier search left it");
+  } finally {
+    timers.restore();
+    app.state.searchScreenOpen = false;
+  }
 });
 
 test("a search match that lies outside the visible map is still listed, marked as off the map", () => {
@@ -10153,7 +10208,7 @@ test("buildRoutingGraph excludes non-walkable highway types entirely", () => {
   assert.equal(graph.nodes.length, 0, "a motorway-only feature set must not add any routing nodes");
 });
 
-test("findRoutePoints returns null for two points on disconnected features", () => {
+test("findRoutePoints returns null for two stars on disconnected features", () => {
   const roadA = routingFeature("residential", [[51.650, 0.000], [51.650, 0.001]]);
   const roadB = routingFeature("residential", [[51.660, 0.010], [51.660, 0.011]]); // far away, no shared node
   const graph = app.buildRoutingGraph([roadA, roadB], [], app.unprojectPoint, app.distanceMetres);
@@ -10163,7 +10218,7 @@ test("findRoutePoints returns null for two points on disconnected features", () 
     routingWorldPoint(51.660, 0.011),
     routingOptions()
   );
-  assert.equal(route, null, "two points nowhere near the same connected component must not produce a route");
+  assert.equal(route, null, "two stars nowhere near the same connected component must not produce a route");
 });
 
 test("findRoutePoints falls back to null when a point is too far from the network", () => {
@@ -14646,7 +14701,7 @@ test("selecting an item while browsing a distant anchor slides the camera origin
   // real GPS fix the instant a selection is made (selectedNavigationHeadingUpActive() flips),
   // with no slide of its own -- unlike a plain anchor-to-anchor move, which nearbyRenderOriginPoint
   // already smooths. Reported as "very jumpy" selecting an item while browsing a nearby area that
-  // is not nearby, since that is exactly when the two points sit furthest apart.
+  // is not nearby, since that is exactly when the two stars sit furthest apart.
   enterNearby3D(app);
   const anchor = makePoint(app, 51.66, 0.033);
   app.setNearbyAnchor(anchor.latitude, anchor.longitude, anchor.point);
@@ -16870,12 +16925,13 @@ test("a high-value tree's check card says plainly what a check earns, only while
     setCommunityOverlay(5, { "tree:930002": { s: "verified", n: 1, t: 1 }, "tree:930003": { s: "confirmed", n: 2, t: 1 } });
     const never = card("930001");
     assert.ok(never.includes("community-check-high-value"));
-    assert.ok(never.includes("Not verified yet. Within 10 m you earn 1 star, plus 1 star once confirmed."));
+    assert.ok(visibleTextOf(never).replace(/\s+/g, " ").replace(/ ([.,])/g, "$1").includes("This tree has not been verified yet. You can verify it by walking within 10 m of the tree, which earns you one star. Once another user verifies the same thing you will get two stars."));
     const second = card("930002");
     assert.ok(second.includes("community-check-high-value"));
-    assert.ok(second.includes("One person has checked this tree. Verify it within 10 m to earn 2 stars."));
+    assert.ok(visibleTextOf(second).replace(/\s+/g, " ").replace(/ ([.,])/g, "$1").includes("One person has checked this tree. You can verify it by walking within 10 m of the tree, which earns you two stars."));
     assert.ok(!card("930003").includes("community-check-high-value"), "a confirmed tree is not high value");
-    assert.ok(!card("930003").includes("community-high-value-note"));
+    assert.ok(visibleTextOf(card("930003")).replace(/\s+/g, " ").replace(/ ([.,])/g, "$1").includes("This tree has been verified. You can still verify it by walking within 10 m of the tree, which earns you two stars."), "a confirmed tree says it is verified and what a further verify pays");
+    assert.equal(app.communityHighValueNote("confirmed", "near"), "This tree has been verified. You can still verify it now to earn two stars.");
     app.communityWriteLocal({ "tree:930001": { id: "mine", status: "NOT_HERE", ts: 1 } });
     assert.ok(!card("930001").includes("community-check-high-value"), "a tree this walker reported on is not");
     assert.ok(!card("930001").includes("Nobody has checked"));
@@ -16884,14 +16940,21 @@ test("a high-value tree's check card says plainly what a check earns, only while
     assert.equal(app.communityRangeNoteText(null, "far", false, "unchecked"), "You're more than 10 m away", "the sentence carries the points, so the far note never shows a figure that disagrees with it");
     assert.equal(app.communityRangeNoteText(null, "none", false, "unchecked"), "Turn on location to earn stars");
     assert.equal(app.communityRangeNoteText(null, "far", false, ""), "You'll get 0 stars from this check", "an ordinary far card is unchanged");
-    assert.equal(app.communityHighValueNote("unchecked", "near"), "Not verified yet. Verify it to earn 1 star, plus 1 star once confirmed.");
-    assert.equal(app.communityHighValueNote("unchecked", "approaching"), "Not verified yet. Within 10 m you earn 1 star, plus 1 star once confirmed.");
-    assert.equal(app.communityHighValueNote("second", "near"), "One person has checked this tree. Verify it to earn 2 stars.");
-    assert.equal(app.communityHighValueNote("second", "far"), "One person has checked this tree. Verify it within 10 m to earn 2 stars.");
+    assert.equal(app.communityHighValueNote("unchecked", "near"), "This tree has not been verified yet. Verify it now to earn one star. Once another user verifies the same thing you will get two stars.");
+    assert.equal(app.communityHighValueNote("unchecked", "approaching"), "This tree has not been verified yet. You can verify it by walking within 10 m of the tree, which earns you one star. Once another user verifies the same thing you will get two stars.");
+    assert.equal(app.communityHighValueNote("second", "near"), "One person has checked this tree. Verify it now to earn two stars.");
+    assert.equal(app.communityHighValueNote("second", "far"), "One person has checked this tree. You can verify it by walking within 10 m of the tree, which earns you two stars.");
     assert.equal(app.communityRangeNoteText("NOT_HERE", "near", false, "unchecked"), "You'll get up to 2 stars from this check");
-    assert.ok(never.includes('aria-label="up to 2 stars if you verify it"') && visibleTextOf(never).includes("up to +2 stars"), "the folded row shows only the most a check could earn, with the word");
+    assert.ok(never.includes('aria-label="up to 2 stars if you verify it"') && never.includes(">up to +2<"), "the folded row shows only the most a check could earn");
     assert.ok(second.includes('aria-label="2 stars if you verify it"') && second.includes(">+2<"));
-    assert.ok(!/<small[^>]*>[^<]*Not verified yet/.test(never), "no sentence in the folded row");
+    assert.ok(!never.includes("Stand next to it and tap Verify"), "and no purpose line");
+    assert.ok(!/<small[^>]*>[^<]*not been verified yet/.test(never), "no sentence in the folded row");
+    // The sentence sits under the Verify action, before the folded disclosure; the star marks every points figure.
+    const at1 = (needle) => never.indexOf(needle);
+    assert.ok(at1('class="community-verify') > -1 && at1("community-verify-note") > at1('class="community-verify'), "the sentence comes after the Verify button");
+    assert.ok(at1("community-verify-note") < at1('class="community-choices"'), "and before the Something not right? choices");
+    assert.ok(/<span class="community-points-inline"><svg[^>]*aria-hidden="true"[\s\S]*?<\/svg>two stars<\/span>/.test(never), "the star sits beside the points in the sentence");
+    assert.ok(/class="community-points-chip"[^>]*><svg[^>]*aria-hidden="true"/.test(never), "and inside the points chip");
     assert.equal(app.communityPointsText("VERIFIED", "near", false, "second"), "You'll get 2 stars from this check");
     assert.equal(app.communityPointsText("VERIFIED", "near", false, "unchecked"), "You'll get 1 star from this check");
     assert.equal(app.communityPointsText("VERIFIED", "near", false, ""), "You'll get 1 star from this check");
@@ -16912,11 +16975,11 @@ test("the first-location adventure card carries no high-value sentence, so its +
     app.communityWriteLocal({});
     setCommunityOverlay(5, {});
     const html = app.communitySectionInnerHtml("tree:950001", false, 51.66, 0.04, false, true);
-    assert.ok(!html.includes("community-high-value-note") && !html.includes("Not verified yet"), "no sentence on the adventure tree");
-    assert.equal((html.match(/\d+ stars?/g) || []).length <= 1, true, "at most one points figure");
+    assert.ok(!html.includes("community-high-value-note") && !html.includes("not been verified yet"), "no sentence on the adventure tree");
+    assert.equal((html.match(/\d+ stars?/g) || []).length <= 1, true, "at most one stars figure");
     assert.equal(app.communityPointsText("VERIFIED", "near", true, ""), "You'll get 10 stars from this adventure");
     const ordinary = app.communitySectionInnerHtml("tree:950001", false, 51.66, 0.04, false, false);
-    assert.ok(ordinary.includes("community-high-value-note") === false, "the sentence lives in the card header, not the body");
+    assert.ok(ordinary.includes("community-verify-note"), "an ordinary never-checked tree carries the sentence in the body, under Verify");
   } finally {
     setCommunityOverlay(0, {});
   }
@@ -17101,12 +17164,12 @@ test("a tree others have verified, even twice, promises 2 stars on its check car
     });
     const note = (n) => visibleTextOf(app.communitySectionInnerHtml(`tree:${n}`, false, HV_HERE.latitude, HV_HERE.longitude, false, false));
     const card = (recordNumber) => app.communitySectionHtml({ recordNumber, ...HV_HERE });
-    assert.ok(card("960020").includes("One person has checked this tree. Verify it within 10 m to earn 2 stars."), "verified once");
+    assert.ok(visibleTextOf(card("960020")).replace(/\s+/g, " ").replace(/ ([.,])/g, "$1").includes("One person has checked this tree. You can verify it by walking within 10 m of the tree, which earns you two stars."), "verified once");
     assert.ok(note(960021).includes("You'll get 2 stars from this check"), "a confirmed tree still pays the verify point and the confirmation point");
     assert.ok(!card("960021").includes("community-check-high-value"), "a confirmed tree is not scarce, so the card does not glow");
     assert.ok(!note(960022).includes("You'll get 2 stars"), "an unchecked tree is not promised two");
-    assert.ok(card("960022").includes("Not verified yet"), "its sentence says 1 star plus 1 star once confirmed");
-    // Before the overlay arrives nothing is known, so the ordinary one point stands.
+    assert.ok(card("960022").includes("has not been verified yet"), "its sentence says 1 star plus 1 once confirmed");
+    // Before the overlay arrives nothing is known, so the ordinary one star stands.
     setCommunityOverlay(0, {});
     assert.ok(note(960021).includes("You'll get 1 star from this check"));
   });
@@ -17173,7 +17236,8 @@ test("the check card only promotes to near on an accurate fix, and a card alread
 test("the quiet check row says what is true: points need 10 m for trees, a place earns nothing for closeness", () => {
   const tree = (m) => app.communityQuietSub(m, "tree");
   const place = (m) => app.communityQuietSub(m, "place");
-  assert.equal(tree(240), "240 m away \u00b7 stars need you within 10 m");
+  assert.equal(tree(240), "240 m away. Walk within 10 m to verify.");
+  assert.equal(tree(4), "Within 10 m. You can verify it now.");
   assert.equal(place(240), "240 m away \u00b7 confirm it when you visit");
   assert.equal(tree(null), "Turn on location to earn stars");
   assert.equal(place(null), "Turn on location to see how far it is");

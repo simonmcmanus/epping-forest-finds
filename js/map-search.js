@@ -15,6 +15,9 @@ const SEARCH_RESULT_LIMIT = 30;
 // scrollable list, so the map isn't asked to frame a query that returns dozens of hits.
 const SEARCH_HIGHLIGHT_LIMIT = 10;
 const SEARCH_MIN_QUERY_LENGTH = 2;
+// Pause after the last results recompute before the camera fits the highlighted matches.
+const SEARCH_CAMERA_FIT_DEBOUNCE_MS = 250;
+let searchCameraFitTimer = null;
 
 // Match quality, best first. Distance breaks ties, so "Forest Road" two streets away beats
 // "Forest Road" on the far side of the forest, but never beats an exact-name match.
@@ -354,22 +357,41 @@ function searchMapFeatures(query) {
 }
 
 // Rings the top SEARCH_HIGHLIGHT_LIMIT matches on the map (drawSearchHighlights, js/renderer.js)
-// and zooms out just enough to fit all of them, so typing a broad query immediately shows where
-// every top match sits rather than only the closest one. Called on every results recompute --
-// searchResultsHtml, on open and on each debounced keystroke (renderSearchResults) -- so the
-// highlight and framing track the query live rather than only on selecting a result.
-// Frames the user's own position alongside the highlighted matches -- nearbyOrigin() is the same
-// point searchResultDistance measures every match's walk chip from, so "nearest first" stays
-// legible against where you actually are, rather than zooming out to a view that only shows the
-// matches themselves.
+// and then zooms the camera to fit all of them (and the user's own position), so typing a query shows where every top match sits,
+// including ones that started off screen. Called on every results recompute -- searchResultsHtml,
+// on open and on each debounced keystroke (renderSearchResults) -- so the highlight tracks the query
+// live. The highlight is immediate; the camera fit waits SEARCH_CAMERA_FIT_DEBOUNCE_MS past the last
+// recompute so the map does not chase every keystroke. An empty result set (cleared or too-short
+// query) cancels any pending fit and leaves the camera where it is.
 function updateSearchHighlight(results) {
-  // Highlights only. The camera never moves for a search: matches that lie outside the
-  // current view are still listed in Search and Nearby, marked as off the map.
   state.searchHighlightResults = results.slice(0, SEARCH_HIGHLIGHT_LIMIT);
   requestDraw();
+  clearTimeout(searchCameraFitTimer);
+  searchCameraFitTimer = null;
+  if (!state.searchHighlightResults.length) return;
+  searchCameraFitTimer = setTimeout(() => {
+    searchCameraFitTimer = null;
+    fitCameraToSearchHighlights();
+  }, SEARCH_CAMERA_FIT_DEBOUNCE_MS);
 }
 
-// True when a search match lies outside the visible map area (the camera is not moved to show it).
+function fitCameraToSearchHighlights() {
+  // Search may have closed, or the user may have picked a result (which frames it itself), in the
+  // meantime.
+  if (!state.searchScreenOpen) return;
+  const points = state.searchHighlightResults
+    .map((result) => searchResultPoint(result.type, result.item))
+    .filter(Boolean);
+  if (!points.length) return;
+  // Keep the origin the walk chips measure from (nearbyOrigin()) in view too, so "nearest first"
+  // stays legible against where you are.
+  const origin = nearbyOrigin();
+  if (origin?.point) points.push(origin.point);
+  // Same options as openSearchResult: fit into the area the open inspector leaves clear.
+  fitToPoints(points, false, { animate: true, focusVisibleArea: true, deliberate: true, assumeInspectorOpen: true });
+}
+
+// True when a search match lies outside the visible map area right now (the camera fit lands after a short pause).
 function searchResultOffMap(result) {
   const point = searchResultPoint(result.type, result.item);
   if (!point) return false;

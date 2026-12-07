@@ -2390,14 +2390,18 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false) {
 // members already split there, and null when they never do within the range (members on one
 // spot, say), in which case the caller keeps its ordinary fit.
 const CLUSTER_SPLIT_SEARCH_STEPS = 12;
-function clusterSplitScale(group, minScale, maxScale) {
+// `probeAt(scale, run)` swaps in another projection for the what-if builds: it calls
+// run(toScreen, tilted) with the group projected at `scale` the way the live map would draw it (the
+// Community tap passes the tilted camera, which the flat default does not match).
+function clusterSplitScale(group, minScale, maxScale, probeAt = null) {
   const byType = clusterItemsByType(group);
   const count = Object.values(byType).reduce((sum, list) => sum + list.length, 0);
   if (count < 2 || !(minScale > 0) || !(maxScale >= minScale)) return null;
   const stillOneMarker = (scale) => {
     const key = "cluster-split-probe";
     _markerMemory.delete(key);
-    const markers = groupMapMarkers(byType, (p) => ({ x: p.x * scale, y: p.y * scale }), key);
+    const build = (toScreen, tilted) => groupMapMarkers(byType, toScreen, key, tilted);
+    const markers = probeAt ? probeAt(scale, build) : build((p) => ({ x: p.x * scale, y: p.y * scale }), false);
     _markerMemory.delete(key);
     return markers.length === 1;
   };
@@ -3305,7 +3309,7 @@ function panReachKey() {
 // secondary screen.
 function panReachActive() {
   return Boolean(state.freePan && state.panReach && !state.showAllOutsideRadius
-    && !state.clusterExpanded && !secondaryScreenActive());
+    && !state.clusterExpanded && !secondaryScreenActive() && !selectedCompassTarget());
 }
 
 function nearbyIconLookupCacheKey(reachesPastRing) {

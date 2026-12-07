@@ -86,7 +86,7 @@ test.describe("Community tree verification", () => {
     const lum = ([r, g, b]) => { const [x, y, z] = [r, g, b].map((c) => { const v = c / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * x + 0.7152 * y + 0.0722 * z; };
     const pressedFill = await token(page, "tile-press-bg");
     const pressedBorder = await token(page, "tile-press-border");
-    for (const selector of [".community-check .community-verify", ".community-check .community-choices .community-chip"]) {
+    for (const selector of [".community-check .community-verify", ".community-check .community-choices .community-chip:not(.community-correct)"]) {
       const control = page.locator(selector).first();
       await expect(control).toBeVisible();
       await control.scrollIntoViewIfNeeded();
@@ -487,6 +487,60 @@ test.describe("Community tree verification with location shared", () => {
     await expect.poll(async () => isMarkGreen(await sampleVerified())).toBe(false);
   });
 
+  test("tapping a single community mark on the map opens that tree's panel", async ({ page }) => {
+    await page.addInitScript((record) => {
+      localStorage.setItem("ff-community-local-v1", JSON.stringify({
+        [`tree:${record}`]: { id: "tap1", status: "VERIFIED", ts: Date.now() },
+      }));
+    }, FIXTURE_TREE.recordNumber);
+    await page.route(OVERLAY_URL, (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: {}, reports: [] }) })
+    );
+    await page.route(REPORT_URL, (route) => route.fulfill({ status: 200, body: "{}" }));
+    await setup(page, "/community");
+    await page.evaluate(() => fitCommunityOwnMarks({ animate: false }));
+    await waitForUiToSettle(page);
+    await expect.poll(() => page.evaluate(() => buildActiveMapMarkers(worldToScreen, false).map((m) => m.items.length))).toEqual([1]);
+    const at = await page.evaluate(() => {
+      const mark = buildActiveMapMarkers(worldToScreen, false)[0];
+      return { x: mark.screenPt.x, y: mark.screenPt.y };
+    });
+    await tapCanvasPoint(page, at);
+    await expect(page.locator("#inspectorTitle")).toHaveText(FIXTURE_TREE.commonName);
+  });
+
+  async function tapLoneCommunityMark(page, local) {
+    await page.addInitScript((value) => localStorage.setItem("ff-community-local-v1", JSON.stringify(value)), local);
+    await page.route(OVERLAY_URL, (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: {}, reports: [] }) })
+    );
+    await page.route(REPORT_URL, (route) => route.fulfill({ status: 200, body: "{}" }));
+    await setup(page, "/community");
+    await page.evaluate(() => fitCommunityOwnMarks({ animate: false }));
+    await waitForUiToSettle(page);
+    await expect.poll(() => page.evaluate(() => buildActiveMapMarkers(worldToScreen, false).map((m) => m.items.length))).toEqual([1]);
+    const at = await page.evaluate(() => {
+      const mark = buildActiveMapMarkers(worldToScreen, false)[0];
+      return { x: mark.screenPt.x, y: mark.screenPt.y };
+    });
+    await tapCanvasPoint(page, at);
+  }
+
+  test("tapping a single community place mark on the map opens that place's panel", async ({ page }) => {
+    await tapLoneCommunityMark(page, {
+      [`place:id:${PLACE.id}`]: { id: "tapplace1", status: "OPEN_CONFIRMED", ts: Date.now(), kind: "place", name: PLACE.name, lat: PLACE.lat, lon: PLACE.lon },
+    });
+    await expect(page.locator("#inspectorTitle")).toHaveText(PLACE.name);
+  });
+
+  test("tapping an untagged added-tree community mark on the map opens no panel", async ({ page }) => {
+    await tapLoneCommunityMark(page, {
+      "new:51.665000,0.045000": { id: "tapnew1", status: "NEW_TREE", ts: Date.now(), lat: 51.665, lon: 0.045 },
+    });
+    await waitForUiToSettle(page);
+    await expect(page.locator("#inspectorTitle")).toHaveText("Community");
+  });
+
   test("a mark saved in another tab appears on the Community screen without reopening it", async ({ page, context }) => {
     const log = (extra) => ({
       "tree:900001": { id: "m1", status: "VERIFIED", ts: 1, lat: 51.6663, lon: 0.045 },
@@ -864,6 +918,72 @@ test.describe("Community tree verification with location shared", () => {
         // Same ground, same view: only the ring's wash differs.
         expect(nearby).toBeLessThan(community - 20);
       });
+
+      for (const freePan of [false, true]) {
+        test(`tilted${freePan ? " and dragged, " : ", "} a tapped group of very tight marks still ends on screen and separated`, async ({ page }) => {
+          await openAtForest(page, { step: 8e-6, scale: 6000 });
+          await page.evaluate(() => {
+            state.compassHeadingTarget = 0; state.compassHeading = 0; state.renderedNavigationHeading = 0;
+            state.compassLastEventAt = performance.now();
+            state.tiltBetaTarget = 40; state.tiltBetaSmoothed = 40;
+            alignHeadingUpNavigationViewport({ force: true });
+            draw();
+          });
+          expect(await page.evaluate(() => tiltActive())).toBe(true);
+          // A dragged map holds the tilt's perspective pivot where it was drawn (beginFreePan), instead of on the user.
+          if (freePan) {
+            await page.evaluate(() => {
+              beginFreePan();
+              // ...then the ground slides under that held pivot, as a drag does.
+              state.viewport.tx += 240 * pixelRatio();
+              state.viewport.ty += 200 * pixelRatio();
+              setInspectorMinimized(true);
+              draw();
+            });
+            await waitForUiToSettle(page);
+            expect(await page.evaluate(() => state.freePan)).toBe(true);
+          }
+          const sixMarkers = () => page.evaluate(() =>
+            buildActiveMapMarkers(worldToScreenForOverlayTilted, true)
+              .filter((m) => m.items.every((i) => i.key.startsWith("tree:90010") || i.key.startsWith("new:T-")))
+              .map((m) => ({ n: m.items.length, x: m.screenPt.x, y: m.screenPt.y, w: state.canvasLogicalWidth, h: state.canvasLogicalHeight })));
+          await expect.poll(async () => (await sixMarkers()).map((m) => m.n)).toEqual([6]);
+          await tapCanvasPoint(page, await page.evaluate(() => {
+            const g = buildActiveMapMarkers(worldToScreenForOverlayTilted, true).sort((a, b) => b.items.length - a.items.length)[0];
+            const b = clusterBadgeGeometry(g.screenPt.x, g.screenPt.y, g.items.length, pixelRatio(), Math.max(0.65, tiltPinScale(g.worldPt)));
+            return { x: b.left + b.width / 2, y: (b.top + b.bottom) / 2 };
+          }));
+          await waitForUiToSettle(page);
+          await waitForFrames(page, 30);
+          await waitForUiToSettle(page);
+          await expect.poll(async () => {
+            const marks = await sixMarkers();
+            return marks.length > 1 && marks.every((m) => m.n < 6 && m.x > 0 && m.y > 0 && m.x < m.w && m.y < m.h);
+          }, { timeout: 15000 }).toBe(true);
+          // ...and, with the pivot held away from the camera, the group is centred on the visible map to within a few px.
+          if (freePan) {
+            const off = await page.evaluate(() => {
+              const r = bestVisibleCanvasRect();
+              const items = buildActiveMapMarkers(worldToScreenForOverlayTilted, true)
+                .filter((m) => m.items.every((i) => i.key.startsWith("tree:90010") || i.key.startsWith("new:T-")))
+                .flatMap((m) => m.items);
+              const c = { x: items.reduce((a, i) => a + i.point.x, 0) / items.length, y: items.reduce((a, i) => a + i.point.y, 0) / items.length };
+              const d = worldToScreenForOverlayTilted(c);
+              return { x: d.x - (r.x + r.width / 2), y: d.y - (r.y + r.height / 2), freePan: state.freePan };
+            });
+            expect(Math.abs(off.x)).toBeLessThan(3);
+            expect(Math.abs(off.y)).toBeLessThan(3);
+          }
+          // ...and inside the map the sheet leaves visible, not just inside the canvas.
+          expect(await page.evaluate(() => {
+            const r = bestVisibleCanvasRect();
+            return buildActiveMapMarkers(worldToScreenForOverlayTilted, true)
+              .filter((m) => m.items.every((i) => i.key.startsWith("tree:90010") || i.key.startsWith("new:T-")))
+              .every((m) => m.screenPt.x >= r.x && m.screenPt.x <= r.x + r.width && m.screenPt.y >= r.y && m.screenPt.y <= r.y + r.height);
+          })).toBe(true);
+          expect(await page.evaluate(() => location.pathname)).toBe("/community");
+        });
+      }
 
       test("tapping Nearby right after a group tap glides out to Nearby's own framing", async ({ page }) => {
         await openAtForest(page);
