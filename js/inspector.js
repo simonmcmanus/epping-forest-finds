@@ -807,7 +807,8 @@ function showNearbyLocatingState() {
 // A plain app boot of Nearby used to repaint the list several times while it settled: the High Beach
 // stand-in, then the real fix, then the tree chunks moving the nearest rows. Instead boot holds the list
 // (beginNearbySkeleton) and selectOverview() draws nothing new until releaseNearbySkeleton() says position
-// and data have settled, so the real list lands once. Two modes: "skeleton" (app.html boot) paints a calm
+// and data have settled, so the real list lands once at release (a reader's own input during the static hold applies at
+// once and may add one render). Two modes: "skeleton" (app.html boot) paints a calm
 // shimmering placeholder from first paint; "static" (bare /nearby's generated index) keeps its server-rendered
 // list on screen, dimmed and aria-busy, and only suppresses rebuilds. Landings never hold.
 // The hold ends in one place (endNearbyHold): release, a reader's own locate tap, a boot error, or the bound.

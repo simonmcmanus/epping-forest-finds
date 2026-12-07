@@ -101,6 +101,21 @@ test.describe("Nearby loading hold", () => {
     expect(await page.evaluate(() => [...document.querySelectorAll("#inspectorBody .nearest-item")].map((el) => el.getAttribute("data-overview-key")))).toEqual(order);
   });
 
+  test("a rail tap or early return during the skeleton hold leaves no stale patch request", async ({ page }) => {
+    await prepare(page);
+    await page.goto("/app.html");
+    await freezeAtPendingLocation(page);
+    // Internal state: a pending patch request is only observable as a later patch-instead-of-rebuild.
+    const leaked = await page.evaluate(() => {
+      const out = {};
+      railPatchPending = true; selectOverview(false); out.skeletonPaint = railPatchPending;
+      railPatchPending = true; state.wheelRadiusTargetMinutes = 5; selectOverview(false); state.wheelRadiusTargetMinutes = null; out.gesture = railPatchPending;
+      railPatchPending = true; state.searchScreenOpen = true; selectOverview(false); state.searchScreenOpen = false; out.searchOpen = railPatchPending;
+      return out;
+    });
+    expect(leaked).toEqual({ skeletonPaint: false, gesture: false, searchOpen: false });
+  });
+
   test("a radius wheel during the skeleton keeps the hold, then one real render and nothing left busy", async ({ page }) => {
     await prepare(page);
     await page.goto("/app.html");
@@ -298,7 +313,46 @@ test.describe("Nearby loading hold on the static index", () => {
     await expect(page.locator("#inspectorType")).toContainText(/within \d+ min walk/);
     await expect(page.locator("#inspectorBody")).not.toHaveAttribute("aria-busy", "true");
     expect(await renders(page)).toBe(1);
+    // The fix then lands. The fixture fix sits at the stand-in's own spot, so the list is unchanged and no new list is
+    // drawn (a fix elsewhere could add one render: the accepted trade-off, never a stale-radius list).
+    await fix(page);
+    await advanceUntil(page, () => page.evaluate(() => !!window.__geo[0] && state.userLocation && !state.userLocation.isDefault));
+    await page.clock.runFor(3000);
+    expect(await renders(page)).toBe(1);
+    await expect(page.locator("#inspectorBody")).not.toHaveAttribute("aria-busy", "true");
   });
+
+  for (const input of ["safari", "pinch"]) {
+    test(`a ${input} radius gesture on the held static list rebuilds it at the new radius`, async ({ page }) => {
+      await prepare(page);
+      await page.goto("/nearby");
+      await expectStaticIndex(page);
+      await freezeAtPendingLocation(page);
+      await letDatasetsArrive(page);
+      const radiusBefore = await page.evaluate(() => state.walkingDistanceMinutes);
+      await page.evaluate((kind) => {
+        const canvas = els.canvas;
+        const x = canvas.clientWidth / 2, y = canvas.clientHeight / 2;
+        if (kind === "safari") {
+          canvas.dispatchEvent(new Event("gesturestart", { bubbles: true, cancelable: true }));
+          const change = new Event("gesturechange", { bubbles: true, cancelable: true });
+          Object.defineProperty(change, "scale", { value: 2 });
+          canvas.dispatchEvent(change);
+          canvas.dispatchEvent(new Event("gestureend", { bubbles: true, cancelable: true }));
+        } else {
+          canvas.setPointerCapture = () => {};
+          canvas.releasePointerCapture = () => {};
+          for (const [type, id, dx] of [["pointerdown", 7101, -40], ["pointerdown", 7102, 40], ["pointermove", 7102, 120], ["pointerup", 7102, 120], ["pointerup", 7101, -40]]) {
+            canvas.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: "touch", clientX: x + dx, clientY: y, bubbles: true, cancelable: true }));
+          }
+        }
+      }, input);
+      await page.clock.runFor(2000);
+      expect(await page.evaluate(() => state.walkingDistanceMinutes), "the gesture changed the walking radius").not.toBe(radiusBefore);
+      await expect(page.locator("#inspectorBody")).not.toHaveAttribute("aria-busy", "true");
+      expect(await renders(page)).toBe(1);
+    });
+  }
 
   test("a radius wheel on another screen leaves the hold alone, and Nearby still gets its one held render", async ({ page }) => {
     await prepare(page);
