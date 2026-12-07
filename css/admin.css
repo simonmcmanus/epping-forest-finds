@@ -654,9 +654,9 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
   z-index: 5;
   /* A bottom-left sheet: the controls and legend stay clear at the top. */
   left: var(--sp-3);
-  bottom: var(--sp-3);
+  bottom: calc(var(--sp-3) + var(--admin-tl, 0px));
   width: min(400px, calc(100% - 24px));
-  max-height: max(160px, calc(100% - 112px));
+  max-height: max(160px, calc(100% - 112px - var(--admin-tl, 0px)));
   overflow-y: auto;
   overscroll-behavior: contain;
   background: var(--surface-panel);
@@ -1036,7 +1036,7 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
   .admin-click-details {
     left: var(--sp-2);
     right: var(--sp-2);
-    bottom: var(--sp-2);
+    bottom: var(--sp-2); /* on a phone an open sheet covers the timeline strip (it sits above it), so the sheet keeps its room */
     width: auto;
     max-height: max(160px, calc(100% - 136px));
   }
@@ -1187,7 +1187,7 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
   white-space: nowrap;
 }
 /* An open sheet stops short of a showing note, so the note and its Retry button stay usable. */
-.admin-map-area:has(.admin-layer-note:not(.is-idle)) .admin-click-details { max-height: max(160px, calc(100% - 200px)); }
+.admin-map-area:has(.admin-layer-note:not(.is-idle)) .admin-click-details { max-height: max(160px, calc(100% - 200px - var(--admin-tl, 0px))); }
 .admin-layer-retry[hidden] { display: none; }
 .admin-layer-retry[aria-disabled="true"] { opacity: 0.65; cursor: progress; }
 .admin-layer-retry {
@@ -1441,3 +1441,88 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 .admin-legend-heat { display: flex; align-items: center; gap: 6px; }
 .admin-heat-bar { display: inline-block; width: 64px; height: 8px; border-radius: 4px; background: linear-gradient(to right, rgba(79, 201, 126, 0.15), rgb(79, 201, 126) 25%, rgb(28, 150, 110) 60%, rgb(6, 78, 92)); border: 1px solid var(--border-dark); }
 .admin-map-area:not([data-view="heatmap"]) .admin-legend-heat { display: none; }
+
+/* --- Timeline and replay: a glass strip along the bottom of the map --- */
+.admin-timeline {
+  position: absolute;
+  z-index: 3;
+  left: var(--sp-3);
+  right: var(--sp-3);
+  bottom: var(--sp-3);
+  display: grid;
+  gap: 6px;
+  padding: 8px 10px;
+  background: var(--surface-glass);
+  border: 1px solid var(--border-dark);
+  border-radius: var(--radius-md);
+  color: var(--text-hi);
+  font-size: var(--fs-xs);
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+  backdrop-filter: blur(var(--glass-blur));
+}
+.admin-timeline[hidden] { display: none; }
+.tl-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.tl-btn, .tl-select, .tl-mode-btn {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--border-dark);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  color: var(--text-hi);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.tl-btn:hover, .tl-mode-btn:hover { background: var(--surface-raised-hover); }
+.tl-btn[hidden] { display: none; }
+.tl-play { min-width: 64px; background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.tl-play:hover { background: var(--accent); filter: brightness(1.08); }
+.tl-select { padding: 0 6px; }
+.tl-mode { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--border-dark); border-radius: var(--radius-sm); }
+.tl-mode-btn { border: 0; background: transparent; min-height: 28px; }
+.tl-mode-btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--text-hi); box-shadow: inset 0 0 0 1px var(--accent); }
+.tl-clock { margin-left: auto; font-variant-numeric: tabular-nums; font-weight: 700; color: var(--text-hi); white-space: nowrap; }
+.tl-chart { position: relative; height: 44px; cursor: crosshair; touch-action: none; }
+.tl-hist { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.tl-fill { position: absolute; top: 0; bottom: 0; border-radius: 2px; background: var(--accent-soft); border: 1px solid var(--accent); pointer-events: none; }
+.tl-head { position: absolute; top: -2px; bottom: -2px; width: 2px; margin-left: -1px; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5); pointer-events: none; }
+.tl-head[hidden] { display: none; }
+/* Two range inputs stacked over the chart: the tracks ignore the pointer, the handles take it. */
+.tl-range { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 44px; margin: 0; background: transparent; pointer-events: none; -webkit-appearance: none; appearance: none; }
+.tl-range::-webkit-slider-runnable-track { background: transparent; height: 44px; }
+.tl-range::-moz-range-track { background: transparent; height: 44px; }
+.tl-range::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; pointer-events: auto; width: 14px; height: 44px; border-radius: 4px; background: var(--accent); border: 2px solid #fff; cursor: ew-resize; }
+.tl-range::-moz-range-thumb { pointer-events: auto; width: 10px; height: 40px; border-radius: 4px; background: var(--accent); border: 2px solid #fff; cursor: ew-resize; }
+.tl-range:focus-visible { outline: none; }
+.tl-range:focus-visible::-webkit-slider-thumb { outline: 3px solid var(--focus-ring, #fff); outline-offset: 1px; }
+.tl-range:focus-visible::-moz-range-thumb { outline: 3px solid var(--focus-ring, #fff); outline-offset: 1px; }
+@media (max-width: 720px) {
+  .admin-timeline { left: var(--sp-2); right: var(--sp-2); bottom: var(--sp-2); padding: 6px 8px; }
+  .tl-btn, .tl-select, .tl-mode-btn { min-height: var(--tap); }
+  .tl-chart { height: 40px; }
+  .tl-clock { flex: 1 0 100%; margin-left: 0; }
+}
+
+/* --- In view: a compact glass card, top right, with the key folded inside --- */
+.admin-inview { pointer-events: auto; min-width: 190px; max-width: 260px; }
+.admin-inview-title { margin: 0 0 2px; font-size: var(--fs-xs); font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-low); }
+.admin-inview-summary { margin: 0 0 4px; font-size: var(--fs-sm); font-weight: 700; color: var(--text-hi); line-height: 1.35; }
+.admin-inview-places { list-style: none; margin: 0 0 4px; padding: 0; display: grid; gap: 2px; }
+.admin-inview-places:empty { display: none; }
+.admin-inview-place { width: 100%; display: flex; justify-content: space-between; gap: 8px; min-height: 28px; padding: 2px 6px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-hi); font: inherit; font-size: var(--fs-xs); text-align: left; cursor: pointer; }
+.admin-inview-place:hover { background: var(--surface-raised); }
+.admin-inview-place span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.admin-inview-place span:last-child { color: var(--text-mid); font-variant-numeric: tabular-nums; flex: none; }
+.admin-key { border-top: 1px solid var(--border-dark); padding-top: 3px; }
+.admin-key summary { cursor: pointer; font-weight: 700; min-height: 24px; }
+.admin-key-rows { line-height: 1.7; }
+.admin-legend-bubble { background: rgba(245, 158, 11, 0.7); box-shadow: 0 0 0 1.5px #fff; }
+@media (max-width: 720px) {
+  .admin-inview { min-width: 0; max-width: 118px; padding: 4px 6px; }
+  .admin-inview-summary { font-size: var(--fs-xs); }
+  .admin-inview-place { padding: 2px 2px; }
+}
+
+/* Hover tooltip over a route or a place bubble (mouse only). */
+.admin-map-tip { position: absolute; z-index: 6; pointer-events: none; max-width: 240px; padding: 4px 8px; border-radius: var(--radius-sm); background: var(--surface-panel); border: 1px solid var(--border-dark); color: var(--text-hi); font-size: var(--fs-xs); line-height: 1.4; box-shadow: var(--shadow-panel); }
+.admin-map-tip[hidden] { display: none; }

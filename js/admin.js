@@ -566,11 +566,16 @@ function render() {
   if (viewMode === "heatmap") {
     drawHeatmap(ctx, w, h);
   } else {
+    // During a replay the routes sit back, so the walkers moving along them stand out.
+    if (tl.head != null) ctx.globalAlpha = 0.3;
     drawTracks(ctx, w, h);
+    ctx.globalAlpha = 1;
   }
-  drawCurrentPositions(ctx, w, h);
-  if (viewMode !== "heatmap") drawTrackEnds(ctx, w, h); // over the last-position dot, which would hide the stop marker
+  if (tl.head == null) drawCurrentPositions(ctx, w, h);
+  if (viewMode !== "heatmap" && tl.head == null) drawTrackEnds(ctx, w, h); // over the last-position dot, which would hide the stop marker
   drawPlaceBubbles(ctx, w, h);
+  drawReplay(ctx, w, h);
+  if (!_inView.key.startsWith(inViewKey(w, h))) scheduleInView();
   drawReportPins(ctx, w, h);
 }
 
@@ -1354,6 +1359,7 @@ function findTrackAt(canvas, x, y, tolerance) {
   const tracks = [];
   for (const [uid, group] of visibleTrackGroups()) {
     group.walks.forEach((walk, index) => {
+      if (tl.range && !walkVisible(walkTimes(walk))) return;
       tracks.push({ uid, walk: index, points: walk.map((e) => latLngToCanvas(e.lat, e.lng, width, height)) });
     });
   }
@@ -1384,6 +1390,8 @@ function placeNameAt(lat, lng) {
 
 function drawTracks(ctx, w, h) {
   // One line per walk, so a long break never draws a false straight line between two walks (grouped and sorted once per load, see trackGroups).
+  // With a time range only the pings inside it are drawn (a break in the range breaks the line).
+  const ranged = !!tl.range;
   for (const [uid, { walks }] of visibleTrackGroups()) {
     const colour = mapInk(uid);
     ctx.strokeStyle = colour;
@@ -1392,16 +1400,20 @@ function drawTracks(ctx, w, h) {
     ctx.lineCap = "round";
     ctx.beginPath();
     for (const walk of walks) {
-      walk.forEach((e, i) => {
-        const { x, y } = latLngToCanvas(e.lat, e.lng, w, h);
-        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-      });
+      const wt = walkTimes(walk);
+      let pen = false;
+      for (let i = 0; i < wt.n; i += 1) {
+        if (ranged && !pingVisibleAt(wt, i)) { pen = false; continue; }
+        const { x, y } = latLngToCanvas(wt.lat[i], wt.lng[i], w, h);
+        if (pen) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+        pen = true;
+      }
     }
     ctx.stroke();
     // A walk of one ping has no line: draw a small dot so it can be seen (and is what a tap on it hits).
     ctx.fillStyle = colour;
     for (const walk of walks) {
-      if (walk.length !== 1) continue;
+      if (walk.length !== 1 || (ranged && !pingVisibleAt(walkTimes(walk), 0))) continue;
       const { x, y } = latLngToCanvas(walk[0].lat, walk[0].lng, w, h);
       ctx.beginPath();
       ctx.arc(x, y, 3, 0, Math.PI * 2);
@@ -1410,8 +1422,9 @@ function drawTracks(ctx, w, h) {
 
     // Direction arrows along each walk (every 5th point)
     for (const walk of walks) {
+      const wt = walkTimes(walk);
       walk.forEach((e, i) => {
-        if (i === 0 || i % 5 !== 0 || e.heading == null) return;
+        if (i === 0 || i % 5 !== 0 || e.heading == null || (ranged && !pingVisibleAt(wt, i))) return;
         const { x, y } = latLngToCanvas(e.lat, e.lng, w, h);
         const rad = (e.heading - 90) * Math.PI / 180;
         const len = 6;
@@ -1851,6 +1864,462 @@ function drawCurrentPositions(ctx, w, h) {
   }
 }
 
+// ---- Timeline and replay ----
+// A strip along the bottom of the map: activity per day (or per half hour of the day in One day mode), a two-handle range that filters
+// what the map draws, and a replay in which each walker is a dot moving along their route with a short fading trail.
+
+const TL_TRAIL_MS = 10 * 60 * 1000;
+const TL_HOUR = 3600000;
+const TL_DAY = AdminTools.DAY_MS;
+
+// Per-walk typed arrays of times and positions, built once per data load (the walk arrays come from the cached track groups).
+const _walkTimesCache = new WeakMap();
+function walkTimes(walk) {
+  let wt = _walkTimesCache.get(walk);
+  if (!wt) { wt = AdminTools.buildWalkTimes(walk); _walkTimesCache.set(walk, wt); }
+  return wt;
+}
+function walkTod(wt) {
+  if (!wt.tod) {
+    wt.tod = new Float64Array(wt.n);
+    for (let i = 0; i < wt.n; i += 1) wt.tod[i] = AdminTools.timeOfDayMs(wt.t[i]);
+  }
+  return wt.tod;
+}
+function pingVisibleAt(wt, i) {
+  if (!tl.range) return true;
+  return AdminTools.inRange(tl.mode === "day" ? walkTod(wt)[i] : wt.t[i], tl.range);
+}
+function walkVisible(wt) {
+  if (!tl.range) return wt.n > 0;
+  for (let i = 0; i < wt.n; i += 1) if (pingVisibleAt(wt, i)) return true;
+  return false;
+}
+
+// The loaded window's first and last day (local midnights), from every ping and tap; null with no data.
+let _tlBoundsCache = { locations: null, clicks: null, value: null };
+function tlBounds() {
+  if (_tlBoundsCache.locations === allData.locations && _tlBoundsCache.clicks === allData.clicks) return _tlBoundsCache.value;
+  let min = Infinity;
+  let max = -Infinity;
+  for (const list of [allData.locations, allData.clicks]) {
+    for (const e of list || []) {
+      const t = eventTimeMs(e);
+      if (t == null) continue;
+      if (t < min) min = t;
+      if (t > max) max = t;
+    }
+  }
+  let value = null;
+  if (Number.isFinite(min)) {
+    const d0 = new Date(min); d0.setHours(0, 0, 0, 0);
+    const d1 = new Date(max); d1.setHours(0, 0, 0, 0); d1.setDate(d1.getDate() + 1);
+    value = { min: d0.getTime(), max: d1.getTime() };
+  }
+  _tlBoundsCache = { locations: allData.locations, clicks: allData.clicks, value };
+  return value;
+}
+
+// The slider scale: index 0..n maps to min + index * unit (one day steps over a long window, one hour over a short one; half hours in One day mode).
+function tlGeometry() {
+  if (tl.mode === "day") return { min: 0, max: TL_DAY, unit: TL_DAY / 48, n: 48 };
+  const b = tlBounds();
+  if (!b) return null;
+  const span = b.max - b.min;
+  const unit = span > 3 * TL_DAY ? TL_DAY : TL_HOUR;
+  return { min: b.min, max: b.max, unit, n: Math.max(1, Math.round(span / unit)) };
+}
+const tlClamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const tlPad = (n) => String(n).padStart(2, "0");
+const tlClockText = (ms) => `${tlPad(Math.floor(ms / TL_HOUR) % 24)}:${tlPad(Math.floor(ms / 60000) % 60)}`;
+function tlFormat(ms, withTime = true) {
+  if (tl.mode === "day") return tlClockText(ms);
+  const opts = withTime ? { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false } : { weekday: "short", day: "numeric", month: "short" };
+  return new Date(ms).toLocaleString("en-GB", opts);
+}
+
+// The pings the histogram counts (the chosen user's), as one array of times, built once per data and user.
+let _activityCache = { locations: null, uid: null, t: null, tod: null };
+function activityTimes() {
+  if (_activityCache.locations === allData.locations && _activityCache.uid === selectedUid && _activityCache.t) return _activityCache;
+  const t = [];
+  for (const { events } of visibleTrackGroups().values()) for (const e of events) { const ms = Date.parse(e.ts); if (Number.isFinite(ms)) t.push(ms); }
+  _activityCache = { locations: allData.locations, uid: selectedUid, t, tod: t.map(AdminTools.timeOfDayMs) };
+  return _activityCache;
+}
+
+const tlEls = () => ({ strip: document.getElementById("adminTimeline"), from: document.getElementById("tlFrom"), to: document.getElementById("tlTo"), hist: document.getElementById("tlHist"), fill: document.getElementById("tlFill"), head: document.getElementById("tlHead"), clock: document.getElementById("tlClock"), play: document.getElementById("tlPlay"), clear: document.getElementById("tlClear"), speed: document.getElementById("tlSpeed"), chart: document.getElementById("tlChart") });
+const reducedMotion = () => !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+
+// Playback span: the chosen range, else the whole scale.
+function tlSpan() {
+  const g = tlGeometry();
+  if (!g) return null;
+  return tl.range ? { lo: tl.range.from, hi: tl.range.to } : { lo: g.min, hi: g.max };
+}
+
+function drawTimelineHistogram() {
+  const { hist, chart } = tlEls();
+  const g = tlGeometry();
+  if (!hist || !g || !chart || chart.offsetWidth === 0) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const cssW = chart.clientWidth;
+  const cssH = chart.clientHeight;
+  if (hist.width !== Math.round(cssW * dpr) || hist.height !== Math.round(cssH * dpr)) { hist.width = Math.round(cssW * dpr); hist.height = Math.round(cssH * dpr); }
+  const times = tl.mode === "day" ? activityTimes().tod : activityTimes().t;
+  const bins = tl.mode === "day" ? 48 : Math.min(120, Math.max(1, Math.round((g.max - g.min) / TL_DAY)));
+  const counts = AdminTools.histogram(times, g.min, g.max, bins);
+  const peak = Math.max(1, ...counts);
+  const ctx = hist.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, cssW, cssH);
+  const barW = cssW / bins;
+  counts.forEach((count, i) => {
+    if (!count) return;
+    const mid = g.min + ((i + 0.5) / bins) * (g.max - g.min);
+    const inside = !tl.range || AdminTools.inRange(mid, tl.range);
+    const height = Math.max(2, (count / peak) * (cssH - 6));
+    ctx.fillStyle = inside ? "rgba(79, 201, 126, 0.9)" : "rgba(255, 255, 255, 0.28)";
+    ctx.fillRect(i * barW + 0.5, cssH - height, Math.max(1, barW - 1), height);
+  });
+  const total = counts.reduce((a, b) => a + b, 0);
+  const top = counts.indexOf(peak);
+  const topAt = g.min + ((top + 0.5) / bins) * (g.max - g.min);
+  hist.setAttribute("aria-label", total
+    ? (tl.mode === "day"
+      ? `Activity through the day: ${total} location pings, busiest around ${tlClockText(topAt)}.`
+      : `Activity per day from ${tlFormat(g.min, false)} to ${tlFormat(g.max - 1, false)}: ${total} location pings, busiest ${tlFormat(topAt, false)} with ${peak}.`)
+    : "No location pings to chart.");
+}
+
+// Brings the strip in line with the state: handles, aria-valuetext, range fill, playhead, clock, Play and Clear.
+function syncTimelineUi() {
+  const els = tlEls();
+  if (!els.strip) return;
+  const g = tlGeometry();
+  const show = !!g && !activePage && !!tlBounds();
+  els.strip.hidden = !show;
+  const area = document.querySelector(".admin-map-area");
+  if (!show) { area?.style.setProperty("--admin-tl", "0px"); return; }
+  const a = tl.range ? tlClamp(Math.round((tl.range.from - g.min) / g.unit), 0, g.n) : 0;
+  const b = tl.range ? tlClamp(Math.round((tl.range.to - g.min) / g.unit), 0, g.n) : g.n;
+  els.from.max = els.to.max = String(g.n);
+  els.from.value = String(a);
+  els.to.value = String(b);
+  els.from.setAttribute("aria-valuetext", tlFormat(g.min + a * g.unit, g.unit < TL_DAY));
+  els.to.setAttribute("aria-valuetext", tlFormat(b >= g.n ? g.max - (g.unit >= TL_DAY ? 1 : 0) : g.min + b * g.unit, g.unit < TL_DAY));
+  els.fill.style.left = `${(a / g.n) * 100}%`;
+  els.fill.style.width = `${((b - a) / g.n) * 100}%`;
+  const showHead = tl.head != null;
+  els.head.hidden = !showHead;
+  if (showHead) els.head.style.left = `${tlClamp((tl.head - g.min) / (g.max - g.min), 0, 1) * 100}%`;
+  els.clock.textContent = showHead
+    ? tlFormat(tl.head)
+    : tl.range
+      ? `${tlFormat(tl.range.from, g.unit < TL_DAY)} to ${tlFormat(tl.range.to >= g.max ? g.max - (g.unit >= TL_DAY ? 1 : 0) : tl.range.to, g.unit < TL_DAY)}`
+      : (tl.mode === "day" ? "All day, every day" : "Whole window");
+  const calm = reducedMotion();
+  els.play.textContent = calm ? "Step" : tl.playing ? "Pause" : "Play";
+  els.play.setAttribute("aria-label", calm ? `Step forward ${els.speed.selectedOptions[0].textContent.replace(" / s", "")}` : tl.playing ? "Pause the replay" : "Play the replay");
+  Array.from(els.speed.options).forEach((o) => { o.textContent = o.textContent.replace(/ \/ s$| per step$/, calm ? " per step" : " / s"); });
+  const clearNeeded = !!tl.range || showHead;
+  if (els.clear.hidden !== !clearNeeded) {
+    if (!clearNeeded && document.activeElement === els.clear) els.play.focus();
+    els.clear.hidden = !clearNeeded;
+  }
+  document.getElementById("tlModeTimeline")?.setAttribute("aria-pressed", String(tl.mode === "timeline"));
+  document.getElementById("tlModeDay")?.setAttribute("aria-pressed", String(tl.mode === "day"));
+  drawTimelineHistogram();
+  if (area) area.style.setProperty("--admin-tl", `${Math.ceil(els.strip.getBoundingClientRect().height) + 8}px`);
+}
+
+function setTimelineRange(range) {
+  tl.range = range;
+  syncTimelineUi();
+  scheduleRender();
+  scheduleInView();
+}
+
+function stopPlayback() {
+  if (tl.raf) cancelAnimationFrame(tl.raf);
+  tl.raf = 0;
+  if (tl.playing) { tl.playing = false; syncTimelineUi(); }
+}
+
+function clearTimeline() {
+  stopPlayback();
+  tl.head = null;
+  setTimelineRange(null);
+}
+
+function replayFrame(now) {
+  tl.raf = 0;
+  if (!tl.playing) return;
+  const span = tlSpan();
+  if (!span) { stopPlayback(); return; }
+  const dt = Math.min(100, Math.max(0, now - tl.last));
+  tl.last = now;
+  tl.head = Math.min(span.hi, (tl.head == null ? span.lo : tl.head) + (dt / 1000) * tl.msPerSecond);
+  if (tl.head >= span.hi) tl.playing = false;
+  updateReplayClock();
+  render();
+  if (tl.playing) tl.raf = requestAnimationFrame(replayFrame);
+  else syncTimelineUi();
+}
+
+// The per-frame update: only the playhead marker and clock, not the histogram or sliders.
+function updateReplayClock() {
+  const els = tlEls();
+  const g = tlGeometry();
+  if (!els.clock || !g || tl.head == null) return;
+  els.head.hidden = false;
+  els.head.style.left = `${tlClamp((tl.head - g.min) / (g.max - g.min), 0, 1) * 100}%`;
+  els.clock.textContent = tlFormat(tl.head);
+}
+
+function togglePlayback() {
+  const span = tlSpan();
+  if (!span) return;
+  if (reducedMotion()) { // no animation: each press moves the playhead one speed step on
+    const next = (tl.head == null ? span.lo : tl.head) + tl.msPerSecond;
+    tl.head = tl.head != null && tl.head >= span.hi ? span.lo : Math.min(span.hi, next);
+    syncTimelineUi();
+    scheduleRender();
+    return;
+  }
+  if (tl.playing) { stopPlayback(); return; }
+  if (tl.head == null || tl.head >= span.hi || tl.head < span.lo) tl.head = span.lo;
+  tl.playing = true;
+  tl.last = performance.now();
+  tl.raf = requestAnimationFrame(replayFrame);
+  syncTimelineUi();
+}
+
+function setTimelineMode(mode) {
+  if (tl.mode === mode) return;
+  stopPlayback();
+  tl.mode = mode;
+  tl.range = null;
+  tl.head = null;
+  const speed = document.getElementById("tlSpeed");
+  tl.msPerSecond = mode === "day" ? TL_HOUR : TL_DAY;
+  if (speed) speed.value = String(tl.msPerSecond);
+  syncTimelineUi();
+  scheduleRender();
+  scheduleInView();
+}
+
+// After a data load or a user change: keep the range inside the new window and redraw the strip.
+function refreshTimeline() {
+  const b = tlBounds();
+  if (tl.mode === "timeline" && tl.range) {
+    if (!b || tl.range.to <= b.min || tl.range.from >= b.max) { tl.range = null; tl.head = null; }
+    else tl.range = { from: Math.max(tl.range.from, b.min), to: Math.min(tl.range.to, b.max) };
+  }
+  if (!b) { stopPlayback(); tl.head = null; }
+  syncTimelineUi();
+}
+
+// Show a walk's whole day on the timeline (from a person's profile).
+function showDayOnTimeline(ms) {
+  if (tl.mode !== "timeline") setTimelineMode("timeline");
+  const d0 = new Date(ms); d0.setHours(0, 0, 0, 0);
+  const d1 = new Date(d0); d1.setDate(d1.getDate() + 1);
+  stopPlayback();
+  tl.head = null;
+  const b = tlBounds();
+  setTimelineRange({ from: Math.max(d0.getTime(), b ? b.min : d0.getTime()), to: Math.min(d1.getTime(), b ? b.max : d1.getTime()) });
+}
+
+function setupTimeline() {
+  const els = tlEls();
+  if (!els.strip) return;
+  const fromSlider = () => {
+    const g = tlGeometry();
+    if (!g) return;
+    let a = Number(els.from.value);
+    let b = Number(els.to.value);
+    if (a > b) { if (document.activeElement === els.from) a = b; else b = a; }
+    setTimelineRange(a <= 0 && b >= g.n ? null : { from: g.min + a * g.unit, to: b >= g.n ? g.max : g.min + b * g.unit });
+  };
+  els.from.addEventListener("input", fromSlider);
+  els.to.addEventListener("input", fromSlider);
+  els.play.addEventListener("click", togglePlayback);
+  els.clear.addEventListener("click", clearTimeline);
+  els.speed.addEventListener("change", () => { tl.msPerSecond = Number(els.speed.value) || TL_DAY; });
+  document.getElementById("tlModeTimeline")?.addEventListener("click", () => setTimelineMode("timeline"));
+  document.getElementById("tlModeDay")?.addEventListener("click", () => setTimelineMode("day"));
+  // Clicking the chart puts the playhead there.
+  els.chart.addEventListener("click", (event) => {
+    const g = tlGeometry();
+    if (!g || event.target.closest(".tl-range") && event.target !== els.chart && event.target !== els.hist) return;
+    const rect = els.chart.getBoundingClientRect();
+    tl.head = g.min + tlClamp((event.clientX - rect.left) / rect.width, 0, 1) * (g.max - g.min);
+    syncTimelineUi();
+    scheduleRender();
+  });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) stopPlayback(); });
+  window.addEventListener("pagehide", stopPlayback);
+  if (window.matchMedia) window.matchMedia("(prefers-reduced-motion: reduce)").addEventListener?.("change", () => { stopPlayback(); syncTimelineUi(); });
+  window.addEventListener("resize", () => syncTimelineUi());
+  syncTimelineUi();
+}
+
+// Walkers at the playhead: a dot on each route that is under way, with a fading trail of the last ten minutes of pings.
+const _replayPos = { lat: 0, lng: 0 };
+function drawReplay(ctx, w, h) {
+  if (tl.head == null) return;
+  const day = tl.mode === "day";
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  for (const [uid, { walks }] of visibleTrackGroups()) {
+    const ink = mapInk(uid);
+    for (const walk of walks) {
+      const wt = walkTimes(walk);
+      const real = day ? AdminTools.foldedTime(wt, tl.head) : tl.head;
+      if (Number.isNaN(real)) continue;
+      const pos = AdminTools.positionAt(wt, real, _replayPos);
+      if (!pos) continue;
+      const trail = AdminTools.trailRange(wt, real, TL_TRAIL_MS);
+      const head = latLngToCanvas(pos.lat, pos.lng, w, h);
+      if (trail) {
+        let prev = head;
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = 3;
+        for (let i = trail.to; i >= trail.from; i -= 1) {
+          const p = latLngToCanvas(wt.lat[i], wt.lng[i], w, h);
+          ctx.globalAlpha = Math.max(0.1, 1 - (real - wt.t[i]) / TL_TRAIL_MS);
+          ctx.beginPath();
+          ctx.moveTo(prev.x, prev.y);
+          ctx.lineTo(p.x, p.y);
+          ctx.stroke();
+          prev = p;
+        }
+        ctx.globalAlpha = 1;
+      }
+      ctx.beginPath();
+      ctx.arc(head.x, head.y, 6, 0, Math.PI * 2);
+      ctx.fillStyle = ink;
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "#ffffff";
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+// ---- "In view" panel: what is inside the visible map and the time range ----
+
+let _inView = { key: "", timer: 0, summary: "" };
+function inViewKey(w, h) {
+  return [w, h, adminViewport.zoom, adminViewport.panX, adminViewport.panY, rangeSignature(), selectedUid || "", tl.mode].join("|");
+}
+function scheduleInView() {
+  if (_inView.timer) return;
+  _inView.timer = setTimeout(() => { _inView.timer = 0; refreshInView(); }, 150);
+}
+
+function refreshInView() {
+  const canvas = document.getElementById("adminCanvas");
+  const summaryEl = document.getElementById("adminInViewSummary");
+  const list = document.getElementById("adminInViewPlaces");
+  if (!canvas || !summaryEl || !list || activePage) return;
+  const { width: w, height: h } = canvasCssSize(canvas);
+  if (!w || !h) return;
+  _inView.key = `${inViewKey(w, h)}|${allData.locations.length}|${allData.clicks.length}`;
+  const inside = (p) => p.x >= 0 && p.x <= w && p.y >= 0 && p.y <= h;
+  const people = new Set();
+  let walks = 0;
+  for (const [uid, { walks: list2 }] of visibleTrackGroups()) {
+    for (const walk of list2) {
+      const wt = walkTimes(walk);
+      for (let i = 0; i < wt.n; i += 1) {
+        if (!pingVisibleAt(wt, i)) continue;
+        if (inside(latLngToCanvas(wt.lat[i], wt.lng[i], w, h))) { walks += 1; people.add(uid); break; }
+      }
+    }
+  }
+  const places = mapPlaces().filter((p) => inside(latLngToCanvas(p.lat, p.lng, w, h)));
+  const taps = places.reduce((n, p) => n + p.taps, 0);
+  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  setStatusText(summaryEl, `${plural(people.size, "person", "people")} · ${plural(walks, "walk", "walks")} · ${plural(taps, "tap", "taps")}`);
+  const top = places.slice(0, 3);
+  const sig = top.map((p) => `${p.key}:${p.taps}`).join("|");
+  if (list.dataset.sig !== sig) {
+    list.dataset.sig = sig;
+    const focused = list.contains(document.activeElement) ? document.activeElement.dataset.placeKey : null;
+    list.textContent = "";
+    for (const p of top) {
+      const li = document.createElement("li");
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "admin-inview-place";
+      btn.dataset.placeKey = p.key;
+      btn.innerHTML = `<span>${escapeHtml(p.name || "Unknown target")}</span><span>${p.taps}</span>`;
+      btn.setAttribute("aria-label", `${p.name || "Unknown target"}, ${plural(p.taps, "tap", "taps")}. Open details`);
+      li.appendChild(btn);
+      list.appendChild(li);
+    }
+    if (focused) list.querySelector(`[data-place-key="${CSS.escape(focused)}"]`)?.focus();
+  }
+}
+
+function openPlaceSheet(key) {
+  closeTrackDetails();
+  hideReportDetails();
+  selectedClickKey = key;
+  renderClickDetails(key);
+  render();
+  if (!document.getElementById("adminClickDetails")?.hidden) document.getElementById("adminClickDetailsClose")?.focus();
+}
+
+// ---- Hover tooltip (mouse only): a route's person, day and duration; a bubble's name, taps and people ----
+
+let _hoverPending = null;
+function setupMapHover(canvas) {
+  const tip = document.getElementById("adminMapTip");
+  if (!canvas || !tip) return;
+  const hide = () => { tip.hidden = true; canvas.style.cursor = ""; };
+  canvas.addEventListener("pointerleave", () => { _hoverPending = null; hide(); });
+  canvas.addEventListener("pointermove", (event) => {
+    if (event.pointerType !== "mouse" || adminViewport.gesture) { if (!tip.hidden) hide(); return; }
+    const first = !_hoverPending;
+    _hoverPending = { clientX: event.clientX, clientY: event.clientY };
+    if (!first) return;
+    requestAnimationFrame(() => {
+      const at = _hoverPending;
+      _hoverPending = null;
+      if (!at || adminViewport.gesture) return;
+      const rect = canvas.getBoundingClientRect();
+      const x = at.clientX - rect.left;
+      const y = at.clientY - rect.top;
+      let text = "";
+      const bubble = findPlaceAt(canvas, x, y);
+      if (bubble) {
+        text = `${escapeHtml(bubble.name || "Unknown target")}<br>${bubble.taps} tap${bubble.taps === 1 ? "" : "s"} · ${bubble.people} ${bubble.people === 1 ? "person" : "people"}`;
+      } else if (viewMode === "tracks" && !activePage) {
+        const hit = findTrackAt(canvas, x, y, TRACK_TOLERANCE_MOUSE);
+        const walk = hit && walksFor(hit.uid)[hit.walk];
+        if (walk) {
+          const span = walkSpan(walk);
+          text = `${escapeHtml(shortUid(hit.uid))}<br>${escapeHtml(new Date(span.start).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }))} · ${escapeHtml(AdminTools.formatDuration(span.end - span.start))}`;
+        }
+      }
+      if (!text) { hide(); return; }
+      tip.innerHTML = text;
+      tip.hidden = false;
+      canvas.style.cursor = "pointer";
+      const area = canvas.parentElement.getBoundingClientRect();
+      const left = Math.min(x + 14, area.width - tip.offsetWidth - 6);
+      const top = y + 18 + tip.offsetHeight > area.height ? y - tip.offsetHeight - 10 : y + 18;
+      tip.style.left = `${Math.max(4, left)}px`;
+      tip.style.top = `${Math.max(4, top)}px`;
+    });
+  });
+}
+
 // ---- User list sidebar ----
 
 function buildUserList({ reveal = false } = {}) {
@@ -1887,6 +2356,7 @@ function buildUserList({ reveal = false } = {}) {
       selectedUid = selectedUid === uid ? null : uid;
       closeTrackDetails();
       buildUserList({ reveal: true });
+      refreshTimeline();
       render();
     });
     return div;
@@ -1906,7 +2376,7 @@ function buildUserList({ reveal = false } = {}) {
   allRow.dataset.uid = "";
   allRow.setAttribute("aria-pressed", !selectedUid ? "true" : "false");
   allRow.innerHTML = `<span class="admin-user-dot" style="background:#aaa"></span><span class="admin-user-label">${betaOnly ? "All beta users" : "All users"}</span><span class="admin-user-meta">${users.length} user${users.length === 1 ? "" : "s"}</span>`;
-  allRow.addEventListener("click", () => { selectedUid = null; closeTrackDetails(); buildUserList({ reveal: true }); render(); });
+  allRow.addEventListener("click", () => { selectedUid = null; closeTrackDetails(); buildUserList({ reveal: true }); refreshTimeline(); render(); });
   list.appendChild(allRow);
   items.forEach((el) => {
     list.appendChild(el);
@@ -3269,6 +3739,19 @@ async function adminBoot() {
   ensureAdminLayerNote(); // in the page and empty before the first message, so screen readers announce it
   loadAdminBaseMap();
   setupMapViewportHandlers(canvas, zoomInBtn, zoomOutBtn, resetMapBtn);
+  setupMapHover(canvas);
+  setupTimeline();
+  // On a phone the key starts folded, so the In view card stays small and the map stays clear.
+  if (window.matchMedia) {
+    const phone = window.matchMedia("(max-width: 720px)");
+    const foldKey = () => { if (phone.matches) document.getElementById("adminKey")?.removeAttribute("open"); };
+    foldKey();
+    phone.addEventListener?.("change", foldKey);
+  }
+  document.getElementById("adminInViewPlaces")?.addEventListener("click", (event) => {
+    const btn = event.target.closest && event.target.closest("[data-place-key]");
+    if (btn) openPlaceSheet(btn.dataset.placeKey);
+  });
 
   const refreshStatus = document.getElementById("adminRefreshStatus");
   const communityRetry = document.getElementById("adminCommunityRetry");
@@ -3363,6 +3846,7 @@ async function adminBoot() {
     refreshTrackDetails();
     updateFilterNote();
     syncToolbar();
+    refreshTimeline();
     render();
   }
 
@@ -3469,6 +3953,9 @@ async function adminBoot() {
     filterNote.textContent = "";
     selectedUid = null;
     selectedClickKey = null;
+    stopPlayback();
+    tl.range = null;
+    tl.head = null;
     // Nothing from this session may reappear at the next sign-in: close the tap details and the track sheet (closeClickDetails closes both), leave the pages and empty what they held.
     closeClickDetails();
     reportsToken++;
@@ -3566,6 +4053,7 @@ async function adminBoot() {
       closeClickDetails();
       for (const [key, page] of Object.entries(PAGES)) page.el.hidden = key !== name;
       activePage = name;
+      stopPlayback();
       mapArea.hidden = true;
       sidebar.hidden = true;
       toolbar.hidden = !PAGES[name].filters;
@@ -3590,6 +4078,7 @@ async function adminBoot() {
     sidebar.hidden = false;
     toolbar.hidden = false;
     mapArea.hidden = false;
+    syncTimelineUi();
     // Start and stop markers and the track sheet are for the Tracks view only.
     if (name === "heatmap") closeTrackDetails();
     if (adminApp.hidden === false) buildUserList();
@@ -3657,6 +4146,7 @@ async function adminBoot() {
       goToView("tracks");
       const at = walkIndexBySpan(walksFor(uid), { start: Date.parse(walkBtn.dataset.start), end: Date.parse(walkBtn.dataset.end) });
       openTrackDetails(uid, false, at >= 0 ? at : undefined);
+      showDayOnTimeline(Date.parse(walkBtn.dataset.start)); // the timeline narrows to that walk's day
       return;
     }
     const placeBtn = event.target.closest && event.target.closest("[data-show-place]");

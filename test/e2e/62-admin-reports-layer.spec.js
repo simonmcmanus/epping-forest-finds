@@ -322,7 +322,8 @@ test.describe("Admin Reports layer", () => {
         expect(top, `${label}: Retry is on top`).toBe(true);
       };
       await notCovered("no sheet");
-      // Reports off: a tap marker's sheet
+      // Reports off: a place bubble's sheet. (The timeline strip along the bottom of the map is put away: this test is about the note and the sheets, and the strip would cover the bubble on a short phone.)
+      await page.evaluate(() => { document.getElementById("adminTimeline").hidden = true; });
       const marker = await page.evaluate(() => {
         const canvas = document.getElementById("adminCanvas");
         const { width: w, height: h } = canvasCssSize(canvas);
