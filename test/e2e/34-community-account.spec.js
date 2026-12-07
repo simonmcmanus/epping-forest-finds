@@ -841,7 +841,9 @@ test.describe("Community screen draws from the device first", () => {
         communityRenderContributions();
         communityOpenContributions();
       });
-      await page.waitForTimeout(300);
+      // The second open has put the screen back to its skeleton while the link is still held: this is the window.
+      await expect(page.locator("#communityContributions")).toHaveClass(/is-loading/);
+      expect(releases.length).toBeGreaterThan(0);
       await expect(page.locator(".community-log-item")).toHaveCount(0);
       await expect(page.locator("#communityContributions [data-hero='points']")).not.toHaveText("5");
       releases.forEach((release) => release());
