@@ -230,6 +230,14 @@ let committedWindow = "30"; // the window asked for when the data on screen was 
 let loadedWindow = null; // the window the data on screen actually covers (a 5xx can fall back to a shorter one)
 let betaOnly = false; // set from the address when the dashboard boots
 let selectedClickKey = null;
+// The map's time range, replay and mode (see "Timeline and replay" in spec-admin.md). range: { from, to } in ms (or ms since midnight in "day" mode); null = the whole window.
+const tl = { mode: "timeline", range: null, head: null, playing: false, msPerSecond: 86400000, raf: 0, last: 0 };
+// Is a ping or tap at this time inside the chosen range? In One day mode the range is a span of the 24 hour clock.
+function timeVisible(t) {
+  if (!tl.range) return true;
+  return AdminTools.inRange(tl.mode === "day" ? AdminTools.timeOfDayMs(t) : t, tl.range);
+}
+const rangeSignature = () => (tl.range ? `${tl.mode}:${tl.range.from}:${tl.range.to}` : "all");
 let viewMode = "tracks"; // "tracks" | "heatmap" (the last map view; the Navigation page is a separate page-level view, not a map mode)
 // Routes are `#<view>` or `#<view>/<param>`. Map views (tracks, heatmap) show the map; every other view is a page shown instead of it.
 // `#stats` is an old alias for Overview.
@@ -561,7 +569,7 @@ function render() {
   }
   drawCurrentPositions(ctx, w, h);
   if (viewMode !== "heatmap") drawTrackEnds(ctx, w, h); // over the last-position dot, which would hide the stop marker
-  drawClickMarkers(ctx, w, h);
+  drawPlaceBubbles(ctx, w, h);
   drawReportPins(ctx, w, h);
 }
 
@@ -740,11 +748,11 @@ function roadStyle(roadType) {
     case "secondary":
       return { stroke: "#c5c9cc", casing, width: 2.2, casingWidth: 3.3 };
     case "tertiary":
-      return { stroke: "#ccd0d2", casing, width: 1.9, casingWidth: 2.9 };
+      return { stroke: "#c6cacd", casing, width: 1.9, casingWidth: 2.9 };
     case "residential":
-      return { stroke: "#d3d6d8", casing, width: 1.45, casingWidth: 2.4 };
+      return { stroke: "#cbcfd2", casing, width: 1.5, casingWidth: 2.4 };
     case "service":
-      return { stroke: "#d9dcde", casing, width: 1, casingWidth: 1.7 };
+      return { stroke: "#d2d5d8", casing, width: 1, casingWidth: 1.7 };
     case "alley":
       return { stroke: "#dde0e1", casing, width: 0.8, casingWidth: 1.4 };
     default:
@@ -1012,12 +1020,12 @@ function setupMapViewportHandlers(canvas, zoomInBtn, zoomOutBtn, resetMapBtn) {
       document.getElementById("adminReportDetailsClose")?.focus();
       return;
     }
-    const click = findClickMarkerAt(canvas, point.x, point.y);
-    if (click) {
-      // Tap markers win over a route line underneath them.
+    const bubble = findPlaceAt(canvas, point.x, point.y);
+    if (bubble) {
+      // Place bubbles win over a route line underneath them.
       closeTrackDetails();
       hideReportDetails();
-      selectedClickKey = clickTargetKey(click);
+      selectedClickKey = bubble.key;
       renderClickDetails(selectedClickKey);
       render();
       const detailsClose = document.getElementById("adminClickDetailsClose");
@@ -1216,21 +1224,49 @@ function clickTargetSummary(key) {
   };
 }
 
-function findClickMarkerAt(canvas, x, y) {
+// ---- Place bubbles: one circle per place, area following its taps ----
+
+// Taps on the map: every tap with a position, inside the time range, for the chosen user. Aggregated per target key and cached per data, user and range.
+let _placeCache = { clicks: null, locations: null, uid: null, range: "", places: [] };
+function mapPlaces() {
+  const clicks = adminClickEvents();
+  const sig = rangeSignature();
+  if (_placeCache.clicks === clicks && _placeCache.locations === allData.locations && _placeCache.uid === selectedUid && _placeCache.range === sig) return _placeCache.places;
+  const taps = [];
+  for (const event of clicks) {
+    if (selectedUid && event.uid !== selectedUid) continue;
+    const t = eventTimeMs(event);
+    if (t != null && !timeVisible(t)) continue;
+    if (t == null && tl.range) continue;
+    const at = clickLatLng(event);
+    if (!at) continue;
+    taps.push({ key: clickTargetKey(event), name: clickTargetTitle(event), uid: event.uid, lat: at.lat, lng: at.lng, t });
+  }
+  const places = AdminTools.aggregatePlaces(taps);
+  _placeCache = { clicks, locations: allData.locations, uid: selectedUid, range: sig, places };
+  return places;
+}
+
+// Where each bubble sits on screen right now (busiest first).
+function layoutBubbles(w, h) {
+  const places = mapPlaces();
+  if (!places.length) return [];
+  const max = places[0].taps;
+  return places.map((p) => {
+    const at = latLngToCanvas(p.lat, p.lng, w, h);
+    return { place: p, x: at.x, y: at.y, r: AdminTools.bubbleRadius(p.taps, max, adminViewport.zoom) };
+  });
+}
+
+// The bubble under a point: within its radius plus 6 px, nearest edge first.
+function findPlaceAt(canvas, x, y) {
   const { width, height } = canvasCssSize(canvas);
   if (!width || !height) return null;
-
   let best = null;
-  let bestDistance = Infinity;
-  for (const event of filteredClicks()) {
-    const latLng = clickLatLng(event);
-    if (!latLng) continue;
-    const point = latLngToCanvas(latLng.lat, latLng.lng, width, height);
-    const distance = Math.hypot(point.x - x, point.y - y);
-    if (distance <= 12 && distance < bestDistance) {
-      best = event;
-      bestDistance = distance;
-    }
+  let bestGap = Infinity;
+  for (const b of layoutBubbles(width, height)) {
+    const gap = Math.hypot(b.x - x, b.y - y) - b.r;
+    if (gap <= 6 && gap < bestGap) { best = b.place; bestGap = gap; }
   }
   return best;
 }
@@ -1431,26 +1467,51 @@ function drawHeatmap(ctx, w, h) {
   }
 }
 
-function drawClickMarkers(ctx, w, h) {
-  const clicks = filteredClicks();
+const BUBBLE_LABELS = 6; // the busiest places in view get a name
+
+function drawPlaceBubbles(ctx, w, h) {
+  const bubbles = layoutBubbles(w, h).filter((b) => b.x > -b.r && b.x < w + b.r && b.y > -b.r && b.y < h + b.r);
+  if (!bubbles.length) return;
   ctx.save();
-  for (const e of clicks) {
-    const latLng = clickLatLng(e);
-    if (!latLng) continue;
-    const { x, y } = latLngToCanvas(latLng.lat, latLng.lng, w, h);
-    const selected = selectedClickKey && clickTargetKey(e) === selectedClickKey;
-    ctx.shadowColor = "rgba(0, 0, 0, 0.6)";
-    ctx.shadowBlur = selected ? 8 : 5;
-    ctx.lineWidth = selected ? 3 : 2;
-    ctx.strokeStyle = selected ? "rgba(255, 255, 255, 0.96)" : "rgba(255, 224, 94, 0.95)";
+  // Largest first, so a small bubble is never hidden under a big one.
+  for (const b of bubbles) {
+    const selected = b.place.key === selectedClickKey;
     ctx.beginPath();
-    ctx.arc(x, y, selected ? 10 : 7, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.shadowBlur = 0;
-    ctx.beginPath();
-    ctx.arc(x, y, selected ? 4.2 : 3.2, 0, Math.PI * 2);
-    ctx.fillStyle = selected ? "rgba(255, 244, 146, 1)" : "rgba(255, 210, 50, 0.95)";
+    ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+    ctx.fillStyle = selected ? "rgba(245, 158, 11, 0.85)" : "rgba(245, 158, 11, 0.62)";
     ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "#ffffff";
+    ctx.stroke();
+    ctx.beginPath(); // a thin dark outer edge keeps the bubble 3:1 against the pale map
+    ctx.arc(b.x, b.y, b.r + 1.5, 0, Math.PI * 2);
+    ctx.lineWidth = selected ? 2 : 1;
+    ctx.strokeStyle = selected ? "#3b2a00" : "rgba(92, 56, 0, 0.7)";
+    ctx.stroke();
+  }
+  // Labels for the busiest few in view; a label that would overlap an earlier one is skipped.
+  ctx.font = "600 11px system-ui, sans-serif";
+  ctx.textBaseline = "middle";
+  const taken = [];
+  let shown = 0;
+  for (const b of bubbles) {
+    if (shown >= BUBBLE_LABELS) break;
+    if (b.x < 0 || b.x > w || b.y < 0 || b.y > h) continue;
+    const name = String(b.place.name || "");
+    if (!name) continue;
+    const text = name.length > 24 ? `${name.slice(0, 23)}…` : name;
+    const width = ctx.measureText(text).width;
+    const box = { x: b.x + b.r + 4, y: b.y - 7, w: width, h: 14 };
+    if (box.x + box.w > w) box.x = b.x - b.r - 4 - width;
+    if (taken.some((o) => box.x < o.x + o.w && box.x + box.w > o.x && box.y < o.y + o.h && box.y + box.h > o.y)) continue;
+    taken.push(box);
+    shown += 1;
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.92)";
+    ctx.lineJoin = "round";
+    ctx.strokeText(text, box.x, b.y);
+    ctx.fillStyle = "#3b2a00";
+    ctx.fillText(text, box.x, b.y);
   }
   ctx.restore();
 }
@@ -1911,6 +1972,7 @@ function renderClickDetails(key) {
     </dl>
     <h3 class="admin-click-recent-title">Recent taps</h3>
     <ul class="admin-click-recent-list">${recent}</ul>
+    <p class="admin-click-link"><a href="${placeHref(key)}">Open place page</a></p>
   `;
   panel.hidden = false;
 }
@@ -2008,6 +2070,7 @@ function renderTrackDetails({ force = false } = {}) {
       </div>
     </dl>
     <p class="admin-click-muted">A new walk starts after a 30-minute break. Distance is measured between recorded points, ignoring breaks over 3 minutes. On the map the start is the green circle and the stop the red square.</p>
+    <p class="admin-click-link"><a href="${personHref(selectedTrackUid)}">Open person page</a></p>
   `;
   return true;
 }

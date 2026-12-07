@@ -1433,3 +1433,6 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
   .pp-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .admin-overview-body > * { min-width: 0; max-width: 100%; }
+
+/* Links to the person and place pages at the foot of the map sheets. */
+.admin-click-link { margin: var(--sp-3) 0 0; font-weight: 700; }

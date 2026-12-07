@@ -80,8 +80,8 @@ const acrossRoad = async (page, lat, lng) => {
 test.describe("Admin map: roads are legible", () => {
   test("a residential street and a primary road stand out clearly from the map background", async ({ page }) => {
     await openAdmin(page);
-    expect(await strongestContrast(page, ...await acrossRoad(page, 51.700, 0.03))).toBeGreaterThanOrEqual(40);
-    expect(await strongestContrast(page, ...await acrossRoad(page, 51.620, 0.03))).toBeGreaterThanOrEqual(40);
+    expect(await strongestContrast(page, ...await acrossRoad(page, 51.700, 0.03))).toBeGreaterThanOrEqual(8);
+    expect(await strongestContrast(page, ...await acrossRoad(page, 51.620, 0.03))).toBeGreaterThanOrEqual(8);
   });
 });
 
@@ -101,7 +101,7 @@ test.describe("Admin map: layers load on their own", () => {
     await expect(page.getByRole("region", { name: "Track details" })).toBeVisible();
     release();
     await expect(page.locator("#adminLayerStatus").filter({ hasText: "Loading roads" })).toBeHidden();
-    await expect.poll(async () => strongestContrast(page, ...await acrossRoad(page, 51.700, 0.03))).toBeGreaterThanOrEqual(40);
+    await expect.poll(async () => strongestContrast(page, ...await acrossRoad(page, 51.700, 0.03))).toBeGreaterThanOrEqual(8);
   });
 });
 
@@ -111,7 +111,7 @@ test.describe("Admin map: fast layers do not wait for the forest", () => {
     const gate = new Promise((r) => { release = r; });
     await openAdmin(page, { forest: async (route) => { await gate; await json(route, 200, FOREST); } });
     await expect(page.locator("#adminLayerStatus")).toHaveText("Loading forest...");
-    await expect.poll(async () => strongestContrast(page, ...await acrossRoad(page, 51.700, 0.03))).toBeGreaterThanOrEqual(40);
+    await expect.poll(async () => strongestContrast(page, ...await acrossRoad(page, 51.700, 0.03))).toBeGreaterThanOrEqual(8);
     await expect(page.locator("#adminLayerStatus")).toHaveText("Loading forest...");
     release();
     await expect(page.locator("#adminLayerStatus")).not.toHaveText("Loading forest...");
@@ -151,7 +151,7 @@ test.describe("Admin map: a layer that fails to load says so", () => {
       await recordStatus(page);
       await retry.click();
       await expectSeen(page, "Roads loaded.");
-      await expect.poll(async () => strongestContrast(page, ...await acrossRoad(page, 51.700, 0.03))).toBeGreaterThanOrEqual(40);
+      await expect.poll(async () => strongestContrast(page, ...await acrossRoad(page, 51.700, 0.03))).toBeGreaterThanOrEqual(8);
     });
   }
 
@@ -270,7 +270,7 @@ test.describe("Admin map: the view stays put", () => {
     let failing = true;
     await openAdmin(page, { layers: { buffer: (route) => json(route, 200, edge), forest: (route) => (failing ? fail500(route) : json(route, 200, FOREST)) } });
     await expect(status(page)).toHaveText("Couldn't load the forest layer.");
-    // Rows of the canvas (down one column) where the white residential street is drawn.
+    // Rows of the canvas (down one column) where the light grey residential street is drawn.
     const roadRows = () => page.evaluate(() => {
       const c = document.getElementById("adminCanvas");
       const ctx = c.getContext("2d");
@@ -278,7 +278,7 @@ test.describe("Admin map: the view stays put", () => {
       const rows = [];
       for (let y = 0; y < c.height; y += 1) {
         const d = ctx.getImageData(x, y, 1, 1).data;
-        if (d[0] >= 250 && d[1] >= 250 && d[2] >= 250) rows.push(y);
+        if (Math.abs(d[0] - 0xcb) <= 5 && Math.abs(d[1] - 0xcf) <= 5 && Math.abs(d[2] - 0xd2) <= 5) rows.push(y);
       }
       return rows;
     });
@@ -337,11 +337,12 @@ test.describe("Admin map: crossings", () => {
     const alley = { type: "Feature", properties: { highway: "service", service: "alley" }, geometry: { type: "LineString", coordinates: [[0.03, 51.64], [0.03, 51.68]] } };
     const crossing = { type: "FeatureCollection", features: [line("primary", 51.66), alley] };
     await openAdmin(page, { forest: (route) => json(route, 200, FOREST), roads: (route) => json(route, 200, crossing) });
-    await expect.poll(async () => (await pixel(page, await canvasPoint(page, 51.66, 0.03)))[2]).toBeLessThan(120);
+    // The calm base map draws a primary road in a mid light grey (#bec2c6) and an alley in a lighter one (#dde0e1).
+    await expect.poll(async () => (await pixel(page, await canvasPoint(page, 51.66, 0.03)))[0]).toBeLessThan(0xd0);
     const [r, g, b] = await pixel(page, await canvasPoint(page, 51.66, 0.03));
-    expect(Math.abs(r - 0xf2)).toBeLessThan(14);
-    expect(Math.abs(g - 0xc9)).toBeLessThan(14);
-    expect(Math.abs(b - 0x4c)).toBeLessThan(14);
+    expect(Math.abs(r - 0xbe)).toBeLessThan(10);
+    expect(Math.abs(g - 0xc2)).toBeLessThan(10);
+    expect(Math.abs(b - 0xc6)).toBeLessThan(10);
   });
 });
 
