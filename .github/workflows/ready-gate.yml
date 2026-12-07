@@ -11,11 +11,14 @@ name: Ready gate guard
 # blockers are written to the job summary instead.
 # This is a guard on the lead's gate, not a replacement for it: the lead still
 # evaluates the gate before marking ready. It never approves, labels or merges.
-# It uses pull_request_target so the default-branch copy runs, and it checks
-# out only the trusted base commit, never PR code, so it takes effect once this
-# file is on main.
+# It runs on pull_request, not pull_request_target: every pull_request_target run
+# of this workflow (and of auto-merge.yml) was refused at startup with no job
+# (startup_failure, "workflow file issue") from 2 Dec 2026, while this repository's
+# other workflows ran normally. The guard only acts on same-repository PRs, which
+# receive the repository secrets and a GITHUB_TOKEN with pull-requests: write.
+# It checks out only the base commit for its own scripts, never PR code.
 on:
-  pull_request_target:
+  pull_request:
     types: [ready_for_review]
 
 permissions:
