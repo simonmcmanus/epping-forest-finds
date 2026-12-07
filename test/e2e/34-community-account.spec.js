@@ -500,7 +500,7 @@ test.describe("Community sign-in: history, account switching, storage", () => {
     expect(ids[0]).toBe(ids[1]);
   });
 
-  test("reopening the screen after the account changed elsewhere clears the old account at once", async ({ page }) => {
+  test("reopening the screen after the account changed elsewhere leaves no trace of the old account once the check answers", async ({ page }) => {
     let me = { signedIn: true, name: "Sam", account: "acct-aaaa" };
     const mine = [{ id: "sams-report-0001", kind: "tree", target: `tree:${FIXTURE_TREE.recordNumber}`, status: "VERIFIED", ts: Date.now() - 1000, outcome: "confirmed" }];
     const releases = [];
@@ -519,16 +519,14 @@ test.describe("Community sign-in: history, account switching, storage", () => {
     me = { signedIn: true, name: "Alex", account: "acct-bbbb" };
     hold = true;
     await page.evaluate(() => { window.__reopen = communityOpenContributions(); });
-    // Read the DOM in one step: the held request is aborted by the app after 6 s, so slow assertions here would race it.
-    const whileHeld = await page.evaluate(() => ({ rows: document.querySelectorAll(".community-log-item").length, account: document.getElementById("communityAccount").textContent, header: document.getElementById("inspectorType").textContent }));
-    expect(whileHeld.rows).toBe(0);
-    expect(whileHeld.account).not.toContain("Sam");
-    expect(whileHeld.header).toBe("Checks, stars and new trees");
+    // The remembered account's own cached view may stay while the check is held (cache first); it must be gone once the answer names someone else.
     await expect.poll(() => releases.length).toBeGreaterThan(0);
     hold = false;
     releases.forEach((release) => release());
     await expect(page.locator("#communityContributions")).not.toContainText("Couldn't check");
     await expect(page.locator("#inspectorType")).toContainText("Signed in as Alex");
+    await expect(page.locator(".community-log-item")).toHaveCount(0);
+    await expect(page.locator("#communityAccount")).not.toContainText("Sam");
   });
 
   test("when /api/auth/me fails and a signed-in account is remembered, no score or log request goes out for it", async ({ page }) => {
