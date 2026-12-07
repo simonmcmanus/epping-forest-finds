@@ -2373,11 +2373,27 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 }
 
 /* The Nearby footer control is a primary touch target at the foot of a long list. */
-.nearby-missing-footer > .report-issue-toggle {
-  min-height: 48px;
-  padding: 12px 8px;
-  margin-left: -8px;
+.nearby-missing-footer {
+  margin-top: 20px;
+  padding-top: 8px;
+  padding-bottom: 8px;
+  display: flex;
+  justify-content: center;
 }
+
+.nearby-missing-footer > .report-issue-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 12px 16px;
+  border-radius: 999px;
+  text-decoration: none;
+}
+
+.nearby-missing-footer > .report-issue-toggle:hover { background: rgba(0, 0, 0, 0.04); }
+.nearby-missing-footer > .report-issue-toggle:focus-visible { outline: 2px solid var(--forest, currentColor); outline-offset: 2px; }
+.nearby-missing-icon { width: 18px; height: 18px; flex-shrink: 0; display: block; }
 
 .nearby-missing-tag { min-height: 44px; }
 

@@ -507,7 +507,7 @@ nothing to do with the Nearby view underneath them. Implemented by the router in
 - The walking distance selector and app version are **not** shown in the nearby list.
 - Every Nearby view ends with a quiet **Something missing from here?** control (the no-location view too,
   since the walker may be standing where the list is wrong). It never changes row order or counts and
-  survives the in-place list patch. The control is at least 48px tall. It is not part of the list's
+  survives the in-place list patch. The control is at least 48px tall, centred with extra space above, and carries a small map-pin-with-plus icon beside the label (decorative, hidden from assistive tech) while staying visually quiet. It is not part of the list's
   change check.
 - Tapping it opens the report as a **full-screen modal** (fixed, covering the whole viewport on a solid
   surface, scrollable when tall, respecting the phone safe-area insets), still launched from that footer
