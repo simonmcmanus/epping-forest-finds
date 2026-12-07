@@ -308,7 +308,7 @@ test.describe("Admin Reports layer", () => {
 
   for (const [width, height] of [[320, 568], [360, 640]]) {
     test(`at ${width}x${height} the failed layer note's Retry is a full-size target and no sheet covers it`, async ({ page }) => {
-      const withClick = { ...TRACKS, clicks: [{ uid: "user-aaaa-1111", ts: "2026-10-20T10:01:00Z", itemType: "pub", itemId: "the-owl", itemName: "The Owl", targetLat: 51.64, targetLng: 0.08 }] };
+      const withClick = { ...TRACKS, clicks: [{ uid: "user-aaaa-1111", ts: "2026-10-20T10:01:00Z", itemType: "pub", itemId: "the-owl", itemName: "The Owl", targetLat: 51.62, targetLng: 0.0 }] };
       const pin = { ...PIN, lat: 51.64, lon: -0.06 };
       await openAdmin(page, (route) => json(route, 200, { generatedAt: 1, pins: [pin], unplaced: 0 }), { tracks: withClick, failRoads: true });
       await page.setViewportSize({ width, height });
