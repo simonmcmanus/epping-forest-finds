@@ -146,3 +146,76 @@ test("the City report shows how many people confirmed the tree at the reported s
   const data = buildReportData({ ...state, generatedAt: 1, reportCount: 3 });
   assert.equal(data.questioned[0].movedVerified, 1);
 });
+
+test("fresh devices confirming the same tree earn 10 points for the first two only; all still count towards mv", () => {
+  const farm = ["a", "b", "c", "d", "e"].map((x, i) => confirm(`report-100${i}`, `device-farm-${x}x`, { ts: 100 + i }));
+  const state = compute([...claims(), ...farm]);
+  assert.equal(state.overlay["tree:42"].mv, 5);
+  const paid = farm.map((r) => state.scores[r.deviceId].points);
+  assert.deepEqual(paid, [10, 10, 0, 0, 0]);
+  assert.equal(paid.reduce((a, b) => a + b, 0), 20);
+});
+
+test("which confirmations are paid never depends on the order reports are read", () => {
+  const farm = ["a", "b", "c"].map((x, i) => confirm(`report-100${i}`, `device-farm-${x}x`, { ts: 100 + i }));
+  const forward = compute([...claims(), ...farm]);
+  const backward = compute([...farm].reverse().concat(claims().reverse()));
+  for (const r of farm) assert.equal(backward.scores[r.deviceId].points, forward.scores[r.deviceId].points);
+  assert.equal(forward.scores["device-farm-cx"].points, 0);
+  const tied = ["a", "b", "c"].map((x, i) => confirm(`report-200${i}`, `device-tie-${x}xxx`, { ts: 500 }));
+  const one = compute([...claims(), ...tied]);
+  const two = compute([...claims(), ...[...tied].reverse()]);
+  assert.deepEqual(tied.map((r) => one.scores[r.deviceId].points), [10, 10, 0]);
+  assert.deepEqual(tied.map((r) => two.scores[r.deviceId].points), [10, 10, 0]);
+});
+
+test("a device's confirmation and its own verify of the same tree do not replace each other", () => {
+  const verify = { id: "report-0500", deviceId: "device-cccc", kind: "tree", target: "tree:42", status: "VERIFIED", targetLat: SPOT.lat, targetLon: SPOT.lon, lat: SPOT.lat, lon: SPOT.lon, accuracy: 5, ts: 5 };
+  for (const list of [[verify, confirm("report-0501", "device-cccc", { ts: 6 })], [confirm("report-0501", "device-cccc", { ts: 4 }), verify]]) {
+    const state = compute([...claims(), ...list]);
+    assert.equal(state.overlay["tree:42"].mv, 1, "the confirmation survives the verify");
+    assert.equal(state.scores["device-cccc"].verified, 1, "the verify survives the confirmation");
+  }
+});
+
+// ---- through the stored snapshot and the overlay endpoint ----
+const { rebuildComputed } = require("../netlify/functions/lib/community-computed.js");
+const reportEndpoint = require("../netlify/functions/community-report.js");
+const overlayEndpoint = require("../netlify/functions/community-overlay.js");
+
+function memoryStore() {
+  const data = new Map();
+  return {
+    data,
+    async get(key) { return data.has(key) ? JSON.parse(JSON.stringify(data.get(key))) : null; },
+    async put(key, value) { data.set(key, JSON.parse(JSON.stringify(value))); },
+    async list(prefix) { return [...data.keys()].filter((k) => k.startsWith(prefix)); },
+    async delete(key) { data.delete(key); },
+  };
+}
+const registerFetch = async (path) => (path.endsWith("index.json")
+  ? { chunks: [{ url: "chunk.json" }] }
+  : { trees: [{ recordNumber: 42, latitude: LISTED.lat, longitude: LISTED.lon }] });
+
+test("the overlay list reads a counted confirmation as confirmed and one made elsewhere as far", async () => {
+  const store = memoryStore();
+  reportEndpoint.setStore(store);
+  overlayEndpoint.setStore(store);
+  try {
+    const body = ({ id, deviceId, ts, ...rest }) => ({ ...rest, id, deviceId });
+    const all = [...claims(), confirm("report-0003", "device-cccc"), confirm("report-0004", "device-dddd", { lat: LISTED.lat, lon: LISTED.lon })];
+    for (const r of all) {
+      const res = await reportEndpoint.handler({ httpMethod: "POST", body: JSON.stringify(body(r)) });
+      assert.equal(res.statusCode, 200, res.body);
+    }
+    await rebuildComputed(store, { fetchJson: registerFetch });
+    const outcomeOf = async (device) => {
+      const res = await overlayEndpoint.handler({ httpMethod: "GET", queryStringParameters: { me: device, list: "1" }, headers: {} });
+      const { reports } = JSON.parse(res.body);
+      assert.equal(reports.length, 1);
+      return reports[0].outcome;
+    };
+    assert.equal(await outcomeOf("device-cccc"), "confirmed");
+    assert.equal(await outcomeOf("device-dddd"), "far");
+  } finally { reportEndpoint.setStore(null); overlayEndpoint.setStore(null); }
+});

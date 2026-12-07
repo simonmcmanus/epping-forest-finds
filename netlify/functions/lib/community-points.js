@@ -28,6 +28,11 @@ const NEAR_METRES = 10;
 // place check zone is the same 40 m).
 const PLACE_NEAR_METRES = 40;
 
+// Only the first this-many counted MOVED_CONFIRMED confirmations per tree earn POINTS.movedConfirm (earliest
+// report first). Later ones still count towards the tree's `mv` but earn nothing, so minting fresh device
+// ids cannot farm the reward.
+const MOVED_CONFIRM_PAID_MAX = 2;
+
 // A tree MOVED correction ("I'm standing next to this tree") is made from the true spot, so it is
 // checked against the spot it claims, not the listed one: the reporter must be this close to it. The
 // register validation uses the same reach for a moved record (community-validation.js).
@@ -44,4 +49,4 @@ const MOVED_MAX_METRES = 3000;
 // each side, so it rejects claims from elsewhere on Earth but never a real tree at the Forest's edge.
 const FOREST_BOX = { minLat: 51.5, maxLat: 51.79, minLon: -0.11, maxLon: 0.22 };
 
-module.exports = { POINTS, RANKS, NEAR_METRES, PLACE_NEAR_METRES, MOVED_TO_REPORTED_METRES, MOVED_MAX_METRES, FOREST_BOX };
+module.exports = { POINTS, RANKS, NEAR_METRES, PLACE_NEAR_METRES, MOVED_TO_REPORTED_METRES, MOVED_MAX_METRES, MOVED_CONFIRM_PAID_MAX, FOREST_BOX };

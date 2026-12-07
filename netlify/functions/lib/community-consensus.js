@@ -31,7 +31,7 @@ const STATUSES = {
 // Points that arrive after the fact (community-validation.js): a City of London register update that
 // agrees with a report, a feedback / bug report that gets fixed, and a report that a business is
 // wrong once a person has confirmed it.
-const { POINTS, NEAR_METRES, PLACE_NEAR_METRES, MOVED_TO_REPORTED_METRES, MOVED_MAX_METRES, FOREST_BOX } = require("./community-points");
+const { POINTS, NEAR_METRES, PLACE_NEAR_METRES, MOVED_TO_REPORTED_METRES, MOVED_MAX_METRES, MOVED_CONFIRM_PAID_MAX, FOREST_BOX } = require("./community-points");
 const REWARD_POINTS = { register: POINTS.register, fix: POINTS.fix, placeConfirmed: POINTS.placeConfirmed };
 
 const NEW_MATCH_DECIMALS = 4; // ~11 m grid for "the same new place"
@@ -291,6 +291,7 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
   // within NEAR_METRES of the entry's reported spot with an accurate fix, and is not one of the voices
   // whose MOVED claim formed the entry (those already count). One per voice per target (latest report).
   const movedConfirmed = new Set(); // ids of the confirmations that counted
+  const movedConfirmPaid = new Set(); // the first MOVED_CONFIRM_PAID_MAX per tree (earliest first) that earn points
   const movedVoices = new Map(); // target -> voices that authored an agreeing MOVED claim
   for (const r of latest) {
     if (r.kind === "tree" && r.status === "MOVED" && movedAgreed.has(r.id)) {
@@ -298,13 +299,19 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
       movedVoices.get(r.target).add(voterOf(r.deviceId));
     }
   }
-  for (const r of latestConfirms) {
+  const confirmsInOrder = [...latestConfirms].sort((a, b) => (a.ts || 0) - (b.ts || 0) || String(a.id).localeCompare(String(b.id)));
+  const paidPerTarget = new Map();
+  for (const r of confirmsInOrder) {
     const entry = overlay[r.target];
     if (!entry || entry.s !== "questioned" || entry.st !== "MOVED" || !isNear(r)) continue;
     if (distanceMetres(r.lat, r.lon, entry.lat, entry.lon) > NEAR_METRES) continue;
     if (movedVoices.get(r.target)?.has(voterOf(r.deviceId))) continue;
     movedConfirmed.add(r.id);
     entry.mv = (entry.mv || 0) + 1;
+    if ((paidPerTarget.get(r.target) || 0) < MOVED_CONFIRM_PAID_MAX) {
+      paidPerTarget.set(r.target, (paidPerTarget.get(r.target) || 0) + 1);
+      movedConfirmPaid.add(r.id);
+    }
   }
 
   // One row per moved tree for the admin's list. Whitelisted fields only (never a device, account, note,
@@ -431,10 +438,8 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
   for (const r of latestConfirms) {
     const score = ensure(r.deviceId);
     score.reports += 1;
-    if (movedConfirmed.has(r.id)) {
-      score.confirmed += 1;
-      score.points += POINTS.movedConfirm;
-    }
+    if (movedConfirmed.has(r.id)) score.confirmed += 1;
+    if (movedConfirmPaid.has(r.id)) score.points += POINTS.movedConfirm;
   }
   const rewards = { register: 0, fix: 0, placeConfirmed: 0 };
   for (const item of validations) {
