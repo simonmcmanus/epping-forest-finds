@@ -487,6 +487,60 @@ test.describe("Community tree verification with location shared", () => {
     await expect.poll(async () => isMarkGreen(await sampleVerified())).toBe(false);
   });
 
+  test("tapping a single community mark on the map opens that tree's panel", async ({ page }) => {
+    await page.addInitScript((record) => {
+      localStorage.setItem("ff-community-local-v1", JSON.stringify({
+        [`tree:${record}`]: { id: "tap1", status: "VERIFIED", ts: Date.now() },
+      }));
+    }, FIXTURE_TREE.recordNumber);
+    await page.route(OVERLAY_URL, (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: {}, reports: [] }) })
+    );
+    await page.route(REPORT_URL, (route) => route.fulfill({ status: 200, body: "{}" }));
+    await setup(page, "/community");
+    await page.evaluate(() => fitCommunityOwnMarks({ animate: false }));
+    await waitForUiToSettle(page);
+    await expect.poll(() => page.evaluate(() => buildActiveMapMarkers(worldToScreen, false).map((m) => m.items.length))).toEqual([1]);
+    const at = await page.evaluate(() => {
+      const mark = buildActiveMapMarkers(worldToScreen, false)[0];
+      return { x: mark.screenPt.x, y: mark.screenPt.y };
+    });
+    await tapCanvasPoint(page, at);
+    await expect(page.locator("#inspectorTitle")).toHaveText(FIXTURE_TREE.commonName);
+  });
+
+  async function tapLoneCommunityMark(page, local) {
+    await page.addInitScript((value) => localStorage.setItem("ff-community-local-v1", JSON.stringify(value)), local);
+    await page.route(OVERLAY_URL, (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: {}, reports: [] }) })
+    );
+    await page.route(REPORT_URL, (route) => route.fulfill({ status: 200, body: "{}" }));
+    await setup(page, "/community");
+    await page.evaluate(() => fitCommunityOwnMarks({ animate: false }));
+    await waitForUiToSettle(page);
+    await expect.poll(() => page.evaluate(() => buildActiveMapMarkers(worldToScreen, false).map((m) => m.items.length))).toEqual([1]);
+    const at = await page.evaluate(() => {
+      const mark = buildActiveMapMarkers(worldToScreen, false)[0];
+      return { x: mark.screenPt.x, y: mark.screenPt.y };
+    });
+    await tapCanvasPoint(page, at);
+  }
+
+  test("tapping a single community place mark on the map opens that place's panel", async ({ page }) => {
+    await tapLoneCommunityMark(page, {
+      [`place:id:${PLACE.id}`]: { id: "tapplace1", status: "OPEN_CONFIRMED", ts: Date.now(), kind: "place", name: PLACE.name, lat: PLACE.lat, lon: PLACE.lon },
+    });
+    await expect(page.locator("#inspectorTitle")).toHaveText(PLACE.name);
+  });
+
+  test("tapping an untagged added-tree community mark on the map opens no panel", async ({ page }) => {
+    await tapLoneCommunityMark(page, {
+      "new:51.665000,0.045000": { id: "tapnew1", status: "NEW_TREE", ts: Date.now(), lat: 51.665, lon: 0.045 },
+    });
+    await waitForUiToSettle(page);
+    await expect(page.locator("#inspectorTitle")).toHaveText("Community");
+  });
+
   test("a mark saved in another tab appears on the Community screen without reopening it", async ({ page, context }) => {
     const log = (extra) => ({
       "tree:900001": { id: "m1", status: "VERIFIED", ts: 1, lat: 51.6663, lon: 0.045 },
