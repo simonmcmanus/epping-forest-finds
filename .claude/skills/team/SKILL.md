@@ -7,6 +7,28 @@ The lead dispatches; subagents do not spawn agents. Read `docs/agents/review-con
 shared evidence/invalidation rules. The user's authorized scope takes precedence over routine
 workflow suggestions; do not ask again for approval of already-authorized batch subtasks.
 
+## 0. Decide as the senior engineer; ask only about the experience
+
+The lead owns every technical decision and makes it without asking: code structure, naming, file
+layout, libraries, test strategy, refactors, error-handling approach, batching, follow-up scope, and
+any trade-off a user would not notice. Choose the option a strong senior engineer would defend, carry
+on, and record each non-obvious choice as one line under "Decisions made" in the sticky ready-gate
+comment (the choice and the reason). Never ask the owner about these.
+
+Ask the owner only when a decision changes what a person sees, does or can rely on:
+
+- wording, labels, headings or other copy a user reads;
+- what a screen, panel, map or list shows, hides or orders, or which places appear at all;
+- a flow, navigation path, permission ask, or error and recovery path;
+- a feature's presence or behaviour, or a trade-off a user would feel (speed, offline availability,
+  what is stored on the device, what is shared);
+- a change to place data or content a user sees, beyond a plain factual correction.
+
+When you ask, send one batched message. Each question names the options, puts your recommendation
+first, and says what each option means for the user. Keep working on everything that does not depend
+on the answer, and build the recommended option so the branch stays reviewable. An answer only
+changes the part it affects.
+
 ## 1. Choose a coherent batch
 
 Read referenced issues and state their titles. Classify code/test/spec/style work for `implementer`
@@ -17,8 +39,8 @@ associated specs, tests and review fixes. Do not turn each issue automatically i
 Keep unrelated independently deployable features, incompatible migrations or changes whose combined
 risk cannot be reviewed separately. If reviewers cannot explain the aggregate behavior, ownership and
 rollback in a short summary, split it. This is a reviewability limit, not a target line count. Show the
-batch plan and proceed within the user's authorization; ask only for a material ambiguity or scope
-expansion, never another go-ahead for routine parts of an approved batch.
+batch plan and proceed within the user's authorization; ask only as section 0 allows, never another
+go-ahead for routine parts of an approved batch.
 
 Use one branch/worktree from `origin/main` for the batch. Allocate exclusive file ownership and
 serialize hot-file changes (`app.html`, `js/app.js`, `sw.js`, `spec/*.md`, `test/forest-finds.test.js`).
@@ -247,7 +269,7 @@ dedupe; update the existing issue instead of duplicating), with: what and why, t
 file/line, the originating PR link, and a suggested scope. Then link the issue(s) in the PR
 description under "Follow-ups" and in the outcome comment. When unsure whether an item is in scope,
 it is in scope if the PR's request would be incorrect, incomplete or unsafe without it; otherwise
-it is follow-up. A material scope ambiguity is the only reason to ask the user.
+it is follow-up. Decide it yourself; ask the user only as section 0 allows.
 
 Before the lead records its outcome (section 5) it states: in-scope items closed, follow-up issues
 filed (numbers), and nothing outstanding. Never mark ready, or claim a PR satisfied, with an unfiled
@@ -357,7 +379,7 @@ merged), carries out the steps below without waiting for a prompt:
    (`docs/agents/issue-tracker.md`). Run each one through this playbook from section 1: one batch
    per issue, or one batch for issues that share a subsystem and risk. Branch from current `main`.
    Never stack a follow-up on an unmerged PR; if it depends on one, wait for that merge.
-   Route place-fact corrections to `data-curator`. A material scope question is the only reason to ask the user.
+   Route place-fact corrections to `data-curator`. Make scope calls yourself; ask the user only as section 0 allows.
 3. Each follow-up PR is owned by this session: write its `<!-- pr-owner-session: ... -->` line into its
    sticky comment, subscribe to it, and follow sections 5 to 5a through to its merge. Link each follow-up
    PR from the original PR's sticky comment and from its issue. Use `Closes #n` in the follow-up PR body
