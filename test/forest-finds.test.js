@@ -18512,16 +18512,16 @@ const chipPath = (fx, index = 0) => {
 test("the points total is shown from what is stored at once for an anonymous walker, online, without counting up from zero, and large totals are grouped", async () => {
   await withPointsHud(async (fx) => {
     fx.setOnline(true); // /api/auth/me has not answered, but there is no remembered account to be wrong about
-    fx.setScore(12);
-    app.pointsHudSync();
-    assert.equal(fx.root.hidden, false);
-    assert.equal(fx.shown(), "12");
-    assert.equal(fx.accessibleText(), "12 stars");
-    assert.equal(fx.animations.length + fx.frames.size, 0, "first paint is not animated");
     fx.setScore(1234);
     app.pointsHudSync();
-    assert.equal(fx.shown(), "1,234", "a refresh that changes the total updates it quietly");
+    assert.equal(fx.root.hidden, false);
+    assert.equal(fx.shown(), "1,234", "large totals are grouped");
     assert.equal(fx.accessibleText(), "1,234 stars");
+    assert.equal(fx.animations.length + fx.frames.size, 0, "first paint is not animated");
+    fx.setScore(1237);
+    app.pointsHudSync();
+    assert.equal(fx.shown(), "1,237", "a refresh that changes the total updates it quietly");
+    assert.equal(fx.accessibleText(), "1,237 stars");
     assert.equal(fx.animations.length + fx.frames.size + fx.chips().length, 0, "no chip, no confetti, no count-up for a refresh");
     fx.setScore(1);
     app.pointsHudSync();
@@ -18827,6 +18827,33 @@ test("a +10 reward the server confirmed shows the +10 chip, the big burst of six
     fx.settle();
     assert.equal(fx.shown(), "13");
     assert.equal(fx.accessibleText(), "13 stars");
+  });
+});
+
+test("a score the server moves by 10 or more arrives with the big burst, six stars and a count up to the confirmed total", async () => {
+  await withPointsHud(async (fx) => {
+    fx.setScore(3);
+    app.pointsHudSync();
+    fx.setScore(13, Date.now() + 1e9); // a refreshed score from the server, not a report made here
+    app.pointsHudSync();
+    assert.deepEqual(chipTexts(fx), ["+10"]);
+    assert.equal(fx.stars().length, 6);
+    fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-star")).finish();
+    assert.equal(fx.pieces().length, 60);
+    fx.settle();
+    assert.equal(fx.shown(), "13");
+  });
+});
+
+test("a score the server moves by less than 10 arrives quietly, with no chip or burst", async () => {
+  await withPointsHud(async (fx) => {
+    fx.setScore(3);
+    app.pointsHudSync();
+    fx.setScore(9, Date.now() + 1e9);
+    app.pointsHudSync();
+    assert.deepEqual(chipTexts(fx), []);
+    fx.settle();
+    assert.equal(fx.shown(), "9");
   });
 });
 

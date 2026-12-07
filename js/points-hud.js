@@ -258,6 +258,7 @@ function pointsHudPieceKeyframes(piece) {
 // --- State: the one number the pill shows, and everything animating it ---
 const pointsHudState = {
   shown: null, // what the pill says now; null until first painted (so it never counts up from zero at boot)
+  serverPoints: null, // the server score last seen on this scope: a rise of POINTS_HUD_BIG_DELTA or more is a confirmed reward
   total: 0, // the latest real total (server score plus what this device has earned and not yet been told about)
   owed: 0, // points whose chip is still in the air: counted in `total` but held back from the number until it lands
   scope: "", // whose total this is (the device id for the signed-in account, or this browser's own)
@@ -499,7 +500,8 @@ const pointsHudIdentityHeld = () => typeof communityHudIdentityHeld === "functio
 // signed-in account out of view, and a browser with nobody remembered shows its total at once.
 const pointsHudAccountPending = () => typeof communityHudAccountPending === "function" && communityHudAccountPending();
 
-// Re-read the total and who it belongs to, and show it quietly (no chip, no confetti): a score refresh, a sign-in
+// Re-read the total and who it belongs to, and show it quietly (no chip, no confetti; the one exception is a server
+// score that rose by a big reward's worth, which gets the big burst): a score refresh, a sign-in
 // or out, a report from another tab. A running celebration is respected: points whose chip is still in the air
 // stay out of the number, and a count-up carries on towards the newest total. While the account is being
 // switched (answered, device not yet linked) nothing changes, so one person's face is never shown with another's
@@ -526,6 +528,17 @@ function pointsHudSync() {
       pointsHudCancelAll();
       state.scope = scope;
       state.shown = null;
+      state.serverPoints = null;
+    }
+    // A reward the server confirmed (its own score rising by a big reward's worth) is celebrated with the big burst.
+    // Only the server's score counts: what this device adds on its own is never more than the provisional figure.
+    const server = communityReadScore();
+    const serverPoints = server ? server.points : null;
+    const serverRise = state.serverPoints !== null && serverPoints !== null ? serverPoints - state.serverPoints : 0;
+    state.serverPoints = serverPoints;
+    if (serverRise >= POINTS_HUD_BIG_DELTA && state.shown !== null && total > state.total) {
+      pointsHudCelebrate({ points: serverRise });
+      return;
     }
     state.total = total;
     pointsHudSetShown(parts, true);
