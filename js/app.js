@@ -3346,14 +3346,14 @@ function renderNearestItemsHtml(entries) {
     const treeTagChip = treeTag ? ` · #${escapeHtml(treeTag)}` : "";
     const outOfRadiusClass = entry.outOfRadius ? " out-of-radius" : "";
     const cue = !entry.outOfRadius && typeof nearbyCueForRow === "function" ? nearbyCueForRow(entry.type, key, index === 0) : null;
-    return `<li><button class="nearest-item${outOfRadiusClass}${cue ? cue.cls : ""}${typeof communityNearestRowStateClass === "function" ? communityNearestRowStateClass(entry.type, entry.item) : ""}" type="button" data-overview-type="${entry.type}" data-overview-key="${escapeHtml(key)}">
+    return `<li><button class="nearest-item${outOfRadiusClass}${cue ? cue.cls : ""}${typeof communityNearestRowStateClass === "function" ? communityNearestRowStateClass(entry.type, entry.item, Boolean(entry.reportedHere)) : ""}" type="button" data-overview-type="${entry.type}" data-overview-key="${escapeHtml(key)}">
       <span class="nearest-icon" aria-hidden="true">${emoji}</span>
       <div class="nearest-content">
         <div class="nearest-header">
-          <span class="nearest-name">${escapeHtml(name)}</span>${typeof communityNearestClueSlotHtml === "function" ? communityNearestClueSlotHtml(entry.type, entry.item) : ""}
+          <span class="nearest-name">${escapeHtml(name)}</span>${typeof communityNearestClueSlotHtml === "function" ? communityNearestClueSlotHtml(entry.type, entry.item, Boolean(entry.reportedHere)) : ""}
         </div>
         <div class="nearest-footer">
-          <span class="nearest-meta">${walkChip ? `${walkChip} · ` : ""}${entry.reportedHere ? `<strong class="nearest-reported-here">${escapeHtml(COMMUNITY_MOVED_COPY.reportedHere)}</strong> · ` : ""}${escapeHtml(typeLabel)}${treeTagChip}</span>
+          <span class="nearest-meta">${walkChip ? `${walkChip} · ` : ""}${entry.reportedHere ? `<strong class="nearest-reported-here">${escapeHtml(communityReportedLabel(entry))}</strong> · ` : ""}${escapeHtml(typeLabel)}${treeTagChip}</span>
           <span class="nearest-arrow" data-item-lat="${escapeHtml((entry.reportedHere || entry.item).latitude)}" data-item-lon="${escapeHtml((entry.reportedHere || entry.item).longitude)}" aria-hidden="true"${isFarFromForest() ? " hidden" : ""}>↑</span>
         </div>${cue ? cue.html : ""}
       </div>

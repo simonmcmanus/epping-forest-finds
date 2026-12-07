@@ -37,14 +37,17 @@ async function pushMoved(page, spots, extra = {}) {
   }, { target: TARGET, value: entry });
 }
 
-async function walkTo(page, context, at) {
-  await context.setGeolocation({ latitude: at.latitude, longitude: at.longitude, accuracy: 8 });
+async function walkTo(page, context, at, accuracy = 8) {
+  await context.setGeolocation({ latitude: at.latitude, longitude: at.longitude, accuracy });
 }
 
-async function openMovedTree(page, context, walkerAt) {
+// A point `metres` north of another.
+const northOf = (at, metres) => ({ latitude: at.latitude + metres / 110540, longitude: at.longitude });
+
+async function openMovedTree(page, context, walkerAt, accuracy = 8) {
   await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
   const spots = await movedSpots(page);
-  await walkTo(page, context, walkerAt === "reported" ? spots.reported : spots.listed);
+  await walkTo(page, context, walkerAt === "reported" ? spots.reported : spots.listed, accuracy);
   await pushMoved(page, spots);
   await expect(page.locator(".community-moved")).toBeVisible();
   return spots;
@@ -97,9 +100,20 @@ test.describe("A tree people say has moved", () => {
     let sent = 0;
     await page.route(REPORT_URL, (route) => { sent += 1; return route.fulfill(json({ ok: true })); });
     await openMovedTree(page, context, "listed");
+    const guide = page.locator("[data-moved-guide]");
+    await expect(guide).toHaveAttribute("aria-live", "polite");
     await page.locator(".community-moved-verify-btn").click({ force: true });
-    await expect(page.locator(".community-moved-status")).toContainText("Walk to the reported spot to verify it");
+    await expect(guide).toContainText("Walk to the reported spot to verify it");
     expect(sent).toBe(0);
+  });
+
+  test("the Nearby list stops offering the tree once the walker has confirmed it", async ({ page, context }) => {
+    await page.route(REPORT_URL, (route) => route.fulfill(json({ ok: true })));
+    await openMovedTree(page, context, "reported");
+    await page.locator(".community-moved-verify-btn").click();
+    await expect(page.locator(".nearest-item").first()).toBeVisible();
+    await expect(page.locator(".nearest-item.is-moved-offer")).toHaveCount(0);
+    await expect(page.getByText("Reported here")).toHaveCount(0);
   });
 
   test("the Nearby list offers it where people say it is, with Reported here and the +10 stars", async ({ page, context }) => {
@@ -114,9 +128,30 @@ test.describe("A tree people say has moved", () => {
     await expect(row.getByRole("img", { name: "10 stars" })).toBeVisible();
   });
 
+  test("beyond 10 m the Nearby row only says how far the reported spot is, with no prize", async ({ page, context }) => {
+    await setup(page, "/nearby");
+    const spots = await movedSpots(page);
+    await walkTo(page, context, northOf(spots.reported, 30));
+    await pushMoved(page, spots);
+    const row = page.locator(".nearest-item", { hasText: /Reported spot, \d+ m away/ });
+    await expect(row).toBeVisible();
+    await expect(row).not.toContainText("+10");
+    await expect(page.locator(".nearest-item.is-moved-offer")).toHaveCount(0);
+  });
+
+  test("when two confirmations have already counted the block drops the stars but still lets a walker confirm", async ({ page, context }) => {
+    await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+    const spots = await movedSpots(page);
+    await walkTo(page, context, spots.reported);
+    await pushMoved(page, spots, { mv: 2 });
+    const block = page.locator(".community-moved");
+    await expect(block).toContainText("2 people have confirmed it at the reported spot");
+    await expect(block.getByRole("button", { name: /Verify the new location/ })).not.toContainText("+10");
+  });
+
   test("snapshot: tree page, moved by the community, walker far from the reported spot", async ({ page, context }) => {
     await openMovedTree(page, context, "listed");
-    await page.locator(".community-moved").scrollIntoViewIfNeeded();
+    await page.locator(".community-moved").evaluate((el) => el.scrollIntoView({ block: "start" }));
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("tree-moved-far.png", { fullPage: false });
@@ -125,7 +160,7 @@ test.describe("A tree people say has moved", () => {
   test("snapshot: tree page, moved by the community, walker at the reported spot", async ({ page, context }) => {
     await openMovedTree(page, context, "reported");
     await expect(page.locator("[data-moved-guide]")).toContainText("You're at the reported spot");
-    await page.locator(".community-moved").scrollIntoViewIfNeeded();
+    await page.locator(".community-moved").evaluate((el) => el.scrollIntoView({ block: "start" }));
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("tree-moved-at-spot.png", { fullPage: false });
@@ -137,9 +172,134 @@ test.describe("A tree people say has moved", () => {
     await walkTo(page, context, spots.reported);
     await pushMoved(page, spots);
     await expect(page.locator(".nearest-item.is-moved-offer")).toBeVisible();
-    await page.locator(".nearest-item.is-moved-offer").scrollIntoViewIfNeeded();
+    await page.locator(".nearest-item.is-moved-offer").evaluate((el) => el.scrollIntoView({ block: "nearest" }));
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("nearby-moved-offer.png", { fullPage: false });
+  });
+});
+
+test.describe("A moved tree: more states", () => {
+  const settle = async (page) => { await waitForUiToSettle(page); await settleMapIconsAndDraw(page); };
+  const SCORE = { points: 10, reports: 1, verified: 0, confirmed: 0, validated: 0, fixed: 0, generatedAt: 1 };
+  const LOCAL_KEY = "ff-community-local-v1";
+  const confirmedLocal = () => ({ [TARGET]: { id: "local-moved-confirmed", status: "MOVED_CONFIRMED", ts: new Date("2026-06-15T09:00:00Z").getTime() } });
+
+  test("snapshot: tree page, moved by the community, walker with a coarse GPS fix", async ({ page, context }) => {
+    await openMovedTree(page, context, "reported", 60);
+    await expect(page.locator("[data-moved-guide]")).toContainText("GPS is only accurate to 60 m. Step into the open and wait a moment.");
+    await expect(page.locator(".community-moved-verify-btn")).toHaveAttribute("aria-disabled", "true");
+    await page.locator(".community-moved").evaluate((el) => el.scrollIntoView({ block: "start" }));
+    await settle(page);
+    await expect(page).toHaveScreenshot("tree-moved-coarse-fix.png", { fullPage: false });
+  });
+
+  test("snapshot: tree page, moved by the community, already confirmed by this walker", async ({ page, context }) => {
+    await page.addInitScript(([key, value]) => localStorage.setItem(key, value), [LOCAL_KEY, JSON.stringify(confirmedLocal())]);
+    await openMovedTree(page, context, "reported");
+    await expect(page.locator(".community-moved-reported")).toContainText("You reported: I can see it at the reported spot");
+    await expect(page.locator(".community-moved-verify-btn")).toHaveCount(0);
+    await page.locator(".community-moved").evaluate((el) => el.scrollIntoView({ block: "start" }));
+    await settle(page);
+    await expect(page).toHaveScreenshot("tree-moved-already-confirmed.png", { fullPage: false });
+  });
+
+  test("snapshot: nearby, after confirming a moved tree", async ({ page, context }) => {
+    await page.route(REPORT_URL, (route) => route.fulfill(json({ ok: true })));
+    await openMovedTree(page, context, "reported");
+    await page.locator(".community-moved-verify-btn").click();
+    await expect(page.locator("#communityThanks, .community-thanks, #communityAnnounce").first()).toBeAttached();
+    await expect(page.locator(".nearest-item").first()).toBeVisible();
+    await expect(page.locator(".nearest-item.is-moved-offer")).toHaveCount(0);
+    await settle(page);
+    await expect(page).toHaveScreenshot("nearby-after-moved-confirm.png", { fullPage: false });
+  });
+
+  test("snapshot: nearby, a moved tree beyond 10 m shows only the distance", async ({ page, context }) => {
+    await setup(page, "/nearby");
+    const spots = await movedSpots(page);
+    await walkTo(page, context, northOf(spots.reported, 30));
+    await pushMoved(page, spots);
+    await expect(page.locator(".nearest-item", { hasText: /Reported spot, \d+ m away/ })).toBeVisible();
+    await settle(page);
+    await expect(page).toHaveScreenshot("nearby-moved-neutral.png", { fullPage: false });
+  });
+
+  test("snapshot: map, a moved tree's Reported here marker and its label", async ({ page, context }) => {
+    await setup(page, "/nearby");
+    const spots = await movedSpots(page);
+    await walkTo(page, context, spots.reported);
+    await pushMoved(page, spots);
+    await expect(page.locator(".nearest-item.is-moved-offer")).toBeVisible();
+    // Frame both spots closely enough that the label is drawn (the dashed line longer than the disc).
+    const framed = await page.evaluate(() => {
+      const [moved] = communityMovedReports();
+      stopViewportAnimation();
+      fitToPoints([moved.listedPoint, moved.point], false, { focusVisibleArea: true, assumeInspectorOpen: true, padding: 60 });
+      const gap = () => {
+        const a = worldToScreen(moved.listedPoint);
+        const b = worldToScreen(moved.point);
+        return Math.hypot(a.x - b.x, a.y - b.y);
+      };
+      // Zoom about the middle of the visible map until the dashed line is clearly longer than the disc.
+      const rect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
+      const centre = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+      for (let step = 0; step < 40 && gap() < 60 * pixelRatio() && state.viewport.scale < 1e9; step += 1) {
+        const world = screenToWorld(centre.x, centre.y);
+        state.viewport.scale *= 1.15;
+        for (let i = 0; i < 2; i += 1) {
+          const now = worldToScreen(world);
+          state.viewport.tx += centre.x - now.x;
+          state.viewport.ty += centre.y - now.y;
+        }
+      }
+      requestDraw();
+      return gap() >= 34 * pixelRatio();
+    });
+    expect(framed, "the two spots are far enough apart on screen for the label").toBe(true);
+    await settle(page);
+    await expect(page).toHaveScreenshot("map-moved-reported-here.png", { fullPage: false });
+  });
+
+  test("snapshot: community screen, a moved tree's Reported here mark", async ({ page, context }) => {
+    await page.route("**/api/auth/me", (route) => route.fulfill(json({ signedIn: false })));
+    await page.route(/\/api\/community\/overlay\?me=/, (route) => route.fulfill(json(new URL(route.request().url()).searchParams.get("list") ? { generatedAt: 1, reports: [] } : SCORE)));
+    await setup(page, "/nearby");
+    const spots = await movedSpots(page);
+    await pushMoved(page, spots);
+    await page.click("#reportToggle");
+    await expect(page.locator(".community-legend")).toContainText("Reported here");
+    await settle(page);
+    await expect(page).toHaveScreenshot("community-moved-mark.png", { fullPage: false });
+  });
+
+  test("snapshot: community screen, Your Finds row for a confirmation at a reported spot", async ({ page }) => {
+    await page.addInitScript(([key, value]) => localStorage.setItem(key, value), [LOCAL_KEY, JSON.stringify(confirmedLocal())]);
+    await page.route("**/api/auth/me", (route) => route.fulfill(json({ signedIn: false })));
+    await page.route(/\/api\/community\/overlay\?me=/, (route) => route.fulfill(json(new URL(route.request().url()).searchParams.get("list") ? { generatedAt: 1, reports: [] } : SCORE)));
+    await setup(page, "/community");
+    const row = page.locator(".community-log-item");
+    await expect(row).toHaveCount(1);
+    await expect(row).toContainText("I can see it at the reported spot");
+    await expect(row).toContainText("Waiting to be checked");
+    await expect(row).not.toContainText("Awaiting a second opinion");
+    await row.evaluate((el) => el.scrollIntoView({ block: "nearest" }));
+    await settle(page);
+    await expect(page).toHaveScreenshot("community-moved-confirmed-row.png", { fullPage: false });
+  });
+});
+
+test.describe("A moved tree: no location", () => {
+  test.use({ permissions: [] });
+
+  test("snapshot: tree page, moved by the community, location off", async ({ page }) => {
+    await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+    const spots = await movedSpots(page);
+    await pushMoved(page, spots);
+    await expect(page.locator("[data-moved-guide]")).toContainText("Turn on location, then walk to the reported spot to verify it.");
+    await page.locator(".community-moved").evaluate((el) => el.scrollIntoView({ block: "start" }));
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("tree-moved-no-location.png", { fullPage: false });
   });
 });

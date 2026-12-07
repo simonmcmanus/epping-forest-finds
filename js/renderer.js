@@ -546,15 +546,23 @@ function drawCommunityMark(ctx, item, x, y, size) {
 // communityMovedReports() (rebuilt when the overlay is applied, not here), so a frame allocates nothing per tree. A
 // tree the walker could verify at that spot (communityTreeKind "moved") also wears the gold ring the high-value pins do.
 const MOVED_DASH_EMPTY = [];
+const MOVED_MAP_LABEL = COMMUNITY_MOVED_COPY.reportedHere;
 let _movedDash = null;
 let _movedDashDpr = 0;
+let _movedFont = "";
 function drawMovedReports(ctx, toScreen) {
-  if (typeof communityMovedReports !== "function" || !communityEnabled() || communityScreenOpen()) return;
+  if (typeof communityMovedReports !== "function") return;
+  // The cheap answers first: an empty list (almost always) and the Community screen end the pass before anything is
+  // read; the gate is a memo kept with the high-value answers, never a storage read in the draw path.
   const list = communityMovedReports();
-  if (!list.length) return;
+  if (!list.length || communityScreenOpen() || !communityEnabledMemo()) return;
   if (!toScreen) toScreen = worldToScreen;
   const dpr = pixelRatio();
-  if (_movedDashDpr !== dpr) { _movedDash = [5 * dpr, 4 * dpr]; _movedDashDpr = dpr; }
+  if (_movedDashDpr !== dpr) {
+    _movedDash = [5 * dpr, 4 * dpr];
+    _movedFont = `700 ${Math.round(11 * dpr)}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+    _movedDashDpr = dpr;
+  }
   const w = state.canvasLogicalWidth;
   const h = state.canvasLogicalHeight;
   const margin = 40 * dpr;
@@ -582,6 +590,19 @@ function drawMovedReports(ctx, toScreen) {
       ctx.stroke();
     }
     drawCommunityDisc(ctx, "moved", b.x, b.y, 10.5 * dpr, true);
+    // Words beside the disc once the map is zoomed in enough for the dashed line to be clearly longer than the disc
+    // (so the label never crowds a distant overview).
+    if (Math.hypot(a.x - b.x, a.y - b.y) >= 34 * dpr) {
+      ctx.font = _movedFont;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.lineJoin = "round";
+      ctx.lineWidth = 3 * dpr;
+      ctx.strokeStyle = "#fff";
+      ctx.strokeText(MOVED_MAP_LABEL, b.x + 15 * dpr, b.y);
+      ctx.fillStyle = "#5c4600";
+      ctx.fillText(MOVED_MAP_LABEL, b.x + 15 * dpr, b.y);
+    }
     ctx.restore();
   }
 }
