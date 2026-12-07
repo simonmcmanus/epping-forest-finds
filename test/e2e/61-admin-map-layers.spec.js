@@ -381,14 +381,11 @@ test.describe("Admin map: Retry stays reachable on a short phone", () => {
 
   test("with the Track details sheet open and a failed layer, Retry is visible, uncovered and clickable", async ({ page }) => {
     let calls = 0;
-    // The short walk is a few pixels at the whole-forest zoom and sits under the timeline strip on this phone: start zoomed in on it, in the clear upper part of the map.
-    await page.addInitScript(() => localStorage.setItem("ff-admin-map-viewport", JSON.stringify({ zoom: 6, panX: 120, panY: -335 })));
     await openAdmin(page, { roads: (route) => { calls += 1; return calls === 1 ? fail500(route) : json(route, 200, ROADS); } });
     const retry = page.getByRole("button", { name: "Retry" });
     await expect(retry).toBeVisible();
-    const a = await canvasPoint(page, ...WALK[1]);
-    const c = await canvasPoint(page, ...WALK[2]);
-    await page.mouse.click((a.x + c.x) / 2, (a.y + c.y) / 2);
+    await page.locator('.admin-user-item[data-uid="aaaaaaaa-1111"]').click();
+    await page.getByRole("button", { name: /Track details for/ }).click();
     await expect(page.getByRole("region", { name: "Track details" })).toBeVisible();
     await expect(retry).toBeVisible();
     const box = await retry.boundingBox();

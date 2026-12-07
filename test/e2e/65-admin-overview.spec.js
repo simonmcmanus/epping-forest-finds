@@ -96,7 +96,7 @@ test.describe("Admin Overview", () => {
   test("the headline card names what stands out", async ({ page }) => {
     await openAdmin(page);
     const card = page.getByRole("region", { name: "What stands out" });
-    await expect(card).toContainText("Active people up 50% on the previous 15 days.");
+    await expect(card).toContainText("3 active people, up from 2 in the previous 15 days.");
     await expect(card).toContainText("Busiest time: Tuesdays around noon.");
     await expect(card).toContainText("Most tapped: Oak (2 taps from 2 people).");
   });
@@ -233,6 +233,14 @@ test.describe("Admin Overview", () => {
     await expect(page.locator("#adminOverview")).toContainText("No beta user activity in this window yet. Activity from before beta users were marked isn't counted here.");
     await expect(page.locator("#adminOverviewSub")).toContainText("for beta users");
     await expect(page.locator("#adminOverview .ov-kpi")).toHaveCount(0);
+  });
+
+  test("on a desktop the whole 24 hour punchcard fits the card; only phones scroll", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await openAdmin(page);
+    const punch = page.getByRole("region", { name: "Activity by weekday and hour, scrollable" });
+    await expect(punch).toBeVisible();
+    expect(await punch.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
   });
 
   test("on a phone chart text is at least 11px as drawn, and the punchcard scrolls in its own region", async ({ page }) => {

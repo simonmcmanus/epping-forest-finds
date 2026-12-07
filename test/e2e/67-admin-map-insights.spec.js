@@ -158,6 +158,7 @@ test.describe("Admin map insights", () => {
 
   test("the busiest places in view are listed, and a place in the list opens its tap details", async ({ page }) => {
     await openAdmin(page);
+    if (await page.locator("#adminInViewToggle").isVisible()) await page.locator("#adminInViewToggle").click(); // a phone shows a one-line pill until it is opened
     const first = page.locator("#adminInViewPlaces button").first();
     await expect(first).toContainText("Connaught Water");
     await first.click();
@@ -291,6 +292,7 @@ test.describe("Admin map insights", () => {
     await openAdmin(page, `#people/${PEOPLE[1]}`);
     await page.getByRole("button", { name: /^Show the walk on .* on the map$/ }).first().click();
     await expect(page.getByRole("region", { name: "Track details" })).toBeVisible();
+    await page.keyboard.press("Escape"); // on a phone the sheet hides the timeline while it is open
     await expect(page.locator("#tlClear")).toBeVisible();
     await expect(clock(page)).toContainText(/^\w{3} \d+ \w{3}.* to \w{3} \d+ \w{3}/);
   });
@@ -302,6 +304,33 @@ test.describe("Admin map insights", () => {
     await page.goto(`/admin#people`);
     const inPeople = await dot(page.locator("#adminPeopleTable tbody tr", { hasText: PEOPLE[3].slice(0, 8) }).locator(".admin-user-dot").first());
     expect(inPeople).toBe(inList);
+  });
+
+  test("a range handle can be grabbed 20px away from its visual centre on a phone (44px touch targets)", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 780 });
+    await openAdmin(page);
+    const chart = await page.locator("#tlChart").boundingBox();
+    const max = Number(await page.locator("#tlTo").getAttribute("max"));
+    expect(Number(await page.locator("#tlTo").inputValue())).toBe(max);
+    const y = chart.y + chart.height / 2;
+    await page.mouse.move(chart.x + chart.width - 20, y); // the handle's visual centre is the chart's right edge
+    await page.mouse.down();
+    await page.mouse.move(chart.x + chart.width - 120, y, { steps: 5 });
+    await page.mouse.up();
+    expect(Number(await page.locator("#tlTo").inputValue())).toBeLessThan(max);
+    await expect(page.locator("#tlClear")).toBeVisible();
+  });
+
+  test("changing the time frame during a replay pauses it and puts the clock inside the new range", async ({ page }) => {
+    await openAdmin(page, "#tracks", { motion: true });
+    const shorter = { ...TRACKS, locations: TRACKS.locations.filter((e) => Date.parse(e.ts) > Date.parse(NOW) - 4 * 86400000), clicks: [] };
+    await page.locator("#tlPlay").click();
+    await expect(page.locator("#tlPlay")).toHaveText("Pause");
+    await page.route(/\/api\/admin\/tracks/, (r) => json(r, 200, shorter));
+    await page.getByLabel("Time frame").selectOption("7");
+    await expect(page.locator("#tlPlay")).toHaveText("Play");
+    const range = await page.evaluate(() => { const g = tlGeometry(); return { head: tl.head, min: g.min, max: g.max }; });
+        expect(range.head === null || (range.head >= range.min && range.head <= range.max)).toBe(true);
   });
 
   test.describe("with reduced motion", () => {
@@ -332,6 +361,9 @@ test.describe("Admin map insights snapshots", () => {
 
   test("snapshot: admin map, heatmap glow", async ({ page }) => {
     await openAdmin(page, "#heatmap");
+    // On a phone the In view card is a pill and the key is folded: open both so the legend is part of the state.
+    if (await page.locator("#adminInViewToggle").isVisible()) await page.locator("#adminInViewToggle").click();
+    if (!(await page.locator("#adminKey").evaluate((el) => el.open))) await page.locator("#adminKey summary").click();
     await expect(page.locator(".admin-legend-heat")).toBeVisible();
     await settled(page);
     await expect(MAP(page)).toHaveScreenshot("admin-map-heatmap-glow.png");
@@ -346,5 +378,68 @@ test.describe("Admin map insights snapshots", () => {
     await page.mouse.move(2, 2);
     await settled(page);
     await expect(MAP(page)).toHaveScreenshot("admin-map-replay-paused-midday.png");
+  });
+
+  test("snapshot: admin map, tracks calm precondition: key open and place labels", async ({ page }) => {
+    await openAdmin(page);
+    await settled(page);
+    await expect(page.locator("#adminKey")).toHaveAttribute("open", "");
+    expect((await counts(page)).taps).toBeGreaterThan(0);
+    expect((await bubblePoint(page)).name).toBeTruthy();
+  });
+
+  test("snapshot: admin map, track details sheet", async ({ page }) => {
+    await openAdmin(page);
+    await page.locator(`.admin-user-item[data-uid="${PEOPLE[0]}"]`).click();
+    await page.getByRole("button", { name: /Track details for/ }).click();
+    const sheet = page.getByRole("region", { name: "Track details" });
+    await expect(sheet.getByRole("link", { name: "Open person page" })).toBeVisible();
+    await settled(page);
+    await expect(MAP(page)).toHaveScreenshot("admin-map-track-details-sheet.png");
+  });
+
+  test("snapshot: admin map, tap details sheet", async ({ page }) => {
+    await openAdmin(page);
+    const b = await bubblePoint(page);
+    await page.mouse.click(b.x, b.y);
+    await expect(page.getByRole("region", { name: "Tap details" }).getByRole("link", { name: "Open place page" })).toBeVisible();
+    await settled(page);
+    await expect(MAP(page)).toHaveScreenshot("admin-map-tap-details-sheet.png");
+  });
+
+  test("snapshot: admin map, person focus chip", async ({ page }) => {
+    await openAdmin(page, `#people/${PEOPLE[1]}`);
+    await page.getByRole("button", { name: /^Show the walk on .* on the map$/ }).first().click();
+    await expect(page.locator(".admin-chip")).toContainText(PEOPLE[1].slice(0, 8));
+    await page.keyboard.press("Escape");
+    await settled(page);
+    await expect(MAP(page)).toHaveScreenshot("admin-map-person-focus-chip.png");
+  });
+
+  test("snapshot: admin map, timeline range set", async ({ page }) => {
+    await openAdmin(page);
+    await page.locator("#tlFrom").focus();
+    for (let i = 0; i < 4; i += 1) await page.keyboard.press("ArrowRight");
+    await expect(page.locator("#tlClear")).toBeVisible();
+    await settled(page);
+    await expect(MAP(page)).toHaveScreenshot("admin-map-timeline-range-set.png");
+  });
+
+  test("snapshot: admin map, in view key closed", async ({ page }) => {
+    await openAdmin(page);
+    await settled(page);
+    if (await page.locator("#adminKey").evaluate((el) => el.open)) await page.locator("#adminKey summary").click();
+    await expect(page.locator("#adminKey")).not.toHaveAttribute("open", "");
+    await expect(MAP(page)).toHaveScreenshot("admin-map-in-view-key-closed.png");
+  });
+
+  test.describe("reduced motion", () => {
+    test("snapshot: admin map, replay step reduced motion", async ({ page }) => {
+      await openAdmin(page);
+      await expect(page.locator("#tlPlay")).toHaveText("Step");
+      await page.locator("#tlPlay").click();
+      await settled(page);
+      await expect(MAP(page)).toHaveScreenshot("admin-map-replay-step-reduced-motion.png");
+    });
   });
 });

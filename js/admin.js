@@ -2226,10 +2226,10 @@ function refreshTimeline() {
     else tl.range = { from: Math.max(tl.range.from, b.min), to: Math.min(tl.range.to, b.max) };
   }
   if (!b) { stopPlayback(); tl.head = null; }
-  else if (tl.head != null && _tlSeenBounds && (_tlSeenBounds.min !== b.min || _tlSeenBounds.max !== b.max)) {
-    // The time frame changed under a replay: playback pauses and the playhead goes back into the new span (its start when it fell outside).
-    stopPlayback();
-    tl.head = AdminTools.clampHead(tl.head, tlSpan());
+  else if (tl.head != null) {
+    // The playhead is always inside the span: after a time frame change it goes back to the span's start, and playback pauses if the head had to move.
+    const clamped = AdminTools.clampHead(tl.head, tlSpan());
+    if (clamped !== tl.head) { stopPlayback(); tl.head = clamped; }
   }
   _tlSeenBounds = b;
   syncTimelineUi();
@@ -4094,6 +4094,7 @@ async function adminBoot() {
 
   // One result of a load (first, Refresh, auto-refresh or a time frame change) landing on screen.
   function applyLoaded(data, asked) {
+    if (asked !== committedWindow) stopPlayback(); // a new time frame ends a replay (refreshTimeline then clamps the playhead into the new span)
     committedWindow = asked;
     setLoadedData(data);
     lastLoadedAt = new Date();

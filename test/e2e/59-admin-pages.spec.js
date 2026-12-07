@@ -162,12 +162,13 @@ test.describe("Admin navigation", () => {
     }
   });
 
-  test("People and Places are empty pages with their heading for now", async ({ page }) => {
+  test("People and Places open pages with their heading and their content", async ({ page }) => {
     await openAdmin(page, "#people");
     await expect(page.getByRole("heading", { name: "People", level: 2 })).toBeFocused();
-    await expect(page.locator("#adminPeopleBody")).toBeEmpty();
+    await expect(page.locator("#adminPeopleBody")).not.toBeEmpty();
     await page.goto("/admin#places/oak");
     await expect(page.getByRole("heading", { name: "Places", level: 2 })).toBeVisible();
+    await expect(page.locator("#adminPlacesBody")).not.toBeEmpty();
     await expect(page.getByRole("link", { name: "Places", exact: true })).toHaveAttribute("aria-current", "page");
   });
 
