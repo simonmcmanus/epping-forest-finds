@@ -19,13 +19,13 @@ const FROZEN_NOW = new Date("2026-06-15T10:00:00Z");
 const REPORT_URL = "**/api/community/report";
 const SCORE = { points: 7, reports: 4, verified: 4, confirmed: 1, validated: 0, fixed: 0, generatedAt: 1 };
 
-async function mockCommunity(page, { me, link = { status: 200, body: { ok: true } }, reports = [] }) {
+async function mockCommunity(page, { me, link = { status: 200, body: { ok: true } }, reports = [], score = SCORE }) {
   await page.route(OVERLAY_ENTRIES, (route) => route.fulfill(json({ generatedAt: 1, entries: {} })));
   await page.route(ME_URL, (route) => route.fulfill(json(me)));
   await page.route(LINK_URL, (route) => route.fulfill(json(link.body, link.status)));
   await page.route(MINE_URL, (route) => {
     const url = new URL(route.request().url());
-    return route.fulfill(url.searchParams.get("list") ? json({ generatedAt: 1, reports }) : json(SCORE));
+    return route.fulfill(url.searchParams.get("list") ? json({ generatedAt: 1, reports }) : json(score));
   });
 }
 
@@ -53,13 +53,30 @@ test.describe("Community screen snapshots", () => {
     await page.clock.setFixedTime(FROZEN_NOW);
     await mockCommunity(page, { me: { signedIn: false } });
     await setup(page, "/community");
-    await expect(page.locator("#communityAccount")).toContainText("Sign in to take your points with you");
-    await expect(page.locator("#inspectorType")).toHaveText("Checks, points and new trees");
+    await expect(page.locator("#communityAccount")).toContainText("Sign in to take your stars with you");
+    await expect(page.locator("#inspectorType")).toHaveText("Checks, stars and new trees");
     // The Your Finds section is always open, with its heading on show.
     await expect(page.getByRole("heading", { name: /Your Finds/ })).toBeVisible();
     await page.getByRole("heading", { name: /Your Finds/ }).scrollIntoViewIfNeeded();
     await settle(page);
     await expect(page).toHaveScreenshot("community-signed-out.png", { fullPage: false });
+  });
+
+  test("a Community screen with no stars shows the hero star's centre muted, and gold once there are stars", async ({ page }) => {
+    const fill = () => page.locator(".community-points-big-star").evaluate((el) => getComputedStyle(el).fill);
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await mockCommunity(page, { me: { signedIn: false }, score: { ...SCORE, points: 0, verified: 0, confirmed: 0 } });
+    await setup(page, "/community");
+    await expect(page.locator(".community-rank-points")).toContainText("0 stars");
+    expect(await fill()).not.toBe(await token(page, "c-reward"));
+  });
+
+  test("a Community screen with stars shows the hero star's centre in gold", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await mockCommunity(page, { me: { signedIn: false } });
+    await setup(page, "/community");
+    await expect(page.locator(".community-rank-points")).toContainText("7 stars");
+    expect(await page.locator(".community-points-big-star").evaluate((el) => getComputedStyle(el).fill)).toBe(await token(page, "c-reward"));
   });
 
   test("snapshot: community screen, signed in with history from other devices", async ({ page }) => {
@@ -75,7 +92,11 @@ test.describe("Community screen snapshots", () => {
     await setup(page, "/community");
     await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
     await expect(page.locator(".community-log-item")).toHaveCount(3);
-    await expect(page.locator(".community-rank-points")).toContainText("7 points");
+    await expect(page.locator(".community-rank-points")).toContainText("7 stars");
+    // One star icon beside the big score and on every gold chip.
+    await expect(page.locator(".community-points-big svg")).toHaveCount(1);
+    await expect(page.locator(".community-points-big")).toContainText("7");
+    await expect(page.locator(".community-log-item .community-points-chip").first().locator("svg")).toHaveCount(1);
     await page.getByRole("heading", { name: /Your Finds/ }).scrollIntoViewIfNeeded();
     await settle(page);
     await expect(page).toHaveScreenshot("community-signed-in-history.png", { fullPage: false });
@@ -777,14 +798,14 @@ test.describe("Your Finds points", () => {
     await openYourFindsLog(page, 2);
     const row = rowFor(page, "English Oak");
     await expect(row.locator(".community-points-chip")).toHaveText("+2");
-    const toggle = row.getByRole("button", { name: "+2 points, English Oak: why?" });
+    const toggle = row.getByRole("button", { name: "+2 stars, English Oak: why?" });
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
     await expect(row.locator(".community-find-points")).toBeHidden();
     await toggle.focus();
     await page.keyboard.press("Enter");
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
     const panel = row.locator(".community-find-points");
-    await expect(panel).toContainText("+2 points earned so far");
+    await expect(panel).toContainText("+2 stars earned so far");
     await expect(panel).toContainText("Verified a tree you stood next to within 10 m");
     await expect(panel).toContainText("Another person confirmed the same tree");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -801,7 +822,7 @@ test.describe("Your Finds points", () => {
     await row.locator(".community-find-toggle").click();
     const panel = row.locator(".community-find-points");
     await expect(panel).toContainText("outside the 10 m check zone");
-    await expect(panel).toContainText("+0 points");
+    await expect(panel).toContainText("+0 stars");
     await expect(panel).not.toContainText("earned so far");
   });
 
@@ -833,7 +854,7 @@ test.describe("Your Finds points", () => {
     const row = page.locator(".community-log-item");
     await expect(row).toHaveCount(1);
     await expect(row.locator(".community-points-chip")).toHaveText("?");
-    await expect(row.getByRole("button", { name: "? points not known, Tree #900004: why?" })).toBeVisible();
+    await expect(row.getByRole("button", { name: "? stars not known, Tree #900004: why?" })).toBeVisible();
     await row.locator(".community-find-toggle").click();
     await expect(row.locator(".community-find-points")).toContainText("Confirmed by others: not known yet");
     await expect(row.locator(".community-find-points")).not.toContainText("earned so far");

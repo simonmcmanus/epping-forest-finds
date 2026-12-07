@@ -45,7 +45,7 @@ function loadCommunity({ fix }) {
   context.hasRealLocation = () => Boolean(context.state.userLocation) && !context.state.userLocation.isDefault;
   context.globalThis = context;
   vm.createContext(context);
-  for (const file of ["js/shared.js", "js/normalize.js", "js/community.js"]) {
+  for (const file of ["js/shared.js", "js/normalize.js", "js/points-currency.js", "js/community.js"]) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, "..", file), "utf8"), context, { filename: file });
   }
   vm.runInContext("globalThis.__api = { communitySectionHtml, communityHandleChoice, communityReadLocal, communitySubmitReport, communityRangeNoteHtml, COMMUNITY_STATUS_TEXT };", context);
@@ -133,9 +133,9 @@ test("a moved correction made far from the listed spot with an accurate fix is p
   assert.ok(!entry.far, "the correction counts from where the walker stands, so the log does not say far");
   assert.equal(outbox.length, 1);
   const note = text(api.communityRangeNoteHtml(LISTED.latitude, LISTED.longitude, "MOVED"));
-  assert.ok(!/0 points|outside/.test(note), note);
-  assert.match(note, /up to 2 points/);
-  assert.match(text(api.communityRangeNoteHtml(LISTED.latitude, LISTED.longitude, "NOT_HERE")), /0 points/, "other answers still need the listed spot");
+  assert.ok(!/0 stars|outside/.test(note), note);
+  assert.match(note, /up to 2 stars/);
+  assert.match(text(api.communityRangeNoteHtml(LISTED.latitude, LISTED.longitude, "NOT_HERE")), /0 stars/, "other answers still need the listed spot");
 });
 
 test("a moved correction is far unless the accurate fix is within 30 m of the claimed spot", async () => {
