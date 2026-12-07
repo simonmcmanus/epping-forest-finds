@@ -56,6 +56,7 @@ let adminViewport = {
   panY: 0,
   dragging: false,
   dragMoved: false,
+  gesture: false, // a pointer is down on the map (dragging or pinching)
   pointerId: null,
   startX: 0,
   startY: 0,
@@ -947,6 +948,7 @@ function setupMapViewportHandlers(canvas, zoomInBtn, zoomOutBtn, resetMapBtn) {
     if (pointers.size >= 2 || pointers.has(event.pointerId)) return;
     event.preventDefault();
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    adminViewport.gesture = true;
     if (pointers.size === 1) gestureRect = canvas.getBoundingClientRect();
     try { canvas.setPointerCapture(event.pointerId); } catch {}
     if (pointers.size === 1) {
@@ -991,7 +993,7 @@ function setupMapViewportHandlers(canvas, zoomInBtn, zoomOutBtn, resetMapBtn) {
     pointers.delete(event.pointerId);
     try { if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId); } catch {}
     saveViewport();
-    if (pointers.size === 0) { endGesture(); return; }
+    if (pointers.size === 0) { adminViewport.gesture = false; endGesture(); scheduleRender(); return; }
     const [[id, point]] = [...pointers.entries()];
     pinch = null;
     beginDrag(id, point);
@@ -1429,42 +1431,109 @@ function drawTracks(ctx, w, h) {
   }
 }
 
+// ---- Heatmap: a smooth glowing density ----
+
+const HEAT_CELL = 4; // css px per density cell (the density is computed at this low resolution and scaled up smooth)
+let _heatLut = null;
+// One hue: transparent, then the accent green, then a deep teal. No rainbow.
+function heatRamp() {
+  if (_heatLut) return _heatLut;
+  const stops = [[0, 79, 201, 126, 0], [0.25, 79, 201, 126, 120], [0.6, 28, 150, 110, 195], [1, 6, 78, 92, 240]];
+  const lut = new Uint8ClampedArray(256 * 4);
+  for (let i = 0; i < 256; i += 1) {
+    const t = i / 255;
+    let k = 1;
+    while (k < stops.length - 1 && t > stops[k][0]) k += 1;
+    const [t0, ...c0] = stops[k - 1];
+    const [t1, ...c1] = stops[k];
+    const f = Math.min(1, Math.max(0, (t - t0) / (t1 - t0)));
+    for (let c = 0; c < 4; c += 1) lut[i * 4 + c] = c0[c] + (c1[c] - c0[c]) * f;
+  }
+  _heatLut = lut;
+  return lut;
+}
+
+const _kernels = new Map();
+function heatKernel(radius) { // radial falloff weights, (2r+1)^2
+  let k = _kernels.get(radius);
+  if (!k) {
+    const size = radius * 2 + 1;
+    k = new Float32Array(size * size);
+    for (let y = 0; y < size; y += 1) for (let x = 0; x < size; x += 1) {
+      const d = Math.hypot(x - radius, y - radius) / (radius + 0.5);
+      k[y * size + x] = d >= 1 ? 0 : (1 - d * d) ** 2;
+    }
+    _kernels.set(radius, k);
+  }
+  return k;
+}
+
+// Density cached per (data, user, time range, viewport); recomputed only when one of them changes.
+let _heat = { key: "", locations: null, zoom: 0, panX: 0, panY: 0, canvas: null };
+function heatDensity(w, h) {
+  const groups = visibleTrackGroups();
+  const lw = Math.ceil(w / HEAT_CELL);
+  const lh = Math.ceil(h / HEAT_CELL);
+  const key = `${w}x${h}|${selectedUid || ""}|${rangeSignature()}`;
+  const same = _heat.canvas && _heat.key === key && _heat.locations === allData.locations;
+  if (same && _heat.zoom === adminViewport.zoom && _heat.panX === adminViewport.panX && _heat.panY === adminViewport.panY) return _heat;
+  // While a finger or mouse is moving the map, the picture just follows it; the density is recomputed when it lets go.
+  if (same && adminViewport.gesture && _heat.zoom === adminViewport.zoom) return _heat;
+  const radius = Math.max(2, Math.round(Math.min(40, Math.max(8, 12 * adminViewport.zoom ** 0.35)) / HEAT_CELL));
+  const kernel = heatKernel(radius);
+  const size = radius * 2 + 1;
+  const grid = new Float32Array(lw * lh);
+  for (const { events } of groups.values()) {
+    for (const e of events) {
+      const t = e._timeMs ?? Date.parse(e.ts);
+      if (tl.range && !timeVisible(t)) continue;
+      const p = latLngToCanvas(e.lat, e.lng, w, h);
+      const cx = Math.round(p.x / HEAT_CELL);
+      const cy = Math.round(p.y / HEAT_CELL);
+      if (cx < -radius || cx >= lw + radius || cy < -radius || cy >= lh + radius) continue;
+      for (let ky = 0; ky < size; ky += 1) {
+        const gy = cy + ky - radius;
+        if (gy < 0 || gy >= lh) continue;
+        for (let kx = 0; kx < size; kx += 1) {
+          const gx = cx + kx - radius;
+          if (gx < 0 || gx >= lw) continue;
+          grid[gy * lw + gx] += kernel[ky * size + kx];
+        }
+      }
+    }
+  }
+  let max = 0;
+  for (let i = 0; i < grid.length; i += 1) if (grid[i] > max) max = grid[i];
+  const canvas = _heat.canvas || document.createElement("canvas");
+  canvas.width = lw;
+  canvas.height = lh;
+  const hctx = canvas.getContext("2d");
+  const image = hctx.createImageData(lw, lh);
+  if (max > 0) {
+    const lut = heatRamp();
+    for (let i = 0; i < grid.length; i += 1) {
+      const t = grid[i] / max;
+      if (t < 0.01) continue;
+      const li = Math.round(Math.min(1, t ** 0.65) * 255) * 4;
+      image.data[i * 4] = lut[li];
+      image.data[i * 4 + 1] = lut[li + 1];
+      image.data[i * 4 + 2] = lut[li + 2];
+      image.data[i * 4 + 3] = lut[li + 3];
+    }
+  }
+  hctx.putImageData(image, 0, 0);
+  _heat = { key, locations: allData.locations, zoom: adminViewport.zoom, panX: adminViewport.panX, panY: adminViewport.panY, canvas };
+  return _heat;
+}
+
 function drawHeatmap(ctx, w, h) {
-  const locs = allData.locations;
-  if (!locs.length) return;
-
-  const cellsX = 60;
-  const cellsY = 45;
-  const cellW = w / cellsX;
-  const cellH = h / cellsY;
-  const grid = new Array(cellsX * cellsY).fill(0);
-
-  for (const e of locs) {
-    if (e.lat == null || e.lng == null) continue;
-    const { x, y } = latLngToCanvas(e.lat, e.lng, w, h);
-    const cx = Math.floor(x / cellW);
-    const cy = Math.floor(y / cellH);
-    if (cx >= 0 && cx < cellsX && cy >= 0 && cy < cellsY) {
-      grid[cy * cellsX + cx]++;
-    }
-  }
-
-  const maxCount = Math.max(...grid, 1);
-
-  for (let cy = 0; cy < cellsY; cy++) {
-    for (let cx = 0; cx < cellsX; cx++) {
-      const count = grid[cy * cellsX + cx];
-      if (count === 0) continue;
-      const t = Math.sqrt(count / maxCount);
-      const alpha = 0.15 + t * 0.75;
-      // Cold (blue) → warm (yellow) → hot (red)
-      const r = Math.round(t < 0.5 ? t * 2 * 200 : 200 + (t - 0.5) * 2 * 55);
-      const g = Math.round(t < 0.5 ? 50 + t * 2 * 150 : 200 - (t - 0.5) * 2 * 160);
-      const b = Math.round(t < 0.5 ? 200 - t * 2 * 200 : 0);
-      ctx.fillStyle = `rgba(${r},${g},${b},${alpha.toFixed(2)})`;
-      ctx.fillRect(cx * cellW, cy * cellH, cellW + 0.5, cellH + 0.5);
-    }
-  }
+  if (!allData.locations.length) return;
+  const heat = heatDensity(w, h);
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(heat.canvas, adminViewport.panX - heat.panX, adminViewport.panY - heat.panY, heat.canvas.width * HEAT_CELL, heat.canvas.height * HEAT_CELL);
+  ctx.restore();
 }
 
 const BUBBLE_LABELS = 6; // the busiest places in view get a name

@@ -86,7 +86,7 @@ Route lines and direction arrows are drawn per user. Selected user's line is thi
 **Keyboard route.** Canvas hits are not keyboard reachable, so choosing a user in the Users list shows a **Track details** button (`.admin-track-btn`, `aria-label` "Track details for xxxxxxxx", `aria-controls`, `aria-expanded`) next to that user's row on the Tracks view. It opens the same sheet.
 
 ### Heatmap view
-A 60 × 45 cell grid over the canvas. Each cell is coloured by `sqrt(count / maxCount)` on a cold-to-hot scale (dark blue → yellow → red). Useful for identifying popular areas and blank spots.
+A smooth glowing density of the location pings (of the chosen user and time range), drawn over the calm base map. Each ping is added to a low-resolution grid (one cell is 4 css px) as a radial falloff whose radius scales with zoom (about 8 to 40 css px); the grid is normalised to its busiest cell and coloured with one sequential hue: transparent, then the accent green, then a deep teal (no rainbow; `heatRamp`), then scaled up with smoothing so it glows rather than blocks. The density is cached per (data, user, time range, viewport) and recomputed only when one of those changes (coalesced by `scheduleRender`); while a finger or mouse is moving the map the cached picture just follows the pan, and it is recomputed on release. The legend shows a small gradient bar "Fewer ... More visits" while the heatmap is showing. Useful for identifying popular areas and blank spots. Place bubbles still draw over it.
 
 ## Sidebar
 

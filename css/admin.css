@@ -1436,3 +1436,8 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 
 /* Links to the person and place pages at the foot of the map sheets. */
 .admin-click-link { margin: var(--sp-3) 0 0; font-weight: 700; }
+
+/* Heatmap legend: one-hue ramp, the same stops as the canvas (heatRamp in js/admin.js). */
+.admin-legend-heat { display: flex; align-items: center; gap: 6px; }
+.admin-heat-bar { display: inline-block; width: 64px; height: 8px; border-radius: 4px; background: linear-gradient(to right, rgba(79, 201, 126, 0.15), rgb(79, 201, 126) 25%, rgb(28, 150, 110) 60%, rgb(6, 78, 92)); border: 1px solid var(--border-dark); }
+.admin-map-area:not([data-view="heatmap"]) .admin-legend-heat { display: none; }
