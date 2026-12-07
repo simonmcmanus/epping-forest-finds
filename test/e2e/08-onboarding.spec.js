@@ -206,5 +206,21 @@ test.describe("Onboarding", () => {
       );
       await expect(page.locator("#mapCanvas")).toBeVisible();
     });
+
+    test("a returning visitor who already answered location and cookies is not shown the map setup card", async ({ page }) => {
+      await mockCowApi(page);
+      await page.addInitScript(() => {
+        localStorage.setItem("ff-location-v1", "declined");
+        localStorage.setItem("ff-track-v1", "0");
+        localStorage.removeItem("forest-finds-onboarding-v1");
+      });
+      await page.goto("/nearby");
+      await page.waitForFunction(
+        () => { const el = document.getElementById("loadingOverlay"); return !el || el.hidden === true; },
+        { timeout: 30_000 }
+      );
+      await expect(page.locator("#consentBanner")).toBeHidden();
+      await expect(page.locator("#consentBannerTitle")).not.toHaveText("Choose what you see");
+    });
   });
 });

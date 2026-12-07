@@ -467,7 +467,8 @@ function showConsentBanner({ askLocation = false, askAnalytics = false, offerOnb
   }
 
   function advance() {
-    if (offerOnboarding && (stage === "permissions" || stage === "location" || stage === "analytics")) {
+    if (offerOnboarding && (stage === "permissions" || stage === "location" || stage === "analytics")
+      && !state.searchScreenOpen) {
       stage = "onboarding";
       renderOnboardingStage();
       return;

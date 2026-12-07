@@ -763,11 +763,14 @@ async function boot() {
   // The inline setup hint belongs to the plain Nearby screen, where the persistent Map setup
   // control is present. Category/business landings, selected locations, and secondary screens may
   // still show their own permission card, but must not suggest a control that is hidden there.
+  const locationChoice = storedLocationChoice();
+  // Only while a first-visit question (location or cookies) is still unanswered: a returning visitor who answered both
+  // but never saw the card (the flag is written when it renders) must not get it at a random moment.
   const onboardsFirst = !hasCompletedOnboarding()
     && routeValueFromLocation() === ""
-    && !isLandingPageArrival();
+    && !isLandingPageArrival()
+    && (locationChoice === null || analyticsChoice() === "undecided");
   const asksFromBanner = onboardsFirst || isLandingPageArrival() || _staticNearbyIndex;
-  const locationChoice = storedLocationChoice();
   const permissionPromise = Native.geolocation ? Native.locationPermissionState() : Promise.resolve("unsupported");
   if (els.consentBanner && (!asksFromBanner || (!onboardsFirst && locationChoice !== null && analyticsChoice() !== "undecided"))) {
     els.consentBanner.hidden = true;
