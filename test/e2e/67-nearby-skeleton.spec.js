@@ -18,7 +18,10 @@ test.beforeEach(() => { test.slow(); });
 
 // Replaces geolocation with one that never answers until the test does, and counts every time a Nearby list
 // is drawn into #inspectorBody after the document is ready.
-async function prepare(page) {
+async function prepare(page, { adventure = false } = {}) {
+  // The first-tree invitation would otherwise offer itself a moment after the release (when the community features
+  // lookup succeeds, as it does in CI) and add a legitimate second render. Only tests about the invitation leave it on.
+  if (!adventure) await page.addInitScript(() => localStorage.setItem("ff-tree-adventure-seen-v1", "1"));
   await page.addInitScript(() => {
     window.__geo = [];
     const stub = { getCurrentPosition: (ok, err) => { window.__geo.push({ ok, err }); }, watchPosition: () => 1, clearWatch() {} };
@@ -530,7 +533,7 @@ test.describe("Nearby cues asked for during the hold", () => {
   });
 
   test("an invitation asked for during the hold is drawn after it, once, and not offered again once cleared", async ({ page }) => {
-    await prepare(page);
+    await prepare(page, { adventure: true });
     const releaseTrees = await holdTrees(page);
     await page.addInitScript(() => localStorage.setItem("ff-location-v1", "granted"));
     await page.route("**/api/features**", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ community: true }) }));
