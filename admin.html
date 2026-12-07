@@ -182,20 +182,22 @@
         <div id="adminOverviewBody" class="admin-overview-body"></div>
       </section>
 
-      <!-- People page: a person's activity. Filled in by the People work (see spec-admin.md, Routing). -->
+      <!-- People page and person profile (#people, #people/<uid>), drawn into #adminPeopleBody by js/admin.js. -->
       <section id="adminPeople" class="admin-nav-view admin-page" aria-labelledby="adminPeopleTitle" hidden>
         <header class="admin-page-head">
           <h2 id="adminPeopleTitle" class="admin-page-title" tabindex="-1">People</h2>
+          <p id="adminPeopleSub" class="admin-page-sub"></p>
         </header>
-        <div id="adminPeopleBody"></div>
+        <div id="adminPeopleBody" class="admin-overview-body"></div>
       </section>
 
-      <!-- Places page: what people tapped. Filled in by the Places work. -->
+      <!-- Places page and place profile (#places, #places/<key>), drawn into #adminPlacesBody by js/admin.js. -->
       <section id="adminPlaces" class="admin-nav-view admin-page" aria-labelledby="adminPlacesTitle" hidden>
         <header class="admin-page-head">
           <h2 id="adminPlacesTitle" class="admin-page-title" tabindex="-1">Places</h2>
+          <p id="adminPlacesSub" class="admin-page-sub"></p>
         </header>
-        <div id="adminPlacesBody"></div>
+        <div id="adminPlacesBody" class="admin-overview-body"></div>
       </section>
 
       <!-- Navigation page: a page-level view beside the map, never an overlay on it. -->

@@ -64,7 +64,7 @@ test.describe("Admin Overview", () => {
     };
     await check("Active people", "3", "▲ 50%", "up 50% on the previous 15 days");
     await check("New people", "2", "No change", "no change on the previous 15 days");
-    await check("Returning", "33%", "New", "new, none in the previous 15 days");
+    await check("Returning", "33%", "—", "no comparison with the previous 15 days"); // a share has no "New"
     await check("Walks", "4", "▲ 100%", "up 100% on the previous 15 days");
     await check("Taps", "3", "New", "new, none in the previous 15 days");
     await check("Journeys completed", "0", "—", "no comparison with the previous 15 days");
@@ -86,6 +86,8 @@ test.describe("Admin Overview", () => {
     await expect(panel.locator("svg title", { hasText: "2026-10-20: 1 new person, 1 returning person" })).toHaveCount(1);
     await expect(panel.locator("svg title", { hasText: "2026-10-21: 1 new person, 1 returning person" })).toHaveCount(1);
     const table = panel.getByRole("region", { name: "Daily people figures, scrollable" });
+    await expect(table).toBeHidden(); // folded away until asked for
+    await panel.getByText("Show daily figures").click();
     await expect(table).toHaveAttribute("tabindex", "0");
     await expect(table.locator("tbody tr").first()).toContainText("2026-09-25");
   });
@@ -97,6 +99,7 @@ test.describe("Admin Overview", () => {
     await expect(panel.getByRole("img")).toHaveAttribute("aria-label", /Busiest: Tuesday around noon, 2 people/);
     await expect(panel.locator("svg title", { hasText: "Tuesday noon: 2 people" })).toHaveCount(1);
     await expect(panel.locator("svg rect.ov-cell")).toHaveCount(7 * 24);
+    await panel.getByText("Show busiest times").click();
     await expect(panel.getByRole("region", { name: "Busiest slots, scrollable" }).locator("tbody tr").first()).toContainText("Tuesday noon");
   });
 
@@ -114,14 +117,14 @@ test.describe("Admin Overview", () => {
   test("most tapped places and most active people list their figures and last seen", async ({ page }) => {
     await openAdmin(page);
     const places = page.getByRole("region", { name: "Most tapped places" });
-    await expect(places.getByRole("link").first()).toContainText("Oak");
-    await expect(places.getByRole("link").first()).toContainText("2 taps");
-    await expect(places.getByRole("link").first()).toContainText("2 people");
-    await expect(places.getByRole("link")).toHaveCount(2);
+    await expect(places.locator(".ov-row").first()).toContainText("Oak");
+    await expect(places.locator(".ov-row").first()).toContainText("2 taps");
+    await expect(places.locator(".ov-row").first()).toContainText("2 people");
+    await expect(places.locator(".ov-row")).toHaveCount(2);
     const people = page.getByRole("region", { name: "Most active people" });
-    await expect(people.getByRole("link").first()).toContainText("aaaaaaaa");
-    await expect(people.getByRole("link").first()).toContainText("3 active days");
-    await expect(people.getByRole("link").first()).toContainText("Last seen 1 day ago");
+    await expect(people.locator(".ov-row").first()).toContainText("aaaaaaaa");
+    await expect(people.locator(".ov-row").first()).toContainText("3 active days");
+    await expect(people.locator(".ov-row").first()).toContainText("Last seen 1 day ago");
   });
 
   test("a KPI tile, a top place and a top person each drill through the address", async ({ page }) => {
