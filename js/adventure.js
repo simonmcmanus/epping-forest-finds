@@ -171,7 +171,7 @@ function treeAdventureShow(tree, straightLineMetres) {
   if (typeof communityNudgeDismiss === "function") communityNudgeDismiss();
   return nearbyCueRequest({
     kind: "adventure", type: "tree", key: treeHashKey(tree), topOnly: false, target,
-    text: communityAdventureCueText(),
+    text: communityAdventureCueText(tree), html: communityAdventureCueHtml(tree),
     onShown: () => {
       treeAdventureTargetItem = tree;
       treeAdventureWrite(TREE_ADVENTURE_ACTIVE_KEY, { target, shownAt: Date.now() });
