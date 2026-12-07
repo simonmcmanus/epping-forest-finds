@@ -30,10 +30,21 @@ function scoreShard(deviceId) {
   return h.toString(16).padStart(2, "0");
 }
 
+// Moved trees for the admin list, copied by name (the same shape is used when the blob is read back).
+function movedRowOf(row) {
+  const num = (v) => (v == null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
+  return {
+    target: String(row.target), ...(row.tag ? { tag: String(row.tag).slice(0, 20) } : {}),
+    tlat: num(row.tlat), tlon: num(row.tlon), lat: num(row.lat), lon: num(row.lon),
+    n: Number(row.n) || 0, mv: Number(row.mv) || 0, t: Number(row.t) || 0, d: num(row.d),
+  };
+}
+const movedRowsOf = (rows) => (Array.isArray(rows) ? rows : []).map(movedRowOf).filter((row) => row.lat !== null && row.lon !== null);
+
 // The admin map's Reports layer: one pin per place target, stored apart from the public overlay and built
 // at rebuild time from the snapshot state. Every field is named here, so nothing about a reporter (device,
 // account, note, photo, report id) can reach the stored blob or the response.
-function adminReportsBlob(places, generatedAt) {
+function adminReportsBlob(places, generatedAt, moved = []) {
   const pins = [];
   let unplaced = 0;
   for (const place of places || []) {
@@ -46,7 +57,7 @@ function adminReportsBlob(places, generatedAt) {
   pins.sort((a, b) => b.t - a.t || a.key.localeCompare(b.key));
   // A bounded blob however many places are reported: the most recent pins, and how many were left off.
   const truncated = Math.max(0, pins.length - ADMIN_REPORTS_MAX_PINS);
-  return { generatedAt, pins: pins.slice(0, ADMIN_REPORTS_MAX_PINS), unplaced, truncated };
+  return { generatedAt, pins: pins.slice(0, ADMIN_REPORTS_MAX_PINS), unplaced, truncated, moved: movedRowsOf(moved).slice(0, ADMIN_REPORTS_MAX_PINS) };
 }
 
 const EMPTY_SCORE = { points: 0, reports: 0, verified: 0, confirmed: 0, validated: 0, fixed: 0 };
@@ -106,13 +117,13 @@ async function rebuildComputed(store, { strict = false, fetchJson = null } = {})
   // With the register unavailable, MOVED reports the previous snapshot agreed on keep counting.
   const carriedMovedAgreed = movedClaims && registerTargets === null ? new Set(Array.isArray(previous?.movedAgreed) ? previous.movedAgreed : []) : null;
   const state = computeCommunityState(reports, validations, owners, { adventureTargets, adventureReportIds, registerTargets, carriedMovedAgreed });
-  const { overlay, conflicts, conflictDetails, scores, rewards, adventureReports, movedUncounted, movedAgreed, adminPlaces } = state;
+  const { overlay, conflicts, conflictDetails, scores, rewards, adventureReports, movedUncounted, movedAgreed, adminPlaces, adminMoved } = state;
   const generatedAt = Date.now();
   const shards = {};
   for (const [id, score] of Object.entries(scores)) (shards[scoreShard(id)] ||= Object.create(null))[id] = score;
   await mapLimit(Object.entries(shards), 25, ([shard, map]) => store.put(`scores/${shard}`, { generatedAt, scores: map }));
   await store.put(ADMIN_STATS_KEY, { generatedAt, ...communityAdminStats(reports, state, generatedAt) });
-  await store.put(ADMIN_REPORTS_KEY, adminReportsBlob(adminPlaces, generatedAt));
+  await store.put(ADMIN_REPORTS_KEY, adminReportsBlob(adminPlaces, generatedAt, adminMoved));
   await store.put(LEADERBOARD_KEY, await buildLeaderboard(store, scores, owners, { generatedAt }));
   const computed = { generatedAt, overlay, conflicts, conflictDetails, rewards, adventureReports, movedUncounted, movedAgreed, reportCount: reports.length };
   await store.put("computed", computed);
@@ -165,4 +176,4 @@ async function loadScore(store, deviceId) {
   return { ...EMPTY_SCORE, ...((shard && shard.scores && shard.scores[deviceId]) || {}), generatedAt: shard ? shard.generatedAt : 0 };
 }
 
-module.exports = { ADMIN_REPORTS_MAX_PINS, loadComputed, rebuildComputed, loadAdminStats, loadAdminReports, adminReportsBlob, loadAdminLeaderboard, loadScore, scoreShard, EMPTY_SCORE, loadAdventureTargets };
+module.exports = { ADMIN_REPORTS_MAX_PINS, loadComputed, rebuildComputed, loadAdminStats, loadAdminReports, adminReportsBlob, movedRowsOf, loadAdminLeaderboard, loadScore, scoreShard, EMPTY_SCORE, loadAdventureTargets };

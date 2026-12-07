@@ -88,7 +88,7 @@ exports.handler = async (event) => {
   const mineKey = `mine/${report.deviceId}`;
   const mine = (await store.get(mineKey)) || [];
   // A MOVED correction is judged against the spot it claims, so its own record keeps that spot and the fix.
-  const movedFields = report.status === "MOVED" ? { newLat: report.newLat, newLon: report.newLon, accuracy: report.accuracy } : {};
+  const movedFields = report.status === "MOVED" || report.status === "MOVED_CONFIRMED" ? { newLat: report.newLat, newLon: report.newLon, accuracy: report.accuracy } : {};
   mine.push({ id: report.id, kind: report.kind, target: report.target, status: report.status, ts: report.ts, lat: report.lat, lon: report.lon, targetLat: report.targetLat, targetLon: report.targetLon, tagNumber: report.tagNumber, ...movedFields });
   await store.put(mineKey, mine.slice(-MINE_LOG_MAX));
   return respond(200, { ok: true });

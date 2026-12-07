@@ -12,6 +12,7 @@ Every number below lives in one file: `netlify/functions/lib/community-points.js
 | Add a missing tree (tag number and an accurate GPS fix, 30 m or better) | 1 | `newTree` | Tag "0" is not valid. |
 | ...and a second person finds the same new tree | +3 | `newTreeSecondFinder` | |
 | Report a problem (not here, different tree, moved...) that others agree with | 2 | `correction` | Two independent people must agree. |
+| Stand at the spot where others say a tree really is, and confirm it is there | 10 | `movedConfirm` | Only counts once two people have reported the tree as moved to that spot (the tree shows as "questioned" at the reported position). You must be within 10 m (`NEAR_METRES`) of that reported spot, not the listed one, with a GPS fix accurate to 30 m or better. Paid once per person per tree, as pending until the server accepts it. The people who reported the move cannot also confirm it; they already earn the correction points. |
 
 ## Points that arrive later (after a person or the City of London acts)
 

@@ -8,6 +8,7 @@ const POINTS = {
   newTree: 1,             // add a missing tree (tag number + accurate GPS)
   newTreeSecondFinder: 3, // extra, when a second person finds the same new tree
   correction: 2,          // a "this is wrong" report that others agree with
+  movedConfirm: 10,       // stand at a moved tree's reported spot and confirm it is really there
   register: 10,           // after the fact: the City of London register now agrees with your report
   fix: 1,                 // after the fact: your feedback / bug report was fixed
   placeConfirmed: 3,      // after the fact: your "this place is wrong" report was confirmed
