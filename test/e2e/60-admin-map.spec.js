@@ -7,8 +7,8 @@ const { skipOnboarding } = require("./helpers");
 const BOUNDS = { minLat: 51.595, maxLat: 51.730, minLng: -0.110, maxLng: 0.155 };
 const merc = (lat) => -Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI / 180) / 2)) * 180 / Math.PI;
 
-// A walk of five pings a minute apart from south-west to north-east, plus a second user elsewhere.
-const WALK = [[51.640, 0.000], [51.650, 0.020], [51.660, 0.040], [51.670, 0.060], [51.680, 0.080]];
+// A walk of five pings a minute apart (about 350 m a hop, a walking pace the map draws as one line) from south-west to north-east, plus a second user elsewhere.
+const WALK = [[51.640, 0.000], [51.642, 0.004], [51.644, 0.008], [51.646, 0.012], [51.648, 0.016]];
 const at = (min) => new Date(Date.parse("2026-10-22T12:00:00Z") + min * 60000).toISOString();
 const ping = (uid, min, lat, lng, extra = {}) => ({ type: "location", uid, ts: at(min), lat, lng, heading: 0, navTarget: null, ...extra });
 const A = "aaaaaaaa-1111";
@@ -72,14 +72,14 @@ test.describe("Admin map: tapping a route line shows its start and stop", () => 
     await expect(sheet).toContainText("User aaaaaaaa");
     await expect(sheet).toContainText("4 min");
     await expect(sheet).toContainText("5 pings");
-    await expect(sheet).toContainText("km"); // about 4 km of straight-line hops
+    await expect(sheet).toContainText("km"); // about 1.4 km of straight-line hops
     const [startTime, stopTime] = await page.evaluate(([s, e]) => [new Date(s).toLocaleString(), new Date(e).toLocaleString()], [at(0), at(4)]);
     await expect(sheet.locator(".admin-click-meta-row").nth(0)).toContainText("Start");
     await expect(sheet.locator(".admin-click-meta-row").nth(0)).toContainText(startTime);
     await expect(sheet.locator(".admin-click-meta-row").nth(0)).toContainText("51.64000, 0.00000");
     await expect(sheet.locator(".admin-click-meta-row").nth(1)).toContainText("Stop");
     await expect(sheet.locator(".admin-click-meta-row").nth(1)).toContainText(stopTime);
-    await expect(sheet.locator(".admin-click-meta-row").nth(1)).toContainText("51.68000, 0.08000");
+    await expect(sheet.locator(".admin-click-meta-row").nth(1)).toContainText("51.64800, 0.01600");
     await expect(page.getByRole("button", { name: "Close track details (Esc)" })).toBeFocused();
   });
 
@@ -167,7 +167,7 @@ test.describe("Admin map: tapping a route line shows its start and stop", () => 
 
 test.describe("Admin map: a user's separate walks", () => {
   // Walk 1 is WALK (minutes 0-4); walk 2 is an hour and a half later somewhere else.
-  const WALK2 = [[51.620, -0.060], [51.625, -0.050], [51.630, -0.040], [51.635, -0.030]];
+  const WALK2 = [[51.620, -0.060], [51.621, -0.058], [51.622, -0.056], [51.623, -0.054]];
   const twoWalks = (route) => json(route, 200, tracks({ locations: [...WALK.map(([lat, lng], i) => ping(A, i, lat, lng)), ...WALK2.map(([lat, lng], i) => ping(A, 120 + i, lat, lng))] }));
   const mid = async (page, list, i) => {
     const a = await canvasPoint(page, ...list[i]);
@@ -190,7 +190,7 @@ test.describe("Admin map: a user's separate walks", () => {
     await expect(sheet).toContainText("4 pings");
     await expect(sheet).toContainText("3 min");
     await expect(sheet).toContainText("51.62000, -0.06000");
-    await expect(sheet).toContainText("51.63500, -0.03000");
+    await expect(sheet).toContainText("51.62300, -0.05400");
   });
 
   test("the Track details control opens the latest walk and Previous and Next walk step through them, keeping focus", async ({ page }) => {
@@ -645,8 +645,8 @@ test.describe("Admin on the narrowest phone", () => {
 });
 
 test.describe("Admin walks: identity, announcement and drawing", () => {
-  const WALK2 = [[51.620, -0.060], [51.625, -0.050], [51.630, -0.040], [51.635, -0.030]];
-  const WALK3 = [[51.700, 0.100], [51.705, 0.110], [51.710, 0.120]];
+  const WALK2 = [[51.620, -0.060], [51.621, -0.058], [51.622, -0.056], [51.623, -0.054]];
+  const WALK3 = [[51.700, 0.100], [51.701, 0.102], [51.702, 0.104]];
   const all = () => [
     ...WALK.map(([lat, lng], i) => ping(A, i, lat, lng)),
     ...WALK2.map(([lat, lng], i) => ping(A, 120 + i, lat, lng)),
@@ -689,7 +689,7 @@ test.describe("Admin walks: identity, announcement and drawing", () => {
 
   test("a walk that is still in the window stays the one shown after a refresh that adds an earlier walk (its position shifts)", async ({ page }) => {
     let calls = 0;
-    const EARLIER = [[51.600, 0.100], [51.605, 0.105]];
+    const EARLIER = [[51.600, 0.100], [51.601, 0.101]];
     await openAdmin(page, {
       onTracks: (route) => {
         calls += 1;
@@ -723,7 +723,7 @@ test.describe("Admin walks: identity, announcement and drawing", () => {
     await expect(sheet).toContainText("5 pings");
     await page.getByLabel("Time frame").selectOption("7");
     // The same walk, now starting at its third ping (the reload has landed once the start has moved).
-    await expect(sheet).toContainText("51.66000, 0.04000");
+    await expect(sheet).toContainText("51.64400, 0.00800");
     await expect(sheet).toContainText("3 pings");
     await expect(page.locator("#adminTrackWalkStatus")).toHaveText("Walk 1 of 3");
   });
@@ -957,7 +957,7 @@ test.describe("Admin track sheet and toolbar fit on small phones", () => {
     test(`at ${width}px the walk controls are 44px targets, nothing overflows, and the pressed toggle fits`, async ({ browser }) => {
       const context = await browser.newContext({ viewport: { width, height: 700 }, hasTouch: true, isMobile: true });
       const page = await context.newPage();
-      const WALK2 = [[51.620, -0.060], [51.625, -0.050]];
+      const WALK2 = [[51.620, -0.060], [51.621, -0.058]];
       await openAdmin(page, { onTracks: (route) => json(route, 200, tracks({ locations: [...WALK.map(([lat, lng], i) => ping(A, i, lat, lng)), ...WALK2.map(([lat, lng], i) => ping(A, 120 + i, lat, lng))] })) });
       await page.getByRole("button", { name: "Beta users only" }).click();
       await page.getByRole("button", { name: "Everyone" }).click();

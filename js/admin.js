@@ -210,6 +210,18 @@ function mapInk(uid) {
   return ink;
 }
 
+// The route stroke: a little see-through so where routes overlap or double back it reads as density, not a solid blob. The chosen person's line stays opaque.
+const ROUTE_ALPHA = 0.75;
+const _mapInkSoftCache = new Map();
+function mapInkSoft(uid) {
+  let ink = _mapInkSoftCache.get(uid);
+  if (!ink) {
+    ink = mapInk(uid).replace("rgb(", "rgba(").replace(")", `, ${ROUTE_ALPHA})`);
+    _mapInkSoftCache.set(uid, ink);
+  }
+  return ink;
+}
+
 function shortUid(uid) {
   return typeof uid === "string" ? uid.slice(0, 8) : "unknown";
 }
@@ -568,32 +580,40 @@ function render() {
     drawHeatmap(ctx, w, h);
   } else {
     // During a replay the routes sit back, so the walkers moving along them stand out.
-    if (tl.head != null) ctx.globalAlpha = 0.3;
-    drawTracks(ctx, w, h);
-    ctx.globalAlpha = 1;
+    if (tl.head != null) drawTracksLayer(ctx, w, h, dpr, W, H);
+    else drawTracks(ctx, w, h);
   }
   if (tl.head == null) drawCurrentPositions(ctx, w, h);
   if (viewMode !== "heatmap" && tl.head == null) drawTrackEnds(ctx, w, h); // over the last-position dot, which would hide the stop marker
   drawPlaceBubbles(ctx, w, h);
   drawReplay(ctx, w, h);
-  if (!_inView.key.startsWith(inViewKey(w, h))) scheduleInView();
+  if (inViewStale(w, h)) scheduleInView();
   drawReportPins(ctx, w, h);
 }
 
 // The base map only changes with the view or a layer arriving, so it is painted to an offscreen canvas and copied each frame (a replay redraws every frame).
-const _baseCache = { canvas: null, key: "", bounds: null };
+const _baseCache = { canvas: null, key: "", bounds: null, zoom: 1, panX: 0, panY: 0, sizeKey: "" };
 function drawBaseMapCached(ctx, w, h, dpr, pixelW, pixelH) {
-  const key = [pixelW, pixelH, adminViewport.zoom, adminViewport.panX, adminViewport.panY, adminMap.layers.length, adminMap.roads.length, adminMap.paths.length, adminMap.environmentFeatures.length].join("|");
-  if (!_baseCache.canvas || _baseCache.key !== key || _baseCache.bounds !== adminMap.bounds) {
+  const sizeKey = [pixelW, pixelH, adminMap.layers.length, adminMap.roads.length, adminMap.paths.length, adminMap.environmentFeatures.length].join("|");
+  const key = `${sizeKey}|${adminViewport.zoom}|${adminViewport.panX}|${adminViewport.panY}`;
+  const fresh = _baseCache.canvas && _baseCache.key === key && _baseCache.bounds === adminMap.bounds;
+  if (!fresh && _baseCache.canvas && _baseCache.sizeKey === sizeKey && _baseCache.bounds === adminMap.bounds && mapInMotion()) {
+    // Mid-gesture: move and scale the picture already painted (the same transform the map applies) and repaint it once the gesture ends.
+    const r = adminViewport.zoom / _baseCache.zoom;
+    const cx = w / 2;
+    const cy = h / 2;
+    ctx.drawImage(_baseCache.canvas, cx + adminViewport.panX - r * (cx + _baseCache.panX), cy + adminViewport.panY - r * (cy + _baseCache.panY), w * r, h * r);
+    return;
+  }
+  if (!fresh) {
     const off = _baseCache.canvas || document.createElement("canvas");
-    off.width = pixelW;
-    off.height = pixelH;
+    if (off.width !== pixelW || off.height !== pixelH) { off.width = pixelW; off.height = pixelH; }
     const octx = off.getContext("2d");
+    octx.setTransform(1, 0, 0, 1, 0, 0);
+    octx.clearRect(0, 0, off.width, off.height);
     octx.setTransform(dpr, 0, 0, dpr, 0, 0);
     drawBaseMap(octx, w, h);
-    _baseCache.canvas = off;
-    _baseCache.key = key;
-    _baseCache.bounds = adminMap.bounds;
+    Object.assign(_baseCache, { canvas: off, key, bounds: adminMap.bounds, zoom: adminViewport.zoom, panX: adminViewport.panX, panY: adminViewport.panY, sizeKey });
   }
   ctx.drawImage(_baseCache.canvas, 0, 0, w, h);
 }
@@ -884,6 +904,17 @@ function setMapZoom(nextZoom, anchor) {
   scheduleRender();
 }
 
+// The map is "in motion" while a finger or mouse moves it and for a moment after a wheel step: the layers then follow the gesture by moving the pictures
+// already painted, and are redrawn properly once, when it settles.
+let _motionUntil = 0;
+let _motionTimer = 0;
+const mapInMotion = () => !!adminViewport.gesture || performance.now() < _motionUntil;
+function noteWheelMotion() {
+  _motionUntil = performance.now() + 150;
+  clearTimeout(_motionTimer);
+  _motionTimer = setTimeout(() => { _motionTimer = 0; scheduleRender(); }, 170);
+}
+
 function zoomMapBy(factor, anchor) {
   setMapZoom(adminViewport.zoom * factor, anchor);
 }
@@ -917,6 +948,7 @@ function setupMapViewportHandlers(canvas, zoomInBtn, zoomOutBtn, resetMapBtn) {
   canvas.addEventListener("wheel", (event) => {
     event.preventDefault();
     const point = eventCanvasPoint(canvas, event);
+    noteWheelMotion();
     zoomMapBy(event.deltaY < 0 ? MAP_ZOOM_STEP : 1 / MAP_ZOOM_STEP, point);
   }, { passive: false });
 
@@ -1256,14 +1288,19 @@ function mapPlaces() {
 }
 
 // Where each bubble sits on screen right now (busiest first).
+let _bubbleLayout = { places: null, fit: null, list: [] };
 function layoutBubbles(w, h) {
   const places = mapPlaces();
   if (!places.length) return [];
+  const fit = mapFit(w, h);
+  if (_bubbleLayout.places === places && _bubbleLayout.fit === fit) return _bubbleLayout.list;
   const max = places[0].taps;
-  return places.map((p) => {
+  const list = places.map((p) => {
     const at = latLngToCanvas(p.lat, p.lng, w, h);
     return { place: p, x: at.x, y: at.y, r: AdminTools.bubbleRadius(p.taps, max, adminViewport.zoom) };
   });
+  _bubbleLayout = { places, fit, list };
+  return list;
 }
 
 // The bubble under a point: within its radius plus 6 px, nearest edge first.
@@ -1354,17 +1391,25 @@ function shownWalk(uid) {
 
 // Which user's route, and which of their walks, lies under a point (canvas css px); null when none is within tolerance.
 // Each walk is its own line (the same breaks the map draws), so the empty ground between two walks is never a hit.
+let _hitTracks = { fit: null, locations: null, uid: null, sig: "", list: [] };
 function findTrackAt(canvas, x, y, tolerance) {
   const { width, height } = canvasCssSize(canvas);
   if (!width || !height) return null;
-  const tracks = [];
-  for (const [uid, group] of visibleTrackGroups()) {
-    group.walks.forEach((walk, index) => {
-      if (tl.range && !walkVisible(walkTimes(walk))) return;
-      tracks.push({ uid, walk: index, points: walk.map((e) => latLngToCanvas(e.lat, e.lng, width, height)) });
-    });
+  const fit = mapFit(width, height);
+  const sig = rangeSignature();
+  if (_hitTracks.fit !== fit || _hitTracks.locations !== allData.locations || _hitTracks.uid !== selectedUid || _hitTracks.sig !== sig) {
+    const list = [];
+    for (const [uid, group] of visibleTrackGroups()) {
+      group.walks.forEach((walk, index) => {
+        const wt = walkTimes(walk);
+        if (tl.range && !walkVisible(wt)) return;
+        walkXY(wt, fit);
+        list.push({ uid, walk: index, n: wt.n, xs: wt.px, ys: wt.py, gaps: walkGaps(wt), bbox: wt.box });
+      });
+    }
+    _hitTracks = { fit, locations: allData.locations, uid: selectedUid, sig, list };
   }
-  const hit = AdminTools.nearestTrackAt(tracks, x, y, tolerance);
+  const hit = AdminTools.nearestTrackAt(_hitTracks.list, x, y, tolerance);
   return hit ? { uid: hit.uid, walk: hit.walk } : null;
 }
 
@@ -1391,22 +1436,25 @@ function placeNameAt(lat, lng) {
 
 function drawTracks(ctx, w, h) {
   // One line per walk, so a long break never draws a false straight line between two walks (grouped and sorted once per load, see trackGroups).
-  // With a time range only the pings inside it are drawn (a break in the range breaks the line).
+  // The line also breaks wherever the pings jump (see AdminTools.implausibleHops). With a time range only the pings inside it are drawn (a break in the range breaks the line).
   const ranged = !!tl.range;
+  const fit = mapFit(w, h);
   for (const [uid, { walks }] of visibleTrackGroups()) {
     const colour = mapInk(uid);
-    ctx.strokeStyle = colour;
-    ctx.lineWidth = selectedUid === uid ? 2.8 : 1.8;
+    const selected = selectedUid === uid;
+    ctx.strokeStyle = selected ? colour : mapInkSoft(uid);
+    ctx.lineWidth = selected ? 2.8 : 1.8;
     ctx.lineJoin = "round";
     ctx.lineCap = "round";
     ctx.beginPath();
     for (const walk of walks) {
-      const wt = walkTimes(walk);
+      const wt = walkXY(walkTimes(walk), fit);
+      if (!walkNearScreen(wt, w, h)) continue;
+      const gaps = walkGaps(wt);
       let pen = false;
       for (let i = 0; i < wt.n; i += 1) {
         if (ranged && !pingVisibleAt(wt, i)) { pen = false; continue; }
-        const { x, y } = latLngToCanvas(wt.lat[i], wt.lng[i], w, h);
-        if (pen) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+        if (pen && !gaps[i]) ctx.lineTo(wt.px[i], wt.py[i]); else ctx.moveTo(wt.px[i], wt.py[i]);
         pen = true;
       }
     }
@@ -1414,23 +1462,24 @@ function drawTracks(ctx, w, h) {
     // A walk of one ping has no line: draw a small dot so it can be seen (and is what a tap on it hits).
     ctx.fillStyle = colour;
     for (const walk of walks) {
-      if (walk.length !== 1 || (ranged && !pingVisibleAt(walkTimes(walk), 0))) continue;
-      const { x, y } = latLngToCanvas(walk[0].lat, walk[0].lng, w, h);
+      if (walk.length !== 1) continue;
+      const wt = walkXY(walkTimes(walk), fit);
+      if (ranged && !pingVisibleAt(wt, 0)) continue;
       ctx.beginPath();
-      ctx.arc(x, y, 3, 0, Math.PI * 2);
+      ctx.arc(wt.px[0], wt.py[0], 3, 0, Math.PI * 2);
       ctx.fill();
     }
 
     // Direction arrows along each walk (every 5th point)
     for (const walk of walks) {
-      const wt = walkTimes(walk);
+      const wt = walkXY(walkTimes(walk), fit);
+      if (!walkNearScreen(wt, w, h)) continue;
       walk.forEach((e, i) => {
         if (i === 0 || i % 5 !== 0 || e.heading == null || (ranged && !pingVisibleAt(wt, i))) return;
-        const { x, y } = latLngToCanvas(e.lat, e.lng, w, h);
         const rad = (e.heading - 90) * Math.PI / 180;
         const len = 6;
         ctx.save();
-        ctx.translate(x, y);
+        ctx.translate(wt.px[i], wt.py[i]);
         ctx.rotate(rad);
         ctx.beginPath();
         ctx.moveTo(len, 0);
@@ -1443,6 +1492,25 @@ function drawTracks(ctx, w, h) {
       });
     }
   }
+}
+
+// During a replay the routes sit back (30%) and are unchanged from frame to frame, so they are painted once to an offscreen layer and copied each frame.
+const _tracksLayer = { canvas: null, key: "", locations: null, bounds: null };
+function drawTracksLayer(ctx, w, h, dpr, pixelW, pixelH) {
+  const key = [pixelW, pixelH, adminViewport.zoom, adminViewport.panX, adminViewport.panY, selectedUid || "", rangeSignature(), tl.mode].join("|");
+  if (!_tracksLayer.canvas || _tracksLayer.key !== key || _tracksLayer.locations !== allData.locations || _tracksLayer.bounds !== adminMap.bounds) {
+    const off = _tracksLayer.canvas || document.createElement("canvas");
+    if (off.width !== pixelW || off.height !== pixelH) { off.width = pixelW; off.height = pixelH; }
+    const octx = off.getContext("2d");
+    octx.setTransform(1, 0, 0, 1, 0, 0);
+    octx.clearRect(0, 0, off.width, off.height);
+    octx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    drawTracks(octx, w, h);
+    Object.assign(_tracksLayer, { canvas: off, key, locations: allData.locations, bounds: adminMap.bounds });
+  }
+  ctx.globalAlpha = 0.3;
+  ctx.drawImage(_tracksLayer.canvas, 0, 0, w, h);
+  ctx.globalAlpha = 1;
 }
 
 // ---- Heatmap: a smooth glowing density ----
@@ -1483,6 +1551,7 @@ function heatKernel(radius) { // radial falloff weights, (2r+1)^2
 }
 
 // Density cached per (data, user, time range, viewport); recomputed only when one of them changes.
+let _heatBuf = { lw: 0, lh: 0, grid: null, image: null };
 let _heat = { key: "", locations: null, zoom: 0, panX: 0, panY: 0, canvas: null };
 function heatDensity(w, h) {
   const groups = visibleTrackGroups();
@@ -1491,19 +1560,23 @@ function heatDensity(w, h) {
   const key = `${w}x${h}|${selectedUid || ""}|${rangeSignature()}`;
   const same = _heat.canvas && _heat.key === key && _heat.locations === allData.locations;
   if (same && _heat.zoom === adminViewport.zoom && _heat.panX === adminViewport.panX && _heat.panY === adminViewport.panY) return _heat;
-  // While a finger or mouse is moving the map, the picture just follows it; the density is recomputed when it lets go.
-  if (same && adminViewport.gesture && _heat.zoom === adminViewport.zoom) return _heat;
+  // While a finger or mouse (or a wheel) is moving the map, the picture just follows it (moved and scaled in drawHeatmap); the density is recomputed once it settles.
+  if (same && mapInMotion()) return _heat;
   const radius = Math.max(2, Math.round(Math.min(40, Math.max(8, 12 * adminViewport.zoom ** 0.35)) / HEAT_CELL));
   const kernel = heatKernel(radius);
   const size = radius * 2 + 1;
-  const grid = new Float32Array(lw * lh);
+  // The grid and image are reused while the size is unchanged (a big allocation otherwise, on every recompute).
+  if (_heatBuf.lw !== lw || _heatBuf.lh !== lh) _heatBuf = { lw, lh, grid: new Float32Array(lw * lh), image: null };
+  const grid = _heatBuf.grid;
+  grid.fill(0);
+  const fit = mapFit(w, h);
   for (const { events } of groups.values()) {
     for (const e of events) {
       const t = e._timeMs ?? Date.parse(e.ts);
       if (tl.range && !timeVisible(t)) continue;
-      const p = latLngToCanvas(e.lat, e.lng, w, h);
-      const cx = Math.round(p.x / HEAT_CELL);
-      const cy = Math.round(p.y / HEAT_CELL);
+      const world = projectLonLat(Number(e.lng), Number(e.lat));
+      const cx = Math.round((world.x * fit.scale + fit.tx) / HEAT_CELL);
+      const cy = Math.round((world.y * fit.scale + fit.ty) / HEAT_CELL);
       if (cx < -radius || cx >= lw + radius || cy < -radius || cy >= lh + radius) continue;
       for (let ky = 0; ky < size; ky += 1) {
         const gy = cy + ky - radius;
@@ -1519,10 +1592,10 @@ function heatDensity(w, h) {
   let max = 0;
   for (let i = 0; i < grid.length; i += 1) if (grid[i] > max) max = grid[i];
   const canvas = _heat.canvas || document.createElement("canvas");
-  canvas.width = lw;
-  canvas.height = lh;
+  if (canvas.width !== lw || canvas.height !== lh) { canvas.width = lw; canvas.height = lh; }
   const hctx = canvas.getContext("2d");
-  const image = hctx.createImageData(lw, lh);
+  const image = _heatBuf.image || (_heatBuf.image = hctx.createImageData(lw, lh));
+  image.data.fill(0);
   if (max > 0) {
     const lut = heatRamp();
     for (let i = 0; i < grid.length; i += 1) {
@@ -1546,7 +1619,11 @@ function drawHeatmap(ctx, w, h) {
   ctx.save();
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(heat.canvas, adminViewport.panX - heat.panX, adminViewport.panY - heat.panY, heat.canvas.width * HEAT_CELL, heat.canvas.height * HEAT_CELL);
+  // Exact when the view matches; while it moves, the cached density is scaled about the centre and shifted by how far the view has moved (the map's own transform).
+  const r = adminViewport.zoom / heat.zoom;
+  const cx = w / 2;
+  const cy = h / 2;
+  ctx.drawImage(heat.canvas, cx + adminViewport.panX - r * (cx + heat.panX), cy + adminViewport.panY - r * (cy + heat.panY), heat.canvas.width * HEAT_CELL * r, heat.canvas.height * HEAT_CELL * r);
   ctx.restore();
 }
 
@@ -1891,6 +1968,36 @@ function pingVisibleAt(wt, i) {
   if (!tl.range) return true;
   return AdminTools.inRange(tl.mode === "day" ? walkTod(wt)[i] : wt.t[i], tl.range);
 }
+// Drawing geometry per walk, built lazily and reused: the hops where the line breaks (jumps and impossible speeds), the world coordinates (once),
+// and the canvas px for the current view (refilled in place only when the view changes, so panning and hovering allocate nothing per ping).
+function walkGaps(wt) {
+  return wt.gaps || (wt.gaps = AdminTools.implausibleHops(wt));
+}
+function walkXY(wt, fit) {
+  if (!wt.wx) {
+    wt.wx = new Float64Array(wt.n);
+    wt.wy = new Float64Array(wt.n);
+    wt.px = new Float32Array(wt.n);
+    wt.py = new Float32Array(wt.n);
+    wt.box = { minX: 0, maxX: 0, minY: 0, maxY: 0 };
+    for (let i = 0; i < wt.n; i += 1) { const p = projectLonLat(wt.lng[i], wt.lat[i]); wt.wx[i] = p.x; wt.wy[i] = p.y; }
+  }
+  if (wt.pfit !== fit) {
+    let minX = Infinity; let maxX = -Infinity; let minY = Infinity; let maxY = -Infinity;
+    for (let i = 0; i < wt.n; i += 1) {
+      const x = wt.wx[i] * fit.scale + fit.tx;
+      const y = wt.wy[i] * fit.scale + fit.ty;
+      wt.px[i] = x; wt.py[i] = y;
+      if (x < minX) minX = x; if (x > maxX) maxX = x;
+      if (y < minY) minY = y; if (y > maxY) maxY = y;
+    }
+    wt.box.minX = minX; wt.box.maxX = maxX; wt.box.minY = minY; wt.box.maxY = maxY;
+    wt.pfit = fit;
+  }
+  return wt;
+}
+const walkNearScreen = (wt, w, h, pad = 24) => wt.box.maxX >= -pad && wt.box.minX <= w + pad && wt.box.maxY >= -pad && wt.box.minY <= h + pad;
+
 function walkVisible(wt) {
   if (!tl.range) return wt.n > 0;
   for (let i = 0; i < wt.n; i += 1) if (pingVisibleAt(wt, i)) return true;
@@ -2111,6 +2218,7 @@ function setTimelineMode(mode) {
 }
 
 // After a data load or a user change: keep the range inside the new window and redraw the strip.
+let _tlSeenBounds = null; // the day span the strip was last laid out for
 function refreshTimeline() {
   const b = tlBounds();
   if (tl.mode === "timeline" && tl.range) {
@@ -2118,6 +2226,12 @@ function refreshTimeline() {
     else tl.range = { from: Math.max(tl.range.from, b.min), to: Math.min(tl.range.to, b.max) };
   }
   if (!b) { stopPlayback(); tl.head = null; }
+  else if (tl.head != null && _tlSeenBounds && (_tlSeenBounds.min !== b.min || _tlSeenBounds.max !== b.max)) {
+    // The time frame changed under a replay: playback pauses and the playhead goes back into the new span (its start when it fell outside).
+    stopPlayback();
+    tl.head = AdminTools.clampHead(tl.head, tlSpan());
+  }
+  _tlSeenBounds = b;
   syncTimelineUi();
 }
 
@@ -2171,6 +2285,7 @@ const _replayPos = { lat: 0, lng: 0 };
 function drawReplay(ctx, w, h) {
   if (tl.head == null) return;
   const day = tl.mode === "day";
+  const fit = mapFit(w, h);
   ctx.save();
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
@@ -2182,20 +2297,29 @@ function drawReplay(ctx, w, h) {
       if (Number.isNaN(real)) continue;
       const pos = AdminTools.positionAt(wt, real, _replayPos);
       if (!pos) continue;
+      walkXY(wt, fit); // the walk's px arrays for this view (reused; no object per ping)
       const trail = AdminTools.trailRange(wt, real, TL_TRAIL_MS);
       const head = latLngToCanvas(pos.lat, pos.lng, w, h);
       if (trail) {
-        let prev = head;
+        const gaps = walkGaps(wt);
+        let prevX = head.x;
+        let prevY = head.y;
         ctx.strokeStyle = ink;
         ctx.lineWidth = 3;
         for (let i = trail.to; i >= trail.from; i -= 1) {
-          const p = latLngToCanvas(wt.lat[i], wt.lng[i], w, h);
-          ctx.globalAlpha = Math.max(0.1, 1 - (real - wt.t[i]) / TL_TRAIL_MS);
-          ctx.beginPath();
-          ctx.moveTo(prev.x, prev.y);
-          ctx.lineTo(p.x, p.y);
-          ctx.stroke();
-          prev = p;
+          const x = wt.px[i];
+          const y = wt.py[i];
+          // No trail across a break in the route (a GPS jump), only from the playhead to the nearest ping.
+          const jump = gaps[i + 1];
+          if (!jump) {
+            ctx.globalAlpha = Math.max(0.1, 1 - (real - wt.t[i]) / TL_TRAIL_MS);
+            ctx.beginPath();
+            ctx.moveTo(prevX, prevY);
+            ctx.lineTo(x, y);
+            ctx.stroke();
+          }
+          prevX = x;
+          prevY = y;
         }
         ctx.globalAlpha = 1;
       }
@@ -2213,13 +2337,24 @@ function drawReplay(ctx, w, h) {
 
 // ---- "In view" panel: what is inside the visible map and the time range ----
 
-let _inView = { key: "", timer: 0, summary: "" };
-function inViewKey(w, h) {
-  return [w, h, adminViewport.zoom, adminViewport.panX, adminViewport.panY, rangeSignature(), selectedUid || "", tl.mode].join("|");
+let _inView = { timer: 0, w: 0, h: 0, zoom: 0, panX: 0, panY: 0, from: NaN, to: NaN, uid: null, mode: "", locations: null, clicks: null, places: null };
+// Numbers and references only (no string built per frame): is what the panel last counted different from what is on screen now?
+function inViewStale(w, h) {
+  const k = _inView;
+  const r = tl.range;
+  return k.w !== w || k.h !== h || k.zoom !== adminViewport.zoom || k.panX !== adminViewport.panX || k.panY !== adminViewport.panY
+    || k.from !== (r ? r.from : NaN) || k.to !== (r ? r.to : NaN) || k.uid !== selectedUid || k.mode !== tl.mode
+    || k.locations !== allData.locations || k.clicks !== allData.clicks;
 }
+// A trailing debounce: the counts are worked out once the map has been still for 200 ms, never during a drag, pinch or wheel zoom
+// (so the live region is written at most once when things settle, and only if its words changed).
 function scheduleInView() {
-  if (_inView.timer) return;
-  _inView.timer = setTimeout(() => { _inView.timer = 0; refreshInView(); }, 150);
+  clearTimeout(_inView.timer);
+  _inView.timer = setTimeout(() => {
+    _inView.timer = 0;
+    if (mapInMotion()) { scheduleInView(); return; }
+    refreshInView();
+  }, 200);
 }
 
 function refreshInView() {
@@ -2229,16 +2364,21 @@ function refreshInView() {
   if (!canvas || !summaryEl || !list || activePage) return;
   const { width: w, height: h } = canvasCssSize(canvas);
   if (!w || !h) return;
-  _inView.key = `${inViewKey(w, h)}|${allData.locations.length}|${allData.clicks.length}`;
+  const range = tl.range;
+  Object.assign(_inView, { w, h, zoom: adminViewport.zoom, panX: adminViewport.panX, panY: adminViewport.panY, from: range ? range.from : NaN, to: range ? range.to : NaN, uid: selectedUid, mode: tl.mode, locations: allData.locations, clicks: allData.clicks });
   const inside = (p) => p.x >= 0 && p.x <= w && p.y >= 0 && p.y <= h;
+  const fit = mapFit(w, h);
   const people = new Set();
   let walks = 0;
   for (const [uid, { walks: list2 }] of visibleTrackGroups()) {
     for (const walk of list2) {
-      const wt = walkTimes(walk);
+      const wt = walkXY(walkTimes(walk), fit);
+      if (!walkNearScreen(wt, w, h, 0)) continue; // the walk's box is clear of the map: nothing of it is in view
       for (let i = 0; i < wt.n; i += 1) {
         if (!pingVisibleAt(wt, i)) continue;
-        if (inside(latLngToCanvas(wt.lat[i], wt.lng[i], w, h))) { walks += 1; people.add(uid); break; }
+        const x = wt.px[i];
+        const y = wt.py[i];
+        if (x >= 0 && x <= w && y >= 0 && y <= h) { walks += 1; people.add(uid); break; }
       }
     }
   }
@@ -3841,6 +3981,15 @@ async function adminBoot() {
     foldKey();
     phone.addEventListener?.("change", foldKey);
   }
+  const inViewToggle = document.getElementById("adminInViewToggle");
+  inViewToggle?.addEventListener("click", () => {
+    const card = document.getElementById("adminInView");
+    const open = card.classList.toggle("is-open");
+    inViewToggle.setAttribute("aria-expanded", String(open));
+    inViewToggle.setAttribute("aria-label", open ? "Hide busiest places and key" : "Show busiest places and key");
+    inViewToggle.firstElementChild.textContent = open ? "\u25BE" : "\u25B8";
+    syncSheetClearance();
+  });
   document.getElementById("adminInViewPlaces")?.addEventListener("click", (event) => {
     const btn = event.target.closest && event.target.closest("[data-place-key]");
     if (btn) openPlaceSheet(btn.dataset.placeKey);

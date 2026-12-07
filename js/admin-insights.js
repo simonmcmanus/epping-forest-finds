@@ -398,7 +398,11 @@
     if (Number.isFinite(change)) {
       const pct = Math.round(Math.abs(change) * 100);
       const vs = `on the previous ${label || "period"}`;
-      out.push(pct === 0 ? `Active people unchanged ${vs}.` : `Active people ${change > 0 ? "up" : "down"} ${pct}% ${vs}.`);
+      const { value, previous } = kpis.activePeople;
+      // A percentage on a base of a few people overstates a tiny change, so say it in counts.
+      if (pct !== 0 && Number.isFinite(value) && Number.isFinite(previous) && previous < 5) {
+        out.push(`${plural(value, "active person", "active people")}, ${change > 0 ? "up" : "down"} from ${previous} in the previous ${label || "period"}.`);
+      } else out.push(pct === 0 ? `Active people unchanged ${vs}.` : `Active people ${change > 0 ? "up" : "down"} ${pct}% ${vs}.`);
     }
     const slot = punchcard && punchcard.busiestSlot;
     if (slot && slot.value > 0) out.push(`Busiest time: ${WEEKDAYS[slot.weekday]} around ${hourLabel(slot.hour)}.`);

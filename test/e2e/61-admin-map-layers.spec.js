@@ -7,7 +7,7 @@ const BOUNDS = { minLat: 51.595, maxLat: 51.730, minLng: -0.110, maxLng: 0.155 }
 const EMPTY = { type: "FeatureCollection", features: [] };
 const json = (route, status, data) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(data) });
 const at = (min) => new Date(Date.parse("2026-10-22T12:00:00Z") + min * 60000).toISOString();
-const WALK = [[51.640, 0.000], [51.650, 0.020], [51.660, 0.040], [51.670, 0.060], [51.680, 0.080]];
+const WALK = [[51.640, 0.000], [51.642, 0.004], [51.644, 0.008], [51.646, 0.012], [51.648, 0.016]];
 const tracks = () => ({
   locations: WALK.map(([lat, lng], i) => ({ type: "location", uid: "aaaaaaaa-1111", ts: at(i), lat, lng, heading: 0, navTarget: null })),
   clicks: [],
@@ -381,6 +381,8 @@ test.describe("Admin map: Retry stays reachable on a short phone", () => {
 
   test("with the Track details sheet open and a failed layer, Retry is visible, uncovered and clickable", async ({ page }) => {
     let calls = 0;
+    // The short walk is a few pixels at the whole-forest zoom and sits under the timeline strip on this phone: start zoomed in on it, in the clear upper part of the map.
+    await page.addInitScript(() => localStorage.setItem("ff-admin-map-viewport", JSON.stringify({ zoom: 6, panX: 120, panY: -335 })));
     await openAdmin(page, { roads: (route) => { calls += 1; return calls === 1 ? fail500(route) : json(route, 200, ROADS); } });
     const retry = page.getByRole("button", { name: "Retry" });
     await expect(retry).toBeVisible();

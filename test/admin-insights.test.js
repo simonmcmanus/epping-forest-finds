@@ -276,6 +276,14 @@ test("headline sentences are short plain English and skipped when data is missin
   assert.deepEqual(I.headlineInsights({ kpis: { activePeople: { change: null } } }), []);
 });
 
+test("a change on a small base is given as counts, not a percentage", () => {
+  const line = (value, previous, label = "15 days") => I.headlineInsights({ kpis: { activePeople: { value, previous, change: (value - previous) / previous } }, periodLabel: label })[0];
+  assert.equal(line(3, 2), "3 active people, up from 2 in the previous 15 days.");
+  assert.equal(line(1, 2), "1 active person, down from 2 in the previous 15 days.");
+  assert.equal(line(4, 4), "Active people unchanged on the previous 15 days.");
+  assert.equal(line(9, 6), "Active people up 50% on the previous 15 days.");
+});
+
 test("headline hours read as midnight, noon, am and pm, and singular counts agree", () => {
   const line = (hour) => I.headlineInsights({ punchcard: { busiestSlot: { weekday: 0, hour, value: 1 } } })[0];
   assert.equal(line(0), "Busiest time: Mondays around midnight.");

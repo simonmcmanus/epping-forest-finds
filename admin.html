@@ -126,6 +126,9 @@
           <section id="adminInView" class="admin-legend admin-inview" aria-labelledby="adminInViewTitle">
             <h2 id="adminInViewTitle" class="admin-inview-title">In view</h2>
             <p id="adminInViewSummary" class="admin-inview-summary" aria-live="polite"></p>
+            <!-- Phones only: the card is one line (the summary) until this is pressed. -->
+            <button id="adminInViewToggle" class="admin-inview-toggle" type="button" aria-expanded="false" aria-controls="adminInViewMore" aria-label="Show busiest places and key"><span aria-hidden="true">&#9656;</span></button>
+            <div id="adminInViewMore" class="admin-inview-more">
             <ul id="adminInViewPlaces" class="admin-inview-places" aria-label="Busiest places in view"></ul>
             <details id="adminKey" class="admin-key" open>
               <summary>Key</summary>
@@ -139,6 +142,7 @@
                 <div class="admin-legend-track"><span class="admin-track-key admin-track-key-stop" aria-hidden="true"></span>Track stop</div>
               </div>
             </details>
+            </div>
           </section>
 
           <div class="admin-map-layers" role="group" aria-label="Map layers">

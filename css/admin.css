@@ -923,7 +923,7 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 
 /* Any touch screen (coarse pointer), whatever its width, gets 44px tap targets, and so does a phone-width window with a mouse; wide fine-pointer desktops keep --control-h. */
 @media (pointer: coarse), (max-width: 720px) {
-  .admin-btn, .admin-select, .admin-seg-btn, .admin-mode-btn, .admin-track-btn, .admin-map-control, .admin-reports-list button, .admin-reports-listbox summary, .admin-reports-note .admin-layer-retry { min-height: var(--tap); }
+  .admin-btn, .admin-select, .admin-seg-btn, .admin-mode-btn, .admin-track-btn, .admin-map-control, .admin-reports-list button, .admin-reports-listbox summary, .admin-reports-note .admin-layer-retry, .admin-inview-place, .admin-key summary, .tl-mode-btn, .admin-inview-toggle { min-height: var(--tap); }
   .admin-nav-link { min-height: var(--tap); }
   .admin-map-control { min-width: var(--tap); }
   .admin-click-details-close { width: var(--tap); height: var(--tap); top: 4px; right: 4px; }
@@ -1523,21 +1523,44 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 .tl-range::-moz-range-track { background: transparent; height: 44px; }
 .tl-range::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; pointer-events: auto; width: 14px; height: 44px; border-radius: 4px; background: var(--accent); border: 2px solid #fff; cursor: ew-resize; }
 .tl-range::-moz-range-thumb { pointer-events: auto; width: 10px; height: 40px; border-radius: 4px; background: var(--accent); border: 2px solid #fff; cursor: ew-resize; }
+/* Touch: each handle's grab area is 44px wide (the thumb is transparent; the narrow handle is painted inside it). The input reaches 22px past each end of the chart so the
+   handle's centre still lands exactly on the histogram. */
+@media (pointer: coarse), (max-width: 720px) {
+  .tl-range { left: -22px; right: auto; width: calc(100% + 44px); }
+  .tl-range::-webkit-slider-thumb { width: 44px; border: 0; border-radius: 0; background: linear-gradient(var(--accent), var(--accent)) center / 14px 100% no-repeat, linear-gradient(#fff, #fff) center / 18px 100% no-repeat; }
+  .tl-range::-moz-range-thumb { width: 44px; height: 44px; border: 0; border-radius: 0; background: linear-gradient(var(--accent), var(--accent)) center / 14px 100% no-repeat, linear-gradient(#fff, #fff) center / 18px 100% no-repeat; }
+}
 .tl-range:focus-visible { outline: none; }
 .tl-range:focus-visible::-webkit-slider-thumb { outline: 3px solid var(--focus-ring, #fff); outline-offset: 1px; }
 .tl-range:focus-visible::-moz-range-thumb { outline: 3px solid var(--focus-ring, #fff); outline-offset: 1px; }
 @media (max-width: 720px) {
-  .admin-timeline { left: var(--sp-2); right: var(--sp-2); bottom: var(--sp-2); padding: 6px 8px; }
+  /* One compact row (Play, mode, speed, Clear) over a 36px histogram; the clock sits on the histogram. */
+  .admin-timeline { left: var(--sp-2); right: var(--sp-2); bottom: calc(var(--sp-2) + env(safe-area-inset-bottom, 0px)); padding: 6px 8px; gap: 4px; }
+  .tl-controls { flex-wrap: nowrap; gap: 4px; }
   .tl-btn, .tl-select, .tl-mode-btn { min-height: var(--tap); }
-  .tl-chart { height: 40px; }
-  .tl-clock { flex: 1 0 100%; margin-left: 0; }
+  .tl-btn { padding: 0 8px; }
+  .tl-play { min-width: 56px; }
+  .tl-select { flex: 1 1 64px; min-width: 0; }
+  .tl-mode { flex: none; }
+  .tl-mode-btn { padding: 0 6px; }
+  .tl-chart { height: 36px; }
+  .tl-range { height: 36px; }
+  .tl-range::-webkit-slider-runnable-track { height: 36px; }
+  .tl-range::-moz-range-track { height: 36px; }
+  .tl-range::-webkit-slider-thumb { height: 36px; }
+  .tl-range::-moz-range-thumb { height: 36px; }
+  .tl-clock { position: absolute; left: 10px; top: calc(6px + var(--tap) + 6px); margin: 0; padding: 0 4px; border-radius: 3px; background: rgba(0, 0, 0, 0.45); font-size: var(--fs-xs); pointer-events: none; }
+  .tl-btn[hidden] { display: none; }
+  /* A track or tap sheet covers the strip's place, so the strip steps aside while one is open (and the sheet keeps its own clearance). */
+  .admin-map-area:has(.admin-click-details:not([hidden])) .admin-timeline { display: none; }
+  .admin-click-details { --admin-tl: 0px; }
 }
 
 /* --- In view: a compact glass card, top right, with the key folded inside --- */
 .admin-inview { pointer-events: auto; min-width: 190px; max-width: 260px; }
 .admin-inview-title { margin: 0 0 2px; font-size: var(--fs-xs); font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-low); }
 .admin-inview-summary { margin: 0 0 4px; font-size: var(--fs-sm); font-weight: 700; color: var(--text-hi); line-height: 1.35; }
-.admin-inview-places { list-style: none; margin: 0 0 4px; padding: 0; display: grid; gap: 2px; }
+.admin-inview-places { list-style: none; margin: 0 0 4px; padding: 0; display: grid; gap: 4px; }
 .admin-inview-places:empty { display: none; }
 .admin-inview-place { width: 100%; display: flex; justify-content: space-between; gap: 8px; min-height: 28px; padding: 2px 6px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-hi); font: inherit; font-size: var(--fs-xs); text-align: left; cursor: pointer; }
 .admin-inview-place:hover { background: var(--surface-raised); }
@@ -1547,9 +1570,17 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 .admin-key summary { cursor: pointer; font-weight: 700; min-height: 24px; }
 .admin-key-rows { line-height: 1.7; }
 .admin-legend-bubble { background: rgba(245, 158, 11, 0.7); box-shadow: 0 0 0 1.5px #fff; }
+.admin-inview-toggle { display: none; }
 @media (max-width: 720px) {
-  .admin-inview { min-width: 0; max-width: 118px; padding: 4px 6px; }
-  .admin-inview-summary { font-size: var(--fs-xs); }
+  /* A single-line pill ("7 people · 62 walks · 41 taps") that opens into the busiest places and the key. */
+  .admin-map-side { max-width: calc(100% - 192px); }
+  .admin-inview { min-width: 0; max-width: 100%; padding: 0 0 0 8px; display: flex; flex-wrap: wrap; align-items: center; border-radius: 999px; }
+  .admin-inview.is-open { border-radius: var(--radius-md); }
+  .admin-inview-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; margin: 0; }
+  .admin-inview-summary { margin: 0; flex: 1 1 0; min-width: 0; font-size: var(--fs-xs); }
+  .admin-inview-toggle { display: inline-grid; place-items: center; flex: none; min-width: var(--tap); border: 0; background: transparent; color: var(--text-hi); font: inherit; cursor: pointer; }
+  .admin-inview-more { display: none; flex: 1 0 100%; padding: 0 8px 4px 0; }
+  .admin-inview.is-open .admin-inview-more { display: block; }
   .admin-inview-place { padding: 2px 2px; }
 }
 
