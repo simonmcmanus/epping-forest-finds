@@ -67,12 +67,14 @@ test.describe("Admin People", () => {
     await expect(page.locator("#adminPeopleTable tbody tr", { hasText: "bbbbbbbb" }).locator("td").first()).toHaveText("55 minutes ago");
   });
 
-  test("summary chips give people, median active days and the share who came back", async ({ page }) => {
+  test("summary chips give people, median active days and the share active on 2 or more days", async ({ page }) => {
     await openAdmin(page, "#people");
     const chips = page.getByRole("list", { name: "Summary" });
     await expect(chips.locator("li").nth(0)).toContainText("3");
     await expect(chips.locator("li").nth(1)).toContainText("1");
     await expect(chips.locator("li").nth(2)).toContainText("33%");
+    await expect(chips.locator("li").nth(2)).toContainText("Active on 2+ days");
+    await expect(page.getByLabel("Find a person")).toHaveAttribute("placeholder", "Search by id (first characters)");
   });
 
   test("choosing a column heading sorts by it, flips on a second press and says so with aria-sort", async ({ page }) => {
@@ -95,9 +97,36 @@ test.describe("Admin People", () => {
     await expect(personRows(page)).toHaveText(["cccccccc"]);
     await expect(page.getByLabel("Find a person")).toBeFocused();
     await page.getByLabel("Find a person").fill("zz");
-    await expect(page.locator("#adminPeopleTable")).toContainText("No people match");
+    await expect(page.locator("#adminPeopleTable")).toContainText("No people match “zz”.");
     await page.getByLabel("Find a person").fill("");
     await expect(personRows(page)).toHaveCount(3);
+  });
+
+  test("an empty search result has a Clear search button that brings everyone back and keeps the box focused", async ({ page }) => {
+    await openAdmin(page, "#people");
+    await page.getByLabel("Find a person").fill("zz");
+    await page.getByRole("button", { name: "Clear search" }).click();
+    await expect(personRows(page)).toHaveCount(3);
+    await expect(page.getByLabel("Find a person")).toHaveValue("");
+    await expect(page.getByLabel("Find a person")).toBeFocused();
+  });
+
+  test("a segment preset in the address limits the table, names the group and can be cleared", async ({ page }) => {
+    await openAdmin(page, "#people?seg=active");
+    await expect(page.locator(".pp-seg-chip")).toContainText("Active in the last 15 days");
+    await expect(page.locator(".pp-count")).toHaveText("3 people");
+    await page.getByRole("link", { name: /Clear filter/ }).click();
+    await expect(page).toHaveURL(/#people$/);
+    await expect(page.locator(".pp-seg-chip")).toHaveCount(0);
+  });
+
+  test("the people table has a scroll hint on a phone", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 780 });
+    await openAdmin(page, "#people");
+    await expect(page.locator("#adminPeople .ov-scroll-hint")).toBeVisible();
+    await expect(page.locator("#adminPeople .ov-scroll-hint")).toHaveText("Scroll for more →");
+    const sort = await page.locator(".pp-sort").first().boundingBox();
+    expect(sort.height).toBeGreaterThanOrEqual(44);
   });
 
   test("the beta filter narrows the table to beta people", async ({ page }) => {
@@ -151,11 +180,11 @@ test.describe("Admin person profile", () => {
   test("Activity by day is one series with a titled bar per day and a folded table", async ({ page }) => {
     await openAdmin(page, "#people/aaaaaaaa-1");
     const panel = page.getByRole("region", { name: "Activity by day" });
-    await expect(panel.getByRole("img")).toHaveAttribute("aria-label", /Location updates per day over 2 days from 2026-10-20 to 2026-10-21: 8 location updates in all/);
-    await expect(panel.locator("svg title", { hasText: "2026-10-20: 5 location updates" })).toHaveCount(1);
+    await expect(panel.getByRole("img")).toHaveAttribute("aria-label", /Location updates per day over 2 days from 20 Oct to 21 Oct: 8 location updates in all/);
+    await expect(panel.locator("svg title", { hasText: "20 Oct: 5 location updates" })).toHaveCount(1);
     await expect(panel.getByRole("region", { name: "Daily activity figures, scrollable" })).toBeHidden();
     await panel.getByText("Show daily figures").click();
-    await expect(panel.locator("tbody tr").first()).toContainText("2026-10-20");
+    await expect(panel.locator("tbody tr").first()).toContainText("20 Oct");
   });
 
   test("lists walks newest first, places tapped and journeys", async ({ page }) => {
@@ -262,7 +291,7 @@ test.describe("Admin place profile", () => {
     await expect(kpi("People")).toHaveText("3");
     await expect(kpi("Directions started")).toHaveText("0");
     await expect(kpi("Completion")).toHaveText("—");
-    await expect(page.getByRole("region", { name: "Taps by day" }).getByRole("img")).toHaveAttribute("aria-label", /Taps per day over 3 days from 2026-10-20 to 2026-10-22: 3 taps in all/);
+    await expect(page.getByRole("region", { name: "Taps by day" }).getByRole("img")).toHaveAttribute("aria-label", /Taps per day over 3 days from 20 Oct to 22 Oct: 3 taps in all/);
     await expect(page.getByRole("region", { name: "Who tapped it" }).getByRole("link")).toHaveCount(3);
     await expect(page.getByRole("region", { name: "Recent taps" }).locator("li").first()).toContainText("bbbbbbbb");
     await expect(page.locator("#adminFocusChips")).toContainText("Place: Oak");
@@ -388,6 +417,32 @@ test.describe("Admin people and places snapshots", () => {
     await expect(page.getByRole("region", { name: "Who tapped it" })).toBeVisible();
     await settle(page);
     await expect(page).toHaveScreenshot("admin-places-profile.png");
+  });
+
+  test("snapshot: admin people, segment filter (new)", async ({ page }, testInfo) => {
+    await tall(page, testInfo);
+    await openAdmin(page, "#people?seg=new");
+    await expect(page.locator(".pp-seg-chip")).toContainText("New in the last 15 days");
+    await expect(personRows(page)).toHaveCount(3);
+    await settle(page);
+    await expect(page).toHaveScreenshot("admin-people-segment-filter-new.png");
+  });
+
+  test("snapshot: admin people, list with search no match", async ({ page }, testInfo) => {
+    await tall(page, testInfo);
+    await openAdmin(page, "#people");
+    await expect(personRows(page)).toHaveCount(3);
+    await page.getByLabel("Find a person").fill("zz");
+    await expect(page.getByRole("button", { name: "Clear search" })).toBeVisible();
+    await settle(page);
+    await expect(page).toHaveScreenshot("admin-people-list-search-no-match.png");
+  });
+
+  test("snapshot: admin place, unknown", async ({ page }) => {
+    await openAdmin(page, "#places/tree%3Anope");
+    await expect(page.locator("#adminPlaces")).toContainText("This place has no taps in this time frame.");
+    await settle(page);
+    await expect(page).toHaveScreenshot("admin-place-unknown.png");
   });
 
   test("snapshot: admin person, unknown", async ({ page }) => {

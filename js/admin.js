@@ -245,6 +245,7 @@ let viewMode = "tracks"; // "tracks" | "heatmap" (the last map view; the Navigat
 const PAGE_VIEWS = ["overview", "people", "places", "navigation", "community", "beta"];
 const MAP_VIEWS = ["tracks", "heatmap"];
 let activePage = null; // one of PAGE_VIEWS while that page is shown instead of the map
+let routeSeg = ""; // the `?seg=` of `#people?seg=new|returning|active`: the part of the period's people the People table is limited to
 let routeParam = null; // the `<param>` of `#<view>/<param>` (a person's uid, a place key), decoded; null when the route has none
 // The person or place the open profile is about (route `#people/<uid>`, `#places/<key>`). renderFocusChips() draws a chip for each.
 const focus = { uid: null, placeKey: null };
@@ -2412,7 +2413,7 @@ function buildUserList({ reveal = false } = {}) {
 
 // Fade cue: mark the nav row and user strip with cue-start / cue-end while more of them is scrolled out of view at that edge.
 function refreshScrollCues() {
-  for (const el of document.querySelectorAll(".admin-user-list, .admin-nav")) {
+  for (const el of document.querySelectorAll(".admin-user-list, .admin-nav, .pp-table-wrap, .ov-punch-scroll")) {
     if (!el.dataset.cueBound) {
       el.dataset.cueBound = "1";
       el.addEventListener("scroll", refreshScrollCues, { passive: true });
@@ -3087,8 +3088,8 @@ function refreshNavigationView() {
 
 // ---- Overview (the landing page: headlines, KPI tiles and charts) ----
 
-const OV_NEW_COLOUR = "#1f8a4c"; // new people: 4.4:1 on white
-const OV_RETURNING_COLOUR = "#6b93d1"; // returning people: 3.1:1 on white, and lighter than the green
+const OV_NEW_COLOUR = "var(--chart-new)";
+const OV_RETURNING_COLOUR = "var(--chart-returning)";
 const OV_SPARK_W = 100;
 const OV_SPARK_H = 28;
 const WEEKDAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -3116,12 +3117,65 @@ function relativeAgo(ts, now) {
   return `${days} ${days === 1 ? "day" : "days"} ago`;
 }
 
-function overviewInputs(now) {
+// Journeys are derived from the loaded locations and navigation events, which is slow: keep them until either list is replaced.
+let _journeyCache = { locations: null, navigation: null, journeys: null };
+function overviewJourneys() {
   const locations = allData.locations;
+  const navigation = allData.navigation || [];
+  if (_journeyCache.journeys && _journeyCache.locations === locations && _journeyCache.navigation === allData.navigation) return _journeyCache.journeys;
   const journeys = typeof deriveNavJourneys === "function"
-    ? combineNavJourneys(buildExplicitJourneys(allData.navigation || []), deriveNavJourneys(locations))
+    ? combineNavJourneys(buildExplicitJourneys(navigation), deriveNavJourneys(locations))
     : [];
-  return { locations, clicks: adminClickEvents(), journeys, windowDays: loadedDays(), now };
+  _journeyCache = { locations, navigation: allData.navigation, journeys };
+  return journeys;
+}
+
+function overviewInputs(now) {
+  return { locations: allData.locations, clicks: adminClickEvents(), journeys: overviewJourneys(), windowDays: loadedDays(), now };
+}
+
+// The aggregated place list for the whole loaded window, kept while the clicks and journeys it came from are the same arrays.
+let _placesCache = { clicks: null, journeys: null, rows: null };
+function allTopPlaces() {
+  const clicks = adminClickEvents();
+  const journeys = overviewJourneys();
+  if (_placesCache.rows && _placesCache.clicks === clicks && _placesCache.journeys === journeys) return _placesCache.rows;
+  const rows = AdminInsights.topPlaces({ clicks, journeys });
+  _placesCache = { clicks, journeys, rows };
+  return rows;
+}
+
+const OV_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+// "2026-09-23" -> "23 Sep", the one date style on the Overview, People and Places charts and tables.
+function dayShort(day) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(day));
+  return m ? `${Number(m[3])} ${OV_MONTHS[Number(m[2]) - 1]}` : String(day);
+}
+
+// Charts are drawn at the width they are shown at, so their text keeps its CSS size (about 12px) on a phone instead of shrinking with the picture.
+let ovChartWidthUsed = 0;
+function ovChartWidth(hostId) {
+  const host = document.getElementById(hostId);
+  const w = host ? host.clientWidth : 0;
+  ovChartWidthUsed = w;
+  // The host's width less its card padding (2 x 12px on phones, 2 x 18px beyond) and border.
+  const inner = w ? w - (window.matchMedia("(max-width: 720px)").matches ? 26 : 38) : 840;
+  return Math.round(Math.max(240, Math.min(1100, inner)));
+}
+
+// Frame for the per-day charts: fewer date labels and a taller plot when narrow, labels in "23 Sep" style.
+function ovChartFrame(rows, width) {
+  const compact = width < 520;
+  const height = compact ? 230 : 200;
+  const p = { l: 30, r: 10, t: 10, b: 26 };
+  const pw = width - p.l - p.r;
+  const ph = height - p.t - p.b;
+  const band = pw / rows.length;
+  const step = Math.max(1, Math.ceil(rows.length / Math.max(2, Math.floor(pw / 64))));
+  const xLabels = rows.map((r, i) => (i % step === 0
+    ? `<text x="${(p.l + band * (i + 0.5)).toFixed(1)}" y="${height - 8}" text-anchor="middle">${escapeHtml(dayShort(r.day))}</text>` : "")).join("");
+  const grid = (ys) => ys.map((y) => `<line class="nav-grid-line" x1="${p.l}" y1="${y.toFixed(1)}" x2="${width - p.r}" y2="${y.toFixed(1)}"/>`).join("");
+  return { p, pw, ph, band, xLabels, width, height, grid, cx: (i) => p.l + band * (i + 0.5) };
 }
 
 // The change badge. The direction is in the words and the arrow, never in colour alone.
@@ -3132,6 +3186,8 @@ function overviewDelta(item, vs, count = true) {
   if (!Number.isFinite(change)) return { cls: "flat", text: "—", sr: `no comparison with ${vs}` };
   const pct = Math.round(Math.abs(change) * 100);
   if (pct === 0) return { cls: "flat", text: "No change", sr: `no change on ${vs}` };
+  // A tiny base makes a percentage alarming and meaningless (2 to 0 is "100% down"): say what it was instead.
+  if (count && previous < 3) return { cls: "flat", text: `was ${ovCount(previous)}`, sr: `was ${ovCount(previous)} in ${vs}` };
   return change > 0
     ? { cls: "up", text: `▲ ${pct}%`, sr: `up ${pct}% on ${vs}` }
     : { cls: "down", text: `▼ ${pct}%`, sr: `down ${pct}% on ${vs}` };
@@ -3146,15 +3202,16 @@ function overviewSparkline(series) {
   return `<svg class="ov-spark" viewBox="0 0 ${OV_SPARK_W} ${OV_SPARK_H}" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="${d}" fill="none" vector-effect="non-scaling-stroke"/></svg>`;
 }
 
-function overviewKpiTile({ label, item, format, href, vs, trendText, count = true }) {
+function overviewKpiTile({ label, def, item, format, href, vs, trendText, count = true }) {
   const delta = overviewDelta(item, vs, count);
   const peak = Array.isArray(item.spark) && item.spark.length ? Math.max(...item.spark) : 0;
   const trend = item.spark && item.spark.length > 1 ? `<span class="sr-only">Daily trend over ${item.spark.length} days, highest ${ovCount(peak)}${trendText ? ` ${trendText}` : ""}.</span>` : "";
-  return `<li><a class="ov-kpi" href="${escapeHtml(href)}">`
+  return `<li><a class="ov-kpi stat-card" href="${escapeHtml(href)}">`
     + `<span class="ov-kpi-label">${escapeHtml(label)}</span>`
+    + `<span class="ov-kpi-def">${escapeHtml(def)}</span>`
     + `<span class="ov-kpi-value">${escapeHtml(format(item.value))}</span>`
     + `<span class="ov-delta ov-delta-${delta.cls}"><span aria-hidden="true">${escapeHtml(delta.text)}</span><span class="sr-only">${escapeHtml(delta.sr)}</span></span>`
-    + `${overviewSparkline(item.spark)}${trend}</a></li>`;
+    + `${overviewSparkline(item.spark)}${trend}<span class="ov-chevron" aria-hidden="true">→</span></a></li>`;
 }
 
 // A rectangle with only its top corners rounded, anchored on its bottom edge.
@@ -3164,8 +3221,8 @@ function roundedTopPath(x, y, w, h, r) {
 }
 
 // New against returning people per day: stacked, flat on the baseline, rounded at the top, a 2px gap between the segments.
-function overviewPeopleChartSvg(rows) {
-  const { p, ph, band, xLabels, cx, width, grid } = navChartFrame(rows, NAV_SVG_WIDE_W);
+function overviewPeopleChartSvg(rows, chartWidth) {
+  const { p, ph, band, xLabels, cx, width, height, grid } = ovChartFrame(rows, chartWidth);
   const max = Math.max(1, ...rows.map((r) => r.newPeople + r.returningPeople));
   const unit = ph / max;
   const bw = Math.min(26, band * 0.7);
@@ -3173,7 +3230,7 @@ function overviewPeopleChartSvg(rows) {
   const GAP = 2;
   const marks = rows.map((r, i) => {
     const x = cx(i) - bw / 2;
-    const text = `${r.day}: ${ovPlural(r.newPeople, "new person", "new people")}, ${ovPlural(r.returningPeople, "returning person", "returning people")}`;
+    const text = `${dayShort(r.day)}: ${ovPlural(r.newPeople, "new person", "new people")}, ${ovPlural(r.returningPeople, "returning person", "returning people")}`;
     const retH = r.returningPeople * unit;
     const newH = r.newPeople * unit;
     let out = "";
@@ -3192,8 +3249,8 @@ function overviewPeopleChartSvg(rows) {
   }).join("");
   const totalNew = rows.reduce((a, r) => a + r.newPeople, 0);
   const totalReturning = rows.reduce((a, r) => a + r.returningPeople, 0);
-  const label = `People active per day, new and returning, over ${rows.length} day${rows.length === 1 ? "" : "s"} from ${rows[0].day} to ${rows[rows.length - 1].day}: ${ovPlural(totalNew, "new person-day", "new person-days")} and ${ovPlural(totalReturning, "returning person-day", "returning person-days")}.`;
-  return `<svg class="nav-chart" viewBox="0 0 ${width} ${NAV_SVG_H}" role="img" aria-label="${escapeHtml(label)}">`
+  const label = `People active per day, new and returning, over ${rows.length} day${rows.length === 1 ? "" : "s"} from ${dayShort(rows[0].day)} to ${dayShort(rows[rows.length - 1].day)}: ${ovPlural(totalNew, "new person-day", "new person-days")} and ${ovPlural(totalReturning, "returning person-day", "returning person-days")}.`;
+  return `<svg class="nav-chart ov-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeHtml(label)}">`
     + grid([p.t, p.t + ph / 2])
     + `<line class="nav-axis" x1="${p.l}" y1="${base}" x2="${width - p.r}" y2="${base}"/>`
     + `<text x="${p.l - 4}" y="${p.t + 4}" text-anchor="end">${max}</text><text x="${p.l - 4}" y="${base + 4}" text-anchor="end">0</text>`
@@ -3202,12 +3259,12 @@ function overviewPeopleChartSvg(rows) {
 
 const hourShort = (h) => `${h % 12 === 0 ? 12 : h % 12}${h < 12 ? "am" : "pm"}`;
 
-// The 7 x 24 punchcard: one hue, light to dark, empty cells a neutral tint.
+// The 7 x 24 punchcard: one hue, light to dark, empty cells a neutral tint. Drawn at 1:1 in a scrolling region on phones, so its text stays readable.
 function overviewPunchcardSvg(punchcard) {
-  const LEFT = 36;
-  const TOP = 18;
+  const LEFT = 40;
+  const TOP = 20;
   const CELL_W = 22;
-  const CELL_H = 20;
+  const CELL_H = 22;
   const GAP = 2;
   const width = LEFT + 24 * CELL_W;
   const height = TOP + 7 * CELL_H;
@@ -3222,17 +3279,18 @@ function overviewPunchcardSvg(punchcard) {
   for (let w = 0; w < 7; w++) {
     for (let h = 0; h < 24; h++) {
       const v = punchcard.matrix[w][h];
-      const fill = v > 0 ? colour(v) : "#eef1ee";
-      cells += `<rect class="ov-cell" x="${LEFT + h * CELL_W}" y="${TOP + w * CELL_H}" width="${CELL_W - GAP}" height="${CELL_H - GAP}" rx="3" fill="${fill}">${navTitle(`${WEEKDAY_NAMES[w]} ${AdminInsights.hourLabel(h)}: ${ovPlural(v, "person", "people")}`)}</rect>`;
+      cells += `<rect class="ov-cell${v > 0 ? "" : " ov-cell-empty"}" x="${LEFT + h * CELL_W}" y="${TOP + w * CELL_H}" width="${CELL_W - GAP}" height="${CELL_H - GAP}" rx="3"${v > 0 ? ` fill="${colour(v)}"` : ""}>${navTitle(`${WEEKDAY_NAMES[w]} ${AdminInsights.hourLabel(h)}: ${ovPlural(v, "person", "people")}`)}</rect>`;
     }
   }
-  const dayLabels = WEEKDAY_SHORT.map((d, w) => `<text x="${LEFT - 6}" y="${TOP + w * CELL_H + CELL_H / 2 + 3}" text-anchor="end">${d}</text>`).join("");
-  const hourLabels = [0, 3, 6, 9, 12, 15, 18, 21].map((h) => `<text x="${LEFT + h * CELL_W}" y="11">${hourShort(h)}</text>`).join("");
+  const dayLabels = WEEKDAY_SHORT.map((d, w) => `<text x="${LEFT - 6}" y="${TOP + w * CELL_H + CELL_H / 2 + 4}" text-anchor="end">${d}</text>`).join("");
+  const hourLabels = [0, 3, 6, 9, 12, 15, 18, 21].map((h) => `<text x="${LEFT + h * CELL_W}" y="12">${hourShort(h)}</text>`).join("");
   const slot = punchcard.busiestSlot;
   const label = slot
     ? `Activity by weekday and hour. Busiest: ${WEEKDAY_NAMES[slot.weekday]} around ${AdminInsights.hourLabel(slot.hour)}, ${ovPlural(slot.value, "person", "people")}.`
     : "Activity by weekday and hour: no activity.";
-  return `<svg class="nav-chart ov-punchcard" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeHtml(label)}">${hourLabels}${dayLabels}${cells}</svg>`;
+  return `<div class="ov-punch-scroll" tabindex="0" role="region" aria-label="Activity by weekday and hour, scrollable">`
+    + `<svg class="nav-chart ov-punchcard" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeHtml(label)}">${hourLabels}${dayLabels}${cells}</svg></div>`
+    + `<p class="ov-scroll-hint" aria-hidden="true">Scroll for more →</p>`;
 }
 
 function overviewTopSlots(punchcard) {
@@ -3255,7 +3313,7 @@ function overviewPlacesHtml(places) {
   return `<ul class="ov-list">${places.map((p) => `<li><a class="ov-row" href="#places/${escapeHtml(encodeURIComponent(p.key))}">`
     + `<span class="ov-row-main"><span class="ov-row-name">${escapeHtml(p.name)}</span><span class="ov-row-sub">${escapeHtml(upFirst(p.type))}</span>`
     + `<span class="ov-row-bar" aria-hidden="true"><span style="width:${Math.max(3, Math.round((p.taps / top) * 100))}%"></span></span></span>`
-    + `<span class="ov-row-figures"><span>${escapeHtml(ovPlural(p.taps, "tap", "taps"))}</span><span>${escapeHtml(ovPlural(p.people, "person", "people"))}</span></span></a></li>`).join("")}</ul>`;
+    + `<span class="ov-row-figures"><span>${escapeHtml(ovPlural(p.taps, "tap", "taps"))}</span><span>${escapeHtml(ovPlural(p.people, "person", "people"))}</span></span><span class="ov-chevron" aria-hidden="true">→</span></a></li>`).join("")}</ul>`;
 }
 
 function overviewPeopleHtml(people, now) {
@@ -3263,7 +3321,7 @@ function overviewPeopleHtml(people, now) {
   return `<ul class="ov-list">${people.map((p) => `<li><a class="ov-row" href="#people/${escapeHtml(encodeURIComponent(p.uid))}">`
     + `<span class="ov-row-main"><span class="ov-chip"><span class="admin-user-dot" style="background:${userColour(p.uid)}" aria-hidden="true"></span>${escapeHtml(shortUid(p.uid))}</span>`
     + `<span class="ov-row-sub">Last seen ${escapeHtml(relativeAgo(p.lastSeen, now))}</span></span>`
-    + `<span class="ov-row-figures"><span>${escapeHtml(ovPlural(p.activeDays, "active day", "active days"))}</span><span>${escapeHtml(ovPlural(p.walks, "walk", "walks"))}</span><span>${escapeHtml(ovPlural(p.taps, "tap", "taps"))}</span></span></a></li>`).join("")}</ul>`;
+    + `<span class="ov-row-figures"><span>${escapeHtml(ovPlural(p.activeDays, "active day", "active days"))}</span><span>${escapeHtml(ovPlural(p.walks, "walk", "walks"))}</span><span>${escapeHtml(ovPlural(p.taps, "tap", "taps"))}</span></span><span class="ov-chevron" aria-hidden="true">→</span></a></li>`).join("")}</ul>`;
 }
 
 function overviewEmptyHtml(idBase = "adminOverview") {
@@ -3289,23 +3347,23 @@ function overviewHtml(now) {
   const days = AdminInsights.dailyPeople(input);
   const punchcard = AdminInsights.activityPunchcard(input);
   const funnel = AdminInsights.engagementFunnel(input);
-  const places = AdminInsights.topPlaces({ clicks: input.clicks, journeys: input.journeys, limit: 8 });
+  const places = allTopPlaces().slice(0, 6);
   const people = AdminInsights.peopleTable(input)
     .sort((a, b) => b.activeDays - a.activeDays || b.walks - a.walks || b.taps - a.taps || Date.parse(b.lastSeen) - Date.parse(a.lastSeen))
-    .slice(0, 8);
+    .slice(0, 6);
   const period = AdminInsights.periodLabel(kpis.periods.days);
   const vs = `the previous ${period}`;
   const headlines = AdminInsights.headlineInsights({ kpis, punchcard, topPlaces: places, funnel, periodLabel: period });
 
   const minutes = (v) => (v == null ? "—" : `${v < 10 ? Math.round(v * 10) / 10 : Math.round(v)} min`);
   const tiles = [
-    { label: "Active people", item: kpis.activePeople, format: ovCount, href: "#people" },
-    { label: "New people", item: kpis.newPeople, format: ovCount, href: "#people" },
-    { label: "Returning", item: kpis.returningShare, format: (v) => (v == null ? "—" : `${Math.round(v * 100)}%`), href: "#people", trendText: "", count: false },
-    { label: "Walks", item: kpis.walks, format: ovCount, href: "#tracks" },
-    { label: "Taps", item: kpis.taps, format: ovCount, href: "#places" },
-    { label: "Journeys completed", item: kpis.journeysCompleted, format: ovCount, href: "#navigation" },
-    { label: "Median walk", item: kpis.medianWalkMinutes, format: minutes, href: "#tracks", count: false },
+    { label: "Active people", def: "Opened the app in this period", item: kpis.activePeople, format: ovCount, href: "#people?seg=active" },
+    { label: "New people", def: "First seen in this period (within the loaded data)", item: kpis.newPeople, format: ovCount, href: "#people?seg=new" },
+    { label: "Returning", def: "Share who had been active on an earlier day", item: kpis.returningShare, format: (v) => (v == null ? "—" : `${Math.round(v * 100)}%`), href: "#people?seg=returning", trendText: "", count: false },
+    { label: "Walks", def: "Separate outings, split after 30 min breaks", item: kpis.walks, format: ovCount, href: "#tracks" },
+    { label: "Taps", def: "Places tapped on the map", item: kpis.taps, format: ovCount, href: "#places?sort=taps" },
+    { label: "Journeys completed", def: "Directions followed to arrival", item: kpis.journeysCompleted, format: ovCount, href: "#navigation" },
+    { label: "Median walk", def: "Typical length of one walk", item: kpis.medianWalkMinutes, format: minutes, href: "#tracks", count: false },
   ].map((t) => overviewKpiTile({ ...t, vs })).join("");
 
   const swatch = (colour, text) => `<li><span class="nav-swatch" style="background:${colour}"></span>${escapeHtml(text)}</li>`;
@@ -3313,8 +3371,8 @@ function overviewHtml(now) {
   const totalReturning = days.reduce((a, r) => a + r.returningPeople, 0);
   const peopleChart = days.length
     ? `<ul class="nav-legend">${swatch(OV_NEW_COLOUR, `New (${ovCount(totalNew)} person-days)`)}${swatch(OV_RETURNING_COLOUR, `Returning (${ovCount(totalReturning)} person-days)`)}</ul>`
-      + overviewPeopleChartSvg(days)
-      + detailsTable("Show daily figures", navTable("People active per day, new and returning", "Daily people figures, scrollable", ["Day", "New", "Returning"], days.map((r) => [r.day, String(r.newPeople), String(r.returningPeople)])))
+      + overviewPeopleChartSvg(days, ovChartWidth("adminOverviewBody"))
+      + detailsTable("Show daily figures", navTable("People active per day, new and returning", "Daily people figures, scrollable", ["Day", "New", "Returning"], days.map((r) => [dayShort(r.day), String(r.newPeople), String(r.returningPeople)])))
     : `<p class="nav-empty">No people active in this window.</p>`;
 
   const slot = punchcard.busiestSlot;
@@ -3327,9 +3385,9 @@ function overviewHtml(now) {
   return `${partial}`
     + (headlines.length ? `<section class="ov-card ov-headlines" aria-labelledby="ovHeadlinesTitle"><h3 id="ovHeadlinesTitle">What stands out</h3><ul>${headlines.map((h) => `<li><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></svg><span>${escapeHtml(h)}</span></li>`).join("")}</ul></section>` : "")
     + `<ul class="ov-kpis" aria-label="Key figures">${tiles}</ul>`
-    + `<section class="nav-panel ov-people-day" aria-labelledby="ovPeopleDayTitle"><h3 id="ovPeopleDayTitle">People by day</h3><p class="nav-note">Everyone active each day: people on their first day against people who had been before.</p>${peopleChart}</section>`
+    + `<section class="nav-panel ov-people-day" aria-labelledby="ovPeopleDayTitle"><h3 id="ovPeopleDayTitle">People by day</h3><p class="nav-note">Everyone active each day. New: first day we saw them in the loaded data. Returning: seen on an earlier day.</p>${peopleChart}</section>`
     + `<div class="ov-two">`
-    + `<section class="nav-panel" aria-labelledby="ovWhenTitle"><h3 id="ovWhenTitle">When people use it</h3><p class="nav-note">${escapeHtml(caption)}</p>${overviewPunchcardSvg(punchcard)}${slotsTable}</section>`
+    + `<section class="nav-panel" aria-labelledby="ovWhenTitle"><h3 id="ovWhenTitle">When people use it</h3><p class="nav-note">${escapeHtml(caption)} Each cell counts the different people active in that hour across the whole window.</p>${overviewPunchcardSvg(punchcard)}${slotsTable}</section>`
     + `<section class="nav-panel" aria-labelledby="ovFunnelTitle"><h3 id="ovFunnelTitle">From opening to arriving</h3>${overviewFunnelHtml(funnel)}</section>`
     + `</div><div class="ov-two">`
     + `<section class="nav-panel" aria-labelledby="ovPlacesTitle"><div class="ov-panel-head"><h3 id="ovPlacesTitle">Most tapped places</h3><a class="ov-see-all" href="#places">See all places <span aria-hidden="true">→</span></a></div>${overviewPlacesHtml(places)}</section>`
@@ -3349,6 +3407,7 @@ function refreshOverview() {
   const now = Date.now();
   body.innerHTML = overviewHtml(now);
   bindLonger("adminOverviewLonger");
+  refreshScrollCues();
   const sub = document.getElementById("adminOverviewSub");
   if (sub) {
     const days = loadedDays();
@@ -3363,7 +3422,7 @@ function refreshOverview() {
 // AdminInsights over the loaded (time frame and beta filtered) data, so they follow the same filters as Overview.
 
 const ppState = {
-  people: { key: "lastSeen", dir: "desc", search: "", rows: [], now: 0 },
+  people: { key: "lastSeen", dir: "desc", search: "", rows: [], now: 0, segSet: null },
   places: { key: "taps", dir: "desc", search: "", type: "", rows: [], now: 0 },
 };
 
@@ -3451,32 +3510,56 @@ function peopleRowHtml(r, now) {
     + `<td>${r.beta ? betaBadge : ""}</td></tr>`;
 }
 
+const noMatch = (what, search, kind) => `<div class="ov-none pp-nomatch" role="status"><p>No ${what} match${search ? ` “${escapeHtml(search)}”` : ""}.</p>`
+  + `${search ? `<button type="button" class="admin-btn" data-clear-search="${kind}">Clear search</button>` : ""}</div>`;
+
 function peopleTableHtml() {
   const st = ppState.people;
-  const prefix = st.search.trim().toLowerCase();
-  const rows = ppSortedRows(st.rows.filter((r) => !prefix || String(r.uid).toLowerCase().startsWith(prefix)), PEOPLE_COLUMNS, st, (r) => r.uid);
-  if (!rows.length) return `<p class="nav-empty ov-none" role="status">No people match “${escapeHtml(st.search.trim())}”.</p>`;
+  const search = st.search.trim();
+  const prefix = search.toLowerCase();
+  const rows = ppSortedRows(st.rows.filter((r) => (!st.segSet || st.segSet.has(r.uid)) && (!prefix || String(r.uid).toLowerCase().startsWith(prefix))), PEOPLE_COLUMNS, st, (r) => r.uid);
+  if (!rows.length) return noMatch("people", search, "people");
   return `<div class="pp-table-wrap" tabindex="0" role="region" aria-label="People, scrollable"><table class="pp-table"><caption class="sr-only">People active in this time frame, ${rows.length} shown</caption>`
-    + `${ppHeader(PEOPLE_COLUMNS, st)}<tbody>${rows.map((r) => peopleRowHtml(r, st.now)).join("")}</tbody></table></div>`;
+    + `${ppHeader(PEOPLE_COLUMNS, st)}<tbody>${rows.map((r) => peopleRowHtml(r, st.now)).join("")}</tbody></table></div>`
+    + `<p class="ov-scroll-hint" aria-hidden="true">Scroll for more →</p>`;
 }
 
 function ppChips(items) {
-  return `<ul class="pp-chips" aria-label="Summary">${items.map(([label, value]) => `<li><span class="pp-chip-value">${escapeHtml(value)}</span><span class="pp-chip-label">${escapeHtml(label)}</span></li>`).join("")}</ul>`;
+  return `<ul class="pp-chips" aria-label="Summary">${items.map(([label, value]) => `<li class="stat-card"><span class="pp-chip-value">${escapeHtml(value)}</span><span class="pp-chip-label">${escapeHtml(label)}</span></li>`).join("")}</ul>`;
 }
 
+const SEGMENTS = {
+  new: (period) => `New in the last ${period}`,
+  returning: (period) => `Returning in the last ${period}`,
+  active: (period) => `Active in the last ${period}`,
+};
+
 function peopleListHtml(now) {
-  const rows = AdminInsights.peopleTable(overviewInputs(now));
-  ppState.people.rows = rows;
-  ppState.people.now = now;
+  const input = overviewInputs(now);
+  const rows = AdminInsights.peopleTable(input);
+  const st = ppState.people;
+  st.rows = rows;
+  st.now = now;
+  st.segSet = null;
   if (!rows.length) return overviewEmptyHtml("adminPeople");
+  let segChip = "";
+  if (SEGMENTS[routeSeg]) {
+    const segments = AdminInsights.peopleSegments(input);
+    st.segSet = segments[routeSeg];
+    const count = rows.filter((r) => st.segSet.has(r.uid)).length;
+    const text = SEGMENTS[routeSeg](AdminInsights.periodLabel(segments.periodDays));
+    segChip = `<p class="pp-filter"><span class="admin-chip pp-seg-chip"><span>${escapeHtml(text)}</span>`
+      + `<a class="admin-chip-x" href="#people" aria-label="Clear filter: ${escapeHtml(text)}">×</a></span>`
+      + `<span class="pp-count" role="status">${ovPlural(count, "person", "people")}</span></p>`;
+  }
   const returning = rows.filter((r) => r.activeDays > 1).length;
   const chips = ppChips([
     ["People", ovCount(rows.length)],
     ["Median active days", String(Math.round(ppMedian(rows.map((r) => r.activeDays)) * 10) / 10)],
-    ["Came back on another day", `${Math.round((returning / rows.length) * 100)}%`],
+    ["Active on 2+ days", `${Math.round((returning / rows.length) * 100)}%`],
   ]);
-  return `${chips}<div class="pp-tools"><label class="pp-search" for="adminPeopleSearch"><span>Find a person</span>`
-    + `<input id="adminPeopleSearch" type="search" class="admin-select" autocomplete="off" spellcheck="false" placeholder="Start of their id" value="${escapeHtml(ppState.people.search)}"></label></div>`
+  return `${chips}${segChip}<div class="pp-tools"><label class="pp-search" for="adminPeopleSearch"><span>Find a person</span>`
+    + `<input id="adminPeopleSearch" type="search" class="admin-select" autocomplete="off" spellcheck="false" placeholder="Search by id (first characters)" value="${escapeHtml(st.search)}"></label></div>`
     + `<div id="adminPeopleTable" class="ov-card pp-card">${peopleTableHtml()}</div>`;
 }
 
@@ -3493,9 +3576,9 @@ function ppFillDays(rows, keys) {
   return out;
 }
 
-function ppDayBarsSvg(rows, key, unitOne, unitMany, lead) {
+function ppDayBarsSvg(rows, key, unitOne, unitMany, lead, hostId) {
   if (!rows.length) return "";
-  const { p, ph, band, xLabels, cx, width, grid } = navChartFrame(rows, NAV_SVG_WIDE_W);
+  const { p, ph, band, xLabels, cx, width, height, grid } = ovChartFrame(rows, ovChartWidth(hostId));
   const max = Math.max(1, ...rows.map((r) => r[key]));
   const bw = Math.min(26, band * 0.7);
   const base = p.t + ph;
@@ -3503,19 +3586,19 @@ function ppDayBarsSvg(rows, key, unitOne, unitMany, lead) {
   const marks = rows.map((r, i) => {
     const h = (r[key] / max) * ph;
     const x = cx(i) - bw / 2;
-    const text = `${r.day}: ${ovPlural(r[key], unitOne, unitMany)}`;
+    const text = `${dayShort(r.day)}: ${ovPlural(r[key], unitOne, unitMany)}`;
     return (h > 0 ? `<path class="ov-bar-new" d="${roundedTopPath(x, base - h, bw, h, 4)}"/>` : "")
       + `<rect class="ov-hit" x="${(cx(i) - band / 2).toFixed(1)}" y="${p.t}" width="${band.toFixed(1)}" height="${ph}">${navTitle(text)}</rect>`;
   }).join("");
-  const label = `${lead} per day over ${rows.length} day${rows.length === 1 ? "" : "s"} from ${rows[0].day} to ${rows[rows.length - 1].day}: ${ovPlural(total, unitOne, unitMany)} in all, most in one day ${ovCount(max)}.`;
-  return `<svg class="nav-chart" viewBox="0 0 ${width} ${NAV_SVG_H}" role="img" aria-label="${escapeHtml(label)}">`
+  const label = `${lead} per day over ${rows.length} day${rows.length === 1 ? "" : "s"} from ${dayShort(rows[0].day)} to ${dayShort(rows[rows.length - 1].day)}: ${ovPlural(total, unitOne, unitMany)} in all, most in one day ${ovCount(max)}.`;
+  return `<svg class="nav-chart ov-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeHtml(label)}">`
     + grid([p.t, p.t + ph / 2])
     + `<line class="nav-axis" x1="${p.l}" y1="${base}" x2="${width - p.r}" y2="${base}"/>`
     + `<text x="${p.l - 4}" y="${p.t + 4}" text-anchor="end">${max}</text><text x="${p.l - 4}" y="${base + 4}" text-anchor="end">0</text>`
     + `${marks}${xLabels}</svg>`;
 }
 
-const ppKpis = (items) => `<ul class="pp-kpis" aria-label="Key figures">${items.map(([label, value]) => `<li class="pp-kpi"><span class="ov-kpi-label">${escapeHtml(label)}</span><span class="ov-kpi-value">${escapeHtml(value)}</span></li>`).join("")}</ul>`;
+const ppKpis = (items) => `<ul class="pp-kpis" aria-label="Key figures">${items.map(([label, value]) => `<li class="pp-kpi stat-card"><span class="ov-kpi-label">${escapeHtml(label)}</span><span class="ov-kpi-value">${escapeHtml(value)}</span></li>`).join("")}</ul>`;
 const ppBack = (href, text) => `<a class="pp-back" href="${href}"><span aria-hidden="true">←</span> ${escapeHtml(text)}</a>`;
 const ppPanel = (id, title, inner) => `<section class="nav-panel" aria-labelledby="${id}"><h3 id="${id}">${escapeHtml(title)}</h3>${inner}</section>`;
 const ppNone = (text) => `<p class="nav-empty ov-none">${escapeHtml(text)}</p>`;
@@ -3530,20 +3613,20 @@ function personProfileHtml(uid, now) {
   const r = prof.row;
   const head = `${ppBack("#people", "All people")}<header class="pp-head"><h3 class="pp-name">${personChip(uid)}${r.beta ? betaBadge : ""}</h3>`
     + `<p class="pp-sub">First seen ${escapeHtml(dateTimeText(r.firstSeen))}. Last seen ${escapeHtml(relativeAgo(r.lastSeen, now))}.</p>`
-    + `<p class="pp-id">Full id <code>${escapeHtml(uid)}</code></p></header>`;
+    + `<p class="pp-id">Anonymous id <code>${escapeHtml(uid)}</code></p></header>`;
   const kpis = ppKpis([
     ["Active days", ovCount(r.activeDays)], ["Walks", ovCount(r.walks)], ["Time in app", durationText(r.minutes)],
     ["Distance", distanceText(r.distanceM)], ["Taps", ovCount(r.taps)], ["Journeys arrived / started", `${r.journeysArrived} / ${r.journeysStarted}`],
   ]);
   const days = ppFillDays(prof.byDay, ["pings", "taps"]);
   const chart = days.length && days.some((d) => d.pings)
-    ? ppDayBarsSvg(days, "pings", "location update", "location updates", "Location updates")
-      + detailsTable("Show daily figures", navTable("Activity by day", "Daily activity figures, scrollable", ["Day", "Location updates", "Taps"], prof.byDay.map((d) => [d.day, String(d.pings), String(d.taps)])))
-    : ppNone("No location updates in this time frame.") + (prof.byDay.length ? detailsTable("Show daily figures", navTable("Activity by day", "Daily activity figures, scrollable", ["Day", "Location updates", "Taps"], prof.byDay.map((d) => [d.day, String(d.pings), String(d.taps)]))) : "");
+    ? ppDayBarsSvg(days, "pings", "location update", "location updates", "Location updates", "adminPeopleBody")
+      + detailsTable("Show daily figures", navTable("Activity by day", "Daily activity figures, scrollable", ["Day", "Location updates", "Taps"], prof.byDay.map((d) => [dayShort(d.day), String(d.pings), String(d.taps)])))
+    : ppNone("No location updates in this time frame.") + (prof.byDay.length ? detailsTable("Show daily figures", navTable("Activity by day", "Daily activity figures, scrollable", ["Day", "Location updates", "Taps"], prof.byDay.map((d) => [dayShort(d.day), String(d.pings), String(d.taps)]))) : "");
   const walks = prof.walks.length
     ? `<ul class="ov-list pp-list">${[...prof.walks].reverse().map((w) => `<li class="pp-item"><span class="ov-row-main"><span class="ov-row-name">${escapeHtml(dateTimeText(w.start))}</span>`
       + `<span class="ov-row-sub">${escapeHtml(durationText(w.minutes))} · ${escapeHtml(distanceText(w.distanceM))} · ${ovPlural(w.pings, "location update", "location updates")}</span></span>`
-      + `<button type="button" class="admin-btn" data-show-walk data-uid="${escapeHtml(uid)}" data-start="${escapeHtml(w.start)}" data-end="${escapeHtml(w.end)}" aria-label="Show the walk on ${escapeHtml(dateTimeText(w.start))} on the map">Show on map</button></li>`).join("")}</ul>`
+      + `<button type="button" class="pp-link-btn" data-show-walk data-uid="${escapeHtml(uid)}" data-start="${escapeHtml(w.start)}" data-end="${escapeHtml(w.end)}" aria-label="Show the walk on ${escapeHtml(dateTimeText(w.start))} on the map">Show on map</button></li>`).join("")}</ul>`
     : ppNone("No walks with a location in this time frame.");
   const places = prof.places.length
     ? `<ul class="ov-list">${prof.places.map((p) => `<li><a class="ov-row" href="${escapeHtml(placeHref(p.key))}"><span class="ov-row-main"><span class="ov-row-name">${escapeHtml(p.name)}</span><span class="ov-row-sub">${escapeHtml(upFirst(p.type))}</span></span>`
@@ -3573,13 +3656,14 @@ function placesTableHtml() {
   const needle = st.search.trim().toLowerCase();
   const top = Math.max(1, ...st.rows.map((r) => r.taps));
   const rows = ppSortedRows(st.rows.filter((r) => (!st.type || r.type === st.type) && (!needle || r.name.toLowerCase().includes(needle))), PLACES_COLUMNS, st, (r) => r.key);
-  if (!rows.length) return `<p class="nav-empty ov-none" role="status">No places match.</p>`;
+  if (!rows.length) return noMatch("places", st.search.trim(), "places");
   return `<div class="pp-table-wrap" tabindex="0" role="region" aria-label="Places, scrollable"><table class="pp-table"><caption class="sr-only">Places tapped in this time frame, ${rows.length} shown</caption>`
-    + `${ppHeader(PLACES_COLUMNS, st)}<tbody>${rows.map((r) => placeRowHtml(r, st.now, top)).join("")}</tbody></table></div>`;
+    + `${ppHeader(PLACES_COLUMNS, st)}<tbody>${rows.map((r) => placeRowHtml(r, st.now, top)).join("")}</tbody></table></div>`
+    + `<p class="ov-scroll-hint" aria-hidden="true">Scroll for more →</p>`;
 }
 
 function placesListHtml(now) {
-  const rows = AdminInsights.topPlaces({ clicks: adminClickEvents(), journeys: overviewInputs(now).journeys });
+  const rows = allTopPlaces();
   const st = ppState.places;
   st.rows = rows;
   st.now = now;
@@ -3589,15 +3673,14 @@ function placesListHtml(now) {
   const taps = rows.reduce((a, r) => a + r.taps, 0);
   const chips = ppChips([["Places tapped", ovCount(rows.length)], ["Taps", ovCount(taps)], ["Types", ovCount(types.length)]]);
   return `${chips}<div class="pp-tools"><label class="pp-search" for="adminPlacesSearch"><span>Find a place</span>`
-    + `<input id="adminPlacesSearch" type="search" class="admin-select" autocomplete="off" spellcheck="false" placeholder="Name" value="${escapeHtml(st.search)}"></label>`
+    + `<input id="adminPlacesSearch" type="search" class="admin-select" autocomplete="off" spellcheck="false" placeholder="Search by place name" value="${escapeHtml(st.search)}"></label>`
     + `<label class="pp-search" for="adminPlacesType"><span>Type</span><select id="adminPlacesType" class="admin-select"><option value="">All types</option>`
     + `${types.map((t) => `<option value="${escapeHtml(t)}"${st.type === t ? " selected" : ""}>${escapeHtml(upFirst(t))}</option>`).join("")}</select></label></div>`
     + `<div id="adminPlacesTable" class="ov-card pp-card">${placesTableHtml()}</div>`;
 }
 
 function placeProfileHtml(key, now) {
-  const input = overviewInputs(now);
-  const prof = AdminInsights.placeProfile(key, { clicks: adminClickEvents(), journeys: input.journeys });
+  const prof = AdminInsights.placeProfile(key, { clicks: adminClickEvents(), journeys: overviewJourneys() });
   if (!prof) return ppUnknownHtml("#places", "All places", "This place has no taps in this time frame.");
   const s = prof.summary;
   const completion = s.journeysStarted > 0 ? `${Math.round((s.journeysArrived / s.journeysStarted) * 100)}%` : "—";
@@ -3605,8 +3688,8 @@ function placeProfileHtml(key, now) {
     + `<p class="pp-sub">${escapeHtml(upFirst(s.type))}. Last tapped ${escapeHtml(relativeAgo(s.lastTs, now))}.</p>`
     + `${ppFinite(Number(s.lat)) && s.lat != null && s.lng != null ? `<p><button type="button" class="admin-btn" data-show-place="${escapeHtml(key)}">Show on map</button></p>` : ""}</header>`;
   const kpis = ppKpis([["Taps", ovCount(s.taps)], ["People", ovCount(s.people)], ["Directions started", ovCount(s.journeysStarted)], ["Arrived", ovCount(s.journeysArrived)], ["Completion", completion]]);
-  const rowsTable = prof.byDay.map((d) => [d.day, String(d.taps), String(d.people)]);
-  const chart = ppDayBarsSvg(ppFillDays(prof.byDay, ["taps", "people"]), "taps", "tap", "taps", "Taps")
+  const rowsTable = prof.byDay.map((d) => [dayShort(d.day), String(d.taps), String(d.people)]);
+  const chart = ppDayBarsSvg(ppFillDays(prof.byDay, ["taps", "people"]), "taps", "tap", "taps", "Taps", "adminPlacesBody")
     + detailsTable("Show daily figures", navTable("Taps by day", "Daily tap figures, scrollable", ["Day", "Taps", "People"], rowsTable));
   const who = `<ul class="ov-list">${prof.people.map((p) => `<li><a class="ov-row" href="${escapeHtml(personHref(p.uid))}"><span class="ov-row-main">${personChip(p.uid)}<span class="ov-row-sub">Last tapped ${escapeHtml(relativeAgo(p.lastTs, now))}</span></span>`
     + `<span class="ov-row-figures"><span>${escapeHtml(ovPlural(p.taps, "tap", "taps"))}</span></span></a></li>`).join("")}</ul>`;
@@ -3633,6 +3716,7 @@ function refreshInsightPage(pageId, bodyId, subId, listHtml, profileHtml, param,
       : `Every place tapped over ${phrase}${betaOnly ? ", for beta users" : ""}. Choose a heading to sort, or a place to see who tapped it.`;
   }
   bindLonger(`${pageId}Longer`);
+  refreshScrollCues();
   if (hadSearchFocus) {
     const input = document.getElementById(searchId);
     if (input) { input.focus(); if (caret != null) input.setSelectionRange(caret, caret); }
@@ -3652,8 +3736,17 @@ function bindInsightPages() {
     ["adminPlacesBody", "places", "adminPlacesTable", placesTableHtml, "adminPlacesSearch"],
   ]) {
     const body = document.getElementById(bodyId);
-    const redraw = () => { const host = document.getElementById(tableId); if (host) host.innerHTML = tableHtml(); };
+    const redraw = () => { const host = document.getElementById(tableId); if (host) host.innerHTML = tableHtml(); refreshScrollCues(); };
     body.addEventListener("click", (event) => {
+      const clear = event.target.closest("button[data-clear-search]");
+      if (clear) {
+        ppState[name].search = "";
+        const box = document.getElementById(searchId);
+        if (box) { box.value = ""; box.focus(); }
+        redraw();
+        refreshScrollCues();
+        return;
+      }
       const sort = event.target.closest("button[data-sort]");
       if (sort) {
         const st = ppState[name];
@@ -3685,7 +3778,7 @@ function renderFocusChips() {
   const items = [];
   if (focus.uid) items.push({ text: `Person ${shortUid(focus.uid)}`, back: "#people", clear: "Clear person, back to all people" });
   if (focus.placeKey) {
-    const place = AdminInsights.topPlaces({ clicks: adminClickEvents() }).find((p) => p.key === focus.placeKey);
+    const place = allTopPlaces().find((p) => p.key === focus.placeKey);
     items.push({ text: `Place: ${place ? place.name : focus.placeKey.replace(/^[^:]*:/, "")}`, back: "#places", clear: "Clear place, back to all places" });
   }
   for (const item of items) {
@@ -3920,7 +4013,7 @@ async function adminBoot() {
     refreshScrollCues();
     const route = parseRoute();
     if (route.alias) history.replaceState(null, "", `${location.pathname}${location.search}#${route.view}`);
-    applyView(route.view, { focusHeading: PAGE_VIEWS.includes(route.view), param: route.param });
+    applyView(route.view, { focusHeading: PAGE_VIEWS.includes(route.view), param: route.param, seg: route.seg, sort: route.sort });
     requestAnimationFrame(render);
   }
 
@@ -4014,7 +4107,6 @@ async function adminBoot() {
   };
   const mapArea = document.querySelector(".admin-map-area");
   const sidebar = document.querySelector(".admin-sidebar");
-  const filterTitle = document.getElementById("adminFilterTitle");
   // Pages sit beside the map area, never over it: the map area is hidden while one is shown. The Users list is the map's
   // user filter, so only the map shows it. The filters bar (time frame, audience) is for every page except Community and Beta.
   const PAGES = {
@@ -4030,23 +4122,29 @@ async function adminBoot() {
   // One route parser: `#<view>` or `#<view>/<param>`. `#stats` (the retired Stats page) is an alias for Overview.
   // An empty or unknown hash is Overview. The param is decoded; a malformed one is kept as typed.
   function parseRoute(hash = location.hash) {
-    const raw = String(hash || "").replace(/^#/, "");
+    let raw = String(hash || "").replace(/^#/, "");
+    const mark = raw.indexOf("?");
+    const query = new URLSearchParams(mark === -1 ? "" : raw.slice(mark + 1));
+    if (mark !== -1) raw = raw.slice(0, mark);
     const slash = raw.indexOf("/");
     const name = slash === -1 ? raw : raw.slice(0, slash);
     let param = slash === -1 ? "" : raw.slice(slash + 1);
     try { param = decodeURIComponent(param); } catch { /* keep as typed */ }
     if (name === "stats") return { view: "overview", param: null, alias: true };
     if (!ROUTE_VIEWS.includes(name)) return { view: "overview", param: null };
-    return { view: name, param: param || null };
+    const seg = name === "people" && !param && SEGMENTS[query.get("seg")] ? query.get("seg") : "";
+    return { view: name, param: param || null, seg, sort: name === "places" && !param ? query.get("sort") || "" : "" };
   }
   const currentView = () => activePage || viewMode;
-  const routeHash = (name, param) => `#${name}${param ? `/${encodeURIComponent(param)}` : ""}`;
+  const routeHash = (name, param, seg = "", sort = "") => `#${name}${param ? `/${encodeURIComponent(param)}` : ""}${seg ? `?seg=${encodeURIComponent(seg)}` : sort ? `?sort=${encodeURIComponent(sort)}` : ""}`;
 
   // Show one view: a page (map area hidden, tap details closed) or a map view. Entering Community or Beta loads its data.
   // The People and Places pages read `routeParam` (a uid or place key) and set `focus`, which the filter chips show.
-  function applyView(name, { focusHeading = false, param = null } = {}) {
+  function applyView(name, { focusHeading = false, param = null, seg = "", sort = "" } = {}) {
     const wasPage = activePage;
     routeParam = param;
+    routeSeg = seg;
+    if (name === "places" && sort === "taps") { ppState.places.key = "taps"; ppState.places.dir = "desc"; }
     // Leaving a page hides its focused heading: decide before hiding (browsers fix focus up at different times), then hand it to the matching view button.
     const lostFocus = wasPage && PAGES[wasPage].el.contains(document.activeElement);
     if (PAGES[name]) {
@@ -4091,7 +4189,7 @@ async function adminBoot() {
   // Moves go through the hash so the browser's Back and Forward restore the view.
   function goToView(name, param = null, opts = {}) {
     applyView(name, { ...opts, param });
-    const target = routeHash(name, param);
+    const target = routeHash(name, param, opts.seg, opts.sort);
     if (location.hash !== target && !(name === "overview" && !param && !location.hash)) location.hash = target;
   }
   function resetView() {
@@ -4100,7 +4198,6 @@ async function adminBoot() {
   }
   function setActiveView(name) {
     const onMap = !PAGES[name];
-    filterTitle.textContent = onMap ? "Map" : PAGES[name].label;
     // The Map link returns to the map view last used.
     navLinks.map.setAttribute("href", `#${onMap ? name : viewMode}`);
     for (const [key, link] of Object.entries(navLinks)) {
@@ -4125,15 +4222,15 @@ async function adminBoot() {
     const route = parseRoute(link.getAttribute("href"));
     event.preventDefault();
     const next = route.alias ? { ...route, param: null } : route;
-    const same = next.view === currentView() && next.param === routeParam;
+    const same = next.view === currentView() && next.param === routeParam && (next.seg || "") === routeSeg;
     if (same) { if (PAGES[next.view]) document.getElementById(PAGES[next.view].title).focus({ preventScroll: true }); return; }
-    goToView(next.view, next.param, { focusHeading: PAGE_VIEWS.includes(next.view) });
+    goToView(next.view, next.param, { focusHeading: PAGE_VIEWS.includes(next.view), seg: next.seg, sort: next.sort });
   });
   window.addEventListener("hashchange", () => {
     if (adminApp.hidden) return;
     const route = parseRoute();
     if (route.alias) history.replaceState(null, "", `${location.pathname}${location.search}#${route.view}`);
-    if (route.view !== currentView() || route.param !== routeParam) applyView(route.view, { focusHeading: PAGE_VIEWS.includes(route.view), param: route.param });
+    if (route.view !== currentView() || route.param !== routeParam || (route.seg || "") !== routeSeg) applyView(route.view, { focusHeading: PAGE_VIEWS.includes(route.view), param: route.param, seg: route.seg, sort: route.sort });
   });
   overviewActions.changeWindow = (value) => changeWindow(value);
   bindInsightPages();
@@ -4731,7 +4828,17 @@ async function adminBoot() {
     if (event.key === "Escape" && !adminApp.hidden) closeClickDetails();
   });
 
-  window.addEventListener("resize", () => { invalidateMapFit(); refreshScrollCues(); scheduleRender(); });
+  let chartResizeTimer = 0;
+  window.addEventListener("resize", () => {
+    invalidateMapFit(); refreshScrollCues(); scheduleRender();
+    // Charts are drawn at their shown width: draw them again once the width has settled.
+    clearTimeout(chartResizeTimer);
+    chartResizeTimer = setTimeout(() => {
+      const host = document.querySelector(".admin-page:not([hidden]) .admin-overview-body");
+      if (!host || !ovChartWidthUsed || Math.abs(host.clientWidth - ovChartWidthUsed) < 8) return;
+      refreshOverview(); refreshPeople(); refreshPlaces();
+    }, 150);
+  });
 
   // Auto-refresh every 5 minutes
   // (skipped while the tab is hidden; coming back to a tab whose data is older than that refreshes it once)

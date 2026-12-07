@@ -62,13 +62,35 @@ test.describe("Admin Overview", () => {
       await expect(tile(page, label).locator(".ov-delta [aria-hidden]")).toHaveText(delta);
       await expect(tile(page, label).locator(".ov-delta .sr-only")).toHaveText(spoken);
     };
-    await check("Active people", "3", "▲ 50%", "up 50% on the previous 15 days");
+    await check("Active people", "3", "was 2", "was 2 in the previous 15 days"); // a tiny base reads "was N", never a percentage
     await check("New people", "2", "No change", "no change on the previous 15 days");
     await check("Returning", "33%", "—", "no comparison with the previous 15 days"); // a share has no "New"
-    await check("Walks", "4", "▲ 100%", "up 100% on the previous 15 days");
+    await check("Walks", "4", "was 2", "was 2 in the previous 15 days");
     await check("Taps", "3", "New", "new, none in the previous 15 days");
     await check("Journeys completed", "0", "—", "no comparison with the previous 15 days");
     await expect(tile(page, "Active people").locator("svg.ov-spark")).toHaveAttribute("aria-hidden", "true");
+  });
+
+  test("every KPI tile says in a line what it counts, and tells you it opens something", async ({ page }) => {
+    await openAdmin(page);
+    await expect(tile(page, "Returning").locator(".ov-kpi-def")).toHaveText("Share who had been active on an earlier day");
+    await expect(tile(page, "New people").locator(".ov-kpi-def")).toHaveText("First seen in this period (within the loaded data)");
+    await expect(tile(page, "Walks").locator(".ov-kpi-def")).toHaveText("Separate outings, split after 30 min breaks");
+    await expect(page.locator("#adminOverview .ov-kpi .ov-kpi-def")).toHaveCount(7);
+    await expect(page.locator("#adminOverview .ov-kpi .ov-chevron")).toHaveCount(7);
+    await expect(page.getByRole("region", { name: "Most tapped places" }).locator(".ov-row .ov-chevron").first()).toBeVisible();
+  });
+
+  test("a drop from a tiny base never shows an alarming percentage", async ({ page }) => {
+    // Previous period: 2 taps. This period: none. 100% down would alarm; "was 2" says what happened.
+    const quiet = {
+      locations: [loc("aaaaaaaa-1", "2026-10-20T12:00:00Z")],
+      clicks: [tap("aaaaaaaa-1", "2026-09-25T12:00:00Z", "T1", "Oak"), tap("aaaaaaaa-1", "2026-09-26T12:00:00Z", "T1", "Oak")],
+      meta: META,
+    };
+    await openAdmin(page, "", { tracks: quiet });
+    await expect(tile(page, "Taps").locator(".ov-delta [aria-hidden]")).toHaveText("was 2");
+    await expect(tile(page, "Taps").locator(".ov-delta")).toHaveClass(/ov-delta-flat/);
   });
 
   test("the headline card names what stands out", async ({ page }) => {
@@ -82,14 +104,14 @@ test.describe("Admin Overview", () => {
   test("People by day stacks new and returning people with a title on each day and a table alternative", async ({ page }) => {
     await openAdmin(page);
     const panel = page.getByRole("region", { name: "People by day" });
-    await expect(panel.getByRole("img")).toHaveAttribute("aria-label", /from 2026-09-25 to 2026-10-22/);
-    await expect(panel.locator("svg title", { hasText: "2026-10-20: 1 new person, 1 returning person" })).toHaveCount(1);
-    await expect(panel.locator("svg title", { hasText: "2026-10-21: 1 new person, 1 returning person" })).toHaveCount(1);
+    await expect(panel.getByRole("img")).toHaveAttribute("aria-label", /from 25 Sep to 22 Oct/);
+    await expect(panel.locator("svg title", { hasText: "20 Oct: 1 new person, 1 returning person" })).toHaveCount(1);
+    await expect(panel.locator("svg title", { hasText: "21 Oct: 1 new person, 1 returning person" })).toHaveCount(1);
     const table = panel.getByRole("region", { name: "Daily people figures, scrollable" });
     await expect(table).toBeHidden(); // folded away until asked for
     await panel.getByText("Show daily figures").click();
     await expect(table).toHaveAttribute("tabindex", "0");
-    await expect(table.locator("tbody tr").first()).toContainText("2026-09-25");
+    await expect(table.locator("tbody tr").first()).toContainText("25 Sep");
   });
 
   test("the punchcard names the busiest slot, titles every cell and has a top-slots table", async ({ page }) => {
@@ -130,7 +152,7 @@ test.describe("Admin Overview", () => {
   test("a KPI tile, a top place and a top person each drill through the address", async ({ page }) => {
     await openAdmin(page);
     await tile(page, "Taps").click();
-    await expect(page).toHaveURL(/#places$/);
+    await expect(page).toHaveURL(/#places\?sort=taps$/);
     await expect(page.getByRole("heading", { name: "Places", level: 2 })).toBeFocused();
     await page.goBack();
     await expect(page.getByRole("heading", { name: "Overview", level: 2 })).toBeVisible();
@@ -148,6 +170,29 @@ test.describe("Admin Overview", () => {
     await page.getByRole("region", { name: "Most active people" }).getByRole("link", { name: /aaaaaaaa/ }).click();
     await expect(page).toHaveURL(/#people\/aaaaaaaa-1$/);
     await expect(page.getByRole("heading", { name: "People", level: 2 })).toBeVisible();
+  });
+
+  test("the New people tile opens the People table limited to that group, with a chip that clears it", async ({ page }) => {
+    await openAdmin(page);
+    await tile(page, "New people").click();
+    await expect(page).toHaveURL(/#people\?seg=new$/);
+    await expect(page.getByRole("heading", { name: "People", level: 2 })).toBeFocused();
+    await expect(page.locator(".pp-seg-chip")).toContainText("New in the last 15 days");
+    await expect(page.locator(".pp-count")).toHaveText("2 people");
+    await expect(page.locator("#adminPeopleTable tbody tr th")).toHaveText(["bbbbbbbb", "cccccccc"]);
+    await page.getByRole("link", { name: /Clear filter: New in the last 15 days/ }).click();
+    await expect(page).toHaveURL(/#people$/);
+    await expect(page.locator(".pp-seg-chip")).toHaveCount(0);
+    await expect(page.locator("#adminPeopleTable tbody tr")).toHaveCount(4);
+    await page.goto("/admin#overview");
+    await tile(page, "Returning").click();
+    await expect(page.locator("#adminPeopleTable tbody tr th")).toHaveText(["aaaaaaaa"]);
+    await expect(page.locator(".pp-seg-chip")).toContainText("Returning in the last 15 days");
+  });
+
+  test("the People by day note defines new and returning in the same words as the tiles", async ({ page }) => {
+    await openAdmin(page);
+    await expect(page.getByRole("region", { name: "People by day" })).toContainText("New: first day we saw them in the loaded data. Returning: seen on an earlier day.");
   });
 
   test("the retired #stats address opens Overview and is rewritten to #overview", async ({ page }) => {
@@ -190,6 +235,24 @@ test.describe("Admin Overview", () => {
     await expect(page.locator("#adminOverview .ov-kpi")).toHaveCount(0);
   });
 
+  test("on a phone chart text is at least 11px as drawn, and the punchcard scrolls in its own region", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 780 });
+    await openAdmin(page);
+    const label = page.getByRole("region", { name: "People by day" }).locator("svg.ov-chart text").first();
+    await expect(label).toBeVisible();
+    const box = await label.boundingBox();
+    expect(box.height).toBeGreaterThanOrEqual(11 * 0.9); // a 12px font's text box is about 14px tall: it must not be scaled to a fraction
+    const size = await label.evaluate((el) => el.getBoundingClientRect().height / (el.ownerSVGElement.getBoundingClientRect().width / el.ownerSVGElement.viewBox.baseVal.width));
+    expect(size).toBeGreaterThanOrEqual(11);
+    const scale = await page.locator("svg.ov-chart").first().evaluate((el) => el.getBoundingClientRect().width / el.viewBox.baseVal.width);
+    expect(scale).toBeGreaterThan(0.95);
+    expect(scale).toBeLessThan(1.05);
+    const punch = page.getByRole("region", { name: "Activity by weekday and hour, scrollable" });
+    await expect(punch).toHaveAttribute("tabindex", "0");
+    expect(await punch.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeGreaterThan(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  });
+
   test("a phone tab row reaches every page and nothing scrolls sideways", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 780 });
     await openAdmin(page);
@@ -230,6 +293,15 @@ test.describe("Admin Overview snapshots", () => {
     await expect(page.getByRole("region", { name: "What stands out" })).toBeVisible();
     await settle(page);
     await expect(page).toHaveScreenshot("admin-overview-populated.png");
+  });
+
+  test("snapshot: admin overview, partial read note", async ({ page }, testInfo) => {
+    await tall(page, testInfo);
+    await openAdmin(page, "", { tracks: { ...TRACKS, meta: { ...META, partial: true, oldestDay: "2026-10-01", oldestDayIncomplete: true } } });
+    await expect(page.locator("#adminOverview .ov-partial")).toBeVisible();
+    await expect(tile(page, "Active people").locator(".ov-kpi-value")).toHaveText("3");
+    await settle(page);
+    await expect(page).toHaveScreenshot("admin-overview-partial-read-note.png");
   });
 
   test("snapshot: admin overview, empty", async ({ page }) => {
