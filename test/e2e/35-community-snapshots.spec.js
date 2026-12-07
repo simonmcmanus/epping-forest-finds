@@ -1106,3 +1106,43 @@ test.describe("Your Finds tile with a long name", () => {
     await expect(page.locator("#communityLog")).toHaveScreenshot("community-your-finds-long-name.png");
   });
 });
+
+test.describe("Community hero spacing", () => {
+  // The box's top, left and right gaps to its first visible content (medal, rank text, points) are equal.
+  async function insets(page) {
+    return page.evaluate(() => {
+      const hero = document.getElementById("communityContributions");
+      const box = hero.getBoundingClientRect();
+      const visible = [...hero.querySelectorAll(".community-rank-card > *, [data-hero='note']")].filter((el) => {
+        const r = el.getBoundingClientRect();
+        return !el.hidden && r.width > 0 && r.height > 0;
+      });
+      // Every part of the rank row (medal, rank text, points) starts at the top inset, not just the tallest one.
+      const top = Math.max(...visible.map((el) => el.getBoundingClientRect().top));
+      const left = Math.min(...visible.map((el) => el.getBoundingClientRect().left));
+      const right = Math.max(...visible.map((el) => el.getBoundingClientRect().right));
+      const cs = getComputedStyle(hero);
+      return { top: top - box.top - parseFloat(cs.borderTopWidth), left: left - box.left - parseFloat(cs.borderLeftWidth), right: box.right - right - parseFloat(cs.borderRightWidth) };
+    });
+  }
+  for (const state of ["drawn", "loading", "note"]) {
+    test(`the hero keeps equal top and side spacing, ${state}`, async ({ page }) => {
+      await page.addInitScript(() => {
+        localStorage.setItem("ff-community-account-v1", JSON.stringify({ signedIn: false }));
+        localStorage.setItem("ff-community-score-v1", JSON.stringify({ points: 5, verified: 1, confirmed: 1, generatedAt: 1 }));
+      });
+      await mockCommunity(page, { me: { signedIn: false } });
+      await setup(page, "/community");
+      await expect(page.locator("#communityContributions [data-hero='points']")).toHaveText("7");
+      if (state !== "drawn") await page.evaluate((s) => communityResetHosts(s === "note" ? "Couldn't check your sign-in just now." : ""), state);
+      if (state === "note") {
+        const note = await page.evaluate(() => { const n = document.querySelector("#communityContributions [data-hero='note']"); const r = n.getBoundingClientRect(); const h = n.parentElement.getBoundingClientRect(); return { top: r.top - h.top, left: r.left - h.left }; });
+          expect(Math.abs(note.top - note.left)).toBeLessThanOrEqual(1);
+        return;
+      }
+      const gap = await insets(page);
+      expect(Math.abs(gap.top - gap.left)).toBeLessThanOrEqual(1);
+      expect(Math.abs(gap.right - gap.left)).toBeLessThanOrEqual(1);
+    });
+  }
+});
