@@ -141,7 +141,7 @@ test.describe("the native app shell", () => {
     await expect(page.locator("#refreshAppButton")).toBeHidden();
   });
 
-  test("Community, signed out in the native app, says points stay on this device instead of waiting on a sign-in the app cannot reach", async ({ page }) => {
+  test("Community, signed out in the native app, says stars stay on this device instead of waiting on a sign-in the app cannot reach", async ({ page }) => {
     await skipOnboarding(page);
     await mockCowApi(page);
     await runAsNativeApp(page);
