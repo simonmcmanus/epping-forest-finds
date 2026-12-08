@@ -181,8 +181,11 @@ background:#fff;color:#2f6f4e}
       '<button type="button" data-action="decline">Decline</button>' +
       '<button type="button" data-action="accept">Accept</button>' +
       "</div>";
-    // First in the body so keyboard users reach it early; it never takes focus (not modal).
-    document.body.insertBefore(banner, document.body.firstChild);
+    // Early in the body so keyboard users reach it near the start of the tab order, but after a
+    // leading skip link so "Skip to content" stays the first tab stop; it never takes focus (not modal).
+    const first = document.body.firstElementChild;
+    const skipLink = first && first.matches("a.skip-link") ? first : null;
+    document.body.insertBefore(banner, skipLink ? skipLink.nextSibling : document.body.firstChild);
     reserveBannerScrollSpace(banner);
     banner.querySelector('[data-action="accept"]').addEventListener("click", () => setConsent(true));
     banner.querySelector('[data-action="decline"]').addEventListener("click", () => setConsent(false));

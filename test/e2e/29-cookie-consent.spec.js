@@ -160,4 +160,22 @@ test.describe("cookie banner and keyboard focus", () => {
     await page.goto("/");
     expect(await page.evaluate(() => !!document.activeElement.closest("#cookieConsentBanner"))).toBe(false);
   });
+
+  test("the skip link stays the first tab stop on the homepage while the banner shows", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.getByRole("region", { name: "Cookie consent" })).toBeVisible();
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("link", { name: "Skip to content" })).toBeFocused();
+  });
+
+  test("the banner's reserved space adds no sideways scrolling at 200% text size", async ({ page }) => {
+    await page.goto("/");
+    await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+    await expect(page.getByRole("region", { name: "Cookie consent" })).toBeVisible();
+    // The homepage can already be wider than a phone at 200% text; the banner must add nothing to it.
+    const sideways = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    const withBanner = await sideways();
+    await page.evaluate(() => document.querySelector('#cookieConsentBanner [data-action="decline"]').click());
+    expect(withBanner).toBeLessThanOrEqual(await sideways());
+  });
 });
