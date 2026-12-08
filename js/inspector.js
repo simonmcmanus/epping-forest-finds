@@ -1366,7 +1366,7 @@ function nearbyCueForRow(type, key, isTop) {
     nearbyCueTimer = setTimeout(nearbyCueClear, NEARBY_CUE_MS);
     if (typeof cue.onShown === "function") cue.onShown();
   }
-  return { cls: entering ? " is-cue is-cue-in" : " is-cue", html: `<span class="nearest-cue">${cue.html || escapeHtml(cue.text)}</span>` };
+  return { cls: entering ? " is-cue is-cue-in" : " is-cue", html: `<span class="nearest-cue"><span class="nearest-cue-body">${cue.html || escapeHtml(cue.text)}</span></span>` };
 }
 
 // --- Screen transition ---
