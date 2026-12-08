@@ -31,16 +31,6 @@ Use this template for writing the PR body. It adds to `.github/pull_request_temp
 
 <optional: potential ramifications of merge>
 
-## UX risk
-
-| Level | When it applies | Examples | This PR |
-| --- | --- | --- | --- |
-| High | Changes how users move through the app, a core journey, or something they rely on (places, saved data, offline) | Navigation, map or list behaviour, permission asks, offline or sync, features added or removed | |
-| Medium | Changes one screen, panel, flow or state, or copy a user reads, without moving other journeys | A new empty or error state, form validation, a button's label or placement | |
-| Low | No user-visible behaviour change, or a minor visual or copy fix | Refactors, tests, build or CI, data-only corrections, spacing or colour tweaks | |
-
-**Reason:** <one line on what users will notice, or why nothing changes for them>
-
 ## Follow-ups
 
 <GitHub issue links for out-of-scope work (team skill section 5a), or "none">

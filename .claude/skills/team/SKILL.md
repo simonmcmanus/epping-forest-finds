@@ -217,13 +217,10 @@ The lead updates it at the end of every batch turn; the section 7 sweep reads it
 PR body rule: any description you write or rewrite keeps the template's `Specialist review` table
 (updating status, reviewed SHA and verdict) and leave the preview-links markers in place without hand-writing the block (see the `pr` skill).
 
-**UX risk level.** Every PR body, new or rewritten, carries the template's `UX risk` table with exactly
-one level ticked and a one-line reason. The lead sets the level from how much the change alters what a
-user sees, does or relies on: High for core journeys, navigation, permission asks, or data and offline
-behaviour users depend on; Medium for one screen, flow, state or user-read copy; Low for no
-user-visible change or a minor visual/copy fix. When the level is High and a user journey changed,
-the lead selects `ux-reviewer` under section 3. Recompute the level after each repair round if the
-delta changes what users see.
+**Review risk label.** Every PR carries exactly one of the existing `risk:high`, `risk:medium` or
+`risk:low` labels (see `spec/spec-issue-workflow.md`), rated from how likely the change is to alter what
+users see or do. The lead applies it to its own PRs and re-checks it after a repair round whose delta
+changes what users see. Issue-agent PRs get it from their `Review risk:` line.
 
 **Green** (defined here once) means the latest attempt of every required draft-run job on the exact
 current head SHA is `success`, and, if an earlier attempt of that job failed or was cancelled, the PR
