@@ -1923,6 +1923,11 @@ textarea.report-textarea {
   transition: border-color 140ms ease, box-shadow 140ms ease, background 140ms ease;
 }
 
+.search-number,
+.search-field .search-number {
+  border-color: rgba(50, 91, 67, 0.2);
+}
+
 .search-number:focus,
 .report-input:focus,
 .report-textarea:focus {
