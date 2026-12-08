@@ -97,7 +97,6 @@ for (const snapshot of CATEGORY_SNAPSHOTS) {
   });
 }
 
-
 test("snapshot: public page shows the cookie banner on first visit", async ({ page }) => {
   // The config pre-grants consent for every other spec; this one starts undecided.
   await page.addInitScript(() => localStorage.removeItem("ff-cookie-consent"));
