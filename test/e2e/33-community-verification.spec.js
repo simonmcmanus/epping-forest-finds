@@ -509,13 +509,14 @@ test.describe("Community tree verification with location shared", () => {
     await expect(page.locator("#inspectorTitle")).toHaveText(FIXTURE_TREE.commonName);
   });
 
-  async function tapLoneCommunityMark(page, local) {
+  async function tapLoneCommunityMark(page, local, prepare, prepareArg) {
     await page.addInitScript((value) => localStorage.setItem("ff-community-local-v1", JSON.stringify(value)), local);
     await page.route(OVERLAY_URL, (route) =>
       route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: {}, reports: [] }) })
     );
     await page.route(REPORT_URL, (route) => route.fulfill({ status: 200, body: "{}" }));
     await setup(page, "/community");
+    if (prepare) await page.evaluate(prepare, prepareArg);
     await page.evaluate(() => fitCommunityOwnMarks({ animate: false }));
     await waitForUiToSettle(page);
     await expect.poll(() => page.evaluate(() => buildActiveMapMarkers(worldToScreen, false).map((m) => m.items.length))).toEqual([1]);
@@ -525,6 +526,31 @@ test.describe("Community tree verification with location shared", () => {
     });
     await tapCanvasPoint(page, at);
   }
+
+  test("tapping a single community place mark for a place with no id opens that place's panel", async ({ page }) => {
+    const key = `place:ll:${PLACE.lat.toFixed(6)},${PLACE.lon.toFixed(6)}`;
+    await tapLoneCommunityMark(page, {
+      [key]: { id: "tapplace2", status: "OPEN_CONFIRMED", ts: Date.now(), kind: "place", name: PLACE.name, lat: PLACE.lat, lon: PLACE.lon },
+    }, ({ id, lat, lon }) => {
+      const place = state.landmarks.find((p) => String(p.id) === String(id));
+      place.id = null;
+      place.aliasIds = [];
+      place.latitude = lat;
+      place.longitude = lon;
+    }, { id: PLACE.id, lat: PLACE.lat, lon: PLACE.lon });
+    await expect(page.locator("#inspectorTitle")).toHaveText(PLACE.name);
+  });
+
+  test("tapping a single community tree mark for a tree keyed by id opens that tree's panel", async ({ page }) => {
+    await tapLoneCommunityMark(page, {
+      "tree:tapid1": { id: "taptree2", status: "VERIFIED", ts: Date.now(), lat: 51.6663, lon: 0.045 },
+    }, () => {
+      const tree = state.trees.find((t) => String(t.recordNumber) === "17338");
+      delete tree.recordNumber;
+      tree.id = "tapid1";
+    });
+    await expect(page.locator("#inspectorTitle")).toHaveText(FIXTURE_TREE.commonName);
+  });
 
   test("tapping a single community place mark on the map opens that place's panel", async ({ page }) => {
     await tapLoneCommunityMark(page, {
