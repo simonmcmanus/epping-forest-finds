@@ -90,13 +90,31 @@ test.describe("first-run onboarding", () => {
     expect(words).toBeLessThanOrEqual(50);
     await waitForFrames(page, 3);
     // The map is what is left between the bottom of the card and the top of the Nearby sheet.
-    await page.waitForTimeout(600);
-    const gap = await page.evaluate(() => {
+    const gap = () => page.evaluate(() => {
       const cardBottom = document.getElementById("consentBanner").getBoundingClientRect().bottom;
       const sheetTop = document.querySelector(".inspector").getBoundingClientRect().top;
       return sheetTop - cardBottom;
     });
-    expect(gap).toBeGreaterThan(200);
+    await expect.poll(gap).toBeGreaterThan(200);
+  });
+
+  test("the Nearby sheet can still be resized with the grip while the first-run card is up", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await stubLocation(page, { permission: "prompt" });
+    await page.addInitScript(() => {
+      localStorage.removeItem("ff-track-v1");
+      localStorage.removeItem("ff-cookie-consent");
+    });
+    await page.goto("/nearby");
+    await expect(page.locator("#consentBanner")).toBeVisible();
+    const panel = page.locator("#inspector");
+    const grip = page.locator("#inspectorDragHandle");
+    await expect.poll(async () => (await panel.boundingBox()).height).toBeLessThan(330);
+    const before = (await panel.boundingBox()).height;
+    await grip.focus();
+    await page.keyboard.press("End");
+    await expect(grip).toHaveAttribute("aria-valuenow", "85");
+    await expect.poll(async () => (await panel.boundingBox()).height).toBeGreaterThan(before + 150);
   });
 
   test("with location blocked in the browser the card says the map is on High Beach and how to unblock", async ({ page }) => {
@@ -437,6 +455,39 @@ test.describe("Settings → Privacy", () => {
     await page.locator("#settingsToggle").click();
     await expect(page.locator("#locationStatus")).toHaveText("finding you…");
     await expect(page.locator("#settingsLocateButton")).toBeHidden();
+  });
+
+  test("Settings opened during a failing boot request ends with the button back", async ({ page }) => {
+    await page.addInitScript(() => {
+      window.__forestFindsGeolocationStubbed = true;
+      window.__failBoot = null;
+      navigator.geolocation.getCurrentPosition = (success, error) => {
+        window.__failBoot = () => error({ code: 2, message: "unavailable" });
+      };
+      navigator.geolocation.watchPosition = () => 1;
+      navigator.geolocation.clearWatch = () => {};
+      const query = navigator.permissions.query.bind(navigator.permissions);
+      navigator.permissions.query = (d) => (d && d.name === "geolocation" ? Promise.resolve({ state: "granted" }) : query(d));
+    });
+    await page.goto("/settings");
+    await expect(page.locator("#locationStatus")).toHaveText("finding you…");
+    await expect(page.locator("#settingsLocateButton")).toBeHidden();
+    await page.waitForFunction(() => typeof window.__failBoot === "function");
+    await page.evaluate(() => window.__failBoot());
+    await expect(page.locator("#locationStatus")).toHaveText("off");
+    await expect(page.locator("#settingsLocateButton")).toBeVisible();
+  });
+
+  test("tapping Use my location in Settings keeps keyboard focus on the page, not the body", async ({ page }) => {
+    await stubLocation(page, { permission: "prompt", answer: "hang" });
+    await setStored(page, { "ff-location-v1": "declined", "ff-track-v1": "0" });
+    await gotoAndWaitForMap(page, "/settings");
+    await page.locator("#settingsLocateButton").focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#locationStatus")).toHaveText("finding you…");
+    await expect(page.locator("#settingsLocateButton")).toBeHidden();
+    await expect(page.locator("#locationStatusLine")).toBeFocused();
+    await expect(page.locator("#locationStatusLine")).toHaveAttribute("aria-live", "polite");
   });
 
   test("a refused location request from Settings explains the block and takes the button away", async ({ page }) => {

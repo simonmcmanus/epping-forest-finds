@@ -305,7 +305,7 @@ a.nearest-item {
      starts lower (a third of the screen) and the first view shows the map between the two. The
      card's later map-setup hint is small and leaves the sheet at its normal height. */
   body:has(#consentBanner:not([hidden]):not(.onboarding-invite)) .inspector:not(.minimized) {
-    height: min(34%, calc(100% - var(--nav-bar-h) - 10px - var(--safe-bottom)));
+    height: min(var(--inspector-height, 34%), calc(100% - var(--nav-bar-h) - 10px - var(--safe-bottom)));
   }
 
 
