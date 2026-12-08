@@ -113,9 +113,14 @@ font-weight:700;cursor:pointer;transition:transform .12s ease,background-color .
 #cookieConsentBanner button[data-action="decline"]{border:1px solid rgba(47,111,78,.3);
 background:#fff;color:#2f6f4e}
 #cookieConsentBanner button[data-action="decline"]:hover{background:#f1f5ee}
-@media (max-width:480px){#cookieConsentBanner{flex-direction:column;align-items:stretch;justify-content:flex-start}
+@media (max-width:480px){#cookieConsentBanner{flex-direction:column;align-items:stretch;justify-content:flex-start;
+left:8px;right:8px;bottom:calc(8px + var(--nav-bar-h, 0px) + env(safe-area-inset-bottom, 0px));
+padding:12px 14px;gap:10px;border-radius:14px;font-size:13px;line-height:1.4}
 #cookieConsentBanner .cookie-consent-lead{flex:0 0 auto}
-#cookieConsentBanner .cookie-consent-actions{margin-left:0;flex:0 0 auto;justify-content:flex-end}}
+#cookieConsentBanner .cookie-consent-logo{display:none}
+#cookieConsentBanner strong{margin:0 0 2px;font-size:.9rem}
+#cookieConsentBanner .cookie-consent-actions{margin-left:0;flex:0 0 auto;gap:8px}
+#cookieConsentBanner .cookie-consent-actions button{flex:1;min-height:44px;padding:8px 12px}}
 `;
     document.head.appendChild(style);
   }
@@ -139,7 +144,7 @@ background:#fff;color:#2f6f4e}
       `<img class="cookie-consent-logo" src="${LOGO_SRC}" alt="" width="36" height="36">` +
       '<div class="cookie-consent-copy">' +
       "<strong>We use analytics cookies</strong>" +
-      '<p>To understand how people use this site. ' +
+      '<p>To see how people use this website. The map asks its own question when you open it. ' +
       '<a href="/terms.html" target="_blank" rel="noopener">Privacy &amp; terms</a></p>' +
       "</div>" +
       "</div>" +

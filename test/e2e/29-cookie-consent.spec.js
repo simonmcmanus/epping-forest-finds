@@ -9,8 +9,11 @@ test.use({ storageState: { cookies: [], origins: [] } });
 
 /** The notice shows the homepage's top-left oak: drawn, loaded, and byte-for-byte the same file. */
 async function expectOakLogo(page, logo) {
-  await expect(logo).toBeVisible();
-  expect(await logo.evaluate((img) => img.complete && img.naturalWidth > 0)).toBe(true);
+  // The compact phone banner (max-width 480px) drops the logo to leave the page visible above it.
+  const compact = (page.viewportSize()?.width ?? 1280) <= 480;
+  if (compact) await expect(logo).toBeHidden();
+  else await expect(logo).toBeVisible();
+  await expect.poll(() => logo.evaluate((img) => img.complete && img.naturalWidth > 0)).toBe(true);
   const bytesOf = async (src) => (await page.request.get(new URL(src, page.url()).href)).body();
   const logoBytes = await bytesOf(await logo.evaluate((img) => img.src));
   const homepage = await page.context().newPage();
@@ -54,6 +57,28 @@ test.describe("Cookie consent banner", () => {
 
     await page.reload();
     await expect(page.locator("#cookieConsentBanner")).toBeHidden();
+  });
+
+  test("on first visit the banner leaves the hero's sign-up button visible and says the map asks separately", async ({ page }) => {
+    await page.goto("/");
+    const banner = page.locator("#cookieConsentBanner");
+    await expect(banner).toBeVisible();
+    await expect(banner).toContainText("The map asks its own question when you open it.");
+    const cta = page.locator(".hero").getByRole("link", { name: "Keep me in the loop" });
+    for (const size of [null, { width: 390, height: 664 }]) {
+      if (size) await page.setViewportSize(size);
+      await expect(banner).toBeVisible();
+      const [ctaBox, bannerBox] = await Promise.all([cta.boundingBox(), banner.boundingBox()]);
+      expect(ctaBox.y).toBeGreaterThanOrEqual(0);
+      expect(ctaBox.y + ctaBox.height).toBeLessThanOrEqual(bannerBox.y);
+    }
+  });
+
+  test("snapshot: homepage hero on first visit with cookie banner", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/");
+    await expect(page.locator("#cookieConsentBanner")).toBeVisible();
+    await expect(page).toHaveScreenshot("homepage-hero-first-visit-cookie-banner.png");
   });
 
   test("Decline hides the banner, persists, and does not grant analytics storage", async ({ page }) => {

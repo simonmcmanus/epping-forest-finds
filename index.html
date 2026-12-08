@@ -119,13 +119,15 @@
     <section class="hero">
       <div class="hero-copy">
         <h1>Your guide to Epping Forest.<br><span class="h1-tagline">No Signal Necessary.</span></h1>
-        <p class="hero-sub">A free, offline map of Epping Forest. Find <strong>24,906</strong> veteran trees, forest paths, pubs and grazing cattle.</p>
-        <!-- Alpha call to action. One swappable element: at launch this becomes
-             a link to /nearby, the app's entry point. Nothing else on the page changes. -->
+        <p class="hero-sub">A free, offline map of Epping Forest, invite-only while we test it. Find <strong>24,906</strong> veteran trees, forest paths, pubs and grazing cattle.</p>
+        <!-- Alpha call to action. One swappable element: at launch the waitlist button and note become
+             a link to /nearby, the app's entry point. The "Already invited?" link to /nearby stays in
+             both states, for people who already hold the secret link or a beta code. -->
         <div class="cta">
           <a class="cta-btn cta-ghost hero-ledger-link" href="/reports/">Read the latest Ledger →</a>
           <a class="cta-btn" href="#signup"><svg class="cta-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3a5 5 0 0 0-5 5v3.2c0 .7-.24 1.38-.68 1.93L4.6 15.4A1 1 0 0 0 5.4 17h13.2a1 1 0 0 0 .8-1.6l-1.72-2.27A3.2 3.2 0 0 1 17 11.2V8a5 5 0 0 0-5-5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9.5 19a2.5 2.5 0 0 0 5 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Keep me in the loop</a>
-          <p class="cta-note">Sign up to get access to the community features and weekly Ledger updates.</p>
+          <p class="cta-note">The map is invite-only for now. Join the waitlist to hear when there’s room for you, plus weekly Ledger updates.</p>
+          <p class="cta-invited">Already invited? <a href="/nearby">Open the map</a></p>
         </div>
       </div>
       <figure class="hero-photo">
@@ -201,7 +203,7 @@
             <img class="card-icon" src="assets/home/mail.png" width="44" height="44" alt="">
             <h2>Be in the know</h2>
           </div>
-          <p class="signup-intro" id="signupConsent">By choosing “Email me updates”, you agree to receive emails from Epping Forest Finds about access to the community features and weekly Epping Forest Ledger updates.</p>
+          <p class="signup-intro" id="signupConsent">By choosing “Email me updates”, you join the waitlist and agree to receive emails from Epping Forest Finds: an invitation to the map when we can add more testers, and weekly Epping Forest Ledger updates.</p>
 
           <form id="signupForm" class="signup-form" method="post" action="/api/subscribe" novalidate>
             <label class="field-label" for="email">Email address</label>
@@ -228,8 +230,8 @@
             <img src="assets/home/mail.png" width="72" height="72" alt="">
           </div>
           <div class="inbox-copy">
-            <h2 id="confirmationHeading" tabindex="-1" aria-describedby="confirmationInstructions">You’re on the list</h2>
-            <p id="confirmationInstructions">You’re subscribed to emails from <strong>Epping Forest Finds</strong>. You can unsubscribe from any email.</p>
+            <h2 id="confirmationHeading" tabindex="-1" aria-describedby="confirmationInstructions">You’re on the waitlist</h2>
+            <p id="confirmationInstructions">We’ll email you an invitation to the map when we can add more testers. Until then, you’ll get the weekly Epping Forest Ledger from <strong>Epping Forest Finds</strong>. You can unsubscribe from any email.</p>
           </div>
         </div>
       </div>

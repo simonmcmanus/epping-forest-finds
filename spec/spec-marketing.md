@@ -78,7 +78,7 @@ Epping Forest." so the first line leads.
 
 ### 3.2 Hero sub-line
 
-> A free, offline map of Epping Forest. Find 24,906 veteran trees, forest paths, pubs and grazing cattle.
+> A free, offline map of Epping Forest, invite-only while we test it. Find 24,906 veteran trees, forest paths, pubs and grazing cattle.
 
 ### 3.3 One-line description (meta description, manifest, store listings)
 
@@ -186,7 +186,7 @@ rendered with thousands separators.
 ## 5. Homepage structure
 
 Copy stays brief: no introductory filler above the inventory or offline steps;
-tree captions give one action each. The signup introduction says “Sign up to get access to the community features and weekly Epping Forest Ledger updates.”
+tree captions give one action each. The signup introduction is the opt-in statement: “By choosing “Email me updates”, you join the waitlist and agree to receive emails from Epping Forest Finds: an invitation to the map when we can add more testers, and weekly Epping Forest Ledger updates.” It is byte-identical to `CONSENT_WORDING` in `netlify/functions/subscribe.js`.
 FAQ answers match their JSON-LD wording. The veteran-tree card uses the oak-leaf
 brand icon. These edits preserve the signup consent wording and mailing scope.
 
@@ -208,7 +208,9 @@ Sections, in order:
 
 1. **Hero** — the line-art longhorn (§7) as background, headline (§3.1),
    sub-line (§3.2), and the primary CTA element (§8). The sign-up CTA is the hero's
-   one filled button; the Ledger link beside it is a secondary outline button
+   one filled button; below the note sits a quiet “Already invited? Open the map”
+   text link to `/nearby` (white underlined link on the dark hero, 24px+ tall, in both
+   CTA states) for people who already hold the secret link or a beta code; the Ledger link beside it is a secondary outline button
    (`cta-ghost`), so the page has a single primary action. The photo caption uses
    white text on an opaque dark-green backing for contrast across the image,
    running flush to the photo's left, right and bottom edges with no inset.
@@ -276,7 +278,7 @@ Sections, in order:
    screens (stacked on mobile). The introduction doubles as the explicit opt-in
    statement above the form; the privacy line sits below. Both use the full card
    content width; only the email-and-button row has a narrower cap. The opt-in
-   statement covers access to the community features and weekly Epping Forest Ledger updates.
+   statement covers joining the waitlist (an invitation to the map when more testers can be added) and weekly Epping Forest Ledger updates.
 6. **No signal? Here’s the plan** — three steps: open it once
    on signal, it downloads, it then works anywhere in the forest. The steps and
    the cattle note share one white shadowed card (like the map inventory), so
@@ -1023,16 +1025,22 @@ the site runs in.
 
 | State | CTA | Supporting line |
 | --- | --- | --- |
-| `closed` | Keep me in the loop → sign-up form | "Sign up to get access to the community features and weekly Ledger updates." |
+| `closed` | Keep me in the loop → sign-up form | "The map is invite-only for now. Join the waitlist to hear when there’s room for you, plus weekly Ledger updates." Plus, in both states, “Already invited? Open the map” → `/nearby`. |
 | `open` | Open the map → `/nearby` | "Free, and it works offline." |
 
 Everything else on the page — the pillars, the counts, the FAQ, the ledger
 links — is written to be true in all three states and does not change.
 
-The app is linked from the site; signup offers access to the community features and weekly Ledger updates.
+The app is linked from the site; signup joins the waitlist for an invitation to the map and weekly Ledger updates.
 The signup heading is “Be in the know”, the submit button
-is “Email me updates”, and the introduction offers access to the community features
-and weekly Ledger updates. The consent statement retains
+is “Email me updates”, and the introduction states the waitlist and weekly Ledger updates.
+The confirmation heading is “You’re on the waitlist”; its text says an invitation to the map
+will be emailed when more testers can be added, and that the weekly Ledger arrives meanwhile.
+
+**Cookie banner on the homepage.** Its text says the map asks its own analytics question when
+opened (the app asks one combined usage-analytics question, `terms.html` §8, so the homepage choice is
+not carried over as a half-answer). On phones (max-width 480px) the banner is compact (no logo,
+side-by-side 44px buttons) so the hero's “Keep me in the loop” button is visible above it on first load. The consent statement retains
 the same mailing scope.
 
 ## 9. Mailing list
@@ -1216,14 +1224,14 @@ Per the project's completion checklist:
   each test run starts its own server and refuses an already occupied port.
 - **E2E** — a spec covering: the homepage renders its copy with JavaScript
   disabled; the sign-up button sends affirmative consent; success replaces the
-  form with a focused "You're on the list" panel (no inbox guidance) in both
+  form with a focused "You're on the waitlist" panel (no inbox guidance) in both
   motion modes; sending blocks duplicate
   requests and failures preserve the form for retry;
   the honeypot rejects silently; the CTA reflects the alpha state.
 - **Screenshot** — `test/e2e/31-public-snapshots.spec.js` covers the homepage on
   desktop and mobile, while `test/e2e/32-public-nojs-snapshots.spec.js` covers
-  its desktop no-JavaScript render. The sign-up success panel has its own
-  `snapshot: homepage sign-up, "You’re on the list" confirmation` test in
+  its desktop no-JavaScript render. `18-homepage.spec.js` adds `snapshot: homepage hero with access links` and `29-cookie-consent.spec.js` adds `snapshot: homepage hero on first visit with cookie banner`. The sign-up success panel has its own
+  `snapshot: homepage sign-up, "You’re on the waitlist" confirmation` test in
   `test/e2e/18-homepage.spec.js`. Baselines live in the flat
   `test/e2e/__screenshots__/` directory and are generated by the Linux CI
   visual-snapshot job.

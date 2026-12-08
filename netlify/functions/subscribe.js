@@ -25,7 +25,7 @@ function requestId(context) {
 // The exact wording the subscriber consented to, recorded alongside the
 // address so the consent record survives later copy changes.
 const CONSENT_WORDING =
-  "By choosing “Email me updates”, you agree to receive emails from Epping Forest Finds about access to the community features and weekly Epping Forest Ledger updates.";
+  "By choosing “Email me updates”, you join the waitlist and agree to receive emails from Epping Forest Finds: an invitation to the map when we can add more testers, and weekly Epping Forest Ledger updates.";
 
 /**
  * Deliberately permissive: one @, something either side, a dot in the domain.
