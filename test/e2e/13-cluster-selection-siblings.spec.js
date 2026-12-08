@@ -100,7 +100,8 @@ async function startTrace(page) {
  * Fitting the whole group lands on the pinch ceiling, where whether a sibling is drawn alone was left to
  * grouping memory (a seed keeps last build's members up to MARKER_SPLIT_BOX_FACTOR x its box), so it varied with
  * which frames had drawn last (#904). Instead, take a sibling that stands a split box clear of every other member
- * on at least one axis at the current scale: no seed can hold it, so it is drawn alone whatever the memory holds.
+ * on at least one axis at the current scale: no seed can hold it, so it is drawn alone whatever the memory holds
+ * (flat, unrotated camera, as in these tests; otherwise the checks below skip it).
  * A pure pan to it at that same scale never regroups.
  */
 async function findTappableSibling(page) {
