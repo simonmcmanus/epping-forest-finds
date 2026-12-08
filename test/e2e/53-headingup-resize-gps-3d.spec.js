@@ -41,6 +41,7 @@ async function startTrace(page) {
         ease: state.headingUpEntryAnim ? { from: state.headingUpEntryAnim.from, startTime: state.headingUpEntryAnim.startTime, duration: state.headingUpEntryAnim.duration } : null,
         scale: state.viewport.scale, tx: state.viewport.tx, ty: state.viewport.ty,
         tween: state.viewportAnimationTo != null,
+        tw: state.viewportAnimationTo ? { fs: state.viewportAnimationFrom ? state.viewportAnimationFrom.scale : state.viewport.scale, ts: state.viewportAnimationTo.scale, dur: state.viewportAnimationDuration, st: state.viewportAnimationStartTime } : null,
       });
       window.__traceRaf = requestAnimationFrame(sample);
     };
@@ -299,6 +300,7 @@ async function startBasisTrace(page) {
         t: performance.now(), easing: state.headingUpEntryAnim != null, heading: state.renderedNavigationHeading,
         user: { x: u.x, y: u.y }, dest: d ? { x: d.x, y: d.y } : null,
         tween: state.viewportAnimationTo != null,
+        tw: state.viewportAnimationTo ? { fs: state.viewportAnimationFrom ? state.viewportAnimationFrom.scale : state.viewport.scale, ts: state.viewportAnimationTo.scale, dur: state.viewportAnimationDuration, st: state.viewportAnimationStartTime } : null,
         pivot: cam ? { x: cam.originX, y: cam.originY } : null, perspective: cam ? cam.perspectivePx : null,
         scale: state.viewport.scale,
       });
@@ -310,49 +312,100 @@ async function startBasisTrace(page) {
 
 const stopBasisTrace = (page) => page.evaluate(() => { cancelAnimationFrame(window.__basisRaf); return window.__basis; });
 
-/** No sampled quantity jumps between two frames: each moves at most as fast as an ease of a second or so would. */
+const cubicInOut = (p) => (p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2);
+
+/**
+ * What a running camera tween may move in one step, from the tween's own travel and clock: its ease (cubic in-out,
+ * moveCamera) is walked over the span of time the step covers, so a smooth late frame of a 40x zoom passes while a
+ * 15% blip near the start of the same tween does not. `pos(frame)` is the screen position being judged. The span runs
+ * from two frames back (a tween ticks on its own frame callback, which may run after the sampler's, so a sample can
+ * trail it by a frame) to just after this frame. Returns a function giving { zoom, pivot } allowances for step i, or
+ * null when no tween is running at that step.
+ */
+function tweenAllowances(frames, pos) {
+  const segments = new Map();
+  const keyOf = (tw) => `${tw.fs}|${tw.ts}|${tw.dur}`;
+  frames.forEach((f, i) => {
+    if (!f.tw) return;
+    const key = keyOf(f.tw);
+    let seg = segments.get(key);
+    if (!seg) { seg = { first: i, last: i, st: null, from: f.tw.fs, to: f.tw.ts, dur: Math.max(1, f.tw.dur) }; segments.set(key, seg); }
+    seg.last = i;
+    if (seg.st == null && f.tw.st != null) seg.st = f.tw.st;
+  });
+  const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  for (const seg of segments.values()) {
+    seg.zoomTravel = Math.abs(Math.log(seg.to / seg.from));
+    seg.pivotTravel = dist(pos(frames[Math.max(0, seg.first - 1)]), pos(frames[Math.min(frames.length - 1, seg.last + 1)]));
+  }
+  return (i) => {
+    const tw = frames[i].tw || frames[i - 1].tw;
+    if (!tw) return null;
+    const seg = segments.get(keyOf(tw));
+    const st = seg.st == null ? frames[seg.first].t : seg.st;
+    const t0 = frames[Math.max(0, i - 2)].t - 16;
+    const t1 = frames[i].t + 8;
+    const pLo = Math.min(1, Math.max(0, (t0 - st) / seg.dur));
+    const pHi = Math.min(1, Math.max(0, (t1 - st) / seg.dur));
+    const share = cubicInOut(pHi) - cubicInOut(pLo);
+    const span = pHi - pLo;
+    // The 0.9 and 0.5 spans allow for the cinematic arc's shallow pull-back, which is not part of the straight travel.
+    return { zoom: 0.02 + 1.5 * (seg.zoomTravel * share + 0.9 * span), pivot: 25 + 1.5 * seg.pivotTravel * (share + 0.5 * span) };
+  };
+}
+
+/**
+ * No sampled quantity jumps between two frames. The perspective distance may only move as fast as the basis ease
+ * (a smootherstep of the swing the trace shows, over at least 400 ms), stretched by the longer of this frame's and
+ * the previous one's time; with a margin that still catches a 4% step at ordinary frame times. Outside a camera tween
+ * the camera does not move, so the pivot, zoom and marker only follow the turn; inside one, each moves at most as the
+ * tween's own ease allows.
+ */
 function expectNoBasisStep(frames) {
   const hop = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  const perspectives = frames.map((f) => f.perspective).filter(Boolean);
+  const range = perspectives.length ? Math.max(...perspectives) / Math.min(...perspectives) - 1 : 0;
+  const userAllowance = tweenAllowances(frames, (f) => f.user);
+  const pivotAllowance = tweenAllowances(frames, (f) => f.pivot || f.user);
   for (let i = 1; i < frames.length; i += 1) {
     const gap = Math.max(1, frames[i].t - frames[i - 1].t);
+    const gapEff = Math.max(gap, i > 1 ? frames[i - 1].t - frames[i - 2].t : 0);
     const prev = frames[i - 1];
     const f = frames[i];
-    // The perspective distance is what this guards, and nothing but its own ease may move it, at any frame.
-    if (f.perspective && prev.perspective) expect(Math.abs(f.perspective / prev.perspective - 1), "the tilt's perspective glides").toBeLessThan(Math.max(0.03, 0.002 * gap));
-    // Outside a camera tween the camera does not move, so the pivot, the zoom and the marker only follow the turn.
-    if (f.tween || prev.tween) continue;
+    if (f.perspective && prev.perspective) expect(Math.abs(f.perspective / prev.perspective - 1), "the tilt's perspective glides").toBeLessThan(0.01 + (1.3 * range * 1.875 * gapEff) / 400);
+    const user = userAllowance(i);
+    if (user) {
+      expect(Math.abs(Math.log(f.scale / prev.scale)), "the zoom stays within the tween's own ease").toBeLessThan(user.zoom);
+      expect(hop(f.user, prev.user), "the You marker stays within the tween's own ease").toBeLessThan(user.pivot);
+      if (f.pivot && prev.pivot) expect(hop(f.pivot, prev.pivot), "the ground pivot stays within the tween's own ease").toBeLessThan(pivotAllowance(i).pivot);
+      continue;
+    }
     expect(Math.abs(f.scale / prev.scale - 1), "the zoom glides").toBeLessThan(Math.max(0.03, 0.002 * gap));
     expect(hop(f.user, prev.user), "the You marker glides").toBeLessThan(Math.max(30, 0.3 * gap));
     if (f.pivot && prev.pivot) expect(hop(f.pivot, prev.pivot), "the ground pivot glides").toBeLessThan(Math.max(30, 0.3 * gap));
   }
 }
 
-
 /**
  * The camera only ever moves by an eased tween here, so: (1) a frame that moves the zoom or the You marker by more
  * than a sliver while no tween was running (this frame or the one before, which carries its landing step) is a snap;
- * (2) a tween's first frame starts from the drawn value; (3) no tween frame moves further than any ease could in
- * the time the frame took. Judging frame against neighbouring frames instead flags a frame that merely came late
+ * (2) no tween frame moves further than that tween's own ease (its travel and clock) allows. Judging frame against neighbouring frames instead flags a frame that merely came late
  * under load, since a tween's step is proportional to the time the frame took.
  */
 function expectNoSnap(frames) {
-  // A tween ticks on its own frame callback, which may run after the sampler's in the same frame, so a sample can
-  // trail it by a frame: the time a step spans is the longer of this frame's and the previous one's.
   const gapOf = (i) => Math.max(1, frames[i].t - frames[i - 1].t, i > 1 ? frames[i - 1].t - frames[i - 2].t : 0);
   const step = (i) => Math.abs(frames[i].scale / frames[i - 1].scale - 1);
-  const logStep = (i) => Math.abs(Math.log(frames[i].scale / frames[i - 1].scale));
   const hop = (k) => Math.hypot(frames[k].origin.x - frames[k - 1].origin.x, frames[k].origin.y - frames[k - 1].origin.y);
+  const allowance = tweenAllowances(frames, (f) => f.origin);
   for (let i = 1; i < frames.length; i += 1) {
-    const gap = gapOf(i);
-    if (!frames[i].tween && !frames[i - 1].tween) {
+    const tween = allowance(i);
+    if (tween) {
+      expect(Math.abs(Math.log(frames[i].scale / frames[i - 1].scale)), "a tween frame zooms no further than the tween's own ease allows").toBeLessThan(tween.zoom);
+      expect(hop(i), "a tween frame moves the pivot no further than the tween's own ease allows").toBeLessThan(tween.pivot);
+    } else {
+      const gap = gapOf(i);
       expect(step(i), "the zoom is never snapped").toBeLessThan(Math.max(0.03, 0.002 * gap));
       expect(hop(i), "the You marker's pivot is never snapped").toBeLessThan(Math.max(30, 0.3 * gap));
-    } else if (frames[i].tween && !frames[i - 1].tween) {
-      expect(step(i), "a tween starts from the drawn zoom").toBeLessThan(Math.max(0.06, 0.002 * gap));
-      expect(hop(i), "a tween starts from the drawn pivot").toBeLessThan(Math.max(40, 0.3 * gap));
-    } else {
-      expect(logStep(i), "a tween frame never zooms further than an ease could in that time").toBeLessThan(Math.max(0.7, 0.02 * gap));
-      expect(hop(i), "a tween frame never moves the pivot further than an ease could in that time").toBeLessThan(Math.max(100, 1.5 * gap));
     }
   }
 }
