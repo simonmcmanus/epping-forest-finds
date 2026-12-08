@@ -42,6 +42,14 @@ test.describe("Map setup", () => {
     await expect(toggle.locator("svg path").first()).toHaveAttribute("d", /m3\.5 7 8\.5/);
   });
 
+  test("the layers count is named for hover and screen readers", async ({ page }) => {
+    const count = page.locator("#filterCount");
+    await expect(count).toBeVisible();
+    const shown = (await count.textContent()).trim();
+    await expect(count).toHaveAttribute("title", `${shown} map group${shown === "1" ? "" : "s"} shown`);
+    await expect(page.locator("#filterToggle")).toHaveAccessibleName(new RegExp(`Map setup: ${shown} top-level filter`));
+  });
+
   test("the close button preserves staged filter choices", async ({ page }) => {
     await page.click("#filterToggle");
     await page.getByRole("button", { name: "Review each category" }).click();
