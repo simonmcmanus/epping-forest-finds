@@ -1,0 +1,70 @@
+// @ts-check
+const { test, expect } = require("@playwright/test");
+const { setup, FIXTURE_TREE, waitForUiToSettle } = require("./helpers");
+
+const PLACE = { route: "/nearby#place=id:slide-fixture-pub", name: "Slide fixture pub" };
+const placeFixture = {
+  type: "FeatureCollection",
+  features: [{
+    type: "Feature",
+    geometry: { type: "Point", coordinates: [0.04, 51.66] },
+    properties: { id: "slide-fixture-pub", name: PLACE.name, category: "pub", categoryLabel: "Pub" },
+  }],
+};
+
+// Computed look of the live (incoming) screen's header: what the user sees.
+const readHeader = () => {
+  const live = document.querySelector(".inspector-scroll > .inspector-screen:not(.inspector-screen-ghost)");
+  const section = live && live.querySelector(".inspector-title-section");
+  const h2 = section && section.querySelector("h2");
+  if (!section || !h2) return null;
+  const s = getComputedStyle(section);
+  return {
+    background: s.backgroundColor,
+    paddingTop: s.paddingTop,
+    paddingBottom: s.paddingBottom,
+    gap: s.gap,
+    h2Size: getComputedStyle(h2).fontSize,
+  };
+};
+
+test.describe("Screen slide-out header", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.route("**/data/local-landmarks-food.geojson", route => route.fulfill({ json: placeFixture }));
+    await page.addInitScript(`window.__readHeader = ${readHeader.toString()};`);
+  });
+
+  for (const [label, route, selector] of [
+    ["a tree record", `/nearby#tree=${FIXTURE_TREE.hashKey}`, ".tree-detail"],
+    ["a place record", PLACE.route, ".place-detail"],
+  ]) {
+    test(`leaving ${label} keeps the incoming Settings header in its own styling while the old screen slides out`, async ({ page }) => {
+      await setup(page, route);
+      await expect(page.locator(selector).first()).toBeVisible();
+      await waitForUiToSettle(page);
+      // Settled Settings header as the reference look.
+      await page.click("#settingsToggle");
+      await waitForUiToSettle(page);
+      const settled = await page.evaluate(readHeader);
+      await page.click("#nearbyToggle");
+      await waitForUiToSettle(page);
+      await page.goto(route);
+      await expect(page.locator(selector).first()).toBeVisible();
+      await waitForUiToSettle(page);
+      await page.evaluate(() => {
+        window.__samples = [];
+        const tick = () => {
+          if (document.querySelector(".inspector-screen-ghost")) window.__samples.push(window.__readHeader());
+          if (window.__samples.length < 20 && !window.__done) requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      });
+      await page.click("#settingsToggle");
+      await page.waitForFunction(() => window.__samples.length >= 3);
+      const samples = await page.evaluate(() => { window.__done = true; return window.__samples; });
+      expect(samples.length).toBeGreaterThanOrEqual(3);
+      for (const sample of samples) expect(sample).toEqual(settled);
+    });
+  }
+});

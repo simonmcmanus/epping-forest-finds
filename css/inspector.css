@@ -1633,7 +1633,7 @@ textarea.report-textarea {
 }
 
 /* The title's own bottom rule would double the band's top rule where the two meet. */
-.inspector:has(.filter-rail) .inspector-title-section {
+.inspector-screen:has(.filter-rail) .inspector-title-section {
   border-bottom-color: transparent;
 }
 
@@ -3498,8 +3498,8 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 }
 
 /* Tree record: compact cards and clear text hierarchy. */
-.inspector:has(.tree-detail) .inspector-title-section { padding-top: 16px; padding-bottom: 12px; background: transparent; align-items: center; gap: 12px; }
-.inspector:has(.tree-detail) .type { margin-top: 5px; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.055em; }
+.inspector-screen:has(.tree-detail) .inspector-title-section { padding-top: 16px; padding-bottom: 12px; background: transparent; align-items: center; gap: 12px; }
+.inspector-screen:has(.tree-detail) .type { margin-top: 5px; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.055em; }
 .tree-detail { --tree-rule: var(--line); --tree-card: var(--surface-soft); --tree-inset: 12px; }
 .tree-facts { margin: 0; }
 .tree-facts .row { min-width: 0; border: 0; background: transparent; }
@@ -3584,7 +3584,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   --place-ink: var(--accent-ink);
 }
 
-.inspector:has(.place-detail) .inspector-title-section {
+.inspector-screen:has(.place-detail) .inspector-title-section {
   padding-top: 16px;
   padding-bottom: 12px;
   background: transparent;
@@ -3592,7 +3592,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   gap: 12px;
 }
 
-.inspector:has(.place-detail) .type {
+.inspector-screen:has(.place-detail) .type {
   margin-top: 5px;
   font-size: 0.72rem;
   font-weight: 600;
