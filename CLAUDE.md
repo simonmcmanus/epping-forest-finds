@@ -41,7 +41,8 @@ in the main session. Only skip it for read-only questions.
 - Keep one sticky `<!-- ready-gate -->` PR comment, edited in place, naming the outstanding blocker (see `/team` section 5).
 - Push the PR as a draft as soon as the batch is implemented and committed, so the Netlify preview
   deploys and can be tried. The CI Claude review jobs run on every push, drafts included, so no manual
-  step starts them. Every batch turn ends by evaluating the /team gate: satisfied, mark ready; open,
+  step starts them. Every batch turn ends by evaluating the /team gate: satisfied, mark ready in that
+  same turn without waiting to be asked (also when a pending CI run finishes green later); open,
   update the sticky ready-gate comment with the named blocker and leave it draft (never draft without a
   stated reason). The gate is local reviews and verification plus draft-run CI green on the exact head,
   including the final-head review jobs. Never mark ready while that gate is open.
