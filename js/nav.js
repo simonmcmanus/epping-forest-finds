@@ -1707,7 +1707,10 @@ function ensureWalkingRadiusCoversNearest() {
 // so without this its thumb, its floor and its label drift away from the ring drawn behind it.
 // Deliberately not called from refreshNearbyRadiusView: a live slider drag goes through there on
 // every "input", and writing the value back mid-drag would tug the thumb under the finger.
-function syncSettingsWalkSlider() {
+// The floor note ("this is as close as it gets") answers the person's own act of shrinking the
+// radius, so only the gesture-end callers pass { userChange: true } to reveal it; every automatic
+// path may hide it but never shows it, and it is never showing on arrival.
+function syncSettingsWalkSlider({ userChange = false } = {}) {
   const range = document.getElementById("settingsWalkMins");
   if (!range) return;
   const minutes = state.walkingDistanceMinutes;
@@ -1719,7 +1722,7 @@ function syncSettingsWalkSlider() {
   const valueLabel = document.getElementById("settingsWalkMinsValue");
   if (valueLabel) valueLabel.textContent = formatWalkingRadius(minutes);
   const floorNote = document.getElementById("settingsWalkMinsFloorNote");
-  if (floorNote) floorNote.hidden = minutes > floorMinutes;
+  if (floorNote) floorNote.hidden = minutes > floorMinutes || !(userChange || !floorNote.hidden);
 }
 
 // Moves the Nearby view's browse anchor to an arbitrary map point (see nearbyOrigin above),
@@ -2693,7 +2696,7 @@ function endNearbyRadiusWheel({ feedbackReleaseGraceMs = 0 } = {}) {
   // The glide's last tick already fitted the camera to this radius (and the pins were revealed at
   // arrival), so the settle re-fits instantly instead of animating a camera move under the reveal.
   finishRadiusGesture({ animate: false });
-  syncSettingsWalkSlider();
+  syncSettingsWalkSlider({ userChange: true });
 }
 
 // Safari on a Mac does not report a trackpad pinch as a ctrl+wheel the way Chrome and Firefox do
@@ -2738,7 +2741,7 @@ function endNearbyRadiusGesture() {
   setWalkingRadiusLimitFeedback(false);
   endZoomGesture("safari");
   finishRadiusGesture();
-  syncSettingsWalkSlider();
+  syncSettingsWalkSlider({ userChange: true });
 }
 
 // Every screen that draws the walking-radius ring resizes it on a wheel or a trackpad pinch;
@@ -2843,7 +2846,7 @@ function endNearbyRadiusPinch() {
   finishRadiusGesture();
   // The gesture runs over the Settings screen too, where its own slider must not be left
   // showing the radius the ring had before the pinch.
-  syncSettingsWalkSlider();
+  syncSettingsWalkSlider({ userChange: true });
 }
 
 // Pointer capture throws (NotFoundError) for a pointer the browser has already finished with --

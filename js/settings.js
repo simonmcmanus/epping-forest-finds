@@ -160,13 +160,11 @@ function settingsFormHtml() {
         <datalist id="walkRadiusTicks">${ticks}</datalist>
       </label>
       <div class="settings-presets" role="group" aria-label="Walking time presets">${reachablePresets.map((m) => `<button type="button" class="settings-btn" data-walk-minutes="${m}" aria-pressed="${sliderValue === m}">${formatWalkingRadius(m)}</button>`).join("")}</div>
-      <p class="source-note walk-radius-floor-note" id="settingsWalkMinsFloorNote" aria-live="polite"${sliderValue > floorMinutes ? " hidden" : ""}>This is as close as it gets — nothing closer to show nearby.</p>
+      <p class="source-note walk-radius-floor-note" id="settingsWalkMinsFloorNote" aria-live="polite" hidden>This is as close as it gets — nothing closer to show nearby.</p>
     </section>
     <section class="settings-section" id="settingsAccount">
-      <h3 class="settings-section-title">Account</h3>
+      <h3 class="settings-section-title">Your access</h3>
       <div id="settingsAccountBody">${settingsAccountHtml(typeof communityReadAccount === "function" ? communityReadAccount() : null)}</div>
-      ${Native.isNative ? "" : `<p class="settings-description">Get early access to the community features and weekly Ledger updates by email.</p>
-      <a id="settingsSignup" class="settings-btn settings-btn-link" href="/#signup" target="_blank" rel="noopener">Sign up for early access</a>`}
     </section>
     <section class="settings-section">
       <h3 class="settings-section-title">Reminders</h3>
@@ -176,12 +174,13 @@ function settingsFormHtml() {
       <h3 class="settings-section-title">About</h3>
       <p class="settings-description">App version: <span id="appVersionDisplay" class="app-version-display">${escapeHtml(state.swVersion || APP_VERSION)}</span></p>
       ${Native.isNative ? "" : appUpdateStatusHtml()}
-      <p class="settings-description">Tester ID: <code id="testerIdDisplay" class="tester-id">…</code> <button type="button" id="testerIdCopy" class="settings-btn" hidden>Copy</button><br><span class="report-note">Give this to Simon to try early features.</span></p>
       <p class="settings-description">Vibe coded by <a href="https://simonmcmanus.com" target="_blank" rel="noopener noreferrer">Simon McManus</a></p>
       <p id="dataUpdateNote" class="report-note"${state.dataUpdateAvailable ? "" : " hidden"}>New map data has been downloaded. <button id="dataUpdateReloadButton" class="inline-text-button" type="button">Reload now</button> to see it.</p>
       ${Native.data ? nativeDataHtml() : ""}
-      <div class="settings-refresh"${Native.isNative ? " hidden" : ""}>
-        <h4 class="settings-section-title">Keep things fresh</h4>
+      <details class="settings-troubleshooting" id="settingsTroubleshooting">
+        <summary>Troubleshooting</summary>
+        <p class="settings-description">Tester ID: <code id="testerIdDisplay" class="tester-id">…</code> <button type="button" id="testerIdCopy" class="settings-btn" hidden>Copy</button><br><span class="report-note">Share this ID if you're asked for it.</span></p>
+        <div class="settings-refresh"${Native.isNative ? " hidden" : ""}>
         <div class="settings-refresh-row">
           <button id="refreshDataButton" class="settings-btn" type="button"${online ? "" : " disabled"}>Refresh data</button>
           <button id="refreshAppButton" class="settings-btn" type="button"${online ? "" : " disabled"}>Refresh app</button>
@@ -190,7 +189,8 @@ function settingsFormHtml() {
         <p class="settings-description"><strong>Data</strong> updates trees, paths and places. <strong>App</strong> reloads the app itself. <strong>Both</strong> refreshes everything. Your preferences stay with you.</p>
         <p id="refreshStatus" class="report-note" role="status" aria-live="polite" hidden></p>
         <p id="refreshOfflineNote" class="report-note report-offline-note"${online ? " hidden" : ""}>Refreshing needs an internet connection — you\'re offline right now.</p>
-      </div>
+        </div>
+      </details>
     </section>
     <section class="settings-section">
       <h3 class="settings-section-title">Privacy</h3>
@@ -208,6 +208,7 @@ function settingsFormHtml() {
 // empty section), then corrected once /api/auth/me has answered. A sign-in is a full page load through the
 // provider and comes back to Settings.
 function settingsAccountHtml(account, note = "") {
+  const early = typeof communityEnabled === "function" && communityEnabled();
   const noteHtml = note ? `<p class="report-note" role="status">${escapeHtml(note)}</p>` : "";
   // Sign-in is a cookie session set by a redirect through the provider back to this site, which a
   // page served from the app bundle can never come back from (spec-native.md "Not in the first release").
@@ -215,13 +216,18 @@ function settingsAccountHtml(account, note = "") {
     return `<p class="settings-description">Signing in is not available in the app yet. Your Community stars are kept on this device.</p>${noteHtml}`;
   }
   if (account && account.signedIn) {
-    return `<p class="settings-description">${accountAvatarHtml(account)}Signed in as <strong>${escapeHtml(account.name)}</strong>. Your stars follow you to any device you sign in on.</p>
+    return `<p class="settings-description">${accountAvatarHtml(account)}Signed in as <strong>${escapeHtml(account.name)}</strong>. Your stars follow you to any device you sign in on.${early ? " You have early access to Community." : ""}</p>
       <a id="settingsSignOut" class="settings-btn settings-btn-link" href="/api/auth/logout?return=/settings">Sign out</a>
       <p class="settings-description">Used a different login on another device? Sign in with it here to bring its stars and devices into this account.</p>
       <a id="settingsMerge" class="settings-btn settings-btn-link" href="/api/auth/login?return=/settings&amp;merge=1">Merge another sign-in</a>${noteHtml}`;
   }
-  return `<p class="settings-description">Sign in to keep your Community stars on any device. You can still use the app without signing in.</p>
+  if (early) {
+    return `<p class="settings-description">You have early access to Community. Sign in to keep your stars on any device.</p>
     <a id="settingsSignIn" class="settings-btn settings-btn-link" href="/api/auth/login?return=/settings">Sign in</a>${noteHtml}`;
+  }
+  return `<p class="settings-description">Community features are in early access. Sign up to get an invite and weekly Ledger updates by email.</p>
+    <a id="settingsSignup" class="settings-btn settings-btn-link" href="/#signup" target="_blank" rel="noopener">Sign up for early access</a>
+    <p class="settings-description settings-signin-hint">Already have access? <a id="settingsSignIn" class="inline-text-button settings-inline-link" href="/api/auth/login?return=/settings">Sign in</a></p>${noteHtml}`;
 }
 
 function takeMergeOutcome() {
@@ -239,7 +245,9 @@ async function fillSettingsAccount() {
   if (!document.getElementById("settingsAccountBody") || typeof communityRefreshAccount !== "function") return;
   const merge = takeMergeOutcome();
   let result = "failed";
+  const features = typeof communityRefreshFeatures === "function" ? Promise.resolve().then(communityRefreshFeatures).catch(() => {}) : Promise.resolve();
   try { result = await communityRefreshAccount(); } catch {}
+  await features;
   const body = document.getElementById("settingsAccountBody");
   if (!body) return; // the screen was left while we waited
   const account = communityReadAccount();
@@ -300,6 +308,7 @@ function bindSettingsHandlers() {
       document.querySelectorAll("[data-walk-minutes]").forEach((button) => {
         button.setAttribute("aria-pressed", String(Number(button.dataset.walkMinutes) === value));
       });
+      // Revealed only by the person's own move to the floor; opening Settings never shows it.
       if (floorNote) floorNote.hidden = value > floorMinutes;
       applyWalkingRadiusChange(value, { animate: false });
     });

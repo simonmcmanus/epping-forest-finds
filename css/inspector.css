@@ -1107,6 +1107,18 @@ button.settings-toggle.has-update::after {
 .settings-form .settings-refresh { border-top: 1px solid var(--line); padding-top: 14px; gap: 12px; }
 .settings-form #settingsAccountBody { display: grid; gap: 12px; }
 .settings-form .tester-id { overflow-wrap: anywhere; }
+.settings-form .settings-signin-hint { margin: 0; }
+.settings-form .settings-inline-link { font: inherit; font-weight: 700; color: var(--nav); text-decoration: underline; }
+.settings-troubleshooting { border-top: 1px solid var(--line); padding-top: 4px; }
+.settings-troubleshooting summary {
+  display: flex; align-items: center; gap: 6px; min-height: 44px;
+  color: var(--muted); font-size: 0.9rem; font-weight: 700; cursor: pointer; user-select: none; list-style: none;
+}
+.settings-troubleshooting summary::-webkit-details-marker { display: none; }
+.settings-troubleshooting summary::before { content: "▶"; font-size: 0.65rem; transition: transform 150ms ease; flex: 0 0 auto; }
+.settings-troubleshooting[open] summary::before { transform: rotate(90deg); }
+.settings-troubleshooting summary:focus-visible { outline: 3px solid var(--nav); outline-offset: 2px; border-radius: 8px; }
+.settings-troubleshooting .settings-refresh { margin-top: 8px; }
 @media (forced-colors: active) {
   .settings-switch input { appearance: auto; }
   .settings-switch input::before { display: none; }
