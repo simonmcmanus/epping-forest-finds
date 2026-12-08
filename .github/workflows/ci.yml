@@ -11,6 +11,11 @@ on:
   # get checks without anyone pressing anything. Kept for ad-hoc re-runs.
   workflow_dispatch: {}
 
+# One source for the Claude PR review turn limit: the model's --max-turns and the
+# publisher's summary line both read it, so they cannot drift apart.
+env:
+  REVIEW_TURN_LIMIT: "200"
+
 # Superseded PR pushes do not need duplicate test or model runs. Main/manual
 # runs have unique groups so release verification is never cancelled.
 concurrency:
@@ -26,7 +31,7 @@ jobs:
       github.event_name == 'pull_request' &&
       github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     concurrency:
       group: claude-review-model-${{ github.event.pull_request.number }}
       cancel-in-progress: true
@@ -53,6 +58,7 @@ jobs:
         with:
           script: |
             const fs = require('node:fs');
+            const {execFileSync} = require('node:child_process');
             const pr = context.payload.pull_request;
             const live = (await github.rest.pulls.get({...context.repo, pull_number: pr.number})).data;
             if (live.state !== 'open' || live.head.sha !== pr.head.sha ||
@@ -77,18 +83,46 @@ jobs:
             // patch is its own real multi-line diff file, named by position (never by
             // the PR-controlled path) so a line-range read can walk it.
             fs.mkdirSync('review-patches', {recursive: true});
+            // GitHub returns no patch for very large diffs. Rebuild one from the two
+            // checkouts (base at the root, head under review-source/), starting at the
+            // first hunk like GitHub's patch. Any problem leaves the file unpatched.
+            const safePath = p => typeof p === 'string' && p !== '' && !p.startsWith('/') &&
+              !p.includes('\0') && !p.split(/[\\/]/).includes('..');
+            const localPatch = f => {
+              try {
+                if (!safePath(f.filename)) return null;
+                const added = f.status === 'added', removed = f.status === 'removed';
+                const oldName = f.previous_filename || f.filename;
+                if (!added && !safePath(oldName)) return null;
+                const oldPath = added ? '/dev/null' : oldName;
+                const newPath = removed ? '/dev/null' : `review-source/${f.filename}`;
+                let out;
+                try {
+                  out = execFileSync('git', ['diff', '--no-index', '--no-color', '--no-ext-diff',
+                    '--no-textconv', '--', oldPath, newPath],
+                    {encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore']});
+                } catch (error) {
+                  if (error.status !== 1 || typeof error.stdout !== 'string') return null;
+                  out = error.stdout;
+                }
+                const start = out.search(/^@@ /m);
+                return start < 0 ? null : out.slice(start).replace(/\n$/, '');
+              } catch { return null; }
+            };
             const entries = files.map((f, index) => {
-              let patchFile = null;
-              if (f.patch) {
+              let patchFile = null, patchSource = null, patch = f.patch;
+              if (patch) patchSource = 'github';
+              else if ((patch = localPatch(f))) patchSource = 'local';
+              if (patchSource) {
                 patchFile = `review-patches/${String(index + 1).padStart(4, '0')}.patch`;
-                fs.writeFileSync(patchFile, f.patch);
+                fs.writeFileSync(patchFile, patch);
               }
               return {
                 path: f.filename, previous_path: f.previous_filename,
                 status: f.status, additions: f.additions, deletions: f.deletions,
-                patch_file: patchFile,
-                patch_bytes: patchFile ? Buffer.byteLength(f.patch) : 0,
-                patch_lines: patchFile ? f.patch.split('\n').length : 0
+                patch_file: patchFile, patch_source: patchSource,
+                patch_bytes: patchFile ? Buffer.byteLength(patch) : 0,
+                patch_lines: patchFile ? patch.split('\n').length : 0
               };
             });
             // One changed file per line, so line-range reads can page through the list.
@@ -111,8 +145,10 @@ jobs:
             Independently review the final pushed PR head in review-context.json.
             Read that file first. It pins the reviewed head and lists the changed
             files, one per line, each with its patch_file (a unified diff under
-            review-patches/, null when GitHub supplied no patch), patch_bytes and
-            patch_lines. The immutable head is under review-source/; the
+            review-patches/), patch_source (github, or local when GitHub
+            supplied no patch and CI rebuilt the diff from the base and head
+            checkouts; a local patch counts as the file's diff), patch_bytes and
+            patch_lines. patch_file is null only when no diff could be built. The immutable head is under review-source/; the
             repository root is the base revision. Use base CODING_STANDARDS.md and
             the relevant spec sections, expanding only along affected dependencies.
 
@@ -124,7 +160,8 @@ jobs:
             finding on a changed line when one exists: RIGHT for additions, LEFT
             for deletions. A finding on a line the PR did not change is still
             published, in the review body, if its file has a patch_file. A finding
-            on a file the PR did not change, or whose patch_file is null, cannot
+            on a file with patch_source local is also published in the review
+            body, not inline. A finding on a file the PR did not change cannot
             be published: anchor it on the changed line in a patched file that
             causes the problem, and name the other file in the finding's text.
             A finding's line is its
@@ -160,11 +197,12 @@ jobs:
             resolve threads, push or merge. Return only the structured result.
             Set head_sha and base_sha to the pinned commits. Set complete=false if
             the review
-            cannot finish (including missing required diff information); an
+            cannot finish (including missing required diff information, which
+            applies only to a file whose patch_file is null); an
             unfinished review is never a clean approval. Inspect source for a
             missing patch when needed; do not guess about binary rendering.
           claude_args: >-
-            --model sonnet --max-turns 120 --setting-sources user
+            --model sonnet --max-turns ${{ env.REVIEW_TURN_LIMIT }} --setting-sources user
             --tools "Read,Glob,Grep" --allowedTools "Read,Glob,Grep"
             --json-schema '{"type":"object","additionalProperties":false,"required":["head_sha","base_sha","complete","findings"],"properties":{"head_sha":{"type":"string","pattern":"^[0-9a-f]{40}$"},"base_sha":{"type":"string","pattern":"^[0-9a-f]{40}$"},"complete":{"type":"boolean"},"findings":{"type":"array","maxItems":20,"items":{"type":"object","additionalProperties":false,"required":["axis","priority","path","line","side","title","body"],"properties":{"axis":{"type":"string","enum":["Standards","Spec"]},"priority":{"type":"integer","minimum":0,"maximum":2},"path":{"type":"string","minLength":1,"maxLength":500},"line":{"type":"integer","minimum":1},"side":{"type":"string","enum":["LEFT","RIGHT"]},"title":{"type":"string","minLength":1,"maxLength":120},"body":{"type":"string","minLength":1,"maxLength":1600}}}}}}'
 
@@ -310,14 +348,14 @@ jobs:
             const seen = new Set();
             // Only a finding on a changed line is posted inline. By design a finding on any other
             // line is published as a note in the review body with its path and line. Unknown
-            // files, files without a patch and malformed locations or fields still fail closed.
+            // files and malformed locations or fields still fail closed.
             const notes = [];
             const comments = result.findings.map(f => {
               if (!f || !['Standards', 'Spec'].includes(f.axis) ||
                   !Number.isInteger(f.priority) || f.priority < 0 || f.priority > 2 ||
                   typeof f.path !== 'string' || f.path.length > 500 ||
                   !['LEFT', 'RIGHT'].includes(f.side) || !Number.isSafeInteger(f.line) ||
-                  !f.path || !changedLines.get(f.path)?.patched || f.line < 1 ||
+                  !f.path || !changedLines.has(f.path) || f.line < 1 ||
                   typeof f.title !== 'string' || !f.title.trim() || f.title.length > 120 ||
                   typeof f.body !== 'string' || !f.body.trim() || f.body.length > 1600) {
                 throw new Error('Invalid finding: unknown or unpatched file, bad location or malformed field');
@@ -326,7 +364,10 @@ jobs:
               if (seen.has(key)) throw new Error('Duplicate finding');
               seen.add(key);
               const text = `CLAUDE_REVIEW_FINDING\n[P${f.priority}] ${f.title}\n\n${f.body}`;
-              if (!changedLines.get(f.path)[f.side].has(f.line)) {
+              // A file GitHub gave no patch for (very large or binary diffs) has no line map to
+              // anchor an inline comment on, so its findings are notes in the review body.
+              if (!changedLines.get(f.path).patched ||
+                  !changedLines.get(f.path)[f.side].has(f.line)) {
                 notes.push(`**${f.path}:${f.line}** (${f.side === 'LEFT' ? 'base' : 'head'} side, unchanged line)\n${text}`);
                 return null;
               }
@@ -359,7 +400,7 @@ jobs:
                 (notes.length ? `\n\nFindings on unchanged lines:\n\n${notes.join('\n\n')}` : ''), comments});
             const session = /^[a-zA-Z0-9_-]{1,100}$/.test(process.env.REVIEW_SESSION || '')
               ? process.env.REVIEW_SESSION : 'unavailable';
-            await core.summary.addRaw(`Claude review: ${expected}\nBase: ${base}\nModel: sonnet; turn limit: 60\n${index}\nSession: ${session}\n`).write();
+            await core.summary.addRaw(`Claude review: ${expected}\nBase: ${base}\nModel: sonnet; turn limit: ${process.env.REVIEW_TURN_LIMIT}\n${index}\nSession: ${session}\n`).write();
 
   unit:
     name: Unit tests
