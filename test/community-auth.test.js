@@ -75,10 +75,9 @@ test("a session is read from the cookie header only when the config is set", () 
 
 test("an email address is never shown as the display name", () => {
   assert.strictEqual(auth.displayName({ name: "Sam Walker" }), "Sam Walker");
-  assert.strictEqual(auth.displayName({ name: "sam@example.com", nickname: "sam", email: "sam@example.com" }), "Walker");
-  assert.strictEqual(auth.displayName({ name: "sam@example.com", nickname: " Sam ", email: "SAM@example.com" }), "Walker");
-  assert.strictEqual(auth.displayName({ name: "sam@example.com", nickname: "Sam W", email: "sam@example.com" }), "Sam W");
-  assert.strictEqual(auth.displayName({ name: "sam@example.com", nickname: "sam" }), "sam");
+  assert.strictEqual(auth.displayName({ name: "Sam Walker", nickname: "sam" }), "Sam Walker");
+  assert.strictEqual(auth.displayName({ nickname: "sam" }), "Walker");
+  assert.strictEqual(auth.displayName({ name: "sam@example.com", nickname: "sam" }), "Walker");
   assert.strictEqual(auth.displayName({ name: "sam@example.com" }), "Walker");
   assert.strictEqual(auth.displayName({}), "Walker");
 });
@@ -420,7 +419,7 @@ test("callback: an email address from the provider never becomes the display nam
     const { state, stateCookie } = await startLogin();
     const result = await callback.handler(callbackEvent({ code: "c", state }, `ff_auth_state=${encodeURIComponent(cookieValue(stateCookie))}`));
     assert.strictEqual(auth.verify(cookieValue(cookieNamed(result, "ff_session")), KEY).name, "Walker");
-  }, { fetchImpl: providerOk({ sub: "auth0|e", name: "sam@example.com", email: "sam@example.com" }) });
+  }, { fetchImpl: providerOk({ sub: "auth0|e", name: "sam@example.com" }) });
 });
 
 async function signInWith(profile) {
@@ -430,7 +429,7 @@ async function signInWith(profile) {
     const cb = await callback.handler(callbackEvent({ code: "c", state }, `ff_auth_state=${encodeURIComponent(cookieValue(stateCookie))}`));
     const cookie = `ff_session=${encodeURIComponent(cookieValue(cookieNamed(cb, "ff_session")))}`;
     result = JSON.parse((await meHandler.handler({ headers: { cookie } })).body);
-  }, { fetchImpl: providerOk({ sub: "auth0|p", name: "Sam Walker", email: "sam@example.com", ...profile }) });
+  }, { fetchImpl: providerOk({ sub: "auth0|p", name: "Sam Walker", ...profile }) });
   return result;
 }
 
@@ -459,11 +458,10 @@ test("an email-like name is still never used when a picture is present", async (
   assert.strictEqual(me.picture, "https://img.example.test/a.png");
 });
 
-test("sign-in does not store the email local part as the default display name", async () => {
-  const same = await signInWith({ name: "sam@example.com", nickname: "sam", email: "sam@example.com" });
-  assert.strictEqual(same.name, "Walker");
-  const real = await signInWith({ name: "sam@example.com", nickname: "Sam W", email: "sam@example.com" });
-  assert.strictEqual(real.name, "Sam W");
+test("sign-in shows only the provider name, never a nickname or an email-derived name", async () => {
+  assert.strictEqual((await signInWith({ name: "Sam Walker", nickname: "sam" })).name, "Sam Walker");
+  assert.strictEqual((await signInWith({ name: undefined, nickname: "sam" })).name, "Walker");
+  assert.strictEqual((await signInWith({ name: "sam@example.com", nickname: "sam" })).name, "Walker");
 });
 
 test("callback refuses a missing code, a missing or mismatched state, an expired or forged state cookie, without calling the provider", async () => {
