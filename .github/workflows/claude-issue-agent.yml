@@ -142,14 +142,13 @@ jobs:
               core.setFailed('No PR was opened; inspect the implementation result for its blocker.');
               return;
             }
-            await github.rest.issues.createComment({ ...context.repo, issue_number,
-              body: `Implementation PR: ${pulls[0].html_url}` });
-
             // Label the PR so the reviewer can see where it came from and how carefully to review it.
+            // Labels go first so a failed label call can be rerun without a duplicate comment.
             const pull = pulls[0];
-            const match = /Review risk:\s*\**\s*(high|medium|low)\b/i.exec(pull.body || '');
-            if (!match) core.warning('No "Review risk:" line in the PR body; labelling it high risk.');
-            const risk = match ? match[1].toLowerCase() : 'high';
+            // Anchored to a line start and required to appear exactly once; otherwise fail closed to high.
+            const matches = [...(pull.body || '').matchAll(/^\s*\**Review risk:\s*\**\s*(high|medium|low)\b/gim)];
+            if (matches.length !== 1) core.warning(`Expected one "Review risk:" line in the PR body, found ${matches.length}; labelling it high risk.`);
+            const risk = matches.length === 1 ? matches[0][1].toLowerCase() : 'high';
             const riskColours = { high: 'd93f0b', medium: 'fbca04', low: '0e8a16' };
             const labels = [
               { name: 'from-issue', color: 'c5def5', description: 'Pull request implements a labelled issue' },
@@ -164,3 +163,6 @@ jobs:
             }
             await github.rest.issues.addLabels({ ...context.repo, issue_number: pull.number,
               labels: labels.map(label => label.name) });
+
+            await github.rest.issues.createComment({ ...context.repo, issue_number,
+              body: `Implementation PR: ${pull.html_url}` });
