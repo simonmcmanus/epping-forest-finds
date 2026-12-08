@@ -2745,8 +2745,11 @@ function endNearbyRadiusGesture() {
 // Every screen that draws the walking-radius ring resizes it on a wheel or a trackpad pinch;
 // anywhere else (a real selection, which replaces the view) the wheel still zooms the map as it
 // always has. Same gate the two-finger pinch uses in setupMapCanvasHandlers below.
+//
+// The Community screen draws no ring (walkingRingHiddenOnScreen), so there a wheel, trackpad pinch,
+// Safari gesture or two-finger pinch is a plain map zoom and never touches the saved radius.
 function zoomInputResizesNearbyRadius() {
-  return Boolean(state.userLocation && (isOverviewScreenActive() || secondaryScreenActive()));
+  return Boolean(state.userLocation && !communityScreenOpen() && (isOverviewScreenActive() || secondaryScreenActive()));
 }
 
 // -- Zooming a free-panned map about where the user is looking --------------------------------------
@@ -2771,7 +2774,9 @@ function freePanZoomFocus(point) {
 
 function startFreePanPinch(kind, point, distance) {
   if (state.freePanPinch) return;
-  beginFreePan();
+  // Community for someone far from the forest has no anchored camera to leave, so no free pan (and no
+  // recentre button) to begin: the pinch just zooms the map where it is.
+  if (freePanEligible()) beginFreePan();
   stopViewportAnimation();
   cancelZoomChase();
   const focus = freePanZoomFocus(point);
@@ -3237,6 +3242,16 @@ function selectedPlaceTakesGestures() {
   return Boolean(selectedCompassTarget() && freePanEligible());
 }
 
+// The Community screen draws no ring, so its map gestures zoom the map the same way: as free pan from the
+// first touch while the camera is anchored on the user (the recentre button is the way back).
+function communityTakesGestures() {
+  return Boolean(communityScreenOpen() && freePanEligible());
+}
+
+function mapTakesGesturesAsFreePan() {
+  return selectedPlaceTakesGestures() || communityTakesGestures();
+}
+
 function setupMapCanvasHandlers() {
   if (els.recentreMapButton) els.recentreMapButton.addEventListener("click", recentreMap);
   els.canvas.addEventListener("pointerdown", (event) => {
@@ -3271,8 +3286,9 @@ function setupMapCanvasHandlers() {
       // Filters/Settings/Report keep drawing the same walking-radius circle behind them, so the
       // pinch that resizes it works there too -- refreshNearbyRadiusView already knows not to
       // blow those screens' own content away when it re-derives the view.
-      if ((state.freePan || selectedPlaceTakesGestures()) && freePanEligible()) {
-        // A panned map (or a selected place): the pinch zooms the map about the fingers, and free pan carries on.
+      if (((state.freePan || mapTakesGesturesAsFreePan()) && freePanEligible()) || communityScreenOpen()) {
+        // A panned map (or a selected place, or Community): the pinch zooms the map about the fingers, and free
+        // pan carries on.
         if (state.activePointers.size === 2) {
           startFreePanPinch("pointers", currentPinchMidpoint(), currentPinchDistance());
         }
@@ -3451,7 +3467,7 @@ function setupMapCanvasHandlers() {
     const pixels = clamp(normalizeWheelPixels(event), -300, 300);
     if (!pixels) return;
     const rate = WHEEL_RADIUS_RATE_PER_PIXEL * (event.ctrlKey ? TRACKPAD_PINCH_RATE_MULTIPLIER : 1);
-    if (state.freePan || selectedPlaceTakesGestures()) {
+    if (state.freePan || mapTakesGesturesAsFreePan()) {
       // A panned map zooms where the cursor is; the pins wait for it and are scanned once it stops.
       beginFreePan();
       zoomAt(Math.exp(-pixels * rate), canvasPoint(event));
@@ -3465,7 +3481,7 @@ function setupMapCanvasHandlers() {
   // from zooming the page itself; here they resize the ring instead, on the same screens the
   // wheel does. Safari alone fires them, so on every other browser these never run.
   els.canvas.addEventListener("gesturestart", (event) => {
-    if ((state.freePan || selectedPlaceTakesGestures()) && freePanEligible() && !state.anchoredDragHold) {
+    if ((((state.freePan || mapTakesGesturesAsFreePan()) && freePanEligible()) || communityScreenOpen()) && !state.anchoredDragHold) {
       event.preventDefault();
       startFreePanPinch("gesture", canvasPoint(event), 1);
       armFreePanGestureWatchdog();

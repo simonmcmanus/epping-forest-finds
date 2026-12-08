@@ -778,6 +778,14 @@ moving the real GPS fix:
   the new value, floor, step and label back into it via `syncSettingsWalkSlider()` (`js/nav.js`).
   It is deliberately not called from `refreshNearbyRadiusView`, which a live slider drag runs
   through on every `input`: writing the value back mid-drag would tug the thumb under the finger.
+- **Community zooms the map, never the radius.** The Community screen draws no ring, so on it a two-finger
+  pinch, Safari's trackpad gesture, a trackpad pinch and the wheel all zoom the map camera about the fingers or
+  cursor and never change `state.walkingDistanceMinutes` (`zoomInputResizesNearbyRadius()` is false there).
+  With the user at the forest the gesture is a free pan from the first touch (`communityTakesGestures`, the
+  same path as a selected place) and the recentre button is the way back; a user far from the forest has no
+  anchored camera, so `startFreePanPinch` does not begin a free pan and the pinch just zooms the map where it
+  is. Zooming out then in is symmetric (clamped by `freePanScaleFloor`/`freePanScaleCeiling`). Settings,
+  Search and Filters still draw the ring, so their pinch and wheel still resize it.
 - **Wheel and trackpad resize the ring (`updateNearbyRadiusWheel`, js/nav.js).** The canvas wheel
   handler routes to the radius gesture on exactly the screens the two-finger pinch engages on
   (`wheelResizesNearbyRadius()`: a user location plus `isOverviewScreenActive()` or

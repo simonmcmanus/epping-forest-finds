@@ -138,3 +138,89 @@ test.describe("Secondary screens preserve a consistent map view", () => {
     }
   });
 });
+
+// The Community screen draws no ring, so a pinch or wheel there is a map zoom, never a Nearby radius
+// resize: the radius is a saved setting the user would be changing without seeing it, and the map
+// would not move. Zooming out and back in must return to where it started.
+async function pinchCanvas(page, startHalfGap, endHalfGap) {
+  await page.evaluate(({ startHalfGap, endHalfGap }) => {
+    const canvas = els.canvas;
+    canvas.setPointerCapture = () => {};
+    canvas.releasePointerCapture = () => {};
+    const rect = canvas.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + 120;
+    const fire = (type, id, x) => canvas.dispatchEvent(new PointerEvent(type, {
+      pointerId: id, clientX: x, clientY: cy, bubbles: true, cancelable: true, pointerType: "touch",
+    }));
+    const step = endHalfGap >= startHalfGap ? 10 : -10;
+    fire("pointerdown", 1001, cx - startHalfGap);
+    fire("pointerdown", 1002, cx + startHalfGap);
+    for (let gap = startHalfGap + step; step > 0 ? gap <= endHalfGap : gap >= endHalfGap; gap += step) {
+      fire("pointermove", 1001, cx - gap);
+      fire("pointermove", 1002, cx + gap);
+    }
+    fire("pointerup", 1001, cx - endHalfGap);
+    fire("pointerup", 1002, cx + endHalfGap);
+  }, { startHalfGap, endHalfGap });
+  await page.waitForTimeout(400);
+}
+
+async function wheelCanvas(page, deltaY, ctrlKey = false) {
+  await page.evaluate(({ deltaY, ctrlKey }) => {
+    const rect = els.canvas.getBoundingClientRect();
+    for (let i = 0; i < 4; i += 1) {
+      els.canvas.dispatchEvent(new WheelEvent("wheel", {
+        deltaY, ctrlKey, deltaMode: 0, clientX: rect.left + rect.width / 2, clientY: rect.top + 120, bubbles: true, cancelable: true,
+      }));
+    }
+  }, { deltaY, ctrlKey });
+  await page.waitForTimeout(600);
+}
+
+const readZoom = (page) => page.evaluate(() => ({ scale: state.viewport.scale, minutes: state.walkingDistanceMinutes }));
+
+for (const [label, location] of [
+  ["in the forest", FOREST_LOCATION],
+  ["far from the forest", { latitude: 51.5074, longitude: -0.1278, accuracy: 10 }],
+]) {
+  test.describe(`Community zoom ${label}`, () => {
+    test.use({ geolocation: location, permissions: ["geolocation"] });
+
+    test.beforeEach(async ({ page }) => {
+      await skipOnboarding(page);
+      await page.addInitScript(() => localStorage.setItem("ff-features-v1", JSON.stringify({ community: true })));
+      await mockCowApi(page);
+      await gotoAndWaitForMap(page);
+      await page.click("#reportToggle");
+      await waitForUiToSettle(page);
+    });
+
+    test("pinching out and spreading back in on Community zooms the map and leaves the walking radius alone", async ({ page }) => {
+      const start = await readZoom(page);
+      await pinchCanvas(page, 40, 140);
+      const spread = await readZoom(page);
+      expect(spread.scale).toBeGreaterThan(start.scale * 1.5);
+      await pinchCanvas(page, 140, 30);
+      const pinched = await readZoom(page);
+      expect(pinched.scale).toBeLessThan(spread.scale / 1.5);
+      await pinchCanvas(page, 30, 140);
+      const again = await readZoom(page);
+      expect(again.scale).toBeGreaterThan(pinched.scale * 1.5);
+      for (const reading of [spread, pinched, again]) expect(reading.minutes).toBe(start.minutes);
+    });
+
+    test("scroll-wheel and trackpad pinch zoom the Community map out and back in", async ({ page }) => {
+      const start = await readZoom(page);
+      await wheelCanvas(page, 40, true);
+      const out = await readZoom(page);
+      expect(out.scale).toBeLessThan(start.scale);
+      await wheelCanvas(page, -40, true);
+      const back = await readZoom(page);
+      expect(back.scale).toBeGreaterThan(out.scale);
+      expect(back.scale / start.scale).toBeGreaterThan(0.9);
+      for (const reading of [out, back]) expect(reading.minutes).toBe(start.minutes);
+    });
+  });
+}
+
