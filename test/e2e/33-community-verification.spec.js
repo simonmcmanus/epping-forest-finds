@@ -2550,14 +2550,25 @@ test.describe("Reward on Nearby after a tree check", () => {
     test("the row pulses, then its badge pulses a beat later", async ({ page }) => {
       await openTreeAtTree(page);
       await openCheck(page);
+      // The reward class is cleared when the wash ends, so a later read can find it gone on a starved CPU.
+      // Read the motion in the same task that adds the class, while the class is on the row.
+      await page.evaluate((rowSelector) => {
+        window.__rewardMotion = null;
+        const read = () => {
+          const el = document.querySelector(rowSelector);
+          const badge = el && el.querySelector(".nearest-community-clue");
+          if (!el || !badge || !el.classList.contains("is-just-verified")) return false;
+          const row = getComputedStyle(el);
+          const b = getComputedStyle(badge);
+          window.__rewardMotion = { row: row.animationName, badge: b.animationName, badgeDelay: b.animationDelay, ring: getComputedStyle(badge, "::after").animationName };
+          return true;
+        };
+        const watcher = new MutationObserver(() => { if (read()) watcher.disconnect(); });
+        watcher.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
+      }, ROW);
       await page.click("[data-action='community-report'][data-status='VERIFIED']");
-      await expect(page.locator(ROW)).toHaveClass(/is-just-verified/);
-      const motion = await page.locator(ROW).evaluate((el) => {
-        const badge = el.querySelector(".nearest-community-clue");
-        const row = getComputedStyle(el);
-        const b = getComputedStyle(badge);
-        return { row: row.animationName, rowDur: row.animationDuration, badge: b.animationName, badgeDelay: b.animationDelay, ring: getComputedStyle(badge, "::after").animationName };
-      });
+      await expect.poll(() => page.evaluate(() => window.__rewardMotion)).not.toBeNull();
+      const motion = await page.evaluate(() => window.__rewardMotion);
       expect(motion.row).not.toBe("none");
       expect(motion.badge).not.toBe("none");
       expect(motion.ring).not.toBe("none");
