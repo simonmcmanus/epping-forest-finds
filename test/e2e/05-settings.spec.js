@@ -566,6 +566,21 @@ test.describe("Settings screen", () => {
     });
   });
 
+  test("snapshot: settings walking radius at floor", async ({ page }) => {
+    const slider = page.locator("#settingsWalkMins");
+    await setWalkSlider(page, await slider.getAttribute("min"));
+    await expect(page.locator("#settingsWalkMinsFloorNote")).toBeVisible();
+    await expect(page.locator("#settingsWalkMinsFloorNote")).toContainText("This is as close as it gets");
+    await page.locator("#settingsWalkMinsFloorNote").scrollIntoViewIfNeeded();
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page.locator("#testerIdDisplay")).not.toHaveText("…");
+    await expect(page).toHaveScreenshot("settings-walking-radius-floor.png", {
+      fullPage: false,
+      mask: [page.locator("#testerIdDisplay"), page.locator("#appVersionDisplay")],
+    });
+  });
+
   test("snapshot: settings screen", async ({ page }) => {
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);

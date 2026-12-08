@@ -1,0 +1,57 @@
+// @ts-check
+// Visual snapshots of the two single-question stages of the first-run consent card. The combined
+// first-visit stage is covered by "snapshot: onboarding on a first visit" (38-screen-snapshots).
+const { test, expect } = require("@playwright/test");
+const { mockCowApi, denyGeolocationUnlessGranted, waitForUiToSettle } = require("./helpers");
+
+test.use({ storageState: { cookies: [], origins: [] } });
+
+// Which questions are already answered decides which single stage shows.
+async function openConsentStage(page, { locationAllowed, analyticsAnswered }) {
+  await page.addInitScript(({ locationAllowed, analyticsAnswered }) => {
+    localStorage.removeItem("ff-cookie-consent");
+    localStorage.removeItem("ff-track-v1");
+    if (analyticsAnswered) localStorage.setItem("ff-track-v1", "0");
+    const originalQuery = navigator.permissions?.query?.bind(navigator.permissions);
+    if (originalQuery) {
+      navigator.permissions.query = (descriptor) => descriptor && descriptor.name === "geolocation"
+        ? Promise.resolve({ state: locationAllowed ? "granted" : "prompt", onchange: null })
+        : originalQuery(descriptor);
+    }
+  }, { locationAllowed, analyticsAnswered });
+  await mockCowApi(page);
+  await denyGeolocationUnlessGranted(page);
+  await page.goto("/nearby");
+  for (const step of ["trees", "places", "paths", "roads", "environment", "forest"]) {
+    await expect(page.locator(`[data-load-step="${step}"]`)).toHaveClass(/\b(done|error)\b/);
+  }
+}
+
+test("snapshot: consent card location-only stage", async ({ page }) => {
+  await openConsentStage(page, { locationAllowed: false, analyticsAnswered: true });
+  await expect(page.locator("#consentBannerTitle")).toHaveText("See what's near you");
+  await expect(page.locator("#consentBanner")).toBeVisible();
+  await waitForUiToSettle(page);
+  await expect(page).toHaveScreenshot("consent-card-location-only.png", { fullPage: false });
+});
+
+test("snapshot: consent card analytics-only stage", async ({ page }) => {
+  await openConsentStage(page, { locationAllowed: true, analyticsAnswered: false });
+  await expect(page.locator("#consentBannerTitle")).toHaveText("Help improve the map?");
+  await expect(page.locator("#consentBanner")).toBeVisible();
+  await waitForUiToSettle(page);
+  await expect(page).toHaveScreenshot("consent-card-analytics-only.png", { fullPage: false });
+});
+
+// The first-visit card hands over to the optional map-setup hint after the combined answer. The
+// hint fades on its own after 20 seconds, far beyond a screenshot, so the settle below only waits
+// for the finite entry animations.
+test("snapshot: consent card map-setup hint stage", async ({ page }) => {
+  await openConsentStage(page, { locationAllowed: false, analyticsAnswered: false });
+  await expect(page.locator("#consentBanner")).toBeVisible();
+  await page.locator("#consentBannerAccept").click();
+  await expect(page.locator("#consentBannerTitle")).toHaveText("Choose what you see");
+  await expect(page.getByRole("button", { name: "Dismiss map setup hint" })).toBeVisible();
+  await waitForUiToSettle(page);
+  await expect(page).toHaveScreenshot("consent-card-map-setup-hint.png", { fullPage: false });
+});
