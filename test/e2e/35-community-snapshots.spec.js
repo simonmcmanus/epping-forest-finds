@@ -374,6 +374,56 @@ test.describe("Community screen snapshots", () => {
     await expect(page).toHaveScreenshot("community-signed-in-check-failed.png", { fullPage: false, animations: "disabled" });
   });
 
+  test("snapshot: community account, identity check failed", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await page.addInitScript(() => localStorage.setItem("ff-community-account-v1", JSON.stringify({ signedIn: true, name: "Sam Walker", account: "acct-snapshot" })));
+    await mockCommunity(page, { me: { signedIn: true, name: "Sam Walker", account: "acct-snapshot" } });
+    await page.route(ME_URL, (route) => route.fulfill({ status: 500, body: "" }));
+    await setup(page, "/community");
+    const card = page.locator("#communityAccount");
+    await expect(page.locator("#communityContributions")).toContainText("Couldn't check your sign-in just now.");
+    await expect(card.getByRole("button", { name: "Try again" })).toBeVisible();
+    await expect(card.getByRole("link", { name: "Sign in" })).toBeVisible();
+    await settle(page);
+    await expect(card).toHaveScreenshot("community-account-identity-failed.png", { animations: "disabled" });
+  });
+
+  test("snapshot: community account card, signed out", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await mockCommunity(page, { me: { signedIn: false } });
+    await setup(page, "/community");
+    const card = page.locator("#communityAccount");
+    await expect(card).toContainText("Sign in to take your stars with you");
+    await expect(card.getByRole("link", { name: "Sign in" })).toBeVisible();
+    await settle(page);
+    await expect(card).toHaveScreenshot("community-account-card-signed-out.png", { animations: "disabled" });
+  });
+
+  test("snapshot: community account card, Your Finds loading", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await mockCommunity(page, { me: { signedIn: false } });
+    // Who is signed in never answers, as in the full-screen loading snapshot, so the card holds its loading line.
+    await page.addInitScript(() => {
+      const realFetch = window.fetch.bind(window);
+      window.fetch = (input, init) => {
+        const url = typeof input === "string" ? input : input && input.url;
+        if (url && new URL(url, location.href).pathname === "/api/auth/me") return new Promise(() => {});
+        return realFetch(input, init);
+      };
+    });
+    await setup(page, "/community");
+    await expect(page.locator("#communityLog.is-loading")).toBeVisible();
+    await expect(page.locator("#communityLog .community-skel-rows")).toBeVisible();
+    await expect(page.locator(".community-log-item")).toHaveCount(0);
+    await expect(page.locator("#communityAccount")).toBeVisible();
+    // While who is signed in is unknown the card shows its shimmering line and the back-up-with-a-code section, not a Sign in link.
+    await expect(page.locator("#communityAccount .community-skel-text")).toBeVisible();
+    await expect(page.locator("#communityAccount")).toContainText("Or back up with a code instead");
+    await expect(page.locator("#communityAccount").getByRole("link", { name: "Sign in" })).toHaveCount(0);
+    await settle(page);
+    await expect(page.locator("#communityAccount")).toHaveScreenshot("community-account-card-loading.png", { animations: "disabled" });
+  });
+
   // Marks standing close together are one counted group on the map, drawn by the same pass as the Nearby pins.
   // The camera is framed by two invisible corners so the picture does not depend on the screen size.
   const GROUP = [[0, 0, "VERIFIED"], [1, 0, "VERIFIED"], [0, 1, "NOT_HERE"], [1, 1, "NOT_HERE"], [2, 0.5, "NEW_TREE"], [-1, 0.5, "VERIFIED"]];
@@ -743,7 +793,11 @@ test.describe("Nearby place row snapshots", () => {
       const observer = new MutationObserver(() => {
         const row = document.querySelector(`.nearest-item[data-overview-type='landmark'].${state}`);
         if (!row) return;
-        row.getAnimations({ subtree: true }).forEach((a) => { a.pause(); a.currentTime = time; });
+        // Stay armed until something was really held: a row that carries the class before its animations exist,
+        // or one that is rendered again, must not be left to play out (the class is cleared when the wash ends).
+        const running = row.getAnimations({ subtree: true });
+        if (!running.length) return;
+        running.forEach((a) => { a.pause(); a.currentTime = time; });
         observer.disconnect();
       });
       observer.observe(document.body, { attributes: true, attributeFilter: ["class"], subtree: true, childList: true });
@@ -865,6 +919,9 @@ test.describe("Your Finds points", () => {
     await openYourFindsLog(page, 2);
     const toggle = rowFor(page, "English Oak").locator(".community-find-toggle");
     await toggle.focus();
+    // Opening the find with the keyboard changes what the list shows, so the redraw has something to rebuild.
+    await page.keyboard.press("Enter");
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
     const key = await toggle.getAttribute("data-key");
     const old = await toggle.elementHandle();
     await page.evaluate(() => window.dispatchEvent(new CustomEvent("outbox:change", { detail: { pending: 0 } })));
@@ -936,10 +993,20 @@ test.describe("Your Finds points rows", () => {
     await expect(row.locator(".community-pill")).toHaveText("Confirmed by the City of London");
     await row.locator(".community-find-toggle").click();
     await expect(row.locator(".community-find-points")).toBeVisible();
-    const toggle = await row.locator(".community-find-toggle").boundingBox();
-    const status = await row.locator(".community-log-status").boundingBox();
+    // Measure only once the layout has stopped moving (the inspector settles back after the row opens).
+    let last = "";
+    await expect.poll(async () => {
+      const now = JSON.stringify([
+        await row.locator(".community-find-toggle").boundingBox(),
+        await row.locator(".community-log-status").boundingBox(),
+        await row.locator(".community-find-points").boundingBox(),
+      ]);
+      const settled = now === last;
+      last = now;
+      return settled;
+    }, { message: "the opened row's layout settles" }).toBe(true);
+    const [toggle, status, panel] = JSON.parse(last);
     expect(toggle.y, "the toggle starts below the status line").toBeGreaterThanOrEqual(status.y + status.height - 0.5);
-    const panel = await row.locator(".community-find-points").boundingBox();
     expect(panel.y, "and the opened panel starts below the toggle").toBeGreaterThanOrEqual(toggle.y + toggle.height - 0.5);
     expect(toggle.height).toBeGreaterThanOrEqual(43.5);
   });

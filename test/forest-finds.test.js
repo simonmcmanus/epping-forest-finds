@@ -955,6 +955,7 @@ globalThis.__forestFindsTest = {
   pointsCurrencyPhrase,
   pointsCurrencyIconHtml,
   communityPointsChipHtml,
+  communityIcon,
   pointsHudFormat,
   pointsHudLabel,
   pointsHudAnnouncement,
@@ -13563,6 +13564,15 @@ test("focusNearbyWithinWalkMinutes drops any open selection and browses that exa
   assert.equal(app.state.walkingDistanceMinutes, app.DEFAULT_WALKING_DISTANCE_MINUTES, "the radius is the reader's own walking radius, not a fixed 15");
   assert.ok(app.state.overviewFilters.includes("pubs") && app.state.overviewFilters.includes("national_rail"), "Everything shows every category, not the saved filters");
   assert.equal(app.state.userLocation.latitude, 51.65, "the real GPS fix is never moved");
+});
+
+test("the recentre control crosshair is drawn from the shared icon registry, decorative, with no stroke on its centre dot", () => {
+  const html = app.communityIcon("recentre", "recentre-map-icon");
+  assertHasElement(html, 'svg.recentre-map-icon[aria-hidden="true"]', "a decorative glyph");
+  assertHasElement(html, 'svg[viewBox="0 0 24 24"]', "on the shared 24px grid");
+  assertHasElement(html, 'circle[fill="currentColor"][stroke="none"]', "the centre dot is solid, not outlined");
+  assertHasElement(html, 'circle[r="7.2"]', "the ring");
+  assertHasElement(html, "path", "the four ticks");
 });
 
 test("openInMapsHtml is an icon-only control with an accessible name", () => {
