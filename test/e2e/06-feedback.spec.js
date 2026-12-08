@@ -563,6 +563,10 @@ test.describe("Feedback sends without making the user wait", () => {
   test("tapping Submit answers at once, and a send that gets no reply is kept for later", async ({ page }) => {
     // A request that never answers, as on a half-connected network.
     await page.route("**/.netlify/functions/report-missing-data", () => {});
+    // The bounded wait is 8s of real time, longer than the default assertion timeout locally, so a
+    // test that merely waits for it races its own timeout. Hand the page a clock and move it on
+    // once the in-flight state has been seen: the wait then ends on observable state, not on elapsed time.
+    await page.clock.install();
 
     await page.fill("#reportDetails", "Sent over a weak signal");
     await page.click("#reportSubmit");
@@ -570,6 +574,7 @@ test.describe("Feedback sends without making the user wait", () => {
     await expect(page.locator("#reportSubmit")).toBeDisabled();
 
     // After the send's bounded wait the report is parked in the outbox and the user is told so.
+    await page.clock.fastForward(8500);
     await expect(page.locator("#reportStatus")).toContainText("sent automatically");
     await expect(page.locator("#reportOutboxNote")).toContainText("1 report waiting to send");
     await expect(page.locator("#reportSubmit")).toBeEnabled();
