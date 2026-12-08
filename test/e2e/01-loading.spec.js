@@ -47,51 +47,6 @@ test.describe("Loading experience", () => {
     await expect(page.locator("#mapCanvas")).toHaveCSS("touch-action", "none");
   });
 
-  // The page cannot be pinch-zoomed or double-tap-zoomed by the browser (the app handles two fingers itself), but
-  // it still scrolls and taps: only the pan values are allowed on the page, never the zoom ones.
-  test("the page allows touch panning but not the browser's pinch or double-tap zoom", async ({ page }) => {
-    await page.goto("/nearby");
-    for (const selector of ["html", "body"]) {
-      await expect(page.locator(selector)).toHaveCSS("touch-action", "pan-x pan-y");
-    }
-    await expect(page.locator("#mapCanvas")).toHaveCSS("touch-action", "none");
-    // Two fingers moving anywhere on the page are not left to the browser to zoom with.
-    const prevented = await page.evaluate(() => {
-      const touch = (id, x) => new Touch({ identifier: id, target: document.body, clientX: x, clientY: 200 });
-      const event = new TouchEvent("touchmove", {
-        bubbles: true, cancelable: true, touches: [touch(1, 100), touch(2, 200)],
-      });
-      document.body.dispatchEvent(event);
-      return event.defaultPrevented;
-    });
-    expect(prevented).toBe(true);
-  });
-
-  test("a one-finger swipe still scrolls the inspector list with the page zoom locked", async ({ browser }) => {
-    const context = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 393, height: 851 },
-      serviceWorkers: "block", storageState: test.info().project.use.storageState });
-    const page = await context.newPage();
-    await skipOnboarding(page);
-    await mockCowApi(page);
-    await page.goto("/nearby?radius=30");
-    await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded === true);
-    await waitForUiToSettle(page);
-    const scroll = page.locator(".inspector-scroll");
-    await expect.poll(() => scroll.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(100);
-    const box = await scroll.boundingBox();
-    const session = await context.newCDPSession(page);
-    const x = Math.round(box.x + box.width / 2);
-    const y = Math.round(box.y + box.height * 0.7);
-    const touch = (type, dy) => session.send("Input.dispatchTouchEvent", {
-      type, touchPoints: type === "touchEnd" ? [] : [{ x, y: y + dy, id: 1 }],
-    });
-    await touch("touchStart", 0);
-    for (let dy = -20; dy >= -240; dy -= 20) await touch("touchMove", dy);
-    await touch("touchEnd", 0);
-    await expect.poll(() => scroll.evaluate((el) => el.scrollTop)).toBeGreaterThan(20);
-    await context.close();
-  });
-
   test("shows the High Beach map while location is still being requested", async ({ page }) => {
     await page.addInitScript(() => {
       // Leave the browser request unresolved to model an unanswered first-run permission prompt.

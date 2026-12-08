@@ -117,12 +117,9 @@
 html,
 body {
   height: 100%;
-  /* Only panning is left to the browser: no pinch zoom and no double-tap zoom, and taps are not delayed or
-     cancelled. `manipulation` still allowed the browser's pinch, which the JS blockers (setupUiZoomLock) had to
-     catch on their own. The map canvas and the inspector's drag handle keep their own touch-action: none (the
-     effective value is the intersection down the tree), and scrolling lists are unaffected. Text still scales
-     with the browser's text-size setting, as the viewport sets no maximum-scale. */
-  touch-action: pan-x pan-y;
+  /* Stops double-tap zoom without cancelling taps; the map canvas and inspector keep their own
+     touch-action: none (the effective value is the intersection down the tree). */
+  touch-action: manipulation;
 }
 
 body {
