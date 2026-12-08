@@ -6,9 +6,21 @@
 const { test, expect } = require("@playwright/test");
 const { setup, settleMapIconsAndDraw, waitForUiToSettle } = require("./helpers");
 
-const FOREST_LOCATION = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
+// Chosen so the "You" label has a real choice of side at the desktop and the phone framing alike. The
+// label goes beside the dot on the first of right, left, below, above that no pin covers, and the
+// phone's pins crowd it: at the old 51.665, 0.045 a pin sat on the phone's dot and only "below" was
+// open (and at 51.666, 0.046 nothing was), so every starting side gave the same picture there. Here
+// "above" is open as well as the default side, so a label that remembers it paints differently.
+const FOREST_LOCATION = { latitude: 51.6665, longitude: 0.0465, accuracy: 10 };
 
 test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
+
+// The map as drawn right after the label last sat on `side`, with no clean slate before it.
+async function mapAsLastDrawnWithLabelOn(page, side) {
+  await page.evaluate((s) => { stopViewportAnimation(); _userLabelSide = s; draw(); }, side);
+  const png = await page.locator("#mapCanvas").screenshot({ animations: "disabled" });
+  return png.toString("base64");
+}
 
 async function settledMap(page) {
   await waitForUiToSettle(page);
@@ -35,6 +47,9 @@ test.describe("Settled map render", () => {
 
   test("the resting map is identical whichever side the You label last sat on", async ({ page }) => {
     const reference = await settledMap(page);
+    // Guard the set-up: the label really can sit on a side other than the one a clean slate picks, and
+    // that shows. Otherwise the loop below would pass whether or not the settle forgets the side.
+    expect(await mapAsLastDrawnWithLabelOn(page, "above") === reference, "an unsettled label on the open side above changes the picture").toBe(false);
     for (const side of ["left", "below", "above", "right"]) {
       await page.evaluate((s) => { _userLabelSide = s; draw(); }, side);
       // base64 strings: a failing toEqual on two raw PNG Buffers spends minutes diffing them.
