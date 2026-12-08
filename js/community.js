@@ -767,11 +767,17 @@ function communityHighValueInReach(memo, place) {
   return Number.isFinite(lat) && Number.isFinite(lon) && distanceMetres(memo.lat, memo.lon, lat, lon) <= memo.radius;
 }
 
-// What a tree's check card shows: nothing for the first-location adventure (its +10 is the only points figure
-// there) or for a tree this device has reported on; otherwise the tree's high-value kind.
+// What a tree's check card shows: nothing for a tree this device has reported on; otherwise the tree's high-value
+// kind. The first-location adventure tree gets the gold ring and glow too, but never the high-value sentence, stars
+// lead or points chip (its +10 is the only points figure there): see communityCardSentenceKind.
 function communityCardHighValue(target, adventure, local) {
-  if (adventure || (local || communityReadLocal())[target]) return "";
+  if ((local || communityReadLocal())[target]) return "";
   return communityHighValueKindForTarget(target);
+}
+
+// The high-value kind that drives the card's sentence, stars lead and range note: none on the adventure tree.
+function communityCardSentenceKind(adventure, highValue) {
+  return adventure ? "" : highValue;
 }
 
 // With no `place` the answer ignores position (the card). With one (a register tree, or anything with a latitude
@@ -788,7 +794,7 @@ function communityHighValueKindForTarget(target, place, openCard = false) {
       const active = typeof treeAdventureActiveTarget === "function" ? treeAdventureActiveTarget() : null;
       memo.adventure = active && active.target ? active.target : "";
     }
-    if (memo.adventure === target) return "";
+    if (memo.adventure === target && !openCard) return "";
     // The tree whose card is open is judged like its card, wherever it is: its pin and its gold card agree.
     if (!openCard) {
       communityHighValueSyncReach(memo);
@@ -1026,8 +1032,8 @@ function communityHighValueNoteText(highValue, tier = "") {
 // Which sentence a tree's card carries: the high-value kind, or "confirmed" for a confirmed tree (it pays but does
 // not glow). Never on the adventure tree or a tree this device has reported on.
 function communityCardNoteKind(target, adventure, local, highValue) {
-  if (highValue) return highValue;
   if (adventure || (local && local[target])) return "";
+  if (highValue) return highValue;
   const entry = communityOverlay.generatedAt > 0 && communityOverlay.entries && communityOverlay.entries[target];
   return entry && entry.s === "confirmed" ? "confirmed" : "";
 }
@@ -1085,7 +1091,7 @@ function communityUpdateRangeNotes() {
     const lat = Number(section.dataset.lat);
     const lon = Number(section.dataset.lon);
     const status = chosen ? chosen.dataset.status : null;
-    const highValue = communityCardHighValue(section.dataset.communityTarget, section.dataset.adventure === "1", local);
+    const highValue = communityCardSentenceKind(section.dataset.adventure === "1", communityCardHighValue(section.dataset.communityTarget, section.dataset.adventure === "1", local));
     const payout = communityPayoutKind(section.dataset.communityTarget);
     const key = `${communityRangeFor(lat, lon, status).state}|${status || ""}|${highValue}|${payout}`;
     if (note.dataset.rangeKey !== key) note.outerHTML = communityRangeNoteHtml(lat, lon, status, section.dataset.adventure === "1", highValue, payout);
@@ -1147,12 +1153,13 @@ function communitySectionInnerHtml(target, editing, lat, lon, more = false, adve
   const highValue = communityCardHighValue(target, adventureCheck, local ? { [target]: local } : {});
   // The plain verification sentence sits under the Verify action it explains.
   const noteKind = communityCardNoteKind(target, adventureCheck, local ? { [target]: local } : {}, highValue);
+  const sentenceKind = communityCardSentenceKind(adventureCheck, highValue);
   const note = noteKind ? `<p class="community-high-value-note community-verify-note">${communityHighValueNote(noteKind, tier, true)}</p>` : "";
   return `${communityBadgeHtml(remote)}
       ${communityChoiceHtml(primary, chosen === primary.status)}
       ${note}
       ${communityMoreHtml(others.map((c) => communityChoiceHtml(c, chosen === c.status)).join(""), Boolean(local) || more, communityCorrectionHtml(chosen === COMMUNITY_MOVED_CHOICE.status))}
-      ${communityRangeNoteHtml(lat, lon, chosen, adventureCheck, highValue, communityPayoutKind(target))}
+      ${communityRangeNoteHtml(lat, lon, chosen, adventureCheck, sentenceKind, communityPayoutKind(target))}
       <p class="report-note community-status" aria-live="polite"></p>`;
 }
 
@@ -1293,7 +1300,7 @@ function communityCardParts(kind, item) {
   const highValue = communityCardHighValue(target, adventure, reported ? { [target]: true } : {});
   return { target, tier, kind, html: communityCardHtml({
     kind, target, lat: item.latitude, lon: item.longitude, tier, reported,
-    highValue,
+    highValue: communityCardSentenceKind(adventure, highValue),
     sectionClass: highValue ? " community-check-high-value" : "",
     attrs: ` data-adventure="${adventure ? "1" : "0"}" data-hv="${highValue}" data-note="${communityCardNoteKind(target, adventure, reported ? { [target]: true } : {}, highValue)}" data-payout="${communityPayoutKind(target)}"`,
     title: "Help check this tree", sub: "Is it where the map says it is?",
@@ -1368,10 +1375,11 @@ function communityRefreshSections({ keepOpenForms = false } = {}) {
       section.classList.toggle("community-check-high-value", Boolean(highValue));
       section.dataset.payout = communityPayoutKind(target);
       const noteKind = communityCardNoteKind(target, section.dataset.adventure === "1", allLocal, highValue);
+      const leadKind = communityCardSentenceKind(section.dataset.adventure === "1", highValue);
       if ((section.dataset.hv || "") !== highValue || (section.dataset.note || "") !== noteKind) {
         section.dataset.hv = highValue;
         section.dataset.note = noteKind;
-        communitySyncHighValueLead(section, highValue, noteKind);
+        communitySyncHighValueLead(section, leadKind, noteKind);
       }
     }
     section.querySelector(".community-head")?.classList.toggle("community-head-reported", reported);
