@@ -4,7 +4,7 @@
 const { test, expect } = require("@playwright/test");
 const { setup } = require("./helpers");
 
-const LARGE_ROOT = "32px";
+const LARGE_ROOT = "200%";
 
 async function enlargeText(page) {
   await page.addStyleTag({ content: `html { font-size: ${LARGE_ROOT} !important; }` });
