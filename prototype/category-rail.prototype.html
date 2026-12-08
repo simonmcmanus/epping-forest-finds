@@ -3,9 +3,11 @@
   PROTOTYPE — throwaway. Not part of the app; wipe me.
   Question: how can the Nearby category rail (Nature 2/3, Food 1/4, …) collapse to
   save sheet height while every category stays discoverable?
-  Four structurally different answers, switchable with ?variant=A|B|C|D (or ← / →).
+  Round 2 iterates on the icon strip (C). C0 = round-1 original; C1 labelled tab-bar that compacts on scroll;
+  C2 icon strip + peek card with sub-types; C3 press-and-slide scrubber. ?variant=C0|C1|C2|C3 (or ← / →).
+  Round 1's A/B/D are in git history (first commit of this file).
   Uses the real css/inspector.css pill styles + data/icons. State is in memory only.
-  Run: npm run dev  →  http://localhost:8080/prototype/category-rail.prototype.html?variant=A
+  Run: npm run dev  →  http://localhost:8080/prototype/category-rail.prototype.html?variant=C1
 -->
 <html lang="en">
 <head>
@@ -32,23 +34,8 @@
   .proto-rail .filter-rail { position: static; margin: 0; }
   .band { border-top: 1px solid #e6e0cf; border-bottom: 1px solid #e6e0cf; background: #f8f4ea; }
 
-  /* ---------- A: summary chip that expands in place ---------- */
-  .a-sum { width: 100%; display: flex; align-items: center; gap: 8px; padding: 9px 16px; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
-  .a-sum .icons { display: flex; } .a-sum .icons img { width: 22px; height: 22px; margin-right: -6px; background: #fff; border-radius: 50%; border: 1.5px solid #f8f4ea; }
-  .a-sum .txt { flex: 1; font-size: 13.5px; } .a-sum .txt b { font-weight: 650; }
-  .a-sum .more { color: #7a6a2a; font-size: 12.5px; }
-  .chev { transition: transform .2s; font-size: 12px; color: #5b6657; } .open .chev { transform: rotate(180deg); }
-  .a-body { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .22s ease; }
-  .open + .a-body, .a-body.open { grid-template-rows: 1fr; }
-  .a-body > div { overflow: hidden; }
   .wrap-pills { display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 14px 12px; }
-
-  /* ---------- B: rail tucks away on scroll-down, tab stays ---------- */
-  .b-rail { overflow: hidden; transition: max-height .25s ease, opacity .2s; max-height: 64px; }
-  .b-rail.tucked { max-height: 0; opacity: 0; }
-  .b-tab { position: sticky; top: 0; align-self: center; z-index: 3; transform: translateY(-120%); opacity: 0; pointer-events: none; transition: transform .25s, opacity .2s; height: 0; }
-  .b-tab.show { transform: none; opacity: 1; pointer-events: auto; }
-  .b-tab button { border: 1.5px solid #c9b46a; background: #fff8dc; border-radius: 999px; padding: 6px 14px; font: inherit; font-size: 13px; font-weight: 600; box-shadow: 0 2px 8px rgba(0,0,0,.15); cursor: pointer; }
+  .chev { font-size: 12px; color: #5b6657; }
 
   /* ---------- C: icon strip (all groups visible at once) ---------- */
   .c-strip { display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; gap: 4px; }
@@ -60,20 +47,31 @@
   .c-cap { padding: 0 16px 8px; font-size: 12.5px; color: #5b6657; min-height: 18px; display: flex; justify-content: space-between; }
   .c-exp { border: 0; background: none; font: inherit; font-size: 12.5px; color: #7a6a2a; cursor: pointer; padding: 0; }
 
-  /* ---------- D: collapsible sections in the list itself ---------- */
-  .d-sec { flex-shrink: 0; background: #fff; border-radius: 14px; border: 1.5px solid #e6e0cf; overflow: hidden; }
-  .d-sec.on { border-color: #e2b95b; }
-  .d-head { width: 100%; display: flex; align-items: center; gap: 10px; border: 0; background: none; padding: 11px 12px; font: inherit; text-align: left; cursor: pointer; }
-  .d-head img { width: 30px; height: 30px; object-fit: contain; }
-  .d-head .t { flex: 1; min-width: 0; } .d-head .t b { display: block; font-size: 15px; }
-  .d-head .t small { color: #5b6657; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .d-head .cnt { font-size: 12px; font-weight: 700; background: #eef1e8; border-radius: 999px; padding: 2px 9px; }
-  .d-sec.on .cnt { background: #2f6f4e; color: #fff; }
-  .d-body { display: none; padding: 0 10px 10px; flex-direction: column; gap: 8px; } .d-sec.open .d-body { display: flex; }
-  .d-sec.open .chev { transform: rotate(180deg); }
-  .d-tools { display: flex; justify-content: flex-end; gap: 14px; font-size: 12.5px; }
-  .d-tools button { border: 0; background: none; font: inherit; color: #7a6a2a; cursor: pointer; padding: 0; }
-  .d-toggle { font-size: 12px; border: 1px solid #c9b46a; background: #fff8dc; border-radius: 999px; padding: 3px 10px; cursor: pointer; align-self: flex-start; font-family: inherit; }
+  /* ---------- C1: labelled tab-bar strip that compacts on scroll ---------- */
+  .t-strip { display: grid; grid-template-columns: repeat(7, 1fr); padding: 8px 6px 6px; }
+  .t-btn { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; border: 0; background: none; padding: 0; cursor: pointer; font: inherit; color: #5b6657; min-width: 0; }
+  .t-btn .ico { position: relative; width: 40px; height: 40px; border-radius: 50%; border: 1.5px solid #d9d3bf; background: #fff; display: grid; place-items: center; transition: width .2s, height .2s; }
+  .t-btn img { width: 24px; height: 24px; object-fit: contain; opacity: .45; filter: grayscale(.6); transition: width .2s, height .2s; }
+  .t-btn.on .ico { border-color: #c9a02d; background: #fff8dc; } .t-btn.on img { opacity: 1; filter: none; } .t-btn.on { color: #1f2a1f; font-weight: 650; }
+  .t-btn .n { position: absolute; top: -4px; right: -5px; font-size: 10px; font-weight: 700; background: #2f6f4e; color: #fff; border-radius: 999px; padding: 1px 5px; }
+  .t-btn .lbl { font-size: 10.5px; line-height: 1.1; max-height: 14px; overflow: hidden; transition: max-height .2s, opacity .2s; white-space: nowrap; }
+  .t-strip.compact .lbl { max-height: 0; opacity: 0; } .t-strip.compact { padding-top: 6px; padding-bottom: 6px; }
+  .t-strip.compact .t-btn { gap: 0; } .t-strip.compact .ico { width: 34px; height: 34px; } .t-strip.compact img { width: 20px; height: 20px; }
+
+  /* ---------- C2: icon strip + peek card ---------- */
+  .peek { margin: 0 12px 10px; background: #fff; border: 1.5px solid #c9b46a; border-radius: 14px; padding: 10px 12px; box-shadow: 0 2px 10px rgba(0,0,0,.08); }
+  .peek-h { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; } .peek-h b { flex: 1; font-size: 14px; } .peek-h span { font-size: 12.5px; color: #5b6657; }
+  .peek-x { border: 0; background: #eef1e8; border-radius: 50%; width: 26px; height: 26px; cursor: pointer; font-size: 14px; }
+  .subchips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .subchip { border: 1.5px solid #d9d3bf; background: #fff; border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer; color: #5b6657; }
+  .subchip.on { border-color: #c9a02d; background: #fff8dc; color: #1f2a1f; font-weight: 600; }
+  .c-btn .dot { position: absolute; bottom: -5px; left: 50%; transform: translateX(-50%); width: 14px; height: 4px; border-radius: 2px; background: #2f6f4e; }
+
+  /* ---------- C3: press-and-slide scrubber ---------- */
+  .scrub { position: relative; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+  .bubble { position: absolute; top: -30px; transform: translateX(-50%); background: #1f2a1f; color: #fff; border-radius: 10px; padding: 5px 10px; font-size: 12.5px; white-space: nowrap; pointer-events: none; z-index: 5; box-shadow: 0 3px 10px rgba(0,0,0,.3); }
+  .bubble::after { content: ""; position: absolute; left: 50%; bottom: -4px; width: 8px; height: 8px; background: #1f2a1f; transform: translateX(-50%) rotate(45deg); }
+  .bubble[hidden] { display: none; }
 
   /* ---------- Prototype switcher bar ---------- */
   .proto-bar { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 99; display: flex; align-items: center; gap: 10px; background: #111; color: #fff; border-radius: 999px; padding: 8px 12px; box-shadow: 0 4px 18px rgba(0,0,0,.4); font-size: 13px; }
@@ -88,17 +86,20 @@
 <div class="proto-bar"><button id="prev" aria-label="Previous variant">←</button><span id="label"></span><button id="next" aria-label="Next variant">→</button></div>
 
 <script>
-// Mirrors FILTER_GROUPS in js/categories.js (labels, icons, subfilter totals).
+// Mirrors FILTER_GROUPS in js/categories.js (labels, icons, subfilters).
 const GROUPS = [
-  { key: "nature", label: "Nature", icon: "nature", total: 3 },
-  { key: "food", label: "Food", icon: "food", total: 4 },
-  { key: "transport", label: "Transport", icon: "bus", total: 4 },
-  { key: "history", label: "History", icon: "history", total: 4 },
-  { key: "locations", label: "Locations", icon: "landmark-parking", total: 4 },
-  { key: "stories", label: "Stories", icon: "legends", total: 4 },
-  { key: "events", label: "Events", icon: "event", total: 1 },
+  { key: "nature", label: "Nature", icon: "nature", subs: ["Trees", "Cows", "Ponds & streams"] },
+  { key: "food", label: "Food", icon: "food", subs: ["Pubs & bars", "Restaurants", "Cafés", "Shops"] },
+  { key: "transport", label: "Transport", icon: "bus", subs: ["Bus stops", "Underground", "National Rail", "Car parks"] },
+  { key: "history", label: "History", icon: "history", subs: ["Historic sites", "Plaques", "Monuments", "WWII sites"] },
+  { key: "locations", label: "Locations", icon: "landmark-parking", subs: ["Churches", "Education", "Medical sites", "Campsites"] },
+  { key: "stories", label: "Stories", icon: "legends", subs: ["Legends", "Literature", "Film & TV", "Art"] },
+  { key: "events", label: "Events", icon: "event", subs: ["Events"] },
 ];
-const shown = { nature: 2, food: 1, transport: 0, history: 0, locations: 0, stories: 0, events: 0 };
+const subOn = Object.fromEntries(GROUPS.map(g => [g.key, new Set()]));
+subOn.nature = new Set(["Trees", "Cows"]); subOn.food = new Set(["Pubs & bars"]);
+const shown = new Proxy({}, { get: (_, k) => (subOn[k] ? subOn[k].size : 0) });
+const total = g => g.subs.length;
 const PLACES = [
   ["English Oak", "Tree", "nature", "tree", 13], ["The Foresters", "Pub", "food", "beer", 120],
   ["English Oak", "Tree", "nature", "tree", 39], ["Loughton station", "Underground", "transport", "underground", 240],
@@ -109,93 +110,100 @@ const PLACES = [
 ].map(([name, type, group, icon, m]) => ({ name, type, group, icon, m }));
 
 const VARIANTS = [
-  ["A", "Summary chip — expands in place"], ["B", "Tucks away on scroll — tab stays"],
-  ["C", "Icon strip — all 7 always visible"], ["D", "Sections in the list — collapsible"],
+  ["C0", "Round 1 icon strip (original)"], ["C1", "Labelled tab-bar, compacts on scroll"],
+  ["C2", "Icon strip + peek card (sub-types)"], ["C3", "Press & slide to read names"],
 ];
 const q = new URLSearchParams(location.search);
-let variant = (q.get("variant") || "A").toUpperCase();
-if (!VARIANTS.some(v => v[0] === variant)) variant = "A";
-const ui = { aOpen: false, cExpanded: false, cFocus: null, bTucked: false, dOpen: new Set(["nature"]) };
+let variant = (q.get("variant") || "C1").toUpperCase();
+if (variant === "C") variant = "C0";
+if (!VARIANTS.some(v => v[0] === variant)) variant = "C1";
+const ui = { cExpanded: false, cFocus: null, compact: false, peek: null };
 
 const $ = (s, r = document) => r.querySelector(s);
 const icon = n => `<img class="app-icon" src="/data/icons/${n}.png" alt="">`;
 const isOn = g => shown[g.key] > 0;
 const activeGroups = () => GROUPS.filter(isOn);
 const visiblePlaces = () => { const on = new Set(activeGroups().map(g => g.key)); return PLACES.filter(p => on.has(p.group)); };
-const toggle = key => { const g = GROUPS.find(x => x.key === key); shown[key] = shown[key] > 0 ? 0 : g.total; render(); };
+const toggle = key => { const g = GROUPS.find(x => x.key === key); subOn[key] = shown[key] > 0 ? new Set() : new Set(g.subs); render(); };
+const toggleSub = (key, sub) => { subOn[key].has(sub) ? subOn[key].delete(sub) : subOn[key].add(sub); render(); };
 
 function pill(g) {
   const on = isOn(g);
-  return `<button class="rail-pill${on ? " is-on" : ""}" type="button" data-toggle="${g.key}" aria-pressed="${on}">${icon(g.icon)}<span>${g.label}</span><span class="rail-count${on ? "" : " is-off"}">${shown[g.key]}/${g.total}</span><span class="rail-check">${on ? "✓" : ""}</span></button>`;
+  return `<button class="rail-pill${on ? " is-on" : ""}" type="button" data-toggle="${g.key}" aria-pressed="${on}">${icon(g.icon)}<span>${g.label}</span><span class="rail-count${on ? "" : " is-off"}">${shown[g.key]}/${total(g)}</span><span class="rail-check">${on ? "✓" : ""}</span></button>`;
 }
-const realRail = () => `<nav class="filter-rail"><div class="rail-pills">${GROUPS.map(pill).join("")}</div></nav>`;
 const card = p => `<div class="card">${icon(p.icon)}<div><b>${p.name}</b><small>${p.type}</small></div><span class="d">${p.m} m</span></div>`;
 const cards = () => visiblePlaces().map(card).join("") || `<div class="empty">Nothing shown. Turn a category on.</div>`;
-const head = (sub) => `<div class="sheet-head"><div><h2>Nearby</h2><p>${sub}</p></div></div>`;
-const summaryText = () => { const a = activeGroups(); return a.length ? a.map(g => g.label).join(", ") : "Nothing selected"; };
+const head = sub => `<div class="sheet-head"><div><h2>Nearby</h2><p>${sub}</p></div></div>`;
+const SUB = "Nearest selected filters within 5 min walk";
+const cbtn = g => `<button class="c-btn${isOn(g) ? " on" : ""}${ui.cFocus === g.key ? " focus" : ""}" data-toggle="${g.key}" data-i="${g.key}" aria-label="${g.label}: ${shown[g.key]} of ${total(g)} shown" aria-pressed="${isOn(g)}">${icon(g.icon)}${isOn(g) ? `<span class="n">${shown[g.key]}</span>` : ""}</button>`;
 
 function render() {
-  const sheet = $("#sheet");
-  const listScroll = $(".list") ? $(".list").scrollTop : 0;
+  const old = $(".list"), top = old ? old.scrollTop : 0;
   let html = "";
-  if (variant === "A") {
-    const a = activeGroups(), off = GROUPS.length - a.length;
-    html = head("Nearest selected filters within 5 min walk") +
-      `<div class="band proto-rail"><button class="a-sum${ui.aOpen ? " open" : ""}" data-act="aToggle" aria-expanded="${ui.aOpen}">
-        <span class="icons">${a.map(g => icon(g.icon)).join("")}</span>
-        <span class="txt"><b>${summaryText()}</b> ${off ? `<span class="more">· +${off} more to explore</span>` : ""}</span><span class="chev">▼</span></button>
-        <div class="a-body${ui.aOpen ? " open" : ""}"><div><div class="wrap-pills">${GROUPS.map(pill).join("")}</div></div></div></div>
-      <div class="list">${cards()}</div>`;
-  } else if (variant === "B") {
-    const n = activeGroups().length;
-    html = head("Nearest selected filters within 5 min walk") +
-      `<div class="band proto-rail b-rail${ui.bTucked ? " tucked" : ""}">${realRail()}</div>
-      <div class="list" id="bList"><div class="b-tab${ui.bTucked ? " show" : ""}"><button data-act="bShow">▾ ${n} categor${n === 1 ? "y" : "ies"} · ${summaryText()}</button></div>${cards()}${cards()}</div>`;
-  } else if (variant === "C") {
+  if (variant === "C0") {
     const f = GROUPS.find(g => g.key === ui.cFocus);
-    html = head("Nearest selected filters within 5 min walk") +
-      `<div class="band proto-rail">${ui.cExpanded
-        ? `<div class="wrap-pills" style="padding-top:10px">${GROUPS.map(pill).join("")}</div><div class="c-cap"><span></span><button class="c-exp" data-act="cToggle">Hide labels ▲</button></div>`
-        : `<div class="c-strip">${GROUPS.map(g => `<button class="c-btn${isOn(g) ? " on" : ""}${ui.cFocus === g.key ? " focus" : ""}" data-toggle="${g.key}" aria-label="${g.label}" aria-pressed="${isOn(g)}">${icon(g.icon)}${isOn(g) ? `<span class="n">${shown[g.key]}</span>` : ""}</button>`).join("")}</div>
-           <div class="c-cap"><span>${f ? `${f.label} · ${shown[f.key]} of ${f.total} shown` : "Tap an icon to show or hide a category"}</span><button class="c-exp" data-act="cToggle">Labels ▼</button></div>`}</div>
+    html = head(SUB) + `<div class="band proto-rail">${ui.cExpanded
+      ? `<div class="wrap-pills" style="padding-top:10px">${GROUPS.map(pill).join("")}</div><div class="c-cap"><span></span><button class="c-exp" data-act="cToggle">Hide labels ▲</button></div>`
+      : `<div class="c-strip">${GROUPS.map(cbtn).join("")}</div><div class="c-cap"><span>${f ? `${f.label} · ${shown[f.key]} of ${total(f)} shown` : "Tap an icon to show or hide a category"}</span><button class="c-exp" data-act="cToggle">Labels ▼</button></div>`}</div>
       <div class="list">${cards()}</div>`;
+  } else if (variant === "C1") {
+    html = head(SUB) + `<div class="band"><div class="t-strip${ui.compact ? " compact" : ""}">${GROUPS.map(g => `<button class="t-btn${isOn(g) ? " on" : ""}" data-toggle="${g.key}" aria-label="${g.label}: ${shown[g.key]} of ${total(g)} shown" aria-pressed="${isOn(g)}"><span class="ico">${icon(g.icon)}${isOn(g) ? `<span class="n">${shown[g.key]}</span>` : ""}</span><span class="lbl">${g.label}</span></button>`).join("")}</div></div>
+      <div class="list" id="scrollList">${cards()}${cards()}</div>`;
+  } else if (variant === "C2") {
+    const g = GROUPS.find(x => x.key === ui.peek);
+    const peek = g ? `<div class="peek"><div class="peek-h">${icon(g.icon)}<b>${g.label}</b><span>${isOn(g) ? `${shown[g.key]} of ${total(g)} shown` : "hidden"}</span><button class="peek-x" data-act="peekX" aria-label="Close">×</button></div>
+      <div class="subchips">${g.subs.map(s => `<button class="subchip${subOn[g.key].has(s) ? " on" : ""}" data-sub="${g.key}|${s}" aria-pressed="${subOn[g.key].has(s)}">${s}</button>`).join("")}</div></div>` : "";
+    html = head(SUB) + `<div class="band proto-rail"><div class="c-strip">${GROUPS.map(x => cbtn(x).replace("</button>", `${ui.peek === x.key ? '<span class="dot"></span>' : ""}</button>`).replace(/ focus/, "")).join("")}</div>
+      ${g ? peek : `<div class="c-cap"><span>Tap an icon to show or hide it, and see what's inside</span></div>`}</div>
+      <div class="list" id="scrollList">${cards()}${cards()}</div>`;
   } else {
-    const sections = GROUPS.map(g => {
-      const items = PLACES.filter(p => p.group === g.key), on = isOn(g), open = ui.dOpen.has(g.key);
-      const first = items[0];
-      return `<section class="d-sec${on ? " on" : ""}${open ? " open" : ""}"><button class="d-head" data-act="dToggle" data-key="${g.key}" aria-expanded="${open}">${icon(g.icon)}
-        <span class="t"><b>${g.label}</b><small>${on ? `${shown[g.key]}/${g.total} types · ` : "Not shown · "}${first ? `nearest ${first.name}, ${first.m} m` : "none nearby"}</small></span>
-        <span class="cnt">${items.length}</span><span class="chev">▼</span></button>
-        <div class="d-body"><button class="d-toggle" data-toggle="${g.key}">${on ? "Hide this category" : "Show this category"}</button>${items.map(card).join("") || `<div class="empty">None within range</div>`}</div></section>`;
-    }).join("");
-    html = head("Every category, grouped") + `<div class="list"><div class="d-tools"><button data-act="dAll">Expand all</button><button data-act="dNone">Collapse all</button></div>${sections}</div>`;
+    html = head(SUB) + `<div class="band proto-rail"><div class="scrub" id="scrub"><div class="bubble" id="bubble" hidden></div><div class="c-strip">${GROUPS.map(cbtn).join("")}</div></div>
+      <div class="c-cap"><span>Tap to show or hide · press and slide to read the names</span></div></div>
+      <div class="list">${cards()}</div>`;
   }
-  sheet.innerHTML = html;
-  const list = $(".list"); if (list) list.scrollTop = listScroll;
-  if (variant === "B") $("#bList").addEventListener("scroll", onBScroll, { passive: true });
+  $("#sheet").innerHTML = html;
+  const list = $(".list"); if (list) list.scrollTop = top;
+  if ($("#scrollList")) $("#scrollList").addEventListener("scroll", onScroll, { passive: true });
+  if ($("#scrub")) initScrub();
   $("#label").textContent = `${variant} — ${VARIANTS.find(v => v[0] === variant)[1]}`;
   $("#state").textContent = `variant ${variant}\nshown: ${GROUPS.map(g => `${g.key}=${shown[g.key]}`).join(" ")}\nlist items: ${visiblePlaces().length}` +
-    (variant === "A" ? `\nexpanded: ${ui.aOpen}` : variant === "B" ? `\nrail tucked: ${ui.bTucked}` : variant === "C" ? `\nlabels: ${ui.cExpanded}` : `\nopen: ${[...ui.dOpen].join(",") || "none"}`);
+    (variant === "C1" ? `\ncompact: ${ui.compact}` : variant === "C2" ? `\npeek: ${ui.peek}` : variant === "C0" ? `\nlabels: ${ui.cExpanded}` : "");
 }
 
 let lastTop = 0;
-function onBScroll(e) {
+function onScroll(e) {
   const t = e.target.scrollTop, d = t - lastTop; lastTop = t;
-  if (Math.abs(d) < 6) return;
+  if (variant === "C2" && ui.peek && d > 8 && t > 40) { ui.peek = null; return render(); }
+  if (variant !== "C1" || Math.abs(d) < 6) return;
   const want = d > 0 && t > 40;
-  if (want !== ui.bTucked) { ui.bTucked = want; $(".b-rail").classList.toggle("tucked", want); $(".b-tab").classList.toggle("show", want); $("#state").textContent = $("#state").textContent.replace(/rail tucked: \w+/, `rail tucked: ${want}`); }
+  if (want !== ui.compact) { ui.compact = want; $(".t-strip").classList.toggle("compact", want); $("#state").textContent = $("#state").textContent.replace(/compact: \w+/, `compact: ${want}`); }
+}
+
+// C3: press anywhere on the strip, slide to read names; a plain tap toggles.
+function initScrub() {
+  const strip = $("#scrub"), bubble = $("#bubble"); let down = null, scrubbed = false, current = null;
+  const at = x => { let best = null, bd = 1e9; strip.querySelectorAll(".c-btn").forEach(b => { const r = b.getBoundingClientRect(), d = Math.abs(x - (r.left + r.width / 2)); if (d < bd) { bd = d; best = b; } }); return best; };
+  const show = b => {
+    const g = GROUPS.find(x => x.key === b.dataset.i), r = b.getBoundingClientRect(), sr = strip.getBoundingClientRect();
+    strip.querySelectorAll(".c-btn").forEach(x => x.classList.toggle("focus", x === b));
+    bubble.hidden = false; bubble.textContent = `${g.label} · ${isOn(g) ? `${shown[g.key]}/${total(g)} shown` : "off"}`;
+    const half = bubble.offsetWidth / 2, cx = r.left + r.width / 2 - sr.left;
+    bubble.style.left = Math.min(Math.max(cx, half + 4), sr.width - half - 4) + "px"; current = b;
+  };
+  strip.addEventListener("pointerdown", e => { down = { x: e.clientX }; scrubbed = false; strip.setPointerCapture(e.pointerId); show(at(e.clientX)); });
+  strip.addEventListener("pointermove", e => { if (!down) return; if (Math.abs(e.clientX - down.x) > 8) scrubbed = true; const b = at(e.clientX); if (b !== current) show(b); });
+  const end = e => { if (!down) return; const b = current; down = null; bubble.hidden = true; strip.querySelectorAll(".focus").forEach(x => x.classList.remove("focus")); if (!scrubbed && b) toggle(b.dataset.i); };
+  strip.addEventListener("pointerup", end); strip.addEventListener("pointercancel", () => { down = null; bubble.hidden = true; });
 }
 
 document.addEventListener("click", e => {
-  const t = e.target.closest("[data-toggle]"); if (t) { if (variant === "C") ui.cFocus = t.dataset.toggle; return toggle(t.dataset.toggle); }
+  if (variant === "C3" && e.target.closest("#scrub")) return;   // pointer events own the strip
+  const sub = e.target.closest("[data-sub]"); if (sub) { const [k, s] = sub.dataset.sub.split("|"); return toggleSub(k, s); }
+  const t = e.target.closest("[data-toggle]");
+  if (t) { const k = t.dataset.toggle; if (variant === "C0") ui.cFocus = k; if (variant === "C2") ui.peek = k; return toggle(k); }
   const a = e.target.closest("[data-act]"); if (!a) return;
-  const act = a.dataset.act;
-  if (act === "aToggle") ui.aOpen = !ui.aOpen;
-  if (act === "bShow") { ui.bTucked = false; lastTop = 0; }
-  if (act === "cToggle") ui.cExpanded = !ui.cExpanded;
-  if (act === "dToggle") ui.dOpen.has(a.dataset.key) ? ui.dOpen.delete(a.dataset.key) : ui.dOpen.add(a.dataset.key);
-  if (act === "dAll") GROUPS.forEach(g => ui.dOpen.add(g.key));
-  if (act === "dNone") ui.dOpen.clear();
+  if (a.dataset.act === "cToggle") ui.cExpanded = !ui.cExpanded;
+  if (a.dataset.act === "peekX") ui.peek = null;
   render();
 });
 
