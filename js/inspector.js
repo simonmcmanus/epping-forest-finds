@@ -823,7 +823,7 @@ let _nearbySkeletonTimer = null;
 function nearbySkeletonHtml() {
   const pills = [64, 78, 58, 70].map((w) => `<span class="nearby-skel-pill" style="width:${w}px"></span>`).join("");
   const rows = [74, 58, 66, 52, 70, 60].map((w) => `<li><div class="nearby-skel-row"><span class="nearby-skel-icon"></span><span class="nearby-skel-lines"><span class="nearby-skel-line" style="width:${w}%"></span><span class="nearby-skel-line nearby-skel-line--short"></span></span></div></li>`).join("");
-  return `<div class="nearby-skeleton" aria-hidden="true"><div class="nearby-skel-rail">${pills}</div><ul class="nearest-list nearby-skel-list">${rows}</ul></div>`;
+  return `<div class="nearby-skeleton" aria-hidden="true"><div class="nearby-skel-rail">${pills}</div><span class="walk-chip walk-chip-toggle nearby-skel-chip"><span class="walk-time">0 min</span></span><ul class="nearest-list nearby-skel-list">${rows}</ul></div>`;
 }
 
 function nearbySkeletonShowing() {

@@ -105,6 +105,8 @@
   overflow: hidden;
 }
 .nearby-skel-pill { flex: none; height: 40px; border-radius: 20px; }
+/* Blank stand-in for the walking-radius chip that leads the real list, so it takes the same height. */
+.nearby-skel-chip { visibility: hidden; }
 .nearby-skel-list { list-style: none; margin: 0; padding: 0; display: grid; }
 .nearby-skel-row {
   display: flex;
