@@ -347,7 +347,8 @@ test.describe("Free-panned map snapshot", () => {
     await page.evaluate(() => {
       state.compassHeading = 90;
       state.compassHeadingTarget = 90;
-      state.compassLastEventAt = performance.now();
+      // No event time: one arms the stalled-compass watchdog, which clears this driven heading 15s later, at a
+      // moment that depends on how slow the run is.
       alignHeadingUpNavigationViewport({ force: true });
       requestDraw();
     });
@@ -361,6 +362,8 @@ test.describe("Free-panned map snapshot", () => {
     await page.waitForFunction(() => state.freePan && !markerGroupingPaused() && mapPinFadeOpacity() === 1);
     await expect(page.locator("#inspector")).toBeVisible();
     await expect(page.locator("#inspectorTitle")).toContainText(FIXTURE_TREE.commonName);
+    // Still drawn heading-up at the driven heading, so the view is the one this test means.
+    expect(await page.evaluate(() => navigationMapRotationDegrees())).toBe(-90);
     await settle(page);
     await expect(page).toHaveScreenshot("map-free-pan-selected-place.png", { fullPage: false });
   });
@@ -373,7 +376,8 @@ test.describe("Free-panned map snapshot", () => {
     await page.evaluate(() => {
       state.compassHeading = 90;
       state.compassHeadingTarget = 90;
-      state.compassLastEventAt = performance.now();
+      // No event time: one arms the stalled-compass watchdog, which clears this driven heading 15s later, at a
+      // moment that depends on how slow the run is.
       state.map3dEnabled = true;
       state.tiltBetaSmoothed = state.tiltBetaTarget = 65;
       alignHeadingUpNavigationViewport({ force: true });
@@ -392,6 +396,8 @@ test.describe("Free-panned map snapshot", () => {
     for (let i = 0; i < 6; i += 1) await page.mouse.wheel(0, 300);
     await page.waitForFunction(() => state.freePan && tiltActive() && !state.zoomChase && state.viewportAnimationTo == null);
     await page.waitForFunction(() => state.freePan && tiltActive() && !markerGroupingPaused() && mapPinFadeOpacity() === 1 && state.panReach != null && walkingRingOpacity() === 0);
+    // Still drawn heading-up at the driven heading, so the view is the one this test means.
+    expect(await page.evaluate(() => navigationMapRotationDegrees())).toBe(-90);
     await settle(page);
     await expect(page).toHaveScreenshot("map-free-pan-3d.png", { fullPage: false });
   });
