@@ -1774,6 +1774,32 @@ test.describe("Reported clue on Nearby list rows", () => {
     await expect(row).toHaveAttribute("data-same-node", "1");
   });
 
+  test("a failed cold feature request that nobody joined is not retried, so the clue stays off", async ({ page }) => {
+    let requests = 0;
+    await page.route("**/api/features**", async (route) => {
+      requests += 1;
+      if (requests === 1) await route.abort("timedout");
+      else await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ community: true }) });
+    });
+    await seedLocal(page, { [`tree:${FIXTURE_TREE.recordNumber}`]: { id: "a", status: "VERIFIED", ts: Date.now() } });
+    await page.addInitScript(() => {
+      // Keep the first-location adventure prompt (which asks for the gate again) out of this test.
+      localStorage.setItem("ff-tree-adventure-seen-v1", "1");
+      const set = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        if (key === "ff-features-v1" && !window.__allowFeaturesCache) return;
+        return set.call(this, key, value);
+      };
+    });
+    await setup(page, "/nearby");
+    await standAtTree(page);
+    const row = treeRow(page);
+    await expect(row).toBeVisible();
+    await page.waitForFunction(() => communityFeaturesInflight === null);
+    expect(requests, "the failed boot request is the only one").toBe(1);
+    await expect(row.locator(CLUE)).toHaveText("");
+  });
+
   test("a report saved while the list is open appears on the row without re-rendering it", async ({ page }) => {
     await seedLocal(page, {});
     await setup(page, "/nearby");
