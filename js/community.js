@@ -3140,6 +3140,11 @@ function communityReadAdventurePaid() {
   try { return new Set(JSON.parse(localStorage.getItem(communityScoped(COMMUNITY_ADVENTURE_PAID_KEY))) || []); } catch { return new Set(); }
 }
 
+// False until the first list has been stored: an empty paid set before that means "not fetched", not "none paid".
+function communityAdventurePaidKnown() {
+  try { return localStorage.getItem(communityScoped(COMMUNITY_ADVENTURE_PAID_KEY)) !== null; } catch { return false; }
+}
+
 function communityTargetLabel(key, entry) {
   if (key.startsWith("feedback:")) return { text: (entry && entry.name) || "Feedback", href: null };
   if (key.startsWith("place:")) {

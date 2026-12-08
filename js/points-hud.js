@@ -541,9 +541,12 @@ function pointsHudSync() {
     const serverPoints = server ? server.points : null;
     const serverRise = state.serverPoints !== null && serverPoints !== null ? serverPoints - state.serverPoints : 0;
     state.serverPoints = serverPoints;
-    const paid = typeof communityReadAdventurePaid === "function" ? communityReadAdventurePaid() : new Set();
-    if (state.paidIds && [...paid].some((id) => !state.paidIds.has(id))) state.paidNew = true;
-    state.paidIds = paid;
+    // The first list stored on a scope is the baseline (history), never a new reward; until one exists there is none.
+    if (typeof communityAdventurePaidKnown === "function" && communityAdventurePaidKnown()) {
+      const paid = communityReadAdventurePaid();
+      if (state.paidIds && [...paid].some((id) => !state.paidIds.has(id))) state.paidNew = true;
+      state.paidIds = paid;
+    }
     if (serverRise >= POINTS_HUD_BIG_DELTA && state.paidNew && state.shown !== null && total > state.total) {
       state.paidNew = false;
       pointsHudCelebrate({ points: serverRise });

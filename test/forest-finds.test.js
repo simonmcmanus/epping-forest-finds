@@ -18469,7 +18469,7 @@ function pointsHudFixture(app, { reducedMotion = false } = {}) {
   return fx;
 }
 
-const POINTS_HUD_STORAGE_KEYS = ["ff-community-local-v1", "ff-community-score-v1", "ff-community-account-v1", "ff-community-account-devices-v1", "ff-community-linked-v1", "ff-community-log-v1"];
+const POINTS_HUD_STORAGE_KEYS = ["ff-community-local-v1", "ff-community-score-v1", "ff-community-account-v1", "ff-community-account-devices-v1", "ff-community-linked-v1", "ff-community-log-v1", "ff-community-adventure-paid-v1"];
 const HUD_TREE = { lat: 51.65, lon: 0.05 };
 
 // Runs the body on a clean Community device standing next to HUD_TREE, with the nav's pieces faked, and puts
@@ -18832,6 +18832,7 @@ test("a +10 reward the server confirmed shows the +10 chip, the big burst of six
 
 test("a score the server moves by 10 because it paid a new adventure reward arrives with the big burst, six stars and a count up to the confirmed total", async () => {
   await withPointsHud(async (fx) => {
+    app.localStorage.setItem("ff-community-adventure-paid-v1", JSON.stringify([])); // the list has been fetched: nothing paid yet
     fx.setScore(3);
     app.pointsHudSync();
     app.localStorage.setItem("ff-community-adventure-paid-v1", JSON.stringify(["r1"])); // the list says the server paid this report's +10
@@ -18842,6 +18843,19 @@ test("a score the server moves by 10 because it paid a new adventure reward arri
     fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-star")).finish();
     assert.equal(fx.pieces().length, 60);
     fx.settle();
+    assert.equal(fx.shown(), "13");
+  });
+});
+
+test("the first paid list a device receives is history, not a new reward: a score rise that arrives with it is quiet", async () => {
+  await withPointsHud(async (fx) => {
+    fx.setScore(3);
+    app.pointsHudSync(); // no list from the server yet
+    app.localStorage.setItem("ff-community-adventure-paid-v1", JSON.stringify(["old-1", "old-2"])); // the first list: earlier rewards
+    fx.setScore(13, Date.now() + 1e9);
+    app.pointsHudSync();
+    assert.deepEqual(chipTexts(fx), []);
+    assert.equal(fx.stars().length, 0);
     assert.equal(fx.shown(), "13");
   });
 });
