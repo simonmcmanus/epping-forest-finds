@@ -863,3 +863,181 @@ test("resizing while Report is open leaves the camera still", async ({ page }) =
   expect(moves, "no move").toBe(0);
   expectSame(await view(page), before, "camera holds under Report");
 });
+
+// The heading chrome follows the ease back to north-up (#944): the compass arrow, the Nearby list arrows and the
+// radar cone turn and fade with the map instead of snapping to their north-up look when the heading is lost.
+
+const CONE_STROKE = "rgba(31, 94, 255, 0.64)";
+
+/** A flat heading-up map at `heading`, on Nearby (a place selected when `selected`). */
+async function flatHeadingUp(page, { heading = 130, selected = false } = {}) {
+  await setup(page, "/nearby");
+  await page.evaluate((h) => {
+    state.map3dEnabled = false;
+    state.compassHeadingTarget = h;
+    state.compassHeading = h;
+    state.renderedNavigationHeading = h;
+    state.headingUpEntryAnim = null;
+    window.__keepCompassFresh = setInterval(() => { state.compassLastEventAt = performance.now(); }, 50);
+    state.compassLastEventAt = performance.now();
+    startCompassSmoothing();
+    requestDraw();
+  }, heading);
+  await waitForUiToSettle(page);
+  expect(await page.evaluate(() => tiltActive()), "flat map").toBe(false);
+  if (selected) await selectPlace(page);
+  await waitForUiToSettle(page);
+}
+
+/** Samples, once per frame, the drawn heading, the chrome arrows' rotation and the radar cone as it was painted. */
+async function startChromeTrace(page) {
+  await page.evaluate(() => {
+    window.__chrome = [];
+    window.__chromeRow = null;
+    window.__cone = null;
+    if (!window.__coneHooked) {
+      window.__coneHooked = true;
+      const proto = CanvasRenderingContext2D.prototype;
+      const arc = proto.arc;
+      const stroke = proto.stroke;
+      let lastArc = null;
+      proto.arc = function (...args) { lastArc = args; return arc.apply(this, args); };
+      proto.stroke = function (...args) {
+        if (this.strokeStyle === "rgba(31, 94, 255, 0.64)" && lastArc) {
+          window.__cone = { alpha: this.globalAlpha, start: lastArc[3] * 180 / Math.PI };
+        }
+        return stroke.apply(this, args);
+      };
+    }
+    const angleOf = (el) => {
+      if (!el || el.hidden) return null;
+      const m = /rotate\((-?[\d.]+)deg\)/.exec(el.style.transform || "");
+      return m ? Number(m[1]) : null;
+    };
+    const sample = () => {
+      // One row's arrow, followed by its place: the list can re-order when the heading changes.
+      if (!window.__chromeRow) {
+        const first = document.querySelector("#inspectorBody .nearest-arrow[data-item-lat]:not([hidden])");
+        if (first) window.__chromeRow = `[data-item-lat="${first.dataset.itemLat}"][data-item-lon="${first.dataset.itemLon}"]`;
+      }
+      const list = window.__chromeRow ? document.querySelector(`#inspectorBody .nearest-arrow${window.__chromeRow}`) : null;
+      window.__chrome.push({
+        t: performance.now(),
+        heading: state.renderedNavigationHeading,
+        live: state.compassHeading,
+        easing: state.headingUpEntryAnim != null,
+        compass: angleOf(els.compassArrow),
+        list: angleOf(list),
+        cone: window.__cone,
+      });
+      window.__cone = null;
+      window.__chromeRaf = requestAnimationFrame(sample);
+    };
+    sample();
+  });
+}
+
+const stopChromeTrace = (page) => page.evaluate(() => {
+  cancelAnimationFrame(window.__chromeRaf);
+  return window.__chrome;
+});
+
+const wrap180 = (d) => ((d % 360) + 540) % 360 - 180;
+
+/** The arrow stays on the same bearing relative to the drawn map: angle + drawn heading is the north-up bearing. */
+function expectArrowFollowsMap(frames, key, label) {
+  const eased = frames.filter((f) => f.easing && Number.isFinite(f.heading) && f[key] != null);
+  expect(eased.length, `${label}: sampled while the map eases`).toBeGreaterThan(5);
+  const landed = frames.filter((f) => !f.easing && f.live == null && f[key] != null).pop();
+  expect(landed, `${label}: sampled after landing`).toBeTruthy();
+  for (const f of eased) {
+    expect(Math.abs(wrap180(f[key] + f.heading - landed[key])), `${label}: turns with the map (arrow ${f[key].toFixed(1)}, map ${f.heading.toFixed(1)})`).toBeLessThan(1.5);
+  }
+  // No single-frame step beyond what the map itself turned, and no doubling back.
+  const turning = frames.filter((f) => f[key] != null && (f.easing || (!f.easing && f.live == null)));
+  for (let i = 1; i < turning.length; i += 1) {
+    const dt = turning[i].t - turning[i - 1].t;
+    expect(Math.abs(wrap180(turning[i][key] - turning[i - 1][key])), `${label}: no step between frames`).toBeLessThanOrEqual(Math.max(8, 0.5 * (dt + 16)));
+  }
+  expect(Math.abs(wrap180(landed[key] - (frames.filter((f) => f[key] != null).pop())[key])), `${label}: lands exactly`).toBeLessThan(0.01);
+  return landed[key];
+}
+
+test("when the heading is lost the Nearby list arrows turn with the map back to north-up instead of snapping", async ({ page }) => {
+  await flatHeadingUp(page);
+  await startChromeTrace(page);
+  await loseHeading(page);
+  await backToNorthUp(page);
+  await waitForFrames(page, 6);
+  const frames = await stopChromeTrace(page);
+  const northUp = expectArrowFollowsMap(frames, "list", "list arrow");
+  const before = frames.find((f) => f.list != null);
+  expect(Math.abs(wrap180(northUp - before.list)), "the arrow does turn between the heading and north-up").toBeGreaterThan(10);
+});
+
+test("when the heading is lost the selected place's compass arrow turns with the map back to north-up instead of snapping", async ({ page }) => {
+  await flatHeadingUp(page, { selected: true });
+  await startChromeTrace(page);
+  await loseHeading(page);
+  await backToNorthUp(page);
+  await waitForFrames(page, 6);
+  const frames = await stopChromeTrace(page);
+  expectArrowFollowsMap(frames, "compass", "compass arrow");
+});
+
+test("when the heading is lost the radar cone fades out with the map's turn instead of vanishing on the first frame", async ({ page }) => {
+  await flatHeadingUp(page);
+  await startChromeTrace(page);
+  await loseHeading(page);
+  await backToNorthUp(page);
+  await waitForFrames(page, 6);
+  const frames = await stopChromeTrace(page);
+  expect(frames.some((f) => f.live != null && f.cone), "the cone is painted while the heading is live").toBe(true);
+  const eased = frames.filter((f) => f.easing && Number.isFinite(f.heading));
+  expect(eased.length, "sampled while the map eases").toBeGreaterThan(5);
+  const cones = eased.filter((f) => f.cone && f.cone.alpha > 0.001);
+  expect(cones.length, "the cone is still painted through most of the ease").toBeGreaterThan(eased.length * 0.6);
+  expect(eased[1].cone, "still there on the first frames after the loss").toBeTruthy();
+  for (let i = 1; i < cones.length; i += 1) {
+    expect(cones[i].cone.alpha, "it only fades").toBeLessThanOrEqual(cones[i - 1].cone.alpha + 0.001);
+    expect(cones[i - 1].cone.alpha - cones[i].cone.alpha, "it never drops in one step").toBeLessThan(0.3);
+    // The cone keeps pointing along the bearing it faced, so on the turning map it turns with it.
+    expect(Math.abs(wrap180(cones[i].cone.start + 26 + 90 + cones[i].heading - (cones[0].cone.start + 26 + 90 + cones[0].heading))), "it turns with the map").toBeLessThan(1.5);
+  }
+  expect(frames[frames.length - 1].cone, "gone once the map is north-up").toBeNull();
+});
+
+test("with reduced motion losing the heading snaps the arrows and the radar cone, with no ease", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await flatHeadingUp(page, { selected: false });
+  await startChromeTrace(page);
+  await loseHeading(page);
+  await backToNorthUp(page);
+  await waitForFrames(page, 6);
+  const frames = await stopChromeTrace(page);
+  const lost = frames.filter((f) => f.live == null);
+  expect(lost.length).toBeGreaterThan(0);
+  expect(new Set(lost.filter((f) => f.list != null).map((f) => Math.round(f.list))).size, "the list arrow is only ever north-up").toBe(1);
+  expect(lost.every((f) => f.cone == null), "no cone fades out").toBe(true);
+});
+
+test("a heading returning while the chrome eases back to north-up carries the arrows and the cone on without a step", async ({ page }) => {
+  await flatHeadingUp(page);
+  await startChromeTrace(page);
+  await loseHeading(page);
+  await page.waitForFunction(() => state.headingUpEntryAnim != null && state.renderedNavigationHeading < 100, null, { polling: "raf", timeout: 5000 });
+  await trustHeading(page, 40);
+  await landedHeading(page);
+  await waitForFrames(page, 4);
+  const frames = await stopChromeTrace(page);
+  const turning = frames.filter((f) => f.list != null && Number.isFinite(f.heading));
+  for (let i = 1; i < turning.length; i += 1) {
+    const dt = turning[i].t - turning[i - 1].t;
+    expect(Math.abs(wrap180(turning[i].list - turning[i - 1].list)), "the list arrow never steps").toBeLessThanOrEqual(Math.max(8, 0.5 * (dt + 16)));
+  }
+  const cones = frames.filter((f) => f.cone);
+  for (let i = 1; i < cones.length; i += 1) {
+    expect(Math.abs(cones[i].cone.alpha - cones[i - 1].cone.alpha), "the cone's alpha never steps").toBeLessThan(0.3);
+  }
+  expect(cones[cones.length - 1].cone.alpha, "the cone is back at full strength").toBeGreaterThan(0.99);
+});

@@ -3708,7 +3708,10 @@ function drawUserRadarOverlay(ctx, toScreen = worldToScreenForOverlay) {
   // High Beach stand-in the reader isn't actually standing at would be its own false signal,
   // not just a mislabelled dot.
   if (!state.userLocation || state.userLocation.isDefault || !state.userInMapArea) return;
-  if (!Number.isFinite(state.compassHeading)) return;
+  // While the map eases back to north-up (or back out of it) the cone follows the drawn heading and fades.
+  const ease = typeof radarConeEase === "function" ? radarConeEase() : null;
+  if (!ease && !Number.isFinite(state.compassHeading)) return;
+  if (ease && ease.alpha <= 0.002) return;
   if (typeof tiltActive === "function" && tiltActive()) return;
   const dpr = pixelRatio();
   const point = toScreen(state.userLocation.point);
@@ -3717,11 +3720,20 @@ function drawUserRadarOverlay(ctx, toScreen = worldToScreenForOverlay) {
   const spread = toRadians(26);
 
   const isHeadingUp = typeof headingUpActive === "function" && headingUpActive();
-  const headingRad = isHeadingUp
-    ? toRadians(-90)
-    : toRadians(normalizeDegrees(state.compassHeading) - 90);
+  const drawn = Number.isFinite(state.renderedNavigationHeading) ? state.renderedNavigationHeading : 0;
+  const headingRad = ease
+    ? toRadians(ease.heading - drawn - 90)
+    : isHeadingUp
+      ? toRadians(-90)
+      : toRadians(normalizeDegrees(state.compassHeading) - 90);
+  // Remembered for the fade when the heading is lost: the bearing the cone points along and how strongly.
+  state.radarConeHeading = ease ? ease.heading
+    : isHeadingUp && Number.isFinite(state.renderedNavigationHeading) ? state.renderedNavigationHeading
+    : normalizeDegrees(state.compassHeading);
+  state.radarConeAlpha = ease ? ease.alpha : 1;
 
   ctx.save();
+  if (ease) ctx.globalAlpha = ease.alpha;
   const fill = ctx.createRadialGradient(point.x, point.y, innerRadius * 0.2, point.x, point.y, outerRadius);
   fill.addColorStop(0, "rgba(31, 94, 255, 0.34)");
   fill.addColorStop(1, "rgba(31, 94, 255, 0.03)");

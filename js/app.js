@@ -410,6 +410,8 @@ const state = {
   locationSmoothedAt: null, // timestamp the location low-pass last ran
   navigationHeadingUp: false,
   renderedNavigationHeading: null,
+  radarConeHeading: null, // world bearing the flat radar cone was last painted at (it fades out from there when the heading is lost)
+  radarConeAlpha: 1, // strength it was last painted at (1 live; fading while the map eases to north-up)
   headingUpEntryAnim: null,
   headingUpEntryFitPending: false, // the first heading arrived mid camera move: the first fit after it lands animates once
   selectedBasisPhase: null, // 0..1 progress of the selected camera basis toward its target (selectedBasisWeight)
@@ -4410,8 +4412,11 @@ function startCompassSmoothing() {
     // still moves through the 3D projection in that state, so refresh its directional arrows
     // too; otherwise they would keep their last flat bearing until heading calibration finishes.
     if (hasHeading || hasBetaWork) {
-      updateOverviewDirectionArrows();
-      updateCompassOverlay();
+      // (While the map eases out of heading-up, prepareCanvasForDraw drives the arrows once per frame.)
+      if (!chromeFollowsDrawnHeading()) {
+        updateOverviewDirectionArrows();
+        updateCompassOverlay();
+      }
       if (hasHeading) refreshNearbyListForHeading();
     }
     const alignmentDue = state.compassViewportAlignmentAt == null
@@ -6662,6 +6667,39 @@ function headingUpEasingOut() {
     && Number.isFinite(state.renderedNavigationHeading);
 }
 
+// True while the heading chrome (the compass arrow, the Nearby list arrows and the radar cone) is driven by the
+// drawn heading rather than the live one: the map easing back to north-up after the heading was lost, and the
+// entry ease that takes over when a heading returns mid-way (anim.fromExit), so none of them steps.
+function chromeFollowsDrawnHeading() {
+  const anim = state.headingUpEntryAnim;
+  return anim != null && (anim.exit === true || anim.fromExit === true)
+    && Number.isFinite(state.renderedNavigationHeading) && !state.freePan;
+}
+
+// The heading the compass arrow and the Nearby list arrows are referenced to: the drawn one while the map
+// eases out of (or back out of) heading-up, otherwise the live compass heading. Null when there is none.
+function chromeHeading() {
+  if (chromeFollowsDrawnHeading()) return state.renderedNavigationHeading;
+  return Number.isFinite(state.compassHeading) ? state.compassHeading : null;
+}
+
+// The flat radar cone while the map eases back to north-up: the bearing it faced eases across the screen with the
+// map and its strength fades with the same curve, from what was last painted. A heading returning mid-way blends
+// it back to the live bearing at full strength, landing on the ordinary pointing-up cone. Null the rest of the time.
+function radarConeEase() {
+  if (!chromeFollowsDrawnHeading()) return null;
+  const anim = state.headingUpEntryAnim;
+  const e = headingUpEntryEase(Math.min(1, Math.max(0, (performance.now() - anim.startTime) / anim.duration)));
+  const alpha0 = Number.isFinite(anim.coneAlpha0) ? anim.coneAlpha0 : 1;
+  if (anim.exit) {
+    if (!Number.isFinite(anim.coneHeading0)) return null;
+    return { heading: anim.coneHeading0, alpha: alpha0 * (1 - e) };
+  }
+  if (!Number.isFinite(anim.coneHeading0) || !Number.isFinite(state.compassHeading)) return null;
+  const heading = anim.coneHeading0 + shortestCompassDelta(anim.coneHeading0, state.compassHeading) * e;
+  return { heading, alpha: alpha0 + (1 - alpha0) * e };
+}
+
 // How much of the selected-navigation camera basis is in force: 1 while the heading is live with a place selected,
 // 0 otherwise. It is state that eases toward that target (advanceSelectedBasis, once per frame in
 // prepareCanvasForDraw) rather than the target itself, so whatever the basis feeds that is drawn every frame (the
@@ -6768,6 +6806,7 @@ function dropCompassHeading() {
   state.renderedNavigationHeading = from;
   state.headingUpEntryAnim = {
     from, to: 0, delta, exit: true,
+    coneHeading0: state.radarConeHeading, coneAlpha0: state.radarConeAlpha,
     startTime: performance.now(),
     duration: headingUpEntryDurationMs(delta),
   };
@@ -6810,6 +6849,7 @@ function consumePendingHeadingUpEntryFit() {
 }
 
 function prepareCanvasForDraw() {
+  const chromeWasDriven = chromeFollowsDrawnHeading();
   // Before anything reads the position this frame: walk state.userLocation along the glide
   // set up by the last GPS fix (ingestLocationFix), so the camera, the fit, the route head
   // and the You marker all move together rather than stepping once a second.
@@ -6855,7 +6895,12 @@ function prepareCanvasForDraw() {
       // the new live one (a fresh entry ease from there), so nothing steps.
       const drawn = state.renderedNavigationHeading;
       state.headingUpEntryAnim = null;
-      if (Math.abs(shortestCompassDelta(drawn, state.compassHeading)) > 0.5) beginHeadingUpEntry(drawn, state.compassHeading);
+      if (Math.abs(shortestCompassDelta(drawn, state.compassHeading)) > 0.5) {
+        // The chrome carries on from where the exit left it (radarConeEase), so the cone and the arrows do not step.
+        Object.assign(beginHeadingUpEntry(drawn, state.compassHeading), {
+          fromExit: true, coneHeading0: state.radarConeHeading, coneAlpha0: state.radarConeAlpha,
+        });
+      }
     }
     if (state.freePan && Number.isFinite(state.freePanHeading)) {
       state.headingUpEntryAnim = null;
@@ -6914,6 +6959,12 @@ function prepareCanvasForDraw() {
   // The draw that follows projects every main-canvas point through this angle; record it so
   // later overlay-only frames can tell whether the terrain still matches (tiltRenderStale).
   state.renderedTiltRotateXDeg = tiltRotateXDeg();
+  // The arrows follow the heading just drawn, once per frame (and on the landing frame, when the ease has just
+  // cleared, so they land on their north-up bearings in the same frame as the map).
+  if (chromeWasDriven || chromeFollowsDrawnHeading()) {
+    updateOverviewDirectionArrows();
+    updateCompassOverlay();
+  }
 }
 
 function updateHeadingUpCanvasRotationTransform() {
@@ -7578,8 +7629,8 @@ function updateCompassOverlay() {
 
   const tilted = typeof tiltActive === "function" && tiltActive();
   const bearingToTarget = bearingDegrees(state.userLocation.latitude, state.userLocation.longitude, target.latitude, target.longitude);
-  const hasHeading = Number.isFinite(state.compassHeading);
-  const relative = hasHeading ? shortestCompassDelta(state.compassHeading, bearingToTarget) : bearingToTarget;
+  const heading = chromeHeading();
+  const relative = heading != null ? shortestCompassDelta(heading, bearingToTarget) : bearingToTarget;
   const projected = directionArrowAngleForWorldPoint(target.point, relative, state.compassArrowAngle);
   const unwrapped = unwrapAngle(state.compassArrowAngle, projected);
   state.compassArrowAngle = tilted
@@ -7626,14 +7677,13 @@ function updateOverviewDirectionArrows() {
   const { latitude, longitude } = state.userLocation;
   const tilted = typeof tiltActive === "function" && tiltActive();
 
+  const heading = chromeHeading();
   for (const arrow of arrows) {
     const itemLat = Number(arrow.dataset.itemLat);
     const itemLon = Number(arrow.dataset.itemLon);
     if (!Number.isFinite(itemLat) || !Number.isFinite(itemLon)) continue;
     const bearing = bearingDegrees(latitude, longitude, itemLat, itemLon);
-    const relative = Number.isFinite(state.compassHeading)
-      ? shortestCompassDelta(state.compassHeading, bearing)
-      : bearing;
+    const relative = heading != null ? shortestCompassDelta(heading, bearing) : bearing;
     const previousAngle = Number(arrow.dataset.currentAngle);
     const projected = directionArrowAngleForWorldPoint(
       projectLonLat(itemLon, itemLat),
