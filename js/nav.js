@@ -2785,6 +2785,8 @@ function startFreePanPinch(kind, point, distance) {
     baseScale: state.viewport.scale,
     baseDistance: distance,
     world: focus.world,
+    // The screen it began on: leaving it ends the pinch even where no free pan exists to end it (reconcileFreePan).
+    screen: freePanScreenKey(),
     // How far the fingers' middle sits from the point the zoom is anchored on (non-zero only on the fallback).
     offset: { x: focus.at.x - point.x, y: focus.at.y - point.y },
   };
@@ -3219,6 +3221,9 @@ function endFreePan({ fade = false, durationMs = ANCHORED_DRAG_RETURN_MS } = {})
 // Called every frame (prepareCanvasForDraw): a free pan whose screen or selection has gone ends.
 function reconcileFreePan() {
   if (state.freePan) setRecentreMapButtonLabel(recentreShowsRoute());
+  // A pinch with no free pan behind it (Community far from the forest) is ended by nothing else when its screen
+  // changes, and would go on writing the viewport against the new screen's refit.
+  if (state.freePanPinch && state.freePanPinch.screen !== freePanScreenKey()) endFreePanPinch({ settle: false });
   if (state.freePan && (!freePanEligible() || state.freePanScreen !== freePanScreenKey())) endFreePan();
 }
 
@@ -3250,6 +3255,18 @@ function communityTakesGestures() {
 
 function mapTakesGesturesAsFreePan() {
   return selectedPlaceTakesGestures() || communityTakesGestures();
+}
+
+// Whether a two-finger pinch or Safari gesture zooms the camera (the free-pan path) instead of resizing the
+// radius. Community always does: far from the forest (or with a cluster open) it zooms in place with no free pan.
+// A free pan the screen has just lost eligibility for is ended first, so the zoom never starts under a pan that
+// reconcileFreePan would end next frame.
+function mapGestureZoomsCamera() {
+  if (communityScreenOpen()) {
+    if (state.freePan && !freePanEligible()) endFreePan();
+    return true;
+  }
+  return Boolean((state.freePan || mapTakesGesturesAsFreePan()) && freePanEligible());
 }
 
 function setupMapCanvasHandlers() {
@@ -3286,7 +3303,7 @@ function setupMapCanvasHandlers() {
       // Filters/Settings/Report keep drawing the same walking-radius circle behind them, so the
       // pinch that resizes it works there too -- refreshNearbyRadiusView already knows not to
       // blow those screens' own content away when it re-derives the view.
-      if (((state.freePan || mapTakesGesturesAsFreePan()) && freePanEligible()) || communityScreenOpen()) {
+      if (mapGestureZoomsCamera()) {
         // A panned map (or a selected place, or Community): the pinch zooms the map about the fingers, and free
         // pan carries on.
         if (state.activePointers.size === 2) {
@@ -3481,7 +3498,7 @@ function setupMapCanvasHandlers() {
   // from zooming the page itself; here they resize the ring instead, on the same screens the
   // wheel does. Safari alone fires them, so on every other browser these never run.
   els.canvas.addEventListener("gesturestart", (event) => {
-    if ((((state.freePan || mapTakesGesturesAsFreePan()) && freePanEligible()) || communityScreenOpen()) && !state.anchoredDragHold) {
+    if (!state.anchoredDragHold && mapGestureZoomsCamera()) {
       event.preventDefault();
       startFreePanPinch("gesture", canvasPoint(event), 1);
       armFreePanGestureWatchdog();

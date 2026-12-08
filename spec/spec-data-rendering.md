@@ -784,7 +784,14 @@ moving the real GPS fix:
   With the user at the forest the gesture is a free pan from the first touch (`communityTakesGestures`, the
   same path as a selected place) and the recentre button is the way back; a user far from the forest has no
   anchored camera, so `startFreePanPinch` does not begin a free pan and the pinch just zooms the map where it
-  is. Zooming out then in is symmetric (clamped by `freePanScaleFloor`/`freePanScaleCeiling`). Settings,
+  is. Every Community zoom input (wheel, trackpad pinch, Safari gesture, two fingers), in the forest or
+  far from it, shares one clamp (`freePanScaleFloor`/`freePanScaleCeiling`; `zoomAtNow` uses it whenever a
+  free pan or the Community screen is open), so zooming out then in is symmetric and either input recovers
+  the other's extreme. `mapGestureZoomsCamera()` is the one gate for the pinch and Safari gesture: it ends a
+  free pan that has just lost eligibility before the zoom starts in place. A free-pan pinch records the screen
+  it began on and `reconcileFreePan` ends it when that screen is left, whether or not a free pan exists.
+  Leaving Community after a zoom refits Nearby as usual; going on to Settings keeps the zoomed camera, as it
+  does after a Nearby pan. Settings,
   Search and Filters still draw the ring, so their pinch and wheel still resize it.
 - **Wheel and trackpad resize the ring (`updateNearbyRadiusWheel`, js/nav.js).** The canvas wheel
   handler routes to the radius gesture on exactly the screens the two-finger pinch engages on

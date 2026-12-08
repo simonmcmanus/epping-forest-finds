@@ -2268,17 +2268,19 @@ function zoomAtNow(factor, screenPoint) {
   // events re-aim the same glide (it is not restarted), and the point under the cursor stays fixed.
   const heading = priorChase && Number.isFinite(priorChase.target) ? priorChase.target : state.viewport.scale;
   // The nearby framing can already sit past the usual ceiling: zooming in on a panned map never shrinks it.
-  const ceiling = state.freePan ? freePanScaleCeiling(heading) : state.fitScale * 220;
+  // Community far from the forest has no free pan but zooms the same way as the pinch, so wheel and pinch share limits.
+  const freeZoom = state.freePan || communityScreenOpen();
+  const ceiling = freeZoom ? freePanScaleCeiling(heading) : state.fitScale * 220;
   // The ground under the cursor. On a free-panned map, while a glide holds that same point, its anchor is reused:
   // reading the screen back mid-glide only adds drift that depends on how many frames the glide has run.
-  const sameAnchor = state.freePan && priorChase && priorChase.world && priorChase.screenPoint
+  const sameAnchor = freeZoom && priorChase && priorChase.world && priorChase.screenPoint
     && priorChase.screenPoint.x === screenPoint.x && priorChase.screenPoint.y === screenPoint.y;
   const world = sameAnchor ? priorChase.world : screenToWorld(screenPoint.x, screenPoint.y);
   // The free-pan floor is judged at that ground, not at the screen centre, which is mid-glide while a previous
   // notch is still moving and so made the resting view depend on the frame rate.
   let anchorLatitude = NaN;
-  if (state.freePan && world && Number.isFinite(world.x) && Number.isFinite(world.y)) anchorLatitude = unprojectPoint(world).latitude;
-  const target = clamp(heading * factor, state.freePan ? freePanScaleFloor(heading, anchorLatitude) : state.fitScale * 0.65, ceiling);
+  if (freeZoom && world && Number.isFinite(world.x) && Number.isFinite(world.y)) anchorLatitude = unprojectPoint(world).latitude;
+  const target = clamp(heading * factor, freeZoom ? freePanScaleFloor(heading, anchorLatitude) : state.fitScale * 0.65, ceiling);
   const last = priorChase ? priorChase.last : null;
   const now = performance.now();
   stopViewportAnimation();
