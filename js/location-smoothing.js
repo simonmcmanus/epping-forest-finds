@@ -216,6 +216,7 @@ function advanceLocationGlide(now = performance.now()) {
     if (arrived && from.x === to.x && from.y === to.y) return false;
     state.userLocation = locationAtPoint(to, glide.accuracy);
     state.userInMapArea = pointInsideBounds(state.userLocation.point, state.bounds);
+    refitCameraOnGlideEnd();
     return true;
   }
 
@@ -226,6 +227,16 @@ function advanceLocationGlide(now = performance.now()) {
   state.userInMapArea = pointInsideBounds(state.userLocation.point, state.bounds);
   if (glide.track) panViewportWithUser(from, next);
   return true;
+}
+
+// Heading-up and tilted views do not pan with the gliding position (panViewportWithUser), and a
+// steady compass gives them no frames to re-fit on, so a camera eased onto the position part-way
+// through the glide would stay behind the marker. Once the glide has landed, fit the camera on the
+// final position. A move still in flight queues this until it has landed (alignHeadingUpNavigationViewport).
+function refitCameraOnGlideEnd() {
+  if (!headingUpActive() && !tiltActive()) return;
+  if (typeof alignHeadingUpNavigationViewport !== "function") return;
+  if (alignHeadingUpNavigationViewport({ gpsFollow: true })) requestDraw();
 }
 
 // Whether the camera is the overview that follows the user: the north-up Nearby framing, not a

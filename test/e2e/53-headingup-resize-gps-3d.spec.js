@@ -393,6 +393,31 @@ test("a GPS fix arriving mid-move neither restarts nor snaps the move, and the c
   expectSame(await view(page), await directFraming(page), "lands on the framing reached without the interruption");
 });
 
+test("after the GPS glide ends the camera is re-fitted so the You marker sits on the anchor within 1px", async ({ page, context }) => {
+  await setup(page, "/nearby");
+  await enter3d(page, { heading: 20 });
+  await waitForUiToSettle(page);
+  const target = await directFraming(page);
+  await page.evaluate((t) => {
+    state.viewport.scale = t.scale * 0.6;
+    state.viewport.tx = t.tx + 120;
+    state.viewport.ty = t.ty + 90;
+    ensureOverviewTargetsVisible({ animate: true, durationMs: 1200, force: true });
+  }, target);
+  await waitForFrames(page, 12);
+  // About 12 m due north, delivered while the move is in flight.
+  await context.setGeolocation({ latitude: FOREST_LOCATION.latitude + 0.00011, longitude: FOREST_LOCATION.longitude, accuracy: 10 });
+  await page.waitForFunction((lat) => state.rawUserLocation && Math.abs(state.rawUserLocation.latitude - lat) < 1e-7
+    && state.locationGlide == null && state.viewportAnimationTo == null
+    && Math.abs(state.userLocation.latitude - lat) < 1e-6, FOREST_LOCATION.latitude + 0.00011, { timeout: 15000 });
+  await waitForUiToSettle(page);
+  await waitForCameraStill(page);
+  const landed = await view(page);
+  const fitted = await directFraming(page);
+  expect(Math.abs(landed.ty - fitted.ty), "ty matches a forced fit").toBeLessThan(1);
+  expect(Math.abs(landed.tx - fitted.tx), "tx matches a forced fit").toBeLessThan(1);
+});
+
 test("a GPS fix mid-move then Settings opening before the move lands leaves the map still under Settings", async ({ page, context }) => {
   await setup(page, "/nearby");
   await enter3d(page, { heading: 20 });
