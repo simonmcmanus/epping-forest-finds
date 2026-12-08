@@ -142,14 +142,16 @@ function showBetaWelcome({ community }) {
   primary.focus();
 }
 
-// Shows the welcome once the map is usable. While first-run onboarding is unfinished it waits and the
-// key stays "pending"; onboarding.js calls this again when onboarding ends (finished or skipped).
 // The first-run ask has ended (answered, declined or dismissed), so the held welcome may show.
+// Called from betaWelcomeAfterFirstRun() in permission-asks.js; clears the in-memory hold.
 function betaWelcomeAfterOnboarding() {
   betaOnboardingPending = false;
   return betaWelcomeMaybeShow();
 }
 
+// Shows the welcome once the map is usable. While first-run setup is unfinished it waits (the in-memory
+// flag betaOnboardingPending, set by betaNoticesBoot) and the stored key stays "pending";
+// betaWelcomeAfterOnboarding() clears the flag and calls this again when the first-run ask ends.
 async function betaWelcomeMaybeShow(mapReady = betaMapReady) {
   if (betaWelcomeState() !== "pending") return false;
   if (betaMapReady === null) return false; // boot has not started; its own call follows

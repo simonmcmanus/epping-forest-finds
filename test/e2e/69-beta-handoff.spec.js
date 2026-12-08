@@ -128,13 +128,21 @@ test.describe("beta welcome", () => {
     });
   });
 
-  test("with storage refusing to save the first-run flag and no first-run card, it shows straight away", async ({ page }) => {
-    await seedWelcome(page);
+  test("with storage refusing the first-run flag and no first-run card, the welcome shows straight away", async ({ page }) => {
+    await page.route("**/api/features**", (route) => route.fulfill(json({ community: true })));
     await page.addInitScript(() => {
+      const ONBOARDING = "forest-finds-onboarding-v1";
+      const get = Storage.prototype.getItem;
       const set = Storage.prototype.setItem;
-      Storage.prototype.setItem = function (k, v) { if (k === "forest-finds-onboarding-v1") throw new Error("denied"); return set.call(this, k, v); };
+      Storage.prototype.getItem = function (k) { if (k === ONBOARDING) throw new Error("denied"); return get.call(this, k); };
+      Storage.prototype.setItem = function (k, v) { if (k === ONBOARDING) throw new Error("denied"); return set.call(this, k, v); };
+      localStorage.setItem("ff-features-v1", JSON.stringify({ community: true }));
+      localStorage.setItem("ff-beta-welcome-v1", "pending");
     });
-    await open(page);
+    await mockCowApi(page);
+    // A route value means no first-run card, so nothing is left to end the hold.
+    await open(page, "/nearby/filter");
+    await expect(page.locator("#consentBanner")).toBeHidden();
     await expect(page.getByRole("dialog", { name: "You’re in the beta" })).toBeVisible();
   });
 
