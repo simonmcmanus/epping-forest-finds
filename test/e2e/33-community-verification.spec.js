@@ -1712,6 +1712,19 @@ test.describe("Reported clue on Nearby list rows", () => {
     await expect(treeRow(page).locator(CLUE)).toContainText("Verified by you");
   });
 
+  test("tapping Verify on a tree's detail screen and going Back shows the community clue on its Nearby row", async ({ page }) => {
+    await page.route(REPORT_URL, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) }));
+    await seedLocal(page, {});
+    await setup(page, "/nearby");
+    await standAtTree(page);
+    await treeRow(page).click();
+    await expect(page.locator("#inspectorBody .tree-detail")).toBeVisible();
+    await openCheck(page);
+    await page.click("[data-action='community-report'][data-status='VERIFIED']");
+    await expect(page.locator("#inspectorBody .tree-detail")).toHaveCount(0);
+    await expect(treeRow(page).locator(CLUE)).toContainText("Verified by you");
+  });
+
   test("a saved report's clue appears on an open Nearby row once a cold feature gate answers", async ({ page }) => {
     let release;
     const gate = new Promise((resolve) => { release = resolve; });
@@ -1897,6 +1910,44 @@ test.describe("Reported clue on Nearby list rows", () => {
       await expectRestingRing(row, expected);
     }
     await expect(row).toHaveAttribute("data-same-node", "1");
+  });
+
+  test.describe("after a Moved correction from the tree's detail screen", () => {
+    test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 5 }, permissions: ["geolocation"] });
+
+    test("the tree's Nearby row shows the amber reported ring and a verified tree's row does not", async ({ page }) => {
+      await page.route(REPORT_URL, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) }));
+      await seedLocal(page, {});
+      await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+      await openCheck(page);
+      const more = page.locator("#inspectorBody .community-check .community-more");
+      if ((await more.getAttribute("aria-expanded")) !== "true") await more.click();
+      const moved = page.getByRole("button", { name: /I'm standing next to this tree/ });
+      await expect(moved).toBeVisible();
+      await expect(moved).not.toHaveAttribute("aria-disabled", "true");
+      await moved.click();
+      // A check made on the tree's own screen returns to Nearby.
+      await expect(page.locator("#inspectorBody .tree-detail")).toHaveCount(0);
+      await standAtTree(page);
+      const row = treeRow(page);
+      await expect(row).toBeVisible();
+      await expect(row.locator(CLUE)).toContainText("Problem reported by you");
+      await expectRestingRing(row, RESTING_AMBER);
+      // Another tree this walker verified keeps the green ring, never the amber one.
+      const otherKey = await page.locator('.nearest-item[data-overview-type="tree"]').evaluateAll(
+        (rows, own) => rows.map((r) => r.dataset.overviewKey).find((k) => k !== own), FIXTURE_TREE.hashKey);
+      expect(otherKey, "Nearby lists a second tree").toBeTruthy();
+      const otherRow = page.locator(`.nearest-item[data-overview-type="tree"][data-overview-key="${otherKey}"]`);
+      const target = await otherRow.locator(CLUE).getAttribute("data-community-clue-target");
+      await page.evaluate((t) => {
+        communityWriteLocal({ ...communityReadLocal(), [t]: { id: "v", status: "VERIFIED", ts: Date.now() } });
+        communityRefreshStatusSlots();
+      }, target);
+      await expect(otherRow.locator(CLUE)).toContainText("Verified by you");
+      await expectRestingRing(otherRow, RESTING_GREEN);
+      await expect(row.locator(CLUE)).toContainText("Problem reported by you");
+      await expectRestingRing(row, RESTING_AMBER);
+    });
   });
 
   // A report that could not be sent is still the user's own answer, saved on the device, so its row keeps ringing in the
