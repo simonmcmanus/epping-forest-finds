@@ -497,7 +497,7 @@ test.describe("Nearby row clue snapshots", () => {
   // tests are about a walker who has taken part, so they start with a star.
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => {
-      if (!localStorage.getItem("ff-community-score-v1")) localStorage.setItem("ff-community-score-v1", JSON.stringify({ points: 1, verified: 1, confirmed: 0, generatedAt: 1 }));
+      if (!localStorage.getItem("ff-community-score-v1")) { localStorage.setItem("ff-community-score-v1", JSON.stringify({ points: 1, verified: 1, confirmed: 0, generatedAt: 1 })); localStorage.setItem("ff-community-score-at-v1", String(Date.now())); }
     });
   });
 
@@ -717,7 +717,7 @@ test.describe("Nearby row reward snapshots", () => {
   // tests are about a walker who has taken part, so they start with a star.
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => {
-      if (!localStorage.getItem("ff-community-score-v1")) localStorage.setItem("ff-community-score-v1", JSON.stringify({ points: 1, verified: 1, confirmed: 0, generatedAt: 1 }));
+      if (!localStorage.getItem("ff-community-score-v1")) { localStorage.setItem("ff-community-score-v1", JSON.stringify({ points: 1, verified: 1, confirmed: 0, generatedAt: 1 })); localStorage.setItem("ff-community-score-at-v1", String(Date.now())); }
     });
   });
 
