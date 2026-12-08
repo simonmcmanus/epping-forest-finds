@@ -306,7 +306,8 @@
   position: absolute;
   top: 14px;
   right: 14px;
-  width: min(390px, calc(100vw - 28px));
+  /* 390px at the default 16px root; wider with the text size so five tab labels keep their own room. */
+  width: min(max(390px, 24.375rem), calc(100vw - 28px));
   --nav-slide-duration: 280ms;
   display: grid;
   /* A thin first cell for Back (.nav-back), reserved even while it is disabled, so the four tabs
