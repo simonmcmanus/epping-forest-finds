@@ -385,6 +385,25 @@ test.describe("Overview / Nearby screen", () => {
     await expect(page).toHaveScreenshot("overview.png", { fullPage: false });
   });
 
+  test("the walking-time chip toggles between the radius and All", async ({ page }) => {
+    const chip = page.locator("#inspectorBody [data-action='toggle-radius']");
+    await expect(chip).toHaveAttribute("aria-pressed", "true");
+    await expect(chip).toContainText(/\d+ min/);
+    await chip.click();
+    await expect(chip).toHaveAttribute("aria-pressed", "false");
+    await expect(chip).toContainText("All");
+    await chip.click();
+    await expect(chip).toHaveAttribute("aria-pressed", "true");
+  });
+
+  test("snapshot: overview with the walking-time chip showing All", async ({ page }) => {
+    await page.locator("#inspectorBody [data-action='toggle-radius']").click();
+    await expect(page.locator("#inspectorBody [data-action='toggle-radius']")).toContainText("All");
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("overview-radius-all.png", { fullPage: false });
+  });
+
   test.describe("Browsing another spot", () => {
     test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
 

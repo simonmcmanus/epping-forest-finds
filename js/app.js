@@ -3595,6 +3595,18 @@ function overviewNearestHtml() {
   return `${overviewNearestListHtml()}${nearbyMissingToggleHtml()}`;
 }
 
+// The walking-time chip that doubles as the radius toggle (data-action="toggle-radius", handled in
+// js/nav.js): green with the radius while it limits the list, grey "All" while it does not.
+function radiusChipRowHtml() {
+  const radiusActive = !state.showAllOutsideRadius;
+  const chipTitle = radiusActive
+    ? `Showing within ${formatWalkingRadius(state.walkingDistanceMinutes)} walk — tap to show all`
+    : `Showing all distances — tap to filter to ${formatWalkingRadius(state.walkingDistanceMinutes)} walk`;
+  const chipLabel = radiusActive ? formatWalkingRadius(state.walkingDistanceMinutes) : "All";
+  const walkChip = `<button class="walk-chip walk-chip-toggle${radiusActive ? "" : " walk-chip-toggle--off"}" type="button" data-action="toggle-radius" aria-pressed="${radiusActive}" title="${chipTitle}"><span class="walk-time">${chipLabel}</span> ${appIconHtml("walking", "app-icon walk-icon")}</button>`;
+  return `<div class="nearby-radius-row">${walkChip}</div>`;
+}
+
 function overviewNearestListHtml() {
   const navigationHtml = `${placeDataNoteHtml()}${filterRailHtml()}`;
   if (!state.userLocation) {
@@ -3646,9 +3658,9 @@ function overviewNearestListHtml() {
     }
     if (activePointFilters.length === 1) {
       const meta = filterMeta(activePointFilters[0]);
-      return `${navigationHtml}${overviewCategoryContentHtml(`<p class="empty">No nearby ${escapeHtml(meta ? meta.title : "items")} found.</p>`)}`;
+      return `${navigationHtml}${overviewCategoryContentHtml(`${radiusChipRowHtml()}<p class="empty">No nearby ${escapeHtml(meta ? meta.title : "items")} found.</p>`)}`;
     }
-    return `${navigationHtml}${overviewCategoryContentHtml(`<p class="empty">No nearby places found.</p>`)}`;
+    return `${navigationHtml}${overviewCategoryContentHtml(`${radiusChipRowHtml()}<p class="empty">No nearby places found.</p>`)}`;
   }
 
 
@@ -3657,13 +3669,7 @@ function overviewNearestListHtml() {
   const fallbackNotice = state.overviewOutsideRadiusFallback
     ? `<p class="source-note"><strong>Nothing found within ${formatWalkingRadius(state.walkingDistanceMinutes)} walking distance.</strong><br><small>Showing the closest match for each selected type instead.</small></p>`
     : "";
-  const radiusActive = !state.showAllOutsideRadius;
-  const chipTitle = radiusActive
-    ? `Showing within ${formatWalkingRadius(state.walkingDistanceMinutes)} walk — tap to show all`
-    : `Showing all distances — tap to filter to ${formatWalkingRadius(state.walkingDistanceMinutes)} walk`;
-  const chipLabel = radiusActive ? formatWalkingRadius(state.walkingDistanceMinutes) : "All";
-  const walkChip = `<button class="walk-chip walk-chip-toggle${radiusActive ? "" : " walk-chip-toggle--off"}" type="button" data-action="toggle-radius" aria-pressed="${radiusActive}" title="${chipTitle}"><span class="walk-time">${chipLabel}</span> ${appIconHtml("walking", "app-icon walk-icon")}</button>`;
-  return `${navigationHtml}${overviewCategoryContentHtml(`${floorNotice}${fallbackNotice}<ul class="nearest-list">${itemsHtml}</ul>`)}`;
+  return `${navigationHtml}${overviewCategoryContentHtml(`${radiusChipRowHtml()}${floorNotice}${fallbackNotice}<ul class="nearest-list">${itemsHtml}</ul>`)}`;
 }
 
 // The icon the Nearby list, search results and cluster detail show for a

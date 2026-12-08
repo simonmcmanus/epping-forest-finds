@@ -6404,6 +6404,28 @@ test("the nearby heading names the walking radius, not just the filter", () => {
   app.state.showAllOutsideRadius = false;
 });
 
+test("the nearby list shows the walking-time chip as a radius toggle, 'All' when off", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.walkingDistanceMinutes = 5;
+  app.state.overviewFilters = ["trees"];
+  app.state.showAllOutsideRadius = false;
+  try {
+    const on = app.overviewNearestHtml();
+    assert.match(on, /data-action="toggle-radius"[^>]*aria-pressed="true"|aria-pressed="true"[^>]*data-action="toggle-radius"/);
+    assertShowsText(on, "5 min");
+    assert.ok(!on.includes("walk-chip-toggle--off"));
+
+    app.state.showAllOutsideRadius = true;
+    const off = app.overviewNearestHtml();
+    assert.match(off, /aria-pressed="false"/);
+    assert.ok(off.includes("walk-chip-toggle--off"), "grey when inactive");
+    assertShowsText(off, "All");
+  } finally {
+    app.state.showAllOutsideRadius = false;
+  }
+});
+
 test("the nearby heading explains when Everything is selected", () => {
   resetData(app);
   app.state.userLocation = makePoint(app, 0, 0);

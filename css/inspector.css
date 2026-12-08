@@ -1468,6 +1468,11 @@ textarea.report-textarea {
   background: rgba(0, 0, 0, 0.05);
 }
 
+.nearby-radius-row {
+  display: flex;
+  margin: 6px 0 8px;
+}
+
 .detail-map-link {
   display: inline-flex;
   align-items: center;
