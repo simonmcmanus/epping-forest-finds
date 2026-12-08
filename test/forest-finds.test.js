@@ -615,7 +615,6 @@ globalThis.__forestFindsTest = {
   drawFilterTransitionPins,
   WHEEL_RADIUS_RATE_PER_PIXEL,
   TRACKPAD_PINCH_RATE_MULTIPLIER,
-  WALKING_RADIUS_PRESET_MINUTES,
   WALKING_RADIUS_MIN_MINUTES,
   WALKING_RADIUS_TIGHT_MIN_MINUTES,
   WALKING_RADIUS_MAX_MINUTES,
@@ -7377,27 +7376,13 @@ test("filter groups include all seven labelled categories", () => {
   }
 });
 
-test("settings form is a continuous slider spanning every preset tick when there's no floor constraint", () => {
+test("settings form is a continuous slider with no preset buttons or tick marks when there's no floor constraint", () => {
   app.state.userLocation = null;
   const html = app.settingsFormHtml();
   assertHasElement(html, 'input#settingsWalkMins[type="range"]', "walking time control should be a range slider, not a dropdown");
   assertHasElement(html, 'input#settingsWalkMins[min="1"][max="30"][step="0.5"]', "slider should span the full 1-30 min range with no floor constraint");
-  for (const mins of [1, 2, 5, 10, 15, 20, 30]) {
-    assertHasElement(html, `option[value="${mins}"]`, `missing tick mark: ${mins} min`);
-  }
-});
-
-test("settings form draws its own tick marks for the preset stops, since appearance:none hides the native ones", () => {
-  app.state.userLocation = null;
-  const html = app.settingsFormHtml();
-  // floor=1, max=30 -> trackSpan=29; each preset's tick sits at (preset - floor) / trackSpan.
-  const tickPositions = queryHtmlAll(html, ".walk-radius-tick").map((tick) => Number(/left:\s*([\d.]+)%/.exec(tick.attrs.get("style") ?? "")?.[1]));
-  for (const [mins, pct] of [[1, 0], [2, 3.45], [5, 13.79], [15, 48.28], [30, 100]]) {
-    assert.ok(
-      tickPositions.some((left) => Math.abs(left - pct) < 0.01),
-      `missing positioned tick mark for ${mins} min`
-    );
-  }
+  assert.equal(queryHtmlAll(html, "[data-walk-minutes]").length, 0, "no preset buttons should jump the radius");
+  assert.equal(queryHtmlAll(html, ".walk-radius-tick").length, 0, "no tick marks under the slider");
 });
 
 test("walkingRadiusFloorMinutes falls back to the minimum with no origin or no nearby item", () => {
@@ -8606,15 +8591,13 @@ test("Safari's own trackpad pinch events resize the radius too", () => {
   });
 });
 
-test("settings form's slider floor hides tick marks the user can no longer reach", () => {
+test("settings form's slider collapses to the maximum when nothing closer exists", () => {
   resetData(app);
   addFixtureData(app);
   app.state.userLocation = makePoint(app, 0, 0);
 
   const html = app.settingsFormHtml();
   assertHasElement(html, 'input#settingsWalkMins[min="30"][max="30"][step="0.5"]', "slider should collapse to the maximum when nothing closer exists");
-  assertLacksElement(html, 'option[value="1"]', "unreachable presets below the floor should not appear as tick marks");
-  assertHasElement(html, 'option[value="30"]', "the reachable preset at the floor should still appear as a tick mark");
 });
 
 test("roundWalkingMinutes snaps the settings slider's own value to the nearest half-minute", () => {

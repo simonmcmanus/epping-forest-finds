@@ -5,7 +5,9 @@ JavaScript here tests what that job executes without duplicating the publisher
 or requiring a YAML package in CI's Python environment.
 """
 import json
+import re
 import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -27,6 +29,11 @@ def workflow_script(step_name):
     return "\n".join(line[12:] for line in lines[start:end])
 
 
+def turn_limit():
+    """The single workflow-level source of the review turn limit."""
+    return re.search(r'^env:\n  REVIEW_TURN_LIMIT: "(\d+)"$', WORKFLOW.read_text(), re.M).group(1)
+
+
 HARNESS = r"""
 const fs = require('node:fs');
 const input = JSON.parse(fs.readFileSync(0, 'utf8'));
@@ -35,6 +42,7 @@ process.env.REVIEW_BASE_SHA = 'c'.repeat(40);
 process.env.REVIEW_RESULT = input.raw === undefined ? JSON.stringify(input.result) : input.raw;
 process.env.REVIEW_MODEL_RESULT = input.modelResult || 'success';
 process.env.REVIEW_SESSION = input.session || 'session_test-123';
+process.env.REVIEW_TURN_LIMIT = input.turnLimit;
 const repo = {owner: 'owner', repo: 'repo'};
 const calls = [], reviews = [], notices = [], summaries = [];
 let headReads = 0;
@@ -74,6 +82,7 @@ class ClaudeReviewPublicationTests(unittest.TestCase):
     def run_publisher(self, **overrides):
         case = {
             "script": workflow_script("Validate and publish pinned review"),
+            "turnLimit": turn_limit(),
             "result": {"head_sha": HEAD, "base_sha": BASE, "complete": True, "findings": []},
             "files": [{"filename": "js/example.js", "patch": "@@ -3,2 +3,3 @@\n context\n-old\n+new\n+more"}],
         }
@@ -300,9 +309,28 @@ class ClaudeReviewPublicationTests(unittest.TestCase):
             with self.subTest(update=update):
                 self.assert_rejected(self.run_publisher(result=self.result(self.finding(**update))))
 
-    def test_files_without_patches_cannot_receive_guessed_line_findings(self):
+    def test_files_without_patches_cannot_receive_inline_comments_or_unknown_files(self):
+        files = [{"filename": "js/example.js"}]
         self.assert_rejected(self.run_publisher(
-            files=[{"filename": "js/example.js"}], result=self.result(self.finding())))
+            files=files, result=self.result(self.finding(path="js/other.js"))))
+        for update in ({"line": 0}, {"line": "5"}, {"side": "CENTER"}, {"title": ""}):
+            with self.subTest(update=update):
+                self.assert_rejected(self.run_publisher(
+                    files=files, result=self.result(self.finding(**update))))
+
+    def test_finding_on_a_file_without_a_github_patch_is_a_note_in_the_review_body(self):
+        output = self.run_publisher(
+            files=[{"filename": "js/admin.js", "status": "modified", "patch": ""}],
+            result=self.result(self.finding(path="js/admin.js", line=1200)))
+        self.assertIsNone(output["error"])
+        review = output["reviews"][0]
+        self.assertEqual((review["event"], review["comments"]), ("REQUEST_CHANGES", []))
+        self.assertIn("**js/admin.js:1200**", review["body"])
+        self.assertIn("Preserve the setup card.", review["body"])
+        self.assertNotIn("inline", review["body"])
+        pointer, notes = review["body"].split("\n\nFindings on unchanged lines:\n\n", 1)
+        self.assertIn("Findings are listed below", pointer)
+        self.assertEqual(notes.count("CLAUDE_REVIEW_FINDING\n[P1] "), 1)
 
     def test_hunk_offsets_and_deletions_use_right_side_line_numbers(self):
         output = self.run_publisher(
@@ -354,7 +382,7 @@ class ClaudeReviewPublicationTests(unittest.TestCase):
         output = self.run_publisher(session="<script>unsafe</script>")
         self.assertIsNone(output["error"])
         summary = output["summaries"][0]
-        self.assertIn("Model: sonnet; turn limit: 60", summary)
+        self.assertIn(f"Model: sonnet; turn limit: {turn_limit()}", summary)
         self.assertIn("Session: unavailable", summary)
         self.assertNotIn("<script>", summary)
 
@@ -363,6 +391,7 @@ PREPARE_HARNESS = r"""
 const fs = require('node:fs');
 const input = JSON.parse(fs.readFileSync(0, 'utf8'));
 const writes = [], dirs = [], calls = [];
+if (input.cwd) process.chdir(input.cwd);
 const pr = {number: 12, state: 'open', draft: false, title: 'Scoped correction',
   body: input.body || 'Requirements', changed_files: input.files.length,
   head: {sha: 'a'.repeat(40)}, base: {sha: 'c'.repeat(40)}, ...input.pr};
@@ -375,6 +404,7 @@ const github = {rest: {pulls: {listFiles: 'files', get: async request => {
 }};
 const context = {repo: {owner: 'owner', repo: 'repo'}, payload: {pull_request: pr}};
 const fakeRequire = name => {
+  if (name === 'node:child_process') return require('node:child_process');
   if (name !== 'node:fs') throw new Error('Unexpected module');
   return {
     mkdirSync: (path, options) => dirs.push({path, recursive: options?.recursive === true}),
@@ -400,12 +430,20 @@ const fakeRequire = name => {
 
 
 class ClaudeReviewPreparationTests(unittest.TestCase):
-    def prepare(self, **overrides):
+    def prepare(self, base=None, head=None, **overrides):
+        """Run the step in a scratch workspace: `base` files at its root, `head` files under review-source/."""
         case = {"script": workflow_script("Prepare compact review context"),
                 "files": [{"filename": "js/example.js", "patch": "@@ -1 +1 @@\n-old\n+new"}]}
         case.update(overrides)
-        completed = subprocess.run(["node", "-e", PREPARE_HARNESS], input=json.dumps(case),
-                                   text=True, encoding="utf-8", capture_output=True, check=True, cwd=ROOT)
+        with tempfile.TemporaryDirectory() as workspace:
+            for prefix, tree in ((Path(workspace), base or {}), (Path(workspace) / "review-source", head or {})):
+                for name, content in tree.items():
+                    target = prefix / name
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes(content if isinstance(content, bytes) else content.encode("utf-8"))
+            case["cwd"] = workspace
+            completed = subprocess.run(["node", "-e", PREPARE_HARNESS], input=json.dumps(case),
+                                       text=True, encoding="utf-8", capture_output=True, check=True, cwd=ROOT)
         return json.loads(completed.stdout)
 
     def context(self, output):
@@ -479,6 +517,70 @@ class ClaudeReviewPreparationTests(unittest.TestCase):
         self.assertEqual([entry["patch_file"] is None for entry in entries], [True, True, False])
         self.assertEqual([entry["patch_bytes"] for entry in entries[:2]], [0, 0])
         self.assertEqual(len(self.patches(output)), 1)
+        self.assertEqual([entry["patch_source"] for entry in entries], [None, None, "github"])
+
+    def local_entry(self, output):
+        self.assertIsNone(output["error"])
+        entry = self.context(output)["files"][0]
+        return entry, (self.patches(output).get(entry["patch_file"]) if entry["patch_file"] else None)
+
+    def test_file_with_an_empty_github_patch_gets_a_local_patch_from_the_two_checkouts(self):
+        old = "".join(f"line {n}\n" for n in range(1, 21))
+        new = old.replace("line 10\n", "line ten\n") + "line 21\n"
+        output = self.prepare(files=[{"filename": "js/admin.js", "status": "modified", "patch": ""}],
+                              base={"js/admin.js": old}, head={"js/admin.js": new})
+        entry, patch = self.local_entry(output)
+        self.assertEqual(entry["patch_source"], "local")
+        self.assertTrue(patch.startswith("@@ -7,7 +7,7 @@"), patch)
+        self.assertNotIn("diff --git", patch)
+        self.assertNotIn("--- ", patch)
+        self.assertIn("-line 10\n+line ten\n", patch)
+        self.assertIn("\n@@ -18,3 +18,4 @@", patch)
+        self.assertTrue(patch.endswith("+line 21"))
+        self.assertEqual((entry["patch_bytes"], entry["patch_lines"]), (len(patch.encode()), patch.count("\n") + 1))
+
+    def test_github_patches_are_marked_github_and_never_replaced_locally(self):
+        output = self.prepare(base={"js/example.js": "a\n"}, head={"js/example.js": "different\n"})
+        entry, patch = self.local_entry(output)
+        self.assertEqual(entry["patch_source"], "github")
+        self.assertEqual(patch, "@@ -1 +1 @@\n-old\n+new")
+
+    def test_added_removed_and_renamed_files_get_local_patches(self):
+        added = self.prepare(files=[{"filename": "data/new.json", "status": "added"}],
+                             head={"data/new.json": "one\ntwo\n"})
+        self.assertEqual(self.local_entry(added)[1], "@@ -0,0 +1,2 @@\n+one\n+two")
+        removed = self.prepare(files=[{"filename": "data/old.json", "status": "removed"}],
+                               base={"data/old.json": "one\ntwo\n"})
+        self.assertEqual(self.local_entry(removed)[1], "@@ -1,2 +0,0 @@\n-one\n-two")
+        renamed = self.prepare(
+            files=[{"filename": "js/new-name.js", "previous_filename": "js/old-name.js", "status": "renamed"}],
+            base={"js/old-name.js": "a\nb\n"}, head={"js/new-name.js": "a\nc\n"})
+        self.assertEqual(self.local_entry(renamed)[1], "@@ -1,2 +1,2 @@\n a\n-b\n+c")
+
+    def test_binary_identical_and_missing_files_keep_a_null_patch_file(self):
+        cases = {
+            "binary": ({"assets/logo.png": b"\x00\x01old"}, {"assets/logo.png": b"\x00\x02new"}),
+            "identical": ({"a.js": "same\n"}, {"a.js": "same\n"}),
+            "missing head": ({"a.js": "x\n"}, {}),
+        }
+        for name, (base, head) in cases.items():
+            with self.subTest(name):
+                filename = next(iter(base))
+                output = self.prepare(files=[{"filename": filename, "status": "modified"}], base=base, head=head)
+                entry, patch = self.local_entry(output)
+                self.assertEqual((entry["patch_file"], entry["patch_source"], patch), (None, None, None))
+
+    def test_traversal_and_absolute_paths_never_produce_a_local_patch(self):
+        secret = {"secret.txt": "top secret\n"}
+        for filename, previous in (("../secret.txt", None), ("a/../../secret.txt", None), ("/etc/hostname", None),
+                                   ("js/ok.js", "../secret.txt"), ("js/ok.js", "/etc/hostname")):
+            with self.subTest(filename=filename, previous=previous):
+                output = self.prepare(
+                    files=[{"filename": filename, "previous_filename": previous, "status": "renamed" if previous else "modified"}],
+                    base=secret, head={"js/ok.js": "changed\n"})
+                entry, patch = self.local_entry(output)
+                self.assertEqual((entry["patch_file"], patch), (None, None))
+                self.assertNotIn("top secret", json.dumps(output["writes"]))
 
     def test_patch_files_are_named_by_position_never_by_pr_controlled_paths(self):
         names = ["../../etc/passwd", "/abs/olute.js", "a/../../b.js", "dir/with space/ünï.js", "x" * 300, "same.js", "same.js"]

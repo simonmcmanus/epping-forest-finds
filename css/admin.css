@@ -20,7 +20,7 @@
   --ink: #17221e;
   --muted: #5d6a62;
   --line: #d7ded8;
-  --paper: #eef2ea;
+  --paper: #f3f5f2;
   --card: #ffffff;
   /* Colour roles */
   --tree: #2f6f4e;
@@ -58,6 +58,8 @@
   --fs-base: 0.875rem;
   --fs-md: 1rem;
   --fs-lg: 1.25rem;
+  --fs-xl: 1.5rem;
+  --fs-2xl: 1.875rem;
   --shadow-sm: 0 1px 3px rgba(19, 31, 25, 0.12);
   --shadow: 0 8px 30px rgba(19, 31, 25, 0.14);
   --shadow-panel: 0 12px 32px rgba(0, 0, 0, 0.4);
@@ -66,7 +68,23 @@
   --control-h: 34px; /* fine-pointer control height; --tap on touch */
   --track-start: #1fa855; /* track start marker (circle): also read by the canvas in js/admin.js */
   --track-stop: #e5383b; /* track stop marker (square) */
-  font-family: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --radius-card: 14px;
+  --shadow-card: 0 1px 2px rgba(19, 31, 25, 0.06), 0 4px 16px rgba(19, 31, 25, 0.06);
+  --rail-w: 232px;
+  --warn-bg: #fff3d6;
+  --warn-ink: #6b4500; /* 7:1 on --warn-bg */
+  --good-ink: #17653a;
+  --bad-ink: #a2301f;
+  --chart-new: #1f8a4c; /* new people: 4.4:1 on white */
+  --chart-returning: #4a6fa5; /* returning people: 5.2:1 on white, a slate blue clearly apart from the green and from --nav-started */
+  --good-bg: #e3f4ea;
+  --bad-bg: #fbe9e5;
+  --accent-tint: #f1f9f4; /* faint green wash behind the headlines card */
+  --accent-line: #cfe5d8;
+  --cell-empty: #eef1ee; /* an empty punchcard cell */
+  --bar-h: 6px; /* every horizontal share bar */
+  --bar-r: 3px;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -232,52 +250,66 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
   line-height: 1.3;
 }
 
-/* --- Admin app shell --- */
+/* --- Admin app shell: a dark navigation rail on the left, the filters bar and content on the right --- */
 
 .admin-app {
   height: 100dvh;
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
 }
 
 .admin-app[hidden] { display: none; }
 
-.admin-topbar {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-4);
-  padding: var(--sp-2) var(--sp-4);
-  background: var(--surface-2);
-  border-bottom: 1px solid var(--border-dark-soft);
-  color: var(--text-hi);
+.admin-rail {
+  width: var(--rail-w);
   flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  padding: var(--sp-4) var(--sp-3);
+  background: var(--surface-2);
+  border-right: 1px solid var(--border-dark-soft);
+  color: var(--text-hi);
+  overflow-y: auto;
 }
 
 .admin-brand {
   display: flex;
   align-items: center;
-  gap: var(--sp-2);
+  flex-wrap: wrap;
+  gap: 6px 10px;
   min-width: 0;
+  padding: 0 var(--sp-2);
 }
 
 .admin-brand-mark {
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   flex-shrink: 0;
   border-radius: var(--radius-sm);
 }
 
-.admin-topbar-title {
+.admin-brand-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+
+.admin-brand-title {
+  white-space: nowrap;
   font-size: var(--fs-base);
   font-weight: 800;
   color: var(--text-hi);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  letter-spacing: -0.005em;
+}
+
+.admin-eyebrow {
+  font-size: 0.6875rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--text-low);
 }
 
 .admin-env-badge {
   flex-shrink: 0;
+  margin-left: 42px; /* under the name, clear of the mark */
   font-size: var(--fs-xs);
   font-weight: 700;
   padding: 2px 8px;
@@ -286,6 +318,10 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
   border: 1px solid var(--border-dark);
   color: var(--text-mid);
   letter-spacing: 0.02em;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .admin-env-badge[hidden] { display: none; }
@@ -294,55 +330,69 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 
 .admin-nav {
   display: flex;
-  align-items: center;
+  flex-direction: column;
   gap: var(--sp-4);
   min-width: 0;
-  margin-right: auto;
+  flex: 1;
 }
 
-/* Views: a segmented control with a clear selected state. */
-.admin-tabs {
-  display: inline-flex;
-  padding: 3px;
-  gap: 2px;
-  background: rgba(0, 0, 0, 0.28);
-  border-radius: var(--radius-md);
+.admin-nav-group { display: flex; flex-direction: column; gap: 2px; }
+
+.admin-nav-heading {
+  margin: 0 0 var(--sp-1);
+  padding: 0 var(--sp-2);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--text-low);
 }
 
-.admin-tabs .admin-btn {
-  border-color: transparent;
-  background: transparent;
-  color: var(--text-mid);
-}
-
-.admin-tabs .admin-btn:hover { background: var(--surface-raised); color: var(--text-hi); }
-
-.admin-tabs .admin-btn.active {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-ink);
-}
-
-.admin-panel-btns { display: flex; gap: var(--sp-2); }
-
-/* A page button stays lit while its page is shown, with a bar under its label so colour is not the only cue; hover and press still show. */
-.admin-panel-btns .admin-btn[aria-pressed="true"] {
+.admin-nav-link {
   position: relative;
-  background: var(--accent-soft);
-  border-color: var(--accent);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 8px var(--sp-3);
+  border-radius: var(--radius-md);
+  color: var(--text-mid);
+  font-size: var(--fs-base);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background var(--ease), color var(--ease);
 }
-.admin-panel-btns .admin-btn[aria-pressed="true"]::after {
+
+.admin-nav-icon { flex-shrink: 0; opacity: 0.85; }
+.admin-nav-link:hover { background: var(--surface-raised); color: var(--text-hi); }
+.admin-nav-link:active { background: rgba(255, 255, 255, 0.2); }
+
+/* The current page is lit and carries a bar on its edge, so colour is not the only cue (it is also aria-current="page"). */
+.admin-nav-link[aria-current="page"] { background: var(--accent-soft); color: var(--text-hi); }
+.admin-nav-link[aria-current="page"] .admin-nav-icon { opacity: 1; color: var(--accent); }
+.admin-nav-link[aria-current="page"]::before {
   content: "";
   position: absolute;
-  left: 25%;
-  right: 25%;
-  bottom: 3px;
-  height: 3px;
+  left: 0;
+  top: 9px;
+  bottom: 9px;
+  width: 3px;
   border-radius: 2px;
   background: var(--accent);
 }
-.admin-panel-btns .admin-btn[aria-pressed="true"]:hover { background: var(--accent-soft-hover); }
-.admin-panel-btns .admin-btn[aria-pressed="true"]:active { background: var(--accent-soft-press); }
+.admin-nav-link[aria-current="page"]:hover { background: var(--accent-soft-hover); }
+.admin-nav-link[aria-current="page"]:active { background: rgba(79, 201, 126, 0.42); }
+
+.admin-rail-foot { display: flex; flex-direction: column; gap: var(--sp-2); padding: 0 var(--sp-1); }
+.admin-signed-in { margin: 0; padding: 0 var(--sp-2); font-size: var(--fs-xs); color: var(--text-low); overflow-wrap: anywhere; }
+.admin-signed-in[hidden] { display: none; }
+.admin-signed-in strong { display: block; color: var(--text-mid); font-size: var(--fs-sm); font-weight: 700; }
+.admin-rail-foot .admin-actions { flex-direction: column; gap: 2px; }
+.admin-rail-foot .admin-btn { width: 100%; text-align: left; }
+
+.admin-main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--paper); }
+
 .admin-actions { display: flex; gap: var(--sp-1); flex-shrink: 0; }
 
 .admin-btn {
@@ -387,20 +437,18 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 .admin-actions .admin-btn:disabled:hover, .admin-actions .admin-btn:disabled:active { background: transparent; }
 .admin-btn-primary:disabled:hover, .admin-btn-primary:disabled:active { background: var(--accent); }
 
-/* Refresh failure notice: a thin warning strip under the top bar, zero height while empty. */
+/* Refresh failure notice: a thin warning strip above the filters bar, zero height while empty. */
 .admin-refresh-status {
   flex-shrink: 0;
   margin: 0;
-  padding: 0 var(--sp-4);
-  background: var(--surface-2);
-  color: var(--warn-text);
+  padding: 0 var(--sp-5);
+  background: var(--warn-bg);
+  color: var(--warn-ink);
   font-size: var(--fs-sm);
   font-weight: 600;
   overflow-wrap: anywhere;
 }
-.admin-refresh-status:not(:empty) { padding-top: var(--sp-1); padding-bottom: var(--sp-2); border-bottom: 1px solid var(--border-dark-soft); }
-/* One hairline under the bar and strip together, not two. */
-.admin-topbar:has(+ .admin-refresh-status:not(:empty)) { border-bottom-color: transparent; }
+.admin-refresh-status:not(:empty) { padding-top: var(--sp-2); padding-bottom: var(--sp-2); border-bottom: 1px solid #ecd9a8; }
 
 .admin-body {
   flex: 1;
@@ -502,10 +550,47 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 
 #adminCanvas.dragging { cursor: grabbing; }
 
-.admin-map-controls {
+/* Top left of the map: the Tracks / Heatmap toggle above the zoom controls. */
+.admin-map-tools {
   position: absolute;
+  z-index: 2;
   top: var(--sp-3);
   left: var(--sp-3);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.admin-map-modes {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  background: var(--surface-glass);
+  border: 1px solid var(--border-dark);
+  border-radius: var(--radius-md);
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+  backdrop-filter: blur(var(--glass-blur));
+}
+
+.admin-mode-btn {
+  min-height: calc(var(--control-h) - 6px);
+  padding: 4px 14px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-mid);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  cursor: pointer;
+  transition: background var(--ease), color var(--ease);
+}
+.admin-mode-btn:hover { background: var(--surface-raised); color: var(--text-hi); }
+.admin-mode-btn.active, .admin-mode-btn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+.admin-mode-btn:focus-visible { outline-offset: 1px; }
+
+.admin-map-controls {
   display: flex;
   gap: 6px;
   background: var(--surface-glass);
@@ -578,9 +663,9 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
   z-index: 5;
   /* A bottom-left sheet: the controls and legend stay clear at the top. */
   left: var(--sp-3);
-  bottom: var(--sp-3);
+  bottom: calc(var(--sp-3) + var(--admin-tl, 0px));
   width: min(400px, calc(100% - 24px));
-  max-height: max(160px, calc(100% - 112px));
+  max-height: max(160px, calc(100% - 112px - var(--admin-tl, 0px)));
   overflow-y: auto;
   overscroll-behavior: contain;
   background: var(--surface-panel);
@@ -736,54 +821,66 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
   font-size: var(--fs-xs);
 }
 
-/* --- Time frame and beta filter toolbar (under the top bar, above the map and pages) --- */
+/* --- Filters bar (above the content: page title, time frame, audience, focus chips) --- */
 
 .admin-toolbar {
+  position: relative;
+  z-index: 3;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--sp-1) var(--sp-4);
-  padding: var(--sp-1) var(--sp-4);
-  background: var(--surface-2);
-  border-bottom: 1px solid var(--border-dark-soft);
-  color: var(--text-hi);
+  gap: var(--sp-2) var(--sp-4);
+  padding: 10px var(--sp-5);
+  background: var(--card);
+  border-bottom: 1px solid var(--line);
+  box-shadow: 0 1px 0 rgba(19, 31, 25, 0.03), 0 6px 14px -12px rgba(19, 31, 25, 0.35);
+  color: var(--ink);
   flex-shrink: 0;
 }
 .admin-toolbar[hidden] { display: none; }
-.admin-toolbar-field { display: inline-flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-sm); font-weight: 600; color: var(--text-mid); }
+.admin-toolbar-field { display: inline-flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-sm); font-weight: 600; color: var(--muted); }
 .admin-select {
   min-height: var(--control-h);
   padding: 4px var(--sp-2);
   border-radius: var(--radius-md);
-  border: 1px solid var(--border-dark);
-  background: var(--surface-raised);
-  color: var(--text-hi);
+  border: 1px solid var(--line-strong);
+  background: var(--card);
+  color: var(--ink);
   font: inherit;
   font-size: var(--fs-sm);
   font-weight: 600;
+  transition: border-color var(--ease), background var(--ease);
 }
+.admin-select:hover { border-color: var(--muted); }
 .admin-select option { color: var(--ink); background: var(--card); }
-.admin-select:focus-visible, .admin-seg-btn:focus-visible, .admin-track-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.admin-select:focus-visible, .admin-seg-btn:focus-visible, .admin-track-btn:focus-visible { outline: 2px solid var(--focus-ring-light); outline-offset: 2px; }
 .admin-toolbar[aria-busy="true"] .admin-select { opacity: 0.7; cursor: progress; }
-.admin-segmented { display: inline-flex; border: 1px solid var(--border-dark); border-radius: var(--radius-md); overflow: hidden; }
+.admin-segmented { display: inline-flex; border: 1px solid var(--line-strong); border-radius: var(--radius-md); overflow: hidden; }
 .admin-seg-btn {
   min-height: var(--control-h);
   padding: 4px var(--sp-3);
   border: 0;
-  background: var(--surface-raised);
-  color: var(--text-hi);
+  background: var(--card);
+  color: var(--ink);
   font: inherit;
   font-size: var(--fs-sm);
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
+  transition: background var(--ease);
 }
-.admin-seg-btn + .admin-seg-btn { border-left: 1px solid var(--border-dark); }
-.admin-seg-btn:hover { background: var(--surface-raised-hover); }
+.admin-seg-btn + .admin-seg-btn { border-left: 1px solid var(--line-strong); }
+.admin-seg-btn:hover { background: var(--paper); }
 .admin-seg-btn.active, .admin-seg-btn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
 /* Not colour alone: the pressed option carries a check mark. */
 .admin-seg-btn[aria-pressed="true"]::before { content: "\2713"; margin-right: 6px; font-weight: 800; }
-.admin-toolbar-note { flex: 1 0 100%; margin: 0; font-size: var(--fs-sm); font-weight: 600; color: var(--warn-text); overflow-wrap: anywhere; }
+.admin-focus-chips { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.admin-focus-chips:empty { display: none; }
+.admin-chip { display: inline-flex; align-items: center; gap: 2px; min-height: var(--control-h); padding: 0 4px 0 12px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--card); color: var(--ink); font-size: var(--fs-sm); font-weight: 600; }
+.admin-chip-x { display: inline-grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 50%; background: transparent; color: var(--muted); font: inherit; font-size: 1.1rem; line-height: 1; cursor: pointer; text-decoration: none; transition: background var(--ease); }
+@media (pointer: coarse), (max-width: 720px) { .admin-chip-x { width: var(--tap); height: var(--tap); } }
+.admin-chip-x:hover { background: var(--paper); color: var(--ink); }
+.admin-toolbar-note { flex: 1 0 100%; margin: 0; font-size: var(--fs-sm); font-weight: 600; color: var(--warn-ink); overflow-wrap: anywhere; }
 .admin-toolbar-note:empty { display: none; }
 
 /* --- Track start and stop: a green circle and a red square (shape, not just colour) --- */
@@ -816,38 +913,41 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 .admin-track-btn:active { background: var(--accent-soft-press); }
 .admin-track-btn[aria-expanded="true"] { background: var(--accent-soft-hover); }
 
-/* --- Below 1280px (laptops, tablets, landscape phones): two-row top bar (brand and utility actions, then the views and panels) so nothing overlaps --- */
+/* --- Medium desktops: a slimmer rail --- */
 
-@media (max-width: 1279px) {
-  .admin-topbar {
-    flex-wrap: wrap;
-    gap: var(--sp-1) var(--sp-2);
-  }
-
-  .admin-brand { order: 1; flex: 1 1 0; }
-  .admin-actions { order: 2; }
-  .admin-nav {
-    order: 3;
-    flex: 1 0 100%;
-    margin-right: 0;
-  }
+@media (max-width: 1099px) and (min-width: 721px) {
+  :root { --rail-w: 200px; }
 }
 
-/* --- Phone: compact top bar, user chips on top, map and views at full width --- */
+/* --- Phone: the rail becomes a compact top bar (brand and utility actions) over a scrolling row of tabs; user chips on top of the map --- */
 
 /* Any touch screen (coarse pointer), whatever its width, gets 44px tap targets, and so does a phone-width window with a mouse; wide fine-pointer desktops keep --control-h. */
 @media (pointer: coarse), (max-width: 720px) {
-  .admin-btn, .admin-select, .admin-seg-btn, .admin-track-btn, .admin-map-control, .admin-reports-list button, .admin-reports-listbox summary, .admin-reports-note .admin-layer-retry { min-height: var(--tap); }
+  .admin-btn, .admin-select, .admin-seg-btn, .admin-mode-btn, .admin-track-btn, .admin-map-control, .admin-reports-list button, .admin-reports-listbox summary, .admin-reports-note .admin-layer-retry, .admin-inview-place, .admin-key summary, .tl-mode-btn, .admin-inview-toggle { min-height: var(--tap); }
+  .admin-nav-link { min-height: var(--tap); }
   .admin-map-control { min-width: var(--tap); }
   .admin-click-details-close { width: var(--tap); height: var(--tap); top: 4px; right: 4px; }
   .admin-click-title { margin-right: 52px; }
 }
 
 @media (max-width: 720px) {
-  .admin-topbar { padding: 4px var(--sp-2); }
+  .admin-app { flex-direction: column; }
 
+  .admin-rail {
+    width: 100%;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 var(--sp-2);
+    padding: 2px var(--sp-2) 0;
+    border-right: 0;
+    border-bottom: 1px solid var(--border-dark-soft);
+    overflow: visible;
+  }
+  .admin-brand { order: 1; flex: 1 1 0; padding: 0; gap: var(--sp-2); }
+  .admin-brand-mark { width: 28px; height: 28px; }
   /* The title would truncate to "Epping F…", so it is read out but not drawn; the icon and environment badge identify the page. */
-  .admin-topbar-title {
+  .admin-brand-text {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -855,8 +955,18 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
     overflow: hidden;
     clip: rect(0, 0, 0, 0);
   }
-  /* All six view and page controls fit on one row at 390px, so nothing is hidden off to the side. */
+  .admin-env-badge { margin-left: 0; max-width: 9em; }
+  .admin-rail-foot { order: 2; flex-direction: row; padding: 0; }
+  .admin-signed-in { display: none; }
+  .admin-rail-foot .admin-actions { flex-direction: row; gap: var(--sp-1); }
+  .admin-rail-foot .admin-btn { width: auto; text-align: center; padding: 6px 10px; min-width: var(--tap); }
+
   .admin-nav {
+    position: relative; /* keeps the visually hidden group headings inside the scroller */
+    order: 3;
+    flex: 1 0 100%;
+    flex-direction: row;
+    align-items: center;
     gap: var(--sp-1);
     padding: 2px;
     overflow-x: auto;
@@ -865,18 +975,21 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
     -webkit-overflow-scrolling: touch;
   }
   .admin-nav::-webkit-scrollbar { display: none; }
-  .admin-tabs, .admin-panel-btns { flex-shrink: 0; }
-  .admin-panel-btns { gap: 2px; }
-  /* The row scrolls, which would clip an outside ring, so the ring is drawn inside the button here. */
-  .admin-nav .admin-btn:focus-visible { outline-offset: -3px; }
+  .admin-nav-group { flex-direction: row; flex-shrink: 0; gap: 2px; }
+  .admin-nav-heading { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+  .admin-nav-link { flex-shrink: 0; gap: 6px; padding: 6px 10px; font-size: var(--fs-sm); }
+  .admin-nav-link[aria-current="page"]::before { top: auto; bottom: 3px; left: 25%; right: 25%; width: auto; height: 3px; }
+  /* The row scrolls, which would clip an outside ring, so the ring is drawn inside the link here. */
+  .admin-nav-link:focus-visible { outline-offset: -3px; }
 
   .admin-btn { min-height: var(--tap); min-width: var(--tap); padding: 6px 8px; font-size: var(--fs-sm); }
-  .admin-toolbar { padding: 4px var(--sp-2); gap: 4px var(--sp-2); }
+  .admin-toolbar { padding: 3px var(--sp-3); gap: 2px var(--sp-2); }
+  /* One row of filters on a phone: the label stays for screen readers, the buttons are a little tighter. */
+  .admin-toolbar-field > span { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+  .admin-toolbar { flex-wrap: wrap; }
+  .admin-seg-btn { padding: 4px 8px; font-size: var(--fs-xs); }
+  .admin-seg-btn[aria-pressed="true"]::before { margin-right: 3px; }
   .admin-track-btn { width: auto; flex-shrink: 0; border: 1px solid var(--accent); border-radius: 999px; padding: 6px 12px; }
-  .admin-nav .admin-btn { font-size: var(--fs-xs); }
-  .admin-tabs .admin-btn { padding: 6px 5px; }
-  .admin-panel-btns .admin-btn { padding: 6px 4px; }
-  .admin-tabs { padding: 2px; gap: 0; }
 
   .admin-body { flex-direction: column; }
 
@@ -901,7 +1014,7 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
   .admin-user-list {
     display: flex;
     gap: var(--sp-2);
-    padding: 6px var(--sp-2);
+    padding: 3px var(--sp-2);
     overflow-x: auto;
     overflow-y: hidden;
     scroll-padding-inline: 28px;
@@ -923,7 +1036,7 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
   .admin-user-meta { margin-left: 0; }
 
   .admin-map-control.reset { min-width: 64px; }
-  .admin-map-controls { top: var(--sp-2); left: var(--sp-2); }
+  .admin-map-tools { top: var(--sp-2); left: var(--sp-2); }
 
   .admin-map-side { top: var(--sp-2); right: var(--sp-2); }
   .admin-legend { padding: 4px 8px; line-height: 1.5; }
@@ -931,7 +1044,7 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
   .admin-click-details {
     left: var(--sp-2);
     right: var(--sp-2);
-    bottom: var(--sp-2);
+    bottom: var(--sp-2); /* on a phone an open sheet covers the timeline strip (it sits above it), so the sheet keeps its room */
     width: auto;
     max-height: max(160px, calc(100% - 136px));
   }
@@ -940,15 +1053,15 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 
 /* Scroll cues: a soft fade at an edge of the nav row and user strip while more is hidden there (classes set from js/admin.js). Masks never intercept taps. */
 @media (max-width: 720px) {
-  .admin-user-list.cue-end, .admin-nav.cue-end {
+  .admin-user-list.cue-end, .admin-nav.cue-end, .pp-table-wrap.cue-end, .ov-punch-scroll.cue-end {
     -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
     mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
   }
-  .admin-user-list.cue-start, .admin-nav.cue-start {
+  .admin-user-list.cue-start, .admin-nav.cue-start, .pp-table-wrap.cue-start, .ov-punch-scroll.cue-start {
     -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent);
     mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent);
   }
-  .admin-user-list.cue-start.cue-end, .admin-nav.cue-start.cue-end {
+  .admin-user-list.cue-start.cue-end, .admin-nav.cue-start.cue-end, .pp-table-wrap.cue-start.cue-end, .ov-punch-scroll.cue-start.cue-end {
     -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent);
     mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent);
   }
@@ -969,10 +1082,10 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
-  padding: var(--sp-5);
+  padding: 28px 32px 48px;
   background: var(--paper);
   color: var(--ink);
-  font-size: 0.85rem;
+  font-size: 0.875rem;
   line-height: 1.4;
 }
 
@@ -980,25 +1093,28 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 .admin-nav-view > * { max-width: 1400px; margin-left: auto; margin-right: auto; }
 .admin-map-area[hidden], .admin-sidebar[hidden] { display: none; }
 .admin-page-head { margin-bottom: var(--sp-4); }
-.admin-page-title { margin: 0 0 var(--sp-1); font-size: var(--fs-lg); font-weight: 800; letter-spacing: -0.01em; }
-.admin-page-title:focus { outline: none; }
-.admin-page-title:focus-visible { outline: 2px solid var(--focus-ring-light); outline-offset: 3px; border-radius: var(--radius-sm); }
+.admin-page-title:focus { outline: none; } /* the heading takes focus only to announce the page: no ring */
+.admin-page-title { margin: 0 0 var(--sp-1); font-size: var(--fs-xl); font-weight: 800; letter-spacing: -0.02em; }
+/* Headings take programmatic focus on every route change (screen readers need it). No box: nothing for a mouse or touch user to see, and a quiet underline for keyboard users. */
+.admin-page h2[tabindex="-1"]:focus:not(:focus-visible) { outline: none; }
+.admin-page h2[tabindex="-1"]:focus-visible { outline: none; text-decoration: underline; text-decoration-color: var(--focus-ring-light); text-decoration-thickness: 3px; text-underline-offset: 6px; }
 .admin-page-sub { margin: 0; color: var(--muted); font-size: var(--fs-base); line-height: 1.45; }
 .nav-empty-state { padding: var(--sp-5) var(--sp-4); background: var(--card); border: 1px dashed var(--line-strong); border-radius: var(--radius-md); color: var(--muted); text-align: center; }
 .admin-nav-view h3 { margin: 0 0 var(--sp-1); font-size: var(--fs-md); font-weight: 700; }
 /* The one set of summary cards (Navigation, Stats and Community): as many as fit, two across on phones. */
 .nav-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: var(--sp-3); margin: 0 0 var(--sp-3); padding: 0; list-style: none; }
-.nav-card { display: flex; flex-direction: column; justify-content: center; gap: 2px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-md); box-shadow: var(--shadow-sm); padding: var(--sp-2) var(--sp-3); }
+.nav-card { display: flex; flex-direction: column; justify-content: center; gap: 2px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-card); box-shadow: var(--shadow-card); padding: var(--sp-3) var(--sp-4); }
 .nav-card-value { color: var(--ink); font-size: 1.5rem; font-weight: 800; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .nav-card-label { color: var(--muted); font-size: 0.72rem; line-height: 1.3; overflow-wrap: anywhere; }
 .nav-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); margin-top: var(--sp-5); }
 @media (max-width: 720px) {
   .admin-nav-view { padding: var(--sp-4) var(--sp-3) var(--sp-5); }
+  .admin-page-title { font-size: var(--fs-lg); }
   .nav-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   /* An odd count in two columns would leave the last card alone beside a gap. */
   .nav-cards .nav-card:last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
-.nav-panel { min-width: 0; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-md); box-shadow: var(--shadow-sm); padding: var(--sp-3) 14px; }
+.nav-panel { min-width: 0; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-card); box-shadow: var(--shadow-card); padding: var(--sp-4) 18px; }
 @media (min-width: 1100px) {
   .nav-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .nav-panel-wide { grid-column: 1 / -1; }
@@ -1050,7 +1166,7 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 .admin-layer-note {
   position: absolute;
   z-index: 4;
-  top: 64px;
+  top: 112px;
   left: var(--sp-3);
   max-width: min(360px, calc(100% - 180px));
   min-width: 160px;
@@ -1080,7 +1196,7 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
   white-space: nowrap;
 }
 /* An open sheet stops short of a showing note, so the note and its Retry button stay usable. */
-.admin-map-area:has(.admin-layer-note:not(.is-idle)) .admin-click-details { max-height: max(160px, calc(100% - 200px)); }
+.admin-map-area:has(.admin-layer-note:not(.is-idle)) .admin-click-details { max-height: max(160px, calc(100% - 200px - var(--admin-tl, 0px))); }
 .admin-layer-retry[hidden] { display: none; }
 .admin-layer-retry[aria-disabled="true"] { opacity: 0.65; cursor: progress; }
 .admin-layer-retry {
@@ -1161,10 +1277,316 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 
 /* On a phone the controls are taller (touch-sized): sit below them and left of the legend. */
 @media (max-width: 720px) {
-  .admin-layer-note { top: 76px; left: var(--sp-2); }
+  .admin-layer-note { top: 130px; left: var(--sp-2); }
   .admin-map-side { max-width: 150px; }
   .admin-layer-note { max-width: calc(100% - 172px); min-width: 0; }
   /* The sheet stops below whatever the right column and a showing layer note measure (js/admin.js syncSheetClearance). */
   .admin-map-area:has(#reportsToggleBtn[aria-pressed="true"]) .admin-click-details,
   .admin-map-area:has(.admin-layer-note:not(.is-idle)) .admin-click-details { max-height: max(96px, calc(100% - var(--admin-sheet-top, 260px) - 14px)); }
 }
+
+/* A page fades in when it is chosen (150ms; the reduced-motion rule at the top switches animations off). */
+@keyframes admin-page-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.admin-nav-view:not([hidden]) { animation: admin-page-in var(--ease) both; }
+
+/* --- Overview --- */
+
+.admin-overview { --ov-gap: var(--sp-4); }
+.admin-overview-body { display: flex; flex-direction: column; gap: var(--ov-gap, var(--sp-4)); }
+.admin-overview-body .nav-panel h3, .ov-card h3 { margin: 0 0 var(--sp-1); font-size: var(--fs-md); font-weight: 700; letter-spacing: -0.005em; }
+.admin-overview-body .nav-note { margin: 0 0 var(--sp-2); }
+/* One stat card pattern: the Overview tiles, the profile figures and the People and Places summary. */
+.stat-card, .ov-card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-card); box-shadow: var(--shadow-card); }
+.ov-card { padding: var(--sp-4) 18px; }
+.ov-headlines { background: linear-gradient(135deg, var(--accent-tint), var(--card) 70%); border-color: var(--accent-line); }
+.ov-headlines ul { list-style: none; margin: var(--sp-2) 0 0; padding: 0; display: grid; gap: var(--sp-2); }
+.ov-headlines li { display: flex; align-items: flex-start; gap: var(--sp-2); font-size: var(--fs-md); line-height: 1.4; color: var(--ink); }
+.ov-headlines svg { flex-shrink: 0; margin-top: 3px; color: var(--chart-new); }
+
+/* Seven tiles: 4 + 3 centred on wide screens (an 8-column grid), 3 per row then a full-width last tile in between, 2 per row on phones. */
+.ov-kpis { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: var(--sp-3); margin: 0; padding: 0; list-style: none; }
+.ov-kpis li { grid-column: span 2; }
+.ov-kpis li:nth-child(5) { grid-column: 2 / span 2; }
+.ov-kpis li { display: flex; }
+.ov-kpi {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: var(--sp-3) var(--sp-4);
+  color: var(--ink);
+  text-decoration: none;
+  transition: border-color var(--ease), box-shadow var(--ease), transform var(--ease);
+}
+.ov-chevron { color: var(--muted); font-weight: 700; flex-shrink: 0; transition: transform var(--ease), color var(--ease); }
+.ov-kpi .ov-chevron { position: absolute; top: var(--sp-3); right: var(--sp-3); }
+.ov-kpi:hover .ov-chevron, .ov-row:hover .ov-chevron { color: var(--ink); transform: translateX(2px); }
+.ov-kpi-def { color: var(--muted); font-size: var(--fs-xs); line-height: 1.3; }
+.ov-kpi:hover { border-color: var(--line-strong); box-shadow: 0 2px 4px rgba(19, 31, 25, 0.08), 0 8px 22px rgba(19, 31, 25, 0.1); transform: translateY(-2px); }
+.ov-kpi:active { transform: none; }
+.ov-kpi-label { color: var(--muted); font-size: var(--fs-sm); font-weight: 600; }
+.ov-kpi-value { font-size: var(--fs-2xl); font-weight: 800; line-height: 1.15; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.ov-delta { align-self: flex-start; font-size: var(--fs-xs); font-weight: 700; font-variant-numeric: tabular-nums; padding: 1px 8px; border-radius: 999px; background: var(--paper); color: var(--muted); }
+.ov-delta-up { background: var(--good-bg); color: var(--good-ink); }
+.ov-delta-down { background: var(--bad-bg); color: var(--bad-ink); }
+.ov-spark { display: block; width: 100%; height: 28px; margin-top: var(--sp-2); overflow: visible; }
+.ov-spark path { stroke: var(--chart-new); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+.ov-bar-new { fill: var(--chart-new); }
+.ov-bar-returning { fill: var(--chart-returning); }
+.ov-hit { fill: transparent; }
+.ov-hit:hover { fill: rgba(23, 34, 30, 0.05); }
+.ov-cell-empty { fill: var(--cell-empty); }
+.ov-cell { transition: opacity var(--ease); }
+.ov-cell:hover { opacity: 0.75; }
+.ov-punch-scroll { overflow-x: auto; max-width: 100%; }
+.ov-punchcard { display: block; width: 100%; max-width: 820px; height: auto; margin-bottom: var(--sp-2); } /* desktop: all 24 hours fit the card */
+@media (max-width: 720px) { .ov-punchcard { min-width: 568px; } } /* phones scroll, cells stay 1:1 */
+.ov-scroll-hint { display: none; margin: var(--sp-1) 0 0; color: var(--muted); font-size: var(--fs-xs); text-align: right; }
+@media (max-width: 720px) { .ov-scroll-hint { display: block; } }
+
+.ov-two { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ov-gap); align-items: start; }
+@media (min-width: 1100px) { .ov-two { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+.ov-funnel { list-style: none; margin: var(--sp-3) 0 var(--sp-2); padding: 0; display: grid; gap: var(--sp-3); }
+.ov-funnel-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px var(--sp-3); align-items: center; }
+.ov-funnel-label { font-weight: 600; }
+.ov-funnel-figure { color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
+.ov-funnel-track { grid-column: 1 / -1; grid-row: 2; display: block; height: var(--bar-h); background: var(--line); border-radius: var(--bar-r); overflow: hidden; }
+.ov-funnel-track > span { display: block; height: 100%; background: var(--chart-new); border-radius: var(--bar-r); }
+
+.ov-list { list-style: none; margin: var(--sp-2) 0 0; padding: 0; }
+.ov-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  min-height: var(--tap);
+  padding: 8px var(--sp-2);
+  margin: 0 calc(var(--sp-2) * -1);
+  border-radius: var(--radius-md);
+  color: var(--ink);
+  text-decoration: none;
+  transition: background var(--ease);
+}
+.ov-row:hover { background: var(--paper); }
+.ov-list li + li .ov-row { border-top: 1px solid transparent; }
+.ov-row-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.ov-row-name { font-weight: 700; overflow-wrap: anywhere; }
+.ov-row-sub { color: var(--muted); font-size: var(--fs-xs); }
+.ov-row-bar { display: block; height: var(--bar-h); margin-top: 2px; background: var(--line); border-radius: var(--bar-r); }
+.ov-row-bar > span { display: block; height: 100%; background: var(--chart-new); border-radius: var(--bar-r); }
+.ov-row-figures { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex-shrink: 0; color: var(--muted); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ov-row-figures span:first-child { color: var(--ink); font-weight: 700; font-size: var(--fs-sm); }
+.ov-chip { display: inline-flex; align-items: center; gap: 8px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-weight: 700; }
+.ov-chip .admin-user-dot { width: 10px; height: 10px; }
+.ov-none { padding: var(--sp-3) 0; color: var(--muted); }
+
+.ov-empty { display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); padding: 48px var(--sp-4); background: var(--card); border: 1px dashed var(--line-strong); border-radius: var(--radius-card); color: var(--muted); text-align: center; }
+.ov-empty p { margin: 0; font-size: var(--fs-md); color: var(--ink); max-width: 36em; }
+
+@media (max-width: 1099px) {
+  .ov-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ov-kpis li, .ov-kpis li:nth-child(5) { grid-column: auto; }
+  .ov-kpis li:last-child:nth-child(3n + 1) { grid-column: 1 / -1; }
+}
+@media (max-width: 720px) {
+  .ov-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ov-kpis li:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .ov-kpi-value { font-size: var(--fs-xl); }
+  .ov-kpi { padding: var(--sp-3); }
+  .admin-overview-body .nav-panel, .ov-card { padding: var(--sp-3); }
+}
+.admin-page a.ov-kpi, .admin-page a.ov-row { color: var(--ink); }
+.ov-people-day .nav-table-wrap { max-height: 240px; overflow-y: auto; }
+
+/* --- Overview polish, People and Places --- */
+
+.ov-panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; }
+.admin-page .ov-see-all { font-size: var(--fs-sm); font-weight: 600; white-space: nowrap; }
+.ov-details { margin-top: var(--sp-2); }
+.ov-details > summary { cursor: pointer; display: inline-block; padding: var(--sp-1) 0; color: var(--tree-dark); font-size: var(--fs-sm); font-weight: 600; }
+.ov-details[open] > summary { margin-bottom: var(--sp-1); }
+
+.pp-chips { display: flex; flex-wrap: wrap; gap: var(--sp-3); margin: 0; padding: 0; list-style: none; }
+.pp-chips li { display: flex; flex-direction: column; gap: 2px; min-width: 120px; padding: var(--sp-2) var(--sp-4); }
+.pp-chip-value { font-size: var(--fs-lg); font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+.pp-chip-label { color: var(--muted); font-size: var(--fs-xs); font-weight: 600; }
+.pp-tools { display: flex; flex-wrap: wrap; gap: var(--sp-3); }
+.pp-search { display: flex; flex-direction: column; gap: 2px; color: var(--muted); font-size: var(--fs-xs); font-weight: 600; }
+.pp-search input, .pp-search select { min-width: 220px; max-width: 100%; }
+.pp-card { padding: 0; overflow: hidden; }
+.pp-table-wrap { position: relative; overflow-x: auto; max-width: 100%; } /* positioned, so the screen-reader-only text in cells is clipped with the table */
+.pp-table { border-collapse: collapse; width: 100%; font-size: var(--fs-base); font-variant-numeric: tabular-nums; }
+.pp-table th, .pp-table td { padding: 6px 12px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; font-weight: 400; }
+.pp-table thead th { background: var(--paper); color: var(--muted); font-size: var(--fs-xs); font-weight: 700; padding: 0; }
+.pp-table th.num, .pp-table td.num { text-align: right; }
+.pp-table tbody th { font-weight: 700; position: sticky; left: 0; background: var(--card); }
+.pp-table tbody tr { cursor: pointer; transition: background var(--ease); }
+.pp-table tbody tr:hover, .pp-table tbody tr:hover th { background: var(--paper); }
+.pp-table tbody tr:last-child > * { border-bottom: 0; }
+.pp-sort { display: inline-flex; align-items: center; gap: 4px; width: 100%; min-height: 40px; padding: 0 12px; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; white-space: nowrap; }
+.pp-table th.num .pp-sort { justify-content: flex-end; }
+.pp-sort small { display: block; font-weight: 500; font-size: var(--fs-xs); }
+.pp-sort:hover { color: var(--ink); }
+.pp-table th[aria-sort="ascending"], .pp-table th[aria-sort="descending"] { color: var(--ink); }
+.pp-arrow { display: inline-block; min-width: 1em; font-size: var(--fs-xs); }
+.admin-page a.pp-link { color: var(--ink); text-decoration: none; }
+.pp-beta { display: inline-block; padding: 1px 8px; border-radius: 999px; background: var(--good-bg); color: var(--good-ink); font-size: var(--fs-xs); font-weight: 700; font-family: inherit; }
+.pp-taps { display: inline-flex; align-items: center; gap: 8px; }
+.pp-bar { display: inline-block; width: 64px; height: var(--bar-h); background: var(--line); border-radius: var(--bar-r); }
+.pp-bar > span { display: block; height: 100%; background: var(--chart-new); border-radius: var(--bar-r); }
+
+.pp-back { align-self: flex-start; font-size: var(--fs-sm); font-weight: 600; }
+.pp-head { display: flex; flex-direction: column; gap: var(--sp-1); }
+.pp-name { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); margin: 0; font-size: var(--fs-lg); font-weight: 800; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.pp-sub, .pp-id { margin: 0; color: var(--muted); font-size: var(--fs-base); }
+.pp-id { font-size: var(--fs-xs); }
+.pp-id code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+.pp-kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--sp-3); margin: 0; padding: 0; list-style: none; }
+.pp-kpi { display: flex; flex-direction: column; gap: 2px; padding: var(--sp-3) var(--sp-4); }
+.pp-kpi .ov-kpi-value { font-size: var(--fs-xl); }
+.pp-filter { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-3); margin: 0; }
+.pp-count { color: var(--muted); font-size: var(--fs-base); font-weight: 600; }
+.pp-nomatch { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); padding: var(--sp-4); }
+.pp-nomatch p { margin: 0; }
+.pp-link-btn { flex-shrink: 0; padding: 4px 0; border: 0; background: none; color: var(--tree-dark); font: inherit; font-size: var(--fs-sm); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.pp-link-btn:hover { color: var(--ink); }
+@media (pointer: coarse), (max-width: 720px) { .pp-link-btn { min-height: var(--tap); min-width: var(--tap); } .pp-sort { min-height: var(--tap); } }
+.pp-list .pp-item, .ov-list .pp-item { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-height: var(--tap); padding: 8px 0; border-top: 1px solid var(--line); }
+.ov-list li:first-child.pp-item { border-top: 0; }
+@media (max-width: 720px) {
+  .pp-search { flex: 1 1 100%; }
+  .pp-search input, .pp-search select { min-width: 0; width: 100%; }
+  .pp-chips li { flex: 1 1 0; min-width: 0; padding: var(--sp-2) var(--sp-3); }
+  .pp-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.admin-overview-body > * { min-width: 0; max-width: 100%; }
+
+/* Links to the person and place pages at the foot of the map sheets. */
+.admin-click-link { margin: var(--sp-3) 0 0; font-weight: 700; }
+
+/* Heatmap legend: one-hue ramp, the same stops as the canvas (heatRamp in js/admin.js). */
+.admin-legend-heat { display: flex; align-items: center; gap: 6px; }
+.admin-heat-bar { display: inline-block; width: 64px; height: 8px; border-radius: 4px; background: linear-gradient(to right, rgba(79, 201, 126, 0.15), rgb(79, 201, 126) 25%, rgb(28, 150, 110) 60%, rgb(6, 78, 92)); border: 1px solid var(--border-dark); }
+.admin-map-area:not([data-view="heatmap"]) .admin-legend-heat { display: none; }
+
+/* --- Timeline and replay: a glass strip along the bottom of the map --- */
+.admin-timeline {
+  position: absolute;
+  z-index: 3;
+  left: var(--sp-3);
+  right: var(--sp-3);
+  bottom: var(--sp-3);
+  display: grid;
+  gap: 6px;
+  padding: 8px 10px;
+  background: var(--surface-glass);
+  border: 1px solid var(--border-dark);
+  border-radius: var(--radius-md);
+  color: var(--text-hi);
+  font-size: var(--fs-xs);
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+  backdrop-filter: blur(var(--glass-blur));
+}
+.admin-timeline[hidden] { display: none; }
+.tl-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.tl-btn, .tl-select, .tl-mode-btn {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--border-dark);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  color: var(--text-hi);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.tl-btn:hover, .tl-mode-btn:hover { background: var(--surface-raised-hover); }
+.tl-btn[hidden] { display: none; }
+.tl-play { min-width: 64px; background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.tl-play:hover { background: var(--accent); filter: brightness(1.08); }
+.tl-select { padding: 0 6px; }
+.tl-mode { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--border-dark); border-radius: var(--radius-sm); }
+.tl-mode-btn { border: 0; background: transparent; min-height: 28px; }
+.tl-mode-btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--text-hi); box-shadow: inset 0 0 0 1px var(--accent); }
+.tl-clock { margin-left: auto; font-variant-numeric: tabular-nums; font-weight: 700; color: var(--text-hi); white-space: nowrap; }
+.tl-chart { position: relative; height: 44px; cursor: crosshair; touch-action: none; }
+.tl-hist { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.tl-fill { position: absolute; top: 0; bottom: 0; border-radius: 2px; background: var(--accent-soft); border: 1px solid var(--accent); pointer-events: none; }
+.tl-head { position: absolute; top: -2px; bottom: -2px; width: 2px; margin-left: -1px; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5); pointer-events: none; }
+.tl-head[hidden] { display: none; }
+/* Two range inputs stacked over the chart: the tracks ignore the pointer, the handles take it. */
+.tl-range { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 44px; margin: 0; background: transparent; pointer-events: none; -webkit-appearance: none; appearance: none; }
+.tl-range::-webkit-slider-runnable-track { background: transparent; height: 44px; }
+.tl-range::-moz-range-track { background: transparent; height: 44px; }
+.tl-range::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; pointer-events: auto; width: 14px; height: 44px; border-radius: 4px; background: var(--accent); border: 2px solid #fff; cursor: ew-resize; }
+.tl-range::-moz-range-thumb { pointer-events: auto; width: 10px; height: 40px; border-radius: 4px; background: var(--accent); border: 2px solid #fff; cursor: ew-resize; }
+/* Touch: each handle's grab area is 44px wide (the thumb is transparent; the narrow handle is painted inside it). The input reaches 22px past each end of the chart so the
+   handle's centre still lands exactly on the histogram. */
+@media (pointer: coarse), (max-width: 720px) {
+  .tl-range { left: -22px; right: auto; width: calc(100% + 44px); }
+  .tl-mode { gap: 4px; }
+  .tl-range::-webkit-slider-thumb { width: 44px; border: 0; border-radius: 0; background: linear-gradient(var(--accent), var(--accent)) center / 14px 100% no-repeat, linear-gradient(#fff, #fff) center / 18px 100% no-repeat; }
+  .tl-range::-moz-range-thumb { width: 44px; height: 44px; border: 0; border-radius: 0; background: linear-gradient(var(--accent), var(--accent)) center / 14px 100% no-repeat, linear-gradient(#fff, #fff) center / 18px 100% no-repeat; }
+}
+.tl-range:focus-visible { outline: none; }
+.tl-range:focus-visible::-webkit-slider-thumb { outline: 3px solid var(--focus-ring, #fff); outline-offset: 1px; }
+.tl-range:focus-visible::-moz-range-thumb { outline: 3px solid var(--focus-ring, #fff); outline-offset: 1px; }
+@media (max-width: 720px) {
+  /* One compact row (Play, mode, speed, Clear) over a 36px histogram; the clock sits on the histogram. */
+  .admin-timeline { left: var(--sp-2); right: var(--sp-2); bottom: calc(var(--sp-2) + env(safe-area-inset-bottom, 0px)); padding: 6px 8px; gap: 4px; }
+  .tl-controls { flex-wrap: nowrap; gap: 4px; }
+  .tl-btn, .tl-select, .tl-mode-btn { min-height: var(--tap); }
+  .tl-btn { padding: 0 8px; }
+  .tl-play { min-width: 56px; }
+  .tl-select { flex: 1 1 64px; min-width: 0; }
+  .tl-mode { flex: none; gap: 4px; }
+  .tl-mode-btn { padding: 0 6px; }
+  .tl-chart { height: 36px; }
+  .tl-range { height: 36px; }
+  .tl-range::-webkit-slider-runnable-track { height: 36px; }
+  .tl-range::-moz-range-track { height: 36px; }
+  .tl-range::-webkit-slider-thumb { height: 44px; margin-top: -4px; }
+  .tl-range::-moz-range-thumb { height: 44px; }
+  .tl-clock { position: absolute; left: 10px; top: calc(6px + var(--tap) + 6px); margin: 0; padding: 0 4px; border-radius: 3px; background: rgba(0, 0, 0, 0.45); font-size: var(--fs-xs); pointer-events: none; }
+  .tl-btn[hidden] { display: none; }
+  /* A track or tap sheet covers the strip's place, so the strip steps aside while one is open (and the sheet keeps its own clearance). */
+  .admin-map-area:has(.admin-click-details:not([hidden])) .admin-timeline { display: none; }
+  .admin-click-details { --admin-tl: 0px; }
+}
+
+/* --- In view: a compact glass card, top right, with the key folded inside --- */
+.admin-inview { pointer-events: auto; min-width: 190px; max-width: 260px; }
+.admin-inview-title { margin: 0 0 2px; font-size: var(--fs-xs); font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-low); }
+.admin-inview-summary { margin: 0 0 4px; font-size: var(--fs-sm); font-weight: 700; color: var(--text-hi); line-height: 1.35; }
+.admin-inview-places { list-style: none; margin: 0 0 4px; padding: 0; display: grid; gap: 4px; }
+.admin-inview-places:empty { display: none; }
+.admin-inview-place { width: 100%; display: flex; justify-content: space-between; gap: 8px; min-height: 28px; padding: 2px 6px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-hi); font: inherit; font-size: var(--fs-xs); text-align: left; cursor: pointer; }
+.admin-inview-place:hover { background: var(--surface-raised); }
+.admin-inview-place span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.admin-inview-place span:last-child { color: var(--text-mid); font-variant-numeric: tabular-nums; flex: none; }
+.admin-key { border-top: 1px solid var(--border-dark); padding-top: 3px; }
+.admin-key summary { cursor: pointer; font-weight: 700; min-height: 24px; }
+.admin-key-rows { line-height: 1.7; }
+.admin-legend-bubble { background: rgba(245, 158, 11, 0.7); box-shadow: 0 0 0 1.5px #fff; }
+.admin-inview-toggle { display: none; }
+@media (max-width: 720px) {
+  /* A single-line pill ("7 people · 62 walks · 41 taps") that opens into the busiest places and the key. */
+  .admin-map-side { max-width: calc(100% - 198px); }
+  .admin-map-layers { max-width: 150px; }
+  .admin-inview { min-width: 0; max-width: 100%; padding: 0 0 0 8px; display: flex; flex-wrap: wrap; align-items: center; border-radius: 999px; }
+  .admin-inview.is-open { border-radius: var(--radius-md); }
+  .admin-inview-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; margin: 0; }
+  .admin-inview-summary { margin: 0; flex: 1 1 0; min-width: 0; font-size: var(--fs-xs); }
+  .admin-inview-toggle { display: inline-grid; place-items: center; flex: none; min-width: var(--tap); border: 0; background: transparent; color: var(--text-hi); font: inherit; cursor: pointer; }
+  .admin-inview-more { display: none; flex: 1 0 100%; padding: 0 8px 4px 0; }
+  .admin-inview.is-open .admin-inview-more { display: block; }
+  .admin-inview-place { padding: 2px 2px; }
+}
+
+/* Hover tooltip over a route or a place bubble (mouse only). */
+.admin-map-tip { position: absolute; z-index: 6; pointer-events: none; max-width: 240px; padding: 4px 8px; border-radius: var(--radius-sm); background: var(--surface-panel); border: 1px solid var(--border-dark); color: var(--text-hi); font-size: var(--fs-xs); line-height: 1.4; box-shadow: var(--shadow-panel); }
+.admin-map-tip[hidden] { display: none; }
