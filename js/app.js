@@ -2268,9 +2268,9 @@ function zoomAtNow(factor, screenPoint) {
   const heading = priorChase && Number.isFinite(priorChase.target) ? priorChase.target : state.viewport.scale;
   // The nearby framing can already sit past the usual ceiling: zooming in on a panned map never shrinks it.
   const ceiling = state.freePan ? freePanScaleCeiling(heading) : state.fitScale * 220;
-  // The ground under the cursor. While a glide holds that same point, its anchor is reused: reading the screen
-  // back mid-glide only adds drift that depends on how many frames the glide has run.
-  const sameAnchor = priorChase && priorChase.world && priorChase.screenPoint
+  // The ground under the cursor. On a free-panned map, while a glide holds that same point, its anchor is reused:
+  // reading the screen back mid-glide only adds drift that depends on how many frames the glide has run.
+  const sameAnchor = state.freePan && priorChase && priorChase.world && priorChase.screenPoint
     && priorChase.screenPoint.x === screenPoint.x && priorChase.screenPoint.y === screenPoint.y;
   const world = sameAnchor ? priorChase.world : screenToWorld(screenPoint.x, screenPoint.y);
   // The free-pan floor is judged at that ground, not at the screen centre, which is mid-glide while a previous

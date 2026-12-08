@@ -63,6 +63,8 @@ test.describe("Settled map render, selected place", () => {
     });
     await setup(page, "/nearby#tree=" + FIXTURE_TREE.hashKey);
     await expect(page.locator("#inspectorTitle")).toContainText(FIXTURE_TREE.commonName);
+    // A real fix, or canGuideToPlaces() is false and the helper would skip the route wait.
+    await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault);
     await settleMapIconsAndDraw(page);
     const outcome = await page.evaluate(() => ({
       chip: document.querySelector('#inspectorBody [data-live-field="distance"] .walk-chip-values')?.textContent || "",

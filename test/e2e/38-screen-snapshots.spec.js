@@ -403,8 +403,8 @@ test.describe("Free-panned map snapshot", () => {
     await page.waitForFunction(() => state.freePan && tiltActive() && !markerGroupingPaused() && mapPinFadeOpacity() === 1 && state.panReach != null && walkingRingOpacity() === 0);
     // Still drawn heading-up at the driven heading, so the view is the one this test means.
     expect(await page.evaluate(() => navigationMapRotationDegrees())).toBe(-90);
-    // The list rows point the way the map is facing.
-    await expect(page.locator("#inspectorBody .nearest-item .nearest-arrow").first()).toHaveAttribute("data-current-angle", "-90");
+    // The list's arrows were turned for the tilted heading-up view (updateOverviewDirectionArrows), not left north-up.
+    await expect(page.locator("#inspectorBody .nearest-item .nearest-arrow").first()).toHaveClass(/nearest-arrow--tilted/);
     await settle(page);
     await expect(page).toHaveScreenshot("map-free-pan-3d.png", { fullPage: false });
   });
