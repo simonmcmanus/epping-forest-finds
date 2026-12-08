@@ -441,6 +441,10 @@ illustrations. No external icon library is loaded. The nav's points total (`#nav
 a small decorative inline-SVG star before the number. That star (and every other star beside a points count) is drawn by
 `pointsCurrencyIconHtml` in `js/points-currency.js`, the single source of the star icon and the word "star".
 
+The map's Recentre control (`#recentreMapButton`) draws its 22px crosshair from
+the line-icon registry (`COMMUNITY_ICONS.recentre` in `js/community.js`, rendered
+by `renderRecentreMapIcon()` in `js/nav.js`); `app.html` holds no SVG for it.
+
 The inspector's Back arrow remains inline SVG, with a 30px glyph in a 44px
 target beside the title. The Search heading retains `searchIconHtml()` in
 `js/app.js`; `app.html` contains markup only. The `ui-search` prompt remains
