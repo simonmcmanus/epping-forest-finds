@@ -18250,6 +18250,24 @@ test("deleting with the account removes every device on it and the account's rec
   assert.equal(again.reports, 0, "deleting twice is harmless");
 });
 
+test("an account deletion that fails part-way can be sent again and still reaches every device and merged login", async () => {
+  const store = await deletionFixture();
+  await store.put("accountalias/google-old", { to: "acct-a", at: 1 });
+  await store.put("accountalias/google-other", { to: "acct-z", at: 1 });
+  let failOnce = true;
+  const flaky = { ...store, get: store.get, put: store.put, list: store.list, delete: async (key) => {
+    if (failOnce && key === "mine/laptop-device-a2") { failOnce = false; throw new Error("blobs hiccup"); }
+    return store.delete(key);
+  } };
+  await assert.rejects(communityDelete.deleteCommunityData(flaky, { deviceId: "phone-device-a1", includeAccount: true }), /blobs hiccup/);
+  const retry = await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1", includeAccount: true });
+  assert.equal(retry.devices, 2, "the retry still finds the whole account");
+  assert.deepEqual(keysWith(store, "mine/"), ["mine/other-device-b1"]);
+  assert.deepEqual(keysWith(store, "devicelink/"), []);
+  assert.deepEqual(keysWith(store, "accountdevices/"), []);
+  assert.deepEqual(keysWith(store, "accountalias/"), ["accountalias/google-other"], "the merged login's alias goes, another account's stays");
+});
+
 test("public issues are redacted and closed only when an editor is supplied and asked for, and a failure is reported not hidden", async () => {
   const edits = [];
   const editor = async (number, changes) => { if (number === 42) throw new Error("boom"); edits.push({ number, changes }); };
