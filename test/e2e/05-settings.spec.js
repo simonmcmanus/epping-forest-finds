@@ -593,6 +593,16 @@ test.describe("Settings Your access", () => {
     await expect(page.locator("#settingsWalkMins")).toBeVisible();
   }
 
+  // Opens Settings with no cached feature answer and a features request that never answers.
+  // The shared setup() seeds the answer unless the key is already present; a stored null reads as "no answer yet".
+  async function openAnswerPending(page) {
+    await page.addInitScript(() => localStorage.setItem("ff-features-v1", "null"));
+    await page.route("**/api/features**", () => {});
+    await page.route("**/api/auth/me", (route) => route.fulfill(json({ signedIn: false })));
+    await setup(page, "/settings");
+    await expect(page.locator("#settingsWalkMins")).toBeVisible();
+  }
+
   async function snapshotAccess(page, name) {
     await expect(page.locator("#testerIdDisplay")).not.toHaveText("…");
     await page.locator("#settingsAccount").scrollIntoViewIfNeeded();
@@ -650,6 +660,20 @@ test.describe("Settings Your access", () => {
     await setup(page, "/settings");
     await expect(page.locator("#settingsAccount")).toContainText("You have early access to Community");
     await expect(page.locator("#settingsAccount").getByRole("link", { name: "Sign up for early access" })).toHaveCount(0);
+  });
+
+  test("no sign-up while the feature answer is still pending", async ({ page }) => {
+    await openAnswerPending(page);
+    const access = page.locator("#settingsAccount");
+    await expect(access.getByRole("link", { name: "Sign in" })).toBeVisible();
+    await expect(access).toContainText("Sign in to keep your Community stars on any device. You can still use the app without signing in.");
+    await expect(access.getByRole("link", { name: "Sign up for early access" })).toHaveCount(0);
+  });
+
+  test("snapshot: settings access feature answer pending", async ({ page }) => {
+    await openAnswerPending(page);
+    await expect(page.locator("#settingsSignIn")).toBeVisible();
+    await snapshotAccess(page, "settings-access-feature-answer-pending.png");
   });
 
   test("snapshot: settings access not invited", async ({ page }) => {

@@ -206,6 +206,12 @@ function settingsAccountHtml(account, note = "") {
     return `<p class="settings-description">You have early access to Community. Sign in to keep your stars on any device.</p>
     <a id="settingsSignIn" class="settings-btn settings-btn-link" href="/api/auth/login?return=/settings">Sign in</a>${noteHtml}`;
   }
+  // Sign-up is offered only when the answer is that Community is off; while it is unknown (no cache yet,
+  // or the features request failed) a beta member must not be invited to sign up.
+  if (typeof communityFeaturesKnown === "function" && !communityFeaturesKnown()) {
+    return `<p class="settings-description">Sign in to keep your Community stars on any device. You can still use the app without signing in.</p>
+    <a id="settingsSignIn" class="settings-btn settings-btn-link" href="/api/auth/login?return=/settings">Sign in</a>${noteHtml}`;
+  }
   return `<p class="settings-description">Community features are in early access. Sign up to get an invite and weekly Ledger updates by email.</p>
     <a id="settingsSignup" class="settings-btn settings-btn-link" href="/#signup" target="_blank" rel="noopener">Sign up for early access</a>
     <p class="settings-description settings-signin-hint">Already have access? <a id="settingsSignIn" class="inline-text-button settings-inline-link" href="/api/auth/login?return=/settings">Sign in</a></p>${noteHtml}`;
