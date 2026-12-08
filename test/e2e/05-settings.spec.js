@@ -624,6 +624,10 @@ test.describe("Settings Your access", () => {
       await route.fulfill(json(signedIn ? { signedIn: true, name: "Sam", account: "acct-aaaa" } : { signedIn: false }));
       answered();
     });
+    // The signed-in line is drawn only after the device link answers too (communityRefreshAccount awaits it), so the
+    // link is answered here as openAccess does. Without it the line waited on the real server, which can be slower
+    // than the 3 s the test allows.
+    await page.route("**/api/auth/link", (route) => route.fulfill(json({ ok: true })));
     await setup(page, path);
     if (path === "/settings") await expect(page.locator("#settingsWalkMins")).toBeVisible();
     return { accountAnswered, release };
