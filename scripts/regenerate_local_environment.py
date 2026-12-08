@@ -12,6 +12,8 @@ from geojson_format import write_feature_lines
 ROOT = Path.cwd()
 DATA = ROOT / "data"
 QUERY_PATH = DATA / "local-environment.overpassql"
+RELATIONS_QUERY_PATH = DATA / "local-environment-relations.overpassql"
+OVERPASS_RELATIONS_JSON_PATH = DATA / "local-environment-relations.overpass.json"
 OVERPASS_JSON_PATH = DATA / "local-environment.overpass.json"
 GEOJSON_PATH = DATA / "local-environment.geojson"
 OVERPASS_URLS = [
@@ -79,15 +81,17 @@ def stitch_rings(segments):
     return rings
 
 
-def multipolygon_polygons(element):
-    """Return Polygon coordinate arrays (outer ring first, then holes) for a relation."""
+def multipolygon_polygons(element, ways_by_id, nodes_by_id):
+    """Return Polygon coordinate arrays (outer ring first, then holes) for a relation.
+
+    Member ways are resolved by id from the relation response and are only used to assemble rings.
+    """
     outer, inner = [], []
     for member in element.get("members") or []:
-        geometry = member.get("geometry")
-        if member.get("type") != "way" or not isinstance(geometry, list):
+        way = ways_by_id.get(member.get("ref")) if member.get("type") == "way" else None
+        if not way:
             continue
-        coords = [[c["lon"], c["lat"]] for c in geometry
-                  if isinstance(c.get("lon"), (int, float)) and isinstance(c.get("lat"), (int, float))]
+        coords = [nodes_by_id[n] for n in way.get("nodes") or [] if n in nodes_by_id]
         if member.get("role") == "outer":
             outer.append(coords)
         elif member.get("role") == "inner":
@@ -138,50 +142,53 @@ def way_properties(key, osm_type, element, tags, feature_type):
 
 
 _parser = argparse.ArgumentParser()
-_parser.add_argument("--input", default=os.environ.get("OVERPASS_INPUT_JSON"),
-                     help="read this Overpass JSON file instead of calling Overpass")
+_parser.add_argument("--input-ways", default=os.environ.get("OVERPASS_INPUT_WAYS_JSON"),
+                     help="read this Overpass JSON file for the way query instead of calling Overpass")
+_parser.add_argument("--input-relations", default=os.environ.get("OVERPASS_INPUT_RELATIONS_JSON"),
+                     help="read this Overpass JSON file for the relation query instead of calling Overpass")
 _args = _parser.parse_args()
 
-query_text = QUERY_PATH.read_text(encoding="utf-8")
-raw = None
-last_error = None
 
-if _args.input:
-    raw = Path(_args.input).read_text(encoding="utf-8")
-    print(f"Read Overpass JSON from {_args.input}")
-
-for endpoint in ([] if raw is not None else OVERPASS_URLS):
-    try:
-        request = urllib.request.Request(
-            endpoint,
-            data=query_text.encode("utf-8"),
-            headers={"Content-Type": "text/plain; charset=utf-8"},
-            method="POST",
-        )
-        with urllib.request.urlopen(request, timeout=120) as response:
-            raw = response.read().decode("utf-8")
-            print(f"Fetched from {endpoint} via POST")
-            break
-    except urllib.error.HTTPError as error:
-        last_error = error
+def fetch_overpass(query_path, input_file):
+    if input_file:
+        print(f"Read Overpass JSON from {input_file}")
+        return Path(input_file).read_text(encoding="utf-8")
+    query_text = query_path.read_text(encoding="utf-8")
+    last_error = None
+    for endpoint in OVERPASS_URLS:
         try:
-            encoded = urllib.parse.urlencode({"data": query_text})
-            with urllib.request.urlopen(f"{endpoint}?{encoded}", timeout=120) as response:
-                raw = response.read().decode("utf-8")
-                print(f"Fetched from {endpoint} via GET")
-                break
-        except Exception as inner_error:
-            last_error = inner_error
+            request = urllib.request.Request(
+                endpoint,
+                data=query_text.encode("utf-8"),
+                headers={"Content-Type": "text/plain; charset=utf-8"},
+                method="POST",
+            )
+            with urllib.request.urlopen(request, timeout=120) as response:
+                print(f"Fetched {query_path.name} from {endpoint} via POST")
+                return response.read().decode("utf-8")
+        except urllib.error.HTTPError as error:
+            last_error = error
+            try:
+                encoded = urllib.parse.urlencode({"data": query_text})
+                with urllib.request.urlopen(f"{endpoint}?{encoded}", timeout=120) as response:
+                    print(f"Fetched {query_path.name} from {endpoint} via GET")
+                    return response.read().decode("utf-8")
+            except Exception as inner_error:
+                last_error = inner_error
+                continue
+        except Exception as error:
+            last_error = error
             continue
-    except Exception as error:
-        last_error = error
-        continue
+    raise RuntimeError(f"Failed to fetch Overpass data for {query_path.name}: {last_error}")
 
-if raw is None:
-    raise RuntimeError(f"Failed to fetch Overpass data: {last_error}")
+
+raw = fetch_overpass(QUERY_PATH, _args.input_ways)
+raw_relations = fetch_overpass(RELATIONS_QUERY_PATH, _args.input_relations)
 
 OVERPASS_JSON_PATH.write_text(raw, encoding="utf-8")
+OVERPASS_RELATIONS_JSON_PATH.write_text(raw_relations, encoding="utf-8")
 parsed = json.loads(raw)
+parsed_relations = json.loads(raw_relations)
 
 features = []
 seen = set()
@@ -208,26 +215,6 @@ for element in parsed.get("elements", []):
                 "featureType": "named_locality",
             },
         })
-        continue
-
-    if element.get("type") == "relation":
-        tags = element.get("tags") or {}
-        if tags.get("type") != "multipolygon":
-            continue
-        feature_type = classify_feature(tags)
-        for index, polygon in enumerate(multipolygon_polygons(element)):
-            key = f"relation/{element.get('id')}"
-            if index:
-                key = f"{key}/{index}"
-            if key in seen:
-                continue
-            seen.add(key)
-            features.append({
-                "type": "Feature",
-                "id": key,
-                "geometry": {"type": "Polygon", "coordinates": polygon},
-                "properties": way_properties(key, "relation", element, tags, feature_type),
-            })
         continue
 
     if element.get("type") != "way":
@@ -296,6 +283,34 @@ for element in parsed.get("elements", []):
         },
     })
 
+# Relations: features come only from relation elements. Member ways and nodes in this response
+# are lookup tables for ring assembly and are never emitted.
+_relation_elements = parsed_relations.get("elements", [])
+_ways_by_id = {e["id"]: e for e in _relation_elements if e.get("type") == "way"}
+_nodes_by_id = {e["id"]: [e["lon"], e["lat"]] for e in _relation_elements
+                if e.get("type") == "node"
+                and isinstance(e.get("lon"), (int, float)) and isinstance(e.get("lat"), (int, float))}
+for element in _relation_elements:
+    if element.get("type") != "relation":
+        continue
+    tags = element.get("tags") or {}
+    if tags.get("type") != "multipolygon":
+        continue
+    feature_type = classify_feature(tags)
+    for index, polygon in enumerate(multipolygon_polygons(element, _ways_by_id, _nodes_by_id)):
+        key = f"relation/{element.get('id')}"
+        if index:
+            key = f"{key}/{index}"
+        if key in seen:
+            continue
+        seen.add(key)
+        features.append({
+            "type": "Feature",
+            "id": key,
+            "geometry": {"type": "Polygon", "coordinates": polygon},
+            "properties": way_properties(key, "relation", element, tags, feature_type),
+        })
+
 geojson = {
     "type": "FeatureCollection",
     "name": "Epping Forest hydrology and nature designations",
@@ -304,6 +319,7 @@ geojson = {
         "name": "OpenStreetMap via Overpass API",
         "license": "Open Data Commons Open Database License (ODbL)",
         "queryFile": "data/local-environment.overpassql",
+        "relationsQueryFile": "data/local-environment-relations.overpassql",
         "bbox": [-0.035, 51.595, 0.145, 51.745],
     },
     "features": features,
