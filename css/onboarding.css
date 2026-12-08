@@ -423,11 +423,12 @@
   box-sizing: border-box;
   padding: 0 10px;
   border-radius: 20px;
-  border: 1px solid #b1bbc5;
-  background: #eef0f3;
-  color: #45525d;
+  /* Selected: a solid forest fill with white text and a visible tick (colour is not the only cue). */
+  border: 1px solid var(--tree-dark, #265b40);
+  background: var(--tree-dark, #265b40);
+  color: #fff;
   font-size: 0.85rem;
-  font-weight: 700;
+  font-weight: 800;
   cursor: pointer;
   transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease, transform 120ms ease;
   user-select: none;
@@ -459,10 +460,12 @@
   opacity: 0;
 }
 
+/* Unselected: plain white with a neutral grey border and muted text, no tick. */
 .onboarding-chip.off {
   background: #fff;
-  border-color: var(--forest);
-  color: var(--tree);
+  border-color: #b1bbc5;
+  color: #5b6770;
+  font-weight: 700;
 }
 
 .onboarding-chip:focus-visible {
@@ -617,6 +620,10 @@
 }
 
 .onboarding-overlay.filter-setup.filter-intro .onboarding-step-heading .onboarding-step-title {
+  /* Shrinkable (flex-basis auto, min-width 0) so the question wraps beside the icon instead of
+     overflowing the card on a 390px phone. */
+  flex: 0 1 auto;
+  min-width: 0;
   text-align: left;
 }
 

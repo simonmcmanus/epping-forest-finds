@@ -152,10 +152,37 @@ test("snapshot: map setup modal over Nearby", async ({ page }) => {
   await expect(page).toHaveScreenshot("map-setup.png", { fullPage: false });
 });
 
+test("snapshot: map setup over Nearby after Not now", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.removeItem("ff-track-v1");
+    localStorage.removeItem("ff-cookie-consent");
+    localStorage.removeItem("ff-location-v1");
+    const originalQuery = navigator.permissions?.query?.bind(navigator.permissions);
+    if (originalQuery) {
+      navigator.permissions.query = (descriptor) => descriptor && descriptor.name === "geolocation"
+        ? Promise.resolve({ state: "prompt", onchange: null })
+        : originalQuery(descriptor);
+    }
+  });
+  await mockCowApi(page);
+  await denyGeolocationUnlessGranted(page);
+  await page.goto("/nearby");
+  await page.locator("#consentBannerDecline").click();
+  await expect(page.locator("#consentBanner")).toContainText("Location is off");
+  await page.locator("#filterToggle").click();
+  await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeVisible();
+  await expect(page.locator("#consentBanner")).toBeHidden();
+  for (const step of ["trees", "places", "paths", "roads", "environment", "forest"]) {
+    await expect(page.locator(`[data-load-step="${step}"]`)).toHaveClass(/\b(done|error)\b/);
+  }
+  await waitForUiToSettle(page);
+  await expect(page).toHaveScreenshot("map-setup-after-not-now.png", { fullPage: false });
+});
+
 test("snapshot: map setup category step", async ({ page }) => {
   await setup(page);
   await page.locator("#filterToggle").click();
-  await page.getByRole("button", { name: "Choose categories" }).click();
+  await page.getByRole("button", { name: "Review each category" }).click();
   await expect(page.getByRole("heading", { name: "Nature" })).toBeVisible();
   await waitForUiToSettle(page);
   await expect(page).toHaveScreenshot("map-setup-category.png", { fullPage: false });
@@ -164,7 +191,7 @@ test("snapshot: map setup category step", async ({ page }) => {
 test("snapshot: map setup dense category step", async ({ page }) => {
   await setup(page);
   await page.locator("#filterToggle").click();
-  await page.getByRole("button", { name: "Choose categories" }).click();
+  await page.getByRole("button", { name: "Review each category" }).click();
   await page.getByRole("button", { name: "Next" }).click();
   await expect(page.getByRole("heading", { name: "Food" })).toBeVisible();
   await waitForUiToSettle(page);

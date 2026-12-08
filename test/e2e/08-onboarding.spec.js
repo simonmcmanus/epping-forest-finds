@@ -116,7 +116,7 @@ test.describe("Onboarding", () => {
       await page.goto("/nearby");
       await page.locator("#consentBannerDecline").click();
       await page.locator("#filterToggle").click();
-      await page.getByRole("button", { name: "Choose categories" }).click();
+      await page.getByRole("button", { name: "Review each category" }).click();
       const dialog = page.getByRole("dialog", { name: "Set up Epping Forest Finds" });
       await expect(dialog).toContainText("Nature");
       const trees = dialog.locator('.onboarding-chip[data-key="trees"]');
@@ -127,11 +127,85 @@ test.describe("Onboarding", () => {
       await expect(dialog.getByRole("heading", { name: "What would you like to see?" })).toBeVisible();
     });
 
+    test("the first Map setup step shows its whole question and per-group counts in words", async ({ page }) => {
+      await page.goto("/nearby");
+      await page.locator("#consentBannerDecline").click();
+      await page.locator("#filterToggle").click();
+      const dialog = page.getByRole("dialog", { name: "Set up Epping Forest Finds" });
+      const title = dialog.getByRole("heading", { name: "What would you like to see?" });
+      await expect(title).toBeVisible();
+      await expect(dialog.getByRole("button", { name: "Review each category" })).toBeVisible();
+      // The question wraps rather than clipping: it sits fully inside the clipping content box and no line is cut off.
+      const fit = await title.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        const card = el.closest(".onboarding-content").getBoundingClientRect();
+        return { insideContent: box.left >= card.left && box.right <= card.right, noOverflow: el.scrollWidth <= el.clientWidth + 1 };
+      });
+      expect(fit).toEqual({ insideContent: true, noOverflow: true });
+      const nature = dialog.locator('.onboarding-selection-item[data-group-key="nature"]');
+      await expect(nature).toContainText(/^\s*Nature\s+\d+ of \d+ shown\s*$/);
+      await expect(nature).not.toContainText(/\d+\/\d+/);
+    });
+
+    test("selected chips are filled with a visible check and unselected chips are plain", async ({ page }) => {
+      await page.goto("/nearby");
+      await page.locator("#consentBannerDecline").click();
+      await page.locator("#filterToggle").click();
+      await page.getByRole("button", { name: "Review each category" }).click();
+      const dialog = page.getByRole("dialog", { name: "Set up Epping Forest Finds" });
+      const chip = dialog.locator('.onboarding-chip[data-key="trees"]');
+      await expect(chip).toHaveAttribute("aria-pressed", "true");
+      const look = (c) => c.evaluate((el) => {
+        const cs = getComputedStyle(el);
+        const lum = (rgb) => {
+          const [r, g, b] = rgb.match(/[\d.]+/g).slice(0, 3).map(Number).map((v) => {
+            v /= 255;
+            return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+          });
+          return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        };
+        const a = lum(cs.backgroundColor);
+        const b = lum(cs.color);
+        return {
+          bg: cs.backgroundColor,
+          fillLuminance: a,
+          whiteOnFill: 1.05 / (a + 0.05),
+          contrast: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05),
+          tick: getComputedStyle(el.querySelector(".chip-tick")).opacity,
+        };
+      });
+      const on = await look(chip);
+      expect(on.tick).toBe("1");
+      expect(on.contrast).toBeGreaterThanOrEqual(4.5);
+      await chip.click();
+      await expect(chip).toHaveAttribute("aria-pressed", "false");
+      await expect(chip.locator(".chip-tick")).toHaveCSS("opacity", "0");
+      const off = await look(chip);
+      // Unselected is the plain one: it is lighter than the filled chip and its text is muted but readable.
+      expect(off.fillLuminance).toBeGreaterThan(0.9);
+      expect(off.contrast).toBeGreaterThanOrEqual(4.5);
+      expect(on.bg).not.toBe(off.bg);
+      // Selected is the strongly filled one: a dark fill that white text clears AA on.
+      expect(on.whiteOnFill).toBeGreaterThanOrEqual(4.5);
+    });
+
+    test("the Location is off notice steps aside while Map setup is open", async ({ page }) => {
+      await page.goto("/nearby");
+      await page.locator("#consentBannerDecline").click();
+      await expect(page.locator("#consentBanner")).toContainText("Location is off");
+      await page.locator("#filterToggle").click();
+      const dialog = page.getByRole("dialog", { name: "Set up Epping Forest Finds" });
+      await expect(dialog).toBeVisible();
+      await expect(page.locator("#consentBanner")).toBeHidden();
+      await dialog.getByRole("button", { name: "Close map setup" }).click();
+      await expect(page.locator("#onboardingOverlay")).toBeHidden();
+    });
+
     test("the final first-run step has no empty secondary action", async ({ page }) => {
       await page.goto("/nearby");
       await page.locator("#consentBannerDecline").click();
       await page.locator("#filterToggle").click();
-      await page.getByRole("button", { name: "Choose categories" }).click();
+      await page.getByRole("button", { name: "Review each category" }).click();
       for (let i = 0; i < 6; i += 1) await page.getByRole("button", { name: "Next" }).click();
       const dialog = page.getByRole("dialog", { name: "Set up Epping Forest Finds" });
       await expect(dialog.getByRole("heading", { name: "Events" })).toBeVisible();
