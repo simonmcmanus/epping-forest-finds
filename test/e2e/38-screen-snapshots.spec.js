@@ -351,7 +351,10 @@ test.describe("Free-panned map snapshot", () => {
       // moment that depends on how slow the run is.
       alignHeadingUpNavigationViewport({ force: true });
       requestDraw();
+      // How a calibrated heading reaches the app (completeCompassCalibration), and what turns the list's arrows.
+      startCompassSmoothing();
     });
+    await page.waitForFunction(() => state.compassAnimationFrame == null);
     await waitForUiToSettle(page);
     const box = await page.locator("#mapCanvas").boundingBox();
     await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.25);
@@ -382,8 +385,10 @@ test.describe("Free-panned map snapshot", () => {
       state.tiltBetaSmoothed = state.tiltBetaTarget = 65;
       alignHeadingUpNavigationViewport({ force: true });
       requestDraw();
+      // How a calibrated heading reaches the app (completeCompassCalibration), and what turns the list's arrows.
+      startCompassSmoothing();
     });
-    await page.waitForFunction(() => tiltActive());
+    await page.waitForFunction(() => tiltActive() && state.compassAnimationFrame == null);
     await waitForUiToSettle(page);
     const box = await page.locator("#mapCanvas").boundingBox();
     await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.25);
@@ -398,6 +403,8 @@ test.describe("Free-panned map snapshot", () => {
     await page.waitForFunction(() => state.freePan && tiltActive() && !markerGroupingPaused() && mapPinFadeOpacity() === 1 && state.panReach != null && walkingRingOpacity() === 0);
     // Still drawn heading-up at the driven heading, so the view is the one this test means.
     expect(await page.evaluate(() => navigationMapRotationDegrees())).toBe(-90);
+    // The list rows point the way the map is facing.
+    await expect(page.locator("#inspectorBody .nearest-item .nearest-arrow").first()).toHaveAttribute("data-current-angle", "-90");
     await settle(page);
     await expect(page).toHaveScreenshot("map-free-pan-3d.png", { fullPage: false });
   });
