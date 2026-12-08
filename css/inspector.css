@@ -86,25 +86,40 @@
    position and data settle, so the real list lands once. Same shimmer as the Community skeleton; rows
    take the tile tokens' radius and gap so the swap does not shift the layout. */
 @keyframes nearby-skel-shimmer { from { background-position: 120% 0; } to { background-position: -120% 0; } }
-.nearby-skel-pill, .nearby-skel-icon, .nearby-skel-line {
+.nearby-skel-ico, .nearby-skel-icon, .nearby-skel-line {
   display: block;
   border-radius: 6px;
   background: linear-gradient(100deg, #e9eee8 30%, #f7faf6 50%, #e9eee8 70%) 120% 0 / 240% 100%;
   animation: nearby-skel-shimmer 1.3s linear infinite;
 }
-/* Same box as the real rail (.filter-rail) and rows (.nearest-item) so the swap does not shift the layout. */
+/* Same box as the real rail (.filter-rail): the strip row, then the meta row, so the swap does not shift the layout. */
 .nearby-skel-rail {
-  display: flex;
-  align-items: center;
-  gap: 8px;
   margin: -14px -16px 6px;
-  padding: 8px 18px;
+  padding: 2px 8px 0;
   border-top: 1px solid var(--border-soft);
   border-bottom: 1px solid var(--border-soft);
   background: var(--panel);
   overflow: hidden;
 }
-.nearby-skel-pill { flex: none; height: 40px; border-radius: 20px; }
+.nearby-skel-strip {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-around;
+  box-sizing: border-box;
+  height: 46px;
+  padding-top: 3px;
+}
+.nearby-skel-ico { flex: none; width: 38px; height: 38px; border-radius: 50%; }
+.nearby-skel-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  box-sizing: border-box;
+  height: 40px;
+  padding: 0 14px 0 8px;
+}
+.nearby-skel-caption { width: 150px; height: 0.7em; }
+.nearby-skel-all { width: 70px; height: 0.9em; }
 .nearby-skel-list { list-style: none; margin: 0; padding: 0; display: grid; }
 .nearby-skel-row {
   display: flex;
@@ -122,7 +137,7 @@
 .nearby-skel-line { height: 0.9em; }
 .nearby-skel-line--short { width: 38%; height: 0.7em; }
 @media (prefers-reduced-motion: reduce) {
-  .nearby-skel-pill, .nearby-skel-icon, .nearby-skel-line { animation: none; }
+  .nearby-skel-ico, .nearby-skel-icon, .nearby-skel-line { animation: none; }
 }
 
 .inspector.minimized {
@@ -1600,26 +1615,28 @@ textarea.report-textarea {
   margin-bottom: 0;
 }
 
-/* Nearby's filter rail: a row of toggle pills that scrolls sideways. Sticky so the reader can keep
-   tapping while the list scrolls. */
-/* The rail pulls up over the body's own top padding so the pills sit centred in the band, with
-   equal space above and below. */
-/* The slider band is white (--panel) on its own, set apart from the grey title and grip above it by
-   the rule on its top edge. It carries a thin rule above and below the pills: the top rule is the edge between the resize grip
-   and the slider, and the bottom rule separates the slider from the list. The grip sits outside
-   the scroller (.inspector::before), so top: 0 pins the band directly beneath it. */
+/* Nearby's category rail: a strip of round group icons, the open group's peek card under it, and a meta row
+   (caption and Everything). Sticky so the reader can keep tapping while the list scrolls. It pulls up over the
+   body's own top padding so the strip sits flush under the title. The band is white (--panel), set apart from
+   the grey title and grip above it by the rule on its top edge; the bottom rule separates it from the list. The
+   grip sits outside the scroller (.inspector::before), so top: 0 pins the band directly beneath it. */
 .filter-rail {
   position: sticky;
   top: 0;
   z-index: 2;
-  display: flex;
-  align-items: center;
-  gap: 8px;
   margin: -14px -16px 6px;
-  padding: 6px 16px;
+  padding: 2px 8px 0;
   border-top: 1px solid var(--border-soft);
   border-bottom: 1px solid var(--border-soft);
   background: var(--panel);
+}
+
+/* The server-rendered anchor chips (generate-find-pages.js) until the app swaps them for the live rail. */
+.filter-rail.nearby-category-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 16px;
 }
 
 /* The Nearby header is kept tight on mobile and desktop alike: less padding round the title, and the same two-line
@@ -1638,20 +1655,340 @@ textarea.report-textarea {
   border-bottom-color: transparent;
 }
 
-/* Once the rail has moved, soften the clipped pill at the left edge. At scrollLeft 0 the first
-   pill remains fully legible; the fade only appears when there is content hidden to the left. */
-.filter-rail.has-left-overflow::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  bottom: 1px;
-  left: 0;
-  z-index: 1;
-  width: 28px;
-  pointer-events: none;
-  background: linear-gradient(90deg, var(--panel), transparent);
+.filter-rail button {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
+.filter-rail button:focus-visible {
+  outline: 3px solid var(--nav);
+  outline-offset: 2px;
+}
+
+/* The strip wraps (rather than clipping) when the sheet is too narrow for seven 44px targets: a very
+   narrow sheet, 200% zoom, large text. */
+.rail-strip {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.rail-ico {
+  position: relative;
+  display: flex;
+  flex: 1 1 44px;
+  flex-direction: column;
+  align-items: center;
+  box-sizing: border-box;
+  min-width: 44px;
+  min-height: 46px;
+  margin: 0;
+  padding: 3px 0 5px;
+  border: 0;
+  background: none;
+  color: #4d5a4a;
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.rail-ico-disc {
+  position: relative;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 38px;
+  height: 38px;
+  border: 1.5px solid #7d8a7a;
+  border-radius: 50%;
+  background: #fff;
+  transition: background-color 160ms ease, border-color 160ms ease, transform 120ms ease;
+}
+
+.rail-ico .app-icon,
+.rail-chip .app-icon {
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+  opacity: 0.8;
+  filter: grayscale(1);
+  transition: opacity 160ms ease, filter 160ms ease;
+}
+
+.rail-ico.is-on .rail-ico-disc,
+.rail-chip.is-on {
+  border-color: var(--forest);
+  background: #eaf1e8;
+}
+
+.rail-ico.is-on .app-icon,
+.rail-chip.is-on .app-icon {
+  opacity: 1;
+  filter: none;
+}
+
+.rail-ico:active .rail-ico-disc {
+  transform: scale(0.94);
+}
+
+/* The count: how many of the group's subcategories are shown. Only on when the group is on and the
+   reader has narrowed (Everything has no count). The new digit slides in as the old one slides out. */
+.rail-ico-n {
+  position: absolute;
+  top: -5px;
+  right: -6px;
+  display: grid;
+  box-sizing: border-box;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--tree);
+  color: #fff;
+  font-size: 0.625rem;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.rail-n-val {
+  grid-area: 1 / 1;
+}
+
+/* The one open-icon indicator: JS places it under the open icon and slides it between icons. */
+.rail-ind {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 14px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--tree);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms ease;
+}
+
+.rail-ind.is-shown {
+  opacity: 1;
+}
+
+/* The peek card. Its wrapper claims the space; the card is hidden while no group is open. */
+.rail-peek-wrap {
+  position: relative;
+  display: flow-root;
+}
+
+.rail-peek {
+  margin: 2px 4px 4px;
+  padding: 0 10px 10px;
+  border: 1.5px solid #c5d3c2;
+  border-radius: 14px;
+  background: #fff;
+}
+
+.rail-peek[hidden] {
+  display: none;
+}
+
+/* While the chips slide the card clips them; at rest nothing is clipped, so focus rings stay whole. */
+.rail-peek.is-moving {
+  position: relative;
+  overflow: hidden;
+}
+
+.rail-peek-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+}
+
+.rail-peek-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 0.9rem;
+}
+
+.rail-peek-title .app-icon {
+  width: 22px;
+  height: 22px;
+}
+
+.rail-peek-count {
+  flex: 1;
+  min-width: 0;
+  padding-right: 2px;
+  color: #4d5a4a;
+  font-size: 0.78rem;
+  text-align: right;
+}
+
+/* The group switch: a 44px target around a 38x22 track. */
+.rail-switch {
+  position: relative;
+  flex: none;
+  width: 48px;
+  height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.rail-switch::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 38px;
+  height: 22px;
+  margin: -11px 0 0 -19px;
+  border-radius: 11px;
+  background: #7d8a7a;
+  transition: background-color 160ms ease;
+}
+
+.rail-switch.is-on::before {
+  background: var(--forest);
+}
+
+.rail-switch-knob {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 16px;
+  height: 16px;
+  margin: -8px 0 0 -17px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+  transition: transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.rail-switch.is-on .rail-switch-knob {
+  transform: translateX(18px);
+}
+
+.rail-peek-x {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  margin: 0 -8px 0 0;
+  padding: 0;
+  border: 0;
+  background: radial-gradient(circle, #eef0f3 13px, transparent 14px);
+  color: inherit;
+  font: inherit;
+  font-size: 1.1rem;
+  cursor: pointer;
+}
+
+.rail-peek-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.rail-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 14px 0 10px;
+  border: 1.5px solid #7d8a7a;
+  border-radius: 999px;
+  background: #fff;
+  color: #4d5a4a;
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+
+.rail-chip.is-on {
+  color: #1f2a1f;
+  font-weight: 650;
+}
+
+/* The meta row sits under the strip and the card in its own row, so no target overlaps an icon. */
+.rail-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  box-sizing: border-box;
+  min-height: 40px;
+  padding: 0 4px 0 8px;
+  color: #4d5a4a;
+}
+
+.rail-caption {
+  min-width: 0;
+  font-size: 0.74rem;
+  line-height: 1.15;
+}
+
+.rail-link {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 44px;
+  min-height: 40px;
+  margin: 0 0 0 auto;
+  padding: 0 10px;
+  border: 0;
+  background: none;
+  color: var(--tree);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-color: rgba(46, 58, 70, 0.35);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.rail-link--all.is-on {
+  color: #45525d;
+  text-decoration-style: dotted;
+}
+
+@media (hover: hover) {
+  .rail-ico:hover .rail-ico-disc,
+  .rail-chip:hover {
+    border-color: var(--forest);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rail-ico-disc,
+  .rail-ico .app-icon,
+  .rail-chip,
+  .rail-chip .app-icon,
+  .rail-switch::before,
+  .rail-switch-knob {
+    transition: none;
+  }
+
+  .rail-ind {
+    transition-duration: 120ms;
+  }
+}
+
+/* Legacy anchor pills of the server-rendered chips (generate-find-pages.js). */
 .rail-pills {
   display: flex;
   flex: 1;
@@ -1660,25 +1997,6 @@ textarea.report-textarea {
   padding: 2px;
   overflow-x: auto;
   scrollbar-width: none;
-  /* Fade the clipped edge over enough space that a partial next pill reads as a scroll
-     affordance rather than a broken button in a phone screenshot. The fade starts before the
-     partial pill's text, so CI captures never show a cut-off label as if it were a complete control.
-     The mask is enabled only while that edge actually has hidden content. */
-}
-
-.filter-rail.has-right-overflow .rail-pills {
-  -webkit-mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 72px), transparent);
-  mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 72px), transparent);
-}
-
-.filter-rail.has-left-overflow .rail-pills {
-  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 24px);
-  mask-image: linear-gradient(90deg, transparent 0, #000 24px);
-}
-
-.filter-rail.has-left-overflow.has-right-overflow .rail-pills {
-  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 24px, #000 calc(100% - 72px), transparent);
-  mask-image: linear-gradient(90deg, transparent 0, #000 24px, #000 calc(100% - 72px), transparent);
 }
 
 .rail-pills::-webkit-scrollbar {

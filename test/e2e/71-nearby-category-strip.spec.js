@@ -1,0 +1,578 @@
+// @ts-check
+// Nearby's category strip: seven round group icons whose groups open a peek card of subcategories, each with
+// its icon. Tapping an icon only opens the card; the card's chips and group switch save the filter set.
+// See spec-data-rendering.md "Nearby filter rail".
+const { test, expect } = require("@playwright/test");
+const { setup, waitForUiToSettle, waitForFrames } = require("./helpers");
+
+// A GPS fix inside Epping Forest, with trees, ponds and pubs around it.
+const FOREST_LOCATION = { latitude: 51.6650, longitude: 0.0450, accuracy: 10 };
+
+test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
+
+const rail = (page) => page.locator("#inspectorBody .filter-rail");
+const icon = (page, key) => page.locator(`#inspectorBody .rail-ico[data-rail-key="${key}"]`);
+const card = (page) => page.locator("#inspectorBody .rail-peek:not([hidden])");
+const chip = (page, key) => page.locator(`#inspectorBody .rail-chip[data-rail-sub="${key}"]`);
+const groupSwitch = (page) => page.locator("#inspectorBody .rail-switch");
+const everything = (page) => page.locator('#inspectorBody .rail-link--all[data-rail-key="all-nearby"]');
+const cardCount = (page) => page.locator("#inspectorBody .rail-peek-count");
+const savedFilters = (page) => page.evaluate(() => loadStoredOverviewFilters().slice().sort());
+
+async function seedFilters(page, filters) {
+  await page.addInitScript((value) => {
+    if (sessionStorage.getItem("seeded-filters")) return;
+    sessionStorage.setItem("seeded-filters", "1");
+    localStorage.setItem("forest-finds-filter-state-v1", JSON.stringify({ filters: value }));
+  }, filters);
+}
+
+/** Starts from the show-everything view, so the first chip or switch press is the first narrowing. */
+async function showAll(page) {
+  await setup(page, "/nearby?filters=false");
+  await expect(rail(page)).toBeVisible();
+}
+
+/** Presses and holds an icon until the map setup dialog opens, then lets go. */
+async function holdIcon(page, key) {
+  const target = icon(page, key);
+  await target.scrollIntoViewIfNeeded();
+  const box = await target.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await expect(page.locator("#onboardingOverlay")).toBeVisible();
+  await page.mouse.up();
+}
+
+test.describe("Nearby category strip", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.route("**/api/community/overlay", (route) => route.abort("failed")); // pre-feature pixels: no tree carries the cue
+    await setup(page, "/nearby");
+    await expect(rail(page)).toBeVisible();
+  });
+
+  test("seven group icons fit a 340px-wide sheet without sideways scroll, each a 44px target clear of Everything", async ({ page }) => {
+    // The sheet sits 10px in from each edge of the phone.
+    await page.setViewportSize({ width: 360, height: 800 });
+    await waitForUiToSettle(page);
+    expect(await page.evaluate(() => Math.round(document.getElementById("inspector").getBoundingClientRect().width))).toBeLessThanOrEqual(340);
+    const layout = await page.evaluate(() => {
+      const strip = document.querySelector("#inspectorBody .rail-strip");
+      const box = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }; };
+      const stripBox = box(strip);
+      return {
+        scrolls: strip.scrollWidth > strip.clientWidth,
+        icons: Array.from(strip.querySelectorAll(".rail-ico"), box),
+        stripBox,
+        everything: box(document.querySelector("#inspectorBody .rail-link--all")),
+      };
+    });
+    expect(layout.icons).toHaveLength(7);
+    expect(layout.scrolls, "the strip does not scroll sideways").toBe(false);
+    for (const target of layout.icons) {
+      expect(target.width).toBeGreaterThanOrEqual(44);
+      expect(target.height).toBeGreaterThanOrEqual(44);
+      expect(target.left).toBeGreaterThanOrEqual(layout.stripBox.left - 0.5);
+      expect(target.right).toBeLessThanOrEqual(layout.stripBox.right + 0.5);
+      expect(target.top, "all seven share one row").toBeCloseTo(layout.icons[0].top, 0);
+      const overlaps = target.left < layout.everything.right && target.right > layout.everything.left
+        && target.top < layout.everything.bottom && target.bottom > layout.everything.top;
+      expect(overlaps, "Everything never overlaps an icon target").toBe(false);
+    }
+    expect(layout.everything.height).toBeGreaterThanOrEqual(40);
+    expect(layout.everything.width).toBeGreaterThanOrEqual(44);
+  });
+
+  test("the strip wraps instead of clipping when the sheet is too narrow for seven targets", async ({ page }) => {
+    await page.setViewportSize({ width: 240, height: 800 });
+    await waitForUiToSettle(page);
+    const layout = await page.evaluate(() => {
+      const strip = document.querySelector("#inspectorBody .rail-strip");
+      const stripBox = strip.getBoundingClientRect();
+      const tops = new Set();
+      let clipped = false;
+      strip.querySelectorAll(".rail-ico").forEach((el) => {
+        const r = el.getBoundingClientRect();
+        tops.add(Math.round(r.top));
+        if (r.left < stripBox.left - 0.5 || r.right > stripBox.right + 0.5) clipped = true;
+      });
+      return { rows: tops.size, clipped, scrolls: strip.scrollWidth > strip.clientWidth };
+    });
+    expect(layout.rows).toBeGreaterThan(1);
+    expect(layout.clipped).toBe(false);
+    expect(layout.scrolls).toBe(false);
+  });
+
+  test("each group icon names its group and how much of it is shown", async ({ page }) => {
+    // The saved set starts as Trees and Cows out of Nature's three, and Pubs out of Food's four.
+    await expect(icon(page, "nature")).toHaveAttribute("aria-label", "Nature: 2 of 3 categories shown");
+    await expect(icon(page, "nature")).toHaveAttribute("aria-pressed", "true");
+    await expect(icon(page, "nature").locator(".rail-ico-n")).toHaveText("2");
+    await expect(icon(page, "food")).toHaveAttribute("aria-label", "Food: 1 of 4 categories shown");
+    await expect(icon(page, "transport")).toHaveAttribute("aria-pressed", "false");
+    await expect(icon(page, "transport").locator(".rail-ico-n")).toHaveCount(0);
+  });
+
+  test("tapping a group opens its card with an icon on every subcategory and an 'N of M shown' count, without changing what is shown", async ({ page }) => {
+    const before = await savedFilters(page);
+    await icon(page, "nature").click();
+    await expect(card(page)).toBeVisible();
+    await expect(page.getByRole("group", { name: "Nature" })).toBeVisible();
+    await expect(card(page).locator(".rail-chip")).toHaveText(["Trees", "Cows", "Ponds & streams"]);
+    await expect(card(page).locator(".rail-chip img.app-icon")).toHaveCount(3);
+    await expect(cardCount(page)).toHaveText("2 of 3 shown");
+    await expect(icon(page, "nature")).toHaveAttribute("aria-expanded", "true");
+    await expect(icon(page, "food")).toHaveAttribute("aria-expanded", "false");
+    const controls = await icon(page, "nature").getAttribute("aria-controls");
+    await expect(page.locator(`#${controls}`)).toContainText("Nature");
+    expect(await savedFilters(page)).toEqual(before);
+  });
+
+  test("a pointer tap opens the card without moving focus into it", async ({ page }) => {
+    await icon(page, "nature").click();
+    await expect(card(page)).toBeVisible();
+    expect(await page.evaluate(() => document.activeElement && document.activeElement.dataset.railKey)).toBe("nature");
+  });
+
+  test("tapping the open group's icon closes its card", async ({ page }) => {
+    await icon(page, "nature").click();
+    await expect(card(page)).toBeVisible();
+    await icon(page, "nature").click();
+    await expect(card(page)).toHaveCount(0);
+    await expect(icon(page, "nature")).toHaveAttribute("aria-expanded", "false");
+  });
+
+  test("a chip toggles just that subcategory and the count, icon badge and list follow", async ({ page }) => {
+    await icon(page, "nature").click();
+    await chip(page, "ponds_streams").click();
+    await expect(chip(page, "ponds_streams")).toHaveAttribute("aria-pressed", "true");
+    await expect(cardCount(page)).toHaveText("3 of 3 shown");
+    await expect(icon(page, "nature")).toHaveAttribute("aria-label", "Nature: 3 of 3 categories shown");
+    await expect(icon(page, "nature").locator(".rail-ico-n")).toHaveText("3");
+    await expect(card(page), "the card stays open while its chips are used").toBeVisible();
+    expect(await savedFilters(page)).toEqual(expect.arrayContaining(["trees", "cows", "ponds_streams"]));
+
+    await chip(page, "cows").click();
+    await expect(chip(page, "cows")).toHaveAttribute("aria-pressed", "false");
+    await expect(cardCount(page)).toHaveText("2 of 3 shown");
+    expect(await savedFilters(page)).not.toContain("cows");
+    await expect(page).toHaveURL(/\/nearby(?:\?radius=30)?$/);
+  });
+
+  test("the group switch shows or hides the whole group in one tap", async ({ page }) => {
+    await icon(page, "nature").click();
+    await expect(groupSwitch(page)).toHaveAttribute("aria-label", "Show all Nature");
+    await expect(groupSwitch(page)).toHaveAttribute("aria-checked", "false");
+    await groupSwitch(page).click();
+    await expect(groupSwitch(page)).toHaveAttribute("aria-checked", "true");
+    await expect(cardCount(page)).toHaveText("3 of 3 shown");
+    await expect(card(page).locator('.rail-chip[aria-pressed="true"]')).toHaveCount(3);
+    await groupSwitch(page).click();
+    await expect(groupSwitch(page)).toHaveAttribute("aria-checked", "false");
+    await expect(cardCount(page)).toHaveText("0 of 3 shown");
+    await expect(icon(page, "nature")).toHaveAttribute("aria-pressed", "false");
+    await expect(icon(page, "nature").locator(".rail-ico-n")).toHaveCount(0);
+    const saved = await savedFilters(page);
+    for (const key of ["trees", "cows", "ponds_streams"]) expect(saved).not.toContain(key);
+    expect(saved, "other groups are left alone").toContain("pubs");
+  });
+
+  test("switching the last shown category off selects Everything and keeps the list populated", async ({ page }) => {
+    await seedFilters(page, ["cafes"]);
+    await setup(page, "/nearby");
+    await icon(page, "food").click();
+    await expect(chip(page, "cafes")).toHaveAttribute("aria-pressed", "true");
+    await chip(page, "cafes").click();
+    await expect(everything(page)).toHaveAttribute("aria-pressed", "true");
+    await expect(cardCount(page)).toHaveText("Everything shown");
+    expect((await savedFilters(page)).length).toBe(await page.evaluate(() => ALL_OVERVIEW_FILTER_KEYS.size));
+    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+  });
+
+  test("from Everything, icons and chips read as not chosen, and a chip then narrows to just that subcategory", async ({ page }) => {
+    await showAll(page);
+    await expect(everything(page)).toHaveAttribute("aria-pressed", "true");
+    await expect(icon(page, "nature")).toHaveAttribute("aria-pressed", "false");
+    await expect(icon(page, "nature")).toHaveAttribute("aria-label", "Nature: showing everything");
+    await expect(page.locator("#inspectorBody .rail-ico-n")).toHaveCount(0);
+    await icon(page, "nature").click();
+    await expect(cardCount(page)).toHaveText("Everything shown");
+    await expect(card(page).locator('.rail-chip[aria-pressed="true"]')).toHaveCount(0);
+    await chip(page, "cows").click();
+    await expect(chip(page, "cows")).toHaveAttribute("aria-pressed", "true");
+    await expect(chip(page, "trees")).toHaveAttribute("aria-pressed", "false");
+    await expect(cardCount(page)).toHaveText("1 of 3 shown");
+    await expect(everything(page)).toHaveAttribute("aria-pressed", "false");
+    expect(await savedFilters(page)).toEqual(["cows"]);
+  });
+
+  test("from Everything, the group switch narrows to just that group", async ({ page }) => {
+    await showAll(page);
+    await icon(page, "food").click();
+    await expect(groupSwitch(page)).toHaveAttribute("aria-checked", "false");
+    await groupSwitch(page).click();
+    await expect(groupSwitch(page)).toHaveAttribute("aria-checked", "true");
+    await expect(everything(page)).toHaveAttribute("aria-pressed", "false");
+    expect(await savedFilters(page)).toEqual(["cafes", "pubs", "restaurants", "shops"]);
+  });
+
+  test("Everything brings every category back from a narrowed set and leaves the card open", async ({ page }) => {
+    await icon(page, "nature").click();
+    await expect(everything(page)).toHaveAttribute("aria-pressed", "false");
+    await everything(page).click();
+    await expect(everything(page)).toHaveAttribute("aria-pressed", "true");
+    await expect(cardCount(page)).toHaveText("Everything shown");
+    await expect(card(page)).toBeVisible();
+    expect((await savedFilters(page)).length).toBe(await page.evaluate(() => ALL_OVERVIEW_FILTER_KEYS.size));
+  });
+
+  test("tapping another group while a card is open switches the card to it", async ({ page }) => {
+    await icon(page, "nature").click();
+    await expect(card(page)).toHaveAttribute("data-rail-peek", "nature");
+    await icon(page, "food").click();
+    await expect(card(page)).toHaveAttribute("data-rail-peek", "food");
+    await expect(card(page).locator(".rail-chip")).toHaveText(["Pubs & bars", "Restaurants", "Cafés", "Shops"]);
+    await expect(cardCount(page)).toHaveText("1 of 4 shown");
+    await expect(icon(page, "nature")).toHaveAttribute("aria-expanded", "false");
+    await expect(icon(page, "food")).toHaveAttribute("aria-expanded", "true");
+    await expect(page.locator("#inspectorBody .rail-peek:not([hidden])")).toHaveCount(1);
+    await expect(page.locator("#inspectorBody .rail-peek-chips")).toHaveCount(1);
+  });
+
+  test("the close button closes the card and returns focus to its icon", async ({ page }) => {
+    await icon(page, "food").click();
+    await card(page).getByRole("button", { name: "Close Food categories" }).click();
+    await expect(card(page)).toHaveCount(0);
+    await expect(icon(page, "food")).toBeFocused();
+  });
+
+  test("Escape closes the card from a chip and returns focus to its icon", async ({ page }) => {
+    await icon(page, "food").focus();
+    await page.keyboard.press("Enter");
+    await expect(chip(page, "pubs")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(card(page)).toHaveCount(0);
+    await expect(icon(page, "food")).toBeFocused();
+  });
+
+  test("Enter or Space on an icon opens its card and moves focus to the first chip", async ({ page }) => {
+    await icon(page, "nature").focus();
+    await page.keyboard.press("Enter");
+    await expect(card(page)).toBeVisible();
+    await expect(chip(page, "trees")).toBeFocused();
+    await page.keyboard.press("Space");
+    await expect(chip(page, "trees")).toHaveAttribute("aria-pressed", "false");
+    await expect(chip(page, "trees")).toBeFocused();
+    await icon(page, "food").focus();
+    await page.keyboard.press("Space");
+    await expect(card(page)).toHaveAttribute("data-rail-peek", "food");
+    await expect(chip(page, "pubs")).toBeFocused();
+  });
+
+  test("the card starts closed again after opening a place and coming Back", async ({ page }) => {
+    await icon(page, "nature").click();
+    await expect(card(page)).toBeVisible();
+    await page.locator("#inspectorBody .nearest-item").first().evaluate((el) => el.click());
+    await expect(page.locator("#inspectorBody .filter-rail")).toHaveCount(0);
+    await page.locator(".nav-back").click();
+    await expect(rail(page)).toBeVisible();
+    await expect(card(page)).toHaveCount(0);
+    await expect(page.locator('#inspectorBody .rail-ico[aria-expanded="true"]')).toHaveCount(0);
+  });
+
+  test("the Nearby tab closes an open card", async ({ page }) => {
+    await icon(page, "transport").click();
+    await expect(card(page)).toBeVisible();
+    await page.locator("#nearbyToggle").click();
+    await expect(card(page)).toHaveCount(0);
+    await expect(page.locator('#inspectorBody .rail-ico[aria-expanded="true"]')).toHaveCount(0);
+  });
+
+  test("a /nearby/<group>/ landing opens that group's card and a subcategory landing opens its group's", async ({ page }) => {
+    await setup(page, "/nearby/food/");
+    await expect(card(page)).toHaveAttribute("data-rail-peek", "food");
+    await expect(icon(page, "food")).toHaveAttribute("aria-expanded", "true");
+    await expect(cardCount(page)).toHaveText("4 of 4 shown");
+    await setup(page, "/nearby/cafes/");
+    await expect(card(page)).toHaveAttribute("data-rail-peek", "food");
+    await expect(chip(page, "cafes")).toHaveAttribute("aria-pressed", "true");
+    await expect(chip(page, "pubs")).toHaveAttribute("aria-pressed", "false");
+    await expect(cardCount(page)).toHaveText("1 of 4 shown");
+    await expect(page.locator("#inspectorTitle")).toHaveText("Nearby Cafés");
+    // Using a chip is a save: the address moves to plain Nearby, and the card stays.
+    await chip(page, "pubs").click();
+    await expect(page).toHaveURL(/\/nearby(?:\?radius=30)?$/);
+    await expect(card(page)).toHaveAttribute("data-rail-peek", "food");
+  });
+
+  test("holding a group icon opens Map setup at that group without opening its card", async ({ page }) => {
+    const before = await savedFilters(page);
+    await holdIcon(page, "transport");
+    await expect(page.locator("#onboardingOverlay .onboarding-step-title")).toHaveText("Transport");
+    await expect(page.locator("#onboardingOverlay .onboarding-chip")).toHaveCount(4);
+    await expect(card(page)).toHaveCount(0);
+    expect(await savedFilters(page)).toEqual(before);
+  });
+
+  test("a long hold on an icon selects no text", async ({ page }) => {
+    await holdIcon(page, "food");
+    expect(await page.evaluate(() => window.getSelection().toString())).toBe("");
+    expect(await icon(page, "food").evaluate((el) => getComputedStyle(el).userSelect)).toBe("none");
+  });
+
+  for (const reducedMotion of ["reduce", "no-preference"]) {
+    test(`a location update keeps the open card and the focus inside it (${reducedMotion})`, async ({ page, context }) => {
+      await page.emulateMedia({ reducedMotion });
+      await icon(page, "nature").click();
+      await expect(card(page)).toBeVisible();
+      await waitForUiToSettle(page);
+      await chip(page, "trees").focus();
+      await page.evaluate(() => { window.__focusedChip = document.activeElement; });
+      const previous = await page.locator("#inspectorBody .nearest-list").innerHTML();
+      await context.setGeolocation({ ...FOREST_LOCATION, latitude: FOREST_LOCATION.latitude + 0.0003 });
+      await expect.poll(() => page.locator("#inspectorBody .nearest-list").innerHTML()).not.toBe(previous);
+      await waitForUiToSettle(page);
+      await expect(card(page)).toBeVisible();
+      await expect(chip(page, "trees")).toBeFocused();
+      expect(await page.evaluate(() => window.__focusedChip === document.activeElement && window.__focusedChip.isConnected)).toBe(true);
+    });
+  }
+
+  test("scrolling the list down closes the card and a focused chip hands focus to its icon", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 600 });
+    await icon(page, "nature").click();
+    await chip(page, "trees").focus();
+    await waitForUiToSettle(page);
+    await page.evaluate(() => {
+      const scroller = document.querySelector(".inspector-scroll");
+      // Make sure there is room to scroll, whatever the data returns.
+      const spacer = document.createElement("div");
+      spacer.id = "scrollSpacer";
+      spacer.style.height = "2000px";
+      document.getElementById("inspectorBody").appendChild(spacer);
+      scroller.scrollTop = 120;
+    });
+    await expect(card(page)).toHaveCount(0);
+    await expect(icon(page, "nature")).toBeFocused();
+  });
+
+  test("chip, switch and close targets are at least 44px tall", async ({ page }) => {
+    await icon(page, "food").click();
+    const heights = await page.evaluate(() => Array.from(
+      document.querySelectorAll("#inspectorBody .rail-peek .rail-chip, #inspectorBody .rail-switch, #inspectorBody .rail-peek-x"),
+      (el) => el.getBoundingClientRect().height,
+    ));
+    expect(heights.length).toBeGreaterThan(5);
+    for (const height of heights) expect(height).toBeGreaterThanOrEqual(44);
+  });
+
+  test("the card count and caption are persistent live regions updated in place", async ({ page }) => {
+    await icon(page, "nature").click();
+    await page.evaluate(() => {
+      window.__liveCount = document.querySelector("#inspectorBody .rail-peek-count");
+      window.__liveCaption = document.querySelector("#inspectorBody .rail-caption");
+    });
+    await expect(cardCount(page)).toHaveAttribute("aria-live", "polite");
+    await expect(page.locator("#inspectorBody .rail-caption")).toHaveAttribute("aria-live", "polite");
+    await chip(page, "ponds_streams").click();
+    await expect(cardCount(page)).toHaveText("3 of 3 shown");
+    await icon(page, "food").click();
+    await expect(cardCount(page)).toHaveText("1 of 4 shown");
+    await card(page).getByRole("button", { name: "Close Food categories" }).click();
+    await expect(card(page)).toHaveCount(0);
+    expect(await page.evaluate(() => window.__liveCount === document.querySelector("#inspectorBody .rail-peek-count")
+      && window.__liveCaption === document.querySelector("#inspectorBody .rail-caption"))).toBe(true);
+  });
+
+  // The default for this suite is reduced motion: the card then appears at once, without a slide.
+  test("with reduced motion the card opens and closes without moving the list", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await icon(page, "food").click();
+    await expect(card(page)).toBeVisible();
+    const moving = await page.evaluate(() => {
+      const list = document.querySelector("#inspectorBody .nearest-list, #inspectorBody .rail-meta");
+      return getComputedStyle(list).transform;
+    });
+    expect(moving).toBe("none");
+    expect(await page.evaluate(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true })
+      .some((anim) => (anim.effect && anim.effect.getKeyframes().some((frame) => frame.transform || frame.clipPath))))).toBe(false);
+    await card(page).getByRole("button", { name: "Close Food categories" }).click();
+    await expect(card(page)).toHaveCount(0);
+  });
+
+  test("snapshot: Nearby category strip, rest", async ({ page }) => {
+    await waitForUiToSettle(page);
+    await expect(icon(page, "nature")).toHaveAttribute("aria-expanded", "false");
+    await expect(page.locator("#inspector")).toHaveScreenshot("nearby-category-strip-rest.png");
+  });
+
+  test("snapshot: Nearby category strip, card open with the group on", async ({ page }) => {
+    await seedFilters(page, ["trees", "cows", "ponds_streams"]);
+    await setup(page, "/nearby");
+    await icon(page, "nature").click();
+    await expect(groupSwitch(page)).toHaveAttribute("aria-checked", "true");
+    await waitForUiToSettle(page);
+    await expect(page.locator("#inspector")).toHaveScreenshot("nearby-category-strip-card-group-on.png");
+  });
+
+  test("snapshot: Nearby category strip, card open with the group off", async ({ page }) => {
+    await icon(page, "transport").click();
+    await expect(groupSwitch(page)).toHaveAttribute("aria-checked", "false");
+    await expect(cardCount(page)).toHaveText("0 of 4 shown");
+    await waitForUiToSettle(page);
+    await expect(page.locator("#inspector")).toHaveScreenshot("nearby-category-strip-card-group-off.png");
+  });
+
+  test("snapshot: Nearby category strip, one subcategory selected", async ({ page }) => {
+    await seedFilters(page, ["cafes"]);
+    await setup(page, "/nearby");
+    await icon(page, "food").click();
+    await expect(cardCount(page)).toHaveText("1 of 4 shown");
+    await waitForUiToSettle(page);
+    await expect(page.locator("#inspector")).toHaveScreenshot("nearby-category-strip-one-subcategory.png");
+  });
+
+  test("snapshot: Nearby category strip, Everything selected", async ({ page }) => {
+    await showAll(page);
+    await icon(page, "nature").click();
+    await expect(cardCount(page)).toHaveText("Everything shown");
+    await waitForUiToSettle(page);
+    await expect(page.locator("#inspector")).toHaveScreenshot("nearby-category-strip-everything.png");
+  });
+
+  test("snapshot: Nearby category strip, keyboard focus in the card", async ({ page }) => {
+    await icon(page, "food").focus();
+    await page.keyboard.press("Enter");
+    await expect(chip(page, "pubs")).toBeFocused();
+    await expect(chip(page, "pubs")).toHaveCSS("outline-style", "solid");
+    await waitForUiToSettle(page);
+    await expect(page.locator("#inspector")).toHaveScreenshot("nearby-category-strip-keyboard-focus.png");
+  });
+});
+
+// Motion enabled: the card grows out of its icon and the list below moves with it as one piece.
+test.describe("Nearby category strip motion", () => {
+  test.use({ contextOptions: { reducedMotion: "no-preference" } });
+
+  test.beforeEach(async ({ page }) => {
+    await page.route("**/api/community/overlay", (route) => route.abort("failed"));
+    await setup(page, "/nearby");
+    await expect(rail(page)).toBeVisible();
+    await waitForUiToSettle(page);
+  });
+
+  /** Samples, inside the page, where the rail's meta row sits on every frame until `done` says stop. */
+  async function sampleMetaTop(page, trigger) {
+    await page.evaluate(() => {
+      const meta = document.querySelector("#inspectorBody .rail-meta");
+      window.__tops = [meta.getBoundingClientRect().top];
+      window.__sampling = true;
+      const tick = () => {
+        window.__tops.push(document.querySelector("#inspectorBody .rail-meta").getBoundingClientRect().top);
+        if (window.__sampling) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    await trigger();
+    await page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length === 0);
+    await waitForFrames(page, 3);
+    return page.evaluate(() => { window.__sampling = false; return window.__tops; });
+  }
+
+  test("opening a card moves the list and meta row down in one continuous glide, never in a step", async ({ page }) => {
+    const tops = await sampleMetaTop(page, () => icon(page, "food").click());
+    const start = tops[0];
+    const end = tops[tops.length - 1];
+    expect(end - start, "the card made room").toBeGreaterThan(80);
+    const jumps = tops.slice(1).map((top, index) => Math.abs(top - tops[index]));
+    expect(Math.max(...jumps), "no frame jumps by most of the move").toBeLessThan((end - start) * 0.6);
+    expect(tops.filter((top) => top > start + 2 && top < end - 2).length, "frames in between").toBeGreaterThanOrEqual(3);
+    for (const top of tops) expect(top).toBeLessThanOrEqual(end + 0.5);
+  });
+
+  test("closing a card moves everything back up in one continuous glide", async ({ page }) => {
+    await icon(page, "food").click();
+    await waitForUiToSettle(page);
+    const tops = await sampleMetaTop(page, () => icon(page, "food").click());
+    const start = tops[0];
+    const end = tops[tops.length - 1];
+    expect(start - end).toBeGreaterThan(80);
+    expect(tops.filter((top) => top < start - 2 && top > end + 2).length).toBeGreaterThanOrEqual(3);
+    await expect(card(page)).toHaveCount(0);
+  });
+
+  test("switching groups morphs the card height by the difference instead of snapping", async ({ page }) => {
+    await icon(page, "food").click();
+    await waitForUiToSettle(page);
+    // Food's four chips take two rows; Events has one chip: the card gets a row shorter.
+    const shrink = await sampleMetaTop(page, () => icon(page, "events").click());
+    expect(shrink[0] - shrink[shrink.length - 1]).toBeGreaterThan(30);
+    expect(shrink.filter((top) => top < shrink[0] - 2 && top > shrink[shrink.length - 1] + 2).length, "frames in between").toBeGreaterThanOrEqual(2);
+    await expect(card(page)).toHaveAttribute("data-rail-peek", "events");
+    // And back: a row taller.
+    const grow = await sampleMetaTop(page, () => icon(page, "food").click());
+    expect(grow[grow.length - 1] - grow[0]).toBeGreaterThan(30);
+    expect(grow.filter((top) => top > grow[0] + 2 && top < grow[grow.length - 1] - 2).length, "frames in between").toBeGreaterThanOrEqual(2);
+    await expect(card(page)).toHaveAttribute("data-rail-peek", "food");
+  });
+
+  test("rapid taps settle on the last state with nothing left animating or held", async ({ page }) => {
+    await icon(page, "nature").click();
+    await icon(page, "food").click();
+    await icon(page, "food").click();
+    await icon(page, "transport").click();
+    await icon(page, "transport").click();
+    await icon(page, "stories").click();
+    await expect(card(page)).toHaveAttribute("data-rail-peek", "stories");
+    await page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length === 0);
+    const held = await page.evaluate(() => ({
+      minHeight: document.querySelector("#inspectorBody .rail-peek-wrap").style.minHeight,
+      leaving: document.querySelectorAll("#inspectorBody .rail-peek-chips.is-leaving").length,
+      chipRows: document.querySelectorAll("#inspectorBody .rail-peek-chips").length,
+    }));
+    expect(held).toEqual({ minHeight: "", leaving: 0, chipRows: 1 });
+    await icon(page, "stories").click();
+    await expect(card(page)).toHaveCount(0);
+    await page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length === 0);
+    expect(await page.evaluate(() => getComputedStyle(document.querySelector("#inspectorBody .rail-meta")).transform)).toBe("none");
+  });
+
+  test("a chip tap during the card's own animation still saves and settles open", async ({ page }) => {
+    await icon(page, "nature").click();
+    await chip(page, "ponds_streams").click();
+    await expect(chip(page, "ponds_streams")).toHaveAttribute("aria-pressed", "true");
+    await page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length === 0);
+    await expect(card(page)).toBeVisible();
+    await expect(cardCount(page)).toHaveText("3 of 3 shown");
+  });
+
+  test("the open-icon indicator slides to the newly opened icon", async ({ page }) => {
+    await icon(page, "nature").click();
+    await waitForUiToSettle(page);
+    const xOf = (key) => page.evaluate((railKey) => {
+      const r = document.querySelector(`#inspectorBody .rail-ico[data-rail-key="${railKey}"]`).getBoundingClientRect();
+      return r.left + r.width / 2;
+    }, key);
+    const indicatorX = () => page.evaluate(() => {
+      const r = document.querySelector("#inspectorBody .rail-ind").getBoundingClientRect();
+      return r.left + r.width / 2;
+    });
+    expect(await indicatorX()).toBeCloseTo(await xOf("nature"), 0);
+    await page.evaluate(() => {
+      window.__indicator = [];
+      const tick = () => {
+        window.__indicator.push(document.querySelector("#inspectorBody .rail-ind").getBoundingClientRect().left);
+        if (window.__indicatorRun) requestAnimationFrame(tick);
+      };
+      window.__indicatorRun = true;
+      requestAnimationFrame(tick);
+    });
+    await icon(page, "transport").click();
+    await page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length === 0);
+    const samples = await page.evaluate(() => { window.__indicatorRun = false; return window.__indicator; });
+    expect(await indicatorX()).toBeCloseTo(await xOf("transport"), 0);
+    const first = samples[0];
+    const last = samples[samples.length - 1];
+    expect(samples.filter((x) => x > first + 2 && x < last - 2).length, "indicator passes between the two icons").toBeGreaterThanOrEqual(2);
+  });
+});

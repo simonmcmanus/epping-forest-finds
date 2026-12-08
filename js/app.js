@@ -2382,27 +2382,6 @@ function stepZoomChase(dtMs) {
   });
 }
 
-function attachNearbyRailScrollHints(root = els.inspectorBody) {
-  if (!root?.querySelectorAll) return;
-  for (const row of root.querySelectorAll(".filter-rail .rail-pills")) {
-    if (row.dataset.scrollHintsAttached !== "true") {
-      row.addEventListener("scroll", () => updateNearbyRailScrollHint(row), { passive: true });
-      row.dataset.scrollHintsAttached = "true";
-    }
-    updateNearbyRailScrollHint(row);
-  }
-}
-
-function updateNearbyRailScrollHint(row) {
-  if (!row) return;
-  const rail = row.closest(".filter-rail");
-  if (!rail) return;
-  const maxScrollLeft = row.scrollWidth - row.clientWidth;
-  const isScrollable = maxScrollLeft > 6;
-  rail.classList.toggle("has-left-overflow", isScrollable && row.scrollLeft > 2);
-  rail.classList.toggle("has-right-overflow", isScrollable && row.scrollLeft < maxScrollLeft - 2);
-}
-
 function prefersReducedMotion() {
   return Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 }
@@ -3404,16 +3383,21 @@ function renderNearestItemsWithBeyondLabel(entries) {
   return `${renderNearestItemsHtml(inRadius)}${label}${renderNearestItemsHtml(beyond)}`;
 }
 
-// The filter rail at the top of every Nearby view: one toggle pill per category. The plain /nearby screen
-// shows top-level groups; a /nearby/<category> landing shows that group's subcategories. A pill
-// adds or removes its category from the current (ephemeral) filter set in place -- no screen
-// slide -- so the reader can keep tapping round. It replaces the old /nearby/<slug> breadcrumb
-// chips; generate-find-pages.js still server-renders anchor chips
-// for crawlers and no-JS visitors, and the first render after boot swaps them for this.
-// Set by a rail tap so the next selectOverview() patches the rail and list in place rather than
-// rebuilding the body, which is what lets pills glide and rows animate individually.
+// The category rail at the top of every Nearby view (spec-data-rendering.md "Nearby filter rail"): a strip of
+// one round icon per group and, under it, a peek card for the open group. Tapping an icon opens (or closes)
+// that group's card and never changes the filter set; the card holds a switch for the whole group and one
+// chip per subcategory, and those save the set in place -- no screen slide -- so the reader can keep
+// tapping round. generate-find-pages.js still server-renders anchor chips for crawlers and no-JS
+// visitors, and the first render after boot swaps them for this (swapStaticChipsForRail).
+// Set by a filter save so the next selectOverview() patches the rail and list in place rather than
+// rebuilding the body, which is what lets rows animate individually and keeps the rail node (and focus).
 let railPatchPending = false;
 
+const RAIL_HINT = "Tap a group to see what's inside";
+
+// The group whose card is open. state.nearbyRailGroupKey is undefined until the reader acts, which
+// reads the landing page's own group from the path (a /nearby/<group>/ or /nearby/<subcategory>/ arrival
+// opens that group's card); null is "no card"; a key is that group's card.
 function nearbyRailGroup() {
   if (state.nearbyRailGroupKey !== undefined) {
     return state.nearbyRailGroupKey ? FILTER_GROUPS_BY_KEY.get(state.nearbyRailGroupKey) || null : null;
@@ -3427,16 +3411,13 @@ function nearbyRailGroup() {
   return subfilter ? FILTER_GROUPS_BY_KEY.get(subfilter.groupKey) : null;
 }
 
-function railItems() {
+// Pins the card shown now, so a save that moves a landing to plain /nearby does not close it.
+function pinRailGroup() {
   const group = nearbyRailGroup();
-  if (group) {
-    return group.subfilters.map((subfilter) => ({
-      key: subfilter.key,
-      label: subfilter.label,
-      icon: subfilter.icon,
-      filterKeys: [subfilter.key],
-    }));
-  }
+  state.nearbyRailGroupKey = group ? group.key : null;
+}
+
+function railItems() {
   return FILTER_GROUPS.map((groupDefinition) => ({
     key: groupDefinition.key,
     label: groupDefinition.label,
@@ -3445,15 +3426,10 @@ function railItems() {
   }));
 }
 
-function railItemIsActive(item) {
-  const active = new Set(state.overviewFilters);
-  return item.filterKeys.some((key) => active.has(key));
-}
-
 // The categories the rail treats as chosen. A set covering every category is the URL-driven
 // "show all" state (?filters=false), which reads as nothing chosen so the first tap narrows to
-// that one. An empty set is also an explicit show-everything state after the reader switches off
-// their last pill; keeping it empty matters because it lets that pill visibly unselect.
+// that one. An empty set is also an explicit show-everything state; keeping it empty matters
+// because it lets Everything read as the one pressed control.
 function railSelection() {
   const chosen = state.overviewFilters.filter((key) => FILTER_SUBFILTERS_BY_KEY.has(key));
   return chosen.length >= FILTER_SUBFILTERS.length ? [] : chosen;
@@ -3463,43 +3439,66 @@ function railPillKeys() {
   return railItems().map((item) => item.key);
 }
 
-// The category a rail pill stands for, for holding it open in map setup: a group pill is its own
-// group, a subcategory pill is its parent group. The Everything pill is not a category.
+// The category a rail icon stands for, for holding it open in map setup. Everything is not a category.
 function railPillGroupKey(key) {
   const group = FILTER_GROUPS_BY_KEY.get(key);
-  if (group) return group.key;
-  const subfilter = FILTER_SUBFILTERS_BY_KEY.get(key);
-  return subfilter ? subfilter.groupKey : null;
+  return group ? group.key : null;
 }
 
-// The group pill that is on says how many of its subcategories are on ("2/3"), so the reader can
-// see how much of the group they have chosen without opening it. A subcategory pill is one
-// category, so it keeps the plain tick.
+// The set a chip or group switch saves. `chosen` is railSelection() (empty is Everything), `keys` the
+// subcategories the control stands for (one for a chip, a whole group for the switch). From Everything a
+// press narrows to just those; otherwise it toggles them literally within the current set -- off when they
+// are all in it, on otherwise. Switching the last category off selects Everything, never an empty set.
+function railNextFilters(chosen, keys) {
+  const current = new Set(chosen);
+  let next;
+  if (current.size === 0) {
+    next = keys.slice();
+  } else {
+    const turnOff = keys.every((key) => current.has(key));
+    keys.forEach((key) => (turnOff ? current.delete(key) : current.add(key)));
+    next = Array.from(current);
+  }
+  return next.length > 0 ? next : Array.from(ALL_OVERVIEW_FILTER_KEYS);
+}
+
+function railChipHtml(subfilter, on) {
+  return `<button class="rail-chip${on ? " is-on" : ""}" type="button" data-rail-sub="${subfilter.key}" aria-pressed="${on}">${appIconHtml(subfilter.icon)}<span>${escapeHtml(subfilter.label)}</span></button>`;
+}
+
+function railPeekCountText(group, shown, everything) {
+  return everything ? "Everything shown" : `${shown} of ${group.subfilters.length} shown`;
+}
+
+// The strip, the card shell (always present, hidden while no group is open, so its live count is one
+// persistent node) and the meta row. Every state is a different rendering of this one structure, so the
+// rail can be patched in place (patchRail, js/inspector.js) instead of rebuilt.
 function filterRailHtml() {
-  const allOn = railSelection().length === 0;
-  const allStatus = `<span class="rail-check" aria-hidden="true">${allOn ? "✓" : ""}</span>`;
-  const allPill = `<button class="rail-pill rail-pill--all${allOn ? " is-on" : ""}" type="button" data-rail-key="all-nearby" aria-pressed="${allOn}">${appIconHtml("nearby")}<span>Everything</span>${allStatus}</button>`;
-  const groupLevel = !nearbyRailGroup();
-  const activeKeys = new Set(state.overviewFilters);
-  const pills = railItems().map((item) => {
-    const on = railItemIsActive(item);
-    if (groupLevel) {
-      const shown = item.filterKeys.filter((key) => activeKeys.has(key)).length;
-      const total = item.filterKeys.length;
-      // The count is always shown, so "0/4" reads on a group that is off too, and the tick slot is
-      // always reserved. Both are present in every state, so the pill keeps one width when it is
-      // switched on or off; the tabular figures keep "0/4" and "4/4" the same width.
-      const count = `<span class="rail-count${on ? "" : " is-off"}" aria-hidden="true">${shown}/${total}</span>`;
-      const status = `${count}<span class="rail-check" aria-hidden="true">${on ? "✓" : ""}</span>`;
-      const label = `${escapeHtml(item.label)}: ${shown} of ${total} categories shown`;
-      return `<button class="rail-pill${on ? " is-on" : ""}" type="button" data-rail-key="${item.key}" aria-pressed="${on}" aria-label="${label}" title="Hold to choose ${escapeHtml(item.label)} categories">${appIconHtml(item.icon)}<span>${escapeHtml(item.label)}</span>${status}</button>`;
-    }
-    const status = `<span class="rail-check" aria-hidden="true">${on ? "✓" : ""}</span>`;
-    return `<button class="rail-pill${on ? " is-on" : ""}" type="button" data-rail-key="${item.key}" aria-pressed="${on}">${appIconHtml(item.icon)}<span>${escapeHtml(item.label)}</span>${status}</button>`;
+  const chosenKeys = railSelection();
+  const chosen = new Set(chosenKeys);
+  const everything = chosenKeys.length === 0;
+  const open = nearbyRailGroup();
+  const icons = railItems().map((item) => {
+    const shown = item.filterKeys.filter((key) => chosen.has(key)).length;
+    const on = !everything && shown > 0;
+    const isOpen = Boolean(open) && open.key === item.key;
+    const label = escapeHtml(item.label);
+    const name = everything ? `${label}: showing everything` : `${label}: ${shown} of ${item.filterKeys.length} categories shown`;
+    const badge = on ? `<span class="rail-ico-n" aria-hidden="true"><span class="rail-n-val">${shown}</span></span>` : "";
+    return `<button class="rail-ico${on ? " is-on" : ""}${isOpen ? " is-open" : ""}" type="button" data-rail-key="${item.key}" aria-pressed="${on}" aria-expanded="${isOpen}" aria-controls="railPeek" aria-label="${name}" title="${label} · hold to choose categories"><span class="rail-ico-disc">${appIconHtml(item.icon)}${badge}</span></button>`;
   }).join("");
-  return `<nav class="filter-rail" aria-label="Filter nearby places">` +
-    `<div class="rail-pills">${pills}${allPill}</div>` +
-    `</nav>`;
+  const shownInOpen = open ? open.subfilters.filter((subfilter) => chosen.has(subfilter.key)).length : 0;
+  const groupOn = Boolean(open) && !everything && shownInOpen === open.subfilters.length;
+  const openLabel = open ? escapeHtml(open.label) : "";
+  const peek = `<div class="rail-peek-wrap" id="railPeek"><div class="rail-peek" role="group" aria-labelledby="railPeekTitle" data-rail-peek="${open ? open.key : ""}"${open ? "" : " hidden"}>` +
+    `<div class="rail-peek-head"><span class="rail-peek-title" id="railPeekTitle">${open ? `${appIconHtml(open.icon)}<b>${openLabel}</b>` : ""}</span>` +
+    `<span class="rail-peek-count" aria-live="polite">${open ? railPeekCountText(open, shownInOpen, everything) : ""}</span>` +
+    `<button class="rail-switch${groupOn ? " is-on" : ""}" type="button" role="switch" aria-checked="${groupOn}" aria-label="Show all ${openLabel}" data-rail-act="group-switch"><span class="rail-switch-knob" aria-hidden="true"></span></button>` +
+    `<button class="rail-peek-x" type="button" data-rail-act="peek-close" aria-label="Close ${openLabel} categories"><span aria-hidden="true">×</span></button></div>` +
+    `<div class="rail-peek-chips">${open ? open.subfilters.map((subfilter) => railChipHtml(subfilter, !everything && chosen.has(subfilter.key))).join("") : ""}</div></div></div>`;
+  const meta = `<div class="rail-meta"><span class="rail-caption" aria-live="polite">${open ? "" : RAIL_HINT}</span>` +
+    `<button class="rail-link rail-link--all${everything ? " is-on" : ""}" type="button" data-rail-key="all-nearby" aria-pressed="${everything}">Everything</button></div>`;
+  return `<nav class="filter-rail" aria-label="Filter nearby places"><div class="rail-strip">${icons}<span class="rail-ind" aria-hidden="true"></span></div>${peek}${meta}</nav>`;
 }
 
 // Where the address bar points after a rail pick: plain /nearby. A pick saves the filter set, so there is
@@ -3540,39 +3539,83 @@ function applyStagedFilterSet(stagedFilters) {
   return true;
 }
 
-function toggleRailFilter(key) {
-  if (key === "all-nearby") {
-    if (typeof navigator.vibrate === "function") navigator.vibrate(8);
-    const displayedGroup = nearbyRailGroup();
-    state.nearbyRailGroupKey = displayedGroup ? displayedGroup.key : null;
-    saveFilterSet(Array.from(ALL_OVERVIEW_FILTER_KEYS), { railTap: true });
-    return;
-  }
-  const displayedGroup = nearbyRailGroup();
-  const item = railItems().find((candidate) => candidate.key === key);
-  if (!item) return;
-  state.nearbyRailGroupKey = displayedGroup ? displayedGroup.key : null;
-  // The tap edits what is shown on screen. On a category landing that is the landing's own category set;
-  // elsewhere it is the current set. Either way the result is saved.
-  const current = new Set(state.overviewFilters.filter((filterKey) => FILTER_SUBFILTERS_BY_KEY.has(filterKey)));
-  const showingAll = current.size === 0 || current.size >= FILTER_SUBFILTERS.length;
-  // The tapped pill toggles within that set: off if any of its categories is in it, on otherwise.
-  const active = item.filterKeys.some((filterKey) => current.has(filterKey));
-  let next;
-  if (showingAll) {
-    next = item.filterKeys.slice();
-  } else if (active) {
-    item.filterKeys.forEach((filterKey) => current.delete(filterKey));
-    next = Array.from(current);
-  } else {
-    item.filterKeys.forEach((filterKey) => current.add(filterKey));
-    next = Array.from(current);
-  }
-  // Un-pressing the last pill selects Everything rather than saving an empty set. The Everything pill
-  // then shows as pressed, and the list stays populated.
-  if (next.length === 0) next = Array.from(ALL_OVERVIEW_FILTER_KEYS);
+function railHaptic() {
   if (typeof navigator.vibrate === "function") navigator.vibrate(8);
-  saveFilterSet(next, { railTap: true });
+}
+
+// Everything: every category on. Pressed on a landing it still shows the landing's own group card.
+function selectRailEverything() {
+  railHaptic();
+  pinRailGroup();
+  saveFilterSet(Array.from(ALL_OVERVIEW_FILTER_KEYS), { railTap: true });
+}
+
+// A chip in the open card flips one subcategory; the card's switch flips its whole group. Both save through
+// the same path as any rail change, and both keep the card open.
+function toggleRailSubfilter(subKey) {
+  if (!FILTER_SUBFILTERS_BY_KEY.has(subKey)) return;
+  railHaptic();
+  pinRailGroup();
+  saveFilterSet(railNextFilters(railSelection(), [subKey]), { railTap: true });
+}
+
+function toggleRailGroupSwitch(groupKey) {
+  const group = FILTER_GROUPS_BY_KEY.get(groupKey);
+  if (!group) return;
+  railHaptic();
+  pinRailGroup();
+  saveFilterSet(railNextFilters(railSelection(), group.subfilters.map((subfilter) => subfilter.key)), { railTap: true });
+}
+
+function railNavElement() {
+  return els.inspectorBody ? els.inspectorBody.querySelector(".filter-rail:not(.nearby-category-nav)") : null;
+}
+
+// Patches the live rail to the current state without touching the filter set (opening, closing or
+// switching a card), then re-keys the list so the next refresh does not mistake the card for a change.
+function repaintRail({ animate = true } = {}) {
+  const nav = railNavElement();
+  if (!nav) return;
+  const tpl = document.createElement("template");
+  tpl.innerHTML = filterRailHtml();
+  const fresh = tpl.content.querySelector(".filter-rail");
+  if (fresh) patchRail(nav, fresh, { animate });
+  if (!_serverRenderedNearbyList) _overviewListKey = overviewListKeyOf(overviewNearestListHtml());
+}
+
+function railIconFor(groupKey) {
+  const nav = railNavElement();
+  return nav ? nav.querySelector(`.rail-ico[data-rail-key="${groupKey}"]`) : null;
+}
+
+// A tap on a group icon opens that group's card, switches the open card to it, or closes it when it is the
+// open one. It is a change of what the rail shows, not of what the list shows. Keyboard activation also
+// moves focus to the card's first chip, so the keyboard reader lands where the choices are.
+function toggleRailPeek(groupKey, { viaKeyboard = false } = {}) {
+  if (!FILTER_GROUPS_BY_KEY.has(groupKey)) return;
+  const open = nearbyRailGroup();
+  state.nearbyRailGroupKey = open && open.key === groupKey ? null : groupKey;
+  repaintRail({ animate: true });
+  if (viaKeyboard && state.nearbyRailGroupKey) {
+    const chip = els.inspectorBody.querySelector(".rail-peek .rail-chip");
+    if (chip) chip.focus({ preventScroll: true });
+  }
+}
+
+// Closes the open card. Focus that was inside it goes to the group's icon first (closing hides what held it,
+// which would otherwise drop focus to the page); `always` also takes focus there when it was elsewhere.
+function closeRailPeek({ always = true } = {}) {
+  const open = nearbyRailGroup();
+  if (!open) return;
+  const nav = railNavElement();
+  const card = nav && nav.querySelector(".rail-peek");
+  const inside = Boolean(card && card.contains(document.activeElement));
+  if (always || inside) {
+    const icon = railIconFor(open.key);
+    if (icon) icon.focus({ preventScroll: true });
+  }
+  state.nearbyRailGroupKey = null;
+  repaintRail({ animate: true });
 }
 
 function overviewCategoryContentHtml(content) {

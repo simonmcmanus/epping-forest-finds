@@ -1046,6 +1046,7 @@ function setupInteractions() {
   setupFilterPanelHandlers();
   setupSearchAndNavHandlers();
   setupRailLongPress();
+  setupRailScrollClose();
   setupMapCanvasHandlers();
 }
 
@@ -1343,11 +1344,11 @@ function handleNearestListArrowKey(event) {
   }
 }
 
-// Holding a Nearby filter-rail pill for RAIL_LONG_PRESS_MS opens the map setup dialog at that pill's
-// category (openFilterSetup in js/app.js), so a reader can change a category's subcategories
-// without tapping through the whole dialog. The hold is cancelled once the finger drifts, so
-// scrolling the rail never opens it, and the click a completed hold would send is swallowed, so the
-// pill is not also toggled. The Everything pill has no category and keeps its plain tap.
+// Holding a Nearby rail group icon for RAIL_LONG_PRESS_MS opens the map setup dialog at that group
+// (openCategorySetup in js/app.js), so a reader can change a group's subcategories without tapping
+// through the whole dialog. The hold is cancelled once the finger drifts, so scrolling the sheet never
+// opens it, and the click a completed hold would send is swallowed, so the icon is not also tapped open.
+// Everything has no group and keeps its plain tap.
 const RAIL_LONG_PRESS_MS = 450;
 const RAIL_LONG_PRESS_SLOP_PX = 10;
 const railLongPress = { timer: null, x: 0, y: 0, swallowClick: false };
@@ -1359,6 +1360,8 @@ function cancelRailLongPress() {
 
 function setupRailLongPress() {
   const railPillSelector = ".filter-rail button[data-rail-key]";
+  // Everything inside the rail: a press on any of it must not start a selection or the phone's own menu.
+  const railControlSelector = ".filter-rail button";
   // The rail is inside #inspectorBody, which is replaced whole on each screen change, so it is
   // bound by delegation.
   els.inspectorBody.addEventListener("pointerdown", (event) => {
@@ -1386,15 +1389,45 @@ function setupRailLongPress() {
   for (const type of ["pointerup", "pointercancel", "pointerleave"]) {
     els.inspectorBody.addEventListener(type, cancelRailLongPress);
   }
-  // A held pill should not open the phone's own long-press menu or start a text selection. The CSS
+  // A held icon should not open the phone's own long-press menu or start a text selection. The CSS
   // covers the browsers that honour it; cancelling selectstart also stops a selection from starting
-  // on a pill in any browser, so the press selects nothing.
+  // on a rail control in any browser, so the press selects nothing.
   els.inspectorBody.addEventListener("contextmenu", (event) => {
-    if (event.target.closest?.(railPillSelector)) event.preventDefault();
+    if (event.target.closest?.(railControlSelector)) event.preventDefault();
   });
   els.inspectorBody.addEventListener("selectstart", (event) => {
-    if (event.target.closest?.(railPillSelector)) event.preventDefault();
+    if (event.target.closest?.(railControlSelector)) event.preventDefault();
   });
+}
+
+// The list scrolling down on purpose closes the open card, so it does not sit over the rows being read.
+// Hysteresis: it takes a deliberate run of downward scrolling, and scroll events right after a card moved
+// (the layout settling, railScrollFreezeUntil in js/inspector.js) are ignored, so the card's own height
+// change can never be read as the reader scrolling. Focus that was inside the card goes to its icon.
+const railScroll = { lastTop: 0, run: 0 };
+const RAIL_SCROLL_CLOSE_RUN_PX = 12;
+const RAIL_SCROLL_CLOSE_MIN_TOP_PX = 40;
+
+function setupRailScrollClose() {
+  const scroller = els.inspector && els.inspector.querySelector(".inspector-scroll");
+  if (!scroller) return;
+  railScroll.lastTop = scroller.scrollTop;
+  scroller.addEventListener("scroll", () => {
+    const top = scroller.scrollTop;
+    const delta = top - railScroll.lastTop;
+    railScroll.lastTop = top;
+    if (performance.now() < railScrollFreezeUntil || !nearbyRailGroup() || !railNavElement()) {
+      railScroll.run = 0;
+      return;
+    }
+    if (delta !== 0 && Math.sign(delta) !== Math.sign(railScroll.run)) railScroll.run = 0;
+    railScroll.run += delta;
+    if (railScroll.run > RAIL_SCROLL_CLOSE_RUN_PX && top > RAIL_SCROLL_CLOSE_MIN_TOP_PX) {
+      railScroll.run = 0;
+      closeRailPeek({ always: false });
+      railScroll.lastTop = scroller.scrollTop;
+    }
+  }, { passive: true });
 }
 
 function setupSearchAndNavHandlers() {
@@ -1432,6 +1465,12 @@ function setupSearchAndNavHandlers() {
   });
 
   els.inspectorBody.addEventListener("keydown", (event) => {
+    // Escape inside the rail closes the open card and puts focus back on its icon.
+    if (event.key === "Escape" && event.target.closest?.(".filter-rail") && nearbyRailGroup()) {
+      event.preventDefault();
+      closeRailPeek();
+      return;
+    }
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       handleNearestListArrowKey(event);
       return;
@@ -1551,14 +1590,22 @@ function setupSearchAndNavHandlers() {
     if (nearbyMissingToggle) { openNearbyMissingForm(nearbyMissingToggle); return; }
     const resetAnchorBtn = event.target.closest("[data-action='reset-nearby-anchor']");
     if (resetAnchorBtn) { clearNearbyAnchor(); return; }
-    // Server-rendered Nearby pills are anchors. Only the hydrated button rail is an in-place
-    // toggle; leave static anchors to the ordinary internal-link handler below, including
-    // modified clicks that should open the link in a new tab.
-    const railPill = event.target.closest("button[data-rail-key]");
-    if (railPill) {
-      // A completed hold has already opened the dialog; its click must not also toggle the pill.
+    // Server-rendered Nearby pills are anchors. Only the hydrated button rail is live; leave static
+    // anchors to the ordinary internal-link handler below, including modified clicks that should open
+    // the link in a new tab.
+    const railControl = event.target.closest(".filter-rail button");
+    if (railControl) {
+      // A completed hold has already opened the dialog; its click must not also act on the icon.
       if (railLongPress.swallowClick) { railLongPress.swallowClick = false; return; }
-      toggleRailFilter(railPill.dataset.railKey);
+      const { railKey, railSub, railAct } = railControl.dataset;
+      if (railSub) toggleRailSubfilter(railSub);
+      else if (railAct === "peek-close") closeRailPeek();
+      else if (railAct === "group-switch") {
+        const open = nearbyRailGroup();
+        if (open) toggleRailGroupSwitch(open.key);
+      } else if (railKey === "all-nearby") selectRailEverything();
+      // detail is 0 for a keyboard activation (Enter or Space) and for a script, 1+ for a pointer or touch.
+      else if (railKey) toggleRailPeek(railKey, { viaKeyboard: event.detail === 0 });
       return;
     }
     const radiusToggle = event.target.closest("[data-action='toggle-radius']");

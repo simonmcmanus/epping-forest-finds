@@ -821,9 +821,11 @@ let _nearbyHoldLocating = false;
 let _nearbySkeletonTimer = null;
 
 function nearbySkeletonHtml() {
-  const pills = [64, 78, 58, 70].map((w) => `<span class="nearby-skel-pill" style="width:${w}px"></span>`).join("");
+  // The rail's resting shape: seven round group icons over the meta row (a caption and the Everything control).
+  const icons = Array.from({ length: 7 }, () => `<span class="nearby-skel-ico"></span>`).join("");
   const rows = [74, 58, 66, 52, 70, 60].map((w) => `<li><div class="nearby-skel-row"><span class="nearby-skel-icon"></span><span class="nearby-skel-lines"><span class="nearby-skel-line" style="width:${w}%"></span><span class="nearby-skel-line nearby-skel-line--short"></span></span></div></li>`).join("");
-  return `<div class="nearby-skeleton" aria-hidden="true"><div class="nearby-skel-rail">${pills}</div><ul class="nearest-list nearby-skel-list">${rows}</ul></div>`;
+  const meta = `<div class="nearby-skel-meta"><span class="nearby-skel-line nearby-skel-caption"></span><span class="nearby-skel-line nearby-skel-all"></span></div>`;
+  return `<div class="nearby-skeleton" aria-hidden="true"><div class="nearby-skel-rail"><div class="nearby-skel-strip">${icons}</div>${meta}</div><ul class="nearest-list nearby-skel-list">${rows}</ul></div>`;
 }
 
 function nearbySkeletonShowing() {
@@ -935,7 +937,7 @@ function swapStaticChipsForRail() {
   const nav = els.inspectorBody && els.inspectorBody.querySelector("nav.nearby-category-nav");
   if (!nav || typeof filterRailHtml !== "function") return;
   nav.outerHTML = filterRailHtml();
-  if (typeof attachNearbyRailScrollHints === "function") attachNearbyRailScrollHints();
+  railAfterInsert();
 }
 
 function selectOverview(animate = false) {
@@ -1012,7 +1014,7 @@ function selectOverview(animate = false) {
   nearbyCueSettle();
   const nearestSummary = `${listHtml}${nearbyMissingToggleHtml()}`;
   els.inspectorType.textContent = overviewHeadingText();
-  const listKey = listHtml.replace(/<span class="walk-time">[^<]*<\/span>/, "");
+  const listKey = overviewListKeyOf(listHtml);
 
   if (!animate && listKey === _overviewListKey && els.inspectorBody?.querySelector(".walk-time")) {
     const walkTimeEl = els.inspectorBody.querySelector(".walk-time");
@@ -1033,7 +1035,6 @@ function selectOverview(animate = false) {
       updateOverviewDirectionArrows();
       hydrateOverviewBusStopDirections();
       animateNearestItemReorder(previousNearestPositions);
-      if (typeof attachNearbyRailScrollHints === "function") attachNearbyRailScrollHints();
     }, { preserveScroll });
   }
   // A category landing path is already the user's navigation target.  Nearby is re-rendered
@@ -1044,29 +1045,42 @@ function selectOverview(animate = false) {
   if (!filterKeysFromFindPath(window.location.pathname).length) syncHashFromSelection();
 }
 
-// A filter-rail tap changes which places show, not which screen the reader is on, so the panel
-// does not slide. The rail's pills are kept (and glide to their new slots, new ones pop in), and
-// the list is merged by place: rows that stay keep their node and slide to their new position,
-// new rows step in one after another, rows that go fade out from where they were. Returns false
-// (caller rebuilds the body the ordinary way) only when the old body has no rail to keep, e.g. the
-// first tap on a server-rendered landing.
-function patchOverviewBody(html, keep = null) {
+// The list's identity for "did anything change": its markup without the live walk-time chips.
+function overviewListKeyOf(listHtml) {
+  return listHtml.replace(/<span class="walk-time">[^<]*<\/span>/, "");
+}
+
+// A filter-rail change alters which places show, not which screen the reader is on, so the panel
+// does not slide. The rail node is kept and patched (patchRail), and the list is merged by place: rows that
+// stay keep their node and slide to their new position, new rows step in one after another, rows that go
+// fade out from where they were. `motion: false` (a GPS or heading refresh, or reduced motion) keeps the rail
+// node too, so an open card and the focus inside it survive, but swaps the list without animating. Returns
+// false (caller rebuilds the body the ordinary way) only when the old body has no live rail to keep, e.g. the
+// first render over a skeleton.
+function patchOverviewBody(html, keep = null, { motion = true } = {}) {
   const body = els.inspectorBody;
-  const oldRail = body && body.querySelector(".filter-rail");
-  if (!oldRail || prefersReducedMotion()) return false;
+  const oldRail = body && body.querySelector(".filter-rail:not(.nearby-category-nav)");
+  if (!oldRail || !oldRail.querySelector(".rail-peek-wrap")) return false;
   const tpl = document.createElement("template");
   tpl.innerHTML = html;
   const newRail = tpl.content.querySelector(".filter-rail");
   if (!newRail) return false;
+  const listMotion = motion && !prefersReducedMotion();
+  // Rows swapped under the reader can clamp or anchor the scroll offset; that is not a scroll gesture.
+  railScrollFreezeUntil = performance.now() + RAIL_SETTLE_MS;
 
+  const scroll = els.inspector && els.inspector.querySelector(".inspector-scroll");
+  const scrollTop = scroll ? scroll.scrollTop : 0;
   const keyOf = (li) => nearestItemDomKey(li.querySelector("[data-overview-type][data-overview-key]"));
   const oldItems = new Map();
-  body.querySelectorAll('.nearest-list > li:not([aria-hidden="true"])').forEach((li) => {
-    const key = keyOf(li);
-    if (key) oldItems.set(key, { el: li, top: li.getBoundingClientRect().top, width: li.offsetWidth });
-  });
+  if (listMotion) {
+    body.querySelectorAll('.nearest-list > li:not([aria-hidden="true"])').forEach((li) => {
+      const key = keyOf(li);
+      if (key) oldItems.set(key, { el: li, top: li.getBoundingClientRect().top, width: li.offsetWidth });
+    });
+  }
 
-  patchRailPills(oldRail, newRail);
+  patchRail(oldRail, newRail, { animate: motion });
 
   // Everything after the rail (results heading, notices, list) is replaced; the rows are carried
   // across by place below so they are not rebuilt.
@@ -1074,6 +1088,10 @@ function patchOverviewBody(html, keep = null) {
   Array.from(tpl.content.childNodes).forEach((node) => {
     if (node !== newRail) body.insertBefore(node, keep);
   });
+  if (!listMotion) {
+    if (scroll) scroll.scrollTop = scrollTop;
+    return true;
+  }
 
   const list = body.querySelector(".nearest-list");
   if (!list) {
@@ -1085,55 +1103,304 @@ function patchOverviewBody(html, keep = null) {
   return true;
 }
 
-function patchRailPills(oldRail, newRail) {
-  const oldPills = oldRail.querySelector(".rail-pills");
-  const newPills = newRail.querySelector(".rail-pills");
-  const scrollLeft = oldPills.scrollLeft;
-  const first = new Map();
-  oldPills.querySelectorAll("[data-rail-key]").forEach((el) => {
-    const r = el.getBoundingClientRect();
-    first.set(el.dataset.railKey, [r.left, r.top]);
-  });
-  const existing = new Map(Array.from(oldPills.querySelectorAll("[data-rail-key]"), (el) => [el.dataset.railKey, el]));
-  const entering = [];
-  for (const next of Array.from(newPills.children)) {
-    const key = next.dataset.railKey;
-    let el = existing.get(key);
-    if (el) {
-      const wasOn = el.classList.contains("is-on");
-      el.classList.toggle("is-on", next.classList.contains("is-on"));
-      el.innerHTML = next.innerHTML;
-      if (wasOn !== el.classList.contains("is-on")) {
-        if (typeof prefersReducedMotion !== "function" || !prefersReducedMotion()) {
-          const restingShadow = getComputedStyle(el).boxShadow;
-          el.animate([
-            { boxShadow: restingShadow },
-            { boxShadow: "0 0 0 3px rgba(81, 128, 91, 0.18)", offset: 0.55 },
-            { boxShadow: restingShadow },
-          ], { duration: 320, easing: "ease-out" });
-        }
-      }
-      el.setAttribute("aria-pressed", next.getAttribute("aria-pressed"));
-      existing.delete(key);
-    } else {
-      el = next;
-      entering.push(el);
-    }
-    oldPills.appendChild(el);
+// ---- Nearby rail motion --------------------------------------------------------------------------------
+// The card grows out of its icon and the rows below glide with it. Layout is never animated: the card's
+// space is claimed at once and what the reader sees is clipped back to it (the rail's clip-path) while the
+// meta row and everything after the rail ride a translateY by the same amount, with the same duration and
+// easing, so the whole sheet moves as one piece. Only transform, opacity and clip-path run per frame.
+const RAIL_EASE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
+const RAIL_OPEN_MS = 300;
+const RAIL_CLOSE_MS = 220;
+const RAIL_SWITCH_MS = 280;
+const RAIL_STAGGER_MS = 25;
+const RAIL_FADE_MS = 140;
+const RAIL_SETTLE_MS = 300;
+// Scroll events until this time are the layout settling after a card move, not the reader (nav.js).
+let railScrollFreezeUntil = 0;
+// One in-flight card move per rail: { anims, hold, meta, finish }.
+const _railMotion = new WeakMap();
+let _railResizeObserver = null;
+
+function railFollowers(nav) {
+  const followers = [];
+  const meta = nav.querySelector(".rail-meta");
+  if (meta) followers.push(meta);
+  for (let node = nav.nextElementSibling; node; node = node.nextElementSibling) followers.push(node);
+  return followers;
+}
+
+function railIndex(nav, key) {
+  return Array.from(nav.querySelectorAll(".rail-ico")).findIndex((icon) => icon.dataset.railKey === key);
+}
+
+// Puts the open-icon indicator under the open icon. It slides between icons; reappearing after a close it
+// starts in place and fades in.
+function placeRailIndicator(nav, { slide = false } = {}) {
+  const ind = nav.querySelector(".rail-ind");
+  if (!ind) return;
+  const open = nav.querySelector(".rail-ico.is-open");
+  if (!open) {
+    ind.classList.remove("is-shown");
+    return;
   }
-  existing.forEach((el) => el.remove());
-  // A toggle is an in-place edit, so never take horizontal control away from someone who has
-  // deliberately scrolled the rail. The browser clamps this if the new row is shorter.
-  oldPills.scrollLeft = scrollLeft;
-  oldPills.querySelectorAll("[data-rail-key]").forEach((el) => {
-    const was = first.get(el.dataset.railKey);
-    if (!was) return;
-    const now = el.getBoundingClientRect();
-    const dx = was[0] - now.left;
-    const dy = was[1] - now.top;
-    if (dx || dy) el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration: 220, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" });
+  const x = open.offsetLeft + open.offsetWidth / 2 - ind.offsetWidth / 2;
+  const y = open.offsetTop + open.offsetHeight - ind.offsetHeight - 1;
+  const next = `translate(${x}px, ${y}px)`;
+  const wasShown = ind.classList.contains("is-shown");
+  const from = slide && wasShown ? getComputedStyle(ind).transform : null;
+  ind.style.transform = next;
+  ind.classList.add("is-shown");
+  if (from && from !== "none" && from !== getComputedStyle(ind).transform) {
+    ind.animate([{ transform: from }, { transform: next }], { duration: RAIL_SWITCH_MS, easing: RAIL_EASE });
+  }
+}
+
+// Called wherever a rail has just been inserted (first render, a rebuilt body, the static swap): the
+// indicator needs layout to find its icon, and again whenever the strip is resized or re-wrapped.
+function railAfterInsert() {
+  const nav = els.inspectorBody && els.inspectorBody.querySelector(".filter-rail:not(.nearby-category-nav)");
+  if (!nav) return;
+  placeRailIndicator(nav);
+  if (typeof ResizeObserver !== "function") return;
+  if (!_railResizeObserver) {
+    _railResizeObserver = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const owner = entry.target.closest(".filter-rail");
+        if (owner && !_railMotion.has(owner)) placeRailIndicator(owner);
+      }
+    });
+  }
+  _railResizeObserver.disconnect();
+  const strip = nav.querySelector(".rail-strip");
+  if (strip) _railResizeObserver.observe(strip);
+}
+
+// One count badge changes: the old digit slides out as the new one slides in.
+function syncRailBadge(icon, next, motion) {
+  const disc = icon.querySelector(".rail-ico-disc");
+  const oldBadge = disc.querySelector(".rail-ico-n");
+  const newBadge = next.querySelector(".rail-ico-n");
+  if (!oldBadge && !newBadge) return;
+  if (!oldBadge) {
+    const badge = newBadge.cloneNode(true);
+    disc.appendChild(badge);
+    if (motion) badge.animate([{ opacity: 0, transform: "scale(0.4)" }, { opacity: 1, transform: "none" }], { duration: 200, easing: RAIL_EASE });
+    return;
+  }
+  if (!newBadge) {
+    if (motion) {
+      const ghost = oldBadge.cloneNode(true);
+      disc.appendChild(ghost);
+      ghost.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(0.4)" }], { duration: 160, easing: RAIL_EASE })
+        .finished.then(() => ghost.remove(), () => ghost.remove());
+    }
+    oldBadge.remove();
+    return;
+  }
+  const value = oldBadge.querySelector(".rail-n-val");
+  const text = newBadge.textContent;
+  if (value.textContent === text) return;
+  if (motion) {
+    const ghost = value.cloneNode(true);
+    ghost.classList.add("is-ghost");
+    oldBadge.appendChild(ghost);
+    ghost.animate([{ transform: "none", opacity: 1 }, { transform: "translateY(-70%)", opacity: 0 }], { duration: 200, easing: RAIL_EASE })
+      .finished.then(() => ghost.remove(), () => ghost.remove());
+    value.animate([{ transform: "translateY(70%)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 200, easing: RAIL_EASE });
+  }
+  value.textContent = text;
+}
+
+function setTextIfChanged(node, text) {
+  if (node && node.textContent !== text) node.textContent = text;
+}
+
+function copyAttributes(target, source, names) {
+  for (const name of names) {
+    const value = source.getAttribute(name);
+    if (value === null) target.removeAttribute(name);
+    else if (target.getAttribute(name) !== value) target.setAttribute(name, value);
+  }
+}
+
+// The card's live parts for the same open group: counts, switch and chip states, edited in place so the
+// nodes (and any focus on them) stay.
+function syncRailPeekContents(card, next) {
+  setTextIfChanged(card.querySelector(".rail-peek-count"), next.querySelector(".rail-peek-count").textContent);
+  const sw = card.querySelector(".rail-switch");
+  const nextSw = next.querySelector(".rail-switch");
+  sw.className = nextSw.className;
+  copyAttributes(sw, nextSw, ["aria-checked", "aria-label"]);
+  const nextChips = new Map(Array.from(next.querySelectorAll(".rail-chip"), (chip) => [chip.dataset.railSub, chip]));
+  card.querySelectorAll(".rail-chip").forEach((chip) => {
+    const fresh = nextChips.get(chip.dataset.railSub);
+    if (!fresh) return;
+    chip.className = fresh.className;
+    copyAttributes(chip, fresh, ["aria-pressed"]);
   });
-  entering.forEach((el) => el.animate([{ opacity: 0, transform: "scale(0.7)" }, { opacity: 1, transform: "none" }], { duration: 240, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" }));
+}
+
+// The card as `next` describes it (a different group, or shown/hidden), no animation.
+function applyRailPeekState(card, next) {
+  card.hidden = next.hidden;
+  card.dataset.railPeek = next.dataset.railPeek;
+  card.querySelector(".rail-peek-title").innerHTML = next.querySelector(".rail-peek-title").innerHTML;
+  card.querySelector(".rail-peek-chips").innerHTML = next.querySelector(".rail-peek-chips").innerHTML;
+  copyAttributes(card.querySelector(".rail-peek-x"), next.querySelector(".rail-peek-x"), ["aria-label"]);
+  syncRailPeekContents(card, next);
+}
+
+function paintOf(el) {
+  const style = getComputedStyle(el);
+  return { opacity: style.opacity, transform: style.transform === "none" ? "none" : style.transform };
+}
+
+// Moves the card from its current state to the one `fresh` describes. Interrupting a move in flight
+// starts from where the reader sees it; a repeat of the state already on its way leaves the move running.
+function syncRailPeek(nav, fresh, { animate }) {
+  const wrap = nav.querySelector(".rail-peek-wrap");
+  const card = wrap.querySelector(".rail-peek");
+  const next = fresh.querySelector(".rail-peek");
+  const fromKey = card.dataset.railPeek;
+  const toKey = next.dataset.railPeek;
+  if (fromKey === toKey) {
+    if (toKey) syncRailPeekContents(card, next);
+    return;
+  }
+  const reduced = prefersReducedMotion();
+  const live = _railMotion.get(nav);
+  let from = 0;
+  let carry = null;
+  if (animate && !reduced) {
+    if (live) {
+      from = live.extentNow();
+      carry = paintOf(card);
+    } else {
+      from = wrap.offsetHeight;
+    }
+  }
+  if (live) live.finish();
+  if (!animate || reduced) {
+    applyRailPeekState(card, next);
+    if (animate && toKey) card.animate([{ opacity: 0 }, { opacity: 1 }], { duration: RAIL_FADE_MS, easing: "ease-out" });
+    return;
+  }
+
+  const opening = !fromKey;
+  const closing = !toKey;
+  const switching = !opening && !closing;
+  const dir = switching ? Math.sign(railIndex(nav, toKey) - railIndex(nav, fromKey)) || 1 : 0;
+  const anims = [];
+  let leaving = null;
+  if (switching) {
+    leaving = card.querySelector(".rail-peek-chips").cloneNode(true);
+    leaving.classList.add("is-leaving");
+    leaving.setAttribute("aria-hidden", "true");
+    leaving.inert = true;
+  }
+
+  // Structure first (no frame is painted in between), then one layout read.
+  if (closing) {
+    card.dataset.railPeek = "";
+    card.inert = true;
+  } else {
+    applyRailPeekState(card, next);
+    card.inert = false;
+    if (leaving) {
+      card.classList.add("is-moving");
+      card.appendChild(leaving);
+      const chips = card.querySelector(".rail-peek-chips:not(.is-leaving)");
+      leaving.style.cssText = `position:absolute;top:${chips.offsetTop}px;left:${chips.offsetLeft}px;width:${chips.offsetWidth}px;`;
+    }
+  }
+  const natural = wrap.offsetHeight;
+  const target = closing ? 0 : natural;
+  const hold = Math.max(natural, from);
+  if (hold > natural) wrap.style.minHeight = `${hold}px`;
+  const icon = nav.querySelector(`.rail-ico[data-rail-key="${closing ? fromKey : toKey}"]`);
+  const strip = nav.querySelector(".rail-strip");
+  const originX = icon && strip ? strip.offsetLeft + icon.offsetLeft + icon.offsetWidth / 2 - card.offsetLeft : card.offsetWidth / 2;
+  const duration = opening ? RAIL_OPEN_MS : closing ? RAIL_CLOSE_MS : RAIL_SWITCH_MS;
+  const timing = { duration, easing: RAIL_EASE, fill: "both" };
+
+  const x0 = hold - from;
+  const x1 = hold - target;
+  if (x0 !== 0 || x1 !== 0) {
+    anims.push(nav.animate([{ clipPath: `inset(0 0 ${x0}px 0)` }, { clipPath: `inset(0 0 ${x1}px 0)` }], timing));
+    for (const el of railFollowers(nav)) {
+      anims.push(el.animate([{ transform: `translateY(${-x0}px)` }, { transform: `translateY(${-x1}px)` }], timing));
+    }
+  }
+  card.style.transformOrigin = `${originX}px 0`;
+  if (opening || closing) {
+    const hidden = { opacity: 0, transform: "translateY(-8px) scale(0.94)" };
+    const shown = carry || { opacity: 1, transform: "none" };
+    anims.push(card.animate(closing ? [shown, hidden] : [carry || hidden, { opacity: 1, transform: "none" }], timing));
+  }
+  if (opening) {
+    card.querySelectorAll(".rail-chip").forEach((chip, index) => {
+      anims.push(chip.animate([{ opacity: 0, transform: "translateY(8px) scale(0.9)" }, { opacity: 1, transform: "none" }],
+        { duration: duration - 60, delay: 60 + index * RAIL_STAGGER_MS, easing: RAIL_EASE, fill: "backwards" }));
+    });
+  }
+  if (switching) {
+    anims.push(leaving.animate([{ transform: "none", opacity: 1 }, { transform: `translateX(${-dir * 26}px)`, opacity: 0 }], timing));
+    anims.push(card.querySelector(".rail-peek-chips:not(.is-leaving)").animate([{ transform: `translateX(${dir * 26}px)`, opacity: 0 }, { transform: "none", opacity: 1 }], timing));
+    anims.push(card.querySelector(".rail-peek-title").animate([{ transform: `translateX(${dir * 14}px)`, opacity: 0 }, { transform: "none", opacity: 1 }], timing));
+  }
+  railScrollFreezeUntil = performance.now() + duration + 200;
+
+  const meta = nav.querySelector(".rail-meta");
+  let done = false;
+  const record = {
+    hold,
+    // The card area's extent right now: the held layout less what the follower translation is hiding.
+    extentNow() {
+      if (!meta) return target;
+      const transform = getComputedStyle(meta).transform;
+      return hold + (transform === "none" ? 0 : new DOMMatrixReadOnly(transform).m42);
+    },
+    finish() {
+      if (done) return;
+      done = true;
+      anims.forEach((anim) => anim.cancel());
+      if (leaving) leaving.remove();
+      wrap.style.minHeight = "";
+      card.style.transformOrigin = "";
+      card.classList.remove("is-moving");
+      if (closing) {
+        card.hidden = true;
+        card.inert = false;
+        card.querySelector(".rail-peek-title").innerHTML = "";
+        card.querySelector(".rail-peek-chips").innerHTML = "";
+        setTextIfChanged(card.querySelector(".rail-peek-count"), "");
+      }
+      if (_railMotion.get(nav) === record) _railMotion.delete(nav);
+    },
+  };
+  _railMotion.set(nav, record);
+  Promise.all(anims.map((anim) => anim.finished)).then(() => record.finish(), () => {});
+}
+
+// Brings the rail node already on screen to what `fresh` describes without replacing it.
+function patchRail(nav, fresh, { animate = true } = {}) {
+  const motion = animate && !prefersReducedMotion();
+  const wasOpen = nav.querySelector(".rail-ico.is-open");
+  fresh.querySelectorAll(".rail-ico").forEach((next) => {
+    const icon = nav.querySelector(`.rail-ico[data-rail-key="${next.dataset.railKey}"]`);
+    if (!icon) return;
+    icon.className = next.className;
+    copyAttributes(icon, next, ["aria-pressed", "aria-expanded", "aria-label", "title"]);
+    syncRailBadge(icon, next, motion);
+  });
+  syncRailPeek(nav, fresh, { animate });
+  placeRailIndicator(nav, { slide: motion && Boolean(wasOpen) });
+  const caption = nav.querySelector(".rail-caption");
+  setTextIfChanged(caption, fresh.querySelector(".rail-caption").textContent);
+  const all = nav.querySelector(".rail-link--all");
+  const nextAll = fresh.querySelector(".rail-link--all");
+  all.className = nextAll.className;
+  copyAttributes(all, nextAll, ["aria-pressed"]);
 }
 
 function mergeNearestList(list, oldItems, keyOf) {
@@ -1446,21 +1713,28 @@ function applyScreenTransition(direction, onDone) {
 function transitionInspectorBody(newHtml, direction, onDone, { preserveScroll = false } = {}) {
   const scroll = els.inspector && els.inspector.querySelector(".inspector-scroll");
   const scrollTop = scroll ? scroll.scrollTop : 0;
-  const oldRail = preserveScroll && els.inspectorBody.querySelector(".filter-rail .rail-pills");
-  const railScrollLeft = oldRail ? oldRail.scrollLeft : 0;
+  // GPS/heading refreshes update the current list in place: the live rail node is kept (patched, not
+  // rebuilt) so an open card and the focus inside it survive. Only screen entry starts at the top.
+  if (preserveScroll && patchOverviewBody(newHtml, null, { motion: false })) {
+    _serverRenderedNearbyList = false;
+    els.inspectorBody.removeAttribute("aria-busy");
+    if (typeof updateDocumentTitle === "function") updateDocumentTitle();
+    _transitionSnapshot = null;
+    if (onDone) onDone();
+    if (scroll) scroll.scrollTop = scrollTop;
+    return;
+  }
   // Replacing the initial Nearby content invalidates its server-rendered stand-in.
   _serverRenderedNearbyList = false;
+  railScrollFreezeUntil = performance.now() + RAIL_SETTLE_MS;
   els.inspectorBody.innerHTML = newHtml;
+  railAfterInsert();
   // A new screen in the body is not the held list: it is not "busy" (paintNearbyHold sets it again for its own).
   els.inspectorBody.removeAttribute("aria-busy");
   if (typeof updateDocumentTitle === "function") updateDocumentTitle();
   if (preserveScroll) {
-    // GPS/heading refreshes update the current list; only screen entry starts at the top.
     // Restore after hydration/reordering too, since replacing rows can clamp the offset.
     _transitionSnapshot = null;
-    // Restore the sideways category row before its overflow hints are attached.
-    const newRail = els.inspectorBody.querySelector(".filter-rail .rail-pills");
-    if (newRail) newRail.scrollLeft = railScrollLeft;
     if (onDone) onDone();
     if (scroll) scroll.scrollTop = scrollTop;
   } else {
