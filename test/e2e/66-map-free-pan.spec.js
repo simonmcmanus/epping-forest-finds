@@ -169,6 +169,10 @@ test.describe("Free pan, pins and the Nearby view", () => {
   });
 
   test("free pan leaves the walking ring, the Nearby list and the URL alone", async ({ page }) => {
+    // The "Not checked yet" cue is held back for a brand-new walker, so this walker starts with a star.
+    await page.addInitScript(() => {
+      if (!localStorage.getItem("ff-community-score-v1")) { localStorage.setItem("ff-community-score-v1", JSON.stringify({ points: 1, verified: 1, confirmed: 0, generatedAt: 1 })); localStorage.setItem("ff-community-score-at-v1", String(Date.now())); }
+    });
     const box = await openNearby(page);
     const read = () => page.evaluate(() => ({
       minutes: state.walkingDistanceMinutes,
