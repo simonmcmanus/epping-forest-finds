@@ -75,6 +75,9 @@ test("a session is read from the cookie header only when the config is set", () 
 
 test("an email address is never shown as the display name", () => {
   assert.strictEqual(auth.displayName({ name: "Sam Walker" }), "Sam Walker");
+  assert.strictEqual(auth.displayName({ name: "sam@example.com", nickname: "sam", email: "sam@example.com" }), "Walker");
+  assert.strictEqual(auth.displayName({ name: "sam@example.com", nickname: " Sam ", email: "SAM@example.com" }), "Walker");
+  assert.strictEqual(auth.displayName({ name: "sam@example.com", nickname: "Sam W", email: "sam@example.com" }), "Sam W");
   assert.strictEqual(auth.displayName({ name: "sam@example.com", nickname: "sam" }), "sam");
   assert.strictEqual(auth.displayName({ name: "sam@example.com" }), "Walker");
   assert.strictEqual(auth.displayName({}), "Walker");
@@ -454,6 +457,13 @@ test("an email-like name is still never used when a picture is present", async (
   const me = await signInWith({ name: "sam@example.com", nickname: "sam@example.com", picture: "https://img.example.test/a.png" });
   assert.strictEqual(me.name, "Walker");
   assert.strictEqual(me.picture, "https://img.example.test/a.png");
+});
+
+test("sign-in does not store the email local part as the default display name", async () => {
+  const same = await signInWith({ name: "sam@example.com", nickname: "sam", email: "sam@example.com" });
+  assert.strictEqual(same.name, "Walker");
+  const real = await signInWith({ name: "sam@example.com", nickname: "Sam W", email: "sam@example.com" });
+  assert.strictEqual(real.name, "Sam W");
 });
 
 test("callback refuses a missing code, a missing or mismatched state, an expired or forged state cookie, without calling the provider", async () => {

@@ -99,7 +99,12 @@ const readState = (event, key) => verify(parseCookies(header(event, "cookie"))[S
 
 // Providers return the email address as `name` for email logins; never show or store it.
 function displayName(user) {
-  const usable = [user.name, user.nickname].find((n) => typeof n === "string" && n.trim() && !n.includes("@"));
+  const email = typeof user.email === "string" ? user.email : "";
+  // Auth0 email logins often set nickname to the email's local part; that would leak the address, so refuse it.
+  const local = email.includes("@") ? email.slice(0, email.indexOf("@")).trim().toLowerCase() : "";
+  const usable = [user.name, user.nickname].find(
+    (n) => typeof n === "string" && n.trim() && !n.includes("@") && !(local && n.trim().toLowerCase() === local)
+  );
   return (usable || "Walker").trim().slice(0, 40);
 }
 
