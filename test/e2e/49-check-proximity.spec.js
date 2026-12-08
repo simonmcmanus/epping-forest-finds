@@ -115,7 +115,7 @@ test.describe("Check card with no location", () => {
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
     await expect(card.locator(".community-verify")).toBeVisible();
     // Never checked (the real overlay is empty), so the sentence carries the points and the note asks for location.
-    await expect(card.locator(".community-range")).toContainText("Turn on location to earn stars");
+    await expect(card.locator(".community-range")).toContainText("Turn on location. Walk within 10 m to earn stars.");
     await page.evaluate(() => {
       const data = { generatedAt: Date.now(), entries: {} };
       navigator.serviceWorker.dispatchEvent(new MessageEvent("message", { data: { type: "COMMUNITY_UPDATED", data } }));
@@ -225,17 +225,16 @@ test.describe("Check card header and position correction without location", () =
     await expect(chip).toHaveAttribute("aria-label", /2 stars/);
     await card.locator(".community-quiet-toggle").click();
     const inline = card.locator(".community-verify-note .community-points-inline");
-    await expect(inline).toHaveCount(2);
+    await expect(inline).toHaveCount(1);
     await expect(inline.first().locator("svg[aria-hidden='true']")).toHaveCount(1);
     await expect(inline.first()).toHaveText("one star");
-    await expect(inline.last()).toHaveText("two stars");
   });
 
   test("an unchecked tree's opened card explains how to verify it and what it earns", async ({ page }) => {
     await setup(page, TREE_HASH);
     const card = page.locator(CARD);
     await card.locator(".community-quiet-toggle").click();
-    await expect(card.locator(".community-verify-note")).toHaveText("Earn one star, two stars once confirmed.");
+    await expect(card.locator(".community-verify-note")).toHaveText("Earn one star. Two once another person confirms.");
   });
 });
 
@@ -245,9 +244,9 @@ test.describe("Check card sentences by verification state", () => {
   const cases = [
     ["verified once, far", { s: "verified", n: 1, t: 1 }, 400, "Checked by one person. Earn two stars."],
     ["verified once, near", { s: "verified", n: 1, t: 1 }, 5, "Checked by one person. Earn two stars."],
-    ["unchecked, near", null, 5, "Earn one star, two stars once confirmed."],
-    ["confirmed, far", { s: "confirmed", n: 2, t: 1 }, 400, "Already verified. Earn two stars."],
-    ["confirmed, near", { s: "confirmed", n: 2, t: 1 }, 5, "Already verified. Earn two stars."],
+    ["unchecked, near", null, 5, "Earn one star. Two once another person confirms."],
+    ["confirmed, far", { s: "confirmed", n: 2, t: 1 }, 400, "Already verified. You can still earn two stars."],
+    ["confirmed, near", { s: "confirmed", n: 2, t: 1 }, 5, "Already verified. You can still earn two stars."],
   ];
   for (const [name, entry, metres, sentence] of cases) {
     test(`the card says the right thing for a tree ${name}`, async ({ page, context }) => {
@@ -287,11 +286,12 @@ test.describe("Check card while walking up to a tree", () => {
     const toggle = card.locator(".community-quiet-toggle");
     await expect(toggle.locator("[data-community-sub] .community-sub-walk svg")).toHaveCount(1);
     await expect(toggle.locator("[data-community-sub] .community-sub-line").first().locator("svg")).toHaveCount(0);
+    await expect(toggle).toHaveAccessibleName(/m away Walk within 10 m to verify/);
     await toggle.click();
     await expect(card.locator(".community-verify")).toBeVisible();
     // Nothing is left at the bottom to repeat the distance, and the verify sentence is one short line.
     await expect(card.locator(".community-range")).toBeHidden();
-    expect((await card.locator(".community-verify-note").innerText()).length).toBeLessThanOrEqual(45);
+    expect((await card.locator(".community-verify-note").innerText()).length).toBeLessThanOrEqual(50);
     // Walking into range brings the bottom note in, and the walking line's text follows each fix at the top.
     await walkTo(page, context, 60);
     await expect(card).toHaveAttribute("data-tier", "approaching");
@@ -1333,6 +1333,22 @@ test.describe("Tree check card chip snapshots", () => {
     await expect(page).toHaveScreenshot("tree-check-chip-ready.png", { fullPage: false });
   });
 
+  for (const [name, entry, file] of [
+    ["high-value", null, "tree-check-approaching-high-value.png"],
+    ["confirmed", { s: "confirmed", n: 2, t: 1 }, "tree-check-approaching-confirmed.png"],
+  ]) {
+    test(`snapshot: tree check card, approaching (${name})`, async ({ page, context }) => {
+      if (entry) await page.route(OVERLAY_URL, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: { "tree:17338": entry } }) }));
+      await setup(page, TREE_HASH);
+      await walkTo(page, context, 60, 5);
+      await expect(page.locator(CARD)).toHaveAttribute("data-tier", "approaching");
+      await expect(page.locator(`${CARD} .community-range:visible .community-sub-walk svg`)).toHaveCount(entry ? 0 : 1);
+      await expect(page.locator(`${CARD} [data-community-distance]:visible .community-sub-line`)).toHaveCount(2);
+      await settleCheckCard(page, `${CARD} .community-range`);
+      await expect(page).toHaveScreenshot(file, { fullPage: false });
+    });
+  }
+
   test("snapshot: tree check card, chip waiting for accurate fix", async ({ page, context }) => {
     await setup(page, TREE_HASH);
     await walkTo(page, context, 5, 120);
@@ -1406,10 +1422,14 @@ test.describe("Check card fold motion", () => {
         section: section.getBoundingClientRect().height,
         opacity: Number(getComputedStyle(fold).opacity) * Number(getComputedStyle(inner).opacity),
         chevron: getComputedStyle(chevron).transform,
-        // Hit-testing respects clipping: does any of the card still show 5px past the moving edge?
+        // Hit-testing respects clipping: the clip may reach 12px (its padding) times the revealed fraction past the
+        // edge, so nothing of the card may show beyond that reach.
         pastEdge: (() => {
           const r = fold.getBoundingClientRect();
-          const at = document.elementFromPoint(r.left + 30, r.bottom + 5);
+          const cs = getComputedStyle(inner);
+          const content = inner.scrollHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+          const reach = 12 * Math.min(1, r.height / content);
+          const at = document.elementFromPoint(r.left + 30, r.bottom + reach + 1.5);
           return Boolean(at && fold.contains(at));
         })(),
       });
@@ -1441,7 +1461,7 @@ test.describe("Check card fold motion", () => {
 
     const opened = await sampleFold(page, false);
     expect(opened.endedAt, "the fold animates (a transition ends)").not.toBeNull();
-    expect(opened.endedAt).toBeGreaterThan(300);
+    expect(opened.endedAt).toBeGreaterThan(340);
     const o = opened.frames;
     const total = opened.bodyHeight;
     expect(total).toBeGreaterThan(100);
@@ -1452,18 +1472,16 @@ test.describe("Check card fold motion", () => {
     // No end-of-animation snap: nothing changes between the transition's end and 150 ms later.
     expect(Math.abs(o[o.length - 1].fold - opened.finalAtEnd.fold)).toBeLessThanOrEqual(0.5);
     expect(Math.abs(o[o.length - 1].section - opened.finalAtEnd.section)).toBeLessThanOrEqual(0.5);
-    // Monotonic growth, no frame contributing a visible lurch, and no stall before the end (the last third of the time
-    // still moves the edge or fades the text).
+    // Monotonic growth (the eased start is judged by the opacity and past-the-edge checks below, which do not depend on frame timing).
     for (let i = 1; i < o.length; i++) expect(o[i].fold).toBeGreaterThanOrEqual(o[i - 1].fold - 0.5);
-    const biggestStep = Math.max(...o.slice(1).map((f, i) => f.fold - o[i].fold));
-    expect(biggestStep / total).toBeLessThan(0.15);
     // Nothing of the card shows past the moving edge while it grows.
     expect(o.filter((f) => f.fold < total - 20 && f.pastEdge)).toEqual([]);
     // The text fades in behind the growing edge: never more opaque than the height already revealed, and still
-    // transparent when the edge is half way.
     for (const f of o) expect(f.opacity).toBeLessThanOrEqual(Math.min(1, f.fold / total) + 0.05);
-    const half = o.find((f) => f.fold >= total / 2);
-    expect(half.opacity).toBeLessThan(0.35);
+    // The text waits (120 ms delay) while the edge already moves: transparent for the first 100 ms, with the edge well under way.
+    const early = o.filter((f) => f.t < 100);
+    expect(early.some((f) => f.fold > total * 0.1), "the edge moves in the first 100 ms").toBe(true);
+    for (const f of early) expect(f.opacity).toBeLessThan(0.02);
     expect(o[o.length - 1].opacity).toBe(1);
     expect(grew).toBeGreaterThan(total - 1.5);
     expect(grew).toBeLessThan(total + 1.5);

@@ -1001,15 +1001,18 @@ function communityPointsWords(n) {
 // "confirmed") and the walker's tier. Within range ("near") the walking instruction is dropped; otherwise (far,
 // approaching) it states the 10 m rule. The numbers come from COMMUNITY_POINTS and agree with the range note and chip.
 function communityHighValueNote(highValue, tier = "", html = false) {
-  const text = communityHighValueNoteText(highValue, tier);
+  const text = communityHighValueNoteText(highValue);
   return html ? communityStarPointsHtml(escapeHtml(text)) : text;
 }
 
-function communityHighValueNoteText(highValue, _tier = "") {
+function communityHighValueNoteText(highValue) {
   // One short line for every tier: where the walker stands is said by the range line, so this only says what verifying is worth.
-  if (highValue === "unchecked") return `Earn ${communityPointsWords(COMMUNITY_POINTS.verify)}, ${communityPointsWords(communityMaxVerifyPoints())} once confirmed.`;
+  if (highValue === "unchecked") {
+    const [more] = communityPointsWords(communityMaxVerifyPoints()).split(" ");
+    return `Earn ${communityPointsWords(COMMUNITY_POINTS.verify)}. ${more[0].toUpperCase()}${more.slice(1)} once another person confirms.`;
+  }
   if (highValue === "second") return `Checked by one person. Earn ${communityPointsWords(communityVerifyPoints("second"))}.`;
-  if (highValue === "confirmed") return `Already verified. Earn ${communityPointsWords(communityVerifyPoints("second"))}.`;
+  if (highValue === "confirmed") return `Already verified. You can still earn ${communityPointsWords(communityVerifyPoints("second"))}.`;
   return "";
 }
 
@@ -1043,7 +1046,7 @@ function communityRangeNoteText(status, rangeState, adventure, highValue, payout
   if (highValue && !adventure && (!status || status === "VERIFIED")) {
     if (rangeState === "near") return `You're within ${COMMUNITY_NEAR_METRES} m of this tree`;
     if (rangeState === "far") return ""; // the distance and the walking instruction carry it (communityDistanceHtml)
-    if (rangeState === "none") return `Turn on location to earn ${POINTS_CURRENCY.plural}`;
+    if (rangeState === "none") return `Turn on location. Walk within ${COMMUNITY_NEAR_METRES} m to earn ${POINTS_CURRENCY.plural}.`;
   }
   return communityPointsText(status, rangeState, adventure, highValue, payout);
 }

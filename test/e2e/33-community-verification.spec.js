@@ -1515,7 +1515,7 @@ test.describe("Reporting from too far away", () => {
 
   test("with no location a never-checked tree asks for location rather than quoting points", async ({ page }) => {
     await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
-    await expect(page.locator(".community-range")).toContainText("Turn on location to earn stars");
+    await expect(page.locator(".community-range")).toContainText("Turn on location. Walk within 10 m to earn stars.");
     await openCheck(page);
     await page.click("[data-action='community-report'][data-status='VERIFIED']");
     // A check returns to Nearby; the browser's back goes to the tree again.
