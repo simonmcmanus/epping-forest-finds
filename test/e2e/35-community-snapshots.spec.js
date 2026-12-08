@@ -416,6 +416,10 @@ test.describe("Community screen snapshots", () => {
     await expect(page.locator("#communityLog .community-skel-rows")).toBeVisible();
     await expect(page.locator(".community-log-item")).toHaveCount(0);
     await expect(page.locator("#communityAccount")).toBeVisible();
+    // While who is signed in is unknown the card shows its shimmering line and the back-up-with-a-code section, not a Sign in link.
+    await expect(page.locator("#communityAccount .community-skel-text")).toBeVisible();
+    await expect(page.locator("#communityAccount")).toContainText("Or back up with a code instead");
+    await expect(page.locator("#communityAccount").getByRole("link", { name: "Sign in" })).toHaveCount(0);
     await settle(page);
     await expect(page.locator("#communityAccount")).toHaveScreenshot("community-account-card-loading.png", { animations: "disabled" });
   });

@@ -1712,7 +1712,7 @@ test.describe("Reported clue on Nearby list rows", () => {
     await expect(treeRow(page).locator(CLUE)).toContainText("Verified by you");
   });
 
-  test("tapping Verify on a tree's detail screen and going Back shows the community clue on its Nearby row", async ({ page }) => {
+  test("tapping Verify on a tree's detail screen returns to Nearby and shows the community clue on its row", async ({ page }) => {
     await page.route(REPORT_URL, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) }));
     await seedLocal(page, {});
     await setup(page, "/nearby");
@@ -1939,6 +1939,7 @@ test.describe("Reported clue on Nearby list rows", () => {
       expect(otherKey, "Nearby lists a second tree").toBeTruthy();
       const otherRow = page.locator(`.nearest-item[data-overview-type="tree"][data-overview-key="${otherKey}"]`);
       const target = await otherRow.locator(CLUE).getAttribute("data-community-clue-target");
+      // Seeds the stored record to prove the row styling for a verified tree; the Verify flow is covered by the Verify test above.
       await page.evaluate((t) => {
         communityWriteLocal({ ...communityReadLocal(), [t]: { id: "v", status: "VERIFIED", ts: Date.now() } });
         communityRefreshStatusSlots();

@@ -159,6 +159,8 @@ test.describe("Free pan, heading-up snapshot", () => {
     expect(await page.evaluate(() => navigationMapRotationDegrees())).toBe(-90);
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
+    // Not mid heading-up entry animation: that frame depends on timing.
+    await page.waitForFunction(() => state.headingUpEntryAnim == null && state.compassAnimationFrame == null);
     await expect(page).toHaveScreenshot("map-free-pan-heading-up.png", { fullPage: false });
   });
 });

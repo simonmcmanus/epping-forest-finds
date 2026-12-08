@@ -89,6 +89,7 @@ test.describe("Settings screen", () => {
     await setWalkSlider(page, await page.locator("#settingsWalkMins").getAttribute("min"));
     await expect(page.locator("#settingsWalkMinsFloorNote")).toBeVisible();
     await expect(page.locator("#settingsWalkMinsFloorNote")).toContainText("This is as close as it gets");
+    await page.locator("#settingsWalkMinsFloorNote").scrollIntoViewIfNeeded();
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     // Same masks as the plain settings snapshot: a random tester id and a version that moves each release.
