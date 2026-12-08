@@ -412,6 +412,8 @@ const state = {
   renderedNavigationHeading: null,
   headingUpEntryAnim: null,
   headingUpEntryFitPending: false, // the first heading arrived mid camera move: the first fit after it lands animates once
+  selectedBasisPhase: null, // 0..1 progress of the selected camera basis toward its target (selectedBasisWeight)
+  selectedBasisAt: null,
   headingUpEntryFitWaitSince: null, // when the pending fit first found a camera move in flight (bounds its per-frame redraws)
   // GPS fix recorded the moment the tab was last hidden, so recoverStalledCompass can tell
   // a phone that was actually carried somewhere from one that was simply put down --
@@ -6657,17 +6659,41 @@ function headingUpEasingOut() {
     && Number.isFinite(state.renderedNavigationHeading);
 }
 
-// How much of the selected-navigation camera basis is still in force: 1 while the heading is live with a place
-// selected, 0 with none of it, and while the map eases back to north-up after the heading was lost it runs from 1
-// down to 0 on the rotation's own ease. Whatever the basis feeds that is drawn every frame (the tilt's perspective
-// distance, tiltAvailableAheadCssPx) is blended by it, so losing the heading is one continuous move rather than a
-// rotation easing while the camera distance steps on the first frame and again on the last.
-function selectedBasisWeight() {
-  if (selectedNavigationHeadingUpActive()) return 1;
-  if (!headingUpEasingOut() || !state.userLocation || !selectedCompassTarget()) return 0;
-  const anim = state.headingUpEntryAnim;
-  const progress = clamp((performance.now() - anim.startTime) / anim.duration, 0, 1);
-  return 1 - headingUpEntryEase(progress);
+// How much of the selected-navigation camera basis is in force: 1 while the heading is live with a place selected,
+// 0 otherwise. It is state that eases toward that target (advanceSelectedBasis, once per frame in
+// prepareCanvasForDraw) rather than the target itself, so whatever the basis feeds that is drawn every frame (the
+// tilt's perspective distance, tiltAvailableAheadCssPx) moves in one continuous ease from wherever it was: when
+// the first heading arrives with a place selected, when it is lost, when it returns mid-exit, or when the
+// selection is cleared or changed mid-ease. A phase 0..1 runs at a fixed rate and the weight is its smootherstep,
+// so a reversal part-way continues from the current weight with no step. useFinalBrowseState callers (the fit's
+// destination) get the target. Nothing runs once the phase has reached the target.
+const SELECTED_BASIS_EASE_MS = HEADING_UP_ENTRY_ANIMATION_MS;
+
+function selectedBasisTarget() {
+  return selectedNavigationHeadingUpActive() ? 1 : 0;
+}
+
+function selectedBasisWeight(useFinalBrowseState = false) {
+  if (useFinalBrowseState) return selectedBasisTarget();
+  const phase = state.selectedBasisPhase;
+  return phase == null ? selectedBasisTarget() : headingUpEntryEase(phase);
+}
+
+function advanceSelectedBasis() {
+  const target = selectedBasisTarget();
+  const now = performance.now();
+  const last = state.selectedBasisAt;
+  state.selectedBasisAt = now;
+  const visible = typeof document === "undefined" || document.visibilityState !== "hidden";
+  if (state.selectedBasisPhase == null || last == null || !visible || prefersReducedMotion()) {
+    state.selectedBasisPhase = target;
+    return;
+  }
+  const phase = state.selectedBasisPhase;
+  if (phase === target) return;
+  const step = Math.max(0, now - last) / SELECTED_BASIS_EASE_MS;
+  state.selectedBasisPhase = target > phase ? Math.min(target, phase + step) : Math.max(target, phase - step);
+  if (state.selectedBasisPhase !== target) requestDraw();
 }
 
 // The map is drawn heading-up: the live heading is trusted, or the map is still easing back from it.
@@ -6757,6 +6783,7 @@ function prepareCanvasForDraw() {
   _nearbyRenderOriginCache = undefined;
   _flatProjectionEpoch++;
   clearHeadingUpCanvasTransform();
+  advanceSelectedBasis();
   reconcileFreePan();
   consumePendingHeadingUpEntryFit();
   // A browse-origin slide is driven from here rather than by moveCamera: the camera

@@ -171,8 +171,8 @@ function tiltRampedAnchor(isSelected, useFinalBrowseState = false) {
 // what it draws each frame has to match that frame's own (still-blending) anchor, not where
 // the anchor will eventually land.
 function tiltAvailableAheadCssPx(useFinalBrowseState = false) {
-  // Easing out of heading-up with a place selected (selectedBasisWeight): blend the two bases on the rotation's ease.
-  const weight = selectedBasisWeight();
+  // The selected and Nearby bases are blended by the eased weight (selectedBasisWeight), so the camera distance never steps.
+  const weight = selectedBasisWeight(useFinalBrowseState);
   if (weight > 0 && weight < 1) {
     const selected = tiltAvailableAheadCssPxFor(true, useFinalBrowseState);
     const unselected = tiltAvailableAheadCssPxFor(false, useFinalBrowseState);

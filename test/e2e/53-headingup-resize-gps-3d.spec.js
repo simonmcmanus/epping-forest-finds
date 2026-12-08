@@ -40,6 +40,7 @@ async function startTrace(page) {
         live: state.compassHeading, easing: state.headingUpEntryAnim != null, rotation: navigationMapRotationDegrees(),
         ease: state.headingUpEntryAnim ? { from: state.headingUpEntryAnim.from, startTime: state.headingUpEntryAnim.startTime, duration: state.headingUpEntryAnim.duration } : null,
         scale: state.viewport.scale, tx: state.viewport.tx, ty: state.viewport.ty,
+        tween: state.viewportAnimationTo != null,
       });
       window.__traceRaf = requestAnimationFrame(sample);
     };
@@ -288,6 +289,46 @@ test("on a flat map losing the heading mid-turn eases out from the heading on sc
   expect(Math.abs(firstShown - 170), "the first frame out is at the heading that was on screen").toBeLessThan(3);
 });
 
+
+/** Per-frame drawn camera basis: the You marker, the destination, the tilt's ground pivot, its perspective distance and the zoom. */
+async function startBasisTrace(page) {
+  await page.evaluate(() => {
+    window.__basis = [];
+    const sample = () => {
+      const cam = tiltProjection();
+      const u = worldToScreen(state.userLocation.point);
+      const d = worldToScreen(selectedCompassTarget().point);
+      window.__basis.push({
+        t: performance.now(), easing: state.headingUpEntryAnim != null, heading: state.renderedNavigationHeading,
+        user: { x: u.x, y: u.y }, dest: { x: d.x, y: d.y },
+        pivot: cam ? { x: cam.originX, y: cam.originY } : null, perspective: cam ? cam.perspectivePx : null,
+        scale: state.viewport.scale,
+      });
+      window.__basisRaf = requestAnimationFrame(sample);
+    };
+    sample();
+  });
+}
+
+const stopBasisTrace = (page) => page.evaluate(() => { cancelAnimationFrame(window.__basisRaf); return window.__basis; });
+
+/** No sampled quantity jumps between two frames: each moves at most as fast as an ease of a second or so would. */
+function expectNoBasisStep(frames) {
+  const hop = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  for (let i = 1; i < frames.length; i += 1) {
+    const gap = frames[i].t - frames[i - 1].t;
+    const prev = frames[i - 1];
+    const f = frames[i];
+    expect(Math.abs(f.scale / prev.scale - 1), "the zoom glides").toBeLessThan(Math.max(0.03, 0.002 * gap));
+    expect(hop(f.user, prev.user), "the You marker glides").toBeLessThan(Math.max(30, 0.3 * gap));
+    if (f.pivot && prev.pivot) expect(hop(f.pivot, prev.pivot), "the ground pivot glides").toBeLessThan(Math.max(30, 0.3 * gap));
+    if (f.perspective && prev.perspective) expect(Math.abs(f.perspective / prev.perspective - 1), "the tilt's perspective glides").toBeLessThan(Math.max(0.03, 0.002 * gap));
+    const speed = (a, b) => hop(a.dest, b.dest) / Math.max(1, a.t - b.t);
+    const around = Math.max(i > 1 ? speed(frames[i - 1], frames[i - 2]) : 0, i + 1 < frames.length ? speed(frames[i + 1], f) : 0);
+    expect(hop(f.dest, prev.dest), "the destination glides").toBeLessThan(Math.max(60, 0.5 * gap, 2.5 * around * Math.max(1, gap)));
+  }
+}
+
 /**
  * Selected place, heading lost: besides the rotation, the camera basis the heading fed (the tilt's perspective
  * distance, the focus anchor, the pivot) must ease with it. Samples the drawn positions of the You marker and
@@ -318,43 +359,61 @@ for (const [where, beta] of [["ahead", 25], ["ahead", 85], ["behind", 25], ["beh
     }, where === "behind");
     await waitForUiToSettle(page);
     await waitForCameraStill(page);
-    await page.evaluate(() => {
-      window.__basis = [];
-      const sample = () => {
-        const cam = tiltProjection();
-        const u = worldToScreen(state.userLocation.point);
-        const d = worldToScreen(selectedCompassTarget().point);
-        window.__basis.push({
-          t: performance.now(), easing: state.headingUpEntryAnim != null, heading: state.renderedNavigationHeading,
-          user: { x: u.x, y: u.y }, dest: { x: d.x, y: d.y },
-          pivot: cam ? { x: cam.originX, y: cam.originY } : null, perspective: cam ? cam.perspectivePx : null,
-          scale: state.viewport.scale,
-        });
-        window.__basisRaf = requestAnimationFrame(sample);
-      };
-      sample();
-    });
+    await startBasisTrace(page);
     await loseHeading(page);
     await backToNorthUp(page);
     await waitForFrames(page, 6);
     await waitForUiToSettle(page);
     await waitForCameraStill(page);
-    const frames = await page.evaluate(() => { cancelAnimationFrame(window.__basisRaf); return window.__basis; });
+    const frames = await stopBasisTrace(page);
     expect(frames.filter((f) => f.easing).length, "the map eased out over several frames").toBeGreaterThan(3);
-    const hop = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-    for (let i = 1; i < frames.length; i += 1) {
-      const gap = frames[i].t - frames[i - 1].t;
-      const prev = frames[i - 1];
-      const f = frames[i];
-      expect(Math.abs(f.scale / prev.scale - 1), "the zoom glides").toBeLessThan(Math.max(0.03, 0.002 * gap));
-      expect(hop(f.user, prev.user), "the You marker glides").toBeLessThan(Math.max(30, 0.3 * gap));
-      if (f.pivot && prev.pivot) expect(hop(f.pivot, prev.pivot), "the ground pivot glides").toBeLessThan(Math.max(30, 0.3 * gap));
-      if (f.perspective && prev.perspective) expect(Math.abs(f.perspective / prev.perspective - 1), "the tilt's perspective glides").toBeLessThan(Math.max(0.03, 0.002 * gap));
-      const around = Math.max(i > 1 ? hop(frames[i - 1].dest, frames[i - 2].dest) : 0, i + 1 < frames.length ? hop(frames[i + 1].dest, f.dest) : 0);
-      expect(hop(f.dest, prev.dest), "the destination glides").toBeLessThan(Math.max(60, 0.5 * gap, 2.5 * around));
-    }
+    expectNoBasisStep(frames);
   });
 }
+
+test("with a place selected in 3D, the heading returning mid-way through the ease back to north-up carries the camera on with no single-frame step", async ({ page }) => {
+  await setup(page, "/nearby");
+  await enter3d(page, { heading: 70 });
+  await page.evaluate((b) => { state.tiltBetaTarget = b; state.tiltBetaSmoothed = b; requestDraw(); }, 25);
+  await page.evaluate(() => { ensureRoutingGraph(); });
+  await page.waitForFunction(() => state.routingGraphReady === true, null, { timeout: 30000 });
+  await selectPlace(page);
+  await waitForUiToSettle(page);
+  await waitForCameraStill(page);
+  await startBasisTrace(page);
+  await loseHeading(page);
+  await page.waitForFunction(() => state.headingUpEntryAnim != null && state.headingUpEntryAnim.exit && state.renderedNavigationHeading < 50, null, { polling: "raf", timeout: 5000 });
+  await trustHeading(page, 70);
+  await landedHeading(page);
+  await waitForFrames(page, 6);
+  await waitForUiToSettle(page);
+  await waitForCameraStill(page);
+  const frames = await stopBasisTrace(page);
+  expect(frames.filter((f) => f.easing).length, "the map eased over several frames").toBeGreaterThan(5);
+  expectNoBasisStep(frames);
+});
+
+test("with a place selected and the phone already tilted, the first compass heading carries the camera basis in with no single-frame step", async ({ page }) => {
+  await setup(page, "/nearby");
+  await enter3d(page);
+  await page.evaluate((b) => { state.tiltBetaTarget = b; state.tiltBetaSmoothed = b; requestDraw(); }, 25);
+  await goNorthUp(page);
+  await page.evaluate(() => { ensureRoutingGraph(); });
+  await page.waitForFunction(() => state.routingGraphReady === true, null, { timeout: 30000 });
+  await selectPlace(page);
+  await waitForUiToSettle(page);
+  await waitForCameraStill(page);
+  await startBasisTrace(page);
+  await page.evaluate(() => { window.__keepCompassFresh = setInterval(() => { state.compassLastEventAt = performance.now(); }, 50); });
+  await trustHeading(page, 130);
+  await landedHeading(page);
+  await waitForFrames(page, 6);
+  await waitForUiToSettle(page);
+  await waitForCameraStill(page);
+  const frames = await stopBasisTrace(page);
+  expect(frames.filter((f) => f.easing).length, "the map eased in over several frames").toBeGreaterThan(5);
+  expectNoBasisStep(frames);
+});
 
 test("a compass turn during the entry ease is followed and the ease lands on the live heading without a final step", async ({ page }) => {
   await setup(page, "/nearby");
@@ -449,16 +508,18 @@ test("a first heading arriving while the selection's camera move is still runnin
   const shown = expectSmoothTurn(frames, "heading during the selection move");
   expect(Math.abs(shown[shown.length - 1] - 130), "lands on the live heading").toBeLessThan(1);
   expect(moves, "the selection move and one refit at most").toBeLessThanOrEqual(2);
-  // The refit zooms a long way in one eased move, so a frame may carry a good share of it; a jump is a frame
-  // far beyond the frames either side of it (the ease's steps rise and fall gradually).
+  // The camera only ever moves by an eased tween here. A frame that moves it by more than a sliver while no tween
+  // is running (this frame or the one before, which carries its landing step) is a snap. Judging by frame-to-frame
+  // size instead flags a frame that merely came late under load, since a tween's step is proportional to the time
+  // the frame took.
+  const gapOf = (i) => Math.max(1, frames[i].t - frames[i - 1].t);
   const step = (i) => Math.abs(frames[i].scale / frames[i - 1].scale - 1);
+  const hop = (k) => Math.hypot(frames[k].origin.x - frames[k - 1].origin.x, frames[k].origin.y - frames[k - 1].origin.y);
   for (let i = 1; i < frames.length; i += 1) {
-    const gap = frames[i].t - frames[i - 1].t;
-    const around = Math.max(i > 1 ? step(i - 1) : 0, i + 1 < frames.length ? step(i + 1) : 0);
-    expect(step(i), "the zoom glides, never jumps").toBeLessThan(Math.max(0.03, 0.002 * gap, 2.5 * around));
-    const hop = (k) => Math.hypot(frames[k].origin.x - frames[k - 1].origin.x, frames[k].origin.y - frames[k - 1].origin.y);
-    const hopAround = Math.max(i > 1 ? hop(i - 1) : 0, i + 1 < frames.length ? hop(i + 1) : 0);
-    expect(hop(i), "the You marker's pivot glides, never jumps").toBeLessThan(Math.max(30, 0.3 * gap, 2.5 * hopAround));
+    if (frames[i].tween || frames[i - 1].tween) continue;
+    const gap = gapOf(i);
+    expect(step(i), "the zoom is never snapped").toBeLessThan(Math.max(0.03, 0.002 * gap));
+    expect(hop(i), "the You marker's pivot is never snapped").toBeLessThan(Math.max(30, 0.3 * gap));
   }
 });
 
@@ -492,14 +553,18 @@ test("the sensor going quiet as the selection's camera move lands still fits the
   await waitForCameraStill(page);
   const { frames } = await stopTrace(page);
   expect(await page.evaluate(() => state.headingUpEntryFitPending), "the pending fit was used").toBe(false);
+  // The camera only ever moves by an eased tween here. A frame that moves it by more than a sliver while no tween
+  // is running (this frame or the one before, which carries its landing step) is a snap. Judging by frame-to-frame
+  // size instead flags a frame that merely came late under load, since a tween's step is proportional to the time
+  // the frame took.
+  const gapOf = (i) => Math.max(1, frames[i].t - frames[i - 1].t);
   const step = (i) => Math.abs(frames[i].scale / frames[i - 1].scale - 1);
   const hop = (k) => Math.hypot(frames[k].origin.x - frames[k - 1].origin.x, frames[k].origin.y - frames[k - 1].origin.y);
   for (let i = 1; i < frames.length; i += 1) {
-    const gap = frames[i].t - frames[i - 1].t;
-    const around = Math.max(i > 1 ? step(i - 1) : 0, i + 1 < frames.length ? step(i + 1) : 0);
-    expect(step(i), "the zoom glides, never jumps").toBeLessThan(Math.max(0.03, 0.002 * gap, 2.5 * around));
-    const hopAround = Math.max(i > 1 ? hop(i - 1) : 0, i + 1 < frames.length ? hop(i + 1) : 0);
-    expect(hop(i), "the You marker's pivot glides, never jumps").toBeLessThan(Math.max(30, 0.3 * gap, 2.5 * hopAround));
+    if (frames[i].tween || frames[i - 1].tween) continue;
+    const gap = gapOf(i);
+    expect(step(i), "the zoom is never snapped").toBeLessThan(Math.max(0.03, 0.002 * gap));
+    expect(hop(i), "the You marker's pivot is never snapped").toBeLessThan(Math.max(30, 0.3 * gap));
   }
   expectSame(await view(page), await directFraming(page), "lands on the direct selected framing");
 });

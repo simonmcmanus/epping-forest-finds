@@ -913,6 +913,8 @@ globalThis.__forestFindsTest = {
   recoverStalledCompass,
   dropCompassHeading,
   consumePendingHeadingUpEntryFit,
+  advanceSelectedBasis,
+  selectedBasisWeight,
   hasMovedSinceBackgrounding,
   pauseBackgroundedTracking,
   orientationHeadingSource,
@@ -1120,6 +1122,8 @@ function resetData(app) {
   app.state.waterFeatures = [];
   app.state.environmentFeatures = [];
   app.state.selected = null;
+  app.state.selectedBasisPhase = null;
+  app.state.selectedBasisAt = null;
   app.state.roads = [];
   app.state.nearbyAnchor = null;
   app.state.nearbyOriginTransition = null;
@@ -5439,6 +5443,42 @@ test("a heading returning mid-ease continues from the drawn heading to the new o
   app.state.headingUpEntryAnim.startTime -= app.state.headingUpEntryAnim.duration + 1;
   app.prepareCanvasForDraw();
   assert.equal(app.state.renderedNavigationHeading, 200);
+});
+
+test("the selected camera basis eases toward its target and a reversal part-way carries on from the current weight", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.selected = { type: "tree", item: { point: makePoint(app, 50, 50).point } };
+  app.state.compassHeading = null;
+  app.state.selectedBasisPhase = null;
+  app.advanceSelectedBasis();
+  assert.equal(app.selectedBasisWeight(), 0, "no heading: the Nearby basis");
+  app.state.compassHeading = 90; // the first heading arrives
+  const draws = [];
+  const original = app.swapGlobalFunction("requestDraw", () => { draws.push(1); });
+  try {
+    app.state.selectedBasisAt = app.performance.now() - 300;
+    app.advanceSelectedBasis();
+    const rising = app.selectedBasisWeight();
+    assert.ok(rising > 0 && rising < 1, `eases in rather than stepping (${rising})`);
+    assert.equal(app.selectedBasisWeight(true), 1, "the fit's destination is the target");
+    app.state.compassHeading = null; // lost part-way
+    app.state.selectedBasisAt = app.performance.now() - 16;
+    app.advanceSelectedBasis();
+    const after = app.selectedBasisWeight();
+    assert.ok(Math.abs(after - rising) < 0.1, `a reversal continues from where it was (${rising} -> ${after})`);
+    app.state.selectedBasisAt = app.performance.now() - 5000;
+    app.advanceSelectedBasis();
+    assert.equal(app.selectedBasisWeight(), 0, "settles on the target");
+    const settledDraws = draws.length;
+    app.state.selectedBasisAt = app.performance.now() - 16;
+    app.advanceSelectedBasis();
+    assert.equal(draws.length, settledDraws, "nothing is requested once it has settled");
+  } finally {
+    app.swapGlobalFunction("requestDraw", original);
+    app.state.selected = null;
+    app.state.selectedBasisPhase = null;
+  }
 });
 
 test("a pending first-heading fit does not outlive the selection it was waiting to fit", () => {
