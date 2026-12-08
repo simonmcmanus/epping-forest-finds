@@ -3234,6 +3234,8 @@ function communityHeroEl(name) {
 }
 
 function communityResetHosts(note = "") {
+  // Whatever was painted is replaced by the skeleton or a note, so the next paint must write it even if it would match.
+  communityPainted = { host: null, signature: "" };
   const hero = document.getElementById("communityContributions");
   if (hero) {
     hero.classList.add("is-loading");
@@ -3400,6 +3402,14 @@ function communityHasCachedView() {
   return Boolean(communityReadScore()) || Object.keys(communityReadLocal()).length > 0 || Object.keys(communityReadLog()).length > 0;
 }
 
+// The outbox ids last read. The screen is painted from these at once; the IndexedDB read that confirms them runs behind it.
+let communityOutboxIds = new Set();
+// Latest render wins: a read that finishes after a newer render has started is dropped, so an older view never replaces a newer one.
+let communityRenderSeq = 0;
+// What the screen last showed, and the host it was drawn into. A paint that would draw the same thing is skipped, so a
+// refresh that changes nothing does not rebuild a find's toggle under a reader's finger or focus.
+let communityPainted = { host: null, signature: "" };
+
 async function communityRenderContributions() {
   const host = document.getElementById("communityContributions");
   if (!host) return;
@@ -3413,7 +3423,18 @@ async function communityRenderContributions() {
     communityShowIdentityFailed();
     return;
   }
+  const seq = ++communityRenderSeq;
+  // Paint now with the outbox ids last read, so a cached view is on screen with the panel's slide, not after an IndexedDB read.
+  communityPaintContributions(communityOutboxIds);
   const waitingIds = new Set((await outboxList()).map((item) => item.id));
+  communityOutboxIds = waitingIds;
+  if (seq !== communityRenderSeq) return;
+  communityPaintContributions(waitingIds);
+}
+
+function communityPaintContributions(waitingIds) {
+  const host = document.getElementById("communityContributions");
+  if (!host) return;
   const local = communityReadLocal();
   const score = communityDisplayScore(communityReadScore(), local, waitingIds);
   const rank = communityRank(score.points);
@@ -3457,6 +3478,14 @@ async function communityRenderContributions() {
     ? `<div class="community-filter" role="group" aria-label="Filter your reports">${[["all", "All"], ["attention", `Needs attention${attention ? ` (${attention})` : ""}`], ["done", "Completed"]].map(([id, text]) => `<button type="button" class="community-filter-btn${filter === id ? " is-active" : ""}" data-action="community-log-filter" data-filter="${id}" aria-pressed="${filter === id}">${text}</button>`).join("")}</div>`
     : "";
   const empty = `<div class="community-empty">${typeof appIconHtml === "function" ? appIconHtml("tree", "app-icon community-empty-art") : ""}<p><strong>No reports yet</strong><span>Open a tree or a place and tap “Help check”. You get a ${POINTS_CURRENCY.singular} for each tree you check, and another when someone else agrees.</span></p></div>`;
+  const bodyHtml = rows ? `<ul class="community-log">${rows}</ul>` : entries.length ? `<p class="community-empty community-empty-filter">${filter === "attention" ? "Nothing needs attention. Reports that fail to send or wait for review show here." : "No completed reports yet. They appear once others agree or a report is fixed."}</p>` : empty;
+  const legendHtml = communityLegendHtml(communityMapMarks());
+  const medalHtml = communityMedalHtml(rank);
+  const chipsHtml = communityBadgeChipsHtml(score, local);
+  // Everything this paint would write. Identical to what is on screen (and nothing is still loading): nothing is written.
+  const signature = JSON.stringify([score.points, score.verified, score.confirmed, rank.name, progress, toNext, filters, legendHtml, bodyHtml, medalHtml, chipsHtml, volatileNote, entries.length, attention, host.id]);
+  if (communityPainted.host === host && communityPainted.signature === signature && !host.classList.contains("is-loading")) return;
+  communityPainted = { host, signature };
   const setHero = (name, value) => { const el = communityHeroEl(name); if (el) el.textContent = value; };
   const currencyWord = pointsCurrencyWord(score.points);
   setHero("note", "");
@@ -3465,11 +3494,11 @@ async function communityRenderContributions() {
   const volatileEl = communityHeroEl("volatile");
   if (volatileEl) volatileEl.innerHTML = volatileNote ? `<p class="community-log-error">This browser can't save waiting reports. Keep the app open until they are sent.</p>` : "";
   const medalEl = communityHeroEl("medal");
-  if (medalEl) medalEl.innerHTML = communityMedalHtml(rank);
+  if (medalEl) medalEl.innerHTML = medalHtml;
   setHero("rank", rank.name);
   const chipsEl = communityHeroEl("chips");
   if (chipsEl) {
-    chipsEl.innerHTML = communityBadgeChipsHtml(score, local);
+    chipsEl.innerHTML = chipsHtml;
     const badgesEl = communityHeroEl("badges");
     if (badgesEl) {
       badgesEl.hidden = !chipsEl.innerHTML;
@@ -3504,9 +3533,9 @@ async function communityRenderContributions() {
     const heldKey = held && held.matches && held.matches(".community-find-toggle") && logHost.contains(held) ? held.dataset.key : null;
     logHost.classList.remove("is-loading");
     logHost.setAttribute("aria-busy", "false");
-    logHost.querySelector('[data-log="legend"]').innerHTML = communityLegendHtml(communityMapMarks());
+    logHost.querySelector('[data-log="legend"]').innerHTML = legendHtml;
     logHost.querySelector('[data-log="filters"]').innerHTML = filters;
-    logHost.querySelector('[data-log="body"]').innerHTML = rows ? `<ul class="community-log">${rows}</ul>` : entries.length ? `<p class="community-empty community-empty-filter">${filter === "attention" ? "Nothing needs attention. Reports that fail to send or wait for review show here." : "No completed reports yet. They appear once others agree or a report is fixed."}</p>` : empty;
+    logHost.querySelector('[data-log="body"]').innerHTML = bodyHtml;
     if (heldKey) {
       const again = [...logHost.querySelectorAll(".community-find-toggle")].find((el) => el.dataset.key === heldKey);
       if (again) again.focus({ preventScroll: true });
