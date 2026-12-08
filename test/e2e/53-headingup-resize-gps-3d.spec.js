@@ -357,6 +357,12 @@ function expectNoSnap(frames) {
   }
 }
 
+/** Keeps sampling for a second and a bit after the move (by the clock, not by frames: a busy page draws fewer of them). */
+async function sampleStillFor(page, ms = 1200) {
+  await page.evaluate((m) => { window.__stillFrom = performance.now(); window.__stillMs = m; }, ms);
+  await page.waitForFunction(() => performance.now() - window.__stillFrom > window.__stillMs, null, { polling: "raf", timeout: 15000 });
+}
+
 /**
  * Once the camera and the turn have stopped, the drawn basis has stopped too: the You marker and the destination sit
  * where they will stay (the perspective distance must not keep easing after the move it accompanies has landed).
@@ -366,7 +372,7 @@ function expectStableOnceStill(frames, label) {
   frames.forEach((f, i) => { if (f.tween || f.easing) lastMoving = i; });
   expect(lastMoving, `${label}: there was a move`).toBeGreaterThanOrEqual(0);
   const final = frames[frames.length - 1];
-  expect(frames.length - lastMoving, `${label}: sampled well past the end of the move`).toBeGreaterThan(30);
+  expect(final.t - frames[lastMoving].t, `${label}: sampled well past the end of the move`).toBeGreaterThan(500);
   for (let i = lastMoving + 3; i < frames.length; i += 1) {
     if (frames[i].perspective && final.perspective) expect(Math.abs(frames[i].perspective / final.perspective - 1), `${label}: the tilt's perspective has stopped`).toBeLessThan(0.005);
     if (!frames[i].dest || !final.dest) continue;
@@ -411,7 +417,7 @@ for (const [where, beta] of [["ahead", 25], ["ahead", 85], ["behind", 25], ["beh
     await waitForFrames(page, 6);
     await waitForUiToSettle(page);
     await waitForCameraStill(page);
-    await waitForFrames(page, 70);
+    await sampleStillFor(page);
     const frames = await stopBasisTrace(page);
     expect(frames.filter((f) => f.easing).length, "the map eased out over several frames").toBeGreaterThan(3);
     expectNoBasisStep(frames);
@@ -436,7 +442,7 @@ test("with a place selected in 3D, the heading returning mid-way through the eas
   await waitForFrames(page, 6);
   await waitForUiToSettle(page);
   await waitForCameraStill(page);
-  await waitForFrames(page, 70);
+  await sampleStillFor(page);
   const frames = await stopBasisTrace(page);
   expect(frames.filter((f) => f.easing).length, "the map eased over several frames").toBeGreaterThan(5);
   expectNoBasisStep(frames);
@@ -465,7 +471,7 @@ test(`with a place selected and the phone already tilted${idleMs ? ` and the map
   await waitForFrames(page, 6);
   await waitForUiToSettle(page);
   await waitForCameraStill(page);
-  await waitForFrames(page, 70);
+  await sampleStillFor(page);
   const frames = await stopBasisTrace(page);
   expect(frames.filter((f) => f.easing).length, "the map eased in over several frames").toBeGreaterThan(5);
   expectNoBasisStep(frames);
@@ -484,7 +490,7 @@ test("selecting a place with the heading live in 3D leaves the marker and the de
   await selectPlace(page);
   await waitForUiToSettle(page);
   await waitForCameraStill(page);
-  await waitForFrames(page, 70);
+  await sampleStillFor(page);
   const frames = await stopBasisTrace(page);
   expect(frames.filter((f) => f.tween).length, "the camera tweened to the place").toBeGreaterThan(3);
   expectStableOnceStill(frames, "selection");
@@ -502,7 +508,7 @@ test("a short turn back to north-up with a place selected leaves the marker and 
   await startBasisTrace(page);
   await loseHeading(page);
   await backToNorthUp(page);
-  await waitForFrames(page, 70);
+  await sampleStillFor(page);
   const frames = await stopBasisTrace(page);
   expectNoBasisStep(frames);
   expectStableOnceStill(frames, "short exit");
