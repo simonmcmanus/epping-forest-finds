@@ -2487,10 +2487,14 @@ function markerFootprints(markers, toFlat, project = p => p, only = null) {
 
 // The ground-plane and tilt projections a footprint hull needs for the toScreen a draw path uses.
 function footprintProjection(toScreen, tilted) {
-  if (!tilted) {
+  // While the heading eases (headingUpEntryAnim), worldToScreenForOverlay already folds the tilt into
+  // each point, so hulls built from it would be padded in screen space and read flat. Build them on the
+  // ground plane at the eased heading instead (worldToScreenFlat) and tilt-project the hull, as the
+  // main canvas does, so the 3D view holds through the ease.
+  if (!tilted || state.headingUpEntryAnim != null) {
     return { toFlat: worldToScreenFlat, project: tiltActive() ? tiltProjectScreenPoint : p => p };
   }
-  const projects = tiltActive() && state.userLocation && state.headingUpEntryAnim == null;
+  const projects = tiltActive() && state.userLocation;
   return { toFlat: worldToScreenForOverlay, project: projects ? tiltProjectScreenPoint : p => p };
 }
 
