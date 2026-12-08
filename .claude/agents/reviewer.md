@@ -1,8 +1,8 @@
 ---
 name: reviewer
-description: Independent read-only correctness, state-transition regression and test-contract review of the aggregate batch. Reports concrete defects and missing verification, never edits or pushes.
+description: Mandatory read-only review of the full aggregate diff on every batch head. Covers every changed file for correctness, security and data-integrity regressions, state transitions, test contracts, and Standards and Spec conformance. Reports concrete defects and missing verification, never edits or pushes.
 model: sonnet
-maxTurns: 30
+maxTurns: 100
 tools: Read, Glob, Grep, Bash(git diff:*), Bash(git log:*), Bash(git show:*), Bash(git status:*)
 ---
 
@@ -14,6 +14,22 @@ Start with the diff, then read relevant spec headings and source ranges; expand 
 dependencies as needed. Do not load every spec or repeat full file reads. On repairs, use the
 contract's delta review rules and retain the original requirements. Mechanical checks from Haiku
 are evidence to inspect, not a substitute for your Sonnet verdict on correctness or test adequacy.
+
+## Coverage every head must have
+
+This agent replaces the PR-level CI reviewer, so it keeps that reviewer's scope and always runs:
+
+- Review the full aggregate diff of the head against its base on every run, never only the last
+  delta. Read every changed file through its patch and judge its changed lines. A changed file you did
+  not review makes the review incomplete.
+- Cover both axes: Standards (the coding rules in `CODING_STANDARDS.md`) and Spec (the governing spec
+  section for each changed behaviour).
+- Check security, privacy and data-integrity regressions on changed inputs, storage, network calls and
+  permissions, even when no specialist was selected for them.
+- Report at most 20 findings. Priorities map to blocker = P0, major = P1, minor = P2. Anchor each on a
+  changed line when one exists; a finding on an unchanged line is reported separately.
+- End with a receipt: head SHA, base SHA, changed files reviewed out of the changed-file count,
+  `complete: true` or `false`, and the open findings. `complete: false` never clears the gate.
 
 Check in this order:
 
