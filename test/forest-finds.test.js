@@ -19519,6 +19519,34 @@ test("while one account is switching to another, one person's face is never show
   });
 });
 
+test("an overlay list requested while an account switch is still refreshing waits for the switch, and never files the old account's list", async () => {
+  await withPointsHud(async (fx) => {
+    const storage = app.localStorage;
+    hudRememberAccountA(storage);
+    fx.setOnline(true);
+    app.setCommunityIdentityForTests({ settled: true, confirmed: true });
+    let releaseMe;
+    const meHeld = new Promise((resolve) => { releaseMe = resolve; });
+    const listCalls = [];
+    fx.useFetch(async (url) => {
+      if (url === "/api/auth/me") {
+        await meHeld;
+        return { ok: true, json: async () => ({ signedIn: true, account: "acct-b", name: "B", picture: HUD_FACE_B }) };
+      }
+      if (String(url).includes("list=1")) { listCalls.push(String(url)); return { ok: true, json: async () => ({ reports: [] }) }; }
+      return { ok: true, status: 200, json: async () => ({}) };
+    });
+    const refreshing = app.communityRefreshAccount();
+    const logging = communityGlobal("communityRefreshLog")();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.deepEqual(listCalls, [], "no list request goes out while who is signed in is still being decided");
+    releaseMe();
+    await refreshing;
+    await logging;
+    assert.equal(listCalls.length, 1, "the list is requested once the switch is done");
+  });
+});
+
 // A controllable network for the account calls: /api/auth/me waits until the test answers it, and the device link
 // until the test lets it finish. `asked` resolves once each call has been made.
 function hudHeldAccountNetwork(fx) {

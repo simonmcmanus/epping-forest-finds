@@ -3624,9 +3624,12 @@ async function communityRefreshLog() {
   if (!navigator.onLine) return;
   if (!(await communityWhenIdentityKnown())) return;
   try {
-    const response = await fetch(`${COMMUNITY_OVERLAY_URL}?me=${encodeURIComponent(communityDeviceId())}&list=1`);
+    const scope = communityDeviceId();
+    const response = await fetch(`${COMMUNITY_OVERLAY_URL}?me=${encodeURIComponent(scope)}&list=1`);
     if (!response.ok) return;
     const data = await response.json();
+    // Another account took over while the list was in flight: it is the previous account's, so it is not filed.
+    if (communityAccountSwitching || communityDeviceId() !== scope) return;
     const outcomes = {};
     const paid = [];
     for (const report of data.reports || []) {
@@ -3860,7 +3863,8 @@ function communityHudAccountPending() {
 let communityIdentitySettled = false;
 let communityIdentityFailed = false;
 async function communityWhenIdentityKnown() {
-  if (!communityIdentitySettled) await communityRefreshAccount();
+  // A refresh already in flight (an account switch) can still change whose scope this is: wait for it as well.
+  if (!communityIdentitySettled || communityAccountInflight) await communityRefreshAccount();
   const known = communityReadAccount();
   return !(communityIdentityFailed && known && known.signedIn);
 }
