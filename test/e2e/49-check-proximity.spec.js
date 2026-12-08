@@ -391,6 +391,9 @@ test.describe("Check card while walking up to a tree", () => {
     await waitForFrames(page, 10);
     await expect(card).toHaveAttribute("data-tier", "far");
     await walkTo(page, context, 140);
+    // The card measures from the app's own position for the walker (the fix while the marker still glides), so
+    // wait until that reads inside the approach radius before asserting what the card made of it.
+    await page.waitForFunction(() => communityMetresTo(state.selected.item.latitude, state.selected.item.longitude) < 150);
     await expect(card).toHaveAttribute("data-tier", "approaching");
   });
 
@@ -1261,9 +1264,13 @@ async function settleCheckCard(page, target = CHIP) {
   // height), so the target is scrolled to once, from its settled position.
   await waitForUiToSettle(page);
   // Bring the target to the middle of the inspector's own scroll area, so the sheet (not the page) shows it in full.
-  await page.locator(target).evaluate((el) => el.scrollIntoView({ block: "center" }));
-  await waitForUiToSettle(page);
-  await expect(page.locator(target)).toBeInViewport({ ratio: 1 });
+  // The sheet can still be settling its height when the first scroll lands (CPU-starved runs read a ratio of
+  // 0.5 to 0.63 for the whole wait), so scroll again from the settled layout until the target is fully in view.
+  await expect(async () => {
+    await page.locator(target).evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await waitForUiToSettle(page);
+    await expect(page.locator(target)).toBeInViewport({ ratio: 1, timeout: 2_000 });
+  }).toPass({ timeout: 20_000 });
   await settleMapIconsAndDraw(page);
 }
 
