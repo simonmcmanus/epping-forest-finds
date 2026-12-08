@@ -867,8 +867,6 @@ test("resizing while Report is open leaves the camera still", async ({ page }) =
 // The heading chrome follows the ease back to north-up (#944): the compass arrow, the Nearby list arrows and the
 // radar cone turn and fade with the map instead of snapping to their north-up look when the heading is lost.
 
-const CONE_STROKE = "rgba(31, 94, 255, 0.64)";
-
 /** A flat heading-up map at `heading`, on Nearby (a place selected when `selected`). */
 async function flatHeadingUp(page, { heading = 130, selected = false } = {}) {
   await setup(page, "/nearby");
@@ -903,7 +901,9 @@ async function startChromeTrace(page) {
       let lastArc = null;
       proto.arc = function (...args) { lastArc = args; return arc.apply(this, args); };
       proto.stroke = function (...args) {
-        if (this.strokeStyle === "rgba(31, 94, 255, 0.64)" && lastArc) {
+        // The cone: a 52 degree arc stroked at 64% blue.
+        if (lastArc && Math.abs((lastArc[4] - lastArc[3]) * 180 / Math.PI - 52) < 0.01
+            && Math.abs(parseFloat(String(this.strokeStyle).split(",")[3]) - 0.64) < 0.001) {
           window.__cone = { alpha: this.globalAlpha, start: lastArc[3] * 180 / Math.PI };
         }
         return stroke.apply(this, args);
