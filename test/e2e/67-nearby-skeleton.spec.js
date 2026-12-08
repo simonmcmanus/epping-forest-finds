@@ -330,8 +330,10 @@ test.describe("Nearby loading hold on the static index", () => {
     await letDatasetsArrive(page);
     const before = await page.evaluate(() => document.querySelector("#inspectorBody .nearest-list")?.innerText);
     // The live rail (buttons) has replaced the static anchors, so the tap is handled in place.
-    await expect(page.locator('#inspectorBody button.rail-pill[data-rail-key="nature"]')).toBeVisible();
-    await page.click('#inspectorBody button.rail-pill[data-rail-key="nature"]');
+    // Tapping a group only opens its card; a chip in it changes the list.
+    await expect(page.locator('#inspectorBody button.rail-ico[data-rail-key="nature"]')).toBeVisible();
+    await page.click('#inspectorBody button.rail-ico[data-rail-key="nature"]');
+    await page.click('#inspectorBody button.rail-chip[data-rail-sub="trees"]');
     // Well inside the 8s bound and the tree wait: only the tap can have changed the list.
     await page.clock.runFor(500);
     expect(await page.evaluate(() => document.querySelector("#inspectorBody .nearest-list")?.innerText)).not.toBe(before);

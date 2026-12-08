@@ -256,7 +256,8 @@ test.describe("Nearby: something missing from here", () => {
 
     // The panel sits over the list, so a real tap cannot reach the rail; drive the list change directly.
     await page.locator("#inspectorBody [data-rail-key='food']").dispatchEvent("click");
-    await expect(page.locator("#inspectorBody [data-rail-key='food']")).toHaveAttribute("aria-pressed", "true");
+    await page.locator("#inspectorBody [data-rail-sub='pubs']").dispatchEvent("click");
+    await expect(page.locator("#inspectorBody [data-rail-sub='pubs']")).toHaveAttribute("aria-pressed", "true");
 
     await expect(details).toHaveValue("A bench with a plaque");
     await expect(page.getByRole("radio", { name: "Something else" })).toBeChecked();
