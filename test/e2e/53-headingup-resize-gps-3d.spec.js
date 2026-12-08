@@ -180,13 +180,14 @@ test("a compass turn during the entry ease is followed and the ease lands on the
   const landedAt = drawn.findIndex((f) => !f.easing);
   expect(landedAt, "the ease ended").toBeGreaterThan(0);
   // From the frame the ease ends the drawn heading is the live one, as of the draw: it did not land on a stale
-  // target and then step. The compass filter and the draw are separate frame callbacks, so the live heading
-  // can tick once between the draw and the trace's sample of it: the drawn heading is the live heading of this
-  // sample or of the one before, never an older one.
+  // target and then step. The compass filter (startCompassSmoothing) and the draw (requestDraw) are each one
+  // requestAnimationFrame chain, so each runs once per frame and the live heading moves at most one tick between
+  // a draw and the trace's sample of it: the drawn heading is the live heading of this sample or of the one
+  // before. (Measured over 214 post-landing samples in 50 runs at --workers=2 on 2 CPUs: 126 matched this sample, 88 the one before, none older.)
+  const angle = (a, b) => Math.abs(((a - b + 540) % 360) - 180);
   for (let i = landedAt; i < drawn.length; i += 1) {
-    const h = drawn[i].heading;
-    const lag = Math.min(Math.abs(h - drawn[i].live), Math.abs(h - drawn[i - 1].live));
-    expect(lag, "drawn heading is the live heading once landed").toBeLessThan(0.05);
+    const matches = angle(drawn[i].heading, drawn[i].live) < 0.05 || angle(drawn[i].heading, drawn[i - 1].live) < 0.05;
+    expect(matches, `drawn heading is the live heading once landed (${drawn[i].heading.toFixed(2)}, live ${drawn[i].live.toFixed(2)})`).toBe(true);
   }
   // The ease is driven by the clock, not by frames, so a slow frame near the end legitimately lands the part of
   // the turn the clock says is left (a fixed degrees-per-millisecond rate does not model that). What the landing
@@ -196,6 +197,8 @@ test("a compass turn during the entry ease is followed and the ease lands on the
   // live heading's own motion over the frame.
   const easeAt = (p) => p * p * p * (p * (p * 6 - 15) + 10);
   const anim = drawn[landedAt - 1].ease;
+  expect(landedAt, "the map eased through several frames before landing").toBeGreaterThanOrEqual(3);
+  expect(drawn[landedAt - 1].t - anim.startTime, "the ease ran for most of its duration before landing").toBeGreaterThan(0.5 * anim.duration);
   const certainlyBefore = drawn[Math.max(0, landedAt - 3)].t;
   const progress = Math.min(1, Math.max(0, (certainlyBefore - anim.startTime) / anim.duration));
   const turn = Math.abs(((drawn[landedAt].heading - anim.from + 540) % 360) - 180);
