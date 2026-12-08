@@ -1466,13 +1466,16 @@ test.describe("Free pan, tilted: ground towards the horizon", () => {
       state.tiltBetaTarget = 65;
       startCompassSmoothing();
     });
-    await expect.poll(() => page.evaluate(() => tiltActive())).toBe(true);
-    await expect.poll(() => page.evaluate(() => {
-      const drawn = panReachScanMetres().metres;
-      return drawn > 12000 && state.panReach.metres >= drawn - 15 && !markerGroupingPaused()
-        && state.compassAnimationFrame != null;
-    }), { timeout: 20000 }).toBe(true);
-    await page.evaluate(() => clearInterval(window.__keepSensorLive));
+    try {
+      await expect.poll(() => page.evaluate(() => tiltActive())).toBe(true);
+      await expect.poll(() => page.evaluate(() => {
+        const drawn = panReachScanMetres().metres;
+        return drawn > 12000 && state.panReach.metres >= drawn - 15 && !markerGroupingPaused()
+          && state.compassAnimationFrame != null;
+      }), { timeout: 20000 }).toBe(true);
+    } finally {
+      await page.evaluate(() => clearInterval(window.__keepSensorLive));
+    }
   });
 
   test("a tilted map pinches out as far as a flat one", async ({ page }) => {
