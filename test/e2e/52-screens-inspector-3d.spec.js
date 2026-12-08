@@ -115,6 +115,22 @@ for (const screen of [{ id: "#settingsToggle", name: "Settings" }, { id: "#repor
   });
 }
 
+/**
+ * The camera has stopped: the selection's hold on the map has ended (its delayed camera start, tween and
+ * origin slide are all over) and the viewport has held for a run of frames, so a baseline read here is the
+ * landed framing and not a point on its way there.
+ */
+async function waitForCameraStill(page) {
+  await page.waitForFunction(() => {
+    const v = state.viewport;
+    const key = `${v.scale.toFixed(5)}|${v.tx.toFixed(1)}|${v.ty.toFixed(1)}`;
+    const held = state.selectionTransition.mapHeld === false && state.viewportAnimationTo == null;
+    if (window.__stillKey === key && held) window.__stillRuns = (window.__stillRuns || 0) + 1;
+    else { window.__stillKey = key; window.__stillRuns = 0; }
+    return window.__stillRuns >= 20;
+  }, null, { polling: "raf", timeout: 15000 });
+}
+
 async function selectPlace(page) {
   await setup(page, "/nearby");
   await hold3d(page);
@@ -124,6 +140,7 @@ async function selectPlace(page) {
   await page.waitForFunction(() => Boolean(state.selected));
   await page.waitForFunction(() => state.routingGraphReady === true, null, { timeout: 30000 });
   await waitForUiToSettle(page);
+  await waitForCameraStill(page);
 }
 
 test("settling after selecting a place waits for the camera move that has not started yet", async ({ page }) => {

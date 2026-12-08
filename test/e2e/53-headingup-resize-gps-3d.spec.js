@@ -62,12 +62,17 @@ function expectSame(a, b, label) {
   expect(Math.abs(a.ty - b.ty), `${label}: ty`).toBeLessThan(2);
 }
 
-/** The camera has stopped: nothing is tweening and the viewport has held for a run of frames. */
+/**
+ * The camera has stopped: the selection's hold on the map has ended (its delayed camera start, tween and
+ * origin slide are all over) and the viewport has held for a run of frames, so a baseline read here is the
+ * landed framing and not a point on its way there.
+ */
 async function waitForCameraStill(page) {
   await page.waitForFunction(() => {
     const v = state.viewport;
     const key = `${v.scale.toFixed(5)}|${v.tx.toFixed(1)}|${v.ty.toFixed(1)}`;
-    if (window.__stillKey === key && state.viewportAnimationTo == null) window.__stillRuns = (window.__stillRuns || 0) + 1;
+    const held = state.selectionTransition.mapHeld === false && state.viewportAnimationTo == null;
+    if (window.__stillKey === key && held) window.__stillRuns = (window.__stillRuns || 0) + 1;
     else { window.__stillKey = key; window.__stillRuns = 0; }
     return window.__stillRuns >= 20;
   }, null, { polling: "raf", timeout: 15000 });
@@ -348,6 +353,7 @@ test("resizing with a place selected in 3D refits at once with no animation", as
   await selectPlace(page);
   await page.waitForFunction(() => state.routingGraphReady === true, null, { timeout: 30000 });
   await waitForUiToSettle(page);
+  await waitForCameraStill(page);
   await startTrace(page);
   await page.setViewportSize({ width: 1000, height: 640 });
   await waitForFrames(page, 4);
