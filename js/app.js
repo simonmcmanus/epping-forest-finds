@@ -5712,7 +5712,9 @@ function headingUpFitTiltCamera(useFinalBrowseState = false) {
   const tiltSin = Math.sin(radians);
   const tiltCos = Math.cos(radians);
   if (!(tiltSin > 0)) return null;
-  const perspectivePx = tiltPerspectivePx(useFinalBrowseState);
+  // A fit solves for the camera the basis is heading to (targetBasis), not the eased weight a frame is drawn at: where
+  // the camera lands must not depend on how far the blend had got when the fit ran.
+  const perspectivePx = tiltPerspectivePx(useFinalBrowseState, true);
   const dpr = pixelRatio();
   if (!(perspectivePx > 0) || !(dpr > 0)) return null;
   return {

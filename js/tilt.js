@@ -170,9 +170,9 @@ function tiltRampedAnchor(isSelected, useFinalBrowseState = false) {
 // renderer's own tiltProjection() call leaves it at the default, live-tracking value, since
 // what it draws each frame has to match that frame's own (still-blending) anchor, not where
 // the anchor will eventually land.
-function tiltAvailableAheadCssPx(useFinalBrowseState = false) {
+function tiltAvailableAheadCssPx(useFinalBrowseState = false, targetBasis = false) {
   // The selected and Nearby bases are blended by the eased weight (selectedBasisWeight), so the camera distance never steps.
-  const weight = selectedBasisWeight(useFinalBrowseState);
+  const weight = selectedBasisWeight(useFinalBrowseState || targetBasis);
   if (weight > 0 && weight < 1) {
     const selected = tiltAvailableAheadCssPxFor(true, useFinalBrowseState);
     const unselected = tiltAvailableAheadCssPxFor(false, useFinalBrowseState);
@@ -227,9 +227,9 @@ function tiltAvailableAheadCssPxFor(isSelected, useFinalBrowseState) {
 // (updateHeadingUpCanvasRotationTransform) and by the overlay's manual perspective
 // projection (worldToScreenForOverlayTilted, projectCanvasPoint) -- all three must
 // agree or pins drift away from the tilted terrain beneath them.
-function tiltPerspectivePx(useFinalBrowseState = false) {
+function tiltPerspectivePx(useFinalBrowseState = false, targetBasis = false) {
   if (tiltRotateXDeg() <= 0) return TILT_PERSPECTIVE_MIN_PX;
-  const desired = tiltAvailableAheadCssPx(useFinalBrowseState) * TILT_HORIZON_GROUND_RATIO * TILT_HORIZON_REFERENCE_TAN;
+  const desired = tiltAvailableAheadCssPx(useFinalBrowseState, targetBasis) * TILT_HORIZON_GROUND_RATIO * TILT_HORIZON_REFERENCE_TAN;
   return clamp(desired, TILT_PERSPECTIVE_MIN_PX, TILT_PERSPECTIVE_MAX_PX);
 }
 
