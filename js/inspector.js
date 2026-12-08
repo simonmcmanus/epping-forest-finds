@@ -1060,7 +1060,7 @@ function overviewListKeyOf(listHtml) {
 function patchOverviewBody(html, keep = null, { motion = true } = {}) {
   const body = els.inspectorBody;
   const oldRail = body && body.querySelector(".filter-rail:not(.nearby-category-nav)");
-  if (!oldRail || !oldRail.querySelector(".rail-peek-wrap")) return false;
+  if (!oldRail || typeof oldRail.querySelector !== "function" || !oldRail.querySelector(".rail-peek-wrap")) return false;
   const tpl = document.createElement("template");
   tpl.innerHTML = html;
   const newRail = tpl.content.querySelector(".filter-rail");
@@ -1159,7 +1159,7 @@ function placeRailIndicator(nav, { slide = false } = {}) {
 // indicator needs layout to find its icon, and again whenever the strip is resized or re-wrapped.
 function railAfterInsert() {
   const nav = els.inspectorBody && els.inspectorBody.querySelector(".filter-rail:not(.nearby-category-nav)");
-  if (!nav) return;
+  if (!nav || typeof nav.querySelector !== "function") return;
   placeRailIndicator(nav);
   if (typeof ResizeObserver !== "function") return;
   if (!_railResizeObserver) {
