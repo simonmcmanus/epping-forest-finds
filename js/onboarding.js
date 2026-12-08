@@ -413,6 +413,8 @@ function showOnboarding({ mode = "first-run", groupKey = null } = {}) {
         overlay.classList.remove("filter-intro");
         overlay.classList.remove("opening");
         overlay.classList.remove("fading-out");
+        // A beta welcome held back while first-run onboarding ran shows now, once the card is gone.
+        if (typeof betaWelcomeAfterFirstRun === "function") betaWelcomeAfterFirstRun();
       };
       overlay._onboardingHideHandler = onTransitionEnd;
       if (onboardingReducedMotion()) {

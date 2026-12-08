@@ -167,10 +167,10 @@ h1 {
     <p id="message" role="status" aria-live="polite" tabindex="-1"></p>
     <div class="actions" id="actions"></div>
     <div class="about" id="about" hidden>
-      <p>You'll go to our sign-in page (Auth0) and come straight back here.</p>
-      <p>The beta adds Community: star finds, see what others have spotted and earn points as you explore the forest.</p>
-      <p>Sign in with a social account or an email address, whichever you'll use on your phone. Use the same account every time.</p>
-      <p>We keep a scrambled version of your account ID and your display name to link your stars and points across devices. We never see your password or email address. <a href="/terms.html">Privacy details</a></p>
+      <p>You’ll go to our sign-in page (Auth0) and come straight back here.</p>
+      <p>The beta adds Community: check the trees and places you come across, add anything that’s missing and earn stars as you explore the forest.</p>
+      <p>Sign in with a social account or an email address, whichever you’ll use on your phone. Use the same account every time.</p>
+      <p>We keep a scrambled version of your account ID, and your display name and picture while you’re signed in, to link your stars and points across devices. We never see your password or email address. <a href="/terms.html">Privacy details</a></p>
     </div>
     <noscript><p>This page needs JavaScript to sign you in. Please turn it on, or contact the person who sent you the link.</p></noscript>
   </div>
@@ -200,7 +200,7 @@ h1 {
   }
   var NEXT_NEW = " Ask whoever sent you the link for a new one.";
   var NEXT_USED = " It may have been claimed by a different account. Sign in with the account you used first, or ask whoever sent you the link for a new one.";
-  var LOGIN = "/api/auth/login?return=/beta/" + code;
+  var LOGIN = "/api/auth/login?return=" + encodeURIComponent("/beta/" + code);
   function addLink(href, text) {
     var a = document.createElement("a");
     a.className = "btn";
@@ -216,12 +216,12 @@ h1 {
   }
   function showSignInFailed() {
     clearActions();
-    say("Sign-in didn't finish, so you haven't joined yet. Your invite is still waiting.", true);
+    say("Sign-in didn’t finish, so you haven’t joined yet. Your invite is still waiting. If this keeps happening, ask whoever sent you the link.", true);
     addLink(LOGIN, "Try signing in again");
   }
   function showSignInUnavailable() {
     clearActions();
-    say("Sign-in isn't available right now, so you can't join yet. Your invite will still work later \u2014 try again soon.", true);
+    say("Sign-in isn’t available right now, so you can’t join yet. Your invite will still work later, so try again soon. If this keeps happening, ask whoever sent you the link.", true);
     addLink(LOGIN, "Try again");
   }
   function retry(fn) {
@@ -258,7 +258,7 @@ h1 {
         }
         if (res.status === 409) {
           say((text || "That beta link has already been used.") + NEXT_USED, true);
-          addLink("/api/auth/logout?return=/beta/" + code, "Use a different account");
+          addLink("/api/auth/logout?return=" + encodeURIComponent("/beta/" + code), "Switch account");
           return;
         }
         if (res.status === 410) { say((text || "That beta link has been withdrawn.") + NEXT_NEW, true); return; }
@@ -286,7 +286,7 @@ h1 {
   }
 
   if (!/^[abcdefghjkmnpqrstuvwxyz2-9]{5}$/.test(code)) {
-    say("That beta link isn't valid." + NEXT_NEW, true);
+    say("That beta link isn’t valid." + NEXT_NEW, true);
     return;
   }
   // Coming back from a sign-in that did not finish: say so, and wait for the person to choose. Nothing is redeemed.

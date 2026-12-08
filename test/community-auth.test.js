@@ -366,6 +366,9 @@ test("login remembers only a same-site return path", async () => {
   await withAuthEnv(async () => {
     const own = await startLogin("/community#top");
     assert.strictEqual(auth.verify(cookieValue(own.stateCookie), KEY).ret, "/community#top");
+    // Netlify hands the handler the decoded value of ?return=%2Fnearby%2Fsearch%3Fq%3Doak%26x%3D1%23top, so the screen's query and hash survive.
+    const withQuery = await startLogin(decodeURIComponent("%2Fnearby%2Fsearch%3Fq%3Doak%26x%3D1%23top"));
+    assert.strictEqual(auth.verify(cookieValue(withQuery.stateCookie), KEY).ret, "/nearby/search?q=oak&x=1#top");
     for (const bad of ["https://evil.example/", "//evil.example", "/\\evil.example"]) {
       const attempt = await startLogin(bad);
       assert.strictEqual(auth.verify(cookieValue(attempt.stateCookie), KEY).ret, "/community", `${bad} falls back to /community`);

@@ -12,7 +12,8 @@
 
 const BETA_WELCOME_KEY = "ff-beta-welcome-v1";
 const BETA_WELCOME_FEATURES_WAIT_MS = 2500;
-const SIGNIN_FAILED_COPY = "Sign-in didn't work. Please try again.";
+const SIGNIN_FAILED_COPY = "Sign-in didn’t work. Please try again.";
+let betaMapReady = null;
 
 function betaWelcomeState() {
   try { return localStorage.getItem(BETA_WELCOME_KEY); } catch { return null; }
@@ -33,13 +34,16 @@ function takeSigninFailure() {
 }
 
 // The path "Try again" returns to: the screen the person landed on, never an off-site address.
+// The query and hash are kept so "Try again" lands where the person was; the server decodes the value.
 function signinRetryHref() {
   let path = "/nearby";
   try {
     const here = location.pathname || "";
-    if (here.startsWith("/") && !here.startsWith("//") && here !== "/" && here !== "/app" && !here.startsWith("/api/")) path = here;
+    if (here.startsWith("/") && !here.startsWith("//") && here !== "/" && here !== "/app" && !here.startsWith("/api/")) {
+      path = here + (location.search || "") + (location.hash || "");
+    }
   } catch {}
-  return `/api/auth/login?return=${path}`;
+  return `/api/auth/login?return=${encodeURIComponent(path)}`;
 }
 
 function betaNoticeEl(tag, className, attrs = {}) {
@@ -76,10 +80,10 @@ function showBetaWelcome({ community }) {
   const close = betaNoticeEl("button", "onboarding-close", { type: "button", "aria-label": "Close" });
   close.textContent = "×";
   const title = betaNoticeEl("h2", "beta-welcome-title", { id: "betaWelcomeTitle" });
-  title.textContent = "You're in the beta";
+  title.textContent = "You’re in the beta";
   const body = betaNoticeEl("p", "beta-welcome-body", { id: "betaWelcomeBody" });
   body.textContent = community
-    ? "Community is now in your menu: star the finds you spot, see what others have found and earn points as you explore."
+    ? "Community is now in your menu: check the trees and places you come across, add anything that’s missing and earn stars as you explore."
     : "Thanks for helping test Epping Forest Finds. New features will turn on for you as they are ready.";
   const actions = betaNoticeEl("div", "beta-welcome-actions");
   const gotIt = betaNoticeEl("button", community ? "onboarding-skip-btn" : "button", { id: "betaWelcomeGotIt", type: "button" });
@@ -97,10 +101,21 @@ function showBetaWelcome({ community }) {
   card.append(close, title, body, actions);
   overlay.append(card);
 
-  const dismiss = () => {
+  // Keeps keyboard focus inside while open, even if something outside took it.
+  const onFocusIn = (event) => {
+    if (!overlay.contains(event.target)) primary.focus();
+  };
+  const teardown = () => {
     overlay.removeEventListener("keydown", onKeydown);
+    document.removeEventListener("focusin", onFocusIn);
     overlay.remove();
-    if (opener && typeof opener.focus === "function" && document.contains(opener)) opener.focus();
+  };
+  const dismiss = () => {
+    teardown();
+    // At boot the opener is usually <body>: land on the current nav tab, a stable place to Tab on from.
+    const usable = opener && opener !== document.body && typeof opener.focus === "function" && document.contains(opener);
+    const target = usable ? opener : document.querySelector('.inspector-actions [aria-current="page"]') || document.getElementById("nearbyToggle");
+    if (target && typeof target.focus === "function") target.focus();
   };
   const onKeydown = (event) => {
     if (event.key === "Escape") { event.preventDefault(); dismiss(); return; }
@@ -117,19 +132,20 @@ function showBetaWelcome({ community }) {
   overlay.addEventListener("click", (event) => { if (event.target === overlay) dismiss(); });
   if (openCommunityButton) {
     openCommunityButton.addEventListener("click", () => {
-      overlay.removeEventListener("keydown", onKeydown);
-      overlay.remove();
+      teardown();
       if (typeof openCommunityOrFeedback === "function") openCommunityOrFeedback();
     });
   }
   document.body.append(overlay);
+  document.addEventListener("focusin", onFocusIn);
   primary.focus();
 }
 
-// Shows the welcome once the map is usable. A first visit is still in onboarding (or about to be
-// offered it), so the welcome waits for a later boot and the key stays "pending" until it has been seen.
-async function betaWelcomeMaybeShow(mapReady) {
+// Shows the welcome once the map is usable. While first-run onboarding is unfinished it waits and the
+// key stays "pending"; onboarding.js calls this again when onboarding ends (finished or skipped).
+async function betaWelcomeMaybeShow(mapReady = betaMapReady) {
   if (betaWelcomeState() !== "pending") return false;
+  if (betaMapReady === null) return false; // boot has not started; its own call follows
   if (typeof hasCompletedOnboarding === "function" && !hasCompletedOnboarding()) return false;
   try { await mapReady; } catch {}
   // Whether Community is on decides the copy and the action: ask, briefly, rather than guess.
@@ -145,6 +161,7 @@ async function betaWelcomeMaybeShow(mapReady) {
 }
 
 function betaNoticesBoot(mapReady) {
+  betaMapReady = mapReady;
   try {
     // The cookie is always read so it clears; the app has no sign-in to retry on a native build.
     if (takeSigninFailure() && !(typeof Native !== "undefined" && Native.isNative)) showSigninFailedNotice();

@@ -1,9 +1,9 @@
 // @ts-check
-// Hand-offs from pages outside the app: the one-time "You're in the beta" welcome (beta.html leaves
-// localStorage ff-beta-welcome-v1 = "pending") and the "Sign-in didn't work" notice (auth-callback sets the
+// Hand-offs from pages outside the app: the one-time "You’re in the beta" welcome (beta.html leaves
+// localStorage ff-beta-welcome-v1 = "pending") and the "Sign-in didn’t work" notice (auth-callback sets the
 // ff_signin_result=failed cookie). Baselines for the snapshot tests are written by CI, never by hand.
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, gotoAndWaitForMap } = require("./helpers");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, settleMapIconsAndDraw } = require("./helpers");
 
 const KEY = "ff-beta-welcome-v1";
 const json = (body) => ({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
@@ -29,9 +29,9 @@ test.describe("beta welcome", () => {
   test("shows once with Community, focuses Open Community, and never returns", async ({ page }) => {
     await seedWelcome(page);
     await open(page);
-    const dialog = page.getByRole("dialog", { name: "You're in the beta" });
+    const dialog = page.getByRole("dialog", { name: "You’re in the beta" });
     await expect(dialog).toBeVisible();
-    await expect(dialog).toContainText("Community is now in your menu: star the finds you spot, see what others have found and earn points as you explore.");
+    await expect(dialog).toContainText("Community is now in your menu: check the trees and places you come across, add anything that’s missing and earn stars as you explore.");
     await expect(page.getByRole("button", { name: "Open Community" })).toBeFocused();
     expect(await page.evaluate((k) => localStorage.getItem(k), KEY)).toBe("shown");
     await page.getByRole("button", { name: "Got it" }).click();
@@ -53,7 +53,7 @@ test.describe("beta welcome", () => {
   test("Escape closes it", async ({ page }) => {
     await seedWelcome(page);
     await open(page);
-    await expect(page.getByRole("dialog", { name: "You're in the beta" })).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "You’re in the beta" })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.locator("#betaWelcomeOverlay")).toHaveCount(0);
   });
@@ -61,7 +61,7 @@ test.describe("beta welcome", () => {
   test("without Community it only offers Got it", async ({ page }) => {
     await seedWelcome(page, { community: false });
     await open(page);
-    const dialog = page.getByRole("dialog", { name: "You're in the beta" });
+    const dialog = page.getByRole("dialog", { name: "You’re in the beta" });
     await expect(dialog).toBeVisible();
     await expect(page.getByRole("button", { name: "Open Community" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Got it" })).toBeFocused();
@@ -74,25 +74,104 @@ test.describe("beta welcome", () => {
     await expect(page.locator("#betaWelcomeOverlay")).toHaveCount(0);
   });
 
-  test("a first visit still in onboarding does not get it, and keeps it for the next boot", async ({ page }) => {
-    await page.addInitScript(() => localStorage.setItem("ff-beta-welcome-v1", "pending"));
+  test.describe("first visit", () => {
+    test.use({ storageState: { cookies: [], origins: [] } });
+    test.beforeEach(async ({ page }) => {
+      await page.route("**/api/features**", (route) => route.fulfill(json({ community: true })));
+      await page.addInitScript(() => {
+        if (sessionStorage.getItem("seeded")) return;
+        sessionStorage.setItem("seeded", "1");
+        localStorage.setItem("ff-beta-welcome-v1", "pending");
+      });
+      await mockCowApi(page);
+    });
+
+    test("waits for first-run setup, then shows once when it is declined", async ({ page }) => {
+      await page.goto("/nearby");
+      await expect(page.locator("#consentBanner")).toBeVisible();
+      await page.waitForTimeout(800);
+      await expect(page.locator("#betaWelcomeOverlay")).toHaveCount(0);
+      expect(await page.evaluate((k) => localStorage.getItem(k), KEY)).toBe("pending");
+      await page.locator("#consentBannerDecline").click();
+      const dialog = page.getByRole("dialog", { name: "You’re in the beta" });
+      await expect(dialog).toBeVisible();
+      await page.getByRole("button", { name: "Got it" }).click();
+      await expect(dialog).toHaveCount(0);
+      await page.reload();
+      await page.waitForLoadState("load");
+      await expect(page.locator("#betaWelcomeOverlay")).toHaveCount(0);
+    });
+
+    test("shows once when first-run setup is accepted", async ({ page }) => {
+      await page.goto("/nearby");
+      await page.locator("#consentBannerAccept").click();
+      await expect(page.getByRole("dialog", { name: "You’re in the beta" })).toBeVisible();
+      await expect(page.locator("#betaWelcomeOverlay")).toHaveCount(1);
+    });
+  });
+
+  test("keeps Tab inside, pulls stray focus back, and returns focus to the current nav tab", async ({ page }) => {
+    await seedWelcome(page);
+    await open(page);
+    await expect(page.getByRole("button", { name: "Open Community" })).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("button", { name: "Got it" })).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("button", { name: "Close" })).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(page.getByRole("button", { name: "Got it" })).toBeFocused();
+    await page.evaluate(() => document.getElementById("nearbyToggle").focus());
+    await expect(page.getByRole("button", { name: "Open Community" })).toBeFocused();
+    await page.getByRole("button", { name: "Got it" }).click();
+    await expect(page.locator("#betaWelcomeOverlay")).toHaveCount(0);
+    expect(await page.evaluate(() => document.activeElement && document.activeElement.id)).toBe("nearbyToggle");
+  });
+
+  test("Escape returns focus to the current nav tab, not the page body", async ({ page }) => {
+    await seedWelcome(page);
+    await open(page);
+    await expect(page.getByRole("dialog", { name: "You’re in the beta" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    expect(await page.evaluate(() => document.activeElement && document.activeElement.id)).toBe("nearbyToggle");
+  });
+
+  test("with the features answer unreachable, a generic welcome still appears", async ({ page }) => {
+    await page.route("**/api/features**", (route) => route.abort());
+    await page.addInitScript(() => {
+      localStorage.setItem("forest-finds-onboarding-v1", "done");
+      localStorage.setItem("ff-beta-welcome-v1", "pending");
+    });
     await mockCowApi(page);
     await open(page);
-    await expect(page.locator("#betaWelcomeOverlay")).toHaveCount(0);
-    expect(await page.evaluate((k) => localStorage.getItem(k), KEY)).toBe("pending");
+    const dialog = page.getByRole("dialog", { name: "You’re in the beta" });
+    await expect(dialog).toBeVisible({ timeout: 4000 });
+    await expect(dialog).toContainText("Thanks for helping test Epping Forest Finds.");
+    await expect(page.getByRole("button", { name: "Open Community" })).toHaveCount(0);
+  });
+
+  test("the welcome and notice buttons are at least 44px tall", async ({ page }) => {
+    await seedWelcome(page);
+    await open(page);
+    for (const name of ["Open Community", "Got it", "Close"]) {
+      const box = await page.getByRole("button", { name }).boundingBox();
+      expect(box.height, name).toBeGreaterThanOrEqual(43.5);
+      expect(box.width, name).toBeGreaterThanOrEqual(43.5);
+    }
   });
 
   test("snapshot: beta welcome, with Community", async ({ page }) => {
     await seedWelcome(page);
     await open(page);
-    await expect(page.getByRole("dialog", { name: "You're in the beta" })).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "You’re in the beta" })).toBeVisible();
+    await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("beta-welcome-community.png");
   });
 
   test("snapshot: beta welcome, without Community", async ({ page }) => {
     await seedWelcome(page, { community: false });
     await open(page);
-    await expect(page.getByRole("dialog", { name: "You're in the beta" })).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "You’re in the beta" })).toBeVisible();
+    await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("beta-welcome-no-community.png");
   });
 });
@@ -108,15 +187,30 @@ test.describe("sign-in failed notice", () => {
     test(`shows once on ${path}, offers Try again to that screen, and clears the cookie`, async ({ page, context, baseURL }) => {
       await seedFailure(page, context, baseURL);
       await open(page, path);
-      const notice = page.getByRole("alert").filter({ hasText: "Sign-in didn't work. Please try again." });
+      const notice = page.getByRole("alert").filter({ hasText: "Sign-in didn’t work. Please try again." });
       await expect(notice).toBeVisible();
-      await expect(notice.getByRole("link", { name: "Try again" })).toHaveAttribute("href", `/api/auth/login?return=${path}`);
+      await expect(notice.getByRole("link", { name: "Try again" })).toHaveAttribute("href", `/api/auth/login?return=${encodeURIComponent(path)}`);
       expect((await context.cookies()).some((c) => c.name === "ff_signin_result")).toBe(false);
       await page.reload();
       await page.waitForLoadState("load");
       await expect(page.locator("#signinFailedNotice")).toHaveCount(0);
     });
   }
+
+  test("Try again keeps the query and hash, URL-encoded", async ({ page, context, baseURL }) => {
+    await seedFailure(page, context, baseURL);
+    await open(page, "/settings?from=beta#top");
+    const retry = page.getByRole("alert").getByRole("link", { name: "Try again" });
+    await expect(retry).toHaveAttribute("href", "/api/auth/login?return=%2Fsettings%3Ffrom%3Dbeta%23top");
+  });
+
+  test("the toast buttons are at least 44px tall", async ({ page, context, baseURL }) => {
+    await seedFailure(page, context, baseURL);
+    await open(page);
+    for (const loc of [page.getByRole("link", { name: "Try again" }), page.getByRole("button", { name: "Dismiss" })]) {
+      expect((await loc.boundingBox()).height).toBeGreaterThanOrEqual(43.5);
+    }
+  });
 
   test("Dismiss removes it", async ({ page, context, baseURL }) => {
     await seedFailure(page, context, baseURL);
@@ -128,7 +222,8 @@ test.describe("sign-in failed notice", () => {
   test("snapshot: sign-in failed notice", async ({ page, context, baseURL }) => {
     await seedFailure(page, context, baseURL);
     await open(page, "/settings");
-    await expect(page.getByRole("alert").filter({ hasText: "Sign-in didn't work" })).toBeVisible();
+    await expect(page.getByRole("alert").filter({ hasText: "Sign-in didn’t work" })).toBeVisible();
+    await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("signin-failed-notice.png");
   });
 });

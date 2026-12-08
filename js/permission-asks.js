@@ -98,6 +98,11 @@ function floatConsentPrompts() {
   }
 }
 
+// The first-run ask has ended (answered, declined or dismissed): a beta welcome held back until now may show.
+function betaWelcomeAfterFirstRun() {
+  if (typeof betaWelcomeMaybeShow === "function") betaWelcomeMaybeShow().catch((error) => console.error(error));
+}
+
 function hideNoticeCard(banner, { collapse = false } = {}) {
   let finished = false;
   let hideTimer = null;
@@ -431,6 +436,7 @@ function showConsentBanner({ askLocation = false, askAnalytics = false, offerOnb
     // The invitation itself counts as the one-time first-run nudge. Its explicit close and the
     // automatic fade use the same value, so a reload cannot show the notice again.
     try { localStorage.setItem("forest-finds-onboarding-v1", "declined"); } catch {}
+    betaWelcomeAfterFirstRun();
     if (els.consentBannerTitle) els.consentBannerTitle.textContent = "Choose what you see";
     if (els.consentBannerText) {
       els.consentBannerText.innerHTML = MAP_SETUP_HINT_TEXT;
@@ -519,6 +525,7 @@ function showConsentBanner({ askLocation = false, askAnalytics = false, offerOnb
       banner.classList.remove("fading-out");
       banner.hidden = true;
       try { localStorage.setItem("forest-finds-onboarding-v1", "declined"); } catch {}
+    betaWelcomeAfterFirstRun();
       return;
     }
     // Refusing location is explained in place rather than passed over: the map carries on around
@@ -528,6 +535,7 @@ function showConsentBanner({ askLocation = false, askAnalytics = false, offerOnb
       cleanup();
       if (offerOnboarding) {
         try { localStorage.setItem("forest-finds-onboarding-v1", "declined"); } catch {}
+    betaWelcomeAfterFirstRun();
       }
       showHighBeachNotice();
       return;
