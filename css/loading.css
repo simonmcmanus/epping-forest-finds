@@ -171,6 +171,12 @@
   display: none;
 }
 
+/* The notice is part of the Nearby layer, not of the Map setup dialog: while that dialog is open it
+   steps aside so it never shows through or crowds the blurred backdrop. */
+body:has(.onboarding-overlay:not([hidden])) .consent-banner {
+  visibility: hidden;
+}
+
 .consent-banner.fading-out {
   opacity: 0;
   pointer-events: none;

@@ -20,7 +20,7 @@ test.describe("Admin login", () => {
   test("snapshot: admin sign-in screen", async ({ page }) => {
     await page.unroute(/\/api\/admin\/me/);
     await mockAdminMe(page, false);
-    await page.goto("/admin");
+    await page.goto("/admin#tracks");
     await expect(SIGN_IN_LINK(page)).toBeVisible();
     await expect(page).toHaveScreenshot("admin-login.png", { fullPage: false });
   });
@@ -32,7 +32,7 @@ test.describe("Admin login", () => {
 
   test("the sign-in card offers one Auth0 link, which keyboard users can reach and which starts the admin sign-in", async ({ page }) => {
     await signedOut(page);
-    await page.goto("/admin");
+    await page.goto("/admin#tracks");
     const link = SIGN_IN_LINK(page);
     await expect(link).toBeVisible();
     await expect(link).toHaveAttribute("href", "/api/auth/login?admin=1");
@@ -44,7 +44,7 @@ test.describe("Admin login", () => {
 
   test("the dashboard is not on screen, or reachable by keyboard, behind the sign-in screen", async ({ page }) => {
     await signedOut(page);
-    await page.goto("/admin");
+    await page.goto("/admin#tracks");
     await expect(SIGN_IN_LINK(page)).toBeVisible();
     await expect(page.locator("#adminApp")).toBeHidden();
     await expect(page.locator("#refreshBtn")).toBeHidden();
@@ -96,7 +96,7 @@ test.describe("Admin login", () => {
       seen.push({ csrf: h["x-requested-with"], auth: h["authorization"] });
       return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(TRACKS) });
     });
-    await page.goto("/admin");
+    await page.goto("/admin#tracks");
     await expect(page.locator("#adminUserList")).toContainText("All users");
     expect(seen[0]).toEqual({ csrf: "admin", auth: undefined });
   });
@@ -122,7 +122,7 @@ test.describe("Admin login", () => {
       ? route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ signedIn: true, name: "T" }) })
       : route.fulfill({ status: 503, contentType: "text/plain", body: "<html>upstream-detail</html>" })));
     await page.route(/\/api\/admin\/tracks/, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(TRACKS) }));
-    await page.goto("/admin");
+    await page.goto("/admin#tracks");
     await expect(page.locator("#loginError")).toHaveText("Could not check your sign-in. Reload the page, then sign in.");
     await expect(page.locator("body")).not.toContainText("upstream-detail");
     await expect(SIGN_IN_LINK(page)).toBeVisible();
@@ -154,7 +154,7 @@ test.describe("Admin login", () => {
   async function signIn(page) {
     await skipOnboarding(page);
     await page.route(/\/api\/admin\/tracks/, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(TRACKS) }));
-    await page.goto("/admin");
+    await page.goto("/admin#tracks");
     await expect(page.locator("#loginScreen")).toBeHidden();
     await expect(page.locator("#adminUserList")).toContainText("All users");
   }
@@ -207,7 +207,7 @@ test.describe("Admin login", () => {
   test("Admin clears a password that an earlier version left in session storage", async ({ page }) => {
     await skipOnboarding(page);
     await page.route(/\/api\/admin\/tracks/, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(TRACKS) }));
-    await page.goto("/admin");
+    await page.goto("/admin#tracks");
     await page.evaluate(() => sessionStorage.setItem("ff-admin-session-password", "left-by-old-version"));
     await page.reload();
     await expect(page.locator("#adminUserList")).toContainText("All users");
@@ -224,8 +224,8 @@ test.describe("Admin login", () => {
       if (url.searchParams.get("days") === "30") return route.fulfill({ status: 502, contentType: "text/plain", body: "Bad Gateway" });
       return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ...TRACKS, meta: { ...TRACKS.meta, windowDays: Number(url.searchParams.get("days")) } }) });
     });
-    await page.goto("/admin#stats");
-    await expect(page.locator("#adminStatsPage .nav-card", { hasText: "Time window" })).toContainText("7 days");
+    await page.goto("/admin#overview");
+    await expect(page.locator("#adminOverviewSub")).toContainText("the last 7 days");
     expect(asked).toEqual(["30", "7"]);
     await expect(page.getByLabel("Time frame")).toHaveValue("7");
   });
@@ -233,7 +233,7 @@ test.describe("Admin login", () => {
   test("says what the server answered when every window fails", async ({ page }) => {
     await skipOnboarding(page);
     await page.route(/\/api\/admin\/tracks/, (route) => route.fulfill({ status: 502, contentType: "text/plain", body: "<html><body><h1>internal-proxy-detail</h1></body></html>" }));
-    await page.goto("/admin");
+    await page.goto("/admin#tracks");
     // The status code and its plain name, never the raw body (which may be a page of HTML).
     await expect(page.locator("#loginError")).toHaveText("Could not check your sign-in. Reload the page, then sign in.");
     await expect(page.locator("body")).not.toContainText("internal-proxy-detail");
@@ -251,14 +251,15 @@ test.describe("Admin login", () => {
       meta: { ...TRACKS.meta, partial: true, oldestDay: "2026-10-20", oldestDayIncomplete: true },
     };
     await page.route(/\/api\/admin\/tracks/, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(packed) }));
-    await page.goto("/admin#stats");
+    await page.goto("/admin#overview");
 
+    await expect(page.locator("#adminOverview")).toContainText("back to 2026-10-20, that day only in part");
+    await expect(page.locator(".ov-funnel-row").first()).toContainText("2 people");
+    await page.getByRole("link", { name: "Map", exact: true }).click();
     await expect(page.getByRole("button", { name: /pts/ })).toHaveCount(2);
-    await expect(page.locator("#adminStatsPage .nav-card", { hasText: "Location pings" }).locator(".nav-card-value")).toHaveText("2");
-    await expect(page.locator("#adminStatsPage")).toContainText("back to 2026-10-20, that day only in part");
   });
 
-  test("snapshot: admin stats page with the navigation summary when packed navigation events are present", async ({ page }) => {
+  test("packed navigation events show on the Overview funnel as people who started directions and arrived", async ({ page }) => {
     await skipOnboarding(page);
     const at = (iso) => Date.parse(iso);
     // Fictional fixed coordinates and timestamps: one walker starts, arrives, then ends a navigation.
@@ -277,23 +278,10 @@ test.describe("Admin login", () => {
       meta: { ...TRACKS.meta },
     };
     await page.route(/\/api\/admin\/tracks/, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(packed) }));
-    await page.goto("/admin#stats");
-
-    const stats = page.locator("#adminStatsPage");
-    await expect(stats).toContainText("Navigation: 1 journey started, 1 arrived (100%), 1.3 km walked.");
-    await expect(stats.getByRole("link", { name: /Navigation page/ })).toBeVisible();
-    // Navigation events carry no location pings or taps, so these are the final counts.
-    await expect(stats.locator(".nav-card", { hasText: "Users" }).locator(".nav-card-value")).toHaveText("0");
-    await expect(stats.locator(".nav-card", { hasText: "Location pings" }).locator(".nav-card-value")).toHaveText("0");
-    await expect(stats.locator(".nav-card", { hasText: "Taps" }).locator(".nav-card-value")).toHaveText("0");
-    await expect(stats).toContainText("No tracking activity in this window");
-    // Let the dashboard's entrance fade finish (an element state, not a sleep) before capturing.
-    await expect.poll(() => page.evaluate(() => {
-      const app = document.getElementById("adminApp");
-      const running = document.getAnimations().filter((a) => a.playState === "running" || a.pending).length;
-      return running === 0 && getComputedStyle(app).opacity === "1";
-    })).toBe(true);
-    await expect(stats).toHaveScreenshot("admin-stats-page.png");
+    await page.goto("/admin#overview");
+    const rows = page.locator(".ov-funnel-row");
+    await expect(rows.filter({ hasText: "Started directions" })).toContainText("1 person, 100%");
+    await expect(rows.filter({ hasText: "Arrived" })).toContainText("1 person, 100%");
   });
 
   test("the Navigation view shows summary cards, a daily table and chart labels", async ({ page }) => {
@@ -315,9 +303,9 @@ test.describe("Admin login", () => {
       meta: { ...TRACKS.meta },
     };
     await page.route(/\/api\/admin\/tracks/, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(packed) }));
-    await page.goto("/admin");
+    await page.goto("/admin#tracks");
 
-    await page.getByRole("button", { name: "Navigation", exact: true }).click();
+    await page.getByRole("link", { name: "Navigation", exact: true }).click();
     const view = page.locator("#adminNavigation");
     await expect(view).toBeVisible();
     const card = (label) => view.locator(".nav-card", { hasText: label });
@@ -365,8 +353,8 @@ test.describe("Admin login", () => {
       meta: { ...TRACKS.meta },
     };
     await page.route(/\/api\/admin\/tracks/, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(packed) }));
-    await page.goto("/admin");
-    await page.getByRole("button", { name: "Navigation", exact: true }).click();
+    await page.goto("/admin#tracks");
+    await page.getByRole("link", { name: "Navigation", exact: true }).click();
     const view = page.locator("#adminNavigation");
     await expect(view).toBeVisible();
     return view;
@@ -409,8 +397,8 @@ test.describe("Admin login", () => {
       meta: { ...TRACKS.meta },
     };
     await page.route(/\/api\/admin\/tracks/, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(packed) }));
-    await page.goto("/admin");
-    await page.getByRole("button", { name: "Navigation", exact: true }).click();
+    await page.goto("/admin#tracks");
+    await page.getByRole("link", { name: "Navigation", exact: true }).click();
     const view = page.locator("#adminNavigation");
     await expect(view).toBeVisible();
     return view;
@@ -531,8 +519,8 @@ test.describe("Admin login", () => {
       contentType: "application/json",
       body: JSON.stringify({ generatedAt, reports: 42, devices: 9, activeDevices1d: 3, activeDevices7d: 7, byStatus: {}, perDay: {}, questioned: 0, verified: 0, newTreesUnconfirmed: 0, newTreesConfirmed: 0, conflicts: 0, totalPoints: 0 }),
     }));
-    await page.goto("/admin");
-    await page.getByRole("button", { name: "Community" }).click();
+    await page.goto("/admin#tracks");
+    await page.getByRole("link", { name: "Community", exact: true }).click();
     const panel = page.locator("#adminCommunity");
     await expect(panel).toContainText("As of the last snapshot");
     const shown = await page.evaluate((ms) => new Date(ms).toLocaleString(), generatedAt);
@@ -550,7 +538,7 @@ test.describe("Admin login", () => {
       ],
     };
     await page.route(/\/api\/admin\/tracks/, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(tracks) }));
-    await page.goto("/admin");
+    await page.goto("/admin#tracks");
 
     const rows = page.getByRole("button", { name: /pts/ });
     await expect(rows).toHaveCount(2);
@@ -581,7 +569,7 @@ test.describe("Admin login", () => {
       contentType: "application/json",
       body: JSON.stringify({ generatedAt: Date.parse("2026-10-27T09:35:00Z"), reports: 4, devices: 2, activeDevices1d: 1, activeDevices7d: 2, byStatus: { verified: 3 }, perDay: { "2026-10-26": 4 }, questioned: 1, verified: 3, newTreesUnconfirmed: 0, newTreesConfirmed: 0, conflicts: 0, totalPoints: 9 }),
     }));
-    await page.goto("/admin");
+    await page.goto("/admin#tracks");
     await expect(page.locator("#adminApp")).toBeVisible();
   }
 
@@ -589,7 +577,7 @@ test.describe("Admin login", () => {
     await signInOnPhone(page);
     const m = await page.evaluate(() => ({
       map: document.querySelector(".admin-map-area").getBoundingClientRect().width,
-      top: document.querySelector(".admin-topbar").getBoundingClientRect().height,
+      top: document.querySelector(".admin-rail").getBoundingClientRect().height,
       scrollW: document.documentElement.scrollWidth,
     }));
     expect(m.map).toBeGreaterThanOrEqual(390 * 0.9);
@@ -600,9 +588,9 @@ test.describe("Admin login", () => {
     expect(nav.width).toBeGreaterThanOrEqual(390 * 0.9);
   });
 
-  test("on a phone the top bar buttons and map controls are at least 44px to tap", async ({ page }) => {
+  test("on a phone the rail buttons, nav links, view toggle and map controls are at least 44px to tap", async ({ page }) => {
     await signInOnPhone(page);
-    const small = await page.evaluate(() => [...document.querySelectorAll(".admin-topbar button, .admin-map-control")]
+    const small = await page.evaluate(() => [...document.querySelectorAll(".admin-rail button, .admin-rail a, .admin-mode-btn, .admin-map-control")]
       .map((el) => ({ id: el.id, r: el.getBoundingClientRect() }))
       .filter(({ r }) => r.width > 0 && (r.height < 43.95 || r.width < 43.95))
       .map(({ id, r }) => `${id} ${Math.round(r.width)}x${Math.round(r.height)}`));
@@ -628,35 +616,35 @@ test.describe("Admin login", () => {
   }
   const intersects = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 
-  test("on a phone all six view and page buttons are fully on screen without scrolling", async ({ page }) => {
+  test("on a phone the map view toggle is fully on screen, every nav link is in the scrolling row, and the title is read out but not drawn", async ({ page }) => {
     await signInOnPhone(page);
-    const boxes = await boxesOf(page, "#tracksBtn, #heatmapBtn, #navigationBtn, #statsBtn, #communityBtn, #betaBtn");
-    expect(boxes).toHaveLength(6);
-    for (const b of boxes) {
+    const toggle = await boxesOf(page, "#tracksBtn, #heatmapBtn");
+    expect(toggle).toHaveLength(2);
+    for (const b of toggle) {
       expect(b.left, `${b.id} left`).toBeGreaterThanOrEqual(0);
       expect(b.right, `${b.id} right`).toBeLessThanOrEqual(390);
     }
-    // The title is read out but not drawn truncated.
-    await expect(page.locator(".admin-topbar-title")).toHaveText("Epping Forest Finds — User Analytics");
-    expect((await boxesOf(page, ".admin-topbar-title"))[0].w).toBeLessThanOrEqual(1);
+    expect(await boxesOf(page, ".admin-nav-link")).toHaveLength(7);
+    await expect(page.locator(".admin-brand-title")).toHaveText("Epping Forest Finds");
+    expect((await boxesOf(page, ".admin-brand-text"))[0].w).toBeLessThanOrEqual(1);
   });
 
-  test("the active view tab or page button is exposed with aria-pressed", async ({ page }) => {
+  test("the current page link is exposed with aria-current and the map toggle with aria-pressed", async ({ page }) => {
     await signInOnPhone(page);
-    const state = () => page.evaluate(() => ["tracksBtn", "heatmapBtn", "navigationBtn", "statsBtn", "communityBtn", "betaBtn"].map((id) => document.getElementById(id).getAttribute("aria-pressed")));
-    expect(await state()).toEqual(["true", "false", "false", "false", "false", "false"]);
+    const current = () => page.evaluate(() => ["overviewBtn", "peopleBtn", "placesBtn", "navigationBtn", "mapBtn", "communityBtn", "betaBtn"].map((id) => document.getElementById(id).getAttribute("aria-current")));
+    const pressed = () => page.evaluate(() => ["tracksBtn", "heatmapBtn"].map((id) => document.getElementById(id).getAttribute("aria-pressed")));
+    const only = (i) => [0, 1, 2, 3, 4, 5, 6].map((n) => (n === i ? "page" : null));
+    expect(await current()).toEqual(only(4));
+    expect(await pressed()).toEqual(["true", "false"]);
     await page.click("#heatmapBtn");
-    expect(await state()).toEqual(["false", "true", "false", "false", "false", "false"]);
-    await page.click("#navigationBtn");
-    expect(await state()).toEqual(["false", "false", "true", "false", "false", "false"]);
-    await page.click("#statsBtn");
-    expect(await state()).toEqual(["false", "false", "false", "true", "false", "false"]);
-    await page.click("#communityBtn");
-    expect(await state()).toEqual(["false", "false", "false", "false", "true", "false"]);
-    await page.click("#betaBtn");
-    expect(await state()).toEqual(["false", "false", "false", "false", "false", "true"]);
-    await page.click("#tracksBtn");
-    expect(await state()).toEqual(["true", "false", "false", "false", "false", "false"]);
+    expect(await current()).toEqual(only(4));
+    expect(await pressed()).toEqual(["false", "true"]);
+    for (const [id, i] of [["navigationBtn", 3], ["overviewBtn", 0], ["communityBtn", 5], ["betaBtn", 6], ["mapBtn", 4]]) {
+      await page.click(`#${id}`);
+      expect(await current(), id).toEqual(only(i));
+    }
+    // The Map link returns to the map view last used.
+    expect(await pressed()).toEqual(["false", "true"]);
   });
 
   test("Navigation is its own page: map controls and legend are hidden, the hash is set, and the heading takes focus", async ({ page }) => {
@@ -667,15 +655,15 @@ test.describe("Admin login", () => {
     await expect(page.locator("#adminNavigation")).toBeVisible();
     await expect(page).toHaveURL(/#navigation$/);
     await expect(page.getByRole("heading", { name: "Navigation", level: 2 })).toBeFocused();
-    await expect(page.locator("#adminNavigationSub")).toContainText("Users");
-    for (const sel of [".admin-map-controls", ".admin-legend", "#adminCanvas", "#adminCommunity", "#adminBeta", "#adminStatsPage", "#adminClickDetails"]) {
+    await expect(page.locator("#adminNavigationSub")).toContainText("Navigation journeys over");
+    for (const sel of [".admin-map-controls", ".admin-legend", "#adminCanvas", "#adminCommunity", "#adminBeta", "#adminOverview", "#adminClickDetails"]) {
       await expect(page.locator(sel), sel).toBeHidden();
     }
-    await expect(page.locator("#communityBtn")).toHaveAttribute("aria-pressed", "false");
-    // The page sits beside the map's slot, not on top of the map controls.
+    await expect(page.locator("#communityBtn")).not.toHaveAttribute("aria-current", "page");
+    // The page sits below the filters bar, not on top of the map controls.
     const nav = await page.locator("#adminNavigation").boundingBox();
-    const side = await page.locator(".admin-sidebar").boundingBox();
-    expect(nav.y).toBeGreaterThanOrEqual(side.y + side.height - 1);
+    const bar = await page.locator("#adminToolbar").boundingBox();
+    expect(nav.y).toBeGreaterThanOrEqual(bar.y + bar.height - 1);
   });
 
   test("the Navigation page is restored by Back, Forward, and a reload", async ({ page }) => {
@@ -690,7 +678,7 @@ test.describe("Admin login", () => {
     await expect(page.locator(".admin-map-controls")).toBeVisible();
     await page.goForward();
     await expect(page.locator("#adminNavigation")).toBeVisible();
-    await expect(page.locator("#navigationBtn")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("#navigationBtn")).toHaveAttribute("aria-current", "page");
     // The reload keeps this tab's session, so the page opens straight on the Navigation page without asking for the password.
     await page.reload();
     await expect(page.locator("#adminNavigation")).toBeVisible();
@@ -698,17 +686,17 @@ test.describe("Admin login", () => {
     await expect(page.locator(".admin-map-controls")).toBeHidden();
   });
 
-  test("logging out from the Navigation page returns to the map view with no hash at the next sign-in", async ({ page }) => {
+  test("logging out from the Navigation page returns to Overview with no hash at the next sign-in", async ({ page }) => {
     await signInOnPhone(page);
     await page.click("#navigationBtn");
     await expect(page).toHaveURL(/#navigation$/);
     await page.click("#logoutBtn");
     await expect(page.locator("#loginScreen")).toBeVisible();
     expect(new URL(page.url()).hash).toBe("");
-    await logIn(page);
+    await logIn(page, "/admin");
     await expect(page.locator("#adminNavigation")).toBeHidden();
-    await expect(page.locator("#tracksBtn")).toHaveAttribute("aria-pressed", "true");
-    await expect(page.locator(".admin-map-controls")).toBeVisible();
+    await expect(page.locator("#overviewBtn")).toHaveAttribute("aria-current", "page");
+    await expect(page.locator("#adminOverview")).toBeVisible();
   });
 
   test("opening Community from the Navigation page replaces it with the Community page, and Back returns", async ({ page }) => {
@@ -736,7 +724,7 @@ test.describe("Admin login", () => {
 
   test("Refresh keeps keyboard focus on its button when it finishes, on the map and on the Navigation page", async ({ page }) => {
     await signInOnPhone(page);
-    for (const view of ["#tracksBtn", "#navigationBtn"]) {
+    for (const view of ["#mapBtn", "#navigationBtn"]) {
       await page.click(view);
       await page.focus("#refreshBtn");
       await page.keyboard.press("Enter");
@@ -745,15 +733,17 @@ test.describe("Admin login", () => {
     }
   });
 
-  test("the Navigation subtitle names the selected user like the sidebar and drops the filter hint", async ({ page }) => {
+  test("the Navigation subtitle names the user chosen on the map like the sidebar, and only then points back to the Map", async ({ page }) => {
     await signInOnPhone(page);
     await expect(page.locator("#adminNavigationSub")).toHaveCount(1);
     await page.click("#navigationBtn");
-    await expect(page.locator("#adminNavigationSub")).toContainText("Choose a user");
+    await expect(page.locator("#adminNavigationSub")).not.toContainText("Choose");
+    await page.click("#mapBtn");
     await page.getByRole("button", { name: /pts/ }).first().click();
+    await page.click("#navigationBtn");
     const sub = page.locator("#adminNavigationSub");
     await expect(sub).toContainText("user ");
-    await expect(sub).not.toContainText("Choose a user");
+    await expect(sub).toContainText("Choose another user, or all users, on the Map.");
   });
 
   test("Navigation summary cards and labels do not clip horizontally at 320 and 390 wide", async ({ page }) => {
@@ -774,7 +764,7 @@ test.describe("Admin login", () => {
     const before = await vp();
     expect(before).toBeTruthy();
     await page.click("#navigationBtn");
-    await page.click("#tracksBtn");
+    await page.click("#mapBtn");
     expect(await vp()).toBe(before);
     expect(JSON.parse(before).zoom).toBeGreaterThan(1);
   });
@@ -810,7 +800,7 @@ test.describe("Admin login", () => {
     await signInOnPhone(page);
     await expect(page.locator("#adminClickDetails")).toHaveAttribute("role", "region");
     await expect(page.locator("#adminClickDetails")).not.toHaveAttribute("aria-live", /.+/);
-    for (const [btn, id, name] of [["#communityBtn", "adminCommunity", "Community"], ["#betaBtn", "adminBeta", "Beta"], ["#statsBtn", "adminStatsPage", "Stats"], ["#navigationBtn", "adminNavigation", "Navigation"]]) {
+    for (const [btn, id, name] of [["#communityBtn", "adminCommunity", "Community"], ["#betaBtn", "adminBeta", "Beta"], ["#overviewBtn", "adminOverview", "Overview"], ["#peopleBtn", "adminPeople", "People"], ["#placesBtn", "adminPlaces", "Places"], ["#navigationBtn", "adminNavigation", "Navigation"]]) {
       await page.click(btn);
       await expect(page.getByRole("region", { name, exact: true })).toBeVisible();
       await expect(page.locator(`#${id}`)).not.toHaveAttribute("aria-live", /.+/);
@@ -831,7 +821,7 @@ test.describe("Admin login", () => {
   });
 
   test("the focus ring on the sign-in card is dark enough for a light surface", async ({ page }) => {
-    await page.goto("/admin");
+    await page.goto("/admin#tracks");
     await page.locator("#loginBtn").focus();
     await page.keyboard.press("Shift+Tab");
     await page.keyboard.press("Tab");
@@ -865,12 +855,12 @@ test.describe("Admin login", () => {
   });
 
   for (const width of [768, 844, 1024, 1280, 360, 320]) {
-    test(`at ${width}px wide no top-bar button overlaps another or runs off screen`, async ({ page }) => {
+    test(`at ${width}px wide no nav link or rail button overlaps another or runs off screen`, async ({ page }) => {
       await signInOnPhone(page);
       await page.setViewportSize({ width, height: width >= 768 ? 800 : 700 });
-      const ids = "#tracksBtn, #heatmapBtn, #navigationBtn, #statsBtn, #communityBtn, #betaBtn, #refreshBtn, #logoutBtn";
+      const ids = "#overviewBtn, #peopleBtn, #placesBtn, #navigationBtn, #mapBtn, #communityBtn, #betaBtn, #refreshBtn, #logoutBtn";
       const boxes = await boxesOf(page, ids);
-      expect(boxes).toHaveLength(8);
+      expect(boxes).toHaveLength(9);
       for (let i = 0; i < boxes.length; i++) {
         for (let j = i + 1; j < boxes.length; j++) {
           expect(intersects(boxes[i], boxes[j]), `${boxes[i].id} overlaps ${boxes[j].id} at ${width}px`).toBe(false);
@@ -912,7 +902,7 @@ test.describe("Admin login", () => {
     const withClick = { ...PHONE_TRACKS, clicks: [{ uid: "user-aaaa-1111", ts: "2026-10-20T10:01:00Z", itemType: "pub", itemId: "the-owl", itemName: "The Owl", targetLat: 51.655, targetLng: 0.045 }] };
     await page.route(/\/api\/admin\/tracks/, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(withClick) }));
     await page.route(/\/api\/community\/overlay\?admin=1/, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ reports: 1, devices: 1 }) }));
-    await page.goto("/admin");
+    await page.goto("/admin#tracks");
     await expect(page.locator("#adminApp")).toBeVisible();
 
     await tapFirstMarker(page);
@@ -936,7 +926,7 @@ test.describe("Admin login", () => {
     await page.setViewportSize({ width: 1280, height: 800 });
     const withClick = { ...PHONE_TRACKS, clicks: [{ uid: "user-aaaa-1111", ts: "2026-10-20T10:01:00Z", itemType: "pub", itemId: "the-owl", itemName: "The Owl", targetLat: 51.655, targetLng: 0.045 }] };
     await page.route(/\/api\/admin\/tracks/, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(withClick) }));
-    await page.goto("/admin");
+    await page.goto("/admin#tracks");
     await expect(page.locator("#adminApp")).toBeVisible();
     await tapFirstMarker(page);
     await expect(page.locator("#adminClickDetailsClose")).toBeFocused();
@@ -975,22 +965,26 @@ test.describe("Admin login", () => {
     await expect(page.locator('#adminCommunity [role="status"]').filter({ hasText: /\S/ })).toHaveCount(1);
   });
 
-  test("the top bar is two rows at 1279px and one row at 1280px, with no overlaps either way", async ({ page }) => {
+  test("the rail is a left column above 720px and a top bar with a tab row at 720px, with no overlaps either way", async ({ page }) => {
     await signInOnPhone(page);
-    const ids = "#tracksBtn, #heatmapBtn, #navigationBtn, #statsBtn, #communityBtn, #betaBtn, #refreshBtn, #logoutBtn";
-    for (const [width, rows] of [[1279, 2], [1280, 1]]) {
-      await page.setViewportSize({ width, height: 800 });
+    const ids = "#overviewBtn, #peopleBtn, #placesBtn, #navigationBtn, #mapBtn, #communityBtn, #betaBtn, #refreshBtn, #logoutBtn";
+    for (const [width, side] of [[721, true], [720, false]]) {
+      await page.setViewportSize({ width, height: 900 });
       const boxes = await boxesOf(page, ids);
-      expect(boxes).toHaveLength(8);
+      expect(boxes).toHaveLength(9);
       for (let i = 0; i < boxes.length; i++) {
         for (let j = i + 1; j < boxes.length; j++) {
           expect(intersects(boxes[i], boxes[j]), `${boxes[i].id} overlaps ${boxes[j].id} at ${width}px`).toBe(false);
         }
       }
-      const [brand] = await boxesOf(page, ".admin-brand");
-      const [nav] = await boxesOf(page, ".admin-nav");
-      if (rows === 2) expect(nav.top, `nav sits below the brand at ${width}px`).toBeGreaterThanOrEqual(brand.bottom - 1);
-      else expect(nav.top, `nav shares the brand row at ${width}px`).toBeLessThan(brand.bottom);
+      const [rail] = await boxesOf(page, ".admin-rail");
+      const [main] = await boxesOf(page, ".admin-main");
+      if (side) {
+        expect(rail.right, `rail is beside the content at ${width}px`).toBeLessThanOrEqual(main.left + 1);
+        for (const b of boxes) expect(b.right, `${b.id} inside the rail at ${width}px`).toBeLessThanOrEqual(rail.right + 0.5);
+      } else {
+        expect(main.top, `content is under the top bar at ${width}px`).toBeGreaterThanOrEqual(rail.bottom - 1);
+      }
     }
   });
 
@@ -1004,8 +998,8 @@ test.describe("Admin login", () => {
   };
 
   // Signing in again after a log out: Auth0 would send the browser back to /admin, where the server now accepts it.
-  async function logIn(page) {
-    await page.goto("/admin");
+  async function logIn(page, url = "/admin") { // a plain /admin after logout is a real reload (the hash was cleared)
+    await page.goto(url);
     await expect(page.locator("#loginScreen")).toBeHidden();
   }
 
@@ -1135,7 +1129,7 @@ test.describe("Admin login", () => {
     await expect.poll(() => mask(".admin-nav")).not.toBe(atStart);
     expect(await mask(".admin-nav")).not.toBe("none");
     // The fade is not in the way: the last button is still the element under its own centre.
-    const hit = await page.evaluate(() => { const b = document.getElementById("betaBtn").getBoundingClientRect(); return document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)?.id; });
+    const hit = await page.evaluate(() => { const b = document.getElementById("betaBtn").getBoundingClientRect(); return document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)?.closest("a")?.id; });
     expect(hit).toBe("betaBtn");
     await page.setViewportSize({ width: 1280, height: 800 });
     await expect.poll(() => mask(".admin-nav")).toBe("none");
@@ -1144,7 +1138,7 @@ test.describe("Admin login", () => {
   test("a network failure at sign-in is told apart from a server error and hides the raw browser text", async ({ page }) => {
     await skipOnboarding(page);
     await page.route(/\/api\/admin\/tracks/, (route) => route.abort("failed"));
-    await page.goto("/admin");
+    await page.goto("/admin#tracks");
     await expect(page.locator("#loginError")).toHaveText("Could not reach the server. Check your connection, then reload the page.");
   });
 
@@ -1266,7 +1260,7 @@ test.describe("Admin login", () => {
     await page.click("#communityBtn");
     await page.click("#communityRebuildBtn");
     await expect(page.locator("#communityValidateResult")).toHaveText("Rebuilding…");
-    await page.click("#tracksBtn");
+    await page.click("#mapBtn");
     await page.click("#communityBtn");
     await expect(page.locator("#communityRebuildBtn")).toBeVisible();
     await expect(page.locator("#communityRebuildBtn")).toBeDisabled();
@@ -1363,7 +1357,7 @@ test.describe("Admin login", () => {
     await expect(note).toHaveText("");
   });
 
-  test("the Refreshing label does not push the top bar buttons off a narrow phone", async ({ page }) => {
+  test("the Refreshing label does not push the rail buttons off a narrow phone", async ({ page }) => {
     await signInOnPhone(page);
     await page.setViewportSize({ width: 320, height: 700 });
     const { gate, release } = gateOf();
@@ -1381,7 +1375,7 @@ test.describe("Admin login", () => {
     const consoleErrors = [];
     page.on("console", (msg) => { if (msg.type() === "error") consoleErrors.push(msg.text()); });
     await page.route(/\/api\/admin\/tracks/, (route) => route.fulfill({ status: 503, contentType: "text/html", body: "<!doctype html><title>secret-upstream-page</title>" }));
-    await page.goto("/admin");
+    await page.goto("/admin#tracks");
     await expect(page.locator("#loginError")).toHaveText("Could not check your sign-in. Reload the page, then sign in.");
     await expect(page.locator("body")).not.toContainText("secret-upstream-page");
   });
@@ -1389,7 +1383,7 @@ test.describe("Admin login", () => {
   test("the page button for the open page has a non-colour cue, and hover and press still show on it", async ({ page }) => {
     await signInOnPhone(page);
     await page.setViewportSize({ width: 1280, height: 800 });
-    const cue = (id) => page.evaluate((i) => { const cs = getComputedStyle(document.getElementById(i), "::after"); return cs.content !== "none" && cs.content !== "normal" && parseFloat(cs.height) > 0; }, id);
+    const cue = (id) => page.evaluate((i) => { const cs = getComputedStyle(document.getElementById(i), "::before"); return cs.content !== "none" && cs.content !== "normal" && parseFloat(cs.height) > 0; }, id);
     expect(await cue("communityBtn")).toBe(false);
     await page.click("#communityBtn");
     expect(await cue("communityBtn")).toBe(true);
@@ -1430,7 +1424,7 @@ test.describe("Admin login", () => {
         const max = c.scrollWidth - c.clientWidth;
         return (r.left - cr.left >= 27.5 || c.scrollLeft <= 0.5) && (cr.right - r.right >= 27.5 || c.scrollLeft >= max - 0.5);
       }, [containerSel, itemSel]);
-      await page.focus("#tracksBtn");
+      await page.focus("#overviewBtn");
       for (let i = 0; i < 4; i++) {
         await page.keyboard.press("Tab");
         await settle(page, 120);
@@ -1456,13 +1450,13 @@ test.describe("Admin login", () => {
   test.describe("on a touch tablet", () => {
     test.use({ hasTouch: true, viewport: { width: 768, height: 900 } });
 
-    test("every top-bar button is at least 44px tall and none overlap", async ({ page }) => {
+    test("every nav link and rail button is at least 44px tall and none overlap", async ({ page }) => {
       await signInOnPhone(page);
       await page.setViewportSize({ width: 768, height: 900 });
       expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true);
-      const ids = "#tracksBtn, #heatmapBtn, #navigationBtn, #statsBtn, #communityBtn, #betaBtn, #refreshBtn, #logoutBtn";
+      const ids = "#overviewBtn, #peopleBtn, #placesBtn, #navigationBtn, #mapBtn, #communityBtn, #betaBtn, #refreshBtn, #logoutBtn";
       const boxes = await page.evaluate((sel) => [...document.querySelectorAll(sel)].map((el) => { const r = el.getBoundingClientRect(); return { id: el.id, left: r.left, right: r.right, top: r.top, bottom: r.bottom, h: r.height }; }), ids);
-      expect(boxes).toHaveLength(8);
+      expect(boxes).toHaveLength(9);
       for (const b of boxes) expect(b.h, `${b.id} height`).toBeGreaterThanOrEqual(43.95);
       for (let i = 0; i < boxes.length; i++) {
         for (let j = i + 1; j < boxes.length; j++) {

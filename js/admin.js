@@ -56,6 +56,7 @@ let adminViewport = {
   panY: 0,
   dragging: false,
   dragMoved: false,
+  gesture: false, // a pointer is down on the map (dragging or pinching)
   pointerId: null,
   startX: 0,
   startY: 0,
@@ -191,15 +192,34 @@ function saveViewport() {
 
 // ---- User colour assignment ----
 
-const _userColourMap = new Map();
-let _colourIndex = 0;
-
+// A person's colour is a hash of their id, so it is the same on Overview, People and the map whatever order the data arrives in.
 function userColour(uid) {
-  if (!_userColourMap.has(uid)) {
-    _userColourMap.set(uid, USER_COLOURS[_colourIndex % USER_COLOURS.length]);
-    _colourIndex++;
+  return AdminTools.colourForUid(uid, USER_COLOURS);
+}
+
+// The same colour, darkened so a route or dot keeps at least 3:1 against the pale map (the list dots use the palette itself on the dark panel).
+const _mapInkCache = new Map();
+function mapInk(uid) {
+  let ink = _mapInkCache.get(uid);
+  if (!ink) {
+    const hex = userColour(uid);
+    const [r, g, b] = [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * 0.5));
+    ink = `rgb(${r}, ${g}, ${b})`;
+    _mapInkCache.set(uid, ink);
   }
-  return _userColourMap.get(uid);
+  return ink;
+}
+
+// The route stroke: a little see-through so where routes overlap or double back it reads as density, not a solid blob. The chosen person's line stays opaque.
+const ROUTE_ALPHA = 0.75;
+const _mapInkSoftCache = new Map();
+function mapInkSoft(uid) {
+  let ink = _mapInkSoftCache.get(uid);
+  if (!ink) {
+    ink = mapInk(uid).replace("rgb(", "rgba(").replace(")", `, ${ROUTE_ALPHA})`);
+    _mapInkSoftCache.set(uid, ink);
+  }
+  return ink;
 }
 
 function shortUid(uid) {
@@ -223,9 +243,25 @@ let committedWindow = "30"; // the window asked for when the data on screen was 
 let loadedWindow = null; // the window the data on screen actually covers (a 5xx can fall back to a shorter one)
 let betaOnly = false; // set from the address when the dashboard boots
 let selectedClickKey = null;
+// The map's time range, replay and mode (see "Timeline and replay" in spec-admin.md). range: { from, to } in ms (or ms since midnight in "day" mode); null = the whole window.
+const tl = { mode: "timeline", range: null, head: null, playing: false, msPerSecond: 86400000, raf: 0, last: 0 };
+// Is a ping or tap at this time inside the chosen range? In One day mode the range is a span of the 24 hour clock.
+function timeVisible(t) {
+  if (!tl.range) return true;
+  return AdminTools.inRange(tl.mode === "day" ? AdminTools.timeOfDayMs(t) : t, tl.range);
+}
+const rangeSignature = () => (tl.range ? `${tl.mode}:${tl.range.from}:${tl.range.to}` : "all");
 let viewMode = "tracks"; // "tracks" | "heatmap" (the last map view; the Navigation page is a separate page-level view, not a map mode)
-const PAGE_VIEWS = ["navigation", "stats", "community", "beta"];
-let activePage = null; // "navigation" | "stats" | "community" | "beta" while that page is shown instead of the map
+// Routes are `#<view>` or `#<view>/<param>`. Map views (tracks, heatmap) show the map; every other view is a page shown instead of it.
+// `#stats` is an old alias for Overview.
+const PAGE_VIEWS = ["overview", "people", "places", "navigation", "community", "beta"];
+const MAP_VIEWS = ["tracks", "heatmap"];
+let activePage = null; // one of PAGE_VIEWS while that page is shown instead of the map
+let routeSort = ""; // the `?sort=` of `#places?sort=taps`
+let routeSeg = ""; // the `?seg=` of `#people?seg=new|returning|active`: the part of the period's people the People table is limited to
+let routeParam = null; // the `<param>` of `#<view>/<param>` (a person's uid, a place key), decoded; null when the route has none
+// The person or place the open profile is about (route `#people/<uid>`, `#places/<key>`). renderFocusChips() draws a chip for each.
+const focus = { uid: null, placeKey: null };
 
 const ADMIN_MAP_LAYER_NAMES = { forest: "forest", buffer: "forest edge", environment: "water and railways", roads: "roads", paths: "paths" };
 
@@ -539,17 +575,48 @@ function render() {
   const w = W / dpr;
   const h = H / dpr;
 
-  drawBaseMap(ctx, w, h);
+  drawBaseMapCached(ctx, w, h, dpr, W, H);
 
   if (viewMode === "heatmap") {
     drawHeatmap(ctx, w, h);
   } else {
-    drawTracks(ctx, w, h);
+    // During a replay the routes sit back, so the walkers moving along them stand out.
+    if (tl.head != null) drawTracksLayer(ctx, w, h, dpr, W, H);
+    else drawTracks(ctx, w, h);
   }
-  drawCurrentPositions(ctx, w, h);
-  if (viewMode !== "heatmap") drawTrackEnds(ctx, w, h); // over the last-position dot, which would hide the stop marker
-  drawClickMarkers(ctx, w, h);
+  if (tl.head == null) drawCurrentPositions(ctx, w, h);
+  if (viewMode !== "heatmap" && tl.head == null) drawTrackEnds(ctx, w, h); // over the last-position dot, which would hide the stop marker
+  drawPlaceBubbles(ctx, w, h);
+  drawReplay(ctx, w, h);
+  if (inViewStale(w, h)) scheduleInView();
   drawReportPins(ctx, w, h);
+}
+
+// The base map only changes with the view or a layer arriving, so it is painted to an offscreen canvas and copied each frame (a replay redraws every frame).
+const _baseCache = { canvas: null, key: "", bounds: null, zoom: 1, panX: 0, panY: 0, sizeKey: "" };
+function drawBaseMapCached(ctx, w, h, dpr, pixelW, pixelH) {
+  const sizeKey = [pixelW, pixelH, adminMap.layers.length, adminMap.roads.length, adminMap.paths.length, adminMap.environmentFeatures.length].join("|");
+  const key = `${sizeKey}|${adminViewport.zoom}|${adminViewport.panX}|${adminViewport.panY}`;
+  const fresh = _baseCache.canvas && _baseCache.key === key && _baseCache.bounds === adminMap.bounds;
+  if (!fresh && _baseCache.canvas && _baseCache.sizeKey === sizeKey && _baseCache.bounds === adminMap.bounds && mapInMotion()) {
+    // Mid-gesture: move and scale the picture already painted (the same transform the map applies) and repaint it once the gesture ends.
+    const r = adminViewport.zoom / _baseCache.zoom;
+    const cx = w / 2;
+    const cy = h / 2;
+    ctx.drawImage(_baseCache.canvas, cx + adminViewport.panX - r * (cx + _baseCache.panX), cy + adminViewport.panY - r * (cy + _baseCache.panY), w * r, h * r);
+    return;
+  }
+  if (!fresh) {
+    const off = _baseCache.canvas || document.createElement("canvas");
+    if (off.width !== pixelW || off.height !== pixelH) { off.width = pixelW; off.height = pixelH; }
+    const octx = off.getContext("2d");
+    octx.setTransform(1, 0, 0, 1, 0, 0);
+    octx.clearRect(0, 0, off.width, off.height);
+    octx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    drawBaseMap(octx, w, h);
+    Object.assign(_baseCache, { canvas: off, key, bounds: adminMap.bounds, zoom: adminViewport.zoom, panX: adminViewport.panX, panY: adminViewport.panY, sizeKey });
+  }
+  ctx.drawImage(_baseCache.canvas, 0, 0, w, h);
 }
 
 function drawForestOutline(ctx, w, h) {
@@ -584,7 +651,7 @@ function drawBaseMap(ctx, w, h) {
   ctx.globalAlpha = BASE_MAP_OPACITY;
 
   // Every layer paints as soon as it has arrived (an unarrived layer holds no data, so drawing it is a no-op); the layer note says what is still loading.
-  // Land and environment stay soft so routes and markers dominate; roads and paths are drawn on top at full strength so streets read.
+  // The whole base map is calm (soft green land, blue-grey water, light grey roads, faint dashed paths) so routes, bubbles and heat are the brightest things on screen.
   // Until the forest arrives, or if it could not be loaded, the rough outline stays, so the map still shows where the forest is.
   if (!adminMap.layers.some((layer) => layer.key === "forest")) drawForestOutline(ctx, w, h);
   for (const layer of adminMap.layers) drawAdminLayer(ctx, w, h, layer);
@@ -596,8 +663,8 @@ function drawBaseMap(ctx, w, h) {
 
 function drawAdminLayer(ctx, w, h, layer) {
   const style = layer.key === "buffer"
-    ? { fill: "rgba(85, 167, 160, 0.24)", stroke: "rgba(20, 110, 105, 0.52)", width: 1.2 }
-    : { fill: "rgba(79, 139, 98, 0.29)", stroke: "rgba(21, 96, 56, 0.66)", width: 1.5 };
+    ? { fill: "rgba(150, 196, 178, 0.18)", stroke: "rgba(110, 160, 145, 0.30)", width: 1 }
+    : { fill: "rgba(128, 184, 128, 0.30)", stroke: "rgba(100, 156, 108, 0.40)", width: 1 };
 
   ctx.save();
   ctx.fillStyle = style.fill;
@@ -624,33 +691,32 @@ function drawAdminEnvironment(ctx, w, h) {
 
     if (type === "hydrology_area") {
       drawAdminPolygon(ctx, w, h, geometry, {
-        fill: "rgba(88, 151, 212, 0.22)",
-        stroke: "rgba(47, 114, 178, 0.55)",
-        width: 1,
+        fill: "rgba(150, 186, 214, 0.50)",
+        stroke: "rgba(128, 166, 198, 0.55)",
+        width: 0.8,
       });
     } else if (type === "nature_designation") {
       drawAdminPolygon(ctx, w, h, geometry, {
-        fill: "rgba(105, 163, 94, 0.11)",
-        stroke: "rgba(72, 130, 65, 0.35)",
+        fill: "rgba(120, 175, 120, 0.10)",
+        stroke: "rgba(100, 156, 108, 0.22)",
         width: 1,
       });
     } else if (type === "garden") {
       drawAdminPolygon(ctx, w, h, geometry, {
-        fill: "rgba(120, 175, 90, 0.16)",
-        stroke: "rgba(90, 140, 70, 0.36)",
+        fill: "rgba(150, 195, 120, 0.14)",
+        stroke: "rgba(120, 165, 100, 0.22)",
         width: 1,
       });
     } else if (type === "hydrology_line") {
       drawAdminLines(ctx, w, h, geometry, {
-        stroke: "rgba(47, 114, 178, 0.62)",
-        width: 1.25,
+        stroke: "rgba(128, 166, 198, 0.8)",
+        width: 1.1,
       });
     } else if (type === "railway") {
       drawAdminLines(ctx, w, h, geometry, {
-        stroke: "rgba(60, 60, 60, 0.72)",
-        casing: "rgba(255, 255, 255, 0.55)",
-        width: 1.5,
-        casingWidth: 3.2,
+        stroke: "rgba(150, 152, 156, 0.7)",
+        width: 1,
+        dash: [5, 3],
       });
     }
   }
@@ -697,40 +763,33 @@ function drawAdminPaths(ctx, w, h) {
   ctx.restore();
 }
 
+// Calm roads: light neutral greys, the hierarchy kept by width (and a little by tone), a soft white casing so crossings stay clean. Data stays the brightest thing on the map.
 function roadStyle(roadType) {
+  const casing = "rgba(255, 255, 255, 0.6)";
   switch (roadType) {
     case "motorway":
-      return { stroke: "#e0614a", casing: "rgba(90,30,20,0.75)", width: 3.6, casingWidth: 5.4 };
+      return { stroke: "#b3b7bc", casing, width: 3.4, casingWidth: 4.8 };
     case "trunk":
-      return { stroke: "#f09a45", casing: "rgba(100,55,15,0.72)", width: 3.3, casingWidth: 5 };
+      return { stroke: "#b8bcc0", casing, width: 3, casingWidth: 4.3 };
     case "primary":
-      return { stroke: "#f2c94c", casing: "rgba(100,80,10,0.70)", width: 2.9, casingWidth: 4.4 };
+      return { stroke: "#bec2c6", casing, width: 2.6, casingWidth: 3.8 };
     case "secondary":
-      return { stroke: "#f6efa0", casing: "rgba(90,85,40,0.68)", width: 2.5, casingWidth: 3.9 };
+      return { stroke: "#c5c9cc", casing, width: 2.2, casingWidth: 3.3 };
     case "tertiary":
-      return { stroke: "#ffffff", casing: "rgba(70,75,70,0.66)", width: 2.1, casingWidth: 3.4 };
+      return { stroke: "#c6cacd", casing, width: 1.9, casingWidth: 2.9 };
     case "residential":
-      return { stroke: "#ffffff", casing: "rgba(60,68,60,0.62)", width: 1.6, casingWidth: 2.8 };
+      return { stroke: "#cbcfd2", casing, width: 1.5, casingWidth: 2.4 };
     case "service":
-      return { stroke: "#fbfbfb", casing: "rgba(60,68,60,0.40)", width: 1.1, casingWidth: 1.9 };
+      return { stroke: "#d2d5d8", casing, width: 1, casingWidth: 1.7 };
     case "alley":
-      return { stroke: "#f4f4f4", casing: "rgba(60,68,60,0.30)", width: 0.8, casingWidth: 1.5 };
+      return { stroke: "#dde0e1", casing, width: 0.8, casingWidth: 1.4 };
     default:
-      return { stroke: "#ffffff", casing: "rgba(60,68,60,0.58)", width: 1.5, casingWidth: 2.6 };
+      return { stroke: "#d3d6d8", casing, width: 1.4, casingWidth: 2.3 };
   }
 }
 
+// Paths: one faint grey-green dashed hairline; the kinds differ by dash pattern only.
 function pathStyle(pathType) {
-  // Paths sit under the tracks, so they are thin and soft (kinds told apart by hue and dash); roads stay the strongest line.
-  const stroke = pathType === "bridleway"
-    ? "rgba(140, 100, 55, 0.68)"
-    : pathType === "byway"
-      ? "rgba(100, 88, 165, 0.68)"
-      : pathType === "permissive"
-        ? "rgba(80, 118, 168, 0.68)"
-        : pathType === "waymarked_trail"
-          ? "rgba(135, 95, 165, 0.68)"
-          : "rgba(86, 128, 100, 0.62)";
   const dash = pathType === "bridleway"
     ? [7, 4.5]
     : pathType === "byway"
@@ -739,8 +798,8 @@ function pathStyle(pathType) {
         ? [2.5, 3.5]
         : pathType === "waymarked_trail"
           ? [9, 5]
-          : [];
-  return { stroke, casing: "rgba(255,255,255,0.42)", width: 1, casingWidth: 2, dash };
+          : [3, 3];
+  return { stroke: "rgba(104, 138, 116, 0.5)", width: 0.9, dash };
 }
 
 function drawAdminPolygon(ctx, w, h, geometry, style) {
@@ -846,6 +905,17 @@ function setMapZoom(nextZoom, anchor) {
   scheduleRender();
 }
 
+// The map is "in motion" while a finger or mouse moves it and for a moment after a wheel step: the layers then follow the gesture by moving the pictures
+// already painted, and are redrawn properly once, when it settles.
+let _motionUntil = 0;
+let _motionTimer = 0;
+const mapInMotion = () => !!adminViewport.gesture || performance.now() < _motionUntil;
+function noteWheelMotion() {
+  _motionUntil = performance.now() + 150;
+  clearTimeout(_motionTimer);
+  _motionTimer = setTimeout(() => { _motionTimer = 0; scheduleRender(); }, 170);
+}
+
 function zoomMapBy(factor, anchor) {
   setMapZoom(adminViewport.zoom * factor, anchor);
 }
@@ -879,6 +949,7 @@ function setupMapViewportHandlers(canvas, zoomInBtn, zoomOutBtn, resetMapBtn) {
   canvas.addEventListener("wheel", (event) => {
     event.preventDefault();
     const point = eventCanvasPoint(canvas, event);
+    noteWheelMotion();
     zoomMapBy(event.deltaY < 0 ? MAP_ZOOM_STEP : 1 / MAP_ZOOM_STEP, point);
   }, { passive: false });
 
@@ -916,6 +987,7 @@ function setupMapViewportHandlers(canvas, zoomInBtn, zoomOutBtn, resetMapBtn) {
     if (pointers.size >= 2 || pointers.has(event.pointerId)) return;
     event.preventDefault();
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    adminViewport.gesture = true;
     if (pointers.size === 1) gestureRect = canvas.getBoundingClientRect();
     try { canvas.setPointerCapture(event.pointerId); } catch {}
     if (pointers.size === 1) {
@@ -960,7 +1032,7 @@ function setupMapViewportHandlers(canvas, zoomInBtn, zoomOutBtn, resetMapBtn) {
     pointers.delete(event.pointerId);
     try { if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId); } catch {}
     saveViewport();
-    if (pointers.size === 0) { endGesture(); return; }
+    if (pointers.size === 0) { adminViewport.gesture = false; endGesture(); scheduleRender(); return; }
     const [[id, point]] = [...pointers.entries()];
     pinch = null;
     beginDrag(id, point);
@@ -980,6 +1052,7 @@ function setupMapViewportHandlers(canvas, zoomInBtn, zoomOutBtn, resetMapBtn) {
     // Place report pins are drawn last, so they take the tap first.
     const pin = findReportPinAt(canvas, point.x, point.y, touch ? 20 : 14);
     if (pin) {
+      _sheetOpener = null;
       closeTrackDetails();
       hideClickDetails();
       selectedReportKey = pin.key;
@@ -989,12 +1062,13 @@ function setupMapViewportHandlers(canvas, zoomInBtn, zoomOutBtn, resetMapBtn) {
       document.getElementById("adminReportDetailsClose")?.focus();
       return;
     }
-    const click = findClickMarkerAt(canvas, point.x, point.y);
-    if (click) {
-      // Tap markers win over a route line underneath them.
+    const bubble = findPlaceAt(canvas, point.x, point.y);
+    if (bubble) {
+      // Place bubbles win over a route line underneath them.
+      _sheetOpener = null;
       closeTrackDetails();
       hideReportDetails();
-      selectedClickKey = clickTargetKey(click);
+      selectedClickKey = bubble.key;
       renderClickDetails(selectedClickKey);
       render();
       const detailsClose = document.getElementById("adminClickDetailsClose");
@@ -1003,7 +1077,7 @@ function setupMapViewportHandlers(canvas, zoomInBtn, zoomOutBtn, resetMapBtn) {
     }
     if (viewMode !== "tracks" || activePage) return;
     const hit = findTrackAt(canvas, point.x, point.y, touch ? TRACK_TOLERANCE_TOUCH : TRACK_TOLERANCE_MOUSE);
-    if (hit) openTrackDetails(hit.uid, false, hit.walk);
+    if (hit) { openTrackDetails(hit.uid, false, hit.walk); _sheetOpener = null; } // a map tap has no button to return to
   });
 }
 
@@ -1193,21 +1267,54 @@ function clickTargetSummary(key) {
   };
 }
 
-function findClickMarkerAt(canvas, x, y) {
+// ---- Place bubbles: one circle per place, area following its taps ----
+
+// Taps on the map: every tap with a position, inside the time range, for the chosen user. Aggregated per target key and cached per data, user and range.
+let _placeCache = { clicks: null, locations: null, uid: null, range: "", places: [] };
+function mapPlaces() {
+  const clicks = adminClickEvents();
+  const sig = rangeSignature();
+  if (_placeCache.clicks === clicks && _placeCache.locations === allData.locations && _placeCache.uid === selectedUid && _placeCache.range === sig) return _placeCache.places;
+  const taps = [];
+  for (const event of clicks) {
+    if (selectedUid && event.uid !== selectedUid) continue;
+    const t = eventTimeMs(event);
+    if (t != null && !timeVisible(t)) continue;
+    if (t == null && tl.range) continue;
+    const at = clickLatLng(event);
+    if (!at) continue;
+    taps.push({ key: clickTargetKey(event), name: clickTargetTitle(event), uid: event.uid, lat: at.lat, lng: at.lng, t });
+  }
+  const places = AdminTools.aggregatePlaces(taps);
+  _placeCache = { clicks, locations: allData.locations, uid: selectedUid, range: sig, places };
+  return places;
+}
+
+// Where each bubble sits on screen right now (busiest first).
+let _bubbleLayout = { places: null, fit: null, list: [] };
+function layoutBubbles(w, h) {
+  const places = mapPlaces();
+  if (!places.length) return [];
+  const fit = mapFit(w, h);
+  if (_bubbleLayout.places === places && _bubbleLayout.fit === fit) return _bubbleLayout.list;
+  const max = places[0].taps;
+  const list = places.map((p) => {
+    const at = latLngToCanvas(p.lat, p.lng, w, h);
+    return { place: p, x: at.x, y: at.y, r: AdminTools.bubbleRadius(p.taps, max, adminViewport.zoom) };
+  });
+  _bubbleLayout = { places, fit, list };
+  return list;
+}
+
+// The bubble under a point: within its radius plus 6 px, nearest edge first.
+function findPlaceAt(canvas, x, y) {
   const { width, height } = canvasCssSize(canvas);
   if (!width || !height) return null;
-
   let best = null;
-  let bestDistance = Infinity;
-  for (const event of filteredClicks()) {
-    const latLng = clickLatLng(event);
-    if (!latLng) continue;
-    const point = latLngToCanvas(latLng.lat, latLng.lng, width, height);
-    const distance = Math.hypot(point.x - x, point.y - y);
-    if (distance <= 12 && distance < bestDistance) {
-      best = event;
-      bestDistance = distance;
-    }
+  let bestGap = Infinity;
+  for (const b of layoutBubbles(width, height)) {
+    const gap = Math.hypot(b.x - x, b.y - y) - b.r;
+    if (gap <= 6 && gap < bestGap) { best = b.place; bestGap = gap; }
   }
   return best;
 }
@@ -1222,6 +1329,26 @@ function resetDataCaches() {
   _adminClickEventsCacheSource = null;
   _adminClickEventsCacheLocations = null;
   _adminClickEventsCache = null;
+  // Everything derived from the pings goes too: the journeys and places built from them, route hit lists, painted layers (and their pixels), bubble layout and heat grid.
+  _journeyCache = { locations: null, navigation: null, journeys: null };
+  _placesCache = { clicks: null, journeys: null, rows: null };
+  _hitTracks = { fit: null, locations: null, uid: null, sig: "", list: [] };
+  _bubbleLayout = { places: null, fit: null, list: [] };
+  _heatBuf = { lw: 0, lh: 0, grid: null, image: null };
+  _walkTimesCache = new WeakMap();
+  releaseMapCanvases();
+  _heat = { key: "", locations: null, zoom: 0, panX: 0, panY: 0, canvas: null };
+  _tracksLayer.canvas = null; _tracksLayer.key = ""; _tracksLayer.locations = null; _tracksLayer.sizeKey = "";
+  _baseCache.canvas = null; _baseCache.key = ""; _baseCache.sizeKey = "";
+}
+
+// A page hides the map: free its offscreen canvases (a tall phone map is several megapixels each). They repaint when the map comes back.
+function releaseMapCanvases() {
+  for (const layer of [_baseCache, _tracksLayer, _heat]) {
+    if (layer.canvas) { layer.canvas.width = 0; layer.canvas.height = 0; }
+    layer.key = "";
+    if ("sizeKey" in layer) layer.sizeKey = "";
+  }
 }
 
 function trackGroups() {
@@ -1287,16 +1414,25 @@ function shownWalk(uid) {
 
 // Which user's route, and which of their walks, lies under a point (canvas css px); null when none is within tolerance.
 // Each walk is its own line (the same breaks the map draws), so the empty ground between two walks is never a hit.
+let _hitTracks = { fit: null, locations: null, uid: null, sig: "", list: [] };
 function findTrackAt(canvas, x, y, tolerance) {
   const { width, height } = canvasCssSize(canvas);
   if (!width || !height) return null;
-  const tracks = [];
-  for (const [uid, group] of visibleTrackGroups()) {
-    group.walks.forEach((walk, index) => {
-      tracks.push({ uid, walk: index, points: walk.map((e) => latLngToCanvas(e.lat, e.lng, width, height)) });
-    });
+  const fit = mapFit(width, height);
+  const sig = rangeSignature();
+  if (_hitTracks.fit !== fit || _hitTracks.locations !== allData.locations || _hitTracks.uid !== selectedUid || _hitTracks.sig !== sig) {
+    const list = [];
+    for (const [uid, group] of visibleTrackGroups()) {
+      group.walks.forEach((walk, index) => {
+        const wt = walkTimes(walk);
+        if (tl.range && !walkVisible(wt)) return;
+        walkXY(wt, fit);
+        list.push({ uid, walk: index, n: wt.n, xs: wt.px, ys: wt.py, gaps: walkGaps(wt), bbox: wt.box });
+      });
+    }
+    _hitTracks = { fit, locations: allData.locations, uid: selectedUid, sig, list };
   }
-  const hit = AdminTools.nearestTrackAt(tracks, x, y, tolerance);
+  const hit = AdminTools.nearestTrackAt(_hitTracks.list, x, y, tolerance);
   return hit ? { uid: hit.uid, walk: hit.walk } : null;
 }
 
@@ -1323,46 +1459,57 @@ function placeNameAt(lat, lng) {
 
 function drawTracks(ctx, w, h) {
   // One line per walk, so a long break never draws a false straight line between two walks (grouped and sorted once per load, see trackGroups).
+  // The line also breaks wherever the pings jump (see AdminTools.implausibleHops). With a time range only the pings inside it are drawn (a break in the range breaks the line).
+  const ranged = !!tl.range;
+  const fit = mapFit(w, h);
   for (const [uid, { walks }] of visibleTrackGroups()) {
-    const colour = userColour(uid);
-    ctx.strokeStyle = colour + "88";
-    ctx.lineWidth = selectedUid === uid ? 2.5 : 1.5;
+    const colour = mapInk(uid);
+    const selected = selectedUid === uid;
+    ctx.strokeStyle = selected ? colour : mapInkSoft(uid);
+    ctx.lineWidth = selected ? 2.8 : 1.8;
     ctx.lineJoin = "round";
     ctx.lineCap = "round";
     ctx.beginPath();
     for (const walk of walks) {
-      walk.forEach((e, i) => {
-        const { x, y } = latLngToCanvas(e.lat, e.lng, w, h);
-        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-      });
+      const wt = walkXY(walkTimes(walk), fit);
+      if (!walkNearScreen(wt, w, h)) continue;
+      const gaps = walkGaps(wt);
+      let pen = false;
+      for (let i = 0; i < wt.n; i += 1) {
+        if (ranged && !pingVisibleAt(wt, i)) { pen = false; continue; }
+        if (pen && !gaps[i]) ctx.lineTo(wt.px[i], wt.py[i]); else ctx.moveTo(wt.px[i], wt.py[i]);
+        pen = true;
+      }
     }
     ctx.stroke();
     // A walk of one ping has no line: draw a small dot so it can be seen (and is what a tap on it hits).
-    ctx.fillStyle = colour + "cc";
+    ctx.fillStyle = colour;
     for (const walk of walks) {
       if (walk.length !== 1) continue;
-      const { x, y } = latLngToCanvas(walk[0].lat, walk[0].lng, w, h);
+      const wt = walkXY(walkTimes(walk), fit);
+      if (ranged && !pingVisibleAt(wt, 0)) continue;
       ctx.beginPath();
-      ctx.arc(x, y, 3, 0, Math.PI * 2);
+      ctx.arc(wt.px[0], wt.py[0], 3, 0, Math.PI * 2);
       ctx.fill();
     }
 
     // Direction arrows along each walk (every 5th point)
     for (const walk of walks) {
+      const wt = walkXY(walkTimes(walk), fit);
+      if (!walkNearScreen(wt, w, h)) continue;
       walk.forEach((e, i) => {
-        if (i === 0 || i % 5 !== 0 || e.heading == null) return;
-        const { x, y } = latLngToCanvas(e.lat, e.lng, w, h);
+        if (i === 0 || i % 5 !== 0 || e.heading == null || (ranged && !pingVisibleAt(wt, i))) return;
         const rad = (e.heading - 90) * Math.PI / 180;
         const len = 6;
         ctx.save();
-        ctx.translate(x, y);
+        ctx.translate(wt.px[i], wt.py[i]);
         ctx.rotate(rad);
         ctx.beginPath();
         ctx.moveTo(len, 0);
         ctx.lineTo(-len * 0.6, -len * 0.4);
         ctx.lineTo(-len * 0.6, len * 0.4);
         ctx.closePath();
-        ctx.fillStyle = colour + "bb";
+        ctx.fillStyle = colour;
         ctx.fill();
         ctx.restore();
       });
@@ -1370,64 +1517,196 @@ function drawTracks(ctx, w, h) {
   }
 }
 
-function drawHeatmap(ctx, w, h) {
-  const locs = allData.locations;
-  if (!locs.length) return;
-
-  const cellsX = 60;
-  const cellsY = 45;
-  const cellW = w / cellsX;
-  const cellH = h / cellsY;
-  const grid = new Array(cellsX * cellsY).fill(0);
-
-  for (const e of locs) {
-    if (e.lat == null || e.lng == null) continue;
-    const { x, y } = latLngToCanvas(e.lat, e.lng, w, h);
-    const cx = Math.floor(x / cellW);
-    const cy = Math.floor(y / cellH);
-    if (cx >= 0 && cx < cellsX && cy >= 0 && cy < cellsY) {
-      grid[cy * cellsX + cx]++;
-    }
+// During a replay the routes sit back (30%) and are unchanged from frame to frame, so they are painted once to an offscreen layer and copied each frame.
+const _tracksLayer = { canvas: null, key: "", locations: null, bounds: null, sizeKey: "", zoom: 1, panX: 0, panY: 0 };
+function drawTracksLayer(ctx, w, h, dpr, pixelW, pixelH) {
+  const sizeKey = [pixelW, pixelH, selectedUid || "", rangeSignature(), tl.mode].join("|");
+  const key = `${sizeKey}|${adminViewport.zoom}|${adminViewport.panX}|${adminViewport.panY}`;
+  const same = _tracksLayer.canvas && _tracksLayer.locations === allData.locations && _tracksLayer.bounds === adminMap.bounds;
+  if (same && _tracksLayer.key !== key && _tracksLayer.sizeKey === sizeKey && mapInMotion()) {
+    // Mid-gesture (a pan or pinch during a replay): move and scale the routes already painted, and repaint them once the map settles.
+    const r = adminViewport.zoom / _tracksLayer.zoom;
+    const cx = w / 2;
+    const cy = h / 2;
+    ctx.globalAlpha = 0.3;
+    ctx.drawImage(_tracksLayer.canvas, cx + adminViewport.panX - r * (cx + _tracksLayer.panX), cy + adminViewport.panY - r * (cy + _tracksLayer.panY), w * r, h * r);
+    ctx.globalAlpha = 1;
+    return;
   }
-
-  const maxCount = Math.max(...grid, 1);
-
-  for (let cy = 0; cy < cellsY; cy++) {
-    for (let cx = 0; cx < cellsX; cx++) {
-      const count = grid[cy * cellsX + cx];
-      if (count === 0) continue;
-      const t = Math.sqrt(count / maxCount);
-      const alpha = 0.15 + t * 0.75;
-      // Cold (blue) → warm (yellow) → hot (red)
-      const r = Math.round(t < 0.5 ? t * 2 * 200 : 200 + (t - 0.5) * 2 * 55);
-      const g = Math.round(t < 0.5 ? 50 + t * 2 * 150 : 200 - (t - 0.5) * 2 * 160);
-      const b = Math.round(t < 0.5 ? 200 - t * 2 * 200 : 0);
-      ctx.fillStyle = `rgba(${r},${g},${b},${alpha.toFixed(2)})`;
-      ctx.fillRect(cx * cellW, cy * cellH, cellW + 0.5, cellH + 0.5);
-    }
+  if (!same || _tracksLayer.key !== key) {
+    const off = _tracksLayer.canvas || document.createElement("canvas");
+    if (off.width !== pixelW || off.height !== pixelH) { off.width = pixelW; off.height = pixelH; }
+    const octx = off.getContext("2d");
+    octx.setTransform(1, 0, 0, 1, 0, 0);
+    octx.clearRect(0, 0, off.width, off.height);
+    octx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    drawTracks(octx, w, h);
+    Object.assign(_tracksLayer, { canvas: off, key, locations: allData.locations, bounds: adminMap.bounds, sizeKey, zoom: adminViewport.zoom, panX: adminViewport.panX, panY: adminViewport.panY });
   }
+  ctx.globalAlpha = 0.3;
+  ctx.drawImage(_tracksLayer.canvas, 0, 0, w, h);
+  ctx.globalAlpha = 1;
 }
 
-function drawClickMarkers(ctx, w, h) {
-  const clicks = filteredClicks();
+// ---- Heatmap: a smooth glowing density ----
+
+const HEAT_CELL = 4; // css px per density cell (the density is computed at this low resolution and scaled up smooth)
+let _heatLut = null;
+// One hue: transparent, then the accent green, then a deep teal. No rainbow.
+function heatRamp() {
+  if (_heatLut) return _heatLut;
+  const stops = [[0, 79, 201, 126, 0], [0.25, 79, 201, 126, 120], [0.6, 28, 150, 110, 195], [1, 6, 78, 92, 240]];
+  const lut = new Uint8ClampedArray(256 * 4);
+  for (let i = 0; i < 256; i += 1) {
+    const t = i / 255;
+    let k = 1;
+    while (k < stops.length - 1 && t > stops[k][0]) k += 1;
+    const [t0, ...c0] = stops[k - 1];
+    const [t1, ...c1] = stops[k];
+    const f = Math.min(1, Math.max(0, (t - t0) / (t1 - t0)));
+    for (let c = 0; c < 4; c += 1) lut[i * 4 + c] = c0[c] + (c1[c] - c0[c]) * f;
+  }
+  _heatLut = lut;
+  return lut;
+}
+
+const _kernels = new Map();
+function heatKernel(radius) { // radial falloff weights, (2r+1)^2
+  let k = _kernels.get(radius);
+  if (!k) {
+    const size = radius * 2 + 1;
+    k = new Float32Array(size * size);
+    for (let y = 0; y < size; y += 1) for (let x = 0; x < size; x += 1) {
+      const d = Math.hypot(x - radius, y - radius) / (radius + 0.5);
+      k[y * size + x] = d >= 1 ? 0 : (1 - d * d) ** 2;
+    }
+    _kernels.set(radius, k);
+  }
+  return k;
+}
+
+// Density cached per (data, user, time range, viewport); recomputed only when one of them changes.
+let _heatBuf = { lw: 0, lh: 0, grid: null, image: null };
+let _heat = { key: "", locations: null, zoom: 0, panX: 0, panY: 0, canvas: null };
+function heatDensity(w, h) {
+  const groups = visibleTrackGroups();
+  const lw = Math.ceil(w / HEAT_CELL);
+  const lh = Math.ceil(h / HEAT_CELL);
+  const key = `${w}x${h}|${selectedUid || ""}|${rangeSignature()}`;
+  const same = _heat.canvas && _heat.key === key && _heat.locations === allData.locations;
+  if (same && _heat.zoom === adminViewport.zoom && _heat.panX === adminViewport.panX && _heat.panY === adminViewport.panY) return _heat;
+  // While a finger or mouse (or a wheel) is moving the map, the picture just follows it (moved and scaled in drawHeatmap); the density is recomputed once it settles.
+  if (same && mapInMotion()) return _heat;
+  const radius = Math.max(2, Math.round(Math.min(40, Math.max(8, 12 * adminViewport.zoom ** 0.35)) / HEAT_CELL));
+  const kernel = heatKernel(radius);
+  const size = radius * 2 + 1;
+  // The grid and image are reused while the size is unchanged (a big allocation otherwise, on every recompute).
+  if (_heatBuf.lw !== lw || _heatBuf.lh !== lh) _heatBuf = { lw, lh, grid: new Float32Array(lw * lh), image: null };
+  const grid = _heatBuf.grid;
+  grid.fill(0);
+  const fit = mapFit(w, h);
+  for (const { events } of groups.values()) {
+    for (const e of events) {
+      const t = e._timeMs ?? Date.parse(e.ts);
+      if (tl.range && !timeVisible(t)) continue;
+      const world = projectLonLat(Number(e.lng), Number(e.lat));
+      const cx = Math.round((world.x * fit.scale + fit.tx) / HEAT_CELL);
+      const cy = Math.round((world.y * fit.scale + fit.ty) / HEAT_CELL);
+      if (cx < -radius || cx >= lw + radius || cy < -radius || cy >= lh + radius) continue;
+      for (let ky = 0; ky < size; ky += 1) {
+        const gy = cy + ky - radius;
+        if (gy < 0 || gy >= lh) continue;
+        for (let kx = 0; kx < size; kx += 1) {
+          const gx = cx + kx - radius;
+          if (gx < 0 || gx >= lw) continue;
+          grid[gy * lw + gx] += kernel[ky * size + kx];
+        }
+      }
+    }
+  }
+  let max = 0;
+  for (let i = 0; i < grid.length; i += 1) if (grid[i] > max) max = grid[i];
+  const canvas = _heat.canvas || document.createElement("canvas");
+  if (canvas.width !== lw || canvas.height !== lh) { canvas.width = lw; canvas.height = lh; }
+  const hctx = canvas.getContext("2d");
+  const image = _heatBuf.image || (_heatBuf.image = hctx.createImageData(lw, lh));
+  image.data.fill(0);
+  if (max > 0) {
+    const lut = heatRamp();
+    for (let i = 0; i < grid.length; i += 1) {
+      const t = grid[i] / max;
+      if (t < 0.01) continue;
+      const li = Math.round(Math.min(1, t ** 0.65) * 255) * 4;
+      image.data[i * 4] = lut[li];
+      image.data[i * 4 + 1] = lut[li + 1];
+      image.data[i * 4 + 2] = lut[li + 2];
+      image.data[i * 4 + 3] = lut[li + 3];
+    }
+  }
+  hctx.putImageData(image, 0, 0);
+  _heat = { key, locations: allData.locations, zoom: adminViewport.zoom, panX: adminViewport.panX, panY: adminViewport.panY, canvas };
+  return _heat;
+}
+
+function drawHeatmap(ctx, w, h) {
+  if (!allData.locations.length) return;
+  const heat = heatDensity(w, h);
   ctx.save();
-  for (const e of clicks) {
-    const latLng = clickLatLng(e);
-    if (!latLng) continue;
-    const { x, y } = latLngToCanvas(latLng.lat, latLng.lng, w, h);
-    const selected = selectedClickKey && clickTargetKey(e) === selectedClickKey;
-    ctx.shadowColor = "rgba(0, 0, 0, 0.6)";
-    ctx.shadowBlur = selected ? 8 : 5;
-    ctx.lineWidth = selected ? 3 : 2;
-    ctx.strokeStyle = selected ? "rgba(255, 255, 255, 0.96)" : "rgba(255, 224, 94, 0.95)";
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  // Exact when the view matches; while it moves, the cached density is scaled about the centre and shifted by how far the view has moved (the map's own transform).
+  const r = adminViewport.zoom / heat.zoom;
+  const cx = w / 2;
+  const cy = h / 2;
+  ctx.drawImage(heat.canvas, cx + adminViewport.panX - r * (cx + heat.panX), cy + adminViewport.panY - r * (cy + heat.panY), heat.canvas.width * HEAT_CELL * r, heat.canvas.height * HEAT_CELL * r);
+  ctx.restore();
+}
+
+const BUBBLE_LABELS = 6; // the busiest places in view get a name
+
+function drawPlaceBubbles(ctx, w, h) {
+  const bubbles = layoutBubbles(w, h).filter((b) => b.x > -b.r && b.x < w + b.r && b.y > -b.r && b.y < h + b.r);
+  if (!bubbles.length) return;
+  ctx.save();
+  // Largest first, so a small bubble is never hidden under a big one.
+  for (const b of bubbles) {
+    const selected = b.place.key === selectedClickKey;
     ctx.beginPath();
-    ctx.arc(x, y, selected ? 10 : 7, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.shadowBlur = 0;
-    ctx.beginPath();
-    ctx.arc(x, y, selected ? 4.2 : 3.2, 0, Math.PI * 2);
-    ctx.fillStyle = selected ? "rgba(255, 244, 146, 1)" : "rgba(255, 210, 50, 0.95)";
+    ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+    ctx.fillStyle = selected ? "rgba(245, 158, 11, 0.85)" : "rgba(245, 158, 11, 0.62)";
     ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "#ffffff";
+    ctx.stroke();
+    ctx.beginPath(); // a thin dark outer edge keeps the bubble 3:1 against the pale map
+    ctx.arc(b.x, b.y, b.r + 1.5, 0, Math.PI * 2);
+    ctx.lineWidth = selected ? 2 : 1;
+    ctx.strokeStyle = selected ? "#3b2a00" : "rgba(92, 56, 0, 0.7)";
+    ctx.stroke();
+  }
+  // Labels for the busiest few in view; a label that would overlap an earlier one is skipped.
+  ctx.font = "600 11px system-ui, sans-serif";
+  ctx.textBaseline = "middle";
+  const taken = [];
+  let shown = 0;
+  for (const b of bubbles) {
+    if (shown >= BUBBLE_LABELS) break;
+    if (b.x < 0 || b.x > w || b.y < 0 || b.y > h) continue;
+    const name = String(b.place.name || "");
+    if (!name) continue;
+    const text = name.length > 24 ? `${name.slice(0, 23)}…` : name;
+    const width = ctx.measureText(text).width;
+    const box = { x: b.x + b.r + 4, y: b.y - 7, w: width, h: 14 };
+    if (box.x + box.w > w) box.x = b.x - b.r - 4 - width;
+    if (taken.some((o) => box.x < o.x + o.w && box.x + box.w > o.x && box.y < o.y + o.h && box.y + box.h > o.y)) continue;
+    taken.push(box);
+    shown += 1;
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.92)";
+    ctx.lineJoin = "round";
+    ctx.strokeText(text, box.x, b.y);
+    ctx.fillStyle = "#3b2a00";
+    ctx.fillText(text, box.x, b.y);
   }
   ctx.restore();
 }
@@ -1514,7 +1793,7 @@ function syncSheetClearance() {
   if (!area) return;
   const top = area.getBoundingClientRect().top;
   let bottom = 0;
-  for (const el of [document.querySelector(".admin-map-side"), document.querySelector("#adminLayerNote:not(.is-idle)")]) {
+  for (const el of [document.querySelector(".admin-map-tools"), document.querySelector(".admin-map-side"), document.querySelector("#adminLayerNote:not(.is-idle)")]) {
     const rect = el && el.getBoundingClientRect();
     if (rect && rect.width > 2 && rect.height > 2) bottom = Math.max(bottom, rect.bottom - top);
   }
@@ -1614,7 +1893,7 @@ function hideReportDetails() {
     if (panel.contains(document.activeElement)) {
       let opener = reportOpenedFromList && key ? document.querySelector(`#adminReportsList [data-report-key="${CSS.escape(key)}"]`) : null;
       if (opener && !opener.closest("details")?.open) opener = document.getElementById("adminReportsListSummary"); // the list was folded
-      (opener || document.getElementById("adminCanvas"))?.focus();
+      (opener || sheetReturnTarget())?.focus();
     }
     panel.hidden = true;
   }
@@ -1686,7 +1965,7 @@ function drawCurrentPositions(ctx, w, h) {
   for (const [uid, e] of byUser) {
     if (e.lat == null || e.lng == null) continue;
     const { x, y } = latLngToCanvas(e.lat, e.lng, w, h);
-    const colour = userColour(uid);
+    const colour = mapInk(uid);
     const isSelected = uid === selectedUid;
     ctx.beginPath();
     ctx.arc(x, y, isSelected ? 7 : 5, 0, Math.PI * 2);
@@ -1696,6 +1975,527 @@ function drawCurrentPositions(ctx, w, h) {
     ctx.lineWidth = 1.5;
     ctx.stroke();
   }
+}
+
+// ---- Timeline and replay ----
+// A strip along the bottom of the map: activity per day (or per half hour of the day in One day mode), a two-handle range that filters
+// what the map draws, and a replay in which each walker is a dot moving along their route with a short fading trail.
+
+const TL_TRAIL_MS = 10 * 60 * 1000;
+const TL_HOUR = 3600000;
+const TL_DAY = 24 * 60 * 60 * 1000;
+
+// Per-walk typed arrays of times and positions, built once per data load (the walk arrays come from the cached track groups).
+let _walkTimesCache = new WeakMap();
+function walkTimes(walk) {
+  let wt = _walkTimesCache.get(walk);
+  if (!wt) { wt = AdminTools.buildWalkTimes(walk); _walkTimesCache.set(walk, wt); }
+  return wt;
+}
+function walkTod(wt) {
+  if (!wt.tod) {
+    wt.tod = new Float64Array(wt.n);
+    for (let i = 0; i < wt.n; i += 1) wt.tod[i] = AdminTools.timeOfDayMs(wt.t[i]);
+  }
+  return wt.tod;
+}
+function pingVisibleAt(wt, i) {
+  if (!tl.range) return true;
+  return AdminTools.inRange(tl.mode === "day" ? walkTod(wt)[i] : wt.t[i], tl.range);
+}
+// Drawing geometry per walk, built lazily and reused: the hops where the line breaks (jumps and impossible speeds), the world coordinates (once),
+// and the canvas px for the current view (refilled in place only when the view changes, so panning and hovering allocate nothing per ping).
+function walkGaps(wt) {
+  return wt.gaps || (wt.gaps = AdminTools.implausibleHops(wt));
+}
+function walkXY(wt, fit) {
+  if (!wt.wx) {
+    wt.wx = new Float64Array(wt.n);
+    wt.wy = new Float64Array(wt.n);
+    wt.px = new Float32Array(wt.n);
+    wt.py = new Float32Array(wt.n);
+    wt.box = { minX: 0, maxX: 0, minY: 0, maxY: 0 };
+    for (let i = 0; i < wt.n; i += 1) { const p = projectLonLat(wt.lng[i], wt.lat[i]); wt.wx[i] = p.x; wt.wy[i] = p.y; }
+  }
+  if (wt.pfit !== fit) {
+    let minX = Infinity; let maxX = -Infinity; let minY = Infinity; let maxY = -Infinity;
+    for (let i = 0; i < wt.n; i += 1) {
+      const x = wt.wx[i] * fit.scale + fit.tx;
+      const y = wt.wy[i] * fit.scale + fit.ty;
+      wt.px[i] = x; wt.py[i] = y;
+      if (x < minX) minX = x; if (x > maxX) maxX = x;
+      if (y < minY) minY = y; if (y > maxY) maxY = y;
+    }
+    wt.box.minX = minX; wt.box.maxX = maxX; wt.box.minY = minY; wt.box.maxY = maxY;
+    wt.pfit = fit;
+  }
+  return wt;
+}
+const walkNearScreen = (wt, w, h, pad = 24) => wt.box.maxX >= -pad && wt.box.minX <= w + pad && wt.box.maxY >= -pad && wt.box.minY <= h + pad;
+
+function walkVisible(wt) {
+  if (!tl.range) return wt.n > 0;
+  for (let i = 0; i < wt.n; i += 1) if (pingVisibleAt(wt, i)) return true;
+  return false;
+}
+
+// The loaded window's first and last day (local midnights), from every ping and tap; null with no data.
+let _tlBoundsCache = { locations: null, clicks: null, value: null };
+function tlBounds() {
+  if (_tlBoundsCache.locations === allData.locations && _tlBoundsCache.clicks === allData.clicks) return _tlBoundsCache.value;
+  let min = Infinity;
+  let max = -Infinity;
+  for (const list of [allData.locations, allData.clicks]) {
+    for (const e of list || []) {
+      const t = eventTimeMs(e);
+      if (t == null) continue;
+      if (t < min) min = t;
+      if (t > max) max = t;
+    }
+  }
+  let value = null;
+  if (Number.isFinite(min)) {
+    const d0 = new Date(min); d0.setHours(0, 0, 0, 0);
+    const d1 = new Date(max); d1.setHours(0, 0, 0, 0); d1.setDate(d1.getDate() + 1);
+    value = { min: d0.getTime(), max: d1.getTime() };
+  }
+  _tlBoundsCache = { locations: allData.locations, clicks: allData.clicks, value };
+  return value;
+}
+
+// The slider scale: index 0..n maps to min + index * unit (one day steps over a long window, one hour over a short one; half hours in One day mode).
+function tlGeometry() {
+  if (tl.mode === "day") return { min: 0, max: TL_DAY, unit: TL_DAY / 48, n: 48 };
+  const b = tlBounds();
+  if (!b) return null;
+  const span = b.max - b.min;
+  const unit = span > 3 * TL_DAY ? TL_DAY : TL_HOUR;
+  return { min: b.min, max: b.max, unit, n: Math.max(1, Math.round(span / unit)) };
+}
+const tlClamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const tlPad = (n) => String(n).padStart(2, "0");
+const tlClockText = (ms) => `${tlPad(Math.floor(ms / TL_HOUR) % 24)}:${tlPad(Math.floor(ms / 60000) % 60)}`;
+function tlFormat(ms, withTime = true) {
+  if (tl.mode === "day") return tlClockText(ms);
+  const opts = withTime ? { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false } : { weekday: "short", day: "numeric", month: "short" };
+  return new Date(ms).toLocaleString("en-GB", opts);
+}
+
+// The pings the histogram counts (the chosen user's), as one array of times, built once per data and user.
+let _activityCache = { locations: null, uid: null, t: null, tod: null };
+function activityTimes() {
+  if (_activityCache.locations === allData.locations && _activityCache.uid === selectedUid && _activityCache.t) return _activityCache;
+  const t = [];
+  for (const { events } of visibleTrackGroups().values()) for (const e of events) { const ms = Date.parse(e.ts); if (Number.isFinite(ms)) t.push(ms); }
+  _activityCache = { locations: allData.locations, uid: selectedUid, t, tod: t.map(AdminTools.timeOfDayMs) };
+  return _activityCache;
+}
+
+const tlEls = () => ({ strip: document.getElementById("adminTimeline"), from: document.getElementById("tlFrom"), to: document.getElementById("tlTo"), hist: document.getElementById("tlHist"), fill: document.getElementById("tlFill"), head: document.getElementById("tlHead"), clock: document.getElementById("tlClock"), play: document.getElementById("tlPlay"), clear: document.getElementById("tlClear"), speed: document.getElementById("tlSpeed"), chart: document.getElementById("tlChart") });
+const reducedMotion = () => !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+
+// Playback span: the chosen range, else the whole scale.
+function tlSpan() {
+  const g = tlGeometry();
+  if (!g) return null;
+  return tl.range ? { lo: tl.range.from, hi: tl.range.to } : { lo: g.min, hi: g.max };
+}
+
+function drawTimelineHistogram() {
+  const { hist, chart } = tlEls();
+  const g = tlGeometry();
+  if (!hist || !g || !chart || chart.offsetWidth === 0) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const cssW = chart.clientWidth;
+  const cssH = chart.clientHeight;
+  if (hist.width !== Math.round(cssW * dpr) || hist.height !== Math.round(cssH * dpr)) { hist.width = Math.round(cssW * dpr); hist.height = Math.round(cssH * dpr); }
+  const times = tl.mode === "day" ? activityTimes().tod : activityTimes().t;
+  const bins = tl.mode === "day" ? 48 : Math.min(120, Math.max(1, Math.round((g.max - g.min) / TL_DAY)));
+  const counts = AdminTools.histogram(times, g.min, g.max, bins);
+  const peak = Math.max(1, ...counts);
+  const ctx = hist.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, cssW, cssH);
+  const barW = cssW / bins;
+  counts.forEach((count, i) => {
+    if (!count) return;
+    const mid = g.min + ((i + 0.5) / bins) * (g.max - g.min);
+    const inside = !tl.range || AdminTools.inRange(mid, tl.range);
+    const height = Math.max(2, (count / peak) * (cssH - 6));
+    ctx.fillStyle = inside ? "rgba(79, 201, 126, 0.9)" : "rgba(255, 255, 255, 0.28)";
+    ctx.fillRect(i * barW + 0.5, cssH - height, Math.max(1, barW - 1), height);
+  });
+  const total = counts.reduce((a, b) => a + b, 0);
+  const top = counts.indexOf(peak);
+  const topAt = g.min + ((top + 0.5) / bins) * (g.max - g.min);
+  hist.setAttribute("aria-label", total
+    ? (tl.mode === "day"
+      ? `Activity through the day: ${total} location pings, busiest around ${tlClockText(topAt)}.`
+      : `Activity per day from ${tlFormat(g.min, false)} to ${tlFormat(g.max - 1, false)}: ${total} location pings, busiest ${tlFormat(topAt, false)} with ${peak}.`)
+    : "No location pings to chart.");
+}
+
+// Brings the strip in line with the state: handles, aria-valuetext, range fill, playhead, clock, Play and Clear.
+function syncTimelineUi() {
+  const els = tlEls();
+  if (!els.strip) return;
+  const g = tlGeometry();
+  const show = !!g && !activePage && !!tlBounds();
+  els.strip.hidden = !show;
+  const area = document.querySelector(".admin-map-area");
+  if (!show) { area?.style.setProperty("--admin-tl", "0px"); return; }
+  const a = tl.range ? tlClamp(Math.round((tl.range.from - g.min) / g.unit), 0, g.n) : 0;
+  const b = tl.range ? tlClamp(Math.round((tl.range.to - g.min) / g.unit), 0, g.n) : g.n;
+  els.from.max = els.to.max = String(g.n);
+  els.from.value = String(a);
+  els.to.value = String(b);
+  els.from.setAttribute("aria-valuetext", tlFormat(g.min + a * g.unit, g.unit < TL_DAY));
+  els.to.setAttribute("aria-valuetext", tlFormat(b >= g.n ? g.max - (g.unit >= TL_DAY ? 1 : 0) : g.min + b * g.unit, g.unit < TL_DAY));
+  els.fill.style.left = `${(a / g.n) * 100}%`;
+  els.fill.style.width = `${((b - a) / g.n) * 100}%`;
+  const showHead = tl.head != null;
+  els.head.hidden = !showHead;
+  if (showHead) els.head.style.left = `${tlClamp((tl.head - g.min) / (g.max - g.min), 0, 1) * 100}%`;
+  els.clock.textContent = showHead
+    ? tlFormat(tl.head)
+    : tl.range
+      ? `${tlFormat(tl.range.from, g.unit < TL_DAY)} to ${tlFormat(tl.range.to >= g.max ? g.max - (g.unit >= TL_DAY ? 1 : 0) : tl.range.to, g.unit < TL_DAY)}`
+      : (tl.mode === "day" ? "All day, every day" : "Whole window");
+  const calm = reducedMotion();
+  els.play.textContent = calm ? "Step" : tl.playing ? "Pause" : "Play";
+  els.play.setAttribute("aria-label", calm ? `Step forward ${els.speed.selectedOptions[0].textContent.replace(" / s", "")}` : tl.playing ? "Pause the replay" : "Play the replay");
+  Array.from(els.speed.options).forEach((o) => { o.textContent = o.textContent.replace(/ \/ s$| per step$/, calm ? " per step" : " / s"); });
+  const clearNeeded = !!tl.range || showHead;
+  if (els.clear.hidden !== !clearNeeded) {
+    if (!clearNeeded && document.activeElement === els.clear) els.play.focus();
+    els.clear.hidden = !clearNeeded;
+  }
+  document.getElementById("tlModeTimeline")?.setAttribute("aria-pressed", String(tl.mode === "timeline"));
+  document.getElementById("tlModeDay")?.setAttribute("aria-pressed", String(tl.mode === "day"));
+  drawTimelineHistogram();
+  if (area) area.style.setProperty("--admin-tl", `${Math.ceil(els.strip.getBoundingClientRect().height) + 8}px`);
+}
+
+function setTimelineRange(range) {
+  tl.range = range;
+  syncTimelineUi();
+  scheduleRender();
+  scheduleInView();
+}
+
+function stopPlayback() {
+  if (tl.raf) cancelAnimationFrame(tl.raf);
+  tl.raf = 0;
+  if (tl.playing) { tl.playing = false; syncTimelineUi(); }
+}
+
+function clearTimeline() {
+  stopPlayback();
+  tl.head = null;
+  setTimelineRange(null);
+}
+
+function replayFrame(now) {
+  tl.raf = 0;
+  if (!tl.playing) return;
+  const span = tlSpan();
+  if (!span) { stopPlayback(); return; }
+  const dt = Math.min(100, Math.max(0, now - tl.last));
+  tl.last = now;
+  tl.head = Math.min(span.hi, (tl.head == null ? span.lo : tl.head) + (dt / 1000) * tl.msPerSecond);
+  if (tl.head >= span.hi) tl.playing = false;
+  updateReplayClock();
+  render();
+  if (tl.playing) tl.raf = requestAnimationFrame(replayFrame);
+  else syncTimelineUi();
+}
+
+// The per-frame update: only the playhead marker and clock, not the histogram or sliders.
+function updateReplayClock() {
+  const els = tlEls();
+  const g = tlGeometry();
+  if (!els.clock || !g || tl.head == null) return;
+  els.head.hidden = false;
+  els.head.style.left = `${tlClamp((tl.head - g.min) / (g.max - g.min), 0, 1) * 100}%`;
+  els.clock.textContent = tlFormat(tl.head);
+}
+
+function togglePlayback() {
+  const span = tlSpan();
+  if (!span) return;
+  if (reducedMotion()) { // no animation: each press moves the playhead one speed step on
+    const next = (tl.head == null ? span.lo : tl.head) + tl.msPerSecond;
+    tl.head = tl.head != null && tl.head >= span.hi ? span.lo : Math.min(span.hi, next);
+    syncTimelineUi();
+    scheduleRender();
+    return;
+  }
+  if (tl.playing) { stopPlayback(); return; }
+  if (tl.head == null || tl.head >= span.hi || tl.head < span.lo) tl.head = span.lo;
+  tl.playing = true;
+  tl.last = performance.now();
+  tl.raf = requestAnimationFrame(replayFrame);
+  syncTimelineUi();
+}
+
+function setTimelineMode(mode) {
+  if (tl.mode === mode) return;
+  stopPlayback();
+  tl.mode = mode;
+  tl.range = null;
+  tl.head = null;
+  const speed = document.getElementById("tlSpeed");
+  tl.msPerSecond = mode === "day" ? TL_HOUR : TL_DAY;
+  if (speed) speed.value = String(tl.msPerSecond);
+  syncTimelineUi();
+  scheduleRender();
+  scheduleInView();
+}
+
+// After a data load or a user change: keep the range inside the new window and redraw the strip.
+let _tlSeenBounds = null; // the day span the strip was last laid out for
+function refreshTimeline() {
+  const b = tlBounds();
+  if (tl.mode === "timeline" && tl.range) {
+    if (!b || tl.range.to <= b.min || tl.range.from >= b.max) { tl.range = null; tl.head = null; }
+    else tl.range = { from: Math.max(tl.range.from, b.min), to: Math.min(tl.range.to, b.max) };
+  }
+  if (!b) { stopPlayback(); tl.head = null; }
+  else if (tl.head != null) {
+    // The playhead is always inside the span: after a time frame change it goes back to the span's start, and playback pauses if the head had to move.
+    const clamped = AdminTools.clampHead(tl.head, tlSpan());
+    if (clamped !== tl.head) { stopPlayback(); tl.head = clamped; }
+  }
+  _tlSeenBounds = b;
+  syncTimelineUi();
+}
+
+// Show a walk's whole day on the timeline (from a person's profile).
+function showDayOnTimeline(ms) {
+  if (tl.mode !== "timeline") setTimelineMode("timeline");
+  const d0 = new Date(ms); d0.setHours(0, 0, 0, 0);
+  const d1 = new Date(d0); d1.setDate(d1.getDate() + 1);
+  stopPlayback();
+  tl.head = null;
+  const b = tlBounds();
+  setTimelineRange({ from: Math.max(d0.getTime(), b ? b.min : d0.getTime()), to: Math.min(d1.getTime(), b ? b.max : d1.getTime()) });
+}
+
+function setupTimeline() {
+  const els = tlEls();
+  if (!els.strip) return;
+  const fromSlider = () => {
+    const g = tlGeometry();
+    if (!g) return;
+    let a = Number(els.from.value);
+    let b = Number(els.to.value);
+    if (a > b) { if (document.activeElement === els.from) a = b; else b = a; }
+    setTimelineRange(a <= 0 && b >= g.n ? null : { from: g.min + a * g.unit, to: b >= g.n ? g.max : g.min + b * g.unit });
+  };
+  els.from.addEventListener("input", fromSlider);
+  els.to.addEventListener("input", fromSlider);
+  els.play.addEventListener("click", togglePlayback);
+  els.clear.addEventListener("click", clearTimeline);
+  els.speed.addEventListener("change", () => { tl.msPerSecond = Number(els.speed.value) || TL_DAY; });
+  document.getElementById("tlModeTimeline")?.addEventListener("click", () => setTimelineMode("timeline"));
+  document.getElementById("tlModeDay")?.addEventListener("click", () => setTimelineMode("day"));
+  // Clicking the chart puts the playhead there.
+  els.chart.addEventListener("click", (event) => {
+    const g = tlGeometry();
+    if (!g || event.target.closest(".tl-range") && event.target !== els.chart && event.target !== els.hist) return;
+    const rect = els.chart.getBoundingClientRect();
+    tl.head = g.min + Math.round(tlClamp((event.clientX - rect.left) / rect.width, 0, 1) * g.n) * g.unit; // snaps to a step (an hour, a day or half an hour)
+    syncTimelineUi();
+    scheduleRender();
+  });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) stopPlayback(); });
+  window.addEventListener("pagehide", stopPlayback);
+  if (window.matchMedia) window.matchMedia("(prefers-reduced-motion: reduce)").addEventListener?.("change", () => { stopPlayback(); syncTimelineUi(); });
+  window.addEventListener("resize", () => syncTimelineUi());
+  syncTimelineUi();
+}
+
+// Walkers at the playhead: a dot on each route that is under way, with a fading trail of the last ten minutes of pings.
+const _replayPos = { lat: 0, lng: 0 };
+function drawReplay(ctx, w, h) {
+  if (tl.head == null) return;
+  const day = tl.mode === "day";
+  const fit = mapFit(w, h);
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  for (const [uid, { walks }] of visibleTrackGroups()) {
+    const ink = mapInk(uid);
+    for (const walk of walks) {
+      const wt = walkTimes(walk);
+      const real = day ? AdminTools.foldedTime(wt, tl.head) : tl.head;
+      if (Number.isNaN(real)) continue;
+      const pos = AdminTools.positionAt(wt, real, _replayPos);
+      if (!pos) continue;
+      walkXY(wt, fit); // the walk's px arrays for this view (reused; no object per ping)
+      const trail = AdminTools.trailRange(wt, real, TL_TRAIL_MS);
+      const head = latLngToCanvas(pos.lat, pos.lng, w, h);
+      if (trail) {
+        const gaps = walkGaps(wt);
+        let prevX = head.x;
+        let prevY = head.y;
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = 3;
+        for (let i = trail.to; i >= trail.from; i -= 1) {
+          const x = wt.px[i];
+          const y = wt.py[i];
+          // No trail across a break in the route (a GPS jump), only from the playhead to the nearest ping.
+          const jump = gaps[i + 1];
+          if (!jump) {
+            ctx.globalAlpha = Math.max(0.1, 1 - (real - wt.t[i]) / TL_TRAIL_MS);
+            ctx.beginPath();
+            ctx.moveTo(prevX, prevY);
+            ctx.lineTo(x, y);
+            ctx.stroke();
+          }
+          prevX = x;
+          prevY = y;
+        }
+        ctx.globalAlpha = 1;
+      }
+      ctx.beginPath();
+      ctx.arc(head.x, head.y, 6, 0, Math.PI * 2);
+      ctx.fillStyle = ink;
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "#ffffff";
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+// ---- "In view" panel: what is inside the visible map and the time range ----
+
+let _inView = { timer: 0, w: 0, h: 0, zoom: 0, panX: 0, panY: 0, from: NaN, to: NaN, uid: null, mode: "", locations: null, clicks: null, places: null };
+// Numbers and references only (no string built per frame): is what the panel last counted different from what is on screen now?
+function inViewStale(w, h) {
+  const k = _inView;
+  const r = tl.range;
+  return k.w !== w || k.h !== h || k.zoom !== adminViewport.zoom || k.panX !== adminViewport.panX || k.panY !== adminViewport.panY
+    || k.from !== (r ? r.from : NaN) || k.to !== (r ? r.to : NaN) || k.uid !== selectedUid || k.mode !== tl.mode
+    || k.locations !== allData.locations || k.clicks !== allData.clicks;
+}
+// A trailing debounce: the counts are worked out once the map has been still for 200 ms, never during a drag, pinch or wheel zoom
+// (so the live region is written at most once when things settle, and only if its words changed).
+function scheduleInView() {
+  clearTimeout(_inView.timer);
+  _inView.timer = setTimeout(() => {
+    _inView.timer = 0;
+    if (mapInMotion()) { scheduleInView(); return; }
+    refreshInView();
+  }, 200);
+}
+
+function refreshInView() {
+  const canvas = document.getElementById("adminCanvas");
+  const summaryEl = document.getElementById("adminInViewSummary");
+  const list = document.getElementById("adminInViewPlaces");
+  if (!canvas || !summaryEl || !list || activePage) return;
+  const { width: w, height: h } = canvasCssSize(canvas);
+  const range = tl.range;
+  Object.assign(_inView, { w, h, zoom: adminViewport.zoom, panX: adminViewport.panX, panY: adminViewport.panY, from: range ? range.from : NaN, to: range ? range.to : NaN, uid: selectedUid, mode: tl.mode, locations: allData.locations, clicks: allData.clicks });
+  if (!w || !h) return; // nothing to render at no size; the panel is no longer stale
+  const inside = (p) => p.x >= 0 && p.x <= w && p.y >= 0 && p.y <= h;
+  const fit = mapFit(w, h);
+  const people = new Set();
+  let walks = 0;
+  for (const [uid, { walks: list2 }] of visibleTrackGroups()) {
+    for (const walk of list2) {
+      const wt = walkXY(walkTimes(walk), fit);
+      if (!walkNearScreen(wt, w, h, 0)) continue; // the walk's box is clear of the map: nothing of it is in view
+      for (let i = 0; i < wt.n; i += 1) {
+        if (!pingVisibleAt(wt, i)) continue;
+        const x = wt.px[i];
+        const y = wt.py[i];
+        if (x >= 0 && x <= w && y >= 0 && y <= h) { walks += 1; people.add(uid); break; }
+      }
+    }
+  }
+  const places = mapPlaces().filter((p) => inside(latLngToCanvas(p.lat, p.lng, w, h)));
+  const taps = places.reduce((n, p) => n + p.taps, 0);
+  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  setStatusText(summaryEl, `${plural(people.size, "person", "people")} · ${plural(walks, "walk", "walks")} · ${plural(taps, "tap", "taps")}`);
+  const top = places.slice(0, 3);
+  const sig = top.map((p) => `${p.key}:${p.taps}`).join("|");
+  if (list.dataset.sig !== sig) {
+    list.dataset.sig = sig;
+    const focused = list.contains(document.activeElement) ? document.activeElement.dataset.placeKey : null;
+    list.textContent = "";
+    for (const p of top) {
+      const li = document.createElement("li");
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "admin-inview-place";
+      btn.dataset.placeKey = p.key;
+      btn.innerHTML = `<span>${escapeHtml(p.name || "Unknown target")}</span><span>${p.taps}</span>`;
+      btn.setAttribute("aria-label", `${p.name || "Unknown target"}, ${plural(p.taps, "tap", "taps")}. Open details`);
+      li.appendChild(btn);
+      list.appendChild(li);
+    }
+    if (focused) list.querySelector(`[data-place-key="${CSS.escape(focused)}"]`)?.focus();
+  }
+}
+
+function openPlaceSheet(key) {
+  const opener = currentSheetOpener();
+  closeTrackDetails();
+  hideReportDetails();
+  _sheetOpener = opener; // after the swap: closing the old sheet must not consume it or move focus early
+  selectedClickKey = key;
+  renderClickDetails(key);
+  render();
+  if (!document.getElementById("adminClickDetails")?.hidden) document.getElementById("adminClickDetailsClose")?.focus();
+}
+
+// ---- Hover tooltip (mouse only): a route's person, day and duration; a bubble's name, taps and people ----
+
+let _hoverPending = null;
+function setupMapHover(canvas) {
+  const tip = document.getElementById("adminMapTip");
+  if (!canvas || !tip) return;
+  const hide = () => { tip.hidden = true; canvas.style.cursor = ""; };
+  canvas.addEventListener("pointerleave", () => { _hoverPending = null; hide(); });
+  canvas.addEventListener("pointermove", (event) => {
+    if (event.pointerType !== "mouse" || adminViewport.gesture) { if (!tip.hidden) hide(); return; }
+    const first = !_hoverPending;
+    _hoverPending = { clientX: event.clientX, clientY: event.clientY };
+    if (!first) return;
+    requestAnimationFrame(() => {
+      const at = _hoverPending;
+      _hoverPending = null;
+      if (!at || adminViewport.gesture) return;
+      const rect = canvas.getBoundingClientRect();
+      const x = at.clientX - rect.left;
+      const y = at.clientY - rect.top;
+      let text = "";
+      const bubble = findPlaceAt(canvas, x, y);
+      if (bubble) {
+        text = `${escapeHtml(bubble.name || "Unknown target")}<br>${bubble.taps} tap${bubble.taps === 1 ? "" : "s"} · ${bubble.people} ${bubble.people === 1 ? "person" : "people"}`;
+      } else if (viewMode === "tracks" && !activePage) {
+        const hit = findTrackAt(canvas, x, y, TRACK_TOLERANCE_MOUSE);
+        const walk = hit && walksFor(hit.uid)[hit.walk];
+        if (walk) {
+          const span = walkSpan(walk);
+          text = `${escapeHtml(shortUid(hit.uid))}<br>${escapeHtml(new Date(span.start).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }))} · ${escapeHtml(AdminTools.formatDuration(span.end - span.start))}`;
+        }
+      }
+      if (!text) { hide(); return; }
+      tip.innerHTML = text;
+      tip.hidden = false;
+      canvas.style.cursor = "pointer";
+      const area = canvas.parentElement.getBoundingClientRect();
+      const left = Math.min(x + 14, area.width - tip.offsetWidth - 6);
+      const top = y + 18 + tip.offsetHeight > area.height ? y - tip.offsetHeight - 10 : y + 18;
+      tip.style.left = `${Math.max(4, left)}px`;
+      tip.style.top = `${Math.max(4, top)}px`;
+    });
+  });
 }
 
 // ---- User list sidebar ----
@@ -1734,6 +2534,7 @@ function buildUserList({ reveal = false } = {}) {
       selectedUid = selectedUid === uid ? null : uid;
       closeTrackDetails();
       buildUserList({ reveal: true });
+      refreshTimeline();
       render();
     });
     return div;
@@ -1753,7 +2554,7 @@ function buildUserList({ reveal = false } = {}) {
   allRow.dataset.uid = "";
   allRow.setAttribute("aria-pressed", !selectedUid ? "true" : "false");
   allRow.innerHTML = `<span class="admin-user-dot" style="background:#aaa"></span><span class="admin-user-label">${betaOnly ? "All beta users" : "All users"}</span><span class="admin-user-meta">${users.length} user${users.length === 1 ? "" : "s"}</span>`;
-  allRow.addEventListener("click", () => { selectedUid = null; closeTrackDetails(); buildUserList({ reveal: true }); render(); });
+  allRow.addEventListener("click", clearSelectedUser);
   list.appendChild(allRow);
   items.forEach((el) => {
     list.appendChild(el);
@@ -1783,14 +2584,14 @@ function buildUserList({ reveal = false } = {}) {
     const calm = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (chosen) chosen.scrollIntoView({ inline: "nearest", block: "nearest", behavior: calm ? "auto" : "smooth" });
   }
+  renderFocusChips();
   refreshScrollCues();
   refreshNavigationView();
-  refreshStatsView();
 }
 
 // Fade cue: mark the nav row and user strip with cue-start / cue-end while more of them is scrolled out of view at that edge.
 function refreshScrollCues() {
-  for (const el of document.querySelectorAll(".admin-user-list, .admin-nav")) {
+  for (const el of document.querySelectorAll(".admin-user-list, .admin-nav, .pp-table-wrap, .ov-punch-scroll")) {
     if (!el.dataset.cueBound) {
       el.dataset.cueBound = "1";
       el.addEventListener("scroll", refreshScrollCues, { passive: true });
@@ -1822,7 +2623,7 @@ function hideClickDetails() {
   selectedClickKey = null;
   const panel = document.getElementById("adminClickDetails");
   if (panel) {
-    if (panel.contains(document.activeElement)) document.getElementById("adminCanvas")?.focus();
+    if (panel.contains(document.activeElement)) sheetReturnTarget()?.focus();
     panel.hidden = true;
   }
   render();
@@ -1889,8 +2690,29 @@ function renderClickDetails(key) {
     </dl>
     <h3 class="admin-click-recent-title">Recent taps</h3>
     <ul class="admin-click-recent-list">${recent}</ul>
+    <p class="admin-click-link"><a href="${placeHref(key)}">Open place page</a></p>
   `;
   panel.hidden = false;
+}
+
+// Where focus goes when a sheet closes: the control that opened it if it is still on screen, else the In view toggle on a phone (the
+// card it belongs to), else the map canvas. Remembered when a sheet opens from a button (not from the canvas, whose own tap needs no return).
+let _sheetOpener = null;
+function currentSheetOpener() {
+  const el = document.activeElement;
+  return el && el !== document.body && el.id !== "adminCanvas" && !el.closest(".admin-click-details") ? el : null;
+}
+function rememberSheetOpener() {
+  _sheetOpener = currentSheetOpener();
+}
+function sheetReturnTarget() {
+  const shown = (el) => !!el && el.isConnected && el.getClientRects().length > 0;
+  const opener = _sheetOpener;
+  _sheetOpener = null;
+  if (shown(opener)) return opener;
+  const toggle = document.getElementById("adminInViewToggle");
+  if (shown(toggle)) return toggle;
+  return document.getElementById("adminCanvas");
 }
 
 // The tap details and the track details are the only overlays, over the map (one at a time). Closing one hands focus back when focus was inside.
@@ -1986,12 +2808,14 @@ function renderTrackDetails({ force = false } = {}) {
       </div>
     </dl>
     <p class="admin-click-muted">A new walk starts after a 30-minute break. Distance is measured between recorded points, ignoring breaks over 3 minutes. On the map the start is the green circle and the stop the red square.</p>
+    <p class="admin-click-link"><a href="${personHref(selectedTrackUid)}">Open person page</a></p>
   `;
   return true;
 }
 
 // walk: which walk to show (0 = oldest); omitted, the user's most recent walk.
 function openTrackDetails(uid, fromList, walk) {
+  rememberSheetOpener();
   const walks = walksFor(uid);
   if (!walks.length) return;
   trackWalkSpan = walkSpan(walks[Number.isInteger(walk) ? walk : walks.length - 1]);
@@ -2027,7 +2851,7 @@ function closeTrackDetails() {
   if (panel) panel.hidden = true;
   if (hadFocus) {
     const opener = fromList ? document.querySelector(`#adminUserList [data-uid="track:${CSS.escape(uid || "")}"]`) : null;
-    (opener || document.getElementById("adminCanvas"))?.focus();
+    (opener || sheetReturnTarget())?.focus();
   }
   syncTrackButton();
   render();
@@ -2388,6 +3212,11 @@ function navTable(caption, label, headers, bodyRows) {
     + `<tbody>${bodyRows.map((r) => `<tr>${r.map((c, i) => (i === 0 ? `<th scope="row">${escapeHtml(c)}</th>` : `<td>${escapeHtml(c)}</td>`)).join("")}</tr>`).join("")}</tbody></table></div>`;
 }
 
+// A table alternative folded away by default; the chart's own label still describes the trend.
+function detailsTable(summary, tableHtml) {
+  return `<details class="ov-details"><summary>${escapeHtml(summary)}</summary>${tableHtml}</details>`;
+}
+
 // "Top destinations this week": journeys started in the last 7 days, grouped by destination.
 function navigationDestinationsHtml(journeys) {
   const head = `<h3>Top destinations, last 7 days</h3><p class="nav-note">Counted back from now, within the loaded data and selected user.</p>`;
@@ -2453,82 +3282,743 @@ function refreshNavigationView() {
   body.innerHTML = navigationViewHtml();
   const sub = document.getElementById("adminNavigationSub");
   const windowText = AdminTools.windowPhrase(loadedDays());
-  if (sub) sub.textContent = `Navigation journeys over ${windowText}, for ${audienceText()}.${selectedUid ? "" : " Choose a user in the Users list to filter these figures."}`;
+  if (sub) sub.textContent = `Navigation journeys over ${windowText}, for ${audienceText()}.${selectedUid ? " Choose another user, or all users, on the Map." : ""}`;
 }
 
-// ---- Stats page (summary cards and daily trends) ----
+// ---- Overview (the landing page: headlines, KPI tiles and charts) ----
 
-// The navigation summary on the Stats page: the headline figures and a link to the Navigation page, which has the detail.
-function statsNavigationHtml() {
-  const link = `<a href="#navigation">Open the Navigation page</a>`;
-  const journeys = navigationJourneysForView();
-  if (!journeys.length) return `<p class="nav-note">No navigation journeys in this window. ${link}.</p>`;
-  const s = summariseNavJourneys(journeys);
-  const rate = s.completionRate === null ? "n/a" : `${Math.round(s.completionRate * 100)}%`;
-  return `<p class="nav-note">Navigation: ${s.started} journey${s.started === 1 ? "" : "s"} started, ${s.completed} arrived (${rate}), ${(s.totalDistanceWalkedM / 1000).toFixed(1)} km walked. ${link}.</p>`;
+const OV_NEW_COLOUR = "var(--chart-new)";
+const OV_RETURNING_COLOUR = "var(--chart-returning)";
+const OV_SPARK_W = 100;
+const OV_SPARK_H = 28;
+const WEEKDAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+const WEEKDAY_SHORT = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+// The "Try a longer time frame" button on an empty Overview calls this; adminBoot supplies it (the time frame code lives there).
+const overviewActions = { changeWindow: null };
+
+const ovCount = (n) => (Number.isFinite(n) ? n.toLocaleString("en-GB") : "—");
+const ovPlural = (n, one, many) => `${ovCount(n)} ${n === 1 ? one : many}`;
+
+// "just now", "5 minutes ago", "2 hours ago", "2 days ago".
+function upFirst(text) {
+  return text ? text.charAt(0).toUpperCase() + text.slice(1) : text;
 }
 
-function statsBarChartSvg(rows, key, what, unit, cls, width, sumsUp = true) {
-  const { p, ph, band, xLabels, cx, grid } = navChartFrame(rows, width);
-  const total = rows.reduce((a, r) => a + r[key], 0);
-  const max = Math.max(1, ...rows.map((r) => r[key]));
-  const bw = Math.min(width > NAV_SVG_W ? 26 : 22, band * 0.7);
-  const plural = (n) => `${n} ${n === 1 ? unit : `${unit}s`}`;
-  const bars = rows.map((r, i) => {
-    const h = (r[key] / max) * ph;
-    return `<rect class="nav-bar-${cls}" x="${(cx(i) - bw / 2).toFixed(1)}" y="${(p.t + ph - h).toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}">${navTitle(`${r.day}: ${plural(r[key])}`)}</rect>`;
+function relativeAgo(ts, now) {
+  const t = Date.parse(ts);
+  if (!Number.isFinite(t)) return "unknown";
+  const minutes = Math.max(0, Math.round((now - t) / 60000));
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} ${minutes === 1 ? "minute" : "minutes"} ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours} ${hours === 1 ? "hour" : "hours"} ago`;
+  const days = Math.round(hours / 24);
+  return `${days} ${days === 1 ? "day" : "days"} ago`;
+}
+
+// Journeys are derived from the loaded locations and navigation events, which is slow: keep them until either list is replaced.
+let _journeyCache = { locations: null, navigation: null, journeys: null };
+function overviewJourneys() {
+  const locations = allData.locations;
+  const navigation = allData.navigation || [];
+  if (_journeyCache.journeys && _journeyCache.locations === locations && _journeyCache.navigation === allData.navigation) return _journeyCache.journeys;
+  const journeys = typeof deriveNavJourneys === "function"
+    ? combineNavJourneys(buildExplicitJourneys(navigation), deriveNavJourneys(locations))
+    : [];
+  _journeyCache = { locations, navigation: allData.navigation, journeys };
+  return journeys;
+}
+
+function overviewInputs(now) {
+  return { locations: allData.locations, clicks: adminClickEvents(), journeys: overviewJourneys(), windowDays: loadedDays(), now };
+}
+
+// The aggregated place list for the whole loaded window, kept while the clicks and journeys it came from are the same arrays.
+let _placesCache = { clicks: null, journeys: null, rows: null };
+function allTopPlaces() {
+  const clicks = adminClickEvents();
+  const journeys = overviewJourneys();
+  if (_placesCache.rows && _placesCache.clicks === clicks && _placesCache.journeys === journeys) return _placesCache.rows;
+  const rows = AdminInsights.topPlaces({ clicks, journeys });
+  _placesCache = { clicks, journeys, rows };
+  return rows;
+}
+
+const OV_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+// "2026-09-23" -> "23 Sep", the one date style on the Overview, People and Places charts and tables.
+function dayShort(day) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(day));
+  return m ? `${Number(m[3])} ${OV_MONTHS[Number(m[2]) - 1]}` : String(day);
+}
+
+// Charts are drawn at the width they are shown at, so their text keeps its CSS size (about 12px) on a phone instead of shrinking with the picture.
+let ovChartWidthUsed = 0;
+const ovChartNeedsWidth = new Set(); // hosts drawn while hidden
+function ovChartWidth(hostId) {
+  const host = document.getElementById(hostId);
+  const w = host ? host.clientWidth : 0;
+  ovChartWidthUsed = w;
+  if (w) ovChartNeedsWidth.delete(hostId); else ovChartNeedsWidth.add(hostId); // drawn while hidden: draw again when the page is shown
+  // The host's width less its card padding (2 x 12px on phones, 2 x 18px beyond) and border.
+  const inner = w ? w - (window.matchMedia("(max-width: 720px)").matches ? 26 : 38) : 840;
+  return Math.round(Math.max(240, Math.min(1100, inner)));
+}
+
+// Frame for the per-day charts: fewer date labels and a taller plot when narrow, labels in "23 Sep" style.
+function ovChartFrame(rows, width) {
+  const compact = width < 520;
+  const height = compact ? 230 : 200;
+  const p = { l: 30, r: 10, t: 10, b: 26 };
+  const pw = width - p.l - p.r;
+  const ph = height - p.t - p.b;
+  const band = pw / rows.length;
+  const step = Math.max(1, Math.ceil(rows.length / Math.max(2, Math.floor(pw / 64))));
+  const xLabels = rows.map((r, i) => (i % step === 0
+    ? `<text x="${(p.l + band * (i + 0.5)).toFixed(1)}" y="${height - 8}" text-anchor="middle">${escapeHtml(dayShort(r.day))}</text>` : "")).join("");
+  const grid = (ys) => ys.map((y) => `<line class="nav-grid-line" x1="${p.l}" y1="${y.toFixed(1)}" x2="${width - p.r}" y2="${y.toFixed(1)}"/>`).join("");
+  return { p, pw, ph, band, xLabels, width, height, grid, cx: (i) => p.l + band * (i + 0.5) };
+}
+
+// The change badge. The direction is in the words and the arrow, never in colour alone.
+function overviewDelta(item, vs, count = true) {
+  const { value, previous, change } = item;
+  // "New" is only for counts: a share or a median has nothing to compare with when the previous period had none.
+  if (count && previous === 0 && Number.isFinite(value) && value > 0) return { cls: "up", text: "New", sr: `new, none in ${vs}` };
+  if (!Number.isFinite(change)) return { cls: "flat", text: "—", sr: `no comparison with ${vs}` };
+  const pct = Math.round(Math.abs(change) * 100);
+  if (pct === 0) return { cls: "flat", text: "No change", sr: `no change on ${vs}` };
+  // A tiny base makes a percentage alarming and meaningless (2 to 0 is "100% down"): say what it was instead.
+  if (count && previous < 3) return { cls: "flat", text: `was ${ovCount(previous)}`, sr: `was ${ovCount(previous)} in ${vs}` };
+  return change > 0
+    ? { cls: "up", text: `▲ ${pct}%`, sr: `up ${pct}% on ${vs}` }
+    : { cls: "down", text: `▼ ${pct}%`, sr: `down ${pct}% on ${vs}` };
+}
+
+function overviewSparkline(series) {
+  if (!Array.isArray(series) || series.length < 2) return "";
+  const max = Math.max(1, ...series);
+  const step = OV_SPARK_W / (series.length - 1);
+  const y = (v) => (OV_SPARK_H - 3 - (v / max) * (OV_SPARK_H - 6)).toFixed(1);
+  const d = series.map((v, i) => `${i ? "L" : "M"}${(i * step).toFixed(1)} ${y(v)}`).join("");
+  return `<svg class="ov-spark" viewBox="0 0 ${OV_SPARK_W} ${OV_SPARK_H}" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="${d}" fill="none" vector-effect="non-scaling-stroke"/></svg>`;
+}
+
+function overviewKpiTile({ label, def, item, format, href, vs, trendText, count = true }) {
+  const delta = overviewDelta(item, vs, count);
+  const peak = Array.isArray(item.spark) && item.spark.length ? Math.max(...item.spark) : 0;
+  const trend = item.spark && item.spark.length > 1 ? `<span class="sr-only">Daily trend over ${item.spark.length} days, highest ${ovCount(peak)}${trendText ? ` ${trendText}` : ""}.</span>` : "";
+  return `<li><a class="ov-kpi stat-card" href="${escapeHtml(href)}">`
+    + `<span class="ov-kpi-label">${escapeHtml(label)}</span>`
+    + `<span class="ov-kpi-def">${escapeHtml(def)}</span>`
+    + `<span class="ov-kpi-value">${escapeHtml(format(item.value))}</span>`
+    + `<span class="ov-delta ov-delta-${delta.cls}"><span aria-hidden="true">${escapeHtml(delta.text)}</span><span class="sr-only">${escapeHtml(delta.sr)}</span></span>`
+    + `${overviewSparkline(item.spark)}${trend}<span class="ov-chevron" aria-hidden="true">→</span></a></li>`;
+}
+
+// A rectangle with only its top corners rounded, anchored on its bottom edge.
+function roundedTopPath(x, y, w, h, r) {
+  const rad = Math.max(0, Math.min(r, w / 2, h));
+  return `M${x.toFixed(1)} ${(y + h).toFixed(1)}V${(y + rad).toFixed(1)}Q${x.toFixed(1)} ${y.toFixed(1)} ${(x + rad).toFixed(1)} ${y.toFixed(1)}H${(x + w - rad).toFixed(1)}Q${(x + w).toFixed(1)} ${y.toFixed(1)} ${(x + w).toFixed(1)} ${(y + rad).toFixed(1)}V${(y + h).toFixed(1)}Z`;
+}
+
+// New against returning people per day: stacked, flat on the baseline, rounded at the top, a 2px gap between the segments.
+function overviewPeopleChartSvg(rows, chartWidth) {
+  const { p, ph, band, xLabels, cx, width, height, grid } = ovChartFrame(rows, chartWidth);
+  const max = Math.max(1, ...rows.map((r) => r.newPeople + r.returningPeople));
+  const unit = ph / max;
+  const bw = Math.min(26, band * 0.7);
+  const base = p.t + ph;
+  const GAP = 2;
+  const marks = rows.map((r, i) => {
+    const x = cx(i) - bw / 2;
+    const text = `${dayShort(r.day)}: ${ovPlural(r.newPeople, "new person", "new people")}, ${ovPlural(r.returningPeople, "returning person", "returning people")}`;
+    const retH = r.returningPeople * unit;
+    const newH = r.newPeople * unit;
+    let out = "";
+    // Returning sits on the baseline; new people stack above it.
+    if (retH > 0) {
+      const top = !newH;
+      out += `<path class="ov-bar-returning" d="${top ? roundedTopPath(x, base - retH, bw, retH, 4) : `M${x.toFixed(1)} ${base}V${(base - retH).toFixed(1)}H${(x + bw).toFixed(1)}V${base}Z`}"/>`;
+    }
+    if (newH > 0) {
+      const y0 = base - retH - (retH > 0 ? GAP : 0);
+      out += `<path class="ov-bar-new" d="${roundedTopPath(x, y0 - newH, bw, newH, 4)}"/>`;
+    }
+    // One hit area per day, so a quiet day can be read too.
+    out += `<rect class="ov-hit" x="${(cx(i) - band / 2).toFixed(1)}" y="${p.t}" width="${band.toFixed(1)}" height="${ph}">${navTitle(text)}</rect>`;
+    return out;
   }).join("");
-  const busiest = rows.reduce((best, r) => (r[key] > best[key] ? r : best), rows[0]);
-  const label = `${what} per day, over ${rows.length} day${rows.length === 1 ? "" : "s"} from ${rows[0].day} to ${rows[rows.length - 1].day}: ${sumsUp ? `${plural(total)} in all, ` : ""}busiest day ${busiest.day} with ${busiest[key]}.`;
-  return `<svg class="nav-chart" viewBox="0 0 ${width} ${NAV_SVG_H}" role="img" aria-label="${escapeHtml(label)}">`
+  const totalNew = rows.reduce((a, r) => a + r.newPeople, 0);
+  const totalReturning = rows.reduce((a, r) => a + r.returningPeople, 0);
+  const label = `People active per day, new and returning, over ${rows.length} day${rows.length === 1 ? "" : "s"} from ${dayShort(rows[0].day)} to ${dayShort(rows[rows.length - 1].day)}: ${ovPlural(totalNew, "new person-day", "new person-days")} and ${ovPlural(totalReturning, "returning person-day", "returning person-days")}.`;
+  return `<svg class="nav-chart ov-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeHtml(label)}">`
     + grid([p.t, p.t + ph / 2])
-    + `<line class="nav-axis" x1="${p.l}" y1="${p.t + ph}" x2="${width - p.r}" y2="${p.t + ph}"/>`
-    + `<text x="${p.l - 4}" y="${p.t + 4}" text-anchor="end">${max}</text><text x="${p.l - 4}" y="${p.t + ph + 4}" text-anchor="end">0</text>`
-    + `${bars}${xLabels}</svg>`;
+    + `<line class="nav-axis" x1="${p.l}" y1="${base}" x2="${width - p.r}" y2="${base}"/>`
+    + `<text x="${p.l - 4}" y="${p.t + 4}" text-anchor="end">${max}</text><text x="${p.l - 4}" y="${base + 4}" text-anchor="end">0</text>`
+    + `${marks}${xLabels}</svg>`;
 }
 
-function statsViewHtml() {
-  const locs = filteredLocations();
-  const clicks = filteredClicks();
-  const uids = new Set([...locs, ...clicks].map((e) => e.uid));
-  const windowDays = loadedDays();
-  const card = (label, value, title) => `<li class="nav-card"${title ? ` title="${escapeHtml(title)}"` : ""}><span class="nav-card-value">${escapeHtml(String(value))}</span><span class="nav-card-label">${escapeHtml(label)}</span></li>`;
-  const cards = [
-    card("Users", uids.size),
-    card("Location pings", locs.length),
-    card("Taps", clicks.length),
-    card("Time window", AdminTools.windowShort(windowDays), windowDays ? `Last ${AdminTools.windowShort(windowDays)}` : "All history"),
-  ].join("");
-  const partial = lastMeta?.partial
-    ? `<p class="nav-note">Partial: too much data for one read, newest shown${lastMeta.oldestDay ? ` (back to ${escapeHtml(lastMeta.oldestDay)}${lastMeta.oldestDayIncomplete ? ", that day only in part" : ""})` : ""}.</p>`
-    : "";
-  const head = `<ul class="nav-cards">${cards}</ul>${partial}${statsNavigationHtml()}`;
-  const rows = typeof groupActivityByDay === "function" ? groupActivityByDay(locs, clicks) : [];
-  if (!rows.length) return `${head}<p class="nav-empty nav-empty-state">${betaOnly && !selectedUid ? BETA_EMPTY_TEXT : `No tracking activity in this window${selectedUid ? " for the selected user" : ""}.`}</p>`;
-  const swatch = (cls, text) => `<li><span class="nav-swatch nav-bar-${cls}"></span>${text}</li>`;
-  const note = (key, what) => {
-    const total = rows.reduce((a, r) => a + r[key], 0);
-    const best = rows.reduce((b, r) => (r[key] > b[key] ? r : b), rows[0]);
-    return `${what}: busiest day ${best.day} (${best[key]}), average ${(total / rows.length).toFixed(1)} a day.`;
+const hourShort = (h) => `${h % 12 === 0 ? 12 : h % 12}${h < 12 ? "am" : "pm"}`;
+
+// The 7 x 24 punchcard: one hue, light to dark, empty cells a neutral tint. Drawn at 1:1 in a scrolling region on phones, so its text stays readable.
+function overviewPunchcardSvg(punchcard) {
+  const LEFT = 40;
+  const TOP = 20;
+  const CELL_W = 22;
+  const CELL_H = 22;
+  const GAP = 2;
+  const width = LEFT + 24 * CELL_W;
+  const height = TOP + 7 * CELL_H;
+  const lerp = (a, b, t) => Math.round(a + (b - a) * t);
+  const light = [212, 236, 221];
+  const dark = [20, 105, 58];
+  const colour = (v) => {
+    const t = punchcard.max ? v / punchcard.max : 0;
+    return `rgb(${lerp(light[0], dark[0], t)},${lerp(light[1], dark[1], t)},${lerp(light[2], dark[2], t)})`;
   };
-  const panel = (cls, title, key, what, unit, barCls, width, tableHead) => navPanel(cls, title, swatch(barCls, title.replace(/ by day$/, "")),
-    statsBarChartSvg(rows, key, what, unit, barCls, width, key !== "users"),
-    navTable(`${tableHead} per day`, `Daily ${tableHead.toLowerCase()}, scrollable`, ["Day", tableHead], rows.map((r) => [r.day, String(r[key])])), note(key, what));
-  return `${head}<div class="nav-grid">`
-    + panel("nav-panel-wide", "Users active by day", "users", "Users active", "user", "started", NAV_SVG_WIDE_W, "Users")
-    + panel("", "Location pings by day", "pings", "Location pings", "location ping", "completed", NAV_SVG_W, "Location pings")
-    + panel("", "Taps by day", "taps", "Taps", "tap", "b15to30", NAV_SVG_W, "Taps")
+  let cells = "";
+  for (let w = 0; w < 7; w++) {
+    for (let h = 0; h < 24; h++) {
+      const v = punchcard.matrix[w][h];
+      cells += `<rect class="ov-cell${v > 0 ? "" : " ov-cell-empty"}" x="${LEFT + h * CELL_W}" y="${TOP + w * CELL_H}" width="${CELL_W - GAP}" height="${CELL_H - GAP}" rx="3"${v > 0 ? ` fill="${colour(v)}"` : ""}>${navTitle(`${WEEKDAY_NAMES[w]} ${AdminInsights.hourLabel(h)}: ${ovPlural(v, "person", "people")}`)}</rect>`;
+    }
+  }
+  const dayLabels = WEEKDAY_SHORT.map((d, w) => `<text x="${LEFT - 6}" y="${TOP + w * CELL_H + CELL_H / 2 + 4}" text-anchor="end">${d}</text>`).join("");
+  const hourLabels = [0, 3, 6, 9, 12, 15, 18, 21].map((h) => `<text x="${LEFT + h * CELL_W}" y="12">${hourShort(h)}</text>`).join("");
+  const slot = punchcard.busiestSlot;
+  const label = slot
+    ? `Activity by weekday and hour. Busiest: ${WEEKDAY_NAMES[slot.weekday]} around ${AdminInsights.hourLabel(slot.hour)}, ${ovPlural(slot.value, "person", "people")}.`
+    : "Activity by weekday and hour: no activity.";
+  return `<div class="ov-punch-scroll" tabindex="0" role="region" aria-label="Activity by weekday and hour, scrollable">`
+    + `<svg class="nav-chart ov-punchcard" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeHtml(label)}">${hourLabels}${dayLabels}${cells}</svg></div>`
+    + `<p class="ov-scroll-hint" aria-hidden="true">Scroll for more →</p>`;
+}
+
+function overviewTopSlots(punchcard) {
+  const slots = [];
+  for (let w = 0; w < 7; w++) for (let h = 0; h < 24; h++) if (punchcard.matrix[w][h] > 0) slots.push({ w, h, v: punchcard.matrix[w][h] });
+  slots.sort((a, b) => b.v - a.v || a.w - b.w || a.h - b.h);
+  return slots.slice(0, 5);
+}
+
+function overviewFunnelHtml(funnel) {
+  const rows = funnel.map((s) => `<li class="ov-funnel-row"><span class="ov-funnel-label">${escapeHtml(s.label)}</span>`
+    + `<span class="ov-funnel-track" aria-hidden="true"><span style="width:${s.people ? Math.max(1.5, Math.round(s.shareOfFirst * 1000) / 10) : 0}%"></span></span>`
+    + `<span class="ov-funnel-figure">${escapeHtml(ovPlural(s.people, "person", "people"))}, ${Math.round(s.shareOfFirst * 100)}%</span></li>`).join("");
+  return `<ol class="ov-funnel">${rows}</ol><p class="nav-note">Each step counts people on their own, as a share of everyone who opened the app.</p>`;
+}
+
+function overviewPlacesHtml(places) {
+  if (!places.length) return `<p class="nav-empty ov-none">No places tapped in this window.</p>`;
+  const top = Math.max(1, places[0].taps);
+  return `<ul class="ov-list">${places.map((p) => `<li><a class="ov-row" href="#places/${escapeHtml(encodeURIComponent(p.key))}">`
+    + `<span class="ov-row-main"><span class="ov-row-name">${escapeHtml(p.name)}</span><span class="ov-row-sub">${escapeHtml(upFirst(p.type))}</span>`
+    + `<span class="ov-row-bar" aria-hidden="true"><span style="width:${Math.max(3, Math.round((p.taps / top) * 100))}%"></span></span></span>`
+    + `<span class="ov-row-figures"><span>${escapeHtml(ovPlural(p.taps, "tap", "taps"))}</span><span>${escapeHtml(ovPlural(p.people, "person", "people"))}</span></span><span class="ov-chevron" aria-hidden="true">→</span></a></li>`).join("")}</ul>`;
+}
+
+function overviewPeopleHtml(people, now) {
+  if (!people.length) return `<p class="nav-empty ov-none">No people active in this window.</p>`;
+  return `<ul class="ov-list">${people.map((p) => `<li><a class="ov-row" href="#people/${escapeHtml(encodeURIComponent(p.uid))}">`
+    + `<span class="ov-row-main"><span class="ov-chip"><span class="admin-user-dot" style="background:${userColour(p.uid)}" aria-hidden="true"></span>${escapeHtml(shortUid(p.uid))}</span>`
+    + `<span class="ov-row-sub">Last seen ${escapeHtml(relativeAgo(p.lastSeen, now))}</span></span>`
+    + `<span class="ov-row-figures"><span>${escapeHtml(ovPlural(p.activeDays, "active day", "active days"))}</span><span>${escapeHtml(ovPlural(p.walks, "walk", "walks"))}</span><span>${escapeHtml(ovPlural(p.taps, "tap", "taps"))}</span></span><span class="ov-chevron" aria-hidden="true">→</span></a></li>`).join("")}</ul>`;
+}
+
+function overviewEmptyHtml(idBase = "adminOverview") {
+  if (betaOnly && !allData.locations.length && !allData.clicks.length && !(allData.navigation || []).length) {
+    return `<div class="ov-empty"><p>${escapeHtml(BETA_EMPTY_TEXT)}</p></div>`;
+  }
+  const options = AdminTools.WINDOW_OPTIONS;
+  const at = options.findIndex((o) => o.value === (loadedWindow || requestedWindow));
+  const next = at >= 0 && at < options.length - 1 ? options[at + 1] : null;
+  return `<div class="ov-empty"><p>No activity in this window yet. Try a longer time frame.</p>`
+    + `${next ? `<button type="button" class="admin-btn admin-btn-primary" id="${idBase}Longer" data-window="${escapeHtml(next.value)}">Show ${escapeHtml(next.value === "all" ? "all history" : next.label)}</button>` : ""}</div>`;
+}
+
+function overviewHtml(now) {
+  const input = overviewInputs(now);
+  const hasActivity = input.locations.length || input.clicks.length || (allData.navigation || []).length;
+  const partial = lastMeta?.partial
+    ? `<p class="nav-note ov-partial">Partial: too much data for one read, newest shown${lastMeta.oldestDay ? ` (back to ${escapeHtml(lastMeta.oldestDay)}${lastMeta.oldestDayIncomplete ? ", that day only in part" : ""})` : ""}.</p>`
+    : "";
+  if (!hasActivity) return `${partial}${overviewEmptyHtml()}`;
+
+  const kpis = AdminInsights.overviewKpis(input);
+  const days = AdminInsights.dailyPeople(input);
+  const punchcard = AdminInsights.activityPunchcard(input);
+  const funnel = AdminInsights.engagementFunnel(input);
+  const places = allTopPlaces().slice(0, 6);
+  const people = AdminInsights.peopleTable(input)
+    .sort((a, b) => b.activeDays - a.activeDays || b.walks - a.walks || b.taps - a.taps || Date.parse(b.lastSeen) - Date.parse(a.lastSeen))
+    .slice(0, 6);
+  const period = AdminInsights.periodLabel(kpis.periods.days);
+  const vs = `the previous ${period}`;
+  const headlines = AdminInsights.headlineInsights({ kpis, punchcard, topPlaces: places, funnel, periodLabel: period });
+
+  const minutes = (v) => (v == null ? "—" : `${v < 10 ? Math.round(v * 10) / 10 : Math.round(v)} min`);
+  const tiles = [
+    { label: "Active people", def: "Opened the app in this period", item: kpis.activePeople, format: ovCount, href: "#people?seg=active" },
+    { label: "New people", def: "First seen in this period (within the loaded data)", item: kpis.newPeople, format: ovCount, href: "#people?seg=new" },
+    { label: "Returning", def: "Share who had been active on an earlier day", item: kpis.returningShare, format: (v) => (v == null ? "—" : `${Math.round(v * 100)}%`), href: "#people?seg=returning", trendText: "", count: false },
+    { label: "Walks", def: "Separate outings, split after 30 min breaks", item: kpis.walks, format: ovCount, href: "#tracks" },
+    { label: "Taps", def: "Places tapped on the map", item: kpis.taps, format: ovCount, href: "#places?sort=taps" },
+    { label: "Journeys completed", def: "Directions followed to arrival", item: kpis.journeysCompleted, format: ovCount, href: "#navigation" },
+    { label: "Median walk", def: "Typical length of one walk", item: kpis.medianWalkMinutes, format: minutes, href: "#tracks", count: false },
+  ].map((t) => overviewKpiTile({ ...t, vs })).join("");
+
+  const swatch = (colour, text) => `<li><span class="nav-swatch" style="background:${colour}"></span>${escapeHtml(text)}</li>`;
+  const totalNew = days.reduce((a, r) => a + r.newPeople, 0);
+  const totalReturning = days.reduce((a, r) => a + r.returningPeople, 0);
+  const peopleChart = days.length
+    ? `<ul class="nav-legend">${swatch(OV_NEW_COLOUR, `New (${ovCount(totalNew)} person-days)`)}${swatch(OV_RETURNING_COLOUR, `Returning (${ovCount(totalReturning)} person-days)`)}</ul>`
+      + overviewPeopleChartSvg(days, ovChartWidth("adminOverviewBody"))
+      + detailsTable("Show daily figures", navTable("People active per day, new and returning", "Daily people figures, scrollable", ["Day", "New", "Returning"], days.map((r) => [dayShort(r.day), String(r.newPeople), String(r.returningPeople)])))
+    : `<p class="nav-empty">No people active in this window.</p>`;
+
+  const slot = punchcard.busiestSlot;
+  const caption = slot ? `Busiest: ${WEEKDAY_NAMES[slot.weekday]}s around ${AdminInsights.hourLabel(slot.hour)} (${ovPlural(slot.value, "person", "people")}).` : "No activity yet.";
+  const topSlots = overviewTopSlots(punchcard);
+  const slotsTable = topSlots.length
+    ? detailsTable("Show busiest times", navTable("Busiest weekday and hour slots", "Busiest slots, scrollable", ["Slot", "People"], topSlots.map((s) => [`${WEEKDAY_NAMES[s.w]} ${AdminInsights.hourLabel(s.h)}`, String(s.v)])))
+    : "";
+
+  return `${partial}`
+    + (headlines.length ? `<section class="ov-card ov-headlines" aria-labelledby="ovHeadlinesTitle"><h3 id="ovHeadlinesTitle">What stands out</h3><ul>${headlines.map((h) => `<li><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></svg><span>${escapeHtml(h)}</span></li>`).join("")}</ul></section>` : "")
+    + `<ul class="ov-kpis" aria-label="Key figures">${tiles}</ul>`
+    + `<section class="nav-panel ov-people-day" aria-labelledby="ovPeopleDayTitle"><h3 id="ovPeopleDayTitle">People by day</h3><p class="nav-note">Everyone active each day. New: first day we saw them in the loaded data. Returning: seen on an earlier day.</p>${peopleChart}</section>`
+    + `<div class="ov-two">`
+    + `<section class="nav-panel" aria-labelledby="ovWhenTitle"><h3 id="ovWhenTitle">When people use it</h3><p class="nav-note">${escapeHtml(caption)} Each cell counts the different people active in that hour across the whole window.</p>${overviewPunchcardSvg(punchcard)}${slotsTable}</section>`
+    + `<section class="nav-panel" aria-labelledby="ovFunnelTitle"><h3 id="ovFunnelTitle">From opening to arriving</h3>${overviewFunnelHtml(funnel)}</section>`
+    + `</div><div class="ov-two">`
+    + `<section class="nav-panel" aria-labelledby="ovPlacesTitle"><div class="ov-panel-head"><h3 id="ovPlacesTitle">Most tapped places</h3><a class="ov-see-all" href="#places">See all places <span aria-hidden="true">→</span></a></div>${overviewPlacesHtml(places)}</section>`
+    + `<section class="nav-panel" aria-labelledby="ovPeopleTitle"><div class="ov-panel-head"><h3 id="ovPeopleTitle">Most active people</h3><a class="ov-see-all" href="#people">See all people <span aria-hidden="true">→</span></a></div>${overviewPeopleHtml(people, now)}</section>`
     + `</div>`;
 }
 
-function refreshStatsView() {
-  const el = document.getElementById("adminStatsPage");
-  const body = document.getElementById("adminStatsBody");
+function bindLonger(id) {
+  const longer = document.getElementById(id);
+  if (longer && overviewActions.changeWindow) longer.addEventListener("click", () => overviewActions.changeWindow(longer.dataset.window));
+}
+
+function refreshOverview() {
+  const el = document.getElementById("adminOverview");
+  const body = document.getElementById("adminOverviewBody");
   if (!el || !body || el.hidden) return;
-  body.innerHTML = statsViewHtml();
-  const sub = document.getElementById("adminStatsSub");
-  const windowText = AdminTools.windowPhrase(loadedDays());
-  if (sub) sub.textContent = `Users, location pings and taps over ${windowText}, for ${audienceText()}.${selectedUid ? "" : " Choose a user in the Users list to filter these figures."}`;
+  const now = Date.now();
+  body.innerHTML = overviewHtml(now);
+  bindLonger("adminOverviewLonger");
+  refreshScrollCues();
+  const sub = document.getElementById("adminOverviewSub");
+  if (sub) {
+    const days = loadedDays();
+    const { days: half } = AdminInsights.comparisonPeriods({ windowDays: days, now });
+    const period = AdminInsights.periodLabel(half);
+    sub.textContent = `How people used the app over ${AdminTools.windowPhrase(days)}${betaOnly ? ", for beta users" : ""}. Changes compare the latest ${period} with the ${period} before.`;
+  }
+}
+
+// ---- People and Places pages ----
+// `#people` and `#places` are sortable, searchable tables; `#people/<uid>` and `#places/<key>` are profiles. All figures come from
+// AdminInsights over the loaded (time frame and beta filtered) data, so they follow the same filters as Overview.
+
+const ppState = {
+  people: { key: "lastSeen", dir: "desc", search: "", rows: [], now: 0, segSet: null },
+  places: { key: "taps", dir: "desc", search: "", type: "", rows: [], now: 0 },
+};
+
+const ppFinite = (n) => Number.isFinite(n);
+const ppMedian = (nums) => {
+  if (!nums.length) return null;
+  const sorted = [...nums].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+};
+// "45 min", "1 h 20 min", "2 h". Under a minute reads "Under 1 min".
+function durationText(minutes) {
+  if (!ppFinite(minutes)) return "—";
+  const total = Math.round(minutes);
+  if (total < 1) return minutes > 0 ? "Under 1 min" : "0 min";
+  if (total < 60) return `${total} min`;
+  const h = Math.floor(total / 60);
+  const m = total % 60;
+  return m ? `${h} h ${m} min` : `${h} h`;
+}
+const distanceText = (metres) => (ppFinite(metres) ? `${(metres / 1000).toFixed(1)} km` : "—");
+function dateTimeText(ts) {
+  const t = Date.parse(ts);
+  return ppFinite(t) ? new Date(t).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "Unknown time";
+}
+function dateText(ts) {
+  const t = Date.parse(ts);
+  return ppFinite(t) ? new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "Unknown date";
+}
+const personHref = (uid) => `#people/${encodeURIComponent(uid)}`;
+const placeHref = (key) => `#places/${encodeURIComponent(key)}`;
+const personChip = (uid) => `<span class="ov-chip"><span class="admin-user-dot" style="background:${userColour(uid)}" aria-hidden="true"></span>${escapeHtml(shortUid(uid))}</span>`;
+const betaBadge = `<span class="pp-beta">Beta</span>`;
+
+const PEOPLE_COLUMNS = [
+  { key: "uid", label: "Person", first: "asc", value: (r) => String(r.uid) },
+  { key: "lastSeen", label: "Last seen", value: (r) => Date.parse(r.lastSeen) },
+  { key: "activeDays", label: "Active days", num: true, value: (r) => r.activeDays },
+  { key: "walks", label: "Walks", num: true, value: (r) => r.walks },
+  { key: "minutes", label: "Time in app", num: true, value: (r) => r.minutes },
+  { key: "distanceM", label: "Distance", num: true, value: (r) => r.distanceM },
+  { key: "taps", label: "Taps", num: true, value: (r) => r.taps },
+  { key: "journeys", label: "Journeys", hint: "started / arrived", num: true, value: (r) => r.journeysStarted * 100000 + r.journeysArrived },
+  { key: "beta", label: "Beta", first: "desc", value: (r) => (r.beta ? 1 : 0) },
+];
+const PLACES_COLUMNS = [
+  { key: "name", label: "Place", first: "asc", value: (r) => r.name.toLowerCase() },
+  { key: "type", label: "Type", first: "asc", value: (r) => String(r.type || "") },
+  { key: "taps", label: "Taps", num: true, value: (r) => r.taps },
+  { key: "people", label: "People", num: true, value: (r) => r.people },
+  { key: "journeysStarted", label: "Directions started", num: true, value: (r) => r.journeysStarted },
+  { key: "journeysArrived", label: "Arrived", num: true, value: (r) => r.journeysArrived },
+  { key: "lastTs", label: "Last tapped", value: (r) => Date.parse(r.lastTs) },
+];
+
+function ppSortedRows(rows, columns, state, tieKey) {
+  const col = columns.find((c) => c.key === state.key) || columns[0];
+  const sign = state.dir === "asc" ? 1 : -1;
+  const cmp = (a, b) => {
+    const x = col.value(a);
+    const y = col.value(b);
+    const bad = (v) => typeof v === "number" && !ppFinite(v);
+    if (bad(x) !== bad(y)) return bad(x) ? 1 : -1;
+    const base = typeof x === "string" ? x.localeCompare(y) : x - y;
+    return base * sign || String(tieKey(a)).localeCompare(String(tieKey(b)));
+  };
+  return [...rows].sort(cmp);
+}
+
+function ppHeader(columns, state) {
+  return `<thead><tr>${columns.map((c) => {
+    const on = state.key === c.key;
+    const aria = on ? (state.dir === "asc" ? "ascending" : "descending") : "none";
+    return `<th scope="col" aria-sort="${aria}"${c.num ? ` class="num"` : ""}><button type="button" class="pp-sort" data-sort="${c.key}">`
+      + `<span>${escapeHtml(c.label)}${c.hint ? `<small>${escapeHtml(c.hint)}</small>` : ""}</span><span class="pp-arrow" aria-hidden="true">${on ? (state.dir === "asc" ? "▲" : "▼") : ""}</span></button></th>`;
+  }).join("")}</tr></thead>`;
+}
+
+function peopleRowHtml(r, now) {
+  const href = personHref(r.uid);
+  return `<tr data-href="${escapeHtml(href)}"><th scope="row"><a class="pp-link" href="${escapeHtml(href)}">${personChip(r.uid)}</a></th>`
+    + `<td>${escapeHtml(upFirst(relativeAgo(r.lastSeen, now)))}</td><td class="num">${r.activeDays}</td><td class="num">${r.walks}</td>`
+    + `<td class="num">${escapeHtml(durationText(r.minutes))}</td><td class="num">${escapeHtml(distanceText(r.distanceM))}</td><td class="num">${r.taps}</td>`
+    + `<td class="num"><span aria-hidden="true">${r.journeysStarted} / ${r.journeysArrived}</span><span class="sr-only">${r.journeysStarted} started, ${r.journeysArrived} arrived</span></td>`
+    + `<td>${r.beta ? betaBadge : ""}</td></tr>`;
+}
+
+const noMatch = (what, search, kind) => `<div class="ov-none pp-nomatch" role="status"><p>No ${what} match${search ? ` “${escapeHtml(search)}”` : ""}.</p>`
+  + `${search ? `<button type="button" class="admin-btn" data-clear-search="${kind}">Clear search</button>` : ""}</div>`;
+
+function peopleTableHtml() {
+  const st = ppState.people;
+  const search = st.search.trim();
+  const prefix = search.toLowerCase();
+  const rows = ppSortedRows(st.rows.filter((r) => (!st.segSet || st.segSet.has(r.uid)) && (!prefix || String(r.uid).toLowerCase().startsWith(prefix))), PEOPLE_COLUMNS, st, (r) => r.uid);
+  if (!rows.length) return noMatch("people", search, "people");
+  return `<div class="pp-table-wrap" tabindex="0" role="region" aria-label="People, scrollable"><table class="pp-table"><caption class="sr-only">People active in this time frame, ${rows.length} shown</caption>`
+    + `${ppHeader(PEOPLE_COLUMNS, st)}<tbody>${rows.map((r) => peopleRowHtml(r, st.now)).join("")}</tbody></table></div>`
+    + `<p class="ov-scroll-hint" aria-hidden="true">Scroll for more →</p>`;
+}
+
+function ppChips(items) {
+  return `<ul class="pp-chips" aria-label="Summary">${items.map(([label, value]) => `<li class="stat-card"><span class="pp-chip-value">${escapeHtml(value)}</span><span class="pp-chip-label">${escapeHtml(label)}</span></li>`).join("")}</ul>`;
+}
+
+const SEGMENTS = {
+  new: (period) => `New in the last ${period}`,
+  returning: (period) => `Returning in the last ${period}`,
+  active: (period) => `Active in the last ${period}`,
+};
+
+function peopleListHtml(now) {
+  const input = overviewInputs(now);
+  const rows = AdminInsights.peopleTable(input);
+  const st = ppState.people;
+  st.rows = rows;
+  st.now = now;
+  st.segSet = null;
+  if (!rows.length) return overviewEmptyHtml("adminPeople");
+  let segChip = "";
+  if (Object.hasOwn(SEGMENTS, routeSeg)) {
+    const segments = AdminInsights.peopleSegments(input);
+    st.segSet = segments[routeSeg];
+    const count = rows.filter((r) => st.segSet.has(r.uid)).length;
+    const text = SEGMENTS[routeSeg](AdminInsights.periodLabel(segments.periodDays));
+    segChip = `<p class="pp-filter"><span class="admin-chip pp-seg-chip"><span>${escapeHtml(text)}</span>`
+      + `<a class="admin-chip-x" href="#people" aria-label="Clear filter: ${escapeHtml(text)}">×</a></span>`
+      + `<span class="pp-count" role="status">${ovPlural(count, "person", "people")}</span></p>`;
+  }
+  const returning = rows.filter((r) => r.activeDays > 1).length;
+  const chips = ppChips([
+    ["People", ovCount(rows.length)],
+    ["Median active days", String(Math.round(ppMedian(rows.map((r) => r.activeDays)) * 10) / 10)],
+    ["Active on 2+ days", `${Math.round((returning / rows.length) * 100)}%`],
+  ]);
+  return `${chips}${segChip}<div class="pp-tools"><label class="pp-search" for="adminPeopleSearch"><span>Find a person</span>`
+    + `<input id="adminPeopleSearch" type="search" class="admin-select" autocomplete="off" spellcheck="false" placeholder="Search by id (first characters)" value="${escapeHtml(st.search)}"></label></div>`
+    + `<div id="adminPeopleTable" class="ov-card pp-card">${peopleTableHtml()}</div>`;
+}
+
+// Single-series bars per day (zero-filled), one y axis, a title on every bar and a summarising label.
+function ppFillDays(rows, keys) {
+  if (!rows.length) return [];
+  const byDay = new Map(rows.map((r) => [r.day, r]));
+  const out = [];
+  const end = Date.parse(`${rows[rows.length - 1].day}T12:00:00Z`);
+  for (let t = Date.parse(`${rows[0].day}T12:00:00Z`); t <= end && out.length < 4000; t += 86400000) {
+    const day = new Date(t).toISOString().slice(0, 10);
+    out.push(byDay.get(day) || { day, ...Object.fromEntries(keys.map((k) => [k, 0])) });
+  }
+  return out;
+}
+
+function ppDayBarsSvg(rows, key, unitOne, unitMany, lead, hostId) {
+  if (!rows.length) return "";
+  const { p, ph, band, xLabels, cx, width, height, grid } = ovChartFrame(rows, ovChartWidth(hostId));
+  const max = Math.max(1, ...rows.map((r) => r[key]));
+  const bw = Math.min(26, band * 0.7);
+  const base = p.t + ph;
+  const total = rows.reduce((a, r) => a + r[key], 0);
+  const marks = rows.map((r, i) => {
+    const h = (r[key] / max) * ph;
+    const x = cx(i) - bw / 2;
+    const text = `${dayShort(r.day)}: ${ovPlural(r[key], unitOne, unitMany)}`;
+    return (h > 0 ? `<path class="ov-bar-new" d="${roundedTopPath(x, base - h, bw, h, 4)}"/>` : "")
+      + `<rect class="ov-hit" x="${(cx(i) - band / 2).toFixed(1)}" y="${p.t}" width="${band.toFixed(1)}" height="${ph}">${navTitle(text)}</rect>`;
+  }).join("");
+  const label = `${lead} per day over ${rows.length} day${rows.length === 1 ? "" : "s"} from ${dayShort(rows[0].day)} to ${dayShort(rows[rows.length - 1].day)}: ${ovPlural(total, unitOne, unitMany)} in all, most in one day ${ovCount(max)}.`;
+  return `<svg class="nav-chart ov-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeHtml(label)}">`
+    + grid([p.t, p.t + ph / 2])
+    + `<line class="nav-axis" x1="${p.l}" y1="${base}" x2="${width - p.r}" y2="${base}"/>`
+    + `<text x="${p.l - 4}" y="${p.t + 4}" text-anchor="end">${max}</text><text x="${p.l - 4}" y="${base + 4}" text-anchor="end">0</text>`
+    + `${marks}${xLabels}</svg>`;
+}
+
+const ppKpis = (items) => `<ul class="pp-kpis" aria-label="Key figures">${items.map(([label, value]) => `<li class="pp-kpi stat-card"><span class="ov-kpi-label">${escapeHtml(label)}</span><span class="ov-kpi-value">${escapeHtml(value)}</span></li>`).join("")}</ul>`;
+const ppBack = (href, text) => `<a class="pp-back" href="${href}"><span aria-hidden="true">←</span> ${escapeHtml(text)}</a>`;
+const ppPanel = (id, title, inner) => `<section class="nav-panel" aria-labelledby="${id}"><h3 id="${id}">${escapeHtml(title)}</h3>${inner}</section>`;
+const ppNone = (text) => `<p class="nav-empty ov-none">${escapeHtml(text)}</p>`;
+
+function ppUnknownHtml(backHref, backText, message) {
+  return `${ppBack(backHref, backText)}<div class="ov-empty"><p>${escapeHtml(message)}</p><a class="admin-btn" href="${backHref}">${escapeHtml(backText)}</a></div>`;
+}
+
+function personProfileHtml(uid, now) {
+  const prof = AdminInsights.personProfile(uid, overviewInputs(now));
+  if (!prof) return ppUnknownHtml("#people", "All people", "This person has no activity in this time frame.");
+  const r = prof.row;
+  const head = `${ppBack("#people", "All people")}<header class="pp-head"><h3 class="pp-name">${personChip(uid)}${r.beta ? betaBadge : ""}</h3>`
+    + `<p class="pp-sub">First seen ${escapeHtml(dateTimeText(r.firstSeen))}. Last seen ${escapeHtml(relativeAgo(r.lastSeen, now))}.</p>`
+    + `<p class="pp-id">Anonymous id <code>${escapeHtml(uid)}</code></p></header>`;
+  const kpis = ppKpis([
+    ["Active days", ovCount(r.activeDays)], ["Walks", ovCount(r.walks)], ["Time in app", durationText(r.minutes)],
+    ["Distance", distanceText(r.distanceM)], ["Taps", ovCount(r.taps)], ["Journeys arrived / started", `${r.journeysArrived} / ${r.journeysStarted}`],
+  ]);
+  const days = ppFillDays(prof.byDay, ["pings", "taps"]);
+  const chart = days.length && days.some((d) => d.pings)
+    ? ppDayBarsSvg(days, "pings", "location update", "location updates", "Location updates", "adminPeopleBody")
+      + detailsTable("Show daily figures", navTable("Activity by day", "Daily activity figures, scrollable", ["Day", "Location updates", "Taps"], prof.byDay.map((d) => [dayShort(d.day), String(d.pings), String(d.taps)])))
+    : ppNone("No location updates in this time frame.") + (prof.byDay.length ? detailsTable("Show daily figures", navTable("Activity by day", "Daily activity figures, scrollable", ["Day", "Location updates", "Taps"], prof.byDay.map((d) => [dayShort(d.day), String(d.pings), String(d.taps)]))) : "");
+  const walks = prof.walks.length
+    ? `<ul class="ov-list pp-list">${[...prof.walks].reverse().map((w) => `<li class="pp-item"><span class="ov-row-main"><span class="ov-row-name">${escapeHtml(dateTimeText(w.start))}</span>`
+      + `<span class="ov-row-sub">${escapeHtml(durationText(w.minutes))} · ${escapeHtml(distanceText(w.distanceM))} · ${ovPlural(w.pings, "location update", "location updates")}</span></span>`
+      + `<button type="button" class="pp-link-btn" data-show-walk data-uid="${escapeHtml(uid)}" data-start="${escapeHtml(w.start)}" data-end="${escapeHtml(w.end)}" aria-label="Show the walk on ${escapeHtml(dateTimeText(w.start))} on the map">Show on map</button></li>`).join("")}</ul>`
+    : ppNone("No walks with a location in this time frame.");
+  const places = prof.places.length
+    ? `<ul class="ov-list">${prof.places.map((p) => `<li><a class="ov-row" href="${escapeHtml(placeHref(p.key))}"><span class="ov-row-main"><span class="ov-row-name">${escapeHtml(p.name)}</span><span class="ov-row-sub">${escapeHtml(upFirst(p.type))}</span></span>`
+      + `<span class="ov-row-figures"><span>${escapeHtml(ovPlural(p.taps, "tap", "taps"))}</span><span>${escapeHtml(upFirst(relativeAgo(p.lastTs, now)))}</span></span></a></li>`).join("")}</ul>`
+    : ppNone("No places tapped in this time frame.");
+  const journeys = prof.journeys.length
+    ? `<ul class="ov-list pp-list">${[...prof.journeys].reverse().map((j) => {
+      const mins = j.arrived && j.arrivedAt ? (Date.parse(j.arrivedAt) - Date.parse(j.startedAt)) / 60000 : null;
+      return `<li class="pp-item"><span class="ov-row-main"><span class="ov-row-name">${escapeHtml((j.target && j.target.name) || "Unnamed place")}</span><span class="ov-row-sub">Started ${escapeHtml(dateTimeText(j.startedAt))}</span></span>`
+        + `<span class="ov-row-figures"><span>${j.arrived ? "Arrived" : "Did not arrive"}</span>${ppFinite(mins) ? `<span>${escapeHtml(durationText(mins))}</span>` : ""}</span></li>`;
+    }).join("")}</ul>`
+    : "";
+  return `${head}${kpis}${ppPanel("ppActivityTitle", "Activity by day", `<p class="nav-note">Location updates received each day. Taps are in the daily figures.</p>${chart}`)}`
+    + `${ppPanel("ppWalksTitle", "Walks", walks)}${ppPanel("ppPlacesTitle", "Places they tapped", places)}`
+    + (journeys ? ppPanel("ppJourneysTitle", "Journeys", journeys) : "");
+}
+
+function placeRowHtml(r, now, top) {
+  const href = placeHref(r.key);
+  return `<tr data-href="${escapeHtml(href)}"><th scope="row"><a class="pp-link" href="${escapeHtml(href)}">${escapeHtml(r.name)}</a></th><td>${escapeHtml(upFirst(r.type))}</td>`
+    + `<td class="num"><span class="pp-taps"><span class="pp-bar" aria-hidden="true"><span style="width:${Math.max(3, Math.round((r.taps / top) * 100))}%"></span></span>${r.taps}</span></td>`
+    + `<td class="num">${r.people}</td><td class="num">${r.journeysStarted}</td><td class="num">${r.journeysArrived}</td><td>${escapeHtml(upFirst(relativeAgo(r.lastTs, now)))}</td></tr>`;
+}
+
+function placesTableHtml() {
+  const st = ppState.places;
+  const needle = st.search.trim().toLowerCase();
+  const top = Math.max(1, ...st.rows.map((r) => r.taps));
+  const rows = ppSortedRows(st.rows.filter((r) => (!st.type || r.type === st.type) && (!needle || r.name.toLowerCase().includes(needle))), PLACES_COLUMNS, st, (r) => r.key);
+  if (!rows.length) return noMatch("places", st.search.trim(), "places");
+  return `<div class="pp-table-wrap" tabindex="0" role="region" aria-label="Places, scrollable"><table class="pp-table"><caption class="sr-only">Places tapped in this time frame, ${rows.length} shown</caption>`
+    + `${ppHeader(PLACES_COLUMNS, st)}<tbody>${rows.map((r) => placeRowHtml(r, st.now, top)).join("")}</tbody></table></div>`
+    + `<p class="ov-scroll-hint" aria-hidden="true">Scroll for more →</p>`;
+}
+
+function placesListHtml(now) {
+  const rows = allTopPlaces();
+  const st = ppState.places;
+  st.rows = rows;
+  st.now = now;
+  if (!rows.length) return `<div class="ov-empty"><p>No places tapped in this time frame yet. Try a longer time frame.</p></div>`;
+  const types = [...new Set(rows.map((r) => r.type).filter(Boolean))].sort();
+  if (st.type && !types.includes(st.type)) st.type = "";
+  const taps = rows.reduce((a, r) => a + r.taps, 0);
+  const chips = ppChips([["Places tapped", ovCount(rows.length)], ["Taps", ovCount(taps)], ["Types", ovCount(types.length)]]);
+  return `${chips}<div class="pp-tools"><label class="pp-search" for="adminPlacesSearch"><span>Find a place</span>`
+    + `<input id="adminPlacesSearch" type="search" class="admin-select" autocomplete="off" spellcheck="false" placeholder="Search by place name" value="${escapeHtml(st.search)}"></label>`
+    + `<label class="pp-search" for="adminPlacesType"><span>Type</span><select id="adminPlacesType" class="admin-select"><option value="">All types</option>`
+    + `${types.map((t) => `<option value="${escapeHtml(t)}"${st.type === t ? " selected" : ""}>${escapeHtml(upFirst(t))}</option>`).join("")}</select></label></div>`
+    + `<div id="adminPlacesTable" class="ov-card pp-card">${placesTableHtml()}</div>`;
+}
+
+function placeProfileHtml(key, now) {
+  const prof = AdminInsights.placeProfile(key, { clicks: adminClickEvents(), journeys: overviewJourneys() });
+  if (!prof) return ppUnknownHtml("#places", "All places", "This place has no taps in this time frame.");
+  const s = prof.summary;
+  const completion = s.journeysStarted > 0 ? `${Math.round((s.journeysArrived / s.journeysStarted) * 100)}%` : "—";
+  const head = `${ppBack("#places", "All places")}<header class="pp-head"><h3 class="pp-name">${escapeHtml(s.name)}</h3>`
+    + `<p class="pp-sub">${escapeHtml(upFirst(s.type))}. Last tapped ${escapeHtml(relativeAgo(s.lastTs, now))}.</p>`
+    + `${ppFinite(Number(s.lat)) && s.lat != null && s.lng != null ? `<p><button type="button" class="admin-btn" data-show-place="${escapeHtml(key)}">Show on map</button></p>` : ""}</header>`;
+  const kpis = ppKpis([["Taps", ovCount(s.taps)], ["People", ovCount(s.people)], ["Directions started", ovCount(s.journeysStarted)], ["Arrived", ovCount(s.journeysArrived)], ["Completion", completion]]);
+  const rowsTable = prof.byDay.map((d) => [dayShort(d.day), String(d.taps), String(d.people)]);
+  const chart = ppDayBarsSvg(ppFillDays(prof.byDay, ["taps", "people"]), "taps", "tap", "taps", "Taps", "adminPlacesBody")
+    + detailsTable("Show daily figures", navTable("Taps by day", "Daily tap figures, scrollable", ["Day", "Taps", "People"], rowsTable));
+  const who = `<ul class="ov-list">${prof.people.map((p) => `<li><a class="ov-row" href="${escapeHtml(personHref(p.uid))}"><span class="ov-row-main">${personChip(p.uid)}<span class="ov-row-sub">Last tapped ${escapeHtml(relativeAgo(p.lastTs, now))}</span></span>`
+    + `<span class="ov-row-figures"><span>${escapeHtml(ovPlural(p.taps, "tap", "taps"))}</span></span></a></li>`).join("")}</ul>`;
+  const recent = `<ul class="ov-list">${prof.recent.map((e) => `<li class="pp-item"><span class="ov-row-main"><a class="pp-link" href="${escapeHtml(personHref(e.uid))}">${personChip(e.uid)}</a><span class="ov-row-sub">${escapeHtml(sourceLabel(e))}</span></span>`
+    + `<span class="ov-row-figures"><span>${escapeHtml(dateTimeText(e.ts))}</span></span></li>`).join("")}</ul>`;
+  return `${head}${kpis}${ppPanel("ppTapsTitle", "Taps by day", chart)}`
+    + `<div class="ov-two">${ppPanel("ppWhoTitle", "Who tapped it", who)}${ppPanel("ppRecentTitle", "Recent taps", recent)}</div>`;
+}
+
+function refreshInsightPage(pageId, bodyId, subId, listHtml, profileHtml, param, searchId) {
+  const page = document.getElementById(pageId);
+  const body = document.getElementById(bodyId);
+  if (!page || !body || page.hidden) return;
+  const now = Date.now();
+  const hadSearchFocus = searchId && document.activeElement && document.activeElement.id === searchId;
+  const caret = hadSearchFocus ? document.activeElement.selectionStart : null;
+  body.innerHTML = param ? profileHtml(param, now) : listHtml(now);
+  const sub = document.getElementById(subId);
+  if (sub) {
+    sub.hidden = !!param;
+    const phrase = AdminTools.windowPhrase(loadedDays());
+    sub.textContent = subId === "adminPeopleSub"
+      ? `Everyone active over ${phrase}${betaOnly ? ", for beta users" : ""}. Choose a heading to sort, or a person to see what they did.`
+      : `Every place tapped over ${phrase}${betaOnly ? ", for beta users" : ""}. Choose a heading to sort, or a place to see who tapped it.`;
+  }
+  bindLonger(`${pageId}Longer`);
+  refreshScrollCues();
+  if (hadSearchFocus) {
+    const input = document.getElementById(searchId);
+    if (input) { input.focus(); if (caret != null) input.setSelectionRange(caret, caret); }
+  }
+}
+function refreshPeople() {
+  refreshInsightPage("adminPeople", "adminPeopleBody", "adminPeopleSub", peopleListHtml, personProfileHtml, activePage === "people" ? routeParam : null, "adminPeopleSearch");
+}
+function refreshPlaces() {
+  refreshInsightPage("adminPlaces", "adminPlacesBody", "adminPlacesSub", placesListHtml, placeProfileHtml, activePage === "places" ? routeParam : null, "adminPlacesSearch");
+}
+
+// Sorting, searching, the type filter and whole-row clicks on both lists. Only the table is redrawn, so the search box keeps focus.
+function bindInsightPages() {
+  for (const [bodyId, name, tableId, tableHtml, searchId] of [
+    ["adminPeopleBody", "people", "adminPeopleTable", peopleTableHtml, "adminPeopleSearch"],
+    ["adminPlacesBody", "places", "adminPlacesTable", placesTableHtml, "adminPlacesSearch"],
+  ]) {
+    const body = document.getElementById(bodyId);
+    const redraw = () => { const host = document.getElementById(tableId); if (host) host.innerHTML = tableHtml(); refreshScrollCues(); };
+    body.addEventListener("click", (event) => {
+      const clear = event.target.closest("button[data-clear-search]");
+      if (clear) {
+        ppState[name].search = "";
+        const box = document.getElementById(searchId);
+        if (box) { box.value = ""; box.focus(); }
+        redraw();
+        refreshScrollCues();
+        return;
+      }
+      const sort = event.target.closest("button[data-sort]");
+      if (sort) {
+        const st = ppState[name];
+        const columns = name === "people" ? PEOPLE_COLUMNS : PLACES_COLUMNS;
+        const col = columns.find((c) => c.key === sort.dataset.sort);
+        if (st.key === col.key) st.dir = st.dir === "asc" ? "desc" : "asc";
+        else { st.key = col.key; st.dir = col.first || "desc"; }
+        redraw();
+        document.querySelector(`#${tableId} button[data-sort="${col.key}"]`)?.focus();
+        return;
+      }
+      const row = event.target.closest("tr[data-href]");
+      if (row && !event.target.closest("a, button")) row.querySelector("a")?.click();
+    });
+    body.addEventListener("input", (event) => {
+      if (event.target.id === searchId) { ppState[name].search = event.target.value; redraw(); }
+    });
+    body.addEventListener("change", (event) => {
+      if (event.target.id === "adminPlacesType") { ppState.places.type = event.target.value; redraw(); }
+    });
+  }
+}
+
+// Focus chips ("Person 3f2a9c1d ×", "Place: Oak ×") show which person or place is open. They reflect the route; × returns to the list.
+// Choosing "All users" in the list, or the person chip's ×, on the map: show everyone again.
+function clearSelectedUser() {
+  selectedUid = null;
+  closeTrackDetails();
+  buildUserList({ reveal: true });
+  refreshTimeline();
+  render();
+}
+
+function renderFocusChips() {
+  const area = document.getElementById("adminFocusChips");
+  if (!area) return;
+  const items = [];
+  // On a profile the chip reflects the route; on the map it reflects the chosen user (the same selection as the Users list).
+  if (activePage ? focus.uid : selectedUid) {
+    if (activePage) items.push({ text: `Person ${shortUid(focus.uid)}`, back: "#people", clear: "Clear person, back to all people" });
+    else items.push({ text: `Person ${shortUid(selectedUid)}`, onMap: true, clear: "Clear person, show all users" });
+  }
+  if (focus.placeKey) {
+    const place = allTopPlaces().find((p) => p.key === focus.placeKey);
+    items.push({ text: `Place: ${place ? place.name : focus.placeKey.replace(/^[^:]*:/, "")}`, back: "#places", clear: "Clear place, back to all places" });
+  }
+  // Redrawn only when it changed, so a data refresh never drops focus from a chip's ×.
+  const sig = items.map((i) => `${i.onMap ? "map" : i.back}:${i.text}`).join("|");
+  if (area.dataset.sig === sig && (sig || !area.firstChild)) return;
+  area.dataset.sig = sig;
+  area.textContent = "";
+  for (const item of items) {
+    const chip = document.createElement("span");
+    chip.className = "admin-chip";
+    const label = document.createElement("span");
+    label.textContent = item.text;
+    const x = document.createElement("button");
+    x.type = "button";
+    x.className = "admin-chip-x";
+    x.setAttribute("aria-label", item.clear);
+    x.textContent = "×";
+    x.addEventListener("click", () => {
+      if (!item.onMap) { location.hash = item.back; return; }
+      clearSelectedUser();
+      // the chip is gone: the All users row is where the choice is made (not shown on some phones: the canvas then)
+      const all = document.querySelector('#adminUserList [data-uid=""]');
+      (all && all.isConnected && all.getClientRects().length ? all : document.getElementById("adminCanvas"))?.focus();
+    });
+    chip.append(label, x);
+    area.append(chip);
+  }
 }
 
 // ---- Boot ----
@@ -2566,6 +4056,28 @@ async function adminBoot() {
   ensureAdminLayerNote(); // in the page and empty before the first message, so screen readers announce it
   loadAdminBaseMap();
   setupMapViewportHandlers(canvas, zoomInBtn, zoomOutBtn, resetMapBtn);
+  setupMapHover(canvas);
+  setupTimeline();
+  // On a phone the key starts folded, so the In view card stays small and the map stays clear.
+  if (window.matchMedia) {
+    const phone = window.matchMedia("(max-width: 720px)");
+    const foldKey = () => { if (phone.matches) document.getElementById("adminKey")?.removeAttribute("open"); };
+    foldKey();
+    phone.addEventListener?.("change", foldKey);
+  }
+  const inViewToggle = document.getElementById("adminInViewToggle");
+  inViewToggle?.addEventListener("click", () => {
+    const card = document.getElementById("adminInView");
+    const open = card.classList.toggle("is-open");
+    inViewToggle.setAttribute("aria-expanded", String(open));
+    inViewToggle.setAttribute("aria-label", open ? "Hide busiest places and key" : "Show busiest places and key");
+    inViewToggle.firstElementChild.textContent = open ? "\u25BE" : "\u25B8";
+    syncSheetClearance();
+  });
+  document.getElementById("adminInViewPlaces")?.addEventListener("click", (event) => {
+    const btn = event.target.closest && event.target.closest("[data-place-key]");
+    if (btn) openPlaceSheet(btn.dataset.placeKey);
+  });
 
   const refreshStatus = document.getElementById("adminRefreshStatus");
   const communityRetry = document.getElementById("adminCommunityRetry");
@@ -2652,15 +4164,21 @@ async function adminBoot() {
   // Redraw everything that depends on the data or the filters.
   function renderAll() {
     buildUserList();
+    refreshOverview();
+    refreshPeople();
+    refreshPlaces();
+    renderFocusChips();
     refreshClickDetails();
     refreshTrackDetails();
     updateFilterNote();
     syncToolbar();
+    refreshTimeline();
     render();
   }
 
   // One result of a load (first, Refresh, auto-refresh or a time frame change) landing on screen.
   function applyLoaded(data, asked) {
+    if (asked !== committedWindow) stopPlayback(); // a new time frame ends a replay (refreshTimeline then clamps the playhead into the new span)
     committedWindow = asked;
     setLoadedData(data);
     lastLoadedAt = new Date();
@@ -2727,8 +4245,16 @@ async function adminBoot() {
     updateFilterNote();
     syncToolbar();
     refreshScrollCues();
-    applyView(hashView(), { focusHeading: PAGE_VIEWS.includes(hashView()) });
+    const route = parseRoute();
+    if (route.alias) history.replaceState(null, "", `${location.pathname}${location.search}#${route.view}`);
+    applyView(route.view, { focusHeading: PAGE_VIEWS.includes(route.view), param: route.param, seg: route.seg, sort: route.sort });
     requestAnimationFrame(render);
+  }
+
+  // The signed-in name at the foot of the navigation (from GET /api/admin/me); hidden when there is none.
+  function setSignedInName(name) {
+    document.getElementById("adminSignedInName").textContent = name;
+    document.getElementById("adminSignedIn").hidden = !name;
   }
 
   function showLogin(message = "") {
@@ -2754,17 +4280,24 @@ async function adminBoot() {
     filterNote.textContent = "";
     selectedUid = null;
     selectedClickKey = null;
+    stopPlayback();
+    tl.range = null;
+    tl.head = null;
     // Nothing from this session may reappear at the next sign-in: close the tap details and the track sheet (closeClickDetails closes both), leave the pages and empty what they held.
     closeClickDetails();
     reportsToken++;
     resetReportsLayer();
     resetView();
+    buildUserList(); // the Users list and the In view card held this session's people and places: empty them too
+    for (const id of ["adminInViewPlaces", "adminInViewSummary"]) { const el = document.getElementById(id); if (el) el.textContent = ""; }
+    _inView.locations = null;
     resetBetaPanel();
     communityToken++;
     communityBody.textContent = "";
     communityStatus.textContent = "";
     communityRetry.hidden = true;
     document.getElementById("adminClickDetailsBody").textContent = "";
+    setSignedInName("");
     setRefreshNote("");
     showLogin(message);
     loginBtn.focus();
@@ -2784,6 +4317,8 @@ async function adminBoot() {
       try { me = await adminFetch("/api/admin/me", { signal: controller.signal }); } finally { clearTimeout(abortTimer); }
       if (me.status === 401) { showLogin(signinMessage); return; }
       if (!me.ok) throw Object.assign(new Error(`Server error ${me.status}`), { status: me.status });
+      const who = await me.json().catch(() => null);
+      setSignedInName(who && typeof who.name === "string" ? who.name : "");
       const data = await loadData();
       setLoadedData(data);
       signedIn = true;
@@ -2798,84 +4333,170 @@ async function adminBoot() {
   }
   restoreSession();
 
-  const navigationBtn = document.getElementById("navigationBtn");
-  const statsBtn = document.getElementById("statsBtn");
-  const communityBtn = document.getElementById("communityBtn");
-  const betaBtn = document.getElementById("betaBtn");
+  const navLinks = {
+    overview: document.getElementById("overviewBtn"),
+    people: document.getElementById("peopleBtn"),
+    places: document.getElementById("placesBtn"),
+    navigation: document.getElementById("navigationBtn"),
+    map: document.getElementById("mapBtn"),
+    community: document.getElementById("communityBtn"),
+    beta: document.getElementById("betaBtn"),
+  };
   const mapArea = document.querySelector(".admin-map-area");
   const sidebar = document.querySelector(".admin-sidebar");
-  // Pages sit beside the map area, never over it: the map area is hidden while one is shown. Navigation and Stats keep the
-  // Users list as their filter; Community and Beta have no use for it and take the full width.
+  // Pages sit beside the map area, never over it: the map area is hidden while one is shown. The Users list is the map's
+  // user filter, so only the map shows it. The filters bar (time frame, audience) is for every page except Community and Beta.
   const PAGES = {
-    navigation: { el: document.getElementById("adminNavigation"), title: "adminNavigationTitle", btn: navigationBtn, users: true },
-    stats: { el: document.getElementById("adminStatsPage"), title: "adminStatsTitle", btn: statsBtn, users: true },
-    community: { el: document.getElementById("adminCommunity"), title: "adminCommunityTitle", btn: communityBtn, users: false },
-    beta: { el: document.getElementById("adminBeta"), title: "adminBetaTitle", btn: betaBtn, users: false },
+    overview: { el: document.getElementById("adminOverview"), title: "adminOverviewTitle", link: navLinks.overview, filters: true, label: "Overview" },
+    people: { el: document.getElementById("adminPeople"), title: "adminPeopleTitle", link: navLinks.people, filters: true, label: "People" },
+    places: { el: document.getElementById("adminPlaces"), title: "adminPlacesTitle", link: navLinks.places, filters: true, label: "Places" },
+    navigation: { el: document.getElementById("adminNavigation"), title: "adminNavigationTitle", link: navLinks.navigation, filters: true, label: "Navigation" },
+    community: { el: document.getElementById("adminCommunity"), title: "adminCommunityTitle", link: navLinks.community, filters: false, label: "Community" },
+    beta: { el: document.getElementById("adminBeta"), title: "adminBetaTitle", link: navLinks.beta, filters: false, label: "Beta" },
   };
-  const VIEW_HASHES = ["tracks", "heatmap", ...PAGE_VIEWS];
-  const hashView = () => {
-    const name = location.hash.replace(/^#/, "");
-    return VIEW_HASHES.includes(name) ? name : "tracks";
-  };
+  const ROUTE_VIEWS = [...MAP_VIEWS, ...PAGE_VIEWS];
+
+  // One route parser: `#<view>` or `#<view>/<param>`. `#stats` (the retired Stats page) is an alias for Overview.
+  // An empty or unknown hash is Overview. The param is decoded; a malformed one is kept as typed.
+  function parseRoute(hash = location.hash) {
+    let raw = String(hash || "").replace(/^#/, "");
+    const mark = raw.indexOf("?");
+    const query = new URLSearchParams(mark === -1 ? "" : raw.slice(mark + 1));
+    if (mark !== -1) raw = raw.slice(0, mark);
+    const slash = raw.indexOf("/");
+    const name = slash === -1 ? raw : raw.slice(0, slash);
+    let param = slash === -1 ? "" : raw.slice(slash + 1);
+    try { param = decodeURIComponent(param); } catch { /* keep as typed */ }
+    if (name === "stats") return { view: "overview", param: null, alias: true };
+    if (!ROUTE_VIEWS.includes(name)) return { view: "overview", param: null };
+    const seg = name === "people" && !param && Object.hasOwn(SEGMENTS, query.get("seg")) ? query.get("seg") : "";
+    return { view: name, param: param || null, seg, sort: name === "places" && !param ? query.get("sort") || "" : "" };
+  }
   const currentView = () => activePage || viewMode;
+  const routeHash = (name, param, seg = "", sort = "") => `#${name}${param ? `/${encodeURIComponent(param)}` : ""}${seg ? `?seg=${encodeURIComponent(seg)}` : sort ? `?sort=${encodeURIComponent(sort)}` : ""}`;
 
   // Show one view: a page (map area hidden, tap details closed) or a map view. Entering Community or Beta loads its data.
-  function applyView(name, { focusHeading = false } = {}) {
+  // The People and Places pages read `routeParam` (a uid or place key) and set `focus`, which the filter chips show.
+  function applyView(name, { focusHeading = false, param = null, seg = "", sort = "" } = {}) {
     const wasPage = activePage;
+    routeParam = param;
+    routeSeg = seg;
+    routeSort = sort;
+    if (name === "places" && sort === "taps") { ppState.places.key = "taps"; ppState.places.dir = "desc"; }
     // Leaving a page hides its focused heading: decide before hiding (browsers fix focus up at different times), then hand it to the matching view button.
     const lostFocus = wasPage && PAGES[wasPage].el.contains(document.activeElement);
     if (PAGES[name]) {
       closeClickDetails();
       for (const [key, page] of Object.entries(PAGES)) page.el.hidden = key !== name;
       activePage = name;
+      releaseMapCanvases();
+      stopPlayback();
       mapArea.hidden = true;
-      sidebar.hidden = !PAGES[name].users;
-      toolbar.hidden = !PAGES[name].users;
-      if (PAGES[name].users) buildUserList(); // drops the Track details button, which belongs to the Tracks view
+      sidebar.hidden = true;
+      toolbar.hidden = !PAGES[name].filters;
       setActiveView(name);
-      if (name === "navigation") refreshNavigationView();
-      else if (name === "stats") refreshStatsView();
-      else if (wasPage !== name) (name === "community" ? loadCommunity : loadBeta)();
+      focus.uid = name === "people" ? param : null;
+      focus.placeKey = name === "places" ? param : null;
+      const refreshers = { overview: refreshOverview, people: refreshPeople, places: refreshPlaces, navigation: refreshNavigationView };
+      if (refreshers[name]) {
+        refreshers[name]();
+        if (ovChartNeedsWidth.has(`admin${name[0].toUpperCase()}${name.slice(1)}Body`)) refreshers[name](); // its charts were first drawn while hidden (no width): draw them again at the shown width
+      }
+      if (name === "community" || name === "beta") { if (wasPage !== name) (name === "community" ? loadCommunity : loadBeta)(); }
+      renderFocusChips();
       if (focusHeading) document.getElementById(PAGES[name].title).focus({ preventScroll: true });
       return;
     }
     activePage = null;
+    focus.uid = null;
+    focus.placeKey = null;
     viewMode = name;
     mapArea.dataset.view = name;
     for (const page of Object.values(PAGES)) page.el.hidden = true;
     sidebar.hidden = false;
     toolbar.hidden = false;
     mapArea.hidden = false;
+    syncTimelineUi();
     // Start and stop markers and the track sheet are for the Tracks view only.
     if (name === "heatmap") closeTrackDetails();
     if (adminApp.hidden === false) buildUserList();
     setActiveView(name);
+    renderFocusChips();
     if (lostFocus) (name === "heatmap" ? heatmapBtn : tracksBtn).focus();
     if (wasPage) invalidateMapFit();
     render();
   }
-  // Clicks go through the hash so the browser's Back and Forward restore the view.
-  function goToView(name, opts) {
-    applyView(name, opts);
-    if (location.hash !== `#${name}` && !(name === "tracks" && !location.hash)) location.hash = name;
+  // Moves go through the hash so the browser's Back and Forward restore the view.
+  function goToView(name, param = null, opts = {}) {
+    applyView(name, { ...opts, param });
+    const target = routeHash(name, param, opts.seg, opts.sort);
+    if (location.hash !== target && !(name === "overview" && !param && !location.hash)) location.hash = target;
   }
   function resetView() {
-    applyView("tracks");
+    applyView("overview");
     if (location.hash) history.replaceState(null, "", location.pathname + location.search);
   }
-  function showMapView(mode) { goToView(mode); }
   function setActiveView(name) {
-    for (const [key, btn] of [["tracks", tracksBtn], ["heatmap", heatmapBtn], ...Object.entries(PAGES).map(([k, page]) => [k, page.btn])]) {
-      btn.classList.toggle("active", key === name);
-      btn.setAttribute("aria-pressed", key === name ? "true" : "false");
+    const onMap = !PAGES[name];
+    // The Map link returns to the map view last used.
+    navLinks.map.setAttribute("href", `#${onMap ? name : viewMode}`);
+    for (const [key, link] of Object.entries(navLinks)) {
+      const active = key === "map" ? onMap : key === name;
+      if (active) link.setAttribute("aria-current", "page"); else link.removeAttribute("aria-current");
+      link.classList.toggle("active", active);
     }
+    for (const [mode, btn] of [["tracks", tracksBtn], ["heatmap", heatmapBtn]]) {
+      btn.classList.toggle("active", onMap && mode === name);
+      btn.setAttribute("aria-pressed", onMap && mode === name ? "true" : "false");
+    }
+    // On a phone the nav row scrolls: keep the current item in view.
+    const current = navLinks[onMap ? "map" : name];
+    if (!adminApp.hidden && window.matchMedia("(max-width: 720px)").matches) current.scrollIntoView({ inline: "nearest", block: "nearest" });
   }
-  heatmapBtn.addEventListener("click", () => showMapView("heatmap"));
-  for (const [key, page] of Object.entries(PAGES)) page.btn.addEventListener("click", () => goToView(key, { focusHeading: true }));
+  tracksBtn.addEventListener("click", () => goToView("tracks"));
+  heatmapBtn.addEventListener("click", () => goToView("heatmap"));
+  // Route links (rail, tiles, rows) are plain `<a href="#view/param">`: a normal click goes through goToView, so focus moves to the new page's heading.
+  adminApp.addEventListener("click", (event) => {
+    const link = event.target.closest && event.target.closest('a[href^="#"]');
+    if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const route = parseRoute(link.getAttribute("href"));
+    event.preventDefault();
+    const next = route.alias ? { ...route, param: null } : route;
+    const same = next.view === currentView() && next.param === routeParam && (next.seg || "") === routeSeg && (next.sort || "") === routeSort;
+    if (same) { if (PAGES[next.view]) document.getElementById(PAGES[next.view].title).focus({ preventScroll: true }); return; }
+    goToView(next.view, next.param, { focusHeading: PAGE_VIEWS.includes(next.view), seg: next.seg, sort: next.sort });
+  });
   window.addEventListener("hashchange", () => {
     if (adminApp.hidden) return;
-    const name = hashView();
-    if (name !== currentView()) applyView(name, { focusHeading: PAGE_VIEWS.includes(name) });
+    const route = parseRoute();
+    if (route.alias) history.replaceState(null, "", `${location.pathname}${location.search}#${route.view}`);
+    if (route.view !== currentView() || route.param !== routeParam || (route.seg || "") !== routeSeg || (route.sort || "") !== routeSort) applyView(route.view, { focusHeading: PAGE_VIEWS.includes(route.view), param: route.param, seg: route.seg, sort: route.sort });
+  });
+  overviewActions.changeWindow = (value) => changeWindow(value);
+  bindInsightPages();
+  // "Show on map" in a profile: the person's walk in the track details sheet, or the place's tap details.
+  adminApp.addEventListener("click", (event) => {
+    const walkBtn = event.target.closest && event.target.closest("[data-show-walk]");
+    if (walkBtn) {
+      const uid = walkBtn.dataset.uid;
+      selectedUid = uid;
+      goToView("tracks");
+      const at = walkIndexBySpan(walksFor(uid), { start: Date.parse(walkBtn.dataset.start), end: Date.parse(walkBtn.dataset.end) });
+      openTrackDetails(uid, false, at >= 0 ? at : undefined);
+      showDayOnTimeline(Date.parse(walkBtn.dataset.start)); // the timeline narrows to that walk's day
+      return;
+    }
+    const placeBtn = event.target.closest && event.target.closest("[data-show-place]");
+    if (placeBtn) {
+      selectedUid = null;
+      goToView("tracks");
+      closeTrackDetails();
+      hideReportDetails();
+      selectedClickKey = placeBtn.dataset.showPlace;
+      renderClickDetails(selectedClickKey);
+      render();
+      if (!document.getElementById("adminClickDetails")?.hidden) document.getElementById("adminClickDetailsClose")?.focus();
+    }
   });
 
   // ---- Community panel ----
@@ -3298,8 +4919,6 @@ async function adminBoot() {
     loadBeta();
   });
 
-  tracksBtn.addEventListener("click", () => showMapView("tracks"));
-
   // Refresh and the 5-minute auto-refresh share this: a failure leaves the data on screen and says so (a 401 still signs out).
   // A repeated failure adds the time of the latest attempt and is announced again.
   async function refreshData() {
@@ -3408,7 +5027,7 @@ async function adminBoot() {
   }
   if (typeof ResizeObserver === "function") {
     const watch = new ResizeObserver(syncSheetClearance);
-    for (const el of [document.querySelector(".admin-map-area"), document.querySelector(".admin-map-side")]) if (el) watch.observe(el);
+    for (const el of [document.querySelector(".admin-map-area"), document.querySelector(".admin-map-side"), document.querySelector(".admin-map-tools")]) if (el) watch.observe(el);
     const layerNote = document.getElementById("adminLayerNote");
     if (layerNote) watch.observe(layerNote);
   }
@@ -3430,6 +5049,7 @@ async function adminBoot() {
     const button = event.target.closest("button[data-report-key]");
     if (!button) return;
     closeTrackDetails();
+    rememberSheetOpener();
     hideClickDetails();
     selectedReportKey = button.dataset.reportKey;
     reportOpenedFromList = true;
@@ -3449,7 +5069,17 @@ async function adminBoot() {
     if (event.key === "Escape" && !adminApp.hidden) closeClickDetails();
   });
 
-  window.addEventListener("resize", () => { invalidateMapFit(); refreshScrollCues(); scheduleRender(); });
+  let chartResizeTimer = 0;
+  window.addEventListener("resize", () => {
+    invalidateMapFit(); refreshScrollCues(); scheduleRender();
+    // Charts are drawn at their shown width: draw them again once the width has settled.
+    clearTimeout(chartResizeTimer);
+    chartResizeTimer = setTimeout(() => {
+      const host = document.querySelector(".admin-page:not([hidden]) .admin-overview-body");
+      if (!host || !ovChartWidthUsed || Math.abs(host.clientWidth - ovChartWidthUsed) < 8) return;
+      refreshOverview(); refreshPeople(); refreshPlaces();
+    }, 150);
+  });
 
   // Auto-refresh every 5 minutes
   // (skipped while the tab is hidden; coming back to a tab whose data is older than that refreshes it once)

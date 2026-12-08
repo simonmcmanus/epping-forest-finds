@@ -150,7 +150,7 @@ async function openBeta(page, handler) {
   await page.goto("/admin");
   await expect(page.locator("#loginScreen")).toBeHidden();
   await expect(page.locator("#adminUserList")).toContainText("All users");
-  await page.getByRole("button", { name: "Beta", exact: true }).click();
+  await page.getByRole("link", { name: "Beta", exact: true }).click();
   return page.locator("#adminBeta");
 }
 const okHandler = (extra) => (route, body) => {

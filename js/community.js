@@ -239,25 +239,38 @@ async function communityTesterId(value) {
 }
 
 let communityFeaturesInflight = null;
+let communityFeaturesJoined = false;
 
+// One feature request. True when it needs no retry (answered, or offline so the cached answer stands).
+async function communityFetchFeatures() {
+  try {
+    if (!navigator.onLine) return true;
+    const id = await communityTesterId(communityPrimaryDeviceId());
+    const response = await fetch(`/api/features?id=${encodeURIComponent(id)}`, { cache: "no-store", signal: AbortSignal.timeout(6000) });
+    if (!response.ok) return false;
+    const data = await response.json();
+    communityFeaturesMemory = { community: Boolean(data && data.community), at: Date.now() };
+    try { localStorage.setItem(COMMUNITY_FEATURES_KEY, JSON.stringify(communityFeaturesMemory)); } catch {}
+    if (typeof applyFeatureGates === "function") applyFeatureGates();
+    communityRefreshStatusSlots();
+    // A first location fix may have arrived while the feature response was in flight. Re-run
+    // the location invitation now that the gate is known instead of relying on a timing-sensitive
+    // retry from the location pipeline.
+    if (typeof adventureMaybeShow === "function") window.setTimeout(adventureMaybeShow, 0);
+    return true;
+  } catch { return false; }
+}
+
+// A caller that joins a request already in flight asked for a fresh answer, so if that request fails it gets
+// one follow-up request instead of the stale failure. A request nobody joined does not retry by itself.
 function communityRefreshFeatures() {
-  if (communityFeaturesInflight) return communityFeaturesInflight;
+  if (communityFeaturesInflight) {
+    communityFeaturesJoined = true;
+    return communityFeaturesInflight;
+  }
+  communityFeaturesJoined = false;
   communityFeaturesInflight = (async () => {
-    try {
-      if (!navigator.onLine) return communityEnabled();
-      const id = await communityTesterId(communityPrimaryDeviceId());
-      const response = await fetch(`/api/features?id=${encodeURIComponent(id)}`, { cache: "no-store", signal: AbortSignal.timeout(6000) });
-      if (!response.ok) return communityEnabled();
-      const data = await response.json();
-      communityFeaturesMemory = { community: Boolean(data && data.community), at: Date.now() };
-      try { localStorage.setItem(COMMUNITY_FEATURES_KEY, JSON.stringify(communityFeaturesMemory)); } catch {}
-      if (typeof applyFeatureGates === "function") applyFeatureGates();
-      communityRefreshStatusSlots();
-      // A first location fix may have arrived while the feature response was in flight. Re-run
-      // the location invitation now that the gate is known instead of relying on a timing-sensitive
-      // retry from the location pipeline.
-      if (typeof adventureMaybeShow === "function") window.setTimeout(adventureMaybeShow, 0);
-    } catch {}
+    if (!(await communityFetchFeatures()) && communityFeaturesJoined) await communityFetchFeatures();
     return communityEnabled();
   })().finally(() => { communityFeaturesInflight = null; });
   return communityFeaturesInflight;
