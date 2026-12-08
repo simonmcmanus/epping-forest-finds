@@ -265,6 +265,10 @@ test.describe("Feedback / Report screen — keyboard avoidance (VisualViewport)"
     await page.click(".community-feedback-link");
     await expect(page.locator("#reportDetails")).toBeVisible();
 
+    // The sheet's height eases (css/map-ui.css, `transition: height 420ms`) from its desktop footprint
+    // to the portrait one after the viewport resize. Let the sheet itself land before measuring the
+    // textarea or raising the keyboard, so neither reading is taken mid-ease on a slow machine.
+    await waitForStableBoundingBox(page.locator("#inspector"));
     const beforeBox = await waitForStableBoundingBox(page.locator("#reportDetails"));
     const insetPx = 260;
     await simulateKeyboardInset(page, insetPx);
