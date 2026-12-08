@@ -340,6 +340,40 @@ test.describe("Community screen snapshots", () => {
     await expect(page).toHaveScreenshot("community-signed-in-loading.png", { fullPage: false, animations: "disabled" });
   });
 
+  test("snapshot: community screen, signed in, cached view while refreshing", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await page.addInitScript(({ now }) => {
+      // The held sign-in check must not give up (the app's 6 s bound) before the shot is taken.
+      AbortSignal.timeout = () => new AbortController().signal;
+      localStorage.setItem("ff-community-account-v1", JSON.stringify({ signedIn: true, name: "Sam Walker", account: "acct-snapshot" }));
+      localStorage.setItem("ff-community-score-v1", JSON.stringify({ points: 7, verified: 4, confirmed: 1, generatedAt: 1 }));
+      localStorage.setItem("ff-community-log-v1", JSON.stringify({ "cached-snap-0001": "confirmed" }));
+      localStorage.setItem("ff-community-local-v1", JSON.stringify({ "tree:90001": { id: "cached-snap-0001", status: "VERIFIED", ts: now - 3_600_000, name: "Tree 90001", counted: true, remote: true } }));
+    }, { now: FROZEN_NOW.getTime() });
+    await mockCommunity(page, { me: { signedIn: true, name: "Sam Walker", account: "acct-snapshot" } });
+    // The sign-in check and the account's score never answer: the screen stays on what the device already holds.
+    await page.route(ME_URL, () => new Promise(() => {}));
+    await page.route(MINE_URL, () => new Promise(() => {}));
+    await setup(page, "/community");
+    await expect(page.locator("#communityContributions [data-hero='points']")).toHaveText("7");
+    await expect(page.locator("#communityContributions")).not.toHaveClass(/is-loading/);
+    await expect(page.locator(".community-log-item")).toHaveCount(1);
+    await settle(page);
+    await expect(page).toHaveScreenshot("community-signed-in-cached-refreshing.png", { fullPage: false, animations: "disabled" });
+  });
+
+  test("snapshot: community screen, signed in, sign-in check failed", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await page.addInitScript(() => localStorage.setItem("ff-community-account-v1", JSON.stringify({ signedIn: true, name: "Sam Walker", account: "acct-snapshot" })));
+    await mockCommunity(page, { me: { signedIn: true, name: "Sam Walker", account: "acct-snapshot" } });
+    await page.route(ME_URL, (route) => route.fulfill({ status: 500, body: "" }));
+    await setup(page, "/community");
+    await expect(page.locator("#communityContributions")).toContainText("Couldn't check your sign-in just now.");
+    await expect(page.locator("#communityAccount [data-action='community-identity-retry']")).toBeVisible();
+    await settle(page);
+    await expect(page).toHaveScreenshot("community-signed-in-check-failed.png", { fullPage: false, animations: "disabled" });
+  });
+
   // Marks standing close together are one counted group on the map, drawn by the same pass as the Nearby pins.
   // The camera is framed by two invisible corners so the picture does not depend on the screen size.
   const GROUP = [[0, 0, "VERIFIED"], [1, 0, "VERIFIED"], [0, 1, "NOT_HERE"], [1, 1, "NOT_HERE"], [2, 0.5, "NEW_TREE"], [-1, 0.5, "VERIFIED"]];
@@ -1060,7 +1094,8 @@ test.describe("Your Finds tile with a long name", () => {
   });
 
   test("the Your Finds loading skeleton rows keep the 5.5rem floor under a larger text size", async ({ page }) => {
-    await seed(page);
+    // Nothing stored on the device: a device holding finds would draw them at once (cache first) rather than show the skeleton.
+    await mockCommunity(page, { me: { signedIn: false } });
     await page.addInitScript(() => {
       const realFetch = window.fetch.bind(window);
       window.fetch = (input, init) => {
@@ -1083,4 +1118,44 @@ test.describe("Your Finds tile with a long name", () => {
     await expect(long.locator(".community-pill")).toBeVisible();
     await expect(page.locator("#communityLog")).toHaveScreenshot("community-your-finds-long-name.png");
   });
+});
+
+test.describe("Community hero spacing", () => {
+  // The box's top, left and right gaps to its first visible content (medal, rank text, points) are equal.
+  async function insets(page) {
+    return page.evaluate(() => {
+      const hero = document.getElementById("communityContributions");
+      const box = hero.getBoundingClientRect();
+      const visible = [...hero.querySelectorAll(".community-rank-card > *, [data-hero='note']")].filter((el) => {
+        const r = el.getBoundingClientRect();
+        return !el.hidden && r.width > 0 && r.height > 0;
+      });
+      // Every part of the rank row (medal, rank text, points) starts at the top inset, not just the tallest one.
+      const top = Math.max(...visible.map((el) => el.getBoundingClientRect().top));
+      const left = Math.min(...visible.map((el) => el.getBoundingClientRect().left));
+      const right = Math.max(...visible.map((el) => el.getBoundingClientRect().right));
+      const cs = getComputedStyle(hero);
+      return { top: top - box.top - parseFloat(cs.borderTopWidth), left: left - box.left - parseFloat(cs.borderLeftWidth), right: box.right - right - parseFloat(cs.borderRightWidth) };
+    });
+  }
+  for (const state of ["drawn", "loading", "note"]) {
+    test(`the hero keeps equal top and side spacing, ${state}`, async ({ page }) => {
+      await page.addInitScript(() => {
+        localStorage.setItem("ff-community-account-v1", JSON.stringify({ signedIn: false }));
+        localStorage.setItem("ff-community-score-v1", JSON.stringify({ points: 5, verified: 1, confirmed: 1, generatedAt: 1 }));
+      });
+      await mockCommunity(page, { me: { signedIn: false } });
+      await setup(page, "/community");
+      await expect(page.locator("#communityContributions [data-hero='points']")).toHaveText("7");
+      if (state !== "drawn") await page.evaluate((s) => communityResetHosts(s === "note" ? "Couldn't check your sign-in just now." : ""), state);
+      if (state === "note") {
+        const note = await page.evaluate(() => { const n = document.querySelector("#communityContributions [data-hero='note']"); const r = n.getBoundingClientRect(); const h = n.parentElement.getBoundingClientRect(); return { top: r.top - h.top, left: r.left - h.left }; });
+          expect(Math.abs(note.top - note.left)).toBeLessThanOrEqual(1);
+        return;
+      }
+      const gap = await insets(page);
+      expect(Math.abs(gap.top - gap.left)).toBeLessThanOrEqual(1);
+      expect(Math.abs(gap.right - gap.left)).toBeLessThanOrEqual(1);
+    });
+  }
 });

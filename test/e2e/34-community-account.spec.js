@@ -450,7 +450,7 @@ test.describe("Community sign-in: history, account switching, storage", () => {
     expect(posted[0].deviceId).toBe(ids[0]);
   });
 
-  test("the previous account's rows and name are never drawn while a new sign-in is still being resolved", async ({ page }) => {
+  test("the previous account's name is never drawn while a new sign-in is resolving, and its rows are gone once it answers", async ({ page }) => {
     let me = { signedIn: true, name: "Sam", account: "acct-aaaa" };
     const mine = [{ id: "sams-report-0001", kind: "tree", target: `tree:${FIXTURE_TREE.recordNumber}`, status: "VERIFIED", ts: Date.now() - 1000, outcome: "confirmed" }];
     let release;
@@ -458,11 +458,8 @@ test.describe("Community sign-in: history, account switching, storage", () => {
     const seenWhileWaiting = [];
     await page.route(ME_URL, async (route) => {
       if (hold) {
-        // The identity answer is still on its way: record what the screen shows right now.
-        seenWhileWaiting.push(await page.evaluate(() => ({
-          rows: document.querySelectorAll(".community-log-item").length,
-          text: (document.getElementById("communityAccount") || {}).textContent || "",
-        })));
+        // The identity answer is still on its way; the test samples the screen once its cached view has drawn.
+        seenWhileWaiting.push(true);
         await new Promise((resolve) => { release = resolve; });
       }
       return route.fulfill(json(me));
@@ -476,8 +473,16 @@ test.describe("Community sign-in: history, account switching, storage", () => {
     hold = true;
     await page.reload();
     await expect.poll(() => seenWhileWaiting.length).toBe(1);
-    expect(seenWhileWaiting[0].rows).toBe(0);
-    expect(seenWhileWaiting[0].text).not.toContain("Sam");
+    // Cache first: Sam's cached view may be drawn now, but nothing names Sam (no account text, header or avatar) until /me answers.
+    await expect(page.locator("#communityContributions")).not.toHaveClass(/is-loading/);
+    const whileHeld = await page.evaluate(() => ({
+      account: (document.getElementById("communityAccount") || {}).textContent || "",
+      header: document.getElementById("inspectorType").textContent,
+      avatars: document.querySelectorAll("#communityAccount img, .title-avatar").length,
+    }));
+    expect(whileHeld.account).not.toContain("Sam");
+    expect(whileHeld.header).not.toContain("Sam");
+    expect(whileHeld.avatars).toBe(0);
     release();
     await expect(page.locator("#inspectorType")).toContainText("Signed in as Alex");
     await expect(page.locator(".community-log-item")).toHaveCount(0);
@@ -500,7 +505,7 @@ test.describe("Community sign-in: history, account switching, storage", () => {
     expect(ids[0]).toBe(ids[1]);
   });
 
-  test("reopening the screen after the account changed elsewhere clears the old account at once", async ({ page }) => {
+  test("reopening the screen after the account changed elsewhere leaves no trace of the old account once the check answers", async ({ page }) => {
     let me = { signedIn: true, name: "Sam", account: "acct-aaaa" };
     const mine = [{ id: "sams-report-0001", kind: "tree", target: `tree:${FIXTURE_TREE.recordNumber}`, status: "VERIFIED", ts: Date.now() - 1000, outcome: "confirmed" }];
     const releases = [];
@@ -509,7 +514,12 @@ test.describe("Community sign-in: history, account switching, storage", () => {
       if (hold) await new Promise((resolve) => { releases.push(resolve); });
       return route.fulfill(json(me));
     });
-    await page.route(LINK_URL, (route) => route.fulfill(json({ ok: true })));
+    let holdLink = false;
+    const linkReleases = [];
+    await page.route(LINK_URL, async (route) => {
+      if (holdLink) await new Promise((resolve) => { linkReleases.push(resolve); });
+      return route.fulfill(json({ ok: true }));
+    });
     await page.route(LIST_URL, (route) => route.fulfill(json({ generatedAt: 1, reports: me.account === "acct-aaaa" ? mine : [] })));
     await setup(page, "/community");
     await expect(page.locator(".community-log-item")).toHaveCount(1);
@@ -519,16 +529,22 @@ test.describe("Community sign-in: history, account switching, storage", () => {
     me = { signedIn: true, name: "Alex", account: "acct-bbbb" };
     hold = true;
     await page.evaluate(() => { window.__reopen = communityOpenContributions(); });
-    // Read the DOM in one step: the held request is aborted by the app after 6 s, so slow assertions here would race it.
-    const whileHeld = await page.evaluate(() => ({ rows: document.querySelectorAll(".community-log-item").length, account: document.getElementById("communityAccount").textContent, header: document.getElementById("inspectorType").textContent }));
-    expect(whileHeld.rows).toBe(0);
-    expect(whileHeld.account).not.toContain("Sam");
-    expect(whileHeld.header).toBe("Checks, stars and new trees");
+    // The remembered account's own cached view may stay while the check is held (cache first); it must be gone once the answer names someone else.
     await expect.poll(() => releases.length).toBeGreaterThan(0);
     hold = false;
+    holdLink = true;
     releases.forEach((release) => release());
+    // The answer is in (someone else) but the device link is not decided: none of Sam's rows may be on screen.
+    await expect.poll(() => linkReleases.length).toBeGreaterThan(0);
+    await page.evaluate(() => communityRenderContributions());
+    await expect(page.locator(".community-log-item")).toHaveCount(0);
+    await expect(page.locator("#communityAccount")).not.toContainText("Sam");
+    holdLink = false;
+    linkReleases.forEach((release) => release());
     await expect(page.locator("#communityContributions")).not.toContainText("Couldn't check");
     await expect(page.locator("#inspectorType")).toContainText("Signed in as Alex");
+    await expect(page.locator(".community-log-item")).toHaveCount(0);
+    await expect(page.locator("#communityAccount")).not.toContainText("Sam");
   });
 
   test("when /api/auth/me fails and a signed-in account is remembered, no score or log request goes out for it", async ({ page }) => {
@@ -721,5 +737,204 @@ test.describe("Community sign-in: history, account switching, storage", () => {
     expect((await context.cookies()).some((c) => c.name === "ff_merge_result")).toBe(false);
     await page.reload();
     await expect(page.locator("#settingsAccount")).not.toContainText("stars and devices are now in this account");
+  });
+});
+
+test.describe("Community screen draws from the device first", () => {
+  const json = (body, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
+  const SAM = { signedIn: true, name: "Sam Walker", account: "acct-sam" };
+  const CACHED_REPORT = { id: "cached-report-0001", status: "VERIFIED", ts: 3000, remote: true, counted: true };
+
+  // A return visit: this device already holds Sam's score and one report from the server.
+  async function seedReturnVisit(page) {
+    await page.addInitScript(({ sam, report, tree }) => {
+      localStorage.setItem("ff-community-account-v1", JSON.stringify(sam));
+      localStorage.setItem("ff-community-linked-v1", `${localStorage.getItem("ff-community-device-v1") || ""}|${sam.account}`);
+      localStorage.setItem("ff-community-score-v1", JSON.stringify({ points: 5, verified: 1, confirmed: 1, generatedAt: 1 }));
+      localStorage.setItem("ff-community-log-v1", JSON.stringify({ [report.id]: "confirmed" }));
+      localStorage.setItem("ff-community-local-v1", JSON.stringify({ [`tree:${tree}`]: report }));
+    }, { sam: SAM, report: CACHED_REPORT, tree: FIXTURE_TREE.recordNumber });
+  }
+
+  async function hold(page, answers) {
+    let release = () => {};
+    const gate = new Promise((resolve) => { release = resolve; });
+    await page.route(LINK_URL, (route) => route.fulfill(json({ ok: true })));
+    await page.route(ME_URL, async (route) => { await gate; return route.fulfill(json(answers.me)); });
+    await page.route(/\/api\/community\/overlay\?me=/, async (route) => {
+      await gate;
+      return route.fulfill(json(new URL(route.request().url()).searchParams.get("list") ? answers.list : answers.score));
+    });
+    return release;
+  }
+
+  test("a returning signed-in visitor sees their cached points and finds at once, then they update in place", async ({ page }) => {
+    await seedReturnVisit(page);
+    await page.route(OVERLAY_URL, (route) => route.fulfill(json({ generatedAt: 1, entries: {} })));
+    const release = await hold(page, {
+      me: SAM,
+      score: { points: 9, reports: 2, verified: 2, confirmed: 1, validated: 0, fixed: 0, generatedAt: 2 },
+      list: { generatedAt: 2, reports: [
+        { id: "cached-report-0001", kind: "tree", target: `tree:${FIXTURE_TREE.recordNumber}`, status: "VERIFIED", ts: 3000, outcome: "confirmed" },
+        { id: "fresh-report-0002", kind: "place", target: "place:id:fresh", status: "OPEN_CONFIRMED", ts: 4000 },
+      ] },
+    });
+    // Looked at while the page is still loading: the held answers must not outlast their 6 s bound before we do.
+    const loaded = setup(page, "/community");
+    const hero = page.locator("#communityContributions");
+    // Nothing from the network has answered, yet the cached totals and rows are already on screen.
+    await expect(hero.locator("[data-hero='points']")).toHaveText("5");
+    await expect(hero).not.toHaveClass(/is-loading/);
+    await expect(page.locator("#communityLog")).not.toHaveClass(/is-loading/);
+    await expect(page.locator(".community-log-item")).toHaveCount(1);
+    release();
+    await loaded;
+    await expect(hero.locator("[data-hero='points']")).toHaveText("9");
+    await expect(page.locator(".community-log-item")).toHaveCount(2);
+    await expect(hero).not.toHaveClass(/is-loading/);
+  });
+
+  test("when the background sign-in check finds nobody signed in, the cached finds are gone straight away", async ({ page }) => {
+    await seedReturnVisit(page);
+    await page.route(OVERLAY_URL, (route) => route.fulfill(json({ generatedAt: 1, entries: {} })));
+    const release = await hold(page, { me: { signedIn: false }, score: { points: 0, reports: 0, verified: 0, confirmed: 0, generatedAt: 2 }, list: { generatedAt: 2, reports: [] } });
+    // Looked at while the page is still loading: the held answers must not outlast their 6 s bound before we do.
+    const loaded = setup(page, "/community");
+    await expect(page.locator(".community-log-item")).toHaveCount(1);
+    release();
+    await loaded;
+    await expect(page.locator(".community-log-item")).toHaveCount(0);
+    await expect(page.locator("#communityContributions [data-hero='points']")).toHaveText("0");
+    await expect(page.locator(".community-empty")).toBeVisible();
+  });
+
+  test("when the background check shows a different account, the first person's finds are never left on screen", async ({ page }) => {
+    await seedReturnVisit(page);
+    await page.route(OVERLAY_URL, (route) => route.fulfill(json({ generatedAt: 1, entries: {} })));
+    const release = await hold(page, { me: { signedIn: true, name: "Alex Doe", account: "acct-alex" }, score: { points: 0, reports: 0, verified: 0, confirmed: 0, generatedAt: 2 }, list: { generatedAt: 2, reports: [] } });
+    // Looked at while the page is still loading: the held answers must not outlast their 6 s bound before we do.
+    const loaded = setup(page, "/community");
+    await expect(page.locator(".community-log-item")).toHaveCount(1);
+    release();
+    await loaded;
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Alex Doe");
+    await expect(page.locator(".community-log-item")).toHaveCount(0);
+    await expect(page.locator("#communityContributions [data-hero='points']")).toHaveText("0");
+  });
+
+  // Everything drawn in the window between /api/auth/me answering with a different account and its device link being decided.
+  for (const [label, links] of [["its device link is held", ["hold"]], ["its first link is refused and the retry is held", [409, "hold"]]]) {
+    test(`nothing of the previous account is drawn from storage while ${label}`, async ({ page }) => {
+      await seedReturnVisit(page);
+      await page.route(OVERLAY_URL, (route) => route.fulfill(json({ generatedAt: 1, entries: {} })));
+      await page.route(ME_URL, (route) => route.fulfill(json({ signedIn: true, name: "Alex Doe", account: "acct-alex" })));
+      await page.route(/\/api\/community\/overlay\?me=/, (route) => route.fulfill(json(new URL(route.request().url()).searchParams.get("list") ? { generatedAt: 2, reports: [] } : { points: 0, reports: 0, verified: 0, confirmed: 0, generatedAt: 2 })));
+      let calls = 0;
+      const releases = [];
+      await page.route(LINK_URL, async (route) => {
+        const step = links[Math.min(calls, links.length - 1)];
+        calls += 1;
+        if (step === 409) return route.fulfill(json({ error: "taken" }, 409));
+        await new Promise((resolve) => { releases.push(resolve); });
+        return route.fulfill(json({ ok: true }));
+      });
+      const loaded = setup(page, "/community");
+      await expect.poll(() => releases.length).toBeGreaterThan(0);
+      // Every route back into a redraw: a plain render, an outbox change, and a second open.
+      await page.evaluate(() => {
+        window.dispatchEvent(new CustomEvent("outbox:change", { detail: { pending: 0, ids: [] } }));
+        communityRenderContributions();
+        communityOpenContributions();
+      });
+      // The second open has put the screen back to its skeleton while the link is still held: this is the window.
+      await expect(page.locator("#communityContributions")).toHaveClass(/is-loading/);
+      expect(releases.length).toBeGreaterThan(0);
+      await expect(page.locator(".community-log-item")).toHaveCount(0);
+      await expect(page.locator("#communityContributions [data-hero='points']")).not.toHaveText("5");
+      releases.forEach((release) => release());
+      await loaded;
+      await expect(page.locator("#inspectorType")).toContainText("Signed in as Alex Doe");
+      await expect(page.locator(".community-log-item")).toHaveCount(0);
+    });
+  }
+
+  test("a signed-in first visit with nothing cached keeps the skeleton until the account's data arrives", async ({ page }) => {
+    await page.addInitScript((sam) => localStorage.setItem("ff-community-account-v1", JSON.stringify(sam)), SAM);
+    await page.route(OVERLAY_URL, (route) => route.fulfill(json({ generatedAt: 1, entries: {} })));
+    const release = await hold(page, { me: SAM, score: { points: 3, reports: 0, verified: 0, confirmed: 0, generatedAt: 2 }, list: { generatedAt: 2, reports: [] } });
+    const loaded = setup(page, "/community");
+    await expect(page.locator("#communityContributions")).toHaveClass(/is-loading/);
+    await expect(page.locator("#communityLog")).toHaveClass(/is-loading/);
+    await expect(page.locator(".community-empty")).toHaveCount(0);
+    release();
+    await loaded;
+    await expect(page.locator("#communityContributions [data-hero='points']")).toHaveText("3");
+    await expect(page.locator("#communityContributions")).not.toHaveClass(/is-loading/);
+  });
+
+  test("when the sign-in check fails behind a cached view, the cached rows give way to the failure note", async ({ page }) => {
+    await seedReturnVisit(page);
+    await page.route(OVERLAY_URL, (route) => route.fulfill(json({ generatedAt: 1, entries: {} })));
+    await page.route(ME_URL, (route) => route.fulfill({ status: 500, body: "" }));
+    await setup(page, "/community");
+    await expect(page.locator("#communityContributions")).toContainText("Couldn't check your sign-in just now.");
+    await expect(page.locator(".community-log-item")).toHaveCount(0);
+    await expect(page.locator("#communityContributions [data-hero='points']")).toHaveText("");
+  });
+
+  test("overlapping opens behind a cached view leave one consistent screen", async ({ page }) => {
+    await seedReturnVisit(page);
+    await page.route(OVERLAY_URL, (route) => route.fulfill(json({ generatedAt: 1, entries: {} })));
+    const release = await hold(page, { me: SAM, score: { points: 9, reports: 1, verified: 1, confirmed: 1, generatedAt: 2 }, list: { generatedAt: 2, reports: [{ id: "cached-report-0001", kind: "tree", target: `tree:${FIXTURE_TREE.recordNumber}`, status: "VERIFIED", ts: 3000, outcome: "confirmed" }] } });
+    const loaded = setup(page, "/community");
+    await expect(page.locator(".community-log-item")).toHaveCount(1);
+    await page.evaluate(() => { communityOpenContributions(); communityOpenContributions(); });
+    await expect(page.locator(".community-log-item")).toHaveCount(1);
+    await expect(page.locator("#communityContributions")).not.toHaveClass(/is-loading/);
+    release();
+    await loaded;
+    await expect(page.locator("#communityContributions [data-hero='points']")).toHaveText("9");
+    await expect(page.locator("#communityContributions")).not.toHaveClass(/is-loading/);
+    await expect(page.locator("#communityLog")).not.toHaveClass(/is-loading/);
+    await expect(page.locator(".community-log-item")).toHaveCount(1);
+  });
+
+  test("an open find panel and its focus survive the background refresh", async ({ page }) => {
+    await seedReturnVisit(page);
+    await page.route(OVERLAY_URL, (route) => route.fulfill(json({ generatedAt: 1, entries: {} })));
+    const release = await hold(page, { me: SAM, score: { points: 9, reports: 2, verified: 2, confirmed: 1, generatedAt: 2 }, list: { generatedAt: 2, reports: [
+      { id: "cached-report-0001", kind: "tree", target: `tree:${FIXTURE_TREE.recordNumber}`, status: "VERIFIED", ts: 3000, outcome: "confirmed" },
+      { id: "fresh-report-0002", kind: "place", target: "place:id:fresh", status: "OPEN_CONFIRMED", ts: 4000 },
+    ] } });
+    const loaded = setup(page, "/community");
+    const toggle = page.locator(".community-find-toggle").first();
+    await expect(toggle).toBeVisible();
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await toggle.focus();
+    release();
+    await loaded;
+    await expect(page.locator(".community-log-item")).toHaveCount(2);
+    await expect(page.locator(".community-find-toggle[aria-expanded='true']")).toHaveCount(1);
+    await expect(page.locator(".community-find-toggle[aria-expanded='true']")).toBeFocused();
+  });
+
+  test("going offline just after a cached open starts leaves the remembered account drawn, not a skeleton", async ({ page }) => {
+    await seedReturnVisit(page);
+    await page.route(OVERLAY_URL, (route) => route.fulfill(json({ generatedAt: 1, entries: {} })));
+    await page.route(ME_URL, (route) => route.fulfill(json(SAM)));
+    await page.route(LINK_URL, (route) => route.fulfill(json({ ok: true })));
+    await setup(page, "/community");
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
+    // Reopen, and lose the network in the same breath: the open is still waiting on its first read when /me would be asked.
+    await page.evaluate(async () => {
+      const opened = communityOpenContributions();
+      Object.defineProperty(navigator, "onLine", { get: () => false, configurable: true });
+      await opened;
+    });
+    await expect(page.locator("#communityAccount [data-account='line']")).not.toHaveClass(/is-loading/);
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
+    await expect(page.locator("#communityContributions")).not.toHaveClass(/is-loading/);
+    await expect(page.locator(".community-log-item")).toHaveCount(1);
   });
 });
