@@ -1712,6 +1712,29 @@ test.describe("Reported clue on Nearby list rows", () => {
     await expect(treeRow(page).locator(CLUE)).toContainText("Verified by you");
   });
 
+  test("a tree you verified from its detail still shows the clue on its Nearby row after Back", async ({ page }) => {
+    await page.route(REPORT_URL, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) }));
+    await seedLocal(page, {});
+    await setup(page, "/nearby");
+    await standAtTree(page);
+    await expect(treeRow(page)).toBeVisible();
+    await treeRow(page).click();
+    await expect(page.locator("#inspectorBody .tree-detail")).toBeVisible();
+    await openCheck(page);
+    await page.click("[data-action='community-report'][data-status='VERIFIED']");
+    // Verifying returns to the list; Back steps to the tree again (now answered), and Back once more to the list.
+    await expect(page.locator("#inspectorBody .tree-detail")).toHaveCount(0);
+    await expect(treeRow(page).locator(CLUE)).toContainText("Verified by you");
+    const back = page.locator("#inspectorBack");
+    await expect(back).toBeEnabled();
+    await back.click();
+    await expect(page.locator("#inspectorBody .tree-detail .community-mine")).toBeVisible();
+    await expect(back).toBeEnabled();
+    await back.click();
+    await expect(page.locator("#inspectorBody .tree-detail")).toHaveCount(0);
+    await expect(treeRow(page).locator(CLUE)).toContainText("Verified by you");
+  });
+
   test("a saved report's clue appears on an open Nearby row once a cold feature gate answers", async ({ page }) => {
     let release;
     const gate = new Promise((resolve) => { release = resolve; });
