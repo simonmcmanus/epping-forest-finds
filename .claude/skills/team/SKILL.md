@@ -178,8 +178,8 @@ scheduled; needs human follow-up" in the sticky comment. An all-green draft with
 
 The ready gate is the local gate plus draft-run CI: no open blockers/majors from local reviewers on
 the aggregate head, required local verification complete, and every CI job that runs on drafts (unit,
-E2E, visual, builds, Netlify, `Inspect final PR head` and `Claude PR review`) green on the exact
-head. The two review jobs run on drafts on every push, so the final-head review is part of the gate,
+E2E, visual, Netlify, `Inspect final PR head` and `Claude PR review`) green on the exact
+head. The native build (`native-build.yml`) is manual-only while it is disabled, so it is not part of the draft gate. The two review jobs run on drafts on every push, so the final-head review is part of the gate,
 not a post-ready step. Never mark ready while local reviews, local verification or draft-run CI are open.
 
 **Specialist reviews are the lead's call, never a gate by themselves.** Only the reviews the lead
