@@ -3307,6 +3307,8 @@ function communityResetHosts(note = "") {
     log.classList.toggle("is-loading", !note);
     log.setAttribute("aria-busy", note ? "false" : "true");
     communityLogFocusToken = communityCaptureLogFocus() || communityLogFocusToken;
+    // With a note no list follows to consume the token, so drop it rather than restore focus later.
+    if (note) communityLogFocusToken = null;
     log.querySelector('[data-log="legend"]').innerHTML = "";
     log.querySelector('[data-log="filters"]').innerHTML = "";
     log.querySelector('[data-log="body"]').innerHTML = note ? "" : `<div class="community-skel-rows" aria-hidden="true"><span></span><span></span></div>`;
