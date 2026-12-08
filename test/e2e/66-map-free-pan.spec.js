@@ -1418,6 +1418,42 @@ test.describe("Free pan, tilted: ground towards the horizon", () => {
     expect(scan.reach, "the scan reaches the farthest drawn ground").toBeGreaterThanOrEqual(scan.drawn - 15);
   };
 
+  test("a wheel zoom-out on a tilted, panned map lands on the same view however many frames each glide gets", async ({ page }) => {
+    test.setTimeout(120000);
+    await tiltedPanned(page);
+    const start = await page.evaluate(() => ({ scale: state.viewport.scale, tx: state.viewport.tx, ty: state.viewport.ty }));
+    const notch = () => {
+      const rect = els.canvas.getBoundingClientRect();
+      els.canvas.dispatchEvent(new WheelEvent("wheel", {
+        deltaY: 300, clientX: rect.left + rect.width * 0.5, clientY: rect.top + rect.height * 0.3, bubbles: true, cancelable: true,
+      }));
+    };
+    const idle = () => page.waitForFunction(() => !state.zoomChase);
+    const view = () => page.evaluate(() => ({ scale: state.viewport.scale, tx: state.viewport.tx, ty: state.viewport.ty }));
+    // Six notches with no frame between them.
+    await page.evaluate((src) => { const f = eval(src); for (let i = 0; i < 6; i++) f(); }, "(" + notch.toString() + ")");
+    await idle();
+    const together = await view();
+    await page.evaluate((v) => {
+      cancelZoomChase();
+      Object.assign(state.viewport, v);
+      _tiltProjectionCache = undefined;
+    }, start);
+    // The same six notches, each left to glide to rest before the next.
+    for (let i = 0; i < 6; i++) {
+      await page.evaluate((src) => eval(src)(), "(" + notch.toString() + ")");
+      await idle();
+    }
+    const apart = await view();
+    expect(Math.abs(together.scale - apart.scale) / apart.scale, "scale").toBeLessThan(1e-9);
+    expect(Math.abs(together.tx - apart.tx), "tx").toBeLessThan(0.01);
+    expect(Math.abs(together.ty - apart.ty), "ty").toBeLessThan(0.01);
+    expect(apart.scale, "the notches zoomed out").toBeLessThan(start.scale);
+    await page.evaluate((src) => eval(src)(), "(" + notch.toString() + ")");
+    await idle();
+    expect((await view()).scale, "already at the floor").toBeCloseTo(apart.scale, 6);
+  });
+
   test("a tilted map pinches out as far as a flat one", async ({ page }) => {
     test.setTimeout(240000);
     await tiltedPanned(page);
