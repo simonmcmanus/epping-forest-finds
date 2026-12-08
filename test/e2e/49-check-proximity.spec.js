@@ -1440,7 +1440,11 @@ test.describe("Check card fold motion", () => {
       fold.addEventListener("transitionend", (e) => {
         if (e.target === fold && e.propertyName === "grid-template-rows" && endedAt === null) { endedAt = performance.now() - t0; finalAtEnd = read(t0); }
       });
+      const startSection = section.getBoundingClientRect().height;
       toggle.click();
+      void fold.offsetHeight;
+      const heightTransition = fold.getAnimations().find((a) => a.transitionProperty === "grid-template-rows");
+      const duration = heightTransition ? Number(heightTransition.effect.getTiming().duration) : null;
       await new Promise((resolve) => {
         const tick = () => {
           const f = read(t0);
@@ -1449,8 +1453,30 @@ test.describe("Check card fold motion", () => {
         };
         requestAnimationFrame(tick);
       });
-      return { frames, endedAt, finalAtEnd, bodyHeight: (() => { const cs = getComputedStyle(inner); return inner.scrollHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom); })() };
+      return { frames, endedAt, finalAtEnd, startSection, duration, bodyHeight: (() => { const cs = getComputedStyle(inner); return inner.scrollHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom); })() };
     }, openAtStart);
+  }
+
+  // Opens the (closed) row with its animations paused and scrubbed to exact times, so the curve is read without any
+  // dependence on frame cadence.
+  async function scrubOpen(page) {
+    return page.evaluate(() => {
+      const section = document.querySelector("#inspectorBody .community-check");
+      const fold = section.querySelector(".community-fold");
+      const inner = section.querySelector(".community-fold-inner");
+      section.querySelector(".community-quiet-toggle").click();
+      void fold.offsetHeight;
+      const anims = [fold, inner, section.querySelector(".community-body")].flatMap((el) => el.getAnimations());
+      anims.forEach((a) => a.pause());
+      const out = [];
+      for (const t of [20, 60, 100, 140, 180, 220, 260, 300, 340]) {
+        anims.forEach((a) => { a.currentTime = t; });
+        out.push({ t, fold: fold.getBoundingClientRect().height, opacity: Number(getComputedStyle(fold).opacity) });
+      }
+      anims.forEach((a) => a.finish());
+      const cs = getComputedStyle(inner);
+      return { out, total: inner.scrollHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom), count: anims.length };
+    });
   }
 
   test("opening and closing the far row grows and shrinks smoothly, with no snap at either end and the text fading inside the moving edge", async ({ page }) => {
@@ -1461,13 +1487,13 @@ test.describe("Check card fold motion", () => {
 
     const opened = await sampleFold(page, false);
     expect(opened.endedAt, "the fold animates (a transition ends)").not.toBeNull();
-    expect(opened.endedAt).toBeGreaterThan(340);
+    expect(opened.duration, "the height transition runs").toBeGreaterThan(340);
     const o = opened.frames;
     const total = opened.bodyHeight;
     expect(total).toBeGreaterThan(100);
     // The fold starts at exactly nothing and ends at exactly the content, with the section growing by the same amount.
-    expect(o[0].fold).toBeLessThan(total * 0.5);
-    const grew = o[o.length - 1].section - o[0].section;
+    expect(o.find((f) => f.t < 30)?.fold ?? 0).toBeLessThan(total * 0.5);
+    const grew = o[o.length - 1].section - opened.startSection;
     expect(Math.abs(opened.finalAtEnd.fold - total)).toBeLessThanOrEqual(1);
     // No end-of-animation snap: nothing changes between the transition's end and 150 ms later.
     expect(Math.abs(o[o.length - 1].fold - opened.finalAtEnd.fold)).toBeLessThanOrEqual(0.5);
@@ -1478,10 +1504,6 @@ test.describe("Check card fold motion", () => {
     expect(o.filter((f) => f.fold < total - 20 && f.pastEdge)).toEqual([]);
     // The text fades in behind the growing edge: never more opaque than the height already revealed, and still
     for (const f of o) expect(f.opacity).toBeLessThanOrEqual(Math.min(1, f.fold / total) + 0.05);
-    // The text waits (120 ms delay) while the edge already moves: transparent for the first 100 ms, with the edge well under way.
-    const early = o.filter((f) => f.t < 100);
-    expect(early.some((f) => f.fold > total * 0.1), "the edge moves in the first 100 ms").toBe(true);
-    for (const f of early) expect(f.opacity).toBeLessThan(0.02);
     expect(o[o.length - 1].opacity).toBe(1);
     expect(grew).toBeGreaterThan(total - 1.5);
     expect(grew).toBeLessThan(total + 1.5);
@@ -1493,8 +1515,16 @@ test.describe("Check card fold motion", () => {
     expect(c[c.length - 1].fold).toBeLessThanOrEqual(1);
     expect(Math.abs(c[c.length - 1].section - closed.finalAtEnd.section)).toBeLessThanOrEqual(0.5);
     // Closing is quicker than opening, and the text is gone before the edge reaches it.
-    expect(closed.endedAt).toBeLessThan(opened.endedAt);
+    expect(closed.duration).toBeLessThan(opened.duration);
     for (const f of c) expect(f.opacity).toBeLessThanOrEqual(Math.min(1, f.fold / total) + 0.05);
+    // The text waits behind the edge: with the animations scrubbed to exact times, the edge is already well under way at
+    // 100 ms while the text is still transparent, and the text never gets ahead of the revealed height.
+    const scrub = await scrubOpen(page);
+    expect(scrub.count, "the open animations were found").toBeGreaterThan(0);
+    const at100 = scrub.out.find((f) => f.t === 100);
+    expect(at100.fold).toBeGreaterThan(scrub.total * 0.1);
+    expect(at100.opacity).toBeLessThan(0.02);
+    for (const f of scrub.out.filter((x) => x.fold / scrub.total >= 0.15 && x.fold / scrub.total <= 0.95)) expect(f.opacity).toBeLessThanOrEqual(f.fold / scrub.total - 0.1);
     // The chevron turns in step: it has left its start by the time the edge is half way, in both directions.
     const angle = (m) => (m === "none" ? 0 : Math.round(Math.atan2(Number(m.match(/matrix\(([^,]+),([^,]+)/)[2]), Number(m.match(/matrix\(([^,]+),([^,]+)/)[1])) * 180 / Math.PI));
     const openHalf = o.find((f) => f.fold >= total / 2);
