@@ -847,6 +847,7 @@ globalThis.__forestFindsTest = {
   ensureUserAndSelectionVisible,
   refitSelectionAfterRoutingGraphReady,
   settingsFormHtml,
+  settingsAccountHtml,
   submitReportForm,
   submitLocationIssueReport,
   submitNearbyMissingReport,
@@ -927,6 +928,8 @@ globalThis.__forestFindsTest = {
   communityNudgeShow,
   invalidateOverviewListKey,
   communityAdventureCueText,
+  communityAdventureCueHtml,
+  estimateTreeAgeFromGirth,
   communityNudgeDismiss,
   setInspectorSelectionChrome,
   communityTreeTarget,
@@ -1025,7 +1028,7 @@ globalThis.__forestFindsTest = {
   vm.createContext(context);
 
   const rootDir = path.join(__dirname, "..");
-  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/community.js", "js/points-hud.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/settings.js", "js/report.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/inspector.js"];
+  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/community.js", "js/points-hud.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/settings.js", "js/beta-notices.js", "js/report.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/inspector.js"];
   for (const externalSrc of externalScripts) {
     const externalPath = path.join(rootDir, externalSrc);
     if (fs.existsSync(externalPath)) {
@@ -7185,6 +7188,51 @@ test("settings form's walking-time value is hidden from assistive tech in favour
   assertHasElement(html, 'span.walk-radius-value#settingsWalkMinsValue[aria-hidden="true"]', "the visible '5 min' label should not be read out separately from the slider itself");
   assertElementText(html, "#settingsWalkMinsValue", "5 min");
   assertHasElement(html, '[aria-valuetext="5 min"]', "the range input should carry the same value as its own aria-valuetext");
+});
+
+test("settings form never opens with the floor note showing, even with the radius already at its floor", () => {
+  resetData(app);
+  app.state.userLocation = null;
+  const floor = app.ceilWalkingMinutes(app.walkingRadiusFloorMinutes(app.state.userLocation));
+  app.state.walkingDistanceMinutes = floor;
+  const html = app.settingsFormHtml();
+  assertHasElement(html, "p#settingsWalkMinsFloorNote[hidden]", "the note answers the person's own move to the floor, so it starts hidden");
+});
+
+test("settings Your access shows the sign-up link only to someone who is not invited", () => {
+  const saved = app.localStorage.getItem("ff-features-v1");
+  try {
+    app.localStorage.setItem("ff-features-v1", JSON.stringify({ community: false }));
+    let html = app.settingsAccountHtml({ signedIn: false });
+    assertHasElement(html, 'a#settingsSignup[href="/#signup"]', "not invited: the sign-up link is offered");
+    assertHasElement(html, "a#settingsSignIn", "not invited: already-invited people can still sign in");
+    assertShowsText(html, "Already have access?");
+
+    app.localStorage.setItem("ff-features-v1", JSON.stringify({ community: true }));
+    html = app.settingsAccountHtml({ signedIn: false });
+    assert.equal(html.includes("settingsSignup"), false, "a beta member is never asked to sign up");
+    assertHasElement(html, "a#settingsSignIn");
+    assertShowsText(html, "You have early access to Community.");
+
+    html = app.settingsAccountHtml({ signedIn: true, name: "Sam" });
+    assert.equal(html.includes("settingsSignup"), false, "signed in: no sign-up link");
+    assertHasElement(html, "a#settingsSignOut");
+    assertShowsText(html, "You have early access to Community.");
+
+    app.localStorage.setItem("ff-features-v1", JSON.stringify({ community: false }));
+    html = app.settingsAccountHtml({ signedIn: true, name: "Sam" });
+    assert.equal(html.includes("early access to Community"), false, "signed in without the feature does not claim early access");
+  } finally {
+    if (saved === null) app.localStorage.removeItem("ff-features-v1"); else app.localStorage.setItem("ff-features-v1", saved);
+  }
+});
+
+test("settings form keeps the Tester ID with the refresh buttons inside the closed Troubleshooting disclosure", () => {
+  const html = app.settingsFormHtml();
+  assertHasElement(html, "details#settingsTroubleshooting.settings-troubleshooting #testerIdDisplay");
+  assertHasElement(html, "details#settingsTroubleshooting #refreshDataButton");
+  assert.equal(/<details[^>]*settingsTroubleshooting[^>]*\sopen/.test(html), false, "closed by default");
+  assert.equal(html.includes("Simon to try"), false);
 });
 
 test("settings form's floor note is an aria-live region, so hitting the floor is announced", () => {
@@ -16855,16 +16903,31 @@ function adventureCueSetup() {
   const calls = [];
   const request = () => app.nearbyCueRequest({
     kind: "adventure", type: "tree", key: app.treeHashKey(tree), topOnly: false, target: app.communityTreeTarget(tree),
-    text: app.communityAdventureCueText(),
+    text: app.communityAdventureCueText(tree), html: app.communityAdventureCueHtml(tree),
     onShown: () => calls.push("shown"), onOpen: () => calls.push("open"), onClear: (opened) => calls.push(opened ? "clear-opened" : "clear"),
   });
   return { tree, calls, request };
 }
 
-test("the adventure invitation reads 'A tree worth finding' and promises the adventure's points", () => {
+test("the adventure invitation reads 'A tree worth finding', invites a tap and promises the adventure's stars", () => {
   const text = app.communityAdventureCueText();
-  assert.match(text, /^A tree worth finding · find it to earn \d+ stars$/);
+  assert.match(text, /^A tree worth finding · tap to find out more · earn \d+ stars$/, "without a tree there is no age to name");
   assert.ok(text.includes(`${app.COMMUNITY_POINTS.adventure} stars`), "the figure is the adventure's, not a fixed number");
+});
+
+test("the adventure cue shows the tree's age and no tag, and drops the age without a girth", () => {
+  const { tree } = adventureCueSetup();
+  Object.assign(tree, { tagNumber: "4321", girthMetres: 5 });
+  const years = Number(app.estimateTreeAgeFromGirth(tree).match(/(\d+) years/)[1]);
+  const html = app.communityAdventureCueHtml(tree);
+  const plain = (markup) => markup.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+  assert.match(plain(html), new RegExp(`^A tree worth finding About ${years} years old Tap to find out more earn \\d+ stars$`));
+  assert.doesNotMatch(plain(html), /tag|4321/i);
+  assert.equal(app.communityAdventureCueText(tree), `A tree worth finding · about ${years} years old · tap to find out more · earn ${app.communityPointsPhrase(app.COMMUNITY_POINTS.adventure)}`);
+  const bare = { ...tree, girthMetres: undefined };
+  assert.doesNotMatch(plain(app.communityAdventureCueHtml(bare)), /years old|null|NaN|tag/i);
+  assert.match(plain(app.communityAdventureCueHtml(bare)), /Tap to find out more/);
+  assert.doesNotMatch(app.communityAdventureCueText(bare), /years old|null|NaN|tag/i);
 });
 
 test("the adventure cue sits on the nearest tree's row, survives turning tree nudges off, and tapping the row starts the walk", () => {
@@ -16922,6 +16985,71 @@ test("a cued row carries the emphasis class on every draw while the cue is shown
   app.invalidateOverviewListKey();
   app.selectOverview();
   assert.equal(cued(), false, "gone with the cue");
+});
+
+// A cued row in the real browser eases out before it goes; the stub DOM has no rows, so a small stand-in row is
+// handed to the clear (the same way other tests here stand in for querySelectorAll).
+function withCuedRowStandIn(run) {
+  const classes = new Set(["nearest-item", "is-cue", "is-cue-in"]);
+  const listeners = {};
+  let cueText = "A tree worth finding";
+  const cueEl = { remove() { cueText = ""; } };
+  const row = {
+    classList: {
+      add(...n) { n.forEach((x) => classes.add(x)); },
+      remove(...n) { n.forEach((x) => classes.delete(x)); },
+      contains: (n) => classes.has(n),
+    },
+    addEventListener(type, fn) { listeners[type] = fn; },
+    removeEventListener() {},
+    querySelector: (sel) => (sel === ".nearest-cue" && cueText ? cueEl : null),
+  };
+  const body = app.els.inspectorBody;
+  const had = Object.getOwnPropertyDescriptor(body, "querySelectorAll");
+  body.querySelectorAll = (sel) => (sel === ".nearest-item.is-cue" ? [row] : []);
+  const armed = [];
+  const realTimeout = app.swapGlobalFunction("setTimeout", (fn, ms) => { armed.push({ fn, ms }); return armed.length; });
+  try {
+    run({ row, classes, armed, listeners, text: () => cueText });
+  } finally {
+    app.swapGlobalFunction("setTimeout", realTimeout);
+    if (had) Object.defineProperty(body, "querySelectorAll", had); else delete body.querySelectorAll;
+  }
+}
+
+test("an ended adventure cue eases out: its text stays for the leave animation, then goes, and never blocks the next cue", () => {
+  const { request } = adventureCueSetup();
+  assert.equal(request(), true);
+  withCuedRowStandIn(({ classes, armed, text }) => {
+    const before = armed.length;
+    app.nearbyCueClear();
+    assert.ok(classes.has("is-cue-leaving"), "the row starts leaving");
+    assert.equal(text(), "A tree worth finding", "the cue is still on screen while it fades");
+    assert.equal(request(), true, "a leaving cue does not block the next one");
+    app.nearbyCueClear();
+    const leave = armed.slice(before).find((entry) => entry.ms > 0 && entry.ms < 1000);
+    assert.ok(leave, "the cue is removed after a short leave time");
+    leave.fn();
+    assert.equal(text(), "", "the cue text is gone once the leave time has passed");
+    assert.equal(classes.has("is-cue"), false);
+    assert.equal(classes.has("is-cue-leaving"), false);
+  });
+});
+
+test("an adventure cue's row is cleared at once for a reader who prefers reduced motion", () => {
+  const { request } = adventureCueSetup();
+  request();
+  const realMatch = app.windowStub.matchMedia;
+  app.windowStub.matchMedia = () => ({ matches: true });
+  try {
+    withCuedRowStandIn(({ classes, text }) => {
+      app.nearbyCueClear();
+      assert.equal(text(), "", "no leave animation: gone immediately");
+      assert.equal(classes.has("is-cue"), false);
+    });
+  } finally {
+    if (realMatch) app.windowStub.matchMedia = realMatch; else delete app.windowStub.matchMedia;
+  }
 });
 
 // The overlay the app holds is replaced whole when one arrives; here it is edited in place (the exported object is

@@ -623,8 +623,14 @@ the only one.
 ## Settings Screen
 
 - Accessible via the generated settings icon button in the inspector header.
-- Contains a **Walking radius** control: a slider (its floor to 30 min, half-minute steps — quarter-minute when its floor is under a minute) choosing how far to walk when listing nearby places. Its lower bound tracks the distance to the nearest real item so it can't be dragged down to a radius with nothing in it; where that is closer than a minute's walk the slider opens up the sub-minute end and shows the value in seconds. Sitting at that floor shows a "nothing closer to show nearby" note.
-- Contains an **About** section displaying the current app version (e.g. `v80`; `dev-v80` when served by the local dev server — see "Local dev flag" in `spec/glossary.md`) and three refresh buttons: **Refresh data**, **Refresh app**, and **Refresh both**. Placed before Privacy so the troubleshooting controls people open Settings for aren't the last thing in the sheet.
+- Contains a **Walking radius** control: a slider (its floor to 30 min, half-minute steps — quarter-minute when its floor is under a minute) choosing how far to walk when listing nearby places. Its lower bound tracks the distance to the nearest real item so it can't be dragged down to a radius with nothing in it; where that is closer than a minute's walk the slider opens up the sub-minute end and shows the value in seconds. Sitting at that floor shows a "nothing closer to show nearby" note. The note appears only after the person themselves moves the radius to the floor (slider or pinch/wheel); opening Settings, or the radius being changed automatically, never shows it.
+- Contains a **Your access** section (`#settingsAccount`, before Reminders) that states where the person stands with one relevant action (`settingsAccountHtml`, re-rendered by `fillSettingsAccount` once `/api/auth/me` and `/api/features` have answered):
+  - **not invited** (web, Community off, not signed in): "Community features are in early access. Sign up to get an invite and weekly Ledger updates by email." with the **Sign up for early access** button (`#settingsSignup`, `/#signup`, new tab), and a light inline "Already have access? Sign in" link (`#settingsSignIn`);
+  - **beta member** (Community on, not signed in): "You have early access to Community. Sign in to keep your stars on any device." with **Sign in**; no sign-up link;
+  - **signed in**: "Signed in as <name>", plus "You have early access to Community." when Community is on, with **Sign out** and **Merge another sign-in**; no sign-up link;
+  - **native app**: unchanged text that signing in is not available; no sign-up link.
+  - **feature answer unknown** (no cached answer yet, or the features request failed): only the neutral line "Sign in to keep your Community stars on any device. You can still use the app without signing in." with **Sign in**; no sign-up link. Sign-up is offered only when the answer is that Community is off.
+- Contains an **About** section displaying the current app version (e.g. `v80`; `dev-v80` when served by the local dev server — see "Local dev flag" in `spec/glossary.md`), the update status and data-update note, and a closed-by-default **Troubleshooting** disclosure (`#settingsTroubleshooting`) holding the **Tester ID** and the three refresh buttons: **Refresh data**, **Refresh app**, and **Refresh both** (hidden in the native shell, where the Tester ID still shows). Placed before Privacy so the controls people open Settings for aren't the last thing in the sheet.
 - Under the version, an **update status** line (`#appUpdateStatus`, rendered by `js/nav.js`) says where the app stands, with one action button:
   - before any check this session: "Updates are checked automatically while the app is open." — **Check for updates**
   - checking: "Checking for updates…" — button disabled
@@ -635,7 +641,7 @@ the only one.
   - offline (instead of the idle/latest/failed/checking states): "You're offline. Updates are checked when you're back online." — button disabled
 
   **Check for updates** skips the 10-minute throttle on `requestAppUpdateCheck`. The line is not shown without a service worker.
-- The About section also shows the person's **Tester ID** (a 10-character hash, with a Copy button) to give the admin for early access (see `spec/spec-community.md`, Feature gate).
+- The Troubleshooting disclosure shows the person's **Tester ID** (a 10-character hash, with a Copy button) with the neutral line "Share this ID if you're asked for it." (see `spec/spec-community.md`, Feature gate).
 - **Refresh buttons**: all three are transactional. The current offline cache is never deleted or unregistered before a replacement is known to be available:
   - **Refresh data** — force-downloads and validates the complete offline data list into the existing data cache, then reloads. A failed or partial download leaves the current data in place.
   - **Refresh app** — unregisters the service worker, deletes the cached app, then reloads the page so it restarts on a fresh copy from the network. The update status's **Restart now** keeps its download-first guard.

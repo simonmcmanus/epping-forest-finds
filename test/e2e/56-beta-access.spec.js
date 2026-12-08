@@ -32,7 +32,7 @@ test.describe("Beta sign-in page", () => {
     await page.goto("/beta/a234e");
     const signIn = page.getByRole("link", { name: "Sign in to join the beta" });
     await expect(signIn).toBeVisible();
-    await expect(signIn).toHaveAttribute("href", "/api/auth/login?return=/beta/a234e");
+    await expect(signIn).toHaveAttribute("href", "/api/auth/login?return=%2Fbeta%2Fa234e");
   });
 
   test("signed in with a valid code, the code is redeemed and the person lands on Nearby", async ({ page }) => {
@@ -42,6 +42,7 @@ test.describe("Beta sign-in page", () => {
     await page.goto("/beta/A234E");
     await page.waitForURL("**/nearby");
     expect(calls).toEqual([{ code: "a234e" }]);
+    expect(await page.evaluate(() => localStorage.getItem("ff-beta-welcome-v1"))).toBe("pending");
   });
 
   test("signed out, the status line invites the person to claim their invite", async ({ page }) => {
@@ -56,10 +57,10 @@ test.describe("Beta sign-in page", () => {
     await page.goto("/beta/a234e");
     const status = page.getByRole("status");
     await expect(status).toContainText("That beta link has already been used.");
-    await expect(status).toContainText("Ask whoever sent you the link for a new one, or sign in with the account you used first.");
-    await expect(page.getByRole("link", { name: "Use a different account" })).toHaveAttribute("href", "/api/auth/logout?return=/beta/a234e");
-    await expect(status).toContainText("If you already joined with this account, you're in.");
-    await expect(page.getByRole("link", { name: "Open Community" })).toHaveAttribute("href", "/community");
+    await expect(status).toContainText("It may have been claimed by a different account. Sign in with the account you used first, or ask whoever sent you the link for a new one.");
+    await expect(page.getByRole("link", { name: "Switch account" })).toHaveAttribute("href", "/api/auth/logout?return=%2Fbeta%2Fa234e");
+    await expect(status).not.toContainText("you're in");
+    await expect(page.getByRole("link", { name: "Open Community" })).toHaveCount(0);
   });
 
   test("a code already used by this very account goes straight to Nearby without the already-used text", async ({ page }) => {
@@ -69,6 +70,7 @@ test.describe("Beta sign-in page", () => {
     await page.goto("/beta/a234e");
     await page.waitForURL("**/nearby");
     await expect(page.getByText("already been used")).toHaveCount(0);
+    expect(await page.evaluate(() => localStorage.getItem("ff-beta-welcome-v1"))).toBeNull();
   });
 
   test("someone who already has beta access opens a link claimed by another account and goes straight to Nearby", async ({ page }) => {
@@ -141,7 +143,7 @@ test.describe("Beta sign-in page", () => {
     const apiCalls = [];
     page.on("request", (r) => { if (new URL(r.url()).pathname.startsWith("/api/")) apiCalls.push(r.url()); });
     await page.goto("/beta/AB");
-    await expect(page.getByRole("status")).toContainText("That beta link isn't valid.");
+    await expect(page.getByRole("status")).toContainText("That beta link isn’t valid.");
     await waitForFrames(page, 20);
     expect(apiCalls).toEqual([]);
   });
@@ -215,5 +217,75 @@ test.describe("Beta sign-in page", () => {
     const before = await bg();
     await btn.hover();
     await expect.poll(bg).not.toBe(before);
+  });
+
+  test("signed out, the invite explains what the beta adds, which account to use and what is kept", async ({ page }) => {
+    await mockMe(page, false);
+    await page.goto("/beta/a234e");
+    await expect(page.getByText("The beta adds Community: check the trees and places you come across, add anything that’s missing and earn stars as you explore the forest.")).toBeVisible();
+    await expect(page.getByText("Use the same account every time.")).toBeVisible();
+    await expect(page.getByText("We keep a scrambled version of your account ID, and your display name and picture while you’re signed in, to link your stars and points across devices.")).toBeVisible();
+    await expect(page.getByText("We never see your password or email address.")).toBeVisible();
+    await expect(page.getByText("You’ll go to our sign-in page (Auth0) and come straight back here.")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Privacy details" })).toHaveAttribute("href", "/terms.html");
+    await expect(page.getByText("You’re invited")).toBeVisible();
+  });
+
+  test("the invite explanation is not shown on an error", async ({ page }) => {
+    await mockMe(page, true);
+    trackRedeem(page, 410, { error: "That beta link has been withdrawn." });
+    await page.goto("/beta/a234e");
+    await expect(page.getByRole("status")).toContainText("withdrawn");
+    await expect(page.getByText("The beta adds Community")).toBeHidden();
+  });
+
+  test("the 'You're invited' line is hidden on every error state", async ({ page }) => {
+    const invited = page.getByText("You’re invited");
+    await page.goto("/beta/AB");
+    await expect(page.getByRole("status")).toContainText("isn’t valid");
+    await expect(invited).toBeHidden();
+
+    await mockMe(page, true);
+    trackRedeem(page, 409, { error: "That beta link has already been used." });
+    await page.goto("/beta/a234e");
+    await expect(page.getByRole("status")).toContainText("already been used");
+    await expect(invited).toBeHidden();
+
+    await page.goto("/beta/a234e?signin=failed");
+    await expect(page.getByRole("status")).toContainText("Sign-in didn’t finish");
+    await expect(invited).toBeHidden();
+  });
+
+  test("the 'You're invited' line shows while checking and while joining", async ({ page }) => {
+    await mockMe(page, true);
+    await page.route("**/api/beta/redeem", () => new Promise(() => {}));
+    await page.goto("/beta/a234e");
+    await expect(page.getByRole("status")).toHaveText("Joining the beta…");
+    await expect(page.getByText("You’re invited")).toBeVisible();
+  });
+
+  test("coming back from a sign-in that did not finish says so, offers another go and redeems nothing", async ({ page }) => {
+    await mockMe(page, true);
+    const calls = trackRedeem(page, 200, { ok: true });
+    await page.goto("/beta/a234e?signin=failed");
+    const status = page.getByRole("status");
+    await expect(status).toHaveText("Sign-in didn’t finish, so you haven’t joined yet. Your invite is still waiting. If this keeps happening, ask whoever sent you the link.");
+    await expect(page.getByRole("link", { name: "Try signing in again" })).toHaveAttribute("href", "/api/auth/login?return=%2Fbeta%2Fa234e");
+    await waitForFrames(page, 20);
+    expect(calls).toEqual([]);
+    expect(new URL(page.url()).pathname).toBe("/beta/a234e");
+    expect(new URL(page.url()).search).toBe("");
+  });
+
+  test("when sign-in is not set up the invite's sign-in link lands back on a clear message with another go", async ({ page }) => {
+    // The real /api/auth/login route answers here: with no Auth0 settings it sends the person back to the beta page.
+    await mockMe(page, false);
+    await page.goto("/beta/a234e");
+    await page.getByRole("link", { name: "Sign in to join the beta" }).click();
+    const status = page.getByRole("status");
+    await expect(status).toHaveText("Sign-in isn’t available right now, so you can’t join yet. Your invite will still work later, so try again soon. If this keeps happening, ask whoever sent you the link.");
+    await expect(page.getByRole("link", { name: "Try again" })).toHaveAttribute("href", "/api/auth/login?return=%2Fbeta%2Fa234e");
+    await expect(page.getByText("You’re invited")).toBeHidden();
+    expect(new URL(page.url()).search).toBe("");
   });
 });
