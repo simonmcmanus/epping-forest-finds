@@ -18329,6 +18329,17 @@ test("the report downloads as CSV and GeoJSON, quoting what needs quoting", () =
   assert.ok(geo.features.some((f) => f.properties.section === "new_tree" && f.geometry.coordinates[0] === 0.03));
 });
 
+test("the CSV report neutralises spreadsheet formulas in text cells but keeps negative coordinates numeric", () => {
+  const state = reportSnapshot();
+  const report = communityReportData.buildReportData({ ...state, generatedAt: 1, reportCount: 6 }, { 77: { tagNumber: "=HYPERLINK(\"http://x\")", commonName: "+cmd", latinName: "@SUM(A1)" } }, "");
+  report.newTrees[0].lon = -0.03;
+  const lines = communityReportData.reportToCsv(report).trim().split("\r\n");
+  const questioned = lines.find((line) => line.startsWith("questioned,77"));
+  assert.ok(questioned.includes(`"'=HYPERLINK(""http://x"")"`), questioned);
+  assert.ok(questioned.includes(",'+cmd,'@SUM(A1)"), questioned);
+  assert.ok(lines.find((line) => line.startsWith("new_tree")).includes(",-0.03,"), "numeric coordinates stay numbers");
+});
+
 test("the report page escapes what it prints and explains an empty report", () => {
   const empty = communityReportData.buildReportData({ overlay: {}, conflictDetails: [], generatedAt: 1, reportCount: 0 }, {}, "");
   const html = communityReportData.renderReportHtml(empty);
