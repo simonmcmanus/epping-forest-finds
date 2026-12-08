@@ -6,6 +6,7 @@ const COMMUNITY_DEVICE_KEY = "ff-community-device-v1";
 const COMMUNITY_LOCAL_KEY = "ff-community-local-v1";
 const COMMUNITY_SCORE_KEY = "ff-community-score-v1";
 const COMMUNITY_LOG_KEY = "ff-community-log-v1";
+const COMMUNITY_ADVENTURE_PAID_KEY = "ff-community-adventure-paid-v1";
 const COMMUNITY_REPORT_URL = "/api/community/report";
 const COMMUNITY_OVERLAY_URL = "/api/community/overlay";
 const COMMUNITY_ACCOUNT_KEY = "ff-community-account-v1";
@@ -243,25 +244,38 @@ async function communityTesterId(value) {
 }
 
 let communityFeaturesInflight = null;
+let communityFeaturesJoined = false;
 
+// One feature request. True when it needs no retry (answered, or offline so the cached answer stands).
+async function communityFetchFeatures() {
+  try {
+    if (!navigator.onLine) return true;
+    const id = await communityTesterId(communityPrimaryDeviceId());
+    const response = await fetch(`/api/features?id=${encodeURIComponent(id)}`, { cache: "no-store", signal: AbortSignal.timeout(6000) });
+    if (!response.ok) return false;
+    const data = await response.json();
+    communityFeaturesMemory = { community: Boolean(data && data.community), at: Date.now() };
+    try { localStorage.setItem(COMMUNITY_FEATURES_KEY, JSON.stringify(communityFeaturesMemory)); } catch {}
+    if (typeof applyFeatureGates === "function") applyFeatureGates();
+    communityRefreshStatusSlots();
+    // A first location fix may have arrived while the feature response was in flight. Re-run
+    // the location invitation now that the gate is known instead of relying on a timing-sensitive
+    // retry from the location pipeline.
+    if (typeof adventureMaybeShow === "function") window.setTimeout(adventureMaybeShow, 0);
+    return true;
+  } catch { return false; }
+}
+
+// A caller that joins a request already in flight asked for a fresh answer, so if that request fails it gets
+// one follow-up request instead of the stale failure. A request nobody joined does not retry by itself.
 function communityRefreshFeatures() {
-  if (communityFeaturesInflight) return communityFeaturesInflight;
+  if (communityFeaturesInflight) {
+    communityFeaturesJoined = true;
+    return communityFeaturesInflight;
+  }
+  communityFeaturesJoined = false;
   communityFeaturesInflight = (async () => {
-    try {
-      if (!navigator.onLine) return communityEnabled();
-      const id = await communityTesterId(communityPrimaryDeviceId());
-      const response = await fetch(`/api/features?id=${encodeURIComponent(id)}`, { cache: "no-store", signal: AbortSignal.timeout(6000) });
-      if (!response.ok) return communityEnabled();
-      const data = await response.json();
-      communityFeaturesMemory = { community: Boolean(data && data.community), at: Date.now() };
-      try { localStorage.setItem(COMMUNITY_FEATURES_KEY, JSON.stringify(communityFeaturesMemory)); } catch {}
-      if (typeof applyFeatureGates === "function") applyFeatureGates();
-      communityRefreshStatusSlots();
-      // A first location fix may have arrived while the feature response was in flight. Re-run
-      // the location invitation now that the gate is known instead of relying on a timing-sensitive
-      // retry from the location pipeline.
-      if (typeof adventureMaybeShow === "function") window.setTimeout(adventureMaybeShow, 0);
-    } catch {}
+    if (!(await communityFetchFeatures()) && communityFeaturesJoined) await communityFetchFeatures();
     return communityEnabled();
   })().finally(() => { communityFeaturesInflight = null; });
   return communityFeaturesInflight;
@@ -2681,6 +2695,7 @@ async function communityRestore() {
     communityMarksInvalidate();
     localStorage.removeItem(COMMUNITY_SCORE_KEY);
     localStorage.removeItem(COMMUNITY_LOG_KEY);
+    localStorage.removeItem(COMMUNITY_ADVENTURE_PAID_KEY);
     communityPointsHudSync(); // a different identity: the nav total follows it
     const message = adopted ? `Restored. ${adopted} ${adopted === 1 ? "report" : "reports"} found.` : "Restored. This code has no reports yet.";
     say(message);
@@ -3616,6 +3631,16 @@ function communityReadLog() {
   try { return JSON.parse(localStorage.getItem(communityScoped(COMMUNITY_LOG_KEY))) || {}; } catch { return {}; }
 }
 
+// Ids of this device's reports for which the server has paid the +10 adventure reward (from the list it sends).
+function communityReadAdventurePaid() {
+  try { return new Set(JSON.parse(localStorage.getItem(communityScoped(COMMUNITY_ADVENTURE_PAID_KEY))) || []); } catch { return new Set(); }
+}
+
+// False until the first list has been stored: an empty paid set before that means "not fetched", not "none paid".
+function communityAdventurePaidKnown() {
+  try { return localStorage.getItem(communityScoped(COMMUNITY_ADVENTURE_PAID_KEY)) !== null; } catch { return false; }
+}
+
 function communityTargetLabel(key, entry) {
   key = communityKeyTarget(key);
   if (key.startsWith("feedback:")) return { text: (entry && entry.name) || "Feedback", href: null };
@@ -3769,7 +3794,7 @@ const COMMUNITY_CORRECTION_NAMES = { NOT_HERE: "not here", MOVED: "moved", DIFFE
 // `known` is false when no outcome has come from the server for this find (outcome is then only a default).
 // `final` marks a find that can never earn (the panel says "+0 points", not "so far"); `atLeast` marks a total that
 // may already include bonuses the device cannot see (`maybe`), and `total` is null when nothing can be said.
-function communityFindPoints(entry, outcome, known = true, key = "") {
+function communityFindPoints(entry, outcome, known = true, adventurePaid = false, key = "") {
   const P = COMMUNITY_POINTS;
   const earned = [];
   const later = [];
@@ -3808,7 +3833,9 @@ function communityFindPoints(entry, outcome, known = true, key = "") {
     } else if (outcome === "confirmed") earned.push(["Confirmed a moved tree at its reported spot", P.movedConfirm]);
     else { none = `Confirming at the reported spot earns ${communityPointsPhrase(P.movedConfirm)} once it is checked.`; later.push(["Confirmed at the reported spot", P.movedConfirm]); }
   } else if (entry.status === "VERIFIED") {
-    earned.push([entry.adventure ? "First nearby-tree adventure" : `Verified a tree you stood next to within ${COMMUNITY_NEAR_METRES} m`, entry.adventure ? P.adventure : P.verify]);
+    // The adventure flag is only the device's claim: +10 is shown once the server has paid it, the verify point until then.
+    const paid = Boolean(entry.adventure && adventurePaid);
+    earned.push([paid ? "First nearby-tree adventure" : `Verified a tree you stood next to within ${COMMUNITY_NEAR_METRES} m`, paid ? P.adventure : P.verify]);
     if (outcome === "confirmed" || outcome === "validated") earned.push(["Another person confirmed the same tree", P.verifyConfirmed]);
     else later.push(["Another person confirms the same tree", P.verifyConfirmed]);
   } else if (entry.status === "NEW_TREE") {
@@ -3913,6 +3940,7 @@ async function communityRenderContributions() {
   const score = communityDisplayScore(communityReadScore(), local, waitingIds);
   const rank = communityRank(score.points);
   const outcomes = communityReadLog();
+  const adventurePaid = communityReadAdventurePaid();
   const span = rank.next ? rank.next.min - rank.min : 1;
   const progress = rank.next ? Math.min(100, Math.round(((score.points - rank.min) / span) * 100)) : 100;
   const toNext = rank.next ? `${rank.next.min - score.points} to ${escapeHtml(rank.next.name)}` : "Top rank";
@@ -3938,7 +3966,7 @@ async function communityRenderContributions() {
     // Feedback is not a check of a tree or place, so it carries no ring.
     const ringState = entry.kind === "feedback" ? "" : communityStatusRowState(entry.status);
     const known = outcomes[entry.id] !== undefined;
-    const findPoints = communityFindPoints(entry, outcome, known, key);
+    const findPoints = communityFindPoints(entry, outcome, known, adventurePaid.has(entry.id), key);
     const safeKey = communityFindKey(key);
     const panelId = `community-find-${safeKey}`;
     const isOpen = communityOpenFinds.has(safeKey);
@@ -4057,7 +4085,7 @@ function communityClearRemoteEntries() {
     if (entry && entry.remote) { delete local[key]; changed = true; }
   }
   if (changed) communityWriteLocal(local);
-  try { localStorage.removeItem(communityScoped(COMMUNITY_LOG_KEY)); } catch {}
+  try { localStorage.removeItem(communityScoped(COMMUNITY_LOG_KEY)); localStorage.removeItem(communityScoped(COMMUNITY_ADVENTURE_PAID_KEY)); } catch {}
   // The cached score belongs to the account that just left; the next visitor must not see it.
   try {
     localStorage.removeItem(communityScoped(COMMUNITY_SCORE_KEY));
@@ -4073,8 +4101,13 @@ async function communityRefreshLog() {
     if (!response.ok) return;
     const data = await response.json();
     const outcomes = {};
-    for (const report of data.reports || []) outcomes[report.id] = report.outcome;
+    const paid = [];
+    for (const report of data.reports || []) {
+      outcomes[report.id] = report.outcome;
+      if (report.adventurePaid === true) paid.push(report.id);
+    }
     localStorage.setItem(communityScoped(COMMUNITY_LOG_KEY), JSON.stringify(outcomes));
+    localStorage.setItem(communityScoped(COMMUNITY_ADVENTURE_PAID_KEY), JSON.stringify(paid));
     const waiting = new Set((await outboxList()).map((item) => item.id));
     const merged = communityMergeRemoteReports(communityReadLocal(), data.reports, waiting);
     if (merged.changed) {
