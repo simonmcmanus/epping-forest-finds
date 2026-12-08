@@ -812,6 +812,7 @@ async function boot() {
     ? Promise.resolve(true)
     : refreshCowData({ force: true, timeoutMs: 7000 });
   const mapPromise = loadMapData();
+  if (typeof betaNoticesBoot === "function") betaNoticesBoot(mapPromise);
 
   // Runs in parallel with data loading so the map can open centred on the user -- but only ever
   // without a cold system prompt (bootMayRequestLocation): otherwise the app asks in its own words.
@@ -4402,6 +4403,7 @@ function startCompassSmoothing() {
     const previousBeta = state.tiltBetaSmoothed;
     state.tiltBetaSmoothed += betaDiff * (1 - Math.exp(-4 * dt));
     tiltAdvanceLimitBounce(previousBeta, state.tiltBetaSmoothed, dt);
+    rescanPanReachForTilt(previousBeta);
 
     const tiltNeedsFullRedraw = tiltRenderStale();
     // Beta-only tilt is supported before the compass has a usable heading. The map overlay

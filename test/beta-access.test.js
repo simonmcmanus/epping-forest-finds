@@ -471,3 +471,101 @@ test("when a rival's claim overwrites ours before the access is written, the los
     assert.equal(await inner.get(`beta-user/${accountKey("auth0|a")}`), null);
   });
 });
+
+// --- The alpha gate: a redeemed code lets the tester into the app ---
+const { pathToFileURL } = require("node:url");
+const path = require("node:path");
+const gateUrl = pathToFileURL(path.join(__dirname, "..", "netlify", "edge-functions", "alpha-gate.js")).href;
+async function loadGate() {
+  const emitWarning = process.emitWarning;
+  process.emitWarning = () => {};
+  try { return await import(gateUrl); } finally { process.emitWarning = emitWarning; }
+}
+const PASSED = { passed: "through to the app" };
+async function visitApp(secrets, cookie) {
+  const gate = await loadGate();
+  globalThis.Netlify = { env: { get: (name) => (name === "ALPHA_SECRETS" ? secrets : undefined) } };
+  return gate.default(new Request("https://example.test/nearby", { headers: cookie ? { cookie } : {} }), { next: () => PASSED });
+}
+const alphaCookieOf = (response) => ((response.multiValueHeaders || {})["Set-Cookie"] || []).find((c) => c.startsWith("ef_alpha="));
+async function withAlpha(value, run) {
+  const saved = process.env.ALPHA_SECRETS;
+  if (value === undefined) delete process.env.ALPHA_SECRETS; else process.env.ALPHA_SECRETS = value;
+  try { return await run(); } finally { if (saved === undefined) delete process.env.ALPHA_SECRETS; else process.env.ALPHA_SECRETS = saved; }
+}
+const httpsHeaders = (sub) => ({ cookie: cookieFor(sub), host: "example.test", "x-forwarded-proto": "https" });
+
+test("a tester who redeems a beta code is let through the alpha gate with the cookie the redeem set", async () => {
+  await withStore(gated(), () => withAlpha("first phase, second phase", async () => {
+    const { code } = await create();
+    const res = await redeem.handler({ httpMethod: "POST", headers: httpsHeaders("auth0|a"), body: JSON.stringify({ code }) });
+    assert.equal(res.statusCode, 200);
+    const cookie = alphaCookieOf(res);
+    assert.ok(cookie, "an ef_alpha cookie is set");
+    assert.match(cookie, /Path=\/; Max-Age=31536000; HttpOnly; SameSite=Lax; Secure$/);
+    assert.ok(!res.body.includes("second phase"), "the secret is never in the body");
+    const sent = cookie.split(";")[0];
+    assert.equal(await visitApp("first phase, second phase", sent), PASSED, "the gate accepts it");
+    assert.equal((await visitApp("first phase, second phase")).status, 302, "without the cookie the gate still refuses");
+    assert.equal(decodeURIComponent(sent.split("=")[1]), "second phase", "the newest (last) secret is used");
+  }));
+});
+
+test("a member opening a link claimed by someone else also gets the alpha cookie", async () => {
+  await withStore(gated(), () => withAlpha("one-secret", async () => {
+    const x = (await create()).code;
+    await redeemAs("auth0|a", x);
+    const again = await redeem.handler({ httpMethod: "POST", headers: httpsHeaders("auth0|a"), body: JSON.stringify({ code: x }) });
+    assert.equal(again.statusCode, 409);
+    assert.equal(JSON.parse(again.body).member, true);
+    assert.equal(await visitApp("one-secret", alphaCookieOf(again).split(";")[0]), PASSED);
+  }));
+});
+
+test("the alpha cookie has no Secure flag over plain http (local development)", async () => {
+  await withStore(gated(), () => withAlpha("one-secret", async () => {
+    const { code } = await create();
+    const res = await redeem.handler({ httpMethod: "POST", headers: { cookie: cookieFor("auth0|a"), host: "localhost:8888" }, body: JSON.stringify({ code }) });
+    assert.equal(res.statusCode, 200);
+    assert.ok(!/Secure/.test(alphaCookieOf(res)));
+  }));
+});
+
+test("with no alpha secrets configured, a redeem sets no alpha cookie", async () => {
+  for (const value of [undefined, "", " , "]) {
+    await withStore(gated(), () => withAlpha(value, async () => {
+      const { code } = await create();
+      const res = await redeemAs("auth0|a", code);
+      assert.equal(res.statusCode, 200);
+      assert.equal(alphaCookieOf(res), undefined);
+    }));
+  }
+});
+
+test("a refused redeem never sets the alpha cookie", async () => {
+  await withStore(gated(), () => withAlpha("one-secret", async () => {
+    const taken = (await create()).code;
+    await redeemAs("auth0|a", taken);
+    const revoked = (await create()).code;
+    await adminPost({ action: "revoke", code: revoked });
+    const outcomes = {
+      "signed out (401)": await redeemAs(null, taken),
+      "malformed code (400)": await redeemAs("auth0|c", "AB"),
+      "unknown code (404)": await redeemAs("auth0|c", "zzzzz"),
+      "revoked code (410)": await redeemAs("auth0|c", revoked),
+      "claimed by someone else, not a member (409)": await redeemAs("auth0|c", taken),
+      "bad body (400)": await redeem.handler({ httpMethod: "POST", headers: { cookie: cookieFor("auth0|c") }, body: "{nope" }),
+      "wrong method (405)": await redeem.handler({ httpMethod: "GET", headers: { cookie: cookieFor("auth0|c") } }),
+    };
+    for (const [name, res] of Object.entries(outcomes)) assert.equal(alphaCookieOf(res), undefined, name);
+    assert.equal(outcomes["claimed by someone else, not a member (409)"].statusCode, 409);
+    const down = memoryStore();
+    down.getStrict = async () => { throw new Error("down"); };
+    down.get = down.getStrict;
+    await withStore(down, async () => {
+      const res = await redeemAs("auth0|c", taken);
+      assert.equal(res.statusCode, 503);
+      assert.equal(alphaCookieOf(res), undefined, "storage failure (503)");
+    });
+  }));
+});

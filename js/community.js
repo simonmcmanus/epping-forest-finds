@@ -6,6 +6,7 @@ const COMMUNITY_DEVICE_KEY = "ff-community-device-v1";
 const COMMUNITY_LOCAL_KEY = "ff-community-local-v1";
 const COMMUNITY_SCORE_KEY = "ff-community-score-v1";
 const COMMUNITY_LOG_KEY = "ff-community-log-v1";
+const COMMUNITY_ADVENTURE_PAID_KEY = "ff-community-adventure-paid-v1";
 const COMMUNITY_REPORT_URL = "/api/community/report";
 const COMMUNITY_OVERLAY_URL = "/api/community/overlay";
 const COMMUNITY_ACCOUNT_KEY = "ff-community-account-v1";
@@ -2219,6 +2220,7 @@ async function communityRestore() {
     communityMarksInvalidate();
     localStorage.removeItem(COMMUNITY_SCORE_KEY);
     localStorage.removeItem(COMMUNITY_LOG_KEY);
+    localStorage.removeItem(COMMUNITY_ADVENTURE_PAID_KEY);
     communityPointsHudSync(); // a different identity: the nav total follows it
     const message = adopted ? `Restored. ${adopted} ${adopted === 1 ? "report" : "reports"} found.` : "Restored. This code has no reports yet.";
     say(message);
@@ -2349,11 +2351,36 @@ function communityNudgeCheck(now = Date.now(), slideWaited = 0) {
   });
 }
 
+function communityAdventureCueFacts(tree) {
+  const age = tree && typeof estimateTreeAgeFromGirth === "function" ? estimateTreeAgeFromGirth(tree) : null;
+  const match = typeof age === "string" ? age.match(/(\d+)\s*years/) : null;
+  const years = match && Number(match[1]) > 0 ? Number(match[1]) : null;
+  return { years };
+}
+
+// What the action line adds when Community is on: the adventure bonus. Nothing to promise with Community off.
+function communityAdventureCuePoints() {
+  return typeof communityEnabled === "function" && communityEnabled() ? `earn ${communityPointsPhrase(COMMUNITY_POINTS.adventure)}` : "";
+}
+
+// The cue's card: the title, the tree's age as the headline fact (omitted without a girth) and the tap invitation
+// with the stars note (Community only). Every value is escaped; the plain-text twin is communityAdventureCueText.
+function communityAdventureCueHtml(tree) {
+  const { years } = communityAdventureCueFacts(tree);
+  const points = communityAdventureCuePoints();
+  return `<span class="nearest-cue-title">A tree worth finding</span>`
+    + (years ? `<span class="nearest-cue-age">About <strong>${escapeHtml(String(years))}</strong> years old</span>` : "")
+    + `<span class="nearest-cue-action"><span class="nearest-cue-tap">Tap to find out more<span class="nearest-cue-chevron" aria-hidden="true"></span></span>`
+    + (points ? `<span class="nearest-cue-note">${escapeHtml(points)}</span>` : "")
+    + `</span>`;
+}
+
 // The first-location adventure's invitation, as the cue on the nearest veteran tree's Nearby row. An adventure check
 // pays COMMUNITY_POINTS.adventure, so that is the figure; with Community off there are no points to promise.
-function communityAdventureCueText() {
-  const points = typeof communityEnabled === "function" && communityEnabled() ? ` to earn ${communityPointsPhrase(COMMUNITY_POINTS.adventure)}` : "";
-  return `A tree worth finding · find it${points}`;
+function communityAdventureCueText(tree) {
+  const { years } = communityAdventureCueFacts(tree);
+  const points = communityAdventureCuePoints();
+  return `A tree worth finding${years ? ` · about ${years} years old` : ""} · tap to find out more${points ? ` · ${points}` : ""}`;
 }
 
 // The cue on the Nearby list's top row: "You're really close, earn N points now". N is what a verify of this
@@ -3146,6 +3173,16 @@ function communityReadLog() {
   try { return JSON.parse(localStorage.getItem(communityScoped(COMMUNITY_LOG_KEY))) || {}; } catch { return {}; }
 }
 
+// Ids of this device's reports for which the server has paid the +10 adventure reward (from the list it sends).
+function communityReadAdventurePaid() {
+  try { return new Set(JSON.parse(localStorage.getItem(communityScoped(COMMUNITY_ADVENTURE_PAID_KEY))) || []); } catch { return new Set(); }
+}
+
+// False until the first list has been stored: an empty paid set before that means "not fetched", not "none paid".
+function communityAdventurePaidKnown() {
+  try { return localStorage.getItem(communityScoped(COMMUNITY_ADVENTURE_PAID_KEY)) !== null; } catch { return false; }
+}
+
 function communityTargetLabel(key, entry) {
   if (key.startsWith("feedback:")) return { text: (entry && entry.name) || "Feedback", href: null };
   if (key.startsWith("place:")) {
@@ -3299,7 +3336,7 @@ const COMMUNITY_CORRECTION_NAMES = { NOT_HERE: "not here", MOVED: "moved", DIFFE
 // `known` is false when no outcome has come from the server for this find (outcome is then only a default).
 // `final` marks a find that can never earn (the panel says "+0 points", not "so far"); `atLeast` marks a total that
 // may already include bonuses the device cannot see (`maybe`), and `total` is null when nothing can be said.
-function communityFindPoints(entry, outcome, known = true) {
+function communityFindPoints(entry, outcome, known = true, adventurePaid = false) {
   const P = COMMUNITY_POINTS;
   const earned = [];
   const later = [];
@@ -3328,7 +3365,9 @@ function communityFindPoints(entry, outcome, known = true) {
   } else if (entry.remote && !known) {
     unknown.push(`${POINTS_CURRENCY.plural[0].toUpperCase()}${POINTS_CURRENCY.plural.slice(1)} for this find`, "Confirmed by others");
   } else if (entry.status === "VERIFIED") {
-    earned.push([entry.adventure ? "First nearby-tree adventure" : `Verified a tree you stood next to within ${COMMUNITY_NEAR_METRES} m`, entry.adventure ? P.adventure : P.verify]);
+    // The adventure flag is only the device's claim: +10 is shown once the server has paid it, the verify point until then.
+    const paid = Boolean(entry.adventure && adventurePaid);
+    earned.push([paid ? "First nearby-tree adventure" : `Verified a tree you stood next to within ${COMMUNITY_NEAR_METRES} m`, paid ? P.adventure : P.verify]);
     if (outcome === "confirmed" || outcome === "validated") earned.push(["Another person confirmed the same tree", P.verifyConfirmed]);
     else later.push(["Another person confirms the same tree", P.verifyConfirmed]);
   } else if (entry.status === "NEW_TREE") {
@@ -3452,6 +3491,7 @@ function communityPaintContributions(waitingIds) {
   const score = communityDisplayScore(communityReadScore(), local, waitingIds);
   const rank = communityRank(score.points);
   const outcomes = communityReadLog();
+  const adventurePaid = communityReadAdventurePaid();
   const span = rank.next ? rank.next.min - rank.min : 1;
   const progress = rank.next ? Math.min(100, Math.round(((score.points - rank.min) / span) * 100)) : 100;
   const toNext = rank.next ? `${rank.next.min - score.points} to ${escapeHtml(rank.next.name)}` : "Top rank";
@@ -3474,7 +3514,7 @@ function communityPaintContributions(waitingIds) {
     // Feedback is not a check of a tree or place, so it carries no ring.
     const ringState = entry.kind === "feedback" ? "" : communityStatusRowState(entry.status);
     const known = outcomes[entry.id] !== undefined;
-    const findPoints = communityFindPoints(entry, outcome, known);
+    const findPoints = communityFindPoints(entry, outcome, known, adventurePaid.has(entry.id));
     const safeKey = communityFindKey(key);
     const panelId = `community-find-${safeKey}`;
     const isOpen = communityOpenFinds.has(safeKey);
@@ -3601,7 +3641,7 @@ function communityClearRemoteEntries() {
     if (entry && entry.remote) { delete local[key]; changed = true; }
   }
   if (changed) communityWriteLocal(local);
-  try { localStorage.removeItem(communityScoped(COMMUNITY_LOG_KEY)); } catch {}
+  try { localStorage.removeItem(communityScoped(COMMUNITY_LOG_KEY)); localStorage.removeItem(communityScoped(COMMUNITY_ADVENTURE_PAID_KEY)); } catch {}
   // The cached score belongs to the account that just left; the next visitor must not see it.
   try {
     localStorage.removeItem(communityScoped(COMMUNITY_SCORE_KEY));
@@ -3617,8 +3657,13 @@ async function communityRefreshLog() {
     if (!response.ok) return;
     const data = await response.json();
     const outcomes = {};
-    for (const report of data.reports || []) outcomes[report.id] = report.outcome;
+    const paid = [];
+    for (const report of data.reports || []) {
+      outcomes[report.id] = report.outcome;
+      if (report.adventurePaid === true) paid.push(report.id);
+    }
     localStorage.setItem(communityScoped(COMMUNITY_LOG_KEY), JSON.stringify(outcomes));
+    localStorage.setItem(communityScoped(COMMUNITY_ADVENTURE_PAID_KEY), JSON.stringify(paid));
     const waiting = new Set((await outboxList()).map((item) => item.id));
     const merged = communityMergeRemoteReports(communityReadLocal(), data.reports, waiting);
     if (merged.changed) {

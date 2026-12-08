@@ -772,8 +772,8 @@ moving the real GPS fix:
   Filter/Settings/Report — there is nothing there to refresh. On the
   Settings slider, the same floor is enforced natively via the `<input type="range">`'s own
   `min` attribute (rounded up onto the value grid, since a range input steps from its own `min`)
-  with a matching `step`, and a `#settingsWalkMinsFloorNote` appears whenever the slider sits
-  at it. That form is built once when the screen opens, so a radius changed from *outside* it --
+  with a matching `step`, and a `#settingsWalkMinsFloorNote` appears when the *person* moves the slider
+  to it (slider input, preset, or the pinch/wheel/Safari gesture ending at the floor; `syncSettingsWalkSlider({ userChange: true })`). It is always rendered hidden, so opening Settings with the radius already at the floor shows nothing, and automatic changes (grow-back, cluster expansion/restore, floor reconcile on open) may hide it but never reveal it. That form is built once when the screen opens, so a radius changed from *outside* it --
   the pinch gesture (which engages over Settings too) or the automatic grow-back below -- writes
   the new value, floor, step and label back into it via `syncSettingsWalkSlider()` (`js/nav.js`).
   It is deliberately not called from `refreshNearbyRadiusView`, which a live slider drag runs

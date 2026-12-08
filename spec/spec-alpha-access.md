@@ -18,7 +18,8 @@ app.
 
 It is explicitly **not** designed to withstand someone determined. A single
 shared secret is used by everyone, and it is expected — welcomed — that alpha
-users pass the link on. That decision makes per-person tokens, revocation lists
+users pass the link on. A redeemed beta code (one person per code) is a second,
+tracked route to the same cookie; it is an invite, not a new kind of access. That decision makes per-person tokens, revocation lists
 and an invite-to-signup mapping unnecessary, and none of them are built.
 
 The native apps (`spec-native.md`) carry the app inside the binary, so the gate
@@ -135,6 +136,9 @@ On a request to any of the five screen paths or `/app.html`:
 3. Access cookie matches a configured secret → pass through.
 4. Otherwise → redirect (302) to `/`.
 
+A second way to receive the cookie is redeeming a beta code (§3.3): without it a
+tester who joined from an invite link would be turned away at the gate.
+
 A redirect, not a rewrite: the homepage and the app are separate URLs now, so
 sending an uninvited visitor to `/` is honest about where they have landed and
 keeps the two pages' caches distinct.
@@ -146,6 +150,16 @@ keeps the two pages' caches distinct.
 `Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax`, and `Secure` except on
 `localhost`. `HttpOnly` is deliberate: no client script needs to read it, and
 it keeps the value out of `js/tracker.js`'s reach.
+
+**Issued by beta redemption too.** `POST /api/beta/redeem` (`netlify/functions/beta-redeem.js`,
+helper `netlify/functions/lib/alpha-access.js`) sets the same cookie, with the same
+attributes (`Secure` follows the request, as in the sign-in cookies), on a `200` and on the
+`409` marked `member: true` (an account that already holds beta access), holding the
+**last** secret in `ALPHA_SECRETS` (the newest phase, kept longest). It sets nothing on
+`400`, `401`, `404`, `410`, a `409` without `member`, `405` or `503`, and nothing when no
+secret is configured (the gate is off). The cookie is `HttpOnly`, so the secret is never
+shown to the page. The redeemed code thereby counts as an invite to the phase that was
+current at the time.
 
 Because the cookie stores the secret itself rather than a derived token,
 removing a secret from `ALPHA_SECRETS` invalidates every cookie issued for it
@@ -239,7 +253,10 @@ pages").
 
 ## 7. Testing
 
-- **Unit** — `test/alpha-gate.test.js` runs the edge function's default handler
+- **Unit** — `test/beta-access.test.js` proves a cookie issued by beta redemption is
+  accepted by the real gate handler, uses the last secret, follows the request's
+  scheme, is absent with no secrets and on every refusal.
+  `test/alpha-gate.test.js` runs the edge function's default handler
   with a `Request` and checks every branch in §3.2, the cookie's attributes, a
   rotated secret locking out its old cookies, and that every app route in
   `netlify.toml` is in the gate's `config.path`. The module is ES syntax; Node
@@ -257,3 +274,6 @@ The unit suite exercises the gate's logic; the e2e suite still cannot see it
 (§3.4). Netlify's runtime is not reproduced locally, so **a deploy preview remains
 the end-to-end check**: the four branches in §3.2 — no secret configured, a valid
 `?k=`, a returning cookie, and an uninvited visitor.
+
+The beta-redeem cookie (§3.3) also needs the deploy preview: open an invite link on a
+preview with `ALPHA_SECRETS` set, sign in, redeem, and confirm `/nearby` opens without `?k=`.
