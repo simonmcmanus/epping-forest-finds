@@ -111,6 +111,31 @@ test.describe("beta welcome", () => {
       await expect(page.getByRole("dialog", { name: "You’re in the beta" })).toBeVisible();
       await expect(page.locator("#betaWelcomeOverlay")).toHaveCount(1);
     });
+
+    test("with storage refusing the first-run flag, it still shows once first-run setup ends", async ({ page }) => {
+      await page.addInitScript(() => {
+        const ONBOARDING = "forest-finds-onboarding-v1";
+        const get = Storage.prototype.getItem;
+        const set = Storage.prototype.setItem;
+        Storage.prototype.getItem = function (k) { if (k === ONBOARDING) throw new Error("denied"); return get.call(this, k); };
+        Storage.prototype.setItem = function (k, v) { if (k === ONBOARDING) throw new Error("denied"); return set.call(this, k, v); };
+      });
+      await page.goto("/nearby");
+      await expect(page.locator("#consentBanner")).toBeVisible();
+      await expect(page.locator("#betaWelcomeOverlay")).toHaveCount(0);
+      await page.locator("#consentBannerDecline").click();
+      await expect(page.getByRole("dialog", { name: "You’re in the beta" })).toBeVisible();
+    });
+  });
+
+  test("with storage refusing to save the first-run flag and no first-run card, it shows straight away", async ({ page }) => {
+    await seedWelcome(page);
+    await page.addInitScript(() => {
+      const set = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (k, v) { if (k === "forest-finds-onboarding-v1") throw new Error("denied"); return set.call(this, k, v); };
+    });
+    await open(page);
+    await expect(page.getByRole("dialog", { name: "You’re in the beta" })).toBeVisible();
   });
 
   test("keeps Tab inside, pulls stray focus back, and returns focus to the current nav tab", async ({ page }) => {

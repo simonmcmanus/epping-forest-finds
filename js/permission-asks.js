@@ -100,7 +100,7 @@ function floatConsentPrompts() {
 
 // The first-run ask has ended (answered, declined or dismissed): a beta welcome held back until now may show.
 function betaWelcomeAfterFirstRun() {
-  if (typeof betaWelcomeMaybeShow === "function") betaWelcomeMaybeShow().catch((error) => console.error(error));
+  if (typeof betaWelcomeAfterOnboarding === "function") betaWelcomeAfterOnboarding().catch((error) => console.error(error));
 }
 
 function hideNoticeCard(banner, { collapse = false } = {}) {
