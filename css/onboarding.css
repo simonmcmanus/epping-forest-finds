@@ -525,6 +525,12 @@
   border-radius: 4px;
 }
 
+#consentBanner .onboarding-skip-btn,
+#locationInviteBanner .onboarding-skip-btn {
+  min-height: 44px;
+  padding: 5px 14px;
+}
+
 .onboarding-skip-btn:hover {
   color: var(--ink);
 }
