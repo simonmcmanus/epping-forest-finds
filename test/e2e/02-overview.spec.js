@@ -288,6 +288,17 @@ test.describe("Overview / Nearby screen", () => {
       await expect(walkChip).toContainText(/\b(?:\d+\s*m|\d+(?:\.\d+)?\s*km)\s*·\s*(?:<\s*1\s*min|\d+\s*min|\d+h(?:\s*\d+min)?)/);
     });
 
+    test("the walking-radius chip in the Nearby list switches between the walk time and All", async ({ page }) => {
+      await setup(page);
+      const chip = page.locator("#inspectorBody [data-action='toggle-radius']");
+      await expect(chip).toBeVisible();
+      await expect(chip).toHaveAttribute("aria-pressed", "true");
+      await expect(chip).not.toContainText("All");
+      await chip.click();
+      await expect(chip).toContainText("All");
+      await expect(chip).toHaveAttribute("aria-pressed", "false");
+    });
+
     test("arrow keys step through the nearby list, and Enter opens the focused row", async ({ page }) => {
       await setup(page);
       const rows = page.locator("#inspectorBody .nearest-item");
