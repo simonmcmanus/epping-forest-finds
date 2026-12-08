@@ -661,6 +661,7 @@ globalThis.__forestFindsTest = {
   animateToHeadingUpNavigationViewport,
   resizeCanvas,
   prepareCanvasForDraw,
+  headingUpEntryDurationMs,
   stopViewportAnimation,
   updateHeadingUpCanvasRotationTransform,
   startCompassSmoothing,
@@ -687,6 +688,7 @@ globalThis.__forestFindsTest = {
   tiltPerspectivePx,
   isBehindTiltHeading,
   tiltPinScale,
+  tiltRotatedHeadingOffset,
   worldToScreenForOverlayTilted,
   metresPerWorldUnit,
   metresToWorldUnits,
@@ -1157,11 +1159,6 @@ function resetData(app) {
   app.state.selectionMapTransitionToken = null;
   app.state.headingUpEntryAnim = null;
   app.state.renderedNavigationHeading = null;
-  // resetData simulates an app already well past first load, so heading-up activations here
-  // animate in as normal; the "very first activation this session snaps instead" behaviour
-  // (see animateToHeadingUpNavigationViewport) gets its own dedicated tests that set this back
-  // to false.
-  app.state.headingUpEverEntered = true;
   app.state.backgroundedUserLocation = null;
   app.state.compassHeading = null;
   app.state.compassHeadingTarget = null;
@@ -5318,44 +5315,84 @@ test("heading-up viewport alignment preserves animation target when rotation sta
   assert.equal(app.state.viewport.ty, 456);
 });
 
-test("the very first heading-up activation this session shows the heading directly instead of spinning in from north", () => {
+test("the first heading-up activation of the session eases in from north-up to the live heading", () => {
   resetData(app);
-  app.state.headingUpEverEntered = false;
   app.state.userLocation = makePoint(app, 0, 0);
   app.state.selected = { type: "tree", item: { id: "near-tree", ...makePoint(app, 0.001, 0) } };
   app.state.compassHeading = 90;
 
   app.animateToHeadingUpNavigationViewport(500);
 
-  assert.equal(app.state.headingUpEntryAnim, null, "boot already waited for a trusted heading, so there is nothing to animate from");
-  assert.equal(app.state.renderedNavigationHeading, 90, "the map should simply show the heading it already has");
-  assert.equal(app.state.headingUpEverEntered, true);
+  assert.ok(app.state.headingUpEntryAnim, "the map turns in rather than jumping to the heading");
+  assert.equal(app.state.renderedNavigationHeading, 0, "starting from the north-up map that was on screen");
+  assert.ok(app.state.headingUpEntryAnim.duration >= 650, "slow enough to read as a pan");
+  assert.equal(app.state.viewportAnimationDuration >= app.state.headingUpEntryAnim.duration - 1, true,
+    "the camera move lasts as long as the turn, one continuous move");
 });
 
-test("a later heading-up activation still spins in from north as before", () => {
+test("the first nearby heading-up activation eases in and lands on the live heading it has moved on to", () => {
   resetData(app);
-  app.state.headingUpEverEntered = true; // set by the first activation earlier this session
-  app.state.userLocation = makePoint(app, 0, 0);
-  app.state.selected = { type: "tree", item: { id: "near-tree", ...makePoint(app, 0.001, 0) } };
-  app.state.compassHeading = 90;
-
-  app.animateToHeadingUpNavigationViewport(500);
-
-  assert.ok(app.state.headingUpEntryAnim, "a re-activation (e.g. a new destination) still animates in");
-  assert.equal(app.state.renderedNavigationHeading, 0);
-});
-
-test("the very first nearby heading-up activation this session shows the heading directly", () => {
-  resetData(app);
-  app.state.headingUpEverEntered = false;
   app.state.userLocation = makePoint(app, 0, 0);
   app.state.compassHeading = 90; // no selection -> nearbyHeadingUpActive()
 
   app.prepareCanvasForDraw();
 
+  assert.ok(app.state.headingUpEntryAnim);
+  assert.equal(app.state.renderedNavigationHeading, 0);
+  // The user turned on while the map was easing in: the ease ends on the live heading, without a step.
+  app.state.compassHeading = 150;
+  app.state.headingUpEntryAnim.startTime -= app.state.headingUpEntryAnim.duration + 1;
+  app.prepareCanvasForDraw();
   assert.equal(app.state.headingUpEntryAnim, null);
-  assert.equal(app.state.renderedNavigationHeading, 90);
-  assert.equal(app.state.headingUpEverEntered, true);
+  assert.equal(app.state.renderedNavigationHeading, 150);
+});
+
+test("the heading ease keeps turning the same way when the live heading crosses the half-turn point mid-ease", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.compassHeading = 170; // no selection -> nearbyHeadingUpActive()
+
+  app.prepareCanvasForDraw();
+  const anim = app.state.headingUpEntryAnim;
+  assert.ok(anim, "the map turns in");
+  anim.duration = 1000;
+  // Part-way through, the user swings round to 190: the short way from 0 is now the other direction.
+  app.state.compassHeading = 190;
+  anim.startTime = app.performance.now() - 500;
+  app.prepareCanvasForDraw();
+  const midway = app.state.renderedNavigationHeading;
+  assert.ok(midway > 60 && midway < 190, `still turning the way it began, not reversing through north (${midway})`);
+  anim.startTime = app.performance.now() - 750;
+  app.prepareCanvasForDraw();
+  assert.ok(app.state.renderedNavigationHeading > midway, "keeps turning the same way");
+  anim.startTime -= 2000;
+  app.prepareCanvasForDraw();
+  assert.equal(app.state.headingUpEntryAnim, null);
+  assert.equal(app.state.renderedNavigationHeading, 190, "lands on the live heading");
+});
+
+test("the behind-the-user cull follows the drawn heading while the map eases into heading-up", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.compassHeading = 180;
+  app.prepareCanvasForDraw();
+  assert.ok(app.state.headingUpEntryAnim);
+  assert.equal(app.state.renderedNavigationHeading, 0);
+  const origin = app.cameraOriginPoint() || app.state.userLocation.point;
+  // North of the user is ahead on the drawn (still north-up) map, but behind once the live heading (south) is applied.
+  const north = { x: origin.x, y: origin.y - 100 };
+  assert.ok(app.tiltRotatedHeadingOffset(north) < 0, "ahead on the map as drawn");
+  app.state.headingUpEntryAnim = null;
+  app.state.renderedNavigationHeading = 180;
+  assert.ok(app.tiltRotatedHeadingOffset(north) > 0, "behind once the map has turned to face south");
+});
+
+test("a half-turn heading entry takes longer than a small one", () => {
+  resetData(app);
+  const small = app.headingUpEntryDurationMs(20);
+  const half = app.headingUpEntryDurationMs(180);
+  assert.ok(small < half);
+  assert.ok(half >= 900 && half <= 1300, "cinematic, not instant and not sluggish");
 });
 
 test("heading-up nearby zoom changes wait for compass settle before applying", () => {
@@ -17362,7 +17399,7 @@ test("a verify of a tree another person had already verified adds both points at
     assert.equal(points("tree:960031"), 2, "confirmed before: the server pays the same two");
     assert.equal(points("tree:960032"), 1, "unchecked: only the verify point");
     assert.equal(app.communityPendingScore({ "tree:1": { id: "old", status: "VERIFIED", ts: 1000 } }, 0).points, 1, "a report saved before this change keeps counting one");
-    assert.equal(app.communityPendingScore({ "tree:1": { id: "a", status: "VERIFIED", adventure: true, others: true, ts: 1000 } }, 0).points, 11, "the adventure's ten plus the confirmation point");
+    assert.equal(app.communityPendingScore({ "tree:1": { id: "a", status: "VERIFIED", adventure: true, others: true, ts: 1000 } }, 0).points, 2, "the adventure counts one verify point plus the confirmation point");
   });
 });
 
@@ -18318,9 +18355,9 @@ test("a Your Finds row explains the points each kind of find earned and what can
   assert.equal(restored.unknown[1], "Confirmed by others");
 });
 
-test("a fresh adventure verify adds ten points before the server knows", () => {
+test("a fresh adventure verify adds one verify point before the server knows", () => {
   const local = { "tree:1": { id: "a", status: "VERIFIED", adventure: true, ts: 1000 } };
-  assert.equal(JSON.stringify(app.communityPendingScore(local, 0)), JSON.stringify({ points: 10, verified: 1 }));
+  assert.equal(JSON.stringify(app.communityPendingScore(local, 0)), JSON.stringify({ points: 1, verified: 1 }));
 });
 
 test("a fresh verify adds a point and a verified count before the server knows", () => {
@@ -18674,19 +18711,19 @@ test("a first verify within range flies a +1 chip from the pressed button to the
   });
 });
 
-test("the first-location adventure earns +10 with a bigger burst, and a new tree earns +1", async () => {
+test("the first-location adventure shows the +1 verify point until the server confirms more, and a new tree earns +1", async () => {
   await withPointsHud(async (fx) => {
     app.pointsHudSync();
     await fx.submit({ target: "tree:1", status: "VERIFIED", adventure: true });
-    assert.deepEqual(chipTexts(fx), ["+10"]);
+    assert.deepEqual(chipTexts(fx), ["+1"]);
     fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-star")).finish();
-    assert.equal(fx.pieces().length, 60, "a bigger burst than the +1's 40 pieces");
+    assert.equal(fx.pieces().length, 40, "the provisional +1 gets the ordinary burst");
     fx.settle();
-    assert.equal(fx.shown(), "10");
+    assert.equal(fx.shown(), "1");
     await fx.submit({ status: "NEW_TREE", target: undefined, tagNumber: "T9" });
     assert.deepEqual(chipTexts(fx), ["+1"]);
     fx.settle();
-    assert.equal(fx.shown(), "11");
+    assert.equal(fx.shown(), "2");
   });
 });
 
@@ -18882,12 +18919,12 @@ test("a verify sends four stars along with the chip, which reach the total as it
   });
 });
 
-test("the first-location adventure sends six stars, all arriving with the chip", async () => {
+test("the first-location adventure sends the ordinary four stars with its provisional +1, all arriving with the chip", async () => {
   await withPointsHud(async (fx) => {
     app.pointsHudSync();
     await fx.submit({ target: "tree:1", status: "VERIFIED", adventure: true });
-    assert.deepEqual(chipTexts(fx), ["+10"]);
-    assert.equal(fx.stars().length, 6);
+    assert.deepEqual(chipTexts(fx), ["+1"]);
+    assert.equal(fx.stars().length, 4);
     const chipDuration = chipAnimations(fx)[0].options.duration;
     starAnimations(fx).forEach((a, i) => assert.ok(Math.abs(a.options.delay + a.options.duration - chipDuration) < 0.001, `star ${i} arrives with the chip`));
     fx.settle();
@@ -18934,7 +18971,7 @@ test("the confetti never exceeds its cap of live pieces, however many bursts lan
     assert.equal(fx.pieces().length, app.POINTS_HUD_MAX_PIECES);
     fx.settle();
     assert.equal(fx.pieces().length, 0, "every piece removes itself");
-    assert.equal(fx.shown(), "30");
+    assert.equal(fx.shown(), "3");
   });
 });
 
@@ -19399,12 +19436,12 @@ test("a celebration cut short after the digits arrived still leaves the accessib
     app.pointsHudSync();
     await fx.submit({ target: "tree:1", status: "VERIFIED", adventure: true });
     fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-star")).finish();
-    fx.step(650); // the digits have reached 15 a moment before the count would have written the accessible text
-    assert.equal(fx.shown(), "15");
+    fx.step(435); // the digits have reached 6 a moment before the count would have written the accessible text
+    assert.equal(fx.shown(), "6");
     assert.equal(fx.accessibleText(), "5 stars");
     app.pointsHudAbort();
-    assert.equal(fx.shown(), "15");
-    assert.equal(fx.accessibleText(), "15 stars", "the accessible total is repainted, not left at the old one");
+    assert.equal(fx.shown(), "6");
+    assert.equal(fx.accessibleText(), "6 stars", "the accessible total is repainted, not left at the old one");
   });
 });
 
@@ -19818,7 +19855,7 @@ test("a sync that changes nothing leaves a running count on its own curve", asyn
     await fx.submit({ target: "tree:1", status: "VERIFIED", adventure: true });
     fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-star")).finish();
     const start = fx.now();
-    const curve = app.pointsHudCountStart(5, 15, start, 700);
+    const curve = app.pointsHudCountStart(5, 6, start, 450);
     const seen = [];
     for (let i = 0; i < 6; i += 1) {
       app.pointsHudSync(); // a refresh that finds the same total, every frame

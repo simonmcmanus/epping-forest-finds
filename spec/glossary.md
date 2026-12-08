@@ -82,10 +82,13 @@ The configurable distance (in minutes of walking time) used to filter nearby ite
 When no items of a given type exist within the walking radius, the nearest item of that type is shown in the list with an out-of-radius style, under a label that names the walking radius ("Outside the 10 min walk") so the greyed rows read as deliberate. When every row is a fallback, a notice also explains no results were found within the selected walking time.
 
 **Free pan / pan reach**
-The state of the Nearby map, a selected place's map, or the map behind the Search, Settings and Community panels, after the user has dragged it (`state.freePan`): it stays where it was left, passive camera follow stands down and the "Recentre map" button is shown ("Back to route" on a selected place). Once it settles, its pins are scanned around what is on screen (`state.panReach`, up to `PAN_REACH_MAX_METRES`) rather than only inside the walking radius; the ring and the list are unchanged (a selected place keeps its own marks and route, which travel with the map, and nothing is scanned). On a tilted view the scan covers the farthest drawn ground on screen (towards the horizon), still capped at `PAN_REACH_MAX_METRES`, and the zoom-out floor follows the same measure.
+The state of the Nearby map, a selected place's map, or the map behind the Search, Settings and Community panels, after the user has dragged it (`state.freePan`): it stays where it was left, passive camera follow stands down and the "Recentre map" button is shown ("Back to route" on a selected place). Once it settles, its pins are scanned around what is on screen (`state.panReach`, up to `PAN_REACH_MAX_METRES`) rather than only inside the walking radius; the ring and the list are unchanged (a selected place keeps its own marks and route, which travel with the map, and nothing is scanned). On a tilted view the scan covers the farthest drawn ground on screen (towards the horizon) with no cap; the zoom-out floor does not depend on the tilt, so a tilted map zooms out as far as a flat one.
 
 **Browse anchor / nearby anchor**
 A map point (`state.nearbyAnchor`) the user has tapped on open map ground, previewing that spot's nearby items and radius without moving the real GPS "You" dot. Any open-ground tap sets it, at any distance, from any screen that draws the walking-radius ring — Nearby, Map setup, Settings and Report alike. Cleared via the "Use my location" control in `#nearbyAnchorBar`, which is inspector chrome and so stays reachable from all four. Code term: `nearbyOrigin()` resolves to this when set, otherwise the real location.
+
+**Stars**
+What a person earns for checking trees and places (internally still `points`). The name and the one star icon are defined only in `js/points-currency.js`; see `spec-community.md`.
 
 ---
 
@@ -158,9 +161,6 @@ The rule that the tracking store name is derived entirely from the Netlify `CONT
 
 **Explicit click / derived navigation-click**
 The two sources of click-detail records in admin. An explicit click is a `click` event sent directly by the client. A derived navigation-click is synthesised by admin from a `location` event's `navTarget` field. Admin suppresses a derived event when a matching explicit click exists for the same user/target near the same time.
-
-**Stars**
-What a person earns for checking trees and places (internally still `points`). The name and the one star icon are defined only in `js/points-currency.js`; see `spec-community.md`.
 
 **Target key**
 The aggregation key for click-detail records in admin: `<itemType>:<itemId or itemName>`.

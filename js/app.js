@@ -54,6 +54,10 @@ const OVERVIEW_REFIT_ANIMATION_MS = 420; // recompute the overview/secondary-scr
 const OVERVIEW_TARGETS_DEFAULT_ANIMATION_MS = 520; // ensureOverviewTargetsVisible's (and centerOverviewOnUserLocation's) own default when a caller doesn't specify one
 const HEADING_UP_NAV_ANIMATION_MS = 500; // standard duration for heading-up alignment and selection-commit transitions (goToInitialView, zoomToSelection)
 const MIN_HEADING_UP_ANIMATION_MS = 200; // floor for animateToHeadingUpNavigationViewport's duration
+// The map turning from north-up (or a held free-pan heading) to the live compass heading: a slow, cinematic
+// pan. A half-turn takes the full duration; a small turn takes a share of it, never less than the floor.
+const HEADING_UP_ENTRY_ANIMATION_MS = 1100;
+const HEADING_UP_ENTRY_MIN_ANIMATION_MS = 650;
 const DEFAULT_VIEWPORT_ANIMATION_MS = 480; // generic fallback duration for the low-level viewport animators when nothing else is specified
 const MIN_VIEWPORT_ANIMATION_MS = 180; // floor for moveCamera's duration
 // Widest a staged cluster tap in 3D tilt may pull the camera out, as a share of the scale it started
@@ -407,12 +411,7 @@ const state = {
   navigationHeadingUp: false,
   renderedNavigationHeading: null,
   headingUpEntryAnim: null,
-  // Set true the first time heading-up actually renders a heading this session -- see
-  // animateToHeadingUpNavigationViewport/prepareCanvasForDraw. That first activation is
-  // never animated in from north: the map simply waits until a trusted heading exists
-  // (headingUpActive() already gates on one) and then shows it, so nothing appears to
-  // spin on first load. Every later (re-)activation still animates, as before.
-  headingUpEverEntered: false,
+  headingUpEntryFitPending: false, // the first heading arrived mid camera move: the first fit after it lands animates once
   // GPS fix recorded the moment the tab was last hidden, so recoverStalledCompass can tell
   // a phone that was actually carried somewhere from one that was simply put down --
   // see hasMovedSinceBackgrounding().
@@ -778,11 +777,14 @@ async function boot() {
   // The inline setup hint belongs to the plain Nearby screen, where the persistent Map setup
   // control is present. Category/business landings, selected locations, and secondary screens may
   // still show their own permission card, but must not suggest a control that is hidden there.
+  const locationChoice = storedLocationChoice();
+  // Only while a first-visit question (location or cookies) is still unanswered: a returning visitor who answered both
+  // but never saw the card (the flag is written when it renders) must not get it at a random moment.
   const onboardsFirst = !hasCompletedOnboarding()
     && routeValueFromLocation() === ""
-    && !isLandingPageArrival();
+    && !isLandingPageArrival()
+    && (locationChoice === null || analyticsChoice() === "undecided");
   const asksFromBanner = onboardsFirst || isLandingPageArrival() || _staticNearbyIndex;
-  const locationChoice = storedLocationChoice();
   const permissionPromise = Native.geolocation ? Native.locationPermissionState() : Promise.resolve("unsupported");
   if (els.consentBanner && (!asksFromBanner || (!onboardsFirst && locationChoice !== null && analyticsChoice() !== "undecided"))) {
     els.consentBanner.hidden = true;
@@ -2296,11 +2298,12 @@ function freePanScaleCeiling(current) {
 }
 
 // How far a free-panned map can be zoomed out: the forest-wide framing at 0.65x, but never so far that the
-// farthest drawn ground is beyond what the pan-reach scan covers (PAN_REACH_MAX_METRES, js/nav.js). Flat, that
-// is the farthest canvas corner; tilted, ground drawn towards the horizon reaches further than the corners of
-// a flat canvas, so the scan's own measure (panReachScanMetres) is used and the floor rises with the tilt.
-// Beyond the floor the scan would stop short of the screen and leave large areas looking empty. Never above
-// where the camera already is, so zooming out cannot snap the view in.
+// farthest canvas corner of a flat map is beyond PAN_REACH_MAX_METRES (js/nav.js), so the pan-reach scan of a
+// settled flat view covers the whole screen. The floor does not depend on the tilt: a tilted map zooms out as
+// far as a flat one (the tilt follows how the phone is held, so a tilt-dependent floor made the pinch out work
+// only sometimes). The ground a tilted view draws towards the horizon is further away, and the scan follows it
+// there instead (panReachFromViewport). Never above where the camera already is, so zooming out cannot snap
+// the view in.
 function freePanScaleFloor(current) {
   const base = state.fitScale * 0.65;
   const width = state.canvasLogicalWidth;
@@ -2312,14 +2315,7 @@ function freePanScaleFloor(current) {
     const at = unprojectPoint(centre);
     if (Number.isFinite(at.latitude)) latitude = at.latitude;
   }
-  let covered = (Math.hypot(width, height) / 2) * metresPerWorldUnit(latitude) / PAN_REACH_MAX_METRES;
-  if (tiltActive()) {
-    // Ground distances from the middle of the canvas are inversely proportional to the scale.
-    const scan = panReachScanMetres();
-    if (scan && scan.metres != null && state.viewport.scale > 0) {
-      covered = Math.max(covered, state.viewport.scale * scan.metres / PAN_REACH_MAX_METRES);
-    }
-  }
+  const covered = (Math.hypot(width, height) / 2) * metresPerWorldUnit(latitude) / PAN_REACH_MAX_METRES;
   return Math.min(Math.max(base, covered), current);
 }
 
@@ -4426,7 +4422,9 @@ function startCompassSmoothing() {
     // until the baked terrain projection has moved enough to need a repaint. Repainting the
     // entire terrain for every heading sample was the main source of the visible step/jitter.
     if (viewportChanged || tiltNeedsFullRedraw) requestDraw();
-    else if (typeof drawOverlay === "function") drawOverlay();
+    // During the heading-up entry ease prepareCanvasForDraw forces a full draw each frame that ends in
+    // drawOverlay, so painting it here too would double the per-frame overlay work.
+    else if (state.headingUpEntryAnim == null && typeof drawOverlay === "function") drawOverlay();
 
     const remaining = hasHeading
       ? Math.abs(shortestCompassDelta(state.compassHeading, state.compassHeadingTarget))
@@ -4457,7 +4455,7 @@ function startCompassSmoothing() {
       // long-standing behaviour; the occasional zoom jump it causes is the lesser evil, and
       // wants fixing inside the loop (easing state.viewport.scale per frame) rather than by
       // handing the viewport to an animator at the moment the loop stops running.
-      const finalViewportChanged = alignHeadingUpNavigationViewport();
+      const finalViewportChanged = alignHeadingUpNavigationViewport({ settle: true });
       if (headingUpActive()) {
         updateHeadingUpCanvasRotationTransform();
         if (finalViewportChanged || tiltRenderStale()) requestDraw();
@@ -6282,6 +6280,28 @@ function wideFramingViewport(fromPoint, toPoint, focus, focusY, focusRect, start
   return viewportAbout(toPoint, floor);
 }
 
+// A place is selected and the first trusted heading has just arrived (nothing is drawn at a heading yet): the
+// turn from north-up and the camera move from the selection fit to the heading-up fit are one eased move
+// (animateToHeadingUpNavigationViewport sets renderedNavigationHeading, so this runs once). Called by whichever
+// of the compass tick's align and the next draw sees the heading first, so neither steps the camera un-animated.
+// Held off while another camera move is in flight and under Search or a secondary screen; the caller then
+// carries on (prepareCanvasForDraw eases the turn alone). Returns whether it started the move.
+function beginSelectedHeadingUpEntry(options = {}) {
+  if (state.renderedNavigationHeading != null || state.headingUpEntryAnim != null) return false;
+  if (!state.dataLoaded || !navigationAnchorActive() || !selectedNavigationHeadingUpActive()) return false;
+  if (state.freePan || state.anchoredDragHold || state.clusterZoomed) return false;
+  if (secondaryScreenActive() || (state.searchScreenOpen && !options.recentre)) return false;
+  if (selectionCameraTransitionActive()) {
+    // A move is in flight (a selection tween): only the turn eases now, and the first fit once it has landed
+    // animates too (consumed in alignHeadingUpNavigationViewport) rather than stepping the camera mid-turn.
+    state.headingUpEntryFitPending = true;
+    return false;
+  }
+  state.headingUpEntryFitPending = false;
+  animateToHeadingUpNavigationViewport(HEADING_UP_NAV_ANIMATION_MS);
+  return true;
+}
+
 function alignHeadingUpNavigationViewport(options = {}) {
   // Before real map data loads, state.trees/state.landmarks/etc are still empty, so the
   // points fed into maxHeadingUpNavigationScale/maxNearbyHeadingUpScale don't yet reflect
@@ -6299,6 +6319,7 @@ function alignHeadingUpNavigationViewport(options = {}) {
     if ((!options.force && !options.animate) || options.queuedGpsFollow) return false;
     endFreePan();
   }
+  if (!options.force && !options.animate && beginSelectedHeadingUpEntry(options)) return true;
   if (selectionCameraTransitionActive()) {
     // An animated refit that lands while another camera tween is running (tapping a place and
     // then Nearby quickly, or a filter pill mid-ease) used to be dropped here, so the camera
@@ -6311,6 +6332,15 @@ function alignHeadingUpNavigationViewport(options = {}) {
     return false;
   }
   if (state.clusterZoomed) return false;
+  // The first heading arrived while the selection's camera move was in flight and that move has now landed:
+  // animate the fit once. Never from the smoothing loop's settle call (see the REVERTED note in the compass tick).
+  if (state.headingUpEntryFitPending && !options.settle) {
+    state.headingUpEntryFitPending = false;
+    if (selectedNavigationHeadingUpActive() && !options.force && !options.animate) {
+      animateToHeadingUpNavigationViewport(HEADING_UP_NAV_ANIMATION_MS);
+      return true;
+    }
+  }
   // This is the walking-radius ring's own framing (nearbyNavigationFocusPoint/
   // maxNearbyHeadingUpScale below), reached both directly -- every watchPosition fix calls it
   // whenever nothing is selected, which nearbyNavigationAnchorActive() makes true throughout
@@ -6533,28 +6563,17 @@ function animateToHeadingUpNavigationViewport(durationMs = HEADING_UP_NAV_ANIMAT
   clearHeadingUpCanvasTransform();
   state.selectionTransition.viewportPending = false;
   const safeDuration = Math.max(MIN_HEADING_UP_ANIMATION_MS, Number(durationMs) || HEADING_UP_NAV_ANIMATION_MS);
+  let entryAnim = null;
   if (state.renderedNavigationHeading == null) {
+    // Entering heading-up (the first compass heading of the session, or a later re-activation such as a new
+    // destination): the map was drawn north-up, so ease renderedNavigationHeading from 0 toward the live
+    // heading, baked into each canvas draw so pins always point down during the transition.
     const targetHeading = normalizeDegrees(state.compassHeading);
-    if (!state.headingUpEverEntered) {
-      // The very first activation this session: headingUpActive() already held off until a
-      // trusted heading existed, so there is nothing to animate from -- just show it. Without
-      // this, the reveal itself (which happens before calibration finishes) was immediately
-      // followed by a 0-to-heading spin the user never asked for and had not moved to cause.
+    state.renderedNavigationHeading = 0;
+    if (prefersReducedMotion()) {
       state.renderedNavigationHeading = targetHeading;
-      state.headingUpEverEntered = true;
-    } else {
-      // A later (re-)activation -- e.g. selecting a new destination -- animate
-      // renderedNavigationHeading from north-up (0) toward the current compass heading, baked
-      // into each canvas draw so pins always point down during the transition.
-      state.renderedNavigationHeading = 0;
-      if (Math.abs(shortestCompassDelta(0, targetHeading)) > 0.5) {
-        state.headingUpEntryAnim = {
-          from: 0,
-          to: targetHeading,
-          startTime: performance.now(),
-          duration: safeDuration,
-        };
-      }
+    } else if (Math.abs(shortestCompassDelta(0, targetHeading)) > 0.5) {
+      entryAnim = beginHeadingUpEntry(0, targetHeading, safeDuration);
     }
   }
   // assumeInspectorOpen: a caller that has just expanded the panel (a followed link) fits against its
@@ -6574,15 +6593,47 @@ function animateToHeadingUpNavigationViewport(durationMs = HEADING_UP_NAV_ANIMAT
   const userPoint = state.userLocation.point;
   // The selected place itself is what must stay visible (a path has no single point, so its own points do).
   const keepPlace = selectedCompassTarget() && selectedCompassTarget().point ? selectedCompassTarget().point : null;
-  moveCamera({
+  // One continuous move: the camera takes as long as the turn (or longer), and the turn takes as long as the
+  // camera if moveCamera stretched a big zoom.
+  const started = moveCamera({
     scale: targetScale,
     tx: focus.x - userPoint.x * targetScale,
     ty: focusY - userPoint.y * targetScale,
-  }, safeDuration, undefined, {
+  }, entryAnim ? entryAnim.duration : safeDuration, undefined, {
     deliberate: Boolean(options.deliberate), pivotWorldPoint: userPoint,
     keepOnScreenPoints: keepPlace ? [keepPlace] : selectedNavigationTargetPoints(),
     keepOnScreenPrimary: keepPlace, keepOnScreenRect: focusRect,
   });
+  if (entryAnim && started !== "ignored" && state.viewportAnimationTo != null) {
+    entryAnim.duration = Math.max(entryAnim.duration, state.viewportAnimationDuration);
+  }
+}
+
+// The duration of a heading ease for a turn of `angleDegrees`: the floor for a small turn, the full
+// HEADING_UP_ENTRY_ANIMATION_MS for a half-turn, never shorter than `minMs`.
+function headingUpEntryDurationMs(angleDegrees, minMs = 0) {
+  const share = clamp(Math.abs(angleDegrees) / 180, 0, 1);
+  const ms = HEADING_UP_ENTRY_MIN_ANIMATION_MS + (HEADING_UP_ENTRY_ANIMATION_MS - HEADING_UP_ENTRY_MIN_ANIMATION_MS) * share;
+  return Math.round(Math.max(ms, minMs));
+}
+
+// Starts the ease of renderedNavigationHeading from `from` to the live compass heading (prepareCanvasForDraw
+// advances it). `to` is only the heading at the start: every frame targets the live state.compassHeading.
+function beginHeadingUpEntry(from, to, minMs = 0) {
+  const delta = shortestCompassDelta(from, to);
+  state.headingUpEntryAnim = {
+    from,
+    to,
+    delta,
+    startTime: performance.now(),
+    duration: headingUpEntryDurationMs(delta, minMs),
+  };
+  return state.headingUpEntryAnim;
+}
+
+// Gentle at both ends (smootherstep): a cinematic start and landing rather than cubic's abrupt peak.
+function headingUpEntryEase(progress) {
+  return progress * progress * progress * (progress * (progress * 6 - 15) + 10);
 }
 
 function prepareCanvasForDraw() {
@@ -6628,36 +6679,33 @@ function prepareCanvasForDraw() {
       state.headingUpEntryAnim = null;
       state.renderedNavigationHeading = state.freePanHeading;
     } else if (state.headingUpEntryAnim != null) {
-      const elapsed = performance.now() - state.headingUpEntryAnim.startTime;
-      const progress = Math.min(1, elapsed / state.headingUpEntryAnim.duration);
-      const eased = progress < 0.5
-        ? 4 * progress * progress * progress
-        : 1 - Math.pow(-2 * progress + 2, 3) / 2;
-      const delta = shortestCompassDelta(state.headingUpEntryAnim.from, state.headingUpEntryAnim.to);
-      state.renderedNavigationHeading = normalizeDegrees(state.headingUpEntryAnim.from + delta * eased);
+      const anim = state.headingUpEntryAnim;
+      const progress = Math.min(1, (performance.now() - anim.startTime) / anim.duration);
+      // Aim at the live heading each frame (the user may still be turning), from the fixed start, so the
+      // landing frame is exactly the live heading and never steps. The turn's direction is kept stable
+      // if the live heading crosses the half-turn point.
+      let delta = shortestCompassDelta(anim.from, state.compassHeading);
+      if (delta - anim.delta > 180) delta -= 360;
+      else if (delta - anim.delta < -180) delta += 360;
+      anim.delta = delta;
       if (progress >= 1) {
         state.headingUpEntryAnim = null;
         state.renderedNavigationHeading = normalizeDegrees(state.compassHeading);
       } else {
+        state.renderedNavigationHeading = normalizeDegrees(anim.from + delta * headingUpEntryEase(progress));
         requestDraw();
       }
-    } else if (state.renderedNavigationHeading === null && !selectedNavigationHeadingUpActive()) {
+    } else if (state.renderedNavigationHeading === null) {
+      // Heading-up (re-)activation, including the first trusted compass heading of the session (the selected-
+      // place camera move is started by alignHeadingUpNavigationViewport; this keeps the turn eased even when
+      // that was held off):
+      // ease in from the north-up map that was on screen to the current heading (a snap with reduced motion).
       const targetHeading = normalizeDegrees(state.compassHeading);
-      if (!state.headingUpEverEntered) {
-        // The very first activation this session -- see the matching comment in
-        // animateToHeadingUpNavigationViewport. Show the trusted heading directly rather than
-        // spinning in from north.
-        state.renderedNavigationHeading = targetHeading;
-        state.headingUpEverEntered = true;
-      } else if (Math.abs(shortestCompassDelta(0, targetHeading)) > 0.5) {
-        // Nearby heading-up re-activation: animate in from north-up to current heading
+      if (beginSelectedHeadingUpEntry()) {
+        requestDraw();
+      } else if (!prefersReducedMotion() && Math.abs(shortestCompassDelta(0, targetHeading)) > 0.5) {
         state.renderedNavigationHeading = 0;
-        state.headingUpEntryAnim = {
-          from: 0,
-          to: targetHeading,
-          startTime: performance.now(),
-          duration: 500,
-        };
+        beginHeadingUpEntry(0, targetHeading);
         requestDraw();
       } else {
         state.renderedNavigationHeading = targetHeading;
@@ -6668,6 +6716,7 @@ function prepareCanvasForDraw() {
   } else {
     state.renderedNavigationHeading = null;
     state.headingUpEntryAnim = null;
+    state.headingUpEntryFitPending = false;
   }
   // The draw that follows projects every main-canvas point through this angle; record it so
   // later overlay-only frames can tell whether the terrain still matches (tiltRenderStale).

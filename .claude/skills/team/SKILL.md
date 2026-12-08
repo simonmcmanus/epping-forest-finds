@@ -177,6 +177,13 @@ E2E, visual, builds, Netlify, `Inspect final PR head` and `Claude PR review`) gr
 head. The two review jobs run on drafts on every push, so the final-head review is part of the gate,
 not a post-ready step. Never mark ready while local reviews, local verification or draft-run CI are open.
 
+**Specialist reviews are the lead's call, never a gate by themselves.** Only the reviews the lead
+selected under section 3 count as "local reviews". A specialist the lead judged unnecessary is recorded
+as `not selected` with a one-line reason (in the PR's `Specialist review` table or the sticky comment)
+and is closed, not outstanding. "Specialist reviews haven't been run" is never a blocker: if the lead
+decided none (or only some) were needed, the gate is satisfied once the selected ones are done, so mark
+the PR ready. Only a specialist the lead selected and has not yet run, or one with open findings, blocks.
+
 "Ready" therefore means the local gate plus all draft-run CI green on the exact head; the human check
 is separate: the owner applies the `verified` label to the exact head, and that (with the agent's APPROVE
 on that head) arms auto-merge (`.github/workflows/auto-merge.yml`, which arms auto-merge or merges directly
@@ -321,7 +328,8 @@ comment (the recorded outcome), and base staleness against current `main`. Class
 
 - satisfied: the sticky `<!-- ready-gate -->` comment records a head SHA equal to the CURRENT head (an
   older SHA does not count) and records local
-  review and verification complete with no open findings and the PR description reconciled with the
+  review and verification complete (specialists recorded `not selected` count as complete; never treat
+  an unrun specialist the lead did not select as a blocker) with no open findings and the PR description reconciled with the
   Visual review block, draft-run CI is green (section 5) on that head, and base staleness is recorded
   and decided (or the base is current). `actionable`
   takes precedence if both classes match. The sweep may mark ready (`update_pull_request`

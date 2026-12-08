@@ -114,11 +114,20 @@ async function denyGeolocationUnlessGranted(page) {
  * spec/agents.md on a contended CI runner. Waiting for every icon already requested to finish
  * loading (success or error) before the final draw removes that race instead of outrunning it
  * with a longer timeout.
+ *
+ * The final draw also forgets the label side and pin grouping carried over from earlier frames
+ * (see the comment in the body), so the resting map is the same however the camera got there.
  */
 async function settleMapIconsAndDraw(page) {
   await page.evaluate(async () => {
     stopViewportAnimation();
     state.emojiScaleAnimated = zoomEmojiScaleTarget();
+    // Frame-to-frame memory (the side the "You" label last sat on, which pins were last grouped)
+    // exists to stop pins and labels flickering while the map moves. It also makes the resting
+    // picture depend on exactly which frames were drawn on the way there, which varies run to run.
+    // Start the final draw from a clean slate so it depends only on where the camera ended up.
+    _userLabelSide = "right";
+    resetMarkerGroupMemory();
     draw();
     await Promise.all(
       [...mapImageCache.values()].map((img) =>

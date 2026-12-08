@@ -2264,7 +2264,7 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-contributions { margin-top: 16px; }
 .community-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .community-hero { padding: 16px; border-radius: var(--c-radius); border: var(--c-hairline); background: linear-gradient(180deg, #f5faf4, #fff 70%); box-shadow: var(--c-lift); }
-.community-rank-card { display: flex; align-items: center; gap: 14px; }
+.community-rank-card { display: flex; align-items: flex-start; gap: 14px; }
 .community-rank-icon { flex-shrink: 0; display: grid; }
 .community-rank-text p { margin: 0; }
 .community-rank { font-size: 1.15rem; color: var(--ink); }
