@@ -283,10 +283,17 @@ function renderAppUpdateStatus() {
   }
 }
 
+// The red dot is drawn by CSS only, so the Settings button also says an update is waiting by name.
+function flagSettingsToggleUpdate() {
+  if (!els.settingsToggle) return;
+  els.settingsToggle.classList.add("has-update");
+  els.settingsToggle.setAttribute("aria-label", "Settings, update available");
+}
+
 function _markSwUpdateAvailable(waiting) {
   if (waiting) state.swWaiting = waiting;
   state.swUpdateAvailable = true;
-  if (els.settingsToggle) els.settingsToggle.classList.add("has-update");
+  flagSettingsToggleUpdate();
   setAppUpdateStatus("ready");
   refreshSettingsVersionDisplay();
   showUpdateBanner();
@@ -863,7 +870,7 @@ function setupBackgroundDataSync() {
 // on the next load, so flag it the same way a pending app update is flagged.
 function _markDataUpdateAvailable() {
   state.dataUpdateAvailable = true;
-  if (els.settingsToggle) els.settingsToggle.classList.add("has-update");
+  flagSettingsToggleUpdate();
   refreshSettingsVersionDisplay();
   if (!state.swWaiting || state.swUpdateAvailable) showUpdateBanner();
 }

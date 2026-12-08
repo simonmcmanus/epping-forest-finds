@@ -468,6 +468,7 @@ globalThis.__forestFindsTest = {
   escapeHtml,
   loadJsonWithin,
   fetchMapData,
+  _markDataUpdateAvailable,
   requestPersistentStorage,
   cowEndpointUrl,
   cowCenterForRequest,
@@ -6360,6 +6361,30 @@ test("a place download whose connection stalls before any headers is abandoned a
   } finally {
     app.swapGlobalFunction("fetch", realFetch);
     app.swapGlobalFunction("AbortController", realAbortController);
+  }
+});
+
+test("the Settings button is named as having an update waiting, not just drawn with a red dot", () => {
+  const attrs = {};
+  const classes = new Set();
+  const toggle = {
+    classList: { add: (name) => classes.add(name), remove: (name) => classes.delete(name), contains: (name) => classes.has(name) },
+    setAttribute: (name, value) => { attrs[name] = String(value); },
+    getAttribute: (name) => (name in attrs ? attrs[name] : null),
+  };
+  const realToggle = app.els.settingsToggle;
+  app.els.settingsToggle = toggle;
+  const realBanner = app.swapGlobalFunction("showUpdateBanner", () => {});
+  const realVersion = app.swapGlobalFunction("refreshSettingsVersionDisplay", () => {});
+  try {
+    app._markDataUpdateAvailable();
+    assert.ok(toggle.classList.contains("has-update"));
+    assert.equal(toggle.getAttribute("aria-label"), "Settings, update available");
+  } finally {
+    app.swapGlobalFunction("showUpdateBanner", realBanner);
+    app.swapGlobalFunction("refreshSettingsVersionDisplay", realVersion);
+    app.els.settingsToggle = realToggle;
+    app.state.dataUpdateAvailable = false;
   }
 });
 
