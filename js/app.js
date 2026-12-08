@@ -411,6 +411,7 @@ const state = {
   navigationHeadingUp: false,
   renderedNavigationHeading: null,
   radarConeHeading: null, // world bearing the flat radar cone was last painted at (it fades out from there when the heading is lost)
+  chromeDrivenLastFrame: false, // the last drawn frame wrote the arrows from the drawn heading (prepareCanvasForDraw)
   radarConeAlpha: 1, // strength it was last painted at (1 live; fading while the map eases to north-up)
   headingUpEntryAnim: null,
   headingUpEntryFitPending: false, // the first heading arrived mid camera move: the first fit after it lands animates once
@@ -6806,7 +6807,9 @@ function dropCompassHeading() {
   state.renderedNavigationHeading = from;
   state.headingUpEntryAnim = {
     from, to: 0, delta, exit: true,
-    coneHeading0: state.radarConeHeading, coneAlpha0: state.radarConeAlpha,
+    // The cone faces what is on screen (a CSS-spun flat map is ahead of the last draw), or none if it was not painted.
+    coneHeading0: Number.isFinite(state.radarConeHeading) ? (spunByCss ? from : state.radarConeHeading) : null,
+    coneAlpha0: state.radarConeAlpha,
     startTime: performance.now(),
     duration: headingUpEntryDurationMs(delta),
   };
@@ -6849,7 +6852,9 @@ function consumePendingHeadingUpEntryFit() {
 }
 
 function prepareCanvasForDraw() {
-  const chromeWasDriven = chromeFollowsDrawnHeading();
+  // Whether the previous frame drove the chrome, kept as state so a path that drops the ease between frames (a free
+  // pan clears it) still gets the one frame that lands the arrows on their north-up bearings.
+  const chromeWasDriven = state.chromeDrivenLastFrame === true;
   // Before anything reads the position this frame: walk state.userLocation along the glide
   // set up by the last GPS fix (ingestLocationFix), so the camera, the fit, the route head
   // and the You marker all move together rather than stepping once a second.
@@ -6964,10 +6969,12 @@ function prepareCanvasForDraw() {
   state.renderedTiltRotateXDeg = tiltRotateXDeg();
   // The arrows follow the heading just drawn, once per frame (and on the landing frame, when the ease has just
   // cleared, so they land on their north-up bearings in the same frame as the map).
-  if (chromeWasDriven || chromeFollowsDrawnHeading()) {
+  const chromeDriven = chromeFollowsDrawnHeading();
+  if (chromeWasDriven || chromeDriven) {
     updateOverviewDirectionArrows();
     updateCompassOverlay();
   }
+  state.chromeDrivenLastFrame = chromeDriven;
 }
 
 function updateHeadingUpCanvasRotationTransform() {

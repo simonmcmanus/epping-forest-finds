@@ -3707,7 +3707,12 @@ function drawUserRadarOverlay(ctx, toScreen = worldToScreenForOverlay) {
   // isDefault: see drawUser's own comment -- the device's real heading pointing out of a
   // High Beach stand-in the reader isn't actually standing at would be its own false signal,
   // not just a mislabelled dot.
-  if (!state.userLocation || state.userLocation.isDefault || !state.userInMapArea) return;
+  if (!state.userLocation || state.userLocation.isDefault || !state.userInMapArea) {
+    // Not painted at all: a later loss must not fade a cone from stale values.
+    state.radarConeAlpha = 1;
+    state.radarConeHeading = null;
+    return;
+  }
   // While the map eases back to north-up (or back out of it) the cone follows the drawn heading and fades.
   const ease = typeof radarConeEase === "function" ? radarConeEase() : null;
   if (!ease && !Number.isFinite(state.compassHeading)) return;
@@ -3760,7 +3765,12 @@ function drawUserRadarOverlay(ctx, toScreen = worldToScreenForOverlay) {
 // projectCanvasPoint (same math the pins use) rather than relying on CSS rotateX, which
 // produces a visually ambiguous fin shape for simple geometric arcs.
 function drawUserRadarOverlayTilted(ctx) {
-  if (!state.userLocation || state.userLocation.isDefault || !state.userInMapArea) return;
+  if (!state.userLocation || state.userLocation.isDefault || !state.userInMapArea) {
+    // Not painted at all: a later loss must not fade a cone from stale values.
+    state.radarConeAlpha = 1;
+    state.radarConeHeading = null;
+    return;
+  }
   if (typeof tiltActive !== "function" || !tiltActive()) return;
   if (typeof projectCanvasPoint !== "function") return;
   // With no heading there is nothing for the cone to point along, so it is only drawn with a live heading or
