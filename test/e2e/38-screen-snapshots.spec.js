@@ -152,7 +152,7 @@ test("snapshot: map setup modal over Nearby", async ({ page }) => {
   await expect(page).toHaveScreenshot("map-setup.png", { fullPage: false });
 });
 
-test("snapshot: map setup over Nearby after Not now", async ({ page }) => {
+test("snapshot: map setup modal over Nearby after Not now", async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.removeItem("ff-track-v1");
     localStorage.removeItem("ff-cookie-consent");
@@ -422,4 +422,16 @@ test.describe("Free-panned map snapshot", () => {
     await settle(page);
     await expect(page).toHaveScreenshot("map-free-pan-3d.png", { fullPage: false });
   });
+});
+
+test("snapshot: map setup category step with a chip turned off", async ({ page }) => {
+  await setup(page);
+  await page.locator("#filterToggle").click();
+  await page.getByRole("button", { name: "Review each category" }).click();
+  await expect(page.getByRole("heading", { name: "Nature" })).toBeVisible();
+  const chip = page.locator('.onboarding-chip[data-key="trees"]');
+  await chip.click();
+  await expect(chip).toHaveAttribute("aria-pressed", "false");
+  await waitForUiToSettle(page);
+  await expect(page).toHaveScreenshot("map-setup-category-chip-off.png", { fullPage: false });
 });

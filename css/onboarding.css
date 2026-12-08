@@ -424,8 +424,8 @@
   padding: 0 10px;
   border-radius: 20px;
   /* Selected: a solid forest fill with white text and a visible tick (colour is not the only cue). */
-  border: 1px solid var(--tree-dark, #265b40);
-  background: var(--tree-dark, #265b40);
+  border: 1px solid var(--verified-green);
+  background: var(--verified-green);
   color: #fff;
   font-size: 0.85rem;
   font-weight: 800;
@@ -460,11 +460,13 @@
   opacity: 0;
 }
 
-/* Unselected: plain white with a neutral grey border and muted text, no tick. */
+/* Unselected: plain white with muted text and no tick. The border is a mid grey that clears 3:1 on white
+   (WCAG 1.4.11), so the chip's edge is visible without colour alone. */
 .onboarding-chip.off {
+  --chip-off-border: #7d8891;
   background: #fff;
-  border-color: #b1bbc5;
-  color: #5b6770;
+  border-color: var(--chip-off-border);
+  color: var(--muted);
   font-weight: 700;
 }
 

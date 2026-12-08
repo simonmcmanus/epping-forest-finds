@@ -166,8 +166,10 @@ test.describe("Onboarding", () => {
         };
         const a = lum(cs.backgroundColor);
         const b = lum(cs.color);
+        const edge = lum(cs.borderTopColor);
         return {
           bg: cs.backgroundColor,
+          edgeOnWhite: 1.05 / (edge + 0.05),
           fillLuminance: a,
           whiteOnFill: 1.05 / (a + 0.05),
           contrast: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05),
@@ -185,8 +187,34 @@ test.describe("Onboarding", () => {
       expect(off.fillLuminance).toBeGreaterThan(0.9);
       expect(off.contrast).toBeGreaterThanOrEqual(4.5);
       expect(on.bg).not.toBe(off.bg);
+      // The unselected chip's border is a visible boundary against the white panel (WCAG 1.4.11, 3:1).
+      expect(off.edgeOnWhite).toBeGreaterThanOrEqual(3);
       // Selected is the strongly filled one: a dark fill that white text clears AA on.
       expect(on.whiteOnFill).toBeGreaterThanOrEqual(4.5);
+    });
+
+    test("Map setup group tiles show the whole label and count on a narrow phone", async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto("/nearby");
+      await page.locator("#consentBannerDecline").click();
+      await page.locator("#filterToggle").click();
+      const dialog = page.getByRole("dialog", { name: "Set up Epping Forest Finds" });
+      const tiles = dialog.locator(".onboarding-selection-item");
+      await expect(tiles.first()).toBeVisible();
+      const results = await tiles.evaluateAll((els) => els.map((el) => {
+        const read = (sel) => {
+          const n = el.querySelector(sel);
+          return { text: n.textContent.trim(), clipped: n.scrollWidth > n.clientWidth + 1, size: parseFloat(getComputedStyle(n).fontSize) };
+        };
+        return { label: read(".onboarding-selection-item-label"), count: read(".onboarding-selection-item-group") };
+      }));
+      expect(results.length).toBeGreaterThanOrEqual(4);
+      for (const r of results) {
+        expect(r.label.clipped).toBe(false);
+        expect(r.count.clipped).toBe(false);
+        expect(r.count.text).toMatch(/^\d+ of \d+ shown$/);
+        expect(r.count.size).toBeGreaterThanOrEqual(10);
+      }
     });
 
     test("the Location is off notice steps aside while Map setup is open", async ({ page }) => {
