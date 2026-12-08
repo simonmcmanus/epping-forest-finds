@@ -60,7 +60,7 @@ PR receives a repair push. The lead never selects or skips it. It is not a delta
 whole aggregate diff against base, every changed file, Standards and Spec conformance, and
 security/data regressions. The CI reviewer it replaces did the same on every push. Its receipt (head
 SHA, base SHA, changed files reviewed out of the changed-file count, `complete`, open findings) goes in
-the sticky ready-gate comment. A receipt for an earlier head never satisfies the gate. Specialists stay
+the sticky ready-gate comment. Post the receipt as a PR comment containing `<!-- local-review-receipt: <head sha> -->` and the line `complete: true`; `ready-gate.yml` checks for that comment on the head and returns the PR to draft without it. A receipt for an earlier head never satisfies the gate. Specialists stay
 risk-selected on top of it.
 
 ## Review invalidation

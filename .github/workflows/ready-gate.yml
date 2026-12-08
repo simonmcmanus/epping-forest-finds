@@ -9,6 +9,8 @@ name: Ready gate guard
 # writes with HTTP 403. The comment is best effort: once the PR is back in draft
 # the job must not go red, so a failed comment becomes a warning and the
 # blockers are written to the job summary instead.
+# It also requires the local reviewer receipt for the head (a PR comment with
+# `<!-- local-review-receipt: <sha> -->` and `complete: true`).
 # This is a guard on the lead's gate, not a replacement for it: the lead still
 # evaluates the gate before marking ready. It never approves, labels or merges.
 # It runs on pull_request, not pull_request_target: every pull_request_target run
@@ -83,6 +85,17 @@ jobs:
             if [ "$open" = "0" ] || [ "$(date +%s)" -ge "$deadline" ]; then break; fi
             sleep 30
           done
+          # The local reviewer's receipt for this exact head must be on the PR, as a
+          # comment with the marker below and "complete: true". The lead posts it, so
+          # this checks presence, not authorship; a receipt for an earlier head does
+          # not count. An unreadable comment list counts as missing (fail closed).
+          receipt_marker="<!-- local-review-receipt: $HEAD_SHA -->"
+          receipt=$(gh api "repos/$REPO/issues/$PR_NUMBER/comments" --paginate 2>/dev/null |
+            jq -s --arg m "$receipt_marker" '[.[][] | select((.body // "") | contains($m) and contains("complete: true"))] | length' 2>/dev/null) || receipt=0
+          if [ "$receipt" = "0" ]; then
+            result=$(jq --arg b "Local reviewer receipt missing for $HEAD_SHA (post the receipt comment with complete: true)" \
+              '.ok = false | .blockers += [$b]' <<<"$result")
+          fi
           if [ "$(jq -r .ok <<<"$result")" = "true" ]; then
             echo "::notice::Required checks are green on $HEAD_SHA."
             exit 0

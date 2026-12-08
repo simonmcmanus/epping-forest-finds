@@ -8,11 +8,11 @@ workflow merges a PR. The owner merges by hand.
 1. **Local review, mandatory on every head.** The lead freezes the aggregate head and runs the
    `reviewer` agent on the whole diff (`.claude/agents/reviewer.md`, "Coverage every head must have").
    Its receipt (head SHA, base SHA, changed files reviewed out of the changed-file count, `complete`,
-   open findings) goes in the sticky ready-gate comment. Risk-selected specialists run on top of it. See
+   open findings) is posted as a PR comment containing `<!-- local-review-receipt: <head sha> -->` and `complete: true`. Risk-selected specialists run on top of it. See
    `docs/agents/review-contract.md`, "Mandatory local review".
 2. **Local CI validation before every push.** The lead runs the checks CI would run (unit, E2E and
    `snapshot:` specs for the changed journeys) locally, then pushes. Draft pushes run no CI.
-3. **Mark ready.** Once local review and local validation are complete, the PR is marked ready.
+3. **Mark ready.** `ready-gate.yml` returns the PR to draft unless that receipt is on the head. Once local review and local validation are complete, the PR is marked ready.
 4. **CI on the ready head.** `.github/workflows/ci.yml` triggers on `ready_for_review` and on every
    push to a ready PR. Its unit, E2E and visual-snapshot jobs skip while the PR is a draft.
 5. **Ready gate.** `.github/workflows/ready-gate.yml` runs on `ready_for_review`. It waits for the

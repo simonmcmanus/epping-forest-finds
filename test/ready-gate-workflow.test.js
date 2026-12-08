@@ -86,7 +86,8 @@ case "$2" in
   repos/*/commits/*/check-runs*) cat "$FAKE_DIR/fixtures/check-runs.jsonl" ;;
   repos/*/issues/*/comments)
     if [ -n "\${FAKE_FAIL_COMMENT-}" ]; then echo "gh: Resource not accessible by integration (HTTP 403)" >&2; exit 1; fi
-    echo '{"id":1}' ;;
+    # POST (comment) carries -F; the GET lists the PR's comments from the fixture.
+    case " $* " in *" -F "*) echo '{"id":1}' ;; *) cat "$FAKE_DIR/fixtures/comments.json" ;; esac ;;
   *) echo "fake gh: unexpected call $*" >&2; exit 98 ;;
 esac
 `;
@@ -100,7 +101,11 @@ const OPEN = GREEN
   .map(run => run.name === 'E2E tests (mobile, shard 1)' ? {...run, conclusion: 'failure'} : run);
 const OPEN_BLOCKERS = ['Visual snapshots (desktop + mobile) is missing', 'E2E tests (mobile, shard 1) concluded failure'];
 
-function runStep({runs = OPEN, pr = {}, failGraphql = false, failComment = false} = {}) {
+// The lead's receipt for the head, as a PR comment. Tests can omit it or aim it at another head.
+const receiptFor = (sha, body = 'complete: true') =>
+  ({id: 9, body: `<!-- local-review-receipt: ${sha} -->\n\nReviewer: ${body}`});
+
+function runStep({runs = OPEN, pr = {}, failGraphql = false, failComment = false, comments = [receiptFor(HEAD_SHA)]} = {}) {
   const {env, script} = loadStep();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ready-gate-workflow-'));
   try {
@@ -111,6 +116,7 @@ function runStep({runs = OPEN, pr = {}, failGraphql = false, failComment = false
     fs.mkdirSync(fixtures);
     fs.writeFileSync(path.join(bin, 'gh'), FAKE_GH, {mode: 0o755});
     fs.writeFileSync(path.join(fixtures, 'pr.json'), JSON.stringify({state: 'open', draft: false, head: {sha: HEAD_SHA}, node_id: NODE_ID, ...pr}));
+    fs.writeFileSync(path.join(fixtures, 'comments.json'), JSON.stringify(comments));
     fs.writeFileSync(path.join(fixtures, 'check-runs.jsonl'), runs.map(run => JSON.stringify(run)).join('\n') + '\n');
     fs.writeFileSync(path.join(dir, 'step.sh'), script);
     const summary = path.join(dir, 'summary.md');
@@ -144,7 +150,7 @@ function runStep({runs = OPEN, pr = {}, failGraphql = false, failComment = false
       summary: read(summary),
       commentBody: read(path.join(dir, 'comment-body.md')),
       graphql: calls.filter(call => call.args[1] === 'graphql'),
-      comments: calls.filter(call => /\/issues\/\d+\/comments$/.test(call.args[1] || '')),
+      comments: calls.filter(call => /\/issues\/\d+\/comments$/.test(call.args[1] || '') && call.args.includes('-F')),
       checkRunReads: calls.filter(call => /\/check-runs/.test(call.args[1] || '')),
     };
   } finally {
@@ -213,4 +219,30 @@ test('a PR that is already a draft or closed is left alone without reading check
     assert.equal(res.graphql.length, 0);
     assert.equal(res.comments.length, 0);
   }
+});
+
+test('green checks without the local reviewer receipt return the PR to draft', () => {
+  const res = runStep({runs: GREEN, comments: []});
+  assert.equal(res.status, 0, res.stderr);
+  assert.equal(res.graphql.length, 1);
+  assert.match(res.commentBody, /Local reviewer receipt missing for abc123def456/);
+});
+
+test('a receipt for an earlier head does not count', () => {
+  const res = runStep({runs: GREEN, comments: [receiptFor('0ld0ld0ld0ld')]});
+  assert.equal(res.graphql.length, 1);
+  assert.match(res.commentBody, /Local reviewer receipt missing/);
+});
+
+test('a receipt not marked complete does not count', () => {
+  const res = runStep({runs: GREEN, comments: [receiptFor(HEAD_SHA, 'complete: false')]});
+  assert.equal(res.graphql.length, 1);
+  assert.match(res.commentBody, /Local reviewer receipt missing/);
+});
+
+test('green checks with the receipt for this head leave the PR ready', () => {
+  const res = runStep({runs: GREEN});
+  assert.equal(res.status, 0, res.stderr);
+  assert.equal(res.graphql.length, 0);
+  assert.equal(res.comments.length, 0);
 });
