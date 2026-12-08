@@ -1,7 +1,5 @@
 // Walking-radius is a continuous minutes value (both the Settings slider and the Nearby
-// view's pinch gesture set it directly -- neither snaps to a fixed stop anymore). These
-// remaining "steps" are only tick-mark/label suggestions shown on the Settings slider.
-const WALKING_RADIUS_PRESET_MINUTES = [1, 2, 5, 10, 15, 20, 30];
+// view's pinch gesture set it directly -- neither snaps to a fixed stop anymore).
 
 // The floor's fallback when there is nothing real to measure against -- not a limit on how far
 // in the user can go. A highlighted location closer than a minute's walk lowers the floor all

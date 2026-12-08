@@ -1159,7 +1159,7 @@ bare records list:
 
 ### Secondary Screens (Search, Filter, Settings, Report)
 
-Settings groups preferences into rounded cards with a tinted walking-radius card, tree-reminder switch, About & updates, Account, and Privacy. Walking-time preset buttons only offer reachable radii and use the same live map/list updates as the slider; their pressed state follows slider changes. Controls support keyboard focus and touch targets of at least 44px; existing consent, cookie, account, copy-ID, offline and scoped-refresh actions remain available.
+Settings groups preferences into rounded cards with a tinted walking-radius card, tree-reminder switch, About & updates, Account, and Privacy. The walking radius is set by the slider alone (no preset buttons or tick marks). Controls support keyboard focus and touch targets of at least 44px; existing consent, cookie, account, copy-ID, offline and scoped-refresh actions remain available.
 
 Search, Settings, and Report share identical navigation behaviour, gated by the shared `secondaryScreenActive()` helper (`state.searchScreenOpen || state.selected?.type === "settings" || state.selected?.type === "report"`). Map setup is a modal over Nearby and does not participate in this secondary-screen state. Where the points below say "all three", Search is the third and behaves the same — except for its highlighted set and its camera, which fits only its own matches (see "Search's camera and highlighting" below):
 

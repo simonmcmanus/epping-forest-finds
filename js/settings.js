@@ -126,22 +126,6 @@ function settingsFormHtml() {
   // A floor below a minute means something is close enough to be worth the finer step.
   const stepMinutes = floorMinutes < 1 ? WALKING_RADIUS_FINE_STEP_MINUTES : WALKING_RADIUS_STEP_MINUTES;
   const sliderValue = clamp(minutes, floorMinutes, WALKING_RADIUS_MAX_MINUTES);
-  // Reused for the datalist's <option> grid (the slider's real, browser-enforced snap points)
-  // and for the decorative tick marks below the track, which only mirror that grid visually --
-  // native range+datalist tick rendering is lost entirely once appearance:none re-skins the
-  // track and thumb (see .walk-radius-range), so the preset stops need their own markup to be
-  // seen at all.
-  const reachablePresets = WALKING_RADIUS_PRESET_MINUTES.filter(
-    (m) => m >= floorMinutes && m <= WALKING_RADIUS_MAX_MINUTES
-  );
-  const ticks = reachablePresets.map((m) => `<option value="${m}"></option>`).join("");
-  const trackSpan = WALKING_RADIUS_MAX_MINUTES - floorMinutes;
-  const tickMarks = reachablePresets
-    .map((m) => {
-      const pct = trackSpan > 0 ? ((m - floorMinutes) / trackSpan) * 100 : 0;
-      return `<span class="walk-radius-tick" style="left:${pct.toFixed(2)}%"></span>`;
-    })
-    .join("");
   return `<div class="settings-form">
     <p class="settings-intro">A little more you. Make Forest Finds fit the way you explore.</p>
     <section class="settings-section settings-walking">
@@ -152,14 +136,11 @@ function settingsFormHtml() {
           <span class="walk-radius-track-wrap">
             <input type="range" id="settingsWalkMins" class="walk-radius-range"
               min="${floorMinutes}" max="${WALKING_RADIUS_MAX_MINUTES}" step="${stepMinutes}"
-              value="${sliderValue}" list="walkRadiusTicks" aria-valuetext="${formatWalkingRadius(sliderValue)}">
-            <span class="walk-radius-ticks" aria-hidden="true">${tickMarks}</span>
+              value="${sliderValue}" aria-valuetext="${formatWalkingRadius(sliderValue)}">
           </span>
           <span class="walk-radius-value" id="settingsWalkMinsValue" aria-hidden="true">${formatWalkingRadius(sliderValue)}</span>
         </span>
-        <datalist id="walkRadiusTicks">${ticks}</datalist>
       </label>
-      <div class="settings-presets" role="group" aria-label="Walking time presets">${reachablePresets.map((m) => `<button type="button" class="settings-btn" data-walk-minutes="${m}" aria-pressed="${sliderValue === m}">${formatWalkingRadius(m)}</button>`).join("")}</div>
       <p class="source-note walk-radius-floor-note" id="settingsWalkMinsFloorNote" aria-live="polite" hidden>This is as close as it gets — nothing closer to show nearby.</p>
     </section>
     <section class="settings-section" id="settingsAccount">
@@ -305,22 +286,12 @@ function bindSettingsHandlers() {
       const label = formatWalkingRadius(value);
       if (valueLabel) valueLabel.textContent = label;
       range.setAttribute("aria-valuetext", label);
-      document.querySelectorAll("[data-walk-minutes]").forEach((button) => {
-        button.setAttribute("aria-pressed", String(Number(button.dataset.walkMinutes) === value));
-      });
       // Revealed only by the person's own move to the floor; opening Settings never shows it.
       if (floorNote) floorNote.hidden = value > floorMinutes;
       applyWalkingRadiusChange(value, { animate: false });
     });
     range.addEventListener("change", () => {
       refreshNearbyRadiusView();
-    });
-    document.querySelectorAll("[data-walk-minutes]").forEach((button) => {
-      button.addEventListener("click", () => {
-        range.value = button.dataset.walkMinutes;
-        range.dispatchEvent(new Event("input", { bubbles: true }));
-        range.dispatchEvent(new Event("change", { bubbles: true }));
-      });
     });
   }
 
