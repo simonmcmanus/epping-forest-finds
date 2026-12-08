@@ -1,8 +1,10 @@
 name: CI
 
 on:
+  # Draft pushes run no CI: the lead validates the same checks locally before
+  # pushing, and CI runs once the PR is marked ready (ready_for_review).
   pull_request:
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
   # Manual "Run workflow" button. The weekly-ledger workflow no longer needs
@@ -24,11 +26,11 @@ concurrency:
 
 jobs:
   claude-review-model:
-    # Runs automatically on every push, including drafts, so no manual step is
-    # needed to start the review gate.
+    # Runs on every push to a ready PR. Drafts run no CI (see the trigger note above).
     name: Inspect final PR head
     if: >-
       github.event_name == 'pull_request' &&
+      github.event.pull_request.draft == false &&
       github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -275,6 +277,7 @@ jobs:
     needs: claude-review-model
     if: >-
       always() && github.event_name == 'pull_request' &&
+      github.event.pull_request.draft == false &&
       github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -404,6 +407,7 @@ jobs:
 
   unit:
     name: Unit tests
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -421,6 +425,7 @@ jobs:
       - run: npm test
 
   e2e:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     # One Playwright project per runner, rather than both on one. A GitHub-hosted runner has
     # 2 vCPUs; running the whole suite on a single one meant 4 workers sharing them, which
     # starved the app's boot-and-draw cycle and failed whole spec files in `beforeEach`. Two
@@ -481,6 +486,7 @@ jobs:
           retention-days: 14
 
   visual-snapshots:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     # The "snapshot: ..." tests only (see the `e2e` job above for everything else), as their
     # own check so a pixel-diff shows up as "Visual snapshots (desktop + mobile)" rather than muddying
     # "E2E tests" -- the two have very different reliability characteristics and a failure in

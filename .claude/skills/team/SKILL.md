@@ -113,6 +113,11 @@ and report open findings. A code change is not verified merely because a model c
 
 ## 4. Verify the aggregate head
 
+Before every push, drafts included, the lead runs locally the checks CI would run on the head: the full
+unit pass (`npm test`), the E2E and `snapshot:` specs covering the changed journeys and screens, and the
+review inputs. Draft pushes run no CI (`.github/workflows/ci.yml` skips drafts), so these local runs are
+the only test evidence until the PR is marked ready. Do not push a head that fails them just to see CI.
+
 The `test-runner` audits the scenario plan and receipts and runs missing/invalid checks. Reuse checks
 only when exact SHA, clean tree, dependencies, environment, command and generated/server inputs
 match. Do not blindly rerun valid identical commands. A filtered unit run is never the full unit
@@ -132,7 +137,7 @@ compare CI-to-CI, rerun only the failed jobs at most once per head, file or upda
 ## 5. One push and PR per reviewed batch
 
 Once the batch is implemented and applicable local checks pass, push from the lead and open one
-draft PR automatically, without asking the user, so the preview deploys. Opening that draft is part of
+draft PR automatically, without asking the user, so the preview deploys. Draft pushes are for preview testing only and run no CI; the local checks in section 4 are the evidence until the PR is marked ready. Opening that draft is part of
 the batch, not a separate request. Title it exactly with the batch title from section 1 (the branch slug
 and session title come from the same words). Do not push partial items just to get CI. Keep pushing
 repairs to that draft (each round batched into one push). Include one consolidated verification
@@ -176,11 +181,11 @@ completion event, or records a hand-off to the section 7 sweep that is actually 
 (scheduled task id or loop). If no sweep is scheduled, stay in the session or record "no sweep
 scheduled; needs human follow-up" in the sticky comment. An all-green draft with no recorded outcome is not a valid end state.
 
-The ready gate is the local gate plus draft-run CI: no open blockers/majors from local reviewers on
-the aggregate head, required local verification complete, and every CI job that runs on drafts (unit,
+The ready gate is local review plus CI on the ready head: no open blockers/majors from local reviewers on
+the aggregate head, required local verification complete, and every CI job that runs once the PR is ready (unit,
 E2E, visual, Netlify, `Inspect final PR head` and `Claude PR review`) green on the exact
-head. The native build (`native-build.yml`) is manual-only while it is disabled, so it is not part of the draft gate. The two review jobs run on drafts on every push, so the final-head review is part of the gate,
-not a post-ready step. Never mark ready while local reviews, local verification or draft-run CI are open.
+head. The native build (`native-build.yml`) is manual-only while it is disabled, so it is not part of the draft gate. The two review jobs run on every push to a ready PR, so the final-head review is part of the gate,
+not a post-ready step. Mark ready only when local review and local CI validation are complete; CI then runs on that head and `ready-gate.yml` waits for it. Never mark ready while local reviews or local verification are open.
 
 **Specialist reviews are the lead's call, never a gate by themselves.** Only the reviews the lead
 selected under section 3 count as "local reviews". A specialist the lead judged unnecessary is recorded
@@ -222,7 +227,7 @@ PR body rule: any description you write or rewrite keeps the template's `Special
 users see or do. The lead applies it to its own PRs and re-checks it after a repair round whose delta
 changes what users see. Issue-agent PRs get it from their `Review risk:` line.
 
-**Green** (defined here once) means the latest attempt of every required draft-run job on the exact
+**Green** (defined here once) means the latest attempt of every required CI job on the exact
 current head SHA is `success`, and, if an earlier attempt of that job failed or was cancelled, the PR
 records the earlier run URL and the rerun result. If a test failed, the record must also carry the
 first-failure signature, the `Flaky test:` issue link and the lead's dependency reason why the failing
@@ -250,7 +255,7 @@ batch's repair push and moves the head, so rerun affected local review/verificat
 before marking ready, or state why existing evidence still applies. A merge conflict goes to the lead
 as a repair batch. Only the lead calls it; the sweep and steward never do.
 
-The final-head review (`Inspect final PR head` / `Claude PR review`) runs on the draft and is the
+The final-head review (`Inspect final PR head` / `Claude PR review`) runs on each push to a ready PR and is the
 independent check before ready. If it reports blockers/majors, run a repair round and keep pushing
 repairs. Each new head re-runs it, so a ready PR that is repaired is again pending until it is green on
 the new head. Re-draft is not available through the GitHub MCP tools in cloud sessions, so a PR that
