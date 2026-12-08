@@ -416,7 +416,8 @@ test.describe("Overview / Nearby screen", () => {
     test("the inspector back arrow appears once the Nearby view is moved, and undoes the move", async ({ page }) => {
       await setup(page);
       await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
-      await expect(page.locator("#inspectorBack")).toBeDisabled();
+      // On the first screen there is nothing to go back to, so Back is not drawn at all.
+      await expect(page.locator("#inspectorBack")).toBeHidden();
 
       const originalAnchor = await page.evaluate(() => {
         const origin = nearbyOrigin();

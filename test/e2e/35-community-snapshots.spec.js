@@ -62,6 +62,38 @@ test.describe("Community screen snapshots", () => {
     await expect(page).toHaveScreenshot("community-signed-out.png", { fullPage: false });
   });
 
+  test("signed out, signing in is the filled primary button and backing up with a code is a plain, borderless disclosure", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await mockCommunity(page, { me: { signedIn: false } });
+    await setup(page, "/community");
+    const signIn = page.getByRole("link", { name: "Sign in to take your stars with you" });
+    const backup = page.locator(".community-recover summary");
+    await expect(signIn).toBeVisible();
+    await expect(backup).toBeVisible();
+    const look = async (locator) => locator.evaluate((el) => {
+      const own = getComputedStyle(el);
+      const box = getComputedStyle(el.closest("details") || el);
+      return { background: own.backgroundColor, height: el.getBoundingClientRect().height, border: parseFloat(box.borderTopWidth) + parseFloat(box.borderLeftWidth) };
+    });
+    const primary = await look(signIn);
+    const secondary = await look(backup);
+    expect(primary.background, "the sign-in button is filled").not.toBe("rgba(0, 0, 0, 0)");
+    expect(primary.height, "a full-size tap target").toBeGreaterThanOrEqual(44);
+    expect(secondary.border, "the disclosure has no box").toBe(0);
+    expect(secondary.background).toBe("rgba(0, 0, 0, 0)");
+  });
+
+  test("snapshot: community screen, signed out, backup with a code open", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await mockCommunity(page, { me: { signedIn: false } });
+    await setup(page, "/community");
+    await page.locator(".community-recover summary").click();
+    await expect(page.locator("#communityRestoreInput")).toBeVisible();
+    await page.locator("#communityRestoreInput").scrollIntoViewIfNeeded();
+    await settle(page);
+    await expect(page).toHaveScreenshot("community-signed-out-backup-open.png", { fullPage: false });
+  });
+
   test("a Community screen with no stars shows the hero star's centre muted, and gold once there are stars", async ({ page }) => {
     const fill = () => page.locator(".community-points-big-star").evaluate((el) => getComputedStyle(el).fill);
     await page.clock.setFixedTime(FROZEN_NOW);
@@ -461,6 +493,14 @@ test.describe("Community screen snapshots", () => {
 
 // Every Nearby row clue state, shown as the clue's own row so the name, the clue and the row layout all show.
 test.describe("Nearby row clue snapshots", () => {
+  // The cue is held back for someone with no stars and no reports yet (see the "brand-new person" test); these
+  // tests are about a walker who has taken part, so they start with a star.
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => {
+      if (!localStorage.getItem("ff-community-score-v1")) localStorage.setItem("ff-community-score-v1", JSON.stringify({ points: 1, verified: 1, confirmed: 0, generatedAt: 1 }));
+    });
+  });
+
   const treeKey = `tree:${FIXTURE_TREE.recordNumber}`;
   const mine = (status) => ({ id: "a", status, ts: Date.now() });
 
@@ -673,6 +713,14 @@ test.describe("Nearby row clue snapshots", () => {
 // The reward a Nearby row plays after a tree check, frozen part-way through so the picture does not depend on
 // timing. Reached the way a walker reaches it: the tree's screen, then Verify or a problem report.
 test.describe("Nearby row reward snapshots", () => {
+  // The cue is held back for someone with no stars and no reports yet (see the "brand-new person" test); these
+  // tests are about a walker who has taken part, so they start with a star.
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => {
+      if (!localStorage.getItem("ff-community-score-v1")) localStorage.setItem("ff-community-score-v1", JSON.stringify({ points: 1, verified: 1, confirmed: 0, generatedAt: 1 }));
+    });
+  });
+
   // The frame is a paused animation, so motion must be on (the project default is reduced motion).
   test.use({ contextOptions: { reducedMotion: "no-preference" } });
   const ROW = `.nearest-item[data-overview-type="tree"][data-overview-key="${FIXTURE_TREE.hashKey}"]`;

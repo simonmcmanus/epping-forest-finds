@@ -743,7 +743,7 @@ function communityPayoutKind(target) {
 const COMMUNITY_REACH_HYSTERESIS_METRES = 15;
 
 function communityHighValueFreshMemo() {
-  return { enabled: null, local: null, adventure: null, kinds: new WeakMap(), openKinds: new WeakMap(), hasFix: false, lat: 0, lon: 0, radius: -1 };
+  return { enabled: null, local: null, adventure: null, newUser: null, kinds: new WeakMap(), openKinds: new WeakMap(), hasFix: false, lat: 0, lon: 0, radius: -1 };
 }
 let communityHighValueMemo = communityHighValueFreshMemo();
 
@@ -796,7 +796,7 @@ function communityHighValueKindForTarget(target, place, openCard = false) {
     }
   }
   const entries = communityOverlay.entries;
-  return communityHighValueKind({
+  const kind = communityHighValueKind({
     enabled: true,
     target,
     loaded: communityOverlay.generatedAt > 0,
@@ -804,6 +804,16 @@ function communityHighValueKindForTarget(target, place, openCard = false) {
     reported: Boolean(memo.local[target]),
     inReach,
   });
+  // A brand-new walker (no points, no reports on this device) would see "Not checked yet" on every row and pin: the cue
+  // is held back there until they have taken part. The tree's own card (no place, or the open card) still explains it.
+  if (kind === "unchecked" && place !== undefined && !openCard) {
+    if (memo.newUser === null) {
+      const score = communityReadScore();
+      memo.newUser = Object.keys(memo.local).length === 0 && !(score && score.points > 0);
+    }
+    if (memo.newUser) return "";
+  }
+  return kind;
 }
 
 // "unchecked", "second" or "" for a register tree, by identity.
@@ -2147,6 +2157,7 @@ async function communityRefreshScore(force = true) {
     if (!response.ok) return;
     const score = await response.json();
     localStorage.setItem(communityScoped(COMMUNITY_SCORE_KEY), JSON.stringify(score));
+    communityHighValueChanged();
     communityPointsHudSync();
   } catch {}
 }
@@ -3733,7 +3744,7 @@ function communityRenderAccount(account, note = "") {
   line.hidden = Boolean(account && account.signedIn);
   line.innerHTML = account && account.signedIn
     ? ""
-    : (Native.isNative ? "" : `<a href="/api/auth/login?return=/community">Sign in to take your ${POINTS_CURRENCY.plural} with you</a>`);
+    : (Native.isNative ? "" : `<a class="community-signin-button" href="/api/auth/login?return=/community">Sign in to take your ${POINTS_CURRENCY.plural} with you</a>`);
   recover.hidden = Boolean(account && account.signedIn);
 }
 

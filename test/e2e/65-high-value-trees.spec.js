@@ -186,6 +186,14 @@ const roles = (picks) => ({
 });
 
 test.describe("High-value trees on the map", () => {
+  // The cue is held back for someone with no stars and no reports yet (see the "brand-new person" test); these
+  // tests are about a walker who has taken part, so they start with a star.
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => {
+      if (!localStorage.getItem("ff-community-score-v1")) localStorage.setItem("ff-community-score-v1", JSON.stringify({ points: 1, verified: 1, confirmed: 0, generatedAt: 1 }));
+    });
+  });
+
   test("a never-checked tree and a verified-once tree glow, a confirmed tree does not", async ({ page }) => {
     const { picks, keys, plain } = await openScene(page, { entries: roles });
     await expect.poll(async () => (await goldGain(page, keys, plain))[0]).toBeGreaterThan(GLOW_GAIN);
@@ -318,6 +326,14 @@ test.describe("High-value trees on the map", () => {
 });
 
 test.describe("High-value trees in the Nearby list", () => {
+  // The cue is held back for someone with no stars and no reports yet (see the "brand-new person" test); these
+  // tests are about a walker who has taken part, so they start with a star.
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => {
+      if (!localStorage.getItem("ff-community-score-v1")) localStorage.setItem("ff-community-score-v1", JSON.stringify({ points: 1, verified: 1, confirmed: 0, generatedAt: 1 }));
+    });
+  });
+
   const rowOf = (page, key) => page.locator(`.nearest-item[data-overview-type="tree"][data-overview-key="${key}"]`);
 
   // The first four tree rows, nearest first, as { key, target }.
@@ -350,6 +366,30 @@ test.describe("High-value trees in the Nearby list", () => {
   const edge = (row) => row.evaluate((el) => {
     const style = getComputedStyle(el, "::before");
     return style.content === "none" ? null : { color: style.borderTopColor, thin: parseFloat(style.borderTopWidth) >= 1 && parseFloat(style.borderTopWidth) <= 2, glow: style.boxShadow !== "none" };
+  });
+
+  test("a brand-new person sees no Not-checked-yet cue on Nearby rows or a gold edge, while Needs a second check stays", async ({ page }) => {
+    await page.addInitScript(() => { localStorage.removeItem("ff-community-score-v1"); localStorage.removeItem("ff-community-local-v1"); });
+    const overlay = await mockOverlay(page);
+    await setup(page, "/nearby");
+    const rows = await firstFiveRows(page);
+    overlay.entries = { [rows[1].target]: { s: "verified", n: 1, t: 1 } };
+    overlay.available = true;
+    await page.evaluate(() => communityLoadOverlay());
+    await expect(rowOf(page, rows[1].key).locator(".nearest-community-slot")).toContainText("Needs a second check");
+    const never = rowOf(page, rows[0].key);
+    await expect(never.locator(".nearest-community-slot")).not.toContainText("Not checked yet");
+    await expect(never).not.toHaveClass(/is-high-value/);
+    await expect(page.getByRole("button", { name: /Not checked yet/ })).toHaveCount(0);
+  });
+
+  test("a person with a star sees Not checked yet again on a never-checked tree", async ({ page }) => {
+    const overlay = await mockOverlay(page);
+    await setup(page, "/nearby");
+    const rows = await firstFiveRows(page);
+    overlay.available = true;
+    await page.evaluate(() => communityLoadOverlay());
+    await expect(rowOf(page, rows[0].key).locator(".nearest-community-slot")).toContainText("Not checked yet");
   });
 
   test("rows for a never-checked and a verified-once tree carry a gold edge and say so, a confirmed one does not", async ({ page }) => {
