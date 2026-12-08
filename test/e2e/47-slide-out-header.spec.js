@@ -24,6 +24,7 @@ const readHeader = () => {
     paddingTop: s.paddingTop,
     paddingBottom: s.paddingBottom,
     gap: s.gap,
+    borderBottom: s.borderBottomColor,
     h2Size: getComputedStyle(h2).fontSize,
   };
 };
@@ -38,6 +39,7 @@ test.describe("Screen slide-out header", () => {
   for (const [label, route, selector] of [
     ["a tree record", `/nearby#tree=${FIXTURE_TREE.hashKey}`, ".tree-detail"],
     ["a place record", PLACE.route, ".place-detail"],
+    ["the Nearby list with its filter rail", "/nearby", ".filter-rail"],
   ]) {
     test(`leaving ${label} keeps the incoming Settings header in its own styling while the old screen slides out`, async ({ page }) => {
       await setup(page, route);
