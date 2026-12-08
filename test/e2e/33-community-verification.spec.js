@@ -1870,6 +1870,18 @@ test.describe("Reported clue on Nearby list rows", () => {
     await expect(page.locator("#communityThanks")).toHaveCount(0);
   });
 
+  test("a tree you reported as moved earlier shows the resting amber ring on its Nearby row, with no reward", async ({ page }) => {
+    await seedLocal(page, { [`tree:${FIXTURE_TREE.recordNumber}`]: { id: "a", status: "MOVED", ts: Date.now() } });
+    await setup(page, "/nearby");
+    await standAtTree(page);
+    const row = treeRow(page);
+    await expect(row.locator(CLUE)).toContainText("Problem reported by you");
+    await expect(row).toHaveClass(/is-reported/);
+    await expect(row).not.toHaveClass(/is-verified|is-just-/);
+    await expectRestingRing(row, RESTING_AMBER);
+    await expect(page.locator("#communityThanks")).toHaveCount(0);
+  });
+
   test("a place you reported closed earlier shows the resting amber ring on its Nearby row", async ({ page }) => {
     await seedLocal(page, { [`place:id:${PLACE.id}`]: { id: "p", status: "CLOSED", ts: Date.now() } });
     await setup(page, "/nearby");
