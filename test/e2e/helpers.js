@@ -117,8 +117,19 @@ async function denyGeolocationUnlessGranted(page) {
  *
  * The final draw also forgets the label side and pin grouping carried over from earlier frames
  * (see the comment in the body), so the resting map is the same however the camera got there.
+ *
+ * A selected place's route comes from the lazily built routing graph (`ensureRoutingGraph`, js/loader.js).
+ * Until it lands the walk chip shows the straight-line figure and no route line is drawn, and when it lands it
+ * refits the camera, which the freeze below would stop mid-move. So the graph (started here if no draw has yet)
+ * and the refit it triggers are waited out first.
  */
 async function settleMapIconsAndDraw(page) {
+  await page.waitForFunction(() => {
+    if (typeof state === "undefined" || !state.selected || typeof canGuideToPlaces !== "function" || !canGuideToPlaces() || state.routingGraphReady) return true;
+    ensureRoutingGraph();
+    return false;
+  });
+  await waitForViewportToSettle(page);
   await page.evaluate(async () => {
     stopViewportAnimation();
     state.emojiScaleAnimated = zoomEmojiScaleTarget();
