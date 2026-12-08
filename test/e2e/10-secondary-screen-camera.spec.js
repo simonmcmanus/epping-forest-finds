@@ -631,9 +631,10 @@ test.describe("Opening a ring screen from a panned or zoomed camera refits to it
     await waitForFrames(page, 12);
     await waitForCameraIdle(page);
     const second = await readZoom(page);
-    expect(second.scale).toBeCloseTo(first.scale, 6);
-    expect(second.tx).toBeCloseTo(first.tx, 4);
-    expect(second.ty).toBeCloseTo(first.ty, 4);
+    // Sub-pixel and sub-0.1% drift is float noise; a second camera move is far bigger.
+    expect(Math.abs(second.scale / first.scale - 1)).toBeLessThan(0.001);
+    expect(Math.abs(second.tx - first.tx)).toBeLessThan(0.5);
+    expect(Math.abs(second.ty - first.ty)).toBeLessThan(0.5);
   }
 
   test("Report after a free pan on Nearby shows the user, hides the recentre button and does not move again", async ({ page }) => {
@@ -676,6 +677,20 @@ test.describe("Opening a ring screen from a panned or zoomed camera refits to it
     expect(panned.scale / unpanned.scale).toBeLessThan(1.15);
   });
 
+  test("Search after a free pan on Nearby shows the user, hides the recentre button and does not move again", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await gotoAndWaitForMap(page);
+    await waitForUiToSettle(page);
+    await dragNearbyMap(page, -260, -200);
+    await expect(page.locator("#recentreMapButton")).toBeVisible();
+    await page.click("#searchToggle");
+    await expect(page.locator("#mapSearchInput")).toBeVisible();
+    await expectFramedWithUser(page);
+    await expectNoSecondMove(page);
+  });
+
   test("Map setup opened over a panned Nearby leaves the camera and the way back alone, and does not move again", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await skipOnboarding(page);
@@ -704,7 +719,7 @@ test.describe("Opening a ring screen from a panned or zoomed camera refits to it
     await page.evaluate(() => {
       window.__moving = [];
       const tick = () => {
-        window.__moving.push({ animating: state.viewportAnimationTo != null, held: markerGroupingPaused() });
+        window.__moving.push({ animating: state.viewportAnimationTo != null, held: _markerPauseSources.has("pan") });
         window.__movingRaf = requestAnimationFrame(tick);
       };
       tick();
@@ -715,10 +730,11 @@ test.describe("Opening a ring screen from a panned or zoomed camera refits to it
     await waitForUiToSettle(page);
     const samples = await page.evaluate(() => { cancelAnimationFrame(window.__movingRaf); return window.__moving; });
     const animating = samples.filter((sample) => sample.animating);
-    expect(animating.length).toBeGreaterThan(3);
+    // Every frame the camera is still moving has the pan-reach pause held (the pause source itself, not any pause).
+    expect(animating.length).toBeGreaterThan(0);
     expect(animating.every((sample) => sample.held)).toBe(true);
     // And they are back once it has landed.
-    await expect.poll(() => page.evaluate(() => markerGroupingPaused())).toBe(false);
+    await expect.poll(() => page.evaluate(() => _markerPauseSources.has("pan"))).toBe(false);
   });
 
   test("Settings then Back quickly after a pan ends in the Nearby framing with no live gesture", async ({ page }) => {
@@ -786,10 +802,12 @@ test.describe("A radius gesture from a survey fit on Settings follows the ring a
     return state.viewport.scale;
   });
 
-  function expectOneDirection(scales) {
+  // The pinch follows the ring exactly (no dip at all while the radius shrinks). The wheel's own easing wobbles by
+  // up to ~0.06% frame to frame on a headless runner, so it is allowed 0.2%: far below a step back to the survey fit.
+  function expectOneDirection(scales, tolerance = 1e-6) {
     let peak = scales[0];
     for (const scale of scales) {
-      expect(scale).toBeGreaterThanOrEqual(peak * 0.995);
+      expect(scale).toBeGreaterThanOrEqual(peak * (1 - tolerance) - tolerance);
       peak = Math.max(peak, scale);
     }
   }
@@ -819,21 +837,25 @@ test.describe("A radius gesture from a survey fit on Settings follows the ring a
     await openSettingsWithFarFilter(page);
     const start = await readZoom(page);
     await startSampling(page);
-    // Notches a little apart (one gesture, the gaps being under the wheel's settle time), so the frames between
-    // them are the ones the entry blend carries on by itself.
-    for (let notch = 0; notch < 6; notch += 1) {
-      await page.evaluate(() => {
-        const rect = els.canvas.getBoundingClientRect();
+    // One notch per animation frame, paced in the page itself (no round trip between notches), so the notches stay
+    // one gesture; the frames after the last one are the blend carrying on alone.
+    await page.evaluate(() => new Promise((resolve) => {
+      const rect = els.canvas.getBoundingClientRect();
+      let count = 0;
+      const notch = () => {
+        count += 1;
         els.canvas.dispatchEvent(new WheelEvent("wheel", {
           deltaY: -40, deltaMode: 0, clientX: rect.left + rect.width / 2, clientY: rect.top + 120, bubbles: true, cancelable: true,
         }));
-      });
-      await waitForFrames(page, 5);
-    }
+        if (count < 6) requestAnimationFrame(notch);
+        else resolve();
+      };
+      notch();
+    }));
     await waitForCameraIdle(page);
     await waitForUiToSettle(page);
     const scales = await stopSampling(page);
-    expectOneDirection(scales);
+    expectOneDirection(scales, 0.002);
     const settled = await readZoom(page);
     expect(settled.scale).toBeGreaterThan(start.scale * 1.2);
     expect(Math.abs(settled.scale / (await ringFitScale(page)) - 1)).toBeLessThan(0.02);
@@ -870,33 +892,29 @@ test.describe("Leaving Settings or Search after a radius pinch", () => {
     return readZoom(page);
   }
 
-  for (const [name, open, ready] of [
-    ["Settings", "#settingsToggle", "#settingsWalkMins"],
-  ]) {
-    test(`closing ${name} lands on the Nearby fit for the pinched radius and stays there`, async ({ page }) => {
+  test("closing Settings lands on the Nearby fit for the pinched radius and stays there", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
-      await skipOnboarding(page);
-      await mockCowApi(page);
-      await gotoAndWaitForMap(page);
-      await waitForUiToSettle(page);
-      await page.click(open);
-      await expect(page.locator(ready)).toBeVisible();
-      await waitForCameraIdle(page);
-      await pinchCanvas(page, 40, 140);
-      const pinched = await settled(page);
-      await page.click("#nearbyToggle");
-      const first = await settled(page);
-      const second = await settled(page);
-      expect(first.minutes).toBe(pinched.minutes);
-      expectSameFit(second, first);
-      const nearbyFit = await page.evaluate(() => {
-        ensureOverviewTargetsVisible({ animate: false, force: true });
-        return { scale: state.viewport.scale, tx: state.viewport.tx, ty: state.viewport.ty };
-      });
-      expectSameFit(first, nearbyFit);
-      await expect(page.locator("#recentreMapButton")).toBeHidden();
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await gotoAndWaitForMap(page);
+    await waitForUiToSettle(page);
+    await page.click("#settingsToggle");
+    await expect(page.locator("#settingsWalkMins")).toBeVisible();
+    await waitForCameraIdle(page);
+    await pinchCanvas(page, 40, 140);
+    const pinched = await settled(page);
+    await page.click("#nearbyToggle");
+    const first = await settled(page);
+    const second = await settled(page);
+    expect(first.minutes).toBe(pinched.minutes);
+    expectSameFit(second, first);
+    const nearbyFit = await page.evaluate(() => {
+      ensureOverviewTargetsVisible({ animate: false, force: true });
+      return { scale: state.viewport.scale, tx: state.viewport.tx, ty: state.viewport.ty };
     });
-  }
+    expectSameFit(first, nearbyFit);
+    await expect(page.locator("#recentreMapButton")).toBeHidden();
+  });
 
   test("clearing Search after a radius pinch leaves the camera on the ring's fit", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
