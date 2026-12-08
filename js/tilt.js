@@ -316,7 +316,7 @@ function tiltRotatedHeadingOffset(worldPoint) {
 // lower bound is exactly TILT_BETA_THRESHOLD (where tiltActive() itself flips), influence
 // is already 0 right as tilt deactivates, so leaving 3D still eases smoothly with no jump.
 function tiltInfluence() {
-  if (!state.map3dEnabled || !headingUpActive()) return 0;
+  if (!state.map3dEnabled || !headingUpRendered()) return 0;
   return clamp((state.tiltBetaSmoothed - TILT_BETA_THRESHOLD) / (TILT_BETA_MAX - TILT_BETA_THRESHOLD), 0, 1);
 }
 

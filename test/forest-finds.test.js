@@ -911,6 +911,7 @@ globalThis.__forestFindsTest = {
   reattachCompassListeners,
   compassSensorStalled,
   recoverStalledCompass,
+  dropCompassHeading,
   hasMovedSinceBackgrounding,
   pauseBackgroundedTracking,
   orientationHeadingSource,
@@ -5380,6 +5381,73 @@ test("the heading ease keeps turning the same way when the live heading crosses 
   app.prepareCanvasForDraw();
   assert.equal(app.state.headingUpEntryAnim, null);
   assert.equal(app.state.renderedNavigationHeading, 190, "lands on the live heading");
+});
+
+test("losing the heading eases the drawn heading to north the short way and lands on a north-up map", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.compassHeading = 300;
+  app.state.renderedNavigationHeading = 300;
+  app.dropCompassHeading();
+
+  const anim = app.state.headingUpEntryAnim;
+  assert.ok(anim && anim.exit, "the map eases back rather than snapping");
+  assert.equal(anim.duration, app.headingUpEntryDurationMs(60), "same duration rule as the entry ease");
+  assert.equal(app.navigationMapRotationDegrees(), -300, "drawn at the heading it had");
+  anim.startTime = app.performance.now() - anim.duration / 2;
+  app.prepareCanvasForDraw();
+  const midway = app.state.renderedNavigationHeading;
+  assert.ok(midway > 300 && midway < 360, `turns on towards north the short way (${midway})`);
+  assert.ok(Math.abs(app.navigationMapRotationDegrees() + midway) < 1e-9, "the projection follows the drawn heading");
+  assert.ok(app.tiltInfluence() >= 0, "tilt reads the drawn heading while it eases");
+  anim.startTime -= anim.duration;
+  app.prepareCanvasForDraw();
+  assert.equal(app.state.headingUpEntryAnim, null);
+  assert.equal(app.state.renderedNavigationHeading, null);
+  assert.equal(app.navigationMapRotationDegrees(), 0, "north-up once landed");
+});
+
+test("the behind-the-user cull follows the drawn heading while the map eases back to north-up", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.compassHeading = 180;
+  app.state.renderedNavigationHeading = 180;
+  app.dropCompassHeading();
+  const origin = app.cameraOriginPoint() || app.state.userLocation.point;
+  const north = { x: origin.x, y: origin.y - 100 };
+  assert.ok(app.tiltRotatedHeadingOffset(north) > 0, "north is still behind on the map as drawn, facing south");
+  app.state.headingUpEntryAnim.startTime -= app.state.headingUpEntryAnim.duration + 1;
+  app.prepareCanvasForDraw();
+  assert.ok(app.tiltRotatedHeadingOffset(north) < 0, "ahead once the map is north-up");
+});
+
+test("a heading returning mid-ease continues from the drawn heading to the new one without a step", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.compassHeading = 120;
+  app.state.renderedNavigationHeading = 120;
+  app.dropCompassHeading();
+  app.state.headingUpEntryAnim.startTime = app.performance.now() - app.state.headingUpEntryAnim.duration / 2;
+  app.prepareCanvasForDraw();
+  const drawn = app.state.renderedNavigationHeading;
+  assert.ok(drawn < 120 && drawn > 0);
+  app.state.compassHeading = 200;
+  app.prepareCanvasForDraw();
+  assert.ok(Math.abs(app.state.renderedNavigationHeading - drawn) < 0.1, "no step as the heading returns");
+  assert.ok(app.state.headingUpEntryAnim && !app.state.headingUpEntryAnim.exit, "now an entry ease to the live heading");
+  app.state.headingUpEntryAnim.startTime -= app.state.headingUpEntryAnim.duration + 1;
+  app.prepareCanvasForDraw();
+  assert.equal(app.state.renderedNavigationHeading, 200);
+});
+
+test("losing the heading with nothing drawn at it leaves nothing to ease", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.compassHeading = 120;
+  app.state.renderedNavigationHeading = null;
+  app.dropCompassHeading();
+  assert.equal(app.state.headingUpEntryAnim, null);
+  assert.equal(app.state.renderedNavigationHeading, null);
 });
 
 test("the behind-the-user cull follows the drawn heading while the map eases into heading-up", () => {
@@ -13017,7 +13085,9 @@ test("recoverStalledCompass drops a stale heading and sends the next readings ba
 
   assert.equal(app.state.compassHeading, null, "a heading we can no longer trust must not keep rotating the map");
   assert.equal(app.state.compassHeadingTarget, null);
-  assert.equal(app.state.renderedNavigationHeading, null);
+  // The map is on screen at that heading, so it eases back to north-up (prepareCanvasForDraw) rather than snapping.
+  assert.equal(app.state.renderedNavigationHeading, 90, "still drawn at the heading it eases back from");
+  assert.ok(app.state.headingUpEntryAnim && app.state.headingUpEntryAnim.exit, "an ease back to north-up has begun");
   assert.equal(app.state.compassCalibrationStartedAt, null, "calibration should be reset so new readings are re-gated");
   assert.equal(app.state.compassCalibrationSamples.length, 0);
 });
@@ -13163,7 +13233,7 @@ test("recoverStalledCompass still drops the heading once the walker has actually
   app.recoverStalledCompass(now);
 
   assert.equal(app.state.compassHeading, null, "a real relocation makes the old heading untrustworthy");
-  assert.equal(app.state.renderedNavigationHeading, null);
+  assert.ok(app.state.headingUpEntryAnim && app.state.headingUpEntryAnim.exit, "the map eases back to north-up rather than snapping");
 });
 
 test("a beta-only orientation event restarts the smoothing loop so 3D keeps responding", () => {

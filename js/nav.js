@@ -3789,11 +3789,7 @@ function goToInitialView(updateHash = true, { enterAnimated = true } = {}) {
       ? Infinity
       : (performance.now() - state.compassLastEventAt);
     if (compassAge > 5000) {
-      state.compassHeading = null;
-      state.compassHeadingTarget = null;
-      state.nearbyListHeading = null;
-      state.renderedNavigationHeading = null;
-      state.headingUpEntryAnim = null;
+      dropCompassHeading();
       if (typeof resetCompassCalibration === "function") resetCompassCalibration();
     }
   }

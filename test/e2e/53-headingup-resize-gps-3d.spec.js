@@ -37,7 +37,7 @@ async function startTrace(page) {
       window.__frames.push({
         heading: state.renderedNavigationHeading, t: performance.now(),
         origin: (() => { const o = rawWorldToScreen(cameraOriginPoint()); return { x: o.x, y: o.y }; })(),
-        live: state.compassHeading, easing: state.headingUpEntryAnim != null,
+        live: state.compassHeading, easing: state.headingUpEntryAnim != null, rotation: navigationMapRotationDegrees(),
         ease: state.headingUpEntryAnim ? { from: state.headingUpEntryAnim.from, startTime: state.headingUpEntryAnim.startTime, duration: state.headingUpEntryAnim.duration } : null,
         scale: state.viewport.scale, tx: state.viewport.tx, ty: state.viewport.ty,
       });
@@ -123,10 +123,10 @@ const landedHeading = (page) => page.waitForFunction(
  * in about a second is the fastest the entry ease goes), so a slow frame on a busy 3D draw is not mistaken for
  * a snap, while a one-frame jump to the heading is.
  */
-function expectSmoothTurn(frames, label) {
+function expectSmoothTurn(frames, label, from = 0) {
   const drawn = frames.filter((f) => Number.isFinite(f.heading));
   expect(drawn.length, `${label}: the map was drawn at a heading`).toBeGreaterThan(0);
-  let previous = { heading: 0, t: drawn[0].t - 16 };
+  let previous = { heading: from, t: drawn[0].t - 16 };
   let previousGap = 16;
   for (const f of drawn) {
     const step = Math.abs(((f.heading - previous.heading + 540) % 360) - 180);
@@ -159,6 +159,102 @@ test("the first compass heading of the session turns the map in smoothly instead
     expect(Math.abs(frames[i].scale / frames[i - 1].scale - 1), "the zoom does not jump as the heading arrives").toBeLessThan(Math.max(0.03, 0.001 * gap));
     expect(Math.hypot(frames[i].origin.x - frames[i - 1].origin.x, frames[i].origin.y - frames[i - 1].origin.y),
       "the You marker's pivot does not jump as the heading arrives").toBeLessThan(Math.max(12, 0.1 * gap));
+  }
+});
+
+/**
+ * The compass heading is lost for real: the sensor has gone stale and the walker has moved since the app was
+ * backgrounded, so recoverStalledCompass drops it (the same path as a relocation).
+ */
+async function loseHeading(page) {
+  await page.evaluate(() => {
+    clearInterval(window.__keepCompassFresh);
+    const staleAt = performance.now() - (COMPASS_STALE_MS + 1000);
+    state.compassLastEventAt = staleAt;
+    state.orientationLastEventAt = staleAt;
+    state.backgroundedUserLocation = { latitude: state.userLocation.latitude - 0.0018, longitude: state.userLocation.longitude };
+    recoverStalledCompass();
+    requestDraw();
+  });
+}
+
+const backToNorthUp = (page) => page.waitForFunction(
+  () => state.renderedNavigationHeading == null && state.headingUpEntryAnim == null && !Number.isFinite(state.compassHeading),
+  null, { polling: "raf", timeout: 10000 },
+);
+
+test("losing the compass heading eases the map back to north-up instead of snapping to it", async ({ page }) => {
+  await setup(page, "/nearby");
+  await enter3d(page, { heading: 130 });
+  await startTrace(page);
+  await loseHeading(page);
+  await backToNorthUp(page);
+  await waitForFrames(page, 6);
+  const { frames } = await stopTrace(page);
+  const shown = expectSmoothTurn(frames, "heading lost", 130);
+  expect(new Set(shown.map((h) => Math.round(h))).size, "it passes through several intermediate headings").toBeGreaterThan(5);
+  for (let i = 1; i < shown.length; i += 1) expect(shown[i], "the turn back never doubles back").toBeLessThanOrEqual(shown[i - 1] + 0.01);
+  expect(shown[shown.length - 1], "lands on north").toBeLessThan(2);
+  const eased = frames.filter((f) => Number.isFinite(f.heading) && f.easing && f.live == null);
+  expect(eased.length, "the map was drawn easing out").toBeGreaterThan(3);
+  for (const f of eased) {
+    const angle = Math.abs(((f.rotation + f.heading + 540) % 360) - 180);
+    expect(angle, "the projection rotates by the drawn heading while it eases out").toBeLessThan(0.01);
+  }
+  expect(await page.evaluate(() => navigationMapRotationDegrees()), "north-up once landed").toBe(0);
+  expect(await page.evaluate(() => state.headingUpEntryAnim), "nothing is left animating").toBeNull();
+});
+
+test("with reduced motion losing the compass heading turns the map north-up with no spin", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await setup(page, "/nearby");
+  await enter3d(page, { heading: 130 });
+  await startTrace(page);
+  await loseHeading(page);
+  await backToNorthUp(page);
+  await waitForFrames(page, 6);
+  const { frames } = await stopTrace(page);
+  for (const f of frames.filter((fr) => Number.isFinite(fr.heading))) expect(Math.abs(f.heading - 130), "never turns through other headings").toBeLessThan(1);
+});
+
+test("a heading returning while the map eases back to north-up carries on from the drawn heading to the new one", async ({ page }) => {
+  await setup(page, "/nearby");
+  await enter3d(page, { heading: 130 });
+  await startTrace(page);
+  await loseHeading(page);
+  await page.waitForFunction(() => state.headingUpEntryAnim != null && state.renderedNavigationHeading < 100, null, { polling: "raf", timeout: 5000 });
+  await trustHeading(page, 40);
+  await landedHeading(page);
+  await waitForFrames(page, 4);
+  const { frames } = await stopTrace(page);
+  const shown = expectSmoothTurn(frames, "heading back mid-ease", 130);
+  expect(Math.abs(shown[shown.length - 1] - 40), "lands on the new live heading").toBeLessThan(1);
+  expect(Math.min(...shown), "it never went on to north").toBeGreaterThan(20);
+});
+
+test("with a place selected, losing the heading eases the map to north-up with the camera gliding, no zoom or pivot jump", async ({ page }) => {
+  await setup(page, "/nearby");
+  await enter3d(page, { heading: 70 });
+  await page.evaluate(() => { ensureRoutingGraph(); });
+  await page.waitForFunction(() => state.routingGraphReady === true, null, { timeout: 30000 });
+  await selectPlace(page);
+  await waitForUiToSettle(page);
+  await waitForCameraStill(page);
+  await startTrace(page);
+  await loseHeading(page);
+  await backToNorthUp(page);
+  await waitForFrames(page, 6);
+  await waitForUiToSettle(page);
+  await waitForCameraStill(page);
+  const { frames } = await stopTrace(page);
+  const shown = expectSmoothTurn(frames, "selected, heading lost", 70);
+  expect(new Set(shown.map((h) => Math.round(h))).size, "it passes through several intermediate headings").toBeGreaterThan(5);
+  const step = (i) => Math.abs(frames[i].scale / frames[i - 1].scale - 1);
+  const hop = (k) => Math.hypot(frames[k].origin.x - frames[k - 1].origin.x, frames[k].origin.y - frames[k - 1].origin.y);
+  for (let i = 1; i < frames.length; i += 1) {
+    const gap = frames[i].t - frames[i - 1].t;
+    expect(step(i), "the zoom glides").toBeLessThan(Math.max(0.03, 0.002 * gap));
+    expect(hop(i), "the You marker's pivot glides").toBeLessThan(Math.max(30, 0.3 * gap));
   }
 });
 
@@ -266,6 +362,48 @@ test("a first heading arriving while the selection's camera move is still runnin
     const hopAround = Math.max(i > 1 ? hop(i - 1) : 0, i + 1 < frames.length ? hop(i + 1) : 0);
     expect(hop(i), "the You marker's pivot glides, never jumps").toBeLessThan(Math.max(30, 0.3 * gap, 2.5 * hopAround));
   }
+});
+
+test("the sensor going quiet as the selection's camera move lands still fits the map to the heading in one eased move, with no zoom or pivot jump", async ({ page }) => {
+  await setup(page, "/nearby");
+  await enter3d(page);
+  await goNorthUp(page);
+  await page.evaluate(() => { ensureRoutingGraph(); });
+  await page.waitForFunction(() => state.routingGraphReady === true, null, { timeout: 30000 });
+  await startTrace(page);
+  await selectPlace(page);
+  await page.waitForFunction(() => state.viewportAnimationTo != null, null, { polling: "raf", timeout: 5000 });
+  // The compass calibrates mid-move; the loop is held off the fit (as a slow sensor leaves it) until the move
+  // lands, and the sensor goes quiet in that same frame, so the loop's settle call is the first align after it.
+  await page.evaluate(() => {
+    state.compassViewportAlignmentAt = Infinity;
+    const quietOnceLanded = () => {
+      if (state.viewportAnimationTo != null) { window.__quietRaf = requestAnimationFrame(quietOnceLanded); return; }
+      clearInterval(window.__keepCompassFresh);
+      state.compassLastEventAt = performance.now() - 60000;
+      state.compassViewportAlignmentAt = performance.now() + 5000;
+    };
+    window.__quietRaf = requestAnimationFrame(quietOnceLanded);
+  });
+  await trustHeading(page, 130);
+  await page.evaluate(() => { state.compassLastEventAt = performance.now(); });
+  await landedHeading(page);
+  await page.waitForFunction(() => state.compassLastEventAt < performance.now() - 30000, null, { polling: "raf", timeout: 10000 });
+  await waitForFrames(page, 8);
+  await waitForUiToSettle(page);
+  await waitForCameraStill(page);
+  const { frames } = await stopTrace(page);
+  expect(await page.evaluate(() => state.headingUpEntryFitPending), "the pending fit was used").toBe(false);
+  const step = (i) => Math.abs(frames[i].scale / frames[i - 1].scale - 1);
+  const hop = (k) => Math.hypot(frames[k].origin.x - frames[k - 1].origin.x, frames[k].origin.y - frames[k - 1].origin.y);
+  for (let i = 1; i < frames.length; i += 1) {
+    const gap = frames[i].t - frames[i - 1].t;
+    const around = Math.max(i > 1 ? step(i - 1) : 0, i + 1 < frames.length ? step(i + 1) : 0);
+    expect(step(i), "the zoom glides, never jumps").toBeLessThan(Math.max(0.03, 0.002 * gap, 2.5 * around));
+    const hopAround = Math.max(i > 1 ? hop(i - 1) : 0, i + 1 < frames.length ? hop(i + 1) : 0);
+    expect(hop(i), "the You marker's pivot glides, never jumps").toBeLessThan(Math.max(30, 0.3 * gap, 2.5 * hopAround));
+  }
+  expectSame(await view(page), await directFraming(page), "lands on the direct selected framing");
 });
 
 test("with reduced motion the first compass heading shows the map at that heading with no spin", async ({ page }) => {

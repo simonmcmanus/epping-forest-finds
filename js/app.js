@@ -3892,11 +3892,7 @@ function recoverStalledCompass(now = performance.now()) {
   // ease the heading toward the truth via the ordinary smoothing tick (startCompassSmoothing),
   // just without the jarring reset in between.
   if (Number.isFinite(state.compassHeading) && hasMovedSinceBackgrounding()) {
-    state.compassHeading = null;
-    state.compassHeadingTarget = null;
-    state.nearbyListHeading = null;
-    state.renderedNavigationHeading = null;
-    state.headingUpEntryAnim = null;
+    dropCompassHeading();
     resetCompassCalibration();
     if (typeof updateCompassOverlay === "function") updateCompassOverlay();
     requestDraw();
@@ -4473,7 +4469,7 @@ function startCompassSmoothing() {
       const finalViewportChanged = alignHeadingUpNavigationViewport({ settle: true });
       if (headingUpActive()) {
         updateHeadingUpCanvasRotationTransform();
-        if (finalViewportChanged || tiltRenderStale()) requestDraw();
+        if (finalViewportChanged || tiltRenderStale() || state.headingUpEntryFitPending) requestDraw();
         else if (typeof drawOverlay === "function") drawOverlay();
       } else {
         requestDraw();
@@ -4553,11 +4549,7 @@ function iosCompassHeadingIsValid(event) {
 // check 15s later. Sending it back through the calibration gate costs a moment north-up.
 function discardCompassHeadingFromWorseSource() {
   const hadHeading = Number.isFinite(state.compassHeading);
-  state.compassHeading = null;
-  state.compassHeadingTarget = null;
-  state.nearbyListHeading = null;
-  state.renderedNavigationHeading = null;
-  state.headingUpEntryAnim = null;
+  dropCompassHeading();
   resetCompassCalibration();
   if (!hadHeading) return;
   if (typeof updateCompassOverlay === "function") updateCompassOverlay();
@@ -5304,6 +5296,8 @@ function selectedNavigationTargetBearingOffsetRadians() {
 }
 
 function navigationMapRotationDegrees() {
+  // Easing back to north-up after the heading was lost: the map is still drawn at the heading it had.
+  if (headingUpEasingOut()) return -normalizeDegrees(state.renderedNavigationHeading);
   if (!headingUpActive()) return 0;
   const heading = Number.isFinite(state.renderedNavigationHeading)
     ? state.renderedNavigationHeading
@@ -6349,7 +6343,10 @@ function alignHeadingUpNavigationViewport(options = {}) {
   if (state.clusterZoomed) return false;
   // The first heading arrived while the selection's camera move was in flight and that move has now landed:
   // animate the fit once. Never from the smoothing loop's settle call (see the REVERTED note in the compass tick).
-  if (state.headingUpEntryFitPending && !options.settle) {
+  // The settle call leaves it pending (and applies nothing) so the draw that follows consumes it, animated: see
+  // prepareCanvasForDraw, which keeps drawing after the loop has gone.
+  if (state.headingUpEntryFitPending && options.settle) return false;
+  if (state.headingUpEntryFitPending) {
     state.headingUpEntryFitPending = false;
     if (selectedNavigationHeadingUpActive() && !options.force && !options.animate) {
       animateToHeadingUpNavigationViewport(HEADING_UP_NAV_ANIMATION_MS);
@@ -6646,9 +6643,65 @@ function beginHeadingUpEntry(from, to, minMs = 0) {
   return state.headingUpEntryAnim;
 }
 
+// True while the map eases back to north-up after the compass heading was lost (dropCompassHeading):
+// headingUpActive() is already false, but the map is still drawn at state.renderedNavigationHeading, so every
+// path that projects through the heading (the draw, the overlay, the 3D cull, hit tests) follows the drawn one.
+function headingUpEasingOut() {
+  return state.headingUpEntryAnim != null && state.headingUpEntryAnim.exit === true
+    && Number.isFinite(state.renderedNavigationHeading);
+}
+
+// The map is drawn heading-up: the live heading is trusted, or the map is still easing back from it.
+function headingUpRendered() {
+  return headingUpActive() || headingUpEasingOut();
+}
+
+// Drops the trusted compass heading. When the map is on screen at a heading it eases back to north-up over the
+// same ease and duration rule as the entry (a snap with reduced motion, or while nobody can see it) instead of
+// turning in a single frame; prepareCanvasForDraw advances it. A heading that returns mid-ease takes it over.
+function dropCompassHeading() {
+  const wasRendered = headingUpActive() && Number.isFinite(state.renderedNavigationHeading);
+  const alreadyEasingOut = headingUpEasingOut();
+  state.compassHeading = null;
+  state.compassHeadingTarget = null;
+  state.nearbyListHeading = null;
+  state.headingUpEntryFitPending = false;
+  const visible = typeof document === "undefined" || document.visibilityState !== "hidden";
+  if (alreadyEasingOut) return;
+  if (!wasRendered || !visible || prefersReducedMotion() || state.freePan) {
+    state.renderedNavigationHeading = null;
+    state.headingUpEntryAnim = null;
+    return;
+  }
+  const from = normalizeDegrees(state.renderedNavigationHeading);
+  const delta = shortestCompassDelta(from, 0);
+  state.renderedNavigationHeading = from;
+  state.headingUpEntryAnim = {
+    from, to: 0, delta, exit: true,
+    startTime: performance.now(),
+    duration: headingUpEntryDurationMs(delta),
+  };
+  requestDraw();
+}
+
 // Gentle at both ends (smootherstep): a cinematic start and landing rather than cubic's abrupt peak.
 function headingUpEntryEase(progress) {
   return progress * progress * progress * (progress * (progress * 6 - 15) + 10);
+}
+
+// The fit left pending by a first heading that arrived mid camera move (beginSelectedHeadingUpEntry) is normally
+// consumed by the compass loop's per-frame align. When the sensor went quiet first, the loop's settle call leaves
+// it, and this draw (requested by that call) starts the eased fit instead: the loop is already gone, so no animator
+// is handed the viewport as it exits (see the REVERTED note in startCompassSmoothing). While a move is still in
+// flight it asks for the next frame, and ends the moment that move lands.
+function consumePendingHeadingUpEntryFit() {
+  if (!state.headingUpEntryFitPending || state.compassAnimationFrame != null) return;
+  if (!headingUpActive() || !selectedNavigationHeadingUpActive()) return;
+  if (selectionCameraTransitionActive()) {
+    requestDraw();
+    return;
+  }
+  alignHeadingUpNavigationViewport();
 }
 
 function prepareCanvasForDraw() {
@@ -6664,6 +6717,7 @@ function prepareCanvasForDraw() {
   _flatProjectionEpoch++;
   clearHeadingUpCanvasTransform();
   reconcileFreePan();
+  consumePendingHeadingUpEntryFit();
   // A browse-origin slide is driven from here rather than by moveCamera: the camera
   // is re-derived from the interpolated origin every frame (see nearbyRenderOriginPoint),
   // which is what holds the walking-radius circle still while the map moves behind it.
@@ -6690,6 +6744,13 @@ function prepareCanvasForDraw() {
   // The canvas size no longer depends on heading-up or tilt (see resizeCanvas), so nothing here
   // resizes it.
   if (headingUpActive()) {
+    if (headingUpEasingOut()) {
+      // The heading came back while the map was easing to north: carry on from the heading it is drawn at to
+      // the new live one (a fresh entry ease from there), so nothing steps.
+      const drawn = state.renderedNavigationHeading;
+      state.headingUpEntryAnim = null;
+      if (Math.abs(shortestCompassDelta(drawn, state.compassHeading)) > 0.5) beginHeadingUpEntry(drawn, state.compassHeading);
+    }
     if (state.freePan && Number.isFinite(state.freePanHeading)) {
       state.headingUpEntryAnim = null;
       state.renderedNavigationHeading = state.freePanHeading;
@@ -6728,6 +6789,17 @@ function prepareCanvasForDraw() {
     } else {
       state.renderedNavigationHeading = normalizeDegrees(state.compassHeading);
     }
+  } else if (headingUpEasingOut() && !state.freePan) {
+    const anim = state.headingUpEntryAnim;
+    const progress = Math.min(1, (performance.now() - anim.startTime) / anim.duration);
+    if (progress >= 1) {
+      state.headingUpEntryAnim = null;
+      state.renderedNavigationHeading = null;
+    } else {
+      state.renderedNavigationHeading = normalizeDegrees(anim.from + anim.delta * headingUpEntryEase(progress));
+      requestDraw();
+    }
+    state.headingUpEntryFitPending = false;
   } else {
     state.renderedNavigationHeading = null;
     state.headingUpEntryAnim = null;
