@@ -4,7 +4,7 @@
 // what they chose last frame so they do not flicker while the map moves; a screenshot has to start
 // from a clean slate, or two identical runs land on different labels and groupings by timing alone.
 const { test, expect } = require("@playwright/test");
-const { setup, settleMapIconsAndDraw, waitForUiToSettle } = require("./helpers");
+const { setup, settleMapIconsAndDraw, waitForUiToSettle, FIXTURE_TREE } = require("./helpers");
 
 const FOREST_LOCATION = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
 
@@ -40,5 +40,36 @@ test.describe("Settled map render", () => {
       // base64 strings: a failing toEqual on two raw PNG Buffers spends minutes diffing them.
       expect(await settledMap(page) === reference, `label last on the ${side}`).toBe(true);
     }
+  });
+});
+
+// The route to a selected place is worked out from a routing graph that loads lazily. A map frozen before it
+// lands shows the straight-line walk and no route line, and the camera refit it triggers would be frozen
+// mid-move, so the settled picture must wait for it.
+test.describe("Settled map render, selected place", () => {
+  test.skip(({ isMobile }) => isMobile, "desktop only");
+
+  test("the settled map of a selected place shows its worked-out walking route", async ({ page }) => {
+    await page.addInitScript(() => {
+      const timer = setInterval(() => {
+        if (typeof buildRoutingGraphAsync !== "function") return;
+        clearInterval(timer);
+        const original = window.buildRoutingGraphAsync;
+        window.buildRoutingGraphAsync = (...args) => new Promise((resolve, reject) => {
+          const built = original.apply(window, args);
+          setTimeout(() => Promise.resolve(built).then(resolve, reject), 6000);
+        });
+      }, 1);
+    });
+    await setup(page, "/nearby#tree=" + FIXTURE_TREE.hashKey);
+    await expect(page.locator("#inspectorTitle")).toContainText(FIXTURE_TREE.commonName);
+    await settleMapIconsAndDraw(page);
+    const outcome = await page.evaluate(() => ({
+      chip: document.querySelector('#inspectorBody [data-live-field="distance"] .walk-chip-values')?.textContent || "",
+      expected: formatDistance(selectedRouteMetres(selectedCompassTarget())),
+      ready: state.routingGraphReady === true,
+    }));
+    expect(outcome.ready, "the routing graph has landed").toBe(true);
+    expect(outcome.chip, "the walk chip shows the routed distance").toContain(outcome.expected);
   });
 });
