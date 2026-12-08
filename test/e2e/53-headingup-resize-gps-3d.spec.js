@@ -893,6 +893,7 @@ async function startChromeTrace(page) {
     window.__chrome = [];
     window.__chromeRow = null;
     window.__cone = null;
+    window.__cone3d = null;
     if (!window.__coneHooked) {
       window.__coneHooked = true;
       const proto = CanvasRenderingContext2D.prototype;
@@ -900,6 +901,21 @@ async function startChromeTrace(page) {
       const stroke = proto.stroke;
       let lastArc = null;
       proto.arc = function (...args) { lastArc = args; return arc.apply(this, args); };
+      // The tilted cone is a 25-point projected path filled with a gradient: its bearing is apex to the middle point.
+      const moveTo = proto.moveTo;
+      const lineTo = proto.lineTo;
+      const fill = proto.fill;
+      let path = [];
+      proto.moveTo = function (x, y) { path = [{ x, y }]; return moveTo.call(this, x, y); };
+      proto.lineTo = function (x, y) { path.push({ x, y }); return lineTo.call(this, x, y); };
+      proto.fill = function (...args) {
+        if (typeof this.fillStyle === "object" && path.length === 26) {
+          const apex = path[0];
+          const tip = path[13];
+          window.__cone3d = { alpha: this.globalAlpha, bearing: Math.atan2(tip.x - apex.x, -(tip.y - apex.y)) * 180 / Math.PI };
+        }
+        return fill.apply(this, args);
+      };
       proto.stroke = function (...args) {
         // The cone: a 52 degree arc stroked at 64% blue.
         if (lastArc && Math.abs((lastArc[4] - lastArc[3]) * 180 / Math.PI - 52) < 0.01
@@ -929,8 +945,10 @@ async function startChromeTrace(page) {
         compass: angleOf(els.compassArrow),
         list: angleOf(list),
         cone: window.__cone,
+        cone3d: window.__cone3d,
       });
       window.__cone = null;
+      window.__cone3d = null;
       window.__chromeRaf = requestAnimationFrame(sample);
     };
     sample();
@@ -1045,4 +1063,78 @@ test("a heading returning while the chrome eases back to north-up carries the ar
   expect(swap, "the cone was painted before and after the heading returned").toBeGreaterThan(0);
   expect(Math.abs(cones[swap].cone.alpha - cones[swap - 1].cone.alpha), "the cone's strength carries on across the return").toBeLessThan(0.3);
   expect(cones[cones.length - 1].cone.alpha, "the cone is back at full strength").toBeGreaterThan(0.99);
+});
+
+/** A 3D map at `heading` with the tilted cone painted, the trace running, then the heading lost. */
+async function tiltedChromeTrace(page, heading) {
+  await setup(page, "/nearby");
+  await enter3d(page, { heading });
+  await startChromeTrace(page);
+  await page.evaluate(() => requestDraw());
+  await waitForFrames(page, 3);
+}
+
+test("in 3D losing the heading turns the radar cone with the map and fades it out, gone once north-up", async ({ page }) => {
+  await tiltedChromeTrace(page, 130);
+  await loseHeading(page);
+  await backToNorthUp(page);
+  await waitForFrames(page, 6);
+  const frames = await stopChromeTrace(page);
+  expect(frames.some((f) => f.live != null && f.cone3d), "the tilted cone is painted while the heading is live").toBe(true);
+  const eased = frames.filter((f) => f.easing && Number.isFinite(f.heading));
+  expect(eased.length, "sampled while the map eases").toBeGreaterThan(5);
+  expect(eased[1].cone3d.alpha, "nearly full strength on the first frames after the loss").toBeGreaterThan(0.9);
+  const cones = eased.filter((f) => f.cone3d);
+  expect(cones.length, "painted through most of the ease").toBeGreaterThan(eased.length * 0.6);
+  for (let i = 1; i < cones.length; i += 1) {
+    expect(cones[i].cone3d.alpha, "it only fades").toBeLessThanOrEqual(cones[i - 1].cone3d.alpha + 0.001);
+    // Perspective can stretch a screen bearing, so allow twice the map's own turn between the same two frames.
+    expect(Math.abs(wrap180(cones[i].cone3d.bearing - cones[i - 1].cone3d.bearing)), "no step ahead of the map's turn")
+      .toBeLessThanOrEqual(2 * Math.abs(wrap180(cones[i].heading - cones[i - 1].heading)) + 3);
+  }
+  expect(Math.abs(wrap180(cones[0].cone3d.bearing)), "it starts pointing ahead").toBeLessThan(15);
+  expect(Math.abs(wrap180(cones[cones.length - 1].cone3d.bearing)), "it has turned away with the map").toBeGreaterThan(30);
+  expect(frames[frames.length - 1].cone3d, "gone once the map is north-up").toBeNull();
+});
+
+test("in 3D a heading returning mid-exit carries the radar cone on without a step", async ({ page }) => {
+  await tiltedChromeTrace(page, 130);
+  await loseHeading(page);
+  await page.waitForFunction(() => state.headingUpEntryAnim != null && state.renderedNavigationHeading < 100, null, { polling: "raf", timeout: 5000 });
+  await trustHeading(page, 40);
+  await landedHeading(page);
+  await waitForFrames(page, 4);
+  const frames = await stopChromeTrace(page);
+  const cones = frames.filter((f) => f.cone3d);
+  const swap = cones.findIndex((f, i) => i > 0 && f.live != null && cones[i - 1].live == null);
+  expect(swap, "painted before and after the return").toBeGreaterThan(0);
+  expect(Math.abs(cones[swap].cone3d.alpha - cones[swap - 1].cone3d.alpha), "strength carries on across the return").toBeLessThan(0.3);
+  expect(Math.abs(wrap180(cones[swap].cone3d.bearing - cones[swap - 1].cone3d.bearing)), "bearing carries on across the return").toBeLessThan(25);
+  expect(cones[cones.length - 1].cone3d.alpha, "back at full strength").toBeGreaterThan(0.99);
+});
+
+test("a heading returning within half a degree of the drawn one still brings the cone back without a step", async ({ page }) => {
+  await flatHeadingUp(page);
+  await startChromeTrace(page);
+  await page.evaluate(() => requestDraw());
+  await waitForFrames(page, 3);
+  await loseHeading(page);
+  await page.waitForFunction(() => state.headingUpEntryAnim != null && state.radarConeAlpha < 0.6, null, { polling: "raf", timeout: 5000 });
+  // The heading comes back exactly where the map is drawn, so no turn is needed.
+  await page.evaluate(() => {
+    const h = state.renderedNavigationHeading;
+    state.compassHeadingTarget = h;
+    state.compassHeading = h;
+    state.compassLastEventAt = performance.now();
+    startCompassSmoothing();
+    requestDraw();
+  });
+  await landedHeading(page);
+  await waitForFrames(page, 4);
+  const frames = await stopChromeTrace(page);
+  const cones = frames.filter((f) => f.cone);
+  for (let i = 1; i < cones.length; i += 1) {
+    expect(Math.abs(cones[i].cone.alpha - cones[i - 1].cone.alpha), "the cone's strength never steps").toBeLessThan(0.15);
+  }
+  expect(cones[cones.length - 1].cone.alpha, "back at full strength").toBeGreaterThan(0.99);
 });

@@ -3763,6 +3763,11 @@ function drawUserRadarOverlayTilted(ctx) {
   if (!state.userLocation || state.userLocation.isDefault || !state.userInMapArea) return;
   if (typeof tiltActive !== "function" || !tiltActive()) return;
   if (typeof projectCanvasPoint !== "function") return;
+  // With no heading there is nothing for the cone to point along, so it is only drawn with a live heading or
+  // while it fades out with the map's ease back to north-up (radarConeEase).
+  const ease = typeof radarConeEase === "function" ? radarConeEase() : null;
+  if (!ease && !Number.isFinite(state.compassHeading)) return;
+  if (ease && ease.alpha <= 0.002) return;
 
   const dpr = pixelRatio();
   // Use the same live, screen-space position as the You dot. The main canvas may be waiting
@@ -3779,7 +3784,14 @@ function drawUserRadarOverlayTilted(ctx) {
   // Heading direction in overlay canvas space: the heading rotation puts ahead at the top of
   // the screen everywhere (it is a rigid rotation, whatever it pivots about), and this mode is
   // only active while heading-up is active, so "up" = -y = ahead.
-  const headingRad = toRadians(-90); // up = forward in heading-up overlay
+  // While the map eases back to north-up the cone keeps its bearing, so on the turning map it turns with it.
+  const drawn = Number.isFinite(state.renderedNavigationHeading) ? state.renderedNavigationHeading : 0;
+  const headingRad = ease ? toRadians(ease.heading - drawn - 90) : toRadians(-90); // up = forward in heading-up overlay
+  // Remembered for the fade when the heading is lost (see drawUserRadarOverlay).
+  state.radarConeHeading = ease ? ease.heading
+    : Number.isFinite(state.renderedNavigationHeading) ? state.renderedNavigationHeading
+    : normalizeDegrees(state.compassHeading);
+  state.radarConeAlpha = ease ? ease.alpha : 1;
 
   const startAngle = headingRad - spread;
   const endAngle = headingRad + spread;
@@ -3797,6 +3809,7 @@ function drawUserRadarOverlayTilted(ctx) {
   if (!Number.isFinite(apex.x) || !Number.isFinite(apex.y)) return;
 
   ctx.save();
+  if (ease) ctx.globalAlpha = ease.alpha;
 
   const fill = ctx.createRadialGradient(apex.x, apex.y, innerRadius * 0.2, apex.x, apex.y, outerRadius);
   fill.addColorStop(0, "rgba(31, 94, 255, 0.34)");

@@ -6895,9 +6895,12 @@ function prepareCanvasForDraw() {
       // the new live one (a fresh entry ease from there), so nothing steps.
       const drawn = state.renderedNavigationHeading;
       state.headingUpEntryAnim = null;
-      if (Math.abs(shortestCompassDelta(drawn, state.compassHeading)) > 0.5) {
+      // A return within half a degree of the drawn heading needs no turn, but a half-faded cone still needs its
+      // short ease back to full strength (a minimum duration), or its strength would step.
+      const coneFaded = Number.isFinite(state.radarConeAlpha) && state.radarConeAlpha < 0.999;
+      if (Math.abs(shortestCompassDelta(drawn, state.compassHeading)) > 0.5 || coneFaded) {
         // The chrome carries on from where the exit left it (radarConeEase), so the cone and the arrows do not step.
-        Object.assign(beginHeadingUpEntry(drawn, state.compassHeading), {
+        Object.assign(beginHeadingUpEntry(drawn, state.compassHeading, coneFaded ? 250 : 0), {
           fromExit: true, coneHeading0: state.radarConeHeading, coneAlpha0: state.radarConeAlpha,
         });
       }
