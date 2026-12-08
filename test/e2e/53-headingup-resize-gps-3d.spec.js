@@ -1109,7 +1109,8 @@ test("in 3D a heading returning mid-exit carries the radar cone on without a ste
   const swap = cones.findIndex((f, i) => i > 0 && f.live != null && cones[i - 1].live == null);
   expect(swap, "painted before and after the return").toBeGreaterThan(0);
   expect(Math.abs(cones[swap].cone3d.alpha - cones[swap - 1].cone3d.alpha), "strength carries on across the return").toBeLessThan(0.3);
-  expect(Math.abs(wrap180(cones[swap].cone3d.bearing - cones[swap - 1].cone3d.bearing)), "bearing carries on across the return").toBeLessThan(25);
+  expect(Math.abs(wrap180(cones[swap].cone3d.bearing - cones[swap - 1].cone3d.bearing)), "bearing carries on across the return")
+    .toBeLessThanOrEqual(2 * Math.abs(wrap180(cones[swap].heading - cones[swap - 1].heading)) + 3);
   expect(cones[cones.length - 1].cone3d.alpha, "back at full strength").toBeGreaterThan(0.99);
 });
 
