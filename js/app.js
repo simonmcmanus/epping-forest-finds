@@ -411,6 +411,8 @@ const state = {
   navigationHeadingUp: false,
   renderedNavigationHeading: null,
   headingUpEntryAnim: null,
+  // The ease of renderedNavigationHeading back to north-up after the compass heading was lost (releaseHeadingToNorth).
+  headingUpExitAnim: null,
   headingUpEntryFitPending: false, // the first heading arrived mid camera move: the first fit after it lands animates once
   // GPS fix recorded the moment the tab was last hidden, so recoverStalledCompass can tell
   // a phone that was actually carried somewhere from one that was simply put down --
@@ -3865,6 +3867,24 @@ function hasMovedSinceBackgrounding() {
   return !Number.isFinite(movedMetres) || movedMetres >= LOCATION_SMOOTHING_SNAP_METRES;
 }
 
+// Drops the compass heading. The drawn map eases round to north-up over the entry ease while the page is
+// visible (none under reduced motion, or with nothing drawn rotated); otherwise it is north-up at once.
+function releaseHeadingToNorth() {
+  const from = state.renderedNavigationHeading;
+  state.compassHeading = null;
+  state.compassHeadingTarget = null;
+  state.nearbyListHeading = null;
+  state.headingUpEntryAnim = null;
+  const visible = typeof document === "undefined" || document.visibilityState !== "hidden";
+  const turn = Number.isFinite(from) ? shortestCompassDelta(from, 0) : 0;
+  if (visible && !prefersReducedMotion() && Math.abs(turn) > 0.5) {
+    state.headingUpExitAnim = { from: normalizeDegrees(from), delta: turn, startTime: performance.now(), duration: headingUpEntryDurationMs(turn) };
+    return;
+  }
+  state.renderedNavigationHeading = null;
+  state.headingUpExitAnim = null;
+}
+
 // Single recovery path, shared by the foreground-resume hooks and the watchdog below.
 // This logic used to live inline in the visibilitychange handler, which gave it exactly
 // one chance per return to the foreground -- so if the sensor came back later than that
@@ -3892,11 +3912,7 @@ function recoverStalledCompass(now = performance.now()) {
   // ease the heading toward the truth via the ordinary smoothing tick (startCompassSmoothing),
   // just without the jarring reset in between.
   if (Number.isFinite(state.compassHeading) && hasMovedSinceBackgrounding()) {
-    state.compassHeading = null;
-    state.compassHeadingTarget = null;
-    state.nearbyListHeading = null;
-    state.renderedNavigationHeading = null;
-    state.headingUpEntryAnim = null;
+    releaseHeadingToNorth();
     resetCompassCalibration();
     if (typeof updateCompassOverlay === "function") updateCompassOverlay();
     requestDraw();
@@ -4553,11 +4569,7 @@ function iosCompassHeadingIsValid(event) {
 // check 15s later. Sending it back through the calibration gate costs a moment north-up.
 function discardCompassHeadingFromWorseSource() {
   const hadHeading = Number.isFinite(state.compassHeading);
-  state.compassHeading = null;
-  state.compassHeadingTarget = null;
-  state.nearbyListHeading = null;
-  state.renderedNavigationHeading = null;
-  state.headingUpEntryAnim = null;
+  releaseHeadingToNorth();
   resetCompassCalibration();
   if (!hadHeading) return;
   if (typeof updateCompassOverlay === "function") updateCompassOverlay();
@@ -5304,15 +5316,21 @@ function selectedNavigationTargetBearingOffsetRadians() {
 }
 
 function navigationMapRotationDegrees() {
-  if (!headingUpActive()) return 0;
+  if (!headingUpActive()) return headingExitRotationDegrees();
   const heading = Number.isFinite(state.renderedNavigationHeading)
     ? state.renderedNavigationHeading
     : state.compassHeading;
   return -normalizeDegrees(heading);
 }
 
+// The rotation of a map still turning back to north after the heading was lost; 0 otherwise.
+function headingExitRotationDegrees() {
+  if (state.headingUpExitAnim == null || !Number.isFinite(state.renderedNavigationHeading)) return 0;
+  return -normalizeDegrees(state.renderedNavigationHeading);
+}
+
 function currentNavigationMapRotationDegrees() {
-  if (!headingUpActive()) return 0;
+  if (!headingUpActive()) return headingExitRotationDegrees();
   // A free-panned map keeps the heading it was explored at, so the compass cannot swing it round the origin.
   if (state.freePan && Number.isFinite(state.freePanHeading)) return -state.freePanHeading;
   return -normalizeDegrees(state.compassHeading);
@@ -6690,6 +6708,12 @@ function prepareCanvasForDraw() {
   // The canvas size no longer depends on heading-up or tilt (see resizeCanvas), so nothing here
   // resizes it.
   if (headingUpActive()) {
+    if (state.headingUpExitAnim != null) {
+      // The heading came back part-way through the turn to north: turn on from where the map is drawn.
+      const drawn = state.renderedNavigationHeading;
+      state.headingUpExitAnim = null;
+      if (Number.isFinite(drawn)) beginHeadingUpEntry(drawn, normalizeDegrees(state.compassHeading));
+    }
     if (state.freePan && Number.isFinite(state.freePanHeading)) {
       state.headingUpEntryAnim = null;
       state.renderedNavigationHeading = state.freePanHeading;
@@ -6729,7 +6753,15 @@ function prepareCanvasForDraw() {
       state.renderedNavigationHeading = normalizeDegrees(state.compassHeading);
     }
   } else {
-    state.renderedNavigationHeading = null;
+    const exit = state.headingUpExitAnim;
+    const progress = exit ? Math.min(1, (performance.now() - exit.startTime) / exit.duration) : 1;
+    if (exit && progress < 1) {
+      state.renderedNavigationHeading = normalizeDegrees(exit.from + exit.delta * headingUpEntryEase(progress));
+      requestDraw();
+    } else {
+      state.renderedNavigationHeading = null;
+      state.headingUpExitAnim = null;
+    }
     state.headingUpEntryAnim = null;
     state.headingUpEntryFitPending = false;
   }
