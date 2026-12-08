@@ -865,6 +865,9 @@ test.describe("Your Finds points", () => {
     await openYourFindsLog(page, 2);
     const toggle = rowFor(page, "English Oak").locator(".community-find-toggle");
     await toggle.focus();
+    // Opening the find with the keyboard changes what the list shows, so the redraw has something to rebuild.
+    await page.keyboard.press("Enter");
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
     const key = await toggle.getAttribute("data-key");
     const old = await toggle.elementHandle();
     await page.evaluate(() => window.dispatchEvent(new CustomEvent("outbox:change", { detail: { pending: 0 } })));
