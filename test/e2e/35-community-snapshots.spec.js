@@ -73,14 +73,15 @@ test.describe("Community screen snapshots", () => {
     const look = async (locator) => locator.evaluate((el) => {
       const own = getComputedStyle(el);
       const box = getComputedStyle(el.closest("details") || el);
-      return { background: own.backgroundColor, height: el.getBoundingClientRect().height, border: parseFloat(box.borderTopWidth) + parseFloat(box.borderLeftWidth) };
+      const alpha = Number(/([\d.]+)\)$/.exec(own.backgroundColor)?.[1] ?? 1);
+      return { alpha, height: el.getBoundingClientRect().height, border: parseFloat(box.borderTopWidth) + parseFloat(box.borderLeftWidth) };
     });
     const primary = await look(signIn);
     const secondary = await look(backup);
-    expect(primary.background, "the sign-in button is filled").not.toBe("rgba(0, 0, 0, 0)");
+    expect(primary.alpha, "the sign-in button is filled").toBeGreaterThan(0);
     expect(primary.height, "a full-size tap target").toBeGreaterThanOrEqual(44);
     expect(secondary.border, "the disclosure has no box").toBe(0);
-    expect(secondary.background).toBe("rgba(0, 0, 0, 0)");
+    expect(secondary.alpha, "the disclosure has no fill").toBe(0);
   });
 
   test("snapshot: community screen, signed out, backup with a code open", async ({ page }) => {
