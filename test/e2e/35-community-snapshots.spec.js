@@ -743,7 +743,11 @@ test.describe("Nearby place row snapshots", () => {
       const observer = new MutationObserver(() => {
         const row = document.querySelector(`.nearest-item[data-overview-type='landmark'].${state}`);
         if (!row) return;
-        row.getAnimations({ subtree: true }).forEach((a) => { a.pause(); a.currentTime = time; });
+        // Stay armed until something was really held: a row that carries the class before its animations exist,
+        // or one that is rendered again, must not be left to play out (the class is cleared when the wash ends).
+        const running = row.getAnimations({ subtree: true });
+        if (!running.length) return;
+        running.forEach((a) => { a.pause(); a.currentTime = time; });
         observer.disconnect();
       });
       observer.observe(document.body, { attributes: true, attributeFilter: ["class"], subtree: true, childList: true });
