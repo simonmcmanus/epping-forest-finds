@@ -17750,7 +17750,7 @@ test("a network is capped by its address however many device ids it invents, and
   }
 });
 
-test("the rate limit resets each hour, ignores a missing ip or device, and lets reports through if the store fails", async () => {
+test("the rate limit resets each hour, ignores a missing ip or device, and refuses reports to be retried if the store fails", async () => {
   const store = escalationStoreForReports();
   const limits = { perIp: 1, perDevice: 1, global: 5 };
   const hour = 3600000;
@@ -17759,7 +17759,11 @@ test("the rate limit resets each hour, ignores a missing ip or device, and lets 
   assert.equal((await reportRateLimit.checkRateLimit(store, { ip: "1.1.1.1", deviceId: "d1", now: 11 * hour, limits })).ok, true, "a new hour starts clean");
   assert.equal((await reportRateLimit.checkRateLimit(store, { now: 12 * hour, limits })).ok, true, "no ip and no device: only the global cap applies");
   const broken = { async get() { throw new Error("down"); }, async put() { throw new Error("down"); } };
-  assert.equal((await reportRateLimit.checkRateLimit(broken, { ip: "1.1.1.1", deviceId: "d1", limits })).ok, true);
+  const unavailable = await reportRateLimit.checkRateLimit(broken, { ip: "1.1.1.1", deviceId: "d1", limits });
+  assert.equal(unavailable.ok, false, "an unreachable counter store is not a free pass");
+  assert.equal(unavailable.unavailable, true);
+  assert.ok(unavailable.retryAfter > 0);
+  assert.equal((await reportRateLimit.checkRateLimit(broken, { ip: "1.1.1.1", deviceId: "d1", limits, failOpen: true })).ok, true, "usage tracking may still opt out");
   assert.equal(reportRateLimit.clientIp({ headers: { "X-Nf-Client-Connection-Ip": "9.9.9.9", "x-forwarded-for": "1.2.3.4" } }), "9.9.9.9");
   assert.equal(reportRateLimit.clientIp({ headers: { "x-forwarded-for": "1.2.3.4, 5.6.7.8" } }), "1.2.3.4");
   assert.equal(reportRateLimit.clientIp({}), "");
@@ -17986,6 +17990,28 @@ test("Report submission without a GitHub token keeps the configuration hint in t
       if (value === undefined) delete process.env[name]; else process.env[name] = value;
     }
   }
+});
+
+test("when the rate-limit store is down, both report endpoints answer a retryable 503 instead of letting reports through", async () => {
+  const reportEndpoint = require("../netlify/functions/community-report");
+  const base = memoryStore();
+  reportEndpoint.setStore({ ...base, get: base.get, put: async (key, value) => { if (key === "community-report-rate") throw new Error("down"); return base.put(key, value); }, delete: base.delete });
+  try {
+    const result = await reportEndpoint.handler({
+      httpMethod: "POST", headers: { "x-nf-client-connection-ip": "203.0.113.50" },
+      body: JSON.stringify({ id: "report-ratedown-1", deviceId: "device-ratedown-x", kind: "tree", target: "tree:5", status: "VERIFIED", targetLat: 51.64, targetLon: 0.01, lat: 51.64, lon: 0.01 }),
+    });
+    assert.equal(result.statusCode, 503);
+    assert.ok(Number(result.headers["Retry-After"]) > 0);
+    assert.equal(await base.get("reports/report-ratedown-1"), null, "nothing was recorded");
+  } finally { reportEndpoint.setStore(null); }
+  await withStubbedGithub(() => jsonResponse(201, { number: 1, html_url: "u" }), async (handler, calls) => {
+    require("../netlify/functions/report-missing-data").setRateLimitStore({ async get() { throw new Error("down"); }, async put() { throw new Error("down"); } });
+    const result = await handler(placeCheckEvent({ deviceId: "device-ratedown-aaaa", requestId: "req-ratedown", placeCheck: { status: "CLOSED", key: "place:id:1", name: "x" } }));
+    assert.equal(result.statusCode, 503);
+    assert.ok(Number(result.headers["Retry-After"]) > 0);
+    assert.equal(calls.filter((c) => c.method === "POST").length, 0, "no GitHub issue is filed");
+  });
 });
 
 test("one network cannot mint endless device ids to confirm its own reports: community reports are capped per address and site-wide", async () => {
