@@ -119,3 +119,45 @@ test.describe("Cookie consent banner", () => {
   });
 });
 
+
+test.describe("cookie banner and keyboard focus", () => {
+  test.use({ viewport: { width: 375, height: 667 } });
+
+  for (const textSize of [100, 200]) {
+    test(`keyboard focus is never hidden behind the cookie banner at ${textSize}% text size`, async ({ page }) => {
+      await page.goto("/");
+      await page.evaluate((size) => { document.documentElement.style.fontSize = `${size}%`; }, textSize);
+      const banner = page.locator("#cookieConsentBanner");
+      await expect(banner).toBeVisible();
+      for (let i = 0; i < 60; i++) {
+        await page.keyboard.press("Tab");
+        // Both rectangles are read in one pass, in the same coordinate space.
+        const covered = await page.evaluate(() => {
+          const el = document.activeElement;
+          if (!el || el === document.body || el.closest("#cookieConsentBanner")) return null;
+          const r = el.getBoundingClientRect();
+          if (!r.width || !r.height) return null;
+          const box = document.getElementById("cookieConsentBanner").getBoundingClientRect();
+          const hidden = r.top >= box.top && r.bottom <= box.bottom && r.left >= box.left && r.right <= box.right;
+          return { hidden, name: el.outerHTML.slice(0, 60), top: r.top, bannerTop: box.top };
+        });
+        if (!covered) continue;
+        expect(covered.hidden, `focused ${covered.name} at y=${covered.top} hidden under banner at y=${covered.bannerTop}`).toBe(false);
+      }
+    });
+  }
+
+  test("the cookie banner is a labelled region reached early in the tab order", async ({ page }) => {
+    await page.goto("/");
+    const region = page.getByRole("region", { name: "Cookie consent" });
+    await expect(region).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Cookie consent" })).toHaveCount(0);
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    expect(await page.evaluate(() => !!document.activeElement.closest("#cookieConsentBanner"))).toBe(true);
+    // Not modal: focus is not moved into it on load.
+    await page.goto("/");
+    expect(await page.evaluate(() => !!document.activeElement.closest("#cookieConsentBanner"))).toBe(false);
+  });
+});
