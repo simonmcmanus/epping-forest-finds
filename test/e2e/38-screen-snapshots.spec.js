@@ -152,10 +152,37 @@ test("snapshot: map setup modal over Nearby", async ({ page }) => {
   await expect(page).toHaveScreenshot("map-setup.png", { fullPage: false });
 });
 
+test("snapshot: map setup modal over Nearby after Not now", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.removeItem("ff-track-v1");
+    localStorage.removeItem("ff-cookie-consent");
+    localStorage.removeItem("ff-location-v1");
+    const originalQuery = navigator.permissions?.query?.bind(navigator.permissions);
+    if (originalQuery) {
+      navigator.permissions.query = (descriptor) => descriptor && descriptor.name === "geolocation"
+        ? Promise.resolve({ state: "prompt", onchange: null })
+        : originalQuery(descriptor);
+    }
+  });
+  await mockCowApi(page);
+  await denyGeolocationUnlessGranted(page);
+  await page.goto("/nearby");
+  await page.locator("#consentBannerDecline").click();
+  await expect(page.locator("#consentBanner")).toContainText("Location is off");
+  await page.locator("#filterToggle").click();
+  await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeVisible();
+  await expect(page.locator("#consentBanner")).toBeHidden();
+  for (const step of ["trees", "places", "paths", "roads", "environment", "forest"]) {
+    await expect(page.locator(`[data-load-step="${step}"]`)).toHaveClass(/\b(done|error)\b/);
+  }
+  await waitForUiToSettle(page);
+  await expect(page).toHaveScreenshot("map-setup-after-not-now.png", { fullPage: false });
+});
+
 test("snapshot: map setup category step", async ({ page }) => {
   await setup(page);
   await page.locator("#filterToggle").click();
-  await page.getByRole("button", { name: "Choose categories" }).click();
+  await page.getByRole("button", { name: "Review each category" }).click();
   await expect(page.getByRole("heading", { name: "Nature" })).toBeVisible();
   await waitForUiToSettle(page);
   await expect(page).toHaveScreenshot("map-setup-category.png", { fullPage: false });
@@ -164,7 +191,7 @@ test("snapshot: map setup category step", async ({ page }) => {
 test("snapshot: map setup dense category step", async ({ page }) => {
   await setup(page);
   await page.locator("#filterToggle").click();
-  await page.getByRole("button", { name: "Choose categories" }).click();
+  await page.getByRole("button", { name: "Review each category" }).click();
   await page.getByRole("button", { name: "Next" }).click();
   await expect(page.getByRole("heading", { name: "Food" })).toBeVisible();
   await waitForUiToSettle(page);
@@ -347,10 +374,14 @@ test.describe("Free-panned map snapshot", () => {
     await page.evaluate(() => {
       state.compassHeading = 90;
       state.compassHeadingTarget = 90;
-      state.compassLastEventAt = performance.now();
+      // No event time: one arms the stalled-compass watchdog, which clears this driven heading 15s later, at a
+      // moment that depends on how slow the run is.
       alignHeadingUpNavigationViewport({ force: true });
       requestDraw();
+      // How a calibrated heading reaches the app (completeCompassCalibration), and what turns the list's arrows.
+      startCompassSmoothing();
     });
+    await page.waitForFunction(() => state.compassAnimationFrame == null);
     await waitForUiToSettle(page);
     const box = await page.locator("#mapCanvas").boundingBox();
     await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.25);
@@ -361,6 +392,8 @@ test.describe("Free-panned map snapshot", () => {
     await page.waitForFunction(() => state.freePan && !markerGroupingPaused() && mapPinFadeOpacity() === 1);
     await expect(page.locator("#inspector")).toBeVisible();
     await expect(page.locator("#inspectorTitle")).toContainText(FIXTURE_TREE.commonName);
+    // Still drawn heading-up at the driven heading, so the view is the one this test means.
+    expect(await page.evaluate(() => navigationMapRotationDegrees())).toBe(-90);
     await settle(page);
     await expect(page).toHaveScreenshot("map-free-pan-selected-place.png", { fullPage: false });
   });
@@ -373,13 +406,16 @@ test.describe("Free-panned map snapshot", () => {
     await page.evaluate(() => {
       state.compassHeading = 90;
       state.compassHeadingTarget = 90;
-      state.compassLastEventAt = performance.now();
+      // No event time: one arms the stalled-compass watchdog, which clears this driven heading 15s later, at a
+      // moment that depends on how slow the run is.
       state.map3dEnabled = true;
       state.tiltBetaSmoothed = state.tiltBetaTarget = 65;
       alignHeadingUpNavigationViewport({ force: true });
       requestDraw();
+      // How a calibrated heading reaches the app (completeCompassCalibration), and what turns the list's arrows.
+      startCompassSmoothing();
     });
-    await page.waitForFunction(() => tiltActive());
+    await page.waitForFunction(() => tiltActive() && state.compassAnimationFrame == null);
     await waitForUiToSettle(page);
     const box = await page.locator("#mapCanvas").boundingBox();
     await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.25);
@@ -392,7 +428,23 @@ test.describe("Free-panned map snapshot", () => {
     for (let i = 0; i < 6; i += 1) await page.mouse.wheel(0, 300);
     await page.waitForFunction(() => state.freePan && tiltActive() && !state.zoomChase && state.viewportAnimationTo == null);
     await page.waitForFunction(() => state.freePan && tiltActive() && !markerGroupingPaused() && mapPinFadeOpacity() === 1 && state.panReach != null && walkingRingOpacity() === 0);
+    // Still drawn heading-up at the driven heading, so the view is the one this test means.
+    expect(await page.evaluate(() => navigationMapRotationDegrees())).toBe(-90);
+    // The list's arrows were turned for the tilted heading-up view (updateOverviewDirectionArrows), not left north-up.
+    await expect(page.locator("#inspectorBody .nearest-item .nearest-arrow").first()).toHaveClass(/nearest-arrow--tilted/);
     await settle(page);
     await expect(page).toHaveScreenshot("map-free-pan-3d.png", { fullPage: false });
   });
+});
+
+test("snapshot: map setup category step with a chip turned off", async ({ page }) => {
+  await setup(page);
+  await page.locator("#filterToggle").click();
+  await page.getByRole("button", { name: "Review each category" }).click();
+  await expect(page.getByRole("heading", { name: "Nature" })).toBeVisible();
+  const chip = page.locator('.onboarding-chip[data-key="trees"]');
+  await chip.click();
+  await expect(chip).toHaveAttribute("aria-pressed", "false");
+  await waitForUiToSettle(page);
+  await expect(page).toHaveScreenshot("map-setup-category-chip-off.png", { fullPage: false });
 });
