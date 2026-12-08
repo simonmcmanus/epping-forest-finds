@@ -1445,6 +1445,36 @@ test.describe("Free pan, tilted: ground towards the horizon", () => {
     }), { timeout: 20000 }).toBe(true);
   });
 
+  test("tilting a settled flat map rescans the pan reach while the compass sensor is live", async ({ page }) => {
+    test.setTimeout(240000);
+    const box = await openNearby(page);
+    await page.evaluate(() => { state.map3dEnabled = true; });
+    await dragMap(page, box, -100, 30);
+    await waitForPanSettled(page);
+    await page.evaluate(() => {
+      state.viewport.scale = freePanScaleFloor(Infinity);
+      requestDraw();
+    });
+    await dragMap(page, box, 20, 10);
+    await waitForPanSettled(page);
+    expect(await page.evaluate(() => tiltActive())).toBe(false);
+    // A streaming sensor keeps the smoothing loop ticking after the tilt has stopped easing.
+    await page.evaluate(() => {
+      state.compassHeading = state.compassHeadingTarget = state.compassHeading ?? 0;
+      window.__keepSensorLive = setInterval(() => { state.compassLastEventAt = performance.now(); }, 50);
+      state.compassLastEventAt = performance.now();
+      state.tiltBetaTarget = 65;
+      startCompassSmoothing();
+    });
+    await expect.poll(() => page.evaluate(() => tiltActive())).toBe(true);
+    await expect.poll(() => page.evaluate(() => {
+      const drawn = panReachScanMetres().metres;
+      return drawn > 12000 && state.panReach.metres >= drawn - 15 && !markerGroupingPaused()
+        && state.compassAnimationFrame != null;
+    }), { timeout: 20000 }).toBe(true);
+    await page.evaluate(() => clearInterval(window.__keepSensorLive));
+  });
+
   test("a tilted map pinches out as far as a flat one", async ({ page }) => {
     test.setTimeout(240000);
     await tiltedPanned(page);

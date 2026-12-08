@@ -4389,7 +4389,7 @@ function startCompassSmoothing() {
     const previousBeta = state.tiltBetaSmoothed;
     state.tiltBetaSmoothed += betaDiff * (1 - Math.exp(-4 * dt));
     tiltAdvanceLimitBounce(previousBeta, state.tiltBetaSmoothed, dt);
-    rescanPanReachForTilt();
+    rescanPanReachForTilt(previousBeta);
 
     const tiltNeedsFullRedraw = tiltRenderStale();
     // Beta-only tilt is supported before the compass has a usable heading. The map overlay

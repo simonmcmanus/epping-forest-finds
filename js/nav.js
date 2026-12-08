@@ -3104,11 +3104,13 @@ function settlePan() {
 
 // The tilt changed after a pan settled: the ground drawn towards the horizon is no longer what was scanned, so
 // scan again once it has stopped moving (the same debounced settle, never inside a draw). Called as the tilt
-// eases; a change under PAN_REACH_RESCAN_TILT_DEG (sensor jitter) is left alone.
-function rescanPanReachForTilt() {
+// eases (previousBeta is last tick's tilt); a change under PAN_REACH_RESCAN_TILT_DEG (sensor jitter) is left
+// alone. While the tilt is still moving each tick re-arms the debounce; once it is held the loop may keep
+// ticking (a live sensor), so the settle is armed once and its pending timer is never pushed back.
+function rescanPanReachForTilt(previousBeta) {
   if (!state.freePan || !state.panReach) return;
   if (Math.abs(state.tiltBetaSmoothed - _panReachTiltBeta) < PAN_REACH_RESCAN_TILT_DEG) return;
-  schedulePanSettle();
+  if (Math.abs(state.tiltBetaSmoothed - previousBeta) > 0.01 || _panSettleTimer == null) schedulePanSettle();
 }
 
 // The canvas row that still shows ground at the top of the view. Flat, that is the top edge. Tilted, the
