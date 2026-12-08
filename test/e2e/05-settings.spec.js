@@ -85,21 +85,6 @@ test.describe("Settings screen", () => {
     await expect(page.locator("#settingsWalkMinsFloorNote")).toBeHidden();
   });
 
-  test("snapshot: settings walking radius at floor", async ({ page }) => {
-    await setWalkSlider(page, await page.locator("#settingsWalkMins").getAttribute("min"));
-    await expect(page.locator("#settingsWalkMinsFloorNote")).toBeVisible();
-    await expect(page.locator("#settingsWalkMinsFloorNote")).toContainText("This is as close as it gets");
-    await page.locator("#settingsWalkMinsFloorNote").scrollIntoViewIfNeeded();
-    await waitForUiToSettle(page);
-    await settleMapIconsAndDraw(page);
-    // Same masks as the plain settings snapshot: a random tester id and a version that moves each release.
-    await expect(page.locator("#testerIdDisplay")).not.toHaveText("…");
-    await expect(page).toHaveScreenshot("settings-walking-radius-floor.png", {
-      fullPage: false,
-      mask: [page.locator("#testerIdDisplay"), page.locator("#appVersionDisplay")],
-    });
-  });
-
   test.describe("3D map", () => {
     test.use({ geolocation: { latitude: 51.6538, longitude: 0.0400, accuracy: 10 }, permissions: ["geolocation"] });
 
@@ -585,6 +570,7 @@ test.describe("Settings screen", () => {
     const slider = page.locator("#settingsWalkMins");
     await setWalkSlider(page, await slider.getAttribute("min"));
     await expect(page.locator("#settingsWalkMinsFloorNote")).toBeVisible();
+    await expect(page.locator("#settingsWalkMinsFloorNote")).toContainText("This is as close as it gets");
     await page.locator("#settingsWalkMinsFloorNote").scrollIntoViewIfNeeded();
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
