@@ -2143,9 +2143,11 @@ async function communityRefreshScore(force = true) {
       if (Date.now() - at < COMMUNITY_SCORE_MAX_AGE_MS) return;
     }
     localStorage.setItem(communityScoped(COMMUNITY_SCORE_AT_KEY), String(Date.now()));
+    const scope = communityRequestScope();
     const response = await fetch(`${COMMUNITY_OVERLAY_URL}?me=${encodeURIComponent(communityDeviceId())}`, { signal: AbortSignal.timeout(6000) });
     if (!response.ok) return;
     const score = await response.json();
+    if (communityRequestScope() !== scope) return; // the account changed while it was in flight: not this scope's answer
     localStorage.setItem(communityScoped(COMMUNITY_SCORE_KEY), JSON.stringify(score));
     communityPointsHudSync();
   } catch {}
@@ -3624,9 +3626,11 @@ async function communityRefreshLog() {
   if (!navigator.onLine) return;
   if (!(await communityWhenIdentityKnown())) return;
   try {
+    const scope = communityRequestScope();
     const response = await fetch(`${COMMUNITY_OVERLAY_URL}?me=${encodeURIComponent(communityDeviceId())}&list=1`);
     if (!response.ok) return;
     const data = await response.json();
+    if (communityRequestScope() !== scope) return; // the account changed while it was in flight: not this scope's answer
     const outcomes = {};
     const paid = [];
     for (const report of data.reports || []) {
@@ -3636,6 +3640,7 @@ async function communityRefreshLog() {
     localStorage.setItem(communityScoped(COMMUNITY_LOG_KEY), JSON.stringify(outcomes));
     localStorage.setItem(communityScoped(COMMUNITY_ADVENTURE_PAID_KEY), JSON.stringify(paid));
     const waiting = new Set((await outboxList()).map((item) => item.id));
+    if (communityRequestScope() !== scope) return;
     const merged = communityMergeRemoteReports(communityReadLocal(), data.reports, waiting);
     if (merged.changed) {
       communityWriteLocal(merged.local);
@@ -3859,8 +3864,17 @@ function communityHudAccountPending() {
 // remembered and the check keeps failing, those requests stay unsent (an anonymous browser has no one to leak).
 let communityIdentitySettled = false;
 let communityIdentityFailed = false;
+// Whose scope a request was made for: the account plus the device id communityScoped sees. A response is written
+// only if this is still the same when it arrives.
+function communityRequestScope() {
+  const account = communityReadAccount();
+  return `${account && account.signedIn ? account.account : ""}|${communityDeviceId()}`;
+}
+// Also while a later refresh is in flight or its device link is undecided (communityAccountSwitching): the device id
+// is then still the previous account's. Never called from inside the refresh itself, and the refresh is bounded by
+// its own 6 s timeouts, so this cannot wait for ever.
 async function communityWhenIdentityKnown() {
-  if (!communityIdentitySettled) await communityRefreshAccount();
+  if (!communityIdentitySettled || communityAccountInflight || communityAccountSwitching) await communityRefreshAccount();
   const known = communityReadAccount();
   return !(communityIdentityFailed && known && known.signedIn);
 }
