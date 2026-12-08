@@ -6051,6 +6051,9 @@ function nearbyCameraFitPoints(useFinalBrowseState = false) {
   // Report screens intentionally use the extra reach because their map explains the selected
   // filters rather than surveying the reader's walking area.
   if (!secondaryScreenActive()) return ring;
+  // Resizing the ring (pinch, wheel, Settings slider) frames the ring alone: the survey reach below is
+  // fixed, so with it in the fit the scale stopped following the radius and the pinch did not zoom the map.
+  if (_ringOnlyFit) return ring;
   const reach = ring.concat(outOfRadiusFitPoints());
   const base = reach.concat(nearestSelectedFilterPoints());
   return state.selected?.type === "community" && typeof communityFitPoints === "function" ? base.concat(communityFitPoints()) : base;
@@ -6319,7 +6322,17 @@ function beginSelectedHeadingUpEntry(options = {}) {
   return true;
 }
 
+// While a radius gesture or the Settings slider is refitting, the camera frames the ring alone
+// (options.ringOnly). Set for the synchronous span of one fit; see nearbyCameraFitPoints.
+let _ringOnlyFit = false;
+
 function alignHeadingUpNavigationViewport(options = {}) {
+  if (!options.ringOnly || _ringOnlyFit) return alignHeadingUpNavigationViewportNow(options);
+  _ringOnlyFit = true;
+  try { return alignHeadingUpNavigationViewportNow(options); } finally { _ringOnlyFit = false; }
+}
+
+function alignHeadingUpNavigationViewportNow(options = {}) {
   // Before real map data loads, state.trees/state.landmarks/etc are still empty, so the
   // points fed into maxHeadingUpNavigationScale/maxNearbyHeadingUpScale don't yet reflect
   // real nearby items -- fitting against that would either fit nothing meaningful or, for
@@ -6371,7 +6384,7 @@ function alignHeadingUpNavigationViewport(options = {}) {
   // after clearing a query. The camera stays wherever it was (or where the search fit put it) for as
   // long as Search is open; leaving Search runs its own refit (goToInitialView) after the screen is closed.
   // The recentre button is a deliberate return, so it frames the ring there too.
-  if (state.searchScreenOpen && !options.recentre) return false;
+  if (state.searchScreenOpen && !options.recentre && !options.ringOnly) return false;
   // Every secondary screen (Filters, Settings, Feedback, Community) holds the camera the same way:
   // opening one leaves the camera where it was, and so does a plain GPS fix or compass tick, which
   // call this with no options. Without it, opening one from a zoomed-in place and then getting a fix
@@ -7252,6 +7265,7 @@ function ensureOverviewTargetsVisible(options = {}) {
 
   if (nearbyNavigationAnchorActive()) {
     alignHeadingUpNavigationViewport({
+      ringOnly: Boolean(options.ringOnly),
       animate: Boolean(options.animate),
       cinematic: Boolean(options.cinematic),
       deliberate: Boolean(options.deliberate),
@@ -7265,7 +7279,10 @@ function ensureOverviewTargetsVisible(options = {}) {
 
   // North-up fallback (a real selection while a secondary screen is open, so the
   // heading-up anchor above does not apply): same points, fitted as a plain bounding box.
-  const points = nearbyCameraFitPoints();
+  const prevRingOnly = _ringOnlyFit;
+  _ringOnlyFit = Boolean(options.ringOnly) || prevRingOnly;
+  let points;
+  try { points = nearbyCameraFitPoints(); } finally { _ringOnlyFit = prevRingOnly; }
 
   if (points.length) {
     fitToPoints(points, false, {

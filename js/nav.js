@@ -1609,6 +1609,7 @@ function refreshNearbyRadiusView(options = {}) {
     animate,
     durationMs: options.durationMs || OVERVIEW_REFIT_ANIMATION_MS,
     force: true,
+    ringOnly: Boolean(options.ringOnly),
     stagePanThenZoom: Boolean(options.stagePanThenZoom),
   });
   requestDraw();
@@ -2329,7 +2330,7 @@ function finishRadiusGesture(options = {}) {
   try { syncLiveQueryStringForScreen(); } catch {}
   // A selection the user has since opened is its own view: the Nearby refresh would replace it.
   if (!isOverviewScreenActive() && !secondaryScreenActive()) return;
-  refreshNearbyRadiusView(options);
+  refreshNearbyRadiusView({ ...options, ringOnly: true });
   // The refresh fits the ring afresh: a blend still running carries on from where the camera was.
   blendRadiusEntryView();
 }
@@ -2469,7 +2470,7 @@ function applyWalkingRadiusGesture(rawMinutes) {
   if (flagChanged) patchFloorNoticeInPlace();
   state.outOfRadiusRevealFilters = [];
   const entering = beginRadiusEntryView();
-  ensureOverviewTargetsVisible({ animate: false, durationMs: OVERVIEW_REFIT_ANIMATION_MS, force: true });
+  ensureOverviewTargetsVisible({ animate: false, durationMs: OVERVIEW_REFIT_ANIMATION_MS, force: true, ringOnly: true });
   blendRadiusEntryView(entering);
   requestDraw();
   return floor;
@@ -3224,7 +3225,15 @@ function reconcileFreePan() {
   // A pinch with no free pan behind it (Community far from the forest) is ended by nothing else when its screen
   // changes, and would go on writing the viewport against the new screen's refit.
   if (state.freePanPinch && state.freePanPinch.screen !== freePanScreenKey()) endFreePanPinch({ settle: false });
-  if (state.freePan && (!freePanEligible() || state.freePanScreen !== freePanScreenKey())) endFreePan();
+  if (state.freePan && (!freePanEligible() || state.freePanScreen !== freePanScreenKey())) {
+    // Arriving on a screen that draws the ring (Settings, Filters, Search, Report) from a panned or zoomed
+    // camera: the pan ending alone left the zoomed ground with no user, ring or recentre button on it, so the
+    // screen's own framing is eased to in one move, as leaving Community for Nearby does.
+    const refit = state.freePanScreen !== freePanScreenKey() && freePanEligible()
+      && secondaryScreenActive() && !walkingRingHiddenOnScreen();
+    endFreePan();
+    if (refit) ensureOverviewTargetsVisible({ animate: !prefersReducedMotion(), force: true, ringOnly: true, durationMs: ANCHORED_DRAG_RETURN_MS });
+  }
 }
 
 function recentreMap() {

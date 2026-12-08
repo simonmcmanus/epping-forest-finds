@@ -487,3 +487,141 @@ test.describe("Screens that draw the ring still resize the radius", () => {
     });
   }
 });
+
+// Screens that draw the ring frame it on their own (a taller visible area, and on Settings/Search the
+// survey reach of the selected filters), but while the ring is being resized the camera follows the ring
+// alone, so the pinch or wheel visibly zooms the map the way it does on Nearby.
+test.describe("A radius pinch or wheel on Settings and Search zooms the map with the ring", () => {
+  test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
+
+  for (const [name, open, ready] of [
+    ["Settings", "#settingsToggle", "#settingsWalkMins"],
+    ["Search", "#searchToggle", "#mapSearchInput"],
+  ]) {
+    test(`${name}: spreading two fingers zooms in, pinching them together zooms out, and the wheel follows`, async ({ page }) => {
+      await skipOnboarding(page);
+      await mockCowApi(page);
+      await gotoAndWaitForMap(page);
+      await waitForUiToSettle(page);
+      await page.click(open);
+      await expect(page.locator(ready)).toBeVisible();
+      await waitForUiToSettle(page);
+      await waitForCameraIdle(page);
+      const start = await readZoom(page);
+      await pinchCanvas(page, 40, 140);
+      await waitForUiToSettle(page);
+      const spread = await readZoom(page);
+      expect(spread.minutes).toBeLessThan(start.minutes);
+      expect(spread.scale).toBeGreaterThan(start.scale * 1.3);
+      await pinchCanvas(page, 140, 30);
+      await waitForUiToSettle(page);
+      const pinched = await readZoom(page);
+      expect(pinched.minutes).toBeGreaterThan(spread.minutes);
+      expect(pinched.scale).toBeLessThan(spread.scale / 1.3);
+      await wheelCanvas(page, 120);
+      await waitForUiToSettle(page);
+      const wheeled = await readZoom(page);
+      expect(wheeled.minutes).toBeGreaterThan(pinched.minutes);
+      expect(wheeled.scale).toBeLessThan(pinched.scale);
+    });
+  }
+
+  test("dragging the Settings slider zooms the map with the ring", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await gotoAndWaitForMap(page);
+    await waitForUiToSettle(page);
+    await page.click("#settingsToggle");
+    await expect(page.locator("#settingsWalkMins")).toBeVisible();
+    await waitForUiToSettle(page);
+    const setRadius = (value) => page.evaluate((v) => {
+      const range = document.getElementById("settingsWalkMins");
+      range.value = String(v);
+      range.dispatchEvent(new Event("input", { bubbles: true }));
+      range.dispatchEvent(new Event("change", { bubbles: true }));
+    }, value);
+    await setRadius(10);
+    await waitForUiToSettle(page);
+    const wide = await readZoom(page);
+    await setRadius(25);
+    await waitForUiToSettle(page);
+    const wider = await readZoom(page);
+    expect(wider.scale).toBeLessThan(wide.scale * 0.8);
+  });
+});
+
+// Opening a ring screen from a camera the user has moved off the ring (a free pan on Nearby, or a zoom on
+// Community) refits to that screen's framing in one move: otherwise the map showed blank ground with the user,
+// the ring and the recentre button all off screen.
+test.describe("Opening a ring screen from a panned or zoomed camera refits to it", () => {
+  test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
+
+  async function dragNearbyMap(page, dx, dy) {
+    const box = await page.locator("#mapCanvas").boundingBox();
+    const from = { x: box.x + box.width * 0.5, y: box.y + box.height * 0.25 };
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    for (let i = 1; i <= 8; i += 1) await page.mouse.move(from.x + (dx * i) / 8, from.y + (dy * i) / 8);
+    await page.mouse.up();
+    // Zoomed in on the ground the pan reached, as a walker looking closely at one spot would be.
+    await wheelCanvas(page, -300, true);
+    await wheelCanvas(page, -300, true);
+  }
+
+  const userScreenPoint = (page) => page.evaluate(() => {
+    const point = worldToScreen(state.userLocation.point);
+    const rect = els.canvas.getBoundingClientRect();
+    return { x: point.x, y: point.y, width: rect.width, height: rect.height };
+  });
+
+  async function expectFramedWithUser(page) {
+    await waitForUiToSettle(page);
+    await waitForCameraIdle(page);
+    const user = await userScreenPoint(page);
+    expect(user.x).toBeGreaterThan(0);
+    expect(user.x).toBeLessThan(user.width);
+    expect(user.y).toBeGreaterThan(0);
+    expect(user.y).toBeLessThan(user.height);
+    await expect(page.locator("#recentreMapButton")).toBeHidden();
+    expect(await page.evaluate(() => state.freePan)).toBe(false);
+    // The whole ring is on the map, not just the user.
+    const ring = await page.evaluate(() => {
+      const rect = els.canvas.getBoundingClientRect();
+      return walkingRadiusCirclePoints(64).map((point) => worldToScreen(point))
+        .filter((p) => p.x < 0 || p.y < 0 || p.x > rect.width || p.y > rect.height).length;
+    });
+    expect(ring).toBe(0);
+  }
+
+  for (const [name, open, ready] of [
+    ["Settings", "#settingsToggle", "#settingsWalkMins"],
+    ["Search", "#searchToggle", "#mapSearchInput"],
+  ]) {
+    test(`${name} after a free pan on Nearby shows the user and the ring`, async ({ page }) => {
+      await skipOnboarding(page);
+      await mockCowApi(page);
+      await gotoAndWaitForMap(page);
+      await waitForUiToSettle(page);
+      await dragNearbyMap(page, -260, -200);
+      await expect(page.locator("#recentreMapButton")).toBeVisible();
+      await page.click(open);
+      await expect(page.locator(ready)).toBeVisible();
+      await expectFramedWithUser(page);
+    });
+  }
+
+  test("Settings after a Community zoom shows the user and the ring", async ({ page }) => {
+    await skipOnboarding(page);
+    await page.addInitScript(() => localStorage.setItem("ff-features-v1", JSON.stringify({ community: true })));
+    await mockCowApi(page);
+    await gotoAndWaitForMap(page);
+    await waitForUiToSettle(page);
+    await page.click("#reportToggle");
+    await waitForUiToSettle(page);
+    await waitForCameraIdle(page);
+    await pinchCanvas(page, 40, 200);
+    await page.click("#settingsToggle");
+    await expect(page.locator("#settingsWalkMins")).toBeVisible();
+    await expectFramedWithUser(page);
+  });
+});
