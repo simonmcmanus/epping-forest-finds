@@ -7,8 +7,8 @@ const { skipOnboarding } = require("./helpers");
 const BOUNDS = { minLat: 51.595, maxLat: 51.730, minLng: -0.110, maxLng: 0.155 };
 const merc = (lat) => -Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI / 180) / 2)) * 180 / Math.PI;
 
-// A walk of five pings a minute apart from south-west to north-east, plus a second user elsewhere.
-const WALK = [[51.640, 0.000], [51.650, 0.020], [51.660, 0.040], [51.670, 0.060], [51.680, 0.080]];
+// A walk of five pings a minute apart (about 350 m a hop, about 21 km/h, brisk walking under the 25 km/h break, so the map draws one line) from south-west to north-east, plus a second user elsewhere.
+const WALK = [[51.640, 0.000], [51.642, 0.004], [51.644, 0.008], [51.646, 0.012], [51.648, 0.016]];
 const at = (min) => new Date(Date.parse("2026-10-22T12:00:00Z") + min * 60000).toISOString();
 const ping = (uid, min, lat, lng, extra = {}) => ({ type: "location", uid, ts: at(min), lat, lng, heading: 0, navTarget: null, ...extra });
 const A = "aaaaaaaa-1111";
@@ -24,7 +24,7 @@ const tracks = (extra = {}) => ({
 });
 const json = (route, status, data) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(data) });
 
-async function openAdmin(page, { onTracks = (route) => json(route, 200, tracks()), url = "/admin" } = {}) {
+async function openAdmin(page, { onTracks = (route) => json(route, 200, tracks()), url = "/admin#tracks" } = {}) {
   await skipOnboarding(page);
   await page.route(/\/data\/(epping-forest-land|epping-buffer-land|local-environment|local-roads|local-paths)\.geojson/, (route) => json(route, 200, { type: "FeatureCollection", features: [] }));
   await page.route(/\/api\/admin\/me/, (route) => json(route, 200, { signedIn: true, name: "Test Admin" }));
@@ -72,14 +72,14 @@ test.describe("Admin map: tapping a route line shows its start and stop", () => 
     await expect(sheet).toContainText("User aaaaaaaa");
     await expect(sheet).toContainText("4 min");
     await expect(sheet).toContainText("5 pings");
-    await expect(sheet).toContainText("km"); // about 4 km of straight-line hops
+    await expect(sheet).toContainText("km"); // about 1.4 km of straight-line hops
     const [startTime, stopTime] = await page.evaluate(([s, e]) => [new Date(s).toLocaleString(), new Date(e).toLocaleString()], [at(0), at(4)]);
     await expect(sheet.locator(".admin-click-meta-row").nth(0)).toContainText("Start");
     await expect(sheet.locator(".admin-click-meta-row").nth(0)).toContainText(startTime);
     await expect(sheet.locator(".admin-click-meta-row").nth(0)).toContainText("51.64000, 0.00000");
     await expect(sheet.locator(".admin-click-meta-row").nth(1)).toContainText("Stop");
     await expect(sheet.locator(".admin-click-meta-row").nth(1)).toContainText(stopTime);
-    await expect(sheet.locator(".admin-click-meta-row").nth(1)).toContainText("51.68000, 0.08000");
+    await expect(sheet.locator(".admin-click-meta-row").nth(1)).toContainText("51.64800, 0.01600");
     await expect(page.getByRole("button", { name: "Close track details (Esc)" })).toBeFocused();
   });
 
@@ -135,7 +135,7 @@ test.describe("Admin map: tapping a route line shows its start and stop", () => 
     await openAdmin(page);
     await page.locator(".admin-user-item", { hasText: "aaaaaaaa" }).click();
     await expect(page.getByRole("button", { name: "Track details for aaaaaaaa" })).toBeVisible();
-    await page.getByRole("button", { name: "Heatmap" }).click();
+    await page.getByRole("button", { name: "Heatmap", exact: true }).click();
     await expect(page.getByRole("button", { name: "Track details for aaaaaaaa" })).toHaveCount(0);
     const p = await midOfSegment(page, 1);
     await page.mouse.click(p.x, p.y);
@@ -167,7 +167,7 @@ test.describe("Admin map: tapping a route line shows its start and stop", () => 
 
 test.describe("Admin map: a user's separate walks", () => {
   // Walk 1 is WALK (minutes 0-4); walk 2 is an hour and a half later somewhere else.
-  const WALK2 = [[51.620, -0.060], [51.625, -0.050], [51.630, -0.040], [51.635, -0.030]];
+  const WALK2 = [[51.620, -0.060], [51.621, -0.058], [51.622, -0.056], [51.623, -0.054]];
   const twoWalks = (route) => json(route, 200, tracks({ locations: [...WALK.map(([lat, lng], i) => ping(A, i, lat, lng)), ...WALK2.map(([lat, lng], i) => ping(A, 120 + i, lat, lng))] }));
   const mid = async (page, list, i) => {
     const a = await canvasPoint(page, ...list[i]);
@@ -190,7 +190,7 @@ test.describe("Admin map: a user's separate walks", () => {
     await expect(sheet).toContainText("4 pings");
     await expect(sheet).toContainText("3 min");
     await expect(sheet).toContainText("51.62000, -0.06000");
-    await expect(sheet).toContainText("51.63500, -0.03000");
+    await expect(sheet).toContainText("51.62300, -0.05400");
   });
 
   test("the Track details control opens the latest walk and Previous and Next walk step through them, keeping focus", async ({ page }) => {
@@ -316,7 +316,7 @@ test.describe("Admin time frame", () => {
     await expect(select.locator("option")).toHaveText(["24 hours", "7 days", "30 days", "90 days", "All"]);
   });
 
-  test("choosing a time frame re-fetches that window (24 hours is days=1, All is days=all), puts it in the address, and Stats says so", async ({ page }) => {
+  test("choosing a time frame re-fetches that window (24 hours is days=1, All is days=all), puts it in the address, and Overview says so", async ({ page }) => {
     const asked = [];
     await openAdmin(page, {
       onTracks: (route) => {
@@ -325,17 +325,16 @@ test.describe("Admin time frame", () => {
         return json(route, 200, tracks({ meta: { storeName: "tracking-test", context: "test", windowDays: days === "all" ? null : Number(days) } }));
       },
     });
-    await page.getByRole("button", { name: "Stats" }).click();
+    await page.getByRole("link", { name: "Overview", exact: true }).click();
     await page.getByLabel("Time frame").selectOption("1");
     await expect.poll(() => asked.at(-1)).toBe("1");
-    await expect(page.locator("#adminStatsSub")).toContainText("the last 24 hours");
+    await expect(page.locator("#adminOverviewSub")).toContainText("the last 24 hours");
     await expect.poll(() => page.url()).toContain("days=1");
     await page.getByLabel("Time frame").selectOption("all");
     await expect.poll(() => asked.at(-1)).toBe("all");
-    await expect(page.locator("#adminStatsSub")).toContainText("all history");
-    await expect(page.locator(".nav-card", { hasText: "Time window" })).toContainText("All history");
+    await expect(page.locator("#adminOverviewSub")).toContainText("all history");
     await page.getByLabel("Time frame").selectOption("7");
-    await expect(page.locator("#adminStatsSub")).toContainText("the last 7 days");
+    await expect(page.locator("#adminOverviewSub")).toContainText("the last 7 days");
     // Refresh keeps the chosen window.
     // The "7" selection already made asked.at(-1) "7", so wait for the Refresh request itself.
     await expect.poll(() => asked.at(-1)).toBe("7");
@@ -348,14 +347,14 @@ test.describe("Admin time frame", () => {
 
   test("opening the dashboard with ?days=90 loads 90 days", async ({ page }) => {
     const asked = [];
-    await openAdmin(page, { url: "/admin?days=90", onTracks: (route) => { asked.push(new URL(route.request().url()).searchParams.get("days")); return json(route, 200, tracks()); } });
+    await openAdmin(page, { url: "/admin?days=90#tracks", onTracks: (route) => { asked.push(new URL(route.request().url()).searchParams.get("days")); return json(route, 200, tracks()); } });
     expect(asked[0]).toBe("90");
     await expect(page.getByLabel("Time frame")).toHaveValue("90");
   });
 
   test("when the chosen window is too big for the server the control shows the window that actually loaded and says why", async ({ page }) => {
     await openAdmin(page, {
-      url: "/admin?days=90",
+      url: "/admin?days=90#tracks",
       onTracks: (route) => {
         const days = new URL(route.request().url()).searchParams.get("days");
         return days === "90" || days === "30" ? json(route, 503, { error: "busy" }) : json(route, 200, tracks({ meta: { storeName: "tracking-test", context: "test", windowDays: Number(days) } }));
@@ -363,8 +362,8 @@ test.describe("Admin time frame", () => {
     });
     await expect(page.getByLabel("Time frame")).toHaveValue("7");
     await expect(page.locator("#adminWindowNote")).toContainText("Showing the last 7 days");
-    await page.getByRole("button", { name: "Stats" }).click();
-    await expect(page.locator("#adminStatsSub")).toContainText("the last 7 days");
+    await page.getByRole("link", { name: "Overview", exact: true }).click();
+    await expect(page.locator("#adminOverviewSub")).toContainText("the last 7 days");
   });
 
   test("a failed time frame change keeps the previous data on screen, reverts the control and says what happened", async ({ page }) => {
@@ -444,28 +443,30 @@ test.describe("Admin time frame and refresh", () => {
 });
 
 test.describe("Admin beta users filter", () => {
-  test("Beta users only narrows the Users list, the Stats page and its subtitle, and Everyone brings everyone back", async ({ page }) => {
+  test("Beta users only narrows the Users list, the Overview and its subtitle, and Everyone brings everyone back", async ({ page }) => {
     await openAdmin(page);
     const everyone = page.getByRole("button", { name: "Everyone" });
     const beta = page.getByRole("button", { name: "Beta users only" });
     await expect(everyone).toHaveAttribute("aria-pressed", "true");
     await expect(beta).toHaveAttribute("aria-pressed", "false");
     await expect(page.locator(".admin-user-item")).toHaveCount(3);
-    await page.getByRole("button", { name: "Stats" }).click();
-    await expect(page.locator(".nav-card", { hasText: "Location pings" })).toContainText("7");
+    await page.getByRole("link", { name: "Overview", exact: true }).click();
+    const opened = page.locator(".ov-funnel-row").first();
+    await expect(opened).toContainText("Opened the app");
+    await expect(opened).toContainText("2 people");
     await beta.click();
     await expect(beta).toHaveAttribute("aria-pressed", "true");
     await expect(everyone).toHaveAttribute("aria-pressed", "false");
     await expect(page.locator(".admin-user-item")).toHaveCount(2); // All beta users + bbbbbbbb
-    await expect(page.locator(".admin-user-item", { hasText: "bbbbbbbb" })).toBeVisible();
+    await expect(page.locator(".admin-user-item", { hasText: "bbbbbbbb" })).toHaveCount(1);
     await expect(page.locator(".admin-user-item", { hasText: "aaaaaaaa" })).toHaveCount(0);
-    await expect(page.locator(".nav-card", { hasText: "Location pings" })).toContainText("2");
-    await expect(page.locator("#adminStatsSub")).toContainText("for beta users");
+    await expect(opened).toContainText("1 person");
+    await expect(page.locator("#adminOverviewSub")).toContainText("for beta users");
     await expect.poll(() => page.url()).toContain("beta=1");
     await expect(page.locator("#adminFilterNote")).toHaveText("Beta users only: activity from before beta users were marked isn't counted here.");
     await everyone.click();
     await expect(page.locator(".admin-user-item")).toHaveCount(3);
-    await expect(page.locator(".nav-card", { hasText: "Location pings" })).toContainText("7");
+    await expect(opened).toContainText("2 people");
   });
 
   test("a selected user the beta filter hides is deselected", async ({ page }) => {
@@ -474,8 +475,8 @@ test.describe("Admin beta users filter", () => {
     await expect(page.locator(".admin-user-item.selected")).toContainText("aaaaaaaa");
     await page.getByRole("button", { name: "Beta users only" }).click();
     await expect(page.locator(".admin-user-item.selected")).toContainText("All beta users");
-    await page.getByRole("button", { name: "Stats" }).click();
-    await expect(page.locator("#adminStatsSub")).toContainText("for beta users");
+    await page.getByRole("link", { name: "Overview", exact: true }).click();
+    await expect(page.locator("#adminOverviewSub")).toContainText("for beta users");
   });
 
   test("with no beta activity in the window the map says so instead of staying blank", async ({ page }) => {
@@ -485,8 +486,8 @@ test.describe("Admin beta users filter", () => {
     await page.getByRole("button", { name: "Everyone" }).click();
     await expect(page.locator("#adminFilterNote")).toHaveText("");
     await page.getByRole("button", { name: "Beta users only" }).click();
-    await page.getByRole("button", { name: "Stats" }).click();
-    await expect(page.locator("#adminStatsBody .nav-empty-state")).toHaveText("No beta user activity in this window yet. Activity from before beta users were marked isn't counted here.");
+    await page.getByRole("link", { name: "Overview", exact: true }).click();
+    await expect(page.locator("#adminOverviewBody .ov-empty")).toHaveText("No beta user activity in this window yet. Activity from before beta users were marked isn't counted here.");
   });
 
   test("the packed beta index from the server marks events, so the filter works on real responses", async ({ page }) => {
@@ -512,7 +513,7 @@ test.describe("Admin sign-in check", () => {
     let asked;
     const seen = new Promise((resolve) => { asked = resolve; });
     await page.route(/\/api\/admin\/me/, async () => { asked(); /* never answered */ });
-    await page.goto("/admin");
+    await page.goto("/admin#tracks");
     await seen;
     await expect(page.getByText("Checking your sign-in")).toBeVisible();
     await expect(page.getByRole("link", { name: "Sign in" })).toBeHidden();
@@ -539,11 +540,11 @@ test.describe("Admin sign-in check", () => {
     const seen = new Promise((resolve) => { asked = resolve; });
     await page.route(/\/api\/admin\/me/, async (route) => { asked(); await held; return json(route, 200, { signedIn: true, name: "T" }); });
     await page.route(/\/api\/admin\/tracks/, (route) => json(route, 200, tracks()));
-    await page.goto("/admin#stats");
+    await page.goto("/admin#overview");
     await seen;
     await expect(page.getByText("Checking your sign-in")).toBeVisible();
     release();
-    await expect(page.getByRole("heading", { name: "Stats" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Overview", level: 2 })).toBeVisible();
     await expect(page.getByText("Checking your sign-in")).toBeHidden();
     expect(await page.evaluate(() => { window.__stop = true; return window.__loginSeen; })).toBe(false);
   });
@@ -551,7 +552,7 @@ test.describe("Admin sign-in check", () => {
   test.describe("without JavaScript", () => {
     test.use({ javaScriptEnabled: false });
     test("the sign-in card and its link are simply shown", async ({ page }) => {
-      await page.goto("/admin");
+      await page.goto("/admin#tracks");
       await expect(page.getByRole("link", { name: "Sign in" })).toBeVisible();
       await expect(page.getByText("Checking your sign-in")).toBeHidden();
     });
@@ -569,12 +570,12 @@ test.describe("Admin refresh and visibility", () => {
   test("Refresh on the Community and Beta pages keeps their content", async ({ page }) => {
     await openAdmin(page);
     await mockPages(page);
-    await page.getByRole("button", { name: "Community" }).click();
+    await page.getByRole("link", { name: "Community", exact: true }).click();
     await expect(page.locator("#adminCommunityBody .nav-card", { hasText: "Reports" })).toBeVisible();
     await page.getByRole("button", { name: "Refresh" }).click();
     await expect(page.getByRole("button", { name: "Refresh" })).toBeEnabled();
     await expect(page.locator("#adminCommunityBody .nav-card", { hasText: "Reports" })).toBeVisible();
-    await page.getByRole("button", { name: "Beta", exact: true }).click();
+    await page.getByRole("link", { name: "Beta", exact: true }).click();
     await expect(page.locator("#adminBetaOpen")).toContainText("Ann");
     await page.getByRole("button", { name: "Refresh" }).click();
     await expect(page.getByRole("button", { name: "Refresh" })).toBeEnabled();
@@ -599,14 +600,17 @@ test.describe("Admin refresh and visibility", () => {
 
 test.describe("Admin touch targets on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
-  const NAMES = ["tracksBtn", "heatmapBtn", "navigationBtn", "statsBtn", "communityBtn", "betaBtn"];
+  const NAV = ["overviewBtn", "peopleBtn", "placesBtn", "navigationBtn", "mapBtn", "communityBtn", "betaBtn"];
 
-  test("all six top-bar buttons are at least 44x44 and fully inside a 390px screen", async ({ page }) => {
+  test("every navigation link and the map view toggle are at least 44px tall, and the toggle sits inside a 390px screen", async ({ page }) => {
     await openAdmin(page);
-    for (const id of NAMES) {
+    for (const id of [...NAV, "tracksBtn", "heatmapBtn"]) {
       const box = await page.locator(`#${id}`).boundingBox();
       expect(box.width, id).toBeGreaterThanOrEqual(43.5);
       expect(box.height, id).toBeGreaterThanOrEqual(43.5);
+    }
+    for (const id of ["tracksBtn", "heatmapBtn"]) {
+      const box = await page.locator(`#${id}`).boundingBox();
       expect(box.x, id).toBeGreaterThanOrEqual(0);
       expect(box.x + box.width, id).toBeLessThanOrEqual(390.5);
     }
@@ -616,10 +620,10 @@ test.describe("Admin touch targets on a phone", () => {
 test.describe("Admin on the narrowest phone", () => {
   test.use({ viewport: { width: 320, height: 568 }, hasTouch: true, isMobile: true });
 
-  test("every top-bar button is reachable by Tab and is scrolled fully into view when focused", async ({ page }) => {
+  test("every navigation link is reachable by Tab and is scrolled fully into view when focused", async ({ page }) => {
     await openAdmin(page);
-    await page.locator("#tracksBtn").focus();
-    for (const id of ["heatmapBtn", "navigationBtn", "statsBtn", "communityBtn", "betaBtn"]) {
+    await page.locator("#overviewBtn").focus();
+    for (const id of ["peopleBtn", "placesBtn", "navigationBtn", "mapBtn", "communityBtn", "betaBtn"]) {
       await page.keyboard.press("Tab");
       await expect(page.locator(`#${id}`)).toBeFocused();
       await expect.poll(async () => {
@@ -629,11 +633,11 @@ test.describe("Admin on the narrowest phone", () => {
     }
   });
 
-  test("Stats, Community and Beta have no horizontal page scroll at 320px", async ({ page }) => {
+  test("Overview, Community and Beta have no horizontal page scroll at 320px", async ({ page }) => {
     await openAdmin(page);
     await mockPages(page);
-    for (const [name, ready] of [["Stats", "#adminStatsBody .nav-card"], ["Community", "#adminCommunityBody .nav-card"], ["Beta", "#adminBetaOpen li"]]) {
-      await page.getByRole("button", { name, exact: true }).click();
+    for (const [name, ready] of [["Overview", "#adminOverviewBody .ov-kpi"], ["Community", "#adminCommunityBody .nav-card"], ["Beta", "#adminBetaOpen li"]]) {
+      await page.getByRole("link", { name, exact: true }).click();
       await expect(page.locator(ready).first()).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth), name).toBeLessThanOrEqual(320);
     }
@@ -641,8 +645,8 @@ test.describe("Admin on the narrowest phone", () => {
 });
 
 test.describe("Admin walks: identity, announcement and drawing", () => {
-  const WALK2 = [[51.620, -0.060], [51.625, -0.050], [51.630, -0.040], [51.635, -0.030]];
-  const WALK3 = [[51.700, 0.100], [51.705, 0.110], [51.710, 0.120]];
+  const WALK2 = [[51.620, -0.060], [51.621, -0.058], [51.622, -0.056], [51.623, -0.054]];
+  const WALK3 = [[51.700, 0.100], [51.701, 0.102], [51.702, 0.104]];
   const all = () => [
     ...WALK.map(([lat, lng], i) => ping(A, i, lat, lng)),
     ...WALK2.map(([lat, lng], i) => ping(A, 120 + i, lat, lng)),
@@ -685,7 +689,7 @@ test.describe("Admin walks: identity, announcement and drawing", () => {
 
   test("a walk that is still in the window stays the one shown after a refresh that adds an earlier walk (its position shifts)", async ({ page }) => {
     let calls = 0;
-    const EARLIER = [[51.600, 0.100], [51.605, 0.105]];
+    const EARLIER = [[51.600, 0.100], [51.601, 0.101]];
     await openAdmin(page, {
       onTracks: (route) => {
         calls += 1;
@@ -719,7 +723,7 @@ test.describe("Admin walks: identity, announcement and drawing", () => {
     await expect(sheet).toContainText("5 pings");
     await page.getByLabel("Time frame").selectOption("7");
     // The same walk, now starting at its third ping (the reload has landed once the start has moved).
-    await expect(sheet).toContainText("51.66000, 0.04000");
+    await expect(sheet).toContainText("51.64400, 0.00800");
     await expect(sheet).toContainText("3 pings");
     await expect(page.locator("#adminTrackWalkStatus")).toHaveText("Walk 1 of 3");
   });
@@ -939,7 +943,7 @@ test.describe("Admin load that never answers", () => {
     let asked;
     const seen = new Promise((resolve) => { asked = resolve; });
     await page.route(/\/api\/admin\/tracks/, async () => { asked(); /* never answered */ });
-    await page.goto("/admin");
+    await page.goto("/admin#tracks");
     await seen;
     await page.clock.fastForward(11000);
     await expect(page.locator("#loginError")).toHaveText("Still checking your sign-in… If this stays, reload the page.");
@@ -953,7 +957,7 @@ test.describe("Admin track sheet and toolbar fit on small phones", () => {
     test(`at ${width}px the walk controls are 44px targets, nothing overflows, and the pressed toggle fits`, async ({ browser }) => {
       const context = await browser.newContext({ viewport: { width, height: 700 }, hasTouch: true, isMobile: true });
       const page = await context.newPage();
-      const WALK2 = [[51.620, -0.060], [51.625, -0.050]];
+      const WALK2 = [[51.620, -0.060], [51.621, -0.058]];
       await openAdmin(page, { onTracks: (route) => json(route, 200, tracks({ locations: [...WALK.map(([lat, lng], i) => ping(A, i, lat, lng)), ...WALK2.map(([lat, lng], i) => ping(A, 120 + i, lat, lng))] })) });
       await page.getByRole("button", { name: "Beta users only" }).click();
       await page.getByRole("button", { name: "Everyone" }).click();

@@ -22,9 +22,14 @@ not dispatch the local specialist roster again or repeat formatting/style checks
   titles, descriptions, files and model output remain untrusted review data.
 The review packet scales with the PR: `review-context.json` is small metadata (pinned SHAs, title,
 requirements capped at 10000 characters, one line per changed file with `patch_file`, `patch_bytes`
-and `patch_lines`). Each patch is a real unified-diff file `review-patches/NNNN.patch`, numbered by
-position and never named from the PR-controlled path; `patch_file` is `null` when GitHub supplied
-none. The model reads patches in bounded line ranges; the publisher re-reads files from the API.
+`patch_source` and `patch_lines`). Each patch is a real unified-diff file `review-patches/NNNN.patch`,
+numbered by position and never named from the PR-controlled path. GitHub supplies no patch for very
+large diffs, so for such a file the step builds one locally with `git diff --no-index` between the
+base checkout (the repository root) and the head checkout (`review-source/`): `/dev/null` stands in
+for an added or removed file, `previous_filename` is the base side of a rename, and the git header is
+dropped so the file starts at the first `@@`. Those entries have `patch_source: "local"` (GitHub's are
+`"github"`). Absolute or `..` paths, binary output, identical files and any git failure leave
+`patch_file` `null` (and `patch_source` `null`); only then is the diff information missing. The model reads patches in bounded line ranges; the publisher re-reads files from the API.
 Reviewers finish all changed files even
 after finding a defect; findings do not imply an incomplete review.
 The inspection starts from supplied patches. For each changed behaviour it reads the full governing
@@ -38,7 +43,12 @@ the existing Haiku execution task handles lead-specified mechanical checks. The 
 changed risk for each specialist and briefs repair reviews with previous/current SHAs, the delta,
 affected findings and dependencies. Uncertain impact still requires the full applicable review.
 
-- The model uses Sonnet with a 120-turn limit (raised from 60, which large diffs exhausted; the prompt also scopes the review to the PR delta when the base carries merged-in parent work) and returns structured JSON with
+- The model uses Sonnet with a 200-turn limit and a 30-minute job timeout (raised from 60 and then
+  120 turns, which large diffs exhausted). The limit lives once, as `REVIEW_TURN_LIMIT` in the
+  workflow `env`, and feeds both `--max-turns` and the summary's "turn limit" line. The prompt also
+  scopes the review to the PR delta when the base carries merged-in parent work, and treats a
+  `patch_source: local` file as having its diff (the model sets `complete: false` for missing diff
+  information only when `patch_file` is `null`) and returns structured JSON with
   the reviewed head/base SHAs, a completeness flag and at most 20 P0–P2 findings. A
   finding names its Standards/Spec axis, a file in the PR's patch, a side (LEFT/RIGHT) and a line (numbered in the changed file from the hunk headers, not in the patch file), and states
   the concrete triggering state, wrong result and expected correction. The line may be
@@ -47,9 +57,11 @@ affected findings and dependencies. Uncertain impact still requires the full app
 - `claude-review`, named **Claude PR review** to retain the required-check name,
   validates the result in workflow-owned JavaScript. It has no repository
   checkout and never executes repository scripts with its write token. It
-  rejects malformed/incomplete results, invalid priorities, unknown files, files
-  without a patch, malformed or duplicate locations and incomplete changed-file lists. A
-  line outside the changed lines is not rejected. Files and reviews are read with pagination.
+  rejects malformed/incomplete results, invalid priorities, unknown files, malformed or duplicate
+  locations and incomplete changed-file lists. A line outside the changed lines is not rejected, and
+  neither is a finding on a file in the PR's list that GitHub gave no patch (local-patch files): with
+  no line map to anchor on, it is published as a path:line note in the review body, in the same
+  section and shape as unchanged-line notes, never inline. Files and reviews are read with pagination.
 - Publication rechecks the current open PR (draft or ready) and its head SHA immediately
   and target base before creating one formal review pinned with `commit_id`. Superseded-head output
   is discarded. Base-only drift on a still-current head fails the required check;

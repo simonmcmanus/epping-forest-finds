@@ -1062,13 +1062,6 @@ button.settings-toggle.has-update::after {
   outline-offset: 3px;
 }
 .settings-form .settings-btn:hover:not(:disabled) { background: #edf5e9; }
-.settings-presets { display: flex; flex-wrap: wrap; gap: 8px; }
-.settings-presets .settings-btn { flex: 1; padding-inline: 10px; }
-.settings-presets .settings-btn[aria-pressed="true"] {
-  background: var(--tree);
-  border-color: var(--tree);
-  color: #fff;
-}
 .settings-switch { display: flex; align-items: center; gap: 16px; cursor: pointer; }
 .settings-switch > span { flex: 1; }
 .settings-switch .settings-description { display: block; margin-top: 4px; font-weight: 400; }
@@ -1165,31 +1158,6 @@ button.settings-toggle.has-update::after {
   height: 4px;
   border-radius: 999px;
   background: var(--line);
-}
-
-/* appearance:none above strips the native datalist tick marks along with the rest of the
-   track/thumb chrome, so the preset stops (WALKING_RADIUS_PRESET_MINUTES) get their own tick
-   marks here, positioned from the same floor-to-max span the slider itself uses. The 11px inset
-   roughly matches half the thumb's own width (22px, see ::-webkit-slider-thumb below), so a tick
-   lines up with where that preset actually sits under the thumb rather than the raw 0-100% of
-   the wrapper. */
-.walk-radius-ticks {
-  position: absolute;
-  left: 11px;
-  right: 11px;
-  top: 50%;
-  height: 0;
-  pointer-events: none;
-}
-
-.walk-radius-tick {
-  position: absolute;
-  top: -1px;
-  width: 2px;
-  height: 6px;
-  margin-left: -1px;
-  background: rgba(var(--forest-rgb), 0.45);
-  border-radius: 1px;
 }
 
 /* The default outline lands on the track, not the thumb the user is actually dragging — style
@@ -3489,7 +3457,6 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   color: var(--accent-ink);
 }
 
-.settings-presets .settings-btn[aria-pressed="true"],
 .settings-switch input:checked,
 .settings-update[data-status="ready"] .settings-btn {
   background: var(--accent);

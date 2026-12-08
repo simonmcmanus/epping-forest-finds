@@ -83,9 +83,10 @@ test.describe("Location and GPS — happy path", () => {
       await page.evaluate(() => { els.consentBanner.hidden = true; });
       const row = page.locator("#inspectorBody .nearest-item.is-cue");
       await expect(row).toBeVisible({ timeout: 10_000 });
+      const plural = await page.evaluate(() => POINTS_CURRENCY.plural);
       await expect(row.locator(".nearest-cue")).toContainText(/A tree worth finding/);
       await expect(row.locator(".nearest-cue-tap")).toHaveText("Tap to find out more");
-      await expect(row.locator(".nearest-cue-note")).toHaveText(/^earn \d+ stars$/);
+      await expect(row.locator(".nearest-cue-note")).toHaveText(new RegExp(`^earn \\d+ ${plural}$`));
       await expect(row.locator(".nearest-cue")).not.toContainText(/look for tag/i);
       await expect(page.locator(".nearest-cue")).toHaveCount(1);
       // The mocked overlay has been applied, so the map frame cannot precede any high-value cue.

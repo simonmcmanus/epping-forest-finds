@@ -2268,10 +2268,18 @@ function zoomAtNow(factor, screenPoint) {
   const heading = priorChase && Number.isFinite(priorChase.target) ? priorChase.target : state.viewport.scale;
   // The nearby framing can already sit past the usual ceiling: zooming in on a panned map never shrinks it.
   const ceiling = state.freePan ? freePanScaleCeiling(heading) : state.fitScale * 220;
-  const target = clamp(heading * factor, state.freePan ? freePanScaleFloor(heading) : state.fitScale * 0.65, ceiling);
+  // The ground under the cursor. On a free-panned map, while a glide holds that same point, its anchor is reused:
+  // reading the screen back mid-glide only adds drift that depends on how many frames the glide has run.
+  const sameAnchor = state.freePan && priorChase && priorChase.world && priorChase.screenPoint
+    && priorChase.screenPoint.x === screenPoint.x && priorChase.screenPoint.y === screenPoint.y;
+  const world = sameAnchor ? priorChase.world : screenToWorld(screenPoint.x, screenPoint.y);
+  // The free-pan floor is judged at that ground, not at the screen centre, which is mid-glide while a previous
+  // notch is still moving and so made the resting view depend on the frame rate.
+  let anchorLatitude = NaN;
+  if (state.freePan && world && Number.isFinite(world.x) && Number.isFinite(world.y)) anchorLatitude = unprojectPoint(world).latitude;
+  const target = clamp(heading * factor, state.freePan ? freePanScaleFloor(heading, anchorLatitude) : state.fitScale * 0.65, ceiling);
   const last = priorChase ? priorChase.last : null;
   const now = performance.now();
-  const world = screenToWorld(screenPoint.x, screenPoint.y);
   stopViewportAnimation();
   state.zoomChase = { target, screenPoint: { x: screenPoint.x, y: screenPoint.y }, world, frame: null, last: now };
   beginZoomGesture("mapWheel");
@@ -2304,18 +2312,23 @@ function freePanScaleCeiling(current) {
 // only sometimes). The ground a tilted view draws towards the horizon is further away, and the scan follows it
 // there instead (panReachFromViewport). Never above where the camera already is, so zooming out cannot snap
 // the view in.
-function freePanScaleFloor(current) {
+// `latitude` (optional) judges the floor at that latitude instead of the screen centre's.
+function freePanScaleFloor(current, latitude) {
   const base = state.fitScale * 0.65;
   const width = state.canvasLogicalWidth;
   const height = state.canvasLogicalHeight;
   if (!(width > 0 && height > 0)) return Math.min(base, current);
-  let latitude = state.userLocation ? state.userLocation.latitude : 51.66;
-  const centre = screenToWorld(width / 2, height / 2);
-  if (centre && Number.isFinite(centre.x) && Number.isFinite(centre.y)) {
-    const at = unprojectPoint(centre);
-    if (Number.isFinite(at.latitude)) latitude = at.latitude;
+  let lat = state.userLocation ? state.userLocation.latitude : 51.66;
+  if (Number.isFinite(latitude)) {
+    lat = latitude;
+  } else {
+    const centre = screenToWorld(width / 2, height / 2);
+    if (centre && Number.isFinite(centre.x) && Number.isFinite(centre.y)) {
+      const at = unprojectPoint(centre);
+      if (Number.isFinite(at.latitude)) lat = at.latitude;
+    }
   }
-  const covered = (Math.hypot(width, height) / 2) * metresPerWorldUnit(latitude) / PAN_REACH_MAX_METRES;
+  const covered = (Math.hypot(width, height) / 2) * metresPerWorldUnit(lat) / PAN_REACH_MAX_METRES;
   return Math.min(Math.max(base, covered), current);
 }
 
@@ -4389,6 +4402,7 @@ function startCompassSmoothing() {
     const previousBeta = state.tiltBetaSmoothed;
     state.tiltBetaSmoothed += betaDiff * (1 - Math.exp(-4 * dt));
     tiltAdvanceLimitBounce(previousBeta, state.tiltBetaSmoothed, dt);
+    rescanPanReachForTilt(previousBeta);
 
     const tiltNeedsFullRedraw = tiltRenderStale();
     // Beta-only tilt is supported before the compass has a usable heading. The map overlay
