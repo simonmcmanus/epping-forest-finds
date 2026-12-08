@@ -226,4 +226,14 @@ test.describe("sign-in failed notice", () => {
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("signin-failed-notice.png");
   });
+
+  test("snapshot: sign-in failed notice over first-run setup", async ({ page, context, baseURL }) => {
+    await mockCowApi(page);
+    await context.addCookies([{ name: "ff_signin_result", value: "failed", url: baseURL }]);
+    await open(page, "/nearby");
+    await expect(page.locator("#signinFailedNotice")).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeVisible();
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("signin-failed-over-first-run.png");
+  });
 });
