@@ -1,5 +1,8 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
+const fs = require("fs");
+const path = require("path");
+const { generate: generateCategoryPages } = require("../../scripts/generate-find-pages.js");
 const { setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, FIXTURE_TREE, settleMapIconsAndDraw, waitForFrames, waitForUiToSettle, renderedColor, token, transparent } = require("./helpers");
 
 
@@ -144,9 +147,10 @@ test.describe("Overview / Nearby screen", () => {
       const icon = page.locator("#inspectorTitleEmoji .title-icon").last();
       await expect(icon).toBeVisible();
       // The WCAG 2.5.5 minimum touch target.
-      const box = await icon.boundingBox();
-      expect(box.width).toBeGreaterThanOrEqual(44);
-      expect(box.height).toBeGreaterThanOrEqual(44);
+      // The icon is replaced as the screen switches, so read it through a retrying poll: a read that
+      // lands on a detached icon (null box) is retried against the one now on screen.
+      await expect.poll(async () => (await icon.boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(44);
+      await expect.poll(async () => (await icon.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
     }
   });
 
@@ -1034,6 +1038,15 @@ test.describe("Sheet overscroll colour", () => {
 
 test.describe("Nearby scroll position during live updates", () => {
   test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
+
+  // /nearby/pubs/ is gitignored build output (`npm run build`) that CI's e2e job does not run; only
+  // 30-find-pages.spec.js generated it, so on a shard or run order where that spec had not run yet the
+  // route 404ed, the app never booted and setup() timed out waiting for state.dataLoaded. Generate it
+  // here, only when absent so a page another worker is reading is never rewritten.
+  test.beforeAll(() => {
+    const root = path.join(__dirname, "..", "..");
+    if (!fs.existsSync(path.join(root, "nearby", "pubs", "index.html"))) generateCategoryPages(root);
+  });
 
   test("entering Nearby without animation resets a scrolled Settings screen", async ({ page }) => {
     await setup(page, "/settings");
