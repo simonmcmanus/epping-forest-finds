@@ -691,10 +691,13 @@ test.describe("Settings Your access", () => {
     const { accountAnswered } = await openAnswerPending(page, { featuresFail: true });
     await failed;
     await accountAnswered;
-    // Let the settled re-render run: two frames after the failure, observed in the page.
-    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
     const access = page.locator("#settingsAccount");
+    // The first render has run once the sign-in copy is there; only then is the settled re-render registered.
     await expect(access.getByRole("link", { name: "Sign in" })).toBeVisible();
+    // The feature request has settled once nothing is in flight. The re-render is a promise callback on that
+    // request, so one task later it has run (the render leaves identical markup alone, so no mutation shows it).
+    await expect.poll(() => page.evaluate(() => communityFeaturesInflight === null)).toBe(true);
+    await page.evaluate(() => new Promise((r) => setTimeout(r, 0)));
     await expect(access).toContainText("Sign in to keep your Community stars on any device. You can still use the app without signing in.");
     await expect(access).not.toContainText("Community features are in early access");
     await expect(access.getByRole("link", { name: "Sign up for early access" })).toHaveCount(0);
