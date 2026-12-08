@@ -1214,11 +1214,14 @@ test.describe("Community place checks", () => {
     });
     await openPlaceChoices(page);
     await page.click("[data-action='community-place-choose'][data-status='RENAMED']");
+    // Sending only means something once the rename choice has been applied and its words box is open and focused.
+    await expect(page.locator(".community-note-input")).toHaveAttribute("placeholder", "What is it called now?");
+    await expect(page.locator(".community-note-input")).toBeFocused();
     await page.click("[data-action='community-send-place']");
     await expect(page.locator(".community-status")).toContainText("Please add a few words");
     await page.fill(".community-note-input", "now called Bell Hall");
     // The app asks for a fresh overlay (as it does whenever it becomes visible again) and it lands late.
-    const landed = page.waitForResponse((r) => r.url().includes("community") && r.status() === 200 && overlayRequests > 0);
+    const landed = page.waitForResponse((r) => r.url().endsWith("/api/community/overlay") && r.status() === 200);
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     await expect.poll(() => overlayRequests).toBe(1);
     release();
@@ -1747,7 +1750,12 @@ test.describe("Reported clue on Nearby list rows", () => {
   test("a saved report's clue appears on an open Nearby row once a cold feature gate answers", async ({ page }) => {
     let release;
     const gate = new Promise((resolve) => { release = resolve; });
+    // The feature requests the app has made that are still held. The app abandons a request after 6s, which a
+    // starved CPU can reach before the test releases the gate, so release only while one is still live.
+    const held = new Set();
+    page.on("requestfailed", (request) => held.delete(request));
     await page.route("**/api/features**", async (route) => {
+      held.add(route.request());
       await gate;
       await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ community: true }) });
     });
@@ -1768,6 +1776,7 @@ test.describe("Reported clue on Nearby list rows", () => {
     await row.evaluate((el) => { el.dataset.sameNode = "1"; });
     // Ask again: this joins the boot request while it is in flight, and a failed boot request falls back to a fresh one.
     await page.evaluate(() => { communityRefreshFeatures(); });
+    await expect.poll(() => held.size).toBeGreaterThan(0);
     release();
     await expect(row.locator(CLUE)).toContainText("Verified by you");
     await expect(row).toHaveAttribute("data-same-node", "1");
@@ -2648,14 +2657,25 @@ test.describe("Reward on Nearby after a tree check", () => {
     test("the row pulses, then its badge pulses a beat later", async ({ page }) => {
       await openTreeAtTree(page);
       await openCheck(page);
+      // The reward class is cleared when the wash ends, so a later read can find it gone on a starved CPU.
+      // Read the motion in the same task that adds the class, while the class is on the row.
+      await page.evaluate((rowSelector) => {
+        window.__rewardMotion = null;
+        const read = () => {
+          const el = document.querySelector(rowSelector);
+          const badge = el && el.querySelector(".nearest-community-clue");
+          if (!el || !badge || !el.classList.contains("is-just-verified")) return false;
+          const row = getComputedStyle(el);
+          const b = getComputedStyle(badge);
+          window.__rewardMotion = { row: row.animationName, badge: b.animationName, badgeDelay: b.animationDelay, ring: getComputedStyle(badge, "::after").animationName };
+          return true;
+        };
+        const watcher = new MutationObserver(() => { if (read()) watcher.disconnect(); });
+        watcher.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
+      }, ROW);
       await page.click("[data-action='community-report'][data-status='VERIFIED']");
-      await expect(page.locator(ROW)).toHaveClass(/is-just-verified/);
-      const motion = await page.locator(ROW).evaluate((el) => {
-        const badge = el.querySelector(".nearest-community-clue");
-        const row = getComputedStyle(el);
-        const b = getComputedStyle(badge);
-        return { row: row.animationName, rowDur: row.animationDuration, badge: b.animationName, badgeDelay: b.animationDelay, ring: getComputedStyle(badge, "::after").animationName };
-      });
+      await expect.poll(() => page.evaluate(() => window.__rewardMotion)).not.toBeNull();
+      const motion = await page.evaluate(() => window.__rewardMotion);
       expect(motion.row).not.toBe("none");
       expect(motion.badge).not.toBe("none");
       expect(motion.ring).not.toBe("none");

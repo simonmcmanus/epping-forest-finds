@@ -793,7 +793,11 @@ test.describe("Nearby place row snapshots", () => {
       const observer = new MutationObserver(() => {
         const row = document.querySelector(`.nearest-item[data-overview-type='landmark'].${state}`);
         if (!row) return;
-        row.getAnimations({ subtree: true }).forEach((a) => { a.pause(); a.currentTime = time; });
+        // Stay armed until something was really held: a row that carries the class before its animations exist,
+        // or one that is rendered again, must not be left to play out (the class is cleared when the wash ends).
+        const running = row.getAnimations({ subtree: true });
+        if (!running.length) return;
+        running.forEach((a) => { a.pause(); a.currentTime = time; });
         observer.disconnect();
       });
       observer.observe(document.body, { attributes: true, attributeFilter: ["class"], subtree: true, childList: true });
@@ -989,10 +993,20 @@ test.describe("Your Finds points rows", () => {
     await expect(row.locator(".community-pill")).toHaveText("Confirmed by the City of London");
     await row.locator(".community-find-toggle").click();
     await expect(row.locator(".community-find-points")).toBeVisible();
-    const toggle = await row.locator(".community-find-toggle").boundingBox();
-    const status = await row.locator(".community-log-status").boundingBox();
+    // Measure only once the layout has stopped moving (the inspector settles back after the row opens).
+    let last = "";
+    await expect.poll(async () => {
+      const now = JSON.stringify([
+        await row.locator(".community-find-toggle").boundingBox(),
+        await row.locator(".community-log-status").boundingBox(),
+        await row.locator(".community-find-points").boundingBox(),
+      ]);
+      const settled = now === last;
+      last = now;
+      return settled;
+    }, { message: "the opened row's layout settles" }).toBe(true);
+    const [toggle, status, panel] = JSON.parse(last);
     expect(toggle.y, "the toggle starts below the status line").toBeGreaterThanOrEqual(status.y + status.height - 0.5);
-    const panel = await row.locator(".community-find-points").boundingBox();
     expect(panel.y, "and the opened panel starts below the toggle").toBeGreaterThanOrEqual(toggle.y + toggle.height - 0.5);
     expect(toggle.height).toBeGreaterThanOrEqual(43.5);
   });
