@@ -6812,6 +6812,25 @@ test("search results are never dimmed by the active category filters", () => {
   assert.equal(app.markerOpacityFor("cow", { id: "any-cow" }), 1);
 });
 
+test("with a place selected, other places and cows stay faintly drawn instead of vanishing, and filters still dim them", () => {
+  resetSearchData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  addSearchFixtures(app);
+  const [selected, other] = app.state.landmarks;
+  assert.ok(selected && other && selected !== other);
+  app.state.selected = { type: "landmark", item: selected };
+  try {
+    assert.equal(app.markerOpacityFor("landmark", selected), 1, "the selected place stays full strength");
+    assert.equal(app.markerOpacityFor("landmark", other), 0.45, "another place is drawn at the sibling strength");
+    assert.equal(app.markerOpacityFor("cow", { id: "any-cow" }), 0.45, "so is a cow");
+    app.setOverviewFilters(["cows"]);
+    app.state.selected = { type: "landmark", item: selected };
+    assert.ok(Math.abs(app.markerOpacityFor("landmark", other) - 0.45 * 0.3) < 1e-9, "a filtered-out place is dimmed further");
+  } finally {
+    app.state.selected = null;
+  }
+});
+
 test("Search never offers a \"Clear all filters\" row, on any state of the results pane -- that control lives on the Filters screen", () => {
   resetSearchData(app);
   app.state.userLocation = makePoint(app, 0, 0);

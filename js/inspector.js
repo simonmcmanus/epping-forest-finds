@@ -1580,9 +1580,14 @@ function markerOpacityFor(kind, item) {
   const locationSelected = state.selected && ["tree", "landmark", "cow", "path", "water"].includes(state.selected.type);
   if (locationSelected) {
     if (state.selected.type === kind && state.selected.item === item) return 1;
-    return 0;
+    // Everything else stays faintly drawn (as the selected place's own group does), still
+    // dimmed further by the filters, rather than vanishing from the map.
+    return SELECTION_SIBLING_OPACITY * filterMarkerOpacityFor(kind, item);
   }
+  return filterMarkerOpacityFor(kind, item);
+}
 
+function filterMarkerOpacityFor(kind, item) {
   if (!state.overviewFilters.length) {
     return 1;
   }
