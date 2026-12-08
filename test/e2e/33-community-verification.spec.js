@@ -196,6 +196,20 @@ test.describe("Community tree verification", () => {
     await expect(page.locator(".community-log-error")).toHaveCount(0);
   });
 
+  test("keyboard focus moves to the Your Finds heading when Send again is used", async ({ page }) => {
+    await page.route(REPORT_URL, (route) => route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ error: "that report was not accepted" }) }));
+    await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+    await openCheck(page);
+    await page.click("[data-action='community-report'][data-status='VERIFIED']");
+    await page.click("#reportToggle");
+    const again = page.locator("[data-action='community-retry']");
+    await expect(again).toBeVisible();
+    await again.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator(".community-log-error")).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: /Your Finds/ })).toBeFocused();
+  });
+
   test("queued feedback the server refuses is shown as not sent and can be sent again", async ({ page }) => {
     let refuse = true;
     const calls = [];
@@ -2159,6 +2173,33 @@ test.describe("Badges and streaks", () => {
     await expect(page.locator(".community-log-item .community-pill", { hasText: /Couldn't send|Waiting to send|Being reviewed/ })).toHaveCount(0);
     await page.click("[data-action='community-log-filter'][data-filter='all']");
     await expect(page.locator(".community-log-item")).toHaveCount(3);
+  });
+
+  test("keyboard focus stays on a filter button after the log redraws", async ({ page }) => {
+    const now = Date.now();
+    const local = {
+      "tree:1": { id: "a1", status: "VERIFIED", ts: now - 3000 },
+      "tree:2": { id: "b2", status: "VERIFIED", ts: now - 2000 },
+      "tree:3": { id: "c3", status: "NOT_HERE", ts: now - 1000, failed: "That report was refused." },
+    };
+    await page.addInitScript((local) => {
+      if (localStorage.getItem("seeded")) return;
+      localStorage.setItem("seeded", "1");
+      localStorage.setItem("ff-community-local-v1", JSON.stringify(local));
+    }, local);
+    await page.route(OVERLAY_URL, (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: {} }) }));
+    await setup(page, "/community");
+    const attention = page.locator("[data-action='community-log-filter'][data-filter='attention']");
+    await attention.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator(".community-log-item")).toHaveCount(1);
+    await expect(attention).toHaveAttribute("aria-pressed", "true");
+    await expect(attention).toBeFocused();
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Space");
+    await expect(page.locator("[data-action='community-log-filter'][data-filter='done']")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("[data-action='community-log-filter'][data-filter='done']")).toBeFocused();
   });
 });
 
