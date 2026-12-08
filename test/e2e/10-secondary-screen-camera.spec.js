@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle } = require("./helpers");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, waitForFrames, setup } = require("./helpers");
 
 const FOREST_LOCATION = { latitude: 51.6650, longitude: 0.0450, accuracy: 10 };
 
@@ -623,5 +623,319 @@ test.describe("Opening a ring screen from a panned or zoomed camera refits to it
     await page.click("#settingsToggle");
     await expect(page.locator("#settingsWalkMins")).toBeVisible();
     await expectFramedWithUser(page);
+  });
+  // The camera as two samples a few frames apart: a screen that has landed does not move again.
+  async function expectNoSecondMove(page) {
+    await waitForCameraIdle(page);
+    const first = await readZoom(page);
+    await waitForFrames(page, 12);
+    await waitForCameraIdle(page);
+    const second = await readZoom(page);
+    expect(second.scale).toBeCloseTo(first.scale, 6);
+    expect(second.tx).toBeCloseTo(first.tx, 4);
+    expect(second.ty).toBeCloseTo(first.ty, 4);
+  }
+
+  test("Report after a free pan on Nearby shows the user, hides the recentre button and does not move again", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await gotoAndWaitForMap(page);
+    await waitForUiToSettle(page);
+    await dragNearbyMap(page, -260, -200);
+    await expect(page.locator("#recentreMapButton")).toBeVisible();
+    await page.evaluate(() => openReportModal());
+    await expect(page.locator("#reportDetails")).toBeVisible();
+    await expectFramedWithUser(page);
+    await expectNoSecondMove(page);
+  });
+
+  test("a panned map opening Report lands near where an un-panned one does", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await gotoAndWaitForMap(page);
+    await waitForUiToSettle(page);
+    await page.evaluate(() => openReportModal());
+    await expect(page.locator("#reportDetails")).toBeVisible();
+    await waitForUiToSettle(page);
+    await waitForCameraIdle(page);
+    const unpanned = await readZoom(page);
+    await page.click("#nearbyToggle");
+    await waitForUiToSettle(page);
+    await waitForCameraIdle(page);
+    await dragNearbyMap(page, -260, -200);
+    await page.evaluate(() => openReportModal());
+    await expect(page.locator("#reportDetails")).toBeVisible();
+    await waitForUiToSettle(page);
+    await waitForCameraIdle(page);
+    // Opening Report from an un-panned Nearby leaves the camera on the ring's framing; a panned map lands close to
+    // that (the taller rail changes it a little), not zoomed out to every filter's nearest match.
+    const panned = await readZoom(page);
+    expect(panned.scale / unpanned.scale).toBeGreaterThan(0.85);
+    expect(panned.scale / unpanned.scale).toBeLessThan(1.15);
+  });
+
+  test("Map setup opened over a panned Nearby leaves the camera and the way back alone, and does not move again", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await gotoAndWaitForMap(page);
+    await waitForUiToSettle(page);
+    await dragNearbyMap(page, -260, -200);
+    await page.click("#filterToggle");
+    await expect(page.locator("#onboardingOverlay")).toBeVisible();
+    await page.getByRole("button", { name: "Close map setup" }).click();
+    await expect(page.locator("#onboardingOverlay")).toBeHidden();
+    await expectNoSecondMove(page);
+    // Closing the dialog changes nothing about the pan: the way back is still on offer, or the user is framed.
+    const stillPanned = await page.evaluate(() => state.freePan);
+    await expect(page.locator("#recentreMapButton")).toBeVisible({ visible: stillPanned });
+  });
+
+  test("the pan-reach pins are held until the camera has landed when Settings opens from a panned map", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await gotoAndWaitForMap(page);
+    await waitForUiToSettle(page);
+    await dragNearbyMap(page, -260, -200);
+    await page.waitForFunction(() => state.freePan && state.panReach != null && !markerGroupingPaused());
+    await page.evaluate(() => {
+      window.__moving = [];
+      const tick = () => {
+        window.__moving.push({ animating: state.viewportAnimationTo != null, held: markerGroupingPaused() });
+        window.__movingRaf = requestAnimationFrame(tick);
+      };
+      tick();
+    });
+    await page.click("#settingsToggle");
+    await expect(page.locator("#settingsWalkMins")).toBeVisible();
+    await waitForCameraIdle(page);
+    await waitForUiToSettle(page);
+    const samples = await page.evaluate(() => { cancelAnimationFrame(window.__movingRaf); return window.__moving; });
+    const animating = samples.filter((sample) => sample.animating);
+    expect(animating.length).toBeGreaterThan(3);
+    expect(animating.every((sample) => sample.held)).toBe(true);
+    // And they are back once it has landed.
+    await expect.poll(() => page.evaluate(() => markerGroupingPaused())).toBe(false);
+  });
+
+  test("Settings then Back quickly after a pan ends in the Nearby framing with no live gesture", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await gotoAndWaitForMap(page);
+    await waitForUiToSettle(page);
+    await waitForCameraIdle(page);
+    const nearbyFit = await readZoom(page);
+    await dragNearbyMap(page, -260, -200);
+    await page.click("#settingsToggle");
+    await expect(page.locator("#settingsWalkMins")).toBeVisible();
+    await page.goBack();
+    await waitForUiToSettle(page);
+    await waitForCameraIdle(page);
+    await expect(page.locator("#recentreMapButton")).toBeHidden();
+    expect(await page.evaluate(() => state.freePan)).toBe(false);
+    expect(await readPinsAndGestures(page)).toMatchObject({ gestureLive: false, pinch: false });
+    expectSameFit(await readZoom(page), nearbyFit);
+  });
+
+});
+
+// A selected filter whose nearest match lies far outside the ring makes Settings open on a wide "survey" fit.
+// A radius gesture from there frames the ring alone on every frame, including the frames after it goes quiet:
+// the scale follows the pinch in one direction and settles on the ring's fit, with no step back towards the survey.
+test.describe("A radius gesture from a survey fit on Settings follows the ring all the way", () => {
+  test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
+
+  async function openSettingsWithFarFilter(page) {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await gotoAndWaitForMap(page);
+    await waitForUiToSettle(page);
+    await page.evaluate(() => {
+      const origin = nearbyOrigin();
+      state.cows = [0.012, 0.02].map((offset, index) => {
+        const latitude = origin.latitude + offset;
+        return { serialNo: `far-cow-${index}`, latitude, longitude: origin.longitude, point: projectLonLat(origin.longitude, latitude) };
+      });
+      state.walkingDistanceMinutes = 8;
+      setOverviewFilters(["trees", "cows"]);
+    });
+    await page.click("#settingsToggle");
+    await expect(page.locator("#settingsWalkMins")).toBeVisible();
+    await waitForUiToSettle(page);
+    await waitForCameraIdle(page);
+    // The camera on the survey fit: the ring plus the far match (what a filter change on this screen leaves).
+    await page.evaluate(() => ensureOverviewTargetsVisible({ animate: false, force: true }));
+    await waitForCameraIdle(page);
+    // The fixture does what it says: the cows' nearest match is outside the ring, and the survey reach is in the fit.
+    expect(await page.evaluate(() => nearestSelectedFilterEntries().some((entry) => entry.metres > walkingDistanceToMetres(state.walkingDistanceMinutes)))).toBe(true);
+  }
+
+  const startSampling = (page) => page.evaluate(() => {
+    window.__scales = [];
+    const tick = () => { window.__scales.push(state.viewport.scale); window.__scaleRaf = requestAnimationFrame(tick); };
+    tick();
+  });
+  const stopSampling = (page) => page.evaluate(() => { cancelAnimationFrame(window.__scaleRaf); return window.__scales; });
+  const ringFitScale = (page) => page.evaluate(() => {
+    ensureOverviewTargetsVisible({ animate: false, force: true, ringOnly: true });
+    return state.viewport.scale;
+  });
+
+  function expectOneDirection(scales) {
+    let peak = scales[0];
+    for (const scale of scales) {
+      expect(scale).toBeGreaterThanOrEqual(peak * 0.995);
+      peak = Math.max(peak, scale);
+    }
+  }
+
+  test("a pinch that spreads two fingers zooms in steadily and rests on the ring's fit", async ({ page }) => {
+    await openSettingsWithFarFilter(page);
+    const start = await readZoom(page);
+    await startSampling(page);
+    await touchCanvas(page, "down", { startHalfGap: 40 });
+    // Fingers spreading steadily for well over the entry blend's length.
+    for (let gap = 40; gap < 160; gap += 10) {
+      await touchCanvas(page, "move", { startHalfGap: gap, endHalfGap: gap + 10 });
+      await waitForFrames(page, 2);
+    }
+    const held = await readZoom(page);
+    await touchCanvas(page, "up", { endHalfGap: 160 });
+    await waitForCameraIdle(page);
+    await waitForUiToSettle(page);
+    const scales = await stopSampling(page);
+    expectOneDirection(scales);
+    expect(held.scale).toBeGreaterThan(start.scale * 1.3);
+    const settled = await readZoom(page);
+    expect(Math.abs(settled.scale / (await ringFitScale(page)) - 1)).toBeLessThan(0.02);
+  });
+
+  test("a steady scroll on the wheel zooms in steadily and rests on the ring's fit", async ({ page }) => {
+    await openSettingsWithFarFilter(page);
+    const start = await readZoom(page);
+    await startSampling(page);
+    // Notches a little apart (one gesture, the gaps being under the wheel's settle time), so the frames between
+    // them are the ones the entry blend carries on by itself.
+    for (let notch = 0; notch < 6; notch += 1) {
+      await page.evaluate(() => {
+        const rect = els.canvas.getBoundingClientRect();
+        els.canvas.dispatchEvent(new WheelEvent("wheel", {
+          deltaY: -40, deltaMode: 0, clientX: rect.left + rect.width / 2, clientY: rect.top + 120, bubbles: true, cancelable: true,
+        }));
+      });
+      await waitForFrames(page, 5);
+    }
+    await waitForCameraIdle(page);
+    await waitForUiToSettle(page);
+    const scales = await stopSampling(page);
+    expectOneDirection(scales);
+    const settled = await readZoom(page);
+    expect(settled.scale).toBeGreaterThan(start.scale * 1.2);
+    expect(Math.abs(settled.scale / (await ringFitScale(page)) - 1)).toBeLessThan(0.02);
+  });
+
+  test("dragging the Settings slider ends on the ring's fit for the final radius", async ({ page }) => {
+    await openSettingsWithFarFilter(page);
+    expect(await page.evaluate(() => Number(document.getElementById("settingsWalkMins").min))).toBeLessThan(8);
+    await page.evaluate(() => {
+      const range = document.getElementById("settingsWalkMins");
+      for (const value of [6, 8, 11, 15]) {
+        range.value = String(value);
+        range.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      range.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await waitForUiToSettle(page);
+    await waitForCameraIdle(page);
+    expect((await readZoom(page)).minutes).toBe(15);
+    const settled = await readZoom(page);
+    expect(Math.abs(settled.scale / (await ringFitScale(page)) - 1)).toBeLessThan(0.02);
+  });
+});
+
+// Leaving a screen after a radius pinch: one move onto Nearby's framing, radius and camera agreeing.
+test.describe("Leaving Settings or Search after a radius pinch", () => {
+  test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
+
+  async function settled(page) {
+    await waitForUiToSettle(page);
+    await waitForCameraIdle(page);
+    await waitForFrames(page, 12);
+    await waitForCameraIdle(page);
+    return readZoom(page);
+  }
+
+  for (const [name, open, ready] of [
+    ["Settings", "#settingsToggle", "#settingsWalkMins"],
+  ]) {
+    test(`closing ${name} lands on the Nearby fit for the pinched radius and stays there`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+      await skipOnboarding(page);
+      await mockCowApi(page);
+      await gotoAndWaitForMap(page);
+      await waitForUiToSettle(page);
+      await page.click(open);
+      await expect(page.locator(ready)).toBeVisible();
+      await waitForCameraIdle(page);
+      await pinchCanvas(page, 40, 140);
+      const pinched = await settled(page);
+      await page.click("#nearbyToggle");
+      const first = await settled(page);
+      const second = await settled(page);
+      expect(first.minutes).toBe(pinched.minutes);
+      expectSameFit(second, first);
+      const nearbyFit = await page.evaluate(() => {
+        ensureOverviewTargetsVisible({ animate: false, force: true });
+        return { scale: state.viewport.scale, tx: state.viewport.tx, ty: state.viewport.ty };
+      });
+      expectSameFit(first, nearbyFit);
+      await expect(page.locator("#recentreMapButton")).toBeHidden();
+    });
+  }
+
+  test("clearing Search after a radius pinch leaves the camera on the ring's fit", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await gotoAndWaitForMap(page);
+    await waitForUiToSettle(page);
+    await page.click("#searchToggle");
+    await expect(page.locator("#mapSearchInput")).toBeVisible();
+    await waitForCameraIdle(page);
+    await pinchCanvas(page, 40, 140);
+    await page.fill("#mapSearchInput", "oak");
+    await page.click("#mapSearchClear");
+    const after = await settled(page);
+    const again = await settled(page);
+    expectSameFit(again, after);
+    const ringFit = await page.evaluate(() => {
+      ensureOverviewTargetsVisible({ animate: false, force: true, ringOnly: true });
+      return { scale: state.viewport.scale, tx: state.viewport.tx, ty: state.viewport.ty };
+    });
+    expectSameFit(after, ringFit);
+  });
+});
+
+test.describe("Opening a ring screen with no location fix", () => {
+  test.use({ permissions: [] });
+
+  test("Settings opens with no refit and no error", async ({ page }) => {
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await setup(page);
+    await waitForUiToSettle(page);
+    expect(await page.evaluate(() => state.userLocation == null)).toBe(true);
+    await page.click("#settingsToggle");
+    await expect(page.locator("#settingsWalkMins")).toBeVisible();
+    await waitForUiToSettle(page);
+    await waitForCameraIdle(page);
+    await expect(page.locator("#recentreMapButton")).toBeHidden();
+    expect(await page.evaluate(() => state.freePan)).toBe(false);
+    expect(errors).toEqual([]);
   });
 });

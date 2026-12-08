@@ -803,9 +803,14 @@ moving the real GPS fix:
   unchanged. Covered by `10-secondary-screen-camera.spec.js`.
 - **Opening a ring screen from a moved camera refits.** When the screen changes under a free pan (Nearby panned or
   zoomed, or a Community zoom in the forest) to a screen that draws the ring (Settings, Filters, Search, Report),
-  `reconcileFreePan` (`js/nav.js`) ends the pan and eases to the ring's framing (`ringOnly`) in one move, so the user, the
-  ring and no stale recentre button are on screen instead of blank zoomed-in ground. A camera that was never panned
-  keeps its framing when Nearby opens Settings, as before.
+  `reconcileFreePan` (`js/nav.js`) ends the pan with the fade (`endFreePan({ fade: true })`, so pan-reach pins and the
+  ring come back once the camera has landed) and eases to the screen's own framing in one move: the ring's framing
+  (`ringOnly`) for Settings, Filters, Search and Report alike: opening any of them from an un-panned Nearby leaves the
+  camera where it is, and the survey reach would zoom out to the nearest match of every selected filter, so the ring's
+  framing is the nearest a panned map can land to that. The user, the ring and no stale recentre
+  button are on screen instead of blank zoomed-in ground. A camera that was never panned keeps its framing when Nearby
+  opens Settings, as before. A radius gesture on Settings, Filters or Report frames the ring alone on every frame of the
+  gesture, including the frames after it goes quiet (the entry blend), so the scale follows the radius.
 - **Wheel and trackpad resize the ring (`updateNearbyRadiusWheel`, js/nav.js).** The canvas wheel
   handler routes to the radius gesture on exactly the screens the two-finger pinch engages on
   (`wheelResizesNearbyRadius()`: a user location plus `isOverviewScreenActive()` or

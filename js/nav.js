@@ -2549,7 +2549,7 @@ function keepRadiusEntryBlending() {
     const entry = _radiusEntry;
     if (!entry || !entry.blend || state.freePan || state.dragging || state.selected || state.viewportAnimationTo != null) return;
     if (!(isOverviewScreenActive() || secondaryScreenActive())) return;
-    ensureOverviewTargetsVisible({ animate: false, durationMs: OVERVIEW_REFIT_ANIMATION_MS, force: true });
+    ensureOverviewTargetsVisible({ animate: false, durationMs: OVERVIEW_REFIT_ANIMATION_MS, force: true, ringOnly: true });
     blendRadiusEntryView(entry);
     requestDraw();
   });
@@ -3231,7 +3231,10 @@ function reconcileFreePan() {
     // screen's own framing is eased to in one move, as leaving Community for Nearby does.
     const refit = state.freePanScreen !== freePanScreenKey() && freePanEligible()
       && secondaryScreenActive() && !walkingRingHiddenOnScreen();
-    endFreePan();
+    // The fade holds the pan-reach pins and the ring until the camera has landed, not the first frame of the move.
+    endFreePan({ fade: refit });
+    // Report included: opening Report from an un-panned Nearby does not move the camera, so the ring's framing is the
+    // closest a panned map can land to that. The survey reach would zoom out to the nearest match of every filter.
     if (refit) ensureOverviewTargetsVisible({ animate: !prefersReducedMotion(), force: true, ringOnly: true, durationMs: ANCHORED_DRAG_RETURN_MS });
   }
 }
