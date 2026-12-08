@@ -113,6 +113,18 @@ jobs:
             branch with the repository PR template, issue reference, test evidence
             and preview-links block. The App credential is necessary so the PR
             starts CI. Do not approve, merge, amend, rebase, or force-push.
+
+            Assess review risk: how likely this change is to change what a user
+            sees or does in the app or website (screens, flows, copy, map or list
+            content, offline or permission behaviour). Rate it "high" when a
+            user-facing screen, journey, copy or displayed data changes; "medium"
+            for a small or edge-state user-visible change, or a shared helper that
+            reaches users only indirectly; "low" when nothing a user can see or do
+            changes (tests, internal refactors, docs, workflow or tooling files).
+            Add this section to the PR body directly after the Summary section,
+            with the first line exactly `Review risk: high`, `Review risk: medium`
+            or `Review risk: low`, then one or two sentences saying why. Do not
+            add labels yourself; the workflow applies them from that line.
             If no change is needed, explain why and do not create an empty PR.
 
       - name: Verify the implementation handoff
@@ -132,3 +144,23 @@ jobs:
             }
             await github.rest.issues.createComment({ ...context.repo, issue_number,
               body: `Implementation PR: ${pulls[0].html_url}` });
+
+            // Label the PR so the reviewer can see where it came from and how carefully to review it.
+            const pull = pulls[0];
+            const match = /Review risk:\s*\**\s*(high|medium|low)\b/i.exec(pull.body || '');
+            if (!match) core.warning('No "Review risk:" line in the PR body; labelling it high risk.');
+            const risk = match ? match[1].toLowerCase() : 'high';
+            const riskColours = { high: 'd93f0b', medium: 'fbca04', low: '0e8a16' };
+            const labels = [
+              { name: 'from-issue', color: 'c5def5', description: 'Pull request implements a labelled issue' },
+              { name: `risk:${risk}`, color: riskColours[risk], description: `Review risk: ${risk}` },
+            ];
+            for (const label of labels) {
+              try {
+                await github.rest.issues.createLabel({ ...context.repo, ...label });
+              } catch (error) {
+                if (error.status !== 422) throw error; // 422: label already exists
+              }
+            }
+            await github.rest.issues.addLabels({ ...context.repo, issue_number: pull.number,
+              labels: labels.map(label => label.name) });
