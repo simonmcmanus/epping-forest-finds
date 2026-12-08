@@ -2957,6 +2957,10 @@ const PAN_SETTLE_MS = 250;
 const PAN_REACH_MAX_METRES = 12000;
 const PAN_REACH_FALLBACK_METRES = PAN_REACH_MAX_METRES;
 let _panSettleTimer = null;
+// The tilt (beta, degrees) the settled pan reach was scanned at, so a later tilt change can tell it is stale.
+let _panReachTiltBeta = 0;
+// The tilt must move this far from the scanned one before the reach is rescanned (sensor jitter does not).
+const PAN_REACH_RESCAN_TILT_DEG = 1;
 // Whether the current free pan faded the walking ring out (not on a selected place, where no ring is drawn),
 // so it is the one that fades it back.
 let _freePanFadedRing = false;
@@ -3094,8 +3098,20 @@ function settlePan() {
     return;
   }
   state.panReach = panReachFromViewport();
+  _panReachTiltBeta = state.tiltBetaSmoothed;
   endMarkerPause("pan");
   requestDraw();
+}
+
+// The tilt changed after a pan settled: the ground drawn towards the horizon is no longer what was scanned, so
+// scan again once it has stopped moving (the same debounced settle, never inside a draw). Called as the tilt
+// eases (previousBeta is last tick's tilt); a change under PAN_REACH_RESCAN_TILT_DEG (sensor jitter) is left
+// alone. While the tilt is still moving each tick re-arms the debounce; once it is held the loop may keep
+// ticking (a live sensor), so the settle is armed once and its pending timer is never pushed back.
+function rescanPanReachForTilt(previousBeta) {
+  if (!state.freePan || !state.panReach) return;
+  if (Math.abs(state.tiltBetaSmoothed - _panReachTiltBeta) < PAN_REACH_RESCAN_TILT_DEG) return;
+  if (Math.abs(state.tiltBetaSmoothed - previousBeta) > 0.01 || _panSettleTimer == null) schedulePanSettle();
 }
 
 // The canvas row that still shows ground at the top of the view. Flat, that is the top edge. Tilted, the
@@ -3112,8 +3128,9 @@ function panReachTopRow() {
 }
 
 // How far the scan must reach, in metres, from the middle of the canvas to cover all the ground drawn on
-// it: out to the farthest corner of the area that shows ground (panReachTopRow), uncapped. Null when a corner
-// has no ground under it (or the canvas has no size). What the scan of a tilted view covers
+// it: out to the farthest corner of the area that shows ground (panReachTopRow), uncapped. A corner with no
+// ground under it (a steep tilt looking at the sky) is skipped; metres is null only when no corner has ground
+// (or the canvas has no size). What the scan of a tilted view covers
 // (panReachFromViewport); a flat view's scan is held to PAN_REACH_MAX_METRES by the zoom-out floor instead.
 function panReachScanMetres(toWorld = screenToWorld) {
   const width = state.canvasLogicalWidth;
@@ -3126,8 +3143,7 @@ function panReachScanMetres(toWorld = screenToWorld) {
   for (const [x, y] of [[0, top], [width, top], [width, height], [0, height]]) {
     const corner = unprojectPoint(toWorld(x, y));
     const away = distanceMetres(centre.latitude, centre.longitude, corner.latitude, corner.longitude);
-    if (!Number.isFinite(away)) return { centre, metres: null };
-    metres = Math.max(metres, away);
+    if (Number.isFinite(away)) metres = Math.max(metres, away);
   }
   return { centre, metres: metres > 0 ? metres : null };
 }
@@ -3135,7 +3151,7 @@ function panReachScanMetres(toWorld = screenToWorld) {
 // The ground the pins of a settled free pan cover: centred on the middle of the canvas, out to the
 // farthest drawn ground. Flat, that is capped at PAN_REACH_MAX_METRES (the zoom-out floor keeps the canvas
 // corners inside it); tilted, it is the full distance towards the horizon, uncapped, because the floor lets a
-// tilted map zoom out as far as a flat one. With no ground under a corner it is PAN_REACH_FALLBACK_METRES.
+// tilted map zoom out as far as a flat one. With no ground under any corner it is PAN_REACH_FALLBACK_METRES.
 // Rounded so a tiny nudge keeps the same scan.
 function panReachFromViewport(toWorld = screenToWorld) {
   const scan = panReachScanMetres(toWorld);
