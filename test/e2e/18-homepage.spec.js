@@ -356,6 +356,7 @@ test.describe("the marketing homepage", () => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/");
     await expect(page.locator(".hero .cta-invited")).toBeVisible();
+    await expect.poll(() => page.locator(".hero img").first().evaluate((i) => i.complete && i.naturalWidth > 0)).toBe(true);
     await expect(page.locator(".hero")).toHaveScreenshot("homepage-hero-access-links.png");
   });
 
@@ -639,7 +640,7 @@ test.describe("the marketing homepage", () => {
       await expect(page.locator("#signupForm")).toBeHidden();
       await expect(page.locator("#confirmationHeading")).toBeFocused();
       await expect(page.locator("#confirmationHeading")).toHaveText("You’re on the waitlist");
-      await expect(confirmation).toContainText("invitation to the map");
+      await expect(confirmation).toContainText("when there’s room for you on the map");
       await expect(confirmation).toContainText("unsubscribe from any email");
       await expect(confirmation).not.toContainText("Step 2 of 2");
       await expect(confirmation).not.toContainText("Confirm my email");

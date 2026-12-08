@@ -186,7 +186,7 @@ rendered with thousands separators.
 ## 5. Homepage structure
 
 Copy stays brief: no introductory filler above the inventory or offline steps;
-tree captions give one action each. The signup introduction is the opt-in statement: “By choosing “Email me updates”, you join the waitlist and agree to receive emails from Epping Forest Finds: an invitation to the map when we can add more testers, and weekly Epping Forest Ledger updates.” It is byte-identical to `CONSENT_WORDING` in `netlify/functions/subscribe.js`.
+tree captions give one action each. The signup introduction is the opt-in statement: “By choosing “Email me updates”, you join the waitlist and agree to receive emails from Epping Forest Finds: news of when there’s room for you on the map, and weekly Epping Forest Ledger updates.” It is byte-identical to `CONSENT_WORDING` in `netlify/functions/subscribe.js`.
 FAQ answers match their JSON-LD wording. The veteran-tree card uses the oak-leaf
 brand icon. These edits preserve the signup consent wording and mailing scope.
 
@@ -210,7 +210,7 @@ Sections, in order:
    sub-line (§3.2), and the primary CTA element (§8). The sign-up CTA is the hero's
    one filled button; below the note sits a quiet “Already invited? Open the map”
    text link to `/nearby` (white underlined link on the dark hero, 24px+ tall, in both
-   CTA states) for people who already hold the secret link or a beta code; the Ledger link beside it is a secondary outline button
+   CTA states) for people who already hold the secret link (it works for them only once the `ef_alpha` cookie is set; everyone else is redirected to `/#signup`, the waitlist form, by the alpha gate, spec-alpha-access §3.2). A beta code redeemed at `/beta/<code>` grants Community access to a signed-in person (`netlify/functions/beta-redeem.js`); it does not set the alpha cookie or open the map gate; the Ledger link beside it is a secondary outline button
    (`cta-ghost`), so the page has a single primary action. The photo caption uses
    white text on an opaque dark-green backing for contrast across the image,
    running flush to the photo's left, right and bottom edges with no inset.
@@ -278,7 +278,7 @@ Sections, in order:
    screens (stacked on mobile). The introduction doubles as the explicit opt-in
    statement above the form; the privacy line sits below. Both use the full card
    content width; only the email-and-button row has a narrower cap. The opt-in
-   statement covers joining the waitlist (an invitation to the map when more testers can be added) and weekly Epping Forest Ledger updates.
+   statement covers joining the waitlist (news of when there’s room for you on the map) and weekly Epping Forest Ledger updates.
 6. **No signal? Here’s the plan** — three steps: open it once
    on signal, it downloads, it then works anywhere in the forest. The steps and
    the cattle note share one white shadowed card (like the map inventory), so
@@ -1031,15 +1031,12 @@ the site runs in.
 Everything else on the page — the pillars, the counts, the FAQ, the ledger
 links — is written to be true in all three states and does not change.
 
-The app is linked from the site; signup joins the waitlist for an invitation to the map and weekly Ledger updates.
+The app is linked from the site; signup joins the waitlist for news of when there’s room for you on the map and weekly Ledger updates.
 The signup heading is “Be in the know”, the submit button
 is “Email me updates”, and the introduction states the waitlist and weekly Ledger updates.
-The confirmation heading is “You’re on the waitlist”; its text says an invitation to the map
-will be emailed when more testers can be added, and that the weekly Ledger arrives meanwhile.
+The confirmation heading is “You’re on the waitlist”; its text says we will email when there’s room for you on the map, and that the weekly Ledger arrives meanwhile.
 
-**Cookie banner on the homepage.** Its text says the map asks its own analytics question when
-opened (the app asks one combined usage-analytics question, `terms.html` §8, so the homepage choice is
-not carried over as a half-answer). On phones (max-width 480px) the banner is compact (no logo,
+**Cookie banner on the homepage.** Its text says “To see how people use this website. If you accept, the map will still ask you separately.” The app asks one combined usage-analytics question (`terms.html` §8): a homepage Decline carries over (`js/tracker.js` honours it, so the app's analytics stay off), but a homepage Accept covers the website only and the map asks its own question. On phones (max-width 480px) the banner is compact (no logo,
 side-by-side 44px buttons) so the hero's “Keep me in the loop” button is visible above it on first load. The consent statement retains
 the same mailing scope.
 
@@ -1109,7 +1106,7 @@ which addresses are on the list is an enumeration oracle.
   survives later copy changes.
 - Every message carries a working unsubscribe link from the first one.
 - Consent wording in the form and server-side record must match exactly:
-  “By choosing “Email me updates”, you agree to receive emails from Epping Forest Finds about access to the community features and weekly Epping Forest Ledger updates.”
+  “By choosing “Email me updates”, you join the waitlist and agree to receive emails from Epping Forest Finds: news of when there’s room for you on the map, and weekly Epping Forest Ledger updates.”
   Nothing else is sent to this list without fresh consent.
 
 ### 9.4 Privacy policy changes (blocking)

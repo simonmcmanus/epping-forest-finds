@@ -93,15 +93,15 @@
 #cookieConsentBanner{position:fixed;left:16px;right:16px;
 bottom:calc(16px + var(--nav-bar-h, 0px) + env(safe-area-inset-bottom, 0px));
 z-index:2147483000;max-width:960px;
-margin:0 auto;padding:18px 24px 18px 20px;border-radius:16px;background:#fff;color:#17221e;
+margin:0 auto;padding:10px 20px 10px 18px;border-radius:16px;background:#fff;color:#17221e;
 border:1px solid rgba(23,34,30,.18);border-left:5px solid #2f6f4e;
 box-shadow:0 22px 50px rgba(19,31,25,.3),0 2px 10px rgba(19,31,25,.14);
 font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,ui-sans-serif,system-ui,sans-serif;
-display:flex;flex-wrap:wrap;gap:14px 24px;align-items:center;justify-content:space-between}
+display:flex;flex-wrap:wrap;gap:8px 24px;align-items:center;justify-content:space-between}
 #cookieConsentBanner .cookie-consent-lead{display:flex;flex:1 1 320px;gap:12px;align-items:flex-start;min-width:0}
 #cookieConsentBanner .cookie-consent-logo{flex:0 0 auto;width:36px;height:36px}
 #cookieConsentBanner .cookie-consent-copy{flex:1 1 auto;min-width:0}
-#cookieConsentBanner strong{display:block;margin:0 0 4px;font-size:.95rem;font-weight:800}
+#cookieConsentBanner strong{display:block;margin:0 0 1px;font-size:.95rem;font-weight:800}
 #cookieConsentBanner p{margin:0;color:#5d6a62}
 #cookieConsentBanner a{color:#2f6f4e;font-weight:700;text-decoration:underline}
 #cookieConsentBanner .cookie-consent-actions{display:flex;gap:10px;flex:0 0 auto;margin-left:auto}
@@ -115,12 +115,12 @@ background:#fff;color:#2f6f4e}
 #cookieConsentBanner button[data-action="decline"]:hover{background:#f1f5ee}
 @media (max-width:480px){#cookieConsentBanner{flex-direction:column;align-items:stretch;justify-content:flex-start;
 left:8px;right:8px;bottom:calc(8px + var(--nav-bar-h, 0px) + env(safe-area-inset-bottom, 0px));
-padding:12px 14px;gap:10px;border-radius:14px;font-size:13px;line-height:1.4}
+padding:10px 12px;gap:8px;border-radius:14px;font-size:12px;line-height:1.35}
 #cookieConsentBanner .cookie-consent-lead{flex:0 0 auto}
 #cookieConsentBanner .cookie-consent-logo{display:none}
-#cookieConsentBanner strong{margin:0 0 2px;font-size:.9rem}
+#cookieConsentBanner strong{margin:0 0 1px;font-size:.85rem}
 #cookieConsentBanner .cookie-consent-actions{margin-left:0;flex:0 0 auto;gap:8px}
-#cookieConsentBanner .cookie-consent-actions button{flex:1;min-height:44px;padding:8px 12px}}
+#cookieConsentBanner .cookie-consent-actions button{flex:1;min-height:40px;padding:6px 12px}}
 `;
     document.head.appendChild(style);
   }
@@ -144,7 +144,7 @@ padding:12px 14px;gap:10px;border-radius:14px;font-size:13px;line-height:1.4}
       `<img class="cookie-consent-logo" src="${LOGO_SRC}" alt="" width="36" height="36">` +
       '<div class="cookie-consent-copy">' +
       "<strong>We use analytics cookies</strong>" +
-      '<p>To see how people use this website. The map asks its own question when you open it. ' +
+      '<p>To see how people use this website. If you accept, the map will still ask you separately. ' +
       '<a href="/terms.html" target="_blank" rel="noopener">Privacy &amp; terms</a></p>' +
       "</div>" +
       "</div>" +

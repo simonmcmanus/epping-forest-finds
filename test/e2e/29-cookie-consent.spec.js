@@ -63,14 +63,16 @@ test.describe("Cookie consent banner", () => {
     await page.goto("/");
     const banner = page.locator("#cookieConsentBanner");
     await expect(banner).toBeVisible();
-    await expect(banner).toContainText("The map asks its own question when you open it.");
+    await expect(banner).toContainText("If you accept, the map will still ask you separately.");
     const cta = page.locator(".hero").getByRole("link", { name: "Keep me in the loop" });
+    const invited = page.locator(".hero .cta-invited a");
     for (const size of [null, { width: 390, height: 664 }]) {
       if (size) await page.setViewportSize(size);
       await expect(banner).toBeVisible();
-      const [ctaBox, bannerBox] = await Promise.all([cta.boundingBox(), banner.boundingBox()]);
+      const [ctaBox, invitedBox, bannerBox] = await Promise.all([cta.boundingBox(), invited.boundingBox(), banner.boundingBox()]);
       expect(ctaBox.y).toBeGreaterThanOrEqual(0);
       expect(ctaBox.y + ctaBox.height).toBeLessThanOrEqual(bannerBox.y);
+      expect(invitedBox.y + invitedBox.height).toBeLessThanOrEqual(bannerBox.y);
     }
   });
 
@@ -78,6 +80,7 @@ test.describe("Cookie consent banner", () => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/");
     await expect(page.locator("#cookieConsentBanner")).toBeVisible();
+    await expect.poll(() => page.locator(".hero img").first().evaluate((i) => i.complete && i.naturalWidth > 0)).toBe(true);
     await expect(page).toHaveScreenshot("homepage-hero-first-visit-cookie-banner.png");
   });
 
