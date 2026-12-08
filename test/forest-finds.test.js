@@ -18113,6 +18113,32 @@ test("a tag photo a tree report keeps is stored in a private namespace, not besi
   }
 });
 
+test("a report photo is stored without its EXIF location, JPEG and WebP alike, and the picture itself is untouched", () => {
+  const { parsePhoto } = require("../netlify/functions/lib/report-photo");
+  const seg = (marker, payload) => { const b = Buffer.alloc(4 + payload.length); b[0] = 0xff; b[1] = marker; b.writeUInt16BE(payload.length + 2, 2); payload.copy(b, 4); return b; };
+  const gpsExif = seg(0xe1, Buffer.from("Exif\0\0GPSLatitudeRef=N GPSLatitude=51.64 GPSLongitude=0.01"));
+  const xmp = seg(0xe1, Buffer.from("http://ns.adobe.com/xap/1.0/\0<x:xmpmeta>GPS</x:xmpmeta>"));
+  const jfif = seg(0xe0, Buffer.from("JFIF\0\x01\x01\0\0\x01\0\x01\0\0"));
+  const scan = Buffer.from([0xff, 0xda, 0x00, 0x04, 0x01, 0x02, 0x11, 0x22, 0x33, 0xff, 0xd9]);
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8]), jfif, gpsExif, xmp, scan]);
+  const parsed = parsePhoto({ contentType: "image/jpeg", dataUrl: `data:image/jpeg;base64,${jpeg.toString("base64")}` });
+  assert.ok(!parsed.bytes.includes("GPSLatitude"), "no GPS tags remain");
+  assert.ok(!parsed.bytes.includes("xmpmeta"), "no XMP remains");
+  assert.deepEqual(parsed.bytes, Buffer.concat([Buffer.from([0xff, 0xd8]), jfif, scan]), "everything but the metadata is kept");
+
+  const chunk = (tag, data) => { const h = Buffer.alloc(8); h.write(tag, 0, "latin1"); h.writeUInt32LE(data.length, 4); return Buffer.concat([h, data, data.length % 2 ? Buffer.alloc(1) : Buffer.alloc(0)]); };
+  const vp8x = chunk("VP8X", Buffer.from([0x0c, 0, 0, 0, 1, 0, 0, 1, 0, 0]));
+  const image = chunk("VP8 ", Buffer.from("pixels"));
+  const body = Buffer.concat([Buffer.from("WEBP"), vp8x, image, chunk("EXIF", Buffer.from("GPSLatitude=51.64 x")), chunk("XMP ", Buffer.from("<xmp>GPS</xmp>"))]);
+  const riff = Buffer.concat([Buffer.from("RIFF"), Buffer.alloc(4), body]);
+  riff.writeUInt32LE(body.length, 4);
+  const webp = parsePhoto({ contentType: "image/webp", dataUrl: `data:image/webp;base64,${riff.toString("base64")}` }).bytes;
+  assert.ok(!webp.includes("GPSLatitude") && !webp.includes("<xmp>"), "no metadata chunks remain");
+  assert.ok(webp.includes("pixels"), "the image data stays");
+  assert.equal(webp.readUInt32LE(4), webp.length - 8, "the RIFF size matches");
+  assert.equal(webp[20] & 0x0c, 0, "the header no longer claims EXIF or XMP");
+});
+
 test("the public photo address never serves a tag photo a tree report kept, even knowing its id", async () => {
   const { handler } = require("../netlify/functions/report-missing-data");
   const { photoIdFor } = require("../netlify/functions/lib/report-photo");
