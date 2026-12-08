@@ -1923,6 +1923,12 @@ textarea.report-textarea {
   transition: border-color 140ms ease, box-shadow 140ms ease, background 140ms ease;
 }
 
+.report-input,
+.report-textarea {
+  /* Solid so the field edge reaches 3:1 (WCAG 1.4.11): #7a8a80 is 3.56:1 on #fbfdfb, 3.64:1 on white. */
+  border-color: #7a8a80;
+}
+
 .search-number:focus,
 .report-input:focus,
 .report-textarea:focus {
