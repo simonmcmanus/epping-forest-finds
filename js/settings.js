@@ -234,13 +234,19 @@ async function fillSettingsAccount() {
   let result = "failed";
   const features = typeof communityRefreshFeatures === "function" ? Promise.resolve().then(communityRefreshFeatures).catch(() => {}) : Promise.resolve();
   try { result = await communityRefreshAccount(); } catch {}
-  await features;
-  const body = document.getElementById("settingsAccountBody");
-  if (!body) return; // the screen was left while we waited
-  const account = communityReadAccount();
-  let note = result === "failed" && account && account.signedIn ? "Couldn't check who is signed in just now." : "";
-  if (merge) note = SETTINGS_MERGE_MESSAGES[merge];
-  body.innerHTML = settingsAccountHtml(account, note);
+  // Show who is signed in as soon as the account answers; the feature answer can take up to its timeout and only
+  // corrects the sign-up copy afterwards.
+  const render = () => {
+    const body = document.getElementById("settingsAccountBody");
+    if (!body) return false; // the screen was left while we waited
+    const account = communityReadAccount();
+    let note = result === "failed" && account && account.signedIn ? "Couldn't check who is signed in just now." : "";
+    if (merge) note = SETTINGS_MERGE_MESSAGES[merge];
+    body.innerHTML = settingsAccountHtml(account, note);
+    return true;
+  };
+  if (!render()) return;
+  features.then(render);
   // Merged devices change the points: bring this device's score and log up to date.
   if (merge === "merged") { try { await Promise.all([communityRefreshScore(true), communityRefreshLog()]); } catch {} }
 }
