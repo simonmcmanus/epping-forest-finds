@@ -455,14 +455,21 @@ class ClaudeReviewPreparationTests(unittest.TestCase):
     def patches(self, output):
         """Patch files by workspace-relative path, exactly as written."""
         return {write["path"]: write["body"] for write in output["writes"]
-                if write["path"] != "review-context.json"}
+                if write["path"] not in ("review-context.json", "review-requirements.md")}
+
+    def requirements(self, output):
+        """The PR description file the context points the reviewer at."""
+        found = [write["body"] for write in output["writes"] if write["path"] == "review-requirements.md"]
+        self.assertEqual(len(found), 1)
+        return found[0]
 
     def test_changed_code_produces_pinned_context_without_generated_preview_noise(self):
         output = self.prepare(body="Requirement\n<!-- preview-links:start -->huge links<!-- preview-links:end -->\n<!-- visual-failures:start -->image table<!-- visual-failures:end -->")
         self.assertIsNone(output["error"])
         packet = self.context(output)
         self.assertEqual((packet["head_sha"], packet["base_sha"]), (HEAD, BASE))
-        self.assertEqual(packet["requirements"].strip(), "Requirement")
+        self.assertEqual(self.requirements(output).strip(), "Requirement")
+        self.assertNotIn("requirements", packet)
         self.assertEqual(packet["files"][0]["path"], "js/example.js")
         self.assertIn("+new", self.patches(output)[packet["files"][0]["patch_file"]])
 
@@ -505,7 +512,9 @@ class ClaudeReviewPreparationTests(unittest.TestCase):
         output = self.prepare(pr={"title": title}, body=body)
         self.assertIsNone(output["error"])
         packet = self.context(output)
-        self.assertEqual((packet["title"], packet["requirements"]), (title, body))
+        self.assertEqual(packet["title"], title)
+        self.assertEqual(self.requirements(output), body)
+        self.assertEqual(packet["requirements_file"], "review-requirements.md")
         self.assertEqual([entry["path"] for entry in packet["files"]], ["js/example.js"])
 
     def test_files_without_a_patch_have_no_patch_file(self):
@@ -605,7 +614,7 @@ class ClaudeReviewPreparationTests(unittest.TestCase):
         self.assertIsNone(output["error"])
         context = [write for write in output["writes"] if write["path"] == "review-context.json"][0]["body"]
         self.assertLess(len(context.encode("utf-8")), 100_000)
-        self.assertEqual(len(self.context(output)["requirements"]), 10000)
+        self.assertEqual(len(self.requirements(output)), 10000)
         self.assertEqual(len(self.context(output)["files"]), 300)
         self.assertEqual(len(self.patches(output)), 300)
         self.assertGreater(sum(len(body) for body in self.patches(output).values()), 1_500_000)
@@ -667,6 +676,7 @@ const fakeRequire = name => {
     statSync: () => ({size: input.size || 123}),
     readFileSync: path => {
       reads.push(path);
+      if (path === 'review-context.json') return input.context === undefined ? 'not json' : JSON.stringify(input.context);
       return input.raw === undefined ? JSON.stringify(input.messages) : input.raw;
     }
   };
@@ -716,7 +726,7 @@ class ClaudeReviewDiagnosticsTests(unittest.TestCase):
         ])
         self.assertEqual(self.category(output), "authentication")
         self.assertNotIn("SENTINEL", json.dumps(output))
-        self.assertEqual(output["reads"], ["/runner-temp/claude-execution-output.json"])
+        self.assertEqual(output["reads"], ["/runner-temp/claude-execution-output.json", "review-context.json"])
 
     def test_only_final_result_errors_are_classified(self):
         output = self.diagnose(messages=[
@@ -740,6 +750,15 @@ class ClaudeReviewDiagnosticsTests(unittest.TestCase):
         output = self.diagnose(messages=[{"type": "result", "result": "x" * 8192 + "401 authentication failed"}])
         self.assertEqual(self.category(output), "unclassified")
 
+
+    def test_the_notice_counts_patch_files_by_source_and_names_no_path(self):
+        files = [{"path": "SENTINEL/a.js", "patch_file": "review-patches/0001.patch", "patch_source": "github"},
+                 {"path": "SENTINEL/b.js", "patch_file": "review-patches/0002.patch", "patch_source": "local"},
+                 {"path": "SENTINEL/c.js", "patch_file": "review-patches/0003.patch", "patch_source": "local"},
+                 {"path": "SENTINEL/d.png", "patch_file": None, "patch_source": None}]
+        output = self.diagnose(context={"files": files})
+        self.assertEqual(self.notice_body(output)["patches"], {"files": 4, "github": 1, "local": 2, "unpatched": 1})
+        self.assertNotIn("SENTINEL", json.dumps(output["notices"]))
 
     def notice_body(self, output):
         self.assertEqual(len(output["notices"]), 1)
