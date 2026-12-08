@@ -283,13 +283,18 @@ body:has(.onboarding-overlay:not([hidden])) .consent-banner {
 
 .consent-banner.onboarding-invite #consentBannerDecline {
   position: absolute;
-  top: 7px;
-  right: 7px;
+  /* A 44px hit area centred on the same point as the original ~17x23px glyph box (top/right 7px),
+     so the visible "×" does not move. */
+  top: -3.4px;
+  right: -6.65px;
   flex: 0 0 auto;
-  width: auto;
-  height: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
   margin: 0;
-  padding: 2px;
+  padding: 0;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -336,7 +341,22 @@ body:has(.onboarding-overlay:not([hidden])) .consent-banner {
   50% { transform: translateY(4px); }
 }
 
-.consent-banner-actions .button {
+#consentBanner #consentBannerDecline {
+  /* Quiet text action, still a full 44px touch target. */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+}
+
+#consentBanner .consent-banner-actions .button {
+  min-height: 44px;
+  padding: 0 14px;
+  font-size: 0.95rem;
+}
+
+#locationInviteBanner .consent-banner-actions .button {
   min-height: 44px;
   padding: 0 14px;
   font-size: 0.95rem;

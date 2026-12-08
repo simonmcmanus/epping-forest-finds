@@ -217,6 +217,11 @@ The lead updates it at the end of every batch turn; the section 7 sweep reads it
 PR body rule: any description you write or rewrite keeps the template's `Specialist review` table
 (updating status, reviewed SHA and verdict) and leave the preview-links markers in place without hand-writing the block (see the `pr` skill).
 
+**Review risk label.** Every PR carries exactly one of the existing `risk:high`, `risk:medium` or
+`risk:low` labels (see `spec/spec-issue-workflow.md`), rated from how likely the change is to alter what
+users see or do. The lead applies it to its own PRs and re-checks it after a repair round whose delta
+changes what users see. Issue-agent PRs get it from their `Review risk:` line.
+
 **Green** (defined here once) means the latest attempt of every required draft-run job on the exact
 current head SHA is `success`, and, if an earlier attempt of that job failed or was cancelled, the PR
 records the earlier run URL and the rerun result. If a test failed, the record must also carry the
