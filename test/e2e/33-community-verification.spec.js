@@ -1741,6 +1741,28 @@ test.describe("Reported clue on Nearby list rows", () => {
     await expect(row).toHaveAttribute("data-same-node", "1");
   });
 
+  test("a tree detail that is already open gets its check block once a cold feature gate answers", async ({ page }) => {
+    let release;
+    const gate = new Promise((resolve) => { release = resolve; });
+    await page.route("**/api/features**", async (route) => {
+      await gate;
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ community: true }) });
+    });
+    // Cold cache: the helper pre-seeds the community flag, so drop that one write (this init script runs first).
+    await page.addInitScript(() => {
+      const set = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        if (key === "ff-features-v1" && !window.__allowFeaturesCache) return;
+        return set.call(this, key, value);
+      };
+    });
+    await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+    await expect(page.locator("#inspectorBody .tree-detail")).toBeVisible();
+    await expect(page.locator("#inspectorBody .community-check")).toHaveCount(0);
+    release();
+    await expect(page.locator("#inspectorBody .community-check")).toContainText("Help check this tree");
+  });
+
   test("a failed cold feature request is retried for a caller that joined it, so the clue still appears", async ({ page }) => {
     let release;
     const gate = new Promise((resolve) => { release = resolve; });
