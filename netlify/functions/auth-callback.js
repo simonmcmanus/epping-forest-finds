@@ -22,8 +22,15 @@ exports.handler = async (event) => {
   const pending = auth.readState(event, config.secret);
   const secure = auth.isSecureRequest(event);
   const cleared = auth.clearStateCookie(secure);
-  const failedTo = pending && pending.admin ? "/admin?signin=failed" : "/community?signin=failed";
-  if (!params.code || !pending || params.state !== pending.state) return back(event, failedTo, [cleared]);
+  // Where a failed sign-in lands. The dashboard and the beta page each show their own message; anywhere else
+  // the person goes back to where they started, with a one-time cookie the app turns into a visible error.
+  const fail = () => {
+    if (pending && pending.admin) return back(event, "/admin?signin=failed", [cleared]);
+    const ret = pending && typeof pending.ret === "string" ? pending.ret : "";
+    if (ret.startsWith("/beta/")) return back(event, `${ret.split(/[?#]/)[0]}?signin=failed`, [cleared]);
+    return back(event, ret || "/nearby", [auth.signinResultCookie("failed", secure), cleared]);
+  };
+  if (!params.code || !pending || params.state !== pending.state) return fail();
   try {
     const token = await fetch(`https://${config.domain}/oauth/token`, {
       method: "POST",
@@ -68,6 +75,6 @@ exports.handler = async (event) => {
     if (picture) session.picture = picture;
     return back(event, pending.ret, [auth.sessionCookie(session, secure), cleared]);
   } catch {
-    return back(event, failedTo, [cleared]);
+    return fail();
   }
 };
