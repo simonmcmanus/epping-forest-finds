@@ -950,11 +950,21 @@ test.describe("Community screen draws from the device first", () => {
     state.listGate = new Promise((resolve) => { openList = resolve; });
     state.openList = openList;
     await page.route(OVERLAY_URL, (route) => route.fulfill(json({ generatedAt: 1, entries: {} })));
-    await page.route(ME_URL, (route) => route.fulfill(json(state.me)));
+    await page.route(ME_URL, async (route) => {
+      if (state.meGate) await state.meGate;
+      if (state.meFails) return route.fulfill({ status: 500, body: "" });
+      return route.fulfill(json(state.me));
+    });
     await page.route(/\/api\/community\/overlay\?me=/, async (route) => {
       const url = new URL(route.request().url());
       const isList = Boolean(url.searchParams.get("list"));
       state.overlay.push({ me: url.searchParams.get("me"), list: isList });
+      if (!isList && state.holdScore) {
+        state.holdScore = false;
+        state.scoreHeld = (state.scoreHeld || 0) + 1;
+        await state.scoreGate;
+        return route.fulfill(json({ ...SCORE_BODY, points: 77 }));
+      }
       if (isList && holdList && state.overlay.filter((r) => r.list).length === 2) {
         state.listHeld += 1;
         await state.listGate;
@@ -1014,5 +1024,40 @@ test.describe("Community screen draws from the device first", () => {
     await expect(page.locator(".community-log-item")).toHaveCount(0);
     const stored = await page.evaluate(() => JSON.stringify(Object.fromEntries(Object.keys(localStorage).map((k) => [k, localStorage.getItem(k)]))));
     expect(stored).not.toContain("sam-report-0001");
+  });
+
+  test("a score answer dropped after the account changed leaves no score in the new scope and does not mark it fresh", async ({ page }) => {
+    const state = await settledAsSam(page, { links: [409, "hold"] });
+    let openScore = () => {};
+    state.scoreGate = new Promise((resolve) => { openScore = resolve; });
+    state.holdScore = true;
+    await page.evaluate(() => { window.__score = communityRefreshScore(); });
+    await expect.poll(() => state.scoreHeld).toBe(1);
+    state.me = ALEX;
+    await page.evaluate(() => { window.__switch = communityRefreshAccount(); });
+    await expect.poll(() => state.releases.length).toBeGreaterThan(0);
+    state.releases.forEach((release) => release());
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Alex Doe");
+    await page.evaluate(() => window.__switch);
+    openScore();
+    await page.evaluate(() => window.__score);
+    const stored = await page.evaluate(() => JSON.stringify(Object.fromEntries(Object.keys(localStorage).map((k) => [k, localStorage.getItem(k)]))));
+    expect(stored).not.toContain(":77");
+    const before = state.overlay.length;
+    await page.evaluate(() => communityRefreshScore(false));
+    expect(state.overlay.length).toBe(before + 1);
+  });
+
+  test("no device-named request goes out while a later account check is in flight and then fails", async ({ page }) => {
+    const state = await settledAsSam(page, { links: ["hold"] });
+    let openMe = () => {};
+    state.meGate = new Promise((resolve) => { openMe = resolve; });
+    state.meFails = true;
+    const before = state.overlay.length;
+    await page.evaluate(() => { window.__switch = communityRefreshAccount(); });
+    await page.evaluate(() => { window.__log = communityRefreshLog(); window.__score = communityRefreshScore(); });
+    openMe();
+    await page.evaluate(() => Promise.all([window.__switch, window.__log, window.__score]));
+    expect(state.overlay.slice(before)).toEqual([]);
   });
 });

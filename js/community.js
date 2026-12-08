@@ -2142,12 +2142,16 @@ async function communityRefreshScore(force = true) {
       const at = Number(localStorage.getItem(communityScoped(COMMUNITY_SCORE_AT_KEY))) || 0;
       if (Date.now() - at < COMMUNITY_SCORE_MAX_AGE_MS) return;
     }
-    localStorage.setItem(communityScoped(COMMUNITY_SCORE_AT_KEY), String(Date.now()));
+    const atKey = communityScoped(COMMUNITY_SCORE_AT_KEY);
+    localStorage.setItem(atKey, String(Date.now()));
     const scope = communityRequestScope();
     const response = await fetch(`${COMMUNITY_OVERLAY_URL}?me=${encodeURIComponent(communityDeviceId())}`, { signal: AbortSignal.timeout(6000) });
     if (!response.ok) return;
     const score = await response.json();
-    if (communityRequestScope() !== scope) return; // the account changed while it was in flight: not this scope's answer
+    if (communityRequestScope() !== scope) { // the account changed while it was in flight: not this scope's answer
+      localStorage.removeItem(atKey); // and that scope was never refreshed, so it is not fresh
+      return;
+    }
     localStorage.setItem(communityScoped(COMMUNITY_SCORE_KEY), JSON.stringify(score));
     communityPointsHudSync();
   } catch {}
