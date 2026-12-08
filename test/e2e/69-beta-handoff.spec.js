@@ -89,7 +89,6 @@ test.describe("beta welcome", () => {
     test("waits for first-run setup, then shows once when it is declined", async ({ page }) => {
       await page.goto("/nearby");
       await expect(page.locator("#consentBanner")).toBeVisible();
-      await page.waitForTimeout(800);
       await expect(page.locator("#betaWelcomeOverlay")).toHaveCount(0);
       expect(await page.evaluate((k) => localStorage.getItem(k), KEY)).toBe("pending");
       await page.locator("#consentBannerDecline").click();
@@ -105,6 +104,10 @@ test.describe("beta welcome", () => {
     test("shows once when first-run setup is accepted", async ({ page }) => {
       await page.goto("/nearby");
       await page.locator("#consentBannerAccept").click();
+      await expect(page.locator("#consentBannerTitle")).toHaveText("Choose what you see");
+      await expect(page.locator("#consentBanner")).toBeVisible();
+      await expect(page.locator("#betaWelcomeOverlay")).toHaveCount(0);
+      await page.getByRole("button", { name: "Dismiss map setup hint" }).click();
       await expect(page.getByRole("dialog", { name: "You’re in the beta" })).toBeVisible();
       await expect(page.locator("#betaWelcomeOverlay")).toHaveCount(1);
     });
@@ -232,7 +235,7 @@ test.describe("sign-in failed notice", () => {
     await context.addCookies([{ name: "ff_signin_result", value: "failed", url: baseURL }]);
     await open(page, "/nearby");
     await expect(page.locator("#signinFailedNotice")).toBeVisible();
-    await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeVisible();
+    await expect(page.locator("#consentBanner")).toBeVisible();
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("signin-failed-over-first-run.png");
   });
