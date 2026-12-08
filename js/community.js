@@ -3573,14 +3573,20 @@ async function communityRenderContributions() {
   if (logHost) {
     // The list is rebuilt below; a keyboard user on a find's toggle keeps their place.
     const held = document.activeElement;
-    const heldKey = held && held.matches && held.matches(".community-find-toggle") && logHost.contains(held) ? held.dataset.key : null;
+    // Also the Send again and filter buttons, which the legend, filters and body rewrites below replace.
+    const heldSpec = !(held && held.matches && logHost.contains(held)) ? null
+      : held.matches(".community-find-toggle") ? [".community-find-toggle", "key", held.dataset.key]
+      : held.matches("[data-action='community-retry']") ? ["[data-action='community-retry']", "id", held.dataset.id]
+      : held.matches(".community-filter-btn") ? [".community-filter-btn", "filter", held.dataset.filter]
+      : null;
     logHost.classList.remove("is-loading");
     logHost.setAttribute("aria-busy", "false");
     logHost.querySelector('[data-log="legend"]').innerHTML = communityLegendHtml(communityMapMarks());
     logHost.querySelector('[data-log="filters"]').innerHTML = filters;
     logHost.querySelector('[data-log="body"]').innerHTML = rows ? `<ul class="community-log">${rows}</ul>` : entries.length ? `<p class="community-empty community-empty-filter">${filter === "attention" ? "Nothing needs attention. Reports that fail to send or wait for review show here." : "No completed reports yet. They appear once others agree or a report is fixed."}</p>` : empty;
-    if (heldKey) {
-      const again = [...logHost.querySelectorAll(".community-find-toggle")].find((el) => el.dataset.key === heldKey);
+    if (heldSpec) {
+      const [selector, attr, value] = heldSpec;
+      const again = [...logHost.querySelectorAll(selector)].find((el) => el.dataset[attr] === value);
       if (again) again.focus({ preventScroll: true });
     }
   }
