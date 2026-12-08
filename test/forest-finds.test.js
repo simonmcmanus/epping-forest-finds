@@ -6347,6 +6347,22 @@ test("a map download whose body stalls after its headers is abandoned at its tim
   }
 });
 
+test("a place download whose connection stalls before any headers is abandoned at its timeout", async () => {
+  const realFetch = globalThis.fetch;
+  const stalled = (url, options) => new Promise((resolve, reject) => {
+    options.signal.addEventListener("abort", () => reject(new Error("fetch abandoned")));
+  });
+  const realAbortController = app.swapGlobalFunction("AbortController", AbortController);
+  app.swapGlobalFunction("fetch", stalled);
+  const timedOut = new Promise((resolve, reject) => setTimeout(() => reject(new Error("the loader hung")), 3000));
+  try {
+    await assert.rejects(Promise.race([app.fetchMapData("data/landmarks.geojson", undefined, 50), timedOut]), /fetch abandoned/);
+  } finally {
+    app.swapGlobalFunction("fetch", realFetch);
+    app.swapGlobalFunction("AbortController", realAbortController);
+  }
+});
+
 test("an event whose coordinates are blank is left off the map rather than placed at 0,0", () => {
   const now = Date.parse("2026-10-10T12:00:00Z");
   const data = {
