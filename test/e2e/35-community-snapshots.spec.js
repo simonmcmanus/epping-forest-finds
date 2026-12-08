@@ -988,7 +988,8 @@ test.describe("Your Finds points snapshots", () => {
     await expect(rowFor(page, "English Oak").getByRole("button", { name: "Send again" })).toBeVisible();
     await expect(rowFor(page, "English Oak").locator(".community-find-points")).toContainText("This could not be sent");
     await expect(rowFor(page, "Bald Faced Stag").getByRole("link", { name: "View on GitHub" })).toBeVisible();
-    await expect(rowFor(page, "Bald Faced Stag").locator(".community-find-points")).toContainText("A place report earns stars only once it is confirmed.");
+    const plural = await page.evaluate(() => POINTS_CURRENCY.plural);
+    await expect(rowFor(page, "Bald Faced Stag").locator(".community-find-points")).toContainText(`A place report earns ${plural} only once it is confirmed.`);
     await expect(page.locator("#communityLog")).toHaveScreenshot("community-your-finds-rows-expanded-unsent.png");
   });
 });
