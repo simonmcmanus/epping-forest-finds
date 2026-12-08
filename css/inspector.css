@@ -89,7 +89,7 @@
 .nearby-skel-pill, .nearby-skel-icon, .nearby-skel-line {
   display: block;
   border-radius: 6px;
-  background: linear-gradient(100deg, #e9eee8 30%, #f7faf6 50%, #e9eee8 70%) 120% 0 / 240% 100%;
+  background: linear-gradient(100deg, var(--surface-tint) 30%, var(--surface-soft) 50%, var(--surface-tint) 70%) 120% 0 / 240% 100%;
   animation: nearby-skel-shimmer 1.3s linear infinite;
 }
 /* Same box as the real rail (.filter-rail) and rows (.nearest-item) so the swap does not shift the layout. */
@@ -2249,8 +2249,8 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-rank-text p { margin: 0; }
 .community-rank { font-size: 1.15rem; color: var(--ink); }
 .community-rank-points { font-size: 0.86rem; color: var(--muted); }
-.community-progress { height: 12px; border-radius: 999px; background: #e3eae1; overflow: hidden; margin-top: 14px; box-shadow: inset 0 1px 2px rgba(20, 36, 28, 0.12); }
-.community-progress span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--tree), #6fae83); transition: width 300ms ease; }
+.community-progress { height: 12px; border-radius: 999px; background: var(--surface-selected); overflow: hidden; margin-top: 14px; box-shadow: inset 0 1px 2px rgba(20, 36, 28, 0.12); }
+.community-progress span { display: block; height: 100%; border-radius: inherit; background: var(--tree); transition: width 300ms ease; }
 .community-streak-row { margin-top: 14px; padding-top: 12px; border-top: var(--c-hairline); display: grid; gap: 8px; }
 .community-streak { margin: 0; font-size: 0.85rem; color: var(--muted, #555); }
 .community-week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin: 0; padding: 0; list-style: none; }
@@ -2274,7 +2274,7 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-badge-item.is-earned .community-badge-medal { color: var(--c-reward-ink); background: radial-gradient(circle at 35% 30%, #fff, var(--c-reward-tint)); box-shadow: inset 0 0 0 2px var(--c-reward), var(--c-lift); }
 .community-badge-name { font-size: 0.74rem; font-weight: 800; line-height: 1.15; color: var(--muted); }
 .community-badge-item.is-earned .community-badge-name { color: var(--ink); }
-.community-badge-bar { width: 100%; height: 5px; border-radius: 999px; background: #e3eae1; overflow: hidden; }
+.community-badge-bar { width: 100%; height: 5px; border-radius: 999px; background: var(--surface-selected); overflow: hidden; }
 .community-badge-bar span { display: block; height: 100%; border-radius: inherit; background: var(--tree); }
 .community-badge-state { font-size: 0.72rem; font-weight: 700; color: var(--muted); }
 .community-badge-item.is-earned .community-badge-state { color: var(--c-reward-ink); }
@@ -3033,7 +3033,7 @@ dd {
 .community-hero.is-loading [data-hero="points-label"], .community-hero.is-loading [data-hero="verified"], .community-hero.is-loading [data-hero="confirmed"],
 .community-hero.is-loading [data-hero="reports"], .community-skel-text, .community-skel-rows span {
   display: block; border-radius: 6px; color: transparent;
-  background: linear-gradient(100deg, #e9eee8 30%, #f7faf6 50%, #e9eee8 70%) 120% 0 / 240% 100%;
+  background: linear-gradient(100deg, var(--surface-tint) 30%, var(--surface-soft) 50%, var(--surface-tint) 70%) 120% 0 / 240% 100%;
   animation: community-shimmer 1.3s linear infinite;
 }
 .community-hero.is-loading [data-hero="rank"] { width: 96px; height: 1.2em; }
