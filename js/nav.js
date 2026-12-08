@@ -3175,6 +3175,7 @@ function endFreePan({ fade = false, durationMs = ANCHORED_DRAG_RETURN_MS } = {})
     state.headingUpEntryAnim = {
       from: heldHeading,
       to: normalizeDegrees(state.compassHeading),
+      delta: shortestCompassDelta(heldHeading, state.compassHeading),
       startTime: performance.now(),
       duration: durationMs,
     };

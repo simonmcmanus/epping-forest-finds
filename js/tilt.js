@@ -287,7 +287,10 @@ function isBehindTiltHeading(worldPoint) {
 // Signed distance (world units) of a point from the ahead/behind boundary used by
 // isBehindTiltHeading: negative is ahead, positive is behind, zero is the boundary itself.
 function tiltRotatedHeadingOffset(worldPoint) {
-  const rotation = currentNavigationMapRotationDegrees();
+  // While the map eases into heading-up the pins are drawn at the eased heading, so the ahead/behind
+  // cull follows that drawn heading rather than the live one the map has not yet turned to.
+  const easing = state.headingUpEntryAnim != null && Number.isFinite(state.renderedNavigationHeading);
+  const rotation = easing ? -normalizeDegrees(state.renderedNavigationHeading) : currentNavigationMapRotationDegrees();
   const radians = toRadians(rotation);
   // Measured from the camera pivot, not the GPS fix: "behind" here means behind the point
   // the perspective divide is solved around (cameraOriginPoint), which is what actually
