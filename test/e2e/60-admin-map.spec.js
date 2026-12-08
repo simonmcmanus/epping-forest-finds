@@ -676,6 +676,19 @@ test.describe("Admin walks: identity, announcement and drawing", () => {
     expect(await page.evaluate((node) => node === document.getElementById("adminTrackWalkStatus") && document.contains(node), before)).toBe(true);
   });
 
+  test("closing the track sheet in the same moment it opened does not write the walk status back into the closed sheet", async ({ page }) => {
+    await openAdmin(page, { onTracks: threeWalks });
+    await page.locator(".admin-user-item", { hasText: "aaaaaaaa" }).click();
+    // Open then close in one task, so the announcement's pending timer is still waiting when the sheet closes.
+    await page.evaluate(() => {
+      document.querySelector("[aria-label='Track details for aaaaaaaa']").click();
+      document.getElementById("adminTrackDetailsClose").click();
+    });
+    await page.waitForTimeout(100);
+    await expect(page.locator("#adminTrackDetails")).toBeHidden();
+    await expect(page.locator("#adminTrackWalkStatus")).toHaveText("");
+  });
+
   test("a walk that leaves the window is not silently swapped: the latest is shown and the status says so", async ({ page }) => {
     await openAdmin(page, { onTracks: threeWalks });
     const first = await mid(page, WALK, 1);
