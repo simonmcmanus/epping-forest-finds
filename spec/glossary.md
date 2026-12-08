@@ -10,7 +10,7 @@ The map canvas in the background, visible in the area not covered by the inspect
 The icon buttons in the nav bar, a fixed bottom tab bar separate from the Modal/Inspector (above it as its own card on desktop, pinned to the bottom of the screen on mobile) — in left-to-right order: Nearby, Search, Settings, Community (Feedback while Community is off). The active button is highlighted gold. With Community on, the Community button shows the signed-in person's picture in place of its icon, and a gold **points total** pill with a star floats above that button, centred over it (see "Nav avatar and points total" in `spec-community.md`). Map setup is not part of this row — its stacked-layers button sits inline with the Nearby heading instead (see "Map Setup" in `spec-data-rendering.md`).
 
 **Filter rail**
-The row of category pills at the top of every Nearby view: a toggle pill per related category. On plain Nearby a tap saves the filter set; on a category landing or any other view it shows the view's own set and saves that result (see "Nearby filter rail" in `spec-data-rendering.md`).
+The strip of seven round group icons at the top of every Nearby view, with a peek card of subcategory chips for the open group. Tapping an icon opens its card; the card's chips and group switch save the filter set (see "Nearby filter rail" in `spec-data-rendering.md`).
 
 ---
 

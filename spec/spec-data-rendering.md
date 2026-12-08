@@ -508,9 +508,9 @@ invisible control.
 - If no active type has a result within the selected walking radius, show the closest available item for each active type and display a notice naming the selected walking-time radius.
 - **The Nearby subtitle names the radius, not just the filter.** The scope text sits in `#inspectorType` directly beneath “Nearby”, in the same title-copy position as Search’s “Find anything on the map”, with no duplicate heading in the list. It updates when the radius or filters change and stays empty until location is available. Its layout reserves room for two lines, so the filter rail below does not move when a summary changes from one line to two; longer summaries are clamped to two lines with an ellipsis. With exactly one point filter active the heading also names the count within that radius, reading `{count} {Filter title} within {radius} walk` ("5 Pubs and bars within 5 min walk"). The count excludes out-of-radius fallback rows; when all matches are outside the radius it reads "0 Cows within 30 min walk", even though the nearest cows remain listed below the fallback notice. This answers the walker’s questions of how many and how far, which the count alone or the older filter-only "Trees within 5 min walk" left half-answered. This is the subtitle a `/nearby/<slug>` category page shows once a location fix lands, so it is also the most-read instance of this text. With several filters it is `Nearest selected filters within {radius} walk`, with none `Nearest within {radius} walk` — neither of those two carries a count, since there is no single category for a number to describe. When the radius toggle below is off (`state.showAllOutsideRadius`) there is no radius being applied, so the heading falls back to the `... around you` wording rather than naming a reach the list is not honouring. Filter titles are stored lower case because they read as a fragment everywhere else, so the heading capitalises the first letter. The subtitle uses the standard sentence-case screen description styling. While `state.userLocation.isDefault` (the High Beach stand-in, no real fix yet — see spec.md "No real location fix"), every one of these branches appends a trailing " of High Beach"/" around High Beach" instead of "you" — the one persistent explanation of what the list is actually measuring from, replacing what used to be a separate sentence at the top of the Nearby list body. **On a `/nearby/<slug>` landing page, the heading itself also names the category**: `landingPageCategoryLabel()` (`js/app.js`) resolves the current URL path to its subfilter or group label the same way `nearbyRailGroup()` does, and `selectOverview()` (`js/inspector.js`) uses it to set `#inspectorTitle` to "Nearby `<Category>`" (e.g. "Nearby Pubs & bars") instead of the plain "Nearby" every other arrival at this screen shows. `scripts/generate-find-pages.js`'s `inspectorHeadingHtml` sets the same heading, icon and type line statically off `page.label`/the same count-or-fallback phrasing, so a crawler or no-JS visitor sees the identical heading JS shows moments later — see spec-marketing.md § 6.6. The landing's server-rendered list is not rebuilt during boot (`selectOverview()` returns early while `_serverRenderedNearbyList` is set and there is no real fix, and the inspector no longer slides in on the first reveal), so the list never clears and repopulates. Bare `/nearby`'s generated index is kept the same way (`_staticNearbyIndex`, `serverRenderedNearbyListStillValid()`, `js/inspector.js`), but only while its filters are still the default set; any other filter set rebuilds the live list. A location request from that landing swaps the list to `showNearbyLocatingState()` until it resolves. So does any location request made while the Nearby list is empty (`locateUser`, `js/app.js`): the reader sees a "Requesting your location…" state in place of the blank list rather than nothing until the fix lands. A refusal restores the list.
 
-**The Nearby header and rail are compact.** The Nearby title section has 12px above and 8px below, the subtitle sits 3px under the title and still reserves two lines (so the rail never moves when the summary changes length), the rail band is 6px above and below its pills (58px tall on mobile and desktop alike, the pills keeping their 40px minimum height) and 6px sits between the band and the list. The generated `/nearby` and `/nearby/<slug>` pages put `nearby-overview` on `#inspector` in their markup, so the header and rail are the same height before the app boots as after.
+**The Nearby header and rail are compact.** The Nearby title section has 12px above and 8px below, the subtitle sits 3px under the title and still reserves two lines (so the rail never moves when the summary changes length), the rail band is the strip row (46px: seven round icons with 44px targets) plus the meta row (40px: caption and Everything) between its two rules, and 6px sits between the band and the list. The loading skeleton (`nearbySkeletonHtml()`) draws the same strip row and meta row at the same heights, so rows do not jump when the real rail replaces it. The generated `/nearby` and `/nearby/<slug>` pages put `nearby-overview` on `#inspector` in their markup, so the header and rail are the same height before the app boots as after.
 
-**The Nearby filter rail is a white band with a rule on each side.** On the mobile sheet the rail (`.filter-rail`, `css/inspector.css`) is white (`--panel`), set apart from the grey title and grip above it by its top rule. It carries a thin rule above and below the pills: the top rule is where the resize grip ends and the slider begins, the bottom rule separates the slider from the list. The title's own bottom rule is hidden while the rail is present so the two do not double up. The rail is sticky at the top of the scroller, which sits directly beneath the grip, so when the list is scrolled the band pins to that edge and the grip-to-slider separation stays put. The pinned band never covers the list's scrollbar: its thumb stays visible as it passes the band. The pill row masks only edges where content is actually hidden: the right fade appears while there is more content to the right, the left fade while there is more to the left, and both fades when the row is between its endpoints; a fully visible end pill is never faded.
+**The Nearby category rail is a white band with a rule on each side.** On the mobile sheet the rail (`.filter-rail`, `css/inspector.css`) is white (`--panel`), set apart from the grey title and grip above it by its top rule. It carries a thin rule above and below its strip, card and meta row: the top rule is where the resize grip ends, the bottom rule separates the band from the list. The title's own bottom rule is hidden while the rail is present so the two do not double up. The rail is sticky at the top of the scroller, which sits directly beneath the grip, so when the list is scrolled the band pins to that edge and the grip-to-band separation stays put. The pinned band never covers the list's scrollbar: its thumb stays visible as it passes the band.
 - The walking-time chip in the overview heading doubles as a **radius filter toggle** (`data-action="toggle-radius"`). When active (green, `aria-pressed="true"`), only items within the walking radius are shown (`state.showAllOutsideRadius = false`). When inactive (grey, `aria-pressed="false"`), items across all distances are shown (up to 10 nearest per type) with no fallback notice. Clicking toggles `state.showAllOutsideRadius` and triggers a full `selectOverview()` re-render.
 - **Out-of-radius rows sit under a label.** When a selected type has nothing inside the walking radius, its nearest match(es) are listed as out-of-radius (greyed, `.nearest-item.out-of-radius`). `renderNearestItemsWithBeyondLabel()` (`js/app.js`) lists every in-radius row first, then one `.nearest-beyond-label` reading "Outside the *N* min walk", then the out-of-radius rows. It splits by the `outOfRadius` flag, not by position, because heads-up ordering can interleave the two. The label appears whenever any out-of-radius row is listed, including mixed lists where other types are in range; the "Nothing found within…" notice still appears only when no type has an in-radius match. With the radius toggle off (`showAllOutsideRadius`) no row is flagged, so no label shows.
 - **Rows you have reported on carry a clue.** When Community is on and the local store holds the user's own report for a tree or place row, `renderNearestItemsHtml()` (`js/app.js`) puts a small non-interactive `.nearest-community-slot` after the name: a shield with visually hidden "Verified by you" for a positive report (verified tree, confirmed place), or an alert with "Problem reported by you" for any other report. The user's own report wins the solid style. Other people's shared state also shows as a muted outlined shield or alert with a visible count and hidden "Verified by N people" / "Problem reported by N people" text (beside the solid clue when both exist). The slot is absent for other row kinds, with no report and no overlay entry, or with Community off. The slot is filled in place by `communityRefreshStatusSlots()`, so a new report or overlay updates visible rows without re-rendering the list.
@@ -1670,67 +1670,84 @@ The full routing model — the URL for each screen, history entries, back/forwar
   map rather than a neutral pill.
 - **Nearby filter rail.** The top of every Nearby view (plain `/nearby`, a `/nearby/<slug>/`
   landing, a shared `?show=` link) is `filterRailHtml()` (js/app.js), prepended by
-  `overviewNearestHtml()` to every return path, empty states included. It replaces the old
-  `/nearby/<slug>/` breadcrumb chips.
-  The pills sit vertically centred in the rail band: the rail pulls up over the body's top padding so
-  the space above and below the row is equal. The rail keeps the panel colour.
-  - **Layout.** A sticky row of sideways-scrolling category pills. Pills are `button`s with `aria-pressed`; the row is a `nav` labelled
-    "Filter nearby places".
-  - **Which pills.** The plain `/nearby` screen shows one pill per top-level group (`Nature`,
-    `Food`, `Transport`, `History`, `Locations`, `Stories`, `Events`). A `/nearby/<category>`
-    landing shows that category's subcategory pills instead; a subcategory landing shows the same
-    sibling list. A pill is pressed when one of its filter keys is enabled. On the group view that
-    means any subcategory in the group is enabled. Every group pill shows how many of its
-    subcategories are on (`2/3`, `0/4` when none), and a pressed group also shows a tick after it.
-    The count and tick slot are present in both states, so a group pill keeps one width when it is
-    switched on or off. On the subcategory view a pill means that exact subcategory is enabled, and
-    it shows a tick. The count's accessible name reads "Nature: 1 of 3 categories shown". The saved
-    filters are the starting selection and read as pressed.
-  - **Everything is the last pill.** The Everything pill (`data-rail-key="all-nearby"`) always ends the row, after the
-    category pills, in the app rail and the static rail alike. The row starts scrolled to the first category.
-  - **Holding a pill edits its category.** Pressing and holding any category pill (not Everything)
-    for about 450ms opens a small dialog with just that category's subcategory chips and a **Done**
-    button. It is not the full map setup flow: there is no intro, no other groups and no progress
-    dots. A group pill edits its own group; a subcategory pill edits its parent group. **Done**, the
-    close button, a backdrop tap or Escape applies the chips, and the pill's count updates with them. The
-    chips start from the saved set, and the same save rules as Map setup apply.
-    Moving more than about 10px cancels the hold, so scrolling the rail never opens it, and the
-    release does not also toggle the pill. A hold selects no text: the pill is `user-select: none`
-    (with the `-webkit-` prefix for Safari) and cancels `selectstart`. Implemented by
-    `setupRailLongPress()` (`js/nav.js`), which calls `openCategorySetup(groupKey)` (`js/app.js`);
-    the dialog is `showOnboarding({ mode: "category" })` (`js/onboarding.js`).
-  - **Toggling.** Tapping a top-level pill enables or disables all of its subcategories; tapping a
-    subcategory pill enables or disables only that subcategory. The row stays at the level it was displayed
-    at: `/nearby` keeps the top-level groups, a category landing keeps that group's subcategories. On a
-    category landing, or on any other view, a tap edits the set shown on screen and saves the result.
-  - **A tap saves.** `toggleRailFilter()` saves through `saveFilterSet()`, which calls
-    `setOverviewFilters(next, { persist: true, railTap: true })`, so a reload keeps the set. Un-pressing the
-    last pill selects Everything: an empty set is never saved. Everything selects every category. There is no
-    confirmation notice; the pressed pills show the saved result.
-  - **URL.** `syncRailUrl()` replaces (never pushes) the current entry with plain `/nearby` after a pick.
-    A rail pick never writes `?show=` or a category landing path. An old `?show=` link is still read as a
-    view and is not saved.
-  - **Drill level.** Which group the rail shows subcategories for is kept in memory, not in the URL: a
-    reload returns the rail to its top level.
-  - **In place, no slide.** A tap sets `railPatchPending`; `selectOverview()` then calls
-    `patchOverviewBody()` (js/inspector.js) instead of `transitionInspectorBody()`, so the panel does
-    not slide. Existing pills keep their node and glide to new slots, new pills pop in; rows are
-    merged by place — kept rows slide to their new position, new rows spring up one after another
-    with a brief green ring around the rounded card, leaving rows fade out from where they were. A pressed pill's green
-    light sage secondary fill sweeps in from the left and its status marker shows a tick only for
-    selected pills, while unselected pills reserve the same space without showing a close icon.
-    This does not move the user's horizontal scroll position. Live GPS/heading updates also preserve the category row's horizontal position when rebuilding the Nearby body, including with reduced motion; overflow hints reflect the restored position.
-    It is a secondary selection state, not a primary CTA treatment. A phone gets an 8ms vibration on a tap where
-    `navigator.vibrate` exists. With `prefers-reduced-motion`, or when the body has no rail yet, the
-    body is rebuilt the ordinary way. The rail has no right-hand Filters control; the existing
-    navigation and title affordances remain ordinary links and still slide when used.
-  - **Arrival.** Category and subcategory pills appear without an automatic scroll, bounce,
-    or decorative edge pulse. The row stays at its initial horizontal position until the reader
-    scrolls it; manual scrolling and the left overflow fade remain available.
-  - **Static landings.** The server-rendered `/nearby/<slug>/` page keeps its anchor chips for
-    crawlers and no-JavaScript visitors (`spec-marketing.md` § "Category pages"); while that list
-    stays on screen, `swapStaticChipsForRail()` replaces just the chips with the rail.
-  - **SEO.** A tap never creates a new indexable URL: it saves the set and writes plain `/nearby`.
+  `overviewNearestHtml()` to every return path, empty states included. It is a
+  `nav.filter-rail` labelled "Filter nearby places" holding three rows: the strip, the peek card and the meta row.
+  - **The strip.** Seven round group icons (`button.rail-ico`, one per `FILTER_GROUPS` entry: Nature, Food,
+    Transport, History, Locations, Stories, Events), every one visible at once. Each is a 44px-wide, 46px-tall
+    target (disc 38px) and the strip never scrolls sideways at a 340px-wide sheet; below that width, at 200% zoom
+    or with large text it wraps onto a second row (`flex-wrap`) rather than clipping. An icon is on when any of its
+    subcategories is shown and the reader has narrowed (see Everything); on and off differ by a green border and
+    sage fill, and the off disc's border and icon are at least 3:1 against the band. A count badge (`.rail-ico-n`)
+    shows how many of the group's subcategories are shown, only when the icon is on. Accessible name: "Nature: 2 of 3
+    categories shown", or "Nature: showing everything"; `aria-pressed` is on/off; `aria-expanded` and
+    `aria-controls="railPeek"` point at the card. One indicator bar (`.rail-ind`) sits under the open icon.
+  - **Tap model and why.** Tapping an icon only OPENS that group's card (or switches the open card to it); tapping
+    the open group's icon closes it. It never changes the filter set. Exploring "what is inside History?" must not
+    silently change results, the card shows the consequences before the reader commits, and showing a whole group is
+    still one extra tap in place, because the card's switch lands right under the finger. Holding an icon (about
+    450ms, `setupRailLongPress()` in `js/nav.js`) still opens Map setup at that group
+    (`openCategorySetup(groupKey)`): the dialog is `showOnboarding({ mode: "category" })`, applies on Done, close,
+    backdrop or Escape, and a hold cancels past about 10px of movement and swallows the click it would send. A hold
+    selects no text (`user-select: none`, `selectstart` and `contextmenu` cancelled on every rail control).
+  - **The card.** One shell (`.rail-peek-wrap#railPeek` > `.rail-peek`, `role="group"` labelled by its heading,
+    `data-rail-peek="<group key>"`) is always in the markup and `hidden` while no group is open, so its live text is
+    a persistent node. Header: the group's icon and name, a live "N of M shown" count (`.rail-peek-count`,
+    `aria-live="polite"`, "Everything shown" under Everything), a group switch (`button.rail-switch`,
+    `role="switch"`, `aria-checked`, label "Show all Nature"; checked only when every subcategory of the group is
+    shown) and a close button ("Close Nature categories"). Below it one chip (`button.rail-chip`,
+    `aria-pressed`, `data-rail-sub`) per subcategory, each with its `appIconHtml(subfilter.icon)` and label. Chips,
+    switch and close are at least 44px tall. Chips and switch keep the card open.
+  - **Saving.** A chip toggles that one subcategory; the switch toggles the whole group (`railNextFilters()`:
+    all of them on when any is off, all off when all are on). Both save through
+    `saveFilterSet(next, { railTap: true })`, so a reload keeps the set, with an 8ms vibration where
+    `navigator.vibrate` exists. A result with no category selects Everything, never an empty set.
+  - **Everything.** When `railSelection()` is empty (every category shown) icons render unpressed with no badge,
+    chips unpressed, the card count reads "Everything shown" and the switch is off; the Everything control
+    (`.rail-link--all`, `data-rail-key="all-nearby"`, `aria-pressed`) is pressed. From there a chip narrows to just
+    that subcategory and the switch to just that group. Pressing Everything saves every category and leaves the
+    card as it was. It sits in the meta row under the strip and card (a 44px-wide, 40px-tall target in its own row,
+    never overlapping an icon) beside the caption (`.rail-caption`, `aria-live="polite"`): a hint, "Tap a group to
+    see what's inside", while no card is open and empty while one is (the card's own count is the live text).
+  - **Landings.** `/nearby/<group>/` and `/nearby/<subcategory>/` show the same seven-group strip, with that
+    landing's group card already open at first render, with no animation (it is read from the path). Its chips
+    show the landing's own set. Using a chip or Everything is a save: the address moves to plain `/nearby` and the
+    card stays open. `state.nearbyRailGroupKey` is the open card: `undefined` derives it from the path,
+    `null` is none, a key is that group.
+  - **Reset.** Card state never outlives a fresh arrival: returning to Nearby from a place, the Nearby tab (and
+    its retap), deep links, `/nearby/<slug>` and route applies reset it to `undefined`. A GPS, heading or location
+    refresh does not (see In place).
+  - **Keyboard.** Enter or Space on an icon opens its card and moves focus to the first chip (a pointer tap does
+    not move focus into the card). Escape from anywhere in the rail, or the close button, closes the card and
+    returns focus to the group's icon. Closing for any reason while focus is inside the card moves it to the icon,
+    never to the page.
+  - **Scroll closes the card.** Scrolling the list down on purpose (a run of more than 12px, past 40px from the
+    top) closes the open card. Hysteresis: scroll events within a short window after the card moved or after the
+    body was patched are the layout settling, not the reader, and are ignored (`railScrollFreezeUntil`).
+  - **In place.** A filter save sets `railPatchPending`; `selectOverview()` then calls `patchOverviewBody()`
+    (js/inspector.js) instead of `transitionInspectorBody()`, so the panel does not slide. The rail node is
+    kept and patched (`patchRail()`): icon states, badges, chips, count and caption are edited in place, never
+    rebuilt, so an open card and the focus on a chip, switch or icon survive a save and every GPS, heading or
+    location refresh (`transitionInspectorBody`'s preserve-scroll path patches the rail too, with reduced motion
+    as well). Rows are merged by place (`mergeNearestList`): kept rows slide to their new position, new rows step
+    in one after another, leaving rows fade out. The body is only rebuilt when it has no live rail (first render
+    over the skeleton).
+  - **Motion.** Opening a card grows it out of its icon (opacity and scale from the icon's centre x) with the chips
+    staggered in about 25ms each; closing reverses. Switching groups while open slides the chips (and title)
+    sideways in the direction of the new icon while the card's height morphs by the difference. The indicator
+    slides between icons and the count digits tick (old out, new in). The list below moves with the card as one
+    continuous move, in the same duration and easing: layout is claimed at once and the rail is clipped back to
+    the card's visible extent (`clip-path`) while the meta row and everything after the rail ride a `translateY`
+    by the height difference, so only transform, opacity and clip-path run per frame. A move interrupted by
+    another tap (rapid taps, open then switch, open then close) starts from the current visual extent and
+    settles on the last state; a filter save during a move leaves it running. With `prefers-reduced-motion` the
+    card appears and disappears at once (a short opacity fade only), the list does not move and the indicator
+    only fades.
+  - **URL.** `syncRailUrl()` replaces (never pushes) the current entry with plain `/nearby` after a save. A save
+    never writes `?show=` or a category landing path. An old `?show=` link is still read as a view and is not saved.
+  - **Static landings.** The server-rendered `/nearby/<slug>/` page keeps its anchor chips for crawlers and
+    no-JavaScript visitors (`spec-marketing.md` § "Category pages"); while that list stays on screen,
+    `swapStaticChipsForRail()` replaces just the chips with the rail.
+  - **SEO.** A save never creates a new indexable URL: it saves the set and writes plain `/nearby`.
     Single-category `/nearby/<slug>/` pages stay crawlable as their own server-rendered pages.
 
 ---

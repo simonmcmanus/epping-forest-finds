@@ -345,16 +345,16 @@ nothing to do with the Nearby view underneath them. Implemented by the router in
   the reader's own saved filters are untouched and return on the next plain visit. The same
   override is applied by the walk-radius card's own button (`focusNearbyWithinWalkMinutes`, js/nav.js), once
   there is a location fix; with none, that button keeps the saved set and asks for a location.
-- **Nearby filter rail.** Every Nearby view carries one row of toggle pills (`filterRailHtml()`,
-  js/app.js; detail in `spec-data-rendering.md` "Nearby filter rail"): top-level category pills on
-  `/nearby`, that category's subcategory pills on a `/nearby/<category>` landing. There is one saved filter
-  set. On plain Nearby a pill tap saves it, so the pills are a quick way to configure the saved filters: a
-  top-level pill toggles all of its subcategories, a subcategory pill only itself, and un-pressing the last
-  pill selects Everything rather than an empty set. On a category landing, or any other view, a tap edits
-  the set shown on screen, saves the result and moves the URL to plain `/nearby`. The rail never
-  writes a `?show=` URL or a category landing path, and the saved set lives in storage, so a reload keeps
-  it. The drill level (which group the rail shows subcategories for) lives in memory only, so a reload
-  returns the rail to its top level. An old `?show=` link stays a view and is not saved. The place card's
+- **Nearby filter rail.** Every Nearby view carries a strip of seven round group icons (`filterRailHtml()`,
+  js/app.js; detail in `spec-data-rendering.md` "Nearby filter rail"). Tapping an icon opens that group's peek
+  card, which shows "N of M shown", a switch for the whole group and one icon chip per subcategory; tapping
+  never changes what is shown, the card's chips and switch do. There is one saved filter set, so those are a
+  quick way to configure it: from Everything a chip narrows to that subcategory, otherwise it toggles within
+  the set, and switching the last one off selects Everything rather than an empty set. A `/nearby/<category>`
+  landing opens its group's card; on a landing or any other view a save moves the URL to plain `/nearby`.
+  Holding an icon opens Map setup at that group. The rail never writes a `?show=` URL or a category landing
+  path, and the saved set lives in storage, so a reload keeps it. Which card is open lives in memory only and
+  starts closed on every fresh arrival. An old `?show=` link stays a view and is not saved. The place card's
   "Everything within" control is a view of every category and leaves the saved set alone. With no location fix
   it does not switch to that view: it moves the browse point and walking radius, keeps the saved set, and the
   list asks for a location (its own copy says so). A saved single category with no location asks for a location
