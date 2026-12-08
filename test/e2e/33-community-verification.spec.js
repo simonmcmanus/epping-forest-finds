@@ -1734,7 +1734,40 @@ test.describe("Reported clue on Nearby list rows", () => {
     await expect(row).toBeVisible();
     await expect(row.locator(CLUE)).toHaveText("");
     await row.evaluate((el) => { el.dataset.sameNode = "1"; });
-    // The boot request may have timed out while the held response waited; ask again (it joins one still in flight).
+    // Ask again: this joins the boot request while it is in flight, and a failed boot request falls back to a fresh one.
+    await page.evaluate(() => { communityRefreshFeatures(); });
+    release();
+    await expect(row.locator(CLUE)).toContainText("Verified by you");
+    await expect(row).toHaveAttribute("data-same-node", "1");
+  });
+
+  test("a failed cold feature request is retried for a caller that joined it, so the clue still appears", async ({ page }) => {
+    let release;
+    const gate = new Promise((resolve) => { release = resolve; });
+    let requests = 0;
+    await page.route("**/api/features**", async (route) => {
+      requests += 1;
+      if (requests === 1) {
+        await gate;
+        await route.abort("timedout");
+        return;
+      }
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ community: true }) });
+    });
+    await seedLocal(page, { [`tree:${FIXTURE_TREE.recordNumber}`]: { id: "a", status: "VERIFIED", ts: Date.now() } });
+    await page.addInitScript(() => {
+      const set = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        if (key === "ff-features-v1" && !window.__allowFeaturesCache) return;
+        return set.call(this, key, value);
+      };
+    });
+    await setup(page, "/nearby");
+    await standAtTree(page);
+    const row = treeRow(page);
+    await expect(row).toBeVisible();
+    await expect(row.locator(CLUE)).toHaveText("");
+    await row.evaluate((el) => { el.dataset.sameNode = "1"; });
     await page.evaluate(() => { communityRefreshFeatures(); });
     release();
     await expect(row.locator(CLUE)).toContainText("Verified by you");
