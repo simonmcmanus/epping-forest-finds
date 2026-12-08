@@ -61,3 +61,27 @@ for (const mode of [{ name: "heading-up", tilt: 0 }, { name: "3D", tilt: 60 }]) 
     expect(Math.abs(after.y - anchor.y), "marker y on its anchor").toBeLessThan(1);
   });
 }
+
+test("heading-up: a GPS glide that lands during a camera tween still ends with the You marker on its anchor", async ({ page, context }) => {
+  await setup(page, "/nearby");
+  await liveCompass(page, { tilt: 0 });
+  await waitForCameraStill(page);
+  const anchor = await marker(page);
+  await context.setGeolocation({ latitude: FOREST_LOCATION.latitude + 0.000108, longitude: FOREST_LOCATION.longitude, accuracy: 10 });
+  await page.waitForFunction((lat) => state.userLocation.latitude !== lat, anchor.lat, { polling: "raf" });
+  // The fix has been handled and its glide is under way. Now a camera tween (a recentre or selection move) starts
+  // and outlasts the glide, so the glide lands inside it with no refit queued for the fix.
+  await page.evaluate(() => {
+    const v = state.viewport;
+    moveCamera({ scale: v.scale * 1.03, tx: v.tx, ty: v.ty }, 8000);
+  });
+  expect(await page.evaluate(() => state.locationGlide != null), "glide still under way when the tween starts").toBe(true);
+  await page.waitForFunction(() => state.locationGlide == null, null, { polling: "raf" });
+  expect(await page.evaluate(() => state.viewportAnimationTo != null), "the glide landed inside the tween").toBe(true);
+  await page.waitForFunction(() => state.viewportAnimationFrame == null && state.viewportAnimationTo == null, null, { polling: "raf", timeout: 15000 });
+  await waitForCameraStill(page);
+  const after = await marker(page);
+  expect(after.lat, "the marker moved north").toBeGreaterThan(anchor.lat);
+  expect(Math.abs(after.x - anchor.x), "marker x on its anchor").toBeLessThan(1);
+  expect(Math.abs(after.y - anchor.y), "marker y on its anchor").toBeLessThan(1);
+});
