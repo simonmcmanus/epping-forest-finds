@@ -97,9 +97,13 @@ const mergeResultCookie = (outcome, secure = true) => `ff_merge_result=${outcome
 const signinResultCookie = (outcome, secure = true) => `ff_signin_result=${outcome}; Path=/;${secure ? " Secure;" : ""} SameSite=Lax; Max-Age=300`;
 const readState = (event, key) => verify(parseCookies(header(event, "cookie"))[STATE_COOKIE], key);
 
-// Providers return the email address as `name` for email logins; never show or store it.
+// Providers return the email address as `name` for email logins, and Auth0 then derives `nickname` from the
+// address's local part ("sam" for sam@example.com). Neither is a name the person chose, so neither is shown or stored.
 function displayName(user) {
-  const usable = [user.name, user.nickname].find((n) => typeof n === "string" && n.trim() && !n.includes("@"));
+  const addresses = [user.email, user.name].filter((v) => typeof v === "string" && v.includes("@"));
+  const locals = new Set(addresses.map((v) => v.split("@")[0].trim().toLowerCase()).filter(Boolean));
+  const nickname = typeof user.nickname === "string" && !locals.has(user.nickname.trim().toLowerCase()) ? user.nickname : "";
+  const usable = [user.name, nickname].find((n) => typeof n === "string" && n.trim() && !n.includes("@"));
   return (usable || "Walker").trim().slice(0, 40);
 }
 

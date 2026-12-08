@@ -75,7 +75,10 @@ test("a session is read from the cookie header only when the config is set", () 
 
 test("an email address is never shown as the display name", () => {
   assert.strictEqual(auth.displayName({ name: "Sam Walker" }), "Sam Walker");
-  assert.strictEqual(auth.displayName({ name: "sam@example.com", nickname: "sam" }), "sam");
+  assert.strictEqual(auth.displayName({ name: "sam@example.com", nickname: "sam" }), "Walker", "the nickname Auth0 derives from the email is the address's local part");
+  assert.strictEqual(auth.displayName({ name: "sam@example.com", email: "sam@example.com", nickname: "Sam" }), "Walker", "whatever the case");
+  assert.strictEqual(auth.displayName({ name: "sam@example.com", email: "sam@example.com", nickname: "sammy_w" }), "sammy_w", "a nickname the person chose is kept");
+  assert.strictEqual(auth.displayName({ email: "sam@example.com", nickname: "sam" }), "Walker");
   assert.strictEqual(auth.displayName({ name: "sam@example.com" }), "Walker");
   assert.strictEqual(auth.displayName({}), "Walker");
 });
