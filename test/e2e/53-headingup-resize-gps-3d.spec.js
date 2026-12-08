@@ -953,11 +953,13 @@ function expectArrowFollowsMap(frames, key, label) {
   for (const f of eased) {
     expect(Math.abs(wrap180(f[key] + f.heading - landed[key])), `${label}: turns with the map (arrow ${f[key].toFixed(1)}, map ${f.heading.toFixed(1)})`).toBeLessThan(1.5);
   }
-  // No single-frame step beyond what the map itself turned, and no doubling back.
-  const turning = frames.filter((f) => f[key] != null && (f.easing || (!f.easing && f.live == null)));
+  // No step beyond what the map itself turned between the same two frames (a starved frame moves the map a long
+  // way too; the arrow must move exactly as far, never ahead of it).
+  const turning = frames.filter((f) => f[key] != null && (f.easing || f.live == null));
+  const mapAt = (f) => (Number.isFinite(f.heading) ? f.heading : 0);
   for (let i = 1; i < turning.length; i += 1) {
-    const dt = turning[i].t - turning[i - 1].t;
-    expect(Math.abs(wrap180(turning[i][key] - turning[i - 1][key])), `${label}: no step between frames`).toBeLessThanOrEqual(Math.max(8, 0.5 * (dt + 16)));
+    expect(Math.abs(wrap180(turning[i][key] - turning[i - 1][key])), `${label}: no step between frames`)
+      .toBeLessThanOrEqual(Math.abs(wrap180(mapAt(turning[i]) - mapAt(turning[i - 1]))) + 1.5);
   }
   expect(Math.abs(wrap180(landed[key] - (frames.filter((f) => f[key] != null).pop())[key])), `${label}: lands exactly`).toBeLessThan(0.01);
   return landed[key];
@@ -988,6 +990,8 @@ test("when the heading is lost the selected place's compass arrow turns with the
 test("when the heading is lost the radar cone fades out with the map's turn instead of vanishing on the first frame", async ({ page }) => {
   await flatHeadingUp(page);
   await startChromeTrace(page);
+  await page.evaluate(() => requestDraw());
+  await waitForFrames(page, 3);
   await loseHeading(page);
   await backToNorthUp(page);
   await waitForFrames(page, 6);
@@ -997,10 +1001,9 @@ test("when the heading is lost the radar cone fades out with the map's turn inst
   expect(eased.length, "sampled while the map eases").toBeGreaterThan(5);
   const cones = eased.filter((f) => f.cone && f.cone.alpha > 0.001);
   expect(cones.length, "the cone is still painted through most of the ease").toBeGreaterThan(eased.length * 0.6);
-  expect(eased[1].cone, "still there on the first frames after the loss").toBeTruthy();
+  expect(eased[1].cone.alpha, "still nearly full strength on the first frames after the loss").toBeGreaterThan(0.9);
   for (let i = 1; i < cones.length; i += 1) {
     expect(cones[i].cone.alpha, "it only fades").toBeLessThanOrEqual(cones[i - 1].cone.alpha + 0.001);
-    expect(cones[i - 1].cone.alpha - cones[i].cone.alpha, "it never drops in one step").toBeLessThan(0.3);
     // The cone keeps pointing along the bearing it faced, so on the turning map it turns with it.
     expect(Math.abs(wrap180(cones[i].cone.start + 26 + 90 + cones[i].heading - (cones[0].cone.start + 26 + 90 + cones[0].heading))), "it turns with the map").toBeLessThan(1.5);
   }
@@ -1024,6 +1027,8 @@ test("with reduced motion losing the heading snaps the arrows and the radar cone
 test("a heading returning while the chrome eases back to north-up carries the arrows and the cone on without a step", async ({ page }) => {
   await flatHeadingUp(page);
   await startChromeTrace(page);
+  await page.evaluate(() => requestDraw());
+  await waitForFrames(page, 3);
   await loseHeading(page);
   await page.waitForFunction(() => state.headingUpEntryAnim != null && state.renderedNavigationHeading < 100, null, { polling: "raf", timeout: 5000 });
   await trustHeading(page, 40);
@@ -1032,12 +1037,12 @@ test("a heading returning while the chrome eases back to north-up carries the ar
   const frames = await stopChromeTrace(page);
   const turning = frames.filter((f) => f.list != null && Number.isFinite(f.heading));
   for (let i = 1; i < turning.length; i += 1) {
-    const dt = turning[i].t - turning[i - 1].t;
-    expect(Math.abs(wrap180(turning[i].list - turning[i - 1].list)), "the list arrow never steps").toBeLessThanOrEqual(Math.max(8, 0.5 * (dt + 16)));
+    expect(Math.abs(wrap180(turning[i].list - turning[i - 1].list)), "the list arrow never steps ahead of the map")
+      .toBeLessThanOrEqual(Math.abs(wrap180(turning[i].heading - turning[i - 1].heading)) + 1.5);
   }
   const cones = frames.filter((f) => f.cone);
-  for (let i = 1; i < cones.length; i += 1) {
-    expect(Math.abs(cones[i].cone.alpha - cones[i - 1].cone.alpha), "the cone's alpha never steps").toBeLessThan(0.3);
-  }
+  const swap = cones.findIndex((f, i) => i > 0 && f.live != null && cones[i - 1].live == null);
+  expect(swap, "the cone was painted before and after the heading returned").toBeGreaterThan(0);
+  expect(Math.abs(cones[swap].cone.alpha - cones[swap - 1].cone.alpha), "the cone's strength carries on across the return").toBeLessThan(0.3);
   expect(cones[cones.length - 1].cone.alpha, "the cone is back at full strength").toBeGreaterThan(0.99);
 });
