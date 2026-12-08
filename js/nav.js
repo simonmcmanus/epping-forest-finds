@@ -3254,7 +3254,15 @@ function selectedPlaceTakesGestures() {
   return Boolean(selectedCompassTarget() && freePanEligible());
 }
 
+// The crosshair comes from the shared icon registry (communityIcon, js/community.js); app.html holds no SVG.
+function renderRecentreMapIcon() {
+  const button = els.recentreMapButton;
+  if (!button || button.querySelector("svg")) return;
+  button.insertAdjacentHTML("afterbegin", communityIcon("recentre", "recentre-map-icon"));
+}
+
 function setupMapCanvasHandlers() {
+  renderRecentreMapIcon();
   if (els.recentreMapButton) els.recentreMapButton.addEventListener("click", recentreMap);
   els.canvas.addEventListener("pointerdown", (event) => {
     // A radius glide still running from the wheel ends here, at the radius it has reached: left

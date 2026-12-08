@@ -441,14 +441,11 @@ illustrations. No external icon library is loaded. The nav's points total (`#nav
 a small decorative inline-SVG star before the number. That star (and every other star beside a points count) is drawn by
 `pointsCurrencyIconHtml` in `js/points-currency.js`, the single source of the star icon and the word "star".
 
-The registry (`js/categories.js` and the generated PNGs) holds illustrated artwork only. Monochrome
-`currentColor` UI glyphs are a separate, sanctioned inline-SVG class, listed here so none is mistaken for an
-ad-hoc icon: the five nav glyphs, the inspector Back arrow, the Search heading magnifier, the star
-(`pointsCurrencyIconHtml`) and the Recentre map crosshair. The crosshair is the `#recentreMapButton` glyph in
-`app.html`: a 24px viewBox drawn at 22px, a filled 3.2 centre dot, a 2px ring (r 7.2) and four 2px round-capped
-ticks, all `currentColor`, `aria-hidden`. It stays static markup (no JS render) so the button's icon never
-depends on boot timing, and a PNG registry asset would change its pixels and its colour inheritance, so the
-`snapshot: nearby map panned away with the recentre button` baselines stay unchanged.
+The map's Recentre control (`#recentreMapButton`) draws its 22px crosshair from
+the line-icon registry (`COMMUNITY_ICONS.recentre` in `js/community.js`, rendered
+by `renderRecentreMapIcon()` in `js/nav.js`); `app.html` holds no SVG for it.
+
+The registry (`js/categories.js` and the generated PNGs) holds illustrated artwork only. Monochrome `currentColor` UI glyphs are a separate, sanctioned inline-SVG class, listed here so none is mistaken for an ad-hoc icon: the five nav glyphs, the inspector Back arrow, the Search heading magnifier and the star (`pointsCurrencyIconHtml`).
 
 The inspector's Back arrow remains inline SVG, with a 30px glyph in a 44px
 target beside the title. The Search heading retains `searchIconHtml()` in
