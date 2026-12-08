@@ -1737,8 +1737,8 @@ textarea.report-textarea {
    reader has narrowed (Everything has no count). The new digit slides in as the old one slides out. */
 .rail-ico-n {
   position: absolute;
-  top: -5px;
-  right: -6px;
+  top: -4px;
+  right: -4px;
   display: grid;
   box-sizing: border-box;
   min-width: 16px;

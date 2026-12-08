@@ -1268,6 +1268,8 @@ function syncRailPeek(nav, fresh, { animate }) {
     return;
   }
   const reduced = prefersReducedMotion();
+  // The card changing the layout under the list can shift the scroll offset; that is not the reader scrolling.
+  railScrollFreezeUntil = performance.now() + RAIL_SETTLE_MS;
   const live = _railMotion.get(nav);
   let from = 0;
   let carry = null;

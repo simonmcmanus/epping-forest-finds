@@ -344,14 +344,21 @@ test.describe("Nearby category strip", () => {
     await chip(page, "trees").focus();
     await waitForUiToSettle(page);
     await page.evaluate(() => {
-      const scroller = document.querySelector(".inspector-scroll");
       // Make sure there is room to scroll, whatever the data returns.
       const spacer = document.createElement("div");
       spacer.id = "scrollSpacer";
       spacer.style.height = "2000px";
       document.getElementById("inspectorBody").appendChild(spacer);
-      scroller.scrollTop = 120;
     });
+    // Scrolls made while the sheet is still settling are ignored on purpose, so keep scrolling down until the
+    // reader's deliberate scroll is the one that counts.
+    await expect.poll(async () => {
+      await page.evaluate(() => {
+        const scroller = document.querySelector(".inspector-scroll");
+        scroller.scrollTop = scroller.scrollTop >= 120 ? 0 : 120;
+      });
+      return card(page).count();
+    }).toBe(0);
     await expect(card(page)).toHaveCount(0);
     await expect(icon(page, "nature")).toBeFocused();
   });
