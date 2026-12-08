@@ -3884,12 +3884,25 @@ function communityToggleFind(button) {
 let communityServerDataPending = 0;
 function communityServerDataIsPending() { return communityServerDataPending > 0; }
 
+// Counts the opens that drew from this device's own cache while /api/auth/me is still being asked (stale-while-
+// revalidate). Only the remembered account's own scope is read, and the screen is redrawn the moment the answer
+// says it was someone else's (see the `switched` path in communityRefreshAccountOnce).
+let communityCachedPaints = 0;
+
+// Whether this device already holds something worth drawing for the remembered scope: a cached score, outcomes
+// or reports. An empty device (anonymous or not) has nothing to show early, so it keeps the skeleton until known.
+function communityHasCachedView() {
+  return Boolean(communityReadScore()) || Object.keys(communityReadLocal()).length > 0 || Object.keys(communityReadLog()).length > 0;
+}
+
 async function communityRenderContributions() {
   const host = document.getElementById("communityContributions");
   if (!host) return;
   if (communityServerDataIsPending()) return;
   // Not drawn from storage until we know whose it is (see communityOpenContributions), whoever asks.
-  if (!communityIdentitySettled && navigator.onLine && !communityIdentityFailed) return;
+  // While /api/auth/me has answered but the device link is not decided, whose scope is in use is not known: nothing is drawn.
+  if (communityAccountSwitching) return;
+  if (!communityIdentitySettled && navigator.onLine && !communityIdentityFailed && !communityCachedPaints) return;
   const remembered = communityReadAccount();
   if (communityIdentityFailed && remembered && remembered.signedIn) {
     communityShowIdentityFailed();
@@ -4141,14 +4154,20 @@ const COMMUNITY_HEADER_SUBTITLE = `Checks, ${POINTS_CURRENCY.plural} and new tre
 // The Community title panel follows the account: signed in, the provider picture takes the tree's place, the
 // subtitle names the person and Sign out sits in the top-right corner; otherwise (signed out, still loading,
 // identity check failed) it is the tree and the plain subtitle. Only while the Community screen is the open one.
+let communityHeaderIcon = null;
 function communityApplyHeader(account) {
   if (typeof communityScreenOpen !== "function" || !communityScreenOpen()) return;
   if (typeof els === "undefined" || !els.inspectorType || !els.inspectorTitleEmoji) return;
   const signedIn = Boolean(account && account.signedIn);
   const url = signedIn ? communityAvatarUrl(account) : "";
-  els.inspectorTitleEmoji.innerHTML = url
+  const iconHtml = url
     ? `<img class="account-avatar title-avatar" src="${escapeHtml(url)}" alt="" width="48" height="48" loading="lazy" referrerpolicy="no-referrer" onerror="communityTitleAvatarFailed(this)">`
     : appIconHtml("tree", "app-icon title-icon");
+  // Redrawn only when it differs: replacing an identical icon detaches the node the screen (and a tap on it) holds.
+  if (!(communityHeaderIcon && communityHeaderIcon.html === iconHtml && communityHeaderIcon.node.parentNode === els.inspectorTitleEmoji)) {
+    els.inspectorTitleEmoji.innerHTML = iconHtml;
+    communityHeaderIcon = { html: iconHtml, node: els.inspectorTitleEmoji.firstElementChild };
+  }
   if (signedIn) els.inspectorType.innerHTML = `Signed in as <strong>${escapeHtml(account.name)}</strong>`;
   else els.inspectorType.textContent = COMMUNITY_HEADER_SUBTITLE;
   const signOut = document.getElementById("communitySignOut");
@@ -4325,7 +4344,11 @@ async function communityRefreshAccountOnce() {
     // link stays behind. Cleared while the stored account still names the previous one, so it is that
     // account's own device scope that is cleaned.
     const switched = previous && previous.signedIn && (!account.signedIn || (previous.account && previous.account !== account.account));
-    if (switched) communityClearRemoteEntries();
+    if (switched) {
+      communityClearRemoteEntries();
+      // A view drawn from the cache was the previous account's: it goes now, not once the device link is done.
+      if (communityCachedPaints > 0) communityResetHosts();
+    }
     communityAccountMemory = account;
     try { localStorage.setItem(COMMUNITY_ACCOUNT_KEY, JSON.stringify(account)); } catch {}
     communityMarksInvalidate();
@@ -4382,23 +4405,48 @@ async function communityRefreshAccountOnce() {
 // rows for a moment. Offline there is nothing to ask and the last known account stands. If the network is there
 // but the answer is not, a signed-in browser shows no history at all; an anonymous one carries on as normal.
 async function communityOpenContributions() {
-  if (!navigator.onLine) communityRenderAccount(communityReadAccount());
-  else {
+  const remembered = communityReadAccount();
+  const scopeOf = (account) => `${account && account.signedIn ? account.account : ""}|${communityDeviceId()}`;
+  const paintedScope = scopeOf(remembered);
+  // Stale-while-revalidate: with something cached the screen is drawn from it straight away and the checks below run
+  // behind it. Otherwise (or offline, which only ever draws from the device) it starts from the skeleton.
+  // Never while an identity answer is being settled (communityAccountSwitching): the scope in storage is then undecided.
+  const fromCache = navigator.onLine && !Native.isNative && !communityAccountSwitching && communityHasCachedView();
+  if (!navigator.onLine) communityRenderAccount(remembered);
+  else if (fromCache) {
+    // Nothing that names a remembered signed-in account (face, name, avatar request) until /api/auth/me confirms it:
+    // its account section and header stay neutral. Only the hero and log draw from the cache.
+    if (remembered && remembered.signedIn) communityResetAccount();
+    else communityRenderAccount(remembered);
+    communityCachedPaints += 1;
+  } else {
     // A screen that is already drawn (reopened, or the account changed in another tab) still shows the last
     // account until this answers: put it back to a neutral state first.
     communityResetAccount();
     communityResetHosts();
   }
-  const identity = await communityRefreshAccount();
+  let identity;
+  try {
+    if (fromCache) await communityRenderContributions();
+    identity = await communityRefreshAccount();
+  } finally {
+    if (fromCache) communityCachedPaints -= 1;
+  }
   const known = communityReadAccount();
+  // Went offline before the check started: nothing to ask, the last known account stands (as in the offline branch above).
+  if (identity === "offline") communityRenderAccount(known);
   if (identity === "failed" && known && known.signedIn) {
     communityShowIdentityFailed();
     return;
   }
   // A signed-in account's totals and reports live on the server: keep the skeleton until that has been tried
-  // (answered, failed or timed out). Anonymous and offline browsers draw from the device straight away.
-  const waitForServer = navigator.onLine && !!(known && known.signedIn);
-  if (!waitForServer) await communityRenderContributions();
+  // (answered, failed or timed out), unless the cached view is already on screen. Anonymous and offline browsers
+  // draw from the device straight away.
+  // If the answer put someone else's scope in charge, what was drawn from the cache is dropped first.
+  if (fromCache && scopeOf(known) !== paintedScope) communityResetHosts();
+  const stillShown = fromCache && !(document.getElementById("communityContributions") || document.createElement("div")).classList.contains("is-loading");
+  const waitForServer = navigator.onLine && !!(known && known.signedIn) && !stillShown;
+  if (!waitForServer && !stillShown) await communityRenderContributions();
   if (waitForServer) communityServerDataPending += 1;
   try {
     // The skeleton waits at most 6 s; the requests are not cancelled, so a late answer is still merged and drawn.

@@ -1,0 +1,44 @@
+// @ts-check
+// A map screenshot is only a fair comparison if the resting picture depends on where the camera
+// ended up, not on the frames it drew on the way. The "You" label and the pin groups both keep
+// what they chose last frame so they do not flicker while the map moves; a screenshot has to start
+// from a clean slate, or two identical runs land on different labels and groupings by timing alone.
+const { test, expect } = require("@playwright/test");
+const { setup, settleMapIconsAndDraw, waitForUiToSettle } = require("./helpers");
+
+const FOREST_LOCATION = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
+
+test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
+
+async function settledMap(page) {
+  await waitForUiToSettle(page);
+  await settleMapIconsAndDraw(page);
+  const png = await page.locator("#mapCanvas").screenshot({ animations: "disabled" });
+  return png.toString("base64");
+}
+
+test.describe("Settled map render", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
+    await setup(page, "/nearby");
+    await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault && state.trees.length > 0);
+    await waitForUiToSettle(page);
+    // The same drag the free-pan snapshots make: the map ends beside the "You" dot, among pins.
+    const box = await page.locator("#mapCanvas").boundingBox();
+    await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.25);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.3, { steps: 6 });
+    await page.mouse.up();
+    await expect(page.getByRole("button", { name: "Recentre map" })).toBeVisible();
+    await page.waitForFunction(() => state.freePan && !markerGroupingPaused() && mapPinFadeOpacity() === 1 && state.panReach != null && walkingRingOpacity() === 0);
+  });
+
+  test("the resting map is identical whichever side the You label last sat on", async ({ page }) => {
+    const reference = await settledMap(page);
+    for (const side of ["left", "below", "above", "right"]) {
+      await page.evaluate((s) => { _userLabelSide = s; draw(); }, side);
+      // base64 strings: a failing toEqual on two raw PNG Buffers spends minutes diffing them.
+      expect(await settledMap(page) === reference, `label last on the ${side}`).toBe(true);
+    }
+  });
+});

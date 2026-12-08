@@ -2946,11 +2946,13 @@ function returnAnchoredMapAfterDrag({ recentre = false } = {}) {
 // screen, a tap that relocates) ends it. The pins are paused while the map is dragged and for
 // PAN_SETTLE_MS after it stops, then scanned once around what is on screen (panReachFromViewport).
 const PAN_SETTLE_MS = 250;
-// The most the pan-reach scan covers (about the whole forest and its surroundings), and what it covers when
-// a corner of the view has no ground under it (a steep tilt looking at the sky): the most. A free-panned map
-// cannot be zoomed out past the point where the farthest drawn ground on the canvas is beyond this
-// (freePanScaleFloor, js/app.js), so a settled view is scanned in full. On a tilted view the farthest drawn
-// ground is the row where the ground fades out towards the horizon (panReachTopRow), not the canvas corner.
+// The most the pan-reach scan covers on a flat view (about the whole forest and its surroundings), and what it
+// covers when a corner of the view has no ground under it (a steep tilt looking at the sky). A free-panned map
+// cannot be zoomed out past the point where the farthest corner of a flat canvas is beyond this
+// (freePanScaleFloor, js/app.js), so a settled flat view is scanned in full. The floor ignores the tilt, so a
+// tilted map zooms out as far as a flat one; a tilted view's scan is not capped here but reaches the farthest
+// drawn ground, the row where the ground fades out towards the horizon (panReachTopRow), so nothing on screen
+// looks falsely empty.
 const PAN_REACH_MAX_METRES = 12000;
 const PAN_REACH_FALLBACK_METRES = PAN_REACH_MAX_METRES;
 let _panSettleTimer = null;
@@ -3110,8 +3112,8 @@ function panReachTopRow() {
 
 // How far the scan must reach, in metres, from the middle of the canvas to cover all the ground drawn on
 // it: out to the farthest corner of the area that shows ground (panReachTopRow), uncapped. Null when a corner
-// has no ground under it (or the canvas has no size). Shared by the scan (panReachFromViewport) and the
-// zoom-out floor (freePanScaleFloor, js/app.js) so the two cannot disagree.
+// has no ground under it (or the canvas has no size). What the scan of a tilted view covers
+// (panReachFromViewport); a flat view's scan is held to PAN_REACH_MAX_METRES by the zoom-out floor instead.
 function panReachScanMetres(toWorld = screenToWorld) {
   const width = state.canvasLogicalWidth;
   const height = state.canvasLogicalHeight;
@@ -3130,17 +3132,20 @@ function panReachScanMetres(toWorld = screenToWorld) {
 }
 
 // The ground the pins of a settled free pan cover: centred on the middle of the canvas, out to the
-// farthest drawn ground (on a tilted view, towards the horizon), capped at PAN_REACH_MAX_METRES. Rounded
-// so a tiny nudge keeps the same scan.
+// farthest drawn ground. Flat, that is capped at PAN_REACH_MAX_METRES (the zoom-out floor keeps the canvas
+// corners inside it); tilted, it is the full distance towards the horizon, uncapped, because the floor lets a
+// tilted map zoom out as far as a flat one. With no ground under a corner it is PAN_REACH_FALLBACK_METRES.
+// Rounded so a tiny nudge keeps the same scan.
 function panReachFromViewport(toWorld = screenToWorld) {
   const scan = panReachScanMetres(toWorld);
   if (!scan) return null;
   const { centre } = scan;
   const metres = scan.metres == null ? PAN_REACH_FALLBACK_METRES : scan.metres;
+  const cap = scan.metres != null && tiltActive() ? Infinity : PAN_REACH_MAX_METRES;
   return {
     latitude: Math.round(centre.latitude * 1e5) / 1e5,
     longitude: Math.round(centre.longitude * 1e5) / 1e5,
-    metres: Math.min(Math.max(Math.ceil(metres / 10) * 10, 10), PAN_REACH_MAX_METRES),
+    metres: Math.min(Math.max(Math.ceil(metres / 10) * 10, 10), cap),
   };
 }
 
@@ -3170,6 +3175,7 @@ function endFreePan({ fade = false, durationMs = ANCHORED_DRAG_RETURN_MS } = {})
     state.headingUpEntryAnim = {
       from: heldHeading,
       to: normalizeDegrees(state.compassHeading),
+      delta: shortestCompassDelta(heldHeading, state.compassHeading),
       startTime: performance.now(),
       duration: durationMs,
     };
