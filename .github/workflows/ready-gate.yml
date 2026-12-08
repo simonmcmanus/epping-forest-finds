@@ -12,7 +12,7 @@ name: Ready gate guard
 # This is a guard on the lead's gate, not a replacement for it: the lead still
 # evaluates the gate before marking ready. It never approves, labels or merges.
 # It runs on pull_request, not pull_request_target: every pull_request_target run
-# of this workflow (and of auto-merge.yml) was refused at startup with no job
+# of this workflow was refused at startup with no job
 # (startup_failure, "workflow file issue") from 2 Dec 2026, while this repository's
 # other workflows ran normally. The guard only acts on same-repository PRs, which
 # receive the repository secrets and a GITHUB_TOKEN with pull-requests: write.
@@ -73,7 +73,7 @@ jobs:
           # CI starts on this same ready_for_review event, so checks are still
           # missing or pending when this runs. Wait for them (bounded) before
           # judging; a concluded failure is judged as soon as nothing is pending.
-          deadline=$(( $(date +%s) + 2400 ))
+          deadline=$(( $(date +%s) + ${READY_GATE_WAIT_SECONDS:-2400} ))
           while :; do
             # JSON-lines: one compact check-run object per line, safe across pages.
             gh api "repos/$REPO/commits/$HEAD_SHA/check-runs?per_page=100&filter=latest" --paginate \

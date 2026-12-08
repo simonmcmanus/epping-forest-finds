@@ -73,7 +73,7 @@ worktrees must not each launch a full set of Playwright workers or reuse another
 
 ## 3. Review the aggregate head
 
-Freeze the clean local head and dispatch independent `reviewer` for correctness, state transitions
+Freeze the clean local head and dispatch the `reviewer` on the full aggregate head. This is mandatory on every head and is never skipped (see `docs/agents/review-contract.md`, "Mandatory local review"). It covers every changed file, Standards and Spec conformance, and security/data regressions. It also checks state transitions
 and test contracts. Use the model-routing table and compact-brief format in
 `docs/agents/review-contract.md`; routine checks stay with the existing Haiku execution task.
 Record each selected specialist with its changed path/dependency and concrete risk question before
@@ -183,25 +183,18 @@ scheduled; needs human follow-up" in the sticky comment. An all-green draft with
 
 The ready gate is local review plus CI on the ready head: no open blockers/majors from local reviewers on
 the aggregate head, required local verification complete, and every CI job that runs once the PR is ready (unit,
-E2E, visual, Netlify, `Inspect final PR head` and `Claude PR review`) green on the exact
-head. The native build (`native-build.yml`) is manual-only while it is disabled, so it is not part of the draft gate. The two review jobs run on every push to a ready PR, so the final-head review is part of the gate,
+E2E, visual, Netlify) green on the exact
+head. The native build (`native-build.yml`) is manual-only while it is disabled, so it is not part of the draft gate. The local `reviewer` receipt on the head is part of the gate,
 not a post-ready step. Mark ready only when local review and local CI validation are complete; CI then runs on that head and `ready-gate.yml` waits for it. Never mark ready while local reviews or local verification are open.
 
-**Specialist reviews are the lead's call, never a gate by themselves.** Only the reviews the lead
+**Specialist reviews are the lead's call, never a gate by themselves.** The general `reviewer` is not a specialist: it runs on every head and always counts. Only the reviews the lead
 selected under section 3 count as "local reviews". A specialist the lead judged unnecessary is recorded
 as `not selected` with a one-line reason (in the PR's `Specialist review` table or the sticky comment)
 and is closed, not outstanding. "Specialist reviews haven't been run" is never a blocker: if the lead
 decided none (or only some) were needed, the gate is satisfied once the selected ones are done, so mark
 the PR ready. Only a specialist the lead selected and has not yet run, or one with open findings, blocks.
 
-"Ready" therefore means the local gate plus all draft-run CI green on the exact head; the human check
-is separate: the owner applies the `verified` label to the exact head, and that (with the agent's APPROVE
-on that head) arms auto-merge (`.github/workflows/auto-merge.yml`, which arms auto-merge or merges directly
-if already mergeable). A new push disarms auto-merge but leaves the label on the PR; the new head re-arms once its agent APPROVE is in, so the owner does not re-apply the label after a push. Agents (lead, steward, sweep, implementers) never
-approve, merge, arm auto-merge or apply the `verified` label (policy; agent sessions use the owner's token, so it is not
-technically enforced). The sweep marking a PR ready can lead to auto-merge only after the owner applies
-`verified`. When the rest of the gate is green, record in the sticky ready-gate comment (and the sweep in its
-outcome) the blocker "awaiting `verified` label from the owner" rather than treating the gate as stuck.
+"Ready" means the local gate plus CI green on the exact ready head. Merging is manual: the owner checks the preview and the green gate, then merges by hand. No workflow merges or arms auto-merge, and agents never merge. The owner may apply `verified` as a personal sign-off; no workflow reads it.
 
 **Ready gate comment.** The lead keeps one sticky PR comment starting with `<!-- ready-gate -->`.
 Create it once; every later turn find it by that marker (`pull_request_read` method `get_comments`; create it with
@@ -209,13 +202,13 @@ Create it once; every later turn find it by that marker (`pull_request_read` met
 updated when the gate is satisfied. Content:
 
 - head SHA it describes;
-- checklist: each selected specialist with reviewed SHA vs current head; local verification; each
-  CI job on the exact head including `Inspect final PR head` and `Claude PR review` (green as
+- checklist: the `reviewer` receipt for the current head (files reviewed, `complete`, open findings); each selected specialist with reviewed SHA vs current head; local verification; each
+  CI job on the exact head (green as
   defined below); unresolved threads; base staleness decision; visual-review reconciliation;
 - the section 5a statement: in-scope items closed, follow-up issues filed (numbers, or none), nothing
   outstanding;
 - the single named blocker with next action and owner (or "gate satisfied, marked ready"; if the
-  final-head review is still running, the blocker is "final-head review pending on <sha>").
+  CI is still running, the blocker is "CI pending on <sha>").
 
 The lead updates it at the end of every batch turn; the section 7 sweep reads it.
 
@@ -255,15 +248,7 @@ batch's repair push and moves the head, so rerun affected local review/verificat
 before marking ready, or state why existing evidence still applies. A merge conflict goes to the lead
 as a repair batch. Only the lead calls it; the sweep and steward never do.
 
-The final-head review (`Inspect final PR head` / `Claude PR review`) runs on each push to a ready PR and is the
-independent check before ready. If it reports blockers/majors, run a repair round and keep pushing
-repairs. Each new head re-runs it, so a ready PR that is repaired is again pending until it is green on
-the new head. Re-draft is not available through the GitHub MCP tools in cloud sessions, so a PR that
-is already ready stays ready during repair rounds; report the open findings as the named blocker. Do
-not claim completion until the final-head review is green on the current head; the owner's `verified` label is separate.
-
-Keep the lightweight GitHub PR reviewer as an independent final-head correctness/security/evidence
-check. It does not repeat local specialist fan-out or replace the `verified` label.
+There is no PR-level AI reviewer. Each head is reviewed locally, in full, before it is pushed for ready and before any repair push to a ready PR (see `docs/agents/review-contract.md`, "Mandatory local review"). Marking ready starts CI on that head, and `ready-gate.yml` waits for it. A repair push to a ready PR reruns CI automatically. Do not claim completion until CI is green and the `reviewer` receipt is on the current head.
 
 ## 5a. Finish the PR's scope without being prompted
 
@@ -272,7 +257,7 @@ drives every open item to a resolved state on its own; a human should never have
 finish X?". In-scope work is anything needed for the PR's stated request, its linked issues or its
 acceptance criteria, plus everything raised against it:
 
-- every blocker, major, minor and nit finding from local reviewers, the final-head review and bot
+- every blocker, major, minor and nit finding from local reviewers and bot
   or human review threads that is valid and touches this change;
 - failing, cancelled or missing CI, visual decisions, preview verification and base staleness;
 - unmet items in the PR description's checklist or test plan, missing specs/tests/BDD journeys, and
@@ -317,11 +302,11 @@ check is actionable as soon as it completes, even while other checks on the head
 - a conflict (`mergeable_state` dirty), or `behind` with no base-staleness decision recorded on the
   PR (`unstable` alone is ordinary pending CI; a completed failing check is the first bullet);
 - a draft that is all-green with no recorded outcome;
-- a final-head review that failed or reported blockers/majors on the current head;
+- a `reviewer` receipt missing for the current head, or open blockers/majors in it;
 - `bodyFindings` greater than zero on a bot review of the current head (new or changed count);
 - outstanding in-scope work (section 5a) or a follow-up not yet filed as an issue.
 
-Unchanged pending CI or a missing `verified` label stays non-actionable. Fetch full logs only for
+Unchanged pending CI stays non-actionable. Fetch full logs only for
 failures; unchanged states do not need a new LLM review.
 
 The steward is the single post-push repair coordinator. It batches validated findings and routes
@@ -330,9 +315,9 @@ threads only after the specific defect is verified fixed on the current head, af
 complete and required CI is green. Do not resolve a human thread without their authorization.
 
 Report batch branch/worktree, current head, selected verdicts, verification counts/run URLs, visual
-acceptance and preview link with `nuke=true`. Separate CI, unresolved findings and the `verified` label.
-Do not claim completion while any required gate remains open (including a pending final-head review
-or open final-head findings); give a named waiting/blocker state and record it in the sticky ready-gate comment.
+acceptance and preview link with `nuke=true`. Separate CI and unresolved findings.
+Do not claim completion while any required gate remains open (including a missing or open `reviewer` receipt
+or open reviewer findings); give a named waiting/blocker state and record it in the sticky ready-gate comment.
 Never edit cache markers, screenshot baselines, disable tests or put place facts into specs.
 
 ## 7. Open-PR sweep
@@ -345,7 +330,7 @@ comment (the recorded outcome), and base staleness against current `main`. Class
   older SHA does not count) and records local
   review and verification complete (specialists recorded `not selected` count as complete; never treat
   an unrun specialist the lead did not select as a blocker) with no open findings and the PR description reconciled with the
-  Visual review block, draft-run CI is green (section 5) on that head, and base staleness is recorded
+  Visual review block, CI is green (section 5) on that head, and base staleness is recorded
   and decided (or the base is current). `actionable`
   takes precedence if both classes match. The sweep may mark ready (`update_pull_request`
   `draft: false`) and records it;
@@ -383,12 +368,12 @@ spends no LLM turn on a PR that is satisfied or waiting. Per open PR:
      `pr-lead` and `pr-lead:<n>`, with the same instructions. Record its id as the owner line in the sticky
      comment, so the next run routes to it.
   Repairs still go through the gates; the sweep never pushes;
-- green but awaiting the owner (not a draft, checks green, mergeable, no `verified` label): report it
-  only, so the owner can apply `verified`;
+- green but awaiting the owner's manual merge (ready, checks green, mergeable): report it
+  only, so the owner can review and merge;
 - waiting or unknown (pending checks, `mergeable: UNKNOWN`): no action this run.
 
 The sweep reports one line per open PR in its final message and fetches logs only for failures. It never
-approves, merges, applies `verified`, force-pushes, calls `update_pull_request_branch` or resolves a human thread.
+approves, merges, force-pushes, calls `update_pull_request_branch` or resolves a human thread.
 
 ## 8. After merge: follow-up work, then archive
 
