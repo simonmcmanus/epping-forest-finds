@@ -1718,7 +1718,12 @@ test.describe("Reported clue on Nearby list rows", () => {
   test("a saved report's clue appears on an open Nearby row once a cold feature gate answers", async ({ page }) => {
     let release;
     const gate = new Promise((resolve) => { release = resolve; });
+    // The feature requests the app has made that are still held. The app abandons a request after 6s, which a
+    // starved CPU can reach before the test releases the gate, so release only while one is still live.
+    const held = new Set();
+    page.on("requestfailed", (request) => held.delete(request));
     await page.route("**/api/features**", async (route) => {
+      held.add(route.request());
       await gate;
       await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ community: true }) });
     });
@@ -1739,6 +1744,7 @@ test.describe("Reported clue on Nearby list rows", () => {
     await row.evaluate((el) => { el.dataset.sameNode = "1"; });
     // Ask again: this joins the boot request while it is in flight, and a failed boot request falls back to a fresh one.
     await page.evaluate(() => { communityRefreshFeatures(); });
+    await expect.poll(() => held.size).toBeGreaterThan(0);
     release();
     await expect(row.locator(CLUE)).toContainText("Verified by you");
     await expect(row).toHaveAttribute("data-same-node", "1");
