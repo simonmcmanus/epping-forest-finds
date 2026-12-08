@@ -412,6 +412,7 @@ const state = {
   renderedNavigationHeading: null,
   headingUpEntryAnim: null,
   headingUpEntryFitPending: false, // the first heading arrived mid camera move: the first fit after it lands animates once
+  headingUpEntryFitWaitSince: null, // when the pending fit first found a camera move in flight (bounds its per-frame redraws)
   // GPS fix recorded the moment the tab was last hidden, so recoverStalledCompass can tell
   // a phone that was actually carried somewhere from one that was simply put down --
   // see hasMovedSinceBackgrounding().
@@ -4466,10 +4467,12 @@ function startCompassSmoothing() {
       // long-standing behaviour; the occasional zoom jump it causes is the lesser evil, and
       // wants fixing inside the loop (easing state.viewport.scale per frame) rather than by
       // handing the viewport to an animator at the moment the loop stops running.
+      // (The one fit that must animate, a first heading deferred by a camera move, is left pending here and
+      // started by the draw this call requests: see consumePendingHeadingUpEntryFit.)
       const finalViewportChanged = alignHeadingUpNavigationViewport({ settle: true });
       if (headingUpActive()) {
         updateHeadingUpCanvasRotationTransform();
-        if (finalViewportChanged || tiltRenderStale() || state.headingUpEntryFitPending) requestDraw();
+        if (finalViewportChanged || tiltRenderStale() || (state.headingUpEntryFitPending && selectedNavigationHeadingUpActive())) requestDraw();
         else if (typeof drawOverlay === "function") drawOverlay();
       } else {
         requestDraw();
@@ -5306,6 +5309,8 @@ function navigationMapRotationDegrees() {
 }
 
 function currentNavigationMapRotationDegrees() {
+  // Easing back to north-up after the heading was lost: the rotation is the drawn one, not the (gone) live one.
+  if (headingUpEasingOut() && !state.freePan) return navigationMapRotationDegrees();
   if (!headingUpActive()) return 0;
   // A free-panned map keeps the heading it was explored at, so the compass cannot swing it round the origin.
   if (state.freePan && Number.isFinite(state.freePanHeading)) return -state.freePanHeading;
@@ -6304,6 +6309,7 @@ function beginSelectedHeadingUpEntry(options = {}) {
     // A move is in flight (a selection tween): only the turn eases now, and the first fit once it has landed
     // animates too (consumed in alignHeadingUpNavigationViewport) rather than stepping the camera mid-turn.
     state.headingUpEntryFitPending = true;
+    state.headingUpEntryFitWaitSince = null;
     return false;
   }
   state.headingUpEntryFitPending = false;
@@ -6651,6 +6657,19 @@ function headingUpEasingOut() {
     && Number.isFinite(state.renderedNavigationHeading);
 }
 
+// How much of the selected-navigation camera basis is still in force: 1 while the heading is live with a place
+// selected, 0 with none of it, and while the map eases back to north-up after the heading was lost it runs from 1
+// down to 0 on the rotation's own ease. Whatever the basis feeds that is drawn every frame (the tilt's perspective
+// distance, tiltAvailableAheadCssPx) is blended by it, so losing the heading is one continuous move rather than a
+// rotation easing while the camera distance steps on the first frame and again on the last.
+function selectedBasisWeight() {
+  if (selectedNavigationHeadingUpActive()) return 1;
+  if (!headingUpEasingOut() || !state.userLocation || !selectedCompassTarget()) return 0;
+  const anim = state.headingUpEntryAnim;
+  const progress = clamp((performance.now() - anim.startTime) / anim.duration, 0, 1);
+  return 1 - headingUpEntryEase(progress);
+}
+
 // The map is drawn heading-up: the live heading is trusted, or the map is still easing back from it.
 function headingUpRendered() {
   return headingUpActive() || headingUpEasingOut();
@@ -6662,6 +6681,13 @@ function headingUpRendered() {
 function dropCompassHeading() {
   const wasRendered = headingUpActive() && Number.isFinite(state.renderedNavigationHeading);
   const alreadyEasingOut = headingUpEasingOut();
+  // The heading on screen. A flat map between redraws is the last drawn bitmap spun by CSS toward the live heading
+  // (updateHeadingUpCanvasRotationTransform), so during a fast turn it is ahead of renderedNavigationHeading; the
+  // ease starts from what is shown, not from the draw it lags. In 3D the heading is baked into every redraw, and
+  // an entry ease or a free pan has no CSS spin.
+  const spunByCss = wasRendered && tiltRotateXDeg() <= 0 && state.headingUpEntryAnim == null && !state.freePan
+    && Number.isFinite(state.compassHeading);
+  const shownHeading = spunByCss ? state.compassHeading : state.renderedNavigationHeading;
   state.compassHeading = null;
   state.compassHeadingTarget = null;
   state.nearbyListHeading = null;
@@ -6673,7 +6699,7 @@ function dropCompassHeading() {
     state.headingUpEntryAnim = null;
     return;
   }
-  const from = normalizeDegrees(state.renderedNavigationHeading);
+  const from = normalizeDegrees(shownHeading);
   const delta = shortestCompassDelta(from, 0);
   state.renderedNavigationHeading = from;
   state.headingUpEntryAnim = {
@@ -6694,13 +6720,28 @@ function headingUpEntryEase(progress) {
 // it, and this draw (requested by that call) starts the eased fit instead: the loop is already gone, so no animator
 // is handed the viewport as it exits (see the REVERTED note in startCompassSmoothing). While a move is still in
 // flight it asks for the next frame, and ends the moment that move lands.
+// Longest the pending entry fit keeps requesting a redraw per frame while a camera move is still in flight.
+const HEADING_UP_ENTRY_FIT_WAIT_MS = 4000;
+
 function consumePendingHeadingUpEntryFit() {
-  if (!state.headingUpEntryFitPending || state.compassAnimationFrame != null) return;
-  if (!headingUpActive() || !selectedNavigationHeadingUpActive()) return;
-  if (selectionCameraTransitionActive()) {
-    requestDraw();
+  if (!state.headingUpEntryFitPending) return;
+  // The selection (or the heading) went before the move landed: the fit is moot, and a later selection must not
+  // inherit it as an extra animated fit.
+  if (!selectedNavigationHeadingUpActive()) {
+    state.headingUpEntryFitPending = false;
+    state.headingUpEntryFitWaitSince = null;
     return;
   }
+  if (state.compassAnimationFrame != null) return;
+  if (selectionCameraTransitionActive()) {
+    // A move that never lands (a wedged tween) must not hold 60 fps redraws: stop asking after a few seconds. The
+    // flag stays set, so the next draw anything else causes still consumes the fit once the move is over.
+    const now = performance.now();
+    if (state.headingUpEntryFitWaitSince == null) state.headingUpEntryFitWaitSince = now;
+    if (now - state.headingUpEntryFitWaitSince < HEADING_UP_ENTRY_FIT_WAIT_MS) requestDraw();
+    return;
+  }
+  state.headingUpEntryFitWaitSince = null;
   alignHeadingUpNavigationViewport();
 }
 

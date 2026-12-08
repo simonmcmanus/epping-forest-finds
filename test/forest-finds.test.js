@@ -912,6 +912,7 @@ globalThis.__forestFindsTest = {
   compassSensorStalled,
   recoverStalledCompass,
   dropCompassHeading,
+  consumePendingHeadingUpEntryFit,
   hasMovedSinceBackgrounding,
   pauseBackgroundedTracking,
   orientationHeadingSource,
@@ -5438,6 +5439,41 @@ test("a heading returning mid-ease continues from the drawn heading to the new o
   app.state.headingUpEntryAnim.startTime -= app.state.headingUpEntryAnim.duration + 1;
   app.prepareCanvasForDraw();
   assert.equal(app.state.renderedNavigationHeading, 200);
+});
+
+test("a pending first-heading fit does not outlive the selection it was waiting to fit", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.compassHeading = 120;
+  app.state.selected = null;
+  app.state.headingUpEntryFitPending = true;
+  app.consumePendingHeadingUpEntryFit();
+  assert.equal(app.state.headingUpEntryFitPending, false, "cleared when nothing is selected, so the next selection fits normally");
+});
+
+test("a pending first-heading fit stops asking for a redraw every frame when the camera move never lands", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.compassHeading = 120;
+  app.state.selected = { type: "tree", item: { point: makePoint(app, 50, 50).point } };
+  app.state.headingUpEntryFitPending = true;
+  app.state.compassAnimationFrame = null;
+  app.state.selectionTransition.viewportPending = true; // a move that is held and never starts
+  let draws = 0;
+  const original = app.swapGlobalFunction("requestDraw", () => { draws += 1; });
+  try {
+    app.consumePendingHeadingUpEntryFit();
+    assert.equal(draws, 1, "asks for the next frame while the move is in flight");
+    app.state.headingUpEntryFitWaitSince -= 10000;
+    for (let i = 0; i < 100; i += 1) app.consumePendingHeadingUpEntryFit();
+    assert.equal(draws, 1, "no more redraws once the wait has run out");
+    assert.equal(app.state.headingUpEntryFitPending, true, "still pending, for the next draw after the move");
+  } finally {
+    app.swapGlobalFunction("requestDraw", original);
+    app.state.selectionTransition.viewportPending = false;
+    app.state.selected = null;
+    app.state.headingUpEntryFitPending = false;
+  }
 });
 
 test("losing the heading with nothing drawn at it leaves nothing to ease", () => {

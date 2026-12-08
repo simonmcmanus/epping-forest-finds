@@ -171,8 +171,18 @@ function tiltRampedAnchor(isSelected, useFinalBrowseState = false) {
 // what it draws each frame has to match that frame's own (still-blending) anchor, not where
 // the anchor will eventually land.
 function tiltAvailableAheadCssPx(useFinalBrowseState = false) {
+  // Easing out of heading-up with a place selected (selectedBasisWeight): blend the two bases on the rotation's ease.
+  const weight = selectedBasisWeight();
+  if (weight > 0 && weight < 1) {
+    const selected = tiltAvailableAheadCssPxFor(true, useFinalBrowseState);
+    const unselected = tiltAvailableAheadCssPxFor(false, useFinalBrowseState);
+    return unselected + (selected - unselected) * weight;
+  }
+  return tiltAvailableAheadCssPxFor(weight >= 1, useFinalBrowseState);
+}
+
+function tiltAvailableAheadCssPxFor(isSelected, useFinalBrowseState) {
   const focusRect = bestVisibleCanvasRect();
-  const isSelected = selectedNavigationHeadingUpActive();
   const anchor = headingUpAnchorFraction(isSelected, useFinalBrowseState);
   // max(anchor, 1 - anchor) alone still dips as low as 0.5 for a destination
   // directly to a side (offset ~= +-pi/2, where headingUpAnchorFraction's

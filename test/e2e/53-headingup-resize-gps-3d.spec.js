@@ -258,6 +258,104 @@ test("with a place selected, losing the heading eases the map to north-up with t
   }
 });
 
+test("on a flat map losing the heading mid-turn eases out from the heading on screen, not from the last drawn one", async ({ page }) => {
+  await setup(page, "/nearby");
+  await page.evaluate(() => {
+    state.map3dEnabled = false;
+    state.compassHeadingTarget = 130;
+    state.compassHeading = 130;
+    state.renderedNavigationHeading = 130;
+    state.headingUpEntryAnim = null;
+    window.__keepCompassFresh = setInterval(() => { state.compassLastEventAt = performance.now(); }, 50);
+    state.compassLastEventAt = performance.now();
+  });
+  await waitForUiToSettle(page);
+  expect(await page.evaluate(() => tiltActive()), "flat map").toBe(false);
+  // A fast turn: the live heading has run 40 degrees ahead of the last draw, and the canvas is spun to it by CSS.
+  await page.evaluate(() => {
+    state.compassHeadingTarget = 170;
+    state.compassHeading = 170;
+    updateHeadingUpCanvasRotationTransform();
+    window.__spun = els.canvas.style.transform;
+  });
+  expect(await page.evaluate(() => window.__spun), "the canvas is spun toward the live heading").toContain("rotate(");
+  const firstShown = await page.evaluate(() => {
+    clearInterval(window.__keepCompassFresh);
+    dropCompassHeading();
+    prepareCanvasForDraw();
+    return state.renderedNavigationHeading;
+  });
+  expect(Math.abs(firstShown - 170), "the first frame out is at the heading that was on screen").toBeLessThan(3);
+});
+
+/**
+ * Selected place, heading lost: besides the rotation, the camera basis the heading fed (the tilt's perspective
+ * distance, the focus anchor, the pivot) must ease with it. Samples the drawn positions of the You marker and
+ * the destination, the tilt's ground pivot, its perspective distance and the zoom each frame.
+ */
+for (const [where, beta] of [["ahead", 25], ["ahead", 85], ["behind", 25], ["behind", 85]]) {
+  test(`with a place selected ${where} of you at a ${beta} degree phone pitch in 3D, losing the heading moves the camera in one continuous ease, with no single-frame step`, async ({ page }) => {
+    await setup(page, "/nearby");
+    await enter3d(page, { heading: 70 });
+    await page.evaluate((b) => { state.tiltBetaTarget = b; state.tiltBetaSmoothed = b; requestDraw(); }, beta);
+    await page.evaluate(() => { ensureRoutingGraph(); });
+    await page.waitForFunction(() => state.routingGraphReady === true, null, { timeout: 30000 });
+    await selectPlace(page);
+    await waitForUiToSettle(page);
+    await waitForCameraStill(page);
+    // Turn to face the destination (or away from it), then let the camera settle on that framing.
+    await page.evaluate((behind) => {
+      const o = state.userLocation.point;
+      const t = selectedCompassTarget().point;
+      const bearing = (Math.atan2(t.x - o.x, -(t.y - o.y)) * 180) / Math.PI;
+      const h = (bearing + (behind ? 180 : 0) + 360) % 360;
+      state.compassHeadingTarget = h;
+      state.compassHeading = h;
+      state.renderedNavigationHeading = h;
+      state.headingUpEntryAnim = null;
+      alignHeadingUpNavigationViewport({ force: true, animate: false });
+      requestDraw();
+    }, where === "behind");
+    await waitForUiToSettle(page);
+    await waitForCameraStill(page);
+    await page.evaluate(() => {
+      window.__basis = [];
+      const sample = () => {
+        const cam = tiltProjection();
+        const u = worldToScreen(state.userLocation.point);
+        const d = worldToScreen(selectedCompassTarget().point);
+        window.__basis.push({
+          t: performance.now(), easing: state.headingUpEntryAnim != null, heading: state.renderedNavigationHeading,
+          user: { x: u.x, y: u.y }, dest: { x: d.x, y: d.y },
+          pivot: cam ? { x: cam.originX, y: cam.originY } : null, perspective: cam ? cam.perspectivePx : null,
+          scale: state.viewport.scale,
+        });
+        window.__basisRaf = requestAnimationFrame(sample);
+      };
+      sample();
+    });
+    await loseHeading(page);
+    await backToNorthUp(page);
+    await waitForFrames(page, 6);
+    await waitForUiToSettle(page);
+    await waitForCameraStill(page);
+    const frames = await page.evaluate(() => { cancelAnimationFrame(window.__basisRaf); return window.__basis; });
+    expect(frames.filter((f) => f.easing).length, "the map eased out over several frames").toBeGreaterThan(3);
+    const hop = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+    for (let i = 1; i < frames.length; i += 1) {
+      const gap = frames[i].t - frames[i - 1].t;
+      const prev = frames[i - 1];
+      const f = frames[i];
+      expect(Math.abs(f.scale / prev.scale - 1), "the zoom glides").toBeLessThan(Math.max(0.03, 0.002 * gap));
+      expect(hop(f.user, prev.user), "the You marker glides").toBeLessThan(Math.max(30, 0.3 * gap));
+      if (f.pivot && prev.pivot) expect(hop(f.pivot, prev.pivot), "the ground pivot glides").toBeLessThan(Math.max(30, 0.3 * gap));
+      if (f.perspective && prev.perspective) expect(Math.abs(f.perspective / prev.perspective - 1), "the tilt's perspective glides").toBeLessThan(Math.max(0.03, 0.002 * gap));
+      const around = Math.max(i > 1 ? hop(frames[i - 1].dest, frames[i - 2].dest) : 0, i + 1 < frames.length ? hop(frames[i + 1].dest, f.dest) : 0);
+      expect(hop(f.dest, prev.dest), "the destination glides").toBeLessThan(Math.max(60, 0.5 * gap, 2.5 * around));
+    }
+  });
+}
+
 test("a compass turn during the entry ease is followed and the ease lands on the live heading without a final step", async ({ page }) => {
   await setup(page, "/nearby");
   await enter3d(page);
