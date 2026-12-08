@@ -65,6 +65,53 @@ test.describe("first-run onboarding", () => {
     await expect(page.locator("#consentBannerMapSetupArrow")).toBeVisible();
   });
 
+  test("the first-run card says distances are measured from High Beach until location is answered", async ({ page }) => {
+    await stubLocation(page, { permission: "prompt" });
+    await page.addInitScript(() => {
+      localStorage.removeItem("ff-track-v1");
+      localStorage.removeItem("ff-cookie-consent");
+    });
+    await page.goto("/nearby");
+    const card = page.locator("#consentBanner");
+    await expect(card).toContainText(/measured from High Beach, not from you/i);
+  });
+
+  test("the first-run card copy stays short and leaves the map visible on a 390x844 phone", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await stubLocation(page, { permission: "prompt" });
+    await page.addInitScript(() => {
+      localStorage.removeItem("ff-track-v1");
+      localStorage.removeItem("ff-cookie-consent");
+    });
+    await page.goto("/nearby");
+    const card = page.locator("#consentBanner");
+    await expect(card).toBeVisible();
+    const words = (await card.locator(".consent-banner-copy").innerText()).trim().split(/\s+/).length;
+    expect(words).toBeLessThanOrEqual(50);
+    await waitForFrames(page, 3);
+    // The map is what is left between the bottom of the card and the top of the Nearby sheet.
+    await page.waitForTimeout(600);
+    const gap = await page.evaluate(() => {
+      const cardBottom = document.getElementById("consentBanner").getBoundingClientRect().bottom;
+      const sheetTop = document.querySelector(".inspector").getBoundingClientRect().top;
+      return sheetTop - cardBottom;
+    });
+    expect(gap).toBeGreaterThan(200);
+  });
+
+  test("with location blocked in the browser the card says the map is on High Beach and how to unblock", async ({ page }) => {
+    await stubLocation(page, { permission: "denied" });
+    await page.addInitScript(() => {
+      localStorage.removeItem("ff-track-v1");
+      localStorage.removeItem("ff-cookie-consent");
+    });
+    await page.goto("/nearby");
+    const card = page.locator("#consentBanner");
+    await expect(card).toContainText("Help improve the map?");
+    await expect(card).toContainText("High Beach");
+    await expect(card).toContainText("Allow it in your browser's site settings");
+  });
+
   test("the combined first-run action leaves the guided setup available", async ({ page }) => {
     await stubLocation(page, { answer: "grant" });
     await page.addInitScript(() => {
@@ -376,6 +423,20 @@ test.describe("Settings → Privacy", () => {
     await expect(page.locator("#locationStatus")).toHaveText("on");
     await expect(page.locator("#settingsLocateButton")).toBeHidden();
     expect(await stored(page, "ff-location-v1")).toBe("granted");
+  });
+
+  test("Settings shows a finding-you state, not Off with a Use my location button, while a request is pending", async ({ page }) => {
+    await stubLocation(page, { permission: "prompt", answer: "hang" });
+    await page.addInitScript(() => {
+      localStorage.removeItem("ff-track-v1");
+      localStorage.removeItem("ff-cookie-consent");
+    });
+    await mockCowApi(page);
+    await page.goto("/nearby");
+    await page.locator("#consentBannerAccept").click();
+    await page.locator("#settingsToggle").click();
+    await expect(page.locator("#locationStatus")).toHaveText("finding you…");
+    await expect(page.locator("#settingsLocateButton")).toBeHidden();
   });
 
   test("a refused location request from Settings explains the block and takes the button away", async ({ page }) => {

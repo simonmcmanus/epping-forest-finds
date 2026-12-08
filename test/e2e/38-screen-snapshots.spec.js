@@ -120,6 +120,56 @@ test("snapshot: onboarding on a first visit", async ({ page }) => {
   await expect(page).toHaveScreenshot("onboarding.png", { fullPage: false });
 });
 
+test("snapshot: first-run card with location blocked in the browser", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.removeItem("ff-track-v1");
+    localStorage.removeItem("ff-cookie-consent");
+    const originalQuery = navigator.permissions?.query?.bind(navigator.permissions);
+    if (originalQuery) {
+      navigator.permissions.query = (descriptor) => descriptor && descriptor.name === "geolocation"
+        ? Promise.resolve({ state: "denied", onchange: null })
+        : originalQuery(descriptor);
+    }
+  });
+  await mockCowApi(page);
+  await denyGeolocationUnlessGranted(page);
+  await page.goto("/nearby");
+  await expect(page.locator("#consentBanner")).toContainText("Allow it in your browser's site settings");
+  for (const step of ["trees", "places", "paths", "roads", "environment", "forest"]) {
+    await expect(page.locator(`[data-load-step="${step}"]`)).toHaveClass(/\b(done|error)\b/);
+  }
+  await waitForUiToSettle(page);
+  await expect(page).toHaveScreenshot("onboarding-location-blocked.png", { fullPage: false });
+});
+
+test("snapshot: settings while location is still being found", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.removeItem("ff-track-v1");
+    localStorage.removeItem("ff-cookie-consent");
+    const originalQuery = navigator.permissions?.query?.bind(navigator.permissions);
+    if (originalQuery) {
+      navigator.permissions.query = (descriptor) => descriptor && descriptor.name === "geolocation"
+        ? Promise.resolve({ state: "prompt", onchange: null })
+        : originalQuery(descriptor);
+    }
+    window.__forestFindsGeolocationStubbed = true;
+    // A request that never answers: the state right after allowing, before the first fix.
+    navigator.geolocation.getCurrentPosition = () => {};
+    navigator.geolocation.watchPosition = () => 1;
+    navigator.geolocation.clearWatch = () => {};
+  });
+  await mockCowApi(page);
+  await page.goto("/nearby");
+  await page.locator("#consentBannerAccept").click();
+  await page.locator("#settingsToggle").click();
+  await expect(page.locator("#locationStatus")).toHaveText("finding you…");
+  for (const step of ["trees", "places", "paths", "roads", "environment", "forest"]) {
+    await expect(page.locator(`[data-load-step="${step}"]`)).toHaveClass(/\b(done|error)\b/);
+  }
+  await waitForUiToSettle(page);
+  await expect(page).toHaveScreenshot("settings-location-pending.png", { fullPage: false });
+});
+
 test("snapshot: guided onboarding after non-blocking consent", async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.removeItem("ff-track-v1");

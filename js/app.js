@@ -836,6 +836,7 @@ async function boot() {
       askLocation: locationUnasked,
       askAnalytics: analyticsUnasked,
       offerOnboarding: onboardsFirst,
+      locationBlocked: permission === "denied",
     });
   } else if (els.consentBanner) {
     els.consentBanner.hidden = true;

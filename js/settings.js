@@ -35,7 +35,14 @@ function analyticsStatusLabel() {
   return choice === "granted" ? "on" : choice === "denied" ? "off" : "not yet decided";
 }
 
+// A request that has been asked but not answered is neither on nor off: saying "off" next to a
+// "Use my location" button right after someone allowed location contradicted what they just did.
+function locationLookupPending() {
+  return !hasRealLocation() && typeof locationRequestPending !== "undefined" && locationRequestPending;
+}
+
 function locationStatusLabel() {
+  if (locationLookupPending()) return "finding you…";
   return hasRealLocation() ? "on" : "off";
 }
 
@@ -103,7 +110,7 @@ function syncSettingsLocationRow() {
   const refusal = hasRealLocation() ? null : locationRequestRefusal;
   button.disabled = false;
   button.textContent = "Use my location";
-  button.hidden = hasRealLocation() || refusal === "denied";
+  button.hidden = hasRealLocation() || refusal === "denied" || locationLookupPending();
   const note = document.getElementById("locationBlockedNote");
   if (note) {
     note.textContent = refusal === "denied" ? locationBlockedMessage()
@@ -177,7 +184,7 @@ function settingsFormHtml() {
       <h3 class="settings-section-title">Privacy</h3>
       <p class="settings-description">Location: <strong id="locationStatus">${locationStatusLabel()}</strong>. Used on this device to centre the map on you and measure distances.</p>
       <p id="locationBlockedNote" class="report-note" hidden></p>
-      <button id="settingsLocateButton" class="settings-btn" type="button"${hasRealLocation() ? " hidden" : ""}>Use my location</button>
+      <button id="settingsLocateButton" class="settings-btn" type="button"${hasRealLocation() || locationLookupPending() ? " hidden" : ""}>Use my location</button>
       <p class="settings-description">Usage analytics: <strong id="analyticsStatus">${analyticsStatusLabel()}</strong>. Anonymous usage data, including your position while the app is open, and Google Analytics cookies. <a href="/terms.html" target="_blank" rel="noopener">Privacy Policy</a></p>
       ${trackerExistingUserId() ? `<p class="settings-description">Your anonymous ID, for a data access or deletion request: <code id="analyticsIdDisplay">${escapeHtml(trackerExistingUserId())}</code></p>` : ""}
       <button id="analyticsToggle" class="settings-btn" type="button">${analyticsChoice() === "granted" ? "Turn off usage analytics" : "Turn on usage analytics"}</button>
