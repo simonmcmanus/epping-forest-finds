@@ -593,35 +593,26 @@ test.describe("Settings Your access", () => {
     await expect(page.locator("#settingsWalkMins")).toBeVisible();
   }
 
-  // Opens Settings with no cached feature answer and a features request that never answers.
+  // Opens Settings with no cached feature answer and a features request that never answers (or, with featuresFail, fails).
   // The shared setup() seeds the answer unless the key is already present; a stored null reads as "no answer yet".
   // With `hold` the account answer is withheld until release() is called, so Settings can be opened first.
-  // Returns { accountAnswered, answeredAt, release }: a promise for the account answer being served, when that was,
-  // and the function that lets it through.
-  async function openAnswerPending(page, { signedIn = false, hold = false, path = "/settings" } = {}) {
+  // Returns { accountAnswered, release }: a promise for the account answer being served and the function that lets it through.
+  async function openAnswerPending(page, { signedIn = false, hold = false, path = "/settings", featuresFail = false } = {}) {
     let answered;
-    let answeredAt = 0;
     let release;
     const gate = hold ? new Promise((resolve) => { release = resolve; }) : null;
     const accountAnswered = new Promise((resolve) => { answered = resolve; });
-    await page.addInitScript(() => {
-      localStorage.setItem("ff-features-v1", "null");
-      // When the signed-in line first appeared, so a test can tell prompt from late without racing the page.
-      setInterval(() => {
-        const body = document.getElementById("settingsAccountBody");
-        if (!window.__signedInAt && body && /Signed in as/.test(body.textContent)) window.__signedInAt = Date.now();
-      }, 25);
-    });
-    await page.route("**/api/features**", () => {});
+    await page.addInitScript(() => localStorage.setItem("ff-features-v1", "null"));
+    // By default the feature request never answers; with featuresFail it fails at once, so its settled re-render runs.
+    await page.route("**/api/features**", featuresFail ? (route) => route.abort() : () => {});
     await page.route("**/api/auth/me", async (route) => {
       if (gate) await gate;
       await route.fulfill(json(signedIn ? { signedIn: true, name: "Sam", account: "acct-aaaa" } : { signedIn: false }));
-      answeredAt = Date.now();
       answered();
     });
     await setup(page, path);
     if (path === "/settings") await expect(page.locator("#settingsWalkMins")).toBeVisible();
-    return { accountAnswered, answeredAt: () => answeredAt, release };
+    return { accountAnswered, release };
   }
 
   async function snapshotAccess(page, name) {
@@ -689,28 +680,66 @@ test.describe("Settings Your access", () => {
     await expect(access.getByRole("link", { name: "Sign in" })).toBeVisible();
     await expect(access).toContainText("Sign in to keep your Community stars on any device. You can still use the app without signing in.");
     await expect(access.getByRole("link", { name: "Sign up for early access" })).toHaveCount(0);
-    // Again after the account refresh has finished and the page has re-rendered, with the features answer still unknown.
     await accountAnswered;
-    await page.waitForTimeout(500);
+    await expect(access.getByRole("link", { name: "Sign in" })).toBeVisible();
+    await expect(access).not.toContainText("Community features are in early access");
+    await expect(access.getByRole("link", { name: "Sign up for early access" })).toHaveCount(0);
+  });
+
+  test("no sign-up after the feature request fails and the block has re-rendered", async ({ page }) => {
+    const failed = page.waitForEvent("requestfailed", { predicate: (r) => r.url().includes("/api/features"), timeout: 10000 });
+    const { accountAnswered } = await openAnswerPending(page, { featuresFail: true });
+    await failed;
+    await accountAnswered;
+    // Let the settled re-render run: two frames after the failure, observed in the page.
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    const access = page.locator("#settingsAccount");
     await expect(access.getByRole("link", { name: "Sign in" })).toBeVisible();
     await expect(access).toContainText("Sign in to keep your Community stars on any device. You can still use the app without signing in.");
     await expect(access).not.toContainText("Community features are in early access");
     await expect(access.getByRole("link", { name: "Sign up for early access" })).toHaveCount(0);
   });
 
+  test("keyboard focus on Sign out survives the feature answer settling with the same markup", async ({ page }) => {
+    let releaseFeatures;
+    const featuresGate = new Promise((resolve) => { releaseFeatures = resolve; });
+    let featuresServed;
+    const served = new Promise((resolve) => { featuresServed = resolve; });
+    await page.addInitScript(() => localStorage.setItem("ff-features-v1", JSON.stringify({ community: true })));
+    await page.route("**/api/features**", async (route) => {
+      await featuresGate;
+      try { await route.fulfill(json({ community: true })); } catch {} // a request the client already gave up on
+      featuresServed();
+    });
+    await page.route("**/api/auth/me", (route) => route.fulfill(json({ signedIn: true, name: "Sam", account: "acct-aaaa" })));
+    // Open Settings from the app so its own feature request is the one held, not one from page load.
+    await setup(page, "/nearby");
+    await page.click("#settingsToggle");
+    const signOut = page.locator("#settingsAccount").getByRole("link", { name: "Sign out" });
+    await expect(signOut).toBeVisible();
+    await signOut.focus();
+    await expect(signOut).toBeFocused();
+    releaseFeatures();
+    await served;
+    // Joining the same request means this continues after the Settings block has handled the answer.
+    await page.evaluate(async () => { await communityRefreshFeatures(); await new Promise((r) => setTimeout(r, 0)); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); });
+    await expect(signOut).toBeFocused();
+  });
+
   test("a signed-in person sees who they are without waiting for a feature answer that never comes", async ({ page }) => {
-    // Settings is opened while both answers are outstanding, then the account answers: the feature timeout is still running.
-    const { accountAnswered, answeredAt, release } = await openAnswerPending(page, { signedIn: true, hold: true, path: "/nearby" });
+    // Settings is opened while both answers are outstanding, then the account answers. The client gives up on the
+    // feature request only after its 6 second timeout, which began when Settings opened, so seeing the line within
+    // 3 seconds of the account answer means it did not wait for that request.
+    const { accountAnswered, release } = await openAnswerPending(page, { signedIn: true, hold: true, path: "/nearby" });
+    // Forget the feature request made at page load, so opening Settings starts one whose timeout is fresh.
+    await page.evaluate(() => { communityFeaturesInflight = null; });
     await page.click("#settingsToggle");
     await expect(page.locator("#settingsWalkMins")).toBeVisible();
     release();
     await accountAnswered;
     const access = page.locator("#settingsAccount");
-    await expect(access).toContainText("Signed in as Sam", { timeout: 10000 });
+    await expect(access).toContainText("Signed in as Sam", { timeout: 3000 });
     await expect(access.getByRole("link", { name: "Sign out" })).toBeVisible();
-    // Shown within 2 seconds of the account answer, not after the 6 second feature timeout.
-    const shownAt = await page.evaluate(() => window.__signedInAt);
-    expect(shownAt - answeredAt()).toBeLessThan(2000);
   });
 
   test("snapshot: settings access feature answer pending", async ({ page }) => {

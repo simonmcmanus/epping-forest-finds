@@ -242,7 +242,9 @@ async function fillSettingsAccount() {
     const account = communityReadAccount();
     let note = result === "failed" && account && account.signedIn ? "Couldn't check who is signed in just now." : "";
     if (merge) note = SETTINGS_MERGE_MESSAGES[merge];
-    body.innerHTML = settingsAccountHtml(account, note);
+    const html = settingsAccountHtml(account, note);
+    // Unchanged markup is left alone so a keyboard user's focus survives the feature answer settling.
+    if (body.innerHTML !== html) body.innerHTML = html;
     return true;
   };
   if (!render()) return;
