@@ -2162,6 +2162,7 @@ async function communityRetry(button) {
   delete local[key].retry;
   communityWriteLocal(local);
   communityPointsHudSync();
+  communityLogFocusToken = communityCaptureLogFocus() || communityLogFocusToken;
   await outboxAdd(item);
   communityOpenContributions();
   if (navigator.onLine) outboxFlush();
@@ -3285,6 +3286,8 @@ function communityHeroEl(name) {
 }
 
 function communityResetHosts(note = "") {
+  // Whatever was painted is replaced by the skeleton or a note, so the next paint must write it even if it would match.
+  communityPainted = { host: null, signature: "" };
   const hero = document.getElementById("communityContributions");
   if (hero) {
     hero.classList.add("is-loading");
@@ -3306,12 +3309,57 @@ function communityResetHosts(note = "") {
     // With a note (identity check failed) nothing is loading: no shimmering rows beside the note.
     log.classList.toggle("is-loading", !note);
     log.setAttribute("aria-busy", note ? "false" : "true");
+    communityLogFocusToken = communityCaptureLogFocus() || communityLogFocusToken;
+    // With a note no list follows to consume the token, so drop it rather than restore focus later.
+    if (note) communityLogFocusToken = null;
     log.querySelector('[data-log="legend"]').innerHTML = "";
     log.querySelector('[data-log="filters"]').innerHTML = "";
     log.querySelector('[data-log="body"]').innerHTML = note ? "" : `<div class="community-skel-rows" aria-hidden="true"><span></span><span></span></div>`;
   }
   const badgesHost = document.getElementById("communityBadgesHost");
   if (badgesHost) badgesHost.innerHTML = "";
+}
+
+// Keyboard focus across a redraw of the Your Finds log. Capture which control has focus (by action plus its
+// filter, find key or report id) before the log is rebuilt, then put focus back on its twin afterwards. When the
+// control is gone (a sent report loses its "Send again") focus goes to the "Your Finds" heading, which stays put.
+// Only focus that was inside the log is restored, and only if nothing else has taken it since.
+let communityLogFocusToken = null;
+
+function communityCaptureLogFocus() {
+  const logHost = document.getElementById("communityLog");
+  const held = document.activeElement;
+  if (!logHost || !held || !held.closest || !logHost.contains(held)) return null;
+  const control = held.closest("[data-action], .community-issue-link");
+  if (!control) return { action: null };
+  const isLink = control.classList.contains("community-issue-link");
+  return {
+    action: control.dataset.action || null,
+    filter: control.dataset.filter || null,
+    key: control.dataset.key || null,
+    id: control.dataset.id || null,
+    link: isLink,
+    href: isLink ? control.getAttribute("href") : null,
+  };
+}
+
+function communityRestoreLogFocus(token) {
+  const logHost = document.getElementById("communityLog");
+  if (!logHost || !token) return;
+  const active = document.activeElement;
+  if (active && active !== document.body && !logHost.contains(active)) return;
+  let target = null;
+  if (token.link) target = [...logHost.querySelectorAll(".community-issue-link")].find((el) => el.getAttribute("href") === token.href);
+  else if (token.action) {
+    target = [...logHost.querySelectorAll(`[data-action="${token.action}"]`)].find((el) =>
+      (!token.filter || el.dataset.filter === token.filter) && (!token.key || el.dataset.key === token.key) && (!token.id || el.dataset.id === token.id));
+  }
+  if (!target) {
+    const count = document.getElementById("communityReportsCount");
+    target = count && count.closest("h3");
+    if (target && !target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
+  }
+  if (target) target.focus({ preventScroll: true });
 }
 
 let communityLogFilter = "all";
@@ -3453,6 +3501,14 @@ function communityHasCachedView() {
   return Boolean(communityReadScore()) || Object.keys(communityReadLocal()).length > 0 || Object.keys(communityReadLog()).length > 0;
 }
 
+// The outbox ids last read. The screen is painted from these at once; the IndexedDB read that confirms them runs behind it.
+let communityOutboxIds = new Set();
+// Latest render wins: a read that finishes after a newer render has started is dropped, so an older view never replaces a newer one.
+let communityRenderSeq = 0;
+// What the screen last showed, and the host it was drawn into. A paint that would draw the same thing is skipped, so a
+// refresh that changes nothing does not rebuild a find's toggle under a reader's finger or focus.
+let communityPainted = { host: null, signature: "" };
+
 async function communityRenderContributions() {
   const host = document.getElementById("communityContributions");
   if (!host) return;
@@ -3466,7 +3522,18 @@ async function communityRenderContributions() {
     communityShowIdentityFailed();
     return;
   }
+  const seq = ++communityRenderSeq;
+  // Paint now with the outbox ids last read, so a cached view is on screen with the panel's slide, not after an IndexedDB read.
+  communityPaintContributions(communityOutboxIds);
   const waitingIds = new Set((await outboxList()).map((item) => item.id));
+  communityOutboxIds = waitingIds;
+  if (seq !== communityRenderSeq) return;
+  communityPaintContributions(waitingIds);
+}
+
+function communityPaintContributions(waitingIds) {
+  const host = document.getElementById("communityContributions");
+  if (!host) return;
   const local = communityReadLocal();
   const score = communityDisplayScore(communityReadScore(), local, waitingIds);
   const rank = communityRank(score.points);
@@ -3511,6 +3578,14 @@ async function communityRenderContributions() {
     ? `<div class="community-filter" role="group" aria-label="Filter your reports">${[["all", "All"], ["attention", `Needs attention${attention ? ` (${attention})` : ""}`], ["done", "Completed"]].map(([id, text]) => `<button type="button" class="community-filter-btn${filter === id ? " is-active" : ""}" data-action="community-log-filter" data-filter="${id}" aria-pressed="${filter === id}">${text}</button>`).join("")}</div>`
     : "";
   const empty = `<div class="community-empty">${typeof appIconHtml === "function" ? appIconHtml("tree", "app-icon community-empty-art") : ""}<p><strong>No reports yet</strong><span>Open a tree or a place and tap “Help check”. You get a ${POINTS_CURRENCY.singular} for each tree you check, and another when someone else agrees.</span></p></div>`;
+  const bodyHtml = rows ? `<ul class="community-log">${rows}</ul>` : entries.length ? `<p class="community-empty community-empty-filter">${filter === "attention" ? "Nothing needs attention. Reports that fail to send or wait for review show here." : "No completed reports yet. They appear once others agree or a report is fixed."}</p>` : empty;
+  const legendHtml = communityLegendHtml(communityMapMarks());
+  const medalHtml = communityMedalHtml(rank);
+  const chipsHtml = communityBadgeChipsHtml(score, local);
+  // Everything this paint would write. Identical to what is on screen (and nothing is still loading): nothing is written.
+  const signature = JSON.stringify([score.points, score.verified, score.confirmed, rank.name, progress, toNext, filters, legendHtml, bodyHtml, medalHtml, chipsHtml, volatileNote, entries.length, attention, host.id]);
+  if (communityPainted.host === host && communityPainted.signature === signature && !host.classList.contains("is-loading")) return;
+  communityPainted = { host, signature };
   const setHero = (name, value) => { const el = communityHeroEl(name); if (el) el.textContent = value; };
   const currencyWord = pointsCurrencyWord(score.points);
   setHero("note", "");
@@ -3519,11 +3594,11 @@ async function communityRenderContributions() {
   const volatileEl = communityHeroEl("volatile");
   if (volatileEl) volatileEl.innerHTML = volatileNote ? `<p class="community-log-error">This browser can't save waiting reports. Keep the app open until they are sent.</p>` : "";
   const medalEl = communityHeroEl("medal");
-  if (medalEl) medalEl.innerHTML = communityMedalHtml(rank);
+  if (medalEl) medalEl.innerHTML = medalHtml;
   setHero("rank", rank.name);
   const chipsEl = communityHeroEl("chips");
   if (chipsEl) {
-    chipsEl.innerHTML = communityBadgeChipsHtml(score, local);
+    chipsEl.innerHTML = chipsHtml;
     const badgesEl = communityHeroEl("badges");
     if (badgesEl) {
       badgesEl.hidden = !chipsEl.innerHTML;
@@ -3553,18 +3628,15 @@ async function communityRenderContributions() {
   if (countHost) countHost.textContent = entries.length ? ` (${entries.length})` : "";
   const logHost = document.getElementById("communityLog");
   if (logHost) {
-    // The list is rebuilt below; a keyboard user on a find's toggle keeps their place.
-    const held = document.activeElement;
-    const heldKey = held && held.matches && held.matches(".community-find-toggle") && logHost.contains(held) ? held.dataset.key : null;
+    // The list is rebuilt below; a keyboard user keeps their place.
+    const focusToken = communityCaptureLogFocus() || communityLogFocusToken;
+    communityLogFocusToken = null;
     logHost.classList.remove("is-loading");
     logHost.setAttribute("aria-busy", "false");
-    logHost.querySelector('[data-log="legend"]').innerHTML = communityLegendHtml(communityMapMarks());
+    logHost.querySelector('[data-log="legend"]').innerHTML = legendHtml;
     logHost.querySelector('[data-log="filters"]').innerHTML = filters;
     logHost.querySelector('[data-log="body"]').innerHTML = rows ? `<ul class="community-log">${rows}</ul>` : entries.length ? `<p class="community-empty community-empty-filter">${filter === "attention" ? "Nothing needs attention. Reports that fail to send or wait for review show here." : "No completed reports yet. They appear once others agree or a report is fixed."}</p>` : empty;
-    if (heldKey) {
-      const again = [...logHost.querySelectorAll(".community-find-toggle")].find((el) => el.dataset.key === heldKey);
-      if (again) again.focus({ preventScroll: true });
-    }
+    communityRestoreLogFocus(focusToken);
   }
 }
 

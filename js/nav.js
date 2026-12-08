@@ -283,10 +283,27 @@ function renderAppUpdateStatus() {
   }
 }
 
+// The red dot on the Settings tab is purely visual, so while it shows the tab also carries a
+// description ("Update available") for screen readers. The tab keeps "Settings" as its name.
+function flagSettingsUpdate() {
+  const toggle = els.settingsToggle;
+  if (!toggle) return;
+  toggle.classList.add("has-update");
+  let hint = document.getElementById("settingsUpdateHint");
+  if (!hint) {
+    hint = document.createElement("span");
+    hint.id = "settingsUpdateHint";
+    hint.hidden = true;
+    hint.textContent = "Update available";
+    toggle.appendChild(hint);
+  }
+  toggle.setAttribute("aria-describedby", "settingsUpdateHint");
+}
+
 function _markSwUpdateAvailable(waiting) {
   if (waiting) state.swWaiting = waiting;
   state.swUpdateAvailable = true;
-  if (els.settingsToggle) els.settingsToggle.classList.add("has-update");
+  flagSettingsUpdate();
   setAppUpdateStatus("ready");
   refreshSettingsVersionDisplay();
   showUpdateBanner();
@@ -863,7 +880,7 @@ function setupBackgroundDataSync() {
 // on the next load, so flag it the same way a pending app update is flagged.
 function _markDataUpdateAvailable() {
   state.dataUpdateAvailable = true;
-  if (els.settingsToggle) els.settingsToggle.classList.add("has-update");
+  flagSettingsUpdate();
   refreshSettingsVersionDisplay();
   if (!state.swWaiting || state.swUpdateAvailable) showUpdateBanner();
 }

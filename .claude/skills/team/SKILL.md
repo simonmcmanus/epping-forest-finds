@@ -178,8 +178,8 @@ scheduled; needs human follow-up" in the sticky comment. An all-green draft with
 
 The ready gate is the local gate plus draft-run CI: no open blockers/majors from local reviewers on
 the aggregate head, required local verification complete, and every CI job that runs on drafts (unit,
-E2E, visual, builds, Netlify, `Inspect final PR head` and `Claude PR review`) green on the exact
-head. The two review jobs run on drafts on every push, so the final-head review is part of the gate,
+E2E, visual, Netlify, `Inspect final PR head` and `Claude PR review`) green on the exact
+head. The native build (`native-build.yml`) is manual-only while it is disabled, so it is not part of the draft gate. The two review jobs run on drafts on every push, so the final-head review is part of the gate,
 not a post-ready step. Never mark ready while local reviews, local verification or draft-run CI are open.
 
 **Specialist reviews are the lead's call, never a gate by themselves.** Only the reviews the lead
@@ -216,6 +216,11 @@ The lead updates it at the end of every batch turn; the section 7 sweep reads it
 
 PR body rule: any description you write or rewrite keeps the template's `Specialist review` table
 (updating status, reviewed SHA and verdict) and leave the preview-links markers in place without hand-writing the block (see the `pr` skill).
+
+**Review risk label.** Every PR carries exactly one of the existing `risk:high`, `risk:medium` or
+`risk:low` labels (see `spec/spec-issue-workflow.md`), rated from how likely the change is to alter what
+users see or do. The lead applies it to its own PRs and re-checks it after a repair round whose delta
+changes what users see. Issue-agent PRs get it from their `Review risk:` line.
 
 **Green** (defined here once) means the latest attempt of every required draft-run job on the exact
 current head SHA is `success`, and, if an earlier attempt of that job failed or was cancelled, the PR
