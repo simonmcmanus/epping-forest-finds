@@ -3097,7 +3097,9 @@ function settlePan() {
     schedulePanSettle();
     return;
   }
-  state.panReach = panReachFromViewport();
+  const reach = panReachFromViewport();
+  // The tilt the scan was made at rides along so the pins' cache key tells a tilted scan from a flat one.
+  state.panReach = reach && { ...reach, tilt: tiltActive() ? Math.round(state.tiltBetaSmoothed) : 0 };
   _panReachTiltBeta = state.tiltBetaSmoothed;
   endMarkerPause("pan");
   requestDraw();
