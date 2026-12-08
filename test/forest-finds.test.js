@@ -982,6 +982,7 @@ globalThis.__forestFindsTest = {
   POINTS_HUD_MAX_PIECES,
   COMMUNITY_POINTS,
   communityFindPoints,
+  communityFindChipHtml,
   communityParseRecoveryCode,
   communityBadgeHtml,
   communitySectionHtml,
@@ -18446,6 +18447,15 @@ test("every point value the Your Finds rows explain matches the server's configu
   for (const key of ["verifyConfirmed", "newTreeSecondFinder", "correction", "register", "fix", "placeConfirmed"]) {
     assert.equal(app.COMMUNITY_POINTS[key], communityPointsConfig.POINTS[key], key);
   }
+});
+
+test("an adventure check the server has not listed yet shows no point value, only that it is not known yet", () => {
+  const entry = { status: "VERIFIED", kind: "tree", adventure: true };
+  const unconfirmed = app.communityFindPoints(entry, "pending", false, false);
+  assert.equal(unconfirmed.total, null, "the device cannot tell +1 from +10 before the server answers");
+  assert.equal(app.communityFindChipHtml(unconfirmed).includes("+"), false, "the chip carries no number");
+  assert.equal(app.communityFindPoints(entry, "pending", true, false).total, 1, "listed and not paid: the verify point");
+  assert.equal(app.communityFindPoints(entry, "pending", false, true).total, 10, "paid wins");
 });
 
 test("a Your Finds row explains the points each kind of find earned and what can still arrive", () => {

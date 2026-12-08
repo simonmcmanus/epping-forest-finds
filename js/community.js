@@ -3381,6 +3381,10 @@ function communityFindPoints(entry, outcome, known = true, adventurePaid = false
     final = true;
   } else if (entry.remote && !known) {
     unknown.push(`${POINTS_CURRENCY.plural[0].toUpperCase()}${POINTS_CURRENCY.plural.slice(1)} for this find`, "Confirmed by others");
+  } else if (entry.status === "VERIFIED" && entry.adventure && !known && !adventurePaid) {
+    // The server pays +10 for an eligible adventure check and +1 otherwise, and has not listed this report yet: the
+    // device cannot tell which, so no number is shown until it answers.
+    unknown.push(`${POINTS_CURRENCY.plural[0].toUpperCase()}${POINTS_CURRENCY.plural.slice(1)} for this find`);
   } else if (entry.status === "VERIFIED") {
     // The adventure flag is only the device's claim: +10 is shown once the server has paid it, the verify point until then.
     const paid = Boolean(entry.adventure && adventurePaid);
