@@ -162,7 +162,12 @@ run completes, poll `pr-status.js` on a bounded platform wait while jobs are pen
 still seen early. Never let a red check sit unread until the last job finishes.
 
 Every batch turn ends with the lead evaluating the ready gate and recording exactly one outcome:
-(a) gate satisfied: mark the PR ready (`update_pull_request` with `draft: false`); or (b) gate open:
+(a) gate satisfied: mark the PR ready in that same turn, without waiting to be asked, using
+`gh api -X POST repos/{owner}/{repo}/pulls/{n}/ccr/ready_for_review` (or `update_pull_request` with
+`draft: false`). Mark ready as soon as the last gate item turns green, including when a CI run that
+was pending finishes green in a later turn; a PR left draft after its gate is satisfied is a
+missed step, not a waiting state. `ready-gate.yml` returns a ready PR to draft if a required check
+is red or pending, so CI must be green on the head first. (b) gate open:
 update the sticky Ready gate comment (below) naming the single blocker or waiting state (for
 example "open finding X", "CI pending on <sha>", "CI failed <job>") and leave the PR draft. Never
 leave a PR draft with no stated reason. A waiting state must also name the next action and its owner.
