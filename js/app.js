@@ -298,7 +298,7 @@ const state = {
   searchScreenOpen: false,
   searchQuery: "",
   // The top SEARCH_HIGHLIGHT_LIMIT results for the current query, kept so the renderer can ring
-  // them on the map and the camera can frame all of them at once (updateSearchHighlight). Reset
+  // them on the map and the camera can fit all of them (updateSearchHighlight). Reset
   // to [] wherever Search stands down (setInspectorSelectionChrome, js/inspector.js).
   searchHighlightResults: [],
   farNoticeShown: false,
@@ -632,6 +632,14 @@ const BOOT_GEOLOCATION_TIMEOUT_MS = 20000;
 // honouring that timeout -- someone who has already granted location is answered
 // long before this fires.
 const BOOT_LOCATION_TIMEOUT_MS = BOOT_GEOLOCATION_TIMEOUT_MS + 2000;
+// How long the Nearby skeleton waits for the tree chunks once position has settled (see boot).
+const NEARBY_SKELETON_TREE_WAIT_MS = 2000;
+
+// The live watch can deliver the page's first real fix when the one-shot request failed or timed out
+// (boot's success branch never ran). Set once that first fix has had its motion setup.
+let watchFirstFixMotionSetupDone = false;
+// True while the system motion prompt (iOS) is open, so no card is raised over it.
+let compassRequestInFlight = false;
 
 boot();
 
@@ -727,6 +735,13 @@ async function boot() {
   // Before initRouter(), so the landing history entry already carries the place's URL.
   const restoredLastPlace = restoreLastPlaceUrl();
   initRouter();
+  // A plain Nearby launch holds its list until position and data settle (see beginNearbySkeleton): a skeleton
+  // over app.html's placeholder, or bare /nearby's own static list kept as drawn. Launches whose own content is
+  // real and specific (landings, places, other screens) skip it.
+  if (!findLandingSlug() && !isLandingPageArrival() && routeValueFromLocation() === "" && !isNearbyCategoryLandingPath()) {
+    if (_staticNearbyIndex) { if (_serverRenderedNearbyList) beginNearbySkeleton("static"); }
+    else beginNearbySkeleton("skeleton");
+  }
   // Keep the launch route available while the first GPS fix is arriving. applyLocationFix()
   // normally clears a live selection because locating from an already-open detail view returns
   // to Nearby, but a deep link must keep naming the screen the reader opened.
@@ -984,6 +999,8 @@ async function boot() {
         // iOS only allows the motion prompt from a tap. A returning visitor whose location was already
         // allowed never sees the first card's tap, so the same card offers the one tap that enables 3D.
         if (compassPermissionCanBeRequested() && state.compassPermission !== "granted") showMotionPrompt();
+        // Boot runs the first-fix motion setup itself, so the watch's first callback must skip it.
+        watchFirstFixMotionSetupDone = true;
 
         // The map is already visible at High Beach. Fly to the real origin on a longer, gently
         // zoomed-out arc so the camera has time to establish the journey instead of jolting
@@ -1036,6 +1053,12 @@ async function boot() {
       if (!locationRequestPending && !hasRealLocation()) setLoadStep("location", "error");
       await revealNoRealLocation({ locationAlreadyAsked, locationBlocked });
     }
+    // Position is settled (a fix, a refusal or no request). The nearest trees arrive in chunks that
+    // reorder the list, so give them a short bound before the one real render replaces the skeleton.
+    Promise.race([
+      Promise.all([mapData.treePromise, mapData.placesPromise]).catch(() => {}),
+      new Promise((resolve) => setTimeout(resolve, NEARBY_SKELETON_TREE_WAIT_MS)),
+    ]).then(() => releaseNearbySkeleton());
     showFilterHintIfFirstVisit();
 
     // Everything above was served from the service worker's caches on a return visit, which
@@ -1049,6 +1072,7 @@ async function boot() {
   } catch (error) {
     console.error(error);
     hideWithFade(els.loadingOverlay);
+    endNearbyHold();
     if (els.inspectorBody) {
       els.inspectorBody.innerHTML = `<p class="empty">Could not fully load map data. Try a hard refresh. If running locally, make sure the server is started from this folder.</p>`;
     }
@@ -1226,6 +1250,8 @@ function locateUser({ initial, preserveSelection = false }) {
   // A request that can change an empty Nearby list, or a landing's own list, shows a loading state in
   // its place rather than leaving the list blank or unchanged until the fix arrives. A list already
   // full of finds stays put. A refusal below restores the list.
+  // The reader's own request ends any boot hold: the fix that answers it must draw the list at once.
+  if (!initial) endNearbyHold();
   const landingRequest = !initial && isNearbyCategoryLandingPath() && isOverviewScreenActive();
   const listIsEmpty = isOverviewScreenActive() && !els.inspectorBody?.querySelector(".nearest-item");
   const showsLoadingState = landingRequest || listIsEmpty;
@@ -2376,6 +2402,9 @@ function setOverviewFilters(nextFilters, { persist = true, render = true, railTa
   const sanitizedFilters = sanitizeOverviewFilters(nextFilters);
   const filtersChanged = previousFilters.length !== sanitizedFilters.length
     || previousFilters.some((filterKey, index) => filterKey !== sanitizedFilters[index]);
+  // A change the reader makes to the live static list applies at once (see endNearbyHoldForInput); boot's own
+  // quiet calls pass render:false and do not.
+  if (render && filtersChanged) endNearbyHoldForInput();
   // Capture the currently visible pin set before changing state so the canvas renderer can
   // animate additions and removals by item identity. Initial boot calls this with render:false;
   // that path should remain a quiet data/setup render rather than replaying a filter animation.
@@ -2596,7 +2625,7 @@ const NATIVE_DATA_STATUS_TEXT = {
 };
 
 const SETTINGS_MERGE_MESSAGES = {
-  merged: "Done: the other sign-in's points and devices are now in this account.",
+  merged: "Done: the other sign-in's stars and devices are now in this account.",
   same: "That sign-in is already part of this account, so there was nothing to merge.",
   failed: "Couldn't merge those sign-ins. Make sure you are still signed in here, then try again.",
 };
@@ -2647,7 +2676,7 @@ function openCommunity() {
   setNavScreenActive(els.reportToggle);
   els.inspectorTools.hidden = true;
   els.inspectorTitle.textContent = "Community";
-  els.inspectorType.textContent = "Checks, points and new trees";
+  els.inspectorType.textContent = COMMUNITY_HEADER_SUBTITLE;
   transitionInspectorBody(communityScreenHtml(), "forward");
   communityOpenContributions();
   springInspectorBack();
@@ -2680,6 +2709,10 @@ function zoomToCommunityCluster(cluster) {
   // Past the usual 220x like a free-panned map (FREE_PAN_ZOOM_CEILING_FACTOR), so marks a metre or two apart
   // still separate; never below where the camera already is, so a tap cannot zoom out.
   const ceiling = Math.max(base * 220 * FREE_PAN_ZOOM_CEILING_FACTOR * Math.max(1, pixelRatio()), state.viewport.scale);
+  if (tiltActive() && state.userLocation) {
+    zoomToCommunityClusterTilted(cluster, points, base, ceiling * COMMUNITY_CLUSTER_TILT_CEILING_FACTOR);
+    return;
+  }
   const split = clusterSplitScale(cluster, base, ceiling);
   fitToPoints(points, false, {
     focusVisibleArea: true,
@@ -2691,6 +2724,67 @@ function zoomToCommunityCluster(cluster) {
     padding: OVERVIEW_FIT_PADDING_PX,
   });
 }
+
+// Under tilt the ground is foreshortened and the perspective pivots on the user, so the flat split probe and
+// flat fit neither separate the group nor keep it on screen. This is the same tap solved through the tilted
+// camera in one move: the scale is the smallest at which the group separates as drawn tilted
+// (clusterSplitScale with a tilted probe), and the pan puts the group's drawn centroid on the visible map's
+// centre. The drawn offset is corrected and, because a free-panned map holds the tilt's pivot on the screen
+// rather than on the camera, the correction is repeated a bounded number of times.
+function tiltedCommunityFraming(points, scale, focus) {
+  const centroid = {
+    x: points.reduce((sum, p) => sum + p.x, 0) / points.length,
+    y: points.reduce((sum, p) => sum + p.y, 0) / points.length,
+  };
+  const view = state.viewport;
+  const saved = { scale: view.scale, tx: view.tx, ty: view.ty };
+  try {
+    view.scale = scale;
+    view.tx = focus.x - centroid.x * scale;
+    view.ty = focus.y - centroid.y * scale;
+    // The tilt follows a pan rigidly while its pivot rides with the camera, so one correction lands it. In a free
+    // pan the pivot is held on the screen instead, so the correction is repeated (bounded) until it settles.
+    // The first tiltPivotScreenPoint call here also advances a running free-pan release ease and requests a
+    // draw; that side effect is accepted.
+    for (let step = 0; step < COMMUNITY_CLUSTER_TILT_SOLVE_STEPS; step += 1) {
+      const drawn = worldToScreenForOverlayTilted(centroid);
+      const errX = focus.x - drawn.x, errY = focus.y - drawn.y;
+      if (Math.abs(errX) < 0.5 && Math.abs(errY) < 0.5) break;
+      view.tx += errX;
+      view.ty += errY;
+    }
+    return { scale, tx: view.tx, ty: view.ty };
+  } finally {
+    Object.assign(view, saved);
+  }
+}
+
+function zoomToCommunityClusterTilted(cluster, points, base, ceiling) {
+  const rect = bestVisibleCanvasRect();
+  const focus = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+  const probeAt = (scale, run) => {
+    const framing = tiltedCommunityFraming(points, scale, focus);
+    const view = state.viewport;
+    const saved = { scale: view.scale, tx: view.tx, ty: view.ty };
+    try {
+      Object.assign(view, framing);
+      return run(worldToScreenForOverlayTilted, true);
+    } finally {
+      Object.assign(view, saved);
+    }
+  };
+  const split = clusterSplitScale(cluster, base, ceiling, probeAt);
+  // A little past the threshold so the regrouped layout does not sit on the edge of merging again.
+  const scale = Math.min(ceiling, Math.max(state.viewport.scale, (split || 0) * COMMUNITY_CLUSTER_TILT_MARGIN));
+  moveCamera(tiltedCommunityFraming(points, scale, focus), OVERVIEW_TARGETS_DEFAULT_ANIMATION_MS, undefined, {
+    deliberate: true,
+    focusPoint: focus,
+  });
+}
+const COMMUNITY_CLUSTER_TILT_MARGIN = 1.15;
+const COMMUNITY_CLUSTER_TILT_SOLVE_STEPS = 4;
+// Foreshortening asks for more zoom than the flat ceiling allows.
+const COMMUNITY_CLUSTER_TILT_CEILING_FACTOR = 8;
 
 function communityScreenHtml() {
   return `${communityAccountHtml()}
@@ -3657,7 +3751,13 @@ async function requestCompassPermissionIfNeeded({ fromGesture = false } = {}) {
   if (!fromGesture) return;
 
   try {
-    const permission = await DeviceOrientationEvent.requestPermission();
+    compassRequestInFlight = true;
+    let permission;
+    try {
+      permission = await DeviceOrientationEvent.requestPermission();
+    } finally {
+      compassRequestInFlight = false;
+    }
     state.compassPermission = permission === "granted" ? "granted" : "denied";
     try {
       localStorage.setItem(COMPASS_PERMISSION_KEY, state.compassPermission);
@@ -4451,10 +4551,6 @@ function discardCompassHeadingFromWorseSource() {
   requestDraw();
 }
 
-// The live watch can deliver the page's first real fix when the one-shot request failed or timed out
-// (boot's success branch never ran). Set once that first fix has had its motion setup.
-let watchFirstFixMotionSetupDone = false;
-
 function ensureLocationWatch() {
   if (!Native.geolocation || state.locationWatchId != null) return;
   startLocationTracking();
@@ -4478,7 +4574,7 @@ function ensureLocationWatch() {
         if (state.compassPermission === "unknown" && !compassPermissionCanBeRequested()) {
           requestCompassPermissionIfNeeded({ fromGesture: false });
         }
-        if (compassPermissionCanBeRequested() && state.compassPermission !== "granted") showMotionPrompt();
+        if (compassPermissionCanBeRequested() && state.compassPermission !== "granted" && !compassRequestInFlight) showMotionPrompt();
       }
       const point = state.userLocation.point;
       state.userInMapArea = pointInsideBounds(point, state.bounds);
@@ -6220,12 +6316,13 @@ function alignHeadingUpNavigationViewport(options = {}) {
   // whenever nothing is selected, which nearbyNavigationAnchorActive() makes true throughout
   // Search too -- and via ensureOverviewTargetsVisible, which every one of this function's other
   // callers (compass ticks, filter changes, GPS fixes) ultimately routes through under the same
-  // "no selection" condition. Search never moves the camera (updateSearchHighlight only highlights;
-  // matches off the map are marked "Off the map"), so applying the ring's framing here, unconditionally
-  // and without animation, snapped an open Search back out to the Nearby ring on the next GPS fix or
-  // compass tick. That held only once there were results to frame, so it still happened between opening
-  // Search and typing, and after clearing a query. The camera stays wherever it was for as long as
-  // Search is open; leaving Search runs its own refit (goToInitialView) after the screen is closed.
+  // "no selection" condition. While Search is open the camera belongs to the search fit
+  // (fitCameraToSearchHighlights, js/map-search.js, which frames the highlighted matches after a typing
+  // pause), so applying the ring's framing here, unconditionally and without animation, snapped an open
+  // Search back out to the Nearby ring on the next GPS fix or compass tick, undoing that fit. That held
+  // only once there were results to frame, so it still happened between opening Search and typing, and
+  // after clearing a query. The camera stays wherever it was (or where the search fit put it) for as
+  // long as Search is open; leaving Search runs its own refit (goToInitialView) after the screen is closed.
   // The recentre button is a deliberate return, so it frames the ring there too.
   if (state.searchScreenOpen && !options.recentre) return false;
   // Every secondary screen (Filters, Settings, Feedback, Community) holds the camera the same way:
@@ -6683,8 +6780,12 @@ function ensureUserAndSelectionVisible(options = {}) {
   // Unforced calls are the GPS follow, which must not fight a camera the user has moved by
   // hand -- the watchPosition handler calls this on every fix, so without this check a
   // panned-away map was dragged back to the fit roughly once a second.
-  if (options.force) clearManualCameraOverride();
-  else if (manualCameraOverrideActive()) return;
+  // A free-panned selection (its heading was lost mid-pan, so the anchored follow is off) is the user's own view
+  // too: the unforced follow stands down, and a forced fit is the camera going back, which ends the pan.
+  if (options.force) {
+    endFreePan();
+    clearManualCameraOverride();
+  } else if (state.freePan || manualCameraOverrideActive()) return;
   const shouldAnimate = options.animate !== false;
 
   // No shared location: there is no origin to fit the selection against, so the view simply centres
@@ -6805,6 +6906,8 @@ function refitSelectionAfterRoutingGraphReady() {
 
   const run = () => {
     if (!state.userLocation || !selectedCompassTarget()) return;
+    // A map the user has panned away stays where they left it; the route's marks travel with it.
+    if (state.freePan) return;
     if (state.viewportAnimationTo != null && framesWaited < ROUTING_REFIT_MAX_WAIT_FRAMES) {
       framesWaited += 1;
       requestAnimationFrame(run);

@@ -63,6 +63,7 @@
            js/nav.js); activating it eases the map back. Hidden the rest of the time. -->
       <button type="button" id="recentreMapButton" class="recentre-map-button" aria-label="Recentre map" title="Recentre map" hidden>
         <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3.2" fill="currentColor"/><circle cx="12" cy="12" r="7.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 1.5v3.6M12 18.9v3.6M1.5 12h3.6M18.9 12h3.6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <span class="recentre-map-label" aria-hidden="true" hidden>Back to route</span>
       </button>
 
       <!-- Starts hidden so a no-JS visitor or a crawler sees the server-rendered content in
@@ -160,9 +161,10 @@
         <a id="nearbyToggle" href="/nearby" class="close nearby-toggle screen-active" aria-label="Nearby" aria-current="page"><span class="nav-content"><svg class="app-icon nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 6-8 11-8 11S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg><span class="nav-label">Nearby</span></span></a>
         <a id="searchToggle" href="/nearby/search" class="close search-screen-toggle" aria-label="Search" aria-current="false"><span class="nav-content"><svg class="app-icon nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg><span class="nav-label">Search</span></span></a>
         <a id="settingsToggle" href="/settings" class="close settings-toggle" aria-label="Settings" aria-current="false"><span class="nav-content"><svg class="app-icon nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span class="nav-label">Settings</span></span></a>
-        <a id="reportToggle" href="/community" class="close report-toggle" aria-label="Community" aria-current="false"><span class="nav-content"><svg class="app-icon nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20"/><circle cx="10" cy="8" r="3.5"/><path d="M20 20v-1.5a3.5 3.5 0 0 0-2.5-3.35M15.5 4.7a3.5 3.5 0 0 1 0 6.6"/></svg><span class="nav-label">Community</span></span><!-- The points total, a badge hanging over the top-right rim of this tab's icon (inside the Community tab, like the Filters count). Hidden until js/points-hud.js decides
+        <a id="reportToggle" href="/community" class="close report-toggle" aria-label="Community" aria-current="false"><span class="nav-content"><svg class="app-icon nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20"/><circle cx="10" cy="8" r="3.5"/><path d="M20 20v-1.5a3.5 3.5 0 0 0-2.5-3.35M15.5 4.7a3.5 3.5 0 0 1 0 6.6"/></svg><span class="nav-label">Community</span></span></a>
+        <!-- The points total, a pill above the Community tab (centred over it, straddling the nav card's top edge). Hidden until js/points-hud.js decides
              (Community on); the tab's name stays "Community" and the total is its accessible description. -->
-          <span id="navPoints" class="nav-points" hidden><span class="nav-points-ring" aria-hidden="true"></span><span class="nav-points-burst" aria-hidden="true"></span><span class="nav-points-body is-zero"><span class="nav-points-num" aria-hidden="true">0</span><span class="nav-points-text">0 points</span></span></span></a>
+        <span id="navPoints" class="nav-points" hidden><span class="nav-points-ring" aria-hidden="true"></span><span class="nav-points-burst" aria-hidden="true"></span><span class="nav-points-body is-zero"><span class="nav-points-star-slot" aria-hidden="true"></span><span class="nav-points-num" aria-hidden="true">0</span><span class="nav-points-text">0 stars</span></span></span>
       </nav>
 
       <!-- First-location veteran tree invitation. It lives outside the inspector so the desktop
@@ -249,6 +251,7 @@
   <script src="js/filter-state.js"></script>
   <script src="js/tracker.js"></script>
   <script src="js/outbox.js"></script>
+  <script src="js/points-currency.js"></script>
   <script src="js/community.js"></script>
   <script src="js/points-hud.js"></script>
   <script src="js/adventure.js"></script>
