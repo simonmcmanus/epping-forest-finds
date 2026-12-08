@@ -1195,11 +1195,14 @@ test.describe("Community place checks", () => {
     });
     await openPlaceChoices(page);
     await page.click("[data-action='community-place-choose'][data-status='RENAMED']");
+    // Sending only means something once the rename choice has been applied and its words box is open and focused.
+    await expect(page.locator(".community-note-input")).toHaveAttribute("placeholder", "What is it called now?");
+    await expect(page.locator(".community-note-input")).toBeFocused();
     await page.click("[data-action='community-send-place']");
     await expect(page.locator(".community-status")).toContainText("Please add a few words");
     await page.fill(".community-note-input", "now called Bell Hall");
     // The app asks for a fresh overlay (as it does whenever it becomes visible again) and it lands late.
-    const landed = page.waitForResponse((r) => r.url().includes("community") && r.status() === 200 && overlayRequests > 0);
+    const landed = page.waitForResponse((r) => r.url().endsWith("/api/community/overlay") && r.status() === 200);
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     await expect.poll(() => overlayRequests).toBe(1);
     release();
