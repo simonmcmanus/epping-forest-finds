@@ -18232,7 +18232,8 @@ test("a Your Finds row explains the points each kind of find earned and what can
   const total = (entry, outcome) => app.communityFindPoints(entry, outcome).total;
   assert.equal(total({ status: "VERIFIED", kind: "tree" }, "pending"), 1);
   assert.equal(total({ status: "VERIFIED", kind: "tree" }, "confirmed"), 2);
-  assert.equal(total({ status: "VERIFIED", kind: "tree", adventure: true }, "pending"), 10);
+  assert.equal(total({ status: "VERIFIED", kind: "tree", adventure: true }, "pending"), 1, "an adventure check the server has not paid is the verify point only");
+  assert.equal(app.communityFindPoints({ status: "VERIFIED", kind: "tree", adventure: true }, "pending", true, true).total, 10, "once the server paid the adventure reward");
   assert.equal(total({ status: "VERIFIED", kind: "tree", far: true }, "far"), 0);
   assert.equal(total({ status: "NEW_TREE", kind: "tree" }, "pending"), 1);
   assert.equal(total({ status: "NOT_HERE", kind: "tree" }, "pending"), 0);
@@ -18488,7 +18489,7 @@ function pointsHudFixture(app, { reducedMotion = false } = {}) {
   return fx;
 }
 
-const POINTS_HUD_STORAGE_KEYS = ["ff-community-local-v1", "ff-community-score-v1", "ff-community-account-v1", "ff-community-account-devices-v1", "ff-community-linked-v1", "ff-community-log-v1"];
+const POINTS_HUD_STORAGE_KEYS = ["ff-community-local-v1", "ff-community-score-v1", "ff-community-account-v1", "ff-community-account-devices-v1", "ff-community-linked-v1", "ff-community-log-v1", "ff-community-adventure-paid-v1"];
 const HUD_TREE = { lat: 51.65, lon: 0.05 };
 
 // Runs the body on a clean Community device standing next to HUD_TREE, with the nav's pieces faked, and puts
@@ -18531,16 +18532,16 @@ const chipPath = (fx, index = 0) => {
 test("the points total is shown from what is stored at once for an anonymous walker, online, without counting up from zero, and large totals are grouped", async () => {
   await withPointsHud(async (fx) => {
     fx.setOnline(true); // /api/auth/me has not answered, but there is no remembered account to be wrong about
-    fx.setScore(12);
-    app.pointsHudSync();
-    assert.equal(fx.root.hidden, false);
-    assert.equal(fx.shown(), "12");
-    assert.equal(fx.accessibleText(), "12 stars");
-    assert.equal(fx.animations.length + fx.frames.size, 0, "first paint is not animated");
     fx.setScore(1234);
     app.pointsHudSync();
-    assert.equal(fx.shown(), "1,234", "a refresh that changes the total updates it quietly");
+    assert.equal(fx.root.hidden, false);
+    assert.equal(fx.shown(), "1,234", "large totals are grouped");
     assert.equal(fx.accessibleText(), "1,234 stars");
+    assert.equal(fx.animations.length + fx.frames.size, 0, "first paint is not animated");
+    fx.setScore(1237);
+    app.pointsHudSync();
+    assert.equal(fx.shown(), "1,237", "a refresh that changes the total updates it quietly");
+    assert.equal(fx.accessibleText(), "1,237 stars");
     assert.equal(fx.animations.length + fx.frames.size + fx.chips().length, 0, "no chip, no confetti, no count-up for a refresh");
     fx.setScore(1);
     app.pointsHudSync();
@@ -18830,6 +18831,94 @@ test("the first-location adventure sends the ordinary four stars with its provis
     starAnimations(fx).forEach((a, i) => assert.ok(Math.abs(a.options.delay + a.options.duration - chipDuration) < 0.001, `star ${i} arrives with the chip`));
     fx.settle();
     assert.equal(fx.stars().length, 0);
+  });
+});
+
+test("a +10 reward the server confirmed shows the +10 chip, the big burst of six stars and sixty pieces, and a count up to the confirmed total", async () => {
+  await withPointsHud(async (fx) => {
+    fx.setScore(3);
+    app.pointsHudSync();
+    fx.setScore(13, Date.now() + 1e9); // the server's score now holds the +10
+    assert.equal(app.pointsHudCelebrate({ points: 10 }), true);
+    assert.deepEqual(chipTexts(fx), ["+10"]);
+    assert.equal(fx.stars().length, 6);
+    fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-star")).finish();
+    assert.equal(fx.pieces().length, 60, "a bigger burst than the +1's 40 pieces");
+    fx.settle();
+    assert.equal(fx.shown(), "13");
+    assert.equal(fx.accessibleText(), "13 stars");
+  });
+});
+
+test("a score the server moves by 10 because it paid a new adventure reward arrives with the big burst, six stars and a count up to the confirmed total", async () => {
+  await withPointsHud(async (fx) => {
+    app.localStorage.setItem("ff-community-adventure-paid-v1", JSON.stringify([])); // the list has been fetched: nothing paid yet
+    fx.setScore(3);
+    app.pointsHudSync();
+    app.localStorage.setItem("ff-community-adventure-paid-v1", JSON.stringify(["r1"])); // the list says the server paid this report's +10
+    fx.setScore(13, Date.now() + 1e9);
+    app.pointsHudSync();
+    assert.deepEqual(chipTexts(fx), ["+10"]);
+    assert.equal(fx.stars().length, 6);
+    fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-star")).finish();
+    assert.equal(fx.pieces().length, 60);
+    fx.settle();
+    assert.equal(fx.shown(), "13");
+  });
+});
+
+test("the first paid list a device receives is history, not a new reward: a score rise that arrives with it is quiet", async () => {
+  await withPointsHud(async (fx) => {
+    fx.setScore(3);
+    app.pointsHudSync(); // no list from the server yet
+    app.localStorage.setItem("ff-community-adventure-paid-v1", JSON.stringify(["old-1", "old-2"])); // the first list: earlier rewards
+    fx.setScore(13, Date.now() + 1e9);
+    app.pointsHudSync();
+    assert.deepEqual(chipTexts(fx), []);
+    assert.equal(fx.stars().length, 0);
+    assert.equal(fx.shown(), "13");
+  });
+});
+
+test("a score the server moves by 10 or more with no newly paid adventure reward arrives quietly", async () => {
+  await withPointsHud(async (fx) => {
+    app.localStorage.setItem("ff-community-adventure-paid-v1", JSON.stringify(["old"]));
+    fx.setScore(3);
+    app.pointsHudSync();
+    fx.setScore(13, Date.now() + 1e9); // several small rewards, or another tab: the same ids are paid as before
+    app.pointsHudSync();
+    assert.deepEqual(chipTexts(fx), []);
+    assert.equal(fx.stars().length, 0);
+    assert.equal(fx.animations.length + fx.frames.size, 0);
+    assert.equal(fx.shown(), "13");
+  });
+});
+
+test("a score the server moves by less than 10 arrives quietly, with no chip or burst", async () => {
+  await withPointsHud(async (fx) => {
+    fx.setScore(3);
+    app.pointsHudSync();
+    fx.setScore(9, Date.now() + 1e9);
+    app.pointsHudSync();
+    assert.deepEqual(chipTexts(fx), []);
+    fx.settle();
+    assert.equal(fx.shown(), "9");
+  });
+});
+
+test("an adventure check shows the provisional +1 and then climbs to the total the server confirms", async () => {
+  await withPointsHud(async (fx) => {
+    fx.setScore(3);
+    app.pointsHudSync();
+    await fx.submit({ target: "tree:1", status: "VERIFIED", adventure: true });
+    fx.settle();
+    assert.equal(fx.shown(), "4", "only the verify point is counted before the server answers");
+    await fx.outboxDrained(); // the report is delivered
+    fx.setScore(13, Date.now() + 1e9); // the server confirmed the adventure's +10
+    app.pointsHudSync();
+    fx.settle();
+    assert.equal(fx.shown(), "13", "the score the server confirmed replaces the provisional one");
+    assert.equal(fx.accessibleText(), "13 stars");
   });
 });
 
