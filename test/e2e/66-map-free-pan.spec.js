@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForFrames, waitForUiToSettle, tapCanvasPoint, FIXTURE_TREE } = require("./helpers");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForFrames, waitForUiToSettle, settleMapIconsAndDraw, tapCanvasPoint, FIXTURE_TREE } = require("./helpers");
 
 // Free pan: on the Nearby map, a drag moves the map and it stays where the finger left it (no
 // easing home). A recentre button appears for the way back, the pins are paused while the map is
@@ -2408,5 +2408,17 @@ test.describe("Free pan, tilted: the pins follow a rescan", () => {
     });
     expect(await page.evaluate(() => tiltActive())).toBe(true);
     expect(await reachKey(page), "the tilted scan is a different scan").not.toBe(flatKey);
+  });
+});
+
+test.describe("Free pan, screen states", () => {
+  test("snapshot: nearby map panned away, heading-up", async ({ page }) => {
+    const box = await openNearby(page, { headingUp: true });
+    await dragMap(page, box, 150, 100);
+    await expect(page.getByRole("button", { name: "Recentre map" })).toBeVisible();
+    await waitForPanSettled(page);
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("nearby-map-panned-heading-up.png", { fullPage: false });
   });
 });
