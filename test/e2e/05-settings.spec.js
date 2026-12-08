@@ -570,6 +570,7 @@ test.describe("Settings screen", () => {
     const slider = page.locator("#settingsWalkMins");
     await setWalkSlider(page, await slider.getAttribute("min"));
     await expect(page.locator("#settingsWalkMinsFloorNote")).toBeVisible();
+    await expect(page.locator("#settingsWalkMinsFloorNote")).toContainText("This is as close as it gets");
     await page.locator("#settingsWalkMinsFloorNote").scrollIntoViewIfNeeded();
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
