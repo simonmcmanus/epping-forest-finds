@@ -24,6 +24,19 @@
 
 - [ ] …
 
+## UX risk
+
+<!-- Every PR states how much it changes what a user sees, does or relies on. The lead ticks one level
+     and gives the reason on the line below. Use the examples as a guide, not a checklist. -->
+
+| Level | When it applies | Examples | This PR |
+| --- | --- | --- | --- |
+| High | Changes how users move through the app, a core journey, or something they rely on (places, saved data, offline) | Navigation, map or list behaviour, permission asks, offline or sync, features added or removed | |
+| Medium | Changes one screen, panel, flow or state, or copy a user reads, without moving other journeys | A new empty or error state, form validation, a button's label or placement | |
+| Low | No user-visible behaviour change, or a minor visual or copy fix | Refactors, tests, build or CI, data-only corrections, spacing or colour tweaks | |
+
+**Reason:** <one line on what users will notice, or why nothing changes for them>
+
 ## Visual changes
 
 <!-- If this PR changes any toHaveScreenshot() baseline, list each changed snapshot by name and embed
