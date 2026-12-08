@@ -18830,17 +18830,32 @@ test("a +10 reward the server confirmed shows the +10 chip, the big burst of six
   });
 });
 
-test("a score the server moves by 10 or more arrives with the big burst, six stars and a count up to the confirmed total", async () => {
+test("a score the server moves by 10 because it paid a new adventure reward arrives with the big burst, six stars and a count up to the confirmed total", async () => {
   await withPointsHud(async (fx) => {
     fx.setScore(3);
     app.pointsHudSync();
-    fx.setScore(13, Date.now() + 1e9); // a refreshed score from the server, not a report made here
+    app.localStorage.setItem("ff-community-adventure-paid-v1", JSON.stringify(["r1"])); // the list says the server paid this report's +10
+    fx.setScore(13, Date.now() + 1e9);
     app.pointsHudSync();
     assert.deepEqual(chipTexts(fx), ["+10"]);
     assert.equal(fx.stars().length, 6);
     fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-star")).finish();
     assert.equal(fx.pieces().length, 60);
     fx.settle();
+    assert.equal(fx.shown(), "13");
+  });
+});
+
+test("a score the server moves by 10 or more with no newly paid adventure reward arrives quietly", async () => {
+  await withPointsHud(async (fx) => {
+    app.localStorage.setItem("ff-community-adventure-paid-v1", JSON.stringify(["old"]));
+    fx.setScore(3);
+    app.pointsHudSync();
+    fx.setScore(13, Date.now() + 1e9); // several small rewards, or another tab: the same ids are paid as before
+    app.pointsHudSync();
+    assert.deepEqual(chipTexts(fx), []);
+    assert.equal(fx.stars().length, 0);
+    assert.equal(fx.animations.length + fx.frames.size, 0);
     assert.equal(fx.shown(), "13");
   });
 });

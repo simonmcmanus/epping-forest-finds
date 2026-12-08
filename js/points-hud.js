@@ -258,7 +258,9 @@ function pointsHudPieceKeyframes(piece) {
 // --- State: the one number the pill shows, and everything animating it ---
 const pointsHudState = {
   shown: null, // what the pill says now; null until first painted (so it never counts up from zero at boot)
-  serverPoints: null, // the server score last seen on this scope: a rise of POINTS_HUD_BIG_DELTA or more is a confirmed reward
+  serverPoints: null, // the server score last seen on this scope
+  paidIds: null, // the adventure-paid report ids last seen on this scope: a new one is a reward the server just confirmed
+  paidNew: false, // a newly paid adventure id has been seen and its score rise has not arrived yet
   total: 0, // the latest real total (server score plus what this device has earned and not yet been told about)
   owed: 0, // points whose chip is still in the air: counted in `total` but held back from the number until it lands
   scope: "", // whose total this is (the device id for the signed-in account, or this browser's own)
@@ -501,7 +503,7 @@ const pointsHudIdentityHeld = () => typeof communityHudIdentityHeld === "functio
 const pointsHudAccountPending = () => typeof communityHudAccountPending === "function" && communityHudAccountPending();
 
 // Re-read the total and who it belongs to, and show it quietly (no chip, no confetti; the one exception is a server
-// score that rose by a big reward's worth, which gets the big burst): a score refresh, a sign-in
+// score rise that comes with a newly paid adventure reward, which gets the big burst): a score refresh, a sign-in
 // or out, a report from another tab. A running celebration is respected: points whose chip is still in the air
 // stay out of the number, and a count-up carries on towards the newest total. While the account is being
 // switched (answered, device not yet linked) nothing changes, so one person's face is never shown with another's
@@ -529,17 +531,25 @@ function pointsHudSync() {
       state.scope = scope;
       state.shown = null;
       state.serverPoints = null;
+      state.paidIds = null;
+      state.paidNew = false;
     }
-    // A reward the server confirmed (its own score rising by a big reward's worth) is celebrated with the big burst.
-    // Only the server's score counts: what this device adds on its own is never more than the provisional figure.
+    // The big burst is for an adventure reward the server has just paid: a new id in the paid list together with a
+    // rise of the server score by a big reward's worth. Any other refresh (several small rewards, another tab)
+    // updates quietly. What this device adds on its own is never more than the provisional figure.
     const server = communityReadScore();
     const serverPoints = server ? server.points : null;
     const serverRise = state.serverPoints !== null && serverPoints !== null ? serverPoints - state.serverPoints : 0;
     state.serverPoints = serverPoints;
-    if (serverRise >= POINTS_HUD_BIG_DELTA && state.shown !== null && total > state.total) {
+    const paid = typeof communityReadAdventurePaid === "function" ? communityReadAdventurePaid() : new Set();
+    if (state.paidIds && [...paid].some((id) => !state.paidIds.has(id))) state.paidNew = true;
+    state.paidIds = paid;
+    if (serverRise >= POINTS_HUD_BIG_DELTA && state.paidNew && state.shown !== null && total > state.total) {
+      state.paidNew = false;
       pointsHudCelebrate({ points: serverRise });
       return;
     }
+    if (serverRise >= POINTS_HUD_BIG_DELTA) state.paidNew = false;
     state.total = total;
     pointsHudSetShown(parts, true);
     // While a chip is in the air the number only ever waits or climbs: a lower total (the server counting
