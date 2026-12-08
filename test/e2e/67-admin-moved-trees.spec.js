@@ -21,7 +21,7 @@ async function openAdmin(page, onReports, { viewport = { width: 1280, height: 80
   await page.route(/\/api\/admin\/me/, (route) => json(route, 200, { signedIn: true, name: "Test Admin" }));
   await page.route(/\/api\/admin\/tracks/, (route) => json(route, 200, TRACKS));
   await page.route(/\/api\/admin\/reports/, onReports);
-  await page.goto("/admin");
+  await page.goto("/admin#tracks");
   await expect(page.locator("#adminApp")).toBeVisible();
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 }
