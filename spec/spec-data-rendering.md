@@ -1732,6 +1732,42 @@ The full routing model — the URL for each screen, history entries, back/forwar
     stays on screen, `swapStaticChipsForRail()` replaces just the chips with the rail.
   - **SEO.** A tap never creates a new indexable URL: it saves the set and writes plain `/nearby`.
     Single-category `/nearby/<slug>/` pages stay crawlable as their own server-rendered pages.
+  - **Rail variants (temporary preview-only experiment).** The owner is trying ways to make the
+    group-level rail show every category at once. Remove this subsection, `js/app.js`'s "EXPERIMENT"
+    section and its hooks, the `.rail-exp*` and `.rail-switcher` rules in `css/inspector.css`,
+    `isRailExperimentHost()` (`js/shared.js`) and `test/e2e/70-nearby-rail-variants.spec.js` once one is
+    chosen.
+    - **Switch and gate.** `?rail=default|c0|c1|c2|c3|c4` picks a variant and is remembered for the tab in
+      `sessionStorage` (`ff-rail-variant`), so reload and moving between screens keep it; `?rail=default`
+      forgets it. It is honoured only where `isRailExperimentHost()` allows: `localhost`, `127.0.0.1` and
+      `<name>--epping-forest.netlify.app` (deploy previews and branch deploys). On any other host,
+      production included, the param and storage are ignored and nothing extra is rendered or bound. With
+      no `?rail` (and nothing stored) the rail is exactly today's. Once a variant was asked for, a floating
+      switcher (`#railSwitcher`, bottom-centre above the bottom nav) steps through default and C0-C4 with
+      ← / →, naming the variant; stepping back to default keeps it on screen until `?rail=default`.
+    - **Scope.** Only the group-level rail changes; a `/nearby/<slug>` subcategory rail is always today's.
+      Every strip variant is one row of seven round icon buttons (44px targets, on/off state, a count badge
+      of subcategories shown, `aria-label` "Nature: 2 of 3 categories shown", `aria-pressed`) that all fit
+      without sideways scrolling, plus an "Everything" link (the existing `all-nearby` behaviour). Taps use
+      `toggleRailFilter()`, so they save the same filter set, patch the list and URL the same way, and
+      switching the last group off selects Everything. Holding an icon opens map setup as for a pill (not on C3).
+    - **C0 icon strip.** A caption names the group last tapped ("Nature · 2 of 3 shown"; before any tap,
+      "Tap an icon to show or hide a category"). "Labels ▼" swaps the strip for the full wrapped pill grid
+      (today's pills); "Hide labels ▲" returns.
+    - **C1 labelled tab-bar.** The group name sits under each icon (10.5px). Scrolling the Nearby list down
+      a deliberate distance folds the labels away into a compact icon row; scrolling up restores them. A
+      run of 24px in one direction is needed, and scroll events in the 350ms after a height change are
+      ignored, so the change of height cannot read as scrolling back or loop.
+    - **C2 icon strip + peek card.** A tap toggles the group and opens a card under the strip: group name,
+      "N of M shown", × and a chip per subcategory that flips that one subcategory through
+      `saveFilterSet(next, { railTap: true })` (switching everything off selects Everything). A hidden
+      group's card still lets single subcategories be switched on. The open icon carries a small bar. The
+      card closes on ×, Escape (focus returns to the icon) or the list scrolling down.
+    - **C3 press-and-slide.** A plain tap toggles. Pressing and sliding across the strip shows a floating
+      bubble ("History · off", "Nature · 2/3 shown") above the icon under the finger; releasing after a slide
+      toggles nothing. The strip uses pointer events with `touch-action: pan-y`; the caption reads "Tap to
+      show or hide · press and slide to read the names".
+    - **C4** is C1 and C2 together: labelled strip that compacts on scroll, with the peek card on tap.
 
 ---
 

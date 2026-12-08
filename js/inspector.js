@@ -938,6 +938,14 @@ function swapStaticChipsForRail() {
   if (typeof attachNearbyRailScrollHints === "function") attachNearbyRailScrollHints();
 }
 
+// What decides whether the Nearby body needs rebuilding: the list html without the ticking walk time, and
+// without the rail experiment's compact flag (a scroll-driven class the scroller sets on the live rail).
+function overviewListKey(listHtml) {
+  return listHtml
+    .replace(/<span class="walk-time">[^<]*<\/span>/, "")
+    .replace(/(<nav class="filter-rail[^"]*) is-compact/, "$1");
+}
+
 function selectOverview(animate = false) {
   // Keep live data/location/heading refreshes from replacing the held gesture's list
   // or re-announcing its floor note. Each input clears its state before the final refresh.
@@ -1012,7 +1020,7 @@ function selectOverview(animate = false) {
   nearbyCueSettle();
   const nearestSummary = `${listHtml}${nearbyMissingToggleHtml()}`;
   els.inspectorType.textContent = overviewHeadingText();
-  const listKey = listHtml.replace(/<span class="walk-time">[^<]*<\/span>/, "");
+  const listKey = overviewListKey(listHtml);
 
   if (!animate && listKey === _overviewListKey && els.inspectorBody?.querySelector(".walk-time")) {
     const walkTimeEl = els.inspectorBody.querySelector(".walk-time");
@@ -1034,6 +1042,7 @@ function selectOverview(animate = false) {
       hydrateOverviewBusStopDirections();
       animateNearestItemReorder(previousNearestPositions);
       if (typeof attachNearbyRailScrollHints === "function") attachNearbyRailScrollHints();
+      if (typeof railVariantAfterRender === "function") railVariantAfterRender();
     }, { preserveScroll });
   }
   // A category landing path is already the user's navigation target.  Nearby is re-rendered
@@ -1066,7 +1075,16 @@ function patchOverviewBody(html, keep = null) {
     if (key) oldItems.set(key, { el: li, top: li.getBoundingClientRect().top, width: li.offsetWidth });
   });
 
-  patchRailPills(oldRail, newRail);
+  if (oldRail.dataset.railVariant || newRail.dataset.railVariant) {
+    // The rail experiment's strips are re-drawn in place rather than glided pill by pill.
+    oldRail.className = newRail.className;
+    if (newRail.dataset.railVariant) oldRail.dataset.railVariant = newRail.dataset.railVariant;
+    else delete oldRail.dataset.railVariant;
+    oldRail.innerHTML = newRail.innerHTML;
+    railVariantAfterRender();
+  } else {
+    patchRailPills(oldRail, newRail);
+  }
 
   // Everything after the rail (results heading, notices, list) is replaced; the rows are carried
   // across by place below so they are not rebuilt.

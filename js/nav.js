@@ -1029,6 +1029,7 @@ function setupInteractions() {
   setupFilterPanelHandlers();
   setupSearchAndNavHandlers();
   setupRailLongPress();
+  setupRailVariants();
   setupMapCanvasHandlers();
 }
 
@@ -1349,6 +1350,8 @@ function setupRailLongPress() {
     railLongPress.swallowClick = false;
     const pill = event.target.closest?.(railPillSelector);
     if (!pill || event.button > 0) return;
+    // The press-and-slide strip (rail experiment C3) uses a held press to read names, not to open setup.
+    if (pill.closest(".rail-exp--c3")) return;
     const groupKey = railPillGroupKey(pill.dataset.railKey);
     if (!groupKey) return;
     railLongPress.x = event.clientX;
@@ -1537,6 +1540,9 @@ function setupSearchAndNavHandlers() {
     // Server-rendered Nearby pills are anchors. Only the hydrated button rail is an in-place
     // toggle; leave static anchors to the ordinary internal-link handler below, including
     // modified clicks that should open the link in a new tab.
+    // The temporary Nearby rail experiment's own controls (peek card chips and close, labels switch).
+    const railVariantControl = event.target.closest("button[data-rail-sub], button[data-rail-act]");
+    if (railVariantControl) { handleRailVariantClick(railVariantControl); return; }
     const railPill = event.target.closest("button[data-rail-key]");
     if (railPill) {
       // A completed hold has already opened the dialog; its click must not also toggle the pill.

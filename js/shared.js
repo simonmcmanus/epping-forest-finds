@@ -11,6 +11,14 @@ function escapeHtml(value) {
     .replaceAll("'", "&#039;");
 }
 
+// EXPERIMENT (Nearby rail variants, removed once one is chosen): the preview-only switch is honoured on
+// local development and on Netlify deploy previews / branch deploys ("<name>--epping-forest.netlify.app")
+// and nowhere else. Production hosts, and look-alikes that merely contain the preview suffix, never match.
+function isRailExperimentHost(hostname) {
+  const host = String(hostname ?? "").toLowerCase();
+  return host === "localhost" || host === "127.0.0.1" || /^[a-z0-9][a-z0-9-]*--epping-forest\.netlify\.app$/.test(host);
+}
+
 function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));
 }

@@ -640,6 +640,384 @@ let watchFirstFixMotionSetupDone = false;
 // True while the system motion prompt (iOS) is open, so no card is raised over it.
 let compassRequestInFlight = false;
 
+// ---------------------------------------------------------------------------------------------
+// EXPERIMENT (temporary, preview/local only): collapsible Nearby category rail variants.
+// The owner is trying several ways to make the group-level rail show every category at once while
+// staying discoverable. Delete this whole section, the hooks that call it (filterRailHtml,
+// toggleRailFilter, selectOverview, patchOverviewBody, setupInteractions, the click handler and
+// long-press in nav.js), the `.rail-exp*` / `.rail-switcher` rules in css/inspector.css and
+// isRailExperimentHost (js/shared.js) once a variant is chosen. See spec-data-rendering.md
+// "Nearby rail variants (temporary experiment)".
+//
+// Production never reaches any of it: railExp.enabled is false unless the host passes
+// isRailExperimentHost, and then no switcher is mounted, no listener attached and the default pill rail
+// renders exactly as before.
+const RAIL_VARIANTS = [
+  { id: "default", label: "Default · Pill rail" },
+  { id: "c0", label: "C0 · Icon strip" },
+  { id: "c1", label: "C1 · Labelled tab-bar" },
+  { id: "c2", label: "C2 · Icon strip + peek card" },
+  { id: "c3", label: "C3 · Press and slide" },
+  { id: "c4", label: "C4 · Tab-bar + peek card" },
+];
+const RAIL_VARIANT_STORAGE_KEY = "ff-rail-variant";
+
+// ?rail=<id> picks a variant and is remembered for the tab session; ?rail=default forgets it (and so
+// hides the switcher). Read once at load, before the router rewrites the address bar.
+function resolveRailExperiment() {
+  const off = { enabled: false, id: "default" };
+  if (!isRailExperimentHost(window.location && window.location.hostname)) return off;
+  const known = (value) => RAIL_VARIANTS.some((variant) => variant.id === value);
+  let param = "";
+  try { param = (new URLSearchParams(window.location.search).get("rail") || "").toLowerCase(); } catch { /* no query */ }
+  let stored = "";
+  try {
+    if (param === "default") window.sessionStorage.removeItem(RAIL_VARIANT_STORAGE_KEY);
+    else if (known(param)) window.sessionStorage.setItem(RAIL_VARIANT_STORAGE_KEY, param);
+    stored = window.sessionStorage.getItem(RAIL_VARIANT_STORAGE_KEY) || "";
+  } catch { /* storage blocked: the param still applies to this load */ }
+  if (param === "default") return off;
+  const id = known(param) ? param : (known(stored) ? stored : "");
+  return id ? { enabled: true, id } : off;
+}
+
+const railExp = {
+  ...resolveRailExperiment(),
+  labelsOpen: false, // C0: the full wrapped pill grid instead of the strip
+  compact: false, // C1/C4: labels folded away while the list is scrolled down
+  peek: null, // C2/C4: group key whose card is open
+  lastKey: null, // the group last tapped, named in the caption
+  focusSel: null, // control to refocus after the rail is rebuilt (keyboard use)
+  focusAt: 0,
+  freezeUntil: 0, // scroll events right after a height change are the layout settling, not the reader
+};
+const railScroll = { lastTop: 0, run: 0 };
+
+// Variants only replace the group-level rail; a /nearby/<slug> subcategory rail stays today's.
+function railVariantActive() {
+  return railExp.enabled && railExp.id !== "default" && !nearbyRailGroup();
+}
+
+function railNav() {
+  return els.inspectorBody ? els.inspectorBody.querySelector("nav.filter-rail") : null;
+}
+
+function railVariantCaption(items, active) {
+  const last = items.find((item) => item.key === railExp.lastKey);
+  if (last && railExp.id !== "c3") {
+    const shown = last.filterKeys.filter((key) => active.has(key)).length;
+    return `${last.label} · ${shown} of ${last.filterKeys.length} shown`;
+  }
+  switch (railExp.id) {
+    case "c0": return "Tap an icon to show or hide a category";
+    case "c2": return railExp.peek ? "" : "Tap an icon to show or hide it, and see what's inside";
+    case "c3": return "Tap to show or hide · press and slide to read the names";
+    case "c4": return railExp.peek ? "" : "Tap a category to show or hide it, and see what's inside";
+    default: return "Tap a category to show or hide it";
+  }
+}
+
+function railIconButtonHtml(item, shown, { labelled, peekOpen, hold }) {
+  const on = railItemIsActive(item);
+  const name = `${item.label}: ${shown} of ${item.filterKeys.length} categories shown`;
+  const title = hold ? ` title="Hold to choose ${escapeHtml(item.label)} categories"` : "";
+  return `<button class="rail-ico${on ? " is-on" : ""}${peekOpen ? " is-peek" : ""}" type="button" data-rail-key="${item.key}" aria-pressed="${on}" aria-label="${escapeHtml(name)}"${title}>` +
+    `<span class="rail-ico-disc">${appIconHtml(item.icon)}${on ? `<span class="rail-ico-n" aria-hidden="true">${shown}</span>` : ""}</span>` +
+    (labelled ? `<span class="rail-ico-lbl" aria-hidden="true">${escapeHtml(item.label)}</span>` : "") +
+    (peekOpen ? `<span class="rail-ico-dot" aria-hidden="true"></span>` : "") +
+    `</button>`;
+}
+
+function railPeekHtml(item) {
+  const group = FILTER_GROUPS_BY_KEY.get(item.key);
+  if (!group) return "";
+  const active = new Set(state.overviewFilters);
+  const shown = group.subfilters.filter((subfilter) => active.has(subfilter.key)).length;
+  const chips = group.subfilters.map((subfilter) => {
+    const on = active.has(subfilter.key);
+    return `<button class="rail-chip${on ? " is-on" : ""}" type="button" data-rail-sub="${subfilter.key}" aria-pressed="${on}">${escapeHtml(subfilter.label)}</button>`;
+  }).join("");
+  return `<div class="rail-peek" role="group" aria-label="${escapeHtml(item.label)} categories" data-rail-peek="${item.key}">` +
+    `<div class="rail-peek-head">${appIconHtml(item.icon)}<b>${escapeHtml(item.label)}</b>` +
+    `<span class="rail-peek-count" aria-live="polite">${shown} of ${group.subfilters.length} shown</span>` +
+    `<button class="rail-peek-x" type="button" data-rail-act="peek-close" aria-label="Close ${escapeHtml(item.label)} categories">×</button></div>` +
+    `<div class="rail-peek-chips">${chips}</div></div>`;
+}
+
+function railVariantHtml() {
+  const id = railExp.id;
+  const labelled = id === "c1" || id === "c4";
+  const peeks = id === "c2" || id === "c4";
+  const items = railItems();
+  const active = new Set(state.overviewFilters);
+  const classes = ["filter-rail", "rail-exp", `rail-exp--${id}`];
+  if (labelled && railExp.compact) classes.push("is-compact");
+  if (id === "c0" && railExp.labelsOpen) classes.push("is-labels");
+  const wrap = (inner) => `<nav class="${classes.join(" ")}" aria-label="Filter nearby places" data-rail-variant="${id}">${inner}</nav>`;
+  if (id === "c0" && railExp.labelsOpen) {
+    return wrap(`<div class="rail-pills rail-pills--wrap">${railPillsHtml()}</div>` +
+      `<div class="rail-meta"><span></span><button class="rail-link" type="button" data-rail-act="labels" aria-expanded="true">Hide labels ▲</button></div>`);
+  }
+  const buttons = items.map((item) => {
+    const shown = item.filterKeys.filter((key) => active.has(key)).length;
+    return railIconButtonHtml(item, shown, { labelled, peekOpen: peeks && railExp.peek === item.key, hold: id !== "c3" });
+  }).join("");
+  const strip = id === "c3"
+    ? `<div class="rail-scrub"><div class="rail-bubble" hidden aria-hidden="true"></div><div class="rail-strip">${buttons}</div></div>`
+    : `<div class="rail-strip">${buttons}</div>`;
+  const peekItem = peeks ? items.find((item) => item.key === railExp.peek) : null;
+  const allOn = railSelection().length === 0;
+  const labelsLink = id === "c0" ? `<button class="rail-link" type="button" data-rail-act="labels" aria-expanded="false">Labels ▼</button>` : "";
+  const everything = `<button class="rail-link rail-link--all${allOn ? " is-on" : ""}" type="button" data-rail-key="all-nearby" aria-pressed="${allOn}">Everything</button>`;
+  return wrap(`${strip}${peekItem ? railPeekHtml(peekItem) : ""}` +
+    `<div class="rail-meta"><span class="rail-caption" aria-live="polite">${escapeHtml(railVariantCaption(items, active))}</span><span class="rail-meta-actions">${labelsLink}${everything}</span></div>`);
+}
+
+function railVariantSelectorFor(element) {
+  if (!element || !element.closest || !element.closest(".rail-exp")) return null;
+  if (element.dataset.railKey) return `[data-rail-key="${element.dataset.railKey}"]`;
+  if (element.dataset.railSub) return `[data-rail-sub="${element.dataset.railSub}"]`;
+  if (element.dataset.railAct) return `[data-rail-act="${element.dataset.railAct}"]`;
+  return null;
+}
+
+// A rebuilt rail drops the focused control; put focus back on its twin so keyboard use can carry on.
+function railVariantRememberFocus() {
+  railExp.focusSel = railVariantSelectorFor(document.activeElement);
+  railExp.focusAt = performance.now();
+}
+
+function railVariantAfterRender() {
+  const selector = railExp.focusSel;
+  railExp.focusSel = null;
+  if (!selector || performance.now() - railExp.focusAt > 1500) return;
+  const focused = document.activeElement;
+  if (focused && focused !== document.body && focused.isConnected) return;
+  const target = els.inspectorBody && els.inspectorBody.querySelector(`.rail-exp ${selector}`);
+  if (target) target.focus({ preventScroll: true });
+}
+
+function railVariantNoteTap(key) {
+  railVariantRememberFocus();
+  if (key === "all-nearby") { railExp.lastKey = null; return; }
+  railExp.lastKey = key;
+  if (railExp.id === "c2" || railExp.id === "c4") railExp.peek = key;
+}
+
+// A tap that saved no new set leaves nothing to re-render, but the card must still open.
+function railVariantEnsurePeek() {
+  if (railExp.id !== "c2" && railExp.id !== "c4") return;
+  const nav = railNav();
+  if (!nav) return;
+  const open = nav.querySelector("[data-rail-peek]");
+  if ((open ? open.dataset.railPeek : null) !== (railExp.peek || null)) repaintRailVariant();
+}
+
+// Rebuilds just the rail for a change of UI state (card, labels view, variant), not of the filter set.
+function repaintRailVariant() {
+  const nav = railNav();
+  if (!nav) return;
+  nav.outerHTML = filterRailHtml();
+  if (!_serverRenderedNearbyList) _overviewListKey = overviewListKey(overviewNearestListHtml());
+  attachNearbyRailScrollHints();
+  railVariantAfterRender();
+}
+
+function setRailVariant(id) {
+  if (!RAIL_VARIANTS.some((variant) => variant.id === id)) return;
+  railExp.id = id;
+  railExp.labelsOpen = false;
+  railExp.compact = false;
+  railExp.peek = null;
+  railExp.lastKey = null;
+  railScroll.run = 0;
+  try { window.sessionStorage.setItem(RAIL_VARIANT_STORAGE_KEY, id); } catch { /* storage blocked: lasts until reload */ }
+  const label = document.querySelector("#railSwitcher .rail-switcher-label");
+  if (label) label.textContent = RAIL_VARIANTS.find((variant) => variant.id === id).label;
+  repaintRailVariant();
+}
+
+// Chips in the peek card flip one subcategory through the same save path as a rail tap. Switching the
+// last one off selects Everything rather than saving an empty set.
+function toggleRailSubfilter(subKey) {
+  if (!FILTER_SUBFILTERS_BY_KEY.has(subKey)) return;
+  railVariantRememberFocus();
+  const current = new Set(state.overviewFilters.filter((key) => FILTER_SUBFILTERS_BY_KEY.has(key)));
+  if (current.has(subKey)) current.delete(subKey); else current.add(subKey);
+  let next = Array.from(current);
+  if (next.length === 0) next = Array.from(ALL_OVERVIEW_FILTER_KEYS);
+  state.nearbyRailGroupKey = null;
+  if (typeof navigator.vibrate === "function") navigator.vibrate(8);
+  saveFilterSet(next, { railTap: true });
+}
+
+function closeRailPeek({ refocus = true } = {}) {
+  const key = railExp.peek;
+  if (!key) return;
+  railExp.peek = null;
+  if (refocus) {
+    railExp.focusSel = `[data-rail-key="${key}"]`;
+    railExp.focusAt = performance.now();
+  }
+  repaintRailVariant();
+}
+
+// Clicks on the experiment's own controls (the group icons and Everything go through toggleRailFilter).
+function handleRailVariantClick(control) {
+  if (control.dataset.railSub) { toggleRailSubfilter(control.dataset.railSub); return; }
+  if (control.dataset.railAct === "peek-close") { closeRailPeek(); return; }
+  if (control.dataset.railAct === "labels") {
+    railVariantRememberFocus();
+    railExp.labelsOpen = !railExp.labelsOpen;
+    repaintRailVariant();
+  }
+}
+
+function setRailCompact(compact, scroller) {
+  const nav = railNav();
+  railExp.compact = compact;
+  if (nav) nav.classList.toggle("is-compact", compact);
+  railExp.freezeUntil = performance.now() + 350;
+  railScroll.run = 0;
+  railScroll.lastTop = scroller.scrollTop;
+}
+
+// The list scrolling down folds the labels away (C1/C4) and closes the peek card (C2/C4). Hysteresis: it
+// takes a deliberate run of scrolling to change, and the frames right after a change are ignored, so the
+// height change itself cannot be read as the reader scrolling back.
+function railVariantOnScroll(scroller) {
+  const top = scroller.scrollTop;
+  const delta = top - railScroll.lastTop;
+  railScroll.lastTop = top;
+  if (!railVariantActive() || performance.now() < railExp.freezeUntil) { railScroll.run = 0; return; }
+  if (delta !== 0 && Math.sign(delta) !== Math.sign(railScroll.run)) railScroll.run = 0;
+  railScroll.run += delta;
+  if (railExp.peek && railScroll.run > 12 && top > 40) {
+    railExp.freezeUntil = performance.now() + 350;
+    closeRailPeek({ refocus: false });
+    railScroll.run = 0;
+    railScroll.lastTop = scroller.scrollTop;
+    return;
+  }
+  if (railExp.id !== "c1" && railExp.id !== "c4") return;
+  if (!railExp.compact && railScroll.run > 24 && top > 80) setRailCompact(true, scroller);
+  else if (railExp.compact && (railScroll.run < -24 || top < 8)) setRailCompact(false, scroller);
+}
+
+// C3: press the strip and slide to read each name; a plain tap still toggles (through the ordinary click).
+function setupRailScrubber() {
+  const scrub = { down: false, startX: 0, moved: false, current: null, suppressClick: false };
+  const strip = (target) => (target && target.closest ? target.closest(".rail-exp--c3 .rail-scrub") : null);
+  const nearest = (wrap, x) => {
+    let best = null;
+    let bestDistance = Infinity;
+    wrap.querySelectorAll(".rail-strip button[data-rail-key]").forEach((button) => {
+      const rect = button.getBoundingClientRect();
+      const distance = Math.abs(x - (rect.left + rect.width / 2));
+      if (distance < bestDistance) { bestDistance = distance; best = button; }
+    });
+    return best;
+  };
+  const show = (wrap, button) => {
+    const items = railItems();
+    const item = items.find((candidate) => candidate.key === button.dataset.railKey);
+    if (!item) return;
+    const active = new Set(state.overviewFilters);
+    const shown = item.filterKeys.filter((key) => active.has(key)).length;
+    const bubble = wrap.querySelector(".rail-bubble");
+    bubble.textContent = `${item.label} · ${shown > 0 ? `${shown}/${item.filterKeys.length} shown` : "off"}`;
+    bubble.hidden = false;
+    // Fixed, so the scroller's clip does not cut it off above the rail. The sheet is transformed, so
+    // "fixed" is measured from the sheet's corner: find that corner, then place the bubble from it.
+    bubble.style.left = "0px";
+    bubble.style.top = "0px";
+    const home = bubble.getBoundingClientRect();
+    const rect = button.getBoundingClientRect();
+    const half = bubble.offsetWidth / 2;
+    const originX = home.left + half;
+    const centreX = clamp(rect.left + rect.width / 2, half + 6, window.innerWidth - half - 6);
+    bubble.style.left = `${centreX - originX}px`;
+    bubble.style.top = `${Math.max(4, rect.top - bubble.offsetHeight - 6) - home.top}px`;
+    button.parentElement.querySelectorAll(".is-scrub").forEach((other) => other.classList.remove("is-scrub"));
+    button.classList.add("is-scrub");
+    scrub.current = button;
+  };
+  const hide = () => {
+    document.querySelectorAll(".rail-exp--c3 .rail-bubble").forEach((bubble) => { bubble.hidden = true; });
+    document.querySelectorAll(".rail-exp--c3 .is-scrub").forEach((button) => button.classList.remove("is-scrub"));
+  };
+  els.inspectorBody.addEventListener("pointerdown", (event) => {
+    const wrap = strip(event.target);
+    if (!wrap || event.button > 0) return;
+    scrub.down = true;
+    scrub.moved = false;
+    scrub.suppressClick = false;
+    scrub.startX = event.clientX;
+    const button = nearest(wrap, event.clientX);
+    if (button) show(wrap, button);
+  });
+  els.inspectorBody.addEventListener("pointermove", (event) => {
+    if (!scrub.down) return;
+    const wrap = strip(event.target);
+    if (!wrap) return;
+    if (Math.abs(event.clientX - scrub.startX) > 8) scrub.moved = true;
+    const button = nearest(wrap, event.clientX);
+    if (button && button !== scrub.current) show(wrap, button);
+  });
+  const end = () => {
+    if (!scrub.down) return;
+    scrub.down = false;
+    scrub.suppressClick = scrub.moved;
+    hide();
+  };
+  window.addEventListener("pointerup", end);
+  window.addEventListener("pointercancel", end);
+  // Releasing after a slide must toggle nothing. A keyboard click (detail 0) is never part of a slide.
+  els.inspectorBody.addEventListener("click", (event) => {
+    if (!scrub.suppressClick || event.detail === 0 || !strip(event.target)) return;
+    scrub.suppressClick = false;
+    event.stopPropagation();
+    event.preventDefault();
+  }, true);
+}
+
+// The floating switcher that cycles the variants. Mounted only where the experiment is honoured, and
+// only once a variant was asked for, so a plain visit to a preview shows nothing extra.
+function mountRailSwitcher() {
+  if (!railExp.enabled || document.getElementById("railSwitcher")) return;
+  const current = RAIL_VARIANTS.find((variant) => variant.id === railExp.id);
+  const switcher = document.createElement("div");
+  switcher.id = "railSwitcher";
+  switcher.className = "rail-switcher";
+  switcher.setAttribute("role", "group");
+  switcher.setAttribute("aria-label", "Nearby rail experiment");
+  switcher.innerHTML = `<button type="button" data-rail-switch="-1" aria-label="Previous rail variant">←</button>` +
+    `<span class="rail-switcher-label" aria-live="polite">${escapeHtml(current.label)}</span>` +
+    `<button type="button" data-rail-switch="1" aria-label="Next rail variant">→</button>`;
+  switcher.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-rail-switch]");
+    if (!button) return;
+    const index = RAIL_VARIANTS.findIndex((variant) => variant.id === railExp.id);
+    const step = Number(button.dataset.railSwitch);
+    setRailVariant(RAIL_VARIANTS[(index + step + RAIL_VARIANTS.length) % RAIL_VARIANTS.length].id);
+  });
+  document.body.appendChild(switcher);
+}
+
+function setupRailVariants() {
+  if (!railExp.enabled) return;
+  mountRailSwitcher();
+  const scroller = els.inspector && els.inspector.querySelector(".inspector-scroll");
+  if (scroller) scroller.addEventListener("scroll", () => railVariantOnScroll(scroller), { passive: true });
+  els.inspectorBody.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !railExp.peek || !event.target.closest || !event.target.closest(".rail-exp")) return;
+    event.preventDefault();
+    event.stopPropagation();
+    closeRailPeek();
+  });
+  setupRailScrubber();
+}
+
 boot();
 
 // Snaps the camera onto the walking-radius circle around state.userLocation, pauses on it, then
@@ -3476,6 +3854,15 @@ function railPillGroupKey(key) {
 // see how much of the group they have chosen without opening it. A subcategory pill is one
 // category, so it keeps the plain tick.
 function filterRailHtml() {
+  if (railVariantActive()) return railVariantHtml();
+  return `<nav class="filter-rail" aria-label="Filter nearby places">` +
+    `<div class="rail-pills">${railPillsHtml()}</div>` +
+    `</nav>`;
+}
+
+// The pill row: one pill per rail item, then Everything. Shared by today's rail and the experiment's
+// "labels" view (C0), so both read the same.
+function railPillsHtml() {
   const allOn = railSelection().length === 0;
   const allStatus = `<span class="rail-check" aria-hidden="true">${allOn ? "✓" : ""}</span>`;
   const allPill = `<button class="rail-pill rail-pill--all${allOn ? " is-on" : ""}" type="button" data-rail-key="all-nearby" aria-pressed="${allOn}">${appIconHtml("nearby")}<span>Everything</span>${allStatus}</button>`;
@@ -3497,9 +3884,7 @@ function filterRailHtml() {
     const status = `<span class="rail-check" aria-hidden="true">${on ? "✓" : ""}</span>`;
     return `<button class="rail-pill${on ? " is-on" : ""}" type="button" data-rail-key="${item.key}" aria-pressed="${on}">${appIconHtml(item.icon)}<span>${escapeHtml(item.label)}</span>${status}</button>`;
   }).join("");
-  return `<nav class="filter-rail" aria-label="Filter nearby places">` +
-    `<div class="rail-pills">${pills}${allPill}</div>` +
-    `</nav>`;
+  return `${pills}${allPill}`;
 }
 
 // Where the address bar points after a rail pick: plain /nearby. A pick saves the filter set, so there is
@@ -3541,6 +3926,7 @@ function applyStagedFilterSet(stagedFilters) {
 }
 
 function toggleRailFilter(key) {
+  if (railVariantActive()) railVariantNoteTap(key);
   if (key === "all-nearby") {
     if (typeof navigator.vibrate === "function") navigator.vibrate(8);
     const displayedGroup = nearbyRailGroup();
@@ -3573,6 +3959,7 @@ function toggleRailFilter(key) {
   if (next.length === 0) next = Array.from(ALL_OVERVIEW_FILTER_KEYS);
   if (typeof navigator.vibrate === "function") navigator.vibrate(8);
   saveFilterSet(next, { railTap: true });
+  if (railVariantActive()) railVariantEnsurePeek();
 }
 
 function overviewCategoryContentHtml(content) {

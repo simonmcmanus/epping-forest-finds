@@ -466,6 +466,7 @@ globalThis.__forestFindsTest = {
   performance,
   formatDistance,
   escapeHtml,
+  isRailExperimentHost,
   loadJsonWithin,
   fetchMapData,
   requestPersistentStorage,
@@ -6356,6 +6357,15 @@ test("an event whose coordinates are blank is left off the map rather than place
     ],
   };
   assert.deepEqual(app.normalizeEventLocations(data, now).map((e) => e.id), ["real"]);
+});
+
+test("the Nearby rail experiment switch is honoured on local and preview hosts only, never on production or look-alikes", () => {
+  for (const host of ["localhost", "127.0.0.1", "deploy-preview-12--epping-forest.netlify.app", "branch--epping-forest.netlify.app", "Claude-Foo--EPPING-FOREST.netlify.app"]) {
+    assert.equal(app.isRailExperimentHost(host), true, `${host} may use the experiment`);
+  }
+  for (const host of ["www.eppingforestfinds.uk", "eppingforestfinds.uk", "epping-forest.netlify.app", "epping-forest.netlify.app.evil.com", "xx--epping-forest.netlify.app.evil.com", "--epping-forest.netlify.app", "localhost.evil.com", "", undefined, null]) {
+    assert.equal(app.isRailExperimentHost(host), false, `${host} must not use the experiment`);
+  }
 });
 
 test("escaping a missing value for HTML shows nothing, not the word undefined or null", () => {

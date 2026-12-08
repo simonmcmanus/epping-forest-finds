@@ -4075,3 +4075,339 @@ body.nearby-missing-open { overflow: hidden; }
 .community-points-chip.is-zero .community-points-star,
 .community-points-big.is-zero .community-points-big-star,
 .community-find-total.is-zero .community-find-total-star { fill: currentColor; fill-opacity: 0.2; }
+
+/* ---- EXPERIMENT (temporary, preview/local only): Nearby rail variants C0-C4 --------------------
+   Delete with js/app.js "EXPERIMENT" section once a variant is chosen (spec-data-rendering.md
+   "Nearby rail variants (temporary experiment)"). Keeps .filter-rail's sticky band, border and
+   background; only the content differs. */
+.filter-rail.rail-exp {
+  display: block;
+  padding: 6px 6px 0;
+}
+
+.rail-strip {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(44px, 1fr));
+  align-items: start;
+  touch-action: pan-y;
+}
+
+.rail-ico {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  position: relative;
+  min-width: 0;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #5b6657;
+  font: inherit;
+  cursor: pointer;
+  touch-action: pan-y;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.rail-ico-disc {
+  position: relative;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 40px;
+  height: 40px;
+  border: 1.5px solid #cdd5cb;
+  border-radius: 50%;
+  background: #fff;
+  transition: width 200ms ease, height 200ms ease, background-color 160ms ease, border-color 160ms ease;
+}
+
+.rail-ico .app-icon {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  opacity: 0.45;
+  filter: grayscale(0.6);
+  transition: width 200ms ease, height 200ms ease;
+}
+
+.rail-ico.is-on .rail-ico-disc {
+  border-color: var(--forest);
+  background: #eaf1e8;
+}
+
+.rail-ico.is-on .app-icon {
+  opacity: 1;
+  filter: none;
+}
+
+.rail-ico.is-scrub .rail-ico-disc {
+  box-shadow: 0 0 0 3px rgba(42, 84, 53, 0.25);
+}
+
+.rail-ico-n {
+  position: absolute;
+  top: -4px;
+  right: -5px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: var(--tree);
+  color: #fff;
+  font-size: 0.625rem;
+  font-weight: 700;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.rail-ico-lbl {
+  max-height: 14px;
+  overflow: hidden;
+  font-size: 10.5px;
+  line-height: 1.1;
+  white-space: nowrap;
+  transition: max-height 200ms ease, opacity 200ms ease;
+}
+
+.rail-ico.is-on .rail-ico-lbl {
+  color: #1f2a1f;
+  font-weight: 650;
+}
+
+/* The open peek card's icon carries a small bar under it. */
+.rail-ico-dot {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: 14px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--tree);
+  transform: translateX(-50%);
+}
+
+/* C1 / C4 scrolled down: labels fade, the strip becomes a compact icon row. */
+.rail-exp.is-compact .rail-ico-lbl {
+  max-height: 0;
+  opacity: 0;
+}
+
+.rail-exp.is-compact .rail-ico {
+  gap: 0;
+}
+
+.rail-exp.is-compact .rail-ico-disc {
+  width: 34px;
+  height: 34px;
+}
+
+.rail-exp.is-compact .rail-ico .app-icon {
+  width: 20px;
+  height: 20px;
+}
+
+.rail-exp.is-compact .rail-caption {
+  display: none;
+}
+
+.rail-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 34px;
+  padding: 0 6px;
+  color: #5b6657;
+  font-size: 0.78rem;
+}
+
+.rail-exp.is-compact .rail-meta {
+  min-height: 26px;
+}
+
+.rail-caption {
+  min-width: 0;
+  font-size: 0.74rem;
+  line-height: 1.15;
+}
+
+.rail-meta-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  margin-left: auto;
+}
+
+/* The link looks small but keeps a 44px tall touch target; the negative margins spend it on the rows
+   above and below rather than on the rail's height. */
+.rail-link {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 44px;
+  margin: -5px 0;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  color: var(--tree);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-color: rgba(42, 84, 53, 0.35);
+  text-underline-offset: 3px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.rail-exp.is-compact .rail-link {
+  margin: -9px 0;
+}
+
+.rail-link--all.is-on {
+  color: #45525d;
+  text-decoration-style: dotted;
+}
+
+/* C0 "Labels": the full wrapped pill grid. */
+.rail-pills.rail-pills--wrap {
+  flex-wrap: wrap;
+  overflow: visible;
+  padding: 4px 6px;
+}
+
+/* C2 / C4 peek card. */
+.rail-peek {
+  margin: 0 6px 2px;
+  padding: 2px 10px 10px;
+  border: 1.5px solid #c5d3c2;
+  border-radius: 14px;
+  background: #fff;
+}
+
+.rail-peek-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rail-peek-head .app-icon {
+  width: 22px;
+  height: 22px;
+}
+
+.rail-peek-head b {
+  font-size: 0.9rem;
+}
+
+.rail-peek-count {
+  flex: 1;
+  color: #5b6657;
+  font-size: 0.78rem;
+}
+
+.rail-peek-x {
+  width: 44px;
+  height: 44px;
+  margin-right: -10px;
+  border: 0;
+  background: radial-gradient(circle, #eef0f3 13px, transparent 14px);
+  color: inherit;
+  font: inherit;
+  font-size: 1.1rem;
+  cursor: pointer;
+}
+
+.rail-peek-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.rail-chip {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1.5px solid #cdd5cb;
+  border-radius: 999px;
+  background: #fff;
+  color: #5b6657;
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.rail-chip.is-on {
+  border-color: var(--forest);
+  background: #eaf1e8;
+  color: #1f2a1f;
+  font-weight: 650;
+}
+
+/* C3 name bubble: fixed so the sheet's clip does not cut it off above the strip. */
+.rail-bubble {
+  position: fixed;
+  z-index: 20;
+  padding: 5px 10px;
+  border-radius: 10px;
+  background: #1f2a1f;
+  color: #fff;
+  font-size: 0.78rem;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translateX(-50%);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.3);
+}
+
+.rail-bubble[hidden] {
+  display: none;
+}
+
+/* The experiment switcher: bottom-centre above the bottom nav, visibly not part of the product. */
+.rail-switcher {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--safe-bottom, 0px) + var(--nav-bar-h) + 24px);
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px;
+  border: 2px dashed #ffd24a;
+  border-radius: 999px;
+  background: #1b1b1b;
+  color: #fff;
+  font-size: 0.78rem;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.4);
+  transform: translateX(-50%);
+}
+
+.rail-switcher button {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: #3a3a3a;
+  color: #fff;
+  font: inherit;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.rail-switcher-label {
+  min-width: 170px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rail-ico-disc,
+  .rail-ico .app-icon,
+  .rail-ico-lbl {
+    transition: none;
+  }
+}
