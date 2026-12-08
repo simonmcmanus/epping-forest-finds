@@ -847,6 +847,7 @@ globalThis.__forestFindsTest = {
   ensureUserAndSelectionVisible,
   refitSelectionAfterRoutingGraphReady,
   settingsFormHtml,
+  settingsAccountHtml,
   submitReportForm,
   submitLocationIssueReport,
   submitNearbyMissingReport,
@@ -7187,6 +7188,51 @@ test("settings form's walking-time value is hidden from assistive tech in favour
   assertHasElement(html, 'span.walk-radius-value#settingsWalkMinsValue[aria-hidden="true"]', "the visible '5 min' label should not be read out separately from the slider itself");
   assertElementText(html, "#settingsWalkMinsValue", "5 min");
   assertHasElement(html, '[aria-valuetext="5 min"]', "the range input should carry the same value as its own aria-valuetext");
+});
+
+test("settings form never opens with the floor note showing, even with the radius already at its floor", () => {
+  resetData(app);
+  app.state.userLocation = null;
+  const floor = app.ceilWalkingMinutes(app.walkingRadiusFloorMinutes(app.state.userLocation));
+  app.state.walkingDistanceMinutes = floor;
+  const html = app.settingsFormHtml();
+  assertHasElement(html, "p#settingsWalkMinsFloorNote[hidden]", "the note answers the person's own move to the floor, so it starts hidden");
+});
+
+test("settings Your access shows the sign-up link only to someone who is not invited", () => {
+  const saved = app.localStorage.getItem("ff-features-v1");
+  try {
+    app.localStorage.setItem("ff-features-v1", JSON.stringify({ community: false }));
+    let html = app.settingsAccountHtml({ signedIn: false });
+    assertHasElement(html, 'a#settingsSignup[href="/#signup"]', "not invited: the sign-up link is offered");
+    assertHasElement(html, "a#settingsSignIn", "not invited: already-invited people can still sign in");
+    assertShowsText(html, "Already have access?");
+
+    app.localStorage.setItem("ff-features-v1", JSON.stringify({ community: true }));
+    html = app.settingsAccountHtml({ signedIn: false });
+    assert.equal(html.includes("settingsSignup"), false, "a beta member is never asked to sign up");
+    assertHasElement(html, "a#settingsSignIn");
+    assertShowsText(html, "You have early access to Community.");
+
+    html = app.settingsAccountHtml({ signedIn: true, name: "Sam" });
+    assert.equal(html.includes("settingsSignup"), false, "signed in: no sign-up link");
+    assertHasElement(html, "a#settingsSignOut");
+    assertShowsText(html, "You have early access to Community.");
+
+    app.localStorage.setItem("ff-features-v1", JSON.stringify({ community: false }));
+    html = app.settingsAccountHtml({ signedIn: true, name: "Sam" });
+    assert.equal(html.includes("early access to Community"), false, "signed in without the feature does not claim early access");
+  } finally {
+    if (saved === null) app.localStorage.removeItem("ff-features-v1"); else app.localStorage.setItem("ff-features-v1", saved);
+  }
+});
+
+test("settings form keeps the Tester ID with the refresh buttons inside the closed Troubleshooting disclosure", () => {
+  const html = app.settingsFormHtml();
+  assertHasElement(html, "details#settingsTroubleshooting.settings-troubleshooting #testerIdDisplay");
+  assertHasElement(html, "details#settingsTroubleshooting #refreshDataButton");
+  assert.equal(/<details[^>]*settingsTroubleshooting[^>]*\sopen/.test(html), false, "closed by default");
+  assert.equal(html.includes("Simon to try"), false);
 });
 
 test("settings form's floor note is an aria-live region, so hitting the floor is announced", () => {
