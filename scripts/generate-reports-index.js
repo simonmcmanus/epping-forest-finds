@@ -243,7 +243,7 @@ function buildIndexHtml(files) {
     ${body}
   </section>
   <aside class="note">
-    <p>Sign up to get access to the community features. Weekly Ledger updates are optional.</p>
+    <p>The map is invite-only for now. Join the waitlist to hear when there’s room for you, plus weekly Ledger updates.</p>
     <a class="app-cta" href="${SITE_ORIGIN}/#signup">Keep me in the loop →</a>
   </aside>
 </main>
