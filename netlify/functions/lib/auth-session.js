@@ -92,6 +92,9 @@ const clearStateCookie = (secure = true) => cookie(STATE_COOKIE, "", 0, secure);
 // How a merge ended (merged | same | failed), for the page to show once. Not HttpOnly on purpose: the page reads
 // it and clears it. It holds no identity, only the outcome word.
 const mergeResultCookie = (outcome, secure = true) => `ff_merge_result=${outcome}; Path=/;${secure ? " Secure;" : ""} SameSite=Lax; Max-Age=120`;
+// Set when a sign-in did not finish, so the page it returns to can say so once. Not HttpOnly on purpose: the app
+// reads it and clears it. It holds only the word "failed".
+const signinResultCookie = (outcome, secure = true) => `ff_signin_result=${outcome}; Path=/;${secure ? " Secure;" : ""} SameSite=Lax; Max-Age=300`;
 const readState = (event, key) => verify(parseCookies(header(event, "cookie"))[STATE_COOKIE], key);
 
 // Providers return the email address as `name` for email logins; never show or store it.
@@ -112,6 +115,7 @@ module.exports = {
   safePicture,
   SESSION_MS,
   mergeResultCookie,
+  signinResultCookie,
   authConfig,
   sign,
   verify,

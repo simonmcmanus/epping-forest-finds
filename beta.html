@@ -106,6 +106,14 @@ h1 {
 #message:focus { outline: none; }
 .joined #message { font-weight: 600; }
 .actions:empty { display: none; }
+.about { margin: 16px 0 0; font-size: .9375rem; color: var(--muted); text-align: center; }
+.about[hidden] { display: none; }
+.about p { margin: 0 0 10px; overflow-wrap: anywhere; }
+.about p:last-child { margin-bottom: 0; }
+.about a { color: var(--accent); }
+.about a:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.actions:not(:empty) + .about { margin-top: 12px; }
+.eyebrow[hidden] { display: none; }
 .btn {
   display: inline-flex;
   align-items: center;
@@ -152,12 +160,18 @@ h1 {
       </svg>
       <img class="brand-mark" src="/assets/home/map-icons/oak.png" alt="" width="64" height="64">
     </div>
-    <p class="eyebrow">You’re invited</p>
+    <p class="eyebrow" id="eyebrow">You’re invited</p>
     <h1>Epping Forest Finds beta</h1>
   </header>
   <div class="card">
     <p id="message" role="status" aria-live="polite" tabindex="-1"></p>
     <div class="actions" id="actions"></div>
+    <div class="about" id="about" hidden>
+      <p>You'll go to our sign-in page (Auth0) and come straight back here.</p>
+      <p>The beta adds Community: star finds, see what others have spotted and earn points as you explore the forest.</p>
+      <p>Sign in with a social account or an email address, whichever you'll use on your phone. Use the same account every time.</p>
+      <p>We keep a scrambled version of your account ID and your display name to link your stars and points across devices. We never see your password or email address. <a href="/terms.html">Privacy details</a></p>
+    </div>
     <noscript><p>This page needs JavaScript to sign you in. Please turn it on, or contact the person who sent you the link.</p></noscript>
   </div>
 </main>
@@ -165,13 +179,17 @@ h1 {
 (function () {
   var messageEl = document.getElementById("message");
   var actionsEl = document.getElementById("actions");
+  var eyebrowEl = document.getElementById("eyebrow");
+  var aboutEl = document.getElementById("about");
   var code = (location.pathname.split("/")[2] || "").toLowerCase();
 
   function say(text, isError) {
     messageEl.textContent = text;
     messageEl.className = isError ? "is-error" : "";
+    // "You're invited" belongs to the invite, sign-in and joining states, not to a refusal or a failure.
+    eyebrowEl.hidden = !!isError;
   }
-  function clearActions() { actionsEl.textContent = ""; }
+  function clearActions() { actionsEl.textContent = ""; aboutEl.hidden = true; }
   function addRetry(onClick) {
     var b = document.createElement("button");
     b.type = "button";
@@ -181,7 +199,8 @@ h1 {
     actionsEl.appendChild(b);
   }
   var NEXT_NEW = " Ask whoever sent you the link for a new one.";
-  var NEXT_USED = " Ask whoever sent you the link for a new one, or sign in with the account you used first. If you already joined with this account, you're in.";
+  var NEXT_USED = " It may have been claimed by a different account. Sign in with the account you used first, or ask whoever sent you the link for a new one.";
+  var LOGIN = "/api/auth/login?return=/beta/" + code;
   function addLink(href, text) {
     var a = document.createElement("a");
     a.className = "btn";
@@ -192,7 +211,18 @@ h1 {
   function showSignIn() {
     clearActions();
     say("Your invite is ready. Sign in to claim it.", false);
-    addLink("/api/auth/login?return=/beta/" + code, "Sign in to join the beta");
+    addLink(LOGIN, "Sign in to join the beta");
+    aboutEl.hidden = false;
+  }
+  function showSignInFailed() {
+    clearActions();
+    say("Sign-in didn't finish, so you haven't joined yet. Your invite is still waiting.", true);
+    addLink(LOGIN, "Try signing in again");
+  }
+  function showSignInUnavailable() {
+    clearActions();
+    say("Sign-in isn't available right now, so you can't join yet. Your invite will still work later \u2014 try again soon.", true);
+    addLink(LOGIN, "Try again");
   }
   function retry(fn) {
     return function () {
@@ -212,6 +242,8 @@ h1 {
       if (res.ok) {
         document.body.classList.add("joined");
         say("Opening Nearby…", false);
+        // Tells the app to show its one-time welcome. Only a fresh join, not a member who was already in.
+        try { localStorage.setItem("ff-beta-welcome-v1", "pending"); } catch (e) {}
         location.replace("/nearby");
         return null;
       }
@@ -226,7 +258,6 @@ h1 {
         }
         if (res.status === 409) {
           say((text || "That beta link has already been used.") + NEXT_USED, true);
-          addLink("/community", "Open Community");
           addLink("/api/auth/logout?return=/beta/" + code, "Use a different account");
           return;
         }
@@ -258,6 +289,11 @@ h1 {
     say("That beta link isn't valid." + NEXT_NEW, true);
     return;
   }
+  // Coming back from a sign-in that did not finish: say so, and wait for the person to choose. Nothing is redeemed.
+  var signin = new URLSearchParams(location.search).get("signin");
+  if (signin) history.replaceState(null, "", location.pathname);
+  if (signin === "failed") { showSignInFailed(); return; }
+  if (signin === "unavailable") { showSignInUnavailable(); return; }
   start();
 })();
 </script>
