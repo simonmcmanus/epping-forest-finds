@@ -4417,6 +4417,17 @@ test("the pan-reach scan falls back to the whole cap when a corner has no ground
   assert.equal(reach.longitude, 0.04512);
 });
 
+test("the pan-reach scan still covers the far ground when only some corners have none", () => {
+  resetData(app);
+  app.state.canvasLogicalWidth = 800;
+  app.state.canvasLogicalHeight = 600;
+  const here = app.projectLonLat(0.045, 51.665);
+  const far = app.projectLonLat(0.145, 51.665);
+  // The top corners look at the sky; the bottom-right corner is about 7km east of the middle.
+  const reach = app.panReachFromViewport((x, y) => (y === 0 ? { x: NaN, y: NaN } : (x === 800 && y === 600 ? far : here)));
+  assert.ok(reach.metres > 6000 && reach.metres < 8000, `the finite corner sets the reach (${reach.metres})`);
+});
+
 test("nearest list uses in-radius matches before fallback", () => {
   resetData(app);
   app.state.userLocation = makePoint(app, 0, 0);
