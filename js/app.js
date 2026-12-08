@@ -414,6 +414,7 @@ const state = {
   headingUpEntryFitPending: false, // the first heading arrived mid camera move: the first fit after it lands animates once
   selectedBasisPhase: null, // 0..1 progress of the selected camera basis toward its target (selectedBasisWeight)
   selectedBasisAt: null,
+  selectedBasisMoving: false, // the previous frame spent part of an ease (so the clock between frames is trustworthy)
   headingUpEntryFitWaitSince: null, // when the pending fit first found a camera move in flight (bounds its per-frame redraws)
   // GPS fix recorded the moment the tab was last hidden, so recoverStalledCompass can tell
   // a phone that was actually carried somewhere from one that was simply put down --
@@ -6670,6 +6671,7 @@ function headingUpEasingOut() {
 // so a reversal part-way continues from the current weight with no step. useFinalBrowseState callers (the fit's
 // destination) get the target. Nothing runs once the phase has reached the target.
 const SELECTED_BASIS_EASE_MS = HEADING_UP_ENTRY_ANIMATION_MS;
+const SELECTED_BASIS_MAX_FRAME_MS = 50;
 
 function selectedBasisTarget() {
   return selectedNavigationHeadingUpActive() ? 1 : 0;
@@ -6681,21 +6683,55 @@ function selectedBasisWeight(useFinalBrowseState = false) {
   return phase == null ? selectedBasisTarget() : headingUpEntryEase(phase);
 }
 
+// Time the move the basis accompanies has left, so the drawn basis finishes no later than it: the heading turn
+// (headingUpEntryAnim, entry or exit) and the camera tween, whichever ends last; null when neither is running (the
+// basis alone changing: a fixed rate applies).
+function selectedBasisRemainingMs(now) {
+  let remaining = 0;
+  let moving = false;
+  const anim = state.headingUpEntryAnim;
+  if (anim != null) {
+    moving = true;
+    remaining = Math.max(remaining, anim.startTime + anim.duration - now);
+  }
+  if (state.viewportAnimationTo != null) {
+    moving = true;
+    const started = state.viewportAnimationStartTime;
+    remaining = Math.max(remaining, started == null ? state.viewportAnimationDuration : started + state.viewportAnimationDuration - now);
+  }
+  return moving ? remaining : null;
+}
+
 function advanceSelectedBasis() {
   const target = selectedBasisTarget();
   const now = performance.now();
   const last = state.selectedBasisAt;
+  const wasMoving = state.selectedBasisMoving;
   state.selectedBasisAt = now;
+  state.selectedBasisMoving = false;
   const visible = typeof document === "undefined" || document.visibilityState !== "hidden";
-  if (state.selectedBasisPhase == null || last == null || !visible || prefersReducedMotion()) {
+  // Nothing draws the basis while flat, so it just takes its target (no redraws for a blend nobody sees).
+  if (state.selectedBasisPhase == null || last == null || !visible || prefersReducedMotion() || !tiltActive()) {
     state.selectedBasisPhase = target;
     return;
   }
   const phase = state.selectedBasisPhase;
   if (phase === target) return;
-  const step = Math.max(0, now - last) / SELECTED_BASIS_EASE_MS;
-  state.selectedBasisPhase = target > phase ? Math.min(target, phase + step) : Math.max(target, phase - step);
-  if (state.selectedBasisPhase !== target) requestDraw();
+  // The frame a change begins from rest has no elapsed time to spend (the clock only runs while frames do, so an idle
+  // gap would otherwise be spent in one step), and a late frame spends at most a few frames' worth.
+  const dt = wasMoving ? clamp(now - last, 0, SELECTED_BASIS_MAX_FRAME_MS) : 0;
+  // With a move to accompany, cover what is left of the distance in what is left of its time (a constant speed that
+  // lands with it); alone, a fixed rate.
+  const remaining = selectedBasisRemainingMs(now);
+  const stride = remaining == null
+    ? dt / SELECTED_BASIS_EASE_MS
+    : Math.min(1, dt / Math.max(remaining, dt, 1)) * Math.abs(target - phase);
+  const next = target > phase ? Math.min(target, phase + stride) : Math.max(target, phase - stride);
+  state.selectedBasisPhase = Math.abs(target - next) < 1e-4 ? target : next;
+  if (state.selectedBasisPhase !== target) {
+    state.selectedBasisMoving = true;
+    requestDraw();
+  }
 }
 
 // The map is drawn heading-up: the live heading is trusted, or the map is still easing back from it.

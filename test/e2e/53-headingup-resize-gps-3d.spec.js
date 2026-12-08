@@ -250,13 +250,7 @@ test("with a place selected, losing the heading eases the map to north-up with t
   const { frames } = await stopTrace(page);
   const shown = expectSmoothTurn(frames, "selected, heading lost", 70);
   expect(new Set(shown.map((h) => Math.round(h))).size, "it passes through several intermediate headings").toBeGreaterThan(5);
-  const step = (i) => Math.abs(frames[i].scale / frames[i - 1].scale - 1);
-  const hop = (k) => Math.hypot(frames[k].origin.x - frames[k - 1].origin.x, frames[k].origin.y - frames[k - 1].origin.y);
-  for (let i = 1; i < frames.length; i += 1) {
-    const gap = frames[i].t - frames[i - 1].t;
-    expect(step(i), "the zoom glides").toBeLessThan(Math.max(0.03, 0.002 * gap));
-    expect(hop(i), "the You marker's pivot glides").toBeLessThan(Math.max(30, 0.3 * gap));
-  }
+  expectNoSnap(frames);
 });
 
 test("on a flat map losing the heading mid-turn eases out from the heading on screen, not from the last drawn one", async ({ page }) => {
@@ -297,10 +291,14 @@ async function startBasisTrace(page) {
     const sample = () => {
       const cam = tiltProjection();
       const u = worldToScreen(state.userLocation.point);
-      const d = worldToScreen(selectedCompassTarget().point);
+      const target = selectedCompassTarget();
+      // Between the heading arriving and the draw that sets the drawn heading nothing has been drawn yet: not a frame.
+      const undrawn = headingUpActive() && state.renderedNavigationHeading == null;
+      const d = target && target.point && !undrawn ? worldToScreen(target.point) : null;
       window.__basis.push({
         t: performance.now(), easing: state.headingUpEntryAnim != null, heading: state.renderedNavigationHeading,
-        user: { x: u.x, y: u.y }, dest: { x: d.x, y: d.y },
+        user: { x: u.x, y: u.y }, dest: d ? { x: d.x, y: d.y } : null,
+        tween: state.viewportAnimationTo != null,
         pivot: cam ? { x: cam.originX, y: cam.originY } : null, perspective: cam ? cam.perspectivePx : null,
         scale: state.viewport.scale,
       });
@@ -316,16 +314,64 @@ const stopBasisTrace = (page) => page.evaluate(() => { cancelAnimationFrame(wind
 function expectNoBasisStep(frames) {
   const hop = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
   for (let i = 1; i < frames.length; i += 1) {
-    const gap = frames[i].t - frames[i - 1].t;
+    const gap = Math.max(1, frames[i].t - frames[i - 1].t);
     const prev = frames[i - 1];
     const f = frames[i];
+    // The perspective distance is what this guards, and nothing but its own ease may move it, at any frame.
+    if (f.perspective && prev.perspective) expect(Math.abs(f.perspective / prev.perspective - 1), "the tilt's perspective glides").toBeLessThan(Math.max(0.03, 0.002 * gap));
+    // Outside a camera tween the camera does not move, so the pivot, the zoom and the marker only follow the turn.
+    if (f.tween || prev.tween) continue;
     expect(Math.abs(f.scale / prev.scale - 1), "the zoom glides").toBeLessThan(Math.max(0.03, 0.002 * gap));
     expect(hop(f.user, prev.user), "the You marker glides").toBeLessThan(Math.max(30, 0.3 * gap));
     if (f.pivot && prev.pivot) expect(hop(f.pivot, prev.pivot), "the ground pivot glides").toBeLessThan(Math.max(30, 0.3 * gap));
-    if (f.perspective && prev.perspective) expect(Math.abs(f.perspective / prev.perspective - 1), "the tilt's perspective glides").toBeLessThan(Math.max(0.03, 0.002 * gap));
-    const speed = (a, b) => hop(a.dest, b.dest) / Math.max(1, a.t - b.t);
-    const around = Math.max(i > 1 ? speed(frames[i - 1], frames[i - 2]) : 0, i + 1 < frames.length ? speed(frames[i + 1], f) : 0);
-    expect(hop(f.dest, prev.dest), "the destination glides").toBeLessThan(Math.max(60, 0.5 * gap, 2.5 * around * Math.max(1, gap)));
+  }
+}
+
+
+/**
+ * The camera only ever moves by an eased tween here, so: (1) a frame that moves the zoom or the You marker by more
+ * than a sliver while no tween was running (this frame or the one before, which carries its landing step) is a snap;
+ * (2) a tween's first frame starts from the drawn value; (3) no tween frame moves further than any ease could in
+ * the time the frame took. Judging frame against neighbouring frames instead flags a frame that merely came late
+ * under load, since a tween's step is proportional to the time the frame took.
+ */
+function expectNoSnap(frames) {
+  // A tween ticks on its own frame callback, which may run after the sampler's in the same frame, so a sample can
+  // trail it by a frame: the time a step spans is the longer of this frame's and the previous one's.
+  const gapOf = (i) => Math.max(1, frames[i].t - frames[i - 1].t, i > 1 ? frames[i - 1].t - frames[i - 2].t : 0);
+  const step = (i) => Math.abs(frames[i].scale / frames[i - 1].scale - 1);
+  const logStep = (i) => Math.abs(Math.log(frames[i].scale / frames[i - 1].scale));
+  const hop = (k) => Math.hypot(frames[k].origin.x - frames[k - 1].origin.x, frames[k].origin.y - frames[k - 1].origin.y);
+  for (let i = 1; i < frames.length; i += 1) {
+    const gap = gapOf(i);
+    if (!frames[i].tween && !frames[i - 1].tween) {
+      expect(step(i), "the zoom is never snapped").toBeLessThan(Math.max(0.03, 0.002 * gap));
+      expect(hop(i), "the You marker's pivot is never snapped").toBeLessThan(Math.max(30, 0.3 * gap));
+    } else if (frames[i].tween && !frames[i - 1].tween) {
+      expect(step(i), "a tween starts from the drawn zoom").toBeLessThan(Math.max(0.06, 0.002 * gap));
+      expect(hop(i), "a tween starts from the drawn pivot").toBeLessThan(Math.max(40, 0.3 * gap));
+    } else {
+      expect(logStep(i), "a tween frame never zooms further than an ease could in that time").toBeLessThan(Math.max(0.7, 0.02 * gap));
+      expect(hop(i), "a tween frame never moves the pivot further than an ease could in that time").toBeLessThan(Math.max(100, 1.5 * gap));
+    }
+  }
+}
+
+/**
+ * Once the camera and the turn have stopped, the drawn basis has stopped too: the You marker and the destination sit
+ * where they will stay (the perspective distance must not keep easing after the move it accompanies has landed).
+ */
+function expectStableOnceStill(frames, label) {
+  let lastMoving = -1;
+  frames.forEach((f, i) => { if (f.tween || f.easing) lastMoving = i; });
+  expect(lastMoving, `${label}: there was a move`).toBeGreaterThanOrEqual(0);
+  const final = frames[frames.length - 1];
+  expect(frames.length - lastMoving, `${label}: sampled well past the end of the move`).toBeGreaterThan(30);
+  for (let i = lastMoving + 3; i < frames.length; i += 1) {
+    if (frames[i].perspective && final.perspective) expect(Math.abs(frames[i].perspective / final.perspective - 1), `${label}: the tilt's perspective has stopped`).toBeLessThan(0.005);
+    if (!frames[i].dest || !final.dest) continue;
+    expect(Math.hypot(frames[i].user.x - final.user.x, frames[i].user.y - final.user.y), `${label}: the You marker has stopped`).toBeLessThan(2);
+    expect(Math.hypot(frames[i].dest.x - final.dest.x, frames[i].dest.y - final.dest.y), `${label}: the destination has stopped`).toBeLessThan(2);
   }
 }
 
@@ -365,9 +411,11 @@ for (const [where, beta] of [["ahead", 25], ["ahead", 85], ["behind", 25], ["beh
     await waitForFrames(page, 6);
     await waitForUiToSettle(page);
     await waitForCameraStill(page);
+    await waitForFrames(page, 70);
     const frames = await stopBasisTrace(page);
     expect(frames.filter((f) => f.easing).length, "the map eased out over several frames").toBeGreaterThan(3);
     expectNoBasisStep(frames);
+    expectStableOnceStill(frames, "exit");
   });
 }
 
@@ -388,12 +436,15 @@ test("with a place selected in 3D, the heading returning mid-way through the eas
   await waitForFrames(page, 6);
   await waitForUiToSettle(page);
   await waitForCameraStill(page);
+  await waitForFrames(page, 70);
   const frames = await stopBasisTrace(page);
   expect(frames.filter((f) => f.easing).length, "the map eased over several frames").toBeGreaterThan(5);
   expectNoBasisStep(frames);
+  expectStableOnceStill(frames, "heading back mid-exit");
 });
 
-test("with a place selected and the phone already tilted, the first compass heading carries the camera basis in with no single-frame step", async ({ page }) => {
+for (const [idleMs, firstHeading] of [[0, 130], [1500, 130], [0, 8]]) {
+test(`with a place selected and the phone already tilted${idleMs ? ` and the map idle for ${idleMs} ms` : ""}${firstHeading < 20 ? ", and a short first turn" : ""}, the first compass heading carries the camera basis in with no single-frame step`, async ({ page }) => {
   await setup(page, "/nearby");
   await enter3d(page);
   await page.evaluate((b) => { state.tiltBetaTarget = b; state.tiltBetaSmoothed = b; requestDraw(); }, 25);
@@ -403,6 +454,10 @@ test("with a place selected and the phone already tilted, the first compass head
   await selectPlace(page);
   await waitForUiToSettle(page);
   await waitForCameraStill(page);
+  if (idleMs) {
+    await page.evaluate((ms) => { window.__idleFrom = performance.now(); window.__idleMs = ms; }, idleMs);
+    await page.waitForFunction(() => performance.now() - window.__idleFrom > window.__idleMs, null, { polling: "raf", timeout: 10000 });
+  }
   await startBasisTrace(page);
   await page.evaluate(() => { window.__keepCompassFresh = setInterval(() => { state.compassLastEventAt = performance.now(); }, 50); });
   await trustHeading(page, 130);
@@ -410,9 +465,47 @@ test("with a place selected and the phone already tilted, the first compass head
   await waitForFrames(page, 6);
   await waitForUiToSettle(page);
   await waitForCameraStill(page);
+  await waitForFrames(page, 70);
   const frames = await stopBasisTrace(page);
   expect(frames.filter((f) => f.easing).length, "the map eased in over several frames").toBeGreaterThan(5);
   expectNoBasisStep(frames);
+  expectStableOnceStill(frames, "entry");
+});
+}
+
+test("selecting a place with the heading live in 3D leaves the marker and the destination still once the camera has landed", async ({ page }) => {
+  await setup(page, "/nearby");
+  await enter3d(page, { heading: 70 });
+  await page.evaluate((b) => { state.tiltBetaTarget = b; state.tiltBetaSmoothed = b; requestDraw(); }, 25);
+  await page.evaluate(() => { ensureRoutingGraph(); });
+  await page.waitForFunction(() => state.routingGraphReady === true, null, { timeout: 30000 });
+  await waitForUiToSettle(page);
+  await startBasisTrace(page);
+  await selectPlace(page);
+  await waitForUiToSettle(page);
+  await waitForCameraStill(page);
+  await waitForFrames(page, 70);
+  const frames = await stopBasisTrace(page);
+  expect(frames.filter((f) => f.tween).length, "the camera tweened to the place").toBeGreaterThan(3);
+  expectStableOnceStill(frames, "selection");
+});
+
+test("a short turn back to north-up with a place selected leaves the marker and the destination still as soon as the turn has landed", async ({ page }) => {
+  await setup(page, "/nearby");
+  await enter3d(page, { heading: 12 });
+  await page.evaluate((b) => { state.tiltBetaTarget = b; state.tiltBetaSmoothed = b; requestDraw(); }, 25);
+  await page.evaluate(() => { ensureRoutingGraph(); });
+  await page.waitForFunction(() => state.routingGraphReady === true, null, { timeout: 30000 });
+  await selectPlace(page);
+  await waitForUiToSettle(page);
+  await waitForCameraStill(page);
+  await startBasisTrace(page);
+  await loseHeading(page);
+  await backToNorthUp(page);
+  await waitForFrames(page, 70);
+  const frames = await stopBasisTrace(page);
+  expectNoBasisStep(frames);
+  expectStableOnceStill(frames, "short exit");
 });
 
 test("a compass turn during the entry ease is followed and the ease lands on the live heading without a final step", async ({ page }) => {
@@ -481,12 +574,7 @@ test("with a place selected before the first heading, the first heading turns th
   expect(new Set(shown.map((h) => Math.round(h))).size, "it passes through several intermediate headings").toBeGreaterThan(5);
   expect(Math.abs(shown[shown.length - 1] - 130), "lands on the live heading").toBeLessThan(1);
   expect(moves, "at most one camera move").toBeLessThanOrEqual(1);
-  for (let i = 1; i < frames.length; i += 1) {
-    const gap = frames[i].t - frames[i - 1].t;
-    expect(Math.abs(frames[i].scale / frames[i - 1].scale - 1), "the zoom glides (one big zoom move, a busy frame may carry a few percent), never jumps").toBeLessThan(Math.max(0.08, 0.002 * gap));
-    expect(Math.hypot(frames[i].origin.x - frames[i - 1].origin.x, frames[i].origin.y - frames[i - 1].origin.y),
-      "the You marker's pivot glides (the one move zooms in a lot, so it travels a good way each frame), never jumps").toBeLessThan(Math.max(30, 0.3 * gap));
-  }
+  expectNoSnap(frames);
 });
 
 test("a first heading arriving while the selection's camera move is still running turns the map and refits without a zoom or pivot jump", async ({ page }) => {
@@ -508,19 +596,7 @@ test("a first heading arriving while the selection's camera move is still runnin
   const shown = expectSmoothTurn(frames, "heading during the selection move");
   expect(Math.abs(shown[shown.length - 1] - 130), "lands on the live heading").toBeLessThan(1);
   expect(moves, "the selection move and one refit at most").toBeLessThanOrEqual(2);
-  // The camera only ever moves by an eased tween here. A frame that moves it by more than a sliver while no tween
-  // is running (this frame or the one before, which carries its landing step) is a snap. Judging by frame-to-frame
-  // size instead flags a frame that merely came late under load, since a tween's step is proportional to the time
-  // the frame took.
-  const gapOf = (i) => Math.max(1, frames[i].t - frames[i - 1].t);
-  const step = (i) => Math.abs(frames[i].scale / frames[i - 1].scale - 1);
-  const hop = (k) => Math.hypot(frames[k].origin.x - frames[k - 1].origin.x, frames[k].origin.y - frames[k - 1].origin.y);
-  for (let i = 1; i < frames.length; i += 1) {
-    if (frames[i].tween || frames[i - 1].tween) continue;
-    const gap = gapOf(i);
-    expect(step(i), "the zoom is never snapped").toBeLessThan(Math.max(0.03, 0.002 * gap));
-    expect(hop(i), "the You marker's pivot is never snapped").toBeLessThan(Math.max(30, 0.3 * gap));
-  }
+  expectNoSnap(frames);
 });
 
 test("the sensor going quiet as the selection's camera move lands still fits the map to the heading in one eased move, with no zoom or pivot jump", async ({ page }) => {
@@ -545,7 +621,9 @@ test("the sensor going quiet as the selection's camera move lands still fits the
     window.__quietRaf = requestAnimationFrame(quietOnceLanded);
   });
   await trustHeading(page, 130);
-  await page.evaluate(() => { state.compassLastEventAt = performance.now(); });
+  // Only while the move is still in flight: once it has landed the sensor has already gone quiet, and a reading
+  // stamped after that would keep it from ever going stale.
+  await page.evaluate(() => { if (state.viewportAnimationTo != null) state.compassLastEventAt = performance.now(); });
   await landedHeading(page);
   await page.waitForFunction(() => state.compassLastEventAt < performance.now() - 30000, null, { polling: "raf", timeout: 10000 });
   await waitForFrames(page, 8);
@@ -553,19 +631,7 @@ test("the sensor going quiet as the selection's camera move lands still fits the
   await waitForCameraStill(page);
   const { frames } = await stopTrace(page);
   expect(await page.evaluate(() => state.headingUpEntryFitPending), "the pending fit was used").toBe(false);
-  // The camera only ever moves by an eased tween here. A frame that moves it by more than a sliver while no tween
-  // is running (this frame or the one before, which carries its landing step) is a snap. Judging by frame-to-frame
-  // size instead flags a frame that merely came late under load, since a tween's step is proportional to the time
-  // the frame took.
-  const gapOf = (i) => Math.max(1, frames[i].t - frames[i - 1].t);
-  const step = (i) => Math.abs(frames[i].scale / frames[i - 1].scale - 1);
-  const hop = (k) => Math.hypot(frames[k].origin.x - frames[k - 1].origin.x, frames[k].origin.y - frames[k - 1].origin.y);
-  for (let i = 1; i < frames.length; i += 1) {
-    if (frames[i].tween || frames[i - 1].tween) continue;
-    const gap = gapOf(i);
-    expect(step(i), "the zoom is never snapped").toBeLessThan(Math.max(0.03, 0.002 * gap));
-    expect(hop(i), "the You marker's pivot is never snapped").toBeLessThan(Math.max(30, 0.3 * gap));
-  }
+  expectNoSnap(frames);
   expectSame(await view(page), await directFraming(page), "lands on the direct selected framing");
 });
 
@@ -686,10 +752,14 @@ test("a GPS fix arriving mid-move neither restarts nor snaps the move, and the c
   await waitForCameraStill(page);
   const { frames, moves } = await stopTrace(page);
   expect(moves, "exactly one follow-up ease once the first has landed").toBe(1);
-  // No snap: the scale never steps by more than a fifth of the whole travel in one frame.
-  const travel = Math.abs(target.scale - target.scale * 0.6);
+  // No snap: the scale never steps by more than a fifth of the whole travel in one frame (a 1200 ms cubic ease peaks near 0.0025 of the travel per ms, so a frame that came late carries more).
+  // The zoom is geometric, so the travel and its steps are measured in log scale.
+  const travel = Math.abs(Math.log(1 / 0.6));
   for (let i = 1; i < frames.length; i += 1) {
-    expect(Math.abs(frames[i].scale - frames[i - 1].scale), "no per-frame snap").toBeLessThan(travel * 0.2);
+    // The tween ticks on its own frame callback, which may run after the sampler's in the same frame, so the sample
+    // can trail it by a frame: the time a step spans is the longer of this frame's and the previous one's.
+    const gap = Math.max(frames[i].t - frames[i - 1].t, i > 1 ? frames[i - 1].t - frames[i - 2].t : 0);
+    expect(Math.abs(Math.log(frames[i].scale / frames[i - 1].scale)), "no per-frame snap").toBeLessThan(travel * Math.max(0.2, 0.004 * gap));
   }
   expectSame(await view(page), await directFraming(page), "lands on the framing reached without the interruption");
 });

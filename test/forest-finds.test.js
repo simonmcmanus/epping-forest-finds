@@ -5450,6 +5450,7 @@ test("the selected camera basis eases toward its target and a reversal part-way 
   app.state.userLocation = makePoint(app, 0, 0);
   app.state.selected = { type: "tree", item: { point: makePoint(app, 50, 50).point } };
   app.state.compassHeading = null;
+  app.state.tiltBetaSmoothed = 45;
   app.state.selectedBasisPhase = null;
   app.advanceSelectedBasis();
   assert.equal(app.selectedBasisWeight(), 0, "no heading: the Nearby basis");
@@ -5457,7 +5458,8 @@ test("the selected camera basis eases toward its target and a reversal part-way 
   const draws = [];
   const original = app.swapGlobalFunction("requestDraw", () => { draws.push(1); });
   try {
-    app.state.selectedBasisAt = app.performance.now() - 300;
+    app.advanceSelectedBasis(); // the frame the target changes: it starts from the current weight
+    app.state.selectedBasisAt = app.performance.now() - 40;
     app.advanceSelectedBasis();
     const rising = app.selectedBasisWeight();
     assert.ok(rising > 0 && rising < 1, `eases in rather than stepping (${rising})`);
@@ -5467,13 +5469,61 @@ test("the selected camera basis eases toward its target and a reversal part-way 
     app.advanceSelectedBasis();
     const after = app.selectedBasisWeight();
     assert.ok(Math.abs(after - rising) < 0.1, `a reversal continues from where it was (${rising} -> ${after})`);
-    app.state.selectedBasisAt = app.performance.now() - 5000;
-    app.advanceSelectedBasis();
+    for (let i = 0; i < 80 && app.selectedBasisWeight() > 0; i += 1) {
+      app.state.selectedBasisAt = app.performance.now() - 50;
+      app.advanceSelectedBasis();
+    }
     assert.equal(app.selectedBasisWeight(), 0, "settles on the target");
     const settledDraws = draws.length;
     app.state.selectedBasisAt = app.performance.now() - 16;
     app.advanceSelectedBasis();
     assert.equal(draws.length, settledDraws, "nothing is requested once it has settled");
+  } finally {
+    app.swapGlobalFunction("requestDraw", original);
+    app.state.selected = null;
+    app.state.selectedBasisPhase = null;
+  }
+});
+
+test("after an idle gap the first heading starts the selected camera basis from the current weight instead of jumping to the target", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.selected = { type: "tree", item: { point: makePoint(app, 50, 50).point } };
+  app.state.compassHeading = null;
+  app.state.tiltBetaSmoothed = 45;
+  app.state.selectedBasisPhase = null;
+  app.advanceSelectedBasis();
+  app.state.selectedBasisAt = app.performance.now() - 5000; // the map sat still for seconds: no frame ran
+  app.state.compassHeading = 90;
+  const original = app.swapGlobalFunction("requestDraw", () => {});
+  try {
+    app.advanceSelectedBasis();
+    assert.ok(app.selectedBasisWeight() < 0.1, `eases in from 0 (${app.selectedBasisWeight()})`);
+    app.state.selectedBasisAt = app.performance.now() - 5000; // and one very late frame still only advances a few frames' worth
+    app.advanceSelectedBasis();
+    assert.ok(app.selectedBasisWeight() < 0.1, `a late frame cannot skip the ease (${app.selectedBasisWeight()})`);
+  } finally {
+    app.swapGlobalFunction("requestDraw", original);
+    app.state.selected = null;
+    app.state.selectedBasisPhase = null;
+  }
+});
+
+test("on a flat map the selected camera basis snaps instead of asking for redraws", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.selected = { type: "tree", item: { point: makePoint(app, 50, 50).point } };
+  app.state.compassHeading = null;
+  app.state.tiltBetaSmoothed = 0;
+  app.state.selectedBasisPhase = null;
+  app.advanceSelectedBasis();
+  let draws = 0;
+  const original = app.swapGlobalFunction("requestDraw", () => { draws += 1; });
+  try {
+    app.state.compassHeading = 90;
+    app.advanceSelectedBasis();
+    assert.equal(app.selectedBasisWeight(), 1, "nothing draws the basis while flat, so it is already there");
+    assert.equal(draws, 0);
   } finally {
     app.swapGlobalFunction("requestDraw", original);
     app.state.selected = null;
