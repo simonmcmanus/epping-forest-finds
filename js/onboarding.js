@@ -327,7 +327,7 @@ function showOnboarding({ mode = "first-run", groupKey = null } = {}) {
         const heading = contentEl.querySelector("h2");
         if (heading) {
           heading.setAttribute("tabindex", "-1");
-          heading.focus();
+          heading.focus({ preventScroll: true });
         }
       }
       if (previousCardHeight !== null) animateCardResize(previousCardHeight);
