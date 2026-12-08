@@ -2329,7 +2329,15 @@ test.describe("Reward on Nearby after a tree check", () => {
       const longitude = Number(tree.longitude);
       state.userLocation = { latitude, longitude, accuracy: 5, isDefault: false, point: projectLonLat(longitude, latitude) };
       state.overviewFilters = [];
+      // A real GPS fix presents the card for the new distance; do the same, rather than leave it to whichever
+      // presentation pass happens to run next.
+      communityUpdatePresentation();
     }, FIXTURE_TREE.recordNumber);
+    // Standing at the tree promotes the folded quiet row to the full card. Wait for that to finish, so no
+    // helper reads the card (or presses its toggle) while it is still turning over.
+    await expect(page.locator("#inspectorBody .community-here-cue")).toBeVisible();
+    await expect(page.locator("#inspectorBody .community-quiet-toggle")).toBeHidden();
+    await waitForUiToSettle(page);
   }
 
   test("verifying a tree returns to Nearby, where that tree's row is marked just verified and the thanks is announced", async ({ page }) => {

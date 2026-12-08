@@ -58,16 +58,15 @@ test.describe("Settings screen", () => {
     expect(await page.evaluate(() => state.walkingDistanceMinutes)).toBe(Number(max));
   });
 
-  test("walking presets update the radius and stay in sync with the slider", async ({ page }) => {
-    const preset = page.locator("[data-walk-minutes]").last();
-    const minutes = Number(await preset.getAttribute("data-walk-minutes"));
-    await preset.click();
-    await expect(preset).toHaveAttribute("aria-pressed", "true");
-    await expect(page.locator("#settingsWalkMinsValue")).toHaveText(`${minutes} min`);
-    expect(await page.evaluate(() => state.walkingDistanceMinutes)).toBe(minutes);
-    const min = await page.locator("#settingsWalkMins").getAttribute("min");
-    await setWalkSlider(page, min);
-    await expect(preset).toHaveAttribute("aria-pressed", "false");
+  test("moving the walking radius slider to a mid value updates the label, radius and screen-reader text", async ({ page }) => {
+    const slider = page.locator("#settingsWalkMins");
+    await setWalkSlider(page, "10");
+    await expect(page.locator("#settingsWalkMinsValue")).toHaveText("10 min");
+    await expect(slider).toHaveAttribute("aria-valuetext", "10 min");
+    expect(await page.evaluate(() => state.walkingDistanceMinutes)).toBe(10);
+    await setWalkSlider(page, await slider.getAttribute("min"));
+    await expect(page.locator("#settingsWalkMinsValue")).not.toHaveText("10 min");
+    await expect(page.locator(".settings-presets, .walk-radius-ticks")).toHaveCount(0);
   });
 
   test("dragging the walking radius slider down to its floor reveals the limit note", async ({ page }) => {
