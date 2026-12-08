@@ -255,15 +255,16 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
 .cta-invited a { display: inline-block; padding: 4px 0; color: #fff; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 .cta-invited a:hover { color: var(--gold); }
 .cta-invited a:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; border-radius: 3px; }
-/* First-visit cookie banner: the hero's sign-up button and "Already invited?" link must stay above it. */
+/* Homepage hero headline is capped smaller than the base h1 so the sign-up button stays above the first-visit cookie banner. */
 .hero:not(.page-hero) h1 { font-size: clamp(2.2rem, 7vw, 3.4rem); }
-/* Phones: keep the sign-up button and the "Already invited?" link above the first-visit cookie banner. */
+/* Phones: keep the sign-up button and the Already invited link above the first-visit cookie banner. */
 @media (max-width: 480px) {
   .hero-sub { margin-bottom: 12px; font-size: .97rem; line-height: 1.45; }
   .cta-invited a { padding: 3px 0; }
   .cta { gap: 8px; }
   .cta-btn { padding-top: 10px; padding-bottom: 10px; }
   .cta-note { font-size: .84rem; line-height: 1.4; }
+  .cta-invited { font-size: .84rem; }
 }
 .inventory-details summary { cursor: pointer; color: var(--tree-deep); font-size: .85rem; font-weight: 600; }
 .inventory-details summary:focus-visible { outline: 3px solid rgba(46, 107, 68, .45); outline-offset: 3px; }

@@ -1037,8 +1037,8 @@ is “Email me updates”, and the introduction states the waitlist and weekly L
 The confirmation heading is “You’re on the waitlist”; its text says we will email when there’s room for you on the map, and that the weekly Ledger arrives meanwhile.
 
 **Cookie banner on the homepage.** Its text says “To see how people use this website. If you accept, the map will still ask you separately.” The app asks one combined usage-analytics question (`terms.html` §8): a homepage Decline carries over (`js/tracker.js` honours it, so the app's analytics stay off), but a homepage Accept covers the website only and the map asks its own question. On phones (max-width 480px) the banner is compact (no logo,
-side-by-side 44px buttons) so the hero's “Keep me in the loop” button is visible above it on first load. The consent statement retains
-the same mailing scope.
+side-by-side buttons at least 40px tall) so the hero's “Keep me in the loop” button is visible above it on first load. The consent statement retains
+the same mailing scope. The hero headline's cap on desktop is 3.4rem (base h1 is 4rem), set by `.hero:not(.page-hero) h1` in `assets/home/home.css`, so the sign-up CTA stays above the first-visit banner.
 
 ## 9. Mailing list
 
