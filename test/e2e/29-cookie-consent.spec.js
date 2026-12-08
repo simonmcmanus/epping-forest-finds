@@ -56,6 +56,34 @@ test.describe("Cookie consent banner", () => {
     await expect(page.locator("#cookieConsentBanner")).toBeHidden();
   });
 
+  test("banner buttons are easy to tap: at least 44px tall and spaced apart", async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    await page.goto("/");
+    const banner = page.locator("#cookieConsentBanner");
+    await expect(banner).toBeVisible();
+    const accept = await banner.locator('[data-action="accept"]').boundingBox();
+    const decline = await banner.locator('[data-action="decline"]').boundingBox();
+    expect(accept.height).toBeGreaterThanOrEqual(44);
+    expect(decline.height).toBeGreaterThanOrEqual(44);
+    const gap = Math.max(accept.x - (decline.x + decline.width), decline.x - (accept.x + accept.width));
+    expect(gap).toBeGreaterThanOrEqual(12);
+  });
+
+  test("while the banner is shown the page keeps focused content clear of it, and Accept releases that", async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    await page.goto("/");
+    const banner = page.locator("#cookieConsentBanner");
+    await expect(banner).toBeVisible();
+    const bannerHeight = (await banner.boundingBox()).height;
+    const padding = () =>
+      page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom) || 0);
+    await expect.poll(padding).toBeGreaterThanOrEqual(bannerHeight);
+    expect(await banner.getAttribute("aria-live")).toBeNull();
+    await banner.locator('[data-action="accept"]').click();
+    await expect(banner).toBeHidden();
+    await expect.poll(padding).toBe(0);
+  });
+
   test("Decline hides the banner, persists, and does not grant analytics storage", async ({ page }) => {
     await page.goto("/");
     const banner = page.locator("#cookieConsentBanner");

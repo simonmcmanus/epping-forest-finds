@@ -67,6 +67,36 @@
     updateGtagConsent(granted);
     const banner = document.getElementById("cookieConsentBanner");
     if (banner) banner.remove();
+    stopKeepingFocusClear();
+  }
+
+  // The banner is fixed to the bottom of the viewport, so it can sit over a keyboard-focused
+  // control near the page's end. While it is shown, scroll-padding-bottom on the root reserves its
+  // height (plus a margin) so the browser scrolls focused content above it.
+  let bannerObserver = null;
+  let bannerResizeHandler = null;
+  function updateScrollPadding() {
+    const banner = document.getElementById("cookieConsentBanner");
+    if (!banner) return;
+    const height = banner.getBoundingClientRect().height;
+    document.documentElement.style.scrollPaddingBottom = `${Math.ceil(height) + 16}px`;
+  }
+  function keepFocusClear(banner) {
+    updateScrollPadding();
+    if (typeof ResizeObserver === "function") {
+      bannerObserver = new ResizeObserver(updateScrollPadding);
+      bannerObserver.observe(banner);
+    } else {
+      bannerResizeHandler = updateScrollPadding;
+      window.addEventListener("resize", bannerResizeHandler);
+    }
+  }
+  function stopKeepingFocusClear() {
+    if (bannerObserver) bannerObserver.disconnect();
+    if (bannerResizeHandler) window.removeEventListener("resize", bannerResizeHandler);
+    bannerObserver = null;
+    bannerResizeHandler = null;
+    document.documentElement.style.scrollPaddingBottom = "";
   }
 
   // Colours and shapes borrowed from the rest of the site's shared visual language rather than
@@ -104,8 +134,8 @@ display:flex;flex-wrap:wrap;gap:14px 24px;align-items:center;justify-content:spa
 #cookieConsentBanner strong{display:block;margin:0 0 4px;font-size:.95rem;font-weight:800}
 #cookieConsentBanner p{margin:0;color:#5d6a62}
 #cookieConsentBanner a{color:#2f6f4e;font-weight:700;text-decoration:underline}
-#cookieConsentBanner .cookie-consent-actions{display:flex;gap:10px;flex:0 0 auto;margin-left:auto}
-#cookieConsentBanner button{border-radius:9px;padding:10px 18px;font:inherit;font-size:.88rem;
+#cookieConsentBanner .cookie-consent-actions{display:flex;gap:12px;flex:0 0 auto;margin-left:auto}
+#cookieConsentBanner button{border-radius:9px;min-height:44px;padding:10px 18px;font:inherit;font-size:.88rem;
 font-weight:700;cursor:pointer;transition:transform .12s ease,background-color .15s ease}
 #cookieConsentBanner button:active{transform:scale(.97)}
 #cookieConsentBanner button[data-action="accept"]{border:0;background:#2f6f4e;color:#fff}
@@ -132,7 +162,6 @@ background:#fff;color:#2f6f4e}
     const banner = document.createElement("div");
     banner.id = "cookieConsentBanner";
     banner.setAttribute("role", "dialog");
-    banner.setAttribute("aria-live", "polite");
     banner.setAttribute("aria-label", "Cookie consent");
     banner.innerHTML =
       '<div class="cookie-consent-lead">' +
@@ -148,6 +177,7 @@ background:#fff;color:#2f6f4e}
       '<button type="button" data-action="accept">Accept</button>' +
       "</div>";
     document.body.appendChild(banner);
+    keepFocusClear(banner);
     banner.querySelector('[data-action="accept"]').addEventListener("click", () => setConsent(true));
     banner.querySelector('[data-action="decline"]').addEventListener("click", () => setConsent(false));
   }
