@@ -13018,7 +13018,11 @@ test("recoverStalledCompass drops a stale heading and sends the next readings ba
 
   assert.equal(app.state.compassHeading, null, "a heading we can no longer trust must not keep rotating the map");
   assert.equal(app.state.compassHeadingTarget, null);
-  assert.equal(app.state.renderedNavigationHeading, null);
+  // The drawn map eases back to north-up (#878) rather than snapping, so the rendered heading is
+  // held for the exit ease; the exit animation turns it to north.
+  assert.ok(app.state.headingUpExitAnim, "the drawn map eases back to north-up instead of snapping");
+  assert.equal(app.state.headingUpExitAnim.from, 90);
+  assert.equal(app.state.headingUpExitAnim.delta, -90);
   assert.equal(app.state.compassCalibrationStartedAt, null, "calibration should be reset so new readings are re-gated");
   assert.equal(app.state.compassCalibrationSamples.length, 0);
 });
@@ -13164,7 +13168,7 @@ test("recoverStalledCompass still drops the heading once the walker has actually
   app.recoverStalledCompass(now);
 
   assert.equal(app.state.compassHeading, null, "a real relocation makes the old heading untrustworthy");
-  assert.equal(app.state.renderedNavigationHeading, null);
+  assert.ok(app.state.headingUpExitAnim, "the drawn map eases back to north-up (#878) rather than snapping");
 });
 
 test("a beta-only orientation event restarts the smoothing loop so 3D keeps responding", () => {
