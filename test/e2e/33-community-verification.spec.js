@@ -197,13 +197,18 @@ test.describe("Community tree verification", () => {
   });
 
   test("keyboard focus moves to the Your Finds heading when Send again is used", async ({ page }) => {
-    await page.route(REPORT_URL, (route) => route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ error: "that report was not accepted" }) }));
+    let refuse = true;
+    await page.route(REPORT_URL, (route) => route.fulfill(refuse
+      ? { status: 400, contentType: "application/json", body: JSON.stringify({ error: "that report was not accepted" }) }
+      : { status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) }));
     await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
     await openCheck(page);
     await page.click("[data-action='community-report'][data-status='VERIFIED']");
     await page.click("#reportToggle");
     const again = page.locator("[data-action='community-retry']");
     await expect(again).toBeVisible();
+    await expect(page.locator(".community-log-error")).toContainText("not accepted");
+    refuse = false;
     await again.focus();
     await page.keyboard.press("Enter");
     await expect(page.locator(".community-log-error")).toHaveCount(0);
