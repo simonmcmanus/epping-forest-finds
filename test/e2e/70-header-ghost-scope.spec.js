@@ -2,7 +2,7 @@
 // The slide-out ghost of the previous screen must not restyle the incoming screen's header: the
 // header rules for a place or find detail apply only to the screen that holds that detail.
 const { test, expect } = require("@playwright/test");
-const { setup } = require("./helpers");
+const { setup, waitForUiToSettle } = require("./helpers");
 
 const FOREST_LOCATION = { latitude: 51.6650, longitude: 0.0450, accuracy: 10 };
 
@@ -19,7 +19,7 @@ test("the incoming Nearby header keeps its own spacing on the first frame of the
 
   await items.first().click();
   await expect(page.locator("#inspectorBody .place-detail, #inspectorBody .tree-detail").first()).toBeVisible();
-  await page.waitForTimeout(500);
+  await waitForUiToSettle(page);
   await page.evaluate((sel) => {
     window.__firstFramePad = null;
     new MutationObserver((records) => {

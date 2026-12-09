@@ -1,5 +1,5 @@
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding } = require("./helpers");
+const { skipOnboarding, waitForFrames } = require("./helpers");
 
 // Admin map: pinch zoom, track details (start and stop), time frame and beta filter. The base map layers are served empty so the
 // map fits the fallback forest box and a test can work out where a ping lands on the canvas.
@@ -684,7 +684,7 @@ test.describe("Admin walks: identity, announcement and drawing", () => {
       document.querySelector("[aria-label='Track details for aaaaaaaa']").click();
       document.getElementById("adminTrackDetailsClose").click();
     });
-    await page.waitForTimeout(100);
+    await waitForFrames(page, 3); // the announcement timer is setTimeout(0): a few real frames let it fire if it were going to
     await expect(page.locator("#adminTrackDetails")).toBeHidden();
     await expect(page.locator("#adminTrackWalkStatus")).toHaveText("");
   });
