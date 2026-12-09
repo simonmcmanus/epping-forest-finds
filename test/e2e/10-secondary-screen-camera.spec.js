@@ -30,7 +30,7 @@ test.describe("Secondary screens preserve a consistent map view", () => {
   }
 
   test("Settings and Feedback preserve the same camera fit after Map setup closes", async ({ page }) => {
-    await page.click("#filterToggle");
+    await page.click("#inspectorBody .rail-link--setup");
     await expect(page.locator("#onboardingOverlay")).toBeVisible();
     await page.getByRole("button", { name: "Close map setup" }).click();
     await expect(page.locator("#onboardingOverlay")).toBeHidden();
@@ -54,7 +54,7 @@ test.describe("Secondary screens preserve a consistent map view", () => {
 
   test("opening Map setup does not change the Nearby camera", async ({ page }) => {
     const before = await readViewport(page);
-    await page.click("#filterToggle");
+    await page.click("#inspectorBody .rail-link--setup");
     await expect(page.locator("#onboardingOverlay")).toBeVisible();
     await expect(page.locator("#inspectorTitle")).toContainText("Nearby");
     const during = await readViewport(page);
@@ -111,13 +111,13 @@ test.describe("Secondary screens preserve a consistent map view", () => {
 
   test("the walking radius is drawn behind Map setup and Settings, and not on Feedback (the Community screen)", async ({ page }) => {
     const screens = [
-      { toggleId: "#filterToggle", ringDrawn: true },
+      { toggleId: "#inspectorBody .rail-link--setup", ringDrawn: true },
       { toggleId: "#settingsToggle", ringDrawn: true },
       { toggleId: "#reportToggle", ringDrawn: false },
     ];
     for (const { toggleId, ringDrawn } of screens) {
       await page.click(toggleId);
-      if (toggleId === "#filterToggle") {
+      if (toggleId === "#inspectorBody .rail-link--setup") {
         await expect(page.locator("#onboardingOverlay")).toBeVisible();
         await page.getByRole("button", { name: "Close map setup" }).click();
         await expect(page.locator("#onboardingOverlay")).toBeHidden();

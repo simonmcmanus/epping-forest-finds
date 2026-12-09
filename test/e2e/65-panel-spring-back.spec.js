@@ -278,7 +278,7 @@ test.describe("Panel and camera move together", () => {
     const defaultHeight = await heightOf(page);
     await shrinkPanel(page);
     await watchCamera(page);
-    await page.locator("#filterToggle").click();
+    await page.locator("#inspectorBody .rail-link--setup").click();
     await expectDefaultSize(page, defaultHeight);
     await waitForUiToSettle(page);
     const moves = await page.evaluate(() => ({ atEnd: window.__movesAtPanelEnd, total: window.__cameraMoves.length }));

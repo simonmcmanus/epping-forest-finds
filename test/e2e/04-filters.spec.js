@@ -8,13 +8,13 @@ test.describe("Map setup", () => {
   });
 
   test("map setup control opens the guided filter setup", async ({ page }) => {
-    await page.click("#filterToggle");
+    await page.click("#inspectorBody .rail-link--setup");
     await expect(page.locator("#onboardingOverlay")).toBeVisible();
     await expect(page.getByRole("heading", { name: "What would you like to see?" })).toBeVisible();
   });
 
   test("the first setup step explains what changing filters affects", async ({ page }) => {
-    await page.click("#filterToggle");
+    await page.click("#inspectorBody .rail-link--setup");
     await expect(page.locator("#onboardingOverlay")).toContainText("What would you like to see?");
     await expect(page.locator("#onboardingOverlay")).toContainText("Choose what appears on the map");
     await expect(page.locator("#onboardingOverlay")).toContainText("Tap a group to change it");
@@ -27,7 +27,7 @@ test.describe("Map setup", () => {
   });
 
   test("summary categories open their matching filter step", async ({ page }) => {
-    await page.click("#filterToggle");
+    await page.click("#inspectorBody .rail-link--setup");
     await page.locator('.onboarding-selection-item[data-group-key="food"]').click();
     await expect(page.getByRole("heading", { name: "Food" })).toBeVisible();
     await expect(page.locator(".onboarding-chip")).toHaveCount(4);
@@ -35,15 +35,14 @@ test.describe("Map setup", () => {
     await expect(page.getByRole("heading", { name: "What would you like to see?" })).toBeVisible();
   });
 
-  test("the control reads as map setup and uses the layers icon", async ({ page }) => {
-    const toggle = page.locator("#filterToggle");
-    await expect(toggle).toHaveAttribute("aria-label", /Map setup/);
-    await expect(toggle).toHaveAttribute("title", "Choose what appears on the map");
-    await expect(toggle.locator("svg path").first()).toHaveAttribute("d", /m3\.5 7 8\.5/);
+  test("the rail's control reads as Map setup, with a hint of what it opens", async ({ page }) => {
+    const link = page.getByRole("button", { name: "Map setup" });
+    await expect(link).toBeVisible();
+    await expect(link).toHaveAttribute("title", "Choose what appears on the map");
   });
 
   test("the close button preserves staged filter choices", async ({ page }) => {
-    await page.click("#filterToggle");
+    await page.click("#inspectorBody .rail-link--setup");
     await page.getByRole("button", { name: "Review each category" }).click();
     const chip = page.locator('.onboarding-chip[aria-pressed="true"]').first();
     const key = await chip.getAttribute("data-key");
@@ -62,7 +61,7 @@ test.describe("Map setup", () => {
     const urlBefore = page.url();
     const savedBefore = await page.evaluate(() => localStorage.getItem("forest-finds-filter-state-v1"));
 
-    await page.click("#filterToggle");
+    await page.click("#inspectorBody .rail-link--setup");
     await expect(page.locator("#onboardingOverlay")).toBeVisible();
     await page.getByRole("button", { name: "Close map setup" }).click();
     await expect(page.locator("#onboardingOverlay")).toBeHidden();
@@ -74,7 +73,7 @@ test.describe("Map setup", () => {
 
   test("closing Map setup with a change on a category landing saves it and moves the landing to plain Nearby", async ({ page }) => {
     await setup(page, "/nearby/food");
-    await page.click("#filterToggle");
+    await page.click("#inspectorBody .rail-link--setup");
     await page.locator('.onboarding-selection-item[data-group-key="food"]').click();
     await page.locator('.onboarding-chip[data-key="pubs"]').click();
     await page.getByRole("button", { name: "Close map setup" }).click();
@@ -85,7 +84,7 @@ test.describe("Map setup", () => {
   });
 
   test("filter changes apply when the guided setup is done", async ({ page }) => {
-    await page.click("#filterToggle");
+    await page.click("#inspectorBody .rail-link--setup");
     await page.getByRole("button", { name: "Review each category" }).click();
     // Move through Nature, Food, Transport, History, Locations and Stories to Events.
     for (let i = 0; i < 6; i += 1) {
@@ -98,7 +97,7 @@ test.describe("Map setup", () => {
   });
 
   test("Done saves the chosen categories, and a reload shows the saved set", async ({ page }) => {
-    await page.click("#filterToggle");
+    await page.click("#inspectorBody .rail-link--setup");
     await page.getByRole("button", { name: "Review each category" }).click();
     for (let i = 0; i < 6; i += 1) {
       await page.getByRole("button", { name: "Next" }).click();
@@ -121,7 +120,7 @@ test.describe("Map setup", () => {
   });
 
   test("browser Back dismisses setup before returning to Nearby", async ({ page }) => {
-    await page.click("#filterToggle");
+    await page.click("#inspectorBody .rail-link--setup");
     await expect(page.locator("#onboardingOverlay")).toBeVisible();
     await page.goBack();
     await expect(page.locator("#onboardingOverlay")).toBeHidden();
@@ -129,13 +128,13 @@ test.describe("Map setup", () => {
   });
 
   test("the map stays visible behind the setup dialog", async ({ page }) => {
-    await page.click("#filterToggle");
+    await page.click("#inspectorBody .rail-link--setup");
     await expect(page.locator("#mapCanvas")).toBeVisible();
     await expect(page.locator("#onboardingOverlay")).toBeVisible();
   });
 
   test("keeps the category step compact with its actions visible", async ({ page }) => {
-    await page.click("#filterToggle");
+    await page.click("#inspectorBody .rail-link--setup");
     const card = page.locator(".onboarding-card");
     await page.getByRole("button", { name: "Review each category" }).click();
     await expect(page.getByRole("heading", { name: "Nature" })).toBeVisible();
@@ -152,7 +151,7 @@ test.describe("Map setup", () => {
   });
 
   test("centers wrapped subcategories within the category step", async ({ page }) => {
-    await page.click("#filterToggle");
+    await page.click("#inspectorBody .rail-link--setup");
     await page.getByRole("button", { name: "Review each category" }).click();
     await page.getByRole("button", { name: "Next" }).click();
     await expect(page.getByRole("heading", { name: "Food" })).toBeVisible();
@@ -183,14 +182,14 @@ test.describe("Map setup", () => {
   test("can reopen setup while the previous modal is fading out", async ({ page }) => {
     // The suite runs with reduced motion, where the fade is skipped and its class never lingers.
     await page.emulateMedia({ reducedMotion: "no-preference" });
-    await page.click("#filterToggle");
+    await page.click("#inspectorBody .rail-link--setup");
     // Close and reopen in one browser task, so the reopen lands inside the fade however loaded
     // the runner is; separate Playwright calls can outlast the fade itself.
     const fadingWhenReopened = await page.evaluate(() => {
       const overlay = document.getElementById("onboardingOverlay");
       overlay.querySelector('[aria-label="Close map setup"]').click();
       const fading = overlay.classList.contains("fading-out");
-      document.getElementById("filterToggle").click();
+      document.querySelector("#inspectorBody .rail-link--setup").click();
       return fading;
     });
     expect(fadingWhenReopened).toBe(true);
@@ -201,7 +200,7 @@ test.describe("Map setup", () => {
 
   test("plays the card exit animation before closing", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
-    await page.click("#filterToggle");
+    await page.click("#inspectorBody .rail-link--setup");
     const overlay = page.locator("#onboardingOverlay");
     await page.getByRole("button", { name: "Close map setup" }).dispatchEvent("click");
     expect(await overlay.evaluate((el) => el.hidden || el.classList.contains("fading-out"))).toBe(true);
@@ -209,13 +208,13 @@ test.describe("Map setup", () => {
   });
 
   test("keeps the Nearby panel in place behind the setup dialog", async ({ page }) => {
-    await page.click("#filterToggle");
+    await page.click("#inspectorBody .rail-link--setup");
     await expect(page.locator("#inspectorTitle")).toHaveText("Nearby");
     await expect(page.locator("#inspector")).toHaveClass(/nearby-overview/);
   });
 
   test("clicking the translucent backdrop returns to the map", async ({ page }) => {
-    await page.click("#filterToggle");
+    await page.click("#inspectorBody .rail-link--setup");
     await page.getByRole("button", { name: "Review each category" }).click();
     const chip = page.locator('.onboarding-chip[aria-pressed="true"]').first();
     const key = await chip.getAttribute("data-key");
@@ -227,7 +226,7 @@ test.describe("Map setup", () => {
   });
 
   test("pressing Escape closes the setup modal", async ({ page }) => {
-    await page.click("#filterToggle");
+    await page.click("#inspectorBody .rail-link--setup");
     await expect(page.locator("#onboardingOverlay")).toBeVisible();
     await page.getByRole("button", { name: "Review each category" }).click();
     const chip = page.locator('.onboarding-chip[aria-pressed="true"]').first();

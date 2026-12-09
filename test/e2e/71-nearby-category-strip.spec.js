@@ -583,3 +583,328 @@ test.describe("Nearby category strip motion", () => {
     expect(samples.filter((x) => x > first + 2 && x < last - 2).length, "indicator passes between the two icons").toBeGreaterThanOrEqual(2);
   });
 });
+
+// The whole strip folds to a slim bar and unfolds again; the choice is remembered on the device. Map setup has
+// its own link in the rail's meta row (the old Map setup button beside the heading is gone).
+const FOLD_KEY = "forest-finds-rail-collapsed-v1";
+const fold = (page) => page.locator("#inspectorBody .rail-fold");
+const summary = (page) => page.locator("#inspectorBody .rail-summary");
+const mapSetupLink = (page) => page.locator("#inspectorBody .rail-link--setup");
+
+/** Remembers a folded rail before the app boots (once per page, so a reload keeps whatever the reader did). */
+async function seedFolded(page) {
+  await page.addInitScript((key) => {
+    if (sessionStorage.getItem("seeded-fold")) return;
+    sessionStorage.setItem("seeded-fold", "1");
+    localStorage.setItem(key, "1");
+  }, FOLD_KEY);
+}
+
+async function railHeight(page) {
+  return page.evaluate(() => Math.round(document.querySelector("#inspectorBody .filter-rail").getBoundingClientRect().height));
+}
+
+test.describe("Nearby category rail fold", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.route("**/api/community/overlay", (route) => route.abort("failed"));
+  });
+
+  test("folding the rail leaves a slim summary bar, and a tap anywhere on the bar unfolds it", async ({ page }) => {
+    await seedFilters(page, ["trees", "cafes", "bus", "events"]);
+    await setup(page, "/nearby");
+    await expect(fold(page)).toHaveAccessibleName("Hide categories");
+    await expect(fold(page)).toHaveAttribute("aria-expanded", "true");
+    const open = await railHeight(page);
+    await fold(page).click();
+    await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
+    await expect(icon(page, "nature")).toBeHidden();
+    await expect(everything(page)).toBeHidden();
+    await expect(summary(page)).toHaveText("Nature, Food · 2 more");
+    await expect(fold(page)).toHaveAccessibleName("Show categories. Showing Nature, Food · 2 more");
+    await waitForUiToSettle(page);
+    const slim = await railHeight(page);
+    expect(slim, "a slim bar, not the strip").toBeLessThan(open * 0.65);
+    const box = await fold(page).boundingBox();
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    expect(box.width, "the whole bar is the target").toBeGreaterThan(250);
+    // Far from the chevron, on the summary's left edge.
+    await page.mouse.click(box.x + 14, box.y + box.height / 2);
+    await expect(fold(page)).toHaveAttribute("aria-expanded", "true");
+    await expect(icon(page, "nature")).toBeVisible();
+    await waitForUiToSettle(page);
+    expect(await railHeight(page)).toBe(open);
+  });
+
+  test("the fold button works from the keyboard and keeps focus through both moves", async ({ page }) => {
+    await setup(page, "/nearby");
+    await fold(page).focus();
+    await page.keyboard.press("Enter");
+    await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
+    await expect(fold(page)).toBeFocused();
+    await page.keyboard.press("Space");
+    await expect(fold(page)).toHaveAttribute("aria-expanded", "true");
+    await expect(fold(page)).toBeFocused();
+    await expect(fold(page)).toHaveAttribute("aria-controls", "railFold");
+    await expect(page.locator("#railFold")).toBeVisible();
+  });
+
+  test("the folded bar says what is selected: groups, a count of the rest, or Everything", async ({ page }) => {
+    await seedFilters(page, ["cafes"]);
+    await seedFolded(page);
+    await setup(page, "/nearby");
+    await expect(summary(page)).toHaveText("Food");
+    await fold(page).click();
+    await icon(page, "nature").click();
+    await chip(page, "trees").click();
+    await fold(page).click();
+    await expect(summary(page)).toHaveText("Nature, Food");
+    await fold(page).click();
+    await everything(page).click();
+    await fold(page).click();
+    await expect(summary(page)).toHaveText("Everything");
+  });
+
+  test("the folded state is remembered across a reload and the rail paints folded", async ({ page }) => {
+    await setup(page, "/nearby");
+    await fold(page).click();
+    await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
+    await page.reload();
+    await expect(rail(page)).toBeVisible();
+    await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
+    await expect(icon(page, "nature")).toBeHidden();
+    await fold(page).click();
+    await page.reload();
+    await expect(fold(page)).toHaveAttribute("aria-expanded", "true");
+    await expect(icon(page, "nature")).toBeVisible();
+  });
+
+  test("a folded rail still works when storage is unavailable", async ({ page }) => {
+    await page.addInitScript(() => {
+      const failing = () => { throw new Error("storage blocked"); };
+      Storage.prototype.setItem = new Proxy(Storage.prototype.setItem, {
+        apply(target, self, args) { if (String(args[0]).includes("rail-collapsed")) failing(); return Reflect.apply(target, self, args); },
+      });
+    });
+    await setup(page, "/nearby");
+    await fold(page).click();
+    await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
+    await fold(page).click();
+    await expect(fold(page)).toHaveAttribute("aria-expanded", "true");
+  });
+
+  test("the loading skeleton is the height of the rail the reader will get, folded or not", async ({ page }) => {
+    const skeletonHeight = () => page.evaluate(() => {
+      const body = document.getElementById("inspectorBody");
+      const real = body.innerHTML;
+      body.innerHTML = nearbySkeletonHtml();
+      const height = Math.round(document.querySelector(".nearby-skel-rail").getBoundingClientRect().height);
+      body.innerHTML = real;
+      return height;
+    });
+    await seedFolded(page);
+    await setup(page, "/nearby");
+    await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
+    expect(await skeletonHeight()).toBe(await railHeight(page));
+    await fold(page).click();
+    await waitForUiToSettle(page);
+    expect(await skeletonHeight()).toBe(await railHeight(page));
+  });
+
+  test("a /nearby/<group>/ arrival unfolds the rail to show its card, and the remembered fold applies again on plain Nearby", async ({ page }) => {
+    await seedFolded(page);
+    await setup(page, "/nearby/food/");
+    await expect(fold(page)).toHaveAttribute("aria-expanded", "true");
+    await expect(card(page)).toHaveAttribute("data-rail-peek", "food");
+    expect(await page.evaluate((key) => localStorage.getItem(key), FOLD_KEY), "the remembered choice is not rewritten").toBe("1");
+    await page.goto("/nearby");
+    await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
+  });
+
+  test("folding while a card is open closes the card with it, and unfolding brings the strip back with no card", async ({ page }) => {
+    await setup(page, "/nearby");
+    await icon(page, "food").click();
+    await expect(card(page)).toBeVisible();
+    await fold(page).click();
+    await expect(card(page)).toHaveCount(0);
+    await expect(fold(page)).toBeFocused();
+    await fold(page).click();
+    await expect(icon(page, "food")).toHaveAttribute("aria-expanded", "false");
+    await expect(card(page)).toHaveCount(0);
+  });
+
+  test("a filter save from Map setup and a GPS refresh keep the rail folded and the fold button focused", async ({ page, context }) => {
+    await seedFolded(page);
+    await setup(page, "/nearby");
+    await fold(page).focus();
+    await page.evaluate(() => { window.__fold = document.querySelector("#inspectorBody .rail-fold"); });
+    const previous = await page.locator("#inspectorBody .nearest-list").innerHTML();
+    await context.setGeolocation({ ...FOREST_LOCATION, latitude: FOREST_LOCATION.latitude + 0.0003 });
+    await expect.poll(() => page.locator("#inspectorBody .nearest-list").innerHTML()).not.toBe(previous);
+    await waitForUiToSettle(page);
+    await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
+    await expect(fold(page)).toBeFocused();
+    expect(await page.evaluate(() => window.__fold === document.querySelector("#inspectorBody .rail-fold"))).toBe(true);
+    // A save while folded updates the bar's summary without unfolding it.
+    await page.evaluate(() => { saveFilterSet(["pubs"], { railTap: true }); });
+    await expect(summary(page)).toHaveText("Food");
+    await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
+    await expect(fold(page)).toBeFocused();
+  });
+
+  test("with reduced motion the rail folds at once, with no clip or slide running", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await setup(page, "/nearby");
+    await fold(page).click();
+    await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
+    expect(await page.evaluate(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true })
+      .some((anim) => anim.effect && anim.effect.getKeyframes().some((frame) => frame.transform || frame.clipPath)))).toBe(false);
+    expect(await page.evaluate(() => getComputedStyle(document.querySelector("#inspectorBody .rail-meta")).transform)).toBe("none");
+  });
+});
+
+test.describe("Map setup from the Nearby rail", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.route("**/api/community/overlay", (route) => route.abort("failed"));
+    await setup(page, "/nearby");
+    await expect(rail(page)).toBeVisible();
+  });
+
+  test("the Map setup link opens the guided setup over Nearby, and closing it with no change saves nothing", async ({ page }) => {
+    const before = await savedFilters(page);
+    await mapSetupLink(page).click();
+    await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "What would you like to see?" })).toBeVisible();
+    await page.getByRole("button", { name: "Close map setup" }).click();
+    await expect(page.locator("#onboardingOverlay")).toBeHidden();
+    expect(await savedFilters(page)).toEqual(before);
+    await expect(mapSetupLink(page)).toBeVisible();
+  });
+
+  test("the Map setup link is a 44px target clear of Everything and the fold button", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    await waitForUiToSettle(page);
+    const boxes = await page.evaluate(() => {
+      const box = (selector) => { const r = document.querySelector(selector).getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }; };
+      return { setup: box("#inspectorBody .rail-link--setup"), all: box("#inspectorBody .rail-link--all"), fold: box("#inspectorBody .rail-fold") };
+    });
+    expect(boxes.setup.width).toBeGreaterThanOrEqual(44);
+    expect(boxes.setup.height).toBeGreaterThanOrEqual(44);
+    expect(boxes.fold.width).toBeGreaterThanOrEqual(44);
+    expect(boxes.setup.left, "clear of Everything").toBeGreaterThanOrEqual(boxes.all.right - 0.5);
+    expect(boxes.fold.left, "clear of Map setup").toBeGreaterThanOrEqual(boxes.setup.right - 0.5);
+  });
+
+  test("holding a group icon still opens Map setup at that group, and no Map setup button sits by the heading", async ({ page }) => {
+    await holdIcon(page, "food");
+    await expect(page.locator("#onboardingOverlay .onboarding-step-title")).toHaveText("Food");
+    await page.getByRole("button", { name: "Close map setup" }).click();
+    await expect(page.locator("#inspectorTitle").last().locator("xpath=ancestor::*[contains(@class,'inspector-title-section')]").getByRole("button")).toHaveCount(0);
+  });
+
+  test("Map setup is reachable from a category landing's rail too", async ({ page }) => {
+    await setup(page, "/nearby/pubs/");
+    await mapSetupLink(page).click();
+    await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeVisible();
+  });
+
+  test("snapshot: Nearby category rail, folded", async ({ page }) => {
+    await seedFilters(page, ["trees", "cafes", "bus", "events"]);
+    await seedFolded(page);
+    await setup(page, "/nearby");
+    await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
+    await expect(summary(page)).toHaveText("Nature, Food · 2 more");
+    await waitForUiToSettle(page);
+    await expect(page.locator("#inspector")).toHaveScreenshot("nearby-category-rail-folded.png");
+  });
+
+  test("snapshot: Nearby category rail, folded to Everything", async ({ page }) => {
+    await seedFolded(page);
+    await setup(page, "/nearby?filters=false");
+    await expect(summary(page)).toHaveText("Everything");
+    await waitForUiToSettle(page);
+    await expect(page.locator("#inspector")).toHaveScreenshot("nearby-category-rail-folded-everything.png");
+  });
+
+  test("snapshot: Nearby category rail, expanded with Map setup and fold controls", async ({ page }) => {
+    await seedFilters(page, ["trees", "cafes", "bus", "events"]);
+    await setup(page, "/nearby");
+    await expect(mapSetupLink(page)).toBeVisible();
+    await expect(fold(page)).toHaveAccessibleName("Hide categories");
+    await waitForUiToSettle(page);
+    await expect(page.locator("#inspector")).toHaveScreenshot("nearby-category-rail-expanded-controls.png");
+  });
+
+  test("snapshot: Nearby category rail, keyboard focus on the fold button", async ({ page }) => {
+    await fold(page).focus();
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Shift+Tab");
+    await expect(fold(page)).toBeFocused();
+    await expect(fold(page)).toHaveCSS("outline-style", "solid");
+    await waitForUiToSettle(page);
+    await expect(page.locator("#inspector")).toHaveScreenshot("nearby-category-rail-fold-focus.png");
+  });
+});
+
+// Motion enabled: the fold glides the list and meta row up or down as one piece.
+test.describe("Nearby category rail fold motion", () => {
+  test.use({ contextOptions: { reducedMotion: "no-preference" } });
+
+  test.beforeEach(async ({ page }) => {
+    await page.route("**/api/community/overlay", (route) => route.abort("failed"));
+    await setup(page, "/nearby");
+    await expect(rail(page)).toBeVisible();
+    await waitForUiToSettle(page);
+  });
+
+  async function sampleListTop(page, trigger) {
+    await page.evaluate(() => {
+      const top = () => document.querySelector("#inspectorBody .nearest-list").getBoundingClientRect().top;
+      window.__tops = [top()];
+      window.__sampling = true;
+      const tick = () => { window.__tops.push(top()); if (window.__sampling) requestAnimationFrame(tick); };
+      requestAnimationFrame(tick);
+    });
+    await trigger();
+    await page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length === 0);
+    await waitForFrames(page, 3);
+    return page.evaluate(() => { window.__sampling = false; return window.__tops; });
+  }
+
+  test("folding glides the list up in one continuous move, and unfolding glides it back down", async ({ page }) => {
+    const up = await sampleListTop(page, () => fold(page).click());
+    const startUp = up[0];
+    const endUp = up[up.length - 1];
+    expect(startUp - endUp, "the strip's room was given back").toBeGreaterThan(40);
+    expect(up.filter((top) => top < startUp - 2 && top > endUp + 2).length, "frames in between").toBeGreaterThanOrEqual(3);
+    expect(Math.max(...up.slice(1).map((top, index) => Math.abs(top - up[index]))), "no frame jumps by most of the move").toBeLessThan((startUp - endUp) * 0.6);
+    for (const top of up) expect(top).toBeLessThanOrEqual(startUp + 0.5);
+
+    const down = await sampleListTop(page, () => fold(page).click());
+    const startDown = down[0];
+    const endDown = down[down.length - 1];
+    expect(endDown - startDown).toBeGreaterThan(40);
+    expect(down.filter((top) => top > startDown + 2 && top < endDown - 2).length).toBeGreaterThanOrEqual(3);
+    for (const top of down) expect(top).toBeLessThanOrEqual(endDown + 0.5);
+    await expect(fold(page)).toBeFocused();
+  });
+
+  test("folding with a card open is one move that ends folded with nothing left animating or held", async ({ page }) => {
+    await icon(page, "food").click();
+    await waitForUiToSettle(page);
+    await fold(page).click();
+    await page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length === 0);
+    await expect(card(page)).toHaveCount(0);
+    expect(await page.evaluate(() => {
+      const nav = document.querySelector("#inspectorBody .filter-rail");
+      return { display: document.querySelector("#railFold").style.display, minHeight: document.querySelector("#railFold").style.minHeight, meta: getComputedStyle(nav.querySelector(".rail-meta")).transform };
+    })).toEqual({ display: "", minHeight: "", meta: "none" });
+  });
+
+  test("tapping the fold button twice quickly settles on the last state", async ({ page }) => {
+    await fold(page).click();
+    await fold(page).click();
+    await page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length === 0);
+    await expect(fold(page)).toHaveAttribute("aria-expanded", "true");
+    await expect(icon(page, "nature")).toBeVisible();
+  });
+});

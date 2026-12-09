@@ -3374,7 +3374,7 @@ function renderNearestItemsWithBeyondLabel(entries) {
 // rebuilding the body, which is what lets rows animate individually and keeps the rail node (and focus).
 let railPatchPending = false;
 
-const RAIL_HINT = "Tap a group to see what's inside";
+const RAIL_HINT = "Tap a group";
 
 // The group whose card is open. state.nearbyRailGroupKey is undefined until the reader acts, which
 // reads the landing page's own group from the path (a /nearby/<group>/ or /nearby/<subcategory>/ arrival

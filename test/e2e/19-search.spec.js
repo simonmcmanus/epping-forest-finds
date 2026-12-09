@@ -310,7 +310,7 @@ test.describe("Searching the map", () => {
   });
 
   test("the map shows only the matching pin for a search, ignoring the active filters", async ({ page }) => {
-    await page.click("#filterToggle");
+    await page.click("#inspectorBody .rail-link--setup");
     await page.getByRole("button", { name: "Review each category" }).click();
     // Keep only Cows selected, then search for the pub -- a Cows-only map would hide it.
     for (let step = 0; step < 7; step += 1) {

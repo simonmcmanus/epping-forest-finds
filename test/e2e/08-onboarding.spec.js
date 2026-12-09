@@ -28,7 +28,7 @@ test.describe("Onboarding", () => {
       await page.goto("/nearby");
       await page.locator("#consentBannerAccept").click();
       await expect(page.locator("#consentBannerMapSetupArrow")).toBeVisible();
-      await page.locator("#filterToggle").click();
+      await page.locator("#inspectorBody .rail-link--setup").click();
       const dialog = page.getByRole("dialog", { name: "Set up Epping Forest Finds" });
       await expect(dialog).toBeVisible();
       await expect(dialog.getByRole("heading", { name: "What would you like to see?" })).toBeVisible();
@@ -61,7 +61,7 @@ test.describe("Onboarding", () => {
         await expect(page.locator("#consentBannerAccept")).toBeHidden();
         // The Map setup hint must not appear while Search is the screen.
         await expect(page.locator("#consentBannerMapSetupArrow")).toBeHidden();
-        await expect(page.locator("#consentBanner")).not.toContainText("layers button");
+        await expect(page.locator("#consentBanner")).not.toContainText("Tap Map setup below");
         await expect(page.locator("#mapSearchInput")).toBeVisible();
       });
     });
@@ -69,14 +69,14 @@ test.describe("Onboarding", () => {
     test("the first-run invite points to persistent map setup and fades after a pause", async ({ page }) => {
       await page.goto("/nearby");
       await page.locator("#consentBannerAccept").click();
-      await expect(page.locator("#consentBannerText")).toContainText("layers button");
+      await expect(page.locator("#consentBannerText")).toContainText("Tap Map setup below");
       await expect(page.locator("#consentBannerMapSetupArrow")).toBeVisible();
       await expect(page.locator("#consentBannerDecline")).toHaveAccessibleName("Dismiss map setup hint");
       await expect(page.locator("#consentBannerAccept")).toBeHidden();
-      await expect(page.locator("#filterToggle")).toBeVisible();
-      await expect(page.locator("#filterToggle")).toHaveClass(/filter-toggle-guidance/);
+      await expect(page.locator("#inspectorBody .rail-link--setup")).toBeVisible();
+      await expect(page.locator("html")).toHaveClass(/map-setup-guided/);
       await page.waitForFunction(() => document.querySelector("#consentBanner")?.classList.contains("onboarding-attention"));
-      await expect.poll(() => page.locator("#filterToggle").evaluate((el) => el.classList.contains("filter-toggle-hint"))).toBe(true);
+      await expect.poll(() => page.locator("#inspectorBody .rail-link--setup").evaluate((el) => el.classList.contains("rail-link--hint"))).toBe(true);
       await expect(page.locator("#consentBanner")).toBeHidden();
       await page.reload();
       await expect(page.locator("#consentBanner")).toBeHidden();
@@ -85,7 +85,7 @@ test.describe("Onboarding", () => {
     test("Escape does not accidentally finish first-run setup", async ({ page }) => {
       await page.goto("/nearby");
       await page.locator("#consentBannerDecline").click();
-      await page.locator("#filterToggle").click();
+      await page.locator("#inspectorBody .rail-link--setup").click();
       await expect(page.locator("#onboardingOverlay")).toBeVisible();
       await page.keyboard.press("Escape");
       await expect(page.locator("#onboardingOverlay")).toBeHidden();
@@ -127,14 +127,14 @@ test.describe("Onboarding", () => {
       await page.goto("/nearby");
       await expect(page.locator("#consentBanner")).toContainText("Allow location & cookies");
       await page.locator("#consentBannerAccept").click();
-      await expect(page.locator("#consentBannerText")).toContainText("layers button");
+      await expect(page.locator("#consentBannerText")).toContainText("Tap Map setup below");
       await expect(page.locator("#consentBannerMapSetupArrow")).toBeVisible();
     });
 
     test("the guided flow toggles a chip and can go back to its welcome step", async ({ page }) => {
       await page.goto("/nearby");
       await page.locator("#consentBannerDecline").click();
-      await page.locator("#filterToggle").click();
+      await page.locator("#inspectorBody .rail-link--setup").click();
       await page.getByRole("button", { name: "Review each category" }).click();
       const dialog = page.getByRole("dialog", { name: "Set up Epping Forest Finds" });
       await expect(dialog).toContainText("Nature");
@@ -149,7 +149,7 @@ test.describe("Onboarding", () => {
     test("the first Map setup step shows its whole question and per-group counts in words", async ({ page }) => {
       await page.goto("/nearby");
       await page.locator("#consentBannerDecline").click();
-      await page.locator("#filterToggle").click();
+      await page.locator("#inspectorBody .rail-link--setup").click();
       const dialog = page.getByRole("dialog", { name: "Set up Epping Forest Finds" });
       const title = dialog.getByRole("heading", { name: "What would you like to see?" });
       await expect(title).toBeVisible();
@@ -169,7 +169,7 @@ test.describe("Onboarding", () => {
     test("selected chips are filled with a visible check and unselected chips are plain", async ({ page }) => {
       await page.goto("/nearby");
       await page.locator("#consentBannerDecline").click();
-      await page.locator("#filterToggle").click();
+      await page.locator("#inspectorBody .rail-link--setup").click();
       await page.getByRole("button", { name: "Review each category" }).click();
       const dialog = page.getByRole("dialog", { name: "Set up Epping Forest Finds" });
       const chip = dialog.locator('.onboarding-chip[data-key="trees"]');
@@ -216,7 +216,7 @@ test.describe("Onboarding", () => {
       await page.setViewportSize({ width: 390, height: 844 });
       await page.goto("/nearby");
       await page.locator("#consentBannerDecline").click();
-      await page.locator("#filterToggle").click();
+      await page.locator("#inspectorBody .rail-link--setup").click();
       const dialog = page.getByRole("dialog", { name: "Set up Epping Forest Finds" });
       const tiles = dialog.locator(".onboarding-selection-item");
       await expect(tiles.first()).toBeVisible();
@@ -240,7 +240,7 @@ test.describe("Onboarding", () => {
       await page.goto("/nearby");
       await page.locator("#consentBannerDecline").click();
       await expect(page.locator("#consentBanner")).toContainText("Location is off");
-      await page.locator("#filterToggle").click();
+      await page.locator("#inspectorBody .rail-link--setup").click();
       const dialog = page.getByRole("dialog", { name: "Set up Epping Forest Finds" });
       await expect(dialog).toBeVisible();
       await expect(page.locator("#consentBanner")).toBeHidden();
@@ -251,7 +251,7 @@ test.describe("Onboarding", () => {
     test("the final first-run step has no empty secondary action", async ({ page }) => {
       await page.goto("/nearby");
       await page.locator("#consentBannerDecline").click();
-      await page.locator("#filterToggle").click();
+      await page.locator("#inspectorBody .rail-link--setup").click();
       await page.getByRole("button", { name: "Review each category" }).click();
       for (let i = 0; i < 6; i += 1) await page.getByRole("button", { name: "Next" }).click();
       const dialog = page.getByRole("dialog", { name: "Set up Epping Forest Finds" });
@@ -286,7 +286,7 @@ test.describe("Onboarding", () => {
 
     test("category landing pages do not show the Nearby setup hint", async ({ page }) => {
       await gotoAndWaitForMap(page, "/nearby/food");
-      await expect(page.locator("#consentBanner")).not.toContainText("layers button");
+      await expect(page.locator("#consentBanner")).not.toContainText("Tap Map setup below");
       await expect(page.locator("#consentBanner")).not.toHaveClass(/onboarding-invite/);
     });
 

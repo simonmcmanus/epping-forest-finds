@@ -112,7 +112,7 @@ test.describe("URL navigation", () => {
     test("browser Back dismisses Map setup and returns to Nearby", async ({ page }) => {
       await setup(page);
 
-      await page.click("#filterToggle");
+      await page.click("#inspectorBody .rail-link--setup");
       await expect(page).toHaveURL(/\/nearby\/filter(\?|$)/);
       await page.goBack();
       await expect(page).toHaveURL(/\/nearby$/);
@@ -122,7 +122,7 @@ test.describe("URL navigation", () => {
 
     test("forward replays it", async ({ page }) => {
       await setup(page);
-      await page.click("#filterToggle");
+      await page.click("#inspectorBody .rail-link--setup");
       await expect(page).toHaveURL(/\/nearby\/filter(\?|$)/);
       await page.goBack();
       await expect(page).toHaveURL(/\/nearby$/);
@@ -168,20 +168,20 @@ test.describe("URL navigation", () => {
       // Filters now lives at its own path (/filter) rather than a hash on top of Nearby, so
       // there is no hash left to hand-edit here -- back is the way to leave it in-page.
       await setup(page);
-      await page.click("#filterToggle");
+      await page.click("#inspectorBody .rail-link--setup");
       await expect(page).toHaveURL(/\/nearby\/filter(\?|$)/);
       await page.goBack();
       await expect(page.locator("#nearbyToggle")).toHaveClass(/screen-active/);
-      await expect(page.locator("#filterToggle")).not.toHaveClass(/screen-active/);
+      await expect(page.locator("#inspectorBody .rail-link--setup")).toBeVisible();
     });
   });
 
   test.describe("keyboard accessibility", () => {
-    test("Nearby, Search, Feedback, Settings and Filters are always reachable by Tab", async ({ page }) => {
+    test("Nearby, Search, Feedback and Settings are always reachable by Tab, and so are the rail's Map setup and fold controls", async ({ page }) => {
       // The nav row (#nearbyToggle/#searchToggle/#reportToggle/#settingsToggle) sits at the top
       // of #inspector, before any per-screen content, so it is the first thing Tab reaches after
-      // the skip link on every screen. #filterToggle is not part of that row -- it sits inline
-      // with the Nearby heading (see spec-data-rendering.md, "Filters is reached from Nearby, not
+      // the skip link on every screen. Map setup is not part of that row -- it sits in the Nearby rail's
+      // meta row (see spec-data-rendering.md, "Filters is reached from Nearby, not
       // a nav peer"). Location retry stays in its focused permission prompt instead of adding a
       // second inspector button ahead of the Nearby controls.
       await setup(page);
@@ -190,16 +190,18 @@ test.describe("URL navigation", () => {
         await page.keyboard.press("Tab");
         await expect(page.locator(`#${id}`)).toBeFocused();
       }
-      await expect(page.locator("#filterToggle")).toBeVisible();
-      for (let attempt = 0; attempt < 12; attempt += 1) {
+      await expect(page.locator("#inspectorBody .rail-link--setup")).toBeVisible();
+      for (let attempt = 0; attempt < 14; attempt += 1) {
         await page.keyboard.press("Tab");
-        if (await page.evaluate(() => document.activeElement?.id === "filterToggle")) break;
+        if (await page.evaluate(() => document.activeElement?.classList.contains("rail-link--setup"))) break;
       }
-      await expect(page.locator("#filterToggle")).toBeFocused();
+      await expect(page.locator("#inspectorBody .rail-link--setup")).toBeFocused();
+      await page.keyboard.press("Tab");
+      await expect(page.getByRole("button", { name: "Hide categories" })).toBeFocused();
     });
 
-    test("the nav row stays reachable with a place selected, and the filter toggle drops out of the order", async ({ page }) => {
-      // #filterToggle only ever changes what Nearby/Filters show, so it is hidden -- and so
+    test("the nav row stays reachable with a place selected, and the rail drops out of the order", async ({ page }) => {
+      // The rail only ever changes what Nearby shows, so it is not there -- and so
       // skipped by Tab -- whenever a place is selected.
       await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
       await page.locator("body").evaluate((el) => el.focus());

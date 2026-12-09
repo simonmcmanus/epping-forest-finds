@@ -159,7 +159,7 @@ test.describe("Nearby camera returns to the Nearby ring fit", () => {
     await setup(page, "/nearby");
     const ringFit = await readCamera(page);
 
-    await page.click("#filterToggle");
+    await page.click("#inspectorBody .rail-link--setup");
     await expect(page.locator("#onboardingOverlay")).toBeVisible();
     await page.getByRole("button", { name: "Close map setup" }).click();
     await expect(page.locator("#onboardingOverlay")).toBeHidden();
@@ -391,7 +391,7 @@ test.describe("A re-tap keeps the view the reader set up", () => {
     const savedBefore = await savedRaw(page);
     const urlBefore = page.url();
 
-    await page.locator("#filterToggle").click();
+    await page.locator("#inspectorBody .rail-link--setup").click();
     await expect(page.locator("#onboardingOverlay")).toBeVisible();
     await page.locator("#onboardingOverlay .onboarding-close").click();
     await expect(page.locator("#onboardingOverlay")).toBeHidden();

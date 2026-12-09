@@ -563,7 +563,7 @@ test.describe("Community tab face and points total", () => {
       await expect(page.locator(".community-check-place")).toBeVisible();
       await check("a place");
       await page.click("#nearbyToggle");
-      await page.locator("#filterToggle").click();
+      await page.locator("#inspectorBody .rail-link--setup").click();
       await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeVisible();
       await check("Filters (the map setup dialog)", { dialog: true });
       await page.getByRole("button", { name: "Close map setup" }).click();
