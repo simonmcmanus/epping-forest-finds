@@ -828,6 +828,27 @@ test.describe("Nearby place row snapshots", () => {
     await row.evaluate((el) => el.getAnimations({ subtree: true }).forEach((a) => { a.pause(); a.currentTime = 360; }));
     await expect(row).toHaveScreenshot("nearby-place-row-just-reported.png", { animations: "allow" });
   });
+
+  // Live refreshes of the Nearby list (data arriving, a location fix, the hold ending) rebuild it in place and, when
+  // one lands during the slide back, cut that slide short. The row must still be rewarded: on a slow runner the
+  // refresh lands inside the slide often enough to lose the reward for good.
+  test("the Nearby row still plays its reward when the list refreshes while the screen slides back", async ({ page }) => {
+    await openPlacePage(page);
+    await page.click(".community-check-place .community-or");
+    await page.click("[data-action='community-place-choose'][data-status='CLOSED']");
+    await page.fill(".community-note-input", "Shutters down since September");
+    await holdRewardWhenAdded(page, "is-just-reported", 360);
+    await page.evaluate(() => {
+      const watch = new MutationObserver(() => {
+        if (!document.querySelector(".inspector-screen-ghost")) return;
+        watch.disconnect();
+        selectOverview();
+      });
+      watch.observe(document.body, { childList: true, subtree: true });
+    });
+    await page.click("[data-action='community-send-place']");
+    await expect(page.locator(`${PLACE_ROW}.is-just-reported`)).toHaveCount(1);
+  });
 });
 
 // Your Finds rows say how many points each find earned, and explain it when opened.
