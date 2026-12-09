@@ -1191,9 +1191,21 @@ function railIndex(nav, key) {
   return Array.from(nav.querySelectorAll(".rail-ico")).findIndex((icon) => icon.dataset.railKey === key);
 }
 
+// The open icon's centre-bottom as the indicator's translate, or null with no open icon. Pure layout reads.
+function railIndicatorSpot(nav) {
+  const ind = nav.querySelector(".rail-ind");
+  const open = nav.querySelector(".rail-ico.is-open");
+  if (!ind || !open) return null;
+  return {
+    x: open.offsetLeft + open.offsetWidth / 2 - ind.offsetWidth / 2,
+    y: open.offsetTop + open.offsetHeight - ind.offsetHeight - 1,
+  };
+}
+
 // Puts the open-icon indicator under the open icon. It slides between icons; reappearing after a close it
 // starts in place and fades in.
-function placeRailIndicator(nav, { slide = false, from: seen = null } = {}) {
+// `spot` is a railIndicatorSpot already read in a caller's batched read phase (the strip does not move with the card).
+function placeRailIndicator(nav, { slide = false, from: seen = null, spot = null } = {}) {
   const ind = nav.querySelector(".rail-ind");
   if (!ind) return;
   const open = nav.querySelector(".rail-ico.is-open");
@@ -1202,8 +1214,7 @@ function placeRailIndicator(nav, { slide = false, from: seen = null } = {}) {
     return;
   }
   // Every read first, then the writes: one layout, however the indicator moves.
-  const x = open.offsetLeft + open.offsetWidth / 2 - ind.offsetWidth / 2;
-  const y = open.offsetTop + open.offsetHeight - ind.offsetHeight - 1;
+  const { x, y } = spot || railIndicatorSpot(nav);
   const next = `translate(${x}px, ${y}px)`;
   const wasShown = ind.classList.contains("is-shown");
   // `seen` is where the reader last saw it, read before a card move in flight was finished (finishing places the
@@ -1315,7 +1326,7 @@ function paintOf(el) {
 
 // Moves the card from its current state to the one `fresh` describes. Interrupting a move in flight
 // starts from where the reader sees it; a repeat of the state already on its way leaves the move running.
-function syncRailPeek(nav, fresh, { animate }) {
+function syncRailPeek(nav, fresh, { animate, read = null }) {
   const wrap = nav.querySelector(".rail-peek-wrap");
   const card = wrap.querySelector(".rail-peek");
   const next = fresh.querySelector(".rail-peek");
@@ -1387,6 +1398,7 @@ function syncRailPeek(nav, fresh, { animate }) {
   }
   // One read phase for everything the move needs, then the writes that depend on it.
   const natural = wrap.offsetHeight;
+  if (read) read.spot = railIndicatorSpot(nav);
   const icon = nav.querySelector(`.rail-ico[data-rail-key="${closing ? fromKey : toKey}"]`);
   const strip = nav.querySelector(".rail-strip");
   const originX = icon && strip ? strip.offsetLeft + icon.offsetLeft + icon.offsetWidth / 2 - card.offsetLeft : card.offsetWidth / 2;
@@ -1477,10 +1489,11 @@ function patchRail(nav, fresh, { animate = true } = {}) {
     copyAttributes(icon, next, ["aria-pressed", "aria-expanded", "aria-label"]);
     syncRailBadge(icon, next, motion);
   });
+  const read = {};
   if (folding) syncRailFold(nav, fresh, { animate });
   // A folded rail has no card, and its strip is not laid out, so there is nothing to move or place.
-  else if (!fresh.classList.contains("is-collapsed")) syncRailPeek(nav, fresh, { animate });
-  placeRailIndicator(nav, { slide: motion && Boolean(wasOpen) && !folding, from: indicatorSeen });
+  else if (!fresh.classList.contains("is-collapsed")) syncRailPeek(nav, fresh, { animate, read });
+  placeRailIndicator(nav, { slide: motion && Boolean(wasOpen) && !folding, from: indicatorSeen, spot: read.spot });
   // The slim bar's summary follows the selection (a save from Map setup while folded changes it).
   const fold = nav.querySelector(".rail-fold");
   const nextFold = fresh.querySelector(".rail-fold");
