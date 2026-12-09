@@ -1547,8 +1547,8 @@ textarea.report-textarea {
   color: var(--tree);
 }
 
-/* Nearby's category rail: a strip of round group icons, the open group's peek card under it, and a meta row
-   (caption and Everything). Sticky so the reader can keep tapping while the list scrolls. It pulls up over the
+/* Nearby's category rail: a strip of round group icons ending in the fold chevron, and the open group's peek
+   card under it. Sticky so the reader can keep tapping while the list scrolls. It pulls up over the
    body's own top padding so the strip sits flush under the title. The band is white (--panel), set apart from
    the grey title and grip above it by the rule on its top edge; the bottom rule separates it from the list. The
    grip sits outside the scroller (.inspector::before), so top: 0 pins the band directly beneath it. */
@@ -1788,7 +1788,8 @@ textarea.report-textarea {
 
 /* The count ("N of M shown") is not drawn (owner feedback O9: the card does not need it). It stays as a persistent,
    visually hidden live region so a screen reader still hears it change after a toggle. */
-.rail-peek-count {
+.rail-peek-count,
+.rail-chip-state {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -1862,7 +1863,6 @@ textarea.report-textarea {
   display: block;
 }
 
-/* The meta row sits under the strip and the card in its own row, so no target overlaps an icon. */
 /* The fold button: a chevron ending the strip row. Folded, it is the whole slim bar -- the summary of what is
    selected and the chevron -- so a tap anywhere on the bar unfolds. The icons and card are not laid out while
    folded. */

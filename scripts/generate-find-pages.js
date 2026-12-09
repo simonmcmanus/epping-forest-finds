@@ -303,21 +303,24 @@ function staticFilterRailHtml(rules, { activeKeys = [], displayedGroup = null, c
   const ctx = { chosen, everything, open: displayedGroup, current };
   const icons = rules.FILTER_GROUPS.map((group) => staticRailIconHtml(rules, group, ctx)).join("");
   let peek;
+  let liveCount;
   if (displayedGroup) {
     const shown = displayedGroup.subfilters.filter((s) => chosen.has(s.key)).length;
     const count = everything ? "Everything shown · tap one to narrow" : `${shown} of ${displayedGroup.subfilters.length} shown`;
     const label = escapeHtml(displayedGroup.label);
     const chips = displayedGroup.subfilters.map((s) =>
-      `<a class="rail-chip${!everything && chosen.has(s.key) ? " is-on" : ""}" href="/nearby/${slugFor(s.key)}/"${currentKey === s.key ? ' aria-current="page"' : ""}>${rules.RAIL_CHIP_CHECK}${rules.appIconHtml(s.icon)}<span>${escapeHtml(s.label)}</span></a>`
+      `<a class="rail-chip${!everything && chosen.has(s.key) ? " is-on" : ""}" href="/nearby/${slugFor(s.key)}/"${currentKey === s.key ? ' aria-current="page"' : ""}>${rules.RAIL_CHIP_CHECK}${rules.appIconHtml(s.icon)}<span>${escapeHtml(s.label)}</span>${!everything && chosen.has(s.key) ? '<span class="rail-chip-state"> (shown)</span>' : ""}</a>`
     ).join("");
     peek = `<div class="rail-peek-wrap" id="railPeek"><div class="rail-peek" role="group" aria-labelledby="railPeekTitle" data-rail-peek="${displayedGroup.key}">` +
-      `<div class="rail-peek-head"><span class="rail-peek-title" id="railPeekTitle">${rules.appIconHtml(displayedGroup.icon)}<b>${label}</b></span><span class="rail-peek-count">${count}</span>${RAIL_PLACEHOLDER_CLOSE}</div>` +
+      `<div class="rail-peek-head"><span class="rail-peek-title" id="railPeekTitle">${rules.appIconHtml(displayedGroup.icon)}<b>${label}</b></span>${RAIL_PLACEHOLDER_CLOSE}</div>` +
       `<div class="rail-peek-chips">${chips}</div></div></div>`;
+    liveCount = `<span class="rail-peek-count" aria-live="polite">${count}</span>`;
   } else {
     peek = `<div class="rail-peek-wrap" id="railPeek"><div class="rail-peek" role="group" aria-labelledby="railPeekTitle" data-rail-peek="" hidden>` +
-      `<div class="rail-peek-head"><span class="rail-peek-title" id="railPeekTitle"></span><span class="rail-peek-count"></span>${RAIL_PLACEHOLDER_CLOSE}</div><div class="rail-peek-chips"></div></div></div>`;
+      `<div class="rail-peek-head"><span class="rail-peek-title" id="railPeekTitle"></span>${RAIL_PLACEHOLDER_CLOSE}</div><div class="rail-peek-chips"></div></div></div>`;
+    liveCount = `<span class="rail-peek-count" aria-live="polite"></span>`;
   }
-  return `<nav class="filter-rail nearby-category-nav" aria-label="Filter nearby places"><div class="rail-strip"><div class="rail-icons" id="railFold">${icons}<span class="rail-ind" aria-hidden="true"></span></div>${RAIL_PLACEHOLDER_FOLD}</div>${peek}</nav>`;
+  return `<nav class="filter-rail nearby-category-nav" aria-label="Filter nearby places"><div class="rail-strip"><div class="rail-icons" id="railFold">${icons}<span class="rail-ind" aria-hidden="true"></span></div>${RAIL_PLACEHOLDER_FOLD}</div>${peek}${liveCount}</nav>`;
 }
 
 function categoryResultsHtml(label, content) {

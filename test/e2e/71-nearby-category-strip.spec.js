@@ -552,6 +552,27 @@ test.describe("Nearby category strip", () => {
   });
 });
 
+// Read inside the page on every sampled frame: is the rail mid-move (its clip animation is running) and, if so, is
+// every node after the rail riding the same translation at the same point of the run? A follower with no translation, or
+// one whose animation is at a different time from the rail's, sits somewhere other than where the rail's move puts it.
+// This holds however long a frame took, so it needs no per-frame threshold on a slow runner.
+const CARRIED_IN_PAGE = `(() => {
+  const nav = document.querySelector("#inspectorBody .filter-rail");
+  const keyframesOf = (anim) => (anim.effect ? anim.effect.getKeyframes() : []);
+  const railAnim = nav.getAnimations().find((anim) => keyframesOf(anim).some((frame) => frame.clipPath));
+  const followers = [];
+  for (let node = nav.nextElementSibling; node; node = node.nextElementSibling) followers.push(node);
+  const riding = Boolean(railAnim) && followers.length > 0 && followers.every((el) => {
+    const anim = el.getAnimations().find((a) => keyframesOf(a).some((frame) => frame.transform && /translate/.test(frame.transform)));
+    return Boolean(anim) && Math.abs(anim.currentTime - railAnim.currentTime) < 25;
+  });
+  const detail = followers.map((el) => {
+    const anim = el.getAnimations().find((a) => keyframesOf(a).some((frame) => frame.transform && /translate/.test(frame.transform)));
+    return el.tagName + "." + el.className + ": " + (anim && railAnim ? Math.round(anim.currentTime - railAnim.currentTime) : "no animation");
+  }).join("; ");
+  return { moving: Boolean(railAnim), riding, detail };
+})()`;
+
 // Motion enabled: the card grows out of its icon and the list below moves with it as one piece.
 test.describe("Nearby category strip motion", () => {
   test.use({ contextOptions: { reducedMotion: "no-preference" } });
@@ -563,42 +584,50 @@ test.describe("Nearby category strip motion", () => {
     await waitForUiToSettle(page);
   });
 
-  /** Samples, inside the page, where the first thing below the rail (the list) sits on every frame until `done` says stop. */
+  /** Samples, inside the page, where the first thing below the rail (the list) sits on every frame until the rail has stopped moving, and whether it is riding the rail's move. */
   async function sampleListTop(page, trigger) {
-    await page.evaluate(() => {
-      window.__tops = [document.querySelector("#inspectorBody .nearest-list").getBoundingClientRect().top];
+    await page.evaluate((source) => {
+      const carried = () => (0, eval)(source);
+      const sample = () => ({ top: document.querySelector("#inspectorBody .nearest-list").getBoundingClientRect().top, ...carried() });
+      window.__tops = [sample()];
       window.__sampling = true;
       const tick = () => {
-        window.__tops.push(document.querySelector("#inspectorBody .nearest-list").getBoundingClientRect().top);
+        window.__tops.push(sample());
         if (window.__sampling) requestAnimationFrame(tick);
       };
       requestAnimationFrame(tick);
-    });
+    }, CARRIED_IN_PAGE);
     await trigger();
     await page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length === 0);
     await waitForFrames(page, 3);
     return page.evaluate(() => { window.__sampling = false; return window.__tops; });
   }
 
+  /** A glide is continuous when the list rides the rail's move in every frame the rail is moving, and never goes against it. */
+  function expectGlide(samples, direction) {
+    const start = samples[0].top;
+    const end = samples[samples.length - 1].top;
+    expect(direction * (end - start), "the move made or took room").toBeGreaterThan(30);
+    expect(samples.some((sample) => sample.moving), "the rail's move was seen running").toBe(true);
+    samples.forEach((sample, i) => {
+      if (sample.moving) expect(sample.riding, `frame ${i}: every node after the rail is carried by the rail's move, not parked at its end (${sample.detail})`).toBe(true);
+      if (i > 0) expect(direction * (sample.top - samples[i - 1].top), `frame ${i} never moves against the move`).toBeGreaterThanOrEqual(-0.5);
+      expect(direction * (sample.top - end), `frame ${i} does not overshoot the end`).toBeLessThanOrEqual(0.5);
+    });
+  }
+
   test("opening a card moves the list down in one continuous glide, never in a step", async ({ page }) => {
     const tops = await sampleListTop(page, () => icon(page, "food").click());
-    const start = tops[0];
-    const end = tops[tops.length - 1];
-    expect(end - start, "the card made room").toBeGreaterThan(80);
-    const jumps = tops.slice(1).map((top, index) => Math.abs(top - tops[index]));
-    expect(Math.max(...jumps), "no frame jumps by most of the move").toBeLessThan((end - start) * 0.6);
-    expect(tops.filter((top) => top > start + 2 && top < end - 2).length, "frames in between").toBeGreaterThanOrEqual(3);
-    for (const top of tops) expect(top).toBeLessThanOrEqual(end + 0.5);
+    expect(tops[tops.length - 1].top - tops[0].top, "the card made room").toBeGreaterThan(80);
+    expectGlide(tops, 1);
   });
 
   test("closing a card moves everything back up in one continuous glide", async ({ page }) => {
     await icon(page, "food").click();
     await waitForUiToSettle(page);
     const tops = await sampleListTop(page, () => icon(page, "food").click());
-    const start = tops[0];
-    const end = tops[tops.length - 1];
-    expect(start - end).toBeGreaterThan(80);
-    expect(tops.filter((top) => top < start - 2 && top > end + 2).length).toBeGreaterThanOrEqual(3);
+    expect(tops[0].top - tops[tops.length - 1].top).toBeGreaterThan(80);
+    expectGlide(tops, -1);
     await expect(card(page)).toHaveCount(0);
   });
 
@@ -607,13 +636,13 @@ test.describe("Nearby category strip motion", () => {
     await waitForUiToSettle(page);
     // Food's four chips take two rows; Events has one chip: the card gets a row shorter.
     const shrink = await sampleListTop(page, () => icon(page, "events").click());
-    expect(shrink[0] - shrink[shrink.length - 1]).toBeGreaterThan(30);
-    expect(shrink.filter((top) => top < shrink[0] - 2 && top > shrink[shrink.length - 1] + 2).length, "frames in between").toBeGreaterThanOrEqual(2);
+    expect(shrink[0].top - shrink[shrink.length - 1].top).toBeGreaterThan(30);
+    expectGlide(shrink, -1);
     await expect(card(page)).toHaveAttribute("data-rail-peek", "events");
     // And back: a row taller.
     const grow = await sampleListTop(page, () => icon(page, "food").click());
-    expect(grow[grow.length - 1] - grow[0]).toBeGreaterThan(30);
-    expect(grow.filter((top) => top > grow[0] + 2 && top < grow[grow.length - 1] - 2).length, "frames in between").toBeGreaterThanOrEqual(2);
+    expect(grow[grow.length - 1].top - grow[0].top).toBeGreaterThan(30);
+    expectGlide(grow, 1);
     await expect(card(page)).toHaveAttribute("data-rail-peek", "food");
   });
 
@@ -652,18 +681,9 @@ test.describe("Nearby category strip motion", () => {
    * few frames later, sampling the list's top with each frame's own timestamp.
    */
   async function sampleDisturbedMove(page, start) {
-    return page.evaluate((kind) => new Promise((resolve) => {
+    return page.evaluate(([kind, source]) => new Promise((resolve) => {
+      const carried = () => (0, eval)(source);
       const topOfList = () => document.querySelector("#inspectorBody .nearest-list").getBoundingClientRect().top;
-      // Whether the rail is mid-move and, if so, whether the list is being carried by it: the list has to be running the
-      // same translation as the rail's clip, or it would sit at its final place while the rail is still moving.
-      const carried = () => {
-        const nav = document.querySelector("#inspectorBody .filter-rail");
-        const moving = nav.getAnimations().some((anim) => anim.effect && anim.effect.getKeyframes().some((frame) => frame.clipPath));
-        const list = document.querySelector("#inspectorBody .nearest-list");
-        const heading = list.previousElementSibling && list.previousElementSibling !== nav ? list.previousElementSibling : list;
-        const riding = [list, heading].some((el) => el.getAnimations().some((anim) => anim.effect && anim.effect.getKeyframes().some((frame) => frame.transform && frame.transform !== "none" && /translate/.test(frame.transform))));
-        return { moving, riding };
-      };
       const samples = [{ top: topOfList(), ...carried(), at: performance.now() }];
       let frame = 0;
       const tick = (now) => {
@@ -681,7 +701,7 @@ test.describe("Nearby category strip motion", () => {
         if (frame < 60) requestAnimationFrame(tick); else resolve(samples);
       };
       requestAnimationFrame(tick);
-    }), start);
+    }), [start, CARRIED_IN_PAGE]);
   }
 
   /**
@@ -696,7 +716,7 @@ test.describe("Nearby category strip motion", () => {
     expect(direction * total).toBeGreaterThan(0);
     expect(samples.some((sample) => sample.moving), "the rail's move was seen running").toBe(true);
     for (let i = 1; i < samples.length; i += 1) {
-      if (samples[i].moving) expect(samples[i].riding, `frame ${i}: the list is carried by the rail's move, not parked at its end`).toBe(true);
+      if (samples[i].moving) expect(samples[i].riding, `frame ${i}: the list is carried by the rail's move, not parked at its end (${samples[i].detail})`).toBe(true);
       expect((samples[i].top - samples[i - 1].top) * Math.sign(total), `frame ${i} never moves against the direction of the move`).toBeGreaterThanOrEqual(-0.5);
     }
   }
@@ -790,8 +810,11 @@ test.describe("Nearby category rail fold", () => {
   test("folding the rail leaves a summary bar in the same single row, and a tap anywhere on the bar unfolds it", async ({ page }) => {
     await seedFilters(page, ["trees", "cafes", "bus", "events"]);
     await setup(page, "/nearby");
-    await expect(fold(page)).toHaveAccessibleName("Categories");
+    await expect(fold(page)).toHaveAccessibleName("Hide categories");
     await expect(fold(page)).toHaveAttribute("aria-expanded", "true");
+    // setup() closes the first-visit card, and the sheet grows from a third to half the screen over a transition:
+    // measure where the strip's row is once it has landed.
+    await waitForUiToSettle(page);
     const open = await railHeight(page);
     const openStrip = await fold(page).boundingBox();
     await fold(page).click();
@@ -811,7 +834,7 @@ test.describe("Nearby category rail fold", () => {
     await page.mouse.click(box.x + 14, box.y + box.height / 2);
     await expect(fold(page)).toHaveAttribute("aria-expanded", "true");
     await expect(icon(page, "nature")).toBeVisible();
-    await expect(fold(page)).toHaveAccessibleName("Categories");
+    await expect(fold(page)).toHaveAccessibleName("Hide categories");
     await waitForUiToSettle(page);
     expect(await railHeight(page)).toBe(open);
   });

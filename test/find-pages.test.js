@@ -148,7 +148,7 @@ test("renderPage renders a group page's own title, count and member pills in the
   assert.match(html, /<a class="rail-chip is-on" href="\/nearby\/pubs\/">/);
   assert.match(html, /<a class="rail-chip is-on" href="\/nearby\/cafes\/">/);
   assert.match(html, /<a class="rail-chip is-on" href="\/nearby\/shops\/">/, "a group landing selects every category in the group");
-  assert.match(html, /<span class="rail-peek-count">4 of 4 shown<\/span>/);
+  assert.match(html, /<span class="rail-peek-count" aria-live="polite">4 of 4 shown<\/span>/);
 });
 
 test("renderPage's server-rendered rail ends its strip row with an inert chevron placeholder and the card head with an inert close placeholder", () => {

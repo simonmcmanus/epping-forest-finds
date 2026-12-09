@@ -500,7 +500,6 @@ globalThis.__forestFindsTest = {
   overviewNearestHtml,
   filterRailHtml,
   railSelection,
-  railPillKeys,
   railNextFilters,
   toggleRailSubfilter,
   nearbyRailGroup,
@@ -3737,7 +3736,7 @@ test("the Nearby rail has one icon per group, each naming how many of its subcat
   assertLacksElement(html, ".rail-switch", "no whole-group switch");
   assertHasElement(html, ".rail-strip > .rail-icons", "the icons and the chevron share the strip row");
   assertHasElement(html, ".rail-strip > .rail-fold", "the strip row ends with the fold chevron");
-  assertHasElement(html, '.rail-fold[aria-expanded="true"][aria-controls="railFold"][aria-label="Categories"]');
+  assertHasElement(html, '.rail-fold[aria-expanded="true"][aria-controls="railFold"][aria-label="Hide categories"]');
   app.location.pathname = "/";
   app.state.overviewFilters = [];
 });
@@ -3777,8 +3776,8 @@ test("a category landing opens that group's card with the enabled subcategories 
   assert.equal(htmlNodeText(queryHtmlAll(html, ".rail-peek-count")[0]), "2 of 4 shown");
   assertLacksElement(html, ".rail-switch", "the card has no whole-group switch");
   assertLacksElement(html, ".rail-ico[aria-pressed]");
-  assertHasElement(html, '.rail-peek-head .rail-peek-count[aria-live="polite"]');
-  assertHasElement(html, '.rail-peek-head .rail-peek-x[data-rail-act="peek-close"][aria-label="Close Food categories"]');
+  assertHasElement(html, '.filter-rail > .rail-peek-count[aria-live="polite"]');
+  assertLacksElement(html, '.rail-peek-head .rail-peek-count');
   assert.equal(queryHtmlAll(html, ".rail-chip img.app-icon").length, 4, "every subcategory chip carries its icon");
 
   // A subcategory landing opens its group's card, with that subcategory pressed.

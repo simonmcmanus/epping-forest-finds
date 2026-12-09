@@ -1166,7 +1166,7 @@ function railIndex(nav, key) {
 
 // Puts the open-icon indicator under the open icon. It slides between icons; reappearing after a close it
 // starts in place and fades in.
-function placeRailIndicator(nav, { slide = false } = {}) {
+function placeRailIndicator(nav, { slide = false, from: seen = null } = {}) {
   const ind = nav.querySelector(".rail-ind");
   if (!ind) return;
   const open = nav.querySelector(".rail-ico.is-open");
@@ -1179,7 +1179,9 @@ function placeRailIndicator(nav, { slide = false } = {}) {
   const y = open.offsetTop + open.offsetHeight - ind.offsetHeight - 1;
   const next = `translate(${x}px, ${y}px)`;
   const wasShown = ind.classList.contains("is-shown");
-  const from = slide && wasShown ? getComputedStyle(ind).transform : null;
+  // `seen` is where the reader last saw it, read before a card move in flight was finished (finishing places the
+  // indicator at the new icon at once, which would otherwise read as "already there" and never slide).
+  const from = slide && wasShown ? (seen || getComputedStyle(ind).transform) : null;
   const placed = from && from !== "none" ? new DOMMatrixReadOnly(from) : null;
   ind.style.transform = next;
   ind.classList.add("is-shown");
@@ -1256,10 +1258,9 @@ function copyAttributes(target, source, names) {
   }
 }
 
-// The card's live parts for the same open group: the count and chip states, edited in place so the
+// The card's live parts for the same open group: the chip states, edited in place so the
 // nodes (and any focus on them) stay.
 function syncRailPeekContents(card, next) {
-  setTextIfChanged(card.querySelector(".rail-peek-count"), next.querySelector(".rail-peek-count").textContent);
   const nextChips = new Map(Array.from(next.querySelectorAll(".rail-chip"), (chip) => [chip.dataset.railSub, chip]));
   card.querySelectorAll(".rail-chip").forEach((chip) => {
     const fresh = nextChips.get(chip.dataset.railSub);
@@ -1310,6 +1311,12 @@ function syncRailPeek(nav, fresh, { animate }) {
       carry = paintOf(card);
     } else {
       from = wrap.offsetHeight;
+      // An unfold in flight (a wrapped strip, a landing's card) still hides part of the layout below the rail:
+      // carry that into the card move so the list goes on from where the reader sees it instead of snapping.
+      if (live) {
+        const hidden = live.extentNow() - live.hold;
+        if (hidden < 0) from = Math.max(0, from + hidden);
+      }
     }
   }
   if (live) live.finish();
@@ -1413,7 +1420,6 @@ function syncRailPeek(nav, fresh, { animate }) {
         card.inert = false;
         card.querySelector(".rail-peek-title").innerHTML = "";
         card.querySelector(".rail-peek-chips").innerHTML = "";
-        setTextIfChanged(card.querySelector(".rail-peek-count"), "");
       }
       if (_railMotion.get(nav) === record) _railMotion.delete(nav);
       // A resize or rotation during the move left the indicator where the old layout had the icon.
@@ -1431,6 +1437,8 @@ function patchRail(nav, fresh, { animate = true } = {}) {
   if (nav._railSignature === signature) return;
   const motion = animate && !prefersReducedMotion();
   const wasOpen = nav.querySelector(".rail-ico.is-open");
+  const indicator = nav.querySelector(".rail-ind");
+  const indicatorSeen = motion && wasOpen && indicator && indicator.classList.contains("is-shown") ? getComputedStyle(indicator).transform : null;
   const folding = nav.classList.contains("is-collapsed") !== fresh.classList.contains("is-collapsed");
   fresh.querySelectorAll(".rail-ico").forEach((next) => {
     const icon = nav.querySelector(`.rail-ico[data-rail-key="${next.dataset.railKey}"]`);
@@ -1442,7 +1450,7 @@ function patchRail(nav, fresh, { animate = true } = {}) {
   if (folding) syncRailFold(nav, fresh, { animate });
   // A folded rail has no card, and its strip is not laid out, so there is nothing to move or place.
   else if (!fresh.classList.contains("is-collapsed")) syncRailPeek(nav, fresh, { animate });
-  placeRailIndicator(nav, { slide: motion && Boolean(wasOpen) && !folding });
+  placeRailIndicator(nav, { slide: motion && Boolean(wasOpen) && !folding, from: indicatorSeen });
   // The slim bar's summary follows the selection (a save from Map setup while folded changes it).
   const fold = nav.querySelector(".rail-fold");
   const nextFold = fresh.querySelector(".rail-fold");
@@ -1451,6 +1459,8 @@ function patchRail(nav, fresh, { animate = true } = {}) {
   const summary = fold.querySelector(".rail-summary");
   const nextSummary = nextFold.querySelector(".rail-summary");
   if (summary.innerHTML !== nextSummary.innerHTML) summary.innerHTML = nextSummary.innerHTML;
+  // The live count lives on the nav, outside the (possibly hidden) card, and is edited in place.
+  setTextIfChanged(nav.querySelector(".rail-peek-count"), fresh.querySelector(".rail-peek-count").textContent);
   nav._railSignature = signature;
 }
 

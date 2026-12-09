@@ -3456,10 +3456,6 @@ function railSelection() {
   return chosen.length >= FILTER_SUBFILTERS.length ? [] : chosen;
 }
 
-function railPillKeys() {
-  return railItems().map((item) => item.key);
-}
-
 // The category a rail icon stands for, for holding it open in map setup. Everything is not a category.
 function railPillGroupKey(key) {
   const group = FILTER_GROUPS_BY_KEY.get(key);
@@ -3556,15 +3552,17 @@ function filterRailHtml() {
     const name = everything ? `${label}: showing everything` : `${label}: ${shown} of ${item.filterKeys.length} categories shown`;
     // Tapping opens the card; it does not toggle, so there is no pressed state, only the name's count.
     const badge = on ? `<span class="rail-ico-n" aria-hidden="true"><span class="rail-n-val">${shown}</span></span>` : "";
-    return `<button class="rail-ico${on ? " is-on" : ""}${isOpen ? " is-open" : ""}" type="button" data-rail-key="${item.key}" aria-expanded="${isOpen}" aria-controls="railPeek" aria-label="${name}" title="${label} · hold to choose categories"><span class="rail-ico-disc">${appIconHtml(item.icon)}${badge}</span></button>`;
+    return `<button class="rail-ico${on ? " is-on" : ""}${isOpen ? " is-open" : ""}" type="button" data-rail-key="${item.key}" aria-expanded="${isOpen}" aria-controls="railPeek" aria-label="${name}"><span class="rail-ico-disc">${appIconHtml(item.icon)}${badge}</span></button>`;
   }).join("");
   const shownInOpen = open ? open.subfilters.filter((subfilter) => chosen.has(subfilter.key)).length : 0;
   const openLabel = open ? escapeHtml(open.label) : "";
   const peek = `<div class="rail-peek-wrap" id="railPeek"><div class="rail-peek" role="group" aria-labelledby="railPeekTitle" data-rail-peek="${open ? open.key : ""}"${open ? "" : " hidden"}>` +
     `<div class="rail-peek-head"><span class="rail-peek-title" id="railPeekTitle">${open ? `${appIconHtml(open.icon)}<b>${openLabel}</b>` : ""}</span>` +
-    `<span class="rail-peek-count" aria-live="polite">${open ? railPeekCountText(open, shownInOpen, everything) : ""}</span>` +
     `<button class="rail-peek-x" type="button" data-rail-act="peek-close" aria-label="Close ${openLabel} categories"><span aria-hidden="true">×</span></button></div>` +
     `<div class="rail-peek-chips">${open ? open.subfilters.map((subfilter) => railChipHtml(subfilter, !everything && chosen.has(subfilter.key))).join("") : ""}</div></div></div>`;
+  // The live count sits outside the hidden card, so the node is always in the accessibility tree and its first
+  // text on open is announced (a live region inside a hidden subtree can miss that first change).
+  const count = `<span class="rail-peek-count" aria-live="polite">${open ? railPeekCountText(open, shownInOpen, everything) : ""}</span>`;
   const collapsed = railIsCollapsed();
   const summary = railSummary(chosen);
   // The fold button ends the strip row, in both states: a chevron, and, collapsed, the whole slim bar (summary
@@ -3572,10 +3570,10 @@ function filterRailHtml() {
   // contradicts aria-expanded and always contains what is visible (WCAG 2.5.3): unfolded the button is a chevron
   // named for what it folds; folded its name is "Show categories: " and the visible summary, with what a
   // fraction counts ("Nature 1/3") spelled out in its description.
-  const foldName = collapsed ? `Show categories: ${summary.text}` : "Categories";
+  const foldName = collapsed ? `Show categories: ${summary.text}` : "Hide categories";
   const foldHint = collapsed ? railSummaryDescription(chosen) : "";
   const fold = `<button class="rail-fold" type="button" data-rail-act="fold" aria-expanded="${!collapsed}" aria-controls="railFold" aria-label="${escapeHtml(foldName)}" aria-describedby="railFoldHint" title="${collapsed ? "Show categories" : "Hide categories"}"><span class="rail-summary">${railSummaryHtml(collapsed, chosen)}</span>${RAIL_CHEVRON}<span class="rail-fold-hint" id="railFoldHint">${escapeHtml(foldHint)}</span></button>`;
-  return `<nav class="filter-rail${collapsed ? " is-collapsed" : ""}" aria-label="Filter nearby places"><div class="rail-strip"><div class="rail-icons" id="railFold">${icons}<span class="rail-ind" aria-hidden="true"></span></div>${fold}</div>${peek}</nav>`;
+  return `<nav class="filter-rail${collapsed ? " is-collapsed" : ""}" aria-label="Filter nearby places"><div class="rail-strip"><div class="rail-icons" id="railFold">${icons}<span class="rail-ind" aria-hidden="true"></span></div>${fold}</div>${peek}${count}</nav>`;
 }
 
 // Where the address bar points after a rail pick: plain /nearby. A pick saves the filter set, so there is
