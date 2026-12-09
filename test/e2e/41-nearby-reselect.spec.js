@@ -68,7 +68,7 @@ async function startSheetTrail(page) {
 /** Waits for the sheet's one shake, and on failure says what the page did instead (see startSheetTrail). */
 async function expectSheetShook(page) {
   try {
-    await expect.poll(() => page.evaluate(() => window.__shakes), { timeout: 5000 }).toBe(1);
+    await expect.poll(() => page.evaluate(() => window.__shakes)).toBe(1);
   } catch (error) {
     const trail = await page.evaluate(() => (window.__trail || []).join("\n"));
     error.message += `\n\nPage trail:\n${trail || "(no trail recorded)"}`;
