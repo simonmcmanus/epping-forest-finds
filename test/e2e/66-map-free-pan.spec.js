@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForFrames, waitForUiToSettle, tapCanvasPoint, FIXTURE_TREE } = require("./helpers");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForFrames, waitForUiToSettle, settleMapIconsAndDraw, tapCanvasPoint, FIXTURE_TREE } = require("./helpers");
 
 // Free pan: on the Nearby map, a drag moves the map and it stays where the finger left it (no
 // easing home). A recentre button appears for the way back, the pins are paused while the map is
@@ -130,6 +130,40 @@ for (const headingUp of [false, true]) {
     });
   });
 }
+
+test.describe("Free pan, heading-up snapshot", () => {
+  test("snapshot: nearby map panned away, heading-up", async ({ page }) => {
+    await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
+    // The heading is driven with no event time, as in the other panned snapshots: an event time would arm the
+    // stalled-compass watchdog, which clears the driven heading 15s later, at a moment that depends on the run.
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await gotoAndWaitForMap(page, "/nearby", { suppressAdventure: true });
+    await expect(page.locator("[data-load-step='location']")).toHaveClass(/done/);
+    await page.evaluate(() => {
+      state.compassHeading = 90;
+      state.compassHeadingTarget = 90;
+      alignHeadingUpNavigationViewport({ force: true });
+      requestDraw();
+      startCompassSmoothing();
+    });
+    await page.waitForFunction(() => state.compassAnimationFrame == null);
+    await waitForUiToSettle(page);
+    const box = await page.locator("#mapCanvas").boundingBox();
+    await dragMap(page, box, -Math.round(box.width * 0.25), Math.round(box.height * 0.05));
+    await expect(page.getByRole("button", { name: "Recentre map" })).toBeVisible();
+    await waitForPanSettled(page);
+    await expect.poll(() => page.evaluate(() => walkingRingOpacity())).toBe(0);
+    // Panned away, and still drawn heading-up at the driven heading.
+    expect(await page.evaluate(() => state.freePan)).toBe(true);
+    expect(await page.evaluate(() => navigationMapRotationDegrees())).toBe(-90);
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    // Not mid heading-up entry animation: that frame depends on timing.
+    await page.waitForFunction(() => state.headingUpEntryAnim == null && state.compassAnimationFrame == null);
+    await expect(page).toHaveScreenshot("map-free-pan-heading-up.png", { fullPage: false });
+  });
+});
 
 test.describe("Free pan, pins and the Nearby view", () => {
   test("a tap does not enter free pan or pause the pins for a pan", async ({ page }) => {

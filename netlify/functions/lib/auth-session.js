@@ -99,8 +99,8 @@ const readState = (event, key) => verify(parseCookies(header(event, "cookie"))[S
 
 // Providers return the email address as `name` for email logins; never show or store it.
 function displayName(user) {
-  const usable = [user.name, user.nickname].find((n) => typeof n === "string" && n.trim() && !n.includes("@"));
-  return (usable || "Walker").trim().slice(0, 40);
+  const name = typeof user.name === "string" ? user.name.trim() : "";
+  return (name && !name.includes("@") ? name : "Walker").slice(0, 40);
 }
 
 // The provider's profile picture is an image address the page will load, so only a short https URL is kept.
