@@ -1044,6 +1044,29 @@ test.describe("High-value trees in the Nearby list", () => {
     await expect(page).toHaveScreenshot("tree-detail-confirmed-far-folded.png", { fullPage: false });
   });
 
+  test("the adventure tree's check card reads like the Nearby cue: heading, age, no pill or stars lead", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.addInitScript(() => localStorage.setItem("ff-community-nudges-off-v1", "1"));
+    const overlay = await mockOverlay(page);
+    overlay.available = true;
+    await setup(page, "/nearby");
+    await page.evaluate(() => localStorage.setItem("ff-tree-adventure-active-v1", JSON.stringify({ target: "tree:17338", shownAt: 1 })));
+    await page.goto("/nearby#tree=r17338");
+    await page.waitForFunction(() => state.selected && state.selected.type === "tree");
+    const card = page.locator("#inspectorBody .community-check").first();
+    await expect(card).toHaveAttribute("data-adventure", "1");
+    await expect(card.getByText("A tree worth finding").first()).toBeVisible();
+    await expect(card.getByText("Help check this tree")).toHaveCount(0);
+    await expect(card.getByText(/years old|null|NaN/)).toHaveCount(0);
+    await page.evaluate(() => showTreeDetails({ ...state.selected.item, girthMetres: 4 }, null, "Tree record"));
+    const withGirth = page.locator("#inspectorBody .community-check").first();
+    await expect(withGirth).toHaveAttribute("data-adventure", "1");
+    await expect(withGirth.getByText(/^About \d+ years old$/).first()).toBeVisible();
+    await expect(withGirth.getByText("Tap to find out more")).toHaveCount(0);
+    await expect(withGirth.locator(".community-high-value-lead, .community-high-value-note")).toHaveCount(0);
+  });
+
   test("snapshot: tree detail, adventure check card, far folded (no sentence)", async ({ page }) => {
     await page.clock.setFixedTime(FROZEN_NOW);
     await page.setViewportSize({ width: 320, height: 640 });

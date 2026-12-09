@@ -1258,18 +1258,18 @@ function communitySyncHighValueLead(section, highValue, noteKind = highValue) {
   if (quietSub) quietSub.textContent = communityQuietSub(communityMetresTo(Number(section.dataset.lat), Number(section.dataset.lon)), "tree", highValue);
 }
 
-function communityCardHtml({ kind, target, lat, lon, tier, reported, sectionClass = "", attrs = "", title, sub, body, highValue = "" }) {
+function communityCardHtml({ kind, target, lat, lon, tier, reported, sectionClass = "", attrs = "", title, sub, body, highValue = "", ageHtml = "" }) {
   const foldId = `communityFold-${String(target).replace(/[^a-z0-9]/gi, "")}`;
   const tierAttrs = tier ? ` data-tier="${tier}" data-tier-raw="${tier}"` : "";
   return `<section class="community-check${sectionClass}${reported ? " community-check-reported" : ""}"${attrs} data-community-target="${escapeHtml(target)}" data-lat="${escapeHtml(lat)}" data-lon="${escapeHtml(lon)}"${tierAttrs}>
       <button type="button" class="community-row-btn community-quiet-toggle" data-action="community-fold" aria-expanded="false" aria-controls="${foldId}">
         <span class="community-head-icon">${communityIcon("shield")}</span>
-        <span class="community-quiet-copy"><strong class="community-quiet-title">${escapeHtml(title)}</strong><span class="community-quiet-subrow">${communityHighValueMaxChipHtml(highValue)}<small data-community-sub>${escapeHtml(communityQuietSub(communityMetresTo(Number(lat), Number(lon)), kind, highValue))}</small></span></span>
+        <span class="community-quiet-copy"><strong class="community-quiet-title">${escapeHtml(title)}</strong>${ageHtml}<span class="community-quiet-subrow">${communityHighValueMaxChipHtml(highValue)}<small data-community-sub>${escapeHtml(communityQuietSub(communityMetresTo(Number(lat), Number(lon)), kind, highValue))}</small></span></span>
         ${communityIcon("chevron", "community-icon community-quiet-chevron")}
       </button>
       <div class="community-head${reported ? " community-head-reported" : ""}">
         <span class="community-head-icon">${communityIcon("shield")}</span>
-        <div><span class="community-here-cue">You're at the ${kind === "place" ? "place" : "tree"}</span><h3 class="community-title">${escapeHtml(title)}</h3><p class="community-sub">${escapeHtml(sub)}</p></div>
+        <div><span class="community-here-cue">You're at the ${kind === "place" ? "place" : "tree"}</span><h3 class="community-title">${escapeHtml(title)}</h3>${ageHtml}<p class="community-sub">${escapeHtml(sub)}</p></div>
       </div>
       <div class="community-fold" id="${foldId}"><div class="community-fold-inner"><div class="community-body">${body}</div></div></div>
     </section>`;
@@ -1303,7 +1303,9 @@ function communityCardParts(kind, item) {
     highValue: communityCardSentenceKind(adventure, highValue),
     sectionClass: highValue ? " community-check-high-value" : "",
     attrs: ` data-adventure="${adventure ? "1" : "0"}" data-hv="${highValue}" data-note="${communityCardNoteKind(target, adventure, reported ? { [target]: true } : {}, highValue)}" data-payout="${communityPayoutKind(target)}"`,
-    title: "Help check this tree", sub: "Is it where the map says it is?",
+    // The first-location adventure's card reads like its Nearby cue ("A tree worth finding", the age), without the tap pill or stars lead.
+    title: adventure ? "A tree worth finding" : "Help check this tree", sub: "Is it where the map says it is?",
+    ageHtml: adventure ? communityAdventureAgeHtml(item) : "",
     body: communitySectionInnerHtml(target, false, Number(item.latitude), Number(item.longitude), false, adventure, tier),
   }) };
 }
@@ -2373,11 +2375,15 @@ function communityAdventureCuePoints() {
 
 // The cue's card: the title, the tree's age as the headline fact (omitted without a girth) and the tap invitation
 // with the stars note (Community only). Every value is escaped; the plain-text twin is communityAdventureCueText.
-function communityAdventureCueHtml(tree) {
+function communityAdventureAgeHtml(tree) {
   const { years } = communityAdventureCueFacts(tree);
+  return years ? `<span class="nearest-cue-age">About <strong>${escapeHtml(String(years))}</strong> years old</span>` : "";
+}
+
+function communityAdventureCueHtml(tree) {
   const points = communityAdventureCuePoints();
   return `<span class="nearest-cue-title">A tree worth finding</span>`
-    + (years ? `<span class="nearest-cue-age">About <strong>${escapeHtml(String(years))}</strong> years old</span>` : "")
+    + communityAdventureAgeHtml(tree)
     + `<span class="nearest-cue-action"><span class="nearest-cue-tap">Tap to find out more<span class="nearest-cue-chevron" aria-hidden="true"></span></span>`
     + (points ? `<span class="nearest-cue-note">${escapeHtml(points)}</span>` : "")
     + `</span>`;
