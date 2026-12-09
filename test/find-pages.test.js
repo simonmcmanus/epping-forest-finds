@@ -127,7 +127,7 @@ test("renderPage replaces the app's initial empty-state message with real, crawl
 
   assert.ok(!html.includes("All veteran trees are shown"), "the generic placeholder text is gone");
   assert.match(html, /<nav class="filter-rail nearby-category-nav" aria-label="Filter nearby places">/);
-  assert.match(html, /data-rail-key="all-nearby"/);
+  assert.doesNotMatch(html, /all-nearby|rail-meta|rail-link/, "the no-JS rail has no Everything link or meta row");
   assert.match(html, /data-rail-peek="food"/, "the landing's group card is open in the first HTML");
   assert.match(html, /<a class="rail-chip is-on" href="\/nearby\/pubs\/" aria-current="page">/);
   assert.match(html, /<h3 id="nearbyResultsHeading">Pubs &amp; bars nearby<\/h3>/);
@@ -151,34 +151,23 @@ test("renderPage renders a group page's own title, count and member pills in the
   assert.match(html, /<span class="rail-peek-count">4 of 4 shown<\/span>/);
 });
 
-test("renderPage includes the All nearby reset in the server-rendered rail", () => {
+test("renderPage's server-rendered rail ends its strip row with an inert chevron placeholder and the card head with an inert close placeholder", () => {
   const [pubs] = collectPages(FAKE_RULES, FAKE_INVENTORY);
   const html = renderPage(pubs, APP_HTML);
-  assert.match(html, /<a class="rail-link rail-link--all" href="\/nearby" data-rail-key="all-nearby">Everything<\/a>/);
+  assert.match(html, /<span class="rail-fold rail-ph" aria-hidden="true" inert><\/span><\/div>/, "the chevron placeholder ends the strip row");
+  assert.match(html, /<span class="rail-peek-x rail-ph" aria-hidden="true" inert><\/span><\/div>/, "the close placeholder ends the card head");
+  const placeholders = [...html.matchAll(/<span class="[^"]*\brail-ph\b[^"]*"([^>]*)>/g)];
+  assert.ok(placeholders.length >= 2);
+  for (const [, attrs] of placeholders) assert.match(attrs, /aria-hidden="true" inert/);
+  assert.match(html, /<a class="rail-chip is-on" href="\/nearby\/pubs\/" aria-current="page"><svg class="rail-chip-check"/, "chips carry the tick");
 });
 
-test("renderPage puts the Everything pill last in the server-rendered rail", () => {
-  const [pubs] = collectPages(FAKE_RULES, FAKE_INVENTORY);
-  const html = renderPage(pubs, APP_HTML);
-  const keys = [...html.matchAll(/data-rail-key="([^"]+)"/g)].map((m) => m[1]);
-  assert.ok(keys.length > 2);
-  assert.equal(keys[keys.length - 1], "all-nearby");
-});
-
-test("renderNearbyIndexPage puts the Everything pill last in the rail", () => {
-  const html = renderNearbyIndexPage(APP_HTML, { rules: loadAppRules(), trees: [] });
-  const keys = [...html.matchAll(/data-rail-key="([^"]+)"/g)].map((m) => m[1]);
-  assert.ok(keys.length > 2);
-  assert.equal(keys[keys.length - 1], "all-nearby");
-});
-
-test("renderNearbyIndexPage server-renders the top-level rail and All nearby reset", () => {
+test("renderNearbyIndexPage server-renders the top-level rail", () => {
   const html = renderNearbyIndexPage(APP_HTML, { rules: loadAppRules(), trees: [] });
   assert.match(html, /<nav class="filter-rail nearby-category-nav" aria-label="Filter nearby places">/);
-  assert.match(html, /data-rail-key="all-nearby"/);
+  assert.doesNotMatch(html, /all-nearby|rail-meta|Tap a group/);
   assert.match(html, /<a class="rail-ico[^"]*" href="\/nearby\/food\/" data-rail-key="food"/);
   assert.match(html, /<div class="rail-peek" role="group" aria-labelledby="railPeekTitle" data-rail-peek="" hidden>/, "plain Nearby has no card open");
-  assert.match(html, /Tap a group for categories/);
 });
 
 test("renderPage's own trees pill marks the current page and never doubles up with the nature group's own type pill", () => {
@@ -201,7 +190,7 @@ test("renderEventsPage lists real event titles/dates and the server-rendered rai
   assert.match(html, /Autumn Fair \(2026-10-13\)/);
   assert.match(html, /Recurring litter pick<\/li>/, "an event with no date still lists, just without a parenthetical");
   assert.match(html, /href="\/find\/events\/"/);
-  assert.match(html, /data-rail-key="all-nearby"/);
+  assert.doesNotMatch(html, /all-nearby/);
 });
 
 test("renderCowsPage has no fixed count (live-tracked data) but is a real, linkable page", () => {
