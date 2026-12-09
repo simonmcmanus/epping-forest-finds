@@ -76,10 +76,12 @@ test.describe("generated find/nearby pages", () => {
         return {
           title: text(document.querySelector("#inspectorTitle")),
           type: text(document.querySelector("#inspectorType")),
-          chips: [...body.querySelectorAll(".rail-pills [data-rail-key]")].map((a) => ({
-            href: a.getAttribute("href"),
-            label: text(a),
-            classes: a.className,
+          openGroup: body.querySelector(".rail-peek:not([hidden])")?.dataset.railPeek || "",
+          icons: [...body.querySelectorAll(".rail-strip .rail-ico")].map((el) => el.getAttribute("aria-label")),
+          chips: [...body.querySelectorAll(".rail-peek-chips .rail-chip")].map((el) => ({
+            label: text(el),
+            on: el.classList.contains("is-on"),
+            tag: el.tagName,
           })),
           cards: [...body.querySelectorAll(".nearest-item")].map((card) => ({
             name: text(card.querySelector(".nearest-name")),
@@ -111,7 +113,14 @@ test.describe("generated find/nearby pages", () => {
 
         expect(liveRender.title).toBe(staticRender.title);
         expect(liveRender.type).toBe(staticRender.type);
+        // The open card, its chips and each group's count read the same before and after boot; only the
+        // controls change, from links to buttons.
         expect(staticRender.chips.length).toBeGreaterThan(0);
+        expect(staticRender.chips.every((chip) => chip.tag === "A")).toBe(true);
+        expect(liveRender.chips.every((chip) => chip.tag === "BUTTON")).toBe(true);
+        expect(liveRender.openGroup).toBe(staticRender.openGroup);
+        expect(liveRender.icons).toEqual(staticRender.icons);
+        expect(liveRender.chips.map(({ label, on }) => ({ label, on }))).toEqual(staticRender.chips.map(({ label, on }) => ({ label, on })));
         expect(liveRender.cards.map(({ name }) => name)).toEqual(staticRender.cards.map(({ name }) => name));
         expect(liveRender.cards.map(({ meta }) => meta)).toEqual(staticRender.cards.map(({ meta }) => meta));
         staticRender.cards.forEach((card, i) => {
@@ -133,15 +142,19 @@ test.describe("generated find/nearby pages", () => {
       expect(html).toContain('class="nearest-list"');
       expect(html).toContain(`class="nearest-item" href="/find/${EXAMPLE_PUB.slug}/"`);
       expect(html).toContain('class="filter-rail nearby-category-nav" aria-label="Filter nearby places"');
-      expect(html).toContain('class="rail-pill is-on" href="/nearby?filters=false" data-rail-key="pubs"');
+      // Food's card is open in the first HTML, with Pubs & bars as the current, pressed chip.
+      expect(html).toContain('data-rail-peek="food"');
+      expect(html).toContain('<a class="rail-chip is-on" href="/nearby/pubs/" aria-current="page">');
+      expect(html).toContain('<a class="rail-chip" href="/nearby/cafes/">');
       expect(html).toContain('<h3 id="nearbyResultsHeading">Pubs &amp; bars nearby</h3>');
-      expect(html).toContain('data-rail-key="all-nearby"');
+      expect(html).toContain('href="/nearby" data-rail-key="all-nearby"');
     });
 
-    test("the trees category page marks its current pill and links onward to cows", async ({ request }) => {
+    test("the trees category page opens the Nature card with Trees current and links onward to cows", async ({ request }) => {
       const html = await (await request.get("/nearby/trees/")).text();
-      expect(html).toContain('class="rail-pill is-on" href="/nearby?filters=false" data-rail-key="trees"');
-      expect(html).toContain('data-rail-key="cows"');
+      expect(html).toContain('data-rail-peek="nature"');
+      expect(html).toContain('<a class="rail-chip is-on" href="/nearby/trees/" aria-current="page">');
+      expect(html).toContain('<a class="rail-chip" href="/nearby/cows/">');
     });
 
     test("/nearby/trees/ server-renders a real nearest-tree list, and /nearby/ponds-streams/ a real water list", async ({ request }) => {
@@ -336,8 +349,8 @@ test.describe("generated find/nearby pages", () => {
       await gotoAndWaitForMap(page, "/nearby/nature/");
       const body = page.locator("#inspectorBody");
       await expect.poll(() => page.evaluate(() => state.dataLoaded === true)).toBe(true);
-      await expect(body.locator('[data-rail-key="trees"]')).toHaveCount(1);
-      await expect(body.locator('[data-rail-key="ponds_streams"]')).toHaveCount(1);
+      await expect(body.locator('[data-rail-sub="trees"]')).toHaveCount(1);
+      await expect(body.locator('[data-rail-sub="ponds_streams"]')).toHaveCount(1);
     });
 
     test("/nearby/pubs/ never slides its server-rendered list in from the side while booting without a location fix", async ({ page }) => {
@@ -793,17 +806,17 @@ test.describe("generated find/nearby pages", () => {
       await expect.poll(() => page.evaluate(() => state.dataLoaded === true)).toBe(true);
 
       const body = page.locator("#inspectorBody");
-      await expect(body.locator('[data-rail-key="pubs"][aria-pressed="true"]')).toHaveCount(1);
-      await expect(body.locator('[data-rail-key="cafes"][aria-pressed="false"]')).toHaveCount(1);
+      await expect(body.locator('[data-rail-sub="pubs"][aria-pressed="true"]')).toHaveCount(1);
+      await expect(body.locator('[data-rail-sub="cafes"][aria-pressed="false"]')).toHaveCount(1);
       await expect(body.getByRole("heading", { name: "Pubs & bars nearby" })).toBeVisible();
       await page.evaluate(() => { window.__noReloadMarker = "still-here"; });
-      await body.locator('[data-rail-key="cafes"]').click();
+      await body.locator('[data-rail-sub="cafes"]').click();
       // A rail tap saves the set the landing shows plus the tapped category, and moves the URL to plain
       // /nearby (no ?show= link). The rail stays on the Food subcategories, now with Pubs and Cafes pressed.
       await expect(page).toHaveURL(/\/nearby(?:\?radius=30)?$/);
-      await expect(body.locator('[data-rail-key="pubs"][aria-pressed="true"]')).toHaveCount(1);
-      await expect(body.locator('[data-rail-key="cafes"][aria-pressed="true"]')).toHaveCount(1);
-      await expect(body.locator('[data-rail-key="restaurants"][aria-pressed="false"]')).toHaveCount(1);
+      await expect(body.locator('[data-rail-sub="pubs"][aria-pressed="true"]')).toHaveCount(1);
+      await expect(body.locator('[data-rail-sub="cafes"][aria-pressed="true"]')).toHaveCount(1);
+      await expect(body.locator('[data-rail-sub="restaurants"][aria-pressed="false"]')).toHaveCount(1);
       expect(await page.evaluate(() => loadStoredOverviewFilters().slice().sort().join(","))).toBe("cafes,pubs");
       const markerSurvived = await page.evaluate(() => window.__noReloadMarker).catch(() => null);
       expect(markerSurvived).toBe("still-here");
@@ -813,7 +826,7 @@ test.describe("generated find/nearby pages", () => {
       await skipOnboarding(page);
       await gotoAndWaitForMap(page, "/nearby/trees/");
       await expect.poll(() => page.evaluate(() => state.dataLoaded === true)).toBe(true);
-      await expect(page.locator('#inspectorBody [data-rail-key="trees"][aria-pressed="true"]')).toHaveCount(1);
+      await expect(page.locator('#inspectorBody [data-rail-sub="trees"][aria-pressed="true"]')).toHaveCount(1);
     });
   });
 });
