@@ -1450,7 +1450,7 @@ function patchRail(nav, fresh, { animate = true } = {}) {
     const icon = nav.querySelector(`.rail-ico[data-rail-key="${next.dataset.railKey}"]`);
     if (!icon) return;
     icon.className = next.className;
-    copyAttributes(icon, next, ["aria-pressed", "aria-expanded", "aria-label", "title"]);
+    copyAttributes(icon, next, ["aria-pressed", "aria-expanded", "aria-label"]);
     syncRailBadge(icon, next, motion);
   });
   if (folding) syncRailFold(nav, fresh, { animate });
