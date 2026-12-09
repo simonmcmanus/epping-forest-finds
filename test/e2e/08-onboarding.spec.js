@@ -47,6 +47,25 @@ test.describe("Onboarding", () => {
       expect(await hintTop(), "the hint is not carried along with the list").toBe(before);
     });
 
+    test.describe("with location available", () => {
+      test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 10 }, permissions: ["geolocation"] });
+      test("accepting the first-visit card while Search is open does not show the Map setup hint over Search", async ({ page }) => {
+        await page.goto("/nearby");
+        await expect(page.locator("#consentBanner")).toBeVisible();
+        await page.locator("#searchToggle").click();
+        await expect(page.locator("#mapSearchInput")).toBeVisible();
+        await page.locator("#consentBannerAccept").click();
+        // Wait for the settled post-accept state (the ask answered, the location fix in, the card's
+        // accept button gone) so the negative checks below cannot pass before the hint would be drawn.
+        await expect.poll(() => page.evaluate(() => state.userLocation && !state.userLocation.isDefault)).toBe(true);
+        await expect(page.locator("#consentBannerAccept")).toBeHidden();
+        // The Map setup hint must not appear while Search is the screen.
+        await expect(page.locator("#consentBannerMapSetupArrow")).toBeHidden();
+        await expect(page.locator("#consentBanner")).not.toContainText("layers button");
+        await expect(page.locator("#mapSearchInput")).toBeVisible();
+      });
+    });
+
     test("the first-run invite points to persistent map setup and fades after a pause", async ({ page }) => {
       await page.goto("/nearby");
       await page.locator("#consentBannerAccept").click();

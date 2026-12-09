@@ -2486,10 +2486,12 @@ function markerFootprints(markers, toFlat, project = p => p, only = null) {
 }
 
 // The ground-plane and tilt projections a footprint hull needs for the toScreen a draw path uses.
+// The overlay's toScreen already includes the tilt while the heading eases in (worldToScreenForOverlay
+// delegates to worldToScreen), so it cannot be projected a second time; the hull is instead built on the
+// flat ground plane at the eased heading and tilted once, exactly as at rest, so it stays in 3D for the ease.
 function footprintProjection(toScreen, tilted) {
-  // While the heading eases, the overlay projection already includes the tilt (worldToScreenForOverlay), so the
-  // hull is built on the flat ground at the drawn heading and tilted once, like the main canvas's.
-  if (!tilted || state.headingUpEntryAnim != null) {
+  const easing = tilted && state.headingUpEntryAnim != null;
+  if (!tilted || easing) {
     return { toFlat: worldToScreenFlat, project: tiltActive() ? tiltProjectScreenPoint : p => p };
   }
   const projects = tiltActive() && state.userLocation;
@@ -3709,8 +3711,16 @@ function drawUserRadarOverlay(ctx, toScreen = worldToScreenForOverlay) {
   // isDefault: see drawUser's own comment -- the device's real heading pointing out of a
   // High Beach stand-in the reader isn't actually standing at would be its own false signal,
   // not just a mislabelled dot.
-  if (!state.userLocation || state.userLocation.isDefault || !state.userInMapArea) return;
-  if (!Number.isFinite(state.compassHeading)) return;
+  if (!state.userLocation || state.userLocation.isDefault || !state.userInMapArea) {
+    // Not painted at all: a later loss must not fade a cone from stale values.
+    state.radarConeAlpha = 1;
+    state.radarConeHeading = null;
+    return;
+  }
+  // While the map eases back to north-up (or back out of it) the cone follows the drawn heading and fades.
+  const ease = typeof radarConeEase === "function" ? radarConeEase() : null;
+  if (!ease && !Number.isFinite(state.compassHeading)) return;
+  if (ease && ease.alpha <= 0.002) return;
   if (typeof tiltActive === "function" && tiltActive()) return;
   const dpr = pixelRatio();
   const point = toScreen(state.userLocation.point);
@@ -3719,11 +3729,20 @@ function drawUserRadarOverlay(ctx, toScreen = worldToScreenForOverlay) {
   const spread = toRadians(26);
 
   const isHeadingUp = typeof headingUpActive === "function" && headingUpActive();
-  const headingRad = isHeadingUp
-    ? toRadians(-90)
-    : toRadians(normalizeDegrees(state.compassHeading) - 90);
+  const drawn = Number.isFinite(state.renderedNavigationHeading) ? state.renderedNavigationHeading : 0;
+  const headingRad = ease
+    ? toRadians(ease.heading - drawn - 90)
+    : isHeadingUp
+      ? toRadians(-90)
+      : toRadians(normalizeDegrees(state.compassHeading) - 90);
+  // Remembered for the fade when the heading is lost: the bearing the cone points along and how strongly.
+  state.radarConeHeading = ease ? ease.heading
+    : isHeadingUp && Number.isFinite(state.renderedNavigationHeading) ? state.renderedNavigationHeading
+    : normalizeDegrees(state.compassHeading);
+  state.radarConeAlpha = ease ? ease.alpha : 1;
 
   ctx.save();
+  if (ease) ctx.globalAlpha = ease.alpha;
   const fill = ctx.createRadialGradient(point.x, point.y, innerRadius * 0.2, point.x, point.y, outerRadius);
   fill.addColorStop(0, "rgba(31, 94, 255, 0.34)");
   fill.addColorStop(1, "rgba(31, 94, 255, 0.03)");
@@ -3750,9 +3769,19 @@ function drawUserRadarOverlay(ctx, toScreen = worldToScreenForOverlay) {
 // projectCanvasPoint (same math the pins use) rather than relying on CSS rotateX, which
 // produces a visually ambiguous fin shape for simple geometric arcs.
 function drawUserRadarOverlayTilted(ctx) {
-  if (!state.userLocation || state.userLocation.isDefault || !state.userInMapArea) return;
+  if (!state.userLocation || state.userLocation.isDefault || !state.userInMapArea) {
+    // Not painted at all: a later loss must not fade a cone from stale values.
+    state.radarConeAlpha = 1;
+    state.radarConeHeading = null;
+    return;
+  }
   if (typeof tiltActive !== "function" || !tiltActive()) return;
   if (typeof projectCanvasPoint !== "function") return;
+  // With no heading there is nothing for the cone to point along, so it is only drawn with a live heading or
+  // while it fades out with the map's ease back to north-up (radarConeEase).
+  const ease = typeof radarConeEase === "function" ? radarConeEase() : null;
+  if (!ease && !Number.isFinite(state.compassHeading)) return;
+  if (ease && ease.alpha <= 0.002) return;
 
   const dpr = pixelRatio();
   // Use the same live, screen-space position as the You dot. The main canvas may be waiting
@@ -3769,7 +3798,14 @@ function drawUserRadarOverlayTilted(ctx) {
   // Heading direction in overlay canvas space: the heading rotation puts ahead at the top of
   // the screen everywhere (it is a rigid rotation, whatever it pivots about), and this mode is
   // only active while heading-up is active, so "up" = -y = ahead.
-  const headingRad = toRadians(-90); // up = forward in heading-up overlay
+  // While the map eases back to north-up the cone keeps its bearing, so on the turning map it turns with it.
+  const drawn = Number.isFinite(state.renderedNavigationHeading) ? state.renderedNavigationHeading : 0;
+  const headingRad = ease ? toRadians(ease.heading - drawn - 90) : toRadians(-90); // up = forward in heading-up overlay
+  // Remembered for the fade when the heading is lost (see drawUserRadarOverlay).
+  state.radarConeHeading = ease ? ease.heading
+    : Number.isFinite(state.renderedNavigationHeading) ? state.renderedNavigationHeading
+    : normalizeDegrees(state.compassHeading);
+  state.radarConeAlpha = ease ? ease.alpha : 1;
 
   const startAngle = headingRad - spread;
   const endAngle = headingRad + spread;
@@ -3787,6 +3823,7 @@ function drawUserRadarOverlayTilted(ctx) {
   if (!Number.isFinite(apex.x) || !Number.isFinite(apex.y)) return;
 
   ctx.save();
+  if (ease) ctx.globalAlpha = ease.alpha;
 
   const fill = ctx.createRadialGradient(apex.x, apex.y, innerRadius * 0.2, apex.x, apex.y, outerRadius);
   fill.addColorStop(0, "rgba(31, 94, 255, 0.34)");

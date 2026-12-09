@@ -97,14 +97,10 @@ const mergeResultCookie = (outcome, secure = true) => `ff_merge_result=${outcome
 const signinResultCookie = (outcome, secure = true) => `ff_signin_result=${outcome}; Path=/;${secure ? " Secure;" : ""} SameSite=Lax; Max-Age=300`;
 const readState = (event, key) => verify(parseCookies(header(event, "cookie"))[STATE_COOKIE], key);
 
-// Providers return the email address as `name` for email logins, and Auth0 then derives `nickname` from the
-// address's local part ("sam" for sam@example.com). Neither is a name the person chose, so neither is shown or stored.
+// Providers return the email address as `name` for email logins; never show or store it.
 function displayName(user) {
-  const addresses = [user.email, user.name].filter((v) => typeof v === "string" && v.includes("@"));
-  const locals = new Set(addresses.map((v) => v.split("@")[0].trim().toLowerCase()).filter(Boolean));
-  const nickname = typeof user.nickname === "string" && !locals.has(user.nickname.trim().toLowerCase()) ? user.nickname : "";
-  const usable = [user.name, nickname].find((n) => typeof n === "string" && n.trim() && !n.includes("@"));
-  return (usable || "Walker").trim().slice(0, 40);
+  const name = typeof user.name === "string" ? user.name.trim() : "";
+  return (name && !name.includes("@") ? name : "Walker").slice(0, 40);
 }
 
 // The provider's profile picture is an image address the page will load, so only a short https URL is kept.

@@ -67,3 +67,18 @@ test("checks for an app update on boot and when returning to the foreground", as
 
   await expect.poll(() => page.evaluate(() => window.__appUpdateChecks)).toBe(2);
 });
+
+for (const kind of ["app", "data"]) {
+  test(`a waiting ${kind} update is announced on the Settings tab for screen readers`, async ({ page }) => {
+    await setup(page);
+    const settings = page.getByRole("link", { name: "Settings", exact: true });
+    await expect(settings).toBeVisible();
+    await expect(settings).not.toHaveAccessibleDescription(/update available/i);
+    await page.evaluate((which) => {
+      if (which === "app") _markSwUpdateAvailable(null);
+      else _markDataUpdateAvailable();
+    }, kind);
+    await expect(page.locator("#settingsToggle")).toHaveClass(/has-update/);
+    await expect(settings).toHaveAccessibleDescription(/update available/i);
+  });
+}

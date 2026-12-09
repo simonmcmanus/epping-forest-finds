@@ -1336,7 +1336,7 @@ test.describe("Earning points", () => {
         await watchPoints(page);
         const server = await openApp(page, { path: TREE_PATH, points: 7 });
         await openCheck(page);
-        await expect(page.locator(".community-range")).toContainText("You're more than 10 m away");
+        await expect(page.locator(".community-quiet-toggle [data-community-sub] .community-sub-line").nth(1)).toHaveText("Walk within 10 m to verify");
         await page.click(VERIFY);
         await expect(page.locator("#inspectorBody .tree-detail")).toHaveCount(0);
         await expect.poll(() => server.posted.length).toBe(1);

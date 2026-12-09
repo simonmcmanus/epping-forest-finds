@@ -283,17 +283,27 @@ function renderAppUpdateStatus() {
   }
 }
 
-// The red dot is drawn by CSS only, so the Settings button also says an update is waiting by name.
-function flagSettingsToggleUpdate() {
-  if (!els.settingsToggle) return;
-  els.settingsToggle.classList.add("has-update");
-  els.settingsToggle.setAttribute("aria-label", "Settings, update available");
+// The red dot on the Settings tab is purely visual, so while it shows the tab also carries a
+// description ("Update available") for screen readers. The tab keeps "Settings" as its name.
+function flagSettingsUpdate() {
+  const toggle = els.settingsToggle;
+  if (!toggle) return;
+  toggle.classList.add("has-update");
+  let hint = document.getElementById("settingsUpdateHint");
+  if (!hint) {
+    hint = document.createElement("span");
+    hint.id = "settingsUpdateHint";
+    hint.hidden = true;
+    hint.textContent = "Update available";
+    toggle.appendChild(hint);
+  }
+  toggle.setAttribute("aria-describedby", "settingsUpdateHint");
 }
 
 function _markSwUpdateAvailable(waiting) {
   if (waiting) state.swWaiting = waiting;
   state.swUpdateAvailable = true;
-  flagSettingsToggleUpdate();
+  flagSettingsUpdate();
   setAppUpdateStatus("ready");
   refreshSettingsVersionDisplay();
   showUpdateBanner();
@@ -870,7 +880,7 @@ function setupBackgroundDataSync() {
 // on the next load, so flag it the same way a pending app update is flagged.
 function _markDataUpdateAvailable() {
   state.dataUpdateAvailable = true;
-  flagSettingsToggleUpdate();
+  flagSettingsUpdate();
   refreshSettingsVersionDisplay();
   if (!state.swWaiting || state.swUpdateAvailable) showUpdateBanner();
 }
@@ -3252,7 +3262,15 @@ function selectedPlaceTakesGestures() {
   return Boolean(selectedCompassTarget() && freePanEligible());
 }
 
+// The crosshair comes from the shared icon registry (communityIcon, js/community.js); app.html holds no SVG.
+function renderRecentreMapIcon() {
+  const button = els.recentreMapButton;
+  if (!button || button.querySelector("svg")) return;
+  button.insertAdjacentHTML("afterbegin", communityIcon("recentre", "recentre-map-icon"));
+}
+
 function setupMapCanvasHandlers() {
+  renderRecentreMapIcon();
   if (els.recentreMapButton) els.recentreMapButton.addEventListener("click", recentreMap);
   els.canvas.addEventListener("pointerdown", (event) => {
     // A radius glide still running from the wheel ends here, at the radius it has reached: left
@@ -3805,7 +3823,7 @@ function goToInitialView(updateHash = true, { enterAnimated = true } = {}) {
       ? Infinity
       : (performance.now() - state.compassLastEventAt);
     if (compassAge > 5000) {
-      releaseHeadingToNorth();
+      dropCompassHeading();
       if (typeof resetCompassCalibration === "function") resetCompassCalibration();
     }
   }

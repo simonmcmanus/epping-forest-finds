@@ -53,10 +53,20 @@ reuse a filtered unit run as a full unfiltered pass. The test-runner audits scen
 receipt provenance and runs missing/invalid checks; it does not repeat identical valid commands just
 to provide a second narrator. CI results are separate receipts tied to the current PR head.
 
+## Mandatory local review
+
+Every batch head gets one full-scope `reviewer` run before it is pushed for ready and before a ready
+PR receives a repair push. The lead never selects or skips it. It is not a delta review: it covers the
+whole aggregate diff against base, every changed file, Standards and Spec conformance, and
+security/data regressions. The CI reviewer it replaces did the same on every push. Its receipt (head
+SHA, base SHA, changed files reviewed out of the changed-file count, `complete`, open findings) goes in
+the sticky ready-gate comment. A receipt for an earlier head never satisfies the gate. Specialists stay
+risk-selected on top of it.
+
 ## Review invalidation
 
 After any fix, inspect the delta from the previously reviewed head and recompute risk. Rerun the
-general reviewer for changed correctness/test contracts and each specialist whose inputs or
+general reviewer on the full aggregate head (always, see "Mandatory local review") and each specialist whose inputs or
 dependencies changed, including newly relevant specialists. Unaffected lens evidence can carry
 forward with an explicit dependency reason and its original reviewed SHA; never silently relabel it
 as a review of the new head. Shared contracts, architecture, broad conflict resolutions or uncertain
@@ -77,10 +87,10 @@ and report the remaining issues. Never push to use CI as a substitute for the lo
 The lead collects status deterministically: head SHA, checks with run URLs, unresolved thread IDs,
 review state, findings carried in a review body (findings on unchanged lines have no thread; the
 status gives their count and the review id, and the body is read from GitHub), draft/ready state,
-visual decision and preview state. `Claude PR review` and `Inspect final PR head` run on drafts too, on every push; a pending review is in progress, not a failure. A draft PR must carry a stated blocker or waiting reason; a ready PR with open final-head findings stays ready and reports them as the named blocker. Compare this tuple with the previous snapshot.
+visual decision and preview state. CI runs once a PR is ready, on every push to it; drafts run none. A draft PR must carry a stated blocker or waiting reason; a ready PR with open reviewer findings stays ready and reports them as the named blocker. Compare this tuple with the previous snapshot.
 The lead records the outcome in one sticky `<!-- ready-gate -->` PR comment, edited in place each batch turn (content in `team/SKILL.md` section 5). Any PR description rewrite must keep the template's `Specialist review` table (updated status, reviewed SHA, verdict) and leave the preview-links markers in place without hand-writing the block.
 Dispatch the steward only on an actionable change (the list in `team/SKILL.md` section 6), not for
-unchanged running/pending states or a missing `verified` label. The periodic open-PR sweep
+unchanged running/pending states. The periodic open-PR sweep
 (`team/SKILL.md` section 7) applies the same rule to PRs whose lead session has ended. Fetch detailed logs only for failing jobs. Keep a bounded safety check for missed events;
 if subscriptions are unavailable, report that and use the platform's supported wait/poll facility.
 Do not claim a permanent event subscription exists merely because the playbook requests one.
@@ -99,7 +109,7 @@ regression, intermittent, pre-existing-with-evidence or unknown.
 "Green", including the flake-record condition and the no-CI rule, is defined once in
 `team/SKILL.md` section 5.
 
-The human `verified` label, CI success, local review findings and visual acceptance are separate fields. A
+CI success, local review findings, the `reviewer` receipt and visual acceptance are separate fields. A
 waiting state is not completion; avoid repeated LLM wakeups while waiting on a person.
 
 ## Model routing and compact briefs
