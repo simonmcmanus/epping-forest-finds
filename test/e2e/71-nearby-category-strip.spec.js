@@ -77,7 +77,7 @@ test.describe("Nearby category strip", () => {
     expect(layout.scrolls, "the strip does not scroll sideways").toBe(false);
     const all = [...layout.icons, layout.fold];
     for (const target of all) {
-      expect(target.height, "every target is at least 44px tall").toBeGreaterThanOrEqual(44);
+      expect(target.height, "every target meets the touch-target height").toBeGreaterThanOrEqual(44);
       expect(target.left).toBeGreaterThanOrEqual(layout.stripBox.left - 0.5);
       expect(target.right).toBeLessThanOrEqual(layout.stripBox.right + 0.5);
       expect(target.top, "icons and chevron share one row").toBeCloseTo(all[0].top, 0);
@@ -409,7 +409,7 @@ test.describe("Nearby category strip", () => {
       return { head: box(head), title: box(head.querySelector(".rail-peek-title")), count: box(head.querySelector(".rail-peek-count")), close: box(head.querySelector(".rail-peek-x")), kids: head.children.length };
     });
     expect(head.kids, "title, count and close only").toBe(3);
-    expect(head.head.height, "the head is at most the 48px row").toBeLessThanOrEqual(50);
+    expect(head.head.height, "the head is one row").toBeLessThanOrEqual(50);
     expect(head.close.left, "the close button follows the name on the same row").toBeGreaterThanOrEqual(head.title.right - 0.5);
     expect(head.title.width, "the name takes the freed space").toBeGreaterThan(head.head.right - head.head.left - 120);
     expect(head.close.height).toBeGreaterThanOrEqual(44);
