@@ -213,6 +213,64 @@ test.describe("cookie banner and keyboard focus", () => {
     });
   }
 
+  test("the page's own bottom padding and scroll padding are back after the banner is dismissed", async ({ page }) => {
+    const own = [37, 41].map((n) => `${n}px`);
+    // Part of the served page, so they are there before the banner script runs.
+    await page.route("**/terms.html", async (route) => {
+      const response = await route.fetch();
+      const html = (await response.text()).replace("<html", `<html style="padding-bottom:${own[0]};scroll-padding-bottom:${own[1]}"`);
+      await route.fulfill({ response, body: html });
+    });
+    await page.goto("/terms.html");
+    await expect(page.locator("#cookieConsentBanner")).toBeVisible();
+    const values = () => page.evaluate(() => [document.documentElement.style.paddingBottom, document.documentElement.style.scrollPaddingBottom]);
+    expect(await values()).not.toEqual(own);
+    await page.locator('#cookieConsentBanner [data-action="decline"]').click();
+    await expect(page.locator("#cookieConsentBanner")).toBeHidden();
+    expect(await values()).toEqual(own);
+  });
+
+  test("Manage cookie preferences pressed while the first-load banner shows returns focus to that button", async ({ page }) => {
+    await page.goto("/terms.html");
+    await expect(page.locator("#cookieConsentBanner")).toBeVisible();
+    const opener = page.locator("#manageCookiePreferencesBtn");
+    await opener.focus();
+    await opener.press("Enter");
+    await expect(page.getByRole("region", { name: "Cookie consent" })).toBeFocused();
+    await page.locator('#cookieConsentBanner [data-action="decline"]').click();
+    await expect(page.locator("#cookieConsentBanner")).toBeHidden();
+    await expect(opener).toBeFocused();
+  });
+
+  test("dismissing the first-load banner on the terms page lands on its main content, not the top of the page", async ({ page }) => {
+    await page.goto("/terms.html");
+    await expect(page.locator("#cookieConsentBanner")).toBeVisible();
+    await page.locator('#cookieConsentBanner [data-action="accept"]').focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#cookieConsentBanner")).toBeHidden();
+    await expect(page.getByRole("main")).toBeFocused();
+  });
+
+  test("dismissing the first-load banner on a page without main lands on its heading", async ({ page }) => {
+    await page.goto("/admin.html");
+    await expect(page.locator("#cookieConsentBanner")).toBeVisible();
+    await page.locator('#cookieConsentBanner [data-action="accept"]').focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#cookieConsentBanner")).toBeHidden();
+    expect(await page.evaluate(() => document.activeElement && document.activeElement.tagName)).toBe("H1");
+  });
+
+  test("keyboard dismissal on the reports index shows no focus ring around the main content", async ({ page }) => {
+    await page.goto("/reports/");
+    await expect(page.locator("#cookieConsentBanner")).toBeVisible();
+    await page.locator('#cookieConsentBanner [data-action="accept"]').focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#cookieConsentBanner")).toBeHidden();
+    const main = page.locator("main");
+    await expect(main).toBeFocused();
+    expect(await main.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("none");
+  });
+
   test("recording a choice with no banner showing leaves the page's own bottom padding alone", async ({ page }) => {
     await page.goto("/");
     await page.locator('#cookieConsentBanner [data-action="accept"]').click();

@@ -87,10 +87,17 @@
     }
     // First-load display has no opener: land on the page's main content, which is also where the
     // skip link goes. tabindex=-1 only when the page has not already made it focusable.
-    const main = document.querySelector("main");
-    if (!main) return;
-    if (!main.hasAttribute("tabindex")) main.setAttribute("tabindex", "-1");
-    main.focus({ preventScroll: true });
+    // Pages without a <main> (admin) fall back to their first visible heading.
+    let target = document.querySelector("main");
+    if (!target) target = [...document.querySelectorAll("h1")].find((h) => h.getClientRects().length) || null;
+    if (!target) return;
+    if (!target.hasAttribute("tabindex")) {
+      target.setAttribute("tabindex", "-1");
+      // Programmatic focus only: keep the page's own focus styling out of it (a ring around the whole
+      // content area), but only on a target this file made focusable.
+      target.setAttribute("data-cookie-focus-return", "");
+    }
+    target.focus({ preventScroll: true });
   }
 
   // The banner is fixed to the bottom of the viewport, so a focused control could scroll in
@@ -99,11 +106,13 @@
   // so the end of the page can scroll up past it too (scroll padding alone cannot extend the
   // scrollable range).
   let previousRootPaddingBottom = "";
+  let previousRootScrollPaddingBottom = "";
   let bannerResizeObserver = null;
   let bannerResizeListener = null;
   let reservesScrollSpace = false;
   function reserveBannerScrollSpace(banner) {
     previousRootPaddingBottom = document.documentElement.style.paddingBottom;
+    previousRootScrollPaddingBottom = document.documentElement.style.scrollPaddingBottom;
     reservesScrollSpace = true;
     const update = () => {
       // Own height plus its offset from the bottom edge (not window.innerHeight, which differs
@@ -129,7 +138,7 @@
     bannerResizeObserver = null;
     if (bannerResizeListener) window.removeEventListener("resize", bannerResizeListener);
     bannerResizeListener = null;
-    document.documentElement.style.scrollPaddingBottom = "";
+    document.documentElement.style.scrollPaddingBottom = previousRootScrollPaddingBottom;
     document.documentElement.style.paddingBottom = previousRootPaddingBottom;
   }
 
@@ -164,6 +173,7 @@ border:1px solid rgba(23,34,30,.18);border-left:5px solid #2f6f4e;
 box-shadow:0 22px 50px rgba(19,31,25,.3),0 2px 10px rgba(19,31,25,.14);
 font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,ui-sans-serif,system-ui,sans-serif;
 display:flex;flex-wrap:wrap;gap:14px 24px;align-items:center;justify-content:space-between}
+[data-cookie-focus-return]:focus{outline:none}
 #cookieConsentBanner:focus{outline:none}
 #cookieConsentBanner:focus-visible{outline:2px solid #2f6f4e;outline-offset:2px}
 #cookieConsentBanner .cookie-consent-lead{display:flex;flex:1 1 320px;gap:12px;align-items:flex-start;min-width:0}
@@ -193,7 +203,13 @@ background:#fff;color:#2f6f4e}
   function renderBanner(userAction) {
     const existing = document.getElementById("cookieConsentBanner");
     if (existing) {
-      if (userAction === true) existing.focus();
+      if (userAction === true) {
+        // Opened over the first-load banner: dismissing it returns to the control that asked.
+        if (!bannerOpener && document.activeElement && document.activeElement !== document.body && !existing.contains(document.activeElement)) {
+          bannerOpener = document.activeElement;
+        }
+        existing.focus();
+      }
       return;
     }
     // The app shell (app.html, and every page generated from it -- the only pages with a

@@ -181,3 +181,34 @@ for (const viewport of [{ width: 568, height: 320 }, { width: 320, height: 240 }
     });
   });
 }
+
+// Large text on a small phone (the first two have text at 300%): the card still fits and scrolls inside itself.
+test.describe("320x568 phone with text at 300%", () => {
+  test.use({ viewport: { width: 320, height: 568 }, isMobile: false, hasTouch: false });
+
+  test("the first-run consent card fits the screen and its buttons stay reachable", async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.removeItem("ff-cookie-consent");
+      localStorage.removeItem("ff-track-v1");
+    });
+    await mockCowApi(page);
+    await denyGeolocationUnlessGranted(page);
+    await page.goto("/nearby");
+    await expect(page.locator("#consentBanner")).toBeVisible();
+    await page.evaluate(() => { document.documentElement.style.fontSize = "300%"; });
+    await settleAnimations(page);
+    const heights = await page.locator("#consentBanner").evaluate((el) => ({ card: el.getBoundingClientRect().height, screen: window.innerHeight }));
+    expect(heights.card).toBeLessThanOrEqual(heights.screen);
+    for (const selector of ["#consentBannerDecline", "#consentBannerAccept"]) {
+      const control = page.locator(selector);
+      await control.scrollIntoViewIfNeeded();
+      const inside = await control.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const card = document.getElementById("consentBanner").getBoundingClientRect();
+        return r.top >= card.top - 1 && r.bottom <= card.bottom + 1 && r.top >= 0 && r.bottom <= window.innerHeight;
+      });
+      expect(inside, `${selector} reachable inside the card on screen`).toBe(true);
+      expect((await control.boundingBox()).height, selector).toBeGreaterThanOrEqual(44);
+    }
+  });
+});

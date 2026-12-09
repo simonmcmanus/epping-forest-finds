@@ -1245,7 +1245,9 @@ Per the project's completion checklist:
   see spec.md "Analytics") never takes focus on load, is capped to 60% of the
   viewport height and scrolls inside itself on short screens and at high zoom,
   and on dismissal returns focus to `<main id="main">` (the skip-link target),
-  or to the "Manage cookie preferences" control when reopened from there.
+  or to the "Manage cookie preferences" control when reopened from there. Pages
+  with no `main` fall back to their first visible `h1`; the programmatic focus
+  draws no outline.
 
 Note that `server.js` does not run Netlify edge functions, so the gate is
 invisible in local dev. Homepage and sign-up behaviour is testable locally;
