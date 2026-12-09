@@ -319,15 +319,20 @@ body:has(.onboarding-overlay:not([hidden])) .consent-banner {
   overscroll-behavior: contain;
 }
 
-.consent-banner.onboarding-invite #consentBannerDecline {
+#consentBanner.onboarding-invite #consentBannerDecline {
   /* Inset 7px so the 5px focus ring (3px outline + 2px offset) and the hover tilt/grow stay inside the
      card's padding box instead of being clipped or adding sideways scroll. */
   top: 7px;
   right: 7px;
-  /* Keeps the glyph where the overhanging box had it (7px from the top, 10px from the right). */
-  padding: 0 0 20.8px 27.3px;
+  /* Keeps the glyph where the overhanging box had it (7px from the top, 10px from the right). The glyph
+     is pinned to the box's top-right corner (2px padding + 7px inset + 1px card border), so its place does not depend on
+     the font's glyph width or height. */
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  padding: 2px 2px 0 0;
   /* Tilt and grow around the glyph itself (as the centred box did), so the hover stays inside the card. */
-  transform-origin: 35.65px 11px;
+  transform-origin: calc(100% - 8.35px) 11px;
 }
 
 .consent-banner.onboarding-invite #consentBannerDecline:hover {
