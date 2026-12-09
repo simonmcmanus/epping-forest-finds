@@ -398,7 +398,7 @@ test.describe("Nearby category strip", () => {
     await expect(icon(page, "nature")).toBeFocused();
   });
 
-  test("the card head is one compact row: icon, name, count and close, with the chip tick showing on chips that are on", async ({ page }) => {
+  test("the card head is one compact row: icon, name and close, with the chip tick showing on chips that are on", async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 800 });
     await waitForUiToSettle(page);
     await icon(page, "nature").click();
@@ -410,8 +410,8 @@ test.describe("Nearby category strip", () => {
     });
     expect(head.kids, "title, count and close only").toBe(3);
     expect(head.head.height, "the head is at most the 48px row").toBeLessThanOrEqual(50);
-    expect(head.count.left, "the count sits after the name on the same row").toBeGreaterThanOrEqual(head.title.right - 0.5);
-    expect(head.close.left).toBeGreaterThanOrEqual(head.count.right - 0.5);
+    expect(head.close.left, "the close button follows the name on the same row").toBeGreaterThanOrEqual(head.title.right - 0.5);
+    expect(head.title.width, "the name takes the freed space").toBeGreaterThan(head.head.right - head.head.left - 120);
     expect(head.close.height).toBeGreaterThanOrEqual(44);
     expect(head.close.width).toBeGreaterThanOrEqual(44);
     await expect(chip(page, "trees").locator(".rail-chip-check")).toBeVisible();
@@ -425,6 +425,25 @@ test.describe("Nearby category strip", () => {
     expect(await heightWith(), "the card does not change height between narrowed and Everything").toBeCloseTo(narrowed, 0);
     await card(page).getByRole("button", { name: "Close Nature categories" }).click();
     await expect(card(page)).toHaveCount(0);
+  });
+
+  test("the card shows no count text, but its live region still announces each change", async ({ page }) => {
+    await icon(page, "nature").click();
+    await expect(card(page)).toBeVisible();
+    const drawn = () => page.evaluate(() => {
+      const el = document.querySelector("#inspectorBody .rail-peek-count");
+      const r = el.getBoundingClientRect();
+      return { w: r.width, h: r.height, clip: getComputedStyle(el).clipPath, live: el.getAttribute("aria-live") };
+    });
+    expect(await drawn()).toEqual({ w: 1, h: 1, clip: "inset(50%)", live: "polite" });
+    // Nothing the reader can see in the card reads "N of M".
+    await expect(card(page).getByText(/\d of \d shown/)).toBeHidden();
+    await expect(cardCount(page)).toHaveText("2 of 3 shown");
+    await chip(page, "ponds_streams").click();
+    await expect(cardCount(page), "the persistent live node is updated in place").toHaveText("3 of 3 shown");
+    // The icon badge and its name still carry the count.
+    await expect(icon(page, "nature")).toHaveAttribute("aria-label", "Nature: 3 of 3 categories shown");
+    await expect(icon(page, "nature").locator(".rail-ico-n")).toHaveText("3");
   });
 
   test("group icons carry no pressed state: tapping opens the card, and the name keeps the count", async ({ page }) => {

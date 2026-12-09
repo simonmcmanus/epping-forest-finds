@@ -1765,6 +1765,7 @@ textarea.report-textarea {
 }
 
 .rail-peek-head {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 0 8px;
@@ -1773,7 +1774,7 @@ textarea.report-textarea {
 
 .rail-peek-title {
   display: inline-flex;
-  flex: none;
+  flex: 1 1 auto;
   align-items: center;
   gap: 8px;
   min-width: 0;
@@ -1785,13 +1786,15 @@ textarea.report-textarea {
   height: 22px;
 }
 
-/* The live count sits after the name on the head's one line, wrapping inside its own space if it must. */
+/* The count ("N of M shown") is not drawn (owner feedback O9: the card does not need it). It stays as a persistent,
+   visually hidden live region so a screen reader still hears it change after a toggle. */
 .rail-peek-count {
-  flex: 1 1 0;
-  min-width: 0;
-  color: var(--muted);
-  font-size: 0.78rem;
-  line-height: 1.25;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* The static page's stand-ins for controls that need JavaScript: same box, never seen or reached, so the

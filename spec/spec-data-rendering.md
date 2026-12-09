@@ -1696,10 +1696,13 @@ The full routing model — the URL for each screen, history entries, back/forwar
     `contextmenu` cancelled on every rail control).
   - **The card.** One shell (`.rail-peek-wrap#railPeek` > `.rail-peek`, `role="group"` labelled by its heading,
     `data-rail-peek="<group key>"`) is always in the markup and `hidden` while no group is open, so its live text is
-    a persistent node. Head: one compact row, the group's icon and name, the live count inline after the name
-    (`.rail-peek-count`, `aria-live="polite"`; the only live region in the rail: "N of M shown", or "Everything shown ·
-    tap one to narrow" under Everything, which may wrap to two lines inside the head's 48px row without changing the
-    card's height), and the close button ("Close Nature categories", 44px, at the head's end). The card has a gold
+    a persistent node. Head: one compact row, the group's icon and name (taking the free space) and the close button
+    at its end. **The count is not shown (owner feedback O9):** `.rail-peek-count` (`aria-live="polite"`; the only live
+    region in the rail) stays in the markup as a persistent, visually hidden node (1px, clipped) whose text, "N of M
+    shown" or "Everything shown · tap one to narrow" under Everything, is still updated in place so a screen reader
+    hears the change after a toggle; the icon badges and their accessible names ("Nature: 2 of 3 categories shown")
+    are unchanged. The static page renders the same hidden node. The head's 48px row holds the title and close
+    only, and the close button ("Close Nature categories", 44px, at the head's end). The card has a gold
     border (`--rail-card-edge`) and a `0 2px 10px rgba(0,0,0,.08)` shadow. The rail's colours are existing tokens
     (`--ink`, `--muted`, `--accent-soft`, `--forest`, `--tree`) plus that one token; off borders (`--muted` on white)
     are above 3:1. Below it one chip (`button.rail-chip`, `aria-pressed`, `data-rail-sub`) per subcategory, each with

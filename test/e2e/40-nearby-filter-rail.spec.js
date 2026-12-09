@@ -139,7 +139,7 @@ test.describe("Nearby filter rail", () => {
       await expect(bare.locator("#inspectorBody .filter-rail")).toBeVisible();
       const before = await geometry(bare);
       await context.close();
-      for (const part of ["card", "count", "close", "fold", "rail"]) {
+      for (const part of ["card", "close", "fold", "rail"]) {
         for (const edge of ["left", "right", "top", "height"]) expect(before[part][edge], `${part} ${edge}`).toBeCloseTo(booted[part][edge], 0);
       }
       before.icons.forEach((left, index) => expect(left).toBeCloseTo(booted.icons[index], 0));
