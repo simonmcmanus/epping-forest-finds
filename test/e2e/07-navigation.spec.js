@@ -197,7 +197,7 @@ test.describe("URL navigation", () => {
       }
       await expect(page.locator("#inspectorBody .rail-link--setup")).toBeFocused();
       await page.keyboard.press("Tab");
-      await expect(page.getByRole("button", { name: "Categories" })).toBeFocused();
+      await expect(page.getByRole("button", { name: "Categories", exact: true })).toBeFocused();
     });
 
     test("the nav row stays reachable with a place selected, and the rail drops out of the order", async ({ page }) => {
