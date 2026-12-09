@@ -10,7 +10,7 @@ The map canvas in the background, visible in the area not covered by the inspect
 The icon buttons in the nav bar, a fixed bottom tab bar separate from the Modal/Inspector (above it as its own card on desktop, pinned to the bottom of the screen on mobile) — in left-to-right order: Nearby, Search, Settings, Community (Feedback while Community is off). The active button is highlighted gold. With Community on, the Community button shows the signed-in person's picture in place of its icon, and a gold **points total** pill with a star floats above that button, centred over it (see "Nav avatar and points total" in `spec-community.md`). Map setup is not part of this row — its **Map setup** link sits in the Nearby rail's meta row instead (see "Map Setup" in `spec-data-rendering.md`).
 
 **Filter rail**
-The strip of seven round group icons at the top of every Nearby view, with a peek card of subcategory chips for the open group. Tapping an icon opens its card; the card's chips and group switch save the filter set (see "Nearby filter rail" in `spec-data-rendering.md`).
+The strip of seven round group icons at the top of every Nearby view, with a peek card of subcategory chips for the open group. Tapping an icon opens its card; the card's chips save the filter set; it is one icon row ending in the fold chevron, with no meta row, group switch or Everything link (owner feedback: the expanded area felt too busy) (see "Nearby filter rail" in `spec-data-rendering.md`).
 
 ---
 
@@ -20,13 +20,13 @@ The strip of seven round group icons at the top of every Nearby view, with a pee
 The default inspector state: shows the nearest items list and filter controls. "Nearby mode" is the user-facing term; "overview mode" is the code term (`isOverviewScreenActive()`).
 
 **Selected-detail mode**
-Inspector state when a specific tree, landmark, cow, path, street, or railway is selected. Shows full item detail; the Nearby rail (and so its Map setup link) is not shown.
+Inspector state when a specific tree, landmark, cow, path, street, or railway is selected. Shows full item detail; the Nearby rail is not shown.
 
 **Search screen**
 Inspector state when the search magnifier is open (`state.searchScreenOpen = true`). A query field over the whole dataset — trees by species or tag, places, roads, trails, water, railway lines and cows — listing matches as Nearby-style rows that open the location when chosen (`openSearchScreen()`, `searchMapFeatures()`, `openSearchResult()`). One of the four secondary screens; shares `secondaryScreenActive()` navigation behaviour with Filter, Settings and Feedback.
 
 **Map setup**
-The guided filter configuration dialog opened by the **Map setup** link in the Nearby rail (or by holding a group icon, which opens just that group), or by the compatibility route `/nearby/filter`. It is a modal over Nearby, not a secondary inspector screen. Its first step explains that the choices control visible map pins and the Nearby list, and its clickable group summaries jump to their category steps. It starts from the saved filters, stages chip changes locally, and applies them on Done; the top-right close button, backdrop, and Escape close it while preserving staged edits. GPS updates and cow refreshes do not close it.
+The guided filter configuration dialog opened by the **Map setup** row in Settings (or by holding a group icon in the Nearby rail, which opens just that group), or by the compatibility route `/nearby/filter`. It is a modal over Nearby, not a secondary inspector screen. Its first step explains that the choices control visible map pins and the Nearby list, and its clickable group summaries jump to their category steps. It starts from the saved filters, stages chip changes locally, and applies them on Done; the top-right close button, backdrop, and Escape close it while preserving staged edits. GPS updates and cow refreshes do not close it.
 
 **Minimized mode**
 Inspector collapsed to a header strip only. Auto-reposition is paused; user can pan and zoom freely. Tapping the header restores the previous mode.

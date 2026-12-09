@@ -737,15 +737,15 @@ branches.
 - **The static page carries the Nearby filter rail at the very top of every `/nearby/<slug>/`
   landing and the bare `/nearby` index.** `staticFilterRailHtml()` (`scripts/generate-find-pages.js`)
   mirrors `filterRailHtml()` (`js/app.js`; `spec-data-rendering.md` "Nearby filter rail") with the same
-  `filter-rail` / `rail-strip` / `rail-ico` / `rail-peek` / `rail-chip` / `rail-meta` structure, classes,
-  icons, labels, count badges and accessible names, so the rail is the same height before and after boot. The controls that need JavaScript (the card's switch and close, Map setup, the fold button) are invisible, inert, `aria-hidden` placeholders of the same size, and the hint ("Tap a group for categories") and count strings are identical, so Everything and the count do not move sideways at boot.
-  The seven group icons, the group's chips and "Everything" are anchors before JavaScript boots, so
+  `filter-rail` / `rail-strip` / `rail-ico` / `rail-peek` / `rail-chip` structure, classes,
+  icons, labels, count badges and accessible names, so the rail is the same height before and after boot. The controls that need JavaScript (the fold chevron ending the strip row, and the card's close) are invisible, inert, `aria-hidden`, untabbable placeholders (`.rail-ph`) of the same size, and the count string is identical, so the strip row, the card's edges and its count do not move at boot. The rail has no meta row, caption, Everything link or Map setup link (owner feedback: the expanded area felt too busy); the no-JS page therefore has no Everything link, which is accepted: plain `/nearby` (the logo and the Nearby nav) is the Everything target. Chips carry the tick glyph (`RAIL_CHIP_CHECK`, `js/categories.js`, shared with the app).
+  The seven group icons and the group's chips are anchors before JavaScript boots, so
   crawlers and no-JS visitors can still open a category view: a group icon links to `/nearby/<group>/`,
-  a chip to `/nearby/<subcategory>/`, and "Everything" to `/nearby`. A `/nearby/<group|subcategory>/` landing
+  and a chip to `/nearby/<subcategory>/`. A `/nearby/<group|subcategory>/` landing
   has that group's peek card open in the first HTML, its chips reflecting the landing's set (a group
   landing selects every category in the group; a subcategory landing only that one) and the landing's own
   link marked `aria-current="page"`. Bare `/nearby` has the card closed (hidden) and the default filter
-  set's badges. The card's group switch and close button need JavaScript, so the static card omits them;
+  set's badges. The card's close button needs JavaScript, so the static card omits it;
   the card head's 48px minimum height keeps its height unchanged. Once JS
   boots, `swapStaticChipsForRail()` (`js/inspector.js`) replaces the server-rendered anchors with
   the live button rail (opening the same card) without changing the visible hierarchy. The actual nearby entries sit
