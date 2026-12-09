@@ -767,7 +767,10 @@ test.describe("Opening a ring screen from a panned or zoomed camera refits to it
 // A radius gesture from there frames the ring alone on every frame, including the frames after it goes quiet:
 // the scale follows the pinch in one direction and settles on the ring's fit, with no step back towards the survey.
 test.describe("A radius gesture from a survey fit on Settings follows the ring all the way", () => {
-  test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
+  // Camera logic, not pixel density: the entry blend is paced by animation frames and a pause over
+  // RADIUS_ENTRY_NEW_GESTURE_GAP_MS counts as a new gesture, so a software-rendered 2.75x phone canvas (frames
+  // about 0.6s apart in headless emulation) cannot hold one. A 1x canvas keeps the phone viewport and touch.
+  test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"], deviceScaleFactor: 1 });
 
   async function openSettingsWithFarFilter(page) {
     await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -816,11 +819,7 @@ test.describe("A radius gesture from a survey fit on Settings follows the ring a
     }
   }
 
-  test("a pinch that spreads two fingers zooms in steadily and rests on the ring's fit", async ({ page }, testInfo) => {
-    // The entry blend is paced by animation frames, and a gap over RADIUS_ENTRY_NEW_GESTURE_GAP_MS counts as a new
-    // gesture. The phone project's software-rendered 2.75x canvas runs at about 1.5 frames a second here (a real phone
-    // does not), so frames land further apart than that gap and the blend can never build up.
-    test.skip(testInfo.project.name === "mobile", "needs real-phone frame rates; the headless phone emulation renders about 1.5 fps");
+  test("a pinch that spreads two fingers zooms in steadily and rests on the ring's fit", async ({ page }) => {
     await openSettingsWithFarFilter(page);
     const start = await readZoom(page);
     await startSampling(page);
@@ -844,24 +843,18 @@ test.describe("A radius gesture from a survey fit on Settings follows the ring a
       };
       step();
     }));
-    // The camera's entry blend carries on frame by frame while the fingers rest.
+    // The camera's entry blend carries on frame by frame while the fingers rest: it has zoomed in with them still down.
     await expect.poll(() => page.evaluate(() => state.viewport.scale), { timeout: 15000 }).toBeGreaterThan(start.scale * 1.3);
-    const held = await readZoom(page);
     await touchCanvas(page, "up", { endHalfGap: 160 });
     await waitForCameraIdle(page);
     await waitForUiToSettle(page);
     const scales = await stopSampling(page);
     expectOneDirection(scales);
-    expect(held.scale).toBeGreaterThan(start.scale * 1.3);
     const settled = await readZoom(page);
     expect(Math.abs(settled.scale / (await ringFitScale(page)) - 1)).toBeLessThan(0.02);
   });
 
-  test("a steady scroll on the wheel zooms in steadily and rests on the ring's fit", async ({ page }, testInfo) => {
-    // The entry blend is paced by animation frames, and a gap over RADIUS_ENTRY_NEW_GESTURE_GAP_MS counts as a new
-    // gesture. The phone project's software-rendered 2.75x canvas runs at about 1.5 frames a second here (a real phone
-    // does not), so frames land further apart than that gap and the blend can never build up.
-    test.skip(testInfo.project.name === "mobile", "needs real-phone frame rates; the headless phone emulation renders about 1.5 fps");
+  test("a steady scroll on the wheel zooms in steadily and rests on the ring's fit", async ({ page }) => {
     await openSettingsWithFarFilter(page);
     const start = await readZoom(page);
     await startSampling(page);
