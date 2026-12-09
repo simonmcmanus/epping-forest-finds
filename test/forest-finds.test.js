@@ -911,6 +911,10 @@ globalThis.__forestFindsTest = {
   reattachCompassListeners,
   compassSensorStalled,
   recoverStalledCompass,
+  dropCompassHeading,
+  consumePendingHeadingUpEntryFit,
+  advanceSelectedBasis,
+  selectedBasisWeight,
   hasMovedSinceBackgrounding,
   pauseBackgroundedTracking,
   orientationHeadingSource,
@@ -953,6 +957,7 @@ globalThis.__forestFindsTest = {
   pointsCurrencyPhrase,
   pointsCurrencyIconHtml,
   communityPointsChipHtml,
+  communityIcon,
   pointsHudFormat,
   pointsHudLabel,
   pointsHudAnnouncement,
@@ -1118,6 +1123,8 @@ function resetData(app) {
   app.state.waterFeatures = [];
   app.state.environmentFeatures = [];
   app.state.selected = null;
+  app.state.selectedBasisPhase = null;
+  app.state.selectedBasisAt = null;
   app.state.roads = [];
   app.state.nearbyAnchor = null;
   app.state.nearbyOriginTransition = null;
@@ -5380,6 +5387,194 @@ test("the heading ease keeps turning the same way when the live heading crosses 
   app.prepareCanvasForDraw();
   assert.equal(app.state.headingUpEntryAnim, null);
   assert.equal(app.state.renderedNavigationHeading, 190, "lands on the live heading");
+});
+
+test("losing the heading eases the drawn heading to north the short way and lands on a north-up map", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.compassHeading = 300;
+  app.state.renderedNavigationHeading = 300;
+  app.dropCompassHeading();
+
+  const anim = app.state.headingUpEntryAnim;
+  assert.ok(anim && anim.exit, "the map eases back rather than snapping");
+  assert.equal(anim.duration, app.headingUpEntryDurationMs(60), "same duration rule as the entry ease");
+  assert.equal(app.navigationMapRotationDegrees(), -300, "drawn at the heading it had");
+  anim.startTime = app.performance.now() - anim.duration / 2;
+  app.prepareCanvasForDraw();
+  const midway = app.state.renderedNavigationHeading;
+  assert.ok(midway > 300 && midway < 360, `turns on towards north the short way (${midway})`);
+  assert.ok(Math.abs(app.navigationMapRotationDegrees() + midway) < 1e-9, "the projection follows the drawn heading");
+  assert.ok(app.tiltInfluence() >= 0, "tilt reads the drawn heading while it eases");
+  anim.startTime -= anim.duration;
+  app.prepareCanvasForDraw();
+  assert.equal(app.state.headingUpEntryAnim, null);
+  assert.equal(app.state.renderedNavigationHeading, null);
+  assert.equal(app.navigationMapRotationDegrees(), 0, "north-up once landed");
+});
+
+test("the behind-the-user cull follows the drawn heading while the map eases back to north-up", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.compassHeading = 180;
+  app.state.renderedNavigationHeading = 180;
+  app.dropCompassHeading();
+  const origin = app.cameraOriginPoint() || app.state.userLocation.point;
+  const north = { x: origin.x, y: origin.y - 100 };
+  assert.ok(app.tiltRotatedHeadingOffset(north) > 0, "north is still behind on the map as drawn, facing south");
+  app.state.headingUpEntryAnim.startTime -= app.state.headingUpEntryAnim.duration + 1;
+  app.prepareCanvasForDraw();
+  assert.ok(app.tiltRotatedHeadingOffset(north) < 0, "ahead once the map is north-up");
+});
+
+test("a heading returning mid-ease continues from the drawn heading to the new one without a step", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.compassHeading = 120;
+  app.state.renderedNavigationHeading = 120;
+  app.dropCompassHeading();
+  app.state.headingUpEntryAnim.startTime = app.performance.now() - app.state.headingUpEntryAnim.duration / 2;
+  app.prepareCanvasForDraw();
+  const drawn = app.state.renderedNavigationHeading;
+  assert.ok(drawn < 120 && drawn > 0);
+  app.state.compassHeading = 200;
+  app.prepareCanvasForDraw();
+  assert.ok(Math.abs(app.state.renderedNavigationHeading - drawn) < 0.1, "no step as the heading returns");
+  assert.ok(app.state.headingUpEntryAnim && !app.state.headingUpEntryAnim.exit, "now an entry ease to the live heading");
+  app.state.headingUpEntryAnim.startTime -= app.state.headingUpEntryAnim.duration + 1;
+  app.prepareCanvasForDraw();
+  assert.equal(app.state.renderedNavigationHeading, 200);
+});
+
+test("the selected camera basis eases toward its target and a reversal part-way carries on from the current weight", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.selected = { type: "tree", item: { point: makePoint(app, 50, 50).point } };
+  app.state.compassHeading = null;
+  app.state.tiltBetaSmoothed = 45;
+  app.state.selectedBasisPhase = null;
+  app.advanceSelectedBasis();
+  assert.equal(app.selectedBasisWeight(), 0, "no heading: the Nearby basis");
+  app.state.compassHeading = 90; // the first heading arrives
+  const draws = [];
+  const original = app.swapGlobalFunction("requestDraw", () => { draws.push(1); });
+  try {
+    app.advanceSelectedBasis(); // the frame the target changes: it starts from the current weight
+    app.state.selectedBasisAt = app.performance.now() - 40;
+    app.advanceSelectedBasis();
+    const rising = app.selectedBasisWeight();
+    assert.ok(rising > 0 && rising < 1, `eases in rather than stepping (${rising})`);
+    assert.equal(app.selectedBasisWeight(true), 1, "the fit's destination is the target");
+    app.state.compassHeading = null; // lost part-way
+    app.state.selectedBasisAt = app.performance.now() - 16;
+    app.advanceSelectedBasis();
+    const after = app.selectedBasisWeight();
+    assert.ok(Math.abs(after - rising) < 0.1, `a reversal continues from where it was (${rising} -> ${after})`);
+    for (let i = 0; i < 80 && app.selectedBasisWeight() > 0; i += 1) {
+      app.state.selectedBasisAt = app.performance.now() - 50;
+      app.advanceSelectedBasis();
+    }
+    assert.equal(app.selectedBasisWeight(), 0, "settles on the target");
+    const settledDraws = draws.length;
+    app.state.selectedBasisAt = app.performance.now() - 16;
+    app.advanceSelectedBasis();
+    assert.equal(draws.length, settledDraws, "nothing is requested once it has settled");
+  } finally {
+    app.swapGlobalFunction("requestDraw", original);
+    app.state.selected = null;
+    app.state.selectedBasisPhase = null;
+  }
+});
+
+test("after an idle gap the first heading starts the selected camera basis from the current weight instead of jumping to the target", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.selected = { type: "tree", item: { point: makePoint(app, 50, 50).point } };
+  app.state.compassHeading = null;
+  app.state.tiltBetaSmoothed = 45;
+  app.state.selectedBasisPhase = null;
+  app.advanceSelectedBasis();
+  app.state.selectedBasisAt = app.performance.now() - 5000; // the map sat still for seconds: no frame ran
+  app.state.compassHeading = 90;
+  const original = app.swapGlobalFunction("requestDraw", () => {});
+  try {
+    app.advanceSelectedBasis();
+    assert.ok(app.selectedBasisWeight() < 0.1, `eases in from 0 (${app.selectedBasisWeight()})`);
+    app.state.selectedBasisAt = app.performance.now() - 5000; // and one very late frame still only advances a few frames' worth
+    app.advanceSelectedBasis();
+    assert.ok(app.selectedBasisWeight() < 0.1, `a late frame cannot skip the ease (${app.selectedBasisWeight()})`);
+  } finally {
+    app.swapGlobalFunction("requestDraw", original);
+    app.state.selected = null;
+    app.state.selectedBasisPhase = null;
+  }
+});
+
+test("on a flat map the selected camera basis snaps instead of asking for redraws", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.selected = { type: "tree", item: { point: makePoint(app, 50, 50).point } };
+  app.state.compassHeading = null;
+  app.state.tiltBetaSmoothed = 0;
+  app.state.selectedBasisPhase = null;
+  app.advanceSelectedBasis();
+  let draws = 0;
+  const original = app.swapGlobalFunction("requestDraw", () => { draws += 1; });
+  try {
+    app.state.compassHeading = 90;
+    app.advanceSelectedBasis();
+    assert.equal(app.selectedBasisWeight(), 1, "nothing draws the basis while flat, so it is already there");
+    assert.equal(draws, 0);
+  } finally {
+    app.swapGlobalFunction("requestDraw", original);
+    app.state.selected = null;
+    app.state.selectedBasisPhase = null;
+  }
+});
+
+test("a pending first-heading fit does not outlive the selection it was waiting to fit", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.compassHeading = 120;
+  app.state.selected = null;
+  app.state.headingUpEntryFitPending = true;
+  app.consumePendingHeadingUpEntryFit();
+  assert.equal(app.state.headingUpEntryFitPending, false, "cleared when nothing is selected, so the next selection fits normally");
+});
+
+test("a pending first-heading fit stops asking for a redraw every frame when the camera move never lands", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.compassHeading = 120;
+  app.state.selected = { type: "tree", item: { point: makePoint(app, 50, 50).point } };
+  app.state.headingUpEntryFitPending = true;
+  app.state.compassAnimationFrame = null;
+  app.state.selectionTransition.viewportPending = true; // a move that is held and never starts
+  let draws = 0;
+  const original = app.swapGlobalFunction("requestDraw", () => { draws += 1; });
+  try {
+    app.consumePendingHeadingUpEntryFit();
+    assert.equal(draws, 1, "asks for the next frame while the move is in flight");
+    app.state.headingUpEntryFitWaitSince -= 10000;
+    for (let i = 0; i < 100; i += 1) app.consumePendingHeadingUpEntryFit();
+    assert.equal(draws, 1, "no more redraws once the wait has run out");
+    assert.equal(app.state.headingUpEntryFitPending, true, "still pending, for the next draw after the move");
+  } finally {
+    app.swapGlobalFunction("requestDraw", original);
+    app.state.selectionTransition.viewportPending = false;
+    app.state.selected = null;
+    app.state.headingUpEntryFitPending = false;
+  }
+});
+
+test("losing the heading with nothing drawn at it leaves nothing to ease", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.compassHeading = 120;
+  app.state.renderedNavigationHeading = null;
+  app.dropCompassHeading();
+  assert.equal(app.state.headingUpEntryAnim, null);
+  assert.equal(app.state.renderedNavigationHeading, null);
 });
 
 test("the behind-the-user cull follows the drawn heading while the map eases into heading-up", () => {
@@ -13017,7 +13212,9 @@ test("recoverStalledCompass drops a stale heading and sends the next readings ba
 
   assert.equal(app.state.compassHeading, null, "a heading we can no longer trust must not keep rotating the map");
   assert.equal(app.state.compassHeadingTarget, null);
-  assert.equal(app.state.renderedNavigationHeading, null);
+  // The map is on screen at that heading, so it eases back to north-up (prepareCanvasForDraw) rather than snapping.
+  assert.equal(app.state.renderedNavigationHeading, 90, "still drawn at the heading it eases back from");
+  assert.ok(app.state.headingUpEntryAnim && app.state.headingUpEntryAnim.exit, "an ease back to north-up has begun");
   assert.equal(app.state.compassCalibrationStartedAt, null, "calibration should be reset so new readings are re-gated");
   assert.equal(app.state.compassCalibrationSamples.length, 0);
 });
@@ -13163,7 +13360,7 @@ test("recoverStalledCompass still drops the heading once the walker has actually
   app.recoverStalledCompass(now);
 
   assert.equal(app.state.compassHeading, null, "a real relocation makes the old heading untrustworthy");
-  assert.equal(app.state.renderedNavigationHeading, null);
+  assert.ok(app.state.headingUpEntryAnim && app.state.headingUpEntryAnim.exit, "the map eases back to north-up rather than snapping");
 });
 
 test("a beta-only orientation event restarts the smoothing loop so 3D keeps responding", () => {
@@ -13542,6 +13739,15 @@ test("focusNearbyWithinWalkMinutes drops any open selection and browses that exa
   assert.equal(app.state.walkingDistanceMinutes, app.DEFAULT_WALKING_DISTANCE_MINUTES, "the radius is the reader's own walking radius, not a fixed 15");
   assert.ok(app.state.overviewFilters.includes("pubs") && app.state.overviewFilters.includes("national_rail"), "Everything shows every category, not the saved filters");
   assert.equal(app.state.userLocation.latitude, 51.65, "the real GPS fix is never moved");
+});
+
+test("the recentre control crosshair is drawn from the shared icon registry, decorative, with no stroke on its centre dot", () => {
+  const html = app.communityIcon("recentre", "recentre-map-icon");
+  assertHasElement(html, 'svg.recentre-map-icon[aria-hidden="true"]', "a decorative glyph");
+  assertHasElement(html, 'svg[viewBox="0 0 24 24"]', "on the shared 24px grid");
+  assertHasElement(html, 'circle[fill="currentColor"][stroke="none"]', "the centre dot is solid, not outlined");
+  assertHasElement(html, 'circle[r="7.2"]', "the ring");
+  assertHasElement(html, "path", "the four ticks");
 });
 
 test("openInMapsHtml is an icon-only control with an accessible name", () => {
