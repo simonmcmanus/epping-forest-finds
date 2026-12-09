@@ -912,7 +912,7 @@ async function startChromeTrace(page) {
         if (typeof this.fillStyle === "object" && path.length === 26) {
           const apex = path[0];
           const tip = path[13];
-          window.__cone3d = { alpha: this.globalAlpha, bearing: Math.atan2(tip.x - apex.x, -(tip.y - apex.y)) * 180 / Math.PI };
+          window.__cone3d = { at: performance.now(), alpha: this.globalAlpha, bearing: Math.atan2(tip.x - apex.x, -(tip.y - apex.y)) * 180 / Math.PI };
         }
         return fill.apply(this, args);
       };
@@ -920,7 +920,7 @@ async function startChromeTrace(page) {
         // The cone: a 52 degree arc stroked at 64% blue.
         if (lastArc && Math.abs((lastArc[4] - lastArc[3]) * 180 / Math.PI - 52) < 0.01
             && Math.abs(parseFloat(String(this.strokeStyle).split(",")[3]) - 0.64) < 0.001) {
-          window.__cone = { alpha: this.globalAlpha, start: lastArc[3] * 180 / Math.PI };
+          window.__cone = { at: performance.now(), rh: state.renderedNavigationHeading, alpha: this.globalAlpha, start: lastArc[3] * 180 / Math.PI };
         }
         return stroke.apply(this, args);
       };
@@ -1062,20 +1062,20 @@ test("a heading returning while the chrome eases back to north-up carries the ar
   const cones = frames.filter((f) => f.cone);
   const swap = cones.findIndex((f, i) => i > 0 && f.live != null && cones[i - 1].live == null);
   expect(swap, "the cone was painted before and after the heading returned").toBeGreaterThan(0);
-  expectAlphaSteps(cones.map((f) => ({ ...f, a: f.cone.alpha })), "cone across the return");
+  expectAlphaSteps(cones.map((f) => ({ ...f, a: f.cone.alpha, at: f.cone.at })), "cone across the return");
   expect(cones[cones.length - 1].cone.alpha, "the cone is back at full strength").toBeGreaterThan(0.99);
 });
 
 /**
  * The cone's strength moves along the ease (smootherstep: at most 1.875 of its travel per ease length), so between
  * two samples it can change by at most that share of the whole 0..1, over the ease's own duration and the gap
- * between the frames (two frames of slack: the sampler's timestamp is the frame's start, the strength was set when its draw ran). Never a step.
+ * between the frames (measured between the two paints, with two frames of slack). Never a step.
  */
 function expectAlphaSteps(frames, label, slackMs = 32) {
   for (let i = 1; i < frames.length; i += 1) {
     const dur = frames[i].animMs || frames[i - 1].animMs;
     if (!dur) continue;
-    const gap = frames[i].t - frames[i - 1].t + slackMs;
+    const gap = frames[i].at - frames[i - 1].at + slackMs;
     expect(Math.abs(frames[i].a - frames[i - 1].a), `${label}: strength never steps (${frames[i - 1].a.toFixed(2)} to ${frames[i].a.toFixed(2)})`)
       .toBeLessThanOrEqual(1.875 * gap / dur + 0.02);
   }
@@ -1124,7 +1124,7 @@ test("in 3D a heading returning mid-exit carries the radar cone on without a ste
   const cones = frames.filter((f) => f.cone3d);
   const swap = cones.findIndex((f, i) => i > 0 && f.live != null && cones[i - 1].live == null);
   expect(swap, "painted before and after the return").toBeGreaterThan(0);
-  expectAlphaSteps(cones.map((f) => ({ ...f, a: f.cone3d.alpha })), "3D cone across the return");
+  expectAlphaSteps(cones.map((f) => ({ ...f, a: f.cone3d.alpha, at: f.cone3d.at })), "3D cone across the return");
   expect(Math.abs(wrap180(cones[swap].cone3d.bearing - cones[swap - 1].cone3d.bearing)), "bearing carries on across the return")
     .toBeLessThanOrEqual(2 * Math.abs(wrap180(cones[swap].heading - cones[swap - 1].heading)) + 3);
   expect(cones[cones.length - 1].cone3d.alpha, "back at full strength").toBeGreaterThan(0.99);
@@ -1150,7 +1150,7 @@ test("a heading returning within half a degree of the drawn one still brings the
   await waitForFrames(page, 4);
   const frames = await stopChromeTrace(page);
   const cones = frames.filter((f) => f.cone);
-  expectAlphaSteps(cones.map((f) => ({ ...f, a: f.cone.alpha })), "cone after a near-exact return");
+  expectAlphaSteps(cones.map((f) => ({ ...f, a: f.cone.alpha, at: f.cone.at })), "cone after a near-exact return");
   expect(cones[cones.length - 1].cone.alpha, "back at full strength").toBeGreaterThan(0.99);
 });
 
@@ -1213,7 +1213,7 @@ test("turning 3D off during the ease back to north-up swaps the cone to the flat
   await backToNorthUp(page);
   await waitForFrames(page, 6);
   const frames = await stopChromeTrace(page);
-  const painted = frames.filter((f) => f.easing && (f.cone || f.cone3d)).map((f) => ({ ...f, a: (f.cone || f.cone3d).alpha }));
+  const painted = frames.filter((f) => f.easing && (f.cone || f.cone3d)).map((f) => ({ ...f, a: (f.cone || f.cone3d).alpha, at: (f.cone || f.cone3d).at }));
   expect(painted.some((f) => f.cone3d) && painted.some((f) => f.cone), "both painters showed the cone during the ease").toBe(true);
   // The frame that swaps painters redraws the whole map, so it can run long: allow it a few frames of slack.
   expectAlphaSteps(painted, "cone swapping painters", 100);
@@ -1261,11 +1261,15 @@ test("losing the heading, regaining it and losing it again keeps the cone and ar
       .toBeLessThanOrEqual(Math.abs(wrap180(turning[i].heading - turning[i - 1].heading)) + 1.5);
   }
   const cones = frames.filter((f) => f.cone && f.live == null || f.cone && f.easing);
-  expectAlphaSteps(cones.map((f) => ({ ...f, a: f.cone.alpha })), "cone through loss, return and loss");
+  expectAlphaSteps(cones.map((f) => ({ ...f, a: f.cone.alpha, at: f.cone.at })), "cone through loss, return and loss");
+  // The bearing the cone faces in the world (its screen bearing plus the drawn heading) moves along the ease, at
+  // most a half turn's smootherstep slope (1.875 of 180 degrees per ease length), never in a step.
+  const world = (f) => f.cone.start + 26 + 90 + f.cone.rh;
   for (let i = 1; i < cones.length; i += 1) {
-    const dh = Math.abs(wrap180(cones[i].heading - cones[i - 1].heading));
-    const screen = (f) => f.cone.start + 26 + 90;
-    expect(Math.abs(wrap180(screen(cones[i]) - screen(cones[i - 1]))), "the cone's bearing never steps ahead of the map").toBeLessThanOrEqual(dh + 3);
+    const dur = cones[i].animMs || cones[i - 1].animMs;
+    if (!dur) continue;
+    const gap = cones[i].cone.at - cones[i - 1].cone.at + 32;
+    expect(Math.abs(wrap180(world(cones[i]) - world(cones[i - 1]))), "the cone's bearing never steps").toBeLessThanOrEqual(180 * 1.875 * gap / dur + 1);
   }
   expect(frames[frames.length - 1].cone, "gone once north-up").toBeNull();
 });
