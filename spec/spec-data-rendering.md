@@ -1180,21 +1180,20 @@ Search, Settings, and Report share identical navigation behaviour, gated by the 
 
 ### Filter Panel (Overview mode only)
 
-- **Filters is reached from Nearby, not a nav peer.** `#filterToggle` only ever changes what the
-  Nearby list and map show, so instead of sitting in `.inspector-actions` alongside Search/Nearby/
-  Feedback/Settings as a fifth co-equal tab, it sits inline inside `.inspector-title-section`, next
-  to the Nearby/Filters heading itself (`app.html`) — sharing the title section's reserved
-  top-right corner with `#compassArrow`. While a location request is pending for a selected place (`locationRequestPending`, `setLocationRequestPending`, js/app.js), the arrow turns in place (`.title-compass-arrow--searching`). The High Beach stand-in is not a real fix, so it gives no bearing and the arrow stays hidden. Without a real fix a selected place also draws no route line and shows no walking distance (the walking slot stays empty), and the camera only centres on the place (`ensureUserAndSelectionVisible`, `drawSelectedRoute`, js/app.js and js/renderer.js). When the first real bearing arrives, the arrow turns two full circles and eases into its direction over about 1.6 s (`updateCompassOverlay`). Reduced-motion users see it dimmed and still. The two screens never show at the same time, so it
-  costs no extra vertical space over a nav-bar tab. It is sized to match `#inspectorBack` (a 44px
-  circle, `.inspector-filter-toggle`/`.inspector-back` in `css/inspector.css`) rather than the
-  smaller nav-bar icon buttons it replaced. `updateFilterUi()` (`js/app.js`) shows it on Nearby
-  only, as the way *in* — it hides on every other screen, Filters itself included, rather than
-  sitting there in its active state doing nothing when tapped again; `#inspectorBack` (below) is
-  the way out instead. This hide check runs from `setInspectorSelectionChrome()`, the shared
-  chokepoint every screen entry routes through, so it never goes stale across a navigation; Search
-  is the one exception, where the flag it depends on (`state.searchScreenOpen`) is only set true
-  just after that chokepoint runs, so `openSearchScreen()` re-derives it once more immediately
-  afterward.
+- **Filters is reached from Nearby, not a nav peer.** Map setup only ever changes what the Nearby list and map
+  show, so it is not a tab in `.inspector-actions`, and (since the collapsible rail) it no longer has a button
+  beside the heading either: the old `#filterToggle` (a layers icon with a `#filterCount` badge in the title
+  section's top-right corner, `updateFilterUi()`) is removed. Its entry now lives in the Nearby rail's meta row
+  (`button.rail-link--setup`, "Map setup", `data-rail-act="map-setup"`; see "Nearby filter rail" below), so it
+  exists only where the rail does: Nearby and its category landings, never on a selected place, Search, Settings
+  or Report. What each part of the old button became: opening the guided setup is the link (the same
+  `springInspectorBack({ reframe: false })` then `openFiltersScreen()`, which still tracks the `Map setup` GA
+  screen view); holding a group icon still opens Map setup at that group; the "N top-level filters selected" count
+  is replaced by the icon badges and, folded, the bar's summary; the `screen-active` state and the shake on a
+  second tap are retired because the setup is a modal that covers the control, and the title section's top-right
+  corner is now only the compass arrow's. The first-visit nudges (the invite card's arrow and pulse, and the
+  20-second hint pulse) now pulse the link (`html.map-setup-guided .rail-link--setup`, `.rail-link--hint`) and the
+  invite reads "Tap Map setup below to pick what shows on the map and in Nearby."
 - **Map setup opens as a modal over Nearby.** `openFilterSetup()` opens the onboarding overlay with `{ mode: "filters" }` without replacing the inspector chrome, so the Nearby panel stays in place underneath it. The compatibility route keeps `state.filterScreenOpen` true while the modal is open for routing and screen-state compatibility, while `mapSetupModalActive()` prevents it being treated as a replacement inspector screen. It starts from the saved set (`loadStoredOverviewFilters()`), never from the set a landing or other view shows on screen. The first step asks **What would you like to see?**, places the map-setup icon beside the title, explains that the choices customise the Nearby list and map, reports how many categories are shown ("Showing X of Y. Tap a group to change it."), and presents the group summaries (such as Nature 2/3) as large, bordered, button tiles with a small corner radius (not pill-shaped) with 1rem labels and a pressed state, without a separate count heading or icon boxes. Clicking a summary opens that group's step. Each group then uses chips styled like the Nearby rail pills (same colours, 40px height, tick on the right). The dialog keeps edits in a local set; the intro uses natural content height and category steps use a compact fixed height, with a smooth resize and a directional step transition (the step slides and fades in from the right going forward and from the left going back, then tiles or chips settle in with a short stagger) that respects reduced-motion preferences. Group tiles on the intro put the icon and the shown/total count on one line with the label beneath, keeping tiles short without truncating labels. **Done** saves the staged set through `applyStagedFilterSet()`; a staged set with every chip off saves every category instead, as an empty set is never saved. The top-right close button, Escape, and clicking the translucent blurred backdrop apply the staged selection the same way, but save nothing when it matches the saved set, and leave a category landing's list and URL as they are. Only a saved change moves a landing to plain `/nearby`. Route changes away from `/nearby/filter` dismiss the modal before the destination renders. The old `/nearby/filter` URL remains a compatibility entry point, not a separate live panel. `filterCount` remains a compact summary badge on the entry button.
 
 Filter groups (defined by `FILTER_GROUPS` in `js/categories.js`, the single source of truth):
@@ -1614,7 +1613,7 @@ already documented for Nearby/Search result rows under Overview Content and Seco
   the bar is unaffected by whatever `#inspector` itself is doing — open, minimized, or pushed
   around by the on-screen keyboard (see "Keyboard avoidance" below) — so it is always reachable
   and visible regardless of which screen (Nearby, a selection, Search/Filter/Settings/Report) is
-  currently shown below it. `#filterToggle` is not part of this row — see "Filters is reached from
+  currently shown below it. Map setup is not part of this row — see "Filters is reached from
   Nearby, not a nav peer" below.
 - **Keeping keyboard focus in view.** The Nearby/Search results list (`.nearest-list`) scrolls
   inside `#inspectorBody`, so moving focus through it — with the arrow-key handler
@@ -1671,7 +1670,8 @@ The full routing model — the URL for each screen, history entries, back/forwar
 - **Nearby filter rail.** The top of every Nearby view (plain `/nearby`, a `/nearby/<slug>/`
   landing, a shared `?show=` link) is `filterRailHtml()` (js/app.js), prepended by
   `overviewNearestHtml()` to every return path, empty states included. It is a
-  `nav.filter-rail` labelled "Filter nearby places" holding three rows: the strip, the peek card and the meta row.
+  `nav.filter-rail` labelled "Filter nearby places" holding the fold body (`.rail-fold-body#railFold`: the strip and the
+  peek card) and the meta row. The whole fold body can be folded away (see "Fold" below).
   - **The strip.** Seven round group icons (`button.rail-ico`, one per `FILTER_GROUPS` entry: Nature, Food,
     Transport, History, Locations, Stories, Events), every one visible at once. Each is a 44px-wide, 46px-tall
     target (disc 38px) and the strip never scrolls sideways at a 340px-wide sheet; below that width, at 200% zoom
@@ -1706,8 +1706,43 @@ The full routing model — the URL for each screen, history entries, back/forwar
     (`.rail-link--all`, `data-rail-key="all-nearby"`, `aria-pressed`) is pressed. From there a chip narrows to just
     that subcategory and the switch to just that group. Pressing Everything saves every category and leaves the
     card as it was. It sits in the meta row under the strip and card (a 44px-wide, 40px-tall target in its own row,
-    never overlapping an icon) beside the caption (`.rail-caption`, `aria-live="polite"`): a hint, "Tap a group to
-    see what's inside", while no card is open and empty while one is (the card's own count is the live text).
+    never overlapping an icon). The meta row is, left to right: the caption (`.rail-caption`,
+    `aria-live="polite"`: the hint "Tap a group" while no card is open, empty while one is, the card's own count being
+    the live text), Everything, **Map setup** and the fold button. Every control is at least 44px wide and tall and
+    none overlaps another or an icon (checked at a 340px-wide sheet; the caption wraps rather than pushing the
+    controls).
+  - **Map setup link.** `button.rail-link--setup` (layers icon and the words "Map setup", title "Choose what appears
+    on the map") opens the guided setup exactly as the old toolbar button did (a modal over Nearby, starting from
+    the saved set; closing with no change saves nothing). It is the discoverable counterpart of holding an icon.
+    It is hidden with the rest of the strip while the rail is folded; unfold first.
+  - **Fold.** The reader can fold the whole strip into a slim bar and open it again. The fold button
+    (`button.rail-fold`, `data-rail-act="fold"`, `aria-expanded`, `aria-controls="railFold"`, accessible name "Hide
+    categories" / "Show categories. Showing Nature, Food · 5 more") is one node in both states, so focus stays on it
+    through every move (and it is focused explicitly after a fold, since Safari does not focus a tapped button).
+    Unfolded it is a 44px chevron ending the meta row. Folded, `.filter-rail.is-collapsed` hides the fold body,
+    Everything, Map setup and the caption, and the fold button becomes the whole slim bar (one 44px-tall row
+    spanning the sheet: small icons of the first three groups in play, the summary, the chevron), so a tap anywhere
+    on it unfolds. The summary (`railSummary()`) names the first two groups in play and counts the rest ("Nature,
+    Food · 5 more"), or reads "Everything" when every category is shown; it follows saves (a Map setup save while
+    folded updates it, `patchRail`). Folding while a card is open closes the card in the same move
+    (`state.nearbyRailGroupKey = null`); unfolding comes back with no card. Tab order: strip icons, Everything,
+    Map setup, fold button; Enter or Space on the fold button folds and unfolds. GPS refreshes, filter saves and
+    Map setup closing keep the folded state and the focus on the fold button (the rail node is patched, never
+    rebuilt).
+  - **Remembered on the device.** The choice is written to `localStorage` key `forest-finds-rail-collapsed-v1`
+    (`"1"` folded, `"0"` open; `loadRailCollapsed()`/`saveRailCollapsed()` in `js/app.js`, every access in
+    try/catch so blocked storage just means the choice is not remembered) and read into `state.railCollapsed` at
+    boot. First paint matches it: `nearbySkeletonHtml()` draws the slim-bar skeleton (`.nearby-skel-rail.is-collapsed`,
+    the same 44px-plus-borders height as the real bar) when folded is remembered, so the real rail replaces it
+    without the list jumping.
+  - **Landings and opening a card from folded.** A `/nearby/<group>/` or `/nearby/<subcategory>/` arrival opens that
+    group's card, and a card needs the strip, so for that visit the card wins: `railIsCollapsed()` unfolds the
+    rail in memory only and leaves the stored choice alone, so plain `/nearby` is folded again next time. A card
+    can only be opened from an unfolded rail in the UI; if `toggleRailPeek()` is asked to open one while folded it
+    unfolds (and remembers it) first. The reader's own fold on a landing pins "no card" and is respected until
+    the next arrival re-derives from the path. The static `/nearby/<slug>/` pages render unfolded; when the
+    booted app hydrates one (`swapStaticChipsForRail()`) a remembered fold is applied in that single swap, with
+    no animation (the list below the rail moves up once, instantly).
   - **Landings.** `/nearby/<group>/` and `/nearby/<subcategory>/` show the same seven-group strip, with that
     landing's group card already open at first render, with no animation (it is read from the path). Its chips
     show the landing's own set. Using a chip or Everything is a save: the address moves to plain `/nearby` and the
@@ -1742,6 +1777,15 @@ The full routing model — the URL for each screen, history entries, back/forwar
     settles on the last state; a filter save during a move leaves it running. With `prefers-reduced-motion` the
     card appears and disappears at once (a short opacity fade only), the list does not move and the indicator
     only fades.
+  - **Fold motion.** Folding and unfolding (`syncRailFold()`, js/inspector.js) use the card's technique and
+    easing so the rail and the list move as one continuous piece (320ms): layout is final at once; the rail's
+    `clip-path` is animated back to the visible extent while the meta row (which becomes the bar) and everything
+    after the rail ride a `translateY` by the same amount, and the strip and card fade and rise a few pixels. A
+    folding move keeps the fold body laid out (`display: block`) until it ends so the held height is never a
+    layout animation; nothing animates `height`, so the sticky rail never jumps in height. The bar's contents fade
+    in once the space has mostly moved. A fold interrupted by another tap starts from the visible extent and settles
+    on the last state (an open card move in flight is finished first). With `prefers-reduced-motion` the swap is
+    instant (unfolding fades the strip in briefly), no clip or slide runs.
   - **URL.** `syncRailUrl()` replaces (never pushes) the current entry with plain `/nearby` after a save. A save
     never writes `?show=` or a category landing path. An old `?show=` link is still read as a view and is not saved.
   - **Static landings.** The server-rendered `/nearby/<slug>/` page keeps its anchor chips for crawlers and
