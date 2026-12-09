@@ -39,6 +39,7 @@ test.describe("Beta sign-in page snapshots", () => {
     await mockMe(page, false);
     await page.goto("/beta/a234e");
     await expect(page.getByRole("link", { name: "Sign in to join the beta" })).toBeVisible();
+    await expect(page.getByText("The beta adds Community")).toBeVisible();
     await capture(page, "beta-signed-out.png");
   });
 
@@ -64,8 +65,9 @@ test.describe("Beta sign-in page snapshots", () => {
     await mockMe(page, true);
     await mockRedeem(page, 409, { error: "That beta link has already been used." });
     await page.goto("/beta/a234e");
-    await expect(page.getByRole("link", { name: "Use a different account" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Open Community" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Switch account" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Open Community" })).toHaveCount(0);
+    await expect(page.getByText("You’re invited")).toBeHidden();
     await capture(page, "beta-already-used.png");
   });
 
@@ -79,8 +81,25 @@ test.describe("Beta sign-in page snapshots", () => {
 
   test("snapshot: beta page, invalid link", async ({ page }) => {
     await page.goto("/beta/AB");
-    await expect(page.locator("#message")).toContainText("isn't valid");
+    await expect(page.locator("#message")).toContainText("isn’t valid");
+    await expect(page.getByText("You’re invited")).toBeHidden();
     await capture(page, "beta-invalid.png");
+  });
+
+  test("snapshot: beta page, sign-in did not finish", async ({ page }) => {
+    await mockMe(page, true);
+    await page.goto("/beta/a234e?signin=failed");
+    await expect(page.getByRole("link", { name: "Try signing in again" })).toBeVisible();
+    await expect(page.getByText("You’re invited")).toBeHidden();
+    await capture(page, "beta-signin-failed.png");
+  });
+
+  test("snapshot: beta page, sign-in unavailable", async ({ page }) => {
+    await mockMe(page, false);
+    await page.goto("/beta/a234e?signin=unavailable");
+    await expect(page.getByRole("link", { name: "Try again" })).toBeVisible();
+    await expect(page.getByText("You’re invited")).toBeHidden();
+    await capture(page, "beta-signin-unavailable.png");
   });
 
   test("snapshot: beta page, server error with Retry", async ({ page }) => {
@@ -110,11 +129,18 @@ test.describe("Beta sign-in page snapshots", () => {
       await capture(page, "beta-signed-out-dark.png");
     });
 
+    test("snapshot: beta page, sign-in did not finish, dark", async ({ page }) => {
+      await mockMe(page, true);
+      await page.goto("/beta/a234e?signin=failed");
+      await expect(page.getByRole("link", { name: "Try signing in again" })).toBeVisible();
+      await capture(page, "beta-signin-failed-dark.png");
+    });
+
     test("snapshot: beta page, code already used, dark", async ({ page }) => {
       await mockMe(page, true);
       await mockRedeem(page, 409, { error: "That beta link has already been used." });
       await page.goto("/beta/a234e");
-      await expect(page.getByRole("link", { name: "Use a different account" })).toBeVisible();
+      await expect(page.getByRole("link", { name: "Switch account" })).toBeVisible();
       await capture(page, "beta-already-used-dark.png");
     });
   });
@@ -150,7 +176,7 @@ async function openBeta(page, handler) {
   await page.goto("/admin");
   await expect(page.locator("#loginScreen")).toBeHidden();
   await expect(page.locator("#adminUserList")).toContainText("All users");
-  await page.getByRole("button", { name: "Beta", exact: true }).click();
+  await page.getByRole("link", { name: "Beta", exact: true }).click();
   return page.locator("#adminBeta");
 }
 const okHandler = (extra) => (route, body) => {

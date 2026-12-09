@@ -21,10 +21,10 @@ async function openBeta(page, handler) {
     calls.push({ method: req.method(), csrf: req.headers()["x-requested-with"], auth: req.headers()["authorization"], body });
     return handler(route, body);
   });
-  await page.goto("/admin");
+  await page.goto("/admin#tracks");
   await expect(page.locator("#loginScreen")).toBeHidden();
   await expect(page.locator("#adminUserList")).toContainText("All users");
-  await page.getByRole("button", { name: "Beta", exact: true }).click();
+  await page.getByRole("link", { name: "Beta", exact: true }).click();
   return calls;
 }
 

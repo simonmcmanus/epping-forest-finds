@@ -66,7 +66,80 @@
     } catch {}
     updateGtagConsent(granted);
     const banner = document.getElementById("cookieConsentBanner");
-    if (banner) banner.remove();
+    if (banner) {
+      // Focus on the banner's own button would be lost with it (and drop to the top of the page),
+      // so it goes back to where the person was before it opened.
+      const hadFocus = banner.contains(document.activeElement);
+      banner.remove();
+      releaseBannerScrollSpace();
+      if (hadFocus) restoreFocusAfterBanner();
+    }
+  }
+
+  // The control that reopened the banner (terms.html "Manage cookie preferences"), if any.
+  let bannerOpener = null;
+  function restoreFocusAfterBanner() {
+    const opener = bannerOpener;
+    bannerOpener = null;
+    if (opener && opener.isConnected) {
+      opener.focus();
+      return;
+    }
+    // First-load display has no opener: land on the page's main content, which is also where the
+    // skip link goes. tabindex=-1 only when the page has not already made it focusable.
+    // Pages without a <main> (admin) fall back to their first visible heading.
+    let target = document.querySelector("main");
+    if (!target) target = [...document.querySelectorAll("h1")].find((h) => h.getClientRects().length) || null;
+    if (!target) return;
+    if (!target.hasAttribute("tabindex")) {
+      target.setAttribute("tabindex", "-1");
+      // Programmatic focus only: keep the page's own focus styling out of it (a ring around the whole
+      // content area), but only on a target this file made focusable.
+      target.setAttribute("data-cookie-focus-return", "");
+    }
+    target.focus({ preventScroll: true });
+  }
+
+  // The banner is fixed to the bottom of the viewport, so a focused control could scroll in
+  // underneath it. While it is showing, its height plus its bottom offset is reserved as scroll
+  // padding so the browser scrolls focused elements clear of it, and as bottom padding on the root
+  // so the end of the page can scroll up past it too (scroll padding alone cannot extend the
+  // scrollable range).
+  let previousRootPaddingBottom = "";
+  let previousRootScrollPaddingBottom = "";
+  let bannerResizeObserver = null;
+  let bannerResizeListener = null;
+  let reservesScrollSpace = false;
+  function reserveBannerScrollSpace(banner) {
+    previousRootPaddingBottom = document.documentElement.style.paddingBottom;
+    previousRootScrollPaddingBottom = document.documentElement.style.scrollPaddingBottom;
+    reservesScrollSpace = true;
+    const update = () => {
+      // Own height plus its offset from the bottom edge (not window.innerHeight, which differs
+      // from the visible area on some phones).
+      const reserved = banner.getBoundingClientRect().height + (parseFloat(getComputedStyle(banner).bottom) || 0);
+      // One extra pixel absorbs sub-pixel rounding when the browser snaps the scroll position.
+      document.documentElement.style.scrollPaddingBottom = `${Math.ceil(reserved) + 1}px`;
+      document.documentElement.style.paddingBottom = `${Math.ceil(reserved) + 1}px`;
+    };
+    update();
+    bannerResizeListener = update;
+    window.addEventListener("resize", update);
+    if (typeof ResizeObserver === "function") {
+      bannerResizeObserver = new ResizeObserver(update);
+      bannerResizeObserver.observe(banner);
+    }
+  }
+  function releaseBannerScrollSpace() {
+    // Nothing to give back when this page never reserved anything: the root's own padding stays.
+    if (!reservesScrollSpace) return;
+    reservesScrollSpace = false;
+    if (bannerResizeObserver) bannerResizeObserver.disconnect();
+    bannerResizeObserver = null;
+    if (bannerResizeListener) window.removeEventListener("resize", bannerResizeListener);
+    bannerResizeListener = null;
+    document.documentElement.style.scrollPaddingBottom = previousRootScrollPaddingBottom;
+    document.documentElement.style.paddingBottom = previousRootPaddingBottom;
   }
 
   // Colours and shapes borrowed from the rest of the site's shared visual language rather than
@@ -92,20 +165,25 @@
     style.textContent = `
 #cookieConsentBanner{position:fixed;left:16px;right:16px;
 bottom:calc(16px + var(--nav-bar-h, 0px) + env(safe-area-inset-bottom, 0px));
-z-index:2147483000;max-width:960px;
+z-index:2147483000;max-width:960px;box-sizing:border-box;
+max-height:calc(60vh - var(--nav-bar-h, 0px));max-height:calc(60dvh - var(--nav-bar-h, 0px));overflow-y:auto;
+overscroll-behavior:contain;
 margin:0 auto;padding:18px 24px 18px 20px;border-radius:16px;background:#fff;color:#17221e;
 border:1px solid rgba(23,34,30,.18);border-left:5px solid #2f6f4e;
 box-shadow:0 22px 50px rgba(19,31,25,.3),0 2px 10px rgba(19,31,25,.14);
 font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,ui-sans-serif,system-ui,sans-serif;
 display:flex;flex-wrap:wrap;gap:14px 24px;align-items:center;justify-content:space-between}
+[data-cookie-focus-return]:focus{outline:none}
+#cookieConsentBanner:focus{outline:none}
+#cookieConsentBanner:focus-visible{outline:2px solid #2f6f4e;outline-offset:2px}
 #cookieConsentBanner .cookie-consent-lead{display:flex;flex:1 1 320px;gap:12px;align-items:flex-start;min-width:0}
 #cookieConsentBanner .cookie-consent-logo{flex:0 0 auto;width:36px;height:36px}
 #cookieConsentBanner .cookie-consent-copy{flex:1 1 auto;min-width:0}
 #cookieConsentBanner strong{display:block;margin:0 0 4px;font-size:.95rem;font-weight:800}
 #cookieConsentBanner p{margin:0;color:#5d6a62}
 #cookieConsentBanner a{color:#2f6f4e;font-weight:700;text-decoration:underline}
-#cookieConsentBanner .cookie-consent-actions{display:flex;gap:10px;flex:0 0 auto;margin-left:auto}
-#cookieConsentBanner button{border-radius:9px;padding:10px 18px;font:inherit;font-size:.88rem;
+#cookieConsentBanner .cookie-consent-actions{display:flex;gap:12px;flex:0 0 auto;margin-left:auto}
+#cookieConsentBanner button{min-height:44px;border-radius:9px;padding:10px 18px;font:inherit;font-size:.88rem;
 font-weight:700;cursor:pointer;transition:transform .12s ease,background-color .15s ease}
 #cookieConsentBanner button:active{transform:scale(.97)}
 #cookieConsentBanner button[data-action="accept"]{border:0;background:#2f6f4e;color:#fff}
@@ -120,9 +198,20 @@ background:#fff;color:#2f6f4e}
     document.head.appendChild(style);
   }
 
-  function renderBanner() {
+  // userAction: shown because someone asked (the "Manage cookie preferences" control), so focus
+  // moves to it and returns to that control afterwards. The first-load display never takes focus.
+  function renderBanner(userAction) {
     const existing = document.getElementById("cookieConsentBanner");
-    if (existing) return;
+    if (existing) {
+      if (userAction === true) {
+        // Opened over the first-load banner: dismissing it returns to the control that asked.
+        if (!bannerOpener && document.activeElement && document.activeElement !== document.body && !existing.contains(document.activeElement)) {
+          bannerOpener = document.activeElement;
+        }
+        existing.focus();
+      }
+      return;
+    }
     // The app shell (app.html, and every page generated from it -- the only pages with a
     // #consentBanner) asks this itself, as part of one usage-analytics question that also covers
     // the app's own usage data: onboarding's analytics step, or showConsentBanner in js/app.js.
@@ -131,9 +220,9 @@ background:#fff;color:#2f6f4e}
     injectStyle();
     const banner = document.createElement("div");
     banner.id = "cookieConsentBanner";
-    banner.setAttribute("role", "dialog");
-    banner.setAttribute("aria-live", "polite");
+    banner.setAttribute("role", "region");
     banner.setAttribute("aria-label", "Cookie consent");
+    banner.tabIndex = -1;
     banner.innerHTML =
       '<div class="cookie-consent-lead">' +
       `<img class="cookie-consent-logo" src="${LOGO_SRC}" alt="" width="36" height="36">` +
@@ -147,7 +236,18 @@ background:#fff;color:#2f6f4e}
       '<button type="button" data-action="decline">Decline</button>' +
       '<button type="button" data-action="accept">Accept</button>' +
       "</div>";
-    document.body.appendChild(banner);
+    // Early in the body so keyboard users reach it near the start of the tab order, but after a
+    // leading skip link so "Skip to content" stays the first tab stop; it never takes focus (not modal).
+    const first = document.body.firstElementChild;
+    const skipLink = first && first.matches("a.skip-link") ? first : null;
+    document.body.insertBefore(banner, skipLink ? skipLink.nextSibling : document.body.firstChild);
+    reserveBannerScrollSpace(banner);
+    if (userAction === true) {
+      bannerOpener = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
+      banner.focus();
+    } else {
+      bannerOpener = null;
+    }
     banner.querySelector('[data-action="accept"]').addEventListener("click", () => setConsent(true));
     banner.querySelector('[data-action="decline"]').addEventListener("click", () => setConsent(false));
   }
@@ -173,6 +273,6 @@ background:#fff;color:#2f6f4e}
   window.ForestFindsCookieConsent = {
     get: getStoredConsent,
     set: setConsent,
-    showBanner: renderBanner,
+    showBanner: () => renderBanner(true),
   };
 })();

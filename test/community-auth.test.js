@@ -75,7 +75,9 @@ test("a session is read from the cookie header only when the config is set", () 
 
 test("an email address is never shown as the display name", () => {
   assert.strictEqual(auth.displayName({ name: "Sam Walker" }), "Sam Walker");
-  assert.strictEqual(auth.displayName({ name: "sam@example.com", nickname: "sam" }), "sam");
+  assert.strictEqual(auth.displayName({ name: "Sam Walker", nickname: "sam" }), "Sam Walker");
+  assert.strictEqual(auth.displayName({ nickname: "sam" }), "Walker");
+  assert.strictEqual(auth.displayName({ name: "sam@example.com", nickname: "sam" }), "Walker");
   assert.strictEqual(auth.displayName({ name: "sam@example.com" }), "Walker");
   assert.strictEqual(auth.displayName({}), "Walker");
 });
@@ -326,7 +328,8 @@ const providerOk = (user = { sub: "auth0|abc123", name: "Sam Walker" }) => (url)
   if (url.endsWith("/userinfo")) return { ok: true, status: 200, json: async () => user };
   throw new Error(`unexpected ${url}`);
 };
-const failed = (result) => result.headers.Location === "/community?signin=failed";
+// A failed sign-in returns to where it started and leaves a one-time cookie for the app to show.
+const failed = (result, to = "/community") => result.headers.Location === to && (cookieNamed(result, "ff_signin_result") || "").startsWith("ff_signin_result=failed;");
 
 test("login without configuration answers 503 and starts nothing", async () => {
   await withAuthEnv(async () => {
@@ -365,6 +368,9 @@ test("login remembers only a same-site return path", async () => {
   await withAuthEnv(async () => {
     const own = await startLogin("/community#top");
     assert.strictEqual(auth.verify(cookieValue(own.stateCookie), KEY).ret, "/community#top");
+    // Netlify hands the handler the decoded value of ?return=%2Fnearby%2Fsearch%3Fq%3Doak%26x%3D1%23top, so the screen's query and hash survive.
+    const withQuery = await startLogin(decodeURIComponent("%2Fnearby%2Fsearch%3Fq%3Doak%26x%3D1%23top"));
+    assert.strictEqual(auth.verify(cookieValue(withQuery.stateCookie), KEY).ret, "/nearby/search?q=oak&x=1#top");
     for (const bad of ["https://evil.example/", "//evil.example", "/\\evil.example"]) {
       const attempt = await startLogin(bad);
       assert.strictEqual(auth.verify(cookieValue(attempt.stateCookie), KEY).ret, "/community", `${bad} falls back to /community`);
@@ -413,7 +419,7 @@ test("callback: an email address from the provider never becomes the display nam
     const { state, stateCookie } = await startLogin();
     const result = await callback.handler(callbackEvent({ code: "c", state }, `ff_auth_state=${encodeURIComponent(cookieValue(stateCookie))}`));
     assert.strictEqual(auth.verify(cookieValue(cookieNamed(result, "ff_session")), KEY).name, "Walker");
-  }, { fetchImpl: providerOk({ sub: "auth0|e", name: "sam@example.com", email: "sam@example.com" }) });
+  }, { fetchImpl: providerOk({ sub: "auth0|e", name: "sam@example.com" }) });
 });
 
 async function signInWith(profile) {
@@ -423,7 +429,7 @@ async function signInWith(profile) {
     const cb = await callback.handler(callbackEvent({ code: "c", state }, `ff_auth_state=${encodeURIComponent(cookieValue(stateCookie))}`));
     const cookie = `ff_session=${encodeURIComponent(cookieValue(cookieNamed(cb, "ff_session")))}`;
     result = JSON.parse((await meHandler.handler({ headers: { cookie } })).body);
-  }, { fetchImpl: providerOk({ sub: "auth0|p", name: "Sam Walker", email: "sam@example.com", ...profile }) });
+  }, { fetchImpl: providerOk({ sub: "auth0|p", name: "Sam Walker", ...profile }) });
   return result;
 }
 
@@ -452,6 +458,12 @@ test("an email-like name is still never used when a picture is present", async (
   assert.strictEqual(me.picture, "https://img.example.test/a.png");
 });
 
+test("sign-in shows only the provider name, never a nickname or an email-derived name", async () => {
+  assert.strictEqual((await signInWith({ name: "Sam Walker", nickname: "sam" })).name, "Sam Walker");
+  assert.strictEqual((await signInWith({ name: undefined, nickname: "sam" })).name, "Walker");
+  assert.strictEqual((await signInWith({ name: "sam@example.com", nickname: "sam" })).name, "Walker");
+});
+
 test("callback refuses a missing code, a missing or mismatched state, an expired or forged state cookie, without calling the provider", async () => {
   await withAuthEnv(async (calls) => {
     const { state, stateCookie } = await startLogin("/community");
@@ -466,9 +478,10 @@ test("callback refuses a missing code, a missing or mismatched state, an expired
       "a garbled state cookie": callbackEvent({ code: "c", state }, "ff_auth_state=not-a-token"),
       "a session cookie offered as the state": callbackEvent({ code: "c", state }, `ff_auth_state=${encodeURIComponent(auth.sign({ sub: "auth0|1", exp: Date.now() + 60000 }, KEY))}`),
     };
+    const readable = ["no code", "no state in the query", "state mismatch"];
     for (const [name, event] of Object.entries(cases)) {
       const result = await callback.handler(event);
-      assert.ok(failed(result), `${name}: sends the user back with signin=failed`);
+      assert.ok(failed(result, readable.includes(name) ? "/community" : "/nearby"), `${name}: sends the user back with the failure cookie`);
       assert.strictEqual(cookieNamed(result, "ff_session"), undefined, `${name}: no session is issued`);
       assert.ok(cookieNamed(result, "ff_auth_state").includes("Max-Age=0"), `${name}: the state cookie is cleared`);
     }
@@ -505,6 +518,64 @@ test("callback: provider failures send the user back with signin=failed and issu
     assert.strictEqual(cookieNamed(result, "ff_session"), undefined, `${name}: no session`);
     assert.ok(cookieNamed(result, "ff_auth_state").includes("Max-Age=0"), `${name}: state cleared`);
   }
+});
+
+test("callback: a failed sign-in that started on a beta link returns there with signin=failed and no cookie", async () => {
+  await withAuthEnv(async () => {
+    for (const ret of ["/beta/a234e", "/beta/a234e?x=1#y"]) {
+      const { state, stateCookie } = await startLogin(ret);
+      const result = await callback.handler(callbackEvent({ code: "c", state }, `ff_auth_state=${encodeURIComponent(cookieValue(stateCookie))}`));
+      assert.strictEqual(result.headers.Location, "/beta/a234e?signin=failed", ret);
+      assert.strictEqual(cookieNamed(result, "ff_signin_result"), undefined);
+      assert.strictEqual(cookieNamed(result, "ff_session"), undefined);
+    }
+  }, { fetchImpl: () => ({ ok: false, status: 403, json: async () => ({}) }) });
+});
+
+test("callback: the provider returning an error for a valid state is a failed sign-in", async () => {
+  await withAuthEnv(async () => {
+    const beta = await startLogin("/beta/a234e");
+    const a = await callback.handler(callbackEvent({ error: "access_denied", state: beta.state }, `ff_auth_state=${encodeURIComponent(cookieValue(beta.stateCookie))}`));
+    assert.strictEqual(a.headers.Location, "/beta/a234e?signin=failed");
+    const nearby = await startLogin("/nearby");
+    const b = await callback.handler(callbackEvent({ error: "access_denied", state: nearby.state }, `ff_auth_state=${encodeURIComponent(cookieValue(nearby.stateCookie))}`));
+    assert.ok(failed(b, "/nearby"));
+    assert.ok(cookieNamed(b, "ff_signin_result").includes("SameSite=Lax") && cookieNamed(b, "ff_signin_result").includes("Max-Age=300"));
+    assert.ok(!cookieNamed(b, "ff_signin_result").includes("HttpOnly"), "the app must be able to read it");
+    assert.ok(cookieNamed(b, "ff_signin_result").includes("Secure"));
+  });
+});
+
+test("callback: with no readable state a failure goes to /nearby with the failure cookie", async () => {
+  await withAuthEnv(async () => {
+    const result = await callback.handler(callbackEvent({ code: "c", state: "s" }, "ff_auth_state=not-a-token"));
+    assert.ok(failed(result, "/nearby"));
+  });
+});
+
+test("callback: the admin failure and the merge result are unchanged and set no sign-in failure cookie", async () => {
+  await withAuthEnv(async () => {
+    const admin = await login.handler({ queryStringParameters: { admin: "1" }, headers: HOST });
+    const state = new URL(admin.headers.Location).searchParams.get("state");
+    const result = await callback.handler(callbackEvent({ error: "access_denied", state }, `ff_auth_state=${encodeURIComponent(cookieValue(cookieNamed(admin, "ff_auth_state")))}`));
+    assert.strictEqual(result.headers.Location, "/admin?signin=failed");
+    assert.strictEqual(cookieNamed(result, "ff_signin_result"), undefined);
+  });
+});
+
+test("login for a beta link on a deploy without sign-in redirects back to the beta page with signin=unavailable", async () => {
+  await withAuthEnv(async () => {
+    for (const ret of ["/beta/a234e", "/beta/a234e?x=1"]) {
+      const result = await login.handler({ queryStringParameters: { return: ret }, headers: HOST });
+      assert.strictEqual(result.statusCode, 302);
+      assert.strictEqual(result.headers.Location, "/beta/a234e?signin=unavailable");
+      assert.strictEqual(result.headers["Cache-Control"], "no-store");
+    }
+    const other = await login.handler({ queryStringParameters: { return: "/community" }, headers: HOST });
+    assert.strictEqual(other.statusCode, 503, "other returns keep the plain 503");
+    const offsite = await login.handler({ queryStringParameters: { return: "//evil.example/beta/x" }, headers: HOST });
+    assert.strictEqual(offsite.statusCode, 503);
+  }, { env: {} });
 });
 
 test("callback without configuration answers 503", async () => {
@@ -721,4 +792,18 @@ test("the callback refuses to merge when the person is no longer signed in as th
       }
     } finally { login.setStore(null); callback.setStore(null); }
   }, { fetchImpl: providerOk({ sub: "auth0|a", name: "Sam" }) });
+});
+
+test("a sign-in state cookie replayed as the session cookie is not a signed-in account", () => {
+  const saved = { ...process.env };
+  try {
+    Object.assign(process.env, { AUTH0_DOMAIN: "a.example", AUTH0_CLIENT_ID: "id", AUTH0_CLIENT_SECRET: "s", AUTH_SECRET: KEY });
+    const state = auth.sign({ state: "abc", ret: "/community", exp: Date.now() + 1000 }, KEY);
+    assert.strictEqual(auth.sessionFrom({ headers: { cookie: `ff_session=${encodeURIComponent(state)}` } }), null);
+    const real = auth.sign({ sub: "auth0|9", name: "Sam", exp: Date.now() + 1000 }, KEY);
+    assert.strictEqual(auth.sessionFrom({ headers: { cookie: `ff_session=${encodeURIComponent(real)}` } }).sub, "auth0|9");
+  } finally {
+    for (const key of Object.keys(process.env)) if (!(key in saved)) delete process.env[key];
+    Object.assign(process.env, saved);
+  }
 });

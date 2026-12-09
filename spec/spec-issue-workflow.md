@@ -105,6 +105,10 @@ or a partial earlier attempt on that same branch. An existing PR for that branch
 skips another implementation; further work belongs on the PR or needs a deliberate new work item.
 The branch/name and existence checks happen before dependency/browser setup or a model call.
 
+The implementation PR gets the `from-issue` label and a `risk:high`, `risk:medium` or `risk:low`
+label from the `Review risk:` line the agent writes in the PR body (a missing or unreadable line
+defaults to `risk:high`). The risk rates how likely the change is to alter what users see or do.
+
 The action uses Sonnet with 60 turns, disabled hooks and no nested team dispatch. It reads the
 input file, implements one scoped item, runs the full unit suite and focused affected tests,
 updates the matching spec for behavior changes, and never runs the full local browser suite or

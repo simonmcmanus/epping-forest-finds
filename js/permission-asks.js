@@ -98,6 +98,11 @@ function floatConsentPrompts() {
   }
 }
 
+// The first-run ask has ended (answered, declined or dismissed): a beta welcome held back until now may show.
+function betaWelcomeAfterFirstRun() {
+  if (typeof betaWelcomeAfterOnboarding === "function") betaWelcomeAfterOnboarding().catch((error) => console.error(error));
+}
+
 function hideNoticeCard(banner, { collapse = false } = {}) {
   let finished = false;
   let hideTimer = null;
@@ -337,7 +342,7 @@ function showMotionPrompt() {
 // optional guided map setup in the same slot. Landing-page arrivals use the same combined action
 // whenever both choices are still unanswered. On iOS the compass is asked from the same location
 // tap (locateUser), because only a user gesture can ask for it.
-function showConsentBanner({ askLocation = false, askAnalytics = false, offerOnboarding = false } = {}) {
+function showConsentBanner({ askLocation = false, askAnalytics = false, offerOnboarding = false, locationBlocked = false } = {}) {
   const banner = els.consentBanner;
   if (!banner || (!askLocation && !askAnalytics && !offerOnboarding)) return false;
   tearDownConsentCard();
@@ -369,9 +374,9 @@ function showConsentBanner({ askLocation = false, askAnalytics = false, offerOnb
     if (els.consentBannerTitle) els.consentBannerTitle.textContent = "Allow location & cookies";
     if (els.consentBannerText) {
       const motionClause = compassPermissionCanBeRequested() && state.compassPermission === "unknown"
-        ? " On iPhone you will also be asked for motion access, which turns on the compass."
+        ? " iPhone also asks for motion access (compass)."
         : "";
-      els.consentBannerText.innerHTML = `Shows nearby finds, how far away they are and which way to walk, and helps us understand how people use this site — enabling covers both.${motionClause} <a href="/terms.html" target="_blank" rel="noopener">Privacy Policy</a>`;
+      els.consentBannerText.innerHTML = `Until you answer, the map and distances are measured from High Beach, not from you. Enabling centres the map on you and shares anonymous usage data (cookies).${motionClause} <a href="/terms.html" target="_blank" rel="noopener">Privacy Policy</a>`;
     }
     if (els.consentBannerDecline) {
       els.consentBannerDecline.textContent = "Not now";
@@ -412,7 +417,10 @@ function showConsentBanner({ askLocation = false, askAnalytics = false, offerOnb
     els.filterToggle?.classList.remove("filter-toggle-guidance");
     if (els.consentBannerTitle) els.consentBannerTitle.textContent = "Help improve the map?";
     if (els.consentBannerText) {
-      els.consentBannerText.innerHTML = `Share anonymous usage data — which screens you use and where you are while the app is open — and allow Google Analytics cookies. It is never sold or used for advertising. <a href="/terms.html" target="_blank" rel="noopener">Privacy Policy</a>`;
+      // Location is refused below the app, so this card is the only one on screen: it also says why the
+      // map is on High Beach and where to change that, in the same words the other blocked notices use.
+      const blockedClause = locationBlocked ? `${locationBlockedMessage()} Until then the map is on High Beach. ` : "";
+      els.consentBannerText.innerHTML = `${escapeHtml(blockedClause)}Share anonymous usage data — which screens you use and where you are while the app is open — and allow Google Analytics cookies. It is never sold or used for advertising. <a href="/terms.html" target="_blank" rel="noopener">Privacy Policy</a>`;
     }
     if (els.consentBannerDecline) {
       els.consentBannerDecline.textContent = "No thanks";
@@ -452,6 +460,7 @@ function showConsentBanner({ askLocation = false, askAnalytics = false, offerOnb
         if (typeof pulseFilterSetupButton === "function") pulseFilterSetupButton();
         cleanup();
         hideNoticeCard(banner, { collapse: true });
+        betaWelcomeAfterFirstRun(); // the invite has ended on its own, so a held-back welcome may show
       };
       onboardingAttentionEndHandler = finishAttention;
       banner.addEventListener("animationend", finishAttention, { once: true });
@@ -519,6 +528,7 @@ function showConsentBanner({ askLocation = false, askAnalytics = false, offerOnb
       banner.classList.remove("fading-out");
       banner.hidden = true;
       try { localStorage.setItem("forest-finds-onboarding-v1", "declined"); } catch {}
+      betaWelcomeAfterFirstRun();
       return;
     }
     // Refusing location is explained in place rather than passed over: the map carries on around
@@ -528,6 +538,7 @@ function showConsentBanner({ askLocation = false, askAnalytics = false, offerOnb
       cleanup();
       if (offerOnboarding) {
         try { localStorage.setItem("forest-finds-onboarding-v1", "declined"); } catch {}
+        betaWelcomeAfterFirstRun();
       }
       showHighBeachNotice();
       return;
