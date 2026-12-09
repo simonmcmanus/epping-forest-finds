@@ -3466,8 +3466,9 @@ function setupMapCanvasHandlers() {
       // stays as it is: this gesture already counts as a drag, never a tap.
       const [remaining] = Array.from(state.activePointers.values());
       state.moved = true;
-      if (wasRingPinch) {
-        // A radius pinch only resizes the ring: the leftover finger must not pan until it clearly moves.
+      if (wasRingPinch || (state.freePanPinch && state.freePanPinch.kind === "gesture")) {
+        // A radius pinch only resizes the ring, and a pinch Safari's gesture still owns keeps zooming: the leftover
+        // finger must not pan (a drag started now would be stale by the time the gesture ends) until it clearly moves.
         state.pinchHandover = { x: remaining.x, y: remaining.y };
         return;
       }
@@ -3583,6 +3584,11 @@ function setupMapCanvasHandlers() {
     if (state.freePanPinch && state.freePanPinch.kind === "gesture") {
       event.preventDefault();
       endFreePanPinch();
+      // Two fingers are still down (they pressed during the gesture, or it began before them): the pointers take
+      // the pinch over, so the zoom does not wait for them to lift and press again.
+      if (state.activePointers.size === 2 && mapGestureZoomsCamera()) {
+        startFreePanPinch("pointers", currentPinchMidpoint(), currentPinchDistance());
+      }
       return;
     }
     if (state.freePanPinch) {

@@ -1167,6 +1167,62 @@ test.describe("Free pan, the ring and zooming where you are looking", () => {
     await expect.poll(() => page.evaluate(() => state.freePanPinch), { timeout: 300 }).toBeNull();
   });
 
+  const gestureFirer = async (page) => {
+    const at = await midClient(page);
+    return (type, scale) => page.evaluate(([t, sc, m]) => {
+      const event = new Event(t, { bubbles: true, cancelable: true });
+      Object.assign(event, { scale: sc, clientX: m.x, clientY: m.y });
+      els.canvas.dispatchEvent(event);
+    }, [type, scale, at]);
+  };
+  const viewportNow = (page) => page.evaluate(() => ({ scale: state.viewport.scale, tx: state.viewport.tx, ty: state.viewport.ty }));
+
+  test("lifting one finger while Safari's gesture still zooms leaves the other finger no stale pan, and it pans without a jump after gestureend", async ({ page }) => {
+    const box = await openNearby(page);
+    await dragMap(page, box, -120, 30);
+    await waitForPanSettled(page);
+    const fire = await gestureFirer(page);
+    await touch(page, [["pointerdown", 6901, -40, 0], ["pointerdown", 6902, 40, 0], ["pointermove", 6901, -60, 0], ["pointermove", 6902, 60, 0]]);
+    await fire("gesturestart", 1);
+    await fire("gesturechange", 1.3);
+    await touch(page, [["pointerup", 6901, -60, 0]]);
+    // The zoom still follows Safari's gesture.
+    const lifted = await viewportNow(page);
+    await fire("gesturechange", 1.6);
+    expect((await viewportNow(page)).scale).toBeGreaterThan(lifted.scale * 1.1);
+    // The leftover finger moving a little does not pan the map.
+    await touch(page, [["pointermove", 6902, 80, 0]]);
+    const zoomed = await viewportNow(page);
+    await fire("gestureend", 1.6);
+    await expect.poll(() => page.evaluate(() => state.freePanPinch), { timeout: 300 }).toBeNull();
+    expect(await viewportNow(page), "gestureend itself moves nothing").toEqual(zoomed);
+    // Moving on, the finger pans promptly and from where the map now is (no jump back to the pre-zoom drag start).
+    await touch(page, [["pointermove", 6902, 110, 0], ["pointermove", 6902, 160, 0], ["pointermove", 6902, 200, 0]]);
+    const panned = await viewportNow(page);
+    expect(panned.scale).toBe(zoomed.scale);
+    expect(panned.tx - zoomed.tx, "the map follows the finger").toBeGreaterThan(20);
+    expect(Math.abs(panned.tx - zoomed.tx), "and no further than it travelled").toBeLessThanOrEqual(130);
+    await touch(page, [["pointerup", 6902, 200, 0]]);
+  });
+
+  test("a second finger pressed after the hand-over, with gestureend arriving while both are down, pinches on the pointers at once", async ({ page }) => {
+    const box = await openNearby(page);
+    await dragMap(page, box, -120, 30);
+    await waitForPanSettled(page);
+    const fire = await gestureFirer(page);
+    await touch(page, [["pointerdown", 6911, -40, 0], ["pointerdown", 6912, 40, 0]]);
+    await fire("gesturestart", 1);
+    await touch(page, [["pointerup", 6911, -40, 0]]);
+    await touch(page, [["pointerdown", 6913, -40, 0]]);
+    await fire("gestureend", 1);
+    expect(await page.evaluate(() => state.freePanPinch && state.freePanPinch.kind), "the pointers took the pinch over").toBe("pointers");
+    const before = await page.evaluate(() => state.viewport.scale);
+    await touch(page, [["pointermove", 6913, -100, 0], ["pointermove", 6912, 100, 0]]);
+    expect(await page.evaluate(() => state.viewport.scale)).toBeGreaterThan(before * 1.5);
+    await touch(page, [["pointerup", 6913, -100, 0], ["pointerup", 6912, 100, 0]]);
+    await expect.poll(() => page.evaluate(() => state.freePanPinch), { timeout: 300 }).toBeNull();
+  });
+
   test.describe("Community far from the forest (no free pan)", () => {
     test.use({ geolocation: { latitude: 51.5, longitude: -0.12, accuracy: 10 } });
     test("a long pinch with Safari's gesture events zooms in place and ends when the fingers lift", async ({ page }) => {
