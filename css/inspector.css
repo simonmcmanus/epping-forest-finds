@@ -110,13 +110,13 @@
 }
 .nearby-skel-cell {
   display: flex;
-  flex: 1 1 40px;
+  flex: 1 1 max(40px, calc(40px * var(--icon-scale)));
   justify-content: center;
   box-sizing: border-box;
-  min-width: 40px;
+  min-width: max(40px, calc(40px * var(--icon-scale)));
   padding-top: 3px;
 }
-.nearby-skel-ico { flex: none; width: 40px; height: 40px; border-radius: 50%; }
+.nearby-skel-ico { flex: none; width: calc(40px * var(--icon-scale)); height: calc(40px * var(--icon-scale)); border-radius: 50%; }
 .nearby-skel-fold { flex: 0 0 var(--rail-fold-w); min-width: 0; width: var(--rail-fold-w); align-items: center; height: 48px; padding-top: 0; }
 .nearby-skel-chevron { display: block; width: 14px; height: 14px; border-radius: 50%; background: #e9eee8; }
 /* A remembered fold: the slim bar alone, its summary line and the chevron. */
@@ -1666,6 +1666,7 @@ textarea.report-textarea {
   touch-action: manipulation;
 }
 
+/* The disc's 1.5px border against the chip's 1px is deliberate: a group reads heavier than the sub-category it holds. */
 .rail-ico-disc {
   position: relative;
   display: grid;

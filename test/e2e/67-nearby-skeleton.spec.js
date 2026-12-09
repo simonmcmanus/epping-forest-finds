@@ -293,6 +293,21 @@ test.describe("Nearby loading hold", () => {
     });
   });
 
+  test("at a larger icon scale the skeleton's icon discs are as wide as the real rail's", async ({ page }) => {
+    await prepare(page);
+    await page.goto("/app.html");
+    await freezeAtPendingLocation(page);
+    await page.evaluate(() => document.documentElement.style.setProperty("--icon-scale", "1.5"));
+    await expect(page.locator(".nearby-skel-row").first()).toBeVisible();
+    const width = (selector) => page.evaluate((sel) => document.querySelector(sel).getBoundingClientRect().width, selector);
+    const before = await width(".nearby-skel-ico");
+    await fix(page);
+    await advanceUntil(page, () => rowsVisible(page));
+    const after = await width(".filter-rail .rail-ico-disc");
+    expect(after, "the real disc really is scaled").toBeGreaterThan(50);
+    expect(Math.abs(before - after)).toBeLessThanOrEqual(1);
+  });
+
   test("snapshot: Nearby, loading skeleton", async ({ page }) => {
     await prepare(page);
     await page.goto("/app.html");
