@@ -768,6 +768,9 @@ function showEnvironmentDetails(feature) {
 // --- Overview screen ---
 
 let _overviewListKey;
+// The rail markup that _overviewListKey was taken with, so a card or fold change re-keys by swapping just that
+// part (repaintRail) instead of rebuilding the whole list to compute it again.
+let _overviewKeyRailHtml = "";
 
 function invalidateOverviewListKey() {
   _overviewListKey = undefined;
@@ -1026,6 +1029,7 @@ function selectOverview(animate = false) {
   }
 
   _overviewListKey = listKey;
+  _overviewKeyRailHtml = lastOverviewRailHtml;
   const patchInPlace = railPatchPending && !animate;
   railPatchPending = false;
   if (patchInPlace && patchOverviewBody(nearestSummary)) {
@@ -1091,6 +1095,9 @@ function patchOverviewBody(html, keep = null, { motion = true } = {}) {
   Array.from(tpl.content.childNodes).forEach((node) => {
     if (node !== newRail) body.insertBefore(node, keep);
   });
+  // A card or fold move still running carries the new nodes along from where it has got to.
+  const running = _railMotion.get(oldRail);
+  if (running) running.rehome();
   if (!listMotion) {
     if (scroll) scroll.scrollTop = scrollTop;
     return true;
@@ -1133,6 +1140,27 @@ function railFollowers(nav) {
   return followers;
 }
 
+// Starts the follower translation (meta row and everything after the rail) and returns a function that gives
+// any follower added since the same animation at the same point in its run. A save or a GPS refresh replaces the
+// nodes after the rail while a move is running (patchOverviewBody); without this the new nodes would sit at
+// their final place and the list would step.
+function followRailMove(nav, frames, timing, anims) {
+  const followed = new Set();
+  let reference = null;
+  const apply = () => {
+    for (const el of railFollowers(nav)) {
+      if (followed.has(el)) continue;
+      const anim = el.animate(frames, timing);
+      if (reference) anim.currentTime = reference.currentTime;
+      else reference = anim;
+      followed.add(el);
+      anims.push(anim);
+    }
+  };
+  apply();
+  return apply;
+}
+
 function railIndex(nav, key) {
   return Array.from(nav.querySelectorAll(".rail-ico")).findIndex((icon) => icon.dataset.railKey === key);
 }
@@ -1147,14 +1175,16 @@ function placeRailIndicator(nav, { slide = false } = {}) {
     ind.classList.remove("is-shown");
     return;
   }
+  // Every read first, then the writes: one layout, however the indicator moves.
   const x = open.offsetLeft + open.offsetWidth / 2 - ind.offsetWidth / 2;
   const y = open.offsetTop + open.offsetHeight - ind.offsetHeight - 1;
   const next = `translate(${x}px, ${y}px)`;
   const wasShown = ind.classList.contains("is-shown");
   const from = slide && wasShown ? getComputedStyle(ind).transform : null;
+  const placed = from && from !== "none" ? new DOMMatrixReadOnly(from) : null;
   ind.style.transform = next;
   ind.classList.add("is-shown");
-  if (from && from !== "none" && from !== getComputedStyle(ind).transform) {
+  if (placed && (Math.abs(placed.m41 - x) > 0.5 || Math.abs(placed.m42 - y) > 0.5)) {
     ind.animate([{ transform: from }, { transform: next }], { duration: RAIL_SWITCH_MS, easing: RAIL_EASE });
   }
 }
@@ -1288,6 +1318,12 @@ function syncRailPeek(nav, fresh, { animate }) {
     }
   }
   if (live) live.finish();
+  // The outgoing chips' place in the card, read before anything is written (the clone is laid over it below).
+  let chipsAt = null;
+  if (animate && !reduced && fromKey && toKey) {
+    const old = card.querySelector(".rail-peek-chips");
+    chipsAt = { top: old.offsetTop - card.offsetTop - card.clientTop, left: old.offsetLeft - card.offsetLeft - card.clientLeft, width: old.offsetWidth };
+  }
   if (!animate || reduced) {
     applyRailPeekState(card, next);
     if (animate && toKey) card.animate([{ opacity: 0 }, { opacity: 1 }], { duration: RAIL_FADE_MS, easing: "ease-out" });
@@ -1316,28 +1352,27 @@ function syncRailPeek(nav, fresh, { animate }) {
     card.inert = false;
     if (leaving) {
       card.classList.add("is-moving");
+      leaving.style.cssText = `position:absolute;top:${chipsAt.top}px;left:${chipsAt.left}px;width:${chipsAt.width}px;`;
       card.appendChild(leaving);
-      const chips = card.querySelector(".rail-peek-chips:not(.is-leaving)");
-      leaving.style.cssText = `position:absolute;top:${chips.offsetTop}px;left:${chips.offsetLeft}px;width:${chips.offsetWidth}px;`;
     }
   }
+  // One read phase for everything the move needs, then the writes that depend on it.
   const natural = wrap.offsetHeight;
-  const target = closing ? 0 : natural;
-  const hold = Math.max(natural, from);
-  if (hold > natural) wrap.style.minHeight = `${hold}px`;
   const icon = nav.querySelector(`.rail-ico[data-rail-key="${closing ? fromKey : toKey}"]`);
   const strip = nav.querySelector(".rail-strip");
   const originX = icon && strip ? strip.offsetLeft + icon.offsetLeft + icon.offsetWidth / 2 - card.offsetLeft : card.offsetWidth / 2;
+  const target = closing ? 0 : natural;
+  const hold = Math.max(natural, from);
+  if (hold > natural) wrap.style.minHeight = `${hold}px`;
   const duration = opening ? RAIL_OPEN_MS : closing ? RAIL_CLOSE_MS : RAIL_SWITCH_MS;
   const timing = { duration, easing: RAIL_EASE, fill: "both" };
 
   const x0 = hold - from;
   const x1 = hold - target;
+  let rehome = null;
   if (x0 !== 0 || x1 !== 0) {
     anims.push(nav.animate([{ clipPath: `inset(0 0 ${x0}px 0)` }, { clipPath: `inset(0 0 ${x1}px 0)` }], timing));
-    for (const el of railFollowers(nav)) {
-      anims.push(el.animate([{ transform: `translateY(${-x0}px)` }, { transform: `translateY(${-x1}px)` }], timing));
-    }
+    rehome = followRailMove(nav, [{ transform: `translateY(${-x0}px)` }, { transform: `translateY(${-x1}px)` }], timing, anims);
   }
   card.style.transformOrigin = `${originX}px 0`;
   if (opening || closing) {
@@ -1363,6 +1398,7 @@ function syncRailPeek(nav, fresh, { animate }) {
   const record = {
     kind: "peek",
     hold,
+    rehome() { if (!done && rehome) rehome(); },
     // The card area's extent right now: the held layout less what the follower translation is hiding.
     extentNow() {
       if (!meta) return target;
@@ -1393,6 +1429,9 @@ function syncRailPeek(nav, fresh, { animate }) {
 
 // Brings the rail node already on screen to what `fresh` describes without replacing it.
 function patchRail(nav, fresh, { animate = true } = {}) {
+  // A GPS or heading refresh brings the same rail again: nothing to patch and nothing to measure.
+  const signature = fresh.outerHTML;
+  if (nav._railSignature === signature) return;
   const motion = animate && !prefersReducedMotion();
   const wasOpen = nav.querySelector(".rail-ico.is-open");
   const folding = nav.classList.contains("is-collapsed") !== fresh.classList.contains("is-collapsed");
@@ -1420,6 +1459,7 @@ function patchRail(nav, fresh, { animate = true } = {}) {
   const summary = fold.querySelector(".rail-summary");
   const nextSummary = nextFold.querySelector(".rail-summary");
   if (summary.innerHTML !== nextSummary.innerHTML) summary.innerHTML = nextSummary.innerHTML;
+  nav._railSignature = signature;
 }
 
 // Folds the rail to its slim bar or unfolds it, as one move with everything below: the layout is final at
@@ -1464,11 +1504,10 @@ function syncRailFold(nav, fresh, { animate }) {
   const x0 = hold - from;
   const x1 = hold - target;
   const anims = [];
+  let rehome = null;
   if (x0 !== 0 || x1 !== 0) {
     anims.push(nav.animate([{ clipPath: `inset(0 0 ${x0}px 0)` }, { clipPath: `inset(0 0 ${x1}px 0)` }], timing));
-    for (const el of railFollowers(nav)) {
-      anims.push(el.animate([{ transform: `translateY(${-x0}px)` }, { transform: `translateY(${-x1}px)` }], timing));
-    }
+    rehome = followRailMove(nav, [{ transform: `translateY(${-x0}px)` }, { transform: `translateY(${-x1}px)` }], timing, anims);
   }
   const shown = { opacity: 1, transform: "none" };
   const hidden = { opacity: 0, transform: "translateY(-8px)" };
@@ -1484,6 +1523,7 @@ function syncRailFold(nav, fresh, { animate }) {
   const record = {
     kind: "fold",
     hold,
+    rehome() { if (!done && rehome) rehome(); },
     extentNow() {
       const transform = getComputedStyle(meta).transform;
       return hold + (transform === "none" ? 0 : new DOMMatrixReadOnly(transform).m42);

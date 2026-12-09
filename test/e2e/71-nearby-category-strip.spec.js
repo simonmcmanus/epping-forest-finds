@@ -553,6 +553,35 @@ test.describe("Nearby category strip motion", () => {
     await expect(cardCount(page)).toHaveText("3 of 3 shown");
   });
 
+  test("a chip tap and a GPS refresh while a card is opening never make the list step", async ({ page }) => {
+    // One in-page frame loop: open the card, tap a chip a few frames in, refresh the position a few frames later.
+    const tops = await page.evaluate(() => new Promise((resolve) => {
+      const topOfList = () => document.querySelector("#inspectorBody .nearest-list").getBoundingClientRect().top;
+      const samples = [topOfList()];
+      let frame = 0;
+      const tick = () => {
+        samples.push(topOfList());
+        frame += 1;
+        if (frame === 1) document.querySelector('#inspectorBody .rail-ico[data-rail-key="food"]').click();
+        if (frame === 4) document.querySelector('#inspectorBody .rail-chip[data-rail-sub="cafes"]').click();
+        if (frame === 7) {
+          state.userLocation = { ...state.userLocation, latitude: state.userLocation.latitude + 0.0004 };
+          selectOverview(false);
+        }
+        if (frame < 50) requestAnimationFrame(tick); else resolve(samples);
+      };
+      requestAnimationFrame(tick);
+    }));
+    const start = tops[0];
+    const end = tops[tops.length - 1];
+    expect(end - start, "the card made room").toBeGreaterThan(80);
+    const steps = tops.slice(1).map((top, index) => top - tops[index]);
+    expect(Math.min(...steps), "the list only ever moves down while the card opens").toBeGreaterThanOrEqual(-0.5);
+    expect(Math.max(...steps), "no single frame carries most of the move").toBeLessThan((end - start) * 0.45);
+    await page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length === 0);
+    await expect(card(page)).toHaveAttribute("data-rail-peek", "food");
+  });
+
   test("the open-icon indicator slides to the newly opened icon", async ({ page }) => {
     await icon(page, "nature").click();
     await waitForUiToSettle(page);

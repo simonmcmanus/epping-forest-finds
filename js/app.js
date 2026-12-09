@@ -3611,10 +3611,15 @@ function repaintRail({ animate = true } = {}) {
   const nav = railNavElement();
   if (!nav) return;
   const tpl = document.createElement("template");
-  tpl.innerHTML = filterRailHtml();
+  const html = filterRailHtml();
+  tpl.innerHTML = html;
   const fresh = tpl.content.querySelector(".filter-rail");
   if (fresh) patchRail(nav, fresh, { animate });
-  if (!_serverRenderedNearbyList) _overviewListKey = overviewListKeyOf(overviewNearestListHtml());
+  // Only the rail changed, so re-key by swapping its markup in the key rather than rebuilding the list.
+  if (!_serverRenderedNearbyList && _overviewListKey !== undefined && _overviewKeyRailHtml) {
+    _overviewListKey = _overviewListKey.replace(_overviewKeyRailHtml, () => html);
+    _overviewKeyRailHtml = html;
+  }
 }
 
 function railIconFor(groupKey) {
@@ -3692,8 +3697,12 @@ function overviewNearestHtml() {
   return `${overviewNearestListHtml()}${nearbyMissingToggleHtml()}`;
 }
 
+// The rail markup of the list built last (see _overviewKeyRailHtml in js/inspector.js).
+let lastOverviewRailHtml = "";
+
 function overviewNearestListHtml() {
-  const navigationHtml = `${placeDataNoteHtml()}${filterRailHtml()}`;
+  lastOverviewRailHtml = filterRailHtml();
+  const navigationHtml = `${placeDataNoteHtml()}${lastOverviewRailHtml}`;
   if (!state.userLocation) {
     // A /nearby/<slug> category page -- a subfilter's own, or a whole group's -- lands here with
     // no location yet (no prompt answered, or declined), as does a reader who has deliberately
