@@ -67,6 +67,41 @@
     updateGtagConsent(granted);
     const banner = document.getElementById("cookieConsentBanner");
     if (banner) banner.remove();
+    releaseBannerScrollSpace();
+  }
+
+  // The banner is fixed to the bottom of the viewport, so a focused control could scroll in
+  // underneath it. While it is showing, its height plus its bottom offset is reserved as scroll
+  // padding so the browser scrolls focused elements clear of it, and as bottom padding on the root
+  // so the end of the page can scroll up past it too (scroll padding alone cannot extend the
+  // scrollable range).
+  let previousRootPaddingBottom = "";
+  let bannerResizeObserver = null;
+  let bannerResizeListener = null;
+  function reserveBannerScrollSpace(banner) {
+    previousRootPaddingBottom = document.documentElement.style.paddingBottom;
+    const update = () => {
+      // Own height plus its offset from the bottom edge (not window.innerHeight, which differs
+      // from the visible area on some phones).
+      const reserved = banner.offsetHeight + (parseFloat(getComputedStyle(banner).bottom) || 0);
+      document.documentElement.style.scrollPaddingBottom = `${Math.ceil(reserved)}px`;
+      document.documentElement.style.paddingBottom = `${Math.ceil(reserved)}px`;
+    };
+    update();
+    bannerResizeListener = update;
+    window.addEventListener("resize", update);
+    if (typeof ResizeObserver === "function") {
+      bannerResizeObserver = new ResizeObserver(update);
+      bannerResizeObserver.observe(banner);
+    }
+  }
+  function releaseBannerScrollSpace() {
+    if (bannerResizeObserver) bannerResizeObserver.disconnect();
+    bannerResizeObserver = null;
+    if (bannerResizeListener) window.removeEventListener("resize", bannerResizeListener);
+    bannerResizeListener = null;
+    document.documentElement.style.scrollPaddingBottom = "";
+    document.documentElement.style.paddingBottom = previousRootPaddingBottom;
   }
 
   // Colours and shapes borrowed from the rest of the site's shared visual language rather than
@@ -105,7 +140,7 @@ display:flex;flex-wrap:wrap;gap:14px 24px;align-items:center;justify-content:spa
 #cookieConsentBanner p{margin:0;color:#5d6a62}
 #cookieConsentBanner a{color:#2f6f4e;font-weight:700;text-decoration:underline}
 #cookieConsentBanner .cookie-consent-actions{display:flex;gap:10px;flex:0 0 auto;margin-left:auto}
-#cookieConsentBanner button{border-radius:9px;padding:10px 18px;font:inherit;font-size:.88rem;
+#cookieConsentBanner button{min-height:44px;border-radius:9px;padding:10px 18px;font:inherit;font-size:.88rem;
 font-weight:700;cursor:pointer;transition:transform .12s ease,background-color .15s ease}
 #cookieConsentBanner button:active{transform:scale(.97)}
 #cookieConsentBanner button[data-action="accept"]{border:0;background:#2f6f4e;color:#fff}
@@ -131,8 +166,7 @@ background:#fff;color:#2f6f4e}
     injectStyle();
     const banner = document.createElement("div");
     banner.id = "cookieConsentBanner";
-    banner.setAttribute("role", "dialog");
-    banner.setAttribute("aria-live", "polite");
+    banner.setAttribute("role", "region");
     banner.setAttribute("aria-label", "Cookie consent");
     banner.innerHTML =
       '<div class="cookie-consent-lead">' +
@@ -147,7 +181,12 @@ background:#fff;color:#2f6f4e}
       '<button type="button" data-action="decline">Decline</button>' +
       '<button type="button" data-action="accept">Accept</button>' +
       "</div>";
-    document.body.appendChild(banner);
+    // Early in the body so keyboard users reach it near the start of the tab order, but after a
+    // leading skip link so "Skip to content" stays the first tab stop; it never takes focus (not modal).
+    const first = document.body.firstElementChild;
+    const skipLink = first && first.matches("a.skip-link") ? first : null;
+    document.body.insertBefore(banner, skipLink ? skipLink.nextSibling : document.body.firstChild);
+    reserveBannerScrollSpace(banner);
     banner.querySelector('[data-action="accept"]').addEventListener("click", () => setConsent(true));
     banner.querySelector('[data-action="decline"]').addEventListener("click", () => setConsent(false));
   }
