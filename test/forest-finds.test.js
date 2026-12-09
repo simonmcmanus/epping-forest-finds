@@ -19853,8 +19853,11 @@ test("an overlay list requested while an account switch is still refreshing wait
     let releaseMe;
     const meHeld = new Promise((resolve) => { releaseMe = resolve; });
     const listCalls = [];
+    let meSeen;
+    const meAsked = new Promise((resolve) => { meSeen = resolve; });
     fx.useFetch(async (url) => {
       if (url === "/api/auth/me") {
+        meSeen();
         await meHeld;
         return { ok: true, json: async () => ({ signedIn: true, account: "acct-b", name: "B", picture: HUD_FACE_B }) };
       }
@@ -19863,13 +19866,44 @@ test("an overlay list requested while an account switch is still refreshing wait
     });
     const refreshing = app.communityRefreshAccount();
     const logging = communityGlobal("communityRefreshLog")();
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    // Every fetch here is a microtask-only mock, so a macrotask turn runs the log refresh as far as it can go
+    // while /api/auth/me is held. A request it was going to make anyway would already be in listCalls.
+    await meAsked;
+    await new Promise((resolve) => setImmediate(resolve));
     assert.deepEqual(listCalls, [], "no list request goes out while who is signed in is still being decided");
     releaseMe();
     await refreshing;
     await logging;
     assert.equal(listCalls.length, 1, "the list is requested once the switch is done");
   });
+});
+
+test("a camera photo too big after the first resize is re-encoded upright, never sent as the original bytes", async () => {
+  // The server strips EXIF (including orientation) from whatever it receives, so original bytes of a phone JPEG
+  // could be stored sideways. The upright, redrawn picture is what must go out.
+  const prepare = communityGlobal("prepareReportPhoto");
+  const restore = [];
+  const swap = (name, value) => restore.push([name, app.swapGlobalFunction(name, value)]);
+  const realCreate = app.documentStub.createElement;
+  try {
+    const qualities = [];
+    swap("createImageBitmap", async () => ({ width: 4000, height: 3000, close() {} }));
+    swap("FileReader", class { readAsDataURL(blob) { this.result = `data:image/jpeg;redrawn-${blob.size}`; this.onload(); } });
+    app.documentStub.createElement = (tag) => {
+      const el = realCreate.call(app.documentStub, tag);
+      el.getContext = () => ({ drawImage() {} });
+      el.toBlob = (cb, type, quality) => { qualities.push(quality); cb({ size: qualities.length === 1 ? 4 * 1024 * 1024 : 1024 * 1024 }); };
+      return el;
+    };
+    const original = { type: "image/jpeg", size: 2 * 1024 * 1024, name: "IMG_0001.jpg" };
+    const photo = await prepare(original);
+    assert.equal(photo.contentType, "image/jpeg");
+    assert.equal(photo.dataUrl, `data:image/jpeg;redrawn-${1024 * 1024}`, "the redrawn picture is sent, not the original file");
+    assert.ok(qualities.length >= 2 && qualities[1] < qualities[0], "it tried again smaller");
+  } finally {
+    app.documentStub.createElement = realCreate;
+    for (const [name, fn] of restore.reverse()) app.swapGlobalFunction(name, fn);
+  }
 });
 
 // A controllable network for the account calls: /api/auth/me waits until the test answers it, and the device link
