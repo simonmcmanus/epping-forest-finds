@@ -643,10 +643,20 @@ test.describe("Nearby category strip motion", () => {
   async function sampleDisturbedMove(page, start) {
     return page.evaluate((kind) => new Promise((resolve) => {
       const topOfList = () => document.querySelector("#inspectorBody .nearest-list").getBoundingClientRect().top;
-      const samples = [{ top: topOfList(), at: performance.now() }];
+      // Whether the rail is mid-move and, if so, whether the list is being carried by it: the list has to be running the
+      // same translation as the rail's clip, or it would sit at its final place while the rail is still moving.
+      const carried = () => {
+        const nav = document.querySelector("#inspectorBody .filter-rail");
+        const moving = nav.getAnimations().some((anim) => anim.effect && anim.effect.getKeyframes().some((frame) => frame.clipPath));
+        const list = document.querySelector("#inspectorBody .nearest-list");
+        const heading = list.previousElementSibling && list.previousElementSibling !== nav ? list.previousElementSibling : list;
+        const riding = [list, heading].some((el) => el.getAnimations().some((anim) => anim.effect && anim.effect.getKeyframes().some((frame) => frame.transform && frame.transform !== "none" && /translate/.test(frame.transform))));
+        return { moving, riding };
+      };
+      const samples = [{ top: topOfList(), ...carried(), at: performance.now() }];
       let frame = 0;
       const tick = (now) => {
-        samples.push({ top: topOfList(), at: now });
+        samples.push({ top: topOfList(), ...carried(), at: now });
         frame += 1;
         if (frame === 1) document.querySelector(kind === "card" ? '#inspectorBody .rail-ico[data-rail-key="food"]' : "#inspectorBody .rail-fold").click();
         if (frame === 4) {
@@ -664,28 +674,25 @@ test.describe("Nearby category strip motion", () => {
   }
 
   /**
-   * A list that steps jumps by a large share of the move inside one frame. How much a smooth move may cover in a
-   * frame depends on how long the frame was, so each step is judged against its own elapsed time: the easing's
-   * steepest part covers about four times the average rate (cubic-bezier(0.2, 0.8, 0.2, 1) starts at slope 4), plus
-   * a margin for rounding. A frame the loaded runner stretched is allowed what its time buys; a step bug (a node
-   * placed at its final position for one frame) covers its share in a normal frame and still fails.
+   * A list that steps sits at its final place while the rail is still moving, because the nodes a save or a refresh put
+   * after the rail are not carried by the rail's move. That does not depend on how long any frame took, so the check
+   * is not a timing threshold: in every frame in which the rail's clip is still running, the list must be riding the
+   * same translation, and it never moves against the direction of the move.
    */
-  function expectNoStep(samples, { durationMs, direction }) {
+  function expectNoStep(samples, { direction }) {
     const total = samples[samples.length - 1].top - samples[0].top;
     expect(Math.abs(total), "the move made or took room").toBeGreaterThan(40);
-    for (let i = 1; i < samples.length; i += 1) {
-      const step = (samples[i].top - samples[i - 1].top) * Math.sign(total);
-      const dt = samples[i].at - samples[i - 1].at;
-      const allowed = Math.min(1, (4 * dt) / durationMs) * Math.abs(total) + 0.12 * Math.abs(total);
-      expect(step, `frame ${i} (${dt.toFixed(0)}ms) never moves against the direction of the move`).toBeGreaterThanOrEqual(-0.5);
-      expect(step, `frame ${i} (${dt.toFixed(0)}ms) covers no more than its time buys`).toBeLessThanOrEqual(allowed);
-    }
     expect(direction * total).toBeGreaterThan(0);
+    expect(samples.some((sample) => sample.moving), "the rail's move was seen running").toBe(true);
+    for (let i = 1; i < samples.length; i += 1) {
+      if (samples[i].moving) expect(samples[i].riding, `frame ${i}: the list is carried by the rail's move, not parked at its end`).toBe(true);
+      expect((samples[i].top - samples[i - 1].top) * Math.sign(total), `frame ${i} never moves against the direction of the move`).toBeGreaterThanOrEqual(-0.5);
+    }
   }
 
   test("a chip tap and a GPS refresh while a card is opening never make the list step", async ({ page }) => {
     const samples = await sampleDisturbedMove(page, "card");
-    expectNoStep(samples, { durationMs: 300, direction: 1 });
+    expectNoStep(samples, { direction: 1 });
     await page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length === 0);
     await expect(card(page)).toHaveAttribute("data-rail-peek", "food");
   });
@@ -694,7 +701,7 @@ test.describe("Nearby category strip motion", () => {
     await icon(page, "food").click();
     await waitForUiToSettle(page);
     const samples = await sampleDisturbedMove(page, "fold");
-    expectNoStep(samples, { durationMs: 320, direction: -1 });
+    expectNoStep(samples, { direction: -1 });
     await page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length === 0);
     await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
   });
