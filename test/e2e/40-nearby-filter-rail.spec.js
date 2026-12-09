@@ -168,7 +168,7 @@ test.describe("Nearby filter rail", () => {
   }
 
   test("the rail's controls are the seven group icons and the fold chevron, in that order", async ({ page }) => {
-    const keys = await rail(page).locator("button").evaluateAll((els) => els.map((el) => el.dataset.railKey || el.dataset.railAct));
+    const keys = await rail(page).getByRole("button").evaluateAll((els) => els.map((el) => el.dataset.railKey || el.dataset.railAct));
     expect(keys).toEqual(["nature", "food", "transport", "history", "locations", "stories", "events", "fold"]);
   });
 
