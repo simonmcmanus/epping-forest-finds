@@ -1,15 +1,18 @@
 'use strict';
 // Evaluates whether the required CI checks on a PR head are all green.
-// Pure and dependency-free. CLI: node scripts/ready-gate.js <check-runs.jsonl>
+// evaluateReadyGate is pure given its inputs; by default the required check names are read from
+// .github/workflows/ci.yml (node:fs only, no packages).
+// CLI: node scripts/ready-gate.js <check-runs.jsonl> [ci.yml]
+// The CLI prints {ok, blockers} and exits 0, including when ci.yml cannot be read (fail closed).
 
 const fs = require('node:fs');
 const path = require('node:path');
 
 const CI_YML = path.join(__dirname, '..', '.github', 'workflows', 'ci.yml');
 
-// Reads the e2e job's strategy.matrix from ci.yml text: `key: [a, b]` flow lists and
-// `key:` followed by `- a` block lists. Throws rather than returning nothing.
-function e2eMatrix(yamlText) {
+// Reads the e2e job's `name:` template and strategy.matrix from ci.yml text: `key: [a, b]` flow
+// lists and `key:` followed by `- a` block lists. Throws rather than returning nothing.
+function e2eJob(yamlText) {
   const lines = String(yamlText).split(/\r?\n/).map(l => l.replace(/\s+#.*$/, '').replace(/^\s*#.*$/, ''));
   const indentOf = l => l.match(/^ */)[0].length;
   const start = lines.findIndex(l => /^\s+e2e:\s*$/.test(l));
@@ -19,6 +22,10 @@ function e2eMatrix(yamlText) {
   for (let i = start + 1; i < lines.length; i++) {
     if (lines[i].trim() && indentOf(lines[i]) <= jobIndent) { end = i; break; }
   }
+  const nameLine = lines.slice(start + 1, end)
+    .find(l => indentOf(l) === jobIndent + 2 && /^\s+name:\s*\S/.test(l));
+  if (!nameLine) throw new Error('ready-gate: the ci.yml e2e job has no name');
+  const name = nameLine.replace(/^\s+name:\s*/, '').replace(/^(['"])(.*)\1$/, '$2').trim();
   const m = lines.slice(start + 1, end).findIndex(l => /^\s+matrix:\s*$/.test(l));
   if (m < 0) throw new Error('ready-gate: no matrix found in the ci.yml e2e job');
   const body = lines.slice(start + 1, end).slice(m);
@@ -41,20 +48,29 @@ function e2eMatrix(yamlText) {
       matrix[key].push(item[1].replace(/^['"]|['"]$/g, ''));
     }
   }
-  if (!matrix.project || !matrix.project.length || !matrix.shard || !matrix.shard.length) {
-    throw new Error('ready-gate: ci.yml e2e matrix has no project/shard lists');
+  if (!Object.keys(matrix).length || Object.values(matrix).some(v => !v.length)) {
+    throw new Error('ready-gate: ci.yml e2e matrix has an empty or missing list');
   }
-  return matrix;
+  return {name, matrix};
 }
 
-// Exactly the check names ci.yml produces: the fixed jobs plus the e2e project x shard matrix.
+// Exactly the check names ci.yml produces: the fixed jobs plus the e2e job name template
+// with each `${{ matrix.<key> }}` replaced for every matrix combination.
 function requiredChecksFromCi(yamlText) {
-  const {project, shard} = e2eMatrix(yamlText);
-  return [
-    'Unit tests',
-    'Visual snapshots (desktop + mobile)',
-    ...project.flatMap(p => shard.map(s => `E2E tests (${p}, shard ${s})`)),
-  ];
+  const {name, matrix} = e2eJob(yamlText);
+  const refs = [...name.matchAll(/\$\{\{\s*matrix\.([\w-]+)\s*\}\}/g)].map(m => m[1]);
+  const unknown = refs.filter(k => !matrix[k]);
+  if (unknown.length) {
+    throw new Error(`ready-gate: the e2e job name uses matrix key(s) not in the matrix: ${[...new Set(unknown)].join(', ')}`);
+  }
+  if (/\$\{\{/.test(name.replace(/\$\{\{\s*matrix\.[\w-]+\s*\}\}/g, ''))) {
+    throw new Error('ready-gate: the e2e job name uses an expression other than matrix keys');
+  }
+  const combos = Object.keys(matrix).reduce(
+    (acc, key) => acc.flatMap(c => matrix[key].map(v => ({...c, [key]: v}))), [{}]);
+  const e2e = [...new Set(combos.map(c => name.replace(
+    /\$\{\{\s*matrix\.([\w-]+)\s*\}\}/g, (_, k) => c[k])))];
+  return ['Unit tests', 'Visual snapshots (desktop + mobile)', ...e2e];
 }
 
 const recency = run => {
@@ -96,11 +112,20 @@ module.exports = {evaluateReadyGate, requiredChecksFromCi};
 if (require.main === module) {
   const file = process.argv[2];
   if (!file) {
-    console.error('Usage: node scripts/ready-gate.js <check-runs.jsonl>');
+    console.error('Usage: node scripts/ready-gate.js <check-runs.jsonl> [ci.yml]');
     process.exit(2);
   }
   // JSON-lines: one compact check-run object per line (gh api --paginate --jq '.check_runs[] | @json').
   const runs = fs.readFileSync(file, 'utf8')
     .split('\n').filter(line => line.trim()).map(line => JSON.parse(line));
-  console.log(JSON.stringify(evaluateReadyGate(runs)));
+  let result;
+  try {
+    const names = requiredChecksFromCi(fs.readFileSync(process.argv[3] || CI_YML, 'utf8'));
+    result = evaluateReadyGate(runs, names);
+  } catch (err) {
+    // Fail closed: a blocker (not a crash) so the workflow returns the PR to draft with the reason.
+    // Deliberately not shaped like "<name> is <status>", so the workflow judges it immediately.
+    result = {ok: false, blockers: [`ready-gate could not read the required checks from ci.yml: ${err.message}`]};
+  }
+  console.log(JSON.stringify(result));
 }

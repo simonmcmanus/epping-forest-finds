@@ -98,10 +98,20 @@ test('a single missing shard blocks even when other shards are green', () => {
 });
 
 test('skipped and neutral required checks are open', () => {
+  const expected = {skipped: 'Unit tests is missing', neutral: 'Unit tests concluded neutral'};
   for (const conclusion of ['skipped', 'neutral']) {
     const runs = green().map(r => r.name === 'Unit tests' ? {...r, conclusion} : r);
-    assert.equal(evaluateReadyGate(runs).ok, false);
+    assert.deepEqual(evaluateReadyGate(runs), {ok: false, blockers: [expected[conclusion]]});
   }
+});
+
+test('a skipped run newer than a real failure of the same name still blocks', () => {
+  const runs = [
+    {name: 'Unit tests', status: 'completed', conclusion: 'failure', id: 10},
+    {name: 'Unit tests', status: 'completed', conclusion: 'skipped', id: 20},
+    ...green().filter(r => r.name !== 'Unit tests'),
+  ];
+  assert.deepEqual(evaluateReadyGate(runs).blockers, ['Unit tests concluded failure']);
 });
 
 const CI_YML = fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', 'ci.yml'), 'utf8');
@@ -167,6 +177,7 @@ test('ci.yml parser reads a block-list matrix', () => {
   const yml = [
     'jobs:',
     '  e2e:',
+    '    name: E2E tests (${{ matrix.project }}, shard ${{ matrix.shard }})',
     '    strategy:',
     '      matrix:',
     '        project:',
@@ -189,6 +200,52 @@ test('ci.yml parser reads a block-list matrix', () => {
 });
 
 test('ci.yml parser throws when the e2e matrix is missing', () => {
-  assert.throws(() => requiredChecksFromCi('jobs:\n  e2e:\n    steps: []\n'), /matrix/);
+  assert.throws(() => requiredChecksFromCi('jobs:\n  e2e:\n    name: E2E\n    steps: []\n'), /matrix/);
   assert.throws(() => requiredChecksFromCi('jobs:\n  unit:\n    steps: []\n'), /e2e/);
+});
+
+const E2E_YML = name => [
+  'jobs:',
+  '  e2e:',
+  ...(name ? [`    name: ${name}`] : []),
+  '    strategy:',
+  '      matrix:',
+  '        project: [desktop, mobile]',
+  '        shard: [1, 2]',
+  '    steps: []',
+].join('\n');
+
+test('E2E check names come from the e2e job name template in ci.yml', () => {
+  const e2e = requiredChecksFromCi(E2E_YML('Playwright ${{ matrix.shard }} of ${{ matrix.project }}'))
+    .filter(n => n.startsWith('Playwright'));
+  assert.deepEqual(e2e, [
+    'Playwright 1 of desktop', 'Playwright 2 of desktop',
+    'Playwright 1 of mobile', 'Playwright 2 of mobile',
+  ]);
+});
+
+test('an e2e job without a name or with an unknown matrix key throws', () => {
+  assert.throws(() => requiredChecksFromCi(E2E_YML(null)), /name/);
+  assert.throws(() => requiredChecksFromCi(E2E_YML('E2E ${{ matrix.browser }}')), /browser/);
+});
+
+const runCliWith = (jsonl, ciYml) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ready-gate-'));
+  const file = path.join(dir, 'check-runs.jsonl');
+  const yml = path.join(dir, 'ci.yml');
+  fs.writeFileSync(file, jsonl);
+  fs.writeFileSync(yml, ciYml);
+  const res = spawnSync('node', [path.join(__dirname, '..', 'scripts', 'ready-gate.js'), file, yml], {encoding: 'utf8'});
+  fs.rmSync(dir, {recursive: true, force: true});
+  return res;
+};
+
+test('CLI fails closed with a blocker when ci.yml cannot be read for required checks', () => {
+  const res = runCliWith(jsonLines(), 'jobs:\n  e2e:\n    steps: []\n');
+  assert.equal(res.status, 0, res.stderr);
+  const out = JSON.parse(res.stdout);
+  assert.equal(out.ok, false);
+  assert.equal(out.blockers.length, 1);
+  assert.match(out.blockers[0], /^ready-gate could not read the required checks from ci\.yml: /);
+  assert.doesNotMatch(out.blockers[0], / is (missing|queued|in_progress|waiting|requested|pending)$/);
 });

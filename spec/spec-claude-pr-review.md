@@ -29,7 +29,8 @@ workflow merges a PR. The owner merges by hand.
 
 - `Unit tests`
 - `Visual snapshots (desktop + mobile)`
-- `E2E tests (desktop, shard 1..5)` and `E2E tests (mobile, shard 1..5)`
+- the `E2E tests (<project>, shard <n>)` checks, named from the `ci.yml` e2e job and its matrix
+  (currently desktop and mobile, shards 1..3)
 
 A check with a conclusion other than `success`, or one still missing or pending after the wait, is a
 blocker. Checks not in this list (for example a Netlify deploy preview) do not block.
