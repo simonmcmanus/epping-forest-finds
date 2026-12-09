@@ -973,3 +973,66 @@ test.describe("3D tilt marker during moves between two places (phone geometry)",
     }
   });
 });
+
+test.describe("3D tilt pins when the compass heading is lost", () => {
+  test.use({
+    geolocation: FOREST_LOCATION,
+    permissions: ["geolocation"],
+    contextOptions: { reducedMotion: "no-preference" },
+    viewport: { width: 393, height: 800 },
+    hasTouch: true,
+    isMobile: true,
+  });
+
+  test("pins behind the user grow back in step with the map easing north-up, with no jump at landing", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await gotoAndWaitForMap(page);
+    await page.evaluate(() => {
+      state.map3dEnabled = true;
+      const gate = document.getElementById("locationGate");
+      if (gate && !gate.hidden) gate.hidden = true;
+    });
+    await expect.poll(() => page.evaluate(() => Boolean(state.userLocation?.point))).toBe(true);
+    await tiltTo(page, 80);
+    const result = await page.evaluate(async () => {
+      state.compassHeadingTarget = 120;
+      state.compassHeading = 120;
+      state.renderedNavigationHeading = 120;
+      state.compassLastEventAt = performance.now();
+      stopViewportAnimation();
+      alignHeadingUpNavigationViewport({ force: true });
+      draw();
+      // The camera pivot sits on the ahead/behind boundary at every heading, so its scale depends only on the
+      // influence and not on the heading turning underneath it.
+      const point = () => cameraOriginPoint() || state.userLocation.point;
+      const held = tiltPinScale(point());
+      state.tiltBetaTarget = 80;
+      dropCompassHeading();
+      const easing = state.headingUpEntryAnim != null && state.headingUpEntryAnim.exit === true;
+      const scales = [];
+      const started = performance.now();
+      while ((state.headingUpEntryAnim != null || scales.length < 3) && performance.now() - started < 5000) {
+        scales.push(tiltPinScale(point()));
+        await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+      }
+      scales.push(tiltPinScale(point()));
+      return { held, easing, scales };
+    });
+    expect(result.easing, "the heading exit eases rather than snapping").toBe(true);
+    expect(result.held, "pins are collapsed while the heading is held at full tilt").toBeLessThan(0.95);
+    expect(result.scales.length, "sampled while easing, then once more after landing").toBeGreaterThan(3);
+    const scales = result.scales;
+    const landed = scales[scales.length - 1];
+    const lastEasing = scales[scales.length - 2];
+    expect(landed, "pins are full size once the map has landed").toBeCloseTo(1, 5);
+    // The frame before landing is at the very end of the ease; a per-frame step that is not tied to how many
+    // frames a loaded machine managed would be flaky, so the landing step is what must stay small.
+    expect(landed - lastEasing, `pin scale on the last eased frame ${lastEasing.toFixed(3)} against ${landed.toFixed(3)} after landing`).toBeLessThan(0.08);
+    // Growing back, never collapsing further, and never overshooting full size.
+    for (let i = 1; i < scales.length; i += 1) {
+      expect(scales[i], `frame ${i} does not shrink the pins again`).toBeGreaterThanOrEqual(scales[i - 1] - 1e-6);
+      expect(scales[i]).toBeLessThanOrEqual(1 + 1e-6);
+    }
+  });
+});

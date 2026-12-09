@@ -317,7 +317,8 @@ function tiltRotatedHeadingOffset(worldPoint) {
 // instead of popping in and out. The band is sized in screen px via viewport.scale so it
 // covers a consistent visual width regardless of zoom level.
 //
-// Gated on headingUpActive() rather than tiltActive(), and blended in by tiltInfluence()
+// Gated on headingUpRendered() (the live heading, or the map still easing back to north-up) rather than
+// tiltActive(), and blended in by tiltInfluence()
 // (0 at TILT_BETA_THRESHOLD, ramping to 1 by TILT_BETA_MAX — the same active-tilt range
 // as tiltRotateXDeg/tiltAnchorFraction) rather than switched on at the tiltActive()
 // threshold itself: this keeps pins close to full size as tilt begins and only collapses
@@ -327,7 +328,16 @@ function tiltRotatedHeadingOffset(worldPoint) {
 // is already 0 right as tilt deactivates, so leaving 3D still eases smoothly with no jump.
 function tiltInfluence() {
   if (!state.map3dEnabled || !headingUpRendered()) return 0;
-  return clamp((state.tiltBetaSmoothed - TILT_BETA_THRESHOLD) / (TILT_BETA_MAX - TILT_BETA_THRESHOLD), 0, 1);
+  const ramp = clamp((state.tiltBetaSmoothed - TILT_BETA_THRESHOLD) / (TILT_BETA_MAX - TILT_BETA_THRESHOLD), 0, 1);
+  // While the map eases back to north-up after the heading was lost, the collapse relaxes in step with that
+  // ease (1 - e) instead of switching off in the single frame the ease lands, which would pop every pin behind
+  // the user to full size while the phone is still raised.
+  if (headingUpEasingOut()) {
+    const anim = state.headingUpEntryAnim;
+    const progress = clamp((performance.now() - anim.startTime) / anim.duration, 0, 1);
+    return ramp * (1 - headingUpEntryEase(progress));
+  }
+  return ramp;
 }
 
 function tiltPinScale(worldPoint) {
