@@ -1511,8 +1511,8 @@ test.describe("Reporting from too far away", () => {
     test("it says how far away you are, still lets you report, and notes that it will not earn stars", async ({ page }) => {
       await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
       const note = page.locator(".community-range");
-      // A never-checked tree: the card's sentence carries the points, so the note only names the zone.
-      await expect(note).toContainText("You're more than 10 m away");
+      // A never-checked tree: the card's sentence carries the points, so the quiet row only says how far and to walk within 10 m.
+      await expect(page.locator(".community-quiet-toggle [data-community-sub] .community-sub-line").nth(1)).toHaveText("Walk within 10 m to verify");
       await openCheck(page);
       await page.click("[data-action='community-report'][data-status='VERIFIED']");
       await page.goBack();
@@ -1537,7 +1537,7 @@ test.describe("Reporting from too far away", () => {
 
   test("with no location a never-checked tree asks for location rather than quoting points", async ({ page }) => {
     await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
-    await expect(page.locator(".community-range")).toContainText("Turn on location to earn stars");
+    await expect(page.locator(".community-range")).toContainText("Turn on location. Walk within 10 m to earn stars.");
     await openCheck(page);
     await page.click("[data-action='community-report'][data-status='VERIFIED']");
     // A check returns to Nearby; the browser's back goes to the tree again.
