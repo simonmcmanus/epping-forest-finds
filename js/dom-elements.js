@@ -11,8 +11,6 @@ const els = {
   compassCalibrationBanner: document.getElementById("compassCalibrationBanner"),
   compassCalibrationBannerText: document.getElementById("compassCalibrationBannerText"),
   compassCalibrationBannerDismiss: document.getElementById("compassCalibrationBannerDismiss"),
-  filterToggle: document.getElementById("filterToggle"),
-  filterCount: document.getElementById("filterCount"),
   nearbyToggle: document.getElementById("nearbyToggle"),
   installButton: document.getElementById("installButton"),
   loadingOverlay: document.getElementById("loadingOverlay"),

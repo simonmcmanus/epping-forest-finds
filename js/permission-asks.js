@@ -259,7 +259,12 @@ function showHighBeachNotice() {
 // moving on as if nothing happened. A refusal also hides the request button in Settings
 // (syncSettingsLocationRow), since asking again cannot succeed while the permission reads as denied.
 const LOCATION_FAILED_MESSAGE = "We couldn't get your location just now. The map stays on High Beach.";
-const MAP_SETUP_HINT_TEXT = "Tap the layers button below to pick what shows on the map and in Nearby.";
+const MAP_SETUP_HINT_TEXT = "Tap Map setup below to pick what shows on the map and in Nearby.";
+// The invite pulses the rail's Map setup link while it is up. A class on the page, not on the link: the
+// rail is patched and rebuilt as the list changes, and the pulse has to survive that.
+function setMapSetupGuidance(on) {
+  document.documentElement.classList.toggle("map-setup-guided", on);
+}
 function isMapSetupCardShowing() {
   const card = els.consentBanner;
   return Boolean(card && !card.hidden && card.classList.contains("onboarding-invite") && els.consentBannerText);
@@ -272,7 +277,7 @@ function explainRefusedLocationRequest({ denied }) {
   if (state.selected?.type === "settings") return;
   // First-run: the map-setup card is already up (the answer to the location ask moved on to it), and
   // a refusal must not replace it with an OK card. The reason goes into that card, which still points
-  // at the layers button.
+  // at Map setup.
   if (isMapSetupCardShowing()) {
     const reason = denied ? `${locationBlockedMessage()} The map stays on High Beach.` : LOCATION_FAILED_MESSAGE;
     els.consentBannerText.textContent = `${reason} ${MAP_SETUP_HINT_TEXT}`;
@@ -370,7 +375,7 @@ function showConsentBanner({ askLocation = false, askAnalytics = false, offerOnb
   function renderPermissionsStage() {
     banner.setAttribute("aria-label", "Location and usage analytics");
     banner.classList.remove("onboarding-invite");
-    els.filterToggle?.classList.remove("filter-toggle-guidance");
+    setMapSetupGuidance(false);
     if (els.consentBannerTitle) els.consentBannerTitle.textContent = "Allow location & cookies";
     if (els.consentBannerText) {
       const motionClause = compassPermissionCanBeRequested() && state.compassPermission === "unknown"
@@ -391,7 +396,7 @@ function showConsentBanner({ askLocation = false, askAnalytics = false, offerOnb
   function renderLocationStage() {
     banner.setAttribute("aria-label", "Location");
     banner.classList.remove("onboarding-invite");
-    els.filterToggle?.classList.remove("filter-toggle-guidance");
+    setMapSetupGuidance(false);
     if (els.consentBannerTitle) els.consentBannerTitle.textContent = "See what's near you";
     // Generated landing pages replace the shell's default paragraph with a lead that names the
     // category or place. Keep that useful server-rendered copy when the live page only needs the
@@ -414,7 +419,7 @@ function showConsentBanner({ askLocation = false, askAnalytics = false, offerOnb
   function renderAnalyticsStage() {
     banner.setAttribute("aria-label", "Usage analytics");
     banner.classList.remove("onboarding-invite");
-    els.filterToggle?.classList.remove("filter-toggle-guidance");
+    setMapSetupGuidance(false);
     if (els.consentBannerTitle) els.consentBannerTitle.textContent = "Help improve the map?";
     if (els.consentBannerText) {
       els.consentBannerText.innerHTML = `Share anonymous usage data — which screens you use and where you are while the app is open — and allow Google Analytics cookies. It is never sold or used for advertising. <a href="/terms.html" target="_blank" rel="noopener">Privacy Policy</a>`;
@@ -432,7 +437,7 @@ function showConsentBanner({ askLocation = false, askAnalytics = false, offerOnb
   function renderOnboardingStage() {
     banner.setAttribute("aria-label", "Map setup");
     banner.classList.add("onboarding-invite");
-    els.filterToggle?.classList.add("filter-toggle-guidance");
+    setMapSetupGuidance(true);
     // The invitation itself counts as the one-time first-run nudge. Its explicit close and the
     // automatic fade use the same value, so a reload cannot show the notice again.
     try { localStorage.setItem("forest-finds-onboarding-v1", "declined"); } catch {}
@@ -454,7 +459,7 @@ function showConsentBanner({ askLocation = false, askAnalytics = false, offerOnb
       banner.classList.add("onboarding-attention");
       const finishAttention = () => {
         clearOnboardingAttention();
-        if (typeof pulseFilterSetupButton === "function") pulseFilterSetupButton();
+        if (typeof pulseMapSetupLink === "function") pulseMapSetupLink();
         cleanup();
         hideNoticeCard(banner, { collapse: true });
         betaWelcomeAfterFirstRun(); // the invite has ended on its own, so a held-back welcome may show
@@ -467,7 +472,7 @@ function showConsentBanner({ askLocation = false, askAnalytics = false, offerOnb
 
   function cleanup() {
     clearOnboardingAttention();
-    els.filterToggle?.classList.remove("filter-toggle-guidance");
+    setMapSetupGuidance(false);
     els.consentBannerAccept?.removeEventListener("click", onAccept);
     els.consentBannerDecline?.removeEventListener("click", onDecline);
   }
@@ -505,7 +510,6 @@ function showConsentBanner({ askLocation = false, askAnalytics = false, offerOnb
       showOnboarding().then((onboardResult) => {
         state.overviewFilters = sanitizeOverviewFilters(onboardResult.filters);
         saveFilterState();
-        updateFilterUi();
         if (isOverviewScreenActive()) selectOverview();
         requestDraw();
       });
@@ -530,7 +534,7 @@ function showConsentBanner({ askLocation = false, askAnalytics = false, offerOnb
     }
     // Refusing location is explained in place rather than passed over: the map carries on around
     // High Beach, and the notice clears itself after a minute. Guided setup is not offered after
-    // it, so the one question is not followed by another card; Map setup stays on the toolbar.
+    // it, so the one question is not followed by another card; Map setup stays in the Nearby rail.
     if (stage === "permissions" || stage === "location") {
       cleanup();
       if (offerOnboarding) {

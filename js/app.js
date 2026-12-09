@@ -28,6 +28,14 @@ const REPORT_DRAFT_KEY = "forest-finds-report-draft-v1";
 const REPORT_REQUEST_ID_KEY = "forest-finds-report-request-id-v1";
 const FILTER_STATE_KEY = "forest-finds-filter-state-v1";
 const FILTER_HINT_KEY = "forest-finds-filter-hint-v1";
+// "1" while the reader has folded the Nearby category rail into its slim bar; absent (or "0") when open.
+const RAIL_COLLAPSED_KEY = "forest-finds-rail-collapsed-v1";
+function loadRailCollapsed() {
+  try { return localStorage.getItem(RAIL_COLLAPSED_KEY) === "1"; } catch { return false; }
+}
+function saveRailCollapsed(collapsed) {
+  try { localStorage.setItem(RAIL_COLLAPSED_KEY, collapsed ? "1" : "0"); } catch {}
+}
 // Matches the onboarding dialog and filter-state.js. Keep the initial map interesting
 // without turning it into a dense wall of pins.
 const DEFAULT_FILTERS = DEFAULT_OVERVIEW_FILTER_KEYS.slice();
@@ -287,6 +295,9 @@ const state = {
   // The rail level is normally derived from the current /nearby/<slug> path. A rail tap keeps
   // the level it was displayed at, in memory only: a reload starts the rail at its top level.
   nearbyRailGroupKey: undefined,
+  // The rail folded to its slim bar. Remembered on the device (RAIL_COLLAPSED_KEY); a category landing's own
+  // card yields it for that visit (railIsCollapsed) without rewriting the remembered choice.
+  railCollapsed: loadRailCollapsed(),
   overviewExpandedGroups: (() => {
     try {
       const d = JSON.parse(localStorage.getItem(FILTER_STATE_KEY) || "null");
@@ -2419,7 +2430,6 @@ function setOverviewFilters(nextFilters, { persist = true, render = true, railTa
     beginOverviewFilterPinTransition(previousPinLookup);
   }
   if (persist) saveFilterState();
-  updateFilterUi();
   syncLiveQueryStringForScreen();
   if (railTap) {
     syncRailUrl();
@@ -2448,33 +2458,6 @@ function setOverviewFilters(nextFilters, { persist = true, render = true, railTa
     }
   }
   requestDraw();
-}
-
-function updateFilterUi() {
-  const currentSet = activeOverviewFilterSet();
-
-  // Map setup changes what Nearby shows, so its inline toggle (next to the Nearby heading
-  // -- see app.html) is the way in from Nearby and opens the guided setup. The temporary
-  // selection inside that dialog is rendered by js/onboarding.js and is not written to
-  // state.overviewFilters until Done.
-  if (els.filterToggle) {
-    const activeGroupCount = getActiveGroupKeys(currentSet).length;
-    const hasActiveFilter = activeGroupCount > 0;
-    const locationSelected = Boolean(state.selected);
-    els.filterToggle.hidden = locationSelected || findLandingAwaitingPlace() || state.searchScreenOpen
-      || (state.filterScreenOpen && !mapSetupModalActive());
-    els.filterToggle.classList.toggle("active", hasActiveFilter);
-    els.filterToggle.classList.toggle("screen-active", state.filterScreenOpen && !mapSetupModalActive());
-    els.filterToggle.setAttribute("aria-pressed", hasActiveFilter ? "true" : "false");
-    els.filterToggle.setAttribute("aria-label", hasActiveFilter
-      ? `Map setup: ${activeGroupCount} top-level filter${activeGroupCount === 1 ? "" : "s"} selected`
-      : "Map setup");
-    els.filterToggle.title = "Choose what appears on the map";
-    if (els.filterCount) {
-      els.filterCount.hidden = !hasActiveFilter;
-      els.filterCount.textContent = String(activeGroupCount);
-    }
-  }
 }
 
 function mapSetupModalActive() {
@@ -2527,7 +2510,7 @@ function setNavScreenActive(current = null, { preserveHighlight = false } = {}) 
   const keepPressingTarget = previewTarget && (previewTarget === current || (preserveHighlight && !current))
     ? previewTarget
     : null;
-  [els.nearbyToggle, els.searchToggle, els.filterToggle, els.settingsToggle, els.reportToggle].forEach((el) => {
+  [els.nearbyToggle, els.searchToggle, els.settingsToggle, els.reportToggle].forEach((el) => {
     if (!el) return;
     el.classList.toggle("screen-active", el === current);
     if (el !== keepPressingTarget) el.classList.remove("nav-pressing");
@@ -2579,7 +2562,6 @@ function openFilterSetup() {
     state.filterScreenOpen = false;
     const saved = Array.isArray(result.filters) && applyStagedFilterSet(result.filters);
     if (!saved && openedOverUrl) writeHistoryEntry("replaceState", history.state, openedOverUrl);
-    updateFilterUi();
     if (window.location.pathname === ROUTE_PATHS[ROUTE_FILTERS]) {
       replaceHashInPlace("");
     }
@@ -2601,7 +2583,6 @@ function openCategorySetup(groupKey) {
 
   showOnboarding({ mode: "category", groupKey }).then((result) => {
     if (Array.isArray(result.filters)) applyStagedFilterSet(result.filters);
-    updateFilterUi();
   });
 }
 
@@ -3462,6 +3443,34 @@ function railNextFilters(chosen, keys) {
   return next.length > 0 ? next : Array.from(ALL_OVERVIEW_FILTER_KEYS);
 }
 
+// Whether the rail shows as its slim bar. A /nearby/<group> arrival opens that group's card, which has to
+// be seen, so the card wins over a remembered fold for that visit: the rail unfolds in memory only and the
+// remembered choice is left alone (it applies again on the next plain visit). A card the reader opens is
+// only possible on an unfolded rail, so this only ever yields to a landing.
+function railIsCollapsed() {
+  if (state.railCollapsed && nearbyRailGroup()) state.railCollapsed = false;
+  return state.railCollapsed;
+}
+
+// What the slim bar says about the selection: the first two groups in play and a count of the rest
+// ("Nature, Food · 5 more"), or "Everything". Small icons for the first few groups sit in front of it.
+function railSummary(chosen) {
+  if (chosen.size === 0) return { text: "Everything", icons: [] };
+  const groups = FILTER_GROUPS.filter((group) => group.subfilters.some((subfilter) => chosen.has(subfilter.key)));
+  const names = groups.slice(0, 2).map((group) => group.label).join(", ");
+  const rest = groups.length - 2;
+  return { text: rest > 0 ? `${names} · ${rest} more` : names, icons: groups.slice(0, 3).map((group) => group.icon) };
+}
+
+const RAIL_CHEVRON = `<svg class="rail-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`;
+const RAIL_SETUP_ICON = `<svg class="app-icon rail-setup-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 7 8.5-3.5L20.5 7 12 10.5 3.5 7Z"/><path d="m3.5 12 8.5 3.5 8.5-3.5"/><path d="m3.5 17 8.5 3.5 8.5-3.5"/></svg>`;
+
+function railSummaryHtml(collapsed, chosen) {
+  if (!collapsed) return "";
+  const { text, icons } = railSummary(chosen);
+  return `${icons.map((icon) => appIconHtml(icon)).join("")}<span class="rail-summary-text">${escapeHtml(text)}</span>`;
+}
+
 function railChipHtml(subfilter, on) {
   return `<button class="rail-chip${on ? " is-on" : ""}" type="button" data-rail-sub="${subfilter.key}" aria-pressed="${on}">${appIconHtml(subfilter.icon)}<span>${escapeHtml(subfilter.label)}</span></button>`;
 }
@@ -3496,9 +3505,16 @@ function filterRailHtml() {
     `<button class="rail-switch${groupOn ? " is-on" : ""}" type="button" role="switch" aria-checked="${groupOn}" aria-label="Show all ${openLabel}" data-rail-act="group-switch"><span class="rail-switch-knob" aria-hidden="true"></span></button>` +
     `<button class="rail-peek-x" type="button" data-rail-act="peek-close" aria-label="Close ${openLabel} categories"><span aria-hidden="true">×</span></button></div>` +
     `<div class="rail-peek-chips">${open ? open.subfilters.map((subfilter) => railChipHtml(subfilter, !everything && chosen.has(subfilter.key))).join("") : ""}</div></div></div>`;
+  const collapsed = railIsCollapsed();
+  const summary = railSummary(chosen);
+  // The fold button is in both states: a 44px chevron at the end of the meta row, and, collapsed, the whole
+  // slim bar (summary and chevron), so one node keeps focus across a fold and a tap anywhere on the bar unfolds.
+  const foldName = collapsed ? `Show categories. Showing ${summary.text}` : "Hide categories";
   const meta = `<div class="rail-meta"><span class="rail-caption" aria-live="polite">${open ? "" : RAIL_HINT}</span>` +
-    `<button class="rail-link rail-link--all${everything ? " is-on" : ""}" type="button" data-rail-key="all-nearby" aria-pressed="${everything}">Everything</button></div>`;
-  return `<nav class="filter-rail" aria-label="Filter nearby places"><div class="rail-strip">${icons}<span class="rail-ind" aria-hidden="true"></span></div>${peek}${meta}</nav>`;
+    `<button class="rail-link rail-link--all${everything ? " is-on" : ""}" type="button" data-rail-key="all-nearby" aria-pressed="${everything}">Everything</button>` +
+    `<button class="rail-link rail-link--setup" type="button" data-rail-act="map-setup" title="Choose what appears on the map">${RAIL_SETUP_ICON}<span>Map setup</span></button>` +
+    `<button class="rail-fold" type="button" data-rail-act="fold" aria-expanded="${!collapsed}" aria-controls="railFold" aria-label="${escapeHtml(foldName)}" title="${collapsed ? "Show categories" : "Hide categories"}"><span class="rail-summary">${railSummaryHtml(collapsed, chosen)}</span>${RAIL_CHEVRON}</button></div>`;
+  return `<nav class="filter-rail${collapsed ? " is-collapsed" : ""}" aria-label="Filter nearby places"><div class="rail-fold-body" id="railFold"><div class="rail-strip">${icons}<span class="rail-ind" aria-hidden="true"></span></div>${peek}</div>${meta}</nav>`;
 }
 
 // Where the address bar points after a rail pick: plain /nearby. A pick saves the filter set, so there is
@@ -3593,6 +3609,11 @@ function railIconFor(groupKey) {
 // moves focus to the card's first chip, so the keyboard reader lands where the choices are.
 function toggleRailPeek(groupKey, { viaKeyboard = false } = {}) {
   if (!FILTER_GROUPS_BY_KEY.has(groupKey)) return;
+  // A card needs the strip: from the slim bar, unfold first (and keep it unfolded).
+  if (railIsCollapsed()) {
+    state.railCollapsed = false;
+    saveRailCollapsed(false);
+  }
   const open = nearbyRailGroup();
   state.nearbyRailGroupKey = open && open.key === groupKey ? null : groupKey;
   repaintRail({ animate: true });
@@ -3600,6 +3621,20 @@ function toggleRailPeek(groupKey, { viaKeyboard = false } = {}) {
     const chip = els.inspectorBody.querySelector(".rail-peek .rail-chip");
     if (chip) chip.focus({ preventScroll: true });
   }
+}
+
+// Folds the rail to its slim bar, or unfolds it. Folding closes the open card with it (one move); the choice
+// is remembered on the device. Focus goes to the fold button, which is the same node either way, so a
+// keyboard reader (and Safari, which does not focus a tapped button) never lands on the page.
+function toggleRailCollapsed() {
+  const collapse = !railIsCollapsed();
+  state.railCollapsed = collapse;
+  if (collapse) state.nearbyRailGroupKey = null;
+  saveRailCollapsed(collapse);
+  repaintRail({ animate: true });
+  const nav = railNavElement();
+  const button = nav && nav.querySelector(".rail-fold");
+  if (button) button.focus({ preventScroll: true });
 }
 
 // Closes the open card. Focus that was inside it goes to the group's icon first (closing hides what held it,

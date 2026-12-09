@@ -821,11 +821,14 @@ let _nearbyHoldLocating = false;
 let _nearbySkeletonTimer = null;
 
 function nearbySkeletonHtml() {
-  // The rail's resting shape: seven round group icons over the meta row (a caption and the Everything control).
+  // The rail's resting shape: seven round group icons over the meta row (a caption and the Everything control),
+  // or just the meta row when the reader has folded the rail.
   const icons = Array.from({ length: 7 }, () => `<span class="nearby-skel-ico"></span>`).join("");
   const rows = [74, 58, 66, 52, 70, 60].map((w) => `<li><div class="nearby-skel-row"><span class="nearby-skel-icon"></span><span class="nearby-skel-lines"><span class="nearby-skel-line" style="width:${w}%"></span><span class="nearby-skel-line nearby-skel-line--short"></span></span></div></li>`).join("");
   const meta = `<div class="nearby-skel-meta"><span class="nearby-skel-line nearby-skel-caption"></span><span class="nearby-skel-line nearby-skel-all"></span></div>`;
-  return `<div class="nearby-skeleton" aria-hidden="true"><div class="nearby-skel-rail"><div class="nearby-skel-strip">${icons}</div>${meta}</div><ul class="nearest-list nearby-skel-list">${rows}</ul></div>`;
+  // A remembered fold paints its slim bar from the first frame, so the real rail does not shift the list.
+  const folded = typeof railIsCollapsed === "function" && railIsCollapsed();
+  return `<div class="nearby-skeleton" aria-hidden="true"><div class="nearby-skel-rail${folded ? " is-collapsed" : ""}"><div class="nearby-skel-strip">${icons}</div>${meta}</div><ul class="nearest-list nearby-skel-list">${rows}</ul></div>`;
 }
 
 function nearbySkeletonShowing() {
@@ -1112,6 +1115,7 @@ const RAIL_EASE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
 const RAIL_OPEN_MS = 300;
 const RAIL_CLOSE_MS = 220;
 const RAIL_SWITCH_MS = 280;
+const RAIL_FOLD_MS = 320;
 const RAIL_STAGGER_MS = 25;
 const RAIL_FADE_MS = 140;
 const RAIL_SETTLE_MS = 300;
@@ -1271,11 +1275,13 @@ function syncRailPeek(nav, fresh, { animate }) {
   // The card changing the layout under the list can shift the scroll offset; that is not the reader scrolling.
   railScrollFreezeUntil = performance.now() + RAIL_SETTLE_MS;
   const live = _railMotion.get(nav);
+  // A fold in flight has no card to carry: the card move starts from the settled layout.
+  const liveCard = live && live.kind !== "fold" ? live : null;
   let from = 0;
   let carry = null;
   if (animate && !reduced) {
-    if (live) {
-      from = live.extentNow();
+    if (liveCard) {
+      from = liveCard.extentNow();
       carry = paintOf(card);
     } else {
       from = wrap.offsetHeight;
@@ -1355,6 +1361,7 @@ function syncRailPeek(nav, fresh, { animate }) {
   const meta = nav.querySelector(".rail-meta");
   let done = false;
   const record = {
+    kind: "peek",
     hold,
     // The card area's extent right now: the held layout less what the follower translation is hiding.
     extentNow() {
@@ -1388,6 +1395,7 @@ function syncRailPeek(nav, fresh, { animate }) {
 function patchRail(nav, fresh, { animate = true } = {}) {
   const motion = animate && !prefersReducedMotion();
   const wasOpen = nav.querySelector(".rail-ico.is-open");
+  const folding = nav.classList.contains("is-collapsed") !== fresh.classList.contains("is-collapsed");
   fresh.querySelectorAll(".rail-ico").forEach((next) => {
     const icon = nav.querySelector(`.rail-ico[data-rail-key="${next.dataset.railKey}"]`);
     if (!icon) return;
@@ -1395,14 +1403,104 @@ function patchRail(nav, fresh, { animate = true } = {}) {
     copyAttributes(icon, next, ["aria-pressed", "aria-expanded", "aria-label", "title"]);
     syncRailBadge(icon, next, motion);
   });
-  syncRailPeek(nav, fresh, { animate });
-  placeRailIndicator(nav, { slide: motion && Boolean(wasOpen) });
+  if (folding) syncRailFold(nav, fresh, { animate });
+  // A folded rail has no card, and its strip is not laid out, so there is nothing to move or place.
+  else if (!fresh.classList.contains("is-collapsed")) syncRailPeek(nav, fresh, { animate });
+  placeRailIndicator(nav, { slide: motion && Boolean(wasOpen) && !folding });
   const caption = nav.querySelector(".rail-caption");
   setTextIfChanged(caption, fresh.querySelector(".rail-caption").textContent);
   const all = nav.querySelector(".rail-link--all");
   const nextAll = fresh.querySelector(".rail-link--all");
   all.className = nextAll.className;
   copyAttributes(all, nextAll, ["aria-pressed"]);
+  // The slim bar's summary follows the selection (a save from Map setup while folded changes it).
+  const fold = nav.querySelector(".rail-fold");
+  const nextFold = fresh.querySelector(".rail-fold");
+  copyAttributes(fold, nextFold, ["aria-expanded", "aria-label", "title"]);
+  const summary = fold.querySelector(".rail-summary");
+  const nextSummary = nextFold.querySelector(".rail-summary");
+  if (summary.innerHTML !== nextSummary.innerHTML) summary.innerHTML = nextSummary.innerHTML;
+}
+
+// Folds the rail to its slim bar or unfolds it, as one move with everything below: the layout is final at
+// once and what the reader sees is clipped back to the animated extent (the rail's clip-path) while the
+// meta row (which becomes the bar) and the list ride a translateY by the same amount -- the same technique
+// as the card, so nothing animates layout and the sticky rail never jumps in height. The strip and card
+// fade as they go. Reduced motion swaps at once and only fades the unfolded strip in.
+function syncRailFold(nav, fresh, { animate }) {
+  const folding = fresh.classList.contains("is-collapsed");
+  const body = nav.querySelector(".rail-fold-body");
+  const meta = nav.querySelector(".rail-meta");
+  const card = nav.querySelector(".rail-peek");
+  const next = fresh.querySelector(".rail-peek");
+  const reduced = prefersReducedMotion();
+  railScrollFreezeUntil = performance.now() + RAIL_SETTLE_MS;
+  const live = _railMotion.get(nav);
+  const motion = animate && !reduced;
+  // The extent the reader sees right now: the held layout less what the follower translation hides.
+  let from = 0;
+  if (motion) {
+    const transform = getComputedStyle(meta).transform;
+    from = body.offsetHeight + (transform === "none" ? 0 : new DOMMatrixReadOnly(transform).m42);
+  }
+  if (live) live.finish();
+
+  // Structure first (no frame is painted in between), then one layout read. Folding keeps the body laid out
+  // (and the open card in it) until the move ends; unfolding applies the card the fresh rail describes.
+  nav.classList.toggle("is-collapsed", folding);
+  if (folding && motion) body.style.display = "block";
+  else applyRailPeekState(card, next);
+  if (!folding) card.inert = false;
+  if (!motion) {
+    if (!folding && animate) body.animate([{ opacity: 0 }, { opacity: 1 }], { duration: RAIL_FADE_MS, easing: "ease-out" });
+    return;
+  }
+
+  const natural = body.offsetHeight;
+  const target = folding ? 0 : natural;
+  const hold = Math.max(natural, from);
+  if (hold > natural) body.style.minHeight = `${hold}px`;
+  const timing = { duration: RAIL_FOLD_MS, easing: RAIL_EASE, fill: "both" };
+  const x0 = hold - from;
+  const x1 = hold - target;
+  const anims = [];
+  if (x0 !== 0 || x1 !== 0) {
+    anims.push(nav.animate([{ clipPath: `inset(0 0 ${x0}px 0)` }, { clipPath: `inset(0 0 ${x1}px 0)` }], timing));
+    for (const el of railFollowers(nav)) {
+      anims.push(el.animate([{ transform: `translateY(${-x0}px)` }, { transform: `translateY(${-x1}px)` }], timing));
+    }
+  }
+  const shown = { opacity: 1, transform: "none" };
+  const hidden = { opacity: 0, transform: "translateY(-8px)" };
+  anims.push(body.animate(folding ? [shown, hidden] : [hidden, shown], timing));
+  // The bar's own contents (summary, or the caption and links) arrive after the space has mostly moved.
+  Array.from(meta.children).forEach((el) => {
+    if (el.offsetParent === null) return;
+    anims.push(el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: RAIL_FADE_MS, delay: RAIL_FOLD_MS / 3, easing: "ease-out", fill: "backwards" }));
+  });
+  railScrollFreezeUntil = performance.now() + RAIL_FOLD_MS + 200;
+
+  let done = false;
+  const record = {
+    kind: "fold",
+    hold,
+    extentNow() {
+      const transform = getComputedStyle(meta).transform;
+      return hold + (transform === "none" ? 0 : new DOMMatrixReadOnly(transform).m42);
+    },
+    finish() {
+      if (done) return;
+      done = true;
+      anims.forEach((anim) => anim.cancel());
+      body.style.display = "";
+      body.style.minHeight = "";
+      if (folding) applyRailPeekState(card, next);
+      if (_railMotion.get(nav) === record) _railMotion.delete(nav);
+      placeRailIndicator(nav);
+    },
+  };
+  _railMotion.set(nav, record);
+  Promise.all(anims.map((anim) => anim.finished)).then(() => record.finish(), () => {});
 }
 
 function mergeNearestList(list, oldItems, keyOf) {
@@ -1832,15 +1930,9 @@ function setInspectorSelectionChrome({ emoji, titleLink = null, showBack, captur
   if (els.searchToggle) els.searchToggle.classList.remove("screen-active");
   if (showBack) {
     state.filterScreenOpen = false;
-    if (els.filterToggle) els.filterToggle.classList.remove("screen-active");
   }
   if (els.reportToggle) els.reportToggle.classList.remove("active");
   if (els.settingsToggle) els.settingsToggle.classList.remove("active");
-  // Every screen entry point routes through here, so this is also where the inline filter
-  // toggle next to the Nearby/Filters heading hides itself for every other screen (a selected
-  // place, Settings, Report) -- openSearchScreen re-derives it again once searchScreenOpen
-  // itself is set, just after its own call into this function.
-  updateFilterUi();
   // Every screen change routes through here, so this is the one place the browse-anchor bar
   // needs re-evaluating as the user moves between Nearby, Filters, Settings, Report and a
   // selection (js/nav.js).

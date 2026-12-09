@@ -115,9 +115,11 @@
   align-items: center;
   justify-content: space-between;
   box-sizing: border-box;
-  height: 40px;
+  height: 44px;
   padding: 0 14px 0 8px;
 }
+/* A remembered fold: the slim bar alone. */
+.nearby-skel-rail.is-collapsed .nearby-skel-strip { display: none; }
 .nearby-skel-caption { width: 150px; height: 0.7em; }
 .nearby-skel-all { width: 70px; height: 0.9em; }
 .nearby-skel-list { list-style: none; margin: 0; padding: 0; display: grid; }
@@ -441,8 +443,7 @@
   align-items: flex-start;
   gap: 10px;
   position: relative;
-  /* Right padding reserves room for the absolutely-positioned #compassArrow/#filterToggle
-     corner -- sized to the larger of the two (filterToggle, a 44px circle at right:12px). */
+  /* Right padding reserves room for the absolutely-positioned #compassArrow corner. */
   padding: 16px 60px 12px 16px;
 }
 
@@ -492,51 +493,6 @@
     animation: none;
     opacity: 0.5;
   }
-}
-
-/* Inline Filters entry point, next to the Nearby/Filters heading -- shares the title section's
-   reserved top-right corner with #compassArrow (the two never show together), so it costs no
-   extra vertical space over the old fifth nav tab. */
-.inspector-filter-toggle {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  width: calc(44px * var(--icon-scale));
-  height: calc(44px * var(--icon-scale));
-  padding: 0;
-  border-radius: 999px;
-  border: 1px solid var(--line);
-  background: #fff;
-  color: var(--ink);
-  display: inline-grid;
-  place-items: center;
-  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
-}
-
-.inspector-filter-toggle:hover {
-  background: var(--surface-soft);
-}
-
-.inspector-filter-toggle.screen-active {
-  background: var(--gold-tint);
-  color: var(--gold-ink);
-  border-color: transparent;
-}
-
-.inspector-filter-toggle .nav-icon {
-  width: calc(30px * var(--icon-scale));
-  height: calc(30px * var(--icon-scale));
-}
-
-.inspector-filter-toggle .filter-count {
-  position: absolute;
-  top: -6px;
-  right: -6px;
-  pointer-events: none;
-}
-
-.inspector-filter-toggle[hidden] {
-  display: none;
 }
 
 /* Back, the first cell of the main nav bar (.inspector-actions). Always rendered, so showing or
@@ -1925,16 +1881,17 @@ textarea.report-textarea {
 .rail-meta {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  gap: 0;
   box-sizing: border-box;
-  min-height: 40px;
-  padding: 0 4px 0 8px;
+  min-height: 44px;
+  padding: 0 0 0 8px;
   color: #4d5a4a;
 }
 
 .rail-caption {
+  flex: 1 1 0;
   min-width: 0;
+  padding-right: 4px;
   font-size: 0.74rem;
   line-height: 1.15;
 }
@@ -1946,9 +1903,9 @@ textarea.report-textarea {
   justify-content: center;
   box-sizing: border-box;
   min-width: 44px;
-  min-height: 40px;
-  margin: 0 0 0 auto;
-  padding: 0 10px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 8px;
   border: 0;
   background: none;
   color: var(--tree);
@@ -1964,6 +1921,101 @@ textarea.report-textarea {
 .rail-link--all.is-on {
   color: #45525d;
   text-decoration-style: dotted;
+}
+
+/* Map setup: the way into the guided setup (every category, every chip) from the rail, beside Everything. */
+.rail-link--setup {
+  gap: 5px;
+  text-decoration: none;
+}
+
+.rail-link--setup span {
+  text-decoration: underline;
+  text-decoration-color: rgba(46, 58, 70, 0.35);
+  text-underline-offset: 3px;
+}
+
+.rail-setup-icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+/* The fold button: a 44px chevron ending the meta row. Folded, it is the whole slim bar -- the summary of what
+   is selected and the chevron -- so a tap anywhere on the bar unfolds. The strip and card (.rail-fold-body)
+   are not laid out while folded. */
+.rail-fold {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--tree);
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.rail-chevron {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  transform: rotate(180deg);
+  transition: transform 200ms ease;
+}
+
+.rail-summary {
+  display: none;
+}
+
+.filter-rail.is-collapsed .rail-fold-body,
+.filter-rail.is-collapsed .rail-meta > :not(.rail-fold) {
+  display: none;
+}
+
+.filter-rail.is-collapsed .rail-meta {
+  padding-left: 0;
+}
+
+.filter-rail.is-collapsed .rail-fold {
+  flex: 1;
+  justify-content: space-between;
+  width: auto;
+  padding: 0 11px 0 12px;
+  color: #2e3a2e;
+}
+
+.filter-rail.is-collapsed .rail-chevron {
+  transform: none;
+  color: var(--tree);
+}
+
+.filter-rail.is-collapsed .rail-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.rail-summary .app-icon {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+
+.rail-summary-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 @media (hover: hover) {
@@ -1985,6 +2037,10 @@ textarea.report-textarea {
 
   .rail-ind {
     transition-duration: 120ms;
+  }
+
+  .rail-chevron {
+    transition: none;
   }
 }
 
@@ -3796,11 +3852,6 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .settings-update[data-status="ready"] .settings-btn {
   background: var(--accent);
   border-color: var(--accent);
-}
-
-.inspector-filter-toggle.screen-active {
-  background: var(--current-soft);
-  color: var(--current-ink);
 }
 
 .community-check-reported,

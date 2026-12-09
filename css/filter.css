@@ -1,46 +1,8 @@
-.filter-toggle {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  font-size: 1rem;
-  font-weight: 900;
-}
-
 .nearby-toggle,
 .search-screen-toggle {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-}
-
-.filter-count {
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
-  border-radius: 999px;
-  display: inline-grid;
-  place-items: center;
-  font-size: 0.68rem;
-  font-weight: 900;
-  line-height: 1;
-  border: 1px solid currentColor;
-  background: rgba(255, 255, 255, 0.92);
-  color: inherit;
-}
-
-/* Badge when on filter screen (dark bg) */
-.filter-toggle.screen-active .filter-count {
-  background: rgba(255, 255, 255, 0.16);
-  border-color: rgba(255, 255, 255, 0.65);
-  color: #fff;
-}
-
-/* Badge when filter enabled but not on filter screen — make it pop */
-.filter-toggle.active:not(.screen-active) .filter-count {
-  background: #263345;
-  border-color: #263345;
-  color: #fff;
 }
 
 /* Legacy styles for other UI elements */
@@ -103,7 +65,9 @@
   68% { transform: scale(0.98); box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.08); }
 }
 
-.filter-toggle-hint {
+/* The first-visit nudges on the rail's Map setup link (js/nav.js pulseMapSetupLink, and the invite card
+   while it is up via html.map-setup-guided). */
+.rail-link--hint {
   animation: filter-hint-pulse 0.8s cubic-bezier(0.16, 1, 0.3, 1) 1 both;
 }
 
@@ -112,16 +76,13 @@
   50% { transform: scale(1.06); box-shadow: 0 0 0 4px rgba(var(--accent-rgb), 0.12); }
 }
 
-.filter-toggle-guidance {
+.map-setup-guided .rail-link--setup {
   animation: filter-guidance-pulse 1.2s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .filter-toggle-hint {
-    animation: none;
-  }
-
-  .filter-toggle-guidance {
+  .rail-link--hint,
+  .map-setup-guided .rail-link--setup {
     animation: none;
   }
 }

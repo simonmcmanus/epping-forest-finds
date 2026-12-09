@@ -1020,18 +1020,20 @@ function showFilterHintIfFirstVisit() {
     localStorage.setItem(FILTER_HINT_KEY, "1");
   } catch {}
   setTimeout(() => {
-    pulseFilterSetupButton();
+    pulseMapSetupLink();
   }, 20_000);
 }
 
-function pulseFilterSetupButton() {
-  const button = els.filterToggle;
-  if (!button || button.hidden) return;
-  button.classList.remove("filter-toggle-hint");
+// A single nudge on the rail's Map setup link (the first-visit hint). A collapsed rail hides the link, so
+// there is nothing to pulse then.
+function pulseMapSetupLink() {
+  const button = els.inspectorBody && els.inspectorBody.querySelector(".filter-rail .rail-link--setup");
+  if (!button || button.offsetParent === null) return;
+  button.classList.remove("rail-link--hint");
   void button.offsetWidth;
-  button.classList.add("filter-toggle-hint");
+  button.classList.add("rail-link--hint");
   button.addEventListener("animationend", () => {
-    button.classList.remove("filter-toggle-hint");
+    button.classList.remove("rail-link--hint");
   }, { once: true });
 }
 
@@ -1053,7 +1055,7 @@ function setupInteractions() {
 function setupNavHighlightPressFeedback() {
   const nav = document.querySelector(".inspector-actions");
   if (!nav) return;
-  const tabs = [els.nearbyToggle, els.searchToggle, els.reportToggle, els.settingsToggle, els.filterToggle].filter(Boolean);
+  const tabs = [els.nearbyToggle, els.searchToggle, els.reportToggle, els.settingsToggle].filter(Boolean);
   tabs.forEach((tab) => {
     tab.addEventListener("pointerdown", () => {
       if (!tab.classList.contains("screen-active")) previewNavScreenActive(tab);
@@ -1151,7 +1153,6 @@ function clearReportKeyboardInset() {
 }
 
 function setupResizeHandler() {
-  updateFilterUi();
   window.addEventListener("resize", refreshStageLayout);
 }
 
@@ -1232,16 +1233,6 @@ function shakeInspectorSheet() {
 }
 
 function setupFilterPanelHandlers() {
-  els.filterToggle.addEventListener("click", () => {
-    if (els.filterToggle.classList.contains("screen-active") && !els.inspector.classList.contains("minimized")) {
-      shakeInspectorSheet();
-      return;
-    }
-    // The filter overlay makes no camera move of its own, so the expand must not re-centre on a selection.
-    springInspectorBack({ reframe: false });
-    openFiltersScreen();
-  });
-
   if (els.nearbyToggle) {
     els.nearbyToggle.addEventListener("click", (event) => {
       event.preventDefault();
@@ -1600,6 +1591,12 @@ function setupSearchAndNavHandlers() {
       const { railKey, railSub, railAct } = railControl.dataset;
       if (railSub) toggleRailSubfilter(railSub);
       else if (railAct === "peek-close") closeRailPeek();
+      else if (railAct === "fold") toggleRailCollapsed();
+      else if (railAct === "map-setup") {
+        // The overlay makes no camera move of its own, so the expand must not re-centre on a selection.
+        springInspectorBack({ reframe: false });
+        openFiltersScreen();
+      }
       else if (railAct === "group-switch") {
         const open = nearbyRailGroup();
         if (open) toggleRailGroupSwitch(open.key);
