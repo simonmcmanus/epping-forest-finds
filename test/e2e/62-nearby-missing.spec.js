@@ -212,7 +212,7 @@ test.describe("Nearby: something missing from here", () => {
     const sent = await captureReports(page);
     await setup(page);
     await expect(page.locator("#inspectorBody .filter-rail")).toBeVisible();
-    const pressed = await page.locator("#inspectorBody [data-rail-key][aria-pressed='true'] .rail-label, #inspectorBody [data-rail-key][aria-pressed='true']").first().innerText();
+    const pressed = await page.locator("#inspectorBody .rail-ico.is-on").first().getAttribute("aria-label");
     await toggle(page).click();
     await pickPlace(page);
     await page.getByRole("button", { name: "Send report" }).click();

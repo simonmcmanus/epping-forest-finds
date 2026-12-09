@@ -190,7 +190,13 @@ test.describe("URL navigation", () => {
         await expect(page.locator(`#${id}`)).toBeFocused();
       }
       await expect(page.locator("#inspectorBody .rail-strip")).toBeVisible();
-      for (const key of ["nature", "food", "transport", "history", "locations", "stories", "events"]) {
+      // Anything else the screen offers before the rail (a location prompt, say) may take a Tab or two first.
+      for (let attempt = 0; attempt < 14; attempt += 1) {
+        await page.keyboard.press("Tab");
+        if (await page.evaluate(() => document.activeElement?.dataset?.railKey === "nature")) break;
+      }
+      await expect(page.locator('#inspectorBody .rail-ico[data-rail-key="nature"]')).toBeFocused();
+      for (const key of ["food", "transport", "history", "locations", "stories", "events"]) {
         await page.keyboard.press("Tab");
         await expect(page.locator(`#inspectorBody .rail-ico[data-rail-key="${key}"]`)).toBeFocused();
       }
