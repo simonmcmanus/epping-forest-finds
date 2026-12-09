@@ -3443,7 +3443,9 @@ function setupMapCanvasHandlers() {
     const wasRingPinch = state.pinchActive;
     if (state.activePointers.size < 2) {
       endNearbyRadiusPinch();
-      endFreePanPinch();
+      // Only the pinch the pointers started: a Safari gesture pinch ends on its own gestureend (or its
+      // watchdog), so a pointercancel when the browser claims the touch cannot freeze it mid-gesture.
+      if (state.freePanPinch && state.freePanPinch.kind === "pointers") endFreePanPinch();
     }
     if (state.activePointers.size === 0) state.pinchHandover = null;
 
@@ -3538,7 +3540,9 @@ function setupMapCanvasHandlers() {
     if (!state.anchoredDragHold && mapGestureZoomsCamera()) {
       event.preventDefault();
       startFreePanPinch("gesture", canvasPoint(event), 1);
-      armFreePanGestureWatchdog();
+      // iOS fires these for the same two fingers that already started a "pointers" pinch: that pinch keeps
+      // the zoom (fingers still moving), and the idle watchdog only ever guards a pinch these events own.
+      if (state.freePanPinch && state.freePanPinch.kind === "gesture") armFreePanGestureWatchdog();
       return;
     }
     if (!zoomInputResizesNearbyRadius()) return;
@@ -3554,6 +3558,8 @@ function setupMapCanvasHandlers() {
       armFreePanGestureWatchdog();
       return;
     }
+    // A pointer pinch owns the zoom: keep Safari from page-zooming, change nothing else.
+    if (state.freePanPinch) { event.preventDefault(); return; }
     if (!Number.isFinite(state.gestureRadiusBaseMinutes)) return;
     event.preventDefault();
     updateNearbyRadiusGesture(event);
@@ -3565,6 +3571,7 @@ function setupMapCanvasHandlers() {
       endFreePanPinch();
       return;
     }
+    if (state.freePanPinch) { event.preventDefault(); return; }
     if (!Number.isFinite(state.gestureRadiusBaseMinutes)) return;
     event.preventDefault();
     endNearbyRadiusGesture();

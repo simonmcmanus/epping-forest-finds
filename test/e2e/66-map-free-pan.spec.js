@@ -996,6 +996,100 @@ test.describe("Free pan, the ring and zooming where you are looking", () => {
     await waitForPanSettled(page);
   });
 
+  // A phone pinch on iOS Safari fires pointer events AND Safari's own gesturestart/gesturechange/gestureend for the
+  // same two fingers. The gesture idle watchdog (1.5s, for a Safari gesture whose end never comes) must not end the
+  // pointer pinch, which would freeze the zoom while the fingers are still moving. Real time is used (a bounded wait),
+  // not page.clock, because the zoom is also driven by animation frames.
+  const longIosPinch = async (page, { pointers, gestures }) => {
+    const at = await midClient(page);
+    const gesture = (type, scale) => page.evaluate(([t, sc, m]) => {
+      const event = new Event(t, { bubbles: true, cancelable: true });
+      Object.assign(event, { scale: sc, clientX: m.x, clientY: m.y });
+      els.canvas.dispatchEvent(event);
+    }, [type, scale, at]);
+    if (pointers) await touch(page, [["pointerdown", 6501, -40, 0], ["pointerdown", 6502, 40, 0]]);
+    if (gestures) await gesture("gesturestart", 1);
+    const scaleNow = () => page.evaluate(() => state.viewport.scale);
+    let halfway = null;
+    for (let step = 1; step <= 9; step += 1) {
+      const spread = 40 + step * 12;
+      if (pointers) await touch(page, [["pointermove", 6501, -spread, 0], ["pointermove", 6502, spread, 0]]);
+      if (gestures) await gesture("gesturechange", spread / 40);
+      await page.waitForTimeout(250);
+      if (step === 7) halfway = await scaleNow(); // 1.75s in, past the 1.5s watchdog
+    }
+    const late = await scaleNow();
+    const pinchLive = await page.evaluate(() => (state.freePanPinch ? state.freePanPinch.kind : null));
+    if (gestures) await gesture("gestureend", 148 / 40);
+    if (pointers) await touch(page, [["pointerup", 6501, -148, 0], ["pointerup", 6502, 148, 0]]);
+    return { halfway, late, pinchLive };
+  };
+
+  for (const screen of ["panned Nearby", "Community in the forest"]) {
+    test(`a long two-finger pinch on ${screen} with Safari's gesture events keeps zooming until the fingers lift`, async ({ page }) => {
+      const box = await openNearby(page);
+      if (screen === "panned Nearby") {
+        await dragMap(page, box, -120, 30);
+        await waitForPanSettled(page);
+      } else {
+        await page.locator("#reportToggle").click();
+        await expect.poll(() => page.evaluate(() => state.selected?.type === "community")).toBe(true);
+        await waitForUiToSettle(page);
+      }
+      const start = await page.evaluate(() => state.viewport.scale);
+      const { halfway, late, pinchLive } = await longIosPinch(page, { pointers: true, gestures: true });
+      expect(halfway, "zooming in").toBeGreaterThan(start * 1.1);
+      expect(late, "still zooming after the gesture watchdog's 1.5s").toBeGreaterThan(halfway * 1.02);
+      expect(pinchLive, "the pinch is still live with the fingers down").toBe("pointers");
+      await expect.poll(() => page.evaluate(() => state.freePanPinch)).toBeNull();
+      await expect.poll(() => page.evaluate(() => !markerGroupingPaused())).toBe(true);
+    });
+  }
+
+  test("a pointercancel while Safari's gesture is zooming a panned map does not freeze the zoom", async ({ page }) => {
+    const box = await openNearby(page);
+    await dragMap(page, box, -120, 30);
+    await waitForPanSettled(page);
+    const start = await page.evaluate(() => state.viewport.scale);
+    const at = await midClient(page);
+    const fire = (type, scale) => page.evaluate(([t, sc, m]) => {
+      const event = new Event(t, { bubbles: true, cancelable: true });
+      Object.assign(event, { scale: sc, clientX: m.x, clientY: m.y });
+      els.canvas.dispatchEvent(event);
+    }, [type, scale, at]);
+    // Safari's gesture starts first, then the browser takes the touches over (pointercancel) mid-pinch.
+    await fire("gesturestart", 1);
+    await touch(page, [["pointerdown", 6601, -40, 0], ["pointerdown", 6602, 40, 0]]);
+    await fire("gesturechange", 1.5);
+    await touch(page, [["pointercancel", 6601, -60, 0], ["pointercancel", 6602, 60, 0]]);
+    const mid = await page.evaluate(() => state.viewport.scale);
+    await fire("gesturechange", 2.5);
+    await expect.poll(() => page.evaluate(() => state.viewport.scale)).toBeGreaterThan(mid * 1.3);
+    await fire("gestureend", 2.5);
+    await expect.poll(() => page.evaluate(() => state.freePanPinch)).toBeNull();
+    expect(mid).toBeGreaterThan(start * 1.3);
+  });
+
+  test("a Safari-only trackpad gesture still zooms and ends itself after 1.5s of silence", async ({ page }) => {
+    const box = await openNearby(page);
+    await dragMap(page, box, -120, 30);
+    await waitForPanSettled(page);
+    const start = await page.evaluate(() => state.viewport.scale);
+    const at = await midClient(page);
+    const fire = (type, scale) => page.evaluate(([t, sc, m]) => {
+      const event = new Event(t, { bubbles: true, cancelable: true });
+      Object.assign(event, { scale: sc, clientX: m.x, clientY: m.y });
+      els.canvas.dispatchEvent(event);
+    }, [type, scale, at]);
+    await fire("gesturestart", 1);
+    await fire("gesturechange", 2);
+    await expect.poll(() => page.evaluate(() => state.viewport.scale)).toBeGreaterThan(start * 1.8);
+    expect(await page.evaluate(() => state.freePanPinch && state.freePanPinch.kind)).toBe("gesture");
+    // gestureend never arrives (the system took the gesture): the watchdog ends it.
+    await expect.poll(() => page.evaluate(() => state.freePanPinch), { timeout: 5000 }).toBeNull();
+    await waitForPanSettled(page);
+  });
+
   test("off a free pan the wheel still resizes the walking radius", async ({ page }) => {
     const box = await openNearby(page);
     const before = await page.evaluate(() => state.walkingDistanceMinutes);

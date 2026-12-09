@@ -851,6 +851,15 @@ moving the real GPS fix:
   where the gesture began, so returning the fingers returns the radius. Only Safari fires these
   events, so the handlers are inert everywhere else, and the Playwright projects (Chromium) can
   only cover this path in unit tests.
+  **On a phone, Safari also fires these for a two-finger pinch.** iOS sends `gesture*` events *and*
+  pointer events for the same fingers. Whichever source starts the camera pinch first owns it
+  (`state.freePanPinch.kind`: `"pointers"` or `"gesture"`); the other never steals, re-times or ends
+  it. The 1.5s gesture idle watchdog guards only a `"gesture"` pinch (a `gestureend` that never
+  comes), so a long pointer pinch keeps zooming for as long as the fingers stay down and ends only
+  when they lift. `pointerup`/`pointercancel`/`lostpointercapture` end only a `"pointers"` pinch (a
+  gesture pinch ends on `gestureend` or its watchdog). While a pointer pinch is live the `gesture*`
+  events are still `preventDefault`ed so Safari does not page-zoom. Covered in `66-map-free-pan.spec.js`
+  by synthetic pointer plus gesture events over more than 1.5s.
 - **Automatic grow-back:** a radius closed down onto one find becomes an empty circle as soon as
   the user walks away from it, so every GPS fix runs `ensureWalkingRadiusCoversNearest()`
   (`js/nav.js`, called from the `watchPosition` handler in `ensureLocationWatch`, js/app.js).
