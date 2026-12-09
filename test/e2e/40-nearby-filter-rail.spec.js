@@ -171,6 +171,18 @@ test.describe("Nearby filter rail", () => {
     });
   }
 
+  test("with JavaScript off a chip that is on says so in its accessible name, and one that is off does not", async ({ browser, baseURL }) => {
+    const context = await browser.newContext({ javaScriptEnabled: false, baseURL });
+    const page = await context.newPage();
+    await page.goto("/nearby/pubs/");
+    const on = page.locator("#inspectorBody .rail-chip.is-on");
+    await expect(on).toHaveCount(1);
+    await expect(on).toHaveAccessibleName(/^Pubs.* \(shown\)$/);
+    const off = page.locator("#inspectorBody .rail-chip:not(.is-on)").first();
+    await expect(off).not.toHaveAccessibleName(/shown/);
+    await context.close();
+  });
+
   test("the rail's controls are the seven group icons and the fold chevron, in that order", async ({ page }) => {
     const keys = await rail(page).getByRole("button").evaluateAll((els) => els.map((el) => el.dataset.railKey || el.dataset.railAct));
     expect(keys).toEqual(["nature", "food", "transport", "history", "locations", "stories", "events", "fold"]);

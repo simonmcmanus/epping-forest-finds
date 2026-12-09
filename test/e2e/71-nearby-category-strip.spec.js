@@ -57,6 +57,31 @@ test.describe("Nearby category strip", () => {
     await expect(rail(page)).toBeVisible();
   });
 
+  test("the count's live region is in the accessibility tree before any card opens and announces the first card's count", async ({ page }) => {
+    const cdp = await page.context().newCDPSession(page);
+    const liveRegion = async () => {
+      const { result } = await cdp.send("Runtime.evaluate", { expression: 'document.querySelector("#inspectorBody .rail-peek-count")' });
+      const { nodes } = await cdp.send("Accessibility.getPartialAXTree", { objectId: result.objectId, fetchRelatives: false });
+      const node = nodes[0];
+      return { ignored: node.ignored, live: (node.properties || []).find((prop) => prop.name === "live")?.value.value };
+    };
+    // Closed: the card is hidden, but the region that will carry its count is already exposed (so the first text is a change it announces).
+    await expect(page.locator("#inspectorBody .rail-peek[hidden]")).toHaveCount(1);
+    expect(await liveRegion()).toEqual({ ignored: false, live: "polite" });
+    const node = await page.evaluate(() => { window.__liveNode = document.querySelector("#inspectorBody .rail-peek-count"); return true; });
+    expect(node).toBe(true);
+    await icon(page, "food").click();
+    await expect(card(page)).toBeVisible();
+    await expect(peekCount(page)).toHaveText(/ of 4 shown$|^Everything shown/);
+    expect(await liveRegion()).toEqual({ ignored: false, live: "polite" });
+    expect(await page.evaluate(() => window.__liveNode === document.querySelector("#inspectorBody .rail-peek-count")), "the same node, updated in place").toBe(true);
+    expect(await page.evaluate(() => Boolean(window.__liveNode.closest("[hidden]"))), "never inside a hidden subtree").toBe(false);
+  });
+
+  test("a group icon's accessible description does not carry the hold hint a keyboard user cannot act on", async ({ page }) => {
+    await expect(icon(page, "food")).toHaveAccessibleDescription("");
+  });
+
   test("seven group icons and the fold chevron fit a 340px-wide sheet in one row without sideways scroll", async ({ page }) => {
     // The sheet sits 10px in from each edge of the phone.
     await page.setViewportSize({ width: 360, height: 800 });
