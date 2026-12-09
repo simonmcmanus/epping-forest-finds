@@ -70,7 +70,7 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 360, height: 640 }
     await expectTargets(page, "combined");
 
     // Fit (vertical): raising the buttons must not clip the card's content or push them off screen.
-    // Horizontal overflow of the long accept label at 320px is separate, pre-existing, and not asserted here.
+    // Horizontal fit is asserted in the "runs past the right edge" test.
     const fit = await card.evaluate((el, vp) => ({
       clipped: el.scrollHeight > el.clientHeight + 1,
       buttonsInside: [...el.querySelectorAll(".consent-banner-actions button")]
@@ -79,6 +79,28 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 360, height: 640 }
     }), viewport);
     expect(fit.clipped).toBe(false);
     expect(fit.buttonsInside).toBe(true);
+  });
+
+  test(`nothing on the first-run consent card runs past the right edge of a ${label} phone`, async ({ page }) => {
+    await openConsentCard(page);
+    const vw = page.viewportSize().width;
+    const within = async (name, { cardFitsContent = true } = {}) => {
+      const controls = await measureControls(page);
+      expect(controls.length).toBeGreaterThan(0);
+      for (const c of controls) {
+        expect(c.left, `${name}: ${c.id} "${c.text}" left edge`).toBeGreaterThanOrEqual(0);
+        expect(c.right, `${name}: ${c.id} "${c.text}" right edge`).toBeLessThanOrEqual(vw);
+        expect(c.height, `${name}: ${c.id} "${c.text}" height`).toBeGreaterThanOrEqual(44);
+      }
+      const card = await page.locator("#consentBanner").evaluate((el) => ({ right: el.getBoundingClientRect().right, overflow: el.scrollWidth > el.clientWidth + 1 }));
+      expect(card.right, `${name}: card right edge`).toBeLessThanOrEqual(vw);
+      // The map-setup "×" deliberately overhangs the card's padding by a few px (bigger hit area).
+      if (cardFitsContent) expect(card.overflow, `${name}: card content wider than the card`).toBe(false);
+    };
+    await within("combined");
+    await page.locator("#consentBannerAccept").click();
+    await expect(page.locator("#consentBannerTitle")).toHaveText("Choose what you see");
+    await within("map-setup", { cardFitsContent: false });
   });
 
   test(`location-only consent card actions are at least 44px on a ${label} phone`, async ({ page }) => {
