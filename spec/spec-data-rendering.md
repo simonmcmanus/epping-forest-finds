@@ -1757,7 +1757,7 @@ The full routing model — the URL for each screen, history entries, back/forwar
     never to the page.
   - **Scroll closes the card.** Scrolling the list down on purpose (a run of more than 12px, past 40px from the
     top) closes the open card. Hysteresis: scroll events within a short window after the card moved or after the
-    body was patched are the layout settling, not the reader, and are ignored (`railScrollFreezeUntil`).
+    body was patched are the layout settling, not the reader, and are ignored (`railScrollFreezeUntil`). The reader's scroll is the only thing that closes it: a location refresh keeps the card open and the list's scroll position, and a list scrolled past the threshold has already closed the card (the shorter sheet may clamp the scroll), which a refresh does not reopen.
   - **In place.** A filter save sets `railPatchPending`; `selectOverview()` then calls `patchOverviewBody()`
     (js/inspector.js) instead of `transitionInspectorBody()`, so the panel does not slide. The rail node is
     kept and patched (`patchRail()`): icon states, badges, chips, count and caption are edited in place, never

@@ -1047,21 +1047,44 @@ test.describe("Nearby scroll position during live updates", () => {
       await waitForUiToSettle(page);
       const scroll = page.locator(".inspector-scroll");
       await expect.poll(() => scroll.evaluate(el => el.scrollHeight - el.clientHeight)).toBeGreaterThan(100);
-      const position = await scroll.evaluate(el => {
-        el.scrollTop = Math.min(180, el.scrollHeight - el.clientHeight);
-        return el.scrollTop;
-      });
+      await scroll.evaluate(el => { el.scrollTop = Math.min(180, el.scrollHeight - el.clientHeight); });
+      // Scrolling the list down closes a landing's open category card (spec: "Scroll closes the card"), and the
+      // shorter sheet may clamp the scroll. That is the reader's own move; the refresh below must keep whatever
+      // position the reader is left at, and must not bring the card back.
+      await expect(page.locator("#inspectorBody .rail-peek")).toBeHidden();
+      await waitForUiToSettle(page);
+      const position = await scroll.evaluate(el => el.scrollTop);
+      expect(position, "the reader is scrolled down").toBeGreaterThan(0);
       const previousList = await page.locator("#inspectorBody").innerHTML();
       await context.setGeolocation({ ...FOREST_LOCATION, latitude: FOREST_LOCATION.latitude + 0.0003 });
       await expect.poll(() => page.locator("#inspectorBody").innerHTML()).not.toBe(previousList);
       await waitForUiToSettle(page);
       await expect.poll(() => scroll.evaluate(el => el.scrollTop)).toBeCloseTo(position, 0);
+      await expect(page.locator("#inspectorBody .rail-peek")).toBeHidden();
       await page.click("#settingsToggle");
       await page.click("#nearbyToggle");
       await waitForUiToSettle(page);
       await expect.poll(() => scroll.evaluate(el => el.scrollTop)).toBe(0);
     });
   }
+
+  test("a location update on a category landing keeps its card open and the list where the reader left it", async ({ page, context }) => {
+    await setup(page, "/nearby/pubs/?radius=30");
+    await waitForUiToSettle(page);
+    const scroll = page.locator(".inspector-scroll");
+    await expect(page.locator("#inspectorBody .rail-peek")).toBeVisible();
+    await expect.poll(() => scroll.evaluate(el => el.scrollHeight - el.clientHeight)).toBeGreaterThan(100);
+    // A nudge short of the scroll-closes-the-card threshold (40px from the top).
+    await scroll.evaluate(el => { el.scrollTop = 30; });
+    await waitForUiToSettle(page);
+    await expect.poll(() => scroll.evaluate(el => el.scrollTop)).toBe(30);
+    const previousList = await page.locator("#inspectorBody").innerHTML();
+    await context.setGeolocation({ ...FOREST_LOCATION, latitude: FOREST_LOCATION.latitude + 0.0003 });
+    await expect.poll(() => page.locator("#inspectorBody").innerHTML()).not.toBe(previousList);
+    await waitForUiToSettle(page);
+    await expect(page.locator("#inspectorBody .rail-peek")).toBeVisible();
+    await expect.poll(() => scroll.evaluate(el => el.scrollTop)).toBe(30);
+  });
 });
 
 // A Nearby row held down with the mouse looks the same as under a finger. The colours the browser has actually

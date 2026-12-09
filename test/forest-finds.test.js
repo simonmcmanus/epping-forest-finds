@@ -9270,7 +9270,7 @@ test("going back does not itself write a history entry", () => {
 test("going back to /nearby/filter never flags the filters already showing as a page's own ephemeral lens", () => {
   // Regression: /nearby/filter's own live ?show= (searchStringForPath) round-trips through
   // applyShowFilterFromQuery on every popstate, including a plain back-navigation retracing a
-  // history entry this same reader's own filterToggle click created. Before the fix, reapplying
+  // history entry this same reader's own Map setup click created. Before the fix, reapplying
   // that round-tripped ?show= set state.overviewFiltersEphemeral regardless of whether anything
   // had actually changed -- which, combined with no location, handed the ordinary 1-3 filter
   // default state the no-location full-list/fit treatment meant only for an actual
