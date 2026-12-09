@@ -272,7 +272,7 @@ function explainRefusedLocationRequest({ denied }) {
   if (state.selected?.type === "settings") return;
   // First-run: the map-setup card is already up (the answer to the location ask moved on to it), and
   // a refusal must not replace it with an OK card. The reason goes into that card, which still points
-  // at Map setup.
+  // at the category icons.
   if (isMapSetupCardShowing()) {
     const reason = denied ? `${locationBlockedMessage()} The map stays on High Beach.` : LOCATION_FAILED_MESSAGE;
     els.consentBannerText.textContent = `${reason} ${MAP_SETUP_HINT_TEXT}`;
@@ -526,7 +526,7 @@ function showConsentBanner({ askLocation = false, askAnalytics = false, offerOnb
     }
     // Refusing location is explained in place rather than passed over: the map carries on around
     // High Beach, and the notice clears itself after a minute. Guided setup is not offered after
-    // it, so the one question is not followed by another card; Map setup stays in the Nearby rail.
+    // it, so the one question is not followed by another card; Map setup stays in Settings and on a held category icon.
     if (stage === "permissions" || stage === "location") {
       cleanup();
       if (offerOnboarding) {

@@ -1,6 +1,6 @@
 // @ts-check
 // Nearby's category strip: seven round group icons whose groups open a peek card of subcategories, each with
-// its icon. Tapping an icon only opens the card; the card's chips and group switch save the filter set.
+// its icon. Tapping an icon only opens the card; the card's chips save the filter set.
 // See spec-data-rendering.md "Nearby filter rail".
 const { test, expect } = require("@playwright/test");
 const { setup, waitForUiToSettle, waitForFrames } = require("./helpers");

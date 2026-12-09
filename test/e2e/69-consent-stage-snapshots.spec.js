@@ -52,6 +52,7 @@ test("snapshot: consent card map-setup hint stage", async ({ page }) => {
   await page.locator("#consentBannerAccept").click();
   await expect(page.locator("#consentBannerTitle")).toHaveText("Choose what you see");
   await expect(page.getByRole("button", { name: "Dismiss map setup hint" })).toBeVisible();
+  await expect(page.locator("#inspectorBody .rail-strip")).toBeVisible();
   await waitForUiToSettle(page);
   await expect(page).toHaveScreenshot("consent-card-map-setup-hint.png", { fullPage: false });
 });

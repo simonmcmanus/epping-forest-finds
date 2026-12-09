@@ -341,7 +341,7 @@ test.describe("Nearby filter rail", () => {
     test.skip(!isMobile, "the alignment capture is mobile-only");
     // Keep these focused captures at the renderer's actual Pixel 5 viewport. The full-sheet
     // snapshot can hide a one-line alignment regression behind map and list pixels; these images
-    // make the rail strip, filter badge, and tab labels independently reviewable.
+    // make the rail strip and tab labels independently reviewable.
     await page.setViewportSize({ width: 393, height: 727 });
     await icon(page, "nature").click();
     await chip(page, "ponds_streams").click();
