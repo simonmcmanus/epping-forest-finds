@@ -620,9 +620,15 @@ test.describe("Settings Your access", () => {
     await page.addInitScript(() => localStorage.setItem("ff-features-v1", "null"));
     // By default the feature request never answers; with featuresFail it fails at once, so its settled re-render runs.
     await page.route("**/api/features**", featuresFail ? (route) => route.abort() : () => {});
+    // With hold, the account request made at page load is refused at once rather than held: left in flight it would
+    // be the one Settings joins, and its 6 second timeout (started at page load, so under load already spent by the
+    // time Settings opens) would end it as "failed" before the held answer. Settings then asks afresh and that
+    // request is the one held, so its timeout starts when Settings opens.
+    let loadRequestSeen = !hold;
     await page.route("**/api/auth/me", async (route) => {
+      if (!loadRequestSeen) { loadRequestSeen = true; await route.abort(); return; }
       if (gate) await gate;
-      await route.fulfill(json(signedIn ? { signedIn: true, name: "Sam", account: "acct-aaaa" } : { signedIn: false }));
+      try { await route.fulfill(json(signedIn ? { signedIn: true, name: "Sam", account: "acct-aaaa" } : { signedIn: false })); } catch {} // a request the client already gave up on
       answered();
     });
     // The signed-in line is drawn only after the device link answers too (communityRefreshAccount awaits it), so the

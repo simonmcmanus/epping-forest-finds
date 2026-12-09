@@ -16,6 +16,22 @@ test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"], contextOp
 const nearbyButton = (page) => page.locator("#nearbyToggle");
 const listed = (page) => page.locator("#inspectorBody .nearest-item");
 
+/** Counts the sheet's own shake from now on. The shake lasts well under half a second, so polling for it while it runs can
+ * miss it on a slow machine; the count is recorded as it starts instead. Call before the tap. */
+async function watchForSheetShake(page) {
+  await page.evaluate(() => {
+    window.__shakes = 0;
+    const inspector = document.getElementById("inspector");
+    inspector.addEventListener("animationstart", (event) => {
+      if (event.target === inspector && event.animationName === "sheet-shake") window.__shakes += 1;
+    });
+  });
+}
+
+async function expectSheetShook(page) {
+  await expect.poll(() => page.evaluate(() => window.__shakes)).toBe(1);
+}
+
 /** Counts every screen-entry ghost the panel slide would add from now on. */
 async function watchForPanelSlide(page) {
   await page.evaluate(() => {
@@ -35,13 +51,12 @@ test.describe("Nearby re-tap", () => {
     await setup(page, "/nearby");
     await expect(listed(page).first()).toBeVisible();
     await watchForPanelSlide(page);
+    await watchForSheetShake(page);
 
     await nearbyButton(page).click();
 
     // The sheet's own shake animation runs, and no outgoing-screen ghost is created.
-    await expect.poll(() => page.evaluate(() =>
-      document.getElementById("inspector").getAnimations().some((a) => a.animationName === "sheet-shake")
-    )).toBe(true);
+    await expectSheetShook(page);
     expect(await page.evaluate(() => window.__slides)).toBe(0);
     await expect(listed(page).first()).toBeVisible();
   });
@@ -85,12 +100,11 @@ test.describe("Nearby re-tap", () => {
     await page.locator("#searchToggle").click();
     await expect(page.locator("#searchToggle")).toHaveClass(/screen-active/);
     await watchForPanelSlide(page);
+    await watchForSheetShake(page);
 
     await page.locator("#searchToggle").click();
 
-    await expect.poll(() => page.evaluate(() =>
-      document.getElementById("inspector").getAnimations().some((a) => a.animationName === "sheet-shake")
-    )).toBe(true);
+    await expectSheetShook(page);
     expect(await page.evaluate(() => window.__slides)).toBe(0);
     await expect(page.locator("#searchToggle")).toHaveClass(/screen-active/);
   });
