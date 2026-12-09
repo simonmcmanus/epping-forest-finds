@@ -1,0 +1,20 @@
+{"elements":[
+{"type":"relation","id":900,"tags":{"type":"multipolygon","natural":"water","water":"reservoir","name":"Test Reservoir"},"members":[
+{"type":"way","ref":1,"role":"outer"},{"type":"way","ref":2,"role":"outer"},{"type":"way","ref":3,"role":"inner"}]},
+{"type":"relation","id":901,"tags":{"type":"multipolygon","natural":"water"},"members":[
+{"type":"way","ref":4,"role":"outer"}]},
+{"type":"way","id":1,"nodes":[11,12,13]},
+{"type":"way","id":2,"nodes":[11,14,13]},
+{"type":"way","id":3,"nodes":[21,22,23,21]},
+{"type":"way","id":4,"nodes":[31,32,33]},
+{"type":"node","id":11,"lat":51.0,"lon":0.0},
+{"type":"node","id":12,"lat":51.0,"lon":0.1},
+{"type":"node","id":13,"lat":51.1,"lon":0.1},
+{"type":"node","id":14,"lat":51.1,"lon":0.0},
+{"type":"node","id":21,"lat":51.02,"lon":0.02},
+{"type":"node","id":22,"lat":51.02,"lon":0.04},
+{"type":"node","id":23,"lat":51.04,"lon":0.04},
+{"type":"node","id":31,"lat":52.0,"lon":0.0},
+{"type":"node","id":32,"lat":52.0,"lon":0.1},
+{"type":"node","id":33,"lat":52.1,"lon":0.1}
+]}
