@@ -6,6 +6,9 @@ const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForFrames, waitForUiT
 // easing home). A recentre button appears for the way back, the pins are paused while the map is
 // moving, and once it has settled they are drawn for what is on screen, past the walking radius.
 // js/nav.js (beginFreePan, settlePan, recentreMap), js/renderer.js (buildFullNearbyIconLookup).
+// Note: the long-pinch tests below (the iOS pointer plus Safari gesture ones) deliberately use real
+// waitForTimeout(250) steps. They must cross the real 1.5s gesture idle watchdog (setTimeout), which a
+// fake or frame-based clock would not exercise, so do not "optimise" them away.
 const FOREST_LOCATION = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
 
 test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });

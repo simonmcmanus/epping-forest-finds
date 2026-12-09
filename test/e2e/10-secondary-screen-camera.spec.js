@@ -774,16 +774,22 @@ test.describe("A radius gesture from a survey fit on Settings follows the ring a
 
   // The blend is paced by frames, but its "new gesture" gap is wall-clock time. On a loaded runner frames can be
   // further apart than that gap (measured on the phone project: about 47ms idle at 1x, over 500ms mid-gesture with
-  // four workers), which says nothing about the camera logic. Time advances 16ms per animation frame instead, the
-  // way a 60fps phone would see it.
+  // four workers), which says nothing about the camera logic. Time advances 16ms per animation frame (callbacks that
+  // share a frame share one timestamp, so it is counted once per frame), the way a 60fps phone would see it.
+  // Slow-frame behaviour (frames further apart than the blend's 34ms step cap or the 400ms new-gesture gap) is
+  // deliberately NOT exercised here, so none of that is covered by these tests.
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => {
       const base = performance.now();
       let frames = 0;
+      let lastStamp = null;
       const virtualNow = () => base + frames * 16;
       performance.now = virtualNow;
       const nativeRaf = window.requestAnimationFrame.bind(window);
-      window.requestAnimationFrame = (callback) => nativeRaf(() => { frames += 1; callback(virtualNow()); });
+      window.requestAnimationFrame = (callback) => nativeRaf((stamp) => {
+        if (stamp !== lastStamp) { lastStamp = stamp; frames += 1; }
+        callback(virtualNow());
+      });
     });
   });
 
@@ -922,6 +928,7 @@ test.describe("A radius gesture from a survey fit on Settings follows the ring a
     });
     await waitForUiToSettle(page);
     await waitForCameraIdle(page);
+    await waitForScaleAtRest(page);
     expect((await readZoom(page)).minutes).toBe(15);
     const settled = await readZoom(page);
     expect(Math.abs(settled.scale / (await ringFitScale(page)) - 1)).toBeLessThan(0.02);
