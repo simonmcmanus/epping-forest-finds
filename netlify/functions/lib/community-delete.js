@@ -114,9 +114,10 @@ async function deleteCommunityData(store, { deviceId, includeAccount = false, gi
   // 9. Ownership records, last: until now a failed request could be sent again and still find every device.
   // Logins merged into the account leave `accountalias/<from>` behind; those go with it.
   for (const { device, account: linked } of links) {
+    // accountdevices first: if it fails, devicelink is still there and a retry from this device finds the account.
+    if (linked) await store.delete(`accountdevices/${linked}/${device}`);
     await store.delete(`devicelink/${device}`);
     summary.links += 1;
-    if (linked) await store.delete(`accountdevices/${linked}/${device}`);
   }
   if (includeAccount && account) {
     for (const key of await listAll(store, `accountdevices/${account}/`)) await store.delete(key);
