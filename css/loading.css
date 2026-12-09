@@ -325,7 +325,9 @@ body:has(.onboarding-overlay:not([hidden])) .consent-banner {
   top: 7px;
   right: 7px;
   /* Keeps the glyph where the overhanging box had it (7px from the top, 10px from the right). */
-  padding: 0 0 21px 25.3px;
+  padding: 0 0 20.8px 27.3px;
+  /* Tilt and grow around the glyph itself (as the centred box did), so the hover stays inside the card. */
+  transform-origin: 35.65px 11px;
 }
 
 .consent-banner.onboarding-invite #consentBannerDecline:hover {

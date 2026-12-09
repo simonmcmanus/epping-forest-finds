@@ -84,7 +84,7 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 360, height: 640 }
   test(`nothing on the first-run consent card runs past the right edge of a ${label} phone`, async ({ page }) => {
     await openConsentCard(page);
     const vw = page.viewportSize().width;
-    const within = async (name, { cardFitsContent = true } = {}) => {
+    const within = async (name) => {
       const controls = await measureControls(page);
       expect(controls.length).toBeGreaterThan(0);
       for (const c of controls) {
@@ -94,13 +94,12 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 360, height: 640 }
       }
       const card = await page.locator("#consentBanner").evaluate((el) => ({ right: el.getBoundingClientRect().right, overflow: el.scrollWidth > el.clientWidth + 1 }));
       expect(card.right, `${name}: card right edge`).toBeLessThanOrEqual(vw);
-      // The map-setup "×" deliberately overhangs the card's padding by a few px (bigger hit area).
-      if (cardFitsContent) expect(card.overflow, `${name}: card content wider than the card`).toBe(false);
+      expect(card.overflow, `${name}: card content wider than the card`).toBe(false);
     };
     await within("combined");
     await page.locator("#consentBannerAccept").click();
     await expect(page.locator("#consentBannerTitle")).toHaveText("Choose what you see");
-    await within("map-setup", { cardFitsContent: false });
+    await within("map-setup");
   });
 
   test(`location-only consent card actions are at least 44px on a ${label} phone`, async ({ page }) => {
@@ -133,9 +132,10 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 360, height: 640 }
       return { top: g.top - c.top, right: c.right - g.right, width: g.width };
     });
     console.log(`map-setup glyph offsets at ${label}:`, JSON.stringify(glyph));
-    // Same place as before the hit area grew (glyph 7px from the card top, 10px from its right edge).
-    expect(Math.abs(glyph.top - 7)).toBeLessThanOrEqual(1);
-    expect(Math.abs(glyph.right - 10)).toBeLessThanOrEqual(1);
+    // Same place as before the hit area grew (glyph 7px from the card top, 10px from its right edge),
+    // measured against the pre-change geometry of an overhanging 44px box centred on that glyph.
+    expect(Math.abs(glyph.top - 7)).toBeLessThanOrEqual(0.25);
+    expect(Math.abs(glyph.right - 10)).toBeLessThanOrEqual(0.25);
     const controls = await expectTargets(page, "map-setup");
     expect(controls.find((c) => c.id === "consentBannerDecline")).toBeTruthy();
   });
@@ -145,9 +145,17 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 360, height: 640 }
       await page.locator("#consentBannerAccept").click();
       await expect(page.locator("#consentBannerTitle")).toHaveText("Choose what you see");
       await settleAnimations(page);
-      for (let i = 0; i < 120 && !(await page.evaluate(() => document.activeElement?.id === "consentBannerDecline")); i += 1) {
-        await page.keyboard.press("Tab");
-      }
+      // Keyboard-driven so :focus-visible applies: focus the control just before the "×" in tab order
+      // (the card's first control, so that sits outside it), then press Tab once to reach it.
+      const hadPrevious = await page.evaluate(() => {
+        const tabbable = [...document.querySelectorAll("a[href], button, input, select, textarea, [tabindex]:not([tabindex='-1'])")]
+          .filter((el) => !el.disabled && el.getClientRects().length && getComputedStyle(el).visibility !== "hidden");
+        const at = tabbable.findIndex((el) => el.id === "consentBannerDecline");
+        if (at > 0) tabbable[at - 1].focus();
+        return at > 0;
+      });
+      expect(hadPrevious, "a tabbable control precedes the close control").toBe(true);
+      await page.keyboard.press("Tab");
       await expect(page.locator("#consentBannerDecline")).toBeFocused();
       await settleAnimations(page);
       const m = await page.locator("#consentBanner").evaluate((card) => {
@@ -165,16 +173,36 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 360, height: 640 }
       expect(m.scrolls, "card scrolls sideways while the close control is focused").toBe(false);
     });
 
-    test(`hovering the map-setup close control never makes the card scroll sideways on a ${label} phone`, async ({ page }) => {
-      await openConsentCard(page);
-      await page.locator("#consentBannerAccept").click();
-      await expect(page.locator("#consentBannerTitle")).toHaveText("Choose what you see");
-      await settleAnimations(page);
-      await page.locator("#consentBannerDecline").hover();
-      // Let the hover transform finish.
-      await page.waitForTimeout(400);
-      const scrolls = await page.locator("#consentBanner").evaluate((card) => card.scrollWidth > card.clientWidth);
-      expect(scrolls, "card scrolls sideways while the close control is hovered").toBe(false);
+    test.describe("reduced motion (so the entrance animation does not override the hover transform)", () => {
+      test.use({ reducedMotion: "reduce" });
+
+      test(`hovering the map-setup close control tilts it and never makes the card scroll sideways on a ${label} phone`, async ({ page }) => {
+        await openConsentCard(page);
+        await page.locator("#consentBannerAccept").click();
+        await expect(page.locator("#consentBannerTitle")).toHaveText("Choose what you see");
+        await settleAnimations(page);
+        const close = page.locator("#consentBannerDecline");
+        const transform = () => close.evaluate((el) => getComputedStyle(el).transform);
+        const resting = await transform();
+        await close.hover();
+        // The hover tilt and grow really apply (the transform leaves its resting value and settles).
+        await expect.poll(transform).not.toBe(resting);
+        let previous = "";
+        await expect.poll(async () => { const t = await transform(); const settled = t === previous; previous = t; return settled; }).toBe(true);
+        const scrolls = await page.locator("#consentBanner").evaluate((card) => card.scrollWidth > card.clientWidth);
+        expect(scrolls, "card scrolls sideways while the close control is hovered").toBe(false);
+        const reach = await page.locator("#consentBanner").evaluate((card) => {
+          const b = card.querySelector("#consentBannerDecline");
+          // The visible "×" (its hit area is transparent), tilted and grown by the hover transform.
+          const range = document.createRange();
+          range.selectNodeContents(b);
+          const r = range.getBoundingClientRect(), c = card.getBoundingClientRect();
+          return { top: r.top - c.top - card.clientTop, right: c.right - card.clientLeft - r.right };
+        });
+        console.log(`hovered close glyph edges inside the card at ${label}:`, JSON.stringify(reach));
+        expect(reach.top, "tilted close glyph top edge inside the card").toBeGreaterThanOrEqual(0);
+        expect(reach.right, "tilted close glyph right edge inside the card").toBeGreaterThanOrEqual(0);
+      });
     });
   });
 }
