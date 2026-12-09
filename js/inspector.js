@@ -1143,18 +1143,24 @@ function railFollowers(nav) {
 // any follower added since the same animation at the same point in its run. A save or a GPS refresh replaces the
 // nodes after the rail while a move is running (patchOverviewBody); without this the new nodes would sit at
 // their final place and the list would step.
-function followRailMove(nav, frames, timing, anims) {
+function followRailMove(nav, frames, timing, anims, railAnim) {
   const followed = new Set();
-  let reference = null;
+  let started = false;
   const apply = () => {
     for (const el of railFollowers(nav)) {
       if (followed.has(el)) continue;
       const anim = el.animate(frames, timing);
-      if (reference) anim.currentTime = reference.currentTime;
-      else reference = anim;
+      // A follower that arrives mid-run joins at the rail's own point in the run (the rail's animation is the one
+      // clock that is never replaced).
+      // Sharing its start time (not copying its current time) keeps them in step through the frame the copy lands in.
+      if (started) {
+        if (railAnim.startTime != null) anim.startTime = railAnim.startTime;
+        else if (railAnim.currentTime != null) anim.currentTime = railAnim.currentTime;
+      }
       followed.add(el);
       anims.push(anim);
     }
+    started = true;
   };
   apply();
   return apply;
@@ -1373,8 +1379,9 @@ function syncRailPeek(nav, fresh, { animate }) {
   const x1 = hold - target;
   let rehome = null;
   if (x0 !== 0 || x1 !== 0) {
-    anims.push(nav.animate([{ clipPath: `inset(0 0 ${x0}px 0)` }, { clipPath: `inset(0 0 ${x1}px 0)` }], timing));
-    rehome = followRailMove(nav, [{ transform: `translateY(${-x0}px)` }, { transform: `translateY(${-x1}px)` }], timing, anims);
+    const railAnim = nav.animate([{ clipPath: `inset(0 0 ${x0}px 0)` }, { clipPath: `inset(0 0 ${x1}px 0)` }], timing);
+    anims.push(railAnim);
+    rehome = followRailMove(nav, [{ transform: `translateY(${-x0}px)` }, { transform: `translateY(${-x1}px)` }], timing, anims, railAnim);
   }
   card.style.transformOrigin = `${originX}px 0`;
   if (opening || closing) {
@@ -1528,8 +1535,9 @@ function syncRailFold(nav, fresh, { animate }) {
   const anims = [];
   let rehome = null;
   if (x0 !== 0 || x1 !== 0) {
-    anims.push(nav.animate([{ clipPath: `inset(0 0 ${x0}px 0)` }, { clipPath: `inset(0 0 ${x1}px 0)` }], timing));
-    rehome = followRailMove(nav, [{ transform: `translateY(${-x0}px)` }, { transform: `translateY(${-x1}px)` }], timing, anims);
+    const railAnim = nav.animate([{ clipPath: `inset(0 0 ${x0}px 0)` }, { clipPath: `inset(0 0 ${x1}px 0)` }], timing);
+    anims.push(railAnim);
+    rehome = followRailMove(nav, [{ transform: `translateY(${-x0}px)` }, { transform: `translateY(${-x1}px)` }], timing, anims, railAnim);
   }
   const shown = { opacity: 1, transform: "none" };
   const hidden = { opacity: 0, transform: "translateY(-8px)" };

@@ -752,34 +752,54 @@ test.describe("Nearby category strip motion", () => {
     expect(gap, "the indicator follows the icon the resize moved").toBeLessThan(1);
   });
 
-  test("the open-icon indicator slides to the newly opened icon", async ({ page }) => {
-    await icon(page, "nature").click();
-    await waitForUiToSettle(page);
-    const xOf = (key) => page.evaluate((railKey) => {
-      const r = document.querySelector(`#inspectorBody .rail-ico[data-rail-key="${railKey}"]`).getBoundingClientRect();
-      return r.left + r.width / 2;
-    }, key);
-    const indicatorX = () => page.evaluate(() => {
-      const r = document.querySelector("#inspectorBody .rail-ind").getBoundingClientRect();
-      return r.left + r.width / 2;
-    });
-    expect(await indicatorX()).toBeCloseTo(await xOf("nature"), 0);
-    await page.evaluate(() => {
-      window.__indicator = [];
-      const tick = () => {
-        window.__indicator.push(document.querySelector("#inspectorBody .rail-ind").getBoundingClientRect().left);
-        if (window.__indicatorRun) requestAnimationFrame(tick);
+  /**
+   * Taps `first`'s icon in one in-page frame loop, then `second`'s `gap` frames later (the first card is still opening),
+   * sampling the indicator's centre and whether it is running a slide on every frame.
+   */
+  async function sampleIndicator(page, first, second, gap) {
+    return page.evaluate(([a, b, frames]) => new Promise((resolve) => {
+      const ind = () => document.querySelector("#inspectorBody .rail-ind");
+      const sample = () => {
+        const r = ind().getBoundingClientRect();
+        return { x: r.left + r.width / 2, sliding: ind().getAnimations().some((anim) => anim.playState === "running") };
       };
-      window.__indicatorRun = true;
+      const centre = (key) => { const r = document.querySelector(`#inspectorBody .rail-ico[data-rail-key="${key}"]`).getBoundingClientRect(); return r.left + r.width / 2; };
+      const samples = [];
+      let frame = 0;
+      let tappedAt = -1;
+      const tick = () => {
+        samples.push(sample());
+        frame += 1;
+        if (frame === 1) document.querySelector(`#inspectorBody .rail-ico[data-rail-key="${a}"]`).click();
+        if (frame === 1 + frames) { tappedAt = samples.length; document.querySelector(`#inspectorBody .rail-ico[data-rail-key="${b}"]`).click(); }
+        if (frame < 70) requestAnimationFrame(tick);
+        else resolve({ samples, tappedAt, from: centre(a), to: centre(b) });
+      };
       requestAnimationFrame(tick);
+    }), [first, second, gap]);
+  }
+
+  test("the open-icon indicator slides to the newly opened icon", async ({ page }) => {
+    // Nature opens and settles (40 frames), then Transport is tapped: judge the slide to Transport only.
+    const seen = await sampleIndicator(page, "nature", "transport", 40);
+    const after = seen.samples.slice(seen.tappedAt);
+    expect(after.some((sample) => sample.sliding), "the indicator was seen sliding").toBe(true);
+    expect(after[after.length - 1].x).toBeCloseTo(seen.to, 0);
+  });
+
+  test("an icon tapped a few frames after another, mid-move, makes the indicator glide on from where it was seen, never step", async ({ page }) => {
+    const seen = await sampleIndicator(page, "nature", "transport", 3);
+    const after = seen.samples.slice(seen.tappedAt);
+    // The frame after the second tap already shows the slide running, and the indicator is not yet at its end.
+    expect(after[0].sliding, "the slide is running in the first frame after the tap").toBe(true);
+    expect(after[0].x, "the indicator has not jumped to the new icon").toBeLessThan(seen.to - 4);
+    expect(after[0].x).toBeGreaterThanOrEqual(seen.from - 1);
+    // It only ever moves towards the new icon and ends centred on it.
+    after.forEach((sample, i) => {
+      if (i > 0) expect(sample.x - after[i - 1].x, `frame ${i} never moves back`).toBeGreaterThanOrEqual(-0.5);
+      expect(sample.x - seen.to, `frame ${i} does not overshoot`).toBeLessThanOrEqual(0.5);
     });
-    await icon(page, "transport").click();
-    await page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length === 0);
-    const samples = await page.evaluate(() => { window.__indicatorRun = false; return window.__indicator; });
-    expect(await indicatorX()).toBeCloseTo(await xOf("transport"), 0);
-    const first = samples[0];
-    const last = samples[samples.length - 1];
-    expect(samples.filter((x) => x > first + 2 && x < last - 2).length, "indicator passes between the two icons").toBeGreaterThanOrEqual(2);
+    expect(after[after.length - 1].x).toBeCloseTo(seen.to, 0);
   });
 });
 
