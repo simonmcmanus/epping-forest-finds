@@ -4,7 +4,7 @@
 // Nearby are one move each, minimising the inspector does not move the camera, and expanding it
 // recentres once with the place clear of the panel. Reduced motion settles at once.
 const { test, expect } = require("@playwright/test");
-const { setup, waitForUiToSettle, waitForFrames } = require("./helpers");
+const { setup, waitForUiToSettle, waitForFrames, waitForCameraStill } = require("./helpers");
 
 const FOREST_LOCATION = { latitude: 51.6538, longitude: 0.0400, accuracy: 10 };
 
@@ -120,17 +120,6 @@ for (const screen of [{ id: "#settingsToggle", name: "Settings" }, { id: "#repor
  * origin slide are all over) and the viewport has held for a run of frames, so a baseline read here is the
  * landed framing and not a point on its way there.
  */
-async function waitForCameraStill(page) {
-  await page.waitForFunction(() => {
-    const v = state.viewport;
-    const key = `${v.scale.toFixed(5)}|${v.tx.toFixed(1)}|${v.ty.toFixed(1)}`;
-    const held = state.selectionTransition.mapHeld === false && state.viewportAnimationTo == null;
-    if (window.__stillKey === key && held) window.__stillRuns = (window.__stillRuns || 0) + 1;
-    else { window.__stillKey = key; window.__stillRuns = 0; }
-    return window.__stillRuns >= 20;
-  }, null, { polling: "raf", timeout: 15000 });
-}
-
 async function selectPlace(page) {
   await setup(page, "/nearby");
   await hold3d(page);

@@ -2,7 +2,7 @@
 // In 3D: the compass arriving, a window resize / on-screen keyboard, and a GPS fix landing mid-move each
 // leave the camera on the framing the same state reaches any other way, with one move at most and no snap.
 const { test, expect } = require("@playwright/test");
-const { setup, waitForUiToSettle, waitForFrames } = require("./helpers");
+const { setup, waitForUiToSettle, waitForFrames, waitForCameraStill } = require("./helpers");
 
 const wrap180 = (d) => ((d % 360) + 540) % 360 - 180;
 const FOREST_LOCATION = { latitude: 51.6538, longitude: 0.0400, accuracy: 10 };
@@ -70,17 +70,6 @@ function expectSame(a, b, label) {
  * origin slide are all over) and the viewport has held for a run of frames, so a baseline read here is the
  * landed framing and not a point on its way there.
  */
-async function waitForCameraStill(page) {
-  await page.waitForFunction(() => {
-    const v = state.viewport;
-    const key = `${v.scale.toFixed(5)}|${v.tx.toFixed(1)}|${v.ty.toFixed(1)}`;
-    const held = state.selectionTransition.mapHeld === false && state.viewportAnimationTo == null;
-    if (window.__stillKey === key && held) window.__stillRuns = (window.__stillRuns || 0) + 1;
-    else { window.__stillKey = key; window.__stillRuns = 0; }
-    return window.__stillRuns >= 20;
-  }, null, { polling: "raf", timeout: 15000 });
-}
-
 /** The framing the current state has when fitted directly, with no animation. */
 function directFraming(page) {
   return page.evaluate(() => {

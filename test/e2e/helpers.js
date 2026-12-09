@@ -365,7 +365,20 @@ const transparent = (page) => renderedColor(page, "transparent");
 const RING_RESTING_OPACITY = 0.55;
 const RING_BEYOND_RADIUS_OPACITY = 0.4675;
 
+/** Resolves once the map camera has held still for 20 frames with no selection hold or viewport animation. */
+async function waitForCameraStill(page) {
+  await page.waitForFunction(() => {
+    const v = state.viewport;
+    const key = `${v.scale.toFixed(5)}|${v.tx.toFixed(1)}|${v.ty.toFixed(1)}`;
+    const held = state.selectionTransition.mapHeld === false && state.viewportAnimationTo == null;
+    if (window.__stillKey === key && held) window.__stillRuns = (window.__stillRuns || 0) + 1;
+    else { window.__stillKey = key; window.__stillRuns = 0; }
+    return window.__stillRuns >= 20;
+  }, null, { polling: "raf", timeout: 15000 });
+}
+
 module.exports = {
+  waitForCameraStill,
   renderedColor,
   token,
   transparent,

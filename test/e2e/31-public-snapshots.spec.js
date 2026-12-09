@@ -10,7 +10,6 @@ const { test, expect } = require("@playwright/test");
 
 const { setup, settleMapIconsAndDraw } = require("./helpers");
 
-
 const FIXTURES_DIR = path.join(__dirname, "fixtures");
 const LEDGER_FIXTURE_DATE = "10 January 2026";
 const LEDGER_FIXTURE_EDITION = "/reports/epping-forest-ledger-2026-01-10.html";

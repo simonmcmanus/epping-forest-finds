@@ -5,7 +5,6 @@
 
 const { test, expect } = require("@playwright/test");
 
-
 for (const width of [390, 1280]) {
   test(`individual editions lead with their date and a small cattle photograph at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
