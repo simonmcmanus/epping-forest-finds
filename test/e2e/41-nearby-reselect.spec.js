@@ -4,7 +4,7 @@
 // browse anchor set from the list is kept across the tap, and the panel shows the Nearby list on
 // the first tap.
 const { test, expect } = require("@playwright/test");
-const { setup, waitForUiToSettle, FIXTURE_TREE } = require("./helpers");
+const { setup, waitForUiToSettle, FIXTURE_TREE, openMapSetup } = require("./helpers");
 
 const FOREST_LOCATION = { latitude: 51.6650, longitude: 0.0450, accuracy: 10 };
 
@@ -159,7 +159,7 @@ test.describe("Nearby camera returns to the Nearby ring fit", () => {
     await setup(page, "/nearby");
     const ringFit = await readCamera(page);
 
-    await page.click("#inspectorBody .rail-link--setup");
+    await openMapSetup(page);
     await expect(page.locator("#onboardingOverlay")).toBeVisible();
     await page.getByRole("button", { name: "Close map setup" }).click();
     await expect(page.locator("#onboardingOverlay")).toBeHidden();
@@ -203,16 +203,13 @@ async function expectPlainNearbyLabels(page) {
 
 const SUBFILTER_KEYS = ["trees", "cows", "ponds_streams", "pubs", "restaurants", "cafes", "shops", "bus", "underground", "national_rail", "parking", "historic", "plaques", "monuments", "ww2", "churches", "education", "medicine", "campsites", "legends", "literature", "film_tv", "art", "events"];
 
-/** Opens a group's card (if it is not open) and switches the whole group off with its switch. */
-async function railTurnGroupOff(page, key) {
-  const icon = page.locator(`#inspectorBody .rail-ico[data-rail-key="${key}"]`);
+/** Opens a group's card (if it is not open) and taps one of its chips: from Everything that narrows to just that subcategory. */
+async function railPick(page, groupKey, subKey) {
+  const icon = page.locator(`#inspectorBody .rail-ico[data-rail-key="${groupKey}"]`);
   if ((await icon.getAttribute("aria-expanded")) !== "true") await icon.click();
-  const toggle = page.locator("#inspectorBody .rail-switch");
-  // A partly shown group first switches fully on; a second press switches it off.
-  if ((await toggle.getAttribute("aria-checked")) !== "true") await toggle.click();
-  await expect(toggle).toHaveAttribute("aria-checked", "true");
-  await toggle.click();
-  await expect(toggle).toHaveAttribute("aria-checked", "false");
+  const chip = page.locator(`#inspectorBody .rail-chip[data-rail-sub="${subKey}"]`);
+  await chip.click();
+  await expect(chip).toHaveAttribute("aria-pressed", "true");
 }
 
 test.describe("A re-tap keeps the view the reader set up", () => {
@@ -255,7 +252,7 @@ test.describe("A re-tap keeps the view the reader set up", () => {
   test("a rail pick stays on a re-tap", async ({ page }) => {
     await setup(page, "/nearby");
     const before = await sortedFilters(page);
-    await railTurnGroupOff(page, "nature");
+    await railPick(page, "food", "pubs");
     const picked = await sortedFilters(page);
     expect(picked, "the rail pick changes the set").not.toBe(before);
 
@@ -328,7 +325,7 @@ test.describe("A re-tap keeps the view the reader set up", () => {
   test("a rail pick on plain Nearby is saved: a reload keeps it", async ({ page }) => {
     await setup(page, "/nearby");
     const before = await sortedFilters(page);
-    await railTurnGroupOff(page, "nature");
+    await railPick(page, "food", "pubs");
     const picked = await sortedFilters(page);
     expect(picked, "the rail pick changes the set").not.toBe(before);
     expect(await savedFilters(page)).toBe(picked);
@@ -391,7 +388,7 @@ test.describe("A re-tap keeps the view the reader set up", () => {
     const savedBefore = await savedRaw(page);
     const urlBefore = page.url();
 
-    await page.locator("#inspectorBody .rail-link--setup").click();
+    await openMapSetup(page);
     await expect(page.locator("#onboardingOverlay")).toBeVisible();
     await page.locator("#onboardingOverlay .onboarding-close").click();
     await expect(page.locator("#onboardingOverlay")).toBeHidden();
@@ -435,8 +432,8 @@ test.describe("A re-tap keeps the view the reader set up", () => {
 test.describe("A Nearby tap on the minimised sheet", () => {
   test("reopens the sheet and refits, keeping the rail pick and the expanded cluster", async ({ page }) => {
     await setup(page, "/nearby");
-    // Food is picked off, which leaves the trees on the map, so a group is still there to expand.
-    await railTurnGroupOff(page, "food");
+    // Trees are picked alone, which leaves many of them on the map, so a group is still there to expand.
+    await railPick(page, "nature", "trees");
     const picked = await page.evaluate(() => [...state.overviewFilters].sort().join(","));
     await page.evaluate(() => {
       const lookup = activeIconLookup();

@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, skipOnboarding, mockCowApi, FIXTURE_TREE, waitForFrames } = require("./helpers");
+const { setup, skipOnboarding, mockCowApi, FIXTURE_TREE, waitForFrames, openMapSetup } = require("./helpers");
 
 // A real pub and a real street from the shipped datasets. "Forest Road" arrives from
 // OpenStreetMap as 164 separate ways, which is exactly the case the results list has to
@@ -310,7 +310,7 @@ test.describe("Searching the map", () => {
   });
 
   test("the map shows only the matching pin for a search, ignoring the active filters", async ({ page }) => {
-    await page.click("#inspectorBody .rail-link--setup");
+    await openMapSetup(page);
     await page.getByRole("button", { name: "Review each category" }).click();
     // Keep only Cows selected, then search for the pub -- a Cows-only map would hide it.
     for (let step = 0; step < 7; step += 1) {

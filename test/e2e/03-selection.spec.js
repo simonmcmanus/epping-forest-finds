@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle, tapCanvasPoint, waitForFrames } = require("./helpers");
+const { setup, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle, tapCanvasPoint, waitForFrames, openMapSetup } = require("./helpers");
 const fs = require("fs");
 const path = require("path");
 
@@ -254,8 +254,8 @@ test.describe("Selection and Inspector", () => {
       await expectFixedHeight();
 
       await page.click("#nearbyToggle");
-      await expect(page.locator("#inspectorBody .rail-link--setup")).toBeVisible();
-      await page.click("#inspectorBody .rail-link--setup");
+      await expect(page.locator("#inspectorBody .rail-strip")).toBeVisible();
+      await openMapSetup(page);
       await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeVisible();
       const setupCard = page.locator(".onboarding-card");
       const setupHeight = await setupCard.evaluate((card) => card.getBoundingClientRect().height);
@@ -348,9 +348,9 @@ test.describe("Selection and Inspector", () => {
     test("inspector tools section is hidden in selected-detail mode", async ({ page }) => {
       // .inspector-tools (count selector, locate button) are hidden when a detail view is shown;
       // the nav row (#searchToggle etc) remains accessible in .inspector-actions, while
-      // the Nearby rail (and its Map setup link) is not part of a selected place at all.
+      // the Nearby rail is not part of a selected place at all.
       await expect(page.locator(".inspector-tools")).toBeHidden();
-      await expect(page.getByRole("button", { name: "Map setup" })).toBeHidden();
+      await expect(page.locator("#inspectorBody .filter-rail")).toHaveCount(0);
     });
 
     test("inspector back button is visible in selected-detail mode", async ({ page }) => {

@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle } = require("./helpers");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, openMapSetup } = require("./helpers");
 
 const FOREST_LOCATION = { latitude: 51.6650, longitude: 0.0450, accuracy: 10 };
 
@@ -30,7 +30,7 @@ test.describe("Secondary screens preserve a consistent map view", () => {
   }
 
   test("Settings and Feedback preserve the same camera fit after Map setup closes", async ({ page }) => {
-    await page.click("#inspectorBody .rail-link--setup");
+    await openMapSetup(page);
     await expect(page.locator("#onboardingOverlay")).toBeVisible();
     await page.getByRole("button", { name: "Close map setup" }).click();
     await expect(page.locator("#onboardingOverlay")).toBeHidden();
@@ -54,7 +54,7 @@ test.describe("Secondary screens preserve a consistent map view", () => {
 
   test("opening Map setup does not change the Nearby camera", async ({ page }) => {
     const before = await readViewport(page);
-    await page.click("#inspectorBody .rail-link--setup");
+    await openMapSetup(page);
     await expect(page.locator("#onboardingOverlay")).toBeVisible();
     await expect(page.locator("#inspectorTitle")).toContainText("Nearby");
     const during = await readViewport(page);
@@ -111,13 +111,14 @@ test.describe("Secondary screens preserve a consistent map view", () => {
 
   test("the walking radius is drawn behind Map setup and Settings, and not on Feedback (the Community screen)", async ({ page }) => {
     const screens = [
-      { toggleId: "#inspectorBody .rail-link--setup", ringDrawn: true },
+      { toggleId: "map-setup", ringDrawn: true },
       { toggleId: "#settingsToggle", ringDrawn: true },
       { toggleId: "#reportToggle", ringDrawn: false },
     ];
     for (const { toggleId, ringDrawn } of screens) {
-      await page.click(toggleId);
-      if (toggleId === "#inspectorBody .rail-link--setup") {
+      if (toggleId === "map-setup") await openMapSetup(page);
+      else await page.click(toggleId);
+      if (toggleId === "map-setup") {
         await expect(page.locator("#onboardingOverlay")).toBeVisible();
         await page.getByRole("button", { name: "Close map setup" }).click();
         await expect(page.locator("#onboardingOverlay")).toBeHidden();

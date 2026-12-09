@@ -147,7 +147,7 @@ test.describe("generated find/nearby pages", () => {
       expect(html).toContain('<a class="rail-chip is-on" href="/nearby/pubs/" aria-current="page">');
       expect(html).toContain('<a class="rail-chip" href="/nearby/cafes/">');
       expect(html).toContain('<h3 id="nearbyResultsHeading">Pubs &amp; bars nearby</h3>');
-      expect(html).toContain('href="/nearby" data-rail-key="all-nearby"');
+      expect(html).not.toContain("all-nearby");
     });
 
     test("the trees category page opens the Nature card with Trees current and links onward to cows", async ({ request }) => {
@@ -235,10 +235,10 @@ test.describe("generated find/nearby pages", () => {
       await context.close();
     });
 
-    test("bare /nearby offers Map setup as a link in the rail once the app boots, and has no Map setup button by the heading", async ({ page }) => {
+    test("bare /nearby has no Map setup link in the rail once the app boots, and no Map setup button by the heading", async ({ page }) => {
       await skipOnboarding(page);
       await gotoAndWaitForMap(page, "/nearby");
-      await expect(page.locator("#inspectorBody .filter-rail").getByRole("button", { name: "Map setup" })).toBeVisible();
+      await expect(page.locator("#inspectorBody .filter-rail").getByRole("button", { name: "Map setup" })).toHaveCount(0);
       await expect(page.locator(".inspector-title-section").getByRole("button", { name: "Map setup" })).toHaveCount(0);
     });
 

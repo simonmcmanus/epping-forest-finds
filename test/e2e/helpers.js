@@ -365,7 +365,21 @@ const transparent = (page) => renderedColor(page, "transparent");
 const RING_RESTING_OPACITY = 0.55;
 const RING_BEYOND_RADIUS_OPACITY = 0.4675;
 
+/**
+ * Opens the full guided Map setup over Nearby, for specs whose subject is the dialog itself. The rail has no
+ * Map setup link (a held group icon opens one category; Settings has the "Map setup" row, both covered in
+ * 71-nearby-category-strip and 05-settings), so these specs start the dialog directly rather than by a control
+ * that is no longer there.
+ */
+async function openMapSetup(page) {
+  await page.evaluate(() => {
+    springInspectorBack({ reframe: false });
+    openFiltersScreen();
+  });
+}
+
 module.exports = {
+  openMapSetup,
   renderedColor,
   token,
   transparent,

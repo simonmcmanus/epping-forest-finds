@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, FIXTURE_TREE, settleMapIconsAndDraw, waitForFrames, waitForUiToSettle, renderedColor, token, transparent } = require("./helpers");
+const { setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, FIXTURE_TREE, settleMapIconsAndDraw, waitForFrames, waitForUiToSettle, renderedColor, token, transparent, openMapSetup } = require("./helpers");
 
 
 const FOREST_LOCATION = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
@@ -163,8 +163,8 @@ test.describe("Overview / Nearby screen", () => {
       await expect(page.locator("#inspectorTitle").last()).toContainText(title);
     }
 
-    // The rail's Map setup link opens a modal, so Nearby stays the current screen while the map setup is in progress.
-    await page.click("#inspectorBody .rail-link--setup");
+    // Map setup opens a modal, so Nearby stays the current screen while the map setup is in progress.
+    await openMapSetup(page);
     await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeVisible();
     await expect(page.locator("#inspectorTitle").last()).toContainText("Nearby");
     await expect(page.locator("#nearbyToggle")).toHaveAttribute("aria-current", "page");
@@ -173,7 +173,7 @@ test.describe("Overview / Nearby screen", () => {
     await page.getByRole("button", { name: "Close map setup" }).click();
     await page.click("#nearbyToggle");
     await expect(page.locator("#nearbyToggle")).toHaveAttribute("aria-current", "page");
-    await expect(page.getByRole("button", { name: "Map setup" })).toBeVisible();
+    await expect(page.locator("#inspectorBody .rail-strip")).toBeVisible();
   });
 
   test("nav press previews clear when released outside, but remain through the tab click", async ({ page }) => {
@@ -322,37 +322,36 @@ test.describe("Overview / Nearby screen", () => {
     });
   });
 
-  test("the Map setup link is in the Nearby rail, a 44px target clear of every icon, and only Nearby shows the rail link", async ({ page }) => {
-    // It only ever changes what Nearby and the map show, so it lives in the rail's meta row rather than as a
-    // fifth nav-bar tab -- see spec-data-rendering.md, "Filters is reached from Nearby, not a nav peer".
-    const setup = page.locator("#inspectorBody .rail-link--setup");
-    await expect(setup).toBeVisible();
-    const box = await setup.boundingBox();
-    expect(box.width).toBeGreaterThanOrEqual(44);
-    expect(box.height).toBeGreaterThanOrEqual(44);
-    const strip = await page.locator("#inspectorBody .rail-strip").boundingBox();
-    expect(box.y, "below the icon strip, so it never overlaps an icon").toBeGreaterThanOrEqual(strip.y + strip.height - 1);
+  test("the Nearby rail at rest is just the one strip row of icons and chevron, and only Nearby shows it", async ({ page }) => {
+    // It only ever changes what Nearby and the map show. Map setup is in Settings and on a held icon, not a rail link.
+    const rail = page.locator("#inspectorBody .filter-rail");
+    await expect(rail).toBeVisible();
+    const heights = await rail.evaluate((nav) => ({
+      nav: nav.getBoundingClientRect().height,
+      strip: nav.querySelector(".rail-strip").getBoundingClientRect().height,
+      kids: Array.from(nav.children, (el) => el.className),
+    }));
+    expect(heights.nav, "the rail is the strip row plus its borders and padding, nothing under it").toBeLessThan(heights.strip + 6);
+    await expect(rail.getByRole("button", { name: /Map setup/ })).toHaveCount(0);
 
     await page.click("#searchToggle");
-    await expect(setup).toBeHidden();
+    await expect(rail).toBeHidden();
     await page.click("#settingsToggle");
-    await expect(setup).toBeHidden();
+    await expect(rail).toBeHidden();
+    await expect(page.getByRole("button", { name: "Map setup" })).toBeVisible();
     await page.click("#reportToggle");
-    await expect(setup).toBeHidden();
+    await expect(rail).toBeHidden();
 
     await page.click("#nearbyToggle");
-    await expect(setup).toBeVisible();
-    await setup.click();
-    await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "What would you like to see?" })).toBeVisible();
+    await expect(rail).toBeVisible();
   });
 
   test("Map setup keeps Nearby and the header controls in place behind the modal", async ({ page }) => {
-    await page.click("#inspectorBody .rail-link--setup");
-    await expect(page.locator("#inspectorBody .rail-link--setup")).toBeVisible();
+    await openMapSetup(page);
+    await expect(page.locator("#inspectorBody .rail-strip")).toBeVisible();
     await expect(page.locator("#inspectorBack")).toBeDisabled();
     await expect(page.locator("#inspectorTitle")).toHaveText("Nearby");
-    await expect(page.locator("#inspectorBody .rail-link--setup")).toBeVisible();
+    await expect(page.locator("#inspectorBody .rail-strip")).toBeVisible();
   });
 
   test("settings button is visible in overview mode", async ({ page }) => {
@@ -572,10 +571,11 @@ test.describe("Overview / Nearby screen", () => {
     });
 
     test("'Use my location' stays on screen across all three, and works from any of them", async ({ page }) => {
-      for (const toggle of ["#inspectorBody .rail-link--setup", "#settingsToggle", "#reportToggle"]) {
-        await page.click(toggle);
+      for (const toggle of ["map-setup", "#settingsToggle", "#reportToggle"]) {
+        if (toggle === "map-setup") await openMapSetup(page);
+        else await page.click(toggle);
         await expect(page.locator("[data-action='reset-nearby-anchor']")).toBeVisible();
-        if (toggle === "#inspectorBody .rail-link--setup") {
+        if (toggle === "map-setup") {
           await page.getByRole("button", { name: "Close map setup" }).click();
           await expect(page.locator("#onboardingOverlay")).toBeHidden();
         }

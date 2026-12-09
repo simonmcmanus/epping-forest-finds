@@ -4,7 +4,7 @@
 // baseline on both projects, so a visible change to any of them shows up as a diff in the PR. The
 // functional behaviour of each screen is covered by its journey spec; these only guard what it looks like.
 const { test, expect } = require("@playwright/test");
-const { setup, skipOnboarding, mockCowApi, mockEventsApi, denyGeolocationUnlessGranted, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle } = require("./helpers");
+const { setup, skipOnboarding, mockCowApi, mockEventsApi, denyGeolocationUnlessGranted, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle, openMapSetup } = require("./helpers");
 
 const FOREST_LOCATION = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
 
@@ -135,7 +135,7 @@ test("snapshot: guided onboarding after non-blocking consent", async ({ page }) 
   await denyGeolocationUnlessGranted(page);
   await page.goto("/nearby");
   await page.locator("#consentBannerAccept").click();
-  await page.locator("#inspectorBody .rail-link--setup").click();
+  await openMapSetup(page);
   await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeVisible();
   for (const step of ["trees", "places", "paths", "roads", "environment", "forest"]) {
     await expect(page.locator(`[data-load-step="${step}"]`)).toHaveClass(/\b(done|error)\b/);
@@ -146,7 +146,7 @@ test("snapshot: guided onboarding after non-blocking consent", async ({ page }) 
 
 test("snapshot: map setup modal over Nearby", async ({ page }) => {
   await setup(page);
-  await page.locator("#inspectorBody .rail-link--setup").click();
+  await openMapSetup(page);
   await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeVisible();
   await waitForUiToSettle(page);
   await expect(page).toHaveScreenshot("map-setup.png", { fullPage: false });
@@ -169,7 +169,7 @@ test("snapshot: map setup modal over Nearby after Not now", async ({ page }) => 
   await page.goto("/nearby");
   await page.locator("#consentBannerDecline").click();
   await expect(page.locator("#consentBanner")).toContainText("Location is off");
-  await page.locator("#inspectorBody .rail-link--setup").click();
+  await openMapSetup(page);
   await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeVisible();
   await expect(page.locator("#consentBanner")).toBeHidden();
   for (const step of ["trees", "places", "paths", "roads", "environment", "forest"]) {
@@ -181,7 +181,7 @@ test("snapshot: map setup modal over Nearby after Not now", async ({ page }) => 
 
 test("snapshot: map setup category step", async ({ page }) => {
   await setup(page);
-  await page.locator("#inspectorBody .rail-link--setup").click();
+  await openMapSetup(page);
   await page.getByRole("button", { name: "Review each category" }).click();
   await expect(page.getByRole("heading", { name: "Nature" })).toBeVisible();
   await waitForUiToSettle(page);
@@ -190,7 +190,7 @@ test("snapshot: map setup category step", async ({ page }) => {
 
 test("snapshot: map setup dense category step", async ({ page }) => {
   await setup(page);
-  await page.locator("#inspectorBody .rail-link--setup").click();
+  await openMapSetup(page);
   await page.getByRole("button", { name: "Review each category" }).click();
   await page.getByRole("button", { name: "Next" }).click();
   await expect(page.getByRole("heading", { name: "Food" })).toBeVisible();
@@ -439,7 +439,7 @@ test.describe("Free-panned map snapshot", () => {
 
 test("snapshot: map setup category step with a chip turned off", async ({ page }) => {
   await setup(page);
-  await page.locator("#inspectorBody .rail-link--setup").click();
+  await openMapSetup(page);
   await page.getByRole("button", { name: "Review each category" }).click();
   await expect(page.getByRole("heading", { name: "Nature" })).toBeVisible();
   const chip = page.locator('.onboarding-chip[data-key="trees"]');

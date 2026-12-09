@@ -5,7 +5,7 @@
 // mocked at the boundary, and nothing here waits with a timer: the recorder below watches the nav from inside
 // the page, frame by frame, and the specs wait on what it saw.
 const { test, expect } = require("@playwright/test");
-const { setup, skipOnboarding, mockCowApi, denyGeolocationUnlessGranted, gotoAndWaitForMap, FIXTURE_TREE, waitForFrames, waitForUiToSettle, settleMapIconsAndDraw } = require("./helpers");
+const { setup, skipOnboarding, mockCowApi, denyGeolocationUnlessGranted, gotoAndWaitForMap, FIXTURE_TREE, waitForFrames, waitForUiToSettle, settleMapIconsAndDraw, openMapSetup } = require("./helpers");
 
 const OVERLAY = "**/api/community/overlay**";
 const ME = "**/api/auth/me";
@@ -563,7 +563,7 @@ test.describe("Community tab face and points total", () => {
       await expect(page.locator(".community-check-place")).toBeVisible();
       await check("a place");
       await page.click("#nearbyToggle");
-      await page.locator("#inspectorBody .rail-link--setup").click();
+      await openMapSetup(page);
       await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeVisible();
       await check("Filters (the map setup dialog)", { dialog: true });
       await page.getByRole("button", { name: "Close map setup" }).click();

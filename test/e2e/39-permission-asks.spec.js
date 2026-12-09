@@ -159,7 +159,7 @@ test.describe("first-run onboarding", () => {
     await expect(page.locator("#consentBannerTitle")).toHaveText("Choose what you see");
     await expect(card).toContainText("blocked for this site");
     await expect(card).toContainText("High Beach");
-    await expect(card).toContainText("Tap Map setup below");
+    await expect(card).toContainText("Tap a category below");
     await expect(page.locator("#consentBannerMapSetupArrow")).toBeVisible();
     await expect(card.getByRole("button", { name: "Enable location & cookies" })).toHaveCount(0);
     await card.getByRole("button", { name: "Dismiss map setup hint" }).click();
