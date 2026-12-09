@@ -1107,7 +1107,7 @@ function patchOverviewBody(html, keep = null, { motion = true } = {}) {
   const list = body.querySelector(".nearest-list");
   if (!list) {
     Array.from(body.children).filter((node) => node !== oldRail && node !== keep)
-      .forEach((node) => node.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: "ease-out" }));
+      .forEach((node) => node.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: "ease-out", fill: "backwards" }));
     return true;
   }
   mergeNearestList(list, oldItems, keyOf);
@@ -1226,7 +1226,7 @@ function syncRailBadge(icon, next, motion) {
   if (!oldBadge) {
     const badge = newBadge.cloneNode(true);
     disc.appendChild(badge);
-    if (motion) badge.animate([{ opacity: 0, transform: "scale(0.4)" }, { opacity: 1, transform: "none" }], { duration: 200, easing: RAIL_EASE });
+    if (motion) badge.animate([{ opacity: 0, transform: "scale(0.4)" }, { opacity: 1, transform: "none" }], { duration: 200, easing: RAIL_EASE, fill: "backwards" });
     return;
   }
   if (!newBadge) {
@@ -1248,7 +1248,7 @@ function syncRailBadge(icon, next, motion) {
     oldBadge.appendChild(ghost);
     ghost.animate([{ transform: "none", opacity: 1 }, { transform: "translateY(-70%)", opacity: 0 }], { duration: 200, easing: RAIL_EASE })
       .finished.then(() => ghost.remove(), () => ghost.remove());
-    value.animate([{ transform: "translateY(70%)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 200, easing: RAIL_EASE });
+    value.animate([{ transform: "translateY(70%)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 200, easing: RAIL_EASE, fill: "backwards" });
   }
   value.textContent = text;
 }
@@ -1333,7 +1333,7 @@ function syncRailPeek(nav, fresh, { animate }) {
   }
   if (!animate || reduced) {
     applyRailPeekState(card, next);
-    if (animate && toKey) card.animate([{ opacity: 0 }, { opacity: 1 }], { duration: RAIL_FADE_MS, easing: "ease-out" });
+    if (animate && toKey) card.animate([{ opacity: 0 }, { opacity: 1 }], { duration: RAIL_FADE_MS, easing: "ease-out", fill: "backwards" });
     return;
   }
 
@@ -1517,7 +1517,7 @@ function syncRailFold(nav, fresh, { animate }) {
   if (!folding || !motion) applyRailPeekState(card, next);
   if (!folding) card.inert = false;
   if (!motion) {
-    if (!folding && animate) icons.querySelectorAll(".rail-ico").forEach((icon) => icon.animate([{ opacity: 0 }, { opacity: 1 }], { duration: RAIL_FADE_MS, easing: "ease-out" }));
+    if (!folding && animate) icons.querySelectorAll(".rail-ico").forEach((icon) => icon.animate([{ opacity: 0 }, { opacity: 1 }], { duration: RAIL_FADE_MS, easing: "ease-out", fill: "backwards" }));
     return;
   }
 
@@ -1618,7 +1618,7 @@ function mergeNearestList(list, oldItems, keyOf) {
       return;
     }
     const dy = was - el.getBoundingClientRect().top;
-    if (Math.abs(dy) > 0.5) el.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration: 220, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" });
+    if (Math.abs(dy) > 0.5) el.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration: 220, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)", fill: "backwards" });
   });
 }
 
