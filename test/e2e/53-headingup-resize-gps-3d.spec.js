@@ -4,6 +4,7 @@
 const { test, expect } = require("@playwright/test");
 const { setup, waitForUiToSettle, waitForFrames } = require("./helpers");
 
+const wrap180 = (d) => ((d % 360) + 540) % 360 - 180;
 const FOREST_LOCATION = { latitude: 51.6538, longitude: 0.0400, accuracy: 10 };
 
 test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
@@ -196,7 +197,16 @@ test("losing the compass heading eases the map back to north-up instead of snapp
   const shown = expectSmoothTurn(frames, "heading lost", 130);
   expect(new Set(shown.map((h) => Math.round(h))).size, "it passes through several intermediate headings").toBeGreaterThan(5);
   for (let i = 1; i < shown.length; i += 1) expect(shown[i], "the turn back never doubles back").toBeLessThanOrEqual(shown[i - 1] + 0.01);
-  expect(shown[shown.length - 1], "lands on north").toBeLessThan(2);
+  // The last drawn heading is the frame before landing (its heading is null). A starved frame can leave it several
+  // degrees from north, but no further than the ease could still cover (smootherstep: at most 1.875 of the turn per
+  // ease length) over the measured gap to the landing frame, plus two frames of slack.
+  const lastDrawn = frames.filter((f) => Number.isFinite(f.heading)).pop();
+  const landing = frames.find((f) => f.t > lastDrawn.t && !Number.isFinite(f.heading));
+  expect(landing, "a landing frame was sampled").toBeTruthy();
+  const turn = Math.abs(wrap180(lastDrawn.ease ? lastDrawn.ease.from : 130));
+  const duration = lastDrawn.ease ? lastDrawn.ease.duration : 1;
+  const left = Math.abs(wrap180(lastDrawn.heading));
+  expect(left, "lands on north: no early landing with a jump").toBeLessThanOrEqual(1.875 * turn * (landing.t - lastDrawn.t + 32) / duration + 1);
   const eased = frames.filter((f) => Number.isFinite(f.heading) && f.easing && f.live == null);
   expect(eased.length, "the map was drawn easing out").toBeGreaterThan(3);
   for (const f of eased) {
@@ -961,7 +971,6 @@ const stopChromeTrace = (page) => page.evaluate(() => {
   return window.__chrome;
 });
 
-const wrap180 = (d) => ((d % 360) + 540) % 360 - 180;
 
 /** The arrow stays on the same bearing relative to the drawn map: angle + drawn heading is the north-up bearing. */
 function expectArrowFollowsMap(frames, key, label) {
