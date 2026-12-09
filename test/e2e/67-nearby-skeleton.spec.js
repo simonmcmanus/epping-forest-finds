@@ -268,6 +268,24 @@ test.describe("Nearby loading hold", () => {
     expect(after.scrollTop).toBe(before.scrollTop);
   });
 
+  test("the skeleton's seven icon cells and chevron cell sit where the real strip's icons and chevron land", async ({ page }) => {
+    await prepare(page);
+    await page.goto("/app.html");
+    await freezeAtPendingLocation(page);
+    await expect(page.locator(".nearby-skel-row").first()).toBeVisible();
+    const centres = (selector) => page.evaluate((sel) => Array.from(document.querySelectorAll(sel), (el) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, w: r.width, h: r.height }; }), selector);
+    const before = await centres(".nearby-skel-strip .nearby-skel-cell");
+    await fix(page);
+    await advanceUntil(page, () => rowsVisible(page));
+    const after = await centres(".filter-rail .rail-strip .rail-ico, .filter-rail .rail-strip .rail-fold");
+    expect(before).toHaveLength(8);
+    expect(after).toHaveLength(8);
+    before.forEach((cell, index) => {
+      expect(Math.abs(cell.x - after[index].x), `cell ${index} centre`).toBeLessThanOrEqual(1.5);
+      expect(Math.abs(cell.w - after[index].w), `cell ${index} width`).toBeLessThanOrEqual(1.5);
+    });
+  });
+
   test("snapshot: Nearby, loading skeleton", async ({ page }) => {
     await prepare(page);
     await page.goto("/app.html");
