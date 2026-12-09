@@ -114,6 +114,10 @@ test.describe("Nearby filter rail", () => {
       await page.goto("/nearby/food/");
       await expect(page.locator("#inspectorBody .filter-rail .rail-fold")).toBeVisible();
       await expect(page.locator("#inspectorBody .rail-peek:not([hidden])")).toBeVisible();
+      // The first visit's permission card makes the sheet shorter (a third of the screen) while it is up, and the
+      // no-JavaScript page never has it: put the booted sheet at the same footprint before comparing edges.
+      await page.evaluate(() => { const card = document.getElementById("consentBanner"); if (card) card.hidden = true; });
+      await waitForUiToSettle(page);
       const geometry = (p) => p.evaluate(() => {
         const e = (selector) => { const r = document.querySelector(selector).getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, width: r.width, height: r.height }; };
         const ticks = Array.from(document.querySelectorAll("#inspectorBody .rail-chip"), (chipEl) => {

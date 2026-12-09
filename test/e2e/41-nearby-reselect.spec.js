@@ -106,6 +106,15 @@ async function readCamera(page) {
   }));
 }
 
+// The Nearby ring fit at the sheet's settled footprint. setup() closes the first-visit card, which grows the sheet
+// from a third to half the screen after the boot fit was made for the shorter one, so the first-boot camera is not
+// the fit a later Nearby tap lands on: ask the app for its fit once the sheet has landed.
+async function settledRingFit(page) {
+  await waitForUiToSettle(page);
+  await page.evaluate(() => goToInitialView());
+  return readCamera(page);
+}
+
 function expectSameCamera(actual, expected, label) {
   const tolerance = 0.5;
   for (const key of ["scale", "tx", "ty"]) {
@@ -140,7 +149,7 @@ async function turnCompass(page, fromDeg, toDeg, frames = 60) {
 test.describe("Nearby camera returns to the Nearby ring fit", () => {
   test("tapping Nearby on plain Nearby returns a zoomed-out map to the Nearby ring fit", async ({ page }) => {
     await setup(page, "/nearby");
-    const ringFit = await readCamera(page);
+    const ringFit = await settledRingFit(page);
 
     // The map has been left zoomed out (for example by a pinch that was never undone).
     await page.evaluate(() => {
@@ -157,7 +166,7 @@ test.describe("Nearby camera returns to the Nearby ring fit", () => {
 
   test("tapping Nearby after Map setup closes returns a map zoomed out since then to the Nearby ring fit", async ({ page }) => {
     await setup(page, "/nearby");
-    const ringFit = await readCamera(page);
+    const ringFit = await settledRingFit(page);
 
     await openMapSetup(page);
     await expect(page.locator("#onboardingOverlay")).toBeVisible();

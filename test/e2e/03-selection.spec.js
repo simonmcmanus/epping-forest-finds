@@ -223,6 +223,9 @@ test.describe("Selection and Inspector", () => {
 
     test("expanded inspector keeps the same height across navigation and screen changes", async ({ page }) => {
       const panelHeight = () => page.evaluate(() => document.getElementById("inspector").getBoundingClientRect().height);
+      // setup() closes the first-visit card, which grows the sheet from a third to half the screen over a transition:
+      // measure the footprint once it has landed.
+      await waitForUiToSettle(page);
       const expectedHeight = await panelHeight();
       const panelGeometry = await page.evaluate(() => {
         const panel = document.getElementById("inspector").getBoundingClientRect();

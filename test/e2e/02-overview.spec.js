@@ -627,9 +627,17 @@ test.describe("Overview / Nearby screen", () => {
     // fitted the nearby item cluster, so the camera chased whichever matches happened to be
     // nearest: zoomed in past the ring and clipped it when they were clustered close, zoomed
     // out past it when one sat near the edge.
-    async function measureRing(page) {
+    // setup() closes the first-visit card, which grows the sheet from a third to half the screen after the boot fit
+    // was made for the shorter one. Wait for the sheet to land and take the Nearby fit the app makes for it.
+    async function settleOnNearbyFit(page) {
       await page.waitForFunction(() => Boolean(state.userLocation));
       await waitForUiToSettle(page);
+      await page.evaluate(() => goToInitialView());
+      await waitForUiToSettle(page);
+    }
+
+    async function measureRing(page) {
+      await settleOnNearbyFit(page);
       return page.evaluate(() => {
         stopViewportAnimation();
         const rect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
@@ -672,8 +680,7 @@ test.describe("Overview / Nearby screen", () => {
     test("on a portrait phone with the sheet open, the walking-radius circle sits on the map's bottom edge with a label strip above", async ({ page }) => {
       await page.setViewportSize({ width: 390, height: 844 });
       await setup(page);
-      await page.waitForFunction(() => Boolean(state.userLocation));
-      await waitForUiToSettle(page);
+      await settleOnNearbyFit(page);
 
       const edges = await page.evaluate(() => {
         stopViewportAnimation();

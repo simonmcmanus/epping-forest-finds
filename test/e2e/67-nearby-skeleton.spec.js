@@ -260,6 +260,13 @@ test.describe("Nearby loading hold", () => {
     const before = await measure(".nearby-skel-rail", ".nearby-skel-row");
     await fix(page);
     await advanceUntil(page, () => rowsVisible(page));
+    // A first-visit card that lands with the list (the 3D-view offer) makes the sheet a third of the screen while
+    // it is up, which moves every edge and is nothing to do with the skeleton: judge the swap at the same footprint.
+    await page.evaluate(async () => {
+      const card = document.getElementById("consentBanner");
+      if (card) card.hidden = true;
+      await Promise.all(document.getAnimations().map((anim) => anim.finished.catch(() => {})));
+    });
     const after = await measure(".filter-rail", ".nearest-item");
     for (const part of ["heading", "rail", "row"]) {
       expect(Math.abs(before[part].top - after[part].top), `${part} top`).toBeLessThanOrEqual(4);
