@@ -844,6 +844,38 @@ test.describe("Nearby category strip motion", () => {
     expect(Math.abs(step.delta), "the list stays where the reader saw it at the moment of the tap").toBeLessThan(4);
   });
 
+  /** Where the list is at the instant of an action, before and after it in one task (no frame between): a move starts from where the reader sees it. */
+  async function listJumpAtTap(page, act) {
+    return page.evaluate((source) => {
+      const scroller = document.querySelector(".inspector-scroll");
+      const top = () => document.querySelector("#inspectorBody .nearest-list").getBoundingClientRect().top;
+      const before = top();
+      const scrolled = scroller.scrollTop;
+      (0, eval)(source)();
+      return { delta: top() - before, scrolled, scrolledAfter: scroller.scrollTop };
+    }, `(() => () => { ${act} })()`);
+  }
+
+  // A card open keeps the list's scroll under the close threshold (scrolling on purpose past it closes the card), so
+  // closing and folding are judged from a small scroll; opening from a well-scrolled sheet is the large one.
+  for (const [label, prepare, act, direction, scrollBy] of [
+    ["opening a card", async () => {}, 'document.querySelector(\'#inspectorBody .rail-ico[data-rail-key="food"]\').click();', 1, 150],
+    ["closing a card", async (page) => { await icon(page, "food").click(); await waitForUiToSettle(page); }, 'document.querySelector(\'#inspectorBody .rail-ico[data-rail-key="food"]\').click();', -1, 30],
+    ["folding the rail with a card open", async (page) => { await icon(page, "food").click(); await waitForUiToSettle(page); }, 'document.querySelector("#inspectorBody .rail-fold").click();', -1, 30],
+  ]) {
+    test(`${label} from a scrolled sheet starts the list where it was: scroll anchoring does not double the offset`, async ({ page }) => {
+      await prepare(page);
+      await page.evaluate((by) => { document.querySelector(".inspector-scroll").scrollTop = by; }, scrollBy);
+      await waitForUiToSettle(page);
+      const scrolled = await page.evaluate(() => document.querySelector(".inspector-scroll").scrollTop);
+      expect(scrolled, "the sheet really is scrolled").toBeGreaterThan(scrollBy - 5);
+      if (direction < 0) await expect(card(page)).toBeVisible();
+      const jump = await listJumpAtTap(page, act);
+      expect(Math.abs(jump.delta), `the list does not jump at the tap (scrollTop ${jump.scrolled} -> ${jump.scrolledAfter})`).toBeLessThan(4);
+      await page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length === 0);
+    });
+  }
+
   test("a resize during the card's move leaves the open-icon indicator centred on its icon after it settles", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 800 });
     await waitForUiToSettle(page);

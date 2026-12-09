@@ -433,6 +433,10 @@
      the scroller's layers rather than painting over its scrollbar -- on iOS the rail covered the
      overlay thumb as it passed through the rail's band. */
   isolation: isolate;
+  /* The rail's card and fold moves put the layout in its final state at once and hide the difference with a
+     translate on everything after the rail; the browser also moving the scroll offset to keep an anchor still would
+     count that difference twice (a card opened from a scrolled sheet jumped the list by the card's height). */
+  overflow-anchor: none;
   /* No rubber-band past the top or bottom of the sheet's list. The bounce is what uncovers the
      white panel above the heading (see the title band below); browsers that honour this stop it
      at the edge, and the band remains as the fallback for the ones that do not. */
