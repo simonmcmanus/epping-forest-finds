@@ -116,16 +116,24 @@ if (require.main === module) {
     process.exit(2);
   }
   // JSON-lines: one compact check-run object per line (gh api --paginate --jq '.check_runs[] | @json').
-  const runs = fs.readFileSync(file, 'utf8')
-    .split('\n').filter(line => line.trim()).map(line => JSON.parse(line));
   let result;
+  let runs;
   try {
-    const names = requiredChecksFromCi(fs.readFileSync(process.argv[3] || CI_YML, 'utf8'));
-    result = evaluateReadyGate(runs, names);
+    runs = fs.readFileSync(file, 'utf8')
+      .split('\n').filter(line => line.trim()).map(line => JSON.parse(line));
   } catch (err) {
-    // Fail closed: a blocker (not a crash) so the workflow returns the PR to draft with the reason.
-    // Deliberately not shaped like "<name> is <status>", so the workflow judges it immediately.
-    result = {ok: false, blockers: [`ready-gate could not read the required checks from ci.yml: ${err.message}`]};
+    // Fail closed, as below: exiting non-zero would leave the PR ready under `set -euo pipefail`.
+    result = {ok: false, blockers: [`ready-gate could not read the check runs: ${err.message}`]};
+  }
+  if (!result) {
+    try {
+      const names = requiredChecksFromCi(fs.readFileSync(process.argv[3] || CI_YML, 'utf8'));
+      result = evaluateReadyGate(runs, names);
+    } catch (err) {
+      // Fail closed: a blocker (not a crash) so the workflow returns the PR to draft with the reason.
+      // Deliberately not shaped like "<name> is <status>", so the workflow judges it immediately.
+      result = {ok: false, blockers: [`ready-gate could not read the required checks from ci.yml: ${err.message}`]};
+    }
   }
   console.log(JSON.stringify(result));
 }

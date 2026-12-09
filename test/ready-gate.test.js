@@ -249,3 +249,13 @@ test('CLI fails closed with a blocker when ci.yml cannot be read for required ch
   assert.match(out.blockers[0], /^ready-gate could not read the required checks from ci\.yml: /);
   assert.doesNotMatch(out.blockers[0], / is (missing|queued|in_progress|waiting|requested|pending)$/);
 });
+
+test('CLI fails closed with a blocker when the check runs file is malformed', () => {
+  const res = runCli(jsonLines() + '{not json\n');
+  assert.equal(res.status, 0, res.stderr);
+  const out = JSON.parse(res.stdout);
+  assert.equal(out.ok, false);
+  assert.equal(out.blockers.length, 1);
+  assert.match(out.blockers[0], /^ready-gate could not read the check runs: /);
+  assert.doesNotMatch(out.blockers[0], / is (missing|queued|in_progress|waiting|requested|pending)$/);
+});
