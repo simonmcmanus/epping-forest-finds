@@ -326,16 +326,40 @@ function tiltRotatedHeadingOffset(worldPoint) {
 // tilt engages and sitting there for nearly the whole active-tilt range. Because the ramp's
 // lower bound is exactly TILT_BETA_THRESHOLD (where tiltActive() itself flips), influence
 // is already 0 right as tilt deactivates, so leaving 3D still eases smoothly with no jump.
+// The collapse's relax factor while the heading exit eases, remembered so a heading that returns mid-ease can
+// blend back up from where the exit left it (TILT_INFLUENCE_RETURN_MS) instead of stepping to full strength.
+const TILT_INFLUENCE_RETURN_MS = 400;
+let _tiltExitFactor = null;
+let _tiltReturnBlend = null;
+
 function tiltInfluence() {
-  if (!state.map3dEnabled || !headingUpRendered()) return 0;
+  if (!state.map3dEnabled || !headingUpRendered()) {
+    _tiltExitFactor = null;
+    _tiltReturnBlend = null;
+    return 0;
+  }
   const ramp = clamp((state.tiltBetaSmoothed - TILT_BETA_THRESHOLD) / (TILT_BETA_MAX - TILT_BETA_THRESHOLD), 0, 1);
+  const now = performance.now();
   // While the map eases back to north-up after the heading was lost, the collapse relaxes in step with that
   // ease (1 - e) instead of switching off in the single frame the ease lands, which would pop every pin behind
   // the user to full size while the phone is still raised.
   if (headingUpEasingOut()) {
     const anim = state.headingUpEntryAnim;
-    const progress = clamp((performance.now() - anim.startTime) / anim.duration, 0, 1);
-    return ramp * (1 - headingUpEntryEase(progress));
+    const progress = clamp((now - anim.startTime) / anim.duration, 0, 1);
+    _tiltExitFactor = 1 - headingUpEntryEase(progress);
+    _tiltReturnBlend = null;
+    return ramp * _tiltExitFactor;
+  }
+  // The heading came back mid-ease: carry on from the factor the exit had reached up to full strength.
+  if (_tiltExitFactor != null) {
+    if (_tiltExitFactor < 1) _tiltReturnBlend = { from: _tiltExitFactor, startTime: now };
+    _tiltExitFactor = null;
+  }
+  if (_tiltReturnBlend) {
+    const t = clamp((now - _tiltReturnBlend.startTime) / TILT_INFLUENCE_RETURN_MS, 0, 1);
+    const factor = _tiltReturnBlend.from + (1 - _tiltReturnBlend.from) * headingUpEntryEase(t);
+    if (t >= 1) _tiltReturnBlend = null;
+    return ramp * factor;
   }
   return ramp;
 }

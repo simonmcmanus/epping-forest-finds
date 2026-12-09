@@ -1035,4 +1035,66 @@ test.describe("3D tilt pins when the compass heading is lost", () => {
       expect(scales[i]).toBeLessThanOrEqual(1 + 1e-6);
     }
   });
+
+  test("pins behind the user do not collapse in one frame when the heading returns mid-way through the exit ease", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await gotoAndWaitForMap(page);
+    await page.evaluate(() => {
+      state.map3dEnabled = true;
+      const gate = document.getElementById("locationGate");
+      if (gate && !gate.hidden) gate.hidden = true;
+    });
+    await expect.poll(() => page.evaluate(() => Boolean(state.userLocation?.point))).toBe(true);
+    await tiltTo(page, 80);
+    const result = await page.evaluate(async () => {
+      state.compassHeadingTarget = 120;
+      state.compassHeading = 120;
+      state.renderedNavigationHeading = 120;
+      state.compassLastEventAt = performance.now();
+      stopViewportAnimation();
+      alignHeadingUpNavigationViewport({ force: true });
+      draw();
+      const point = () => cameraOriginPoint() || state.userLocation.point;
+      const nextFrame = () => new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+      const held = tiltPinScale(point());
+      state.tiltBetaTarget = 80;
+      dropCompassHeading();
+      const anim = state.headingUpEntryAnim;
+      const exiting = anim != null && anim.exit === true;
+      // Stretch the exit so a frame is a small slice of it and any step at the return stands out.
+      if (anim != null) anim.duration = 6000;
+      const scales = [];
+      // Ease until the exit is about half way, then bring the heading back.
+      const started = performance.now();
+      while (state.headingUpEntryAnim === anim && (performance.now() - anim.startTime) / anim.duration < 0.5 && performance.now() - started < 5000) {
+        scales.push(tiltPinScale(point()));
+        await nextFrame();
+      }
+      const midExit = state.headingUpEntryAnim === anim;
+      const beforeReturn = tiltPinScale(point());
+      state.compassHeadingTarget = 120;
+      state.compassHeading = 120;
+      state.compassLastEventAt = performance.now();
+      alignHeadingUpNavigationViewport({ force: true });
+      draw();
+      scales.push(tiltPinScale(point()));
+      const settleStart = performance.now();
+      while (scales.length < 400 && performance.now() - settleStart < 3000 && (state.headingUpEntryAnim != null || performance.now() - settleStart < 500)) {
+        await nextFrame();
+        scales.push(tiltPinScale(point()));
+      }
+      return { held, exiting, midExit, beforeReturn, scales };
+    });
+    expect(result.exiting, "the heading exit eases rather than snapping").toBe(true);
+    expect(result.midExit, "the heading returned while the exit ease was still running").toBe(true);
+    expect(result.held, "pins are collapsed while the heading is held at full tilt").toBeLessThan(0.95);
+    let worst = 0;
+    for (let i = 1; i < result.scales.length; i += 1) worst = Math.max(worst, Math.abs(result.scales[i] - result.scales[i - 1]));
+    // Frames on a loaded machine are coarse, so the step is judged against the whole gap the pins would
+    // otherwise have snapped across (from where the exit had relaxed them back to fully collapsed).
+    const gap = result.beforeReturn - result.held;
+    expect(gap, "the exit had relaxed the pins part of the way when the heading returned").toBeGreaterThan(0.05);
+    expect(worst, `largest single-frame step in pin scale across the return was ${worst.toFixed(3)} of a ${gap.toFixed(3)} gap`).toBeLessThan(gap * 0.75);
+  });
 });
