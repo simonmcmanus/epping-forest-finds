@@ -3588,7 +3588,11 @@ function overviewCategoryContentHtml(content, headingExtraHtml = "") {
   // With no category heading to hold it, the walking-radius chip leads the list instead.
   if (!categoryLabel) return `${headingExtraHtml}${content}`;
   const heading = `${categoryLabel} nearby`;
-  return `<section class="nearby-category-results" aria-labelledby="nearbyResultsHeading"><h3 id="nearbyResultsHeading">${escapeHtml(heading)} ${headingExtraHtml}</h3>${content}</section>`;
+  // The extra (the walking-radius chip) sits beside the heading, not in it, so it is not part of the
+  // heading's text or the section's accessible name.
+  const headingHtml = `<h3 id="nearbyResultsHeading">${escapeHtml(heading)}</h3>`;
+  const headRow = headingExtraHtml ? `<div class="nearby-category-heading-row">${headingHtml}${headingExtraHtml}</div>` : headingHtml;
+  return `<section class="nearby-category-results" aria-labelledby="nearbyResultsHeading">${headRow}${content}</section>`;
 }
 
 // Shown only while a remembered place is being kept because a place data file failed to load: Nearby is

@@ -1824,11 +1824,23 @@ textarea.report-textarea {
   border-color: #245d3e;
 }
 
+.nearby-category-heading-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0 0 8px;
+}
+
 .nearby-category-results h3 {
   margin: 0 0 8px;
   color: var(--ink);
   font-size: 1.08rem;
   line-height: 1.2;
+}
+
+.nearby-category-results .nearby-category-heading-row h3 {
+  margin: 0;
 }
 
 .verified-note {
