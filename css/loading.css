@@ -314,21 +314,28 @@ body:has(.onboarding-overlay:not([hidden])) .consent-banner {
 .consent-banner {
   max-height: calc(100vh - 24px - env(safe-area-inset-top, 0px));
   max-height: calc(100dvh - 24px - env(safe-area-inset-top, 0px));
+  overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 
 .consent-banner.onboarding-invite #consentBannerDecline {
-  top: 0;
-  right: 0;
-  /* Moves the glyph back to where the overhanging box had it (7px from the top, 10px from the right). */
-  padding: 0 0 6.8px 13.3px;
+  /* Inset 7px so the 5px focus ring (3px outline + 2px offset) and the hover tilt/grow stay inside the
+     card's padding box instead of being clipped or adding sideways scroll. */
+  top: 7px;
+  right: 7px;
+  /* Keeps the glyph where the overhanging box had it (7px from the top, 10px from the right). */
+  padding: 0 0 21px 25.3px;
 }
 
-.consent-banner.onboarding-invite #consentBannerDecline:hover,
-.consent-banner.onboarding-invite #consentBannerDecline:focus-visible {
+.consent-banner.onboarding-invite #consentBannerDecline:hover {
   color: var(--ink);
   transform: rotate(9deg) scale(1.12);
+}
+
+/* The keyboard focus ring is the cue; no tilt, so the ring stays square and inside the card. */
+.consent-banner.onboarding-invite #consentBannerDecline:focus-visible {
+  color: var(--ink);
 }
 
 .consent-banner-map-setup-arrow {

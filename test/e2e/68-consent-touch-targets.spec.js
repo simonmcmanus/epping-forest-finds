@@ -139,6 +139,43 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 360, height: 640 }
     const controls = await expectTargets(page, "map-setup");
     expect(controls.find((c) => c.id === "consentBannerDecline")).toBeTruthy();
   });
+
+    test(`map-setup close control's keyboard focus ring is not clipped by the card on a ${label} phone`, async ({ page }) => {
+      await openConsentCard(page);
+      await page.locator("#consentBannerAccept").click();
+      await expect(page.locator("#consentBannerTitle")).toHaveText("Choose what you see");
+      await settleAnimations(page);
+      for (let i = 0; i < 120 && !(await page.evaluate(() => document.activeElement?.id === "consentBannerDecline")); i += 1) {
+        await page.keyboard.press("Tab");
+      }
+      await expect(page.locator("#consentBannerDecline")).toBeFocused();
+      await settleAnimations(page);
+      const m = await page.locator("#consentBanner").evaluate((card) => {
+        const b = card.querySelector("#consentBannerDecline");
+        const cs = getComputedStyle(b);
+        const reach = parseFloat(cs.outlineWidth) + parseFloat(cs.outlineOffset);
+        const r = b.getBoundingClientRect(), c = card.getBoundingClientRect();
+        const inner = { top: c.top + card.clientTop, left: c.left + card.clientLeft, right: c.left + card.clientLeft + card.clientWidth };
+        return { ring: cs.outlineStyle !== "none" && reach > 0, top: r.top - reach - inner.top, right: inner.right - (r.right + reach), left: r.left - reach - inner.left, scrolls: card.scrollWidth > card.clientWidth };
+      });
+      expect(m.ring).toBe(true);
+      expect(m.top, "focus ring top edge inside the card").toBeGreaterThanOrEqual(0);
+      expect(m.right, "focus ring right edge inside the card").toBeGreaterThanOrEqual(0);
+      expect(m.left, "focus ring left edge inside the card").toBeGreaterThanOrEqual(0);
+      expect(m.scrolls, "card scrolls sideways while the close control is focused").toBe(false);
+    });
+
+    test(`hovering the map-setup close control never makes the card scroll sideways on a ${label} phone`, async ({ page }) => {
+      await openConsentCard(page);
+      await page.locator("#consentBannerAccept").click();
+      await expect(page.locator("#consentBannerTitle")).toHaveText("Choose what you see");
+      await settleAnimations(page);
+      await page.locator("#consentBannerDecline").hover();
+      // Let the hover transform finish.
+      await page.waitForTimeout(400);
+      const scrolls = await page.locator("#consentBanner").evaluate((card) => card.scrollWidth > card.clientWidth);
+      expect(scrolls, "card scrolls sideways while the close control is hovered").toBe(false);
+    });
   });
 }
 
