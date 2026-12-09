@@ -19,8 +19,9 @@ const rail = (page) => page.locator("#inspectorBody .filter-rail");
 const icon = (page, key) => page.locator(`#inspectorBody .rail-ico[data-rail-key="${key}"]`);
 const card = (page) => page.locator("#inspectorBody .rail-peek:not([hidden])");
 const chip = (page, key) => page.locator(`#inspectorBody .rail-chip[data-rail-sub="${key}"]`);
-const groupSwitch = (page) => page.locator("#inspectorBody .rail-switch");
-const everything = (page) => page.locator('#inspectorBody .rail-link--all[data-rail-key="all-nearby"]');
+const peekCount = (page) => page.locator("#inspectorBody .rail-peek-count");
+/** Everything has no control: it is the state where no icon is on and the card's count says so. */
+const isEverything = async (page) => expect(page.locator("#inspectorBody .rail-ico.is-on")).toHaveCount(0);
 const cardCount = (page) => page.locator("#inspectorBody .rail-peek-count");
 const savedFilters = (page) => page.evaluate(() => loadStoredOverviewFilters().slice().sort());
 
@@ -32,7 +33,7 @@ async function seedFilters(page, filters) {
   }, filters);
 }
 
-/** Starts from the show-everything view, so the first chip or switch press is the first narrowing. */
+/** Starts from the show-everything view, so the first chip press is the first narrowing. */
 async function showAll(page) {
   await setup(page, "/nearby?filters=false");
   await expect(rail(page)).toBeVisible();
@@ -56,7 +57,7 @@ test.describe("Nearby category strip", () => {
     await expect(rail(page)).toBeVisible();
   });
 
-  test("seven group icons fit a 340px-wide sheet without sideways scroll, each a 44px target clear of Everything", async ({ page }) => {
+  test("seven group icons and the fold chevron fit a 340px-wide sheet in one row without sideways scroll", async ({ page }) => {
     // The sheet sits 10px in from each edge of the phone.
     await page.setViewportSize({ width: 360, height: 800 });
     await waitForUiToSettle(page);
@@ -64,31 +65,42 @@ test.describe("Nearby category strip", () => {
     const layout = await page.evaluate(() => {
       const strip = document.querySelector("#inspectorBody .rail-strip");
       const box = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }; };
-      const stripBox = box(strip);
       return {
         scrolls: strip.scrollWidth > strip.clientWidth,
         icons: Array.from(strip.querySelectorAll(".rail-ico"), box),
-        stripBox,
-        everything: box(document.querySelector("#inspectorBody .rail-link--all")),
+        fold: box(strip.querySelector(".rail-fold")),
+        stripBox: box(strip),
+        railBox: box(strip.closest(".filter-rail")),
       };
     });
     expect(layout.icons).toHaveLength(7);
     expect(layout.scrolls, "the strip does not scroll sideways").toBe(false);
-    for (const target of layout.icons) {
-      expect(target.width).toBeGreaterThanOrEqual(44);
-      expect(target.height).toBeGreaterThanOrEqual(44);
+    const all = [...layout.icons, layout.fold];
+    for (const target of all) {
+      expect(target.height, "every target is at least 44px tall").toBeGreaterThanOrEqual(44);
       expect(target.left).toBeGreaterThanOrEqual(layout.stripBox.left - 0.5);
       expect(target.right).toBeLessThanOrEqual(layout.stripBox.right + 0.5);
-      expect(target.top, "all seven share one row").toBeCloseTo(layout.icons[0].top, 0);
-      const overlaps = target.left < layout.everything.right && target.right > layout.everything.left
-        && target.top < layout.everything.bottom && target.bottom > layout.everything.top;
-      expect(overlaps, "Everything never overlaps an icon target").toBe(false);
+      expect(target.top, "icons and chevron share one row").toBeCloseTo(all[0].top, 0);
     }
-    expect(layout.everything.height).toBeGreaterThanOrEqual(40);
-    expect(layout.everything.width).toBeGreaterThanOrEqual(44);
+    // The documented deviation from the 44px-wide target (spec-data-rendering.md): icons at least 40px wide,
+    // the chevron at least 36px wide, evenly shrunk, no overlap.
+    for (const icon of layout.icons) expect(icon.width).toBeGreaterThanOrEqual(40);
+    expect(layout.fold.width).toBeGreaterThanOrEqual(36);
+    expect(Math.max(...layout.icons.map((i) => i.width)) - Math.min(...layout.icons.map((i) => i.width)), "icons share the width evenly").toBeLessThan(1);
+    for (let i = 1; i < all.length; i += 1) expect(all[i].left).toBeGreaterThanOrEqual(all[i - 1].right - 0.5);
+    expect(layout.fold.left, "the chevron is last").toBeGreaterThanOrEqual(layout.icons[6].right - 0.5);
+    expect(layout.railBox.height, "the rail at rest is just the strip row").toBeLessThan(layout.stripBox.height + 6);
   });
 
-  test("the strip wraps instead of clipping when the sheet is too narrow for seven targets", async ({ page }) => {
+  test("at 390px and wider every target is at least 44px wide and tall, the chevron included", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 800 });
+    await waitForUiToSettle(page);
+    const boxes = await page.evaluate(() => Array.from(document.querySelectorAll("#inspectorBody .rail-strip .rail-ico, #inspectorBody .rail-strip .rail-fold"), (el) => { const r = el.getBoundingClientRect(); return { w: r.width, h: r.height }; }));
+    expect(boxes).toHaveLength(8);
+    for (const b of boxes) { expect(b.w).toBeGreaterThanOrEqual(44); expect(b.h).toBeGreaterThanOrEqual(44); }
+  });
+
+  test("the strip wraps instead of clipping when the sheet is too narrow for seven targets, the chevron staying last", async ({ page }) => {
     await page.setViewportSize({ width: 240, height: 800 });
     await waitForUiToSettle(page);
     const layout = await page.evaluate(() => {
@@ -101,8 +113,12 @@ test.describe("Nearby category strip", () => {
         tops.add(Math.round(r.top));
         if (r.left < stripBox.left - 0.5 || r.right > stripBox.right + 0.5) clipped = true;
       });
-      return { rows: tops.size, clipped, scrolls: strip.scrollWidth > strip.clientWidth };
+      const fold = strip.querySelector(".rail-fold").getBoundingClientRect();
+      if (fold.left < stripBox.left - 0.5 || fold.right > stripBox.right + 0.5) clipped = true;
+      const last = Array.from(strip.querySelectorAll(".rail-ico")).pop().getBoundingClientRect();
+      return { rows: tops.size, clipped, scrolls: strip.scrollWidth > strip.clientWidth, foldLast: fold.top > last.top + 1 || fold.left >= last.right - 0.5 };
     });
+    expect(layout.foldLast).toBe(true);
     expect(layout.rows).toBeGreaterThan(1);
     expect(layout.clipped).toBe(false);
     expect(layout.scrolls).toBe(false);
@@ -164,22 +180,11 @@ test.describe("Nearby category strip", () => {
     await expect(page).toHaveURL(/\/nearby(?:\?radius=30)?$/);
   });
 
-  test("the group switch shows or hides the whole group in one tap", async ({ page }) => {
+  test("the card has no whole-group switch, only chips, the count and the close button", async ({ page }) => {
     await icon(page, "nature").click();
-    await expect(groupSwitch(page)).toHaveAttribute("aria-label", "Show all Nature");
-    await expect(groupSwitch(page)).toHaveAttribute("aria-checked", "false");
-    await groupSwitch(page).click();
-    await expect(groupSwitch(page)).toHaveAttribute("aria-checked", "true");
-    await expect(cardCount(page)).toHaveText("3 of 3 shown");
-    await expect(card(page).locator('.rail-chip[aria-pressed="true"]')).toHaveCount(3);
-    await groupSwitch(page).click();
-    await expect(groupSwitch(page)).toHaveAttribute("aria-checked", "false");
-    await expect(cardCount(page)).toHaveText("0 of 3 shown");
-    await expect(icon(page, "nature")).not.toHaveClass(/is-on/);
-    await expect(icon(page, "nature").locator(".rail-ico-n")).toHaveCount(0);
-    const saved = await savedFilters(page);
-    for (const key of ["trees", "cows", "ponds_streams"]) expect(saved).not.toContain(key);
-    expect(saved, "other groups are left alone").toContain("pubs");
+    await expect(card(page).locator("[role=switch], .rail-switch")).toHaveCount(0);
+    await expect(card(page).getByRole("button")).toHaveCount(4);
+    await expect(card(page).locator(".rail-peek-head").getByRole("button")).toHaveCount(1);
   });
 
   test("switching the last shown category off selects Everything and keeps the list populated", async ({ page }) => {
@@ -188,16 +193,16 @@ test.describe("Nearby category strip", () => {
     await icon(page, "food").click();
     await expect(chip(page, "cafes")).toHaveAttribute("aria-pressed", "true");
     await chip(page, "cafes").click();
-    await expect(everything(page)).toHaveAttribute("aria-pressed", "true");
-    await expect(cardCount(page)).toHaveText("Everything shown · tap one to narrow");
+    await isEverything(page);
+    await expect(peekCount(page)).toHaveText("Everything shown · tap one to narrow");
     expect((await savedFilters(page)).length).toBe(await page.evaluate(() => ALL_OVERVIEW_FILTER_KEYS.size));
+    await expect(card(page), "the card stays open under Everything").toBeVisible();
     await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
   });
 
   test("from Everything, icons and chips read as not chosen, and a chip then narrows to just that subcategory", async ({ page }) => {
     await showAll(page);
-    await expect(everything(page)).toHaveAttribute("aria-pressed", "true");
-    await expect(icon(page, "nature")).not.toHaveClass(/is-on/);
+    await isEverything(page);
     await expect(icon(page, "nature")).toHaveAttribute("aria-label", "Nature: showing everything");
     await expect(page.locator("#inspectorBody .rail-ico-n")).toHaveCount(0);
     await icon(page, "nature").click();
@@ -207,28 +212,20 @@ test.describe("Nearby category strip", () => {
     await expect(chip(page, "cows")).toHaveAttribute("aria-pressed", "true");
     await expect(chip(page, "trees")).toHaveAttribute("aria-pressed", "false");
     await expect(cardCount(page)).toHaveText("1 of 3 shown");
-    await expect(everything(page)).toHaveAttribute("aria-pressed", "false");
+    await expect(icon(page, "nature")).toHaveClass(/is-on/);
     expect(await savedFilters(page)).toEqual(["cows"]);
   });
 
-  test("from Everything, the group switch narrows to just that group", async ({ page }) => {
-    await showAll(page);
-    await icon(page, "food").click();
-    await expect(groupSwitch(page)).toHaveAttribute("aria-checked", "false");
-    await groupSwitch(page).click();
-    await expect(groupSwitch(page)).toHaveAttribute("aria-checked", "true");
-    await expect(everything(page)).toHaveAttribute("aria-pressed", "false");
-    expect(await savedFilters(page)).toEqual(["cafes", "pubs", "restaurants", "shops"]);
-  });
-
-  test("Everything brings every category back from a narrowed set and leaves the card open", async ({ page }) => {
+  test("switching every chip of a narrowed set back on reads as Everything", async ({ page }) => {
+    await seedFilters(page, ["trees", "cows"]);
+    await setup(page, "/nearby");
     await icon(page, "nature").click();
-    await expect(everything(page)).toHaveAttribute("aria-pressed", "false");
-    await everything(page).click();
-    await expect(everything(page)).toHaveAttribute("aria-pressed", "true");
+    await chip(page, "ponds_streams").click();
+    // Nature is all on but nothing else is, so this is still a narrowed set; every group's chips on is Everything.
+    expect((await savedFilters(page)).length).toBe(3);
+    await page.evaluate(() => saveFilterSet(Array.from(ALL_OVERVIEW_FILTER_KEYS)));
+    await isEverything(page);
     await expect(cardCount(page)).toHaveText("Everything shown · tap one to narrow");
-    await expect(card(page)).toBeVisible();
-    expect((await savedFilters(page)).length).toBe(await page.evaluate(() => ALL_OVERVIEW_FILTER_KEYS.size));
   });
 
   test("tapping another group while a card is open switches the card to it", async ({ page }) => {
@@ -291,6 +288,18 @@ test.describe("Nearby category strip", () => {
     await page.locator("#nearbyToggle").click();
     await expect(card(page)).toHaveCount(0);
     await expect(page.locator('#inspectorBody .rail-ico[aria-expanded="true"]')).toHaveCount(0);
+  });
+
+  test("closing a place opened from a /nearby/food/ landing brings the landing's card back", async ({ page }) => {
+    await setup(page, "/nearby/food/");
+    await expect(card(page)).toHaveAttribute("data-rail-peek", "food");
+    await page.locator("#inspectorBody .nearest-item").first().evaluate((el) => el.click());
+    await expect(page.locator("#inspectorBody .filter-rail")).toHaveCount(0);
+    await page.locator("#inspectorBack").click();
+    await expect(page).toHaveURL(/\/nearby\/food\/?$/);
+    await expect(rail(page)).toBeVisible();
+    await expect(card(page), "closing the place re-derives the landing's card, as Back does").toHaveAttribute("data-rail-peek", "food");
+    await expect(icon(page, "food")).toHaveAttribute("aria-expanded", "true");
   });
 
   test("a /nearby/<group>/ landing opens that group's card and a subcategory landing opens its group's", async ({ page }) => {
@@ -368,33 +377,33 @@ test.describe("Nearby category strip", () => {
     await expect(icon(page, "nature")).toBeFocused();
   });
 
-  test("the switch word and the count each sit on one line at 340px, the hint within the 44px row, and the switch says Only under Everything", async ({ page }) => {
+  test("the card head is one compact row: icon, name, count and close, with the chip tick showing on chips that are on", async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 800 });
     await waitForUiToSettle(page);
-    const caption = page.locator("#inspectorBody .rail-caption");
-    await expect(caption).toHaveText("Tap a group for categories");
-    const oneLine = (locator) => locator.evaluate((el) => {
-      const range = document.createRange();
-      range.selectNodeContents(el);
-      return range.getClientRects().length <= 1;
-    });
-    await everything(page).click();
     await icon(page, "nature").click();
-    await expect(cardCount(page)).toHaveText("Everything shown · tap one to narrow");
-    expect(await oneLine(cardCount(page))).toBe(true);
-    await expect(groupSwitch(page)).toHaveAccessibleName("Show only Nature");
-    await expect(groupSwitch(page)).toContainText("Only");
-    expect(await oneLine(groupSwitch(page).locator(".rail-switch-text"))).toBe(true);
-    await chip(page, "trees").click();
-    await expect(groupSwitch(page)).toHaveAccessibleName("Show all Nature");
-    await expect(groupSwitch(page)).toContainText("All");
+    await expect(card(page)).toBeVisible();
+    const head = await page.evaluate(() => {
+      const box = (el) => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, height: r.height }; };
+      const head = document.querySelector("#inspectorBody .rail-peek-head");
+      return { head: box(head), title: box(head.querySelector(".rail-peek-title")), count: box(head.querySelector(".rail-peek-count")), close: box(head.querySelector(".rail-peek-x")), kids: head.children.length };
+    });
+    expect(head.kids, "title, count and close only").toBe(3);
+    expect(head.head.height, "the head is at most the 48px row").toBeLessThanOrEqual(50);
+    expect(head.count.left, "the count sits after the name on the same row").toBeGreaterThanOrEqual(head.title.right - 0.5);
+    expect(head.close.left).toBeGreaterThanOrEqual(head.count.right - 0.5);
+    expect(head.close.height).toBeGreaterThanOrEqual(44);
+    expect(head.close.width).toBeGreaterThanOrEqual(44);
     await expect(chip(page, "trees").locator(".rail-chip-check")).toBeVisible();
     await expect(chip(page, "ponds_streams").locator(".rail-chip-check")).toBeHidden();
+    // Under Everything the longer count wraps inside the head without making the card taller than a one-line count's.
+    const heightWith = async () => (await card(page).boundingBox()).height;
+    const narrowed = await heightWith();
+    await page.evaluate(() => saveFilterSet(Array.from(ALL_OVERVIEW_FILTER_KEYS), { railTap: true }));
+    await expect(cardCount(page)).toHaveText("Everything shown · tap one to narrow");
+    await waitForUiToSettle(page);
+    expect(await heightWith(), "the card does not change height between narrowed and Everything").toBeCloseTo(narrowed, 0);
     await card(page).getByRole("button", { name: "Close Nature categories" }).click();
     await expect(card(page)).toHaveCount(0);
-    // Neither hint wording fits one line beside Everything, Map setup and the fold button at this width: it wraps
-    // to two lines inside the 44px row without growing it.
-    expect((await page.locator("#inspectorBody .rail-meta").boundingBox()).height).toBeLessThanOrEqual(46);
   });
 
   test("group icons carry no pressed state: tapping opens the card, and the name keeps the count", async ({ page }) => {
@@ -402,32 +411,30 @@ test.describe("Nearby category strip", () => {
     await expect(icon(page, "nature")).toHaveAccessibleName(/\d of \d categories shown|showing everything/);
   });
 
-  test("chip, switch and close targets are at least 44px tall", async ({ page }) => {
+  test("chip and close targets are at least 44px tall", async ({ page }) => {
     await icon(page, "food").click();
     const heights = await page.evaluate(() => Array.from(
-      document.querySelectorAll("#inspectorBody .rail-peek .rail-chip, #inspectorBody .rail-switch, #inspectorBody .rail-peek-x"),
+      document.querySelectorAll("#inspectorBody .rail-peek .rail-chip, #inspectorBody .rail-peek-x"),
       (el) => el.getBoundingClientRect().height,
     ));
-    expect(heights.length).toBeGreaterThan(5);
+    expect(heights.length).toBe(5);
     for (const height of heights) expect(height).toBeGreaterThanOrEqual(44);
   });
 
-  test("only the card's count is a live region, a persistent node updated in place; the hint is not announced", async ({ page }) => {
+  test("only the card's count is a live region, a persistent node updated in place", async ({ page }) => {
     await icon(page, "nature").click();
     await page.evaluate(() => {
       window.__liveCount = document.querySelector("#inspectorBody .rail-peek-count");
-      window.__liveCaption = document.querySelector("#inspectorBody .rail-caption");
     });
     await expect(cardCount(page)).toHaveAttribute("aria-live", "polite");
-    await expect(page.locator("#inspectorBody .rail-caption")).not.toHaveAttribute("aria-live", /.+/);
+    await expect(page.locator("#inspectorBody [aria-live]")).toHaveCount(1);
     await chip(page, "ponds_streams").click();
     await expect(cardCount(page)).toHaveText("3 of 3 shown");
     await icon(page, "food").click();
     await expect(cardCount(page)).toHaveText("1 of 4 shown");
     await card(page).getByRole("button", { name: "Close Food categories" }).click();
     await expect(card(page)).toHaveCount(0);
-    expect(await page.evaluate(() => window.__liveCount === document.querySelector("#inspectorBody .rail-peek-count")
-      && window.__liveCaption === document.querySelector("#inspectorBody .rail-caption"))).toBe(true);
+    expect(await page.evaluate(() => window.__liveCount === document.querySelector("#inspectorBody .rail-peek-count"))).toBe(true);
   });
 
   // The default for this suite is reduced motion: the card then appears at once, without a slide.
@@ -436,7 +443,7 @@ test.describe("Nearby category strip", () => {
     await icon(page, "food").click();
     await expect(card(page)).toBeVisible();
     const moving = await page.evaluate(() => {
-      const list = document.querySelector("#inspectorBody .nearest-list, #inspectorBody .rail-meta");
+      const list = document.querySelector("#inspectorBody .nearest-list");
       return getComputedStyle(list).transform;
     });
     expect(moving).toBe("none");
@@ -456,14 +463,13 @@ test.describe("Nearby category strip", () => {
     await seedFilters(page, ["trees", "cows", "ponds_streams"]);
     await setup(page, "/nearby");
     await icon(page, "nature").click();
-    await expect(groupSwitch(page)).toHaveAttribute("aria-checked", "true");
+    await expect(cardCount(page)).toHaveText("3 of 3 shown");
     await waitForUiToSettle(page);
     await expect(page.locator("#inspector")).toHaveScreenshot("nearby-category-strip-card-group-on.png");
   });
 
   test("snapshot: Nearby category strip, card open with the group off", async ({ page }) => {
     await icon(page, "transport").click();
-    await expect(groupSwitch(page)).toHaveAttribute("aria-checked", "false");
     await expect(cardCount(page)).toHaveText("0 of 4 shown");
     await waitForUiToSettle(page);
     await expect(page.locator("#inspector")).toHaveScreenshot("nearby-category-strip-card-group-off.png");
@@ -507,14 +513,13 @@ test.describe("Nearby category strip motion", () => {
     await waitForUiToSettle(page);
   });
 
-  /** Samples, inside the page, where the rail's meta row sits on every frame until `done` says stop. */
-  async function sampleMetaTop(page, trigger) {
+  /** Samples, inside the page, where the first thing below the rail (the list) sits on every frame until `done` says stop. */
+  async function sampleListTop(page, trigger) {
     await page.evaluate(() => {
-      const meta = document.querySelector("#inspectorBody .rail-meta");
-      window.__tops = [meta.getBoundingClientRect().top];
+      window.__tops = [document.querySelector("#inspectorBody .nearest-list").getBoundingClientRect().top];
       window.__sampling = true;
       const tick = () => {
-        window.__tops.push(document.querySelector("#inspectorBody .rail-meta").getBoundingClientRect().top);
+        window.__tops.push(document.querySelector("#inspectorBody .nearest-list").getBoundingClientRect().top);
         if (window.__sampling) requestAnimationFrame(tick);
       };
       requestAnimationFrame(tick);
@@ -525,8 +530,8 @@ test.describe("Nearby category strip motion", () => {
     return page.evaluate(() => { window.__sampling = false; return window.__tops; });
   }
 
-  test("opening a card moves the list and meta row down in one continuous glide, never in a step", async ({ page }) => {
-    const tops = await sampleMetaTop(page, () => icon(page, "food").click());
+  test("opening a card moves the list down in one continuous glide, never in a step", async ({ page }) => {
+    const tops = await sampleListTop(page, () => icon(page, "food").click());
     const start = tops[0];
     const end = tops[tops.length - 1];
     expect(end - start, "the card made room").toBeGreaterThan(80);
@@ -539,7 +544,7 @@ test.describe("Nearby category strip motion", () => {
   test("closing a card moves everything back up in one continuous glide", async ({ page }) => {
     await icon(page, "food").click();
     await waitForUiToSettle(page);
-    const tops = await sampleMetaTop(page, () => icon(page, "food").click());
+    const tops = await sampleListTop(page, () => icon(page, "food").click());
     const start = tops[0];
     const end = tops[tops.length - 1];
     expect(start - end).toBeGreaterThan(80);
@@ -551,12 +556,12 @@ test.describe("Nearby category strip motion", () => {
     await icon(page, "food").click();
     await waitForUiToSettle(page);
     // Food's four chips take two rows; Events has one chip: the card gets a row shorter.
-    const shrink = await sampleMetaTop(page, () => icon(page, "events").click());
+    const shrink = await sampleListTop(page, () => icon(page, "events").click());
     expect(shrink[0] - shrink[shrink.length - 1]).toBeGreaterThan(30);
     expect(shrink.filter((top) => top < shrink[0] - 2 && top > shrink[shrink.length - 1] + 2).length, "frames in between").toBeGreaterThanOrEqual(2);
     await expect(card(page)).toHaveAttribute("data-rail-peek", "events");
     // And back: a row taller.
-    const grow = await sampleMetaTop(page, () => icon(page, "food").click());
+    const grow = await sampleListTop(page, () => icon(page, "food").click());
     expect(grow[grow.length - 1] - grow[0]).toBeGreaterThan(30);
     expect(grow.filter((top) => top > grow[0] + 2 && top < grow[grow.length - 1] - 2).length, "frames in between").toBeGreaterThanOrEqual(2);
     await expect(card(page)).toHaveAttribute("data-rail-peek", "food");
@@ -580,7 +585,7 @@ test.describe("Nearby category strip motion", () => {
     await icon(page, "stories").click();
     await expect(card(page)).toHaveCount(0);
     await page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length === 0);
-    expect(await page.evaluate(() => getComputedStyle(document.querySelector("#inspectorBody .rail-meta")).transform)).toBe("none");
+    expect(await page.evaluate(() => getComputedStyle(document.querySelector("#inspectorBody .nearest-list")).transform)).toBe("none");
   });
 
   test("a chip tap during the card's own animation still saves and settles open", async ({ page }) => {
@@ -592,33 +597,82 @@ test.describe("Nearby category strip motion", () => {
     await expect(cardCount(page)).toHaveText("3 of 3 shown");
   });
 
-  test("a chip tap and a GPS refresh while a card is opening never make the list step", async ({ page }) => {
-    // One in-page frame loop: open the card, tap a chip a few frames in, refresh the position a few frames later.
-    const tops = await page.evaluate(() => new Promise((resolve) => {
+  /**
+   * Opens a card (or folds the rail) in one in-page frame loop, taps a chip a few frames in and refreshes the position a
+   * few frames later, sampling the list's top with each frame's own timestamp.
+   */
+  async function sampleDisturbedMove(page, start) {
+    return page.evaluate((kind) => new Promise((resolve) => {
       const topOfList = () => document.querySelector("#inspectorBody .nearest-list").getBoundingClientRect().top;
-      const samples = [topOfList()];
+      const samples = [{ top: topOfList(), at: performance.now() }];
       let frame = 0;
-      const tick = () => {
-        samples.push(topOfList());
+      const tick = (now) => {
+        samples.push({ top: topOfList(), at: now });
         frame += 1;
-        if (frame === 1) document.querySelector('#inspectorBody .rail-ico[data-rail-key="food"]').click();
-        if (frame === 4) document.querySelector('#inspectorBody .rail-chip[data-rail-sub="cafes"]').click();
+        if (frame === 1) document.querySelector(kind === "card" ? '#inspectorBody .rail-ico[data-rail-key="food"]' : "#inspectorBody .rail-fold").click();
+        if (frame === 4) {
+          const chip = document.querySelector('#inspectorBody .rail-chip[data-rail-sub="cafes"]');
+          if (chip) chip.click(); else { state.overviewFilters = ["cafes", "pubs"]; selectOverview(false); }
+        }
         if (frame === 7) {
           state.userLocation = { ...state.userLocation, latitude: state.userLocation.latitude + 0.0004 };
           selectOverview(false);
         }
-        if (frame < 50) requestAnimationFrame(tick); else resolve(samples);
+        if (frame < 60) requestAnimationFrame(tick); else resolve(samples);
       };
       requestAnimationFrame(tick);
-    }));
-    const start = tops[0];
-    const end = tops[tops.length - 1];
-    expect(end - start, "the card made room").toBeGreaterThan(80);
-    const steps = tops.slice(1).map((top, index) => top - tops[index]);
-    expect(Math.min(...steps), "the list only ever moves down while the card opens").toBeGreaterThanOrEqual(-0.5);
-    expect(Math.max(...steps), "no single frame carries most of the move").toBeLessThan((end - start) * 0.45);
+    }), start);
+  }
+
+  /**
+   * A list that steps jumps by a large share of the move inside one frame. How much a smooth move may cover in a
+   * frame depends on how long the frame was, so each step is judged against its own elapsed time: the easing's
+   * steepest part covers about four times the average rate (cubic-bezier(0.2, 0.8, 0.2, 1) starts at slope 4), plus
+   * a margin for rounding. A frame the loaded runner stretched is allowed what its time buys; a step bug (a node
+   * placed at its final position for one frame) covers its share in a normal frame and still fails.
+   */
+  function expectNoStep(samples, { durationMs, direction }) {
+    const total = samples[samples.length - 1].top - samples[0].top;
+    expect(Math.abs(total), "the move made or took room").toBeGreaterThan(40);
+    for (let i = 1; i < samples.length; i += 1) {
+      const step = (samples[i].top - samples[i - 1].top) * Math.sign(total);
+      const dt = samples[i].at - samples[i - 1].at;
+      const allowed = Math.min(1, (4 * dt) / durationMs) * Math.abs(total) + 0.12 * Math.abs(total);
+      expect(step, `frame ${i} (${dt.toFixed(0)}ms) never moves against the direction of the move`).toBeGreaterThanOrEqual(-0.5);
+      expect(step, `frame ${i} (${dt.toFixed(0)}ms) covers no more than its time buys`).toBeLessThanOrEqual(allowed);
+    }
+    expect(direction * total).toBeGreaterThan(0);
+  }
+
+  test("a chip tap and a GPS refresh while a card is opening never make the list step", async ({ page }) => {
+    const samples = await sampleDisturbedMove(page, "card");
+    expectNoStep(samples, { durationMs: 300, direction: 1 });
     await page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length === 0);
     await expect(card(page)).toHaveAttribute("data-rail-peek", "food");
+  });
+
+  test("a save and a GPS refresh while the rail is folding never make the list step", async ({ page }) => {
+    await icon(page, "food").click();
+    await waitForUiToSettle(page);
+    const samples = await sampleDisturbedMove(page, "fold");
+    expectNoStep(samples, { durationMs: 320, direction: -1 });
+    await page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length === 0);
+    await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
+  });
+
+  test("a resize during the card's move leaves the open-icon indicator centred on its icon after it settles", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 800 });
+    await waitForUiToSettle(page);
+    await icon(page, "transport").click();
+    await page.setViewportSize({ width: 340, height: 800 });
+    await page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length === 0);
+    await waitForUiToSettle(page);
+    const gap = await page.evaluate(() => {
+      const open = document.querySelector("#inspectorBody .rail-ico.is-open").getBoundingClientRect();
+      const ind = document.querySelector("#inspectorBody .rail-ind").getBoundingClientRect();
+      return Math.abs(open.left + open.width / 2 - (ind.left + ind.width / 2));
+    });
+    expect(gap, "the indicator follows the icon the resize moved").toBeLessThan(1);
   });
 
   test("the open-icon indicator slides to the newly opened icon", async ({ page }) => {
@@ -652,12 +706,11 @@ test.describe("Nearby category strip motion", () => {
   });
 });
 
-// The whole strip folds to a slim bar and unfolds again; the choice is remembered on the device. Map setup has
-// its own link in the rail's meta row (the old Map setup button beside the heading is gone).
+// The whole strip folds to a slim bar and unfolds again; the choice is remembered on the device. The chevron that
+// does it ends the strip row, and the folded bar is that same single row. Map setup is in Settings and on a held icon.
 const FOLD_KEY = "forest-finds-rail-collapsed-v1";
 const fold = (page) => page.locator("#inspectorBody .rail-fold");
 const summary = (page) => page.locator("#inspectorBody .rail-summary");
-const mapSetupLink = (page) => page.locator("#inspectorBody .rail-link--setup");
 
 /** Remembers a folded rail before the app boots (once per page, so a reload keeps whatever the reader did). */
 async function seedFolded(page) {
@@ -677,28 +730,31 @@ test.describe("Nearby category rail fold", () => {
     await page.route("**/api/community/overlay", (route) => route.abort("failed"));
   });
 
-  test("folding the rail leaves a slim summary bar, and a tap anywhere on the bar unfolds it", async ({ page }) => {
+  test("folding the rail leaves a summary bar in the same single row, and a tap anywhere on the bar unfolds it", async ({ page }) => {
     await seedFilters(page, ["trees", "cafes", "bus", "events"]);
     await setup(page, "/nearby");
     await expect(fold(page)).toHaveAccessibleName("Categories");
     await expect(fold(page)).toHaveAttribute("aria-expanded", "true");
     const open = await railHeight(page);
+    const openStrip = await fold(page).boundingBox();
     await fold(page).click();
     await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
     await expect(icon(page, "nature")).toBeHidden();
-    await expect(everything(page)).toBeHidden();
     await expect(summary(page)).toHaveText("Nature 1/3, Food 1/4 · 2 more");
-    await expect(fold(page)).toHaveAccessibleName("Nature 1/3, Food 1/4 · 2 more");
+    // The name starts with a verb, contains the visible text (WCAG 2.5.3) and its description spells out the fractions.
+    await expect(fold(page)).toHaveAccessibleName("Show categories: Nature 1/3, Food 1/4 · 2 more");
+    await expect(fold(page)).toHaveAccessibleDescription("Nature: 1 of 3 categories shown, Food: 1 of 4 categories shown, 2 more groups");
     await waitForUiToSettle(page);
-    const slim = await railHeight(page);
-    expect(slim, "a slim bar, not the strip").toBeLessThan(open * 0.65);
+    expect(await railHeight(page), "the bar is the strip's row: the rail does not change height").toBe(open);
     const box = await fold(page).boundingBox();
+    expect(box.y, "the bar sits where the strip's row was").toBeCloseTo(openStrip.y, 0);
     expect(box.height).toBeGreaterThanOrEqual(44);
     expect(box.width, "the whole bar is the target").toBeGreaterThan(250);
     // Far from the chevron, on the summary's left edge.
     await page.mouse.click(box.x + 14, box.y + box.height / 2);
     await expect(fold(page)).toHaveAttribute("aria-expanded", "true");
     await expect(icon(page, "nature")).toBeVisible();
+    await expect(fold(page)).toHaveAccessibleName("Categories");
     await waitForUiToSettle(page);
     expect(await railHeight(page)).toBe(open);
   });
@@ -713,7 +769,8 @@ test.describe("Nearby category rail fold", () => {
     await expect(fold(page)).toHaveAttribute("aria-expanded", "true");
     await expect(fold(page)).toBeFocused();
     await expect(fold(page)).toHaveAttribute("aria-controls", "railFold");
-    await expect(page.locator("#railFold")).toBeVisible();
+    await expect(page.locator("#railFold")).toHaveCount(1);
+    await expect(icon(page, "nature")).toBeVisible();
   });
 
   test("the folded bar says what is selected: groups, a count of the rest, or Everything", async ({ page }) => {
@@ -726,10 +783,12 @@ test.describe("Nearby category rail fold", () => {
     await chip(page, "trees").click();
     await fold(page).click();
     await expect(summary(page)).toHaveText("Nature 1/3, Food 1/4");
+    await expect(fold(page)).toHaveAccessibleName("Show categories: Nature 1/3, Food 1/4");
     await fold(page).click();
-    await everything(page).click();
+    await page.evaluate(() => saveFilterSet(Array.from(ALL_OVERVIEW_FILTER_KEYS), { railTap: true }));
     await fold(page).click();
     await expect(summary(page)).toHaveText("Everything");
+    await expect(fold(page)).toHaveAccessibleName("Show categories: Everything");
   });
 
   test("the folded state is remembered across a reload and the rail paints folded", async ({ page }) => {
@@ -839,7 +898,7 @@ test.describe("Nearby category rail fold", () => {
     await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
     expect(await page.evaluate(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true })
       .some((anim) => anim.effect && anim.effect.getKeyframes().some((frame) => frame.transform || frame.clipPath)))).toBe(false);
-    expect(await page.evaluate(() => getComputedStyle(document.querySelector("#inspectorBody .rail-meta")).transform)).toBe("none");
+    expect(await page.evaluate(() => getComputedStyle(document.querySelector("#inspectorBody .nearest-list")).transform)).toBe("none");
   });
 });
 
@@ -850,85 +909,54 @@ test.describe("Map setup from the Nearby rail", () => {
     await expect(rail(page)).toBeVisible();
   });
 
-  test("the Map setup link opens the guided setup over Nearby, and closing it with no change saves nothing", async ({ page }) => {
+  test("holding a group icon opens Map setup at that group, and closing returns focus to that icon", async ({ page }) => {
     const before = await savedFilters(page);
-    await mapSetupLink(page).click();
-    await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "What would you like to see?" })).toBeVisible();
-    await page.getByRole("button", { name: "Close map setup" }).click();
-    await expect(page.locator("#onboardingOverlay")).toBeHidden();
-    expect(await savedFilters(page)).toEqual(before);
-    await expect(mapSetupLink(page)).toBeVisible();
-  });
-
-  test("the Map setup link is a 44px target clear of Everything and the fold button", async ({ page }) => {
-    await page.setViewportSize({ width: 360, height: 800 });
-    await waitForUiToSettle(page);
-    const boxes = await page.evaluate(() => {
-      const box = (selector) => { const r = document.querySelector(selector).getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }; };
-      return { setup: box("#inspectorBody .rail-link--setup"), all: box("#inspectorBody .rail-link--all"), fold: box("#inspectorBody .rail-fold") };
-    });
-    expect(boxes.setup.width).toBeGreaterThanOrEqual(44);
-    expect(boxes.setup.height).toBeGreaterThanOrEqual(44);
-    expect(boxes.fold.width).toBeGreaterThanOrEqual(44);
-    expect(boxes.setup.left, "clear of Everything").toBeGreaterThanOrEqual(boxes.all.right - 0.5);
-    expect(boxes.fold.left, "clear of Map setup").toBeGreaterThanOrEqual(boxes.setup.right - 0.5);
-  });
-
-  test("closing Map setup returns focus to the Map setup link, and closing a held icon's setup returns it to that icon", async ({ page }) => {
-    await mapSetupLink(page).focus();
-    await page.keyboard.press("Enter");
-    await expect(page.locator("#onboardingOverlay")).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(page.locator("#onboardingOverlay")).toBeHidden();
-    await expect(mapSetupLink(page)).toBeFocused();
     await holdIcon(page, "food");
+    await expect(page.locator("#onboardingOverlay .onboarding-step-title")).toHaveText("Food");
     await page.getByRole("button", { name: "Close map setup" }).click();
     await expect(page.locator("#onboardingOverlay")).toBeHidden();
     await expect(icon(page, "food")).toBeFocused();
+    expect(await savedFilters(page)).toEqual(before);
+    await expect(page.locator("#inspectorTitle").last().locator("xpath=ancestor::*[contains(@class,'inspector-title-section')]").getByRole("button")).toHaveCount(0);
   });
 
-  test("at a 320px viewport with 200% text the meta row wraps without clipping or overlap and the list stays reachable", async ({ page }) => {
+  test("the rail offers no Map setup link, Everything link or caption, and the Settings row is the way to the whole setup", async ({ page }) => {
+    await expect(rail(page).getByRole("button", { name: /Map setup/ })).toHaveCount(0);
+    await expect(rail(page).getByText("Everything", { exact: true })).toHaveCount(0);
+    await expect(rail(page).getByText("Tap a group")).toHaveCount(0);
+    await page.locator("#settingsToggle").click();
+    await page.getByRole("button", { name: "Map setup" }).click();
+    await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeVisible();
+  });
+
+  test("at a 320px viewport with 200% text the strip wraps without clipping or overlap, the chevron stays last and the list stays reachable", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
     await waitForUiToSettle(page);
     const layout = await page.evaluate(() => {
-      const box = (selector) => { const r = document.querySelector(selector).getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; };
-      return { width: window.innerWidth, caption: box("#inspectorBody .rail-caption"), all: box("#inspectorBody .rail-link--all"), setup: box("#inspectorBody .rail-link--setup"), fold: box("#inspectorBody .rail-fold"), list: document.querySelector("#inspectorBody .nearest-list") !== null };
+      const box = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; };
+      const items = Array.from(document.querySelectorAll("#inspectorBody .rail-strip .rail-ico, #inspectorBody .rail-strip .rail-fold"), box);
+      return { width: window.innerWidth, items, list: document.querySelector("#inspectorBody .nearest-list") !== null };
     });
     const overlaps = (a, b) => a.left < b.right - 0.5 && a.right > b.left + 0.5 && a.top < b.bottom - 0.5 && a.bottom > b.top + 0.5;
-    for (const name of ["all", "setup", "fold"]) {
-      expect(layout[name].left, `${name} inside the viewport`).toBeGreaterThanOrEqual(0);
-      expect(layout[name].right, `${name} inside the viewport`).toBeLessThanOrEqual(layout.width + 0.5);
-    }
-    expect(overlaps(layout.all, layout.setup), "Everything and Map setup").toBe(false);
-    expect(overlaps(layout.setup, layout.fold), "Map setup and fold").toBe(false);
-    expect(overlaps(layout.all, layout.fold), "Everything and fold").toBe(false);
-    expect(overlaps(layout.caption, layout.all) || overlaps(layout.caption, layout.setup) || overlaps(layout.caption, layout.fold), "caption clear of the controls").toBe(false);
-    expect(layout.caption.right).toBeLessThanOrEqual(layout.width + 0.5);
+    expect(layout.items).toHaveLength(8);
+    layout.items.forEach((item, index) => {
+      expect(item.left, `item ${index} inside the viewport`).toBeGreaterThanOrEqual(0);
+      expect(item.right, `item ${index} inside the viewport`).toBeLessThanOrEqual(layout.width + 0.5);
+      for (let other = index + 1; other < layout.items.length; other += 1) expect(overlaps(item, layout.items[other]), `${index} and ${other}`).toBe(false);
+    });
+    const fold = layout.items[7];
+    for (const item of layout.items.slice(0, 7)) expect(item.top < fold.top - 1 || item.left < fold.left, "the chevron comes after every icon").toBe(true);
     expect(layout.list).toBe(true);
   });
 
-  test("the first-visit Map setup hint unfolds a folded rail for this visit without forgetting the fold", async ({ page }) => {
+  test("the first-visit invite never unfolds a rail the reader folded", async ({ page }) => {
     await seedFolded(page);
     await setup(page, "/nearby");
     await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
-    await page.evaluate(() => { setMapSetupGuidance(true); });
-    await expect(mapSetupLink(page)).toBeVisible();
+    await waitForUiToSettle(page);
+    await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
     expect(await page.evaluate((key) => localStorage.getItem(key), FOLD_KEY)).toBe("1");
-  });
-
-  test("holding a group icon still opens Map setup at that group, and no Map setup button sits by the heading", async ({ page }) => {
-    await holdIcon(page, "food");
-    await expect(page.locator("#onboardingOverlay .onboarding-step-title")).toHaveText("Food");
-    await page.getByRole("button", { name: "Close map setup" }).click();
-    await expect(page.locator("#inspectorTitle").last().locator("xpath=ancestor::*[contains(@class,'inspector-title-section')]").getByRole("button")).toHaveCount(0);
-  });
-
-  test("Map setup is reachable from a category landing's rail too", async ({ page }) => {
-    await setup(page, "/nearby/pubs/");
-    await mapSetupLink(page).click();
-    await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeVisible();
   });
 
   test("snapshot: Nearby category rail, folded", async ({ page }) => {
@@ -949,23 +977,6 @@ test.describe("Map setup from the Nearby rail", () => {
     await expect(page.locator("#inspector")).toHaveScreenshot("nearby-category-rail-folded-everything.png");
   });
 
-  test("snapshot: Nearby category rail, expanded with Map setup and fold controls", async ({ page }) => {
-    await seedFilters(page, ["trees", "cafes", "bus", "events"]);
-    await setup(page, "/nearby");
-    await expect(mapSetupLink(page)).toBeVisible();
-    await expect(fold(page)).toHaveAccessibleName("Categories");
-    await waitForUiToSettle(page);
-    await expect(page.locator("#inspector")).toHaveScreenshot("nearby-category-rail-expanded-controls.png");
-  });
-
-  test("snapshot: Nearby rail, Map setup link guided on first visit", async ({ page }) => {
-    await page.evaluate(() => { setMapSetupGuidance(true); });
-    await expect(page.locator("html")).toHaveClass(/map-setup-guided/);
-    await expect(mapSetupLink(page)).toBeVisible();
-    await waitForUiToSettle(page);
-    await expect(page.locator("#inspector")).toHaveScreenshot("nearby-rail-map-setup-guided.png", { animations: "disabled" });
-  });
-
   test("snapshot: Nearby category rail, keyboard focus on the fold button", async ({ page }) => {
     await fold(page).focus();
     await page.keyboard.press("Tab");
@@ -977,7 +988,7 @@ test.describe("Map setup from the Nearby rail", () => {
   });
 });
 
-// Motion enabled: the fold glides the list and meta row up or down as one piece.
+// Motion enabled: folding with a card open glides the list up as one piece.
 test.describe("Nearby category rail fold motion", () => {
   test.use({ contextOptions: { reducedMotion: "no-preference" } });
 
@@ -1002,21 +1013,20 @@ test.describe("Nearby category rail fold motion", () => {
     return page.evaluate(() => { window.__sampling = false; return window.__tops; });
   }
 
-  test("folding glides the list up in one continuous move, and unfolding glides it back down", async ({ page }) => {
+  test("folding with a card open glides the list up in one continuous move, and a plain fold or unfold leaves the list where it is", async ({ page }) => {
+    await icon(page, "food").click();
+    await waitForUiToSettle(page);
     const up = await sampleListTop(page, () => fold(page).click());
     const startUp = up[0];
     const endUp = up[up.length - 1];
-    expect(startUp - endUp, "the strip's room was given back").toBeGreaterThan(40);
+    expect(startUp - endUp, "the card's room was given back").toBeGreaterThan(40);
     expect(up.filter((top) => top < startUp - 2 && top > endUp + 2).length, "frames in between").toBeGreaterThanOrEqual(3);
     expect(Math.max(...up.slice(1).map((top, index) => Math.abs(top - up[index]))), "no frame jumps by most of the move").toBeLessThan((startUp - endUp) * 0.6);
     for (const top of up) expect(top).toBeLessThanOrEqual(startUp + 0.5);
 
+    // With no card the bar and the strip are the same row: nothing moves.
     const down = await sampleListTop(page, () => fold(page).click());
-    const startDown = down[0];
-    const endDown = down[down.length - 1];
-    expect(endDown - startDown).toBeGreaterThan(40);
-    expect(down.filter((top) => top > startDown + 2 && top < endDown - 2).length).toBeGreaterThanOrEqual(3);
-    for (const top of down) expect(top).toBeLessThanOrEqual(endDown + 0.5);
+    for (const top of down) expect(top).toBeCloseTo(down[0], 0);
     await expect(fold(page)).toBeFocused();
   });
 
@@ -1028,8 +1038,8 @@ test.describe("Nearby category rail fold motion", () => {
     await expect(card(page)).toHaveCount(0);
     expect(await page.evaluate(() => {
       const nav = document.querySelector("#inspectorBody .filter-rail");
-      return { display: document.querySelector("#railFold").style.display, minHeight: document.querySelector("#railFold").style.minHeight, meta: getComputedStyle(nav.querySelector(".rail-meta")).transform };
-    })).toEqual({ display: "", minHeight: "", meta: "none" });
+      return { display: nav.querySelector(".rail-peek-wrap").style.display, minHeight: nav.style.minHeight, ghosts: nav.querySelectorAll(".rail-ghost").length, list: getComputedStyle(document.querySelector("#inspectorBody .nearest-list")).transform };
+    })).toEqual({ display: "", minHeight: "", ghosts: 0, list: "none" });
   });
 
   test("tapping the fold button twice quickly settles on the last state", async ({ page }) => {
