@@ -228,10 +228,18 @@ test.describe("generated find/nearby pages", () => {
       const page = await context.newPage();
       await page.goto("/nearby");
       await expect(page.locator("#consentBanner")).toContainText("Allow location & cookies");
-      await expect(page.locator("#filterToggle")).toBeVisible();
-      await expect(page.locator("#filterCount")).toHaveText("4");
+      // The rail is the filter control: its group icons are links, and nothing dead (no Map setup button) sits by the heading.
+      await expect(page.locator("#inspectorBody .filter-rail .rail-ico").first()).toBeVisible();
+      await expect(page.getByRole("button", { name: "Map setup" })).toHaveCount(0);
       await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
       await context.close();
+    });
+
+    test("bare /nearby offers Map setup as a link in the rail once the app boots, and has no Map setup button by the heading", async ({ page }) => {
+      await skipOnboarding(page);
+      await gotoAndWaitForMap(page, "/nearby");
+      await expect(page.locator("#inspectorBody .filter-rail").getByRole("button", { name: "Map setup" })).toBeVisible();
+      await expect(page.locator(".inspector-title-section").getByRole("button", { name: "Map setup" })).toHaveCount(0);
     });
 
     test("bare /nearby's list is never swapped for the empty placeholder while JavaScript boots", async ({ page }) => {

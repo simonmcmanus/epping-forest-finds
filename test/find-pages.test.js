@@ -241,11 +241,13 @@ test("generated bare Nearby uses the same six default filter groups as the app",
   const expectedGroupCount = rules.FILTER_GROUPS.filter((group) =>
     group.subfilters.some((subfilter) => expectedDefaults.includes(subfilter.key))
   ).length;
-  assert.match(
-    html,
-    new RegExp(`aria-label="Map setup: ${expectedGroupCount} top-level filters selected"`),
-    "the generated index must advertise the complete default filter set"
-  );
+  // The rail's group icons light up for the default set: one per group holding a default filter.
+  const litGroups = [...html.matchAll(/<a class="rail-ico is-on[^"]*"[^>]*data-rail-key="([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(litGroups.length, expectedGroupCount, "the generated index must advertise the complete default filter set in its rail");
+  for (const group of rules.FILTER_GROUPS) {
+    const holdsDefault = group.subfilters.some((subfilter) => expectedDefaults.includes(subfilter.key));
+    assert.equal(litGroups.includes(group.key), holdsDefault, `${group.key} is lit only when it holds a default filter`);
+  }
 });
 
 test("no generated category slug ever collides with the /nearby/filter or /nearby/search screens", () => {

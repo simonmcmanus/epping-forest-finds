@@ -88,6 +88,27 @@ test.describe("Nearby filter rail", () => {
     expect(rail.height).toBeCloseTo(booted.rail, 0);
   });
 
+  for (const path of ["/nearby/food/", "/nearby/pubs/"]) {
+    test(`the server-rendered ${path} header and rail are as tall before the app boots as after`, async ({ page, browser }) => {
+      await page.goto(path);
+      await expect(page.locator("#inspectorBody .filter-rail .rail-fold")).toBeVisible();
+      await expect(page.locator("#inspectorBody .rail-peek:not([hidden])")).toBeVisible();
+      const booted = await page.evaluate(() => ({
+        title: document.querySelector(".inspector-title-section").getBoundingClientRect().height,
+        rail: document.querySelector("#inspectorBody .filter-rail").getBoundingClientRect().height,
+      }));
+      const context = await browser.newContext({ viewport: page.viewportSize(), javaScriptEnabled: false });
+      const bare = await context.newPage();
+      await bare.goto(path);
+      await expect(bare.locator("#inspectorBody .filter-rail")).toBeVisible();
+      const title = await bare.locator(".inspector-title-section").boundingBox();
+      const rail = await bare.locator("#inspectorBody .filter-rail").boundingBox();
+      await context.close();
+      expect(title.height).toBeCloseTo(booted.title, 0);
+      expect(rail.height).toBeCloseTo(booted.rail, 0);
+    });
+  }
+
   test("Everything closes the rail's controls, after the seven group icons", async ({ page }) => {
     const keys = await rail(page).locator("[data-rail-key]").evaluateAll((els) => els.map((el) => el.dataset.railKey));
     expect(keys).toEqual(["nature", "food", "transport", "history", "locations", "stories", "events", "all-nearby"]);

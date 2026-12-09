@@ -287,8 +287,9 @@ function staticRailIconHtml(rules, group, { chosen, everything, open, current })
 // `activeKeys` is the landing's category set; `displayedGroup` the group whose card is open (none on plain
 // /nearby); `currentKey` / `currentGroupKey` the subcategory or group the landing is, marked aria-current.
 // Chips and icons are links: tapping one opens that landing, the real no-JS equivalent of the live rail's
-// in-place save. The card's switch and close need JS, so they are omitted (the head's 48px minimum height
-// holds the same height without them).
+// in-place save. The card's switch and close, the fold button and the Map setup link all need JS, so they are
+// omitted rather than rendered dead: the card head's 48px and the meta row's 44px minimum heights hold the
+// booted rail's height without them (test/e2e/40-nearby-filter-rail.spec.js checks the heights match).
 function staticFilterRailHtml(rules, { activeKeys = [], displayedGroup = null, currentKey = null, currentGroupKey = null } = {}) {
   const allKeys = allFilterKeys(rules);
   const chosen = new Set(activeKeys.filter((key) => allKeys.includes(key)));
