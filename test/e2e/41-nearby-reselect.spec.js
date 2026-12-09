@@ -218,10 +218,18 @@ async function turnCompass(page, fromDeg, toDeg, frames = 60) {
   await waitForCompassToSettle(page);
 }
 
+// The Nearby ring fit for the layout the reader has now. setup() hides the first-run card after boot,
+// and while that card is up the Nearby sheet is shorter, so boot's ring fit belongs to a layout that
+// no longer exists. A Nearby tap refits for the current sheet; that is the reference to return to.
+async function readNearbyRingFit(page) {
+  await nearbyButton(page).click();
+  return readCamera(page);
+}
+
 test.describe("Nearby camera returns to the Nearby ring fit", () => {
   test("tapping Nearby on plain Nearby returns a zoomed-out map to the Nearby ring fit", async ({ page }) => {
     await setup(page, "/nearby");
-    const ringFit = await readCamera(page);
+    const ringFit = await readNearbyRingFit(page);
 
     // The map has been left zoomed out (for example by a pinch that was never undone).
     await page.evaluate(() => {
@@ -238,7 +246,7 @@ test.describe("Nearby camera returns to the Nearby ring fit", () => {
 
   test("tapping Nearby after Map setup closes returns a map zoomed out since then to the Nearby ring fit", async ({ page }) => {
     await setup(page, "/nearby");
-    const ringFit = await readCamera(page);
+    const ringFit = await readNearbyRingFit(page);
 
     await page.click("#filterToggle");
     await expect(page.locator("#onboardingOverlay")).toBeVisible();
