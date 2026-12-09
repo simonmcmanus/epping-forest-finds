@@ -324,6 +324,17 @@ test.describe("Nearby category strip", () => {
     await expect(icon(page, "food")).toHaveAttribute("aria-expanded", "true");
   });
 
+  test("a return to the landing that is not the Nearby tab (the report form's Cancel, a finished community check) re-derives its card instead of closing it", async ({ page }) => {
+    await setup(page, "/nearby/food/");
+    await expect(card(page)).toHaveAttribute("data-rail-peek", "food");
+    // The same call those returns make; the address still names the landing, so its card is what Nearby shows.
+    await page.evaluate(() => goToInitialView());
+    await expect(rail(page)).toBeVisible();
+    await expect(card(page)).toHaveAttribute("data-rail-peek", "food");
+    await page.locator("#nearbyToggle").click();
+    await expect(card(page), "only the Nearby tab closes a landing's card outright").toHaveCount(0);
+  });
+
   test("a /nearby/<group>/ landing opens that group's card and a subcategory landing opens its group's", async ({ page }) => {
     await setup(page, "/nearby/food/");
     await expect(card(page)).toHaveAttribute("data-rail-peek", "food");
