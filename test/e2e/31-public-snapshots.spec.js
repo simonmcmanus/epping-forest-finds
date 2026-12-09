@@ -83,3 +83,11 @@ for (const snapshot of CATEGORY_SNAPSHOTS) {
   });
 }
 
+test("snapshot: public page shows the cookie banner on first visit", async ({ page }) => {
+  // The config pre-grants consent for every other spec; this one starts undecided.
+  await page.addInitScript(() => localStorage.removeItem("ff-cookie-consent"));
+  await page.goto("/terms.html");
+  await expect(page.getByRole("region", { name: "Cookie consent" })).toBeVisible();
+  await settlePublicPage(page);
+  await expect(page).toHaveScreenshot("public-cookie-banner-first-visit.png");
+});
