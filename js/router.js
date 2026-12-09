@@ -436,7 +436,7 @@ function applyRouteFromUrl() {
   try {
     // A real route change should derive the rail level from its new path. A rail tap uses
     // replaceState only, so it never comes through here and can retain its displayed level.
-    state.nearbyRailGroupKey = undefined;
+    resetRailVisit();
     routeDefersFilterRefit = true;
     try {
       applyShowFilterFromQuery();

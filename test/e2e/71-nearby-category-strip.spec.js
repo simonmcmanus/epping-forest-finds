@@ -720,6 +720,19 @@ test.describe("Nearby category rail fold", () => {
     await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
   });
 
+  test("a remembered fold comes back on in-app return to plain Nearby after a category landing, with no reload", async ({ page }) => {
+    await seedFolded(page);
+    await setup(page, "/nearby/food/");
+    await expect(fold(page)).toHaveAttribute("aria-expanded", "true");
+    // Closing the landing's card keeps the rail unfolded for this visit.
+    await card(page).locator('[data-rail-act="peek-close"]').click();
+    await expect(card(page)).toHaveCount(0);
+    await expect(fold(page)).toHaveAttribute("aria-expanded", "true");
+    await page.locator("#nearbyToggle").click();
+    await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
+    await expect(icon(page, "nature")).toBeHidden();
+  });
+
   test("folding while a card is open closes the card with it, and unfolding brings the strip back with no card", async ({ page }) => {
     await setup(page, "/nearby");
     await icon(page, "food").click();

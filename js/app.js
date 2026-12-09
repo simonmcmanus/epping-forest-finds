@@ -298,6 +298,9 @@ const state = {
   // The rail folded to its slim bar. Remembered on the device (RAIL_COLLAPSED_KEY); a category landing's own
   // card yields it for that visit (railIsCollapsed) without rewriting the remembered choice.
   railCollapsed: loadRailCollapsed(),
+  // In memory only: the rail stays unfolded for this visit after a category landing's card overrode the fold,
+  // even once that card is closed (railIsCollapsed). Cleared with every fresh arrival (resetRailVisit).
+  railVisitUnfold: false,
   overviewExpandedGroups: (() => {
     try {
       const d = JSON.parse(localStorage.getItem(FILTER_STATE_KEY) || "null");
@@ -3393,10 +3396,23 @@ function nearbyRailGroup() {
   return subfilter ? FILTER_GROUPS_BY_KEY.get(subfilter.groupKey) : null;
 }
 
+// Every explicit change of the open card goes through here. A card derived from a landing path is what
+// unfolded a remembered fold, so taking over from it keeps the rail unfolded for the visit.
+function setRailGroupKey(key) {
+  if (state.nearbyRailGroupKey === undefined && state.railCollapsed && nearbyRailGroup()) state.railVisitUnfold = true;
+  state.nearbyRailGroupKey = key;
+}
+
+// A fresh arrival at Nearby (the tab, a route apply, a deep link) derives the card and the fold again.
+function resetRailVisit() {
+  state.nearbyRailGroupKey = undefined;
+  state.railVisitUnfold = false;
+}
+
 // Pins the card shown now, so a save that moves a landing to plain /nearby does not close it.
 function pinRailGroup() {
   const group = nearbyRailGroup();
-  state.nearbyRailGroupKey = group ? group.key : null;
+  setRailGroupKey(group ? group.key : null);
 }
 
 function railItems() {
@@ -3445,12 +3461,11 @@ function railNextFilters(chosen, keys) {
 }
 
 // Whether the rail shows as its slim bar. A /nearby/<group> arrival opens that group's card, which has to
-// be seen, so the card wins over a remembered fold for that visit: the rail unfolds in memory only and the
-// remembered choice is left alone (it applies again on the next plain visit). A card the reader opens is
-// only possible on an unfolded rail, so this only ever yields to a landing.
+// be seen, so the card wins over a remembered fold for that visit (and stays unfolded once the reader closes
+// it: railVisitUnfold). Nothing is written here: the remembered choice is left alone and applies again on the
+// next plain visit. A card the reader opens is only possible on an unfolded rail, so this only yields to a landing.
 function railIsCollapsed() {
-  if (state.railCollapsed && nearbyRailGroup()) state.railCollapsed = false;
-  return state.railCollapsed;
+  return state.railCollapsed && !state.railVisitUnfold && !nearbyRailGroup();
 }
 
 // What the slim bar says about the selection: the first two groups in play and a count of the rest
@@ -3616,7 +3631,7 @@ function toggleRailPeek(groupKey, { viaKeyboard = false } = {}) {
     saveRailCollapsed(false);
   }
   const open = nearbyRailGroup();
-  state.nearbyRailGroupKey = open && open.key === groupKey ? null : groupKey;
+  setRailGroupKey(open && open.key === groupKey ? null : groupKey);
   repaintRail({ animate: true });
   if (viaKeyboard && state.nearbyRailGroupKey) {
     const chip = els.inspectorBody.querySelector(".rail-peek .rail-chip");
@@ -3630,6 +3645,7 @@ function toggleRailPeek(groupKey, { viaKeyboard = false } = {}) {
 function toggleRailCollapsed() {
   const collapse = !railIsCollapsed();
   state.railCollapsed = collapse;
+  state.railVisitUnfold = false;
   if (collapse) state.nearbyRailGroupKey = null;
   saveRailCollapsed(collapse);
   repaintRail({ animate: true });
@@ -3650,7 +3666,7 @@ function closeRailPeek({ always = true } = {}) {
     const icon = railIconFor(open.key);
     if (icon) icon.focus({ preventScroll: true });
   }
-  state.nearbyRailGroupKey = null;
+  setRailGroupKey(null);
   repaintRail({ animate: true });
 }
 
