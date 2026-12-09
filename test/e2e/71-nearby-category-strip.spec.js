@@ -509,13 +509,15 @@ test.describe("Nearby category strip", () => {
     expect(head.close.width).toBeGreaterThanOrEqual(44);
     await expect(chip(page, "trees").locator(".rail-chip-check")).toBeVisible();
     await expect(chip(page, "ponds_streams").locator(".rail-chip-check")).toBeHidden();
-    // Under Everything the longer count wraps inside the head without making the card taller than a one-line count's.
-    const heightWith = async () => (await card(page).boundingBox()).height;
-    const narrowed = await heightWith();
+    // The count sits outside the card, so the head stays one row whichever selection is showing. (The chips below can
+    // wrap onto another row once their ticks show, depending on font metrics, so the whole card is not compared.)
+    const headHeight = async () => (await card(page).locator(".rail-peek-head").boundingBox()).height;
+    const narrowed = await headHeight();
     await page.evaluate(() => saveFilterSet(Array.from(ALL_OVERVIEW_FILTER_KEYS), { railTap: true }));
     await expect(cardCount(page)).toHaveText("Everything shown · tap one to narrow");
     await waitForUiToSettle(page);
-    expect(await heightWith(), "the card does not change height between narrowed and Everything").toBeCloseTo(narrowed, 0);
+    expect(await headHeight(), "the head does not change height between narrowed and Everything").toBeCloseTo(narrowed, 0);
+    expect(await headHeight(), "the head stays one row under Everything").toBeLessThanOrEqual(50);
     await card(page).getByRole("button", { name: "Close Nature categories" }).click();
     await expect(card(page)).toHaveCount(0);
   });
