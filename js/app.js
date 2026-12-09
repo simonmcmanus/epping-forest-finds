@@ -3378,7 +3378,9 @@ function renderNearestItemsWithBeyondLabel(entries) {
 // rebuilding the body, which is what lets rows animate individually and keeps the rail node (and focus).
 let railPatchPending = false;
 
-const RAIL_HINT = "Tap a group";
+// The meta row's hint while no card is open. generate-find-pages.js writes the identical string into the static
+// page's rail, so booting changes no text.
+const RAIL_HINT = "Tap a group to choose categories";
 
 // The group whose card is open. state.nearbyRailGroupKey is undefined until the reader acts, which
 // reads the landing page's own group from the path (a /nearby/<group>/ or /nearby/<subcategory>/ arrival
@@ -3470,12 +3472,17 @@ function railIsCollapsed() {
   return state.railCollapsed && !state.railVisitUnfold && !nearbyRailGroup();
 }
 
-// What the slim bar says about the selection: the first two groups in play and a count of the rest
-// ("Nature, Food · 5 more"), or "Everything". Small icons for the first few groups sit in front of it.
+// What the slim bar says about the selection: the first two groups in play, a group that is only partly shown
+// carrying its count ("Nature 1/3"), and a count of the rest ("Nature 1/3, Food · 5 more"), or "Everything".
+// Small icons for the first few groups sit in front of it.
 function railSummary(chosen) {
   if (chosen.size === 0) return { text: "Everything", icons: [] };
   const groups = FILTER_GROUPS.filter((group) => group.subfilters.some((subfilter) => chosen.has(subfilter.key)));
-  const names = groups.slice(0, 2).map((group) => group.label).join(", ");
+  const named = (group) => {
+    const shown = group.subfilters.filter((subfilter) => chosen.has(subfilter.key)).length;
+    return shown < group.subfilters.length ? `${group.label} ${shown}/${group.subfilters.length}` : group.label;
+  };
+  const names = groups.slice(0, 2).map(named).join(", ");
   const rest = groups.length - 2;
   return { text: rest > 0 ? `${names} · ${rest} more` : names, icons: groups.slice(0, 3).map((group) => group.icon) };
 }
@@ -3489,12 +3496,24 @@ function railSummaryHtml(collapsed, chosen) {
   return `${icons.map((icon) => appIconHtml(icon)).join("")}<span class="rail-summary-text">${escapeHtml(text)}</span>`;
 }
 
+// A tick in front of the label of a chip that is on, so on and off differ by more than colour. Drawn for
+// every chip and shown by CSS only when it is on (the static page's links carry it too).
+const RAIL_CHIP_CHECK = `<svg class="rail-chip-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>`;
+
 function railChipHtml(subfilter, on) {
-  return `<button class="rail-chip${on ? " is-on" : ""}" type="button" data-rail-sub="${subfilter.key}" aria-pressed="${on}">${appIconHtml(subfilter.icon)}<span>${escapeHtml(subfilter.label)}</span></button>`;
+  return `<button class="rail-chip${on ? " is-on" : ""}" type="button" data-rail-sub="${subfilter.key}" aria-pressed="${on}">${RAIL_CHIP_CHECK}${appIconHtml(subfilter.icon)}<span>${escapeHtml(subfilter.label)}</span></button>`;
 }
 
+// Under Everything nothing is pressed yet, so the count says so in words rather than leave unpressed chips
+// reading as "nothing shown".
 function railPeekCountText(group, shown, everything) {
-  return everything ? "Everything shown" : `${shown} of ${group.subfilters.length} shown`;
+  return everything ? "Everything shown · tap one to narrow" : `${shown} of ${group.subfilters.length} shown`;
+}
+
+// The group switch: "All" (shows the whole group, or hides it again) or, under Everything where pressing it
+// narrows to the group, "Only". The visible word is inside the accessible name (WCAG 2.5.3).
+function railSwitchLabels(groupLabel, everything) {
+  return everything ? { text: "Only", name: `Show only ${groupLabel}` } : { text: "All", name: `Show all ${groupLabel}` };
 }
 
 // The strip, the card shell (always present, hidden while no group is open, so its live count is one
@@ -3511,24 +3530,28 @@ function filterRailHtml() {
     const isOpen = Boolean(open) && open.key === item.key;
     const label = escapeHtml(item.label);
     const name = everything ? `${label}: showing everything` : `${label}: ${shown} of ${item.filterKeys.length} categories shown`;
+    // Tapping opens the card; it does not toggle, so there is no pressed state, only the name's count.
     const badge = on ? `<span class="rail-ico-n" aria-hidden="true"><span class="rail-n-val">${shown}</span></span>` : "";
-    return `<button class="rail-ico${on ? " is-on" : ""}${isOpen ? " is-open" : ""}" type="button" data-rail-key="${item.key}" aria-pressed="${on}" aria-expanded="${isOpen}" aria-controls="railPeek" aria-label="${name}" title="${label} · hold to choose categories"><span class="rail-ico-disc">${appIconHtml(item.icon)}${badge}</span></button>`;
+    return `<button class="rail-ico${on ? " is-on" : ""}${isOpen ? " is-open" : ""}" type="button" data-rail-key="${item.key}" aria-expanded="${isOpen}" aria-controls="railPeek" aria-label="${name}" title="${label} · hold to choose categories"><span class="rail-ico-disc">${appIconHtml(item.icon)}${badge}</span></button>`;
   }).join("");
   const shownInOpen = open ? open.subfilters.filter((subfilter) => chosen.has(subfilter.key)).length : 0;
   const groupOn = Boolean(open) && !everything && shownInOpen === open.subfilters.length;
   const openLabel = open ? escapeHtml(open.label) : "";
+  const switchLabels = railSwitchLabels(openLabel, everything);
   const peek = `<div class="rail-peek-wrap" id="railPeek"><div class="rail-peek" role="group" aria-labelledby="railPeekTitle" data-rail-peek="${open ? open.key : ""}"${open ? "" : " hidden"}>` +
     `<div class="rail-peek-head"><span class="rail-peek-title" id="railPeekTitle">${open ? `${appIconHtml(open.icon)}<b>${openLabel}</b>` : ""}</span>` +
     `<span class="rail-peek-count" aria-live="polite">${open ? railPeekCountText(open, shownInOpen, everything) : ""}</span>` +
-    `<button class="rail-switch${groupOn ? " is-on" : ""}" type="button" role="switch" aria-checked="${groupOn}" aria-label="Show all ${openLabel}" data-rail-act="group-switch"><span class="rail-switch-knob" aria-hidden="true"></span></button>` +
+    `<button class="rail-switch${groupOn ? " is-on" : ""}" type="button" role="switch" aria-checked="${groupOn}" aria-label="${switchLabels.name}" data-rail-act="group-switch"><span class="rail-switch-text" aria-hidden="true">${switchLabels.text}</span><span class="rail-switch-track" aria-hidden="true"><span class="rail-switch-knob"></span></span></button>` +
     `<button class="rail-peek-x" type="button" data-rail-act="peek-close" aria-label="Close ${openLabel} categories"><span aria-hidden="true">×</span></button></div>` +
     `<div class="rail-peek-chips">${open ? open.subfilters.map((subfilter) => railChipHtml(subfilter, !everything && chosen.has(subfilter.key))).join("") : ""}</div></div></div>`;
   const collapsed = railIsCollapsed();
   const summary = railSummary(chosen);
   // The fold button is in both states: a 44px chevron at the end of the meta row, and, collapsed, the whole
   // slim bar (summary and chevron), so one node keeps focus across a fold and a tap anywhere on the bar unfolds.
-  const foldName = collapsed ? `Show categories. Showing ${summary.text}` : "Hide categories";
-  const meta = `<div class="rail-meta"><span class="rail-caption" aria-live="polite">${open ? "" : RAIL_HINT}</span>` +
+  // The name never contradicts aria-expanded and always contains what is visible: unfolded the button is a
+  // chevron named for what it folds; folded its visible content is the summary, which is its name.
+  const foldName = collapsed ? summary.text : "Categories";
+  const meta = `<div class="rail-meta"><span class="rail-caption">${open ? "" : RAIL_HINT}</span>` +
     `<button class="rail-link rail-link--all${everything ? " is-on" : ""}" type="button" data-rail-key="all-nearby" aria-pressed="${everything}">Everything</button>` +
     `<button class="rail-link rail-link--setup" type="button" data-rail-act="map-setup" title="Choose what appears on the map">${RAIL_SETUP_ICON}<span>Map setup</span></button>` +
     `<button class="rail-fold" type="button" data-rail-act="fold" aria-expanded="${!collapsed}" aria-controls="railFold" aria-label="${escapeHtml(foldName)}" title="${collapsed ? "Show categories" : "Hide categories"}"><span class="rail-summary">${railSummaryHtml(collapsed, chosen)}</span>${RAIL_CHEVRON}</button></div>`;

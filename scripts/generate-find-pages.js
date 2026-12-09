@@ -288,8 +288,16 @@ function staticRailIconHtml(rules, group, { chosen, everything, open, current })
 // /nearby); `currentKey` / `currentGroupKey` the subcategory or group the landing is, marked aria-current.
 // Chips and icons are links: tapping one opens that landing, the real no-JS equivalent of the live rail's
 // in-place save. The card's switch and close, the fold button and the Map setup link all need JS, so they are
-// omitted rather than rendered dead: the card head's 48px and the meta row's 44px minimum heights hold the
-// booted rail's height without them (test/e2e/40-nearby-filter-rail.spec.js checks the heights match).
+// omitted rather than rendered dead, but each leaves an inert, invisible, aria-hidden placeholder of the same
+// size (RAIL_PLACEHOLDER_*), so Everything and the card's count sit where the booted rail puts them and nothing
+// shifts sideways at boot (test/e2e/40-nearby-filter-rail.spec.js checks heights and edges match). The hint and
+// count strings are the same ones js/app.js writes (RAIL_HINT, railPeekCountText).
+const RAIL_HINT = "Tap a group to choose categories";
+const RAIL_CHIP_CHECK = `<svg class="rail-chip-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>`;
+const RAIL_PLACEHOLDER_SWITCH = `<span class="rail-switch rail-ph" aria-hidden="true" inert><span class="rail-switch-text">All</span><span class="rail-switch-track"><span class="rail-switch-knob"></span></span></span>`;
+const RAIL_PLACEHOLDER_CLOSE = `<span class="rail-peek-x rail-ph" aria-hidden="true" inert></span>`;
+const RAIL_PLACEHOLDER_SETUP = `<span class="rail-link rail-link--setup rail-ph" aria-hidden="true" inert><svg class="app-icon rail-setup-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 7 8.5-3.5L20.5 7 12 10.5 3.5 7Z"/><path d="m3.5 12 8.5 3.5 8.5-3.5"/><path d="m3.5 17 8.5 3.5 8.5-3.5"/></svg><span>Map setup</span></span>`;
+const RAIL_PLACEHOLDER_FOLD = `<span class="rail-fold rail-ph" aria-hidden="true" inert></span>`;
 function staticFilterRailHtml(rules, { activeKeys = [], displayedGroup = null, currentKey = null, currentGroupKey = null } = {}) {
   const allKeys = allFilterKeys(rules);
   const chosen = new Set(activeKeys.filter((key) => allKeys.includes(key)));
@@ -300,20 +308,20 @@ function staticFilterRailHtml(rules, { activeKeys = [], displayedGroup = null, c
   let peek;
   if (displayedGroup) {
     const shown = displayedGroup.subfilters.filter((s) => chosen.has(s.key)).length;
-    const count = everything ? "Everything shown" : `${shown} of ${displayedGroup.subfilters.length} shown`;
+    const count = everything ? "Everything shown · tap one to narrow" : `${shown} of ${displayedGroup.subfilters.length} shown`;
     const label = escapeHtml(displayedGroup.label);
     const chips = displayedGroup.subfilters.map((s) =>
-      `<a class="rail-chip${!everything && chosen.has(s.key) ? " is-on" : ""}" href="/nearby/${slugFor(s.key)}/"${currentKey === s.key ? ' aria-current="page"' : ""}>${rules.appIconHtml(s.icon)}<span>${escapeHtml(s.label)}</span></a>`
+      `<a class="rail-chip${!everything && chosen.has(s.key) ? " is-on" : ""}" href="/nearby/${slugFor(s.key)}/"${currentKey === s.key ? ' aria-current="page"' : ""}>${RAIL_CHIP_CHECK}${rules.appIconHtml(s.icon)}<span>${escapeHtml(s.label)}</span></a>`
     ).join("");
     peek = `<div class="rail-peek-wrap" id="railPeek"><div class="rail-peek" role="group" aria-labelledby="railPeekTitle" data-rail-peek="${displayedGroup.key}">` +
-      `<div class="rail-peek-head"><span class="rail-peek-title" id="railPeekTitle">${rules.appIconHtml(displayedGroup.icon)}<b>${label}</b></span><span class="rail-peek-count">${count}</span></div>` +
+      `<div class="rail-peek-head"><span class="rail-peek-title" id="railPeekTitle">${rules.appIconHtml(displayedGroup.icon)}<b>${label}</b></span><span class="rail-peek-count">${count}</span>${RAIL_PLACEHOLDER_SWITCH}${RAIL_PLACEHOLDER_CLOSE}</div>` +
       `<div class="rail-peek-chips">${chips}</div></div></div>`;
   } else {
     peek = `<div class="rail-peek-wrap" id="railPeek"><div class="rail-peek" role="group" aria-labelledby="railPeekTitle" data-rail-peek="" hidden>` +
-      `<div class="rail-peek-head"><span class="rail-peek-title" id="railPeekTitle"></span><span class="rail-peek-count"></span></div><div class="rail-peek-chips"></div></div></div>`;
+      `<div class="rail-peek-head"><span class="rail-peek-title" id="railPeekTitle"></span><span class="rail-peek-count"></span>${RAIL_PLACEHOLDER_SWITCH}${RAIL_PLACEHOLDER_CLOSE}</div><div class="rail-peek-chips"></div></div></div>`;
   }
-  const meta = `<div class="rail-meta"><span class="rail-caption">${displayedGroup ? "" : "Tap a group to see what's inside"}</span>` +
-    `<a class="rail-link rail-link--all${everything ? " is-on" : ""}" href="/nearby" data-rail-key="all-nearby">Everything</a></div>`;
+  const meta = `<div class="rail-meta"><span class="rail-caption">${displayedGroup ? "" : RAIL_HINT}</span>` +
+    `<a class="rail-link rail-link--all${everything ? " is-on" : ""}" href="/nearby" data-rail-key="all-nearby">Everything</a>${RAIL_PLACEHOLDER_SETUP}${RAIL_PLACEHOLDER_FOLD}</div>`;
   return `<nav class="filter-rail nearby-category-nav" aria-label="Filter nearby places"><div class="rail-strip">${icons}<span class="rail-ind" aria-hidden="true"></span></div>${peek}${meta}</nav>`;
 }
 

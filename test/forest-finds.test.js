@@ -3750,6 +3750,8 @@ test("a category landing opens that group's card with the enabled subcategories 
   assertHasElement(html, '.rail-chip[data-rail-sub="restaurants"][aria-pressed="false"]');
   assert.equal(htmlNodeText(queryHtmlAll(html, ".rail-peek-count")[0]), "2 of 4 shown");
   assertHasElement(html, '.rail-switch[role="switch"][aria-checked="false"][aria-label="Show all Food"]', "a partly shown group is not switched on");
+  assert.equal(htmlNodeText(queryHtmlAll(html, ".rail-switch-text")[0]), "All");
+  assertLacksElement(html, ".rail-ico[aria-pressed]");
   assertHasElement(html, '[data-rail-key="all-nearby"][aria-pressed="false"]');
   assert.equal(queryHtmlAll(html, ".rail-chip img.app-icon").length, 4, "every subcategory chip carries its icon");
 
@@ -3777,12 +3779,13 @@ test("with every category shown the rail reads as Everything: nothing pressed, n
   assert.equal(app.railSelection().length, 0);
   const html = app.filterRailHtml();
   assertHasElement(html, '.rail-link--all.is-on[data-rail-key="all-nearby"][aria-pressed="true"]');
-  assertLacksElement(html, '.rail-ico[aria-pressed="true"]');
+  assertLacksElement(html, ".rail-ico.is-on");
   assertLacksElement(html, ".rail-ico-n");
   assertHasElement(html, '.rail-ico[data-rail-key="nature"][aria-label="Nature: showing everything"]');
   assertLacksElement(html, '.rail-chip[aria-pressed="true"]');
-  assert.equal(htmlNodeText(queryHtmlAll(html, ".rail-peek-count")[0]), "Everything shown");
-  assertHasElement(html, '.rail-switch[aria-checked="false"]');
+  assert.equal(htmlNodeText(queryHtmlAll(html, ".rail-peek-count")[0]), "Everything shown · tap one to narrow");
+  assertHasElement(html, '.rail-switch[aria-checked="false"][aria-label="Show only Nature"]', "under Everything the switch narrows to the group");
+  assert.equal(htmlNodeText(queryHtmlAll(html, ".rail-switch-text")[0]), "Only");
   app.state.nearbyRailGroupKey = undefined;
   app.state.overviewFilters = [];
   app.location.pathname = "/";

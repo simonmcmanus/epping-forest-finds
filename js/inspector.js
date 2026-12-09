@@ -1265,6 +1265,7 @@ function syncRailPeekContents(card, next) {
   const nextSw = next.querySelector(".rail-switch");
   sw.className = nextSw.className;
   copyAttributes(sw, nextSw, ["aria-checked", "aria-label"]);
+  setTextIfChanged(sw.querySelector(".rail-switch-text"), nextSw.querySelector(".rail-switch-text").textContent);
   const nextChips = new Map(Array.from(next.querySelectorAll(".rail-chip"), (chip) => [chip.dataset.railSub, chip]));
   card.querySelectorAll(".rail-chip").forEach((chip) => {
     const fresh = nextChips.get(chip.dataset.railSub);

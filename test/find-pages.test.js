@@ -178,7 +178,7 @@ test("renderNearbyIndexPage server-renders the top-level rail and All nearby res
   assert.match(html, /data-rail-key="all-nearby"/);
   assert.match(html, /<a class="rail-ico[^"]*" href="\/nearby\/food\/" data-rail-key="food"/);
   assert.match(html, /<div class="rail-peek" role="group" aria-labelledby="railPeekTitle" data-rail-peek="" hidden>/, "plain Nearby has no card open");
-  assert.match(html, /Tap a group to see what's inside/);
+  assert.match(html, /Tap a group to choose categories/);
 });
 
 test("renderPage's own trees pill marks the current page and never doubles up with the nature group's own type pill", () => {

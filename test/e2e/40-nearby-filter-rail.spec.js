@@ -121,7 +121,7 @@ test.describe("Nearby filter rail", () => {
     await chip(page, "trees").click();
     await expect(page).toHaveURL(/\/nearby(?:\?radius=30)?$/);
     await expect(chip(page, "trees")).toHaveAttribute("aria-pressed", "true");
-    await expect(icon(page, "nature")).toHaveAttribute("aria-pressed", "true");
+    await expect(icon(page, "nature")).toHaveClass(/is-on/);
     await expect(page.locator("#inspectorBody .nearest-item")).not.toHaveCount(0);
     expect(await page.evaluate(() => window.__slides)).toBe(0);
     expect(await page.evaluate(() => state.overviewFilters.join())).toBe("trees");
@@ -133,8 +133,8 @@ test.describe("Nearby filter rail", () => {
     await chip(page, "trees").click();
     await icon(page, "food").click();
     await chip(page, "pubs").click();
-    await expect(icon(page, "nature")).toHaveAttribute("aria-pressed", "true");
-    await expect(icon(page, "food")).toHaveAttribute("aria-pressed", "true");
+    await expect(icon(page, "nature")).toHaveClass(/is-on/);
+    await expect(icon(page, "food")).toHaveClass(/is-on/);
     expect(await page.evaluate(() => state.overviewFilters.slice().sort().join())).toBe("pubs,trees");
   });
 

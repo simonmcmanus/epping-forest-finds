@@ -263,7 +263,7 @@ test.describe("A re-tap keeps the view the reader set up", () => {
     await waitForUiToSettle(page);
 
     expect(await sortedFilters(page)).toBe(picked);
-    await expect(railPill(page, "nature")).toHaveAttribute("aria-pressed", "false");
+    await expect(railPill(page, "nature")).not.toHaveClass(/is-on/);
   });
 
   test("a single subcategory pick stays on a re-tap", async ({ page }) => {
@@ -338,7 +338,7 @@ test.describe("A re-tap keeps the view the reader set up", () => {
     await waitForUiToSettle(page);
 
     expect(await sortedFilters(page)).toBe(picked);
-    await expect(railPill(page, "nature")).toHaveAttribute("aria-pressed", "false");
+    await expect(railPill(page, "nature")).not.toHaveClass(/is-on/);
   });
 
   test("visiting a category landing shows that category without changing the saved set", async ({ page }) => {

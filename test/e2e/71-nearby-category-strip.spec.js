@@ -106,10 +106,10 @@ test.describe("Nearby category strip", () => {
   test("each group icon names its group and how much of it is shown", async ({ page }) => {
     // The saved set starts as Trees and Cows out of Nature's three, and Pubs out of Food's four.
     await expect(icon(page, "nature")).toHaveAttribute("aria-label", "Nature: 2 of 3 categories shown");
-    await expect(icon(page, "nature")).toHaveAttribute("aria-pressed", "true");
+    await expect(icon(page, "nature")).toHaveClass(/is-on/);
     await expect(icon(page, "nature").locator(".rail-ico-n")).toHaveText("2");
     await expect(icon(page, "food")).toHaveAttribute("aria-label", "Food: 1 of 4 categories shown");
-    await expect(icon(page, "transport")).toHaveAttribute("aria-pressed", "false");
+    await expect(icon(page, "transport")).not.toHaveClass(/is-on/);
     await expect(icon(page, "transport").locator(".rail-ico-n")).toHaveCount(0);
   });
 
@@ -170,7 +170,7 @@ test.describe("Nearby category strip", () => {
     await groupSwitch(page).click();
     await expect(groupSwitch(page)).toHaveAttribute("aria-checked", "false");
     await expect(cardCount(page)).toHaveText("0 of 3 shown");
-    await expect(icon(page, "nature")).toHaveAttribute("aria-pressed", "false");
+    await expect(icon(page, "nature")).not.toHaveClass(/is-on/);
     await expect(icon(page, "nature").locator(".rail-ico-n")).toHaveCount(0);
     const saved = await savedFilters(page);
     for (const key of ["trees", "cows", "ponds_streams"]) expect(saved).not.toContain(key);
@@ -184,7 +184,7 @@ test.describe("Nearby category strip", () => {
     await expect(chip(page, "cafes")).toHaveAttribute("aria-pressed", "true");
     await chip(page, "cafes").click();
     await expect(everything(page)).toHaveAttribute("aria-pressed", "true");
-    await expect(cardCount(page)).toHaveText("Everything shown");
+    await expect(cardCount(page)).toHaveText("Everything shown · tap one to narrow");
     expect((await savedFilters(page)).length).toBe(await page.evaluate(() => ALL_OVERVIEW_FILTER_KEYS.size));
     await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
   });
@@ -192,11 +192,11 @@ test.describe("Nearby category strip", () => {
   test("from Everything, icons and chips read as not chosen, and a chip then narrows to just that subcategory", async ({ page }) => {
     await showAll(page);
     await expect(everything(page)).toHaveAttribute("aria-pressed", "true");
-    await expect(icon(page, "nature")).toHaveAttribute("aria-pressed", "false");
+    await expect(icon(page, "nature")).not.toHaveClass(/is-on/);
     await expect(icon(page, "nature")).toHaveAttribute("aria-label", "Nature: showing everything");
     await expect(page.locator("#inspectorBody .rail-ico-n")).toHaveCount(0);
     await icon(page, "nature").click();
-    await expect(cardCount(page)).toHaveText("Everything shown");
+    await expect(cardCount(page)).toHaveText("Everything shown · tap one to narrow");
     await expect(card(page).locator('.rail-chip[aria-pressed="true"]')).toHaveCount(0);
     await chip(page, "cows").click();
     await expect(chip(page, "cows")).toHaveAttribute("aria-pressed", "true");
@@ -221,7 +221,7 @@ test.describe("Nearby category strip", () => {
     await expect(everything(page)).toHaveAttribute("aria-pressed", "false");
     await everything(page).click();
     await expect(everything(page)).toHaveAttribute("aria-pressed", "true");
-    await expect(cardCount(page)).toHaveText("Everything shown");
+    await expect(cardCount(page)).toHaveText("Everything shown · tap one to narrow");
     await expect(card(page)).toBeVisible();
     expect((await savedFilters(page)).length).toBe(await page.evaluate(() => ALL_OVERVIEW_FILTER_KEYS.size));
   });
@@ -373,14 +373,14 @@ test.describe("Nearby category strip", () => {
     for (const height of heights) expect(height).toBeGreaterThanOrEqual(44);
   });
 
-  test("the card count and caption are persistent live regions updated in place", async ({ page }) => {
+  test("only the card's count is a live region, a persistent node updated in place; the hint is not announced", async ({ page }) => {
     await icon(page, "nature").click();
     await page.evaluate(() => {
       window.__liveCount = document.querySelector("#inspectorBody .rail-peek-count");
       window.__liveCaption = document.querySelector("#inspectorBody .rail-caption");
     });
     await expect(cardCount(page)).toHaveAttribute("aria-live", "polite");
-    await expect(page.locator("#inspectorBody .rail-caption")).toHaveAttribute("aria-live", "polite");
+    await expect(page.locator("#inspectorBody .rail-caption")).not.toHaveAttribute("aria-live", /.+/);
     await chip(page, "ponds_streams").click();
     await expect(cardCount(page)).toHaveText("3 of 3 shown");
     await icon(page, "food").click();
@@ -442,7 +442,7 @@ test.describe("Nearby category strip", () => {
   test("snapshot: Nearby category strip, Everything selected", async ({ page }) => {
     await showAll(page);
     await icon(page, "nature").click();
-    await expect(cardCount(page)).toHaveText("Everything shown");
+    await expect(cardCount(page)).toHaveText("Everything shown · tap one to narrow");
     await waitForUiToSettle(page);
     await expect(page.locator("#inspector")).toHaveScreenshot("nearby-category-strip-everything.png");
   });
@@ -641,15 +641,15 @@ test.describe("Nearby category rail fold", () => {
   test("folding the rail leaves a slim summary bar, and a tap anywhere on the bar unfolds it", async ({ page }) => {
     await seedFilters(page, ["trees", "cafes", "bus", "events"]);
     await setup(page, "/nearby");
-    await expect(fold(page)).toHaveAccessibleName("Hide categories");
+    await expect(fold(page)).toHaveAccessibleName("Categories");
     await expect(fold(page)).toHaveAttribute("aria-expanded", "true");
     const open = await railHeight(page);
     await fold(page).click();
     await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
     await expect(icon(page, "nature")).toBeHidden();
     await expect(everything(page)).toBeHidden();
-    await expect(summary(page)).toHaveText("Nature, Food · 2 more");
-    await expect(fold(page)).toHaveAccessibleName("Show categories. Showing Nature, Food · 2 more");
+    await expect(summary(page)).toHaveText("Nature 1/3, Food 1/4 · 2 more");
+    await expect(fold(page)).toHaveAccessibleName("Nature 1/3, Food 1/4 · 2 more");
     await waitForUiToSettle(page);
     const slim = await railHeight(page);
     expect(slim, "a slim bar, not the strip").toBeLessThan(open * 0.65);
@@ -681,12 +681,12 @@ test.describe("Nearby category rail fold", () => {
     await seedFilters(page, ["cafes"]);
     await seedFolded(page);
     await setup(page, "/nearby");
-    await expect(summary(page)).toHaveText("Food");
+    await expect(summary(page)).toHaveText("Food 1/4");
     await fold(page).click();
     await icon(page, "nature").click();
     await chip(page, "trees").click();
     await fold(page).click();
-    await expect(summary(page)).toHaveText("Nature, Food");
+    await expect(summary(page)).toHaveText("Nature 1/3, Food 1/4");
     await fold(page).click();
     await everything(page).click();
     await fold(page).click();
@@ -788,7 +788,7 @@ test.describe("Nearby category rail fold", () => {
     expect(await page.evaluate(() => window.__fold === document.querySelector("#inspectorBody .rail-fold"))).toBe(true);
     // A save while folded updates the bar's summary without unfolding it.
     await page.evaluate(() => { saveFilterSet(["pubs"], { railTap: true }); });
-    await expect(summary(page)).toHaveText("Food");
+    await expect(summary(page)).toHaveText("Food 1/4");
     await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
     await expect(fold(page)).toBeFocused();
   });
@@ -854,7 +854,7 @@ test.describe("Map setup from the Nearby rail", () => {
     await seedFolded(page);
     await setup(page, "/nearby");
     await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
-    await expect(summary(page)).toHaveText("Nature, Food · 2 more");
+    await expect(summary(page)).toHaveText("Nature 1/3, Food 1/4 · 2 more");
     await waitForUiToSettle(page);
     await expect(page.locator("#inspector")).toHaveScreenshot("nearby-category-rail-folded.png");
   });
@@ -871,7 +871,7 @@ test.describe("Map setup from the Nearby rail", () => {
     await seedFilters(page, ["trees", "cafes", "bus", "events"]);
     await setup(page, "/nearby");
     await expect(mapSetupLink(page)).toBeVisible();
-    await expect(fold(page)).toHaveAccessibleName("Hide categories");
+    await expect(fold(page)).toHaveAccessibleName("Categories");
     await waitForUiToSettle(page);
     await expect(page.locator("#inspector")).toHaveScreenshot("nearby-category-rail-expanded-controls.png");
   });
