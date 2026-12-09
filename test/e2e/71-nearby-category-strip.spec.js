@@ -543,17 +543,20 @@ test.describe("Nearby category strip", () => {
         await waitForUiToSettle(page);
         const subs = await card(page).locator(".rail-chip").evaluateAll((els) => els.map((el) => el.dataset.railSub));
         const start = await measure();
+        const startPressed = {};
+        for (const sub of subs) startPressed[sub] = await chip(page, sub).getAttribute("aria-pressed");
         for (const pass of ["on", "off", "restore"]) {
           for (const sub of subs) {
-            const wanted = pass === "on" ? "true" : pass === "off" ? "false" : null;
+            const wanted = pass === "on" ? "true" : pass === "off" ? "false" : startPressed[sub];
             const now = await chip(page, sub).getAttribute("aria-pressed");
-            if (wanted === null || now !== wanted) {
+            if (now !== wanted) {
               await chip(page, sub).click();
               await waitForUiToSettle(page);
             }
             same(start, await measure(), `${key} after ${pass} ${sub}`);
           }
         }
+        for (const sub of subs) expect(await chip(page, sub).getAttribute("aria-pressed"), `${key} ${sub} is back at its start state`).toBe(startPressed[sub]);
         await card(page).getByRole("button", { name: /^Close / }).click();
         await expect(card(page)).toHaveCount(0);
       }
