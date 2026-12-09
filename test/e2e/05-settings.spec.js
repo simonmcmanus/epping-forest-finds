@@ -592,6 +592,19 @@ test.describe("Settings screen", () => {
     await expect(page).toHaveURL(/\/settings$/);
   });
 
+  test("snapshot: settings Map setup row", async ({ page }) => {
+    const button = page.locator("#settingsMapSetupButton");
+    await button.scrollIntoViewIfNeeded();
+    await expect(button).toBeVisible();
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page.locator("#testerIdDisplay")).not.toHaveText("…");
+    await expect(page).toHaveScreenshot("settings-map-setup-row.png", {
+      fullPage: false,
+      mask: [page.locator("#testerIdDisplay"), page.locator("#appVersionDisplay")],
+    });
+  });
+
   test("snapshot: settings screen", async ({ page }) => {
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
