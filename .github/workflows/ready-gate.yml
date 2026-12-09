@@ -11,11 +11,14 @@ name: Ready gate guard
 # blockers are written to the job summary instead.
 # This is a guard on the lead's gate, not a replacement for it: the lead still
 # evaluates the gate before marking ready. It never approves, labels or merges.
-# It uses pull_request_target so the default-branch copy runs, and it checks
-# out only the trusted base commit, never PR code, so it takes effect once this
-# file is on main.
+# It runs on pull_request, not pull_request_target: every pull_request_target run
+# of this workflow was refused at startup with no job
+# (startup_failure, "workflow file issue") from 2 Dec 2026, while this repository's
+# other workflows ran normally. The guard only acts on same-repository PRs, which
+# receive the repository secrets and a GITHUB_TOKEN with pull-requests: write.
+# It checks out only the base commit for its own scripts, never PR code.
 on:
-  pull_request_target:
+  pull_request:
     types: [ready_for_review]
 
 permissions:
@@ -32,7 +35,7 @@ jobs:
     name: Return to draft if the gate is open
     if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 45
     steps:
       - name: Create GitHub App token
         id: app-token
@@ -67,10 +70,19 @@ jobs:
           HEAD_SHA=$(jq -r .head.sha <<<"$pr")
           NODE_ID=$(jq -r .node_id <<<"$pr")
 
-          # JSON-lines: one compact check-run object per line, safe across pages.
-          gh api "repos/$REPO/commits/$HEAD_SHA/check-runs?per_page=100&filter=latest" --paginate \
-            --jq '.check_runs[] | @json' > "$RUNNER_TEMP/check-runs.jsonl"
-          result=$(node scripts/ready-gate.js "$RUNNER_TEMP/check-runs.jsonl")
+          # CI starts on this same ready_for_review event, so checks are still
+          # missing or pending when this runs. Wait for them (bounded) before
+          # judging; a concluded failure is judged as soon as nothing is pending.
+          deadline=$(( $(date +%s) + ${READY_GATE_WAIT_SECONDS:-2400} ))
+          while :; do
+            # JSON-lines: one compact check-run object per line, safe across pages.
+            gh api "repos/$REPO/commits/$HEAD_SHA/check-runs?per_page=100&filter=latest" --paginate \
+              --jq '.check_runs[] | @json' > "$RUNNER_TEMP/check-runs.jsonl"
+            result=$(node scripts/ready-gate.js "$RUNNER_TEMP/check-runs.jsonl")
+            open=$(jq -r '[.blockers[] | select(test(" is (missing|queued|in_progress|waiting|requested|pending)$"))] | length' <<<"$result")
+            if [ "$open" = "0" ] || [ "$(date +%s)" -ge "$deadline" ]; then break; fi
+            sleep 30
+          done
           if [ "$(jq -r .ok <<<"$result")" = "true" ]; then
             echo "::notice::Required checks are green on $HEAD_SHA."
             exit 0

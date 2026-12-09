@@ -401,7 +401,16 @@ async function standNextToTree(page) {
   await page.evaluate((recordNumber) => {
     const tree = state.trees.find((t) => String(t.recordNumber ?? t.id) === recordNumber);
     state.userLocation = { latitude: tree.latitude, longitude: tree.longitude, accuracy: 5, isDefault: false, point: projectLonLat(tree.longitude, tree.latitude) };
+    // A real GPS fix presents the card for the new distance; do the same, rather than leave it to whichever
+    // presentation pass happens to run next.
+    communityUpdatePresentation();
   }, FIXTURE_TREE.recordNumber);
+  // Standing at the tree promotes the folded quiet row to the full card. Wait for that to finish, so no helper
+  // reads the card (or presses its toggle) while it is still turning over. The "You're at the tree" cue is hidden
+  // once the tree is already reported, and that card carries no tier, so wait on either.
+  await expect(page.locator(`${CARD}[data-tier="near"], ${CARD} .community-head-reported`).first()).toBeAttached();
+  await expect(page.locator("#inspectorBody .community-quiet-toggle")).toBeHidden();
+  await waitForUiToSettle(page);
 }
 
 // The walker at the fixture tree with its check open: the Verify button, scrolled into view and settled.
@@ -1106,7 +1115,7 @@ test.describe("Earning points", () => {
   test.describe("the adventure", () => {
     test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
 
-    test("an adventure check earns +10: a +10 chip, a bigger burst, and the total counts up from 3 to 13", async ({ page, context }) => {
+    test("an adventure check shows the +1 verify point until the server confirms more: a +1 chip and the total counts up from 3 to 4", async ({ page, context }) => {
       // The first-location adventure card, reached the way a walker reaches it: share a location, tap the cued row,
       // walk up to the tree and verify it.
       await watchPoints(page);
@@ -1132,18 +1141,19 @@ test.describe("Earning points", () => {
       await verify.click();
       const rec = await celebrationFinished(page);
 
-      expect(rec.chipOrigins.map((c) => c.text)).toEqual(["+10"]);
+      expect(rec.chipOrigins.map((c) => c.text)).toEqual(["+1"]);
       expect(rec.frames.filter((f) => f.chips.length).every((f) => f.number === "3")).toBe(true);
-      expect(Math.max(...rec.frames.map((f) => f.pieces))).toBe(60);
+      expect(Math.max(...rec.frames.map((f) => f.pieces))).toBe(40);
+      // The mock server never confirms the report, so the figure stays at the provisional verify point.
       expect(rec.frames.every((f) => f.pieces <= 80)).toBe(true);
       // The digits only ever climb, and end on the real total.
       const climbed = rec.numbers.map(Number);
       expect(climbed[0]).toBe(3);
-      expect(climbed[climbed.length - 1]).toBe(13);
+      expect(climbed[climbed.length - 1]).toBe(4);
       expect(climbed).toEqual([...climbed].sort((a, b) => a - b));
       await expectCelebrationOver(page);
-      await expectPoints(page, "13", "13 stars");
-      expect((await announcementsMade(page, 1)).announced.points).toEqual(["+10 stars. You have 13 stars."]);
+      await expectPoints(page, "4", "4 stars");
+      expect((await announcementsMade(page, 1)).announced.points).toEqual(["+1 star. You have 4 stars."]);
     });
   });
 
@@ -1326,7 +1336,7 @@ test.describe("Earning points", () => {
         await watchPoints(page);
         const server = await openApp(page, { path: TREE_PATH, points: 7 });
         await openCheck(page);
-        await expect(page.locator(".community-range")).toContainText("You're more than 10 m away");
+        await expect(page.locator(".community-quiet-toggle [data-community-sub] .community-sub-line").nth(1)).toHaveText("Walk within 10 m to verify");
         await page.click(VERIFY);
         await expect(page.locator("#inspectorBody .tree-detail")).toHaveCount(0);
         await expect.poll(() => server.posted.length).toBe(1);

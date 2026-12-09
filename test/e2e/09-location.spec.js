@@ -83,7 +83,11 @@ test.describe("Location and GPS — happy path", () => {
       await page.evaluate(() => { els.consentBanner.hidden = true; });
       const row = page.locator("#inspectorBody .nearest-item.is-cue");
       await expect(row).toBeVisible({ timeout: 10_000 });
-      await expect(row.locator(".nearest-cue")).toHaveText(/^A tree worth finding · find it to earn \d+ stars$/);
+      const plural = await page.evaluate(() => POINTS_CURRENCY.plural);
+      await expect(row.locator(".nearest-cue")).toContainText(/A tree worth finding/);
+      await expect(row.locator(".nearest-cue-tap")).toHaveText("Tap to find out more");
+      await expect(row.locator(".nearest-cue-note")).toHaveText(new RegExp(`^earn \\d+ ${plural}$`));
+      await expect(row.locator(".nearest-cue")).not.toContainText(/look for tag/i);
       await expect(page.locator(".nearest-cue")).toHaveCount(1);
       // The mocked overlay has been applied, so the map frame cannot precede any high-value cue.
       await page.waitForFunction(() => communityOverlay.generatedAt > 0);
@@ -887,6 +891,51 @@ test.describe("a slow first fix on launch", () => {
     await page.waitForFunction(() => typeof window.__deliverWatchFix === "function", null, { timeout: 15_000 });
     await page.evaluate(() => locateUser({ initial: false }));
     await expect.poll(() => page.evaluate(() => window.__compassRequests)).toBe(1);
+    await page.evaluate(() => window.__deliverWatchFix());
+    await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault, null, { timeout: 15_000 });
+    await page.waitForTimeout(500);
+    await expect(page.locator("#consentBanner")).not.toContainText("Turn on the 3D view");
+  });
+
+  test("the 3D prompt stays hidden once a locate tap's motion request has settled", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.addInitScript(() => {
+      localStorage.setItem("ff-location-v1", "granted");
+      localStorage.setItem("ff-track-v1", "0");
+      window.__forestFindsGeolocationStubbed = true;
+      navigator.permissions.query = () => Promise.resolve({ state: "granted" });
+      let oneShotCalls = 0;
+      navigator.geolocation.getCurrentPosition = (success, error) => {
+        oneShotCalls += 1;
+        if (oneShotCalls > 1) return;
+        setTimeout(() => error({ code: 3, TIMEOUT: 3, message: "Timeout expired" }), 50);
+      };
+      navigator.geolocation.watchPosition = (success) => {
+        window.__deliverWatchFix = () => success({
+          coords: { latitude: 51.6650, longitude: 0.0450, accuracy: 10, altitude: null, altitudeAccuracy: null, heading: null, speed: null },
+          timestamp: Date.now(),
+        });
+        return 1;
+      };
+      navigator.geolocation.clearWatch = () => {};
+      if (!window.DeviceOrientationEvent) window.DeviceOrientationEvent = class {};
+      window.__compassRequests = 0;
+      // The user answers the system motion prompt with "Don't Allow" before the first fix arrives.
+      window.DeviceOrientationEvent.requestPermission = () => {
+        window.__compassRequests += 1;
+        return new Promise((resolve) => {
+          window.__answerMotionPrompt = () => { resolve("denied"); };
+        });
+      };
+    });
+    await page.goto("/nearby");
+    await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded === true);
+    await page.waitForFunction(() => typeof window.__deliverWatchFix === "function", null, { timeout: 15_000 });
+    await page.evaluate(() => locateUser({ initial: false }));
+    await expect.poll(() => page.evaluate(() => window.__compassRequests)).toBe(1);
+    await page.evaluate(() => window.__answerMotionPrompt());
+    await page.waitForFunction(() => state.compassPermission !== "unknown", null, { timeout: 15_000 });
     await page.evaluate(() => window.__deliverWatchFix());
     await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault, null, { timeout: 15_000 });
     await page.waitForTimeout(500);

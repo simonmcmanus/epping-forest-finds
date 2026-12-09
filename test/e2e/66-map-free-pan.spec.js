@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForFrames, waitForUiToSettle, tapCanvasPoint, FIXTURE_TREE } = require("./helpers");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForFrames, waitForUiToSettle, settleMapIconsAndDraw, tapCanvasPoint, FIXTURE_TREE } = require("./helpers");
 
 // Free pan: on the Nearby map, a drag moves the map and it stays where the finger left it (no
 // easing home). A recentre button appears for the way back, the pins are paused while the map is
@@ -130,6 +130,40 @@ for (const headingUp of [false, true]) {
     });
   });
 }
+
+test.describe("Free pan, heading-up snapshot", () => {
+  test("snapshot: nearby map panned away, heading-up", async ({ page }) => {
+    await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
+    // The heading is driven with no event time, as in the other panned snapshots: an event time would arm the
+    // stalled-compass watchdog, which clears the driven heading 15s later, at a moment that depends on the run.
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await gotoAndWaitForMap(page, "/nearby", { suppressAdventure: true });
+    await expect(page.locator("[data-load-step='location']")).toHaveClass(/done/);
+    await page.evaluate(() => {
+      state.compassHeading = 90;
+      state.compassHeadingTarget = 90;
+      alignHeadingUpNavigationViewport({ force: true });
+      requestDraw();
+      startCompassSmoothing();
+    });
+    await page.waitForFunction(() => state.compassAnimationFrame == null);
+    await waitForUiToSettle(page);
+    const box = await page.locator("#mapCanvas").boundingBox();
+    await dragMap(page, box, -Math.round(box.width * 0.25), Math.round(box.height * 0.05));
+    await expect(page.getByRole("button", { name: "Recentre map" })).toBeVisible();
+    await waitForPanSettled(page);
+    await expect.poll(() => page.evaluate(() => walkingRingOpacity())).toBe(0);
+    // Panned away, and still drawn heading-up at the driven heading.
+    expect(await page.evaluate(() => state.freePan)).toBe(true);
+    expect(await page.evaluate(() => navigationMapRotationDegrees())).toBe(-90);
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    // Not mid heading-up entry animation: that frame depends on timing.
+    await page.waitForFunction(() => state.headingUpEntryAnim == null && state.compassAnimationFrame == null);
+    await expect(page).toHaveScreenshot("map-free-pan-heading-up.png", { fullPage: false });
+  });
+});
 
 test.describe("Free pan, pins and the Nearby view", () => {
   test("a tap does not enter free pan or pause the pins for a pan", async ({ page }) => {
@@ -1385,9 +1419,193 @@ test.describe("Free pan behind the Search, Settings and Community panels", () =>
 });
 
 // On a tilted map the ground drawn towards the horizon is far past the corners of a flat canvas. The zoom-out
-// floor and the pan-reach scan measure that farthest drawn ground, so a pin out there is scanned and resolves.
+// floor ignores the tilt, so a tilted map zooms out as far as a flat one, and the pan-reach scan follows the
+// farthest drawn ground (uncapped), so a pin out there is scanned and resolves.
 test.describe("Free pan, tilted: ground towards the horizon", () => {
+  // The Nearby framing, tilted as a phone held up would tilt it, then panned.
+  async function tiltedPanned(page) {
+    const box = await openNearby(page);
+    await page.evaluate(() => {
+      state.map3dEnabled = true;
+      state.tiltBetaSmoothed = state.tiltBetaTarget = 65;
+      requestDraw();
+    });
+    await waitForFrames(page, 3);
+    expect(await page.evaluate(() => tiltActive())).toBe(true);
+    await dragMap(page, box, -100, 30);
+    await waitForPanSettled(page);
+    return box;
+  }
+
+  // Where a flat map at this spot stops zooming out: the same view with the tilt switched off for the measure.
+  const flatFloor = (page) => page.evaluate(() => {
+    const was = state.tiltBetaSmoothed;
+    state.tiltBetaSmoothed = 0;
+    _tiltProjectionCache = undefined;
+    try { return freePanScaleFloor(Infinity); } finally { state.tiltBetaSmoothed = was; _tiltProjectionCache = undefined; }
+  });
+
+  // The pan-reach scan covers all the ground drawn on screen, out towards the horizon, with no 12km cap.
+  const expectWholeScreenScanned = async (page) => {
+    const scan = await page.evaluate(() => ({ reach: state.panReach.metres, drawn: panReachScanMetres().metres }));
+    expect(scan.drawn, "the farthest drawn ground is past 12km at this tilt").toBeGreaterThan(12000);
+    expect(scan.reach, "the scan reaches the farthest drawn ground").toBeGreaterThanOrEqual(scan.drawn - 15);
+  };
+
+  test("tilting a settled flat map rescans the pan reach out to the horizon", async ({ page }) => {
+    test.setTimeout(240000);
+    const box = await openNearby(page);
+    await page.evaluate(() => { state.map3dEnabled = true; });
+    await dragMap(page, box, -100, 30);
+    await waitForPanSettled(page);
+    // Zoomed right out and flat: the scan sits at the 12km cap.
+    await page.evaluate(() => {
+      state.viewport.scale = freePanScaleFloor(Infinity);
+      requestDraw();
+    });
+    await dragMap(page, box, 20, 10);
+    await waitForPanSettled(page);
+    expect(await page.evaluate(() => tiltActive())).toBe(false);
+    expect(await page.evaluate(() => state.panReach.metres)).toBeLessThanOrEqual(12000);
+    // Lift the phone: the tilt eases in through the compass smoothing loop.
+    await page.evaluate(() => {
+      state.tiltBetaTarget = 65;
+      startCompassSmoothing();
+    });
+    await expect.poll(() => page.evaluate(() => tiltActive())).toBe(true);
+    await expect.poll(() => page.evaluate(() => {
+      const drawn = panReachScanMetres().metres;
+      return drawn > 12000 && state.panReach.metres >= drawn - 15 && !markerGroupingPaused();
+    }), { timeout: 20000 }).toBe(true);
+  });
+
+  test("tilting a settled flat map rescans the pan reach while the compass sensor is live", async ({ page }) => {
+    test.setTimeout(240000);
+    const box = await openNearby(page);
+    await page.evaluate(() => { state.map3dEnabled = true; });
+    await dragMap(page, box, -100, 30);
+    await waitForPanSettled(page);
+    await page.evaluate(() => {
+      state.viewport.scale = freePanScaleFloor(Infinity);
+      requestDraw();
+    });
+    await dragMap(page, box, 20, 10);
+    await waitForPanSettled(page);
+    expect(await page.evaluate(() => tiltActive())).toBe(false);
+    // A streaming sensor keeps the smoothing loop ticking after the tilt has stopped easing.
+    await page.evaluate(() => {
+      state.compassHeading = state.compassHeadingTarget = state.compassHeading ?? 0;
+      window.__keepSensorLive = setInterval(() => { state.compassLastEventAt = performance.now(); }, 50);
+      state.compassLastEventAt = performance.now();
+      state.tiltBetaTarget = 65;
+      startCompassSmoothing();
+    });
+    try {
+      await expect.poll(() => page.evaluate(() => tiltActive())).toBe(true);
+      await expect.poll(() => page.evaluate(() => {
+        const drawn = panReachScanMetres().metres;
+        return drawn > 12000 && state.panReach.metres >= drawn - 15 && !markerGroupingPaused()
+          && state.compassAnimationFrame != null;
+      }), { timeout: 20000 }).toBe(true);
+    } finally {
+      await page.evaluate(() => clearInterval(window.__keepSensorLive));
+    }
+  });
+
+  test("a wheel zoom-out on a tilted, panned map lands on the same view however many frames each glide gets", async ({ page }) => {
+    test.setTimeout(120000);
+    await tiltedPanned(page);
+    const start = await page.evaluate(() => ({ scale: state.viewport.scale, tx: state.viewport.tx, ty: state.viewport.ty }));
+    const notch = () => {
+      const rect = els.canvas.getBoundingClientRect();
+      els.canvas.dispatchEvent(new WheelEvent("wheel", {
+        deltaY: 300, clientX: rect.left + rect.width * 0.5, clientY: rect.top + rect.height * 0.3, bubbles: true, cancelable: true,
+      }));
+    };
+    const idle = () => page.waitForFunction(() => !state.zoomChase);
+    const view = () => page.evaluate(() => ({ scale: state.viewport.scale, tx: state.viewport.tx, ty: state.viewport.ty }));
+    // Six notches with no frame between them.
+    await page.evaluate((src) => { const f = eval(src); for (let i = 0; i < 6; i++) f(); }, "(" + notch.toString() + ")");
+    await idle();
+    const together = await view();
+    await page.evaluate((v) => {
+      cancelZoomChase();
+      Object.assign(state.viewport, v);
+      _tiltProjectionCache = undefined;
+    }, start);
+    // The same six notches, each left to glide to rest before the next.
+    for (let i = 0; i < 6; i++) {
+      await page.evaluate((src) => eval(src)(), "(" + notch.toString() + ")");
+      await idle();
+    }
+    const apart = await view();
+    expect(Math.abs(together.scale - apart.scale) / apart.scale, "scale").toBeLessThan(1e-9);
+    expect(Math.abs(together.tx - apart.tx), "tx").toBeLessThan(0.01);
+    expect(Math.abs(together.ty - apart.ty), "ty").toBeLessThan(0.01);
+    expect(apart.scale, "the notches zoomed out").toBeLessThan(start.scale);
+    await page.evaluate((src) => eval(src)(), "(" + notch.toString() + ")");
+    await idle();
+    expect((await view()).scale, "already at the floor").toBeCloseTo(apart.scale, 6);
+  });
+
+  test("a tilted map pinches out as far as a flat one", async ({ page }) => {
+    test.setTimeout(240000);
+    await tiltedPanned(page);
+    const start = await page.evaluate(() => state.viewport.scale);
+    await page.evaluate(() => {
+      els.canvas.setPointerCapture = () => {};
+      els.canvas.releasePointerCapture = () => {};
+    });
+    const touch = (steps) => page.evaluate((list) => {
+      const rect = els.canvas.getBoundingClientRect();
+      for (const [type, id, dx] of list) {
+        els.canvas.dispatchEvent(new PointerEvent(type, {
+          pointerId: id, clientX: rect.left + rect.width / 2 + dx, clientY: rect.top + rect.height * 0.4,
+          bubbles: true, cancelable: true, pointerType: "touch",
+        }));
+      }
+    }, steps);
+    await touch([["pointerdown", 6901, -150], ["pointerdown", 6902, 150]]);
+    for (const spread of [100, 50, 20, 6, 2]) {
+      await touch([["pointermove", 6901, -spread], ["pointermove", 6902, spread]]);
+      await waitForFrames(page, 1);
+    }
+    await touch([["pointerup", 6902, 2], ["pointerup", 6901, -2]]);
+    const low = await page.evaluate(() => state.viewport.scale);
+    expect(low, "the pinch zoomed well out").toBeLessThan(start / 2);
+    const flat = await flatFloor(page);
+    expect(Math.abs(low - flat) / flat, `stops at the flat floor (${low} vs ${flat})`).toBeLessThan(0.03);
+    await waitForPanSettled(page);
+    await expectWholeScreenScanned(page);
+  });
+
+  test("a tilted map zooms out with the wheel as far as a flat one", async ({ page }) => {
+    test.skip(test.info().project.name === "mobile", "the wheel is a desktop input; a phone pinches");
+    // A map drawn right out is slow to paint in software-rendered test browsers, as for the flat wheel-out tests.
+    test.setTimeout(240000);
+    const box = await tiltedPanned(page);
+    const start = await page.evaluate(() => state.viewport.scale);
+    await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.4);
+    // Zoom out until the map stops getting smaller.
+    let previous = Infinity;
+    for (let i = 0; i < 80; i += 1) {
+      await page.mouse.wheel(0, 300);
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(resolve)));
+      const now = await page.evaluate(() => state.viewport.scale);
+      if (i > 12 && Math.abs(now - previous) < 1e-6) break;
+      previous = now;
+    }
+    await expect.poll(() => page.evaluate(() => state.zoomChase == null), { timeout: 40000 }).toBe(true);
+    const low = await page.evaluate(() => state.viewport.scale);
+    expect(low, "the wheel zoomed well out").toBeLessThan(start / 2);
+    const flat = await flatFloor(page);
+    expect(Math.abs(low - flat) / flat, `stops at the flat floor (${low} vs ${flat})`).toBeLessThan(0.03);
+    await waitForPanSettled(page, null);
+    await expectWholeScreenScanned(page);
+  });
+
   test("zoomed right out on a tilted map, a pin on the farthest drawn ground resolves once the pan settles", async ({ page }) => {
+    test.setTimeout(240000);
     const box = await openNearby(page, { headingUp: true });
     await page.evaluate(() => {
       state.map3dEnabled = true;
@@ -1399,10 +1617,19 @@ test.describe("Free pan, tilted: ground towards the horizon", () => {
     expect(await page.evaluate(() => tiltActive())).toBe(true);
     await dragMap(page, box, 0, 60);
     await waitForPanSettled(page);
-    await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5);
-    for (let i = 0; i < 40; i += 1) await page.mouse.wheel(0, 300);
-    await waitForFrames(page, 10);
-    await page.evaluate(() => { stopViewportAnimation(); });
+    // Right out to the zoom-out floor, set directly so it is the same on both projects (a phone has no wheel).
+    await page.evaluate(() => {
+      for (let i = 0; i < 2; i += 1) {
+        const at = { x: state.canvasLogicalWidth / 2, y: state.canvasLogicalHeight / 2 };
+        const world = screenToWorld(at.x, at.y);
+        const scale = freePanScaleFloor(state.viewport.scale);
+        const to = viewportTranslationFor(world, at, scale);
+        Object.assign(state.viewport, { scale, tx: to.tx, ty: to.ty });
+        _tiltProjectionCache = undefined;
+      }
+      requestDraw();
+    });
+    await waitForFrames(page, 2);
     // A tree on the farthest drawn ground, in the middle of the screen.
     const planted = await page.evaluate(() => {
       const top = panReachTopRow();
@@ -1430,7 +1657,8 @@ test.describe("Free pan, tilted: ground towards the horizon", () => {
       };
     });
     expect(planted.top, "the horizon is on screen").toBeGreaterThan(0);
-    expect(result.scanned, "the farthest drawn ground is inside the scan cap").toBeLessThanOrEqual(12000 * 1.01);
+    expect(result.scanned, "zoomed right out, the farthest drawn ground is well past the flat view's 12km").toBeGreaterThan(12000 * 1.5);
+    expect(result.metres, "the scan reaches the farthest drawn ground, with no 12km cap").toBeGreaterThanOrEqual(result.scanned - 15);
     expect(result.away, "the farthest drawn ground is inside the scan").toBeLessThanOrEqual(result.metres);
     expect(result.resolved, "the scan resolves a pin near the horizon").toBe(true);
   });
@@ -1547,6 +1775,9 @@ test.describe("Free pan zoom starts from the camera, far out", () => {
     const box = await openNearby(page, { headingUp: tilted });
     if (tilted) {
       await page.evaluate(() => {
+        // A live compass keeps ticking: a map drawn right out paints slowly in software-rendered test browsers,
+        // and a heading left to go stale mid-gesture would turn the map north-up under the fingers.
+        setInterval(() => { state.compassLastEventAt = performance.now(); }, 500);
         state.map3dEnabled = true;
         state.tiltBetaSmoothed = state.tiltBetaTarget = 65;
         alignHeadingUpNavigationViewport({ force: true });

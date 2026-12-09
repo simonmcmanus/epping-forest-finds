@@ -423,11 +423,12 @@
   box-sizing: border-box;
   padding: 0 10px;
   border-radius: 20px;
-  border: 1px solid #b1bbc5;
-  background: #eef0f3;
-  color: #45525d;
+  /* Selected: a solid forest fill with white text and a visible tick (colour is not the only cue). */
+  border: 1px solid var(--verified-green);
+  background: var(--verified-green);
+  color: #fff;
   font-size: 0.85rem;
-  font-weight: 700;
+  font-weight: 800;
   cursor: pointer;
   transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease, transform 120ms ease;
   user-select: none;
@@ -459,10 +460,14 @@
   opacity: 0;
 }
 
+/* Unselected: plain white with muted text and no tick. The border is a mid grey that clears 3:1 on white
+   (WCAG 1.4.11), so the chip's edge is visible without colour alone. */
 .onboarding-chip.off {
+  --chip-off-border: #7d8891;
   background: #fff;
-  border-color: var(--forest);
-  color: var(--tree);
+  border-color: var(--chip-off-border);
+  color: var(--muted);
+  font-weight: 700;
 }
 
 .onboarding-chip:focus-visible {
@@ -617,6 +622,10 @@
 }
 
 .onboarding-overlay.filter-setup.filter-intro .onboarding-step-heading .onboarding-step-title {
+  /* Shrinkable (flex-basis auto, min-width 0) so the question wraps beside the icon instead of
+     overflowing the card on a 390px phone. */
+  flex: 0 1 auto;
+  min-width: 0;
   text-align: left;
 }
 
@@ -697,4 +706,69 @@
   .onboarding-content .onboarding-chip {
     animation: none;
   }
+}
+
+/* Beta hand-off notices (js/beta-notices.js): the one-time welcome reuses the onboarding overlay and card. */
+.beta-welcome-card { gap: 10px; text-align: left; }
+.beta-welcome-title { margin: 0 36px 0 0; font-size: 1.3rem; line-height: 1.25; color: var(--ink); }
+.beta-welcome-body { margin: 0; font-size: 0.98rem; line-height: 1.5; color: var(--muted); }
+.beta-welcome-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.beta-welcome-actions .button { width: 100%; }
+/* Touch targets of at least 44px, scoped so onboarding's own controls keep their size. */
+.beta-welcome-actions button,
+.beta-notice-toast button,
+.beta-notice-toast .button {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding-left: 16px;
+  padding-right: 16px;
+}
+.beta-welcome-card .onboarding-close { min-width: 44px; min-height: 44px; }
+/* Sign-in failed notice: placed like the update banner (css/inspector.css), a top card on phones and
+   bottom-centre from 761px, so it never covers the desktop nav. z-index 130 is intentional: it must stay
+   readable above the onboarding overlay (120) when the sign-in failure and a first visit coincide. */
+.beta-notice-toast {
+  position: fixed;
+  top: calc(10px + var(--safe-top, 0px));
+  left: 10px;
+  right: 10px;
+  z-index: 130;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 12px;
+  background: var(--surface-warning, #fff1cf);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+  animation: beta-notice-in 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes beta-notice-in {
+  from { opacity: 0; transform: translateY(-10px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes beta-notice-in-desktop {
+  from { opacity: 0; transform: translateX(-50%) translateY(10px); }
+  to { opacity: 1; transform: translateX(-50%); }
+}
+.beta-notice-toast-text { margin: 0; flex: 1 1 200px; font-weight: 600; font-size: 0.95rem; }
+.beta-notice-toast-actions { display: flex; align-items: center; gap: 8px; }
+.beta-notice-toast .button { text-decoration: none; }
+@media (min-width: 761px) {
+  .beta-notice-toast {
+    top: auto;
+    left: 50%;
+    right: auto;
+    bottom: calc(16px + var(--safe-bottom, 0px));
+    width: min(420px, calc(100vw - 32px));
+    transform: translateX(-50%);
+    animation-name: beta-notice-in-desktop;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .beta-notice-toast { animation: none; }
 }

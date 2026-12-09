@@ -95,16 +95,34 @@ async function startTrace(page) {
 }
 
 
-/** A lone dimmed sibling's pin, with the whole group framed above the sheet and clear of its tap margin. */
+/**
+ * A lone dimmed sibling's pin, found without depending on marker grouping memory.
+ * Fitting the whole group lands on the pinch ceiling, where whether a sibling is drawn alone was left to
+ * grouping memory (a seed keeps last build's members up to MARKER_SPLIT_BOX_FACTOR x its box), so it varied with
+ * which frames had drawn last (#904). Instead, take a sibling that stands a split box clear of every other member
+ * on at least one axis at the current scale: no seed can hold it, so it is drawn alone whatever the memory holds
+ * (flat, unrotated camera, as in these tests; otherwise the checks below skip it).
+ * A pure pan to it at that same scale never regroups.
+ */
 async function findTappableSibling(page) {
   return page.evaluate(() => {
-    const items = Object.values(clusterItemsByType(selectionClusterGroup())).flat();
-    fitToPoints(items.map((item) => item.point), false, { animate: false, focusVisibleArea: true, assumeInspectorOpen: true });
-    stopViewportAnimation();
-    requestDraw();
+    const selected = state.selected.item;
+    const all = Object.values(clusterItemsByType(selectionClusterGroup())).flat();
+    const box = markerCollisionBox(pixelRatio());
+    const splitW = box.width * MARKER_SPLIT_BOX_FACTOR, splitH = box.height * MARKER_SPLIT_BOX_FACTOR;
+    // The lowest scale at which the item stands a split box clear of every other member.
+    const clearAt = (item) => Math.max(...all.filter((o) => o !== item).map((o) => Math.min(
+      splitW / Math.abs(item.point.x - o.point.x), splitH / Math.abs(item.point.y - o.point.y))));
+    const scale = state.viewport.scale;
+    const candidates = all.filter((item) => item !== selected).map((item) => ({ item, at: clearAt(item) }))
+      .filter((c) => c.at < scale).sort((x, y) => x.at - y.at);
     const size = MAP_PNG_ICON_SIZE * pixelRatio() * mapEmojiScale() * MAP_ICON_SCALE_UNSELECTED;
-    for (const marker of buildActiveMapMarkers(worldToScreen)) {
-      if (marker.items.length !== 1) continue;
+    for (const { item } of candidates) {
+      fitToPoints([item.point], false, { animate: false, focusVisibleArea: true, assumeInspectorOpen: true, minScale: scale, maxScale: scale });
+      stopViewportAnimation();
+      requestDraw();
+      const marker = buildActiveMapMarkers(worldToScreen).find((m) => m.items.length === 1 && m.items[0] === item);
+      if (!marker) continue;
       const point = { x: marker.screenPt.x, y: marker.screenPt.y - size * 0.416 };
       const hit = findHit(point, screenToWorld(point.x, point.y));
       const stage = (els.mapStage || els.canvas).getBoundingClientRect();
@@ -113,7 +131,7 @@ async function findTappableSibling(page) {
       const panel = els.inspector.getBoundingClientRect();
       const m = PANEL_EDGE_TAP_MARGIN_PX;
       const besidePanel = clientY > panel.top - m && clientY < panel.bottom + m && clientX > panel.left - m && clientX < panel.right + m;
-      if (!besidePanel && hit.item === marker.items[0] && hit.item !== state.selected.item) return { point, id: __itemKey(hit.item) };
+      if (!besidePanel && hit.item === item) return { point, id: __itemKey(item) };
     }
     return null;
   });
@@ -205,27 +223,8 @@ test.describe("A place picked from an expanded group", () => {
     await waitForUiToSettle(page);
     await waitForRoutingGraph(page);
 
-    // Bring the whole group into view the way a reader would zoom out, then pick a lone sibling pin to tap.
-    const pin = await page.evaluate(() => {
-      const items = Object.values(clusterItemsByType(state.selectionCluster)).flat();
-      fitToPoints(items.map((item) => item.point), false, { animate: false, focusVisibleArea: true, assumeInspectorOpen: true });
-      stopViewportAnimation();
-      requestDraw();
-      const size = MAP_PNG_ICON_SIZE * pixelRatio() * mapEmojiScale() * MAP_ICON_SCALE_UNSELECTED;
-      for (const marker of buildActiveMapMarkers(worldToScreen)) {
-        if (marker.items.length !== 1) continue;
-        const point = { x: marker.screenPt.x, y: marker.screenPt.y - size * 0.416 };
-        const hit = findHit(point, screenToWorld(point.x, point.y));
-        const stage = (els.mapStage || els.canvas).getBoundingClientRect();
-        const clientX = stage.left + (point.x - state.canvasInsetX) / pixelRatio();
-        const clientY = stage.top + (point.y - state.canvasInsetY) / pixelRatio();
-        const panel = els.inspector.getBoundingClientRect();
-        const besidePanel = clientY > panel.top - PANEL_EDGE_TAP_MARGIN_PX && clientY < panel.bottom + PANEL_EDGE_TAP_MARGIN_PX
-          && clientX > panel.left - PANEL_EDGE_TAP_MARGIN_PX && clientX < panel.right + PANEL_EDGE_TAP_MARGIN_PX;
-        if (!besidePanel && hit.item === marker.items[0] && hit.item !== state.selected.item) return { point, id: __itemKey(hit.item) };
-      }
-      return null;
-    });
+    // Pick a lone sibling pin to tap, whatever the marker grouping memory holds.
+    const pin = await findTappableSibling(page);
     expect(pin, "a lone dimmed sibling is on screen and tappable").not.toBeNull();
     const group = await page.evaluate(() => state.selectionCluster);
     expect(group).not.toBeNull();
@@ -559,6 +558,10 @@ test.describe("Dimmed siblings with the phone held up and tilted", () => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await pickFromGroup(page, { spread: true });
     await holdPhoneTilted(page);
+    // The heading going live eases the selected camera basis in over about a second (the perspective camera distance
+    // moves, so siblings converging on screen legitimately join into a count badge mid-ease). The siblings must
+    // not pop while the phone is held still, so sample once that ease has landed.
+    await page.waitForFunction(() => state.selectedBasisPhase === 1 && state.headingUpEntryAnim == null && state.viewportAnimationTo == null, null, { polling: "raf", timeout: 10000 });
     await page.evaluate(() => {
       window.__frames = [];
       window.__routeOnOverlay = 0;

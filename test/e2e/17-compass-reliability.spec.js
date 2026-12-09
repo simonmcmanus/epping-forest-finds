@@ -302,12 +302,9 @@ test.describe("compass reliability", () => {
     expect(result.rendered).toBeNull();
   });
 
-  test("the first heading-up activation of a session shows the heading directly instead of spinning in from north", async ({ page }) => {
-    // Boot already waits for a trusted heading before heading-up can activate at all
-    // (headingUpActive() requires Number.isFinite(state.compassHeading)), so the very first
-    // activation has nothing sensible to animate from -- it should just show it.
+  test("the first heading-up activation of a session turns in from north instead of jumping to the heading", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
     const result = await page.evaluate(async () => {
-      state.headingUpEverEntered = false;
       state.renderedNavigationHeading = null;
       state.headingUpEntryAnim = null;
       state.compassHeading = 90;
@@ -315,15 +312,10 @@ test.describe("compass reliability", () => {
       state.selected = null; // nearby overview, not a selected destination
 
       prepareCanvasForDraw();
-      return {
-        entryAnim: state.headingUpEntryAnim,
-        rendered: state.renderedNavigationHeading,
-        everEntered: state.headingUpEverEntered,
-      };
+      return { entryAnim: Boolean(state.headingUpEntryAnim), rendered: state.renderedNavigationHeading };
     });
 
-    expect(result.entryAnim, "nothing to animate from on the very first activation").toBeNull();
-    expect(result.rendered).toBe(90);
-    expect(result.everEntered).toBe(true);
+    expect(result.entryAnim, "the heading is eased in").toBe(true);
+    expect(result.rendered, "the first frame is still the north-up map that was on screen").toBe(0);
   });
 });

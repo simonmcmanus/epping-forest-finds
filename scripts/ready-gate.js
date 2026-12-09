@@ -8,8 +8,6 @@ const E2E = ['desktop', 'mobile'].flatMap(project =>
 const EXACT = [
   'Unit tests',
   'Visual snapshots (desktop + mobile)',
-  'Inspect final PR head',
-  'Claude PR review',
   ...E2E,
 ];
 

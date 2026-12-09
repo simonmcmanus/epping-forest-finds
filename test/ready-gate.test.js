@@ -5,8 +5,7 @@ const {evaluateReadyGate} = require('../scripts/ready-gate.js');
 
 const ok = name => ({name, status: 'completed', conclusion: 'success'});
 const green = () => [
-  ok('Unit tests'), ok('Visual snapshots (desktop + mobile)'), ok('Inspect final PR head'),
-  ok('Claude PR review'),
+  ok('Unit tests'), ok('Visual snapshots (desktop + mobile)'),
   ...['desktop', 'mobile'].flatMap(p => [1, 2, 3, 4, 5].map(s => ok(`E2E tests (${p}, shard ${s})`))),
 ];
 
@@ -22,9 +21,9 @@ test('a failing E2E shard blocks and is named', () => {
 });
 
 test('a missing required check blocks', () => {
-  const res = evaluateReadyGate(green().filter(r => r.name !== 'Claude PR review'));
+  const res = evaluateReadyGate(green().filter(r => r.name !== 'Unit tests'));
   assert.equal(res.ok, false);
-  assert.ok(res.blockers.some(b => b.includes('Claude PR review')));
+  assert.ok(res.blockers.some(b => b.includes('Unit tests')));
 });
 
 test('missing E2E shards block', () => {
@@ -54,7 +53,7 @@ test('input that is not a list of check runs blocks every required check', () =>
 test('a cancelled or queued required check blocks', () => {
   const cancelled = green().map(r => r.name === 'Unit tests' ? {...r, conclusion: 'cancelled'} : r);
   assert.equal(evaluateReadyGate(cancelled).ok, false);
-  const queued = green().map(r => r.name === 'Claude PR review' ? {...r, status: 'queued', conclusion: null} : r);
+  const queued = green().map(r => r.name === 'Visual snapshots (desktop + mobile)' ? {...r, status: 'queued', conclusion: null} : r);
   assert.equal(evaluateReadyGate(queued).ok, false);
 });
 
@@ -66,8 +65,8 @@ const {spawnSync} = require('node:child_process');
 const E2E_NAMES = ['desktop', 'mobile'].flatMap(p => [1, 2, 3, 4, 5].map(s => `E2E tests (${p}, shard ${s})`));
 // Two "pages" of `gh api --paginate --jq '.check_runs[] | @json'` output, one object per line.
 const jsonLines = skip => {
-  const page1 = ['Unit tests', 'Visual snapshots (desktop + mobile)', 'Inspect final PR head'];
-  const page2 = ['Claude PR review', ...E2E_NAMES.filter(n => n !== skip)];
+  const page1 = ['Unit tests', 'Visual snapshots (desktop + mobile)'];
+  const page2 = E2E_NAMES.filter(n => n !== skip);
   return [...page1, ...page2].map(n => JSON.stringify(ok(n))).join('\n') + '\n';
 };
 const runCli = text => {

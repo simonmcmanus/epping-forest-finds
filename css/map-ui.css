@@ -455,6 +455,13 @@ a.nearest-item {
   cursor: pointer;
 }
 
+.recentre-map-icon {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  display: block;
+}
+
 .recentre-map-button[hidden] {
   display: none;
 }

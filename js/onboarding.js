@@ -57,12 +57,12 @@ function mapSetupSelectionPreviewMarkup(selected) {
           type="button"
           data-group-key="${group.key}"
           aria-label="${group.label}: ${group.shown} of ${group.total} categories shown. Open category settings."
-          title="${group.label}: ${group.shown}/${group.total}">
+          title="${group.label}: ${group.shown} of ${group.total} shown">
           <span class="onboarding-selection-item-top">
             <span class="onboarding-selection-icon"><img src="data/icons/${group.icon}.png" alt=""></span>
-            <span class="onboarding-selection-item-group">${group.shown}/${group.total}</span>
           </span>
           <span class="onboarding-selection-item-label">${group.label}</span>
+          <span class="onboarding-selection-item-group">${group.shown} of ${group.total} shown</span>
         </button>
       `).join("")}
       </div>
@@ -237,7 +237,7 @@ function showOnboarding({ mode = "first-run", groupKey = null } = {}) {
           ${mapSetupSelectionPreviewMarkup(selected)}
         `;
         actionsEl.innerHTML = `
-          <button class="button ob-primary" type="button">Choose categories</button>
+          <button class="button ob-primary" type="button">Review each category</button>
         `;
       } else if (step.type === "welcome") {
         contentEl.innerHTML = `
@@ -413,6 +413,8 @@ function showOnboarding({ mode = "first-run", groupKey = null } = {}) {
         overlay.classList.remove("filter-intro");
         overlay.classList.remove("opening");
         overlay.classList.remove("fading-out");
+        // A beta welcome held back while first-run onboarding ran shows now, once the card is gone.
+        if (typeof betaWelcomeAfterFirstRun === "function") betaWelcomeAfterFirstRun();
       };
       overlay._onboardingHideHandler = onTransitionEnd;
       if (onboardingReducedMotion()) {

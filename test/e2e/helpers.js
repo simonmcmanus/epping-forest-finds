@@ -114,11 +114,31 @@ async function denyGeolocationUnlessGranted(page) {
  * spec/agents.md on a contended CI runner. Waiting for every icon already requested to finish
  * loading (success or error) before the final draw removes that race instead of outrunning it
  * with a longer timeout.
+ *
+ * The final draw also forgets the label side and pin grouping carried over from earlier frames
+ * (see the comment in the body), so the resting map is the same however the camera got there.
+ *
+ * A selected place's route comes from the lazily built routing graph (`ensureRoutingGraph`, js/loader.js).
+ * Until it lands the walk chip shows the straight-line figure and no route line is drawn, and when it lands it
+ * refits the camera, which the freeze below would stop mid-move. So the graph (started here if no draw has yet)
+ * and the refit it triggers are waited out first.
  */
 async function settleMapIconsAndDraw(page) {
+  await page.waitForFunction(() => {
+    if (typeof state === "undefined" || !state.selected || typeof canGuideToPlaces !== "function" || !canGuideToPlaces() || state.routingGraphReady) return true;
+    ensureRoutingGraph();
+    return false;
+  });
+  await waitForViewportToSettle(page);
   await page.evaluate(async () => {
     stopViewportAnimation();
     state.emojiScaleAnimated = zoomEmojiScaleTarget();
+    // Frame-to-frame memory (the side the "You" label last sat on, which pins were last grouped)
+    // exists to stop pins and labels flickering while the map moves. It also makes the resting
+    // picture depend on exactly which frames were drawn on the way there, which varies run to run.
+    // Start the final draw from a clean slate so it depends only on where the camera ended up.
+    _userLabelSide = "right";
+    resetMarkerGroupMemory();
     draw();
     await Promise.all(
       [...mapImageCache.values()].map((img) =>
