@@ -90,6 +90,27 @@ test.describe("Nearby category strip", () => {
     for (let i = 1; i < all.length; i += 1) expect(all[i].left).toBeGreaterThanOrEqual(all[i - 1].right - 0.5);
     expect(layout.fold.left, "the chevron is last").toBeGreaterThanOrEqual(layout.icons[6].right - 0.5);
     expect(layout.railBox.height, "the rail at rest is just the strip row").toBeLessThan(layout.stripBox.height + 6);
+    const discs = await page.evaluate(() => Array.from(document.querySelectorAll("#inspectorBody .rail-strip .rail-ico-disc"), (el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, width: r.width }; }));
+    expect(discs[0].width, "the discs stay full size").toBeGreaterThanOrEqual(40);
+    for (let i = 1; i < discs.length; i += 1) expect(discs[i].left, `disc ${i} clear of disc ${i - 1}`).toBeGreaterThanOrEqual(discs[i - 1].right - 0.01);
+  });
+
+  test("a group's disc and glyph are larger than a sub-category chip's icon, and the chips stay 44px tall", async ({ page }) => {
+    await icon(page, "food").click();
+    await expect(card(page)).toBeVisible();
+    const sizes = await page.evaluate(() => {
+      const box = (el) => { const r = el.getBoundingClientRect(); return { w: r.width, h: r.height }; };
+      return {
+        disc: box(document.querySelector("#inspectorBody .rail-ico .rail-ico-disc")),
+        groupGlyph: box(document.querySelector("#inspectorBody .rail-ico .app-icon")),
+        chipGlyph: box(document.querySelector("#inspectorBody .rail-chip .app-icon")),
+        chip: box(document.querySelector("#inspectorBody .rail-chip")),
+      };
+    });
+    expect(sizes.disc.w, "the group disc is wider than a chip icon").toBeGreaterThan(sizes.chipGlyph.w * 2);
+    expect(sizes.groupGlyph.w, "the group glyph is bigger than the chip glyph").toBeGreaterThan(sizes.chipGlyph.w * 1.3);
+    expect(sizes.groupGlyph.h).toBeGreaterThan(sizes.chipGlyph.h * 1.3);
+    expect(sizes.chip.h).toBeGreaterThanOrEqual(44);
   });
 
   test("at 390px and wider every target is at least 44px wide and tall, the chevron included", async ({ page }) => {
