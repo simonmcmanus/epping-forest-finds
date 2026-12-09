@@ -10,6 +10,11 @@ const FOREST_LOCATION = { latitude: 51.6650, longitude: 0.0450, accuracy: 10 };
 
 test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
 
+// A baseline never moves with the day CI runs: the date-dependent parts of Nearby (events) read a fixed clock.
+test.beforeEach(async ({ page }, testInfo) => {
+  if (testInfo.title.startsWith("snapshot:")) await page.clock.setFixedTime(new Date("2026-06-15T12:00:00Z"));
+});
+
 const rail = (page) => page.locator("#inspectorBody .filter-rail");
 const icon = (page, key) => page.locator(`#inspectorBody .rail-ico[data-rail-key="${key}"]`);
 const card = (page) => page.locator("#inspectorBody .rail-peek:not([hidden])");
@@ -361,6 +366,40 @@ test.describe("Nearby category strip", () => {
     }).toBe(0);
     await expect(card(page)).toHaveCount(0);
     await expect(icon(page, "nature")).toBeFocused();
+  });
+
+  test("the switch word and the count each sit on one line at 340px, the hint within the 44px row, and the switch says Only under Everything", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    await waitForUiToSettle(page);
+    const caption = page.locator("#inspectorBody .rail-caption");
+    await expect(caption).toHaveText("Tap a group for categories");
+    const oneLine = (locator) => locator.evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return range.getClientRects().length <= 1;
+    });
+    await everything(page).click();
+    await icon(page, "nature").click();
+    await expect(cardCount(page)).toHaveText("Everything shown · tap one to narrow");
+    expect(await oneLine(cardCount(page))).toBe(true);
+    await expect(groupSwitch(page)).toHaveAccessibleName("Show only Nature");
+    await expect(groupSwitch(page)).toContainText("Only");
+    expect(await oneLine(groupSwitch(page).locator(".rail-switch-text"))).toBe(true);
+    await chip(page, "trees").click();
+    await expect(groupSwitch(page)).toHaveAccessibleName("Show all Nature");
+    await expect(groupSwitch(page)).toContainText("All");
+    await expect(chip(page, "trees").locator(".rail-chip-check")).toBeVisible();
+    await expect(chip(page, "ponds_streams").locator(".rail-chip-check")).toBeHidden();
+    await card(page).getByRole("button", { name: "Close Nature categories" }).click();
+    await expect(card(page)).toHaveCount(0);
+    // Neither hint wording fits one line beside Everything, Map setup and the fold button at this width: it wraps
+    // to two lines inside the 44px row without growing it.
+    expect((await page.locator("#inspectorBody .rail-meta").boundingBox()).height).toBeLessThanOrEqual(46);
+  });
+
+  test("group icons carry no pressed state: tapping opens the card, and the name keeps the count", async ({ page }) => {
+    await expect(page.locator("#inspectorBody .rail-ico[aria-pressed]")).toHaveCount(0);
+    await expect(icon(page, "nature")).toHaveAccessibleName(/\d of \d categories shown|showing everything/);
   });
 
   test("chip, switch and close targets are at least 44px tall", async ({ page }) => {
@@ -836,6 +875,49 @@ test.describe("Map setup from the Nearby rail", () => {
     expect(boxes.fold.left, "clear of Map setup").toBeGreaterThanOrEqual(boxes.setup.right - 0.5);
   });
 
+  test("closing Map setup returns focus to the Map setup link, and closing a held icon's setup returns it to that icon", async ({ page }) => {
+    await mapSetupLink(page).focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#onboardingOverlay")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#onboardingOverlay")).toBeHidden();
+    await expect(mapSetupLink(page)).toBeFocused();
+    await holdIcon(page, "food");
+    await page.getByRole("button", { name: "Close map setup" }).click();
+    await expect(page.locator("#onboardingOverlay")).toBeHidden();
+    await expect(icon(page, "food")).toBeFocused();
+  });
+
+  test("at a 320px viewport with 200% text the meta row wraps without clipping or overlap and the list stays reachable", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
+    await waitForUiToSettle(page);
+    const layout = await page.evaluate(() => {
+      const box = (selector) => { const r = document.querySelector(selector).getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; };
+      return { width: window.innerWidth, caption: box("#inspectorBody .rail-caption"), all: box("#inspectorBody .rail-link--all"), setup: box("#inspectorBody .rail-link--setup"), fold: box("#inspectorBody .rail-fold"), list: document.querySelector("#inspectorBody .nearest-list") !== null };
+    });
+    const overlaps = (a, b) => a.left < b.right - 0.5 && a.right > b.left + 0.5 && a.top < b.bottom - 0.5 && a.bottom > b.top + 0.5;
+    for (const name of ["all", "setup", "fold"]) {
+      expect(layout[name].left, `${name} inside the viewport`).toBeGreaterThanOrEqual(0);
+      expect(layout[name].right, `${name} inside the viewport`).toBeLessThanOrEqual(layout.width + 0.5);
+    }
+    expect(overlaps(layout.all, layout.setup), "Everything and Map setup").toBe(false);
+    expect(overlaps(layout.setup, layout.fold), "Map setup and fold").toBe(false);
+    expect(overlaps(layout.all, layout.fold), "Everything and fold").toBe(false);
+    expect(overlaps(layout.caption, layout.all) || overlaps(layout.caption, layout.setup) || overlaps(layout.caption, layout.fold), "caption clear of the controls").toBe(false);
+    expect(layout.caption.right).toBeLessThanOrEqual(layout.width + 0.5);
+    expect(layout.list).toBe(true);
+  });
+
+  test("the first-visit Map setup hint unfolds a folded rail for this visit without forgetting the fold", async ({ page }) => {
+    await seedFolded(page);
+    await setup(page, "/nearby");
+    await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
+    await page.evaluate(() => { setMapSetupGuidance(true); });
+    await expect(mapSetupLink(page)).toBeVisible();
+    expect(await page.evaluate((key) => localStorage.getItem(key), FOLD_KEY)).toBe("1");
+  });
+
   test("holding a group icon still opens Map setup at that group, and no Map setup button sits by the heading", async ({ page }) => {
     await holdIcon(page, "food");
     await expect(page.locator("#onboardingOverlay .onboarding-step-title")).toHaveText("Food");
@@ -874,6 +956,14 @@ test.describe("Map setup from the Nearby rail", () => {
     await expect(fold(page)).toHaveAccessibleName("Categories");
     await waitForUiToSettle(page);
     await expect(page.locator("#inspector")).toHaveScreenshot("nearby-category-rail-expanded-controls.png");
+  });
+
+  test("snapshot: Nearby rail, Map setup link guided on first visit", async ({ page }) => {
+    await page.evaluate(() => { setMapSetupGuidance(true); });
+    await expect(page.locator("html")).toHaveClass(/map-setup-guided/);
+    await expect(mapSetupLink(page)).toBeVisible();
+    await waitForUiToSettle(page);
+    await expect(page.locator("#inspector")).toHaveScreenshot("nearby-rail-map-setup-guided.png", { animations: "disabled" });
   });
 
   test("snapshot: Nearby category rail, keyboard focus on the fold button", async ({ page }) => {

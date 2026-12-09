@@ -1027,6 +1027,7 @@ function showFilterHintIfFirstVisit() {
 // A single nudge on the rail's Map setup link (the first-visit hint). A collapsed rail hides the link, so
 // there is nothing to pulse then.
 function pulseMapSetupLink() {
+  if (typeof revealRailForMapSetup === "function") revealRailForMapSetup();
   const button = els.inspectorBody && els.inspectorBody.querySelector(".filter-rail .rail-link--setup");
   if (!button || button.offsetParent === null) return;
   button.classList.remove("rail-link--hint");

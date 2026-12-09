@@ -3721,9 +3721,9 @@ test("the Nearby rail has one icon per group, each naming how many of its subcat
   const html = app.filterRailHtml();
   assertHasElement(html, 'nav.filter-rail[aria-label="Filter nearby places"]');
   assertHasElement(html, '.rail-link--all[data-rail-key="all-nearby"][aria-pressed="false"]');
-  assertHasElement(html, '.rail-ico.is-on[data-rail-key="nature"][aria-pressed="true"][aria-label="Nature: 1 of 3 categories shown"]');
-  assertHasElement(html, '.rail-ico.is-on[data-rail-key="food"][aria-pressed="true"][aria-label="Food: 1 of 4 categories shown"]');
-  assertHasElement(html, '[data-rail-key="transport"][aria-pressed="false"][aria-label="Transport: 0 of 4 categories shown"]');
+  assertHasElement(html, '.rail-ico.is-on[data-rail-key="nature"][aria-label="Nature: 1 of 3 categories shown"]');
+  assertHasElement(html, '.rail-ico.is-on[data-rail-key="food"][aria-label="Food: 1 of 4 categories shown"]');
+  assertHasElement(html, '.rail-ico[data-rail-key="transport"][aria-label="Transport: 0 of 4 categories shown"]');
   assert.equal(htmlNodeText(queryHtmlAll(html, '[data-rail-key="nature"] .rail-ico-n')[0]), "1", "an enabled group carries its count");
   assertLacksElement(html, '[data-rail-key="transport"] .rail-ico-n', "a group that is off has no count badge");
   const keys = queryHtmlAll(html, ".rail-ico").map((icon) => icon.attrs.get("data-rail-key"));

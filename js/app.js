@@ -2543,6 +2543,18 @@ function setNavScreenActive(current = null, { preserveHighlight = false } = {}) 
 // local to the dialog until it exits, then the current staged set is applied on every exit. Done
 // remains the explicit final-step action, and backing out never leaves a half-configured map
 // behind. The old /nearby/filter path still enters here for bookmarked links.
+// After a setup dialog closes, focus goes back to what opened it (the rail's Map setup link, or the held group
+// icon) when it is still there, otherwise to the rail's fold button; never to the page.
+function restoreFocusAfterSetup(opener) {
+  const nav = railNavElement();
+  const key = opener && opener.dataset ? opener.dataset.railKey : null;
+  const live = opener && opener.isConnected && opener.offsetParent !== null ? opener
+    : nav && key ? nav.querySelector(`.rail-ico[data-rail-key="${key}"]`)
+    : nav && opener && opener.dataset && opener.dataset.railAct === "map-setup" ? nav.querySelector(".rail-link--setup") : null;
+  const target = live && live.offsetParent !== null ? live : nav && nav.querySelector(".rail-fold");
+  if (target) target.focus({ preventScroll: true });
+}
+
 function openFilterSetup() {
   if (typeof showOnboarding !== "function") return;
   const overlay = document.getElementById("onboardingOverlay");
@@ -2561,14 +2573,19 @@ function openFilterSetup() {
     : `${window.location.pathname}${window.location.search}${window.location.hash}`;
   state.filterScreenOpen = true;
   setHashFromSelection(ROUTE_FILTERS);
+  const opener = document.activeElement;
 
   showOnboarding({ mode: "filters" }).then((result) => {
     state.filterScreenOpen = false;
+    // A save that arrives with the dialog opened over another screen (Settings) must not leave that screen
+    // on the Nearby address (saveFilterSet rewrites it).
+    const overNearby = isOverviewScreenActive();
     const saved = Array.isArray(result.filters) && applyStagedFilterSet(result.filters);
-    if (!saved && openedOverUrl) writeHistoryEntry("replaceState", history.state, openedOverUrl);
+    if ((!saved || !overNearby) && openedOverUrl) writeHistoryEntry("replaceState", history.state, openedOverUrl);
     if (window.location.pathname === ROUTE_PATHS[ROUTE_FILTERS]) {
       replaceHashInPlace("");
     }
+    restoreFocusAfterSetup(opener);
   });
 }
 
@@ -2585,8 +2602,10 @@ function openCategorySetup(groupKey) {
   if (!overlay || typeof overlay.querySelector !== "function" || !overlay.querySelector(".onboarding-progress")) return;
   if (overlay._onboardingActive || !FILTER_GROUPS_BY_KEY.has(groupKey)) return;
 
+  const opener = document.activeElement;
   showOnboarding({ mode: "category", groupKey }).then((result) => {
     if (Array.isArray(result.filters)) applyStagedFilterSet(result.filters);
+    restoreFocusAfterSetup(opener);
   });
 }
 
@@ -3380,7 +3399,7 @@ let railPatchPending = false;
 
 // The meta row's hint while no card is open. generate-find-pages.js writes the identical string into the static
 // page's rail, so booting changes no text.
-const RAIL_HINT = "Tap a group to choose categories";
+const RAIL_HINT = "Tap a group for categories";
 
 // The group whose card is open. state.nearbyRailGroupKey is undefined until the reader acts, which
 // reads the landing page's own group from the path (a /nearby/<group>/ or /nearby/<subcategory>/ arrival
@@ -3626,6 +3645,14 @@ function toggleRailGroupSwitch(groupKey) {
 
 function railNavElement() {
   return els.inspectorBody ? els.inspectorBody.querySelector(".filter-rail:not(.nearby-category-nav)") : null;
+}
+
+// The first-visit Map setup invite and hint point at the rail's Map setup link, so a folded rail unfolds first,
+// for this visit only (the remembered fold is untouched and applies again next time).
+function revealRailForMapSetup() {
+  if (!railIsCollapsed()) return;
+  state.railVisitUnfold = true;
+  repaintRail({ animate: false });
 }
 
 // Patches the live rail to the current state without touching the filter set (opening, closing or

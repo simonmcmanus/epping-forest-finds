@@ -292,7 +292,7 @@ function staticRailIconHtml(rules, group, { chosen, everything, open, current })
 // size (RAIL_PLACEHOLDER_*), so Everything and the card's count sit where the booted rail puts them and nothing
 // shifts sideways at boot (test/e2e/40-nearby-filter-rail.spec.js checks heights and edges match). The hint and
 // count strings are the same ones js/app.js writes (RAIL_HINT, railPeekCountText).
-const RAIL_HINT = "Tap a group to choose categories";
+const RAIL_HINT = "Tap a group for categories";
 const RAIL_CHIP_CHECK = `<svg class="rail-chip-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>`;
 const RAIL_PLACEHOLDER_SWITCH = `<span class="rail-switch rail-ph" aria-hidden="true" inert><span class="rail-switch-text">All</span><span class="rail-switch-track"><span class="rail-switch-knob"></span></span></span>`;
 const RAIL_PLACEHOLDER_CLOSE = `<span class="rail-peek-x rail-ph" aria-hidden="true" inert></span>`;

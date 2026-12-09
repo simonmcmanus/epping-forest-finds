@@ -143,6 +143,11 @@ function settingsFormHtml() {
       </label>
       <p class="source-note walk-radius-floor-note" id="settingsWalkMinsFloorNote" aria-live="polite" hidden>This is as close as it gets — nothing closer to show nearby.</p>
     </section>
+    <section class="settings-section">
+      <h3 class="settings-section-title">Map setup</h3>
+      <p class="settings-description">Choose which categories show on the map and in Nearby.</p>
+      <button id="settingsMapSetupButton" class="settings-btn" type="button">Map setup</button>
+    </section>
     <section class="settings-section" id="settingsAccount">
       <h3 class="settings-section-title">Your access</h3>
       <div id="settingsAccountBody">${settingsAccountHtml(typeof communityReadAccount === "function" ? communityReadAccount() : null)}</div>
@@ -270,6 +275,8 @@ async function fillTesterId() {
 
 function bindSettingsHandlers() {
   refreshSettingsVersionDisplay();
+  const mapSetupButton = document.getElementById("settingsMapSetupButton");
+  if (mapSetupButton) mapSetupButton.addEventListener("click", () => openFiltersScreen());
   const range = document.getElementById("settingsWalkMins");
   if (range) {
     // If the floor has grown since this radius was last set (e.g. the user has moved

@@ -264,6 +264,7 @@ const MAP_SETUP_HINT_TEXT = "Tap Map setup below to pick what shows on the map a
 // rail is patched and rebuilt as the list changes, and the pulse has to survive that.
 function setMapSetupGuidance(on) {
   document.documentElement.classList.toggle("map-setup-guided", on);
+  if (on && typeof revealRailForMapSetup === "function") revealRailForMapSetup();
 }
 function isMapSetupCardShowing() {
   const card = els.consentBanner;

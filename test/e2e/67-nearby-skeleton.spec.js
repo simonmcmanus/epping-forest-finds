@@ -277,6 +277,16 @@ test.describe("Nearby loading hold", () => {
     await expect(page.locator("#inspector")).toHaveScreenshot("nearby-loading-skeleton.png");
   });
 
+  test("snapshot: Nearby, loading skeleton, rail folded", async ({ page }) => {
+    await prepare(page);
+    await page.addInitScript(() => localStorage.setItem("forest-finds-rail-collapsed-v1", "1"));
+    await page.goto("/app.html");
+    await freezeAtPendingLocation(page);
+    await expect(page.locator("#inspectorBody .nearby-skel-rail.is-collapsed")).toBeVisible();
+    await expect(page.locator("#inspectorBody .nearest-item")).toHaveCount(0);
+    await expect(page.locator("#inspector")).toHaveScreenshot("nearby-loading-skeleton-rail-folded.png");
+  });
+
   test("snapshot: Nearby, still locating after the wait", async ({ page }) => {
     await prepare(page);
     await page.goto("/app.html");

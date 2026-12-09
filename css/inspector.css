@@ -1576,7 +1576,7 @@ textarea.report-textarea {
 
 .filter-rail.nearby-category-nav a.rail-link {
   text-decoration: underline;
-  text-decoration-color: rgba(46, 58, 70, 0.35);
+  text-decoration-color: rgba(var(--forest-rgb), 0.35);
   text-underline-offset: 3px;
 }
 
@@ -1629,7 +1629,7 @@ textarea.report-textarea {
   padding: 3px 0 5px;
   border: 0;
   background: none;
-  color: #4d5a4a;
+  color: var(--muted);
   font: inherit;
   cursor: pointer;
   touch-action: manipulation;
@@ -1640,9 +1640,9 @@ textarea.report-textarea {
   display: grid;
   place-items: center;
   box-sizing: border-box;
-  width: 38px;
-  height: 38px;
-  border: 1.5px solid #7d8a7a;
+  width: calc(38px * var(--icon-scale));
+  height: calc(38px * var(--icon-scale));
+  border: 1.5px solid var(--muted);
   border-radius: 50%;
   background: #fff;
   transition: background-color 160ms ease, border-color 160ms ease, transform 120ms ease;
@@ -1650,8 +1650,8 @@ textarea.report-textarea {
 
 .rail-ico .app-icon,
 .rail-chip .app-icon {
-  width: 22px;
-  height: 22px;
+  width: calc(22px * var(--icon-scale));
+  height: calc(22px * var(--icon-scale));
   object-fit: contain;
   opacity: 0.8;
   filter: grayscale(1);
@@ -1661,7 +1661,7 @@ textarea.report-textarea {
 .rail-ico.is-on .rail-ico-disc,
 .rail-chip.is-on {
   border-color: var(--forest);
-  background: #eaf1e8;
+  background: var(--accent-soft);
 }
 
 .rail-ico.is-on .app-icon,
@@ -1682,15 +1682,15 @@ textarea.report-textarea {
   right: -4px;
   display: grid;
   box-sizing: border-box;
-  min-width: 16px;
-  height: 16px;
+  min-width: 17px;
+  height: 17px;
   padding: 0 4px;
   place-items: center;
   overflow: hidden;
   border-radius: 999px;
   background: var(--tree);
   color: #fff;
-  font-size: 0.625rem;
+  font-size: 0.6875rem;
   font-weight: 700;
   line-height: 1;
   font-variant-numeric: tabular-nums;
@@ -1727,9 +1727,10 @@ textarea.report-textarea {
 .rail-peek {
   margin: 2px 4px 4px;
   padding: 0 10px 10px;
-  border: 1.5px solid #c5d3c2;
+  border: 1.5px solid var(--rail-card-edge);
   border-radius: 14px;
   background: #fff;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
 }
 
 .rail-peek[hidden] {
@@ -1744,13 +1745,15 @@ textarea.report-textarea {
 
 .rail-peek-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 0 8px;
   min-height: 48px;
 }
 
 .rail-peek-title {
   display: inline-flex;
+  flex: 1;
   align-items: center;
   gap: 8px;
   min-width: 0;
@@ -1763,51 +1766,62 @@ textarea.report-textarea {
 }
 
 .rail-peek-count {
-  flex: 1;
+  order: 1;
+  flex: 0 0 100%;
   min-width: 0;
-  padding-right: 2px;
-  color: #4d5a4a;
+  margin-top: -6px;
+  padding-bottom: 6px;
+  color: var(--muted);
   font-size: 0.78rem;
-  text-align: right;
 }
 
-/* The group switch: a 44px target around a 38x22 track. */
+.rail-peek-count:empty {
+  display: none;
+}
+
+/* The group switch: a 44px-tall target holding its word ("All", or "Only" under Everything) and a 38x22 track. */
 .rail-switch {
-  position: relative;
+  display: inline-flex;
   flex: none;
-  width: 48px;
+  align-items: center;
+  gap: 6px;
   height: 44px;
   margin: 0;
-  padding: 0;
+  padding: 0 4px 0 6px;
   border: 0;
   background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
   cursor: pointer;
 }
 
-.rail-switch::before {
-  content: "";
-  position: absolute;
-  top: 50%;
-  left: 50%;
+.rail-switch-text {
+  min-width: 2.3em;
+  text-align: right;
+}
+
+.rail-switch-track {
+  position: relative;
+  flex: none;
   width: 38px;
   height: 22px;
-  margin: -11px 0 0 -19px;
   border-radius: 11px;
-  background: #7d8a7a;
+  background: var(--muted);
   transition: background-color 160ms ease;
 }
 
-.rail-switch.is-on::before {
+.rail-switch.is-on .rail-switch-track {
   background: var(--forest);
 }
 
 .rail-switch-knob {
   position: absolute;
-  top: 50%;
-  left: 50%;
+  top: 3px;
+  left: 3px;
   width: 16px;
   height: 16px;
-  margin: -8px 0 0 -17px;
   border-radius: 50%;
   background: #fff;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
@@ -1815,7 +1829,14 @@ textarea.report-textarea {
 }
 
 .rail-switch.is-on .rail-switch-knob {
-  transform: translateX(18px);
+  transform: translateX(16px);
+}
+
+/* The static page's stand-ins for controls that need JavaScript: same box, never seen or reached, so the
+   booted rail's controls arrive without moving anything sideways. */
+.rail-ph {
+  visibility: hidden;
+  pointer-events: none;
 }
 
 .rail-peek-x {
@@ -1825,7 +1846,7 @@ textarea.report-textarea {
   margin: 0 -8px 0 0;
   padding: 0;
   border: 0;
-  background: radial-gradient(circle, #eef0f3 13px, transparent 14px);
+  background: radial-gradient(circle, var(--accent-soft) 13px, transparent 14px);
   color: inherit;
   font: inherit;
   font-size: 1.1rem;
@@ -1846,10 +1867,10 @@ textarea.report-textarea {
   min-height: 44px;
   margin: 0;
   padding: 0 14px 0 10px;
-  border: 1.5px solid #7d8a7a;
+  border: 1.5px solid var(--muted);
   border-radius: 999px;
   background: #fff;
-  color: #4d5a4a;
+  color: var(--muted);
   font: inherit;
   font-size: 0.85rem;
   cursor: pointer;
@@ -1858,23 +1879,38 @@ textarea.report-textarea {
 }
 
 .rail-chip.is-on {
-  color: #1f2a1f;
+  color: var(--ink);
   font-weight: 650;
+}
+
+/* The tick that says a chip is on without relying on colour. */
+.rail-chip-check {
+  display: none;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-right: -2px;
+  color: var(--forest);
+}
+
+.rail-chip.is-on .rail-chip-check {
+  display: block;
 }
 
 /* The meta row sits under the strip and the card in its own row, so no target overlaps an icon. */
 .rail-meta {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0;
   box-sizing: border-box;
   min-height: 44px;
   padding: 0 0 0 8px;
-  color: #4d5a4a;
+  color: var(--muted);
 }
 
 .rail-caption {
-  flex: 1 1 0;
+  flex: 1 1 5em;
   min-width: 0;
   padding-right: 4px;
   font-size: 0.74rem;
@@ -1898,13 +1934,13 @@ textarea.report-textarea {
   font-size: 0.78rem;
   font-weight: 700;
   text-decoration: underline;
-  text-decoration-color: rgba(46, 58, 70, 0.35);
+  text-decoration-color: rgba(var(--forest-rgb), 0.35);
   text-underline-offset: 3px;
   cursor: pointer;
 }
 
 .rail-link--all.is-on {
-  color: #45525d;
+  color: var(--muted);
   text-decoration-style: dotted;
 }
 
@@ -1916,7 +1952,7 @@ textarea.report-textarea {
 
 .rail-link--setup span {
   text-decoration: underline;
-  text-decoration-color: rgba(46, 58, 70, 0.35);
+  text-decoration-color: rgba(var(--forest-rgb), 0.35);
   text-underline-offset: 3px;
 }
 
@@ -1937,7 +1973,7 @@ textarea.report-textarea {
   box-sizing: border-box;
   width: 44px;
   min-height: 44px;
-  margin: 0;
+  margin: 0 0 0 auto;
   padding: 0;
   border: 0;
   background: none;
@@ -1973,7 +2009,7 @@ textarea.report-textarea {
   justify-content: space-between;
   width: auto;
   padding: 0 11px 0 12px;
-  color: #2e3a2e;
+  color: var(--ink);
 }
 
 .filter-rail.is-collapsed .rail-chevron {
@@ -2015,7 +2051,7 @@ textarea.report-textarea {
   .rail-ico .app-icon,
   .rail-chip,
   .rail-chip .app-icon,
-  .rail-switch::before,
+  .rail-switch-track,
   .rail-switch-knob {
     transition: none;
   }

@@ -109,6 +109,42 @@ test.describe("Nearby filter rail", () => {
     });
   }
 
+  for (const width of [360, 390]) {
+    test(`Everything and the card count do not shift sideways when /nearby/food/ boots, at ${width}px`, async ({ page, browser }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto("/nearby/food/");
+      await expect(page.locator("#inspectorBody .filter-rail .rail-fold")).toBeVisible();
+      await expect(page.locator("#inspectorBody .rail-peek:not([hidden])")).toBeVisible();
+      const edges = (p) => p.evaluate(() => {
+        const e = (selector) => { const r = document.querySelector(selector).getBoundingClientRect(); return { left: r.left, right: r.right }; };
+        return { all: e("#inspectorBody .rail-link--all"), count: e("#inspectorBody .rail-peek-count"), caption: document.querySelector("#inspectorBody .rail-caption").textContent, counttext: document.querySelector("#inspectorBody .rail-peek-count").textContent };
+      });
+      const booted = await edges(page);
+      const context = await browser.newContext({ viewport: { width, height: 800 }, javaScriptEnabled: false });
+      const bare = await context.newPage();
+      await bare.goto("/nearby/food/");
+      await expect(bare.locator("#inspectorBody .filter-rail")).toBeVisible();
+      const before = await edges(bare);
+      await context.close();
+      expect(before.all.left).toBeCloseTo(booted.all.left, 0);
+      expect(before.all.right).toBeCloseTo(booted.all.right, 0);
+      expect(before.count.left).toBeCloseTo(booted.count.left, 0);
+      expect(before.count.right).toBeCloseTo(booted.count.right, 0);
+      expect(before.counttext).toBe(booted.counttext);
+    });
+  }
+
+  test("the hint reads the same on the static /nearby page and once booted", async ({ page, browser }) => {
+    const booted = await page.locator("#inspectorBody .rail-caption").textContent();
+    const context = await browser.newContext({ viewport: page.viewportSize(), javaScriptEnabled: false });
+    const bare = await context.newPage();
+    await bare.goto("/nearby");
+    const hint = await bare.locator("#inspectorBody .rail-caption").textContent();
+    await context.close();
+    expect(hint).toBe(booted);
+    expect(hint).toBe("Tap a group for categories");
+  });
+
   test("Everything closes the rail's controls, after the seven group icons", async ({ page }) => {
     const keys = await rail(page).locator("[data-rail-key]").evaluateAll((els) => els.map((el) => el.dataset.railKey));
     expect(keys).toEqual(["nature", "food", "transport", "history", "locations", "stories", "events", "all-nearby"]);
