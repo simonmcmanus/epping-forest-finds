@@ -3554,9 +3554,9 @@ function setupMapCanvasHandlers() {
       // the zoom (fingers still moving), and the idle watchdog only ever guards a pinch these events own.
       const live = state.freePanPinch;
       if (live && live.kind === "gesture") armFreePanGestureWatchdog();
-      // Remember where the camera was when Safari's gesture began: its `scale` is relative to that, and if the
+      // Remember where the camera was when Safari's gesture began (every gesturestart refreshes it): its `scale` is relative to that, and if the
       // browser then claims the touches (pointercancel) the gesture takes the pinch over from here.
-      else if (live && live.gestureBaseScale == null) live.gestureBaseScale = state.viewport.scale;
+      else if (live) live.gestureBaseScale = state.viewport.scale;
       return;
     }
     if (!zoomInputResizesNearbyRadius()) return;
@@ -3585,7 +3585,12 @@ function setupMapCanvasHandlers() {
       endFreePanPinch();
       return;
     }
-    if (state.freePanPinch) { event.preventDefault(); return; }
+    if (state.freePanPinch) {
+      event.preventDefault();
+      // Safari is done with these fingers: the pointer lift ends the pinch normally (no handover to a finished gesture).
+      delete state.freePanPinch.gestureBaseScale;
+      return;
+    }
     if (!Number.isFinite(state.gestureRadiusBaseMinutes)) return;
     event.preventDefault();
     endNearbyRadiusGesture();

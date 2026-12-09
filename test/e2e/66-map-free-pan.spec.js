@@ -1041,7 +1041,7 @@ test.describe("Free pan, the ring and zooming where you are looking", () => {
       expect(halfway, "zooming in").toBeGreaterThan(start * 1.1);
       expect(late, "still zooming after the gesture watchdog's 1.5s").toBeGreaterThan(halfway * 1.02);
       expect(pinchLive, "the pinch is still live with the fingers down").toBe("pointers");
-      await expect.poll(() => page.evaluate(() => state.freePanPinch)).toBeNull();
+      await expect.poll(() => page.evaluate(() => state.freePanPinch), { timeout: 400 }).toBeNull();
       await expect.poll(() => page.evaluate(() => !markerGroupingPaused())).toBe(true);
     });
   }
@@ -1066,7 +1066,7 @@ test.describe("Free pan, the ring and zooming where you are looking", () => {
     await fire("gesturechange", 2.5);
     await expect.poll(() => page.evaluate(() => state.viewport.scale)).toBeGreaterThan(mid * 1.3);
     await fire("gestureend", 2.5);
-    await expect.poll(() => page.evaluate(() => state.freePanPinch)).toBeNull();
+    await expect.poll(() => page.evaluate(() => state.freePanPinch), { timeout: 400 }).toBeNull();
     expect(mid).toBeGreaterThan(start * 1.3);
   });
 
@@ -1105,10 +1105,67 @@ test.describe("Free pan, the ring and zooming where you are looking", () => {
       expect(halfway, "zooming on past the cancel").toBeGreaterThan(atCancel * 1.2);
       expect(late, "and past the watchdog's 1.5s").toBeGreaterThan(halfway * 1.02);
       await fire("gestureend", 3.45);
-      await expect.poll(() => page.evaluate(() => state.freePanPinch)).toBeNull();
+      await expect.poll(() => page.evaluate(() => state.freePanPinch), { timeout: 400 }).toBeNull();
       await expect.poll(() => page.evaluate(() => !markerGroupingPaused())).toBe(true);
     });
   }
+
+  test("a pinch whose gestureend comes before the fingers lift ends on the lift, and the next press pinches at once", async ({ page }) => {
+    const box = await openNearby(page);
+    await dragMap(page, box, -120, 30);
+    await waitForPanSettled(page);
+    const at = await midClient(page);
+    const fire = (type, scale) => page.evaluate(([t, sc, m]) => {
+      const event = new Event(t, { bubbles: true, cancelable: true });
+      Object.assign(event, { scale: sc, clientX: m.x, clientY: m.y });
+      els.canvas.dispatchEvent(event);
+    }, [type, scale, at]);
+    const scaleNow = () => page.evaluate(() => state.viewport.scale);
+    await touch(page, [["pointerdown", 6801, -40, 0], ["pointerdown", 6802, 40, 0], ["pointermove", 6801, -60, 0], ["pointermove", 6802, 60, 0]]);
+    await fire("gesturestart", 1);
+    await fire("gesturechange", 1.3);
+    await fire("gestureend", 1.3);
+    await touch(page, [["pointerup", 6801, -60, 0], ["pointerup", 6802, 60, 0]]);
+    await expect.poll(() => page.evaluate(() => state.freePanPinch), { timeout: 300 }).toBeNull();
+    await expect.poll(() => page.evaluate(() => !markerGroupingPaused()), { timeout: 3000 }).toBe(true);
+    // Pressing again pinches straight away.
+    const before = await scaleNow();
+    await touch(page, [["pointerdown", 6803, -40, 0], ["pointerdown", 6804, 40, 0], ["pointermove", 6803, -80, 0], ["pointermove", 6804, 80, 0]]);
+    expect(await page.evaluate(() => state.freePanPinch && state.freePanPinch.kind)).toBe("pointers");
+    await expect.poll(scaleNow, { timeout: 1000 }).toBeGreaterThan(before * 1.5);
+    await touch(page, [["pointerup", 6803, -80, 0], ["pointerup", 6804, 80, 0]]);
+    await expect.poll(() => page.evaluate(() => state.freePanPinch), { timeout: 300 }).toBeNull();
+  });
+
+  test("a second gesturestart inside one pointer pinch re-bases the hand-over, so a later pointercancel does not jump the camera", async ({ page }) => {
+    const box = await openNearby(page);
+    await dragMap(page, box, -120, 30);
+    await waitForPanSettled(page);
+    const at = await midClient(page);
+    const fire = (type, scale) => page.evaluate(([t, sc, m]) => {
+      const event = new Event(t, { bubbles: true, cancelable: true });
+      Object.assign(event, { scale: sc, clientX: m.x, clientY: m.y });
+      els.canvas.dispatchEvent(event);
+    }, [type, scale, at]);
+    const scaleNow = () => page.evaluate(() => state.viewport.scale);
+    await touch(page, [["pointerdown", 6811, -40, 0], ["pointerdown", 6812, 40, 0]]);
+    await fire("gesturestart", 1);
+    await touch(page, [["pointermove", 6811, -60, 0], ["pointermove", 6812, 60, 0]]);
+    await fire("gesturechange", 1.5);
+    await fire("gestureend", 1.5);
+    // A second cycle: Safari's scale starts again at 1 while the pointer pinch carries on.
+    await touch(page, [["pointermove", 6811, -120, 0], ["pointermove", 6812, 120, 0]]);
+    await fire("gesturestart", 1);
+    await fire("gesturechange", 1.2);
+    const beforeCancel = await scaleNow();
+    await touch(page, [["pointercancel", 6811, -120, 0], ["pointercancel", 6812, 120, 0]]);
+    await fire("gesturechange", 1.25);
+    const after = await scaleNow();
+    expect(after, "no jump back to the first gesture's base").toBeGreaterThan(beforeCancel * 0.9);
+    expect(after).toBeLessThan(beforeCancel * 1.5);
+    await fire("gestureend", 1.25);
+    await expect.poll(() => page.evaluate(() => state.freePanPinch), { timeout: 300 }).toBeNull();
+  });
 
   test.describe("Community far from the forest (no free pan)", () => {
     test.use({ geolocation: { latitude: 51.5, longitude: -0.12, accuracy: 10 } });
@@ -1123,7 +1180,7 @@ test.describe("Free pan, the ring and zooming where you are looking", () => {
       expect(halfway, "zooming in").toBeGreaterThan(start * 1.1);
       expect(late, "still zooming after the gesture watchdog's 1.5s").toBeGreaterThan(halfway * 1.02);
       expect(pinchLive).toBe("pointers");
-      await expect.poll(() => page.evaluate(() => state.freePanPinch)).toBeNull();
+      await expect.poll(() => page.evaluate(() => state.freePanPinch), { timeout: 400 }).toBeNull();
       expect(await page.evaluate(() => state.activePointers.size)).toBe(0);
     });
   });
