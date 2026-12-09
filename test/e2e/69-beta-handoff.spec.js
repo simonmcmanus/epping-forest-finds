@@ -111,6 +111,39 @@ test.describe("beta welcome", () => {
       await expect(page.getByRole("dialog", { name: "You’re in the beta" })).toBeVisible();
       await expect(page.locator("#betaWelcomeOverlay")).toHaveCount(1);
     });
+
+    test("with storage refusing the first-run flag, it still shows once first-run setup ends", async ({ page }) => {
+      await page.addInitScript(() => {
+        const ONBOARDING = "forest-finds-onboarding-v1";
+        const get = Storage.prototype.getItem;
+        const set = Storage.prototype.setItem;
+        Storage.prototype.getItem = function (k) { if (k === ONBOARDING) throw new Error("denied"); return get.call(this, k); };
+        Storage.prototype.setItem = function (k, v) { if (k === ONBOARDING) throw new Error("denied"); return set.call(this, k, v); };
+      });
+      await page.goto("/nearby");
+      await expect(page.locator("#consentBanner")).toBeVisible();
+      await expect(page.locator("#betaWelcomeOverlay")).toHaveCount(0);
+      await page.locator("#consentBannerDecline").click();
+      await expect(page.getByRole("dialog", { name: "You’re in the beta" })).toBeVisible();
+    });
+  });
+
+  test("with storage refusing the first-run flag and no first-run card, the welcome shows straight away", async ({ page }) => {
+    await page.route("**/api/features**", (route) => route.fulfill(json({ community: true })));
+    await page.addInitScript(() => {
+      const ONBOARDING = "forest-finds-onboarding-v1";
+      const get = Storage.prototype.getItem;
+      const set = Storage.prototype.setItem;
+      Storage.prototype.getItem = function (k) { if (k === ONBOARDING) throw new Error("denied"); return get.call(this, k); };
+      Storage.prototype.setItem = function (k, v) { if (k === ONBOARDING) throw new Error("denied"); return set.call(this, k, v); };
+      localStorage.setItem("ff-features-v1", JSON.stringify({ community: true }));
+      localStorage.setItem("ff-beta-welcome-v1", "pending");
+    });
+    await mockCowApi(page);
+    // A route value means no first-run card, so nothing is left to end the hold.
+    await open(page, "/nearby/filter");
+    await expect(page.locator("#consentBanner")).toBeHidden();
+    await expect(page.getByRole("dialog", { name: "You’re in the beta" })).toBeVisible();
   });
 
   test("keeps Tab inside, pulls stray focus back, and returns focus to the current nav tab", async ({ page }) => {

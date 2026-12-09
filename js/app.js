@@ -819,7 +819,7 @@ async function boot() {
     ? Promise.resolve(true)
     : refreshCowData({ force: true, timeoutMs: 7000 });
   const mapPromise = loadMapData();
-  if (typeof betaNoticesBoot === "function") betaNoticesBoot(mapPromise);
+  if (typeof betaNoticesBoot === "function") betaNoticesBoot(mapPromise, { onboardingPending: onboardsFirst });
 
   // Runs in parallel with data loading so the map can open centred on the user -- but only ever
   // without a cold system prompt (bootMayRequestLocation): otherwise the app asks in its own words.
