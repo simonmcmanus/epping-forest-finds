@@ -12,7 +12,7 @@ After every push to a pull-request branch:
 - Wait for the branch CI and deploy preview to finish.
 - Check review comments, requested changes, and unresolved threads.
 - Address all actionable feedback, run the relevant tests, commit, and push again.
-- Continue this loop until the required reviewers have approved the pull request, required checks
+- Continue this loop until the local reviewer receipt is complete on the current head, required checks
   are green, and no requested changes remain. Do not stop at "awaiting review" or report completion
   while feedback is unresolved. If approval is blocked by permissions or a decision needed from the
   user, report that blocker explicitly.

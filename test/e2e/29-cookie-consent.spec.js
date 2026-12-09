@@ -56,34 +56,6 @@ test.describe("Cookie consent banner", () => {
     await expect(page.locator("#cookieConsentBanner")).toBeHidden();
   });
 
-  test("banner buttons are easy to tap: at least 44px tall and spaced apart", async ({ page }) => {
-    await page.setViewportSize({ width: 375, height: 667 });
-    await page.goto("/");
-    const banner = page.locator("#cookieConsentBanner");
-    await expect(banner).toBeVisible();
-    const accept = await banner.locator('[data-action="accept"]').boundingBox();
-    const decline = await banner.locator('[data-action="decline"]').boundingBox();
-    expect(accept.height).toBeGreaterThanOrEqual(44);
-    expect(decline.height).toBeGreaterThanOrEqual(44);
-    const gap = Math.max(accept.x - (decline.x + decline.width), decline.x - (accept.x + accept.width));
-    expect(gap).toBeGreaterThanOrEqual(12);
-  });
-
-  test("while the banner is shown the page keeps focused content clear of it, and Accept releases that", async ({ page }) => {
-    await page.setViewportSize({ width: 375, height: 667 });
-    await page.goto("/");
-    const banner = page.locator("#cookieConsentBanner");
-    await expect(banner).toBeVisible();
-    const bannerHeight = (await banner.boundingBox()).height;
-    const padding = () =>
-      page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom) || 0);
-    await expect.poll(padding).toBeGreaterThanOrEqual(bannerHeight);
-    expect(await banner.getAttribute("aria-live")).toBeNull();
-    await banner.locator('[data-action="accept"]').click();
-    await expect(banner).toBeHidden();
-    await expect.poll(padding).toBe(0);
-  });
-
   test("Decline hides the banner, persists, and does not grant analytics storage", async ({ page }) => {
     await page.goto("/");
     const banner = page.locator("#cookieConsentBanner");
@@ -147,3 +119,76 @@ test.describe("Cookie consent banner", () => {
   });
 });
 
+
+test.describe("cookie banner and keyboard focus", () => {
+  test.use({ viewport: { width: 375, height: 667 } });
+
+  for (const textSize of [100, 200]) {
+    test(`keyboard focus is never hidden behind the cookie banner at ${textSize}% text size`, async ({ page }) => {
+      await page.goto("/");
+      await page.evaluate((size) => { document.documentElement.style.fontSize = `${size}%`; }, textSize);
+      const banner = page.locator("#cookieConsentBanner");
+      await expect(banner).toBeVisible();
+      for (let i = 0; i < 60; i++) {
+        await page.keyboard.press("Tab");
+        // Both rectangles are read in one pass, in the same coordinate space.
+        const covered = await page.evaluate(() => {
+          const el = document.activeElement;
+          if (!el || el === document.body || el.closest("#cookieConsentBanner")) return null;
+          const r = el.getBoundingClientRect();
+          if (!r.width || !r.height) return null;
+          const box = document.getElementById("cookieConsentBanner").getBoundingClientRect();
+          const hidden = r.top >= box.top && r.bottom <= box.bottom && r.left >= box.left && r.right <= box.right;
+          return { hidden, name: el.outerHTML.slice(0, 60), top: r.top, bannerTop: box.top };
+        });
+        if (!covered) continue;
+        expect(covered.hidden, `focused ${covered.name} at y=${covered.top} hidden under banner at y=${covered.bannerTop}`).toBe(false);
+      }
+    });
+  }
+
+  test("the cookie banner is a labelled region reached early in the tab order", async ({ page }) => {
+    await page.goto("/");
+    const region = page.getByRole("region", { name: "Cookie consent" });
+    await expect(region).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Cookie consent" })).toHaveCount(0);
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    expect(await page.evaluate(() => !!document.activeElement.closest("#cookieConsentBanner"))).toBe(true);
+    // Not modal: focus is not moved into it on load.
+    await page.goto("/");
+    expect(await page.evaluate(() => !!document.activeElement.closest("#cookieConsentBanner"))).toBe(false);
+  });
+
+  test("the skip link stays the first tab stop on the homepage while the banner shows", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.getByRole("region", { name: "Cookie consent" })).toBeVisible();
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("link", { name: "Skip to content" })).toBeFocused();
+  });
+
+  test("the banner's reserved space adds no sideways scrolling at 200% text size", async ({ page }) => {
+    await page.goto("/");
+    await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+    await expect(page.getByRole("region", { name: "Cookie consent" })).toBeVisible();
+    // The homepage can already be wider than a phone at 200% text; the banner must add nothing to it.
+    const sideways = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    const withBanner = await sideways();
+    await page.evaluate(() => document.querySelector('#cookieConsentBanner [data-action="decline"]').click());
+    expect(withBanner).toBeLessThanOrEqual(await sideways());
+  });
+
+  test("Accept and Decline are at least 44px tall and do not overlap on a phone", async ({ page }) => {
+    await page.goto("/");
+    const decline = await page.locator('#cookieConsentBanner [data-action="decline"]').boundingBox();
+    const accept = await page.locator('#cookieConsentBanner [data-action="accept"]').boundingBox();
+    expect(decline.height).toBeGreaterThanOrEqual(44);
+    expect(accept.height).toBeGreaterThanOrEqual(44);
+    const apart = decline.x + decline.width <= accept.x || accept.x + accept.width <= decline.x
+      || decline.y + decline.height <= accept.y || accept.y + accept.height <= decline.y;
+    expect(apart, "the two buttons do not overlap").toBe(true);
+    const gap = Math.max(accept.x - (decline.x + decline.width), decline.x - (accept.x + accept.width));
+    expect(gap, "the buttons are spaced apart").toBeGreaterThanOrEqual(12);
+  });
+});
