@@ -13,7 +13,6 @@ test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
 const rail = (page) => page.locator("#inspectorBody .filter-rail");
 const icon = (page, key) => page.locator(`#inspectorBody .rail-ico[data-rail-key="${key}"]`);
 const chip = (page, key) => page.locator(`#inspectorBody .rail-chip[data-rail-sub="${key}"]`);
-const everything = (page) => page.locator('#inspectorBody .rail-link--all[data-rail-key="all-nearby"]');
 
 /** Starts from the show-everything view, so a chip tap is the first narrowing. */
 async function showAll(page) {
@@ -66,7 +65,7 @@ test.describe("Nearby filter rail", () => {
     });
     const mobile = testInfo.project.name === "mobile";
     expect(m.icon).toBeGreaterThanOrEqual(44);
-    expect(m.rail, "rail band height: the strip and its meta row").toBeLessThanOrEqual(96);
+    expect(m.rail, "rail band height: just the strip row").toBeLessThanOrEqual(56);
     expect(m.title, "title section height").toBeLessThanOrEqual(mobile ? 82 : 88);
     expect(m.gap, "gap between rail and list").toBeLessThanOrEqual(9);
   });
@@ -110,44 +109,67 @@ test.describe("Nearby filter rail", () => {
   }
 
   for (const width of [360, 390]) {
-    test(`Everything and the card count do not shift sideways when /nearby/food/ boots, at ${width}px`, async ({ page, browser }) => {
+    test(`the open card, its close and chevron placeholders and the chip ticks line up when /nearby/food/ boots, at ${width}px`, async ({ page, browser }) => {
       await page.setViewportSize({ width, height: 800 });
       await page.goto("/nearby/food/");
       await expect(page.locator("#inspectorBody .filter-rail .rail-fold")).toBeVisible();
       await expect(page.locator("#inspectorBody .rail-peek:not([hidden])")).toBeVisible();
-      const edges = (p) => p.evaluate(() => {
-        const e = (selector) => { const r = document.querySelector(selector).getBoundingClientRect(); return { left: r.left, right: r.right }; };
-        return { all: e("#inspectorBody .rail-link--all"), count: e("#inspectorBody .rail-peek-count"), caption: document.querySelector("#inspectorBody .rail-caption").textContent, counttext: document.querySelector("#inspectorBody .rail-peek-count").textContent };
+      const geometry = (p) => p.evaluate(() => {
+        const e = (selector) => { const r = document.querySelector(selector).getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, width: r.width, height: r.height }; };
+        const ticks = Array.from(document.querySelectorAll("#inspectorBody .rail-chip"), (chipEl) => {
+          const check = chipEl.querySelector(".rail-chip-check");
+          return { on: chipEl.classList.contains("is-on"), tick: Boolean(check) && getComputedStyle(check).display !== "none" };
+        });
+        return {
+          card: e("#inspectorBody .rail-peek"),
+          count: e("#inspectorBody .rail-peek-count"),
+          close: e("#inspectorBody .rail-peek-x"),
+          fold: e("#inspectorBody .rail-fold"),
+          rail: e("#inspectorBody .filter-rail"),
+          icons: Array.from(document.querySelectorAll("#inspectorBody .rail-ico"), (el) => el.getBoundingClientRect().left),
+          counttext: document.querySelector("#inspectorBody .rail-peek-count").textContent,
+          ticks,
+          meta: document.querySelectorAll("#inspectorBody .rail-meta, #inspectorBody .rail-link, #inspectorBody .rail-caption").length,
+        };
       });
-      const booted = await edges(page);
+      const booted = await geometry(page);
       const context = await browser.newContext({ viewport: { width, height: 800 }, javaScriptEnabled: false });
       const bare = await context.newPage();
       await bare.goto("/nearby/food/");
       await expect(bare.locator("#inspectorBody .filter-rail")).toBeVisible();
-      const before = await edges(bare);
+      const before = await geometry(bare);
       await context.close();
-      expect(before.all.left).toBeCloseTo(booted.all.left, 0);
-      expect(before.all.right).toBeCloseTo(booted.all.right, 0);
-      expect(before.count.left).toBeCloseTo(booted.count.left, 0);
-      expect(before.count.right).toBeCloseTo(booted.count.right, 0);
+      for (const part of ["card", "count", "close", "fold", "rail"]) {
+        for (const edge of ["left", "right", "top", "height"]) expect(before[part][edge], `${part} ${edge}`).toBeCloseTo(booted[part][edge], 0);
+      }
+      before.icons.forEach((left, index) => expect(left).toBeCloseTo(booted.icons[index], 0));
       expect(before.counttext).toBe(booted.counttext);
+      expect(before.ticks, "the tick shows on the chips that are on, and only on them").toEqual(booted.ticks);
+      expect(booted.ticks.every((t) => t.tick === t.on)).toBe(true);
+      expect(before.meta + booted.meta, "neither rail has a meta row, link or caption").toBe(0);
     });
   }
 
-  test("the hint reads the same on the static /nearby page and once booted", async ({ page, browser }) => {
-    const booted = await page.locator("#inspectorBody .rail-caption").textContent();
-    const context = await browser.newContext({ viewport: page.viewportSize(), javaScriptEnabled: false });
-    const bare = await context.newPage();
-    await bare.goto("/nearby");
-    const hint = await bare.locator("#inspectorBody .rail-caption").textContent();
-    await context.close();
-    expect(hint).toBe(booted);
-    expect(hint).toBe("Tap a group for categories");
-  });
+  for (const path of ["/nearby", "/nearby/food/"]) {
+    test(`with JavaScript off every rail placeholder on ${path} is hidden from assistive technology, inert and not tabbable`, async ({ browser, baseURL }) => {
+      const context = await browser.newContext({ javaScriptEnabled: false, baseURL });
+      const page = await context.newPage();
+      await page.goto(path);
+      const info = await page.evaluate(() => Array.from(document.querySelectorAll("#inspectorBody .rail-ph"), (el) => ({
+        ariaHidden: el.getAttribute("aria-hidden"),
+        inert: el.hasAttribute("inert"),
+        tabbable: el.tabIndex >= 0 && ["A", "BUTTON", "INPUT"].includes(el.tagName),
+        focusable: el.matches("a[href], button, input, [tabindex]"),
+      })));
+      expect(info.length, "the chevron placeholder at least").toBeGreaterThanOrEqual(1);
+      for (const item of info) expect(item).toEqual({ ariaHidden: "true", inert: true, tabbable: false, focusable: false });
+      await context.close();
+    });
+  }
 
-  test("Everything closes the rail's controls, after the seven group icons", async ({ page }) => {
-    const keys = await rail(page).locator("[data-rail-key]").evaluateAll((els) => els.map((el) => el.dataset.railKey));
-    expect(keys).toEqual(["nature", "food", "transport", "history", "locations", "stories", "events", "all-nearby"]);
+  test("the rail's controls are the seven group icons and the fold chevron, in that order", async ({ page }) => {
+    const keys = await rail(page).locator("button").evaluateAll((els) => els.map((el) => el.dataset.railKey || el.dataset.railAct));
+    expect(keys).toEqual(["nature", "food", "transport", "history", "locations", "stories", "events", "fold"]);
   });
 
   test("a chip narrows in place without a panel slide and keeps the URL on plain Nearby", async ({ page }) => {
@@ -195,12 +217,14 @@ test.describe("Nearby filter rail", () => {
     await expect(chip(page, "shops")).toHaveAttribute("aria-pressed", "true");
   });
 
-  test("Everything on a category landing saves every category, leaves the landing's card open, and a reload keeps them", async ({ page }) => {
+  test("switching the last chip off on a category landing saves Everything, leaves the landing's card open, and a reload keeps it", async ({ page }) => {
     await setup(page, "/nearby/food");
+    for (const key of ["pubs", "restaurants", "shops"]) await chip(page, key).click();
+    await expect(chip(page, "cafes")).toHaveAttribute("aria-pressed", "true");
     await chip(page, "cafes").click();
-    await everything(page).click();
     await expect(page).toHaveURL(/\/nearby(?:\?radius=30)?$/);
-    await expect(everything(page)).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("#inspectorBody .rail-ico.is-on")).toHaveCount(0);
+    await expect(page.locator("#inspectorBody .rail-peek-count")).toHaveText("Everything shown · tap one to narrow");
     await expect(chip(page, "pubs")).toHaveCount(1);
     const every = await page.evaluate(() => ALL_OVERVIEW_FILTER_KEYS.size);
     expect(await page.evaluate(() => loadStoredOverviewFilters().length)).toBe(every);
@@ -218,7 +242,7 @@ test.describe("Nearby filter rail", () => {
     await expect(chip(page, "trees")).toHaveAttribute("aria-pressed", "true");
     await chip(page, "trees").click();
     await expect(page).toHaveURL(/\/nearby(?:\?radius=30)?$/);
-    await expect(everything(page)).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("#inspectorBody .rail-ico.is-on")).toHaveCount(0);
     expect(await page.evaluate(() => state.overviewFilters.length)).toBe(await page.evaluate(() => ALL_OVERVIEW_FILTER_KEYS.size));
     expect(await page.evaluate(() => loadStoredOverviewFilters().length)).toBe(await page.evaluate(() => ALL_OVERVIEW_FILTER_KEYS.size));
   });
@@ -241,8 +265,8 @@ test.describe("Nearby filter rail", () => {
   test("adding Transport does not widen the walking radius to an invisible fallback", async ({ page }) => {
     const before = await page.evaluate(() => state.walkingDistanceMinutes);
     await icon(page, "transport").click();
-    await page.locator("#inspectorBody .rail-switch").click();
-    await expect(page.locator("#inspectorBody .rail-switch")).toHaveAttribute("aria-checked", "true");
+    await chip(page, "bus").click();
+    await expect(chip(page, "bus")).toHaveAttribute("aria-pressed", "true");
     await expect.poll(() => page.evaluate(() => state.walkingDistanceMinutes)).toBe(before);
   });
 
@@ -303,7 +327,7 @@ test.describe("Nearby filter rail", () => {
   test("snapshot: nearby with a rail pick", async ({ page }) => {
     // A pick saves the filter set, so the Nearby list and map show the picked categories.
     await icon(page, "nature").click();
-    await page.locator("#inspectorBody .rail-switch").click();
+    await chip(page, "ponds_streams").click();
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("nearby-with-a-rail-pick.png", { fullPage: false });
@@ -316,7 +340,7 @@ test.describe("Nearby filter rail", () => {
     // make the rail strip, filter badge, and tab labels independently reviewable.
     await page.setViewportSize({ width: 393, height: 727 });
     await icon(page, "nature").click();
-    await page.locator("#inspectorBody .rail-switch").click();
+    await chip(page, "ponds_streams").click();
     await icon(page, "nature").click();
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
