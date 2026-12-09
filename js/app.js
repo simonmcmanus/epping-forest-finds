@@ -785,9 +785,10 @@ async function boot() {
   // (a millisecond or two), so a returning visitor never sees it flash on and off.
   // Bare /nearby's static index shows the same banner pre-JS (renderNearbyIndexPage), so it takes the
   // landing-page path here too. First visits use the same card and offer onboarding from its slot.
-  // The inline setup hint belongs to the plain Nearby screen, where the persistent Map setup
-  // control is present. Category/business landings, selected locations, and secondary screens may
-  // still show their own permission card, but must not suggest a control that is hidden there.
+  // The inline setup hint belongs to the plain Nearby screen, where the reader is choosing what to see.
+  // Category/business landings, selected locations, and secondary screens may still show their own
+  // permission card, but must not point at Map setup: a place or secondary screen has no rail, and a
+  // landing's reader arrived with a category of their own.
   const locationChoice = storedLocationChoice();
   // Only while a first-visit question (location or cookies) is still unanswered: a returning visitor who answered both
   // but never saw the card (the flag is written when it renders) must not get it at a random moment.

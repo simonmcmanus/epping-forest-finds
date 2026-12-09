@@ -273,7 +273,6 @@ test.describe("A place picked from an expanded group", () => {
     const after = await page.evaluate(() => {
       openFiltersScreen();
       applyStagedFilterSet(["events"]);
-      updateFilterUi();
       return { selected: state.selected?.type ?? null, grouped: selectionClusterGroup() != null };
     });
     await waitForUiToSettle(page);
