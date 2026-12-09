@@ -66,7 +66,7 @@ test.describe("Nearby category strip", () => {
       const strip = document.querySelector("#inspectorBody .rail-strip");
       const box = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }; };
       return {
-        scrolls: strip.scrollWidth > strip.clientWidth,
+        scrolls: strip.scrollWidth > strip.clientWidth + 1, // sub-pixel flex widths round scrollWidth up by one
         icons: Array.from(strip.querySelectorAll(".rail-ico"), box),
         fold: box(strip.querySelector(".rail-fold")),
         stripBox: box(strip),
@@ -116,12 +116,12 @@ test.describe("Nearby category strip", () => {
       const fold = strip.querySelector(".rail-fold").getBoundingClientRect();
       if (fold.left < stripBox.left - 0.5 || fold.right > stripBox.right + 0.5) clipped = true;
       const last = Array.from(strip.querySelectorAll(".rail-ico")).pop().getBoundingClientRect();
-      return { rows: tops.size, clipped, scrolls: strip.scrollWidth > strip.clientWidth, foldLast: fold.top > last.top + 1 || fold.left >= last.right - 0.5 };
+      return { rows: tops.size, clipped, scrolls: strip.scrollWidth > strip.clientWidth + 1, foldLast: fold.top > last.top + 1 || fold.left >= last.right - 0.5 };
     });
     expect(layout.foldLast).toBe(true);
     expect(layout.rows).toBeGreaterThan(1);
     expect(layout.clipped).toBe(false);
-    expect(layout.scrolls).toBe(false);
+    expect(layout.scrolls, "no sideways scroll beyond sub-pixel rounding").toBe(false);
   });
 
   test("each group icon names its group and how much of it is shown", async ({ page }) => {
