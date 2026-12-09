@@ -732,7 +732,18 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
       window.__builds = 0;
       window.__painted = 0;
       const build = window.buildMapMarkers;
-      window.buildMapMarkers = function countedBuild(...args) { window.__builds += 1; return build.apply(this, args); };
+      // Every build is itself a sample (taken once the count has moved), so a regrouped set built while the
+      // pause holds is seen however few animation frames a slow machine gets inside the flight.
+      window.buildMapMarkers = function countedBuild(...args) {
+        window.__builds += 1;
+        window.__sampleFlight();
+        return build.apply(this, args);
+      };
+      // Every change of the fade's heading is a sample too, taken just before it turns, so the reading that
+      // sits either side of the fall and of the reveal exists however long a loaded frame stalls. Without
+      // it a stall of 120ms or more stepped the frame loop clean over the fall and the trace began at 0.
+      const fadeTo = window.fadeMapPinsTo;
+      window.fadeMapPinsTo = function sampledFade(...args) { window.__sampleFlight(); return fadeTo.apply(this, args); };
       for (const name of ['drawItemPin', 'drawClusterMarker']) {
         const original = window[name];
         window[name] = function recordedPaint(...args) { window.__painted += 1; return original.apply(this, args); };
@@ -800,7 +811,10 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
     expect(started, 'the pause begins with the tap').toBeGreaterThanOrEqual(0);
     expect(landed, 'and ends once').toBeGreaterThan(started);
     const during = flight.slice(started, landed);
-    expect(during.length, 'sanity: the flight spans several frames').toBeGreaterThan(5);
+    // Sanity that the pause was seen from inside, with the old pins really gone. This replaces a count of
+    // animation frames, which is a measure of the machine and not of the behaviour: a loaded run
+    // gets few frames in a flight that is correct.
+    expect(during.some((f) => f.fade < 0.05), 'sanity: the flight was sampled while the old pins were hidden').toBe(true);
     expect(during.every((f) => f.builds === during[0].builds), 'no regrouped set is built while any leg or the slide is running').toBe(true);
     expect(during.some((f) => f.moving), 'the camera really was moving').toBe(true);
     expect(flight.slice(landed).every((f) => !f.paused), 'no second pause or flicker after it lands').toBe(true);
@@ -828,14 +842,21 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
       const dpr = pixelRatio();
       const clientX = rect.left + (point.x - state.canvasInsetX) / dpr;
       const clientY = rect.top + (point.y - state.canvasInsetY) / dpr;
+      window.__sampleFlight(); // the pins as they were when the tap landed: fully visible
       for (const type of ['pointerdown', 'pointerup']) {
         canvas.dispatchEvent(new PointerEvent(type, { pointerId: 2001, clientX, clientY, bubbles: true, cancelable: true, pointerType: 'touch' }));
       }
-      // Back is pressed once the old pins have finished leaving (a fixed frame count is not enough:
-      // the exit fade is time-based, and a Back that lands first starts the reveal from a part-faded
-      // opacity, which is correct behaviour but means the pins never reached fully hidden).
-      for (let i = 0; i < 4 || (mapPinFadeOpacity() > 0.01 && i < 120); i += 1) await new Promise((resolve) => requestAnimationFrame(resolve));
-      const inFlight = markerGroupingPaused() && (state.viewportAnimationTo != null || nearbyOriginTransitionActive());
+      // Back is pressed once the old pins have finished leaving (a Back that lands first starts the reveal
+      // from a part-faded opacity, which is correct behaviour but means the pins never reached fully hidden).
+      // The page clock is held at the moment 130ms after the tap (the 120ms exit fade is over, the 520ms
+      // origin slide is not) from here until Back has been handled, so how long this machine takes to get
+      // there cannot carry the flight past its end before Back lands. Waiting on frames for it instead
+      // let a loaded run find the flight already over.
+      const realNow = performance.now.bind(performance);
+      const heldAt = realNow() + 130;
+      performance.now = () => heldAt;
+      window.addEventListener('popstate', () => { performance.now = realNow; }, { once: true });
+      const inFlight = mapPinFadeOpacity() <= 0.01 && markerGroupingPaused() && (state.viewportAnimationTo != null || nearbyOriginTransitionActive());
       // Read the fade at the moment Back is pressed, so the recorded low point is the one acted on.
       window.__sampleFlight();
       history.back();
