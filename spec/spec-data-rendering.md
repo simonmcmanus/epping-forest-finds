@@ -1728,14 +1728,16 @@ The full routing model — the URL for each screen, history entries, back/forwar
   - **Everything.** Everything is a state, with no control of its own. When `railSelection()` is empty (every category
     shown, whether by switching the last chip off or by every chip being on) icons render unpressed with no badge,
     chips unpressed and the card count reads "Everything shown · tap one to narrow". From there a chip narrows to just
-    that subcategory. Plain `/nearby` is the Everything link target without JavaScript (the logo and the Nearby nav
-    reach it).
+    that subcategory. **Owner decision (kept simple, at the owner's request):** there is no visible Everything control
+    or count; getting back to everything means switching off the last chip. Only the no-JS static pages treat plain
+    `/nearby` as the Everything target (reached from the logo and the Nearby nav). In the live app the Nearby tab
+    resets the open card and the fold, and the saved selection stays.
   - **Narrow and large text.** At 320px wide, or 390px with 200% text, the strip wraps and an open card still fits: the fold
     chevron stays inside the sheet and reachable, and the list below scrolls (`71-nearby-category-strip.spec.js`). The
     keyboard focus ring of an icon or the chevron is drawn inside the control (`outline-offset: -3px`, in the 48px box around
     the 40px disc), because the band sits 3px under the scroller's top edge when stuck and 4px in from its sides, and a ring
     drawn outside would be clipped there.
-  - **Map setup.** Reached from the Settings "Map setup" row and by holding a group icon (see "Filters is reached from
+  - **Map setup.** Reached from the Settings "Map setup" row (its description reads "Choose which categories show in Nearby and on the map. You can also hold a category icon on Nearby.") and by holding a group icon (see "Filters is reached from
     Nearby, not a nav peer"). It opens exactly as the old toolbar button did (a modal over Nearby, starting from the
     saved set; closing with no change saves nothing).
   - **Fold.** The reader can fold the icon row into a slim bar and open it again. The fold button
@@ -1776,8 +1778,8 @@ The full routing model — the URL for each screen, history entries, back/forwar
     close), and uses the identical count string, so the strip row, the card's edges and its count do not move at boot
     (`40-nearby-filter-rail.spec.js` compares the card, count, close, chevron and rail geometry, height and chip ticks at
     360px and 390px, and with JavaScript off asserts every placeholder is `aria-hidden`, `inert` and not tabbable). The
-    no-JS page has no Everything link (accepted: plain `/nearby` is the Everything target, reached from the logo and the
-    Nearby nav). Its chips carry the tick glyph, and an on chip also carries a visually hidden "(shown)" (`.rail-chip-state`) so a screen reader hears its state without `aria-pressed`.
+    no-JS page has no Everything link (accepted: on the static pages, and only there, plain `/nearby` is the Everything target, reached from the logo and the
+    Nearby nav; in the live app the Nearby tab resets the card and fold and keeps the saved selection). Its chips carry the tick glyph, and an on chip also carries a visually hidden "(shown)" (`.rail-chip-state`) so a screen reader hears its state without `aria-pressed`.
   - **Focus after setup.** When Map setup or a held icon's category setup closes (Escape, Done, close, backdrop), focus
     returns to what opened it (the held icon) if it still exists, otherwise to the fold button.
   - **Motion robustness.** A save or a GPS refresh while a card or fold move runs replaces the nodes after the rail;
