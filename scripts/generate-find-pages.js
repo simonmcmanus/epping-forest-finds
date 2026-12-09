@@ -719,10 +719,6 @@ function renderNearbyIndexPage(appHtml, enrichment) {
   html = inspectorHeadingHtml(html, rules, null, typeLine);
   html = replaceOnce(html, '<div id="inspectorBody" class="inspector-body">', '<div id="inspectorBody" class="inspector-body" data-server-rendered-nearby>', "inspector body marker");
   html = replaceOnce(html, '<div id="consentBanner" class="consent-banner" role="group" aria-label="Location" hidden>', '<div id="consentBanner" class="consent-banner" role="group" aria-label="Location">', "consent banner shown");
-  // Same count the live Filters button shows: groups with at least one subfilter in the default set.
-  const defaultGroupCount = rules.FILTER_GROUPS.filter((group) => group.subfilters.some((sub) => NEARBY_INDEX_FILTERS.includes(sub.key))).length;
-  html = replaceOnce(html, '<button id="filterToggle" class="filter-toggle inspector-filter-toggle" type="button" aria-label="Map setup" title="Choose what appears on the map" aria-pressed="false" hidden>', `<button id="filterToggle" class="filter-toggle inspector-filter-toggle active" type="button" aria-label="Map setup: ${defaultGroupCount} top-level filters selected" title="Choose what appears on the map" aria-pressed="true">`, "filter toggle shown");
-  html = replaceOnce(html, '<span id="filterCount" class="filter-count" aria-hidden="true" hidden>0</span>', `<span id="filterCount" class="filter-count" aria-hidden="true">${defaultGroupCount}</span>`, "filter count");
   return html;
 }
 
