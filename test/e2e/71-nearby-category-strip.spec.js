@@ -57,7 +57,7 @@ test.describe("Nearby category strip", () => {
     await expect(rail(page)).toBeVisible();
   });
 
-  for (const [label, size, bigText] of [["a 320px-wide viewport", { width: 320, height: 640 }, false], ["a 390px-wide viewport at 200% text", { width: 390, height: 700 }, true]]) {
+  for (const [label, size, bigText] of [["the narrowest supported phone", { width: 320, height: 640 }, false], ["a phone with text at double size", { width: 390, height: 700 }, true]]) {
     test(`on ${label} the unfolded rail with a card open keeps the chevron reachable and the list scrollable`, async ({ page }) => {
       await page.setViewportSize(size);
       if (bigText) await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
