@@ -357,7 +357,7 @@ body:has(.onboarding-overlay:not([hidden])) .consent-banner {
 }
 
 #locationInviteBanner .consent-banner-actions .button {
-  min-height: 38px;
+  min-height: 44px;
   padding: 0 14px;
   font-size: 0.95rem;
 }

@@ -56,6 +56,19 @@ test.describe("Cookie consent banner", () => {
     await expect(page.locator("#cookieConsentBanner")).toBeHidden();
   });
 
+  test("banner buttons are easy to tap: at least 44px tall and spaced apart", async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    await page.goto("/");
+    const banner = page.locator("#cookieConsentBanner");
+    await expect(banner).toBeVisible();
+    const accept = await banner.locator('[data-action="accept"]').boundingBox();
+    const decline = await banner.locator('[data-action="decline"]').boundingBox();
+    expect(accept.height).toBeGreaterThanOrEqual(44);
+    expect(decline.height).toBeGreaterThanOrEqual(44);
+    const gap = Math.max(accept.x - (decline.x + decline.width), decline.x - (accept.x + accept.width));
+    expect(gap).toBeGreaterThanOrEqual(12);
+  });
+
   test("Decline hides the banner, persists, and does not grant analytics storage", async ({ page }) => {
     await page.goto("/");
     const banner = page.locator("#cookieConsentBanner");
@@ -152,6 +165,7 @@ test.describe("cookie banner and keyboard focus", () => {
     const region = page.getByRole("region", { name: "Cookie consent" });
     await expect(region).toBeVisible();
     await expect(page.getByRole("dialog", { name: "Cookie consent" })).toHaveCount(0);
+    expect(await region.getAttribute("aria-live")).toBeNull();
     await page.keyboard.press("Tab");
     await page.keyboard.press("Tab");
     await page.keyboard.press("Tab");
@@ -177,16 +191,5 @@ test.describe("cookie banner and keyboard focus", () => {
     const withBanner = await sideways();
     await page.evaluate(() => document.querySelector('#cookieConsentBanner [data-action="decline"]').click());
     expect(withBanner).toBeLessThanOrEqual(await sideways());
-  });
-
-  test("Accept and Decline are at least 44px tall and do not overlap on a phone", async ({ page }) => {
-    await page.goto("/");
-    const decline = await page.locator('#cookieConsentBanner [data-action="decline"]').boundingBox();
-    const accept = await page.locator('#cookieConsentBanner [data-action="accept"]').boundingBox();
-    expect(decline.height).toBeGreaterThanOrEqual(44);
-    expect(accept.height).toBeGreaterThanOrEqual(44);
-    const apart = decline.x + decline.width <= accept.x || accept.x + accept.width <= decline.x
-      || decline.y + decline.height <= accept.y || accept.y + accept.height <= decline.y;
-    expect(apart, "the two buttons do not overlap").toBe(true);
   });
 });

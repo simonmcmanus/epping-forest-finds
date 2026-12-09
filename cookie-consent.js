@@ -139,7 +139,7 @@ display:flex;flex-wrap:wrap;gap:14px 24px;align-items:center;justify-content:spa
 #cookieConsentBanner strong{display:block;margin:0 0 4px;font-size:.95rem;font-weight:800}
 #cookieConsentBanner p{margin:0;color:#5d6a62}
 #cookieConsentBanner a{color:#2f6f4e;font-weight:700;text-decoration:underline}
-#cookieConsentBanner .cookie-consent-actions{display:flex;gap:10px;flex:0 0 auto;margin-left:auto}
+#cookieConsentBanner .cookie-consent-actions{display:flex;gap:12px;flex:0 0 auto;margin-left:auto}
 #cookieConsentBanner button{min-height:44px;border-radius:9px;padding:10px 18px;font:inherit;font-size:.88rem;
 font-weight:700;cursor:pointer;transition:transform .12s ease,background-color .15s ease}
 #cookieConsentBanner button:active{transform:scale(.97)}
