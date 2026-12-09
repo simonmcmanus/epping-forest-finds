@@ -79,8 +79,11 @@ test.describe("generated find/nearby pages", () => {
           openGroup: body.querySelector(".rail-peek:not([hidden])")?.dataset.railPeek || "",
           icons: [...body.querySelectorAll(".rail-strip .rail-ico")].map((el) => el.getAttribute("aria-label")),
           chips: [...body.querySelectorAll(".rail-peek-chips .rail-chip")].map((el) => ({
-            label: text(el),
+            // The visible label only: the static page's visually hidden " (shown)" stands in for aria-pressed.
+            label: text(el.querySelector(":scope > span:not(.rail-chip-state)")),
             on: el.classList.contains("is-on"),
+            // What assistive tech announces: the live chip's pressed state, the static chip's "(shown)" text.
+            announcedOn: el.tagName === "BUTTON" ? el.getAttribute("aria-pressed") === "true" : Boolean(el.querySelector(".rail-chip-state")),
             tag: el.tagName,
           })),
           cards: [...body.querySelectorAll(".nearest-item")].map((card) => ({
@@ -121,6 +124,9 @@ test.describe("generated find/nearby pages", () => {
         expect(liveRender.openGroup).toBe(staticRender.openGroup);
         expect(liveRender.icons).toEqual(staticRender.icons);
         expect(liveRender.chips.map(({ label, on }) => ({ label, on }))).toEqual(staticRender.chips.map(({ label, on }) => ({ label, on })));
+        // The static chip announces "shown" exactly when the live chip is pressed.
+        expect(liveRender.chips.map(({ announcedOn }) => announcedOn)).toEqual(staticRender.chips.map(({ announcedOn }) => announcedOn));
+        expect(staticRender.chips.map(({ announcedOn }) => announcedOn)).toEqual(staticRender.chips.map(({ on }) => on));
         expect(liveRender.cards.map(({ name }) => name)).toEqual(staticRender.cards.map(({ name }) => name));
         expect(liveRender.cards.map(({ meta }) => meta)).toEqual(staticRender.cards.map(({ meta }) => meta));
         staticRender.cards.forEach((card, i) => {
