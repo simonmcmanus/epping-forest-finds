@@ -301,6 +301,14 @@ a.nearest-item {
 
   .inspector-drag-handle { display: flex; }
 
+  /* While the first-run permission card is up it sits over the top of the map, so the Nearby sheet
+     starts lower (a third of the screen) and the first view shows the map between the two. The
+     card's later map-setup hint is small and leaves the sheet at its normal height. */
+  body:has(#consentBanner:not([hidden]):not(.onboarding-invite)) .inspector:not(.minimized) {
+    height: min(var(--inspector-height, 34%), calc(100% - var(--nav-bar-h) - 10px - var(--safe-bottom)));
+  }
+
+
   /* Reserve the grip's 20px strip on every screen that can be resized (desktop has no grip, so
      no strip). It takes the heading box's own colour, so it reads as that box's top edge. */
   .inspector::before {

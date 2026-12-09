@@ -323,10 +323,7 @@ Sections, in order:
    (linking to `simonmcmanus.com`), an "AI can make mistakes, please report
    them here" GitHub issues link, and `/terms.html`. No separate
    dataset-attribution paragraph; source explanations remain in the FAQ. The
-   reports index (`scripts/generate-reports-index.js`) uses the same footer copy.
-   The reports index's sign-up aside says “The map is invite-only for now. Join the
-   waitlist to hear when there’s room for you, plus weekly Ledger updates.” above a
-   “Keep me in the loop →” link to `/#signup`, matching the homepage waitlist wording.
+   reports index (`scripts/generate-reports-index.js`) uses the same footer copy. Its closing note reads “The map is free for everyone. Community features are in beta, so join the waitlist to hear when there’s room for you, plus weekly Ledger updates.” above a “Keep me in the loop →” link to `/#signup`.
 
 ### 5.1 Page weight and assets
 

@@ -3966,9 +3966,21 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 /* One motion vocabulary for the whole block: 280 ms on the app's usual curve (COMMUNITY_CARD_MOTION_MS in js/community.js). */
 .community-check, .community-slot, .community-pointer-slot, .community-placeholder { --community-ease: cubic-bezier(0.22, 0.8, 0.24, 1); }
 .community-check { transition: padding 280ms var(--community-ease), border-color 280ms var(--community-ease), background-color 280ms var(--community-ease), box-shadow 280ms var(--community-ease); }
-.community-fold { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 280ms var(--community-ease), opacity 280ms var(--community-ease), visibility 0s; }
-/* The padding and the equal negative margin give focus rings and the verify cue room inside the clip. */
-.community-fold-inner { min-height: 0; overflow: hidden; padding: 10px 12px 12px; margin: -10px -12px -12px; }
+/* Fold motion. Opening is the base state: the height eases out softly over 400 ms, the content fades in behind the
+   moving edge (delayed) and settles up from 6 px. Closing (the folded rule below) is quicker and ease-in-out, with the
+   content gone before the edge reaches it. The section's own padding never changes at fold time. */
+.community-check, .community-slot, .community-pointer-slot, .community-placeholder { --community-fold-open: cubic-bezier(0.3, 0.55, 0.25, 1); --community-fold-close: cubic-bezier(0.4, 0, 0.2, 1); }
+.community-fold {
+  display: grid; grid-template-rows: 1fr; opacity: 1;
+  transition: grid-template-rows 400ms var(--community-fold-open), opacity 240ms ease-out 120ms, visibility 0s;
+}
+/* The padding and the equal negative margin give focus rings and the verify cue room inside the clip. The clip's bottom
+   edge follows the revealed height (no room below it at 0fr, the full 12px once open), so no content shows past the edge. */
+.community-fold-inner {
+  min-height: 0; overflow: hidden; padding: 10px 12px 12px; margin: -10px -12px -12px;
+  clip-path: inset(0 0 0 0); transition: clip-path 400ms var(--community-fold-open);
+}
+.community-body { transform: none; transition: transform 400ms var(--community-fold-open); }
 .community-slot-top:empty { display: none; }
 .tree-detail .community-slot-top > .community-check { margin: 2px 0 14px; }
 .place-detail .community-slot > .community-check { margin: 0; }
@@ -3986,7 +3998,8 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .community-quiet-copy { flex: 1; min-width: 0; display: grid; gap: 2px; }
 .community-quiet-title { font-size: 0.82rem; font-weight: 650; color: var(--ink); }
 .community-quiet-copy small { font-size: 0.74rem; font-weight: 500; line-height: 1.3; color: var(--muted); }
-.community-quiet-chevron { width: 16px; height: 16px; flex: none; align-self: center; color: var(--muted); transition: transform 280ms var(--community-ease); }
+.community-quiet-chevron { width: 16px; height: 16px; flex: none; align-self: center; color: var(--muted); transition: transform 400ms var(--community-fold-open); }
+.community-quiet-toggle[aria-expanded="false"] .community-quiet-chevron { transition-duration: 260ms; transition-timing-function: var(--community-fold-close); }
 .community-quiet-toggle[aria-expanded="true"] .community-quiet-chevron { transform: rotate(90deg); }
 
 .community-check[data-tier="far"] { padding-top: 4px; padding-bottom: 4px; box-shadow: none; background: var(--surface); border: var(--c-hairline); }
@@ -3995,8 +4008,10 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .community-check[data-tier="far"] .community-body { padding-top: 8px; }
 .community-check[data-tier="far"]:not([data-unfolded="1"]) .community-fold {
   grid-template-rows: 0fr; opacity: 0; visibility: hidden;
-  transition: grid-template-rows 280ms var(--community-ease), opacity 280ms var(--community-ease), visibility 0s linear 280ms;
+  transition: grid-template-rows 260ms var(--community-fold-close), opacity 110ms ease-in, visibility 0s linear 260ms;
 }
+.community-check[data-tier="far"]:not([data-unfolded="1"]) .community-fold-inner { clip-path: inset(0 0 12px 0); transition: clip-path 260ms var(--community-fold-close); }
+.community-check[data-tier="far"]:not([data-unfolded="1"]) .community-body { transform: translateY(-6px); transition: transform 260ms var(--community-fold-close); }
 
 /* The title keeps at least a readable line; when the cue would squeeze it, the cue drops to its own line. */
 .community-check .community-head { flex-wrap: wrap; row-gap: 6px; }
@@ -4018,6 +4033,11 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .community-range-distance, .community-distance-line { display: none; margin: 2px 0 0; font-size: 0.75rem; font-weight: 500; color: var(--muted); }
 .community-check[data-tier="approaching"] .community-range-distance, .community-check[data-tier="near"] .community-range-distance, .community-check[data-tier="approaching"] .community-distance-line { display: block; }
 .community-distance-line:empty { display: none !important; }
+/* A distance reads as unbroken block lines: "229 m away", then "Walk within 10 m to verify" with the locate icon. */
+.community-sub-line { display: block; white-space: nowrap; }
+.community-check .community-sub-line.community-sub-walk svg { display: inline-block; flex: none; width: 13px; height: 13px; margin: 0 4px 0 0; vertical-align: -2px; }
+/* The high-value far note holds only that walking line, which the quiet row already shows while the card is far. */
+.community-check[data-tier="far"] .community-range-walk { display: none; }
 
 /* The chip in the top row that leads down to the card. The slot's negative margin cancels the row's gap
    while it is folded away, so nothing beside it moves. 36px tall like the map and share buttons, with the
@@ -4089,14 +4109,14 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 @keyframes community-verify-hint { 0% { opacity: 0.7; transform: scale(1); } 100% { opacity: 0; transform: scale(1.07, 1.28); } }
 
 /* A move or fold that must happen at once (first render, reduced motion, content above the reader). */
-.community-instant .community-check, .community-instant .community-fold, .community-instant .community-pointer-slot,
+.community-instant .community-check, .community-instant .community-fold, .community-instant .community-fold-inner, .community-instant .community-body, .community-instant .community-pointer-slot,
 .community-instant .community-placeholder, .community-instant .community-here-cue { transition: none !important; }
 
 .community-announce { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 @media (prefers-reduced-motion: reduce) {
   /* !important: the far row's own rule is more specific than any plain selector here, and none may animate. */
-  .community-check, .community-check .community-fold, .community-check[data-tier] .community-fold,
+  .community-check, .community-check .community-fold, .community-check[data-tier] .community-fold, .community-check .community-fold-inner, .community-check[data-tier] .community-fold-inner, .community-check .community-body,
   .community-check[data-tier="far"]:not([data-unfolded="1"]) .community-fold, .community-check .community-here-cue,
   .community-check[data-tier] .community-here-cue, .community-pointer-slot, .community-pointer-slot.is-shown,
   .community-placeholder, .community-placeholder.is-shown, .community-check .community-quiet-chevron { transition: none !important; }
