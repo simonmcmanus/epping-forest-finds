@@ -620,13 +620,16 @@ test.describe("Settings Your access", () => {
     await page.addInitScript(() => localStorage.setItem("ff-features-v1", "null"));
     // By default the feature request never answers; with featuresFail it fails at once, so its settled re-render runs.
     await page.route("**/api/features**", featuresFail ? (route) => route.abort() : () => {});
-    // With hold, the account request made at page load is refused at once rather than held: left in flight it would
-    // be the one Settings joins, and its 6 second timeout (started at page load, so under load already spent by the
-    // time Settings opens) would end it as "failed" before the held answer. Settings then asks afresh and that
-    // request is the one held, so its timeout starts when Settings opens.
+    // With hold, the account request the app makes just after load (a 1 second timer) is refused at once rather than
+    // held: left in flight it would be the one Settings joins, and its 6 second timeout (started then, so under load
+    // already spent by the time Settings opens) would end it as "failed" before the held answer. Settings then asks
+    // afresh and that request is the one held, so its timeout starts when Settings opens. Settings is not opened until
+    // that request has been refused and the app's account refresh has settled, so the refused one is always the boot one.
     let loadRequestSeen = !hold;
+    let bootRefused;
+    const bootRequestRefused = new Promise((resolve) => { bootRefused = resolve; });
     await page.route("**/api/auth/me", async (route) => {
-      if (!loadRequestSeen) { loadRequestSeen = true; await route.abort(); return; }
+      if (!loadRequestSeen) { loadRequestSeen = true; await route.abort(); bootRefused(); return; }
       if (gate) await gate;
       try { await route.fulfill(json(signedIn ? { signedIn: true, name: "Sam", account: "acct-aaaa" } : { signedIn: false })); } catch {} // a request the client already gave up on
       answered();
@@ -636,6 +639,10 @@ test.describe("Settings Your access", () => {
     // than the 3 s the test allows.
     await page.route("**/api/auth/link", (route) => route.fulfill(json({ ok: true })));
     await setup(page, path);
+    if (hold) {
+      await bootRequestRefused;
+      await expect.poll(() => page.evaluate(() => communityAccountInflight === null)).toBe(true);
+    }
     if (path === "/settings") await expect(page.locator("#settingsWalkMins")).toBeVisible();
     return { accountAnswered, release };
   }
