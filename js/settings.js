@@ -158,7 +158,7 @@ function settingsFormHtml() {
     </section>
     <section class="settings-section">
       <h3 class="settings-section-title">Map setup</h3>
-      <p class="settings-description">Choose which categories show on the map and in Nearby.</p>
+      <p class="settings-description">Choose which categories show in Nearby and on the map. You can also hold a category icon on Nearby.</p>
       <button id="settingsMapSetupButton" class="settings-btn" type="button">Map setup</button>
     </section>
     <section class="settings-section" id="settingsAccount">
