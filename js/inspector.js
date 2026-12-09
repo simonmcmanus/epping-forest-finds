@@ -1136,11 +1136,22 @@ let _railResizeObserver = null;
 // While a rail move runs the layout is already final and a translate hides the difference, so the browser also
 // moving the scroll offset to keep an anchor still would count it twice: the scroller opts out of scroll
 // anchoring (css/inspector.css, .is-rail-moving) for exactly the length of the move. Returns the release.
+// Counted per scroller: a rebuilt rail can start a move while the old one still runs, and only the last release
+// may lift the opt-out.
+const _anchoringHolds = new WeakMap();
 function suspendScrollAnchoring(nav) {
   const scroller = nav.closest(".inspector-scroll");
   if (!scroller) return () => {};
+  _anchoringHolds.set(scroller, (_anchoringHolds.get(scroller) || 0) + 1);
   scroller.classList.add("is-rail-moving");
-  return () => scroller.classList.remove("is-rail-moving");
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    const left = (_anchoringHolds.get(scroller) || 1) - 1;
+    _anchoringHolds.set(scroller, left);
+    if (left === 0) scroller.classList.remove("is-rail-moving");
+  };
 }
 
 function railFollowers(nav) {
@@ -1427,7 +1438,6 @@ function syncRailPeek(nav, fresh, { animate }) {
     finish() {
       if (done) return;
       done = true;
-      releaseAnchoring();
       anims.forEach((anim) => anim.cancel());
       if (leaving) leaving.remove();
       wrap.style.minHeight = "";
@@ -1442,6 +1452,8 @@ function syncRailPeek(nav, fresh, { animate }) {
       if (_railMotion.get(nav) === record) _railMotion.delete(nav);
       // A resize or rotation during the move left the indicator where the old layout had the icon.
       placeRailIndicator(nav);
+      // Last: the layout writes above have all landed while the scroller still opts out of anchoring.
+      releaseAnchoring();
     },
   };
   _railMotion.set(nav, record);
@@ -1578,7 +1590,6 @@ function syncRailFold(nav, fresh, { animate }) {
     finish() {
       if (done) return;
       done = true;
-      releaseAnchoring();
       anims.forEach((anim) => anim.cancel());
       if (ghost) ghost.remove();
       wrap.style.display = "";
@@ -1586,6 +1597,7 @@ function syncRailFold(nav, fresh, { animate }) {
       if (folding) applyRailPeekState(card, next);
       if (_railMotion.get(nav) === record) _railMotion.delete(nav);
       placeRailIndicator(nav);
+      releaseAnchoring();
     },
   };
   _railMotion.set(nav, record);

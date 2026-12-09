@@ -919,6 +919,41 @@ test.describe("Nearby category strip motion", () => {
     });
   }
 
+  // The move's last frame hands the layout back (the translate is cancelled and anchoring is re-enabled): in a
+  // scrolled sheet that must not nudge the list or the scroll offset by a step.
+  for (const [label, prepare, act, scrollBy] of [
+    ["closing the card", async (page) => { await icon(page, "food").click(); await waitForUiToSettle(page); }, 'document.querySelector(\'#inspectorBody .rail-ico[data-rail-key="food"]\').click();', 30],
+    ["folding the rail with a card open", async (page) => { await icon(page, "food").click(); await waitForUiToSettle(page); }, 'document.querySelector("#inspectorBody .rail-fold").click();', 30],
+  ]) {
+    test(`${label} from a scrolled sheet ends without a last-frame step in the list or the scroll offset`, async ({ page }) => {
+      await prepare(page);
+      await page.evaluate((by) => { document.querySelector(".inspector-scroll").scrollTop = by; }, scrollBy);
+      await waitForUiToSettle(page);
+      const samples = await page.evaluate((source) => new Promise((resolve) => {
+        const scroller = document.querySelector(".inspector-scroll");
+        const rail = () => document.querySelector("#inspectorBody .filter-rail");
+        const out = [];
+        let after = 0;
+        const tick = () => {
+          const running = rail().getAnimations({ subtree: true }).length;
+          out.push({ top: document.querySelector("#inspectorBody .nearest-list").getBoundingClientRect().top, scrollTop: scroller.scrollTop, running });
+          if (out.length > 1 && running === 0) after += 1;
+          if (after >= 3 || out.length > 200) resolve(out);
+          else requestAnimationFrame(tick);
+        };
+        (0, eval)(source)();
+        requestAnimationFrame(tick);
+      }), `(() => () => { ${act} })()`);
+      const end = samples.findIndex((sample, i) => i > 0 && sample.running === 0);
+      expect(end, "the move ran and ended").toBeGreaterThan(2);
+      for (const key of ["top", "scrollTop"]) {
+        const steps = samples.slice(1).map((sample, i) => Math.abs(sample[key] - samples[i][key]));
+        const final = steps.slice(end - 1);
+        expect(Math.max(...final), `${key} does not step at the end (${JSON.stringify(samples.slice(end - 3, end + 2).map((q) => [q.top, q.scrollTop, q.running]))})`).toBeLessThan(1.5);
+      }
+    });
+  }
+
   test("a resize during the card's move leaves the open-icon indicator centred on its icon after it settles", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 800 });
     await waitForUiToSettle(page);
