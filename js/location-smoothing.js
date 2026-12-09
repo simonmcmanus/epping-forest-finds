@@ -216,6 +216,7 @@ function advanceLocationGlide(now = performance.now()) {
     if (arrived && from.x === to.x && from.y === to.y) return false;
     state.userLocation = locationAtPoint(to, glide.accuracy);
     state.userInMapArea = pointInsideBounds(state.userLocation.point, state.bounds);
+    refitHeadingUpOnGlide({ landing: true });
     return true;
   }
 
@@ -225,7 +226,22 @@ function advanceLocationGlide(now = performance.now()) {
   state.userLocation = locationAtPoint(next, glide.accuracy);
   state.userInMapArea = pointInsideBounds(state.userLocation.point, state.bounds);
   if (glide.track) panViewportWithUser(from, next);
+  refitHeadingUpOnGlide();
   return true;
+}
+
+// Heading-up and 3D views are fitted from the live position, but the fix handler fits once, at the position the
+// glide starts from, and a quiet compass fits nothing after that. Without this the camera stayed on the start
+// of the glide and the You marker ended up off its anchor. Re-fitting each glide frame (and on the landing frame)
+// keeps the marker on its anchor throughout and finishes on the final position. Holds off during a camera tween
+// (it would be overwritten) and under screens that own the camera, as alignHeadingUpNavigationViewport does. The
+// landing frame is the exception: nothing refits after it, so it always asks, and alignHeadingUpNavigationViewport
+// queues one short follow that runs when the tween has landed, on the final position.
+function refitHeadingUpOnGlide({ landing = false } = {}) {
+  if (!(headingUpActive() || tiltActive())) return;
+  if (!landing && (state.viewportAnimationFrame != null || state.viewportAnimationTo != null)) return;
+  if (!navigationAnchorActive()) return;
+  alignHeadingUpNavigationViewport({ gpsFollow: true });
 }
 
 // Whether the camera is the overview that follows the user: the north-up Nearby framing, not a

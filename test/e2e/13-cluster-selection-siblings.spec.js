@@ -558,6 +558,10 @@ test.describe("Dimmed siblings with the phone held up and tilted", () => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await pickFromGroup(page, { spread: true });
     await holdPhoneTilted(page);
+    // The heading going live eases the selected camera basis in over about a second (the perspective camera distance
+    // moves, so siblings converging on screen legitimately join into a count badge mid-ease). The siblings must
+    // not pop while the phone is held still, so sample once that ease has landed.
+    await page.waitForFunction(() => state.selectedBasisPhase === 1 && state.headingUpEntryAnim == null && state.viewportAnimationTo == null, null, { polling: "raf", timeout: 10000 });
     await page.evaluate(() => {
       window.__frames = [];
       window.__routeOnOverlay = 0;
