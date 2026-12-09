@@ -475,3 +475,60 @@ test.describe("Searching while the tree data is still loading", () => {
     await expect(page.locator("#mapSearchResults")).toContainText(/oak/i);
   });
 });
+
+test.describe("Search field visibility", () => {
+  // WCAG 1.4.11: the outline of an input must reach 3:1 against what it sits next to.
+  async function measureSearchFieldBorder(page) {
+    return page.evaluate(() => {
+      const parse = (c) => {
+        const m = c.match(/rgba?\(([^)]+)\)/);
+        const [r, g, b, a = 1] = m[1].split(/[ ,/]+/).filter(Boolean).map(Number);
+        return { r, g, b, a };
+      };
+      const over = (top, under) => ({
+        r: top.r * top.a + under.r * (1 - top.a),
+        g: top.g * top.a + under.g * (1 - top.a),
+        b: top.b * top.a + under.b * (1 - top.a),
+        a: 1,
+      });
+      const lum = ({ r, g, b }) => {
+        const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+        return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+      };
+      const ratio = (a, b) => {
+        const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+        return (hi + 0.05) / (lo + 0.05);
+      };
+      const field = document.querySelector(".search-field");
+      const input = document.getElementById("mapSearchInput");
+      const solidBg = (el) => {
+        for (let n = el; n; n = n.parentElement) {
+          const c = parse(getComputedStyle(n).backgroundColor);
+          if (c.a > 0) return over(c, { r: 255, g: 255, b: 255, a: 1 });
+        }
+        return { r: 255, g: 255, b: 255, a: 1 };
+      };
+      // The outline a person sees: the wrapper's border when the input has none of its own.
+      const visible = parseFloat(getComputedStyle(input).borderTopWidth) > 0 ? input : field;
+      const cs = getComputedStyle(visible);
+      const inside = solidBg(visible);
+      const outside = solidBg(visible.parentElement);
+      const border = over(parse(cs.borderTopColor), inside);
+      return {
+        width: parseFloat(cs.borderTopWidth),
+        insideRatio: ratio(border, inside),
+        outsideRatio: ratio(border, outside),
+      };
+    });
+  }
+
+  test("the search field outline stands out from the panel and the field fill (3:1)", async ({ page }) => {
+    await setup(page);
+    await page.click("#searchToggle");
+    await expect(page.locator("#mapSearchInput")).toBeVisible();
+    const m = await measureSearchFieldBorder(page);
+    expect(m.width).toBeGreaterThan(0);
+    expect(m.insideRatio).toBeGreaterThanOrEqual(3);
+    expect(m.outsideRatio).toBeGreaterThanOrEqual(3);
+  });
+});

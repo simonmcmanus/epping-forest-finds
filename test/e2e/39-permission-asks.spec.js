@@ -661,3 +661,47 @@ test.describe("compass access before any real location", () => {
   });
 });
 
+test.describe("touch targets on the permission cards", () => {
+  // The first-run consent card and the location invite card are tapped one-handed on a phone, so
+  // every control on them is at least 44px tall, and the card still fits the smallest screens.
+  const MIN_TOUCH = 44;
+  for (const viewport of [{ width: 320, height: 568 }, { width: 360, height: 640 }]) {
+    test.describe(`${viewport.width}x${viewport.height}`, () => {
+      test.use({ viewport });
+      test.beforeEach(async ({ page }) => {
+        await mockCowApi(page);
+      });
+
+      test("the first-run consent card's accept and decline buttons are at least 44px tall", async ({ page }) => {
+        await stubLocation(page, { permission: "prompt" });
+        await gotoAndWaitForMap(page, "/nearby?show=pubs");
+        await expect(page.locator("#consentBanner")).toBeVisible();
+        for (const id of ["#consentBannerAccept", "#consentBannerDecline"]) {
+          const box = await page.locator(id).boundingBox();
+          expect(box.height, id).toBeGreaterThanOrEqual(MIN_TOUCH);
+        }
+        const card = await page.locator("#consentBanner").boundingBox();
+        expect(card.y).toBeGreaterThanOrEqual(0);
+        expect(card.y + card.height).toBeLessThanOrEqual(viewport.height);
+      });
+
+      test("the location invite card's enable and dismiss controls are at least 44px tall", async ({ page }) => {
+        await skipOnboarding(page);
+        await setStored(page, { "ff-track-v1": "0", "ff-location-v1": "declined" });
+        await stubLocation(page, { permission: "prompt" });
+        await gotoAndWaitForMap(page, "/nearby/search");
+        await page.evaluate(() => {
+          els.consentBanner.hidden = true;
+          showLocationInviteBanner("Share your location", { canRequest: true });
+        });
+        await expect(page.locator("#locationInviteBanner")).toBeVisible();
+        for (const id of ["#locationInviteButton", "#locationInviteDismiss"]) {
+          const box = await page.locator(id).boundingBox();
+          expect(box.height, id).toBeGreaterThanOrEqual(MIN_TOUCH);
+        }
+        const card = await page.locator("#locationInviteBanner").boundingBox();
+        expect(card.y + card.height).toBeLessThanOrEqual(viewport.height);
+      });
+    });
+  }
+});
