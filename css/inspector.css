@@ -1590,31 +1590,6 @@ textarea.report-textarea {
   color: var(--tree);
 }
 
-/* The static /nearby/<slug>/ pages (generate-find-pages.js) render the same rail as links for
-   crawlers and no-JS visitors. The live app replaces those links with buttons after boot. */
-.related-chips .app-icon {
-  width: 1.7em;
-  height: 1.7em;
-}
-
-.nearby-category-nav {
-  margin-bottom: 14px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
-}
-
-.nearby-category-nav-title {
-  margin: 0 0 6px;
-  color: var(--muted);
-  font-size: 0.78rem;
-  font-weight: 800;
-  letter-spacing: 0.02em;
-}
-
-.nearby-category-nav .detail-top-row {
-  margin-bottom: 0;
-}
-
 /* Nearby's category rail: a strip of round group icons, the open group's peek card under it, and a meta row
    (caption and Everything). Sticky so the reader can keep tapping while the list scrolls. It pulls up over the
    body's own top padding so the strip sits flush under the title. The band is white (--panel), set apart from
@@ -1631,12 +1606,22 @@ textarea.report-textarea {
   background: var(--panel);
 }
 
-/* The server-rendered anchor chips (generate-find-pages.js) until the app swaps them for the live rail. */
-.filter-rail.nearby-category-nav {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 16px;
+/* The server-rendered rail (generate-find-pages.js) is the same markup with links for icons, chips and Everything,
+   until the app swaps it for the live rail. Links only need their underline dropped and the pointer states the
+   live buttons get from `button` resets. */
+.filter-rail.nearby-category-nav a {
+  text-decoration: none;
+}
+
+.filter-rail.nearby-category-nav a:focus-visible {
+  outline: 3px solid var(--nav);
+  outline-offset: 2px;
+}
+
+.filter-rail.nearby-category-nav a.rail-link {
+  text-decoration: underline;
+  text-decoration-color: rgba(46, 58, 70, 0.35);
+  text-underline-offset: 3px;
 }
 
 /* The Nearby header is kept tight on mobile and desktop alike: less padding round the title, and the same two-line
@@ -1985,146 +1970,6 @@ textarea.report-textarea {
 
   .rail-ind {
     transition-duration: 120ms;
-  }
-}
-
-/* Legacy anchor pills of the server-rendered chips (generate-find-pages.js). */
-.rail-pills {
-  display: flex;
-  flex: 1;
-  gap: 8px;
-  min-width: 0;
-  padding: 2px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.rail-pills::-webkit-scrollbar {
-  display: none;
-}
-
-.rail-pill {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 40px;
-  border: 1px solid var(--forest);
-  background: #fff;
-  color: var(--tree);
-  font: inherit;
-  font-size: 0.85rem;
-  font-weight: 700;
-  text-decoration: none;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  transition: transform 120ms ease, background-color 160ms ease, color 160ms ease, border-color 160ms ease;
-}
-
-.rail-pill {
-  -webkit-touch-callout: none;
-  -webkit-user-select: none;
-  user-select: none;
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  box-sizing: border-box;
-  padding: 0 10px;
-  border-radius: 20px;
-  white-space: nowrap;
-}
-
-/* The pressed fill sweeps in from the left rather than the background just changing colour. */
-.rail-pill::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: #eef0f3;
-  transform: scaleX(0);
-  transform-origin: left;
-  transition: transform 300ms cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-
-.rail-pill.is-on::before {
-  transform: none;
-}
-
-.rail-pill .app-icon {
-  width: 1.6em;
-  height: 1.6em;
-}
-
-/* A group pill's "2/3": how many of its subcategories are on. It is set small so it reads as a
-   note beside the pill's label and tick, not as a second label. */
-.rail-count {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  height: 1.2em;
-  padding: 0 4px;
-  border-radius: 999px;
-  background: rgba(42, 84, 53, 0.12);
-  color: var(--tree);
-  font-size: 0.6rem;
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-}
-
-/* A group that is off keeps its count but drops the tinted fill, so the on groups read first. */
-.rail-count.is-off {
-  background: transparent;
-  color: #6b7785;
-}
-
-.rail-check {
-  display: inline-flex;
-  flex: 0 0 1.1em;
-  width: 1.1em;
-  min-width: 1.1em;
-  box-sizing: border-box;
-  justify-content: center;
-  margin-left: 1px;
-  font-size: 1.1em;
-  font-weight: 900;
-  line-height: 1;
-}
-
-.rail-pill:active {
-  transform: scale(0.98);
-}
-
-.rail-pill.is-on {
-  border-color: #b1bbc5;
-  color: #45525d;
-}
-
-@media (hover: hover) {
-  /* Hover is an interaction cue, not another selected state: keep it neutral and lift the
-     pill slightly so desktop pointer users can distinguish it from the sage pressed fill. */
-  .rail-pill:hover {
-    background: #f4f6f3;
-    border-color: #6f9676;
-    box-shadow: 0 2px 8px rgba(42, 84, 53, 0.14);
-    transform: translateY(-1px);
-  }
-
-  .rail-pill:not(.is-on):hover {
-    color: var(--tree);
-  }
-
-  .rail-pill.is-on:hover::before {
-    background: #e2e6eb;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .rail-pill,
-  .rail-pill::before {
-    transition: none;
-    animation: none;
   }
 }
 

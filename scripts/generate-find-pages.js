@@ -273,51 +273,47 @@ function allFilterKeys(rules) {
   return rules.FILTER_GROUPS.flatMap((group) => group.subfilters.map((subfilter) => subfilter.key));
 }
 
-function staticRailHref(activeKeys, filterKeys, allKeys) {
-  const active = new Set(activeKeys);
-  const itemIsActive = filterKeys.some((key) => active.has(key));
-  if (itemIsActive) filterKeys.forEach((key) => active.delete(key));
-  else filterKeys.forEach((key) => active.add(key));
-  const next = allKeys.filter((key) => active.has(key));
-  if (!next.length || next.length === allKeys.length) return "/nearby?filters=false";
-  if (next.length === 1) return `/nearby/${slugFor(next[0])}/`;
-  return `/nearby?show=${next.join(",")}`;
+// Mirrors railSelection(): a set that is empty or covers every category reads as Everything.
+function staticRailIconHtml(rules, group, { chosen, everything, open, current }) {
+  const shown = group.subfilters.filter((s) => chosen.has(s.key)).length;
+  const on = !everything && shown > 0;
+  const isOpen = Boolean(open) && open.key === group.key;
+  const label = escapeHtml(group.label);
+  const name = everything ? `${label}: showing everything` : `${label}: ${shown} of ${group.subfilters.length} categories shown`;
+  const badge = on ? `<span class="rail-ico-n" aria-hidden="true"><span class="rail-n-val">${shown}</span></span>` : "";
+  return `<a class="rail-ico${on ? " is-on" : ""}${isOpen ? " is-open" : ""}" href="/nearby/${slugFor(group.key)}/" data-rail-key="${group.key}"${current === group.key ? ' aria-current="page"' : ""} aria-label="${name}"><span class="rail-ico-disc">${rules.appIconHtml(group.icon)}${badge}</span></a>`;
 }
 
-function staticRailPillHtml(rules, { key, label, icon, filterKeys, activeKeys, allKeys, all = false }) {
-  const active = new Set(activeKeys);
-  const on = all ? active.size === allKeys.length : filterKeys.some((filterKey) => active.has(filterKey));
-  const status = `<span class="rail-check" aria-hidden="true">${on ? "✓" : ""}</span>`;
-  const href = all ? "/nearby?filters=false" : staticRailHref(activeKeys, filterKeys, allKeys);
-  return `<a class="rail-pill${all ? " rail-pill--all" : ""}${on ? " is-on" : ""}" href="${href}" data-rail-key="${key}">${rules.appIconHtml(icon)}<span>${escapeHtml(label)}</span>${status}</a>`;
-}
-
-function staticFilterRailHtml(rules, { activeKeys = [], displayedGroup = null } = {}) {
+// `activeKeys` is the landing's category set; `displayedGroup` the group whose card is open (none on plain
+// /nearby); `currentKey` / `currentGroupKey` the subcategory or group the landing is, marked aria-current.
+// Chips and icons are links: tapping one opens that landing, the real no-JS equivalent of the live rail's
+// in-place save. The card's switch and close need JS, so they are omitted (the head's 48px minimum height
+// holds the same height without them).
+function staticFilterRailHtml(rules, { activeKeys = [], displayedGroup = null, currentKey = null, currentGroupKey = null } = {}) {
   const allKeys = allFilterKeys(rules);
-  const items = displayedGroup
-    ? displayedGroup.subfilters.map((subfilter) => ({
-        key: subfilter.key,
-        label: subfilter.label,
-        icon: subfilter.icon,
-        filterKeys: [subfilter.key],
-      }))
-    : rules.FILTER_GROUPS.map((group) => ({
-        key: group.key,
-        label: group.label,
-        icon: group.icon,
-        filterKeys: group.subfilters.map((subfilter) => subfilter.key),
-      }));
-  const allPill = staticRailPillHtml(rules, {
-    key: "all-nearby",
-    label: "Everything",
-    icon: "nearby",
-    filterKeys: allKeys,
-    activeKeys,
-    allKeys,
-    all: true,
-  });
-  const pills = items.map((item) => staticRailPillHtml(rules, { ...item, activeKeys, allKeys })).join("");
-  return `<nav class="filter-rail nearby-category-nav" aria-label="Filter nearby places"><div class="rail-pills related-chips">${pills}${allPill}</div></nav>`;
+  const chosen = new Set(activeKeys.filter((key) => allKeys.includes(key)));
+  const everything = chosen.size === 0 || chosen.size >= allKeys.length;
+  const current = currentGroupKey;
+  const ctx = { chosen, everything, open: displayedGroup, current };
+  const icons = rules.FILTER_GROUPS.map((group) => staticRailIconHtml(rules, group, ctx)).join("");
+  let peek;
+  if (displayedGroup) {
+    const shown = displayedGroup.subfilters.filter((s) => chosen.has(s.key)).length;
+    const count = everything ? "Everything shown" : `${shown} of ${displayedGroup.subfilters.length} shown`;
+    const label = escapeHtml(displayedGroup.label);
+    const chips = displayedGroup.subfilters.map((s) =>
+      `<a class="rail-chip${!everything && chosen.has(s.key) ? " is-on" : ""}" href="/nearby/${slugFor(s.key)}/"${currentKey === s.key ? ' aria-current="page"' : ""}>${rules.appIconHtml(s.icon)}<span>${escapeHtml(s.label)}</span></a>`
+    ).join("");
+    peek = `<div class="rail-peek-wrap" id="railPeek"><div class="rail-peek" role="group" aria-labelledby="railPeekTitle" data-rail-peek="${displayedGroup.key}">` +
+      `<div class="rail-peek-head"><span class="rail-peek-title" id="railPeekTitle">${rules.appIconHtml(displayedGroup.icon)}<b>${label}</b></span><span class="rail-peek-count">${count}</span></div>` +
+      `<div class="rail-peek-chips">${chips}</div></div></div>`;
+  } else {
+    peek = `<div class="rail-peek-wrap" id="railPeek"><div class="rail-peek" role="group" aria-labelledby="railPeekTitle" data-rail-peek="" hidden>` +
+      `<div class="rail-peek-head"><span class="rail-peek-title" id="railPeekTitle"></span><span class="rail-peek-count"></span></div><div class="rail-peek-chips"></div></div></div>`;
+  }
+  const meta = `<div class="rail-meta"><span class="rail-caption">${displayedGroup ? "" : "Tap a group to see what's inside"}</span>` +
+    `<a class="rail-link rail-link--all${everything ? " is-on" : ""}" href="/nearby" data-rail-key="all-nearby">Everything</a></div>`;
+  return `<nav class="filter-rail nearby-category-nav" aria-label="Filter nearby places"><div class="rail-strip">${icons}<span class="rail-ind" aria-hidden="true"></span></div>${peek}${meta}</nav>`;
 }
 
 function categoryResultsHtml(label, content) {
@@ -490,8 +486,10 @@ function renderPage(page, appHtml, enrichment = {}) {
   const displayedGroup = page.isGroup
     ? rules.FILTER_GROUPS.find((candidate) => candidate.key === page.key)
     : group;
-  const activeKeys = page.isGroup ? page.members.map((member) => member.key) : [page.key];
-  const chips = staticFilterRailHtml(rules, { activeKeys, displayedGroup });
+  // A group landing selects every category in the group (page.members omits ones with their own page, such as
+  // cows), as the booted app does, so the rail's counts and chips agree before and after boot.
+  const activeKeys = page.isGroup && displayedGroup ? displayedGroup.subfilters.map((s) => s.key) : page.isGroup ? page.members.map((member) => member.key) : [page.key];
+  const chips = staticFilterRailHtml(rules, { activeKeys, displayedGroup, currentKey: page.isGroup ? null : page.key, currentGroupKey: page.isGroup ? page.key : null });
 
   // A generic "Find all N <title> in Epping Forest, mapped and ready to walk to" lead sentence
   // read as boilerplate filler once a real list (business, tree or water) already sat right
@@ -605,7 +603,7 @@ function renderEventsPage(appHtml, events, rules = loadAppRules()) {
     : "";
 
   const seoContent =
-    staticFilterRailHtml(rules, { activeKeys: ["events"], displayedGroup: groupContainingSubfilter(rules, "events") }) +
+    staticFilterRailHtml(rules, { activeKeys: ["events"], displayedGroup: groupContainingSubfilter(rules, "events"), currentKey: "events" }) +
     categoryResultsHtml("Events", `<p>${escapeHtml(description)}</p>` +
       eventListHtml +
       `<p>See the <a href="/find/events/">full events list</a> with descriptions and source links.</p>`);
@@ -648,7 +646,7 @@ function renderCowsPage(appHtml, rules = loadAppRules()) {
   };
 
   const seoContent =
-    staticFilterRailHtml(rules, { activeKeys: ["cows"], displayedGroup: groupContainingSubfilter(rules, "cows") }) +
+    staticFilterRailHtml(rules, { activeKeys: ["cows"], displayedGroup: groupContainingSubfilter(rules, "cows"), currentKey: "cows" }) +
     categoryResultsHtml("Cows", `<p>${escapeHtml(description)} Positions refresh periodically while online; offline, the map shows the last saved positions, which may be out of date.</p>`);
 
   let html = appHtml;
