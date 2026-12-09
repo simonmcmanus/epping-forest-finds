@@ -217,12 +217,16 @@ test.describe("cookie banner and keyboard focus", () => {
     await page.goto("/");
     await page.locator('#cookieConsentBanner [data-action="accept"]').click();
     await expect(page.locator("#cookieConsentBanner")).toBeHidden();
-    await page.evaluate(() => {
-      document.documentElement.style.paddingBottom = "37px";
-      document.documentElement.style.scrollPaddingBottom = "41px";
+    // The page's own values, set by something other than the banner, survive a choice recorded elsewhere.
+    const own = await page.evaluate(() => {
+      const root = document.documentElement;
+      root.style.paddingBottom = "37px";
+      root.style.scrollPaddingBottom = "41px";
+      const before = [root.style.paddingBottom, root.style.scrollPaddingBottom];
       window.ForestFindsCookieConsent.set(false);
+      return { before, after: [root.style.paddingBottom, root.style.scrollPaddingBottom] };
     });
-    expect(await page.evaluate(() => [document.documentElement.style.paddingBottom, document.documentElement.style.scrollPaddingBottom])).toEqual(["37px", "41px"]);
+    expect(own.after).toEqual(own.before);
   });
 
   test("reopening from Manage cookie preferences moves focus to the banner, and dismissing returns it to the button", async ({ page }) => {
