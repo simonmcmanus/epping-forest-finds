@@ -383,7 +383,7 @@ test.describe("Nearby category strip", () => {
     await icon(page, "nature").click();
     await expect(card(page)).toBeVisible();
     const head = await page.evaluate(() => {
-      const box = (el) => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, height: r.height }; };
+      const box = (el) => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, width: r.width, height: r.height }; };
       const head = document.querySelector("#inspectorBody .rail-peek-head");
       return { head: box(head), title: box(head.querySelector(".rail-peek-title")), count: box(head.querySelector(".rail-peek-count")), close: box(head.querySelector(".rail-peek-x")), kids: head.children.length };
     });
