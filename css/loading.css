@@ -324,9 +324,10 @@ body:has(.onboarding-overlay:not([hidden])) .consent-banner {
      card's padding box instead of being clipped or adding sideways scroll. */
   top: 7px;
   right: 7px;
-  /* Keeps the glyph where the overhanging box had it (7px from the top, 10px from the right). The glyph
-     is pinned to the box's top-right corner (2px padding + 7px inset + 1px card border), so its place does not depend on
-     the font's glyph width or height. */
+  /* Keeps the glyph where the overhanging box had it (7px from the top, 10px from the right). The right
+     edge is pinned: 2px padding-right + 7px inset + 1px card border = 10px from the card's right edge,
+     whatever the glyph width. The top is set by the 2px padding-top plus the button's half-leading,
+     calibrated to land the glyph's text box 7px from the card top, so it still depends on font metrics. */
   display: flex;
   align-items: flex-start;
   justify-content: flex-end;
