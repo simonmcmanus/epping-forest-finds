@@ -2486,11 +2486,15 @@ function markerFootprints(markers, toFlat, project = p => p, only = null) {
 }
 
 // The ground-plane and tilt projections a footprint hull needs for the toScreen a draw path uses.
+// The overlay's toScreen already includes the tilt while the heading eases in (worldToScreenForOverlay
+// delegates to worldToScreen), so it cannot be projected a second time; the hull is instead built on the
+// flat ground plane at the eased heading and tilted once, exactly as at rest, so it stays in 3D for the ease.
 function footprintProjection(toScreen, tilted) {
-  if (!tilted) {
+  const easing = tilted && state.headingUpEntryAnim != null;
+  if (!tilted || easing) {
     return { toFlat: worldToScreenFlat, project: tiltActive() ? tiltProjectScreenPoint : p => p };
   }
-  const projects = tiltActive() && state.userLocation && state.headingUpEntryAnim == null;
+  const projects = tiltActive() && state.userLocation;
   return { toFlat: worldToScreenForOverlay, project: projects ? tiltProjectScreenPoint : p => p };
 }
 
