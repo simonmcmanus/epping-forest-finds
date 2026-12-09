@@ -781,8 +781,8 @@ function communityCardSentenceKind(adventure, highValue) {
 }
 
 // With no `place` the answer ignores position (the card). With one (a register tree, or anything with a latitude
-// and longitude) it is the pin and row answer: no cue on the first-location adventure tree, which has a plain card,
-// and "unchecked" only within the walking radius.
+// and longitude) it is the pin and row answer: no cue on the first-location adventure tree's Nearby row or unselected
+// pin (its open card and selected pin are gold, decided elsewhere), and "unchecked" only within the walking radius.
 function communityHighValueKindForTarget(target, place, openCard = false) {
   const memo = communityHighValueMemo;
   if (memo.enabled === null) memo.enabled = communityEnabled();

@@ -744,6 +744,28 @@ test.describe("High-value trees in the Nearby list", () => {
     expect(text).not.toContain("This tree has not been verified yet");
   });
 
+  test("an open adventure card keeps its gold edge and no sentence when the overlay arrives afterwards", async ({ page }) => {
+    const overlay = await mockOverlay(page);
+    await setup(page, "/nearby");
+    await page.evaluate(() => localStorage.setItem("ff-tree-adventure-active-v1", JSON.stringify({ target: "tree:17338", shownAt: Date.now() })));
+    await page.goto("/nearby#tree=r17338");
+    await page.waitForFunction(() => state.selected && state.selected.type === "tree");
+    const card = page.locator("#inspectorBody .community-check").first();
+    await expect(card).toHaveAttribute("data-adventure", "1");
+    overlay.available = true;
+    const overlayLoaded = page.waitForResponse(OVERLAY_URL);
+    await page.evaluate(() => communityLoadOverlay());
+    await overlayLoaded;
+    await waitForUiToSettle(page);
+    await expect(card).toHaveClass(/community-check-high-value/);
+    await expect(card).toHaveAttribute("data-hv", "unchecked");
+    await expect(card).toHaveAttribute("data-adventure", "1");
+    await expect(card.locator(".community-high-value-note")).toHaveCount(0);
+    await expect(card.locator(".community-high-value-lead")).toHaveCount(0);
+    // Far from the tree the one points figure is the range note's zero; it must survive the refresh.
+    await expect(card).toContainText(/You'll get .* from this (adventure|check)/);
+  });
+
   test("at 200% text on a 360 px phone the sentence is never cut and Verify can be reached", async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 640 });
     const rows = await openList(page);
