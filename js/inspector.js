@@ -1192,7 +1192,8 @@ function placeRailIndicator(nav, { slide = false, from: seen = null } = {}) {
   ind.style.transform = next;
   ind.classList.add("is-shown");
   if (placed && (Math.abs(placed.m41 - x) > 0.5 || Math.abs(placed.m42 - y) > 0.5)) {
-    ind.animate([{ transform: from }, { transform: next }], { duration: RAIL_SWITCH_MS, easing: RAIL_EASE });
+    // fill backwards: a frame that samples it a hair before its start time still shows the origin, not the end.
+    ind.animate([{ transform: from }, { transform: next }], { duration: RAIL_SWITCH_MS, easing: RAIL_EASE, fill: "backwards" });
   }
 }
 

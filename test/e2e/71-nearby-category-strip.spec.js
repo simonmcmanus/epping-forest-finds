@@ -499,9 +499,9 @@ test.describe("Nearby category strip", () => {
     const head = await page.evaluate(() => {
       const box = (el) => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, width: r.width, height: r.height }; };
       const head = document.querySelector("#inspectorBody .rail-peek-head");
-      return { head: box(head), title: box(head.querySelector(".rail-peek-title")), count: box(head.querySelector(".rail-peek-count")), close: box(head.querySelector(".rail-peek-x")), kids: head.children.length };
+      return { head: box(head), title: box(head.querySelector(".rail-peek-title")), close: box(head.querySelector(".rail-peek-x")), kids: head.children.length };
     });
-    expect(head.kids, "title, count and close only").toBe(3);
+    expect(head.kids, "title and close only (the live count sits outside the card)").toBe(2);
     expect(head.head.height, "the head is one row").toBeLessThanOrEqual(50);
     expect(head.close.left, "the close button follows the name on the same row").toBeGreaterThanOrEqual(head.title.right - 0.5);
     expect(head.title.width, "the name takes the freed space").toBeGreaterThan(head.head.right - head.head.left - 120);
@@ -903,7 +903,7 @@ test.describe("Nearby category strip motion", () => {
     expect(after[0].x).toBeGreaterThanOrEqual(seen.from - 1);
     // It only ever moves towards the new icon and ends centred on it.
     after.forEach((sample, i) => {
-      if (i > 0) expect(sample.x - after[i - 1].x, `frame ${i} never moves back`).toBeGreaterThanOrEqual(-0.5);
+      if (i > 0) expect(sample.x - after[i - 1].x, `frame ${i} never moves back ${JSON.stringify(after.slice(0, 8).map((q) => Math.round(q.x * 10) / 10))}`).toBeGreaterThanOrEqual(-0.5);
       expect(sample.x - seen.to, `frame ${i} does not overshoot`).toBeLessThanOrEqual(0.5);
     });
     expect(after[after.length - 1].x).toBeCloseTo(seen.to, 0);
