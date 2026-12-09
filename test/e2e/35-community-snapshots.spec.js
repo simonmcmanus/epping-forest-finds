@@ -993,19 +993,13 @@ test.describe("Your Finds points rows", () => {
     await expect(row.locator(".community-pill")).toHaveText("Confirmed by the City of London");
     await row.locator(".community-find-toggle").click();
     await expect(row.locator(".community-find-points")).toBeVisible();
-    // Measure only once the layout has stopped moving (the inspector settles back after the row opens).
-    let last = "";
-    await expect.poll(async () => {
-      const now = JSON.stringify([
-        await row.locator(".community-find-toggle").boundingBox(),
-        await row.locator(".community-log-status").boundingBox(),
-        await row.locator(".community-find-points").boundingBox(),
-      ]);
-      const settled = now === last;
-      last = now;
-      return settled;
-    }, { message: "the opened row's layout settles" }).toBe(true);
-    const [toggle, status, panel] = JSON.parse(last);
+    // The three boxes are read in one task. Reading them with separate boundingBox() calls took each at a different
+    // instant, so a sheet still easing back (a sub-pixel shift between two reads) made the panel look 0.6px above the
+    // toggle although the layout is exact; only their positions relative to each other are the behaviour checked.
+    const { toggle, status, panel } = await row.evaluate((el) => {
+      const box = (selector) => { const r = el.querySelector(selector).getBoundingClientRect(); return { y: r.y, height: r.height }; };
+      return { toggle: box(".community-find-toggle"), status: box(".community-log-status"), panel: box(".community-find-points") };
+    });
     expect(toggle.y, "the toggle starts below the status line").toBeGreaterThanOrEqual(status.y + status.height - 0.5);
     expect(panel.y, "and the opened panel starts below the toggle").toBeGreaterThanOrEqual(toggle.y + toggle.height - 0.5);
     expect(toggle.height).toBeGreaterThanOrEqual(43.5);
