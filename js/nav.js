@@ -1223,11 +1223,24 @@ function setupInspectorHandlers() {
   }
 }
 
+let sheetShakeEndHandler = null;
+
 function shakeInspectorSheet() {
-  els.inspector.classList.remove("sheet-shake");
-  void els.inspector.offsetWidth;
-  els.inspector.classList.add("sheet-shake");
-  els.inspector.addEventListener("animationend", () => els.inspector.classList.remove("sheet-shake"), { once: true });
+  const inspector = els.inspector;
+  // One listener at a time: a repeat tap replaces the earlier shake's listener instead of stacking another.
+  if (sheetShakeEndHandler) inspector.removeEventListener("animationend", sheetShakeEndHandler);
+  inspector.classList.remove("sheet-shake");
+  void inspector.offsetWidth;
+  inspector.classList.add("sheet-shake");
+  // animationend bubbles, so only the sheet's own shake may end it. A child animation finishing in the
+  // same frame as the tap must not remove the class before the shake has started.
+  sheetShakeEndHandler = (event) => {
+    if (event.target !== inspector || event.animationName !== "sheet-shake") return;
+    inspector.classList.remove("sheet-shake");
+    inspector.removeEventListener("animationend", sheetShakeEndHandler);
+    sheetShakeEndHandler = null;
+  };
+  inspector.addEventListener("animationend", sheetShakeEndHandler);
 }
 
 function setupFilterPanelHandlers() {
