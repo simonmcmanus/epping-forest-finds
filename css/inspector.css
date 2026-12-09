@@ -1863,12 +1863,13 @@ textarea.report-textarea {
 
 .rail-chip.is-on {
   color: var(--ink);
-  font-weight: 650;
 }
 
-/* The tick that says a chip is on without relying on colour. */
+/* The tick that says a chip is on without relying on colour. Its space is reserved when off (visibility, never
+   display) and the weight never changes, so a chip's width is the same on or off and a toggle cannot reflow rows. */
 .rail-chip-check {
-  display: none;
+  visibility: hidden;
+  display: block;
   flex: none;
   width: 12px;
   height: 12px;
@@ -1877,7 +1878,7 @@ textarea.report-textarea {
 }
 
 .rail-chip.is-on .rail-chip-check {
-  display: block;
+  visibility: visible;
 }
 
 /* The fold button: a chevron ending the strip row. Folded, it is the whole slim bar -- the summary of what is

@@ -1687,6 +1687,7 @@ The full routing model — the URL for each screen, history entries, back/forwar
     categories shown", or "Nature: showing everything". Icons carry no `aria-pressed` (a tap opens the card, it does
     not toggle); the name keeps the state, and `aria-expanded` and `aria-controls="railPeek"` point at the card. Sizes
     are `calc(Npx * var(--icon-scale))` (the 44px targets stay minimums; the icon cell's minimum width scales too, so a larger scale wraps the row rather than overlapping discs). The count badge text is 0.6875rem. One indicator bar (`.rail-ind`) sits under the open icon.
+  - **Chip width is state-independent.** An off chip reserves its tick's space (`visibility: hidden`, not `display: none`) and on chips keep the off weight, so a chip is the same width on or off and toggling never reflows the rows or changes the card height.
   - **Scroll anchoring.** `.inspector-scroll` opts out of scroll anchoring only while a rail move runs (`.is-rail-moving`,
     set and released by `suspendScrollAnchoring()` in js/inspector.js), so the move's translate is not counted twice;
     every other screen anchors as normal.

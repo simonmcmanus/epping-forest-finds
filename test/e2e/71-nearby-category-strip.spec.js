@@ -522,6 +522,61 @@ test.describe("Nearby category strip", () => {
     await expect(card(page)).toHaveCount(0);
   });
 
+  for (const width of [360, 320]) {
+    test(`at ${width}px toggling any chip leaves the card height and every chip's box unchanged`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await waitForUiToSettle(page);
+      const groups = await page.locator("#inspectorBody .rail-ico").evaluateAll((els) => els.map((el) => el.dataset.railKey));
+      const measure = () => page.evaluate(() => {
+        const peek = document.querySelector("#inspectorBody .rail-peek:not([hidden])");
+        const box = (el) => { const r = el.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; };
+        return { card: peek.getBoundingClientRect().height, chips: Array.from(peek.querySelectorAll(".rail-chip")).map((el) => [el.dataset.railSub, ...box(el)]) };
+      });
+      const same = (a, b, what) => {
+        expect(Math.abs(a.card - b.card), `${what}: card height ${a.card} vs ${b.card}`).toBeLessThanOrEqual(0.5);
+        expect(b.chips.length).toBe(a.chips.length);
+        a.chips.forEach((c, i) => c.slice(1).forEach((v, j) => expect(Math.abs(v - b.chips[i][j + 1]), `${what}: chip ${c[0]} box ${c.slice(1)} vs ${b.chips[i].slice(1)}`).toBeLessThanOrEqual(0.5)));
+      };
+      for (const key of groups) {
+        await icon(page, key).click();
+        await expect(card(page)).toBeVisible();
+        await waitForUiToSettle(page);
+        const subs = await card(page).locator(".rail-chip").evaluateAll((els) => els.map((el) => el.dataset.railSub));
+        const start = await measure();
+        for (const pass of ["on", "off", "restore"]) {
+          for (const sub of subs) {
+            const wanted = pass === "on" ? "true" : pass === "off" ? "false" : null;
+            const now = await chip(page, sub).getAttribute("aria-pressed");
+            if (wanted === null || now !== wanted) {
+              await chip(page, sub).click();
+              await waitForUiToSettle(page);
+            }
+            same(start, await measure(), `${key} after ${pass} ${sub}`);
+          }
+        }
+        await card(page).getByRole("button", { name: /^Close / }).click();
+        await expect(card(page)).toHaveCount(0);
+      }
+    });
+  }
+
+  test("a chip is as wide switched on as switched off", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    await icon(page, "nature").click();
+    await expect(card(page)).toBeVisible();
+    await waitForUiToSettle(page);
+    const widths = await page.evaluate(() => Array.from(document.querySelectorAll("#inspectorBody .rail-chip")).map((el) => {
+      const was = el.classList.contains("is-on");
+      el.classList.remove("is-on");
+      const off = el.getBoundingClientRect().width;
+      el.classList.add("is-on");
+      const on = el.getBoundingClientRect().width;
+      el.classList.toggle("is-on", was);
+      return [off, on];
+    }));
+    for (const [off, on] of widths) expect(Math.abs(off - on)).toBeLessThanOrEqual(0.5);
+  });
+
   test("the card shows no count text, but its live region still announces each change", async ({ page }) => {
     await icon(page, "nature").click();
     await expect(card(page)).toBeVisible();
