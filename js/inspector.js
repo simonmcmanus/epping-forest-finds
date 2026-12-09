@@ -1133,6 +1133,16 @@ let railScrollFreezeUntil = 0;
 const _railMotion = new WeakMap();
 let _railResizeObserver = null;
 
+// While a rail move runs the layout is already final and a translate hides the difference, so the browser also
+// moving the scroll offset to keep an anchor still would count it twice: the scroller opts out of scroll
+// anchoring (css/inspector.css, .is-rail-moving) for exactly the length of the move. Returns the release.
+function suspendScrollAnchoring(nav) {
+  const scroller = nav.closest(".inspector-scroll");
+  if (!scroller) return () => {};
+  scroller.classList.add("is-rail-moving");
+  return () => scroller.classList.remove("is-rail-moving");
+}
+
 function railFollowers(nav) {
   const followers = [];
   for (let node = nav.nextElementSibling; node; node = node.nextElementSibling) followers.push(node);
@@ -1337,6 +1347,7 @@ function syncRailPeek(nav, fresh, { animate }) {
     return;
   }
 
+  const releaseAnchoring = suspendScrollAnchoring(nav);
   const opening = !fromKey;
   const closing = !toKey;
   const switching = !opening && !closing;
@@ -1416,6 +1427,7 @@ function syncRailPeek(nav, fresh, { animate }) {
     finish() {
       if (done) return;
       done = true;
+      releaseAnchoring();
       anims.forEach((anim) => anim.cancel());
       if (leaving) leaving.remove();
       wrap.style.minHeight = "";
@@ -1510,6 +1522,7 @@ function syncRailFold(nav, fresh, { animate }) {
     }
   }
   if (live) live.finish();
+  const releaseAnchoring = motion ? suspendScrollAnchoring(nav) : () => {};
 
   // Structure first (no frame is painted in between), then one layout read. Folding keeps the open card laid
   // out until the move ends; unfolding applies the card the fresh rail describes.
@@ -1565,6 +1578,7 @@ function syncRailFold(nav, fresh, { animate }) {
     finish() {
       if (done) return;
       done = true;
+      releaseAnchoring();
       anims.forEach((anim) => anim.cancel());
       if (ghost) ghost.remove();
       wrap.style.display = "";

@@ -818,6 +818,49 @@ test.describe("Nearby category strip motion", () => {
     await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
   });
 
+  const noRailAnimation = (page) => page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length === 0);
+  const anchoring = (page) => page.evaluate(() => getComputedStyle(document.querySelector(".inspector-scroll")).overflowAnchor);
+
+  test("scroll anchoring is switched off only while the rail is moving, and normal at rest and after an interrupted move", async ({ page }) => {
+    expect(await anchoring(page), "at rest").toBe("auto");
+    await icon(page, "food").click();
+    await page.waitForFunction(() => getComputedStyle(document.querySelector(".inspector-scroll")).overflowAnchor === "none");
+    await noRailAnimation(page);
+    expect(await anchoring(page), "after a card move").toBe("auto");
+    // A fold started over a card still closing, then a second fold tap replacing it: every path releases.
+    await fold(page).click();
+    await page.evaluate(() => document.querySelector("#inspectorBody .rail-fold").click());
+    await noRailAnimation(page);
+    expect(await anchoring(page), "after a replaced move").toBe("auto");
+  });
+
+  test("a group tapped while the rail is folding settles on one coherent state with nothing left animating", async ({ page }) => {
+    await icon(page, "food").click();
+    await waitForUiToSettle(page);
+    await fold(page).click();
+    // The folding strip's icons are inert copies; a tap that still reaches the real icon mid-fold must not strand the rail.
+    await page.evaluate(() => document.querySelector('#inspectorBody .rail-ico[data-rail-key="nature"]').click());
+    await noRailAnimation(page);
+    await waitForUiToSettle(page);
+    const state = await page.evaluate(() => {
+      const nav = document.querySelector("#inspectorBody .filter-rail");
+      const peek = nav.querySelector(".rail-peek");
+      const foldBtn = nav.querySelector(".rail-fold");
+      return {
+        collapsed: nav.classList.contains("is-collapsed"),
+        cardOpen: !peek.hidden && Boolean(peek.dataset.railPeek),
+        expanded: foldBtn.getAttribute("aria-expanded"),
+        label: foldBtn.getAttribute("aria-label"),
+        anchoring: getComputedStyle(document.querySelector(".inspector-scroll")).overflowAnchor,
+      };
+    });
+    expect(state.expanded).toBe(state.collapsed ? "false" : "true");
+    expect(state.label).toMatch(state.collapsed ? /unfold|show|expand/i : /fold|hide|collapse/i);
+    if (state.collapsed) expect(state.cardOpen, "a folded rail has no card").toBe(false);
+    expect(state.anchoring).toBe("auto");
+    await expect(fold(page)).toHaveAttribute("aria-expanded", state.expanded);
+  });
+
   test("tapping an icon while a wrapped strip is still unfolding carries the unfold on: the list does not snap", async ({ page }) => {
     // 300px is narrower than one row of icons, so unfolding adds a row below the bar: an unfold with extent to carry.
     await page.setViewportSize({ width: 300, height: 700 });
