@@ -772,6 +772,21 @@ test.describe("A radius gesture from a survey fit on Settings follows the ring a
   // about 0.6s apart in headless emulation) cannot hold one. A 1x canvas keeps the phone viewport and touch.
   test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"], deviceScaleFactor: 1 });
 
+  // The blend is paced by frames, but its "new gesture" gap is wall-clock time. On a loaded runner frames can be
+  // further apart than that gap (measured on the phone project: about 47ms idle at 1x, over 500ms mid-gesture with
+  // four workers), which says nothing about the camera logic. Time advances 16ms per animation frame instead, the
+  // way a 60fps phone would see it.
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => {
+      const base = performance.now();
+      let frames = 0;
+      const virtualNow = () => base + frames * 16;
+      performance.now = virtualNow;
+      const nativeRaf = window.requestAnimationFrame.bind(window);
+      window.requestAnimationFrame = (callback) => nativeRaf(() => { frames += 1; callback(virtualNow()); });
+    });
+  });
+
   async function openSettingsWithFarFilter(page) {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await skipOnboarding(page);
@@ -811,6 +826,14 @@ test.describe("A radius gesture from a survey fit on Settings follows the ring a
 
   // The pinch follows the ring exactly (no dip at all while the radius shrinks). The wheel's own easing wobbles by
   // up to ~0.06% frame to frame on a headless runner, so it is allowed 0.2%: far below a step back to the survey fit.
+  // The entry blend is one step per frame, so after the gesture the camera is at rest only once the scale has held
+  // still for several frames (a loaded runner may take many frames to finish it).
+  const waitForScaleAtRest = (page) => page.waitForFunction(async () => {
+    const before = state.viewport.scale;
+    for (let i = 0; i < 4; i += 1) await new Promise((resolve) => requestAnimationFrame(resolve));
+    return Math.abs(state.viewport.scale / before - 1) < 1e-6;
+  }, null, { timeout: 30000, polling: 100 });
+
   function expectOneDirection(scales, tolerance = 1e-6) {
     let peak = scales[0];
     for (const scale of scales) {
@@ -850,6 +873,7 @@ test.describe("A radius gesture from a survey fit on Settings follows the ring a
     await waitForUiToSettle(page);
     const scales = await stopSampling(page);
     expectOneDirection(scales);
+    await waitForScaleAtRest(page);
     const settled = await readZoom(page);
     expect(Math.abs(settled.scale / (await ringFitScale(page)) - 1)).toBeLessThan(0.02);
   });
@@ -879,6 +903,7 @@ test.describe("A radius gesture from a survey fit on Settings follows the ring a
     await waitForUiToSettle(page);
     const scales = await stopSampling(page);
     expectOneDirection(scales, 0.002);
+    await waitForScaleAtRest(page);
     const settled = await readZoom(page);
     expect(settled.scale).toBeGreaterThan(start.scale * 1.2);
     expect(Math.abs(settled.scale / (await ringFitScale(page)) - 1)).toBeLessThan(0.02);
