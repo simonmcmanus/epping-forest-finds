@@ -32,8 +32,12 @@ workflow merges a PR. The owner merges by hand.
 - the `E2E tests (<project>, shard <n>)` checks, named from the `ci.yml` e2e job and its matrix
   (currently desktop and mobile, shards 1..3)
 
-A check with a conclusion other than `success`, or one still missing or pending after the wait, is a
-blocker. Checks not in this list (for example a Netlify deploy preview) do not block.
+The guard reads every check run on the head, not only the latest. A check is green when its newest
+completed run is `success`, even if the `ready_for_review` CI run started a newer attempt that is still
+pending, so a head already green in an earlier run is not drafted while that rerun queues. A newer
+completed failure or cancellation still blocks, and a pending check with no earlier completed success
+waits as before. A check whose newest completed run is not `success`, or one still missing or pending
+with no earlier success after the wait, is a blocker. Checks not in this list (for example a Netlify deploy preview) do not block.
 
 ## Removed
 

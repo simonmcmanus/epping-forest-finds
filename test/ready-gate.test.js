@@ -259,3 +259,37 @@ test('CLI fails closed with a blocker when the check runs file is malformed', ()
   assert.match(out.blockers[0], /^ready-gate could not read the check runs: /);
   assert.doesNotMatch(out.blockers[0], / is (missing|queued|in_progress|waiting|requested|pending)$/);
 });
+
+const at = (name, id, status, conclusion) => ({name, id, status, conclusion});
+const withUnit = unit => [...green().filter(r => r.name !== 'Unit tests'), ...unit];
+
+test('an earlier green run with a newer pending rerun passes', () => {
+  const runs = withUnit([at('Unit tests', 1, 'completed', 'success'), at('Unit tests', 2, 'in_progress', null)]);
+  assert.deepEqual(evaluateReadyGate(runs), {ok: true, blockers: []});
+});
+
+test('an earlier green run with a newer completed failure blocks', () => {
+  const runs = withUnit([at('Unit tests', 1, 'completed', 'success'), at('Unit tests', 2, 'completed', 'failure')]);
+  const res = evaluateReadyGate(runs);
+  assert.equal(res.ok, false);
+  assert.deepEqual(res.blockers, ['Unit tests concluded failure']);
+});
+
+test('a pending run with no earlier completed run blocks as pending', () => {
+  const res = evaluateReadyGate(withUnit([at('Unit tests', 2, 'queued', null)]));
+  assert.deepEqual(res.blockers, ['Unit tests is queued']);
+});
+
+test('an earlier failure with a newer success passes', () => {
+  const runs = withUnit([at('Unit tests', 1, 'completed', 'failure'), at('Unit tests', 2, 'completed', 'success')]);
+  assert.deepEqual(evaluateReadyGate(runs), {ok: true, blockers: []});
+});
+
+test('an earlier cancelled run, a green run, then a pending run passes; an earlier failure with a pending rerun still waits', () => {
+  assert.equal(evaluateReadyGate(withUnit([
+    at('Unit tests', 1, 'completed', 'cancelled'), at('Unit tests', 2, 'completed', 'success'), at('Unit tests', 3, 'queued', null),
+  ])).ok, true);
+  assert.deepEqual(evaluateReadyGate(withUnit([
+    at('Unit tests', 1, 'completed', 'failure'), at('Unit tests', 2, 'queued', null),
+  ])).blockers, ['Unit tests is queued']);
+});

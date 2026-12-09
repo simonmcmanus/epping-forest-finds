@@ -72,11 +72,13 @@ jobs:
 
           # CI starts on this same ready_for_review event, so checks are still
           # missing or pending when this runs. Wait for them (bounded) before
-          # judging; a concluded failure is judged as soon as nothing is pending.
+          # judging. All runs are read (not filter=latest) so an earlier completed
+          # success on this head counts while the ready event's newer run is pending;
+          # a concluded failure is judged as soon as nothing is pending.
           deadline=$(( $(date +%s) + ${READY_GATE_WAIT_SECONDS:-2400} ))
           while :; do
             # JSON-lines: one compact check-run object per line, safe across pages.
-            gh api "repos/$REPO/commits/$HEAD_SHA/check-runs?per_page=100&filter=latest" --paginate \
+            gh api "repos/$REPO/commits/$HEAD_SHA/check-runs?per_page=100" --paginate \
               --jq '.check_runs[] | @json' > "$RUNNER_TEMP/check-runs.jsonl"
             result=$(node scripts/ready-gate.js "$RUNNER_TEMP/check-runs.jsonl")
             open=$(jq -r '[.blockers[] | select(test(" is (missing|queued|in_progress|waiting|requested|pending)$"))] | length' <<<"$result")
