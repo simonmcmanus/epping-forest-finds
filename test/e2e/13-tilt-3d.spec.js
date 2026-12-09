@@ -1065,36 +1065,60 @@ test.describe("3D tilt pins when the compass heading is lost", () => {
       // Stretch the exit so a frame is a small slice of it and any step at the return stands out.
       if (anim != null) anim.duration = 6000;
       const scales = [];
+      // Each sample also keeps the wall-clock window it was taken in: tiltPinScale reads the clock somewhere inside
+      // [before, after], so the time since the previous sample is at most after - previousBefore.
+      const times = [];
+      const sample = () => {
+        const before = performance.now();
+        scales.push(tiltPinScale(point()));
+        times.push({ before, after: performance.now() });
+      };
       // Ease until the exit is about half way, then bring the heading back.
       const started = performance.now();
       while (state.headingUpEntryAnim === anim && (performance.now() - anim.startTime) / anim.duration < 0.5 && performance.now() - started < 5000) {
-        scales.push(tiltPinScale(point()));
+        sample();
         await nextFrame();
       }
       const midExit = state.headingUpEntryAnim === anim;
       const beforeReturn = tiltPinScale(point());
+      // Sampled straight before the heading returns, so the step across the return is timed from the return itself
+      // rather than from the previous frame (the blend cannot have started any earlier).
+      sample();
       state.compassHeadingTarget = 120;
       state.compassHeading = 120;
       state.compassLastEventAt = performance.now();
       alignHeadingUpNavigationViewport({ force: true });
       draw();
-      scales.push(tiltPinScale(point()));
+      sample();
       const settleStart = performance.now();
       while (scales.length < 400 && performance.now() - settleStart < 3000 && (state.headingUpEntryAnim != null || performance.now() - settleStart < 500)) {
         await nextFrame();
-        scales.push(tiltPinScale(point()));
+        sample();
       }
-      return { held, exiting, midExit, beforeReturn, scales };
+      return { held, exiting, midExit, beforeReturn, scales, times };
     });
     expect(result.exiting, "the heading exit eases rather than snapping").toBe(true);
     expect(result.midExit, "the heading returned while the exit ease was still running").toBe(true);
     expect(result.held, "pins are collapsed while the heading is held at full tilt").toBeLessThan(0.95);
-    let worst = 0;
-    for (let i = 1; i < result.scales.length; i += 1) worst = Math.max(worst, Math.abs(result.scales[i] - result.scales[i - 1]));
-    // Frames on a loaded machine are coarse, so the step is judged against the whole gap the pins would
-    // otherwise have snapped across (from where the exit had relaxed them back to fully collapsed).
+    // The return blends over TILT_INFLUENCE_RETURN_MS (js/tilt.js) along a smootherstep, whose steepest slope is
+    // 1.875 of the whole distance per unit of blend. Pin scale is linear in that blend, so the average rate of
+    // change between any two samples can never exceed gap * 1.875 / 400 per millisecond, however coarse the
+    // frames are. Judging the rate against the real elapsed time (not a fixed share of the gap per frame) keeps
+    // a slow frame on a loaded machine from reading as a snap, while a one-frame collapse (the whole gap in the
+    // few milliseconds around the return) is far above it. Nothing is skipped: a stalled frame has a large
+    // elapsed time and so a large allowance, and the synchronous sample straight after the return has almost none.
+    const RETURN_MS = 400;
+    const MAX_BLEND_SLOPE = 1.875;
     const gap = result.beforeReturn - result.held;
     expect(gap, "the exit had relaxed the pins part of the way when the heading returned").toBeGreaterThan(0.05);
-    expect(worst, `largest single-frame step in pin scale across the return was ${worst.toFixed(3)} of a ${gap.toFixed(3)} gap`).toBeLessThan(gap * 0.75);
+    const allowedPerMs = (gap * MAX_BLEND_SLOPE) / RETURN_MS;
+    let worstRatio = 0;
+    for (let i = 1; i < result.scales.length; i += 1) {
+      const step = Math.abs(result.scales[i] - result.scales[i - 1]);
+      const elapsed = Math.max(result.times[i].after - result.times[i - 1].before, 0);
+      // 1.25x for the clock window and float noise, plus a rounding-sized floor so identical samples never fail.
+      worstRatio = Math.max(worstRatio, (step - 1e-4) / Math.max(allowedPerMs * elapsed * 1.25, 1e-9));
+    }
+    expect(worstRatio, `pin scale moved ${worstRatio.toFixed(2)}x faster than the return blend allows (a gap of ${gap.toFixed(3)})`).toBeLessThanOrEqual(1);
   });
 });
