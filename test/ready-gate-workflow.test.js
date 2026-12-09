@@ -214,3 +214,10 @@ test('a PR that is already a draft or closed is left alone without reading check
     assert.equal(res.comments.length, 0);
   }
 });
+
+test('the guard reads every check-run attempt (filter=all) so a pending re-run is not hidden', () => {
+  const res = runStep({runs: GREEN});
+  assert.equal(res.status, 0, res.stderr);
+  assert.equal(res.checkRunReads.length, 1);
+  assert.match(res.checkRunReads[0].args[1], /[?&]filter=all(&|$)/);
+});
