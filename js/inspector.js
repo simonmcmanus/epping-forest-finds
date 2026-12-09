@@ -1311,6 +1311,7 @@ function syncRailPeek(nav, fresh, { animate }) {
   const liveCard = live && live.kind !== "fold" ? live : null;
   let from = 0;
   let carry = null;
+  let carryHidden = 0;
   if (animate && !reduced) {
     if (liveCard) {
       from = liveCard.extentNow();
@@ -1319,10 +1320,7 @@ function syncRailPeek(nav, fresh, { animate }) {
       from = wrap.offsetHeight;
       // An unfold in flight (a wrapped strip, a landing's card) still hides part of the layout below the rail:
       // carry that into the card move so the list goes on from where the reader sees it instead of snapping.
-      if (live) {
-        const hidden = live.extentNow() - live.hold;
-        if (hidden < 0) from = Math.max(0, from + hidden);
-      }
+      if (live) carryHidden = Math.max(0, live.hold - live.extentNow());
     }
   }
   if (live) live.finish();
@@ -1375,7 +1373,7 @@ function syncRailPeek(nav, fresh, { animate }) {
   const duration = opening ? RAIL_OPEN_MS : closing ? RAIL_CLOSE_MS : RAIL_SWITCH_MS;
   const timing = { duration, easing: RAIL_EASE, fill: "both" };
 
-  const x0 = hold - from;
+  const x0 = hold - from + carryHidden;
   const x1 = hold - target;
   let rehome = null;
   if (x0 !== 0 || x1 !== 0) {

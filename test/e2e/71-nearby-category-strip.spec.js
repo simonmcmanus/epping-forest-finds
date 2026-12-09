@@ -818,6 +818,32 @@ test.describe("Nearby category strip motion", () => {
     await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
   });
 
+  test("tapping an icon while a wrapped strip is still unfolding carries the unfold on: the list does not snap", async ({ page }) => {
+    // 300px is narrower than one row of icons, so unfolding adds a row below the bar: an unfold with extent to carry.
+    await page.setViewportSize({ width: 300, height: 700 });
+    await fold(page).click();
+    await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
+    await waitForUiToSettle(page);
+    await page.evaluate(() => { document.querySelector(".inspector-scroll").scrollTop = 0; });
+    const step = await page.evaluate(() => new Promise((resolve) => {
+      const top = () => document.querySelector("#inspectorBody .nearest-list").getBoundingClientRect().top;
+      document.querySelector("#inspectorBody .rail-fold").click();
+      let frames = 0;
+      const tick = () => {
+        frames += 1;
+        if (frames < 3) { requestAnimationFrame(tick); return; }
+        // Same task, no frame in between: where the list is just before the tap and just after it.
+        const before = top();
+        const unfolding = document.querySelector("#inspectorBody .filter-rail").getAnimations().length > 0;
+        document.querySelector('#inspectorBody .rail-ico[data-rail-key="food"]').click();
+        resolve({ delta: top() - before, unfolding });
+      };
+      requestAnimationFrame(tick);
+    }));
+    expect(step.unfolding, "the unfold was still running at the tap").toBe(true);
+    expect(Math.abs(step.delta), "the list stays where the reader saw it at the moment of the tap").toBeLessThan(4);
+  });
+
   test("a resize during the card's move leaves the open-icon indicator centred on its icon after it settles", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 800 });
     await waitForUiToSettle(page);
