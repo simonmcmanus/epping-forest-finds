@@ -73,7 +73,7 @@ worktrees must not each launch a full set of Playwright workers or reuse another
 
 ## 3. Review the aggregate head
 
-Freeze the clean local head and dispatch the `reviewer` on the full aggregate head. This is mandatory on every head and is never skipped (see `docs/agents/review-contract.md`, "Mandatory local review"). It covers every changed file, Standards and Spec conformance, and security/data regressions. It also checks state transitions
+Freeze the clean local head and dispatch the `reviewer` on the full aggregate head. This is mandatory on every head and is never skipped (see `docs/agents/review-contract.md`, "Mandatory local review"). The lead runs it automatically on the frozen aggregate head of every batch, without asking the owner first. Only the lead's own specialist selection below can mark other specialists `not selected`; the `reviewer` pass is never `not selected` and never skipped for convenience. It covers every changed file, Standards and Spec conformance, and security/data regressions. It also checks state transitions
 and test contracts. Use the model-routing table and compact-brief format in
 `docs/agents/review-contract.md`; routine checks stay with the existing Haiku execution task.
 Record each selected specialist with its changed path/dependency and concrete risk question before
@@ -185,7 +185,7 @@ The ready gate is local review plus CI on the ready head: no open blockers/major
 the aggregate head, required local verification complete, and every CI job that runs once the PR is ready (unit,
 E2E, visual, Netlify) green on the exact
 head. The native build (`native-build.yml`) is manual-only while it is disabled, so it is not part of the draft gate. The local `reviewer` receipt on the head is part of the gate,
-not a post-ready step. Mark ready only when local review and local CI validation are complete; CI then runs on that head and `ready-gate.yml` waits for it. Never mark ready while local reviews or local verification are open.
+not a post-ready step. A PR must not be marked ready while the `reviewer` pass on the current head is `not run`; the lead runs it automatically rather than waiting to be asked. Mark ready only when local review and local CI validation are complete; CI then runs on that head and `ready-gate.yml` waits for it. Never mark ready while local reviews or local verification are open.
 
 **Specialist reviews are the lead's call, never a gate by themselves.** The general `reviewer` is not a specialist: it runs on every head and always counts. Only the reviews the lead
 selected under section 3 count as "local reviews". A specialist the lead judged unnecessary is recorded
