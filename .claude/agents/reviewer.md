@@ -43,6 +43,10 @@ Check in this order:
    mutant, tolerate valid timing and do not rederive the implementation's formula. Check that shared
    helpers/direct state injection do not erase the production state being tested. Reject source-grep
    behavior tests, sleeps, missing-precondition skips and assertions weakened just to get green.
+   A camera, motion or animation spec that bounds a moving value by wall-clock time, a fixed number
+   of frames, or per-frame deltas read from the test side (repeated `page.evaluate` polls) is a
+   finding. The fix is to sample inside the page with `sampleEvery` from `test/e2e/helpers.js`, or to
+   wait on observable settled state (`waitForUiToSettle`, or an event recorded before the action).
 4. Loading/empty/error/offline outcomes, security/privacy boundaries and concurrency/data integrity.
    A relevant specialist can deepen these checks; do not repeat its findings.
 5. Cache-marker ownership, correct module ownership and data-vs-spec boundaries. Agents never edit
