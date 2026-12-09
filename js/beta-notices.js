@@ -14,6 +14,7 @@ const BETA_WELCOME_KEY = "ff-beta-welcome-v1";
 const BETA_WELCOME_FEATURES_WAIT_MS = 2500;
 const SIGNIN_FAILED_COPY = "Sign-in didn’t work. Please try again.";
 let betaMapReady = null;
+let betaOnboardingPending = false; // first-run onboarding is still to finish on this page (in memory, never storage)
 
 function betaWelcomeState() {
   try { return localStorage.getItem(BETA_WELCOME_KEY); } catch { return null; }
@@ -141,12 +142,20 @@ function showBetaWelcome({ community }) {
   primary.focus();
 }
 
-// Shows the welcome once the map is usable. While first-run onboarding is unfinished it waits and the
-// key stays "pending"; onboarding.js calls this again when onboarding ends (finished or skipped).
+// The first-run ask has ended (answered, declined or dismissed), so the held welcome may show.
+// Called from betaWelcomeAfterFirstRun() in permission-asks.js; clears the in-memory hold.
+function betaWelcomeAfterOnboarding() {
+  betaOnboardingPending = false;
+  return betaWelcomeMaybeShow();
+}
+
+// Shows the welcome once the map is usable. While first-run setup is unfinished it waits (the in-memory
+// flag betaOnboardingPending, set by betaNoticesBoot) and the stored key stays "pending";
+// betaWelcomeAfterOnboarding() clears the flag and calls this again when the first-run ask ends.
 async function betaWelcomeMaybeShow(mapReady = betaMapReady) {
   if (betaWelcomeState() !== "pending") return false;
   if (betaMapReady === null) return false; // boot has not started; its own call follows
-  if (typeof hasCompletedOnboarding === "function" && !hasCompletedOnboarding()) return false;
+  if (betaOnboardingPending) return false;
   try { await mapReady; } catch {}
   // Whether Community is on decides the copy and the action: ask, briefly, rather than guess.
   if (!communityFeaturesKnown()) {
@@ -160,8 +169,9 @@ async function betaWelcomeMaybeShow(mapReady = betaMapReady) {
   return true;
 }
 
-function betaNoticesBoot(mapReady) {
+function betaNoticesBoot(mapReady, { onboardingPending = false } = {}) {
   betaMapReady = mapReady;
+  betaOnboardingPending = Boolean(onboardingPending);
   try {
     // The cookie is always read so it clears; the app has no sign-in to retry on a native build.
     if (takeSigninFailure() && !(typeof Native !== "undefined" && Native.isNative)) showSigninFailedNotice();
