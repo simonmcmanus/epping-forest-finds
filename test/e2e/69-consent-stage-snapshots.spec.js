@@ -55,3 +55,16 @@ test("snapshot: consent card map-setup hint stage", async ({ page }) => {
   await waitForUiToSettle(page);
   await expect(page).toHaveScreenshot("consent-card-map-setup-hint.png", { fullPage: false });
 });
+
+// The narrowest supported phone: the card's buttons and labels wrap rather than run off the edge.
+test.describe("first-run consent card on the narrowest phone", () => {
+  test.use({ viewport: { width: 320, height: 568 } });
+
+  test("snapshot: first-run consent card at 320px with wrapped labels", async ({ page }) => {
+    await openConsentStage(page, { locationAllowed: false, analyticsAnswered: false });
+    await expect(page.locator("#consentBanner")).toContainText("Allow location & cookies");
+    await expect(page.locator("#consentBanner")).toBeVisible();
+    await waitForUiToSettle(page);
+    await expect(page).toHaveScreenshot("consent-card-first-run-320.png", { fullPage: false });
+  });
+});

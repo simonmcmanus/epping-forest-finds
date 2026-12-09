@@ -141,3 +141,43 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 360, height: 640 }
   });
   });
 }
+
+// On a short screen (a phone on its side, or a small window with the keyboard up) the cards must stay
+// inside it and scroll within themselves, so the buttons and the close control remain reachable.
+for (const viewport of [{ width: 568, height: 320 }, { width: 320, height: 240 }]) {
+  const label = `${viewport.width}x${viewport.height}`;
+
+  test.describe(`${label} short screen`, () => {
+    test.use({ viewport });
+
+    // The card never taller than the screen, and a control scrolled into view lies inside both.
+    async function expectReachable(page, selectors) {
+      const heights = await page.locator("#consentBanner").evaluate((el) => ({ card: el.getBoundingClientRect().height, screen: window.innerHeight }));
+      expect(heights.card).toBeLessThanOrEqual(heights.screen);
+      for (const selector of selectors) {
+        const control = page.locator(selector);
+        await control.scrollIntoViewIfNeeded();
+        const inside = await control.evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          const card = document.getElementById("consentBanner").getBoundingClientRect();
+          return r.top >= card.top - 1 && r.bottom <= card.bottom + 1 && r.top >= 0 && r.bottom <= window.innerHeight;
+        });
+        expect(inside, `${selector} reachable inside the card on screen`).toBe(true);
+        expect((await control.boundingBox()).height, selector).toBeGreaterThanOrEqual(44);
+      }
+    }
+
+    test(`the map-setup hint card fits a ${label} screen and its close control and card stay reachable`, async ({ page }) => {
+      await openConsentCard(page);
+      await page.locator("#consentBannerAccept").click();
+      await expect(page.locator("#consentBannerTitle")).toHaveText("Choose what you see");
+      await settleAnimations(page);
+      await expectReachable(page, ["#consentBannerDecline"]);
+    });
+
+    test(`the first-run consent card fits a ${label} screen and its buttons stay reachable`, async ({ page }) => {
+      await openConsentCard(page);
+      await expectReachable(page, ["#consentBannerDecline", "#consentBannerAccept"]);
+    });
+  });
+}

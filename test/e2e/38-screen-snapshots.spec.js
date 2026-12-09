@@ -260,6 +260,26 @@ test("snapshot: usage analytics card on the map", async ({ page }) => {
   await expect(page).toHaveScreenshot("analytics-card.png", { fullPage: false });
 });
 
+test("snapshot: location invite card on the map", async ({ page }) => {
+  // The dismissible location invite, shown over the map once location has been declined.
+  await page.addInitScript(() => {
+    localStorage.setItem("ff-location-v1", "declined");
+    window.__forestFindsGeolocationStubbed = true;
+    const query = navigator.permissions.query.bind(navigator.permissions);
+    navigator.permissions.query = (descriptor) => (descriptor && descriptor.name === "geolocation"
+      ? Promise.resolve({ state: "prompt", onchange: null })
+      : query(descriptor));
+  });
+  await setup(page, "/nearby/search");
+  await page.evaluate(() => {
+    els.consentBanner.hidden = true;
+    showLocationInviteBanner("Share your location", { canRequest: true });
+  });
+  await expect(page.locator("#locationInviteBanner")).toBeVisible();
+  await settle(page);
+  await expect(page).toHaveScreenshot("location-invite-card.png", { fullPage: false });
+});
+
 test.describe("Event snapshots", () => {
   test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
 

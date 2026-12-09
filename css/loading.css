@@ -308,6 +308,24 @@ body:has(.onboarding-overlay:not([hidden])) .consent-banner {
   transition: color 160ms ease, transform 160ms ease;
 }
 
+/* Short screens (a phone on its side, a small window): the card never grows past the screen and
+   scrolls inside itself, so its buttons and the "×" stay reachable. Scoped to short screens because
+   scrolling clips children, and the "×" overhangs the padding box by a few px on taller ones (a
+   bigger hit area on the same glyph position); here it moves fully inside instead. */
+@media (max-height: 520px) {
+  .consent-banner {
+    max-height: calc(100vh - 24px - env(safe-area-inset-top, 0px));
+    max-height: calc(100dvh - 24px - env(safe-area-inset-top, 0px));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .consent-banner.onboarding-invite #consentBannerDecline {
+    top: 0;
+    right: 0;
+  }
+}
+
 .consent-banner.onboarding-invite #consentBannerDecline:hover,
 .consent-banner.onboarding-invite #consentBannerDecline:focus-visible {
   color: var(--ink);

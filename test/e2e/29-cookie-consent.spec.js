@@ -151,7 +151,10 @@ test.describe("cookie banner and keyboard focus", () => {
           const r = el.getBoundingClientRect();
           if (!r.width || !r.height) return null;
           const box = document.getElementById("cookieConsentBanner").getBoundingClientRect();
-          const hidden = r.top >= box.top && r.bottom <= box.bottom && r.left >= box.left && r.right <= box.right;
+          // Any overlap counts, not only a control fully inside the banner.
+          // A control taller than the room above the banner cannot be cleared by any scrolling.
+          if (r.height > box.top) return null;
+          const hidden = r.left < box.right && r.right > box.left && r.top < box.bottom && r.bottom > box.top;
           return { hidden, name: el.outerHTML.slice(0, 60), top: r.top, bannerTop: box.top };
         });
         if (!covered) continue;
@@ -192,4 +195,120 @@ test.describe("cookie banner and keyboard focus", () => {
     await page.evaluate(() => document.querySelector('#cookieConsentBanner [data-action="decline"]').click());
     expect(withBanner).toBeLessThanOrEqual(await sideways());
   });
+
+  for (const [label, action] of [["Accept", "accept"], ["Decline", "decline"]]) {
+    test(`${label} clears the space the banner reserved at the bottom of the page`, async ({ page }) => {
+      await page.goto("/");
+      await expect(page.locator("#cookieConsentBanner")).toBeVisible();
+      const reserved = () => page.evaluate(() => ({
+        padding: document.documentElement.style.paddingBottom,
+        scrollPadding: document.documentElement.style.scrollPaddingBottom,
+      }));
+      const during = await reserved();
+      expect(during.padding).not.toBe("");
+      expect(during.scrollPadding).not.toBe("");
+      await page.locator(`#cookieConsentBanner [data-action="${action}"]`).click();
+      await expect(page.locator("#cookieConsentBanner")).toBeHidden();
+      expect(await reserved()).toEqual({ padding: "", scrollPadding: "" });
+    });
+  }
+
+  test("recording a choice with no banner showing leaves the page's own bottom padding alone", async ({ page }) => {
+    await page.goto("/");
+    await page.locator('#cookieConsentBanner [data-action="accept"]').click();
+    await expect(page.locator("#cookieConsentBanner")).toBeHidden();
+    await page.evaluate(() => {
+      document.documentElement.style.paddingBottom = "37px";
+      document.documentElement.style.scrollPaddingBottom = "41px";
+      window.ForestFindsCookieConsent.set(false);
+    });
+    expect(await page.evaluate(() => [document.documentElement.style.paddingBottom, document.documentElement.style.scrollPaddingBottom])).toEqual(["37px", "41px"]);
+  });
+
+  test("reopening from Manage cookie preferences moves focus to the banner, and dismissing returns it to the button", async ({ page }) => {
+    await page.goto("/terms.html");
+    // First-load display never takes focus.
+    expect(await page.evaluate(() => !!document.activeElement.closest("#cookieConsentBanner"))).toBe(false);
+    await page.locator('#cookieConsentBanner [data-action="decline"]').click();
+    await expect(page.locator("#cookieConsentBanner")).toBeHidden();
+
+    const opener = page.locator("#manageCookiePreferencesBtn");
+    await opener.focus();
+    await opener.click();
+    await expect(page.getByRole("region", { name: "Cookie consent" })).toBeFocused();
+    await page.locator('#cookieConsentBanner [data-action="accept"]').click();
+    await expect(page.locator("#cookieConsentBanner")).toBeHidden();
+    await expect(opener).toBeFocused();
+  });
+
+  test("dismissing the first-load banner moves focus to the page's main content, not the top of the page", async ({ page }) => {
+    await page.goto("/");
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    expect(await page.evaluate(() => !!document.activeElement.closest("#cookieConsentBanner"))).toBe(true);
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#cookieConsentBanner")).toBeHidden();
+    await expect(page.locator("main")).toBeFocused();
+  });
 });
+
+// The first two have text at 300%; the last two are what 320x568 and 568x320 screens become with
+// the browser zoomed to 300%, since a zoomed page shrinks its CSS pixel viewport.
+for (const [viewport, textSize, how] of [
+  [{ width: 320, height: 568 }, "300%", "text at 300%"],
+  [{ width: 568, height: 320 }, "300%", "text at 300%"],
+  [{ width: 107, height: 189 }, "100%", "the browser zoomed to 300%"],
+  [{ width: 189, height: 107 }, "100%", "the browser zoomed to 300%"],
+]) {
+  test.describe(`cookie banner at ${viewport.width}x${viewport.height} with ${how}`, () => {
+    // Plain viewport sizing: on an emulated phone the homepage's own sideways overflow at 300% text
+    // makes the browser zoom out, so the page is no longer the 320px or 568px the test names.
+    test.use({ viewport, isMobile: false, hasTouch: false });
+
+    test("the banner fits the screen, its buttons can be reached, and no focused control is covered", async ({ page }) => {
+      await page.goto("/");
+      await page.evaluate((size) => { document.documentElement.style.fontSize = size; }, textSize);
+      const banner = page.locator("#cookieConsentBanner");
+      await expect(banner).toBeVisible();
+      // Measured in page pixels: a phone zooms out when text at 300% makes the page wider than the screen.
+      const fits = () => page.evaluate(() => {
+        const rect = document.getElementById("cookieConsentBanner").getBoundingClientRect();
+        return { top: rect.top, bottom: rect.bottom, height: window.innerHeight };
+      });
+      const box = await fits();
+      expect(box.top).toBeGreaterThanOrEqual(0);
+      expect(box.bottom).toBeLessThanOrEqual(box.height);
+      // Taller than the screen allows means it scrolls inside itself, so the button is still reachable.
+      const accept = banner.locator('[data-action="accept"]');
+      await accept.scrollIntoViewIfNeeded();
+      const reach = await accept.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const b = document.getElementById("cookieConsentBanner").getBoundingClientRect();
+        return r.top >= b.top && r.bottom <= b.bottom + 1 && b.bottom <= window.innerHeight;
+      });
+      expect(reach).toBe(true);
+
+      const covered = () => page.evaluate(() => {
+        const el = document.activeElement;
+        if (!el || el === document.body || el.closest("#cookieConsentBanner")) return null;
+        const r = el.getBoundingClientRect();
+        const b = document.getElementById("cookieConsentBanner").getBoundingClientRect();
+        if (r.height > b.top) return null;
+        return r.width && r.height && r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top
+          ? el.outerHTML.slice(0, 60) : null;
+      });
+      for (let i = 0; i < 40; i++) {
+        await page.keyboard.press("Tab");
+        expect(await covered(), "focused control hidden under the banner").toBeNull();
+      }
+      // The last focusable thing on the page can still be scrolled clear of the banner.
+      await page.evaluate(() => {
+        const all = [...document.querySelectorAll("a[href], button, input, select, textarea, [tabindex]:not([tabindex='-1'])")]
+          .filter((el) => !el.closest("#cookieConsentBanner") && el.getClientRects().length);
+        all[all.length - 1].focus();
+      });
+      expect(await covered(), "last focusable control hidden under the banner").toBeNull();
+    });
+  });
+}
