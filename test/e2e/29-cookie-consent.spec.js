@@ -178,4 +178,15 @@ test.describe("cookie banner and keyboard focus", () => {
     await page.evaluate(() => document.querySelector('#cookieConsentBanner [data-action="decline"]').click());
     expect(withBanner).toBeLessThanOrEqual(await sideways());
   });
+
+  test("Accept and Decline are at least 44px tall and do not overlap on a phone", async ({ page }) => {
+    await page.goto("/");
+    const decline = await page.locator('#cookieConsentBanner [data-action="decline"]').boundingBox();
+    const accept = await page.locator('#cookieConsentBanner [data-action="accept"]').boundingBox();
+    expect(decline.height).toBeGreaterThanOrEqual(44);
+    expect(accept.height).toBeGreaterThanOrEqual(44);
+    const apart = decline.x + decline.width <= accept.x || accept.x + accept.width <= decline.x
+      || decline.y + decline.height <= accept.y || accept.y + accept.height <= decline.y;
+    expect(apart, "the two buttons do not overlap").toBe(true);
+  });
 });
