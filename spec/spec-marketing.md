@@ -738,7 +738,7 @@ branches.
   landing and the bare `/nearby` index.** `staticFilterRailHtml()` (`scripts/generate-find-pages.js`)
   mirrors `filterRailHtml()` (`js/app.js`; `spec-data-rendering.md` "Nearby filter rail") with the same
   `filter-rail` / `rail-strip` / `rail-ico` / `rail-peek` / `rail-chip` / `rail-meta` structure, classes,
-  icons, labels, count badges and accessible names, so the rail is the same height before and after boot.
+  icons, labels, count badges and accessible names, so the rail is the same height before and after boot. The controls that need JavaScript (the card's switch and close, Map setup, the fold button) are invisible, inert, `aria-hidden` placeholders of the same size, and the hint ("Tap a group for categories") and count strings are identical, so Everything and the count do not move sideways at boot.
   The seven group icons, the group's chips and "Everything" are anchors before JavaScript boots, so
   crawlers and no-JS visitors can still open a category view: a group icon links to `/nearby/<group>/`,
   a chip to `/nearby/<subcategory>/`, and "Everything" to `/nearby`. A `/nearby/<group|subcategory>/` landing

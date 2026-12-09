@@ -1679,8 +1679,9 @@ The full routing model — the URL for each screen, history entries, back/forwar
     subcategories is shown and the reader has narrowed (see Everything); on and off differ by a green border and
     sage fill, and the off disc's border and icon are at least 3:1 against the band. A count badge (`.rail-ico-n`)
     shows how many of the group's subcategories are shown, only when the icon is on. Accessible name: "Nature: 2 of 3
-    categories shown", or "Nature: showing everything"; `aria-pressed` is on/off; `aria-expanded` and
-    `aria-controls="railPeek"` point at the card. One indicator bar (`.rail-ind`) sits under the open icon.
+    categories shown", or "Nature: showing everything". Icons carry no `aria-pressed` (a tap opens the card, it does
+    not toggle); the name keeps the state, and `aria-expanded` and `aria-controls="railPeek"` point at the card. Sizes
+    are `calc(Npx * var(--icon-scale))` (the 44px targets stay minimums). The count badge text is 0.6875rem. One indicator bar (`.rail-ind`) sits under the open icon.
   - **Tap model and why.** Tapping an icon only OPENS that group's card (or switches the open card to it); tapping
     the open group's icon closes it. It never changes the filter set. Exploring "what is inside History?" must not
     silently change results, the card shows the consequences before the reader commits, and showing a whole group is
@@ -1692,10 +1693,16 @@ The full routing model — the URL for each screen, history entries, back/forwar
   - **The card.** One shell (`.rail-peek-wrap#railPeek` > `.rail-peek`, `role="group"` labelled by its heading,
     `data-rail-peek="<group key>"`) is always in the markup and `hidden` while no group is open, so its live text is
     a persistent node. Header: the group's icon and name, a live "N of M shown" count (`.rail-peek-count`,
-    `aria-live="polite"`, "Everything shown" under Everything), a group switch (`button.rail-switch`,
-    `role="switch"`, `aria-checked`, label "Show all Nature"; checked only when every subcategory of the group is
-    shown) and a close button ("Close Nature categories"). Below it one chip (`button.rail-chip`,
-    `aria-pressed`, `data-rail-sub`) per subcategory, each with its `appIconHtml(subfilter.icon)` and label. Chips,
+    `aria-live="polite"`; the only live region in the rail; "Everything shown · tap one to narrow" under Everything so
+    unpressed chips do not read as nothing shown), on its own row under the title so it stays on one line at 340px. A group
+    switch (`button.rail-switch`, `role="switch"`, `aria-checked`, checked only when every subcategory of the group is
+    shown) carries a visible word beside its track: "All" with accessible name "Show all Nature", or "Only" with
+    "Show only Nature" under Everything, where pressing it narrows to the group. Then a close button ("Close Nature
+    categories"). The card has a gold border (`--rail-card-edge`) and a `0 2px 10px rgba(0,0,0,.08)` shadow. The rail's
+    colours are existing tokens (`--ink`, `--muted`, `--accent-soft`, `--forest`, `--tree`) plus that one token; off
+    borders (`--muted` on white) are above 3:1. Below it one chip (`button.rail-chip`,
+    `aria-pressed`, `data-rail-sub`) per subcategory, each with its `appIconHtml(subfilter.icon)` and label, and a
+    tick before them while on (`.rail-chip-check`), so on and off differ by more than colour. Chips,
     switch and close are at least 44px tall. Chips and switch keep the card open.
   - **Saving.** A chip toggles that one subcategory; the switch toggles the whole group (`railNextFilters()`:
     all of them on when any is off, all off when all are on). Both save through
@@ -1707,8 +1714,10 @@ The full routing model — the URL for each screen, history entries, back/forwar
     that subcategory and the switch to just that group. Pressing Everything saves every category and leaves the
     card as it was. It sits in the meta row under the strip and card (a 44px-wide, 40px-tall target in its own row,
     never overlapping an icon). The meta row is, left to right: the caption (`.rail-caption`,
-    `aria-live="polite"`: the hint "Tap a group" while no card is open, empty while one is, the card's own count being
-    the live text), Everything, **Map setup** and the fold button. Every control is at least 44px wide and tall and
+    not a live region: the hint "Tap a group for categories" while no card is open, empty while one is; neither wording fits one line
+    beside the three controls at 340px, so it wraps to two lines inside the 44px row; the static page writes the same
+    string), Everything, **Map setup** and the fold button. The row wraps (`flex-wrap`) at 200% text on a 320px viewport
+    rather than clipping, with the fold button at the end. Every control is at least 44px wide and tall and
     none overlaps another or an icon (checked at a 340px-wide sheet; the caption wraps rather than pushing the
     controls).
   - **Map setup link.** `button.rail-link--setup` (layers icon and the words "Map setup", title "Choose what appears
@@ -1716,14 +1725,15 @@ The full routing model — the URL for each screen, history entries, back/forwar
     the saved set; closing with no change saves nothing). It is the discoverable counterpart of holding an icon.
     It is hidden with the rest of the strip while the rail is folded; unfold first.
   - **Fold.** The reader can fold the whole strip into a slim bar and open it again. The fold button
-    (`button.rail-fold`, `data-rail-act="fold"`, `aria-expanded`, `aria-controls="railFold"`, accessible name "Hide
-    categories" / "Show categories. Showing Nature, Food · 5 more") is one node in both states, so focus stays on it
+    (`button.rail-fold`, `data-rail-act="fold"`, `aria-expanded`, `aria-controls="railFold"`, accessible name "Categories" while
+    unfolded, and the summary itself folded ("Nature 1/3, Food · 5 more"), so the name never contradicts `aria-expanded`
+    and always contains the visible text) is one node in both states, so focus stays on it
     through every move (and it is focused explicitly after a fold, since Safari does not focus a tapped button).
     Unfolded it is a 44px chevron ending the meta row. Folded, `.filter-rail.is-collapsed` hides the fold body,
     Everything, Map setup and the caption, and the fold button becomes the whole slim bar (one 44px-tall row
     spanning the sheet: small icons of the first three groups in play, the summary, the chevron), so a tap anywhere
-    on it unfolds. The summary (`railSummary()`) names the first two groups in play and counts the rest ("Nature,
-    Food · 5 more"), or reads "Everything" when every category is shown; it follows saves (a Map setup save while
+    on it unfolds. The summary (`railSummary()`) names the first two groups in play, a group only partly shown carrying its count,
+    and counts the rest ("Nature 1/3, Food · 5 more"), or reads "Everything" when every category is shown; it follows saves (a Map setup save while
     folded updates it, `patchRail`). Folding while a card is open closes the card in the same move
     (`state.nearbyRailGroupKey = null`); unfolding comes back with no card. Tab order: strip icons, Everything,
     Map setup, fold button; Enter or Space on the fold button folds and unfolds. GPS refreshes, filter saves and
@@ -1736,13 +1746,28 @@ The full routing model — the URL for each screen, history entries, back/forwar
     the same 44px-plus-borders height as the real bar) when folded is remembered, so the real rail replaces it
     without the list jumping.
   - **Landings and opening a card from folded.** A `/nearby/<group>/` or `/nearby/<subcategory>/` arrival opens that
-    group's card, and a card needs the strip, so for that visit the card wins: `railIsCollapsed()` unfolds the
-    rail in memory only and leaves the stored choice alone, so plain `/nearby` is folded again next time. A card
+    group's card, and a card needs the strip, so for that visit the card wins: `railIsCollapsed()` (a pure getter) yields to the landing's card, and
+    `state.railVisitUnfold` keeps the rail unfolded for the visit once that card is closed (set by `setRailGroupKey()`,
+    cleared by `resetRailVisit()` on every fresh arrival). Nothing is written to the remembered choice, so the fold
+    returns on the in-app return to plain `/nearby` (the Nearby tab, which closes the landing's card outright, or Back)
+    as well as on a reload. The first-visit Map setup invite and hint pulse unfold a folded rail the same way
+    (`revealRailForMapSetup()`) so the link the copy points at is visible. A card
     can only be opened from an unfolded rail in the UI; if `toggleRailPeek()` is asked to open one while folded it
     unfolds (and remembers it) first. The reader's own fold on a landing pins "no card" and is respected until
     the next arrival re-derives from the path. The static `/nearby/<slug>/` pages render unfolded; when the
     booted app hydrates one (`swapStaticChipsForRail()`) a remembered fold is applied in that single swap, with
-    no animation (the list below the rail moves up once, instantly).
+    no animation (the list below the rail moves up once, instantly). That one-time jump on the plain `/nearby` static page is
+    accepted: there is no inline script to read the stored choice before first paint.
+  - **Static page placeholders.** The static rail reserves the space of the JavaScript-only controls with inert,
+    `aria-hidden`, invisible placeholders (the card head's switch and close, the meta row's Map setup and fold), and
+    uses the identical hint and count strings, so Everything and the count do not move sideways at boot
+    (`40-nearby-filter-rail.spec.js` compares their edges at 360px and 390px).
+  - **Focus after setup.** When Map setup or a held icon's category setup closes (Escape, Done, close, backdrop), focus
+    returns to what opened it (the Map setup link, or the held icon) if it still exists, otherwise to the fold button.
+  - **Motion robustness.** A save or a GPS refresh while a card or fold move runs replaces the nodes after the rail;
+    `followRailMove()` gives the new nodes the same translation at the same point in the run, so the list never steps.
+    A refresh whose rail markup is unchanged skips `patchRail` and the indicator measurement, and a card or fold change
+    re-keys the list by swapping the rail markup in the key rather than rebuilding the list.
   - **Landings.** `/nearby/<group>/` and `/nearby/<subcategory>/` show the same seven-group strip, with that
     landing's group card already open at first render, with no animation (it is read from the path). Its chips
     show the landing's own set. Using a chip or Everything is a save: the address moves to plain `/nearby` and the

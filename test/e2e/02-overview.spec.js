@@ -322,10 +322,10 @@ test.describe("Overview / Nearby screen", () => {
     });
   });
 
-  test("the Map setup link is in the Nearby rail, a 44px target clear of every icon, and only Nearby shows it", async ({ page }) => {
+  test("the Map setup link is in the Nearby rail, a 44px target clear of every icon, and only Nearby shows the rail link", async ({ page }) => {
     // It only ever changes what Nearby and the map show, so it lives in the rail's meta row rather than as a
     // fifth nav-bar tab -- see spec-data-rendering.md, "Filters is reached from Nearby, not a nav peer".
-    const setup = page.getByRole("button", { name: "Map setup" });
+    const setup = page.locator("#inspectorBody .rail-link--setup");
     await expect(setup).toBeVisible();
     const box = await setup.boundingBox();
     expect(box.width).toBeGreaterThanOrEqual(44);
