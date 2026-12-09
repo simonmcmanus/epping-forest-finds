@@ -27,7 +27,6 @@ const COW_DATA_CACHE_KEY = "forest-finds-cow-data-v1";
 const REPORT_DRAFT_KEY = "forest-finds-report-draft-v1";
 const REPORT_REQUEST_ID_KEY = "forest-finds-report-request-id-v1";
 const FILTER_STATE_KEY = "forest-finds-filter-state-v1";
-const FILTER_HINT_KEY = "forest-finds-filter-hint-v1";
 // "1" while the reader has folded the Nearby category rail into its slim bar; absent (or "0") when open.
 const RAIL_COLLAPSED_KEY = "forest-finds-rail-collapsed-v1";
 function loadRailCollapsed() {
@@ -1077,7 +1076,6 @@ async function boot() {
       Promise.all([mapData.treePromise, mapData.placesPromise]).catch(() => {}),
       new Promise((resolve) => setTimeout(resolve, NEARBY_SKELETON_TREE_WAIT_MS)),
     ]).then(() => releaseNearbySkeleton());
-    showFilterHintIfFirstVisit();
 
     // Everything above was served from the service worker's caches on a return visit, which
     // is what makes the reload instant — but also means nothing here ever noticed newer data
@@ -2543,14 +2541,12 @@ function setNavScreenActive(current = null, { preserveHighlight = false } = {}) 
 // local to the dialog until it exits, then the current staged set is applied on every exit. Done
 // remains the explicit final-step action, and backing out never leaves a half-configured map
 // behind. The old /nearby/filter path still enters here for bookmarked links.
-// After a setup dialog closes, focus goes back to what opened it (the rail's Map setup link, or the held group
-// icon) when it is still there, otherwise to the rail's fold button; never to the page.
+// After a setup dialog closes, focus goes back to what opened it (the held group icon) when it is still there, otherwise to the rail's fold button; never to the page.
 function restoreFocusAfterSetup(opener) {
   const nav = railNavElement();
   const key = opener && opener.dataset ? opener.dataset.railKey : null;
   const live = opener && opener.isConnected && opener.offsetParent !== null ? opener
-    : nav && key ? nav.querySelector(`.rail-ico[data-rail-key="${key}"]`)
-    : nav && opener && opener.dataset && opener.dataset.railAct === "map-setup" ? nav.querySelector(".rail-link--setup") : null;
+    : nav && key ? nav.querySelector(`.rail-ico[data-rail-key="${key}"]`) : null;
   const target = live && live.offsetParent !== null ? live : nav && nav.querySelector(".rail-fold");
   if (target) target.focus({ preventScroll: true });
 }
@@ -3397,10 +3393,6 @@ function renderNearestItemsWithBeyondLabel(entries) {
 // rebuilding the body, which is what lets rows animate individually and keeps the rail node (and focus).
 let railPatchPending = false;
 
-// The meta row's hint while no card is open. generate-find-pages.js writes the identical string into the static
-// page's rail, so booting changes no text.
-const RAIL_HINT = "Tap a group for categories";
-
 // The group whose card is open. state.nearbyRailGroupKey is undefined until the reader acts, which
 // reads the landing page's own group from the path (a /nearby/<group>/ or /nearby/<subcategory>/ arrival
 // opens that group's card); null is "no card"; a key is that group's card.
@@ -3466,8 +3458,8 @@ function railPillGroupKey(key) {
   return group ? group.key : null;
 }
 
-// The set a chip or group switch saves. `chosen` is railSelection() (empty is Everything), `keys` the
-// subcategories the control stands for (one for a chip, a whole group for the switch). From Everything a
+// The set a chip saves. `chosen` is railSelection() (empty is Everything), `keys` the
+// subcategories the control stands for. From Everything a
 // press narrows to just those; otherwise it toggles them literally within the current set -- off when they
 // are all in it, on otherwise. Switching the last category off selects Everything, never an empty set.
 function railNextFilters(chosen, keys) {
@@ -3506,8 +3498,21 @@ function railSummary(chosen) {
   return { text: rest > 0 ? `${names} · ${rest} more` : names, icons: groups.slice(0, 3).map((group) => group.icon) };
 }
 
+// What the slim bar's fractions count, in words, for the fold button's description ("Nature 1/3" is "Nature: 1 of 3
+// categories shown"). Empty under Everything, whose name says it all.
+function railSummaryDescription(chosen) {
+  if (chosen.size === 0) return "";
+  const groups = FILTER_GROUPS.filter((group) => group.subfilters.some((subfilter) => chosen.has(subfilter.key)));
+  const parts = groups.slice(0, 2).map((group) => {
+    const shown = group.subfilters.filter((subfilter) => chosen.has(subfilter.key)).length;
+    return `${group.label}: ${shown} of ${group.subfilters.length} categories shown`;
+  });
+  const rest = groups.length - 2;
+  if (rest > 0) parts.push(`${rest} more ${rest === 1 ? "group" : "groups"}`);
+  return parts.join(", ");
+}
+
 const RAIL_CHEVRON = `<svg class="rail-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`;
-const RAIL_SETUP_ICON = `<svg class="app-icon rail-setup-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 7 8.5-3.5L20.5 7 12 10.5 3.5 7Z"/><path d="m3.5 12 8.5 3.5 8.5-3.5"/><path d="m3.5 17 8.5 3.5 8.5-3.5"/></svg>`;
 
 function railSummaryHtml(collapsed, chosen) {
   if (!collapsed) return "";
@@ -3515,10 +3520,8 @@ function railSummaryHtml(collapsed, chosen) {
   return `${icons.map((icon) => appIconHtml(icon)).join("")}<span class="rail-summary-text">${escapeHtml(text)}</span>`;
 }
 
-// A tick in front of the label of a chip that is on, so on and off differ by more than colour. Drawn for
-// every chip and shown by CSS only when it is on (the static page's links carry it too).
-const RAIL_CHIP_CHECK = `<svg class="rail-chip-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>`;
-
+// The tick in front of a chip's label (RAIL_CHIP_CHECK, js/categories.js) is drawn for every chip and shown by CSS only
+// when it is on (the static page's links carry it too).
 function railChipHtml(subfilter, on) {
   return `<button class="rail-chip${on ? " is-on" : ""}" type="button" data-rail-sub="${subfilter.key}" aria-pressed="${on}">${RAIL_CHIP_CHECK}${appIconHtml(subfilter.icon)}<span>${escapeHtml(subfilter.label)}</span></button>`;
 }
@@ -3529,15 +3532,9 @@ function railPeekCountText(group, shown, everything) {
   return everything ? "Everything shown · tap one to narrow" : `${shown} of ${group.subfilters.length} shown`;
 }
 
-// The group switch: "All" (shows the whole group, or hides it again) or, under Everything where pressing it
-// narrows to the group, "Only". The visible word is inside the accessible name (WCAG 2.5.3).
-function railSwitchLabels(groupLabel, everything) {
-  return everything ? { text: "Only", name: `Show only ${groupLabel}` } : { text: "All", name: `Show all ${groupLabel}` };
-}
-
-// The strip, the card shell (always present, hidden while no group is open, so its live count is one
-// persistent node) and the meta row. Every state is a different rendering of this one structure, so the
-// rail can be patched in place (patchRail, js/inspector.js) instead of rebuilt.
+// The strip (seven group icons and the fold chevron, one row) and the card shell (always present, hidden while
+// no group is open, so its live count is one persistent node). Every state is a different rendering of this one
+// structure, so the rail can be patched in place (patchRail, js/inspector.js) instead of rebuilt.
 function filterRailHtml() {
   const chosenKeys = railSelection();
   const chosen = new Set(chosenKeys);
@@ -3554,27 +3551,23 @@ function filterRailHtml() {
     return `<button class="rail-ico${on ? " is-on" : ""}${isOpen ? " is-open" : ""}" type="button" data-rail-key="${item.key}" aria-expanded="${isOpen}" aria-controls="railPeek" aria-label="${name}" title="${label} · hold to choose categories"><span class="rail-ico-disc">${appIconHtml(item.icon)}${badge}</span></button>`;
   }).join("");
   const shownInOpen = open ? open.subfilters.filter((subfilter) => chosen.has(subfilter.key)).length : 0;
-  const groupOn = Boolean(open) && !everything && shownInOpen === open.subfilters.length;
   const openLabel = open ? escapeHtml(open.label) : "";
-  const switchLabels = railSwitchLabels(openLabel, everything);
   const peek = `<div class="rail-peek-wrap" id="railPeek"><div class="rail-peek" role="group" aria-labelledby="railPeekTitle" data-rail-peek="${open ? open.key : ""}"${open ? "" : " hidden"}>` +
     `<div class="rail-peek-head"><span class="rail-peek-title" id="railPeekTitle">${open ? `${appIconHtml(open.icon)}<b>${openLabel}</b>` : ""}</span>` +
     `<span class="rail-peek-count" aria-live="polite">${open ? railPeekCountText(open, shownInOpen, everything) : ""}</span>` +
-    `<button class="rail-switch${groupOn ? " is-on" : ""}" type="button" role="switch" aria-checked="${groupOn}" aria-label="${switchLabels.name}" data-rail-act="group-switch"><span class="rail-switch-text" aria-hidden="true">${switchLabels.text}</span><span class="rail-switch-track" aria-hidden="true"><span class="rail-switch-knob"></span></span></button>` +
     `<button class="rail-peek-x" type="button" data-rail-act="peek-close" aria-label="Close ${openLabel} categories"><span aria-hidden="true">×</span></button></div>` +
     `<div class="rail-peek-chips">${open ? open.subfilters.map((subfilter) => railChipHtml(subfilter, !everything && chosen.has(subfilter.key))).join("") : ""}</div></div></div>`;
   const collapsed = railIsCollapsed();
   const summary = railSummary(chosen);
-  // The fold button is in both states: a 44px chevron at the end of the meta row, and, collapsed, the whole
-  // slim bar (summary and chevron), so one node keeps focus across a fold and a tap anywhere on the bar unfolds.
-  // The name never contradicts aria-expanded and always contains what is visible: unfolded the button is a
-  // chevron named for what it folds; folded its visible content is the summary, which is its name.
-  const foldName = collapsed ? summary.text : "Categories";
-  const meta = `<div class="rail-meta"><span class="rail-caption">${open ? "" : RAIL_HINT}</span>` +
-    `<button class="rail-link rail-link--all${everything ? " is-on" : ""}" type="button" data-rail-key="all-nearby" aria-pressed="${everything}">Everything</button>` +
-    `<button class="rail-link rail-link--setup" type="button" data-rail-act="map-setup" title="Choose what appears on the map">${RAIL_SETUP_ICON}<span>Map setup</span></button>` +
-    `<button class="rail-fold" type="button" data-rail-act="fold" aria-expanded="${!collapsed}" aria-controls="railFold" aria-label="${escapeHtml(foldName)}" title="${collapsed ? "Show categories" : "Hide categories"}"><span class="rail-summary">${railSummaryHtml(collapsed, chosen)}</span>${RAIL_CHEVRON}</button></div>`;
-  return `<nav class="filter-rail${collapsed ? " is-collapsed" : ""}" aria-label="Filter nearby places"><div class="rail-fold-body" id="railFold"><div class="rail-strip">${icons}<span class="rail-ind" aria-hidden="true"></span></div>${peek}</div>${meta}</nav>`;
+  // The fold button ends the strip row, in both states: a chevron, and, collapsed, the whole slim bar (summary
+  // and chevron), so one node keeps focus across a fold and a tap anywhere on the bar unfolds. The name never
+  // contradicts aria-expanded and always contains what is visible (WCAG 2.5.3): unfolded the button is a chevron
+  // named for what it folds; folded its name is "Show categories: " and the visible summary, with what a
+  // fraction counts ("Nature 1/3") spelled out in its description.
+  const foldName = collapsed ? `Show categories: ${summary.text}` : "Categories";
+  const foldHint = collapsed ? railSummaryDescription(chosen) : "";
+  const fold = `<button class="rail-fold" type="button" data-rail-act="fold" aria-expanded="${!collapsed}" aria-controls="railFold" aria-label="${escapeHtml(foldName)}" aria-describedby="railFoldHint" title="${collapsed ? "Show categories" : "Hide categories"}"><span class="rail-summary">${railSummaryHtml(collapsed, chosen)}</span>${RAIL_CHEVRON}<span class="rail-fold-hint" id="railFoldHint">${escapeHtml(foldHint)}</span></button>`;
+  return `<nav class="filter-rail${collapsed ? " is-collapsed" : ""}" aria-label="Filter nearby places"><div class="rail-strip"><div class="rail-icons" id="railFold">${icons}<span class="rail-ind" aria-hidden="true"></span></div>${fold}</div>${peek}</nav>`;
 }
 
 // Where the address bar points after a rail pick: plain /nearby. A pick saves the filter set, so there is
@@ -3619,15 +3612,8 @@ function railHaptic() {
   if (typeof navigator.vibrate === "function") navigator.vibrate(8);
 }
 
-// Everything: every category on. Pressed on a landing it still shows the landing's own group card.
-function selectRailEverything() {
-  railHaptic();
-  pinRailGroup();
-  saveFilterSet(Array.from(ALL_OVERVIEW_FILTER_KEYS), { railTap: true });
-}
-
-// A chip in the open card flips one subcategory; the card's switch flips its whole group. Both save through
-// the same path as any rail change, and both keep the card open.
+// A chip in the open card flips one subcategory. It saves through the same path as any rail change and keeps the
+// card open. Switching the last chip off selects Everything (railNextFilters); there is no control for it.
 function toggleRailSubfilter(subKey) {
   if (!FILTER_SUBFILTERS_BY_KEY.has(subKey)) return;
   railHaptic();
@@ -3635,24 +3621,8 @@ function toggleRailSubfilter(subKey) {
   saveFilterSet(railNextFilters(railSelection(), [subKey]), { railTap: true });
 }
 
-function toggleRailGroupSwitch(groupKey) {
-  const group = FILTER_GROUPS_BY_KEY.get(groupKey);
-  if (!group) return;
-  railHaptic();
-  pinRailGroup();
-  saveFilterSet(railNextFilters(railSelection(), group.subfilters.map((subfilter) => subfilter.key)), { railTap: true });
-}
-
 function railNavElement() {
   return els.inspectorBody ? els.inspectorBody.querySelector(".filter-rail:not(.nearby-category-nav)") : null;
-}
-
-// The first-visit Map setup invite and hint point at the rail's Map setup link, so a folded rail unfolds first,
-// for this visit only (the remembered fold is untouched and applies again next time).
-function revealRailForMapSetup() {
-  if (!railIsCollapsed()) return;
-  state.railVisitUnfold = true;
-  repaintRail({ animate: false });
 }
 
 // Patches the live rail to the current state without touching the filter set (opening, closing or

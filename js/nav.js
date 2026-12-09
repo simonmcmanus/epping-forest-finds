@@ -1014,30 +1014,6 @@ function setupUiZoomLock() {
   }, { passive: false });
 }
 
-function showFilterHintIfFirstVisit() {
-  try {
-    if (localStorage.getItem(FILTER_HINT_KEY)) return;
-    localStorage.setItem(FILTER_HINT_KEY, "1");
-  } catch {}
-  setTimeout(() => {
-    pulseMapSetupLink();
-  }, 20_000);
-}
-
-// A single nudge on the rail's Map setup link (the first-visit hint). A collapsed rail hides the link, so
-// there is nothing to pulse then.
-function pulseMapSetupLink() {
-  if (typeof revealRailForMapSetup === "function") revealRailForMapSetup();
-  const button = els.inspectorBody && els.inspectorBody.querySelector(".filter-rail .rail-link--setup");
-  if (!button || button.offsetParent === null) return;
-  button.classList.remove("rail-link--hint");
-  void button.offsetWidth;
-  button.classList.add("rail-link--hint");
-  button.addEventListener("animationend", () => {
-    button.classList.remove("rail-link--hint");
-  }, { once: true });
-}
-
 function setupInteractions() {
   setupCompassListeners();
   setupVisibilityRecovery();
@@ -1248,11 +1224,11 @@ function setupFilterPanelHandlers() {
         // A landing re-tap on the open sheet still takes the full return, but without the slide.
         if (!els.inspector.classList.contains("minimized")) {
           shakeInspectorSheet();
-          goToInitialView(true, { enterAnimated: false });
+          goToInitialView(true, { enterAnimated: false, closeCard: true });
           return;
         }
       }
-      goToInitialView();
+      goToInitialView(true, { closeCard: true });
     });
   }
 
@@ -1593,15 +1569,6 @@ function setupSearchAndNavHandlers() {
       if (railSub) toggleRailSubfilter(railSub);
       else if (railAct === "peek-close") closeRailPeek();
       else if (railAct === "fold") toggleRailCollapsed();
-      else if (railAct === "map-setup") {
-        // The overlay makes no camera move of its own, so the expand must not re-centre on a selection.
-        springInspectorBack({ reframe: false });
-        openFiltersScreen();
-      }
-      else if (railAct === "group-switch") {
-        const open = nearbyRailGroup();
-        if (open) toggleRailGroupSwitch(open.key);
-      } else if (railKey === "all-nearby") selectRailEverything();
       // detail is 0 for a keyboard activation (Enter or Space) and for a script, 1+ for a pointer or touch.
       else if (railKey) toggleRailPeek(railKey, { viaKeyboard: event.detail === 0 });
       return;
@@ -3843,7 +3810,7 @@ function clearSelectionForNearby() {
   clearManualCameraOverride();
 }
 
-function goToInitialView(updateHash = true, { enterAnimated = true } = {}) {
+function goToInitialView(updateHash = true, { enterAnimated = true, closeCard = false } = {}) {
   // Leaving a /find/<slug>/ detail view is explicit Nearby navigation. Clear the launch-only
   // protection before selectOverview() runs so the old landing panel cannot survive one tap.
   findLandingSelectionPending = false;
@@ -3876,7 +3843,7 @@ function goToInitialView(updateHash = true, { enterAnimated = true } = {}) {
   // Returning to Nearby through the main navigation or an ordinary route should read the rail
   // level from the destination path again. A rail tap itself never calls this function, so its
   // group/subcategory level remains stable while the query string is rewritten.
-  resetRailVisit({ closeCard: routeApplyDepth === 0 });
+  resetRailVisit({ closeCard });
   // A /nearby/<slug> page's single category is that page's own lens, not a preference the reader
   // chose -- the Nearby nav button is "take me to the real Nearby", so it puts their actual
   // filters back rather than carrying that category over (see setOverviewFilters' persist:false

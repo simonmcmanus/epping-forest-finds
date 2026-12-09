@@ -92,36 +92,37 @@
   background: linear-gradient(100deg, #e9eee8 30%, #f7faf6 50%, #e9eee8 70%) 120% 0 / 240% 100%;
   animation: nearby-skel-shimmer 1.3s linear infinite;
 }
-/* Same box as the real rail (.filter-rail): the strip row, then the meta row, so the swap does not shift the layout. */
+/* Same box as the real rail (.filter-rail): the one strip row of icons and chevron, so the swap does not shift the layout. */
 .nearby-skel-rail {
   margin: -14px -16px 6px;
-  padding: 2px 8px 0;
+  padding: 2px 4px 0;
   border-top: 1px solid var(--border-soft);
   border-bottom: 1px solid var(--border-soft);
   background: var(--panel);
   overflow: hidden;
 }
 .nearby-skel-strip {
+  --rail-fold-w: clamp(36px, calc(100% - 308px), 44px);
   display: flex;
   align-items: flex-start;
-  justify-content: space-around;
   box-sizing: border-box;
   height: 46px;
+}
+.nearby-skel-cell {
+  display: flex;
+  flex: 1 1 40px;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 40px;
   padding-top: 3px;
 }
 .nearby-skel-ico { flex: none; width: 38px; height: 38px; border-radius: 50%; }
-.nearby-skel-meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  box-sizing: border-box;
-  height: 44px;
-  padding: 0 14px 0 8px;
-}
-/* A remembered fold: the slim bar alone. */
-.nearby-skel-rail.is-collapsed .nearby-skel-strip { display: none; }
-.nearby-skel-caption { width: 150px; height: 0.7em; }
-.nearby-skel-all { width: 70px; height: 0.9em; }
+.nearby-skel-fold { flex: 0 0 var(--rail-fold-w); min-width: 0; width: var(--rail-fold-w); align-items: center; height: 46px; padding-top: 0; }
+.nearby-skel-chevron { display: block; width: 14px; height: 14px; border-radius: 50%; background: #e9eee8; }
+/* A remembered fold: the slim bar alone, its summary line and the chevron. */
+.nearby-skel-rail.is-collapsed .nearby-skel-strip { align-items: center; justify-content: space-between; padding: 0 0 0 12px; }
+.nearby-skel-rail.is-collapsed .nearby-skel-fold { flex: none; width: 44px; }
+.nearby-skel-summary { width: 150px; height: 0.8em; }
 .nearby-skel-list { list-style: none; margin: 0; padding: 0; display: grid; }
 .nearby-skel-row {
   display: flex;
@@ -1556,13 +1557,13 @@ textarea.report-textarea {
   top: 0;
   z-index: 2;
   margin: -14px -16px 6px;
-  padding: 2px 8px 0;
+  padding: 2px 4px 0;
   border-top: 1px solid var(--border-soft);
   border-bottom: 1px solid var(--border-soft);
   background: var(--panel);
 }
 
-/* The server-rendered rail (generate-find-pages.js) is the same markup with links for icons, chips and Everything,
+/* The server-rendered rail (generate-find-pages.js) is the same markup with links for icons and chips,
    until the app swaps it for the live rail. Links only need their underline dropped and the pointer states the
    live buttons get from `button` resets. */
 .filter-rail.nearby-category-nav a {
@@ -1572,12 +1573,6 @@ textarea.report-textarea {
 .filter-rail.nearby-category-nav a:focus-visible {
   outline: 3px solid var(--nav);
   outline-offset: 2px;
-}
-
-.filter-rail.nearby-category-nav a.rail-link {
-  text-decoration: underline;
-  text-decoration-color: rgba(var(--forest-rgb), 0.35);
-  text-underline-offset: 3px;
 }
 
 /* The Nearby header is kept tight on mobile and desktop alike: less padding round the title, and the same two-line
@@ -1608,22 +1603,42 @@ textarea.report-textarea {
   outline-offset: 2px;
 }
 
-/* The strip wraps (rather than clipping) when the sheet is too narrow for seven 44px targets: a very
-   narrow sheet, 200% zoom, large text. */
+/* The strip row: the seven group icons and the fold chevron, one row. The chevron is 44px wide when the row has
+   room for eight 44px targets (352px) and shrinks to 36px as it narrows (--rail-fold-w, a percentage of the row);
+   the icons share what is left and shrink evenly, to 40px wide at the narrowest single row (7 x 40 + 36 = 316px,
+   which a 340px sheet's 332px row clears). Every target is at least 44px tall. Narrower than that (a very narrow
+   sheet, 200% zoom, large text) the row wraps rather than clipping, the chevron staying last. */
 .rail-strip {
+  --rail-fold-w: clamp(36px, calc(100% - 308px), 44px);
   position: relative;
   display: flex;
   flex-wrap: wrap;
 }
 
+/* The icons' wrapper is only there to be the fold button's aria-controls target. */
+.rail-icons {
+  display: contents;
+}
+
+/* The icons leaving as a fold begins: a copy laid over the bar, in the icons' own positions. */
+.rail-ghost {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  flex-wrap: wrap;
+  width: calc(100% - var(--rail-fold-w));
+  pointer-events: none;
+}
+
 .rail-ico {
   position: relative;
   display: flex;
-  flex: 1 1 44px;
+  flex: 1 1 40px;
   flex-direction: column;
   align-items: center;
   box-sizing: border-box;
-  min-width: 44px;
+  min-width: 40px;
   min-height: 46px;
   margin: 0;
   padding: 3px 0 5px;
@@ -1745,7 +1760,6 @@ textarea.report-textarea {
 
 .rail-peek-head {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 0 8px;
   min-height: 48px;
@@ -1753,7 +1767,7 @@ textarea.report-textarea {
 
 .rail-peek-title {
   display: inline-flex;
-  flex: 1;
+  flex: none;
   align-items: center;
   gap: 8px;
   min-width: 0;
@@ -1765,71 +1779,13 @@ textarea.report-textarea {
   height: 22px;
 }
 
+/* The live count sits after the name on the head's one line, wrapping inside its own space if it must. */
 .rail-peek-count {
-  order: 1;
-  flex: 0 0 100%;
+  flex: 1 1 0;
   min-width: 0;
-  margin-top: -6px;
-  padding-bottom: 6px;
   color: var(--muted);
   font-size: 0.78rem;
-}
-
-.rail-peek-count:empty {
-  display: none;
-}
-
-/* The group switch: a 44px-tall target holding its word ("All", or "Only" under Everything) and a 38x22 track. */
-.rail-switch {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 6px;
-  height: 44px;
-  margin: 0;
-  padding: 0 4px 0 6px;
-  border: 0;
-  background: none;
-  color: var(--muted);
-  font: inherit;
-  font-size: 0.78rem;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.rail-switch-text {
-  min-width: 2.3em;
-  text-align: right;
-}
-
-.rail-switch-track {
-  position: relative;
-  flex: none;
-  width: 38px;
-  height: 22px;
-  border-radius: 11px;
-  background: var(--muted);
-  transition: background-color 160ms ease;
-}
-
-.rail-switch.is-on .rail-switch-track {
-  background: var(--forest);
-}
-
-.rail-switch-knob {
-  position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
-  transition: transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-
-.rail-switch.is-on .rail-switch-knob {
-  transform: translateX(16px);
+  line-height: 1.25;
 }
 
 /* The static page's stand-ins for controls that need JavaScript: same box, never seen or reached, so the
@@ -1898,82 +1854,18 @@ textarea.report-textarea {
 }
 
 /* The meta row sits under the strip and the card in its own row, so no target overlaps an icon. */
-.rail-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0;
-  box-sizing: border-box;
-  min-height: 44px;
-  padding: 0 0 0 8px;
-  color: var(--muted);
-}
-
-.rail-caption {
-  flex: 1 1 5em;
-  min-width: 0;
-  padding-right: 4px;
-  font-size: 0.74rem;
-  line-height: 1.15;
-}
-
-.rail-link {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-  min-width: 44px;
-  min-height: 44px;
-  margin: 0;
-  padding: 0 8px;
-  border: 0;
-  background: none;
-  color: var(--tree);
-  font: inherit;
-  font-size: 0.78rem;
-  font-weight: 700;
-  text-decoration: underline;
-  text-decoration-color: rgba(var(--forest-rgb), 0.35);
-  text-underline-offset: 3px;
-  cursor: pointer;
-}
-
-.rail-link--all.is-on {
-  color: var(--muted);
-  text-decoration-style: dotted;
-}
-
-/* Map setup: the way into the guided setup (every category, every chip) from the rail, beside Everything. */
-.rail-link--setup {
-  gap: 5px;
-  text-decoration: none;
-}
-
-.rail-link--setup span {
-  text-decoration: underline;
-  text-decoration-color: rgba(var(--forest-rgb), 0.35);
-  text-underline-offset: 3px;
-}
-
-.rail-setup-icon {
-  width: 16px;
-  height: 16px;
-  flex: none;
-}
-
-/* The fold button: a 44px chevron ending the meta row. Folded, it is the whole slim bar -- the summary of what
-   is selected and the chevron -- so a tap anywhere on the bar unfolds. The strip and card (.rail-fold-body)
-   are not laid out while folded. */
+/* The fold button: a chevron ending the strip row. Folded, it is the whole slim bar -- the summary of what is
+   selected and the chevron -- so a tap anywhere on the bar unfolds. The icons and card are not laid out while
+   folded. */
 .rail-fold {
   display: inline-flex;
-  flex: none;
+  flex: 0 0 var(--rail-fold-w);
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  width: 44px;
-  min-height: 44px;
-  margin: 0 0 0 auto;
+  width: var(--rail-fold-w);
+  min-height: 46px;
+  margin: 0;
   padding: 0;
   border: 0;
   background: none;
@@ -1995,13 +1887,19 @@ textarea.report-textarea {
   display: none;
 }
 
-.filter-rail.is-collapsed .rail-fold-body,
-.filter-rail.is-collapsed .rail-meta > :not(.rail-fold) {
-  display: none;
+/* The fold button's description, for assistive technology only. */
+.rail-fold-hint {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
-.filter-rail.is-collapsed .rail-meta {
-  padding-left: 0;
+.filter-rail.is-collapsed .rail-icons,
+.filter-rail.is-collapsed .rail-peek-wrap {
+  display: none;
 }
 
 .filter-rail.is-collapsed .rail-fold {
@@ -2050,9 +1948,7 @@ textarea.report-textarea {
   .rail-ico-disc,
   .rail-ico .app-icon,
   .rail-chip,
-  .rail-chip .app-icon,
-  .rail-switch-track,
-  .rail-switch-knob {
+  .rail-chip .app-icon {
     transition: none;
   }
 

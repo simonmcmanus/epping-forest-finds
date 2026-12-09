@@ -58,31 +58,3 @@
   border: 2px solid #fff;
   box-shadow: 0 0 0 1px currentColor;
 }
-
-@keyframes filter-hint-pulse {
-  0%, 100% { transform: scale(1); box-shadow: none; }
-  38% { transform: scale(1.08); box-shadow: 0 0 0 5px rgba(var(--accent-rgb), 0.16); }
-  68% { transform: scale(0.98); box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.08); }
-}
-
-/* The first-visit nudges on the rail's Map setup link (js/nav.js pulseMapSetupLink, and the invite card
-   while it is up via html.map-setup-guided). */
-.rail-link--hint {
-  animation: filter-hint-pulse 0.8s cubic-bezier(0.16, 1, 0.3, 1) 1 both;
-}
-
-@keyframes filter-guidance-pulse {
-  0%, 100% { transform: scale(1); box-shadow: none; }
-  50% { transform: scale(1.06); box-shadow: 0 0 0 4px rgba(var(--accent-rgb), 0.12); }
-}
-
-.map-setup-guided .rail-link--setup {
-  animation: filter-guidance-pulse 1.2s ease-in-out infinite;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .rail-link--hint,
-  .map-setup-guided .rail-link--setup {
-    animation: none;
-  }
-}
