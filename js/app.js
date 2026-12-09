@@ -3404,8 +3404,10 @@ function setRailGroupKey(key) {
 }
 
 // A fresh arrival at Nearby (the tab, a route apply, a deep link) derives the card and the fold again.
-function resetRailVisit() {
-  state.nearbyRailGroupKey = undefined;
+// `closeCard` is for a direct tap on the Nearby tab: the address still names the landing the render is about
+// to leave, so the card is closed outright rather than derived from that path.
+function resetRailVisit({ closeCard = false } = {}) {
+  state.nearbyRailGroupKey = closeCard ? null : undefined;
   state.railVisitUnfold = false;
 }
 
