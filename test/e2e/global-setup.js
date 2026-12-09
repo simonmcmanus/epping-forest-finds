@@ -1,9 +1,15 @@
 const path = require("path");
-const { generate } = require("../../scripts/generate-find-pages.js");
+const { generate: generateFindPages } = require("../../scripts/generate-find-pages.js");
+const { generate: generateBusinessPages } = require("../../scripts/generate-business-pages.js");
+const { generate: generateReportsIndex } = require("../../scripts/generate-reports-index.js");
 
-// /nearby/pubs/ etc. are gitignored build output (`npm run build`). Generating them once here, before
-// any worker starts, means specs can rely on them and workers never race rewriting (truncating) pages
-// another worker is loading. Unconditional so the pages always match the current build.
+// /nearby/pubs/, /find/<slug>/ and /reports/ are gitignored build output (`npm run build`). This is the
+// ONLY place e2e writes them: once, before any worker starts, so no worker ever reads a page while
+// another rewrites (truncates) it. Specs must never call these generators themselves. Unconditional so
+// the pages always match the current build.
 module.exports = async function globalSetup() {
-  generate(path.join(__dirname, "..", ".."));
+  const root = path.join(__dirname, "..", "..");
+  generateFindPages(root);
+  generateBusinessPages(root);
+  generateReportsIndex(path.join(root, "reports"));
 };
