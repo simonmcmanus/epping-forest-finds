@@ -857,7 +857,7 @@ moving the real GPS fix:
   it. The 1.5s gesture idle watchdog guards only a `"gesture"` pinch (a `gestureend` that never
   comes), so a long pointer pinch keeps zooming for as long as the fingers stay down and ends only
   when they lift. `pointerup`/`pointercancel`/`lostpointercapture` end only a `"pointers"` pinch (a
-  gesture pinch ends on `gestureend` or its watchdog). While a pointer pinch is live the `gesture*`
+  gesture pinch ends on `gestureend` or its watchdog). One exception: if Safari's `gesturestart` arrived while the pointer pinch was live (iOS: pointers, then gesture events, then `pointercancel` as the browser claims the touches), the pinch is handed to the gesture events when the pointers end (`gestureBaseScale`, the camera scale at `gesturestart`) and the watchdog guards it from then on. While a pointer pinch is live the `gesture*`
   events are still `preventDefault`ed so Safari does not page-zoom. Covered in `66-map-free-pan.spec.js`
   by synthetic pointer plus gesture events over more than 1.5s.
 - **Automatic grow-back:** a radius closed down onto one find becomes an empty circle as soon as

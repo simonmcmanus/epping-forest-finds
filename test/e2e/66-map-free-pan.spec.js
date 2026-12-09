@@ -1070,6 +1070,64 @@ test.describe("Free pan, the ring and zooming where you are looking", () => {
     expect(mid).toBeGreaterThan(start * 1.3);
   });
 
+  for (const screen of ["panned Nearby", "Community in the forest"]) {
+    test(`on ${screen} a pinch the browser cancels (pointercancel) after Safari's gesture began keeps zooming on the gesture events`, async ({ page }) => {
+      const box = await openNearby(page);
+      if (screen === "panned Nearby") {
+        await dragMap(page, box, -120, 30);
+        await waitForPanSettled(page);
+      } else {
+        await page.locator("#reportToggle").click();
+        await expect.poll(() => page.evaluate(() => state.selected?.type === "community")).toBe(true);
+        await waitForUiToSettle(page);
+      }
+      const start = await page.evaluate(() => state.viewport.scale);
+      const at = await midClient(page);
+      const fire = (type, scale) => page.evaluate(([t, sc, m]) => {
+        const event = new Event(t, { bubbles: true, cancelable: true });
+        Object.assign(event, { scale: sc, clientX: m.x, clientY: m.y });
+        els.canvas.dispatchEvent(event);
+      }, [type, scale, at]);
+      // iOS order: pointers first, a spread, then Safari's gesture for the same fingers, then the browser claims the touches.
+      await touch(page, [["pointerdown", 6701, -40, 0], ["pointerdown", 6702, 40, 0], ["pointermove", 6701, -60, 0], ["pointermove", 6702, 60, 0]]);
+      await fire("gesturestart", 1);
+      await fire("gesturechange", 1.2);
+      await touch(page, [["pointercancel", 6701, -60, 0], ["pointercancel", 6702, 60, 0]]);
+      const atCancel = await page.evaluate(() => state.viewport.scale);
+      expect(atCancel).toBeGreaterThan(start * 1.2);
+      let halfway = null;
+      for (let step = 1; step <= 9; step += 1) {
+        await fire("gesturechange", 1.2 + step * 0.25);
+        await page.waitForTimeout(250);
+        if (step === 7) halfway = await page.evaluate(() => state.viewport.scale);
+      }
+      const late = await page.evaluate(() => state.viewport.scale);
+      expect(halfway, "zooming on past the cancel").toBeGreaterThan(atCancel * 1.2);
+      expect(late, "and past the watchdog's 1.5s").toBeGreaterThan(halfway * 1.02);
+      await fire("gestureend", 3.45);
+      await expect.poll(() => page.evaluate(() => state.freePanPinch)).toBeNull();
+      await expect.poll(() => page.evaluate(() => !markerGroupingPaused())).toBe(true);
+    });
+  }
+
+  test.describe("Community far from the forest (no free pan)", () => {
+    test.use({ geolocation: { latitude: 51.5, longitude: -0.12, accuracy: 10 } });
+    test("a long pinch with Safari's gesture events zooms in place and ends when the fingers lift", async ({ page }) => {
+      await openNearby(page);
+      await page.locator("#reportToggle").click();
+      await expect.poll(() => page.evaluate(() => state.selected?.type === "community")).toBe(true);
+      await waitForUiToSettle(page);
+      expect(await page.evaluate(() => state.freePan), "no free pan far from the forest").toBe(false);
+      const start = await page.evaluate(() => state.viewport.scale);
+      const { halfway, late, pinchLive } = await longIosPinch(page, { pointers: true, gestures: true });
+      expect(halfway, "zooming in").toBeGreaterThan(start * 1.1);
+      expect(late, "still zooming after the gesture watchdog's 1.5s").toBeGreaterThan(halfway * 1.02);
+      expect(pinchLive).toBe("pointers");
+      await expect.poll(() => page.evaluate(() => state.freePanPinch)).toBeNull();
+      expect(await page.evaluate(() => state.activePointers.size)).toBe(0);
+    });
+  });
+
   test("a Safari-only trackpad gesture still zooms and ends itself after 1.5s of silence", async ({ page }) => {
     const box = await openNearby(page);
     await dragMap(page, box, -120, 30);

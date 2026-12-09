@@ -3445,7 +3445,17 @@ function setupMapCanvasHandlers() {
       endNearbyRadiusPinch();
       // Only the pinch the pointers started: a Safari gesture pinch ends on its own gestureend (or its
       // watchdog), so a pointercancel when the browser claims the touch cannot freeze it mid-gesture.
-      if (state.freePanPinch && state.freePanPinch.kind === "pointers") endFreePanPinch();
+      const pinch = state.freePanPinch;
+      if (pinch && pinch.kind === "pointers") {
+        if (pinch.gestureBaseScale != null) {
+          // Safari's gesture is still reporting these fingers (iOS: pointers first, then gesturestart, then
+          // pointercancel as the browser takes the touches): hand the pinch to it. Its gestureend, or the idle
+          // watchdog, ends it.
+          pinch.kind = "gesture";
+          pinch.baseScale = pinch.gestureBaseScale;
+          armFreePanGestureWatchdog();
+        } else endFreePanPinch();
+      }
     }
     if (state.activePointers.size === 0) state.pinchHandover = null;
 
@@ -3542,7 +3552,11 @@ function setupMapCanvasHandlers() {
       startFreePanPinch("gesture", canvasPoint(event), 1);
       // iOS fires these for the same two fingers that already started a "pointers" pinch: that pinch keeps
       // the zoom (fingers still moving), and the idle watchdog only ever guards a pinch these events own.
-      if (state.freePanPinch && state.freePanPinch.kind === "gesture") armFreePanGestureWatchdog();
+      const live = state.freePanPinch;
+      if (live && live.kind === "gesture") armFreePanGestureWatchdog();
+      // Remember where the camera was when Safari's gesture began: its `scale` is relative to that, and if the
+      // browser then claims the touches (pointercancel) the gesture takes the pinch over from here.
+      else if (live && live.gestureBaseScale == null) live.gestureBaseScale = state.viewport.scale;
       return;
     }
     if (!zoomInputResizesNearbyRadius()) return;
