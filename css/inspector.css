@@ -1603,6 +1603,14 @@ textarea.report-textarea {
   outline-offset: 2px;
 }
 
+/* The strip's controls sit 3px under the band's top rule and 4px in from its sides, with the sheet's scroller
+   clipping at those edges (the band is stuck at top: 0): a ring drawn outside them is cut off. Draw it inside
+   the control's own 48px box instead (the 40px disc leaves 4px all round for it). */
+.filter-rail .rail-strip button:focus-visible,
+.filter-rail.nearby-category-nav .rail-strip a:focus-visible {
+  outline-offset: -3px;
+}
+
 /* The strip row: the seven group icons and the fold chevron, one row. The chevron is 44px wide when the row has
    room for eight 44px targets (352px) and shrinks to 36px as it narrows (--rail-fold-w, a percentage of the row);
    the icons share what is left and shrink evenly, to 40px wide at the narrowest single row (7 x 40 + 36 = 316px,

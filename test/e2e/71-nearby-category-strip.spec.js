@@ -57,6 +57,62 @@ test.describe("Nearby category strip", () => {
     await expect(rail(page)).toBeVisible();
   });
 
+  for (const [label, size, bigText] of [["a 320px-wide viewport", { width: 320, height: 640 }, false], ["a 390px-wide viewport at 200% text", { width: 390, height: 700 }, true]]) {
+    test(`on ${label} the unfolded rail with a card open keeps the chevron reachable and the list scrollable`, async ({ page }) => {
+      await page.setViewportSize(size);
+      if (bigText) await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
+      await waitForUiToSettle(page);
+      await icon(page, "food").click();
+      await expect(card(page)).toBeVisible();
+      await waitForUiToSettle(page);
+      const reach = await page.evaluate(() => {
+        const scroller = document.querySelector(".inspector-scroll");
+        const sheet = scroller.getBoundingClientRect();
+        const foldBox = document.querySelector("#inspectorBody .rail-fold").getBoundingClientRect();
+        const at = document.elementFromPoint(foldBox.left + foldBox.width / 2, foldBox.top + foldBox.height / 2);
+        const icons = Array.from(document.querySelectorAll("#inspectorBody .rail-ico"), (el) => el.getBoundingClientRect());
+        scroller.scrollTop = 200;
+        return {
+          foldHit: Boolean(at && at.closest(".rail-fold")),
+          foldInside: foldBox.left >= 0 && foldBox.right <= innerWidth + 0.5 && foldBox.top >= sheet.top - 0.5 && foldBox.bottom <= sheet.bottom + 0.5,
+          iconsInside: icons.every((r) => r.left >= -0.5 && r.right <= innerWidth + 0.5),
+          scrollable: scroller.scrollHeight > scroller.clientHeight,
+          scrolled: scroller.scrollTop > 0,
+          sideways: scroller.scrollWidth > scroller.clientWidth + 1,
+        };
+      });
+      expect(reach).toEqual({ foldHit: true, foldInside: true, iconsInside: true, scrollable: true, scrolled: true, sideways: false });
+      // The chevron still works from here.
+      await fold(page).click();
+      await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
+    });
+  }
+
+  test("the focus ring of the first icon and the fold button is not clipped when the rail is stuck at the top of the scroller", async ({ page }) => {
+    await icon(page, "food").click();
+    await waitForUiToSettle(page);
+    // Scroll the list far enough that the rail is stuck at the scroller's top edge.
+    await page.evaluate(() => { document.querySelector(".inspector-scroll").scrollTop = 400; });
+    await waitForUiToSettle(page);
+    for (const target of [icon(page, "nature"), fold(page)]) {
+      await target.focus();
+      await page.keyboard.press("Shift+Tab");
+      await page.keyboard.press("Tab");
+      await expect(target).toBeFocused();
+      const room = await target.evaluate((el) => {
+        const style = getComputedStyle(el);
+        const ring = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+        const own = el.getBoundingClientRect();
+        const scroller = document.querySelector(".inspector-scroll").getBoundingClientRect();
+        const railEdge = el.closest(".filter-rail").getBoundingClientRect();
+        // Whichever clips first: the scroller's top edge or the rail band's own top (the rail does not clip, but its sticky top is the scroller's).
+        return { outlineStyle: style.outlineStyle, above: own.top - Math.max(scroller.top, railEdge.top), ring };
+      });
+      expect(room.outlineStyle).not.toBe("none");
+      expect(room.above, "room above the control for its focus ring").toBeGreaterThanOrEqual(room.ring - 0.5);
+    }
+  });
+
   test("the count's live region is in the accessibility tree before any card opens and announces the first card's count", async ({ page }) => {
     const cdp = await page.context().newCDPSession(page);
     const liveRegion = async () => {
