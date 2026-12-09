@@ -18620,6 +18620,22 @@ test("an account deletion whose accountdevices delete fails can be sent again fr
   assert.deepEqual(keysWith(store, "accountalias/"), [], "the merged login's alias is not left orphaned");
 });
 
+test("an account deletion that fails on another device's link can be sent again from the requesting device and removes every device link", async () => {
+  const store = await deletionFixture();
+  await store.put("accountalias/google-old", { to: "acct-a", at: 1 });
+  let failOnce = true;
+  const flaky = { ...store, get: store.get, put: store.put, list: store.list, delete: async (key) => {
+    if (failOnce && key === "accountdevices/acct-a/laptop-device-a2") { failOnce = false; throw new Error("blobs hiccup"); }
+    return store.delete(key);
+  } };
+  await assert.rejects(communityDelete.deleteCommunityData(flaky, { deviceId: "phone-device-a1", includeAccount: true }), /blobs hiccup/);
+  const retry = await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1", includeAccount: true });
+  assert.equal(retry.devices, 2, "the retry still reaches the account");
+  assert.deepEqual(keysWith(store, "devicelink/"), [], "no device link is left behind");
+  assert.deepEqual(keysWith(store, "accountdevices/"), []);
+  assert.deepEqual(keysWith(store, "accountalias/"), []);
+});
+
 test("public issues are redacted and closed only when an editor is supplied and asked for, and a failure is reported not hidden", async () => {
   const edits = [];
   const editor = async (number, changes) => { if (number === 42) throw new Error("boom"); edits.push({ number, changes }); };

@@ -1,6 +1,6 @@
 // Decides whether a failed final-head review should be tried again: only when the reviewer stopped on its own
 // usage or rate limit, which clears with time. Anything else (authentication, schema, a real error) is not retried,
-// so a broken setup fails fast instead of waiting. Used by the "Inspect final PR head" job in .github/workflows/ci.yml.
+// so a broken setup fails fast instead of waiting. Currently only unit-tested (test/review-retry.test.js); no workflow in .github/workflows/ calls it yet.
 // Only the bounded final-result error fields of the execution file are read; their text is never printed.
 const fs = require('node:fs');
 
