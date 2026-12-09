@@ -91,7 +91,7 @@ case "$2" in
 esac
 `;
 
-const ok = name => ({name, status: 'completed', conclusion: 'success'});
+const ok = name => ({name, app: {slug: 'github-actions'}, status: 'completed', conclusion: 'success'});
 const E2E = ['desktop', 'mobile'].flatMap(p => [1, 2, 3, 4, 5].map(s => `E2E tests (${p}, shard ${s})`));
 const GREEN = ['Unit tests', 'Visual snapshots (desktop + mobile)', ...E2E].map(ok);
 // The gate is open: one required check missing, one E2E shard red.

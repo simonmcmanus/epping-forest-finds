@@ -89,7 +89,8 @@ function describe(run) {
     : `${run.name} concluded ${run.conclusion}`;
 }
 
-// Input should be every check run on the head (not filter=latest) so earlier completed runs are seen.
+// Input should be every check run on the head (filter=all) so earlier completed runs are seen.
+// Only runs from the github-actions app count: a same-named run from another app neither satisfies nor blocks.
 // requiredNames defaults to the names derived from the repo's ci.yml.
 function evaluateReadyGate(checkRuns, requiredNames) {
   const runs = Array.isArray(checkRuns) ? checkRuns : [];
@@ -97,7 +98,7 @@ function evaluateReadyGate(checkRuns, requiredNames) {
   const blockers = [];
   for (const name of names) {
     // Skipped runs (draft pushes) say nothing; of the rest only the newest counts.
-    const live = runs.filter(r => r && r.name === name && r.conclusion !== 'skipped');
+    const live = runs.filter(r => r && r.name === name && r.app && r.app.slug === 'github-actions' && r.conclusion !== 'skipped');
     if (!live.length) {
       blockers.push(`${name} is missing`);
       continue;
