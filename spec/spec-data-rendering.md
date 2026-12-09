@@ -1699,10 +1699,12 @@ The full routing model — the URL for each screen, history entries, back/forwar
     `data-rail-peek="<group key>"`) is always in the markup and `hidden` while no group is open, so its live text is
     a persistent node. Head: one compact row, the group's icon and name (taking the free space) and the close button
     at its end. **The count is not shown (owner feedback O9):** `.rail-peek-count` (`aria-live="polite"`; the only live
-    region in the rail) stays in the markup as a persistent, visually hidden node (1px, clipped) whose text, "N of M
+    region in the rail) stays in the markup as a persistent, visually hidden node (1px, clipped) that is a direct child of the
+    `nav` (after the card, not inside it: a live region inside the `hidden` card is out of the accessibility tree while no
+    card is open and can miss its first text, so it lives outside and `patchRail` edits it in place) whose text, "N of M
     shown" or "Everything shown · tap one to narrow" under Everything, is still updated in place so a screen reader
     hears the change after a toggle; the icon badges and their accessible names ("Nature: 2 of 3 categories shown")
-    are unchanged. The static page renders the same hidden node. The head's 48px row holds the title and close
+    are unchanged. The static page renders the same hidden node. The group icons carry no `title` (a `title` becomes the accessible description, and a hold hint there is one a keyboard or screen-reader user cannot act on); the hold is a pointer gesture. The head's 48px row holds the title and close
     only, and the close button ("Close Nature categories", 44px, at the head's end). The card has a gold
     border (`--rail-card-edge`) and a `0 2px 10px rgba(0,0,0,.08)` shadow. The rail's colours are existing tokens
     (`--ink`, `--muted`, `--accent-soft`, `--forest`, `--tree`) plus that one token; off borders (`--muted` on white)
@@ -1725,13 +1727,18 @@ The full routing model — the URL for each screen, history entries, back/forwar
     chips unpressed and the card count reads "Everything shown · tap one to narrow". From there a chip narrows to just
     that subcategory. Plain `/nearby` is the Everything link target without JavaScript (the logo and the Nearby nav
     reach it).
+  - **Narrow and large text.** At 320px wide, or 390px with 200% text, the strip wraps and an open card still fits: the fold
+    chevron stays inside the sheet and reachable, and the list below scrolls (`71-nearby-category-strip.spec.js`). The
+    keyboard focus ring of an icon or the chevron is drawn inside the control (`outline-offset: -3px`, in the 48px box around
+    the 40px disc), because the band sits 3px under the scroller's top edge when stuck and 4px in from its sides, and a ring
+    drawn outside would be clipped there.
   - **Map setup.** Reached from the Settings "Map setup" row and by holding a group icon (see "Filters is reached from
     Nearby, not a nav peer"). It opens exactly as the old toolbar button did (a modal over Nearby, starting from the
     saved set; closing with no change saves nothing).
   - **Fold.** The reader can fold the icon row into a slim bar and open it again. The fold button
     (`button.rail-fold`, `data-rail-act="fold"`, `aria-expanded`, `aria-controls="railFold"`) is one node in both states,
     so focus stays on it through every move (and it is focused explicitly after a fold, since Safari does not focus a
-    tapped button). Unfolded it is the chevron ending the strip row, named "Categories". Folded,
+    tapped button). Unfolded it is the chevron ending the strip row, named for its action, "Hide categories" (the folded name, "Show categories: ...", is the matching action). Folded,
     `.filter-rail.is-collapsed` hides the icons and the card and the button becomes the whole slim bar in that same single
     row (small icons of the first three groups in play, the summary, the chevron), so a tap anywhere on it unfolds. The
     summary (`railSummary()`) names the first two groups in play, a group only partly shown carrying its count, and counts
@@ -1767,11 +1774,15 @@ The full routing model — the URL for each screen, history entries, back/forwar
     (`40-nearby-filter-rail.spec.js` compares the card, count, close, chevron and rail geometry, height and chip ticks at
     360px and 390px, and with JavaScript off asserts every placeholder is `aria-hidden`, `inert` and not tabbable). The
     no-JS page has no Everything link (accepted: plain `/nearby` is the Everything target, reached from the logo and the
-    Nearby nav). Its chips carry the tick glyph.
+    Nearby nav). Its chips carry the tick glyph, and an on chip also carries a visually hidden "(shown)" (`.rail-chip-state`) so a screen reader hears its state without `aria-pressed`.
   - **Focus after setup.** When Map setup or a held icon's category setup closes (Escape, Done, close, backdrop), focus
     returns to what opened it (the held icon) if it still exists, otherwise to the fold button.
   - **Motion robustness.** A save or a GPS refresh while a card or fold move runs replaces the nodes after the rail;
-    `followRailMove()` gives the new nodes the same translation at the same point in the run, so the list never steps.
+    `followRailMove()` gives the new nodes the same translation sharing the rail's own animation start time (the one clock a
+    refresh never replaces, so they are in step in the very next frame), so the list never steps. Interrupting a move
+    carries on from where the reader sees it: a group tapped while another group's card is still opening starts the
+    indicator's slide from where it was seen (read before the interrupted move is finished, since finishing puts it on the
+    new icon), and a card opened while a wrapped strip is still unfolding carries the unfold's hidden extent into the card move.
     A refresh whose rail markup is unchanged skips `patchRail` and the indicator measurement, and a card or fold change
     re-keys the list by swapping the rail markup in the key rather than rebuilding the list.
   - **Landings.** `/nearby/<group>/` and `/nearby/<subcategory>/` show the same seven-group strip, with that
