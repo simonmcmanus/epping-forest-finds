@@ -819,7 +819,7 @@ async function boot() {
     ? Promise.resolve(true)
     : refreshCowData({ force: true, timeoutMs: 7000 });
   const mapPromise = loadMapData();
-  if (typeof betaNoticesBoot === "function") betaNoticesBoot(mapPromise);
+  if (typeof betaNoticesBoot === "function") betaNoticesBoot(mapPromise, { onboardingPending: onboardsFirst });
 
   // Runs in parallel with data loading so the map can open centred on the user -- but only ever
   // without a cold system prompt (bootMayRequestLocation): otherwise the app asks in its own words.
@@ -844,6 +844,7 @@ async function boot() {
       askLocation: locationUnasked,
       askAnalytics: analyticsUnasked,
       offerOnboarding: onboardsFirst,
+      locationBlocked: permission === "denied",
     });
   } else if (els.consentBanner) {
     els.consentBanner.hidden = true;
@@ -7592,6 +7593,9 @@ function findCowByKey(key) {
 // while it waits rather than appearing only once a fix lands (setLocationRequestPending).
 function setLocationRequestPending(pending) {
   locationRequestPending = pending;
+  // An open Settings location row shows "finding you…" the moment a request starts and goes back to
+  // its button or note when one fails, whichever code started or ended the request.
+  if (typeof syncSettingsLocationRow === "function") syncSettingsLocationRow();
   updateCompassOverlay();
 }
 

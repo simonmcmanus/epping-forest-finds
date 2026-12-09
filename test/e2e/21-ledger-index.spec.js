@@ -55,12 +55,14 @@ test.describe("the Ledger listing", () => {
     await expect(page).toHaveURL(/\/reports\/epping-forest-ledger-\d{4}-\d{2}-\d{2}\.html$/);
   });
 
-  test("invites waitlist sign-up for the map", async ({ page }) => {
+  test("says the map is free for everyone and community features are in beta, with a waitlist and weekly Ledger updates", async ({ page }) => {
     await page.goto("/reports/");
-    const note = page.locator("aside.note");
-    await expect(note).toContainText("The map is invite-only for now. Join the waitlist to hear when there\u2019s room for you, plus weekly Ledger updates.");
-    await expect(note).not.toContainText("Sign up to get access to the community features");
-    await expect(note.getByRole("link", { name: "Keep me in the loop →" })).toBeVisible();
+    await expect(page.locator("aside.note p")).toHaveText("The map is free for everyone. Community features are in beta, so join the waitlist to hear when there’s room for you, plus weekly Ledger updates.");
+    await expect(page.locator("aside.note")).toContainText("The map is free for everyone.");
+    await expect(page.locator("aside.note")).toContainText("Community features are in beta");
+    await expect(page.locator("aside.note")).not.toContainText("invite-only");
+    await expect(page.locator("aside.note")).not.toContainText("community features");
+    await expect(page.locator("aside.note").getByRole("link", { name: "Keep me in the loop" })).toBeVisible();
   });
 
   test("fits a phone screen without sideways scrolling", async ({ page }) => {
