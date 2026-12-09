@@ -65,11 +65,6 @@ function expectSame(a, b, label) {
   expect(Math.abs(a.ty - b.ty), `${label}: ty`).toBeLessThan(2);
 }
 
-/**
- * The camera has stopped: the selection's hold on the map has ended (its delayed camera start, tween and
- * origin slide are all over) and the viewport has held for a run of frames, so a baseline read here is the
- * landed framing and not a point on its way there.
- */
 /** The framing the current state has when fitted directly, with no animation. */
 function directFraming(page) {
   return page.evaluate(() => {

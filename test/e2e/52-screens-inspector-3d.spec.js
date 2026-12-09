@@ -115,11 +115,6 @@ for (const screen of [{ id: "#settingsToggle", name: "Settings" }, { id: "#repor
   });
 }
 
-/**
- * The camera has stopped: the selection's hold on the map has ended (its delayed camera start, tween and
- * origin slide are all over) and the viewport has held for a run of frames, so a baseline read here is the
- * landed framing and not a point on its way there.
- */
 async function selectPlace(page) {
   await setup(page, "/nearby");
   await hold3d(page);
