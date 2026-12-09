@@ -37,6 +37,22 @@ async function walkTo(page, context, metres, accuracy = 5) {
   await page.waitForFunction((s) => state.rawUserLocation && Math.abs(state.rawUserLocation.latitude - s.latitude) < 1e-6 && state.userLocation.accuracy === s.accuracy, spot);
 }
 
+// A far tree's distance is two unbroken lines: how far, then the walking rule.
+async function expectDistanceLines(sub, distance) {
+  const lines = sub.locator(".community-sub-line");
+  await expect(lines).toHaveCount(2);
+  await expect(lines.nth(0)).toHaveText(distance);
+  await expect(lines.nth(1)).toHaveText("Walk within 10 m to verify");
+  const boxes = await lines.evaluateAll((els) => els.map((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return { rows: new Set([...range.getClientRects()].map((r) => Math.round(r.top / 4))).size, top: el.getBoundingClientRect().top };
+  }));
+  expect(boxes[0].rows).toBe(1);
+  expect(boxes[1].rows).toBe(1);
+  expect(boxes[1].top).toBeGreaterThan(boxes[0].top);
+}
+
 async function tierOf(page) {
   return page.locator(CARD).getAttribute("data-tier");
 }
@@ -99,7 +115,7 @@ test.describe("Check card with no location", () => {
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
     await expect(card.locator(".community-verify")).toBeVisible();
     // Never checked (the real overlay is empty), so the sentence carries the points and the note asks for location.
-    await expect(card.locator(".community-range")).toContainText("Turn on location to earn stars");
+    await expect(card.locator(".community-range")).toContainText("Turn on location. Walk within 10 m to earn stars.");
     await page.evaluate(() => {
       const data = { generatedAt: Date.now(), entries: {} };
       navigator.serviceWorker.dispatchEvent(new MessageEvent("message", { data: { type: "COMMUNITY_UPDATED", data } }));
@@ -209,17 +225,16 @@ test.describe("Check card header and position correction without location", () =
     await expect(chip).toHaveAttribute("aria-label", /2 stars/);
     await card.locator(".community-quiet-toggle").click();
     const inline = card.locator(".community-verify-note .community-points-inline");
-    await expect(inline).toHaveCount(2);
+    await expect(inline).toHaveCount(1);
     await expect(inline.first().locator("svg[aria-hidden='true']")).toHaveCount(1);
     await expect(inline.first()).toHaveText("one star");
-    await expect(inline.last()).toHaveText("two stars");
   });
 
   test("an unchecked tree's opened card explains how to verify it and what it earns", async ({ page }) => {
     await setup(page, TREE_HASH);
     const card = page.locator(CARD);
     await card.locator(".community-quiet-toggle").click();
-    await expect(card.locator(".community-verify-note")).toHaveText("This tree has not been verified yet. You can verify it by walking within 10 m of the tree, which earns you one star. Once another user verifies the same thing you will get two stars.");
+    await expect(card.locator(".community-verify-note")).toHaveText("Earn one star. Two once another person confirms.");
   });
 });
 
@@ -227,11 +242,11 @@ test.describe("Check card sentences by verification state", () => {
   test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 5 }, permissions: ["geolocation"] });
 
   const cases = [
-    ["verified once, far", { s: "verified", n: 1, t: 1 }, 400, "One person has checked this tree. You can verify it by walking within 10 m of the tree, which earns you two stars."],
-    ["verified once, near", { s: "verified", n: 1, t: 1 }, 5, "One person has checked this tree. Verify it now to earn two stars."],
-    ["unchecked, near", null, 5, "This tree has not been verified yet. Verify it now to earn one star. Once another user verifies the same thing you will get two stars."],
-    ["confirmed, far", { s: "confirmed", n: 2, t: 1 }, 400, "This tree has been verified. You can still verify it by walking within 10 m of the tree, which earns you two stars."],
-    ["confirmed, near", { s: "confirmed", n: 2, t: 1 }, 5, "This tree has been verified. You can still verify it now to earn two stars."],
+    ["verified once, far", { s: "verified", n: 1, t: 1 }, 400, "Checked by one person. Earn two stars."],
+    ["verified once, near", { s: "verified", n: 1, t: 1 }, 5, "Checked by one person. Earn two stars."],
+    ["unchecked, near", null, 5, "Earn one star. Two once another person confirms."],
+    ["confirmed, far", { s: "confirmed", n: 2, t: 1 }, 400, "Already verified. You can still earn two stars."],
+    ["confirmed, near", { s: "confirmed", n: 2, t: 1 }, 5, "Already verified. You can still earn two stars."],
   ];
   for (const [name, entry, metres, sentence] of cases) {
     test(`the card says the right thing for a tree ${name}`, async ({ page, context }) => {
@@ -258,11 +273,33 @@ test.describe("Check card while walking up to a tree", () => {
     const card = page.locator(CARD);
     await expect(card).toHaveAttribute("data-tier", "far");
     await expect(card.locator(".community-quiet-toggle")).toContainText(/\d+(\.\d)? (m|km) away/);
-    await expect(card.locator(".community-quiet-toggle [data-community-sub]")).toHaveText(/^\d+(\.\d)? (m|km) away\. Walk within 10 m to verify\.$/);
+    await expectDistanceLines(card.locator(".community-quiet-toggle [data-community-sub]"), /^\d+(\.\d)? (m|km) away$/);
     await expect(card.locator(".community-quiet-toggle")).not.toContainText("Stand next to it");
     await walkTo(page, context, 120);
     await expect(card).toHaveAttribute("data-tier", "approaching");
-    await expect(card.locator("[data-community-distance]:visible")).toContainText(/1[12]\d m away\. Walk within 10 m to verify\./);
+    await expectDistanceLines(card.locator("[data-community-distance]:visible"), /^1[12]\d m away$/);
+  });
+
+  test("a far tree's quiet row puts the locate icon on its own walking line, and the open card does not repeat it at the bottom", async ({ page, context }) => {
+    await setup(page, TREE_HASH);
+    const card = page.locator(CARD);
+    const toggle = card.locator(".community-quiet-toggle");
+    await expect(toggle.locator("[data-community-sub] .community-sub-walk svg")).toHaveCount(1);
+    await expect(toggle.locator("[data-community-sub] .community-sub-line").first().locator("svg")).toHaveCount(0);
+    await expect(toggle).toHaveAccessibleName(/m away Walk within 10 m to verify/);
+    await toggle.click();
+    await expect(card.locator(".community-verify")).toBeVisible();
+    // Nothing is left at the bottom to repeat the distance, and the verify sentence is one short line.
+    await expect(card.locator(".community-range")).toBeHidden();
+    expect((await card.locator(".community-verify-note").innerText()).length).toBeLessThanOrEqual(50);
+    // Walking into range brings the bottom note in, and the walking line's text follows each fix at the top.
+    await walkTo(page, context, 60);
+    await expect(card).toHaveAttribute("data-tier", "approaching");
+    await expect(card.locator(".community-range:visible .community-sub-walk svg")).toHaveCount(1);
+    await walkTo(page, context, 4);
+    await expect(card).toHaveAttribute("data-tier", "near");
+    await expect(card.locator(".community-range")).toContainText("You're within 10 m of this tree");
+    await expect(card.locator(".community-range")).toBeVisible();
   });
 
   for (const width of [320, 390]) {
@@ -271,7 +308,7 @@ test.describe("Check card while walking up to a tree", () => {
       await setup(page, TREE_HASH);
       const card = page.locator(CARD);
       const toggle = card.locator(".community-quiet-toggle");
-      await expect(toggle.locator("[data-community-sub]")).toHaveText(/^\d+(\.\d)? (m|km) away\. Walk within 10 m to verify\.$/);
+      await expectDistanceLines(toggle.locator("[data-community-sub]"), /^\d+(\.\d)? (m|km) away$/);
       await expect(toggle).not.toContainText("Stand next to it");
       const chip = toggle.locator(".community-points-chip");
       await expect(chip).toBeVisible();
@@ -291,7 +328,7 @@ test.describe("Check card while walking up to a tree", () => {
           range.selectNodeContents(node);
           return new Set([...range.getClientRects()].map((r) => Math.round(r.top / 4))).size;
         };
-        return { title: count(el.querySelector(".community-quiet-title")), sub: count(el.querySelector("[data-community-sub]")) };
+        return { title: count(el.querySelector(".community-quiet-title")), sub: el.querySelectorAll("[data-community-sub] .community-sub-line").length || count(el.querySelector("[data-community-sub]")) };
       });
       expect(lines.title + lines.sub).toBeLessThanOrEqual(3);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -303,7 +340,7 @@ test.describe("Check card while walking up to a tree", () => {
     await setup(page, TREE_HASH);
     const card = page.locator(CARD);
     await walkTo(page, context, 60);
-    await expect(card.locator("[data-community-distance]:visible")).toHaveText(/^\d+ m away\. Walk within 10 m to verify\.$/);
+    await expectDistanceLines(card.locator("[data-community-distance]:visible"), /^\d+ m away$/);
     await walkTo(page, context, 4);
     await expect(card).toHaveAttribute("data-tier", "near");
     await expect(card.locator("[data-community-distance]:visible")).toHaveText("Within 10 m. You can verify it now.");
@@ -1296,6 +1333,22 @@ test.describe("Tree check card chip snapshots", () => {
     await expect(page).toHaveScreenshot("tree-check-chip-ready.png", { fullPage: false });
   });
 
+  for (const [name, entry, file] of [
+    ["high-value", null, "tree-check-approaching-high-value.png"],
+    ["confirmed", { s: "confirmed", n: 2, t: 1 }, "tree-check-approaching-confirmed.png"],
+  ]) {
+    test(`snapshot: tree check card, approaching (${name})`, async ({ page, context }) => {
+      if (entry) await page.route(OVERLAY_URL, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: { "tree:17338": entry } }) }));
+      await setup(page, TREE_HASH);
+      await walkTo(page, context, 60, 5);
+      await expect(page.locator(CARD)).toHaveAttribute("data-tier", "approaching");
+      await expect(page.locator(`${CARD} .community-range:visible .community-sub-walk svg`)).toHaveCount(entry ? 0 : 1);
+      await expect(page.locator(`${CARD} [data-community-distance]:visible .community-sub-line`)).toHaveCount(2);
+      await settleCheckCard(page, `${CARD} .community-range`);
+      await expect(page).toHaveScreenshot(file, { fullPage: false });
+    });
+  }
+
   test("snapshot: tree check card, chip waiting for accurate fix", async ({ page, context }) => {
     await setup(page, TREE_HASH);
     await walkTo(page, context, 5, 120);
@@ -1345,5 +1398,137 @@ test.describe("Tree check card chip snapshot without location", () => {
     await settleCheckCard(page);
     await expect(page.locator(CARD)).toHaveClass(/community-check-high-value/); // the mocked overlay is empty, so this tree is high value
     await expect(page).toHaveScreenshot("tree-check-chip-no-location.png", { fullPage: false });
+  });
+});
+
+// --- The far row's fold: how it moves ---
+// Sampled every animation frame from the tap to 150 ms after the transition ends, so the checks are about what the
+// reader sees (height, opacity, the section's own box), not about any stylesheet value.
+test.describe("Check card fold motion", () => {
+  test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 5 }, permissions: ["geolocation"] });
+  test.beforeEach(async ({ page }) => { await page.emulateMedia({ reducedMotion: "no-preference" }); });
+
+  async function sampleFold(page, openAtStart) {
+    return page.evaluate(async (open) => {
+      const section = document.querySelector("#inspectorBody .community-check");
+      const toggle = section.querySelector(".community-quiet-toggle");
+      const fold = section.querySelector(".community-fold");
+      const inner = section.querySelector(".community-fold-inner");
+      const chevron = section.querySelector(".community-quiet-chevron");
+      if ((toggle.getAttribute("aria-expanded") === "true") !== open) throw new Error("wrong starting state");
+      const read = (t0) => ({
+        t: performance.now() - t0,
+        fold: fold.getBoundingClientRect().height,
+        section: section.getBoundingClientRect().height,
+        opacity: Number(getComputedStyle(fold).opacity) * Number(getComputedStyle(inner).opacity),
+        chevron: getComputedStyle(chevron).transform,
+        // Hit-testing respects clipping: the clip may reach 12px (its padding) times the revealed fraction past the
+        // edge, so nothing of the card may show beyond that reach.
+        pastEdge: (() => {
+          const r = fold.getBoundingClientRect();
+          const cs = getComputedStyle(inner);
+          const content = inner.scrollHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+          const reach = 12 * Math.min(1, r.height / content);
+          const at = document.elementFromPoint(r.left + 30, r.bottom + reach + 1.5);
+          return Boolean(at && fold.contains(at));
+        })(),
+      });
+      const frames = [];
+      let endedAt = null;
+      let finalAtEnd = null;
+      const t0 = performance.now();
+      fold.addEventListener("transitionend", (e) => {
+        if (e.target === fold && e.propertyName === "grid-template-rows" && endedAt === null) { endedAt = performance.now() - t0; finalAtEnd = read(t0); }
+      });
+      const startSection = section.getBoundingClientRect().height;
+      toggle.click();
+      void fold.offsetHeight;
+      const heightTransition = fold.getAnimations().find((a) => a.transitionProperty === "grid-template-rows");
+      const duration = heightTransition ? Number(heightTransition.effect.getTiming().duration) : null;
+      await new Promise((resolve) => {
+        const tick = () => {
+          const f = read(t0);
+          frames.push(f);
+          if ((endedAt !== null && f.t > endedAt + 150) || f.t > 1500) resolve(); else requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      });
+      return { frames, endedAt, finalAtEnd, startSection, duration, bodyHeight: (() => { const cs = getComputedStyle(inner); return inner.scrollHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom); })() };
+    }, openAtStart);
+  }
+
+  // Opens the (closed) row with its animations paused and scrubbed to exact times, so the curve is read without any
+  // dependence on frame cadence.
+  async function scrubOpen(page) {
+    return page.evaluate(() => {
+      const section = document.querySelector("#inspectorBody .community-check");
+      const fold = section.querySelector(".community-fold");
+      const inner = section.querySelector(".community-fold-inner");
+      section.querySelector(".community-quiet-toggle").click();
+      void fold.offsetHeight;
+      const anims = [fold, inner, section.querySelector(".community-body")].flatMap((el) => el.getAnimations());
+      anims.forEach((a) => a.pause());
+      const out = [];
+      for (const t of [20, 60, 100, 140, 180, 220, 260, 300, 340]) {
+        anims.forEach((a) => { a.currentTime = t; });
+        out.push({ t, fold: fold.getBoundingClientRect().height, opacity: Number(getComputedStyle(fold).opacity) });
+      }
+      anims.forEach((a) => a.finish());
+      const cs = getComputedStyle(inner);
+      return { out, total: inner.scrollHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom), count: anims.length };
+    });
+  }
+
+  test("opening and closing the far row grows and shrinks smoothly, with no snap at either end and the text fading inside the moving edge", async ({ page }) => {
+    await setup(page, TREE_HASH);
+    const card = page.locator(CARD);
+    await expect(card).toHaveAttribute("data-tier", "far");
+    await waitForUiToSettle(page);
+
+    const opened = await sampleFold(page, false);
+    expect(opened.endedAt, "the fold animates (a transition ends)").not.toBeNull();
+    expect(opened.duration, "the height transition runs").toBeGreaterThan(340);
+    const o = opened.frames;
+    const total = opened.bodyHeight;
+    expect(total).toBeGreaterThan(100);
+    // The fold starts at exactly nothing and ends at exactly the content, with the section growing by the same amount.
+    expect(o.find((f) => f.t < 30)?.fold ?? 0).toBeLessThan(total * 0.5);
+    const grew = o[o.length - 1].section - opened.startSection;
+    expect(Math.abs(opened.finalAtEnd.fold - total)).toBeLessThanOrEqual(1);
+    // No end-of-animation snap: nothing changes between the transition's end and 150 ms later.
+    expect(Math.abs(o[o.length - 1].fold - opened.finalAtEnd.fold)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(o[o.length - 1].section - opened.finalAtEnd.section)).toBeLessThanOrEqual(0.5);
+    // Monotonic growth (the eased start is judged by the opacity and past-the-edge checks below, which do not depend on frame timing).
+    for (let i = 1; i < o.length; i++) expect(o[i].fold).toBeGreaterThanOrEqual(o[i - 1].fold - 0.5);
+    // Nothing of the card shows past the moving edge while it grows.
+    expect(o.filter((f) => f.fold < total - 20 && f.pastEdge)).toEqual([]);
+    // The text fades in behind the growing edge: never more opaque than the height already revealed, and still
+    for (const f of o) expect(f.opacity).toBeLessThanOrEqual(Math.min(1, f.fold / total) + 0.05);
+    expect(o[o.length - 1].opacity).toBe(1);
+    expect(grew).toBeGreaterThan(total - 1.5);
+    expect(grew).toBeLessThan(total + 1.5);
+
+    const closed = await sampleFold(page, true);
+    expect(closed.endedAt).not.toBeNull();
+    const c = closed.frames;
+    for (let i = 1; i < c.length; i++) expect(c[i].fold).toBeLessThanOrEqual(c[i - 1].fold + 0.5);
+    expect(c[c.length - 1].fold).toBeLessThanOrEqual(1);
+    expect(Math.abs(c[c.length - 1].section - closed.finalAtEnd.section)).toBeLessThanOrEqual(0.5);
+    // Closing is quicker than opening, and the text is gone before the edge reaches it.
+    expect(closed.duration).toBeLessThan(opened.duration);
+    for (const f of c) expect(f.opacity).toBeLessThanOrEqual(Math.min(1, f.fold / total) + 0.05);
+    // The text waits behind the edge: with the animations scrubbed to exact times, the edge is already well under way at
+    // 100 ms while the text is still transparent, and the text never gets ahead of the revealed height.
+    const scrub = await scrubOpen(page);
+    expect(scrub.count, "the open animations were found").toBeGreaterThan(0);
+    const at100 = scrub.out.find((f) => f.t === 100);
+    expect(at100.fold).toBeGreaterThan(scrub.total * 0.1);
+    expect(at100.opacity).toBeLessThan(0.02);
+    for (const f of scrub.out.filter((x) => x.fold / scrub.total >= 0.15 && x.fold / scrub.total <= 0.95)) expect(f.opacity).toBeLessThanOrEqual(f.fold / scrub.total - 0.1);
+    // The chevron turns in step: it has left its start by the time the edge is half way, in both directions.
+    const angle = (m) => (m === "none" ? 0 : Math.round(Math.atan2(Number(m.match(/matrix\(([^,]+),([^,]+)/)[2]), Number(m.match(/matrix\(([^,]+),([^,]+)/)[1])) * 180 / Math.PI));
+    const openHalf = o.find((f) => f.fold >= total / 2);
+    expect(angle(openHalf.chevron)).toBeGreaterThan(20);
+    expect(angle(o[o.length - 1].chevron)).toBe(90);
   });
 });

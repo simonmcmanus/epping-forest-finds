@@ -283,10 +283,27 @@ function renderAppUpdateStatus() {
   }
 }
 
+// The red dot on the Settings tab is purely visual, so while it shows the tab also carries a
+// description ("Update available") for screen readers. The tab keeps "Settings" as its name.
+function flagSettingsUpdate() {
+  const toggle = els.settingsToggle;
+  if (!toggle) return;
+  toggle.classList.add("has-update");
+  let hint = document.getElementById("settingsUpdateHint");
+  if (!hint) {
+    hint = document.createElement("span");
+    hint.id = "settingsUpdateHint";
+    hint.hidden = true;
+    hint.textContent = "Update available";
+    toggle.appendChild(hint);
+  }
+  toggle.setAttribute("aria-describedby", "settingsUpdateHint");
+}
+
 function _markSwUpdateAvailable(waiting) {
   if (waiting) state.swWaiting = waiting;
   state.swUpdateAvailable = true;
-  if (els.settingsToggle) els.settingsToggle.classList.add("has-update");
+  flagSettingsUpdate();
   setAppUpdateStatus("ready");
   refreshSettingsVersionDisplay();
   showUpdateBanner();
@@ -863,7 +880,7 @@ function setupBackgroundDataSync() {
 // on the next load, so flag it the same way a pending app update is flagged.
 function _markDataUpdateAvailable() {
   state.dataUpdateAvailable = true;
-  if (els.settingsToggle) els.settingsToggle.classList.add("has-update");
+  flagSettingsUpdate();
   refreshSettingsVersionDisplay();
   if (!state.swWaiting || state.swUpdateAvailable) showUpdateBanner();
 }
@@ -1705,7 +1722,10 @@ function ensureWalkingRadiusCoversNearest() {
 // so without this its thumb, its floor and its label drift away from the ring drawn behind it.
 // Deliberately not called from refreshNearbyRadiusView: a live slider drag goes through there on
 // every "input", and writing the value back mid-drag would tug the thumb under the finger.
-function syncSettingsWalkSlider() {
+// The floor note ("this is as close as it gets") answers the person's own act of shrinking the
+// radius, so only the gesture-end callers pass { userChange: true } to reveal it; every automatic
+// path may hide it but never shows it, and it is never showing on arrival.
+function syncSettingsWalkSlider({ userChange = false } = {}) {
   const range = document.getElementById("settingsWalkMins");
   if (!range) return;
   const minutes = state.walkingDistanceMinutes;
@@ -1717,7 +1737,7 @@ function syncSettingsWalkSlider() {
   const valueLabel = document.getElementById("settingsWalkMinsValue");
   if (valueLabel) valueLabel.textContent = formatWalkingRadius(minutes);
   const floorNote = document.getElementById("settingsWalkMinsFloorNote");
-  if (floorNote) floorNote.hidden = minutes > floorMinutes;
+  if (floorNote) floorNote.hidden = minutes > floorMinutes || !(userChange || !floorNote.hidden);
 }
 
 // Moves the Nearby view's browse anchor to an arbitrary map point (see nearbyOrigin above),
@@ -2691,7 +2711,7 @@ function endNearbyRadiusWheel({ feedbackReleaseGraceMs = 0 } = {}) {
   // The glide's last tick already fitted the camera to this radius (and the pins were revealed at
   // arrival), so the settle re-fits instantly instead of animating a camera move under the reveal.
   finishRadiusGesture({ animate: false });
-  syncSettingsWalkSlider();
+  syncSettingsWalkSlider({ userChange: true });
 }
 
 // Safari on a Mac does not report a trackpad pinch as a ctrl+wheel the way Chrome and Firefox do
@@ -2736,7 +2756,7 @@ function endNearbyRadiusGesture() {
   setWalkingRadiusLimitFeedback(false);
   endZoomGesture("safari");
   finishRadiusGesture();
-  syncSettingsWalkSlider();
+  syncSettingsWalkSlider({ userChange: true });
 }
 
 // Every screen that draws the walking-radius ring resizes it on a wheel or a trackpad pinch;
@@ -2841,7 +2861,7 @@ function endNearbyRadiusPinch() {
   finishRadiusGesture();
   // The gesture runs over the Settings screen too, where its own slider must not be left
   // showing the radius the ring had before the pinch.
-  syncSettingsWalkSlider();
+  syncSettingsWalkSlider({ userChange: true });
 }
 
 // Pointer capture throws (NotFoundError) for a pointer the browser has already finished with --
@@ -2954,6 +2974,10 @@ const PAN_SETTLE_MS = 250;
 const PAN_REACH_MAX_METRES = 12000;
 const PAN_REACH_FALLBACK_METRES = PAN_REACH_MAX_METRES;
 let _panSettleTimer = null;
+// The tilt (beta, degrees) the settled pan reach was scanned at, so a later tilt change can tell it is stale.
+let _panReachTiltBeta = 0;
+// The tilt must move this far from the scanned one before the reach is rescanned (sensor jitter does not).
+const PAN_REACH_RESCAN_TILT_DEG = 1;
 // Whether the current free pan faded the walking ring out (not on a selected place, where no ring is drawn),
 // so it is the one that fades it back.
 let _freePanFadedRing = false;
@@ -3091,8 +3115,20 @@ function settlePan() {
     return;
   }
   state.panReach = panReachFromViewport();
+  _panReachTiltBeta = state.tiltBetaSmoothed;
   endMarkerPause("pan");
   requestDraw();
+}
+
+// The tilt changed after a pan settled: the ground drawn towards the horizon is no longer what was scanned, so
+// scan again once it has stopped moving (the same debounced settle, never inside a draw). Called as the tilt
+// eases (previousBeta is last tick's tilt); a change under PAN_REACH_RESCAN_TILT_DEG (sensor jitter) is left
+// alone. While the tilt is still moving each tick re-arms the debounce; once it is held the loop may keep
+// ticking (a live sensor), so the settle is armed once and its pending timer is never pushed back.
+function rescanPanReachForTilt(previousBeta) {
+  if (!state.freePan || !state.panReach) return;
+  if (Math.abs(state.tiltBetaSmoothed - _panReachTiltBeta) < PAN_REACH_RESCAN_TILT_DEG) return;
+  if (Math.abs(state.tiltBetaSmoothed - previousBeta) > 0.01 || _panSettleTimer == null) schedulePanSettle();
 }
 
 // The canvas row that still shows ground at the top of the view. Flat, that is the top edge. Tilted, the
@@ -3109,8 +3145,9 @@ function panReachTopRow() {
 }
 
 // How far the scan must reach, in metres, from the middle of the canvas to cover all the ground drawn on
-// it: out to the farthest corner of the area that shows ground (panReachTopRow), uncapped. Null when a corner
-// has no ground under it (or the canvas has no size). What the scan of a tilted view covers
+// it: out to the farthest corner of the area that shows ground (panReachTopRow), uncapped. A corner with no
+// ground under it (a steep tilt looking at the sky) is skipped; metres is null only when no corner has ground
+// (or the canvas has no size). What the scan of a tilted view covers
 // (panReachFromViewport); a flat view's scan is held to PAN_REACH_MAX_METRES by the zoom-out floor instead.
 function panReachScanMetres(toWorld = screenToWorld) {
   const width = state.canvasLogicalWidth;
@@ -3123,8 +3160,7 @@ function panReachScanMetres(toWorld = screenToWorld) {
   for (const [x, y] of [[0, top], [width, top], [width, height], [0, height]]) {
     const corner = unprojectPoint(toWorld(x, y));
     const away = distanceMetres(centre.latitude, centre.longitude, corner.latitude, corner.longitude);
-    if (!Number.isFinite(away)) return { centre, metres: null };
-    metres = Math.max(metres, away);
+    if (Number.isFinite(away)) metres = Math.max(metres, away);
   }
   return { centre, metres: metres > 0 ? metres : null };
 }
@@ -3132,7 +3168,7 @@ function panReachScanMetres(toWorld = screenToWorld) {
 // The ground the pins of a settled free pan cover: centred on the middle of the canvas, out to the
 // farthest drawn ground. Flat, that is capped at PAN_REACH_MAX_METRES (the zoom-out floor keeps the canvas
 // corners inside it); tilted, it is the full distance towards the horizon, uncapped, because the floor lets a
-// tilted map zoom out as far as a flat one. With no ground under a corner it is PAN_REACH_FALLBACK_METRES.
+// tilted map zoom out as far as a flat one. With no ground under any corner it is PAN_REACH_FALLBACK_METRES.
 // Rounded so a tiny nudge keeps the same scan.
 function panReachFromViewport(toWorld = screenToWorld) {
   const scan = panReachScanMetres(toWorld);
@@ -3218,7 +3254,15 @@ function selectedPlaceTakesGestures() {
   return Boolean(selectedCompassTarget() && freePanEligible());
 }
 
+// The crosshair comes from the shared icon registry (communityIcon, js/community.js); app.html holds no SVG.
+function renderRecentreMapIcon() {
+  const button = els.recentreMapButton;
+  if (!button || button.querySelector("svg")) return;
+  button.insertAdjacentHTML("afterbegin", communityIcon("recentre", "recentre-map-icon"));
+}
+
 function setupMapCanvasHandlers() {
+  renderRecentreMapIcon();
   if (els.recentreMapButton) els.recentreMapButton.addEventListener("click", recentreMap);
   els.canvas.addEventListener("pointerdown", (event) => {
     // A radius glide still running from the wheel ends here, at the radius it has reached: left
@@ -3770,11 +3814,7 @@ function goToInitialView(updateHash = true, { enterAnimated = true } = {}) {
       ? Infinity
       : (performance.now() - state.compassLastEventAt);
     if (compassAge > 5000) {
-      state.compassHeading = null;
-      state.compassHeadingTarget = null;
-      state.nearbyListHeading = null;
-      state.renderedNavigationHeading = null;
-      state.headingUpEntryAnim = null;
+      dropCompassHeading();
       if (typeof resetCompassCalibration === "function") resetCompassCalibration();
     }
   }

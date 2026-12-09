@@ -57,36 +57,39 @@ test.describe("Events", () => {
     await expect(page.locator("#inspectorTitle")).toHaveText("Autumn Forest Fair");
   });
 
-  test("the cued row carries the emphasis and a slow looping glow for as long as the cue is shown", async ({ page }) => {
+  test("the cued row eases in, stays put while the cue is shown, and is removed when the cue ends", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await mockEventsApi(page, [liveEventFixture()]);
     await setup(page);
     const row = page.locator("#inspectorBody .nearest-item.is-cue", { hasText: "Autumn Forest Fair" });
     await expect(row).toBeVisible();
-    const style = await row.evaluate((el) => {
-      const css = getComputedStyle(el);
-      return { name: css.animationName, count: css.animationIterationCount, seconds: parseFloat(css.animationDuration), weight: getComputedStyle(el.querySelector(".nearest-cue")).fontWeight, top: el.getBoundingClientRect().top };
-    });
-    expect(style.name).toBe("nearest-cue-breathe");
-    expect(style.count, "the glow keeps going while the cue is shown").toBe("infinite");
-    expect(style.seconds, "a calm, slow cycle").toBeGreaterThanOrEqual(1.6);
-    expect(Number(style.weight), "the cue line is bold, not small print").toBeGreaterThanOrEqual(700);
-    // The glow never moves the row.
+    const cue = row.locator(".nearest-cue");
+    await expect(cue).toBeVisible();
+    await expect(cue).toContainText(/On now, \d+ min walk/);
+    // The cue eases in: it reaches full opacity.
+    await expect.poll(() => cue.evaluate((el) => getComputedStyle(el).opacity)).toBe("1");
+    expect(Number(await cue.evaluate((el) => getComputedStyle(el).fontWeight)), "the cue line is bold, not small print").toBeGreaterThanOrEqual(700);
+    // The cue never moves the row.
+    const top = await row.evaluate((el) => el.getBoundingClientRect().top);
     await waitForFrames(page, 30);
-    expect(await row.evaluate((el) => el.getBoundingClientRect().top)).toBe(style.top);
-    // It ends with the cue.
+    expect(await row.evaluate((el) => el.getBoundingClientRect().top)).toBe(top);
+    // It leaves with the cue: the row stays in the list, the cue is removed once it has faded out.
     await page.evaluate(() => nearbyCueClear());
     await expect(page.locator("#inspectorBody .nearest-item.is-cue")).toHaveCount(0);
-    expect(await page.locator("#inspectorBody .nearest-item", { hasText: "Autumn Forest Fair" }).evaluate((el) => getComputedStyle(el).animationName)).toBe("none");
+    await expect(page.locator("#inspectorBody .nearest-cue")).toHaveCount(0);
+    const plain = page.locator("#inspectorBody .nearest-item", { hasText: "Autumn Forest Fair" });
+    await expect(plain).toBeVisible();
+    await expect.poll(() => plain.evaluate((el) => getComputedStyle(el).animationName)).toBe("none");
   });
 
-  test("with reduced motion the cued row keeps its emphasis but does not pulse", async ({ page }) => {
+  test("with reduced motion the cued row keeps its emphasis but does not animate", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await mockEventsApi(page, [liveEventFixture()]);
     await setup(page);
     const row = page.locator("#inspectorBody .nearest-item.is-cue", { hasText: "Autumn Forest Fair" });
     await expect(row).toBeVisible();
     expect(await row.evaluate((el) => getComputedStyle(el).animationName)).toBe("none");
+    expect(await row.locator(".nearest-cue").evaluate((el) => getComputedStyle(el).animationName)).toBe("none");
     expect(await row.evaluate((el) => getComputedStyle(el).boxShadow), "the static gold edge is still there").toContain("inset");
   });
 

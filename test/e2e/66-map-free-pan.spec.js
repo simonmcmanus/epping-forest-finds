@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForFrames, waitForUiToSettle, tapCanvasPoint, FIXTURE_TREE } = require("./helpers");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForFrames, waitForUiToSettle, settleMapIconsAndDraw, tapCanvasPoint, FIXTURE_TREE } = require("./helpers");
 
 // Free pan: on the Nearby map, a drag moves the map and it stays where the finger left it (no
 // easing home). A recentre button appears for the way back, the pins are paused while the map is
@@ -130,6 +130,40 @@ for (const headingUp of [false, true]) {
     });
   });
 }
+
+test.describe("Free pan, heading-up snapshot", () => {
+  test("snapshot: nearby map panned away, heading-up", async ({ page }) => {
+    await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
+    // The heading is driven with no event time, as in the other panned snapshots: an event time would arm the
+    // stalled-compass watchdog, which clears the driven heading 15s later, at a moment that depends on the run.
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await gotoAndWaitForMap(page, "/nearby", { suppressAdventure: true });
+    await expect(page.locator("[data-load-step='location']")).toHaveClass(/done/);
+    await page.evaluate(() => {
+      state.compassHeading = 90;
+      state.compassHeadingTarget = 90;
+      alignHeadingUpNavigationViewport({ force: true });
+      requestDraw();
+      startCompassSmoothing();
+    });
+    await page.waitForFunction(() => state.compassAnimationFrame == null);
+    await waitForUiToSettle(page);
+    const box = await page.locator("#mapCanvas").boundingBox();
+    await dragMap(page, box, -Math.round(box.width * 0.25), Math.round(box.height * 0.05));
+    await expect(page.getByRole("button", { name: "Recentre map" })).toBeVisible();
+    await waitForPanSettled(page);
+    await expect.poll(() => page.evaluate(() => walkingRingOpacity())).toBe(0);
+    // Panned away, and still drawn heading-up at the driven heading.
+    expect(await page.evaluate(() => state.freePan)).toBe(true);
+    expect(await page.evaluate(() => navigationMapRotationDegrees())).toBe(-90);
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    // Not mid heading-up entry animation: that frame depends on timing.
+    await page.waitForFunction(() => state.headingUpEntryAnim == null && state.compassAnimationFrame == null);
+    await expect(page).toHaveScreenshot("map-free-pan-heading-up.png", { fullPage: false });
+  });
+});
 
 test.describe("Free pan, pins and the Nearby view", () => {
   test("a tap does not enter free pan or pause the pins for a pan", async ({ page }) => {
@@ -1417,6 +1451,66 @@ test.describe("Free pan, tilted: ground towards the horizon", () => {
     expect(scan.drawn, "the farthest drawn ground is past 12km at this tilt").toBeGreaterThan(12000);
     expect(scan.reach, "the scan reaches the farthest drawn ground").toBeGreaterThanOrEqual(scan.drawn - 15);
   };
+
+  test("tilting a settled flat map rescans the pan reach out to the horizon", async ({ page }) => {
+    test.setTimeout(240000);
+    const box = await openNearby(page);
+    await page.evaluate(() => { state.map3dEnabled = true; });
+    await dragMap(page, box, -100, 30);
+    await waitForPanSettled(page);
+    // Zoomed right out and flat: the scan sits at the 12km cap.
+    await page.evaluate(() => {
+      state.viewport.scale = freePanScaleFloor(Infinity);
+      requestDraw();
+    });
+    await dragMap(page, box, 20, 10);
+    await waitForPanSettled(page);
+    expect(await page.evaluate(() => tiltActive())).toBe(false);
+    expect(await page.evaluate(() => state.panReach.metres)).toBeLessThanOrEqual(12000);
+    // Lift the phone: the tilt eases in through the compass smoothing loop.
+    await page.evaluate(() => {
+      state.tiltBetaTarget = 65;
+      startCompassSmoothing();
+    });
+    await expect.poll(() => page.evaluate(() => tiltActive())).toBe(true);
+    await expect.poll(() => page.evaluate(() => {
+      const drawn = panReachScanMetres().metres;
+      return drawn > 12000 && state.panReach.metres >= drawn - 15 && !markerGroupingPaused();
+    }), { timeout: 20000 }).toBe(true);
+  });
+
+  test("tilting a settled flat map rescans the pan reach while the compass sensor is live", async ({ page }) => {
+    test.setTimeout(240000);
+    const box = await openNearby(page);
+    await page.evaluate(() => { state.map3dEnabled = true; });
+    await dragMap(page, box, -100, 30);
+    await waitForPanSettled(page);
+    await page.evaluate(() => {
+      state.viewport.scale = freePanScaleFloor(Infinity);
+      requestDraw();
+    });
+    await dragMap(page, box, 20, 10);
+    await waitForPanSettled(page);
+    expect(await page.evaluate(() => tiltActive())).toBe(false);
+    // A streaming sensor keeps the smoothing loop ticking after the tilt has stopped easing.
+    await page.evaluate(() => {
+      state.compassHeading = state.compassHeadingTarget = state.compassHeading ?? 0;
+      window.__keepSensorLive = setInterval(() => { state.compassLastEventAt = performance.now(); }, 50);
+      state.compassLastEventAt = performance.now();
+      state.tiltBetaTarget = 65;
+      startCompassSmoothing();
+    });
+    try {
+      await expect.poll(() => page.evaluate(() => tiltActive())).toBe(true);
+      await expect.poll(() => page.evaluate(() => {
+        const drawn = panReachScanMetres().metres;
+        return drawn > 12000 && state.panReach.metres >= drawn - 15 && !markerGroupingPaused()
+          && state.compassAnimationFrame != null;
+      }), { timeout: 20000 }).toBe(true);
+    } finally {
+      await page.evaluate(() => clearInterval(window.__keepSensorLive));
+    }
+  });
 
   test("a wheel zoom-out on a tilted, panned map lands on the same view however many frames each glide gets", async ({ page }) => {
     test.setTimeout(120000);
