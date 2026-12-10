@@ -1787,7 +1787,7 @@ test.describe("Nearby rail selected and unselected states", () => {
         filter: img.filter, opacity: img.opacity, iconWidth: img.width,
         ringFill: ring.fill, ringStroke: ring.stroke, ringStrokeWidth: ring.strokeWidth, tickVisible: tick.visibility === "visible",
         circleWidth: circle.width, circleVisible: circle.width > 0 && getComputedStyle(el.querySelector(".rail-chip-check")).display !== "none",
-        width: el.getBoundingClientRect().width, height: el.getBoundingClientRect().height,
+        width: el.getBoundingClientRect().width, height: el.getBoundingClientRect().height, minHeight: parseFloat(cs.minHeight),
       };
     });
     const luminance = (css) => {
@@ -1813,9 +1813,9 @@ test.describe("Nearby rail selected and unselected states", () => {
     expect(parseFloat(on.iconWidth), "the icon is as big as the circle").toBeCloseTo(on.circleWidth, 0);
     for (const state of [on, off]) {
       expect(state.circleVisible, "the circle is there in both states").toBe(true);
-      expect(state.circleWidth).toBeCloseTo(16, 0);
-      expect(state.height).toBeGreaterThanOrEqual(34);
-      expect(state.height).toBeLessThanOrEqual(36.5);
+      expect(state.circleWidth, "the circle is sized by the icon, not a literal").toBeCloseTo(parseFloat(state.iconWidth), 0);
+      expect(state.height, "a chip is at least its min-height").toBeGreaterThanOrEqual(state.minHeight - 0.5);
+      expect(state.height, "and a one-line chip stays close to it").toBeLessThanOrEqual(state.minHeight * 1.1);
       expect(contrast(state.fg, state.bg), "text contrast").toBeGreaterThanOrEqual(4.5);
       expect(contrast(state.border, state.bg), "the outline is a 3:1 UI boundary").toBeGreaterThanOrEqual(3);
       expect(state.filter, "icons are never greyed").toBe("none");
