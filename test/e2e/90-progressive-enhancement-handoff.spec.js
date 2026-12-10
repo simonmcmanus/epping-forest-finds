@@ -90,23 +90,18 @@ test.describe("progressive enhancement handoff", () => {
   });
 
   // Map data failures are absorbed per dataset, so the boot catch only runs on an unexpected
-  // exception. Inject one right after the data requests start: the first URL query parse in the
-  // boot try block throws, once.
+  // exception. Inject one: the first URL query parse called directly
+  // from boot() throws, once (keyed on the caller so other early callers cannot trigger it).
   async function failBootOnce(page) {
     await page.addInitScript(() => {
       const RealParams = window.URLSearchParams;
-      let armed = false;
       let thrown = false;
       window.URLSearchParams = function (...args) {
-        if (armed && !thrown) { thrown = true; window.__injectedBootFailure = true; throw new Error("injected boot failure"); }
+        const caller = (new Error().stack || "").split("\n")[2] || "";
+        if (!thrown && /\bat boot \(/.test(caller)) { thrown = true; window.__injectedBootFailure = true; throw new Error("injected boot failure"); }
         return new RealParams(...args);
       };
       window.URLSearchParams.prototype = RealParams.prototype;
-      const realFetch = window.fetch.bind(window);
-      window.fetch = (input, ...rest) => {
-        if (String(input && input.url || input).includes("business-slugs")) armed = true;
-        return realFetch(input, ...rest);
-      };
     });
   }
 
