@@ -128,6 +128,13 @@ test("an end date before the start date is ignored and the entry is single-day",
   assert.strictEqual(bad.events[0].endsAt, "2026-12-05T19:30:00.000Z");
 });
 
+test("an impossible end date such as 2026-13-45 or 2026-02-30 is ignored without crashing", () => {
+  for (const endDate of ["2026-13-45", "2026-02-30"]) {
+    const { events } = generateMapEvents({ entries: [entry({ endDate })] }, { nowMs });
+    assert.strictEqual(events[0].endsAt, "2026-12-05T19:30:00.000Z");
+  }
+});
+
 test("a multi-day entry with no coordinates or marked unlocated stays off the map", () => {
   const at = Date.parse("2026-12-06T12:00:00Z");
   const base = { date: "2026-12-05", endDate: "2026-12-07" };

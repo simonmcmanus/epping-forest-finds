@@ -204,4 +204,8 @@ test("a multi-day timed entry ends at midnight after its end date; a bad end dat
   assert.match(text, /DTSTART:20261205T100000Z\r\nDTEND:20261208T000000Z\r\n/);
   const bad = feed([entry({ date: "2026-12-05", endDate: "2026-12-01", startTime: "10:00" })]);
   assert.match(bad, /DTEND:20261205T110000Z\r\n/);
+  for (const endDate of ["2026-13-45", "2026-02-30"]) {
+    const impossible = feed([entry({ date: "2026-12-05", endDate, startTime: "10:00" })]);
+    assert.match(impossible, /DTEND:20261205T110000Z\r\n/);
+  }
 });

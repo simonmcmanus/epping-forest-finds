@@ -259,9 +259,11 @@ multi-day event); it is kept while `endDate` (or `date` when there is none) is t
 multi-day event stays on the map after its first day. An `endDate` that is malformed or earlier than
 `date` is ignored (single-day). `startsAt` is the entry's date and `startTime` in London time, or London
 midnight when there is no time; `endsAt` is one hour later for a single-day timed entry, otherwise the
-London midnight after the last day (`endDate`, or `date` for an all-day entry). Unlocated entries stay
-off the map and appear in the list and calendar feed only. Both are ISO strings in UTC, and `sourceUrl` is the entry's first source. The app's own
-normalising and 7-day window below still apply at runtime.
+London midnight after the last day (`endDate`, or `date` for an all-day entry). Both are ISO strings in UTC, and `sourceUrl` is the entry's first source. A malformed or impossible
+`endDate` (for example `soon` or `2026-13-45`) is ignored everywhere (map generation, geocoding, the
+calendar feed and the weekly report) and the entry is single-day. The weekly report treats an
+in-progress multi-day event as this week. Unlocated entries stay off the map and appear in the list and
+calendar feed only. The app's own normalising and 7-day window below still apply at runtime.
 
 Each item is normalized via `normalizeEventLocations(data, nowMs)` (`js/normalize.js`) to:
 

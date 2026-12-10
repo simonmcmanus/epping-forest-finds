@@ -104,7 +104,12 @@ def event_findings(entries, as_of, horizon_days=EVENT_HORIZON_DAYS, this_week_da
             continue
         days_out = (event_date - as_of).days
         # A multi-day event (optional inclusive `endDate`) still running today counts as today.
-        end_date = _parse_partial_date(e.get("endDate")) if e.get("endDate") else None
+        end_date = None
+        if e.get("endDate"):
+            try:
+                end_date = _parse_partial_date(e["endDate"])
+            except ValueError:
+                end_date = None  # malformed endDate is treated as absent
         if days_out < 0 and end_date and end_date >= as_of:
             days_out = 0
         if days_out < 0 or days_out > horizon_days:

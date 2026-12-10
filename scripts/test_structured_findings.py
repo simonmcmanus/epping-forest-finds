@@ -172,6 +172,18 @@ class EventFindingsTests(unittest.TestCase):
         )
         self.assertEqual(findings, [])
 
+    def test_malformed_end_date_is_ignored(self):
+        for bad in ["soon", "2026-10-12T10:00", "2026-13-01"]:
+            with self.subTest(endDate=bad):
+                future = event_findings(
+                    [self._event(date="2026-10-12", endDate=bad)], date(2026, 10, 10)
+                )
+                self.assertEqual(len(future), 1)
+                past = event_findings(
+                    [self._event(date="2026-10-08", endDate=bad)], date(2026, 10, 10)
+                )
+                self.assertEqual(past, [])
+
 
 if __name__ == "__main__":
     unittest.main()

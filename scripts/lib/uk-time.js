@@ -48,7 +48,8 @@ function nextDate(dateString) {
 function lastDay(entry) {
   const end = entry && entry.endDate;
   if (typeof end !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(end)) return entry.date;
-  if (new Date(`${end}T00:00:00Z`).toISOString().slice(0, 10) !== end) return entry.date;
+  const ms = new Date(`${end}T00:00:00Z`).getTime();
+  if (Number.isNaN(ms) || new Date(ms).toISOString().slice(0, 10) !== end) return entry.date;
   return end >= entry.date ? end : entry.date;
 }
 
