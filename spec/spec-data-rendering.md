@@ -1676,7 +1676,7 @@ The full routing model — the URL for each screen, history entries, back/forwar
     (owner design review):** the band has no side padding, so it is the full sheet width; the icon row is inset 8px each side (the fold is 36px with a 44px hit area). The fold is a fixed
     `--rail-fold-w: 36px` (the same in `.rail-strip`, `.rail-ghost` and `.nearby-skel-strip`) and the seven group
     cells (`flex: 1 1 0`, `min-width: 38px`) share the rest. **Deviation from the 44px-wide target:** at a 340px sheet
-    each cell is about 42.3px wide (never below 40px); from about 352px up cells are 44px or more. Narrower than
+    each cell is about 41.1px wide ((sheet - 52) / 7, from the 8px insets and the 36px fold; never below 40px); cells reach 44px at about a 360px sheet. Narrower than
     7 x 38 + 36 = 302px, at 200% zoom or with large text the row wraps (`flex-wrap`) rather than clipping or scrolling
     sideways, the fold staying last in the DOM. **Group icons:** no ring; the glyph is the hero (80% of the disc, the same size on and off,
     `.rail-ico-disc` = `clamp(36px, 100% - 4px, 48px)`, so about 37px at a 340px sheet, 41px at 390 and 48px at 430, at least 4px apart at 390 and 2px at 340).
@@ -1712,7 +1712,7 @@ The full routing model — the URL for each screen, history entries, back/forwar
     hears the change after a toggle; the icon badges and their accessible names ("Nature: 2 of 3 categories shown")
     are unchanged. The static page renders the same hidden node. The group icons carry no `title` (a `title` becomes the accessible description, and a hold hint there is one a keyboard or screen-reader user cannot act on); the hold is a pointer gesture. The head's 36px row holds the title (`--tile-name-size`, name at weight 600, 20px icon) and close
     only, and the close button ("Close Nature categories"): a `--accent-soft` circle (`max(28px, 1.75rem)`, so it grows with the text) with a 44px hit area (an
-    `::after` reaching 8px past it), tucked 4px into the card's padding so it sits about evenly (4px) from the card's top and right edges. **Overlap rule:** where a chip sits directly under the close button their hit areas overlap by a few pixels, and the close button wins (`z-index: 1`), so it keeps its full 44px; the chip loses only the top few pixels of its own 46px hit area there. The card is quiet: `--surface-soft` with a 1px `--border-soft` border,
+    `::after` anchored to the head's top-right, so it starts at the head's top edge and stays inside the card: it never reaches the strip above, so the fold and the seventh icon keep their full bottom edge), tucked 4px into the card's padding so it sits about evenly (4px) from the card's top and right edges. **Overlap rule:** where a chip sits directly under the close button their hit areas overlap by a few pixels, and the close button wins (`z-index: 1`), so it keeps its full 44px; the chip loses only the top few pixels of its own 46px hit area there. The card is quiet: `--surface-soft` with a 1px `--border-soft` border,
     `--tile-radius` corners and no shadow or gold edge (`--rail-card-edge` is gone), sitting flush under the strip with 8px
     side margins (the card's padding is 7px plus its 1px border, so its title and chips start exactly where the list cards do) and 6px below. The rail's colours are existing tokens (`--ink`, `--muted`, `--accent-soft`,
     `--forest`, `--tree`); off chip borders (`--muted` on `--panel`) are above 3:1. Below it one chip (`button.rail-chip`, `aria-pressed`, `data-rail-sub`) per subcategory, each with

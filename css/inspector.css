@@ -1847,7 +1847,7 @@ textarea.report-textarea {
 /* A 28px visual circle (1.75rem, so it grows with the text size) with a 44px hit area (the ::after). The static page's placeholder takes the same box. */
 .rail-peek-x,
 .rail-peek-x.rail-ph {
-  position: relative;
+  position: static;
   flex: none;
   width: max(28px, 1.75rem);
   height: max(28px, 1.75rem);
@@ -1864,10 +1864,15 @@ textarea.report-textarea {
   cursor: pointer;
 }
 
+/* The hit area is anchored to the head (the button is not positioned), so it starts at the head's top edge, never above the
+   card, and reaches 7px right (the card's padding) so it stays inside the card. */
 .rail-peek-x::after {
   content: "";
   position: absolute;
-  inset: -8px;
+  top: 0;
+  right: -7px;
+  width: 44px;
+  height: 44px;
 }
 
 .rail-peek-chips {

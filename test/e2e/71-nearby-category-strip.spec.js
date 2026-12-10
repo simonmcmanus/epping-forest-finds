@@ -164,7 +164,7 @@ test.describe("Nearby category strip", () => {
       expect(target.top, "icons and chevron share one row").toBeCloseTo(all[0].top, 0);
     }
     // The documented deviation from the 44px-wide target (spec-data-rendering.md): icons at least 40px wide
-    // (about 42px at this width), the fold a fixed 36px, evenly shrunk, no overlap.
+    // (about 41px at this width), the fold a fixed 36px, evenly shrunk, no overlap.
     for (const icon of layout.icons) expect(icon.width).toBeGreaterThanOrEqual(38);
     expect(layout.fold.width).toBeCloseTo(36, 0);
     expect(Math.max(...layout.icons.map((i) => i.width)) - Math.min(...layout.icons.map((i) => i.width)), "icons share the width evenly").toBeLessThan(1);
@@ -253,12 +253,42 @@ test.describe("Nearby category strip", () => {
       const visual = el.querySelector(".rail-ico-disc") || el;
       const v = visual.getBoundingClientRect();
       const mid = v.top + v.height / 2;
-      return [mid - 20, mid + 20].every((y) => { const hit = document.elementFromPoint(x, y); return hit && (el === hit || el.contains(hit)); });
+      const cardTop = el.matches(".rail-peek-x") ? el.closest(".rail-peek").getBoundingClientRect().top : -Infinity;
+      // The close button's hit area stays inside the card, so its upward probe stops one pixel below the card's top edge.
+      return [Math.max(mid - 20, cardTop + 1), mid + 20].every((y) => { const hit = document.elementFromPoint(x, y); return hit && (el === hit || el.contains(hit)); });
     }), selector);
     for (const selector of ["#inspectorBody .rail-ico", "#inspectorBody .rail-fold", "#inspectorBody .rail-chip", "#inspectorBody .rail-peek-x"]) {
       const results = await hitsAbove(selector);
       expect(results.length, selector).toBeGreaterThan(0);
       expect(results.every(Boolean), `${selector} is hit above and below its visual centre`).toBe(true);
+    }
+  });
+
+  test("with the card open the close button's hit area stays inside the card: the fold and every icon cell win their own taps, at 340px and at 200% text", async ({ page }) => {
+    for (const bigText of [false, true]) {
+      await page.setViewportSize({ width: 360, height: 800 });
+      if (bigText) await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
+      if (!(await card(page).count())) await icon(page, "food").click();
+      await expect(card(page)).toBeVisible();
+      await waitForUiToSettle(page);
+      const misses = await page.evaluate(() => {
+        const cardTop = document.querySelector("#inspectorBody .rail-peek:not([hidden])").getBoundingClientRect().top;
+        const cells = Array.from(document.querySelectorAll("#inspectorBody .rail-strip .rail-ico, #inspectorBody .rail-strip .rail-fold"));
+        const bad = [];
+        for (const cell of cells) {
+          const r = cell.getBoundingClientRect();
+          const x = r.left + r.width / 2;
+          const bottom = Math.min(r.bottom, cardTop) - 1; // the last pixel row above the card
+          const points = [[x, r.top + r.height / 2], [x, bottom], [r.left + 1, bottom], [r.right - 1, bottom]];
+          for (const [px, py] of points) {
+            const hit = document.elementFromPoint(px, py);
+            if (!hit || hit.closest(".rail-ico, .rail-fold") !== cell) bad.push(`${cell.className} at ${Math.round(px)},${Math.round(py)} hit ${hit && hit.className}`);
+          }
+        }
+        return { count: cells.length, bad };
+      });
+      expect(misses.count).toBe(8);
+      expect(misses.bad, bigText ? "200% text" : "default text").toEqual([]);
     }
   });
 
@@ -343,7 +373,9 @@ test.describe("Nearby category strip", () => {
       const c = document.querySelector("#inspectorBody .rail-peek").getBoundingClientRect();
       const x = document.querySelector("#inspectorBody .rail-peek-x").getBoundingClientRect();
       const probe = (dx, dy) => { const e = document.elementFromPoint(x.left + x.width / 2 + dx, x.top + x.height / 2 + dy); return Boolean(e && e.closest(".rail-peek-x")); };
-      return { top: x.top - c.top, right: c.right - x.right, hit: probe(0, 21) && probe(0, -21) && probe(21, 0) && probe(-21, 0) };
+      const up = Math.min(21, x.top + x.height / 2 - c.top - 1); // the hit area stays inside the card
+      const right = Math.min(21, c.right - (x.left + x.width / 2) - 2); // inside the card's border
+      return { top: x.top - c.top, right: c.right - x.right, hit: probe(0, 21) && probe(0, -up) && probe(right, 0) && probe(-21, 0) };
     });
     expect(Math.abs(m.top - m.right), "even from the top and the right").toBeLessThanOrEqual(3);
     expect(m.hit, "a point just beyond the circle in every direction still hits the button").toBe(true);
@@ -353,9 +385,11 @@ test.describe("Nearby category strip", () => {
       const cx = r.left + r.width / 2;
       const cy = r.top + r.height / 2;
       const hits = (px, py) => { const e = document.elementFromPoint(px, py); return Boolean(e && e.closest(".rail-peek-x")); };
-      // The whole 44px box: corners just inside and the middle of each side.
+      // The 44px box, clipped at the card's top edge: corners just inside and the middle of each side.
       const half = 22 - 1;
-      return [[-half, -half], [half, -half], [-half, half], [half, half], [0, half], [0, -half], [half, 0], [-half, 0]].map(([dx, dy]) => hits(cx + dx, cy + dy));
+      const right = Math.min(half, document.querySelector("#inspectorBody .rail-peek").getBoundingClientRect().right - cx - 2);
+      const up = Math.min(half, cy - document.querySelector("#inspectorBody .rail-peek").getBoundingClientRect().top - 1);
+      return [[-half, -up], [right, -up], [-half, half], [right, half], [0, half], [0, -up], [right, 0], [-half, 0]].map(([dx, dy]) => hits(cx + dx, cy + dy));
     });
     expect(box.every(Boolean), "every point of the close button's hit box hits it, even where a chip sits under it").toBe(true);
     const chip0 = await page.evaluate(() => {
