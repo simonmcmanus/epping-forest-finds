@@ -190,3 +190,18 @@ test("a HEAD request is accepted and other methods are refused", async () => {
   assert.strictEqual(res.statusCode, 405);
   assert.strictEqual(res.headers.Allow, "GET, HEAD");
 });
+
+test("a multi-day all-day entry stays in the feed until its end date and spans it", () => {
+  const multi = entry({ date: "2026-12-05", endDate: "2026-12-07" });
+  const text = feed([multi], Date.parse("2026-12-06T12:00:00Z"));
+  assert.match(text, /DTSTART;VALUE=DATE:20261205\r\n/);
+  assert.match(text, /DTEND;VALUE=DATE:20261208\r\n/);
+  assert.ok(!feed([multi], Date.parse("2026-12-08T12:00:00Z")).includes("BEGIN:VEVENT"));
+});
+
+test("a multi-day timed entry ends at midnight after its end date; a bad end date is ignored", () => {
+  const text = feed([entry({ date: "2026-12-05", endDate: "2026-12-07", startTime: "10:00" })]);
+  assert.match(text, /DTSTART:20261205T100000Z\r\nDTEND:20261208T000000Z\r\n/);
+  const bad = feed([entry({ date: "2026-12-05", endDate: "2026-12-01", startTime: "10:00" })]);
+  assert.match(bad, /DTEND:20261205T110000Z\r\n/);
+});

@@ -41,4 +41,15 @@ function nextDate(dateString) {
   return new Date(Date.UTC(y, mo - 1, d + 1)).toISOString().slice(0, 10);
 }
 
-module.exports = { ukDate, londonWallTimeToUtc, nextDate, TZ };
+/**
+ * Last day (inclusive, YYYY-MM-DD) an entry runs. `endDate` is optional; a missing, malformed or
+ * earlier-than-`date` value is ignored and the entry is single-day.
+ */
+function lastDay(entry) {
+  const end = entry && entry.endDate;
+  if (typeof end !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(end)) return entry.date;
+  if (new Date(`${end}T00:00:00Z`).toISOString().slice(0, 10) !== end) return entry.date;
+  return end >= entry.date ? end : entry.date;
+}
+
+module.exports = { ukDate, londonWallTimeToUtc, nextDate, lastDay, TZ };
