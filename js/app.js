@@ -1017,6 +1017,8 @@ async function boot() {
           applySelectionFromHash(false);
         }
         setLoadStep("location", "done");
+        // The fix just framed the map for the sheet as it now stands, so no refit is owed.
+        nearbyRefitOwedFromHeight = null;
         updateFarFromForest(latitude, longitude);
         ensureLocationWatch();
 
@@ -7789,6 +7791,8 @@ function findCowByKey(key) {
 // while it waits rather than appearing only once a fix lands (setLocationRequestPending).
 function setLocationRequestPending(pending) {
   locationRequestPending = pending;
+  // A new request owes nothing from an earlier card answer: it frames the map itself.
+  if (pending) nearbyRefitOwedFromHeight = null;
   // An open Settings location row shows "finding you…" the moment a request starts and goes back to
   // its button or note when one fails, whichever code started or ended the request.
   if (typeof syncSettingsLocationRow === "function") syncSettingsLocationRow();

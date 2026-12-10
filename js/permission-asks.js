@@ -127,8 +127,9 @@ function refitNearbyIfSheetHeightChanged(heightBefore) {
 }
 
 // The sheet height the map was last framed for, when the first-run card was answered while a position request was
-// out and so did not refit at hide. Boot's reveal frames a fix that arrives; when that request ends without one
-// (an error or a timeout), boot hands the refit back through refitNearbyOwedAfterLocationRequest().
+// out and so did not refit at hide. Boot's reveal frames a fix that arrives; when boot's own request ends without one
+// (an error or a timeout), boot makes the refit through refitNearbyOwedAfterLocationRequest(). Cleared when a fix
+// is applied or a new request starts.
 let nearbyRefitOwedFromHeight = null;
 
 function refitNearbyOwedAfterLocationRequest() {
