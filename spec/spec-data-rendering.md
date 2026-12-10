@@ -1884,7 +1884,13 @@ The full routing model — the URL for each screen, history entries, back/forwar
     staggered in about 25ms each; closing reverses. Switching groups while open slides the chips (and title)
     sideways in the direction of the new icon while the card's height morphs by the difference. The indicator
     slides between icons and the count digits tick (old out, new in). The list below moves with the card as one
-    continuous move, in the same duration and easing: layout is claimed at once and the rail is clipped back to
+    continuous move, in the same duration and easing (the card and the list share one curve per move). Opening is a
+    gentle spring (360ms, `cubic-bezier(0.34, 1.25, 0.64, 1)`, `RAIL_OPEN_EASE`): the list overshoots its rest by
+    a few percent (never more than a tenth of the move) and settles, leaving at most a brief gap below the card and
+    never an overlap at rest. Closing is 240ms on the standard curve (`cubic-bezier(0.4, 0, 0.2, 1)`,
+    `RAIL_CLOSE_EASE`), not a hard ease-out, so it is not front-loaded into a snap followed by a sub-pixel creep, and
+    it ends exactly on the resting layout (the card's `finish()` hides it after the clip has already reached the
+    end). Switching groups keeps `RAIL_EASE`. Layout is claimed at once and the rail is clipped back to
     the card's visible extent (`clip-path`) while everything after the rail rides a `translateY`
     by the height difference, so only transform, opacity and clip-path run per frame. A move interrupted by
     another tap (rapid taps, open then switch, open then close) starts from the current visual extent and
@@ -1892,7 +1898,7 @@ The full routing model — the URL for each screen, history entries, back/forwar
     card appears and disappears at once (a short opacity fade only), the list does not move and the indicator
     only fades.
   - **Fold motion.** Folding and unfolding (`syncRailFold()`, js/inspector.js) use the card's technique and
-    easing (320ms): layout is final at once; the rail's `clip-path` is animated back to the visible extent while
+    easing (320ms, the closing curve `RAIL_CLOSE_EASE`): layout is final at once; the rail's `clip-path` is animated back to the visible extent while
     everything after the rail rides a `translateY` by the same amount. The icon row and the bar are one row, so only an
     open card (and any wrapped second row) joins or leaves the layout: a folding move keeps the card laid out
     (`display: block`) until it ends and fades it; the icons leave as a copy (`.rail-ghost`) laid over the bar and

@@ -1055,22 +1055,22 @@ test.describe("Nearby category strip motion", () => {
   }
 
   /** A glide is continuous when the list rides the rail's move in every frame the rail is moving, and never goes against it. */
-  function expectGlide(samples, direction) {
+  function expectGlide(samples, direction, { overshoot = 0 } = {}) {
     const start = samples[0].top;
     const end = samples[samples.length - 1].top;
     expect(direction * (end - start), "the move made or took room").toBeGreaterThan(30);
     expect(samples.some((sample) => sample.moving), "the rail's move was seen running").toBe(true);
     samples.forEach((sample, i) => {
       if (sample.moving) expect(sample.riding, `frame ${i}: every node after the rail is carried by the rail's move, not parked at its end (${sample.detail})`).toBe(true);
-      if (i > 0) expect(direction * (sample.top - samples[i - 1].top), `frame ${i} never moves against the move`).toBeGreaterThanOrEqual(-0.5);
-      expect(direction * (sample.top - end), `frame ${i} does not overshoot the end`).toBeLessThanOrEqual(0.5);
+      if (i > 0) expect(direction * (sample.top - samples[i - 1].top), `frame ${i} never moves against the move`).toBeGreaterThanOrEqual(overshoot ? -overshoot * Math.abs(end - start) : -0.5);
+      expect(direction * (sample.top - end), `frame ${i} does not overshoot the end by more than the spring allows`).toBeLessThanOrEqual(0.5 + overshoot * Math.abs(end - start));
     });
   }
 
   test("opening a card moves the list down in one continuous glide, never in a step", async ({ page }) => {
     const tops = await sampleListTop(page, () => icon(page, "food").click());
     expect(tops[tops.length - 1].top - tops[0].top, "the card made room").toBeGreaterThan(80);
-    expectGlide(tops, 1);
+    expectGlide(tops, 1, { overshoot: 0.1 });
   });
 
   test("closing a card moves everything back up in one continuous glide", async ({ page }) => {
@@ -1080,6 +1080,52 @@ test.describe("Nearby category strip motion", () => {
     expect(tops[0].top - tops[tops.length - 1].top).toBeGreaterThan(80);
     expectGlide(tops, -1);
     await expect(card(page)).toHaveCount(0);
+  });
+
+  test("closing a card eases out smoothly: it is not front-loaded into a snap and its last frame lands without a jump", async ({ page }) => {
+    await icon(page, "food").click();
+    await waitForUiToSettle(page);
+    // Each frame: how far through the move the rail's own clock is, and how far through the distance the list is.
+    await page.evaluate(() => {
+      const list = document.querySelector("#inspectorBody .nearest-list");
+      const nav = document.querySelector("#inspectorBody .filter-rail");
+      window.__run = { top: [list.getBoundingClientRect().top], clock: [0], on: true };
+      const tick = () => {
+        const anim = nav.getAnimations().find((a) => a.effect && a.effect.getKeyframes().some((f) => f.clipPath));
+        window.__run.top.push(list.getBoundingClientRect().top);
+        window.__run.clock.push(anim ? anim.currentTime / anim.effect.getTiming().duration : 1);
+        if (window.__run.on) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    await icon(page, "food").click();
+    await page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length === 0);
+    await waitForFrames(page, 3);
+    const { top, clock } = await page.evaluate(() => { window.__run.on = false; return window.__run; });
+    const start = top[0];
+    const end = top[top.length - 1];
+    const distance = start - end;
+    expect(distance, "the card gave its room back").toBeGreaterThan(0);
+    const done = top.map((t) => (start - t) / distance);
+    const halfway = done.filter((_, i) => clock[i] >= 0.5 && clock[i] < 1)[0];
+    // A hard ease-out has already covered nearly all of the way by half time and then creeps, which reads as a snap and a stall.
+    expect(halfway, "share of the distance covered at half time").toBeLessThanOrEqual(0.9);
+    const steps = top.slice(1).map((t, i) => Math.abs(t - top[i]));
+    expect(steps[steps.length - 1], "the final frame arrives, it does not jump").toBeLessThanOrEqual(distance / 50);
+    await expect(card(page)).toHaveCount(0);
+  });
+
+  test("opening a card overshoots its rest by a few percent and settles on it, never leaving a gap or overlapping the list at rest", async ({ page }) => {
+    const tops = await sampleListTop(page, () => icon(page, "food").click());
+    const rest = tops[tops.length - 1].top;
+    const distance = rest - tops[0].top;
+    const peak = Math.max(...tops.map((sample) => sample.top));
+    expect(peak - rest, "it overshoots the rest").toBeGreaterThan(distance / 200);
+    expect(peak - rest, "by a few percent only").toBeLessThanOrEqual(distance / 10);
+    const after = tops.slice(tops.findIndex((sample) => sample.top === peak));
+    after.forEach((sample, i) => { if (i > 0) expect(sample.top, "after the peak it only settles back").toBeLessThanOrEqual(after[i - 1].top + distance / 200); });
+    await expect(card(page)).toBeVisible();
+    expect(await page.evaluate(() => getComputedStyle(document.querySelector("#inspectorBody .nearest-list")).transform), "at rest nothing is translated").toBe("none");
   });
 
   test("switching groups morphs the card height by the difference instead of snapping", async ({ page }) => {

@@ -1121,8 +1121,12 @@ function patchOverviewBody(html, keep = null, { motion = true } = {}) {
 // everything after the rail rides a translateY by the same amount, with the same duration and
 // easing, so the whole sheet moves as one piece. Only transform, opacity and clip-path run per frame.
 const RAIL_EASE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
-const RAIL_OPEN_MS = 300;
-const RAIL_CLOSE_MS = 220;
+// Closing and folding use the standard curve (gentle start, soft landing: no hard stop on a sub-pixel tail). Opening
+// is a gentle spring: it overshoots its rest by a few percent and settles. The card and the list share one curve per move.
+const RAIL_CLOSE_EASE = "cubic-bezier(0.4, 0, 0.2, 1)";
+const RAIL_OPEN_EASE = "cubic-bezier(0.34, 1.25, 0.64, 1)";
+const RAIL_OPEN_MS = 360;
+const RAIL_CLOSE_MS = 240;
 const RAIL_SWITCH_MS = 280;
 const RAIL_FOLD_MS = 320;
 const RAIL_STAGGER_MS = 25;
@@ -1407,7 +1411,7 @@ function syncRailPeek(nav, fresh, { animate, read = null }) {
   const hold = Math.max(natural, from);
   if (hold > natural) wrap.style.minHeight = `${hold}px`;
   const duration = opening ? RAIL_OPEN_MS : closing ? RAIL_CLOSE_MS : RAIL_SWITCH_MS;
-  const timing = { duration, easing: RAIL_EASE, fill: "both" };
+  const timing = { duration, easing: opening ? RAIL_OPEN_EASE : closing ? RAIL_CLOSE_EASE : RAIL_EASE, fill: "both" };
 
   const x0 = hold - from + carryHidden;
   const x1 = hold - target;
@@ -1567,7 +1571,7 @@ function syncRailFold(nav, fresh, { animate }) {
     wrap.style.display = "block";
     strip.appendChild(ghost);
   }
-  const timing = { duration: RAIL_FOLD_MS, easing: RAIL_EASE, fill: "both" };
+  const timing = { duration: RAIL_FOLD_MS, easing: RAIL_CLOSE_EASE, fill: "both" };
   const x0 = hold - from;
   const x1 = hold - natural;
   const anims = [];
