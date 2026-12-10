@@ -91,7 +91,7 @@ case "$2" in
 esac
 `;
 
-const ok = name => ({name, status: 'completed', conclusion: 'success'});
+const ok = name => ({name, app: {slug: 'github-actions'}, status: 'completed', conclusion: 'success'});
 const E2E = ['desktop', 'mobile'].flatMap(p => [1, 2, 3, 4, 5].map(s => `E2E tests (${p}, shard ${s})`));
 const GREEN = ['Unit tests', 'Visual snapshots (desktop + mobile)', ...E2E].map(ok);
 // The gate is open: one required check missing, one E2E shard red.
@@ -213,4 +213,11 @@ test('a PR that is already a draft or closed is left alone without reading check
     assert.equal(res.graphql.length, 0);
     assert.equal(res.comments.length, 0);
   }
+});
+
+test('the guard reads every check-run attempt (filter=all) so a pending re-run is not hidden', () => {
+  const res = runStep({runs: GREEN});
+  assert.equal(res.status, 0, res.stderr);
+  assert.equal(res.checkRunReads.length, 1);
+  assert.match(res.checkRunReads[0].args[1], /[?&]filter=all(&|$)/);
 });
