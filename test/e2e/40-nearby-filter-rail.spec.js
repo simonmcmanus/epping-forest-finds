@@ -65,7 +65,7 @@ test.describe("Nearby filter rail", () => {
     });
     const mobile = testInfo.project.name === "mobile";
     expect(m.icon).toBeGreaterThanOrEqual(44);
-    expect(m.rail, "rail band height: just the strip row").toBeLessThanOrEqual(58); // 48px disc + 4px padding each side + the two rules on a wide sheet
+    expect(m.rail, "rail band height: just the strip row").toBeLessThanOrEqual(66); // 48px disc + 8px padding each side + the two rules on a wide sheet
     expect(m.title, "title section height").toBeLessThanOrEqual(mobile ? 82 : 88);
     expect(m.gap, "gap between rail and list").toBeLessThanOrEqual(9);
   });

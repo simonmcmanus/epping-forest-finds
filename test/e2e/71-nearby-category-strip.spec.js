@@ -806,7 +806,9 @@ test.describe("Nearby category strip", () => {
       const groups = await page.locator("#inspectorBody .rail-ico").evaluateAll((els) => els.map((el) => el.dataset.railKey));
       const measure = () => page.evaluate(() => {
         const peek = document.querySelector("#inspectorBody .rail-peek:not([hidden])");
-        const box = (el) => { const r = el.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; };
+        // Measured from the card's own corner: a tap on a chip that is near the sheet's bottom edge scrolls the sheet to bring it into view, which moves the card and every chip together.
+        const origin = peek.getBoundingClientRect();
+        const box = (el) => { const r = el.getBoundingClientRect(); return [r.x - origin.x, r.y - origin.y, r.width, r.height]; };
         return { card: peek.getBoundingClientRect().height, chips: Array.from(peek.querySelectorAll(".rail-chip")).map((el) => [el.dataset.railSub, ...box(el)]) };
       });
       const same = (a, b, what) => {
