@@ -143,6 +143,13 @@ test.describe("Nearby filter rail", () => {
     expect(await page.evaluate(() => state.overviewFilters.join())).toBe("trees,cows,ponds_streams");
   });
 
+  test("a category change is announced through the screen-reader status with its result count", async ({ page }) => {
+    await showAll(page);
+    await pill(page, "nature").click();
+    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+    await expect(page.locator("#inspectorStatus")).toHaveText(/nearby: \d+ results?$/i, { timeout: 5000 });
+  });
+
   test("All nearby restores every category and returns to the top-level rail", async ({ page }) => {
     await showAll(page);
     await pill(page, "nature").click();

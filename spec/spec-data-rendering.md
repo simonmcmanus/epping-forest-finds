@@ -1731,6 +1731,13 @@ The full routing model — the URL for each screen, history entries, back/forwar
   landing, a shared `?show=` link) is `filterRailHtml()` (js/app.js), prepended by
   `overviewNearestHtml()` to every return path, empty states included. It replaces the old
   `/nearby/<slug>/` breadcrumb chips.
+  The one empty state that points at the rail reads "Choose a category above to list nearby items.".
+  After a category change `announceNearbyResultStatus()` (js/nav.js) says the Nearby result count (or the
+  empty-state text) through the screen-reader status `#inspectorStatus` once the list settles; GPS
+  refreshes of an unchanged list are silent. A boot load error in the inspector body is announced too.
+  The first-visit Map setup invite's arrow leans toward the rail on desktop, where the rail is in the
+  inspector column beside the card; on mobile it points straight down. The Nearby cue row (`is-cue`)
+  keeps a 1px gold edge.
   The pills sit vertically centred in the rail band: the rail pulls up over the body's top padding so
   the space above and below the row is equal. The rail keeps the panel colour.
   - **Layout.** A sticky row of sideways-scrolling category pills. Pills are `button`s with `aria-pressed`; the row is a `nav` labelled

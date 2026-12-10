@@ -4079,9 +4079,42 @@ function announceInspectorStatus(text, delay = 250) {
   _inspectorStatusTimer = setTimeout(() => { if (el.textContent !== (text || "")) el.textContent = text || ""; }, delay);
 }
 
+// After a filter change: say how many Nearby results the new filters give, or the empty-state text. Read from the
+// rendered list once it has settled (a skeleton hold can defer it), and only on a filter change, so GPS refreshes
+// of an unchanged list stay silent (announceInspectorStatus also drops text identical to the last message).
+let _nearbyResultStatusTimer = null;
+function announceNearbyResultStatus(delay = 700) {
+  clearTimeout(_nearbyResultStatusTimer);
+  _nearbyResultStatusTimer = setTimeout(() => {
+    const body = document.getElementById("inspectorBody");
+    if (!body) return;
+    const empty = body.querySelector(".nearby-category-results p.empty, :scope > p.empty");
+    const heading = body.querySelector("#nearbyResultsHeading");
+    const label = heading ? heading.textContent.trim() : "Nearby";
+    if (empty) { announceInspectorStatus(`${label}: ${empty.textContent.trim()}`, 0); return; }
+    const count = body.querySelectorAll(".nearest-list .nearest-item").length;
+    if (!count) return;
+    announceInspectorStatus(`${label}: ${count} ${count === 1 ? "result" : "results"}`, 0);
+  }, delay);
+}
+if (typeof globalThis !== "undefined") globalThis.announceNearbyResultStatus = announceNearbyResultStatus;
+
+// A load error replaces the whole inspector body with a single message; read it out once.
+function watchInspectorBodyForError() {
+  const body = document.getElementById("inspectorBody");
+  if (!body || typeof MutationObserver === "undefined") return;
+  new MutationObserver(() => {
+    const only = body.children.length === 1 ? body.firstElementChild : null;
+    if (only && only.matches("p.empty") && /could not|couldn't/i.test(only.textContent)) {
+      announceInspectorStatus(only.textContent.trim(), 250);
+    }
+  }).observe(body, { childList: true });
+}
+
 function watchInspectorHeadingForStatus() {
   const title = document.getElementById("inspectorTitle");
   if (!title || typeof MutationObserver === "undefined") return;
   new MutationObserver(() => announceInspectorStatus(title.textContent.trim()))
     .observe(title, { childList: true, characterData: true, subtree: true });
+  watchInspectorBodyForError();
 }
