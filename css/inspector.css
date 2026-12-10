@@ -1873,7 +1873,6 @@ textarea.report-textarea {
 .rail-chip {
   /* Every chip looks the same on or off: white, ink text, full-colour icon, a soft outline (3:1 against the card, as a
      UI boundary). Only the circle at the start says which are shown. */
-  --chip-outline: #8a8e94;
   display: inline-flex;
   align-items: center;
   position: relative;
@@ -2058,8 +2057,7 @@ textarea.report-textarea {
   }
 
   .rail-chip:hover {
-    --chip-outline: #5d6167;
-    border-color: var(--chip-outline);
+    border-color: var(--chip-outline-hover);
   }
 
   .rail-chip.is-on:hover {
