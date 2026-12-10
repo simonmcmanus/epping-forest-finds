@@ -29,10 +29,25 @@ workflow merges a PR. The owner merges by hand.
 
 - `Unit tests`
 - `Visual snapshots (desktop + mobile)`
-- `E2E tests (desktop, shard 1..5)` and `E2E tests (mobile, shard 1..5)`
+- the `E2E tests (<project>, shard <n>)` checks, named from the `ci.yml` e2e job and its matrix
+  (currently desktop and mobile, shards 1..3)
 
-A check with a conclusion other than `success`, or one still missing or pending after the wait, is a
-blocker. Checks not in this list (for example a Netlify deploy preview) do not block.
+The guard reads every check run on the head with `filter=all`. The commit's check runs already span every
+workflow run (check suite) on the head, including the skipped draft run; `filter=all` also keeps re-run
+attempts of a job within one suite, which `filter=latest` would collapse. Only runs from the
+`github-actions` app count for the required jobs, so a same-named run from another app neither satisfies
+nor blocks a check.
+
+A check is green when its newest completed run is `success`, even if the `ready_for_review` CI run started
+a newer attempt that is still pending, so a head already green in an earlier run is not drafted while that
+rerun queues. A newer completed failure or cancellation still blocks, and a pending check with no earlier
+completed success waits as before. A check whose newest completed run is not `success`, or one still
+missing or pending with no earlier success after the wait, is a blocker. Checks not in this list (for
+example a Netlify deploy preview) do not block.
+
+Trade-off: when the head already has a completed green run of a required job, the guard does not wait for
+a newer run of that job started by the ready event. If that newer run later fails, the red check is
+visible on the PR but the guard does not re-draft it, because the guard only runs on `ready_for_review`.
 
 ## Removed
 

@@ -4,7 +4,7 @@
 // and usage analytics share the first-run card's explicit fast path, with separate controls in
 // Settings for changing either choice later.
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForFrames } = require("./helpers");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForFrames, waitForUiToSettle } = require("./helpers");
 
 // Starts every test from a profile that has answered nothing (playwright.config.js pre-answers
 // cookies and usage analytics for every other spec).
@@ -63,6 +63,71 @@ test.describe("first-run onboarding", () => {
     expect(await stored(page, "ff-track-v1")).toBe("1");
     expect(await stored(page, "ff-cookie-consent")).toBe("granted");
     await expect(page.locator("#consentBannerMapSetupArrow")).toBeVisible();
+  });
+
+  test("the first-run card says distances are measured from High Beach until location is answered", async ({ page }) => {
+    await stubLocation(page, { permission: "prompt" });
+    await page.addInitScript(() => {
+      localStorage.removeItem("ff-track-v1");
+      localStorage.removeItem("ff-cookie-consent");
+    });
+    await page.goto("/nearby");
+    const card = page.locator("#consentBanner");
+    await expect(card).toContainText(/measured from High Beach, not from you/i);
+  });
+
+  test("the first-run card copy stays short and leaves the map visible on a 390x844 phone", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await stubLocation(page, { permission: "prompt" });
+    await page.addInitScript(() => {
+      localStorage.removeItem("ff-track-v1");
+      localStorage.removeItem("ff-cookie-consent");
+    });
+    await page.goto("/nearby");
+    const card = page.locator("#consentBanner");
+    await expect(card).toBeVisible();
+    const words = (await card.locator(".consent-banner-copy").innerText()).trim().split(/\s+/).length;
+    expect(words).toBeLessThanOrEqual(50);
+    await waitForFrames(page, 3);
+    // The map is what is left between the bottom of the card and the top of the Nearby sheet.
+    const gap = () => page.evaluate(() => {
+      const cardBottom = document.getElementById("consentBanner").getBoundingClientRect().bottom;
+      const sheetTop = document.querySelector(".inspector").getBoundingClientRect().top;
+      return sheetTop - cardBottom;
+    });
+    await expect.poll(gap).toBeGreaterThan(200);
+  });
+
+  test("the Nearby sheet can still be resized with the grip while the first-run card is up", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await stubLocation(page, { permission: "prompt" });
+    await page.addInitScript(() => {
+      localStorage.removeItem("ff-track-v1");
+      localStorage.removeItem("ff-cookie-consent");
+    });
+    await page.goto("/nearby");
+    await expect(page.locator("#consentBanner")).toBeVisible();
+    const panel = page.locator("#inspector");
+    const grip = page.locator("#inspectorDragHandle");
+    await expect.poll(async () => (await panel.boundingBox()).height).toBeLessThan(330);
+    const before = (await panel.boundingBox()).height;
+    await grip.focus();
+    await page.keyboard.press("End");
+    await expect(grip).toHaveAttribute("aria-valuenow", "85");
+    await expect.poll(async () => (await panel.boundingBox()).height).toBeGreaterThan(before + 150);
+  });
+
+  test("with location blocked in the browser the card says the map is on High Beach and how to unblock", async ({ page }) => {
+    await stubLocation(page, { permission: "denied" });
+    await page.addInitScript(() => {
+      localStorage.removeItem("ff-track-v1");
+      localStorage.removeItem("ff-cookie-consent");
+    });
+    await page.goto("/nearby");
+    const card = page.locator("#consentBanner");
+    await expect(card).toContainText("Help improve the map?");
+    await expect(card).toContainText("High Beach");
+    await expect(card).toContainText("Allow it in your browser's site settings");
   });
 
   test("the combined first-run action leaves the guided setup available", async ({ page }) => {
@@ -378,6 +443,53 @@ test.describe("Settings → Privacy", () => {
     expect(await stored(page, "ff-location-v1")).toBe("granted");
   });
 
+  test("Settings shows a finding-you state, not Off with a Use my location button, while a request is pending", async ({ page }) => {
+    await stubLocation(page, { permission: "prompt", answer: "hang" });
+    await page.addInitScript(() => {
+      localStorage.removeItem("ff-track-v1");
+      localStorage.removeItem("ff-cookie-consent");
+    });
+    await mockCowApi(page);
+    await page.goto("/nearby");
+    await page.locator("#consentBannerAccept").click();
+    await page.locator("#settingsToggle").click();
+    await expect(page.locator("#locationStatus")).toHaveText("finding you…");
+    await expect(page.locator("#settingsLocateButton")).toBeHidden();
+  });
+
+  test("Settings opened during a failing boot request ends with the button back", async ({ page }) => {
+    await page.addInitScript(() => {
+      window.__forestFindsGeolocationStubbed = true;
+      window.__failBoot = null;
+      navigator.geolocation.getCurrentPosition = (success, error) => {
+        window.__failBoot = () => error({ code: 2, message: "unavailable" });
+      };
+      navigator.geolocation.watchPosition = () => 1;
+      navigator.geolocation.clearWatch = () => {};
+      const query = navigator.permissions.query.bind(navigator.permissions);
+      navigator.permissions.query = (d) => (d && d.name === "geolocation" ? Promise.resolve({ state: "granted" }) : query(d));
+    });
+    await page.goto("/settings");
+    await expect(page.locator("#locationStatus")).toHaveText("finding you…");
+    await expect(page.locator("#settingsLocateButton")).toBeHidden();
+    await page.waitForFunction(() => typeof window.__failBoot === "function");
+    await page.evaluate(() => window.__failBoot());
+    await expect(page.locator("#locationStatus")).toHaveText("off");
+    await expect(page.locator("#settingsLocateButton")).toBeVisible();
+  });
+
+  test("tapping Use my location in Settings keeps keyboard focus on the page, not the body", async ({ page }) => {
+    await stubLocation(page, { permission: "prompt", answer: "hang" });
+    await setStored(page, { "ff-location-v1": "declined", "ff-track-v1": "0" });
+    await gotoAndWaitForMap(page, "/settings");
+    await page.locator("#settingsLocateButton").focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#locationStatus")).toHaveText("finding you…");
+    await expect(page.locator("#settingsLocateButton")).toBeHidden();
+    await expect(page.locator("#locationStatusLine")).toBeFocused();
+    await expect(page.locator("#locationStatusLine")).toHaveAttribute("aria-live", "polite");
+  });
+
   test("a refused location request from Settings explains the block and takes the button away", async ({ page }) => {
     await stubLocation(page, { permission: "prompt", answer: "deny" });
     await setStored(page, { "ff-location-v1": "declined", "ff-track-v1": "0" });
@@ -549,3 +661,140 @@ test.describe("compass access before any real location", () => {
   });
 });
 
+test.describe("touch targets on the permission cards", () => {
+  // The first-run consent card and the location invite card are tapped one-handed on a phone, so
+  // every control on them is at least 44px tall, and the card still fits the smallest screens.
+  const MIN_TOUCH = 44;
+  for (const viewport of [{ width: 320, height: 568 }, { width: 360, height: 640 }]) {
+    test.describe(`${viewport.width}x${viewport.height}`, () => {
+      test.use({ viewport });
+      test.beforeEach(async ({ page }) => {
+        await mockCowApi(page);
+      });
+
+      test("the first-run consent card's accept and decline buttons are at least 44px tall", async ({ page }) => {
+        await stubLocation(page, { permission: "prompt" });
+        await gotoAndWaitForMap(page, "/nearby?show=pubs");
+        await expect(page.locator("#consentBanner")).toBeVisible();
+        for (const id of ["#consentBannerAccept", "#consentBannerDecline"]) {
+          const box = await page.locator(id).boundingBox();
+          expect(box.height, id).toBeGreaterThanOrEqual(MIN_TOUCH);
+        }
+        const card = await page.locator("#consentBanner").boundingBox();
+        expect(card.y).toBeGreaterThanOrEqual(0);
+        expect(card.y + card.height).toBeLessThanOrEqual(viewport.height);
+      });
+
+      test("the location invite card's enable and dismiss controls are at least 44px tall", async ({ page }) => {
+        await skipOnboarding(page);
+        await setStored(page, { "ff-track-v1": "0", "ff-location-v1": "declined" });
+        await stubLocation(page, { permission: "prompt" });
+        await gotoAndWaitForMap(page, "/nearby/search");
+        await page.evaluate(() => {
+          els.consentBanner.hidden = true;
+          showLocationInviteBanner("Share your location", { canRequest: true });
+        });
+        await expect(page.locator("#locationInviteBanner")).toBeVisible();
+        for (const id of ["#locationInviteButton", "#locationInviteDismiss"]) {
+          const box = await page.locator(id).boundingBox();
+          expect(box.height, id).toBeGreaterThanOrEqual(MIN_TOUCH);
+        }
+        const card = await page.locator("#locationInviteBanner").boundingBox();
+        expect(card.y + card.height).toBeLessThanOrEqual(viewport.height);
+      });
+    });
+  }
+});
+
+// While the first-run card is up the Nearby sheet is shorter (css/map-ui.css), so the rings are framed
+// for that short sheet. When the card goes and the sheet grows back, the rings are framed again for
+// the taller sheet instead of the outer ones sitting behind it.
+test.describe("Nearby framing when the first-run card closes", () => {
+  test.beforeEach(async ({ page }) => {
+    await mockCowApi(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.addInitScript(() => {
+      localStorage.removeItem("ff-track-v1");
+      localStorage.removeItem("ff-cookie-consent");
+    });
+  });
+
+  const camera = (page) => page.evaluate(() => ({
+    scale: state.viewport.scale,
+    sheetHeight: document.getElementById("inspector").getBoundingClientRect().height,
+  }));
+
+  // What the Nearby ring fit would be for the sheet as it now stands: the camera the map should be at.
+  const freshFitScale = (page) => page.evaluate(() => {
+    const before = { ...state.viewport };
+    ensureOverviewTargetsVisible({ animate: false, force: true });
+    const scale = state.viewport.scale;
+    Object.assign(state.viewport, before);
+    return scale;
+  });
+
+  async function expectFramedForTheSheet(page) {
+    // The sheet grows once nothing but the small map-setup hint (or no card) is up.
+    await expect.poll(async () => (await camera(page)).sheetHeight, { message: "the sheet is back at its full height" }).toBeGreaterThan(330);
+    await waitForUiToSettle(page);
+    const shown = await camera(page);
+    const fresh = await freshFitScale(page);
+    expect(Math.abs(shown.scale / fresh - 1), "the rings are framed for the taller sheet").toBeLessThan(0.02);
+  }
+
+  test("'Not now' then OK leaves the rings framed for the taller sheet", async ({ page }) => {
+    await stubLocation(page, { answer: "deny" });
+    await page.goto("/nearby");
+    const card = page.locator("#consentBanner");
+    await expect(card).toBeVisible();
+    await waitForUiToSettle(page);
+    expect((await camera(page)).sheetHeight, "the card keeps the sheet short").toBeLessThan(330);
+    await card.getByRole("button", { name: "Not now" }).click();
+    await expect(card).toContainText("Location is off");
+    await card.getByRole("button", { name: "OK" }).click();
+    await expectFramedForTheSheet(page);
+  });
+
+  test("Enable location that is refused leaves the rings framed for the taller sheet", async ({ page }) => {
+    await stubLocation(page, { answer: "deny" });
+    await page.goto("/nearby");
+    const card = page.locator("#consentBanner");
+    await expect(card).toBeVisible();
+    await waitForUiToSettle(page);
+    await card.getByRole("button", { name: "Enable location & cookies" }).click();
+    await expect(page.locator("#consentBannerMapSetupArrow")).toBeVisible();
+    await expectFramedForTheSheet(page);
+  });
+
+  test("Enable location that is granted frames the rings for the taller sheet in one camera move", async ({ page }) => {
+    await stubLocation(page, { answer: "grant" });
+    await page.goto("/nearby");
+    const card = page.locator("#consentBanner");
+    await expect(card).toBeVisible();
+    await waitForUiToSettle(page);
+    // Count the camera tweens that actually start from the tap on.
+    await page.evaluate(() => {
+      window.__cameraMoves = 0;
+      const original = window.moveCamera;
+      window.moveCamera = function (...args) {
+        const result = original.apply(this, args);
+        if (result !== "ignored") window.__cameraMoves += 1;
+        return result;
+      };
+    });
+    await card.getByRole("button", { name: "Enable location & cookies" }).click();
+    await expect(page.locator("#consentBannerMapSetupArrow")).toBeVisible();
+    await expectFramedForTheSheet(page);
+    expect(await page.evaluate(() => window.__cameraMoves), "the camera reaches the framing in one move").toBeLessThanOrEqual(1);
+  });
+
+  test("answering only the usage-data ask leaves the rings framed for the taller sheet", async ({ page }) => {
+    await stubLocation(page, { permission: "denied" });
+    await page.goto("/nearby");
+    const card = page.locator("#consentBanner");
+    await expect(card).toContainText("Help improve the map?");
+    await waitForUiToSettle(page);
+    await card.getByRole("button", { name: "No thanks" }).click();
+    await expectFramedForTheSheet(page);
+  });
+});

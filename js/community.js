@@ -1200,18 +1200,24 @@ function communityHighValueInReach(memo, place) {
   return Number.isFinite(lat) && Number.isFinite(lon) && distanceMetres(memo.lat, memo.lon, lat, lon) <= memo.radius;
 }
 
-// What a tree's check card shows: nothing for the first-location adventure (its +10 is the only points figure
-// there) or for a tree this device has reported on; otherwise the tree's high-value kind.
+// What a tree's check card shows: nothing for a tree this device has reported on; otherwise the tree's high-value
+// kind. The first-location adventure tree gets the gold ring and glow too, but never the high-value sentence, stars
+// lead or points chip (its +10 is the only points figure there): see communityCardSentenceKind.
 function communityCardHighValue(target, adventure, local) {
-  if (adventure || (local || communityReadLocal())[target]) return "";
+  if ((local || communityReadLocal())[target]) return "";
   const kind = communityHighValueKindForTarget(target);
   // The check card is for the listed spot; a moved tree's +10 is the reported-spot action beside the facts instead.
   return kind === "moved" ? "" : kind;
 }
 
+// The high-value kind that drives the card's sentence, stars lead and range note: none on the adventure tree.
+function communityCardSentenceKind(adventure, highValue) {
+  return adventure ? "" : highValue;
+}
+
 // With no `place` the answer ignores position (the card). With one (a register tree, or anything with a latitude
-// and longitude) it is the pin and row answer: no cue on the first-location adventure tree, which has a plain card,
-// and "unchecked" only within the walking radius.
+// and longitude) it is the pin and row answer: no cue on the first-location adventure tree's Nearby row or unselected
+// pin (its open card and selected pin are gold, decided elsewhere), and "unchecked" only within the walking radius.
 function communityHighValueKindForTarget(target, place, openCard = false) {
   const memo = communityHighValueMemo;
   if (memo.enabled === null) memo.enabled = communityEnabled();
@@ -1226,7 +1232,7 @@ function communityHighValueKindForTarget(target, place, openCard = false) {
       const active = typeof treeAdventureActiveTarget === "function" ? treeAdventureActiveTarget() : null;
       memo.adventure = active && active.target ? active.target : "";
     }
-    if (memo.adventure === target) return "";
+    if (memo.adventure === target && !openCard) return "";
     // The tree whose card is open is judged like its card, wherever it is: its pin and its gold card agree.
     if (moved) {
       // Judged from the walker's fix to the reported spot, every time (not remembered with the walking-radius answers):
@@ -1474,33 +1480,26 @@ function communityPointsWords(n) {
 // "confirmed") and the walker's tier. Within range ("near") the walking instruction is dropped; otherwise (far,
 // approaching) it states the 10 m rule. The numbers come from COMMUNITY_POINTS and agree with the range note and chip.
 function communityHighValueNote(highValue, tier = "", html = false) {
-  const text = communityHighValueNoteText(highValue, tier);
+  const text = communityHighValueNoteText(highValue);
   return html ? communityStarPointsHtml(escapeHtml(text)) : text;
 }
 
-function communityHighValueNoteText(highValue, tier = "") {
-  const near = tier === "near";
-  const walk = `You can verify it by walking within ${COMMUNITY_NEAR_METRES} m of the tree, which earns you`;
+function communityHighValueNoteText(highValue) {
+  // One short line for every tier: where the walker stands is said by the range line, so this only says what verifying is worth.
   if (highValue === "unchecked") {
-    const first = near ? `Verify it now to earn ${communityPointsWords(COMMUNITY_POINTS.verify)}.` : `${walk} ${communityPointsWords(COMMUNITY_POINTS.verify)}.`;
-    return `This tree has not been verified yet. ${first} Once another user verifies the same thing you will get ${communityPointsWords(communityMaxVerifyPoints())}.`;
+    const [more] = communityPointsWords(communityMaxVerifyPoints()).split(" ");
+    return `Earn ${communityPointsWords(COMMUNITY_POINTS.verify)}. ${more[0].toUpperCase()}${more.slice(1)} once another person confirms.`;
   }
-  if (highValue === "second") {
-    const pay = communityPointsWords(communityVerifyPoints("second"));
-    return near ? `One person has checked this tree. Verify it now to earn ${pay}.` : `One person has checked this tree. ${walk} ${pay}.`;
-  }
-  if (highValue === "confirmed") {
-    const pay = communityPointsWords(communityVerifyPoints("second"));
-    return near ? `This tree has been verified. You can still verify it now to earn ${pay}.` : `This tree has been verified. You can still verify it by walking within ${COMMUNITY_NEAR_METRES} m of the tree, which earns you ${pay}.`;
-  }
+  if (highValue === "second") return `Checked by one person. Earn ${communityPointsWords(communityVerifyPoints("second"))}.`;
+  if (highValue === "confirmed") return `Already verified. You can still earn ${communityPointsWords(communityVerifyPoints("second"))}.`;
   return "";
 }
 
 // Which sentence a tree's card carries: the high-value kind, or "confirmed" for a confirmed tree (it pays but does
 // not glow). Never on the adventure tree or a tree this device has reported on.
 function communityCardNoteKind(target, adventure, local, highValue) {
-  if (highValue) return highValue;
   if (adventure || (local && local[target])) return "";
+  if (highValue) return highValue;
   const entry = communityOverlay.generatedAt > 0 && communityOverlay.entries && communityOverlay.entries[target];
   return entry && entry.s === "confirmed" ? "confirmed" : "";
 }
@@ -1525,8 +1524,8 @@ function communityPointsChipFor(status, rangeState, highValue = "", payout = hig
 function communityRangeNoteText(status, rangeState, adventure, highValue, payout = highValue) {
   if (highValue && !adventure && (!status || status === "VERIFIED")) {
     if (rangeState === "near") return `You're within ${COMMUNITY_NEAR_METRES} m of this tree`;
-    if (rangeState === "far") return `You're more than ${COMMUNITY_NEAR_METRES} m away`;
-    if (rangeState === "none") return `Turn on location to earn ${POINTS_CURRENCY.plural}`;
+    if (rangeState === "far") return ""; // the distance and the walking instruction carry it (communityDistanceHtml)
+    if (rangeState === "none") return `Turn on location. Walk within ${COMMUNITY_NEAR_METRES} m to earn ${POINTS_CURRENCY.plural}.`;
   }
   return communityPointsText(status, rangeState, adventure, highValue, payout);
 }
@@ -1539,11 +1538,17 @@ function communityRangeFor(lat, lon, status) {
 
 function communityRangeNoteHtml(lat, lon, status, adventure = false, highValue = "", payout = highValue) {
   const range = communityRangeFor(lat, lon, status);
+  const key = `${range.state}|${status || ""}|${highValue}|${payout}`;
+  const text = communityRangeNoteText(status, range.state, adventure, highValue, payout);
   // Outside the zone the note also carries the live distance. It is shown while approaching (the card
   // header says it already when the card is quiet) and patched in place on every fix.
   const showsDistance = range.state === "far" || (range.state === "near" && !highValue && Number.isFinite(range.metres));
-  const distance = showsDistance ? `<span class="community-range-distance" data-community-distance="tree">${escapeHtml(communityDistanceText(range.metres, "tree"))}</span>` : "";
-  return `<div class="community-range community-range-${range.state}" data-range-key="${range.state}|${status || ""}|${highValue}|${payout}">${communityIcon(range.state === "near" ? "check" : "locate")}<div><strong>${communityStarPointsHtml(escapeHtml(communityRangeNoteText(status, range.state, adventure, highValue, payout)))}</strong>${distance}</div></div>`;
+  // A high-value far note has no sentence of its own: the distance and the walking line (with the locate icon) are all it holds,
+  // and the quiet row says the same while the card is far, so it is hidden then (css/inspector.css).
+  const walkOnly = range.state === "far" && !text;
+  const distance = showsDistance ? `<span class="community-range-distance" data-community-distance="tree"${walkOnly ? ' data-lines-icon="1"' : ""} data-lines-text="${escapeHtml(communityDistanceText(range.metres, "tree"))}">${communityLinesHtml(communityDistanceText(range.metres, "tree"), walkOnly)}</span>` : "";
+  if (walkOnly) return `<div class="community-range community-range-far community-range-walk" data-range-key="${key}"><div>${distance}</div></div>`;
+  return `<div class="community-range community-range-${range.state}" data-range-key="${key}">${communityIcon(range.state === "near" ? "check" : "locate")}<div><strong>${communityStarPointsHtml(escapeHtml(text))}</strong>${distance}</div></div>`;
 }
 
 // Called with each GPS fix so the note follows the reader as they walk up to the tree. The note is only
@@ -1558,7 +1563,7 @@ function communityUpdateRangeNotes() {
     const lat = Number(section.dataset.lat);
     const lon = Number(section.dataset.lon);
     const status = chosen ? chosen.dataset.status : null;
-    const highValue = communityCardHighValue(section.dataset.communityTarget, section.dataset.adventure === "1", local);
+    const highValue = communityCardSentenceKind(section.dataset.adventure === "1", communityCardHighValue(section.dataset.communityTarget, section.dataset.adventure === "1", local));
     const payout = communityPayoutKind(section.dataset.communityTarget);
     const key = `${communityRangeFor(lat, lon, status).state}|${status || ""}|${highValue}|${payout}`;
     if (note.dataset.rangeKey !== key) note.outerHTML = communityRangeNoteHtml(lat, lon, status, section.dataset.adventure === "1", highValue, payout);
@@ -1620,12 +1625,13 @@ function communitySectionInnerHtml(target, editing, lat, lon, more = false, adve
   const highValue = communityCardHighValue(target, adventureCheck, local ? { [target]: local } : {});
   // The plain verification sentence sits under the Verify action it explains.
   const noteKind = communityCardNoteKind(target, adventureCheck, local ? { [target]: local } : {}, highValue);
+  const sentenceKind = communityCardSentenceKind(adventureCheck, highValue);
   const note = noteKind ? `<p class="community-high-value-note community-verify-note">${communityHighValueNote(noteKind, tier, true)}</p>` : "";
   return `${communityBadgeHtml(remote)}
       ${communityChoiceHtml(primary, chosen === primary.status)}
       ${note}
       ${communityMoreHtml(others.map((c) => communityChoiceHtml(c, chosen === c.status)).join(""), Boolean(local) || more, communityCorrectionHtml(chosen === COMMUNITY_MOVED_CHOICE.status))}
-      ${communityRangeNoteHtml(lat, lon, chosen, adventureCheck, highValue, communityPayoutKind(target))}
+      ${communityRangeNoteHtml(lat, lon, chosen, adventureCheck, sentenceKind, communityPayoutKind(target))}
       <p class="report-note community-status" aria-live="polite"></p>`;
 }
 
@@ -1675,11 +1681,12 @@ function communityInitialTier(target, lat, lon, kind) {
   return communityProximityTier("far", communityMetresTo(lat, lon), kind, communityCurrentFix().ok);
 }
 
-// A tree's distance says why it matters: a check has to be made within COMMUNITY_NEAR_METRES to count.
+// A tree's distance says why it matters: a check has to be made within COMMUNITY_NEAR_METRES to count. Lines are
+// separated by "\n": a far tree gives the distance, then the walking instruction, each on its own line.
 function communityDistanceText(metres, kind = "place") {
   if (!Number.isFinite(metres)) return "";
   if (kind !== "tree") return `${formatDistance(metres)} away`;
-  return metres <= COMMUNITY_NEAR_METRES ? `Within ${COMMUNITY_NEAR_METRES} m. You can verify it now.` : `${formatDistance(metres)} away. Walk within ${COMMUNITY_NEAR_METRES} m to verify.`;
+  return metres <= COMMUNITY_NEAR_METRES ? `Within ${COMMUNITY_NEAR_METRES} m. You can verify it now.` : `${formatDistance(metres)} away\nWalk within ${COMMUNITY_NEAR_METRES} m to verify`;
 }
 
 // The supporting line of the far row. Verifying works from anywhere; only a tree's point needs closeness.
@@ -1690,6 +1697,23 @@ function communityQuietSub(metres, kind = "tree", highValue = "") {
   return Number.isFinite(metres) ? communityDistanceText(metres, "tree") : `Turn on location to earn ${POINTS_CURRENCY.plural}`;
 }
 
+// Text lines as unbroken block lines; the walking line (the second of two) can lead with the locate icon.
+function communityLinesHtml(text, icon = false) {
+  if (!text) return "";
+  const lines = String(text).split("\n");
+  if (lines.length === 1) return escapeHtml(lines[0]); // one sentence wraps as it needs to; only the two-line distance is held unbroken
+  return lines.map((line, i) => (i === 1
+    ? `<span class="community-sub-line community-sub-walk">${icon ? communityIcon("locate") : ""}${escapeHtml(line)}</span>`
+    : `<span class="community-sub-line">${escapeHtml(line)}</span>`)).join("");
+}
+
+// Patch an element's lines in place, rebuilding only when the text changed.
+function communitySetLines(el, text) {
+  if (!el || el.dataset.linesText === text) return;
+  el.dataset.linesText = text;
+  el.innerHTML = communityLinesHtml(text, el.dataset.linesIcon === "1");
+}
+
 // The small chip in the top row that leads to the card while it is lower down.
 function communityPointerSlotHtml(target, kind, tier) {
   const shown = tier === "far" || tier === "approaching";
@@ -1698,9 +1722,9 @@ function communityPointerSlotHtml(target, kind, tier) {
 }
 
 // The row left in the usual slot while the card is promoted: the far row's call to action, pointing up to the card.
-function communityPlaceholderHtml(target, tier, kind = "tree") {
+function communityPlaceholderHtml(target, tier, kind = "tree", adventure = false) {
   const noun = kind === "place" ? "place" : "tree";
-  return `<div class="community-placeholder${tier === "near" ? " is-shown" : ""}" data-placeholder-for="${escapeHtml(target)}"><div class="community-placeholder-inner"><button type="button" class="community-row-btn community-placeholder-btn" data-action="community-goto-check"><span class="community-head-icon">${communityIcon("shield")}</span><span class="community-quiet-copy"><strong class="community-quiet-title">Help check this ${noun}</strong><small>You're at the ${noun}</small></span>${communityIcon("chevron", "community-icon community-quiet-chevron")}</button></div></div>`;
+  return `<div class="community-placeholder${tier === "near" ? " is-shown" : ""}" data-placeholder-for="${escapeHtml(target)}"><div class="community-placeholder-inner"><button type="button" class="community-row-btn community-placeholder-btn" data-action="community-goto-check"><span class="community-head-icon">${communityIcon("shield")}</span><span class="community-quiet-copy"><strong class="community-quiet-title">${adventure ? "A tree worth finding" : `Help check this ${noun}`}</strong><small>You're at the ${noun}</small></span>${communityIcon("chevron", "community-icon community-quiet-chevron")}</button></div></div>`;
 }
 
 // The folded row shows only the most a check could earn, as the gold points chip; the sentence waits for the open card.
@@ -1721,21 +1745,22 @@ function communitySyncHighValueLead(section, highValue, noteKind = highValue) {
     if (highValue) quiet.insertAdjacentHTML("afterbegin", communityHighValueMaxChipHtml(highValue));
   }
   const quietSub = section.querySelector("[data-community-sub]");
-  if (quietSub) quietSub.textContent = communityQuietSub(communityMetresTo(Number(section.dataset.lat), Number(section.dataset.lon)), "tree", highValue);
+  if (quietSub) communitySetLines(quietSub, communityQuietSub(communityMetresTo(Number(section.dataset.lat), Number(section.dataset.lon)), "tree", highValue));
 }
 
-function communityCardHtml({ kind, target, lat, lon, tier, reported, sectionClass = "", attrs = "", title, sub, body, highValue = "" }) {
+function communityCardHtml({ kind, target, lat, lon, tier, reported, sectionClass = "", attrs = "", title, sub, body, highValue = "", ageHtml = "" }) {
   const foldId = `communityFold-${String(target).replace(/[^a-z0-9]/gi, "")}`;
+  const quietSub = communityQuietSub(communityMetresTo(Number(lat), Number(lon)), kind, highValue);
   const tierAttrs = tier ? ` data-tier="${tier}" data-tier-raw="${tier}"` : "";
   return `<section class="community-check${sectionClass}${reported ? " community-check-reported" : ""}"${attrs} data-community-target="${escapeHtml(target)}" data-lat="${escapeHtml(lat)}" data-lon="${escapeHtml(lon)}"${tierAttrs}>
       <button type="button" class="community-row-btn community-quiet-toggle" data-action="community-fold" aria-expanded="false" aria-controls="${foldId}">
         <span class="community-head-icon">${communityIcon("shield")}</span>
-        <span class="community-quiet-copy"><strong class="community-quiet-title">${escapeHtml(title)}</strong><span class="community-quiet-subrow">${communityHighValueMaxChipHtml(highValue)}<small data-community-sub>${escapeHtml(communityQuietSub(communityMetresTo(Number(lat), Number(lon)), kind, highValue))}</small></span></span>
+        <span class="community-quiet-copy"><strong class="community-quiet-title">${escapeHtml(title)}</strong>${ageHtml}<span class="community-quiet-subrow">${communityHighValueMaxChipHtml(highValue)}<small data-community-sub data-lines-text="${escapeHtml(quietSub)}" data-lines-icon="1">${communityLinesHtml(quietSub, true)}</small></span></span>
         ${communityIcon("chevron", "community-icon community-quiet-chevron")}
       </button>
       <div class="community-head${reported ? " community-head-reported" : ""}">
         <span class="community-head-icon">${communityIcon("shield")}</span>
-        <div><span class="community-here-cue">You're at the ${kind === "place" ? "place" : "tree"}</span><h3 class="community-title">${escapeHtml(title)}</h3><p class="community-sub">${escapeHtml(sub)}</p></div>
+        <div><span class="community-here-cue">You're at the ${kind === "place" ? "place" : "tree"}</span><h3 class="community-title">${escapeHtml(title)}</h3>${ageHtml}<p class="community-sub">${escapeHtml(sub)}</p></div>
       </div>
       <div class="community-fold" id="${foldId}"><div class="community-fold-inner"><div class="community-body">${body}</div></div></div>
     </section>`;
@@ -1764,12 +1789,14 @@ function communityCardParts(kind, item) {
   const reported = Boolean(communityReadLocal()[target]);
   const adventure = typeof treeAdventureTargetIsActive === "function" && treeAdventureTargetIsActive(target);
   const highValue = communityCardHighValue(target, adventure, reported ? { [target]: true } : {});
-  return { target, tier, kind, html: communityCardHtml({
+  return { target, tier, kind, adventure, html: communityCardHtml({
     kind, target, lat: item.latitude, lon: item.longitude, tier, reported,
-    highValue,
+    highValue: communityCardSentenceKind(adventure, highValue),
     sectionClass: highValue ? " community-check-high-value" : "",
     attrs: ` data-adventure="${adventure ? "1" : "0"}" data-hv="${highValue}" data-note="${communityCardNoteKind(target, adventure, reported ? { [target]: true } : {}, highValue)}" data-payout="${communityPayoutKind(target)}"`,
-    title: "Help check this tree", sub: "Is it where the map says it is?",
+    // The first-location adventure's card reads like its Nearby cue ("A tree worth finding", the age), without the tap pill or stars lead.
+    title: adventure ? "A tree worth finding" : "Help check this tree", sub: "Is it where the map says it is?",
+    ageHtml: adventure ? communityAdventureAgeHtml(item) : "",
     body: communitySectionInnerHtml(target, false, Number(item.latitude), Number(item.longitude), false, adventure, tier),
   }) };
 }
@@ -1785,7 +1812,7 @@ function communityTopSlotHtml(item, kind = "tree") {
 function communityUsualSlotHtml(item, kind = "tree") {
   const parts = communityCardParts(kind, item);
   if (!parts) return "";
-  return `<div class="community-slot community-slot-usual" data-community-slot="usual">${communityPlaceholderHtml(parts.target, parts.tier, kind)}${parts.tier === "near" ? "" : parts.html}</div>`;
+  return `<div class="community-slot community-slot-usual" data-community-slot="usual">${communityPlaceholderHtml(parts.target, parts.tier, kind, Boolean(parts.adventure))}${parts.tier === "near" ? "" : parts.html}</div>`;
 }
 
 // The block on a tree's detail screen (js/inspector.js showTreeDetails).
@@ -1841,10 +1868,11 @@ function communityRefreshSections({ keepOpenForms = false } = {}) {
       section.classList.toggle("community-check-high-value", Boolean(highValue));
       section.dataset.payout = communityPayoutKind(target);
       const noteKind = communityCardNoteKind(target, section.dataset.adventure === "1", allLocal, highValue);
+      const leadKind = communityCardSentenceKind(section.dataset.adventure === "1", highValue);
       if ((section.dataset.hv || "") !== highValue || (section.dataset.note || "") !== noteKind) {
         section.dataset.hv = highValue;
         section.dataset.note = noteKind;
-        communitySyncHighValueLead(section, highValue, noteKind);
+        communitySyncHighValueLead(section, leadKind, noteKind);
       }
     }
     section.querySelector(".community-head")?.classList.toggle("community-head-reported", reported);
@@ -1968,12 +1996,9 @@ if (typeof window !== "undefined" && window.addEventListener) {
 
 function communityPatchDistance(section, metres) {
   section.querySelectorAll("[data-community-distance]").forEach((el) => {
-    const text = communityDistanceText(metres, el.dataset.communityDistance === "tree" ? "tree" : "place");
-    if (el.textContent !== text) el.textContent = text;
+    communitySetLines(el, communityDistanceText(metres, el.dataset.communityDistance === "tree" ? "tree" : "place"));
   });
-  const sub = section.querySelector("[data-community-sub]");
-  const quiet = communityQuietSub(metres, section.dataset.kind === "place" ? "place" : "tree", section.dataset.hv || "");
-  if (sub && sub.textContent !== quiet) sub.textContent = quiet;
+  communitySetLines(section.querySelector("[data-community-sub]"), communityQuietSub(metres, section.dataset.kind === "place" ? "place" : "tree", section.dataset.hv || ""));
 }
 
 function communityPresentSection(section, local = communityReadLocal(), accurate = communityCurrentFix().ok) {
@@ -2145,7 +2170,8 @@ function communityApplyTier(section, want) {
   }
   const fadeIn = () => {
     if (!section.animate) return;
-    if (opening) section.querySelector(".community-fold-inner")?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: COMMUNITY_CARD_MOTION_MS, easing: COMMUNITY_CARD_EASE });
+    // Without a slot move the fold's own CSS transition fades the content; the FLIP runs with transitions off, so it needs this.
+    if (opening && needsMove) section.querySelector(".community-fold-inner")?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: COMMUNITY_CARD_MOTION_MS, easing: COMMUNITY_CARD_EASE });
     if (needsMove && toTop) {
       article.querySelectorAll(".community-placeholder.is-shown .community-placeholder-btn").forEach((el) => el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: COMMUNITY_CARD_MOTION_MS, easing: COMMUNITY_CARD_EASE }));
     }
@@ -2473,8 +2499,9 @@ function communityReturnToNearbyWithReward(target, positive, keyboard = false) {
   goToInitialView();
   const slide = typeof _transitionAnimation !== "undefined" ? _transitionAnimation : null;
   const play = () => communityPlayRowReward(target, positive, text, keyboard);
-  // A slide that is cancelled (Back, another tree) never plays the reward: its screen is gone.
-  if (slide && slide.finished) slide.finished.then(play, () => {});
+  // A slide cut short by a live refresh of the Nearby list still ends on Nearby, so the reward plays then too; one
+  // cancelled by leaving Nearby (Back, another tree, Filters) finds its screen gone and communityPlayRowReward skips it.
+  if (slide && slide.finished) slide.finished.then(play, play);
   else requestAnimationFrame(play);
 }
 
@@ -2617,10 +2644,16 @@ async function communityRefreshScore(force = true) {
       const at = Number(localStorage.getItem(communityScoped(COMMUNITY_SCORE_AT_KEY))) || 0;
       if (Date.now() - at < COMMUNITY_SCORE_MAX_AGE_MS) return;
     }
-    localStorage.setItem(communityScoped(COMMUNITY_SCORE_AT_KEY), String(Date.now()));
+    const atKey = communityScoped(COMMUNITY_SCORE_AT_KEY);
+    localStorage.setItem(atKey, String(Date.now()));
+    const scope = communityRequestScope();
     const response = await fetch(`${COMMUNITY_OVERLAY_URL}?me=${encodeURIComponent(communityDeviceId())}`, { signal: AbortSignal.timeout(6000) });
     if (!response.ok) return;
     const score = await response.json();
+    if (communityRequestScope() !== scope) { // the account changed while it was in flight: not this scope's answer
+      localStorage.removeItem(atKey); // and that scope was never refreshed, so it is not fresh
+      return;
+    }
     localStorage.setItem(communityScoped(COMMUNITY_SCORE_KEY), JSON.stringify(score));
     communityPointsHudSync();
   } catch {}
@@ -2843,11 +2876,15 @@ function communityAdventureCuePoints() {
 
 // The cue's card: the title, the tree's age as the headline fact (omitted without a girth) and the tap invitation
 // with the stars note (Community only). Every value is escaped; the plain-text twin is communityAdventureCueText.
-function communityAdventureCueHtml(tree) {
+function communityAdventureAgeHtml(tree) {
   const { years } = communityAdventureCueFacts(tree);
+  return years ? `<span class="nearest-cue-age">About <strong>${escapeHtml(String(years))}</strong> years old</span>` : "";
+}
+
+function communityAdventureCueHtml(tree) {
   const points = communityAdventureCuePoints();
   return `<span class="nearest-cue-title">A tree worth finding</span>`
-    + (years ? `<span class="nearest-cue-age">About <strong>${escapeHtml(String(years))}</strong> years old</span>` : "")
+    + communityAdventureAgeHtml(tree)
     + `<span class="nearest-cue-action"><span class="nearest-cue-tap">Tap to find out more<span class="nearest-cue-chevron" aria-hidden="true"></span></span>`
     + (points ? `<span class="nearest-cue-note">${escapeHtml(points)}</span>` : "")
     + `</span>`;
@@ -4195,9 +4232,11 @@ async function communityRefreshLog() {
   if (!navigator.onLine) return;
   if (!(await communityWhenIdentityKnown())) return;
   try {
+    const scope = communityRequestScope();
     const response = await fetch(`${COMMUNITY_OVERLAY_URL}?me=${encodeURIComponent(communityDeviceId())}&list=1`);
     if (!response.ok) return;
     const data = await response.json();
+    if (communityRequestScope() !== scope) return; // the account changed while it was in flight: not this scope's answer
     const outcomes = {};
     const paid = [];
     for (const report of data.reports || []) {
@@ -4207,6 +4246,7 @@ async function communityRefreshLog() {
     localStorage.setItem(communityScoped(COMMUNITY_LOG_KEY), JSON.stringify(outcomes));
     localStorage.setItem(communityScoped(COMMUNITY_ADVENTURE_PAID_KEY), JSON.stringify(paid));
     const waiting = new Set((await outboxList()).map((item) => item.id));
+    if (communityRequestScope() !== scope) return;
     const merged = communityMergeRemoteReports(communityReadLocal(), data.reports, waiting);
     if (merged.changed) {
       communityWriteLocal(merged.local);
@@ -4430,8 +4470,17 @@ function communityHudAccountPending() {
 // remembered and the check keeps failing, those requests stay unsent (an anonymous browser has no one to leak).
 let communityIdentitySettled = false;
 let communityIdentityFailed = false;
+// Whose scope a request was made for: the account plus the device id communityScoped sees. A response is written
+// only if this is still the same when it arrives.
+function communityRequestScope() {
+  const account = communityReadAccount();
+  return `${account && account.signedIn ? account.account : ""}|${communityDeviceId()}`;
+}
+// Also while a later refresh is in flight or its device link is undecided (communityAccountSwitching): the device id
+// is then still the previous account's. Never called from inside the refresh itself, and the refresh is bounded by
+// its own 6 s timeouts, so this cannot wait for ever.
 async function communityWhenIdentityKnown() {
-  if (!communityIdentitySettled) await communityRefreshAccount();
+  if (!communityIdentitySettled || communityAccountInflight || communityAccountSwitching) await communityRefreshAccount();
   const known = communityReadAccount();
   return !(communityIdentityFailed && known && known.signedIn);
 }
