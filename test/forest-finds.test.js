@@ -18778,7 +18778,7 @@ test("an account deletion that fails on another device's link can be sent again 
 });
 
 test("a deletion that fails after the counters can be sent again and still redacts every public issue", async () => {
-  for (const failing of ["devices/phone-device-a1-", "refs/ref-of-a1", "validations", "scores/", "computed"]) {
+  for (const failing of ["devices/phone-device-a1_padpadpadpadpadpadpadpad", "refs/ref-of-a1", "validations", "scores/", "computed"]) {
     const store = await deletionFixture();
     let failOnce = true;
     const hit = (key) => failOnce && key.startsWith(failing) && (failOnce = false, true);
@@ -18787,11 +18787,11 @@ test("a deletion that fails after the counters can be sent again and still redac
       delete: async (key) => { if (hit(key)) throw new Error("blobs hiccup"); return store.delete(key); } };
     const edits = [];
     const editor = async (number) => { edits.push(number); };
-    try { await communityDelete.deleteCommunityData(flaky, { deviceId: "phone-device-a1", includeAccount: true, github: editor, redactIssues: true }); } catch { /* the first attempt may fail */ }
-    const retry = await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1", includeAccount: true, github: editor, redactIssues: true });
+    try { await communityDelete.deleteCommunityData(flaky, { deviceId: "phone-device-a1_padpadpadpadpadpadpadpad", includeAccount: true, github: editor, redactIssues: true }); } catch { /* the first attempt may fail */ }
+    const retry = await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1_padpadpadpadpadpadpadpad", includeAccount: true, github: editor, redactIssues: true });
     assert.ok([41, 42].every((n) => edits.includes(n)), `${failing}: both issues reached (${edits})`);
     assert.deepEqual(retry.issues.failed, [], failing);
-    assert.deepEqual(keysWith(store, "mine/"), ["mine/other-device-b1"], failing);
+    assert.deepEqual(keysWith(store, "mine/"), ["mine/other-device-b1_padpadpadpadpadpadpadpad"], failing);
   }
 });
 
@@ -18799,10 +18799,10 @@ test("a retry after a failed issue edit still lists the issue instead of losing 
   const store = await deletionFixture();
   let broken = true;
   const editor = async (number) => { if (broken && number === 41) throw new Error("github down"); };
-  const first = await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1", github: editor, redactIssues: true });
+  const first = await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1_padpadpadpadpadpadpadpad", github: editor, redactIssues: true });
   assert.deepEqual(first.issues.failed, [41]);
   broken = false;
-  const retry = await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1", github: editor, redactIssues: true });
+  const retry = await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1_padpadpadpadpadpadpadpad", github: editor, redactIssues: true });
   assert.deepEqual(retry.issues.redacted, [41]);
 });
 
@@ -18811,10 +18811,10 @@ test("a retry without an issue editor, after the snapshot rebuild failed once, s
   let failOnce = true;
   const flaky = { ...store, get: store.get, list: store.list, delete: store.delete,
     put: async (key, v) => { if (failOnce && key === "computed") { failOnce = false; throw new Error("blobs hiccup"); } return store.put(key, v); } };
-  await assert.rejects(communityDelete.deleteCommunityData(flaky, { deviceId: "phone-device-a1", includeAccount: true }), /blobs hiccup/);
-  const retry = await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1", includeAccount: true });
+  await assert.rejects(communityDelete.deleteCommunityData(flaky, { deviceId: "phone-device-a1_padpadpadpadpadpadpadpad", includeAccount: true }), /blobs hiccup/);
+  const retry = await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1_padpadpadpadpadpadpadpad", includeAccount: true });
   assert.deepEqual(retry.issues.pending.sort(), [41, 42], "the issue numbers survive the failed rebuild");
-  assert.deepEqual(keysWith(store, "mine/"), ["mine/other-device-b1"]);
+  assert.deepEqual(keysWith(store, "mine/"), ["mine/other-device-b1_padpadpadpadpadpadpadpad"]);
 });
 
 test("an account deletion whose redaction failed on another device keeps that device reachable, and a retry from the requesting device finishes it", async () => {
@@ -18822,20 +18822,20 @@ test("an account deletion whose redaction failed on another device keeps that de
   await store.put("accountalias/google-old", { to: "acct-a", at: 1 });
   let broken = true;
   const editor = async (number) => { if (broken && number === 42) throw new Error("github down"); };
-  const first = await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1", includeAccount: true, github: editor, redactIssues: true });
+  const first = await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1_padpadpadpadpadpadpadpad", includeAccount: true, github: editor, redactIssues: true });
   assert.deepEqual(first.issues.failed, [42]);
   assert.equal(first.complete, false, "the response does not claim it is finished");
-  assert.deepEqual(first.retained, ["laptop-device-a2"]);
+  assert.deepEqual(first.retained, ["laptop-device-a2_padpadpadpadpadpadpadpad"]);
   assert.deepEqual(keysWith(store, "accountalias/"), ["accountalias/google-old"], "the merged login still resolves until the retry");
-  assert.ok(store.data.has("devicelink/phone-device-a1"), "the requesting device stays linked");
-  assert.ok(store.data.has("devicelink/laptop-device-a2") && store.data.has("accountdevices/acct-a/laptop-device-a2"), "the retained device keeps its markers");
-  assert.ok(store.data.has("mine/laptop-device-a2"), "the unredacted device keeps its issue index");
+  assert.ok(store.data.has("devicelink/phone-device-a1_padpadpadpadpadpadpadpad"), "the requesting device stays linked");
+  assert.ok(store.data.has("devicelink/laptop-device-a2_padpadpadpadpadpadpadpad") && store.data.has("accountdevices/acct-a/laptop-device-a2_padpadpadpadpadpadpadpad"), "the retained device keeps its markers");
+  assert.ok(store.data.has("mine/laptop-device-a2_padpadpadpadpadpadpadpad"), "the unredacted device keeps its issue index");
   broken = false;
-  const retry = await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1", includeAccount: true, github: editor, redactIssues: true });
+  const retry = await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1_padpadpadpadpadpadpadpad", includeAccount: true, github: editor, redactIssues: true });
   assert.equal(retry.devices, 2, "the requesting device still reaches the other device");
   assert.deepEqual(retry.issues.redacted, [42]);
   assert.equal(retry.complete, true);
-  assert.deepEqual(keysWith(store, "mine/"), ["mine/other-device-b1"]);
+  assert.deepEqual(keysWith(store, "mine/"), ["mine/other-device-b1_padpadpadpadpadpadpadpad"]);
   assert.deepEqual(keysWith(store, "devicelink/"), []);
   assert.deepEqual(keysWith(store, "accountdevices/"), []);
   assert.deepEqual(keysWith(store, "accountalias/"), [], "the alias goes once the retry completes");
