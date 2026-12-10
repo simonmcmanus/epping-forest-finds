@@ -27,6 +27,40 @@ function configureBlobContext(event) {
   }
 }
 
+// The EXIF Orientation (1-8) from an APP1 segment payload, or 0 when it is absent or the EXIF is malformed.
+function exifOrientation(seg) {
+  try {
+    if (seg.length < 14 || seg.toString("latin1", 0, 6) !== "Exif\0\0") return 0;
+    const tiff = seg.subarray(6);
+    const le = tiff.toString("latin1", 0, 2) === "II";
+    if (!le && tiff.toString("latin1", 0, 2) !== "MM") return 0;
+    const u16 = (o) => (le ? tiff.readUInt16LE(o) : tiff.readUInt16BE(o));
+    const u32 = (o) => (le ? tiff.readUInt32LE(o) : tiff.readUInt32BE(o));
+    if (u16(2) !== 42) return 0;
+    const ifd = u32(4);
+    const count = u16(ifd);
+    for (let i = 0; i < count; i += 1) {
+      const entry = ifd + 2 + i * 12;
+      if (u16(entry) === 0x0112) {
+        const value = u16(entry + 8);
+        return value >= 2 && value <= 8 ? value : 0;
+      }
+    }
+  } catch { /* malformed EXIF: treated as no orientation */ }
+  return 0;
+}
+
+// A minimal APP1 EXIF segment holding only the Orientation tag (big-endian, one IFD0 entry): no GPS or other tag.
+function orientationSegment(orientation) {
+  const seg = Buffer.alloc(36);
+  seg[0] = 0xff; seg[1] = 0xe1; seg.writeUInt16BE(34, 2);
+  seg.write("Exif\0\0", 4, "latin1");
+  seg.write("MM", 10, "latin1"); seg.writeUInt16BE(42, 12); seg.writeUInt32BE(8, 14);
+  seg.writeUInt16BE(1, 18); // one entry
+  seg.writeUInt16BE(0x0112, 20); seg.writeUInt16BE(3, 22); seg.writeUInt32BE(1, 24); seg.writeUInt16BE(orientation, 28);
+  return seg; // the next-IFD offset (4 bytes) is left zero
+}
+
 // Photos from a phone carry the place they were taken (EXIF GPS) and sometimes more (XMP). The app already asks
 // for the tree's position separately, so the stored bytes keep the picture and drop that metadata. Bytes that
 // are not a well-formed image of the claimed type are returned unchanged (a viewer cannot read metadata from them).
@@ -34,15 +68,22 @@ function stripJpegMetadata(bytes) {
   if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return bytes;
   const parts = [bytes.subarray(0, 2)];
   let pos = 2;
+  let orientation = 0;
+  let orientationAt = 1; // index in `parts` after which the orientation segment goes
   while (pos + 4 <= bytes.length) {
     if (bytes[pos] !== 0xff) return bytes;
     const marker = bytes[pos + 1];
     if (marker === 0xff) { pos += 1; continue; } // fill byte
-    if (marker === 0xda || marker === 0xd9) { parts.push(bytes.subarray(pos)); return Buffer.concat(parts); } // scan data follows
+    if (marker === 0xda || marker === 0xd9) { parts.push(bytes.subarray(pos)); if (orientation) parts.splice(orientationAt, 0, orientationSegment(orientation)); return Buffer.concat(parts); } // scan data follows
     const length = bytes.readUInt16BE(pos + 2);
     if (length < 2 || pos + 2 + length > bytes.length) return bytes;
     // APP1 holds EXIF and XMP, APP13 the IPTC block.
-    if (marker !== 0xe1 && marker !== 0xed) parts.push(bytes.subarray(pos, pos + 2 + length));
+    // The one thing kept is the Orientation, rewritten as a minimal segment, so a rotated photo stays upright.
+    if (marker === 0xe1 && !orientation) orientation = exifOrientation(bytes.subarray(pos + 4, pos + 2 + length));
+    if (marker !== 0xe1 && marker !== 0xed) {
+      parts.push(bytes.subarray(pos, pos + 2 + length));
+      if (marker === 0xe0 && parts.length === 2) orientationAt = 2; // after a leading JFIF segment
+    }
     pos += 2 + length;
   }
   return bytes;
@@ -134,5 +175,5 @@ async function deletePhoto(event, photoId) {
 
 module.exports = {
   REPORT_PHOTO_MAX_BYTES, REPORT_PHOTO_STORE, PUBLIC_PHOTOS, PRIVATE_TREE_PHOTOS,
-  configureBlobContext, parsePhoto, stripPhotoMetadata, savePhoto, deletePhoto, photoIdFor, setPhotoStore, photoStoreFor, photoStoreName,
+  configureBlobContext, parsePhoto, stripPhotoMetadata, stripJpegMetadata, savePhoto, deletePhoto, photoIdFor, setPhotoStore, photoStoreFor, photoStoreName,
 };

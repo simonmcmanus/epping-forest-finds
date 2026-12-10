@@ -63,12 +63,12 @@ async function deleteCommunityData(store, { deviceId, includeAccount = false, gi
     }
   }
 
-  // 4. Per-device records and counters. The ownership records (`devicelink/`, `accountdevices/`) are what a retry
+  // 4. Per-device counters. The issue indexes (`mine/`, `issues/`) are NOT deleted here: they are the only record of
+  // which public issues to redact, so they go after step 7 and a retry after any failure still reaches every issue.
+  // The ownership records (`devicelink/`, `accountdevices/`) are what a retry
   // uses to find the account again, so they go last (step 9), only after everything else has been removed.
   const links = [];
   for (const device of devices) {
-    await store.delete(`mine/${device}`);
-    for (const key of await listAll(store, `issues/${device}/`)) await store.delete(key);
     const link = await strict(store, `devicelink/${device}`);
     if (link) links.push({ device, account: link.account || null });
     for (const key of await listAll(store, `devices/${device}-`)) { await store.delete(key); summary.counters += 1; }
@@ -106,6 +106,18 @@ async function deleteCommunityData(store, { deviceId, includeAccount = false, gi
     } catch {
       summary.issues.failed.push(number);
     }
+  }
+
+  // 7b. The issue indexes, now that every issue has been redacted or handed back. An issue that could not be
+  // redacted keeps its device's index, so sending the request again retries it.
+  const unresolved = new Set(summary.issues.failed);
+  for (const device of devices) {
+    const keys = await listAll(store, `issues/${device}/`);
+    const mine = (await strict(store, `mine/${device}`)) || [];
+    const holdsFailed = unresolved.size && (keys.some((k) => unresolved.has(Number((/(\d+)$/.exec(k) || [])[1]))) || mine.some((e) => e && unresolved.has(Number(e.issue))));
+    if (holdsFailed) continue;
+    await store.delete(`mine/${device}`);
+    for (const key of keys) await store.delete(key);
   }
 
   // 8. The snapshot, so the overlay and scores stop including it.
