@@ -73,7 +73,6 @@ jobs:
           GIT_CONFIG_VALUE_1: "false"
           GIT_CONFIG_KEY_2: core.pager
           GIT_CONFIG_VALUE_2: cat
-          GIT_CONFIG_GLOBAL: /dev/null
           GIT_CONFIG_NOSYSTEM: "1"
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -84,7 +83,7 @@ jobs:
           claude_args: >-
             --model sonnet --max-turns 60 --setting-sources user
             --allowedTools "Read,Edit,Write,Glob,Grep,WebFetch,mcp__github__create_pull_request,Bash(git status:*),Bash(git add:*),Bash(git commit:*),Bash(git push:*),Bash(rm implementation-input.json)"
-            --disallowedTools "Edit(.git/**),Write(.git/**),Edit(**/.git/**),Write(**/.git/**),Edit(.gitattributes),Write(.gitattributes),Edit(**/.gitattributes),Write(**/.gitattributes)"
+            --disallowedTools "Edit(.git/**),Write(.git/**),Edit(**/.git/**),Write(**/.git/**),Edit(.gitattributes),Write(.gitattributes),Edit(**/.gitattributes),Write(**/.gitattributes),Edit(~/.gitconfig),Write(~/.gitconfig),Edit(~/.config/git/**),Write(~/.config/git/**)"
           prompt: |
             Implement the single issue in implementation-input.json on the current
             isolated branch. The file is the validated current issue; read its

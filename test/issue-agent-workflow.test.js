@@ -27,7 +27,12 @@ test("issue agent cannot write git config, hooks or filter attributes that git w
   assert.match(workflow, /GIT_CONFIG_KEY_1: core\.fsmonitor/, "git fsmonitor is disabled for the agent's git commands");
   assert.match(workflow, /GIT_CONFIG_KEY_2: core\.pager\s+GIT_CONFIG_VALUE_2: cat/, "git pager is neutralised");
   assert.match(workflow, /GIT_CONFIG_COUNT: "3"/, "all three command-scope settings are counted");
-  assert.match(workflow, /GIT_CONFIG_GLOBAL: \/dev\/null/, "global git config is ignored");
+  assert.ok(!/GIT_CONFIG_GLOBAL/.test(workflow), "global git config stays readable so the action's identity/auth setup works");
+  for (const tool of ["Edit", "Write"]) {
+    for (const target of ["~/.gitconfig", "~/.config/git/**"]) {
+      assert.ok(denied.includes(`${tool}(${target})`), `${tool}(${target}) is denied`);
+    }
+  }
   assert.match(workflow, /GIT_CONFIG_NOSYSTEM: "1"/, "system git config is ignored");
   const allowed = ((workflow.match(/--allowedTools "([^"]*)"/) || [])[1] || "");
   assert.ok(!/Bash\(git (diff|log|show)/.test(allowed), "git diff/log/show can write files via --output, so they are not allowed");

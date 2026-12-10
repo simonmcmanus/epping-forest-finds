@@ -4,7 +4,7 @@
  */
 const { test, expect } = require("@playwright/test");
 const businessIndex = require("../../data/business-slugs.json");
-const { gotoAndWaitForMap, skipOnboarding, mockCowApi, waitForUiToSettle } = require("./helpers");
+const { gotoAndWaitForMap, skipOnboarding, mockCowApi, waitForUiToSettle, settleMapIconsAndDraw } = require("./helpers");
 
 const EXAMPLE = businessIndex.entries.find((e) => e.key === "pubs" && e.slug);
 const FIND_PATH = `/find/${EXAMPLE.slug}/`;
@@ -145,7 +145,8 @@ test.describe("progressive enhancement handoff", () => {
     await bootFailureHandled(page);
     await expect(page.locator("#inspectorTitle")).toHaveText(EXAMPLE.name);
     await waitForUiToSettle(page);
-    await expect(page).toHaveScreenshot("place-landing-map-data-failed.png", { fullPage: false, animations: "disabled", mask: [page.locator("#mapCanvas")] });
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("place-landing-map-data-failed.png", { fullPage: false, animations: "disabled" });
   });
 
   test("a failed boot with no server-rendered content shows the error in the panel", async ({ page }) => {
