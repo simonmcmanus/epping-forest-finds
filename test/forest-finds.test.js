@@ -3756,6 +3756,16 @@ test("overviewNearestHtml carries the labelled category navigation and results h
   app.location.pathname = "/";
 });
 
+test("Nearby tells the reader to choose a category from the rail above when no list filter is on", () => {
+  resetData(app);
+  app.state.overviewFilters = ["not-a-list-filter"];
+  app.state.userLocation = makePoint(app, 51.9, 0.9);
+  const html = app.overviewNearestHtml();
+  assertHasElement(html, "nav.filter-rail", "the rail the copy points at is on screen");
+  assertShowsText(html, "Choose a category above to list nearby items.");
+  assertLacksText(html, "Add Trees, Cows");
+});
+
 test("the walking-radius chip sits beside the Nearby category heading, so the heading and section keep their own name", () => {
   resetData(app);
   app.state.overviewFilters = ["pubs"];
