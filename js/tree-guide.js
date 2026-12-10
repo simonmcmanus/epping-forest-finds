@@ -3,14 +3,14 @@
 // common name, because the register has null, mis-cased, mismatched and junk values. A tree whose species
 // cannot be resolved gets no guide at all (treeGuideHtml returns "").
 //
-// LINKS: the Woodland Trust and City of London addresses below are the standard public addresses. They could
-// not be loaded when this was written (no network access to those hosts), so they are UNVERIFIED. Do not add
-// other addresses without checking them.
+// LINKS: the Woodland Trust and City of London addresses were checked over the network on 2026-12-10 and each
+// returned HTTP 200. The Woodland Trust site rejects a trailing slash, so none of these addresses may end in "/".
+// Re-check them before adding or changing any address.
 
 const TREE_GUIDE_WOODLAND_TRUST_BASE = "https://www.woodlandtrust.org.uk/trees-woods-and-wildlife/british-trees/a-z-of-british-trees/";
 const TREE_GUIDE_FOREST_LINK = { label: "Epping Forest, City of London", url: "https://www.cityoflondon.gov.uk/things-to-do/green-spaces/epping-forest" };
 
-const treeGuideWoodlandTrustLink = (name, slug) => ({ label: `Woodland Trust: ${name}`, url: `${TREE_GUIDE_WOODLAND_TRUST_BASE}${slug}/` });
+const treeGuideWoodlandTrustLink = (name, slug) => ({ label: `Woodland Trust: ${name}`, url: `${TREE_GUIDE_WOODLAND_TRUST_BASE}${slug}` });
 
 const TREE_GUIDES = [
   {
@@ -25,7 +25,7 @@ const TREE_GUIDES = [
       { part: "Leaf", text: "Oval leaves with a wavy edge, fringed with silky hairs when young." },
       { part: "Buds & fruit", text: "Long, slender, pointed copper-coloured buds. Spiky husks hold the beechnuts." },
     ],
-    links: [treeGuideWoodlandTrustLink("Beech", "beech"), TREE_GUIDE_FOREST_LINK],
+    links: [treeGuideWoodlandTrustLink("Beech", "common-beech"), TREE_GUIDE_FOREST_LINK],
   },
   {
     key: "oak",
@@ -110,7 +110,7 @@ const TREE_GUIDES = [
       { part: "Leaf", text: "Compound leaves of 7 to 13 leaflets." },
       { part: "Buds & fruit", text: "Black, velvety buds, and bunches of winged 'keys'. Many ash trees are affected by ash dieback." },
     ],
-    links: [treeGuideWoodlandTrustLink("Common ash", "common-ash"), TREE_GUIDE_FOREST_LINK],
+    links: [treeGuideWoodlandTrustLink("Common ash", "ash"), TREE_GUIDE_FOREST_LINK],
   },
 ];
 
