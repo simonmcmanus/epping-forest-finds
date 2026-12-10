@@ -2457,14 +2457,14 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
   .nearest-item.is-just-verified .nearest-community-clue::after, .nearest-item.is-just-reported .nearest-community-clue::after { animation: none; }
 }
 /* A tree that could still earn this walker something (nobody has checked it, or it needs a second check) keeps a
-   thin gold edge and a faint glow, the same gold as its map pin's. A pseudo-element under the row's content, like
+   hairline gold edge (the same gold as its map pin's, at a lighter weight and with no glow). A pseudo-element under the row's content, like
    the verified border, so the row's size and its own border never change; static, so reduced motion needs no
    variant. Never alongside is-verified: the walker's own check ends it, and the verified rules take the row over. */
 .nearest-item.is-high-value:not(.is-verified, .is-reported, .is-just-verified, .is-just-reported) { position: relative; isolation: isolate; }
 .nearest-item.is-high-value:not(.is-verified, .is-reported, .is-just-verified, .is-just-reported)::before {
   content: ""; position: absolute; inset: -1px; z-index: -1; border-radius: inherit; pointer-events: none;
-  /* The same cue as the map pin: its ring (--c-reward's gold at the pin ring's strength) and its soft gold glow. */
-  border: 1px solid rgba(var(--c-reward-rgb), 0.7); box-shadow: 0 0 6px 1px rgba(var(--c-reward-halo-rgb), 0.45);
+  /* The pin's gold ("worth checking") at a lighter weight: a hairline at 0.45 with no glow, so it sits quietly under the category rail. */
+  border: 1px solid rgba(var(--c-reward-rgb), 0.45);
 }
 /* The check card of a high-value tree takes the same gold edge as its Nearby row (--c-reward again, deliberately),
    and its one plain sentence reads as part of the card. Never on a tree the walker has reported, never on places. */

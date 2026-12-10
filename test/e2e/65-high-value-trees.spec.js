@@ -376,7 +376,7 @@ test.describe("High-value trees in the Nearby list", () => {
 
   const edge = (row) => row.evaluate((el) => {
     const style = getComputedStyle(el, "::before");
-    return style.content === "none" ? null : { color: style.borderTopColor, thin: parseFloat(style.borderTopWidth) >= 1 && parseFloat(style.borderTopWidth) <= 2, glow: style.boxShadow !== "none" };
+    return style.content === "none" ? null : { color: style.borderTopColor, hairline: parseFloat(style.borderTopWidth) === 1, glow: style.boxShadow !== "none" };
   });
 
   test("a brand-new person sees no Not-checked-yet cue on Nearby rows or a gold edge, while Needs a second check stays", async ({ page }) => {
@@ -417,7 +417,11 @@ test.describe("High-value trees in the Nearby list", () => {
     for (const row of [never, once]) {
       await expect(row).toHaveClass(/is-high-value/);
       const look = await edge(row);
-      expect({ ...look, color: await isGoldEdge(page, look.color) }, "a thin gold edge").toEqual({ color: true, thin: true, glow: true });
+      // Quiet beside the category rail: a hairline of the reward gold, lighter than the map pin's ring, and no glow.
+      const gold = (await token(page, "c-reward")).match(/[\d.]+/g).slice(0, 3).join(",");
+      const [r, g, b, a = 1] = (look.color.match(/[\d.]+/g) || []).map(Number);
+      const pinRingAlpha = await page.evaluate(() => Number(highValueGold().ringStyle.match(/[\d.]+/g).pop()));
+      expect({ gold: [r, g, b].join(",") === gold, lighterThanPin: a > 0.2 && a < pinRingAlpha, hairline: look.hairline, glow: look.glow }, "a hairline gold edge with no glow").toEqual({ gold: true, lighterThanPin: true, hairline: true, glow: false });
     }
     await expect(confirmed).not.toHaveClass(/is-high-value/);
     expect(await edge(confirmed)).toBeNull();
