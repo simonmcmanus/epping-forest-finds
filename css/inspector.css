@@ -2195,8 +2195,17 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 /* A little more room inside the gold card: wider sides always, a taller bottom once it is open (the top keeps its 12px so Verify stays within reach of its attention cue in a short window) (the far folded row stays a slim row). */
 .tree-detail .community-check.community-check-high-value { padding-left: 16px; padding-right: 16px; }
 .tree-detail .community-check.community-check-high-value:not([data-tier="far"]) { padding-bottom: 16px; }
+/* The first-location adventure's card reads like its Nearby cue: the cue's reward tint (same 0.12 as .nearest-item.is-cue),
+   the title in the reward ink and the age line under it. Scoped to the adventure card, at any tier (the far tier shows
+   the quiet toggle's title, the others the head's). The pill, the stars lead and the sentence stay off. */
+.community-check[data-adventure="1"][data-tier] {
+  background: linear-gradient(rgba(var(--c-reward-rgb), 0.12), rgba(var(--c-reward-rgb), 0.12)), var(--surface);
+}
+.community-check[data-adventure="1"] :is(.community-title, .community-quiet-title) { color: var(--c-reward-ink); }
+.community-check[data-adventure="1"] .nearest-cue-age { display: block; margin: 2px 0 0; }
 /* The header clips to 80px; the sentence replaces a one-line subtitle and must never be cut, whatever the text size. */
-.community-check-high-value .community-head:not(.community-head-reported) { max-height: 20rem; overflow: visible; margin-bottom: 10px; }
+.community-check-high-value .community-head:not(.community-head-reported),
+.community-check[data-adventure="1"] .community-head:not(.community-head-reported) { max-height: 20rem; overflow: visible; margin-bottom: 10px; }
 .community-high-value-note { color: var(--ink); line-height: 1.3; }
 .community-verify-note { margin: 8px 0 0; font-size: 0.82rem; line-height: 1.3; font-weight: 500; color: var(--ink); }
 .community-points-inline { display: inline-flex; align-items: baseline; gap: 3px; white-space: nowrap; }
