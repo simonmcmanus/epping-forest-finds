@@ -298,7 +298,11 @@ const DATA_SYNC_STATE_URL = "./__data-sync-state";
 const DATA_SYNC_INTERVAL_MS = 6 * 60 * 60 * 1000;
 const DATA_SYNC_CONCURRENCY = 6;
 // One stalled request must not wedge the whole pass (and every later SYNC_DATA joining it).
-const DATA_SYNC_REQUEST_TIMEOUT_MS = 30000;
+// Two bounds: response headers must arrive promptly, while the whole file (body download and
+// cache write included) gets a generous ceiling because the biggest data file is ~20 MB and six
+// download in parallel on what may be a slow mobile link.
+const DATA_SYNC_RESPONSE_TIMEOUT_MS = 30000;
+const DATA_SYNC_FILE_TIMEOUT_MS = 5 * 60 * 1000;
 
 function isDataSyncStateRequest(request) {
   const url = typeof request === "string" ? request : request && request.url;
@@ -475,13 +479,18 @@ async function syncData({ force = false } = {}) {
         const request = requests[next];
         next += 1;
         const controller = new AbortController();
-        let timer;
+        let responseTimer;
+        let fileTimer;
         const deadline = new Promise((_, reject) => {
-          timer = setTimeout(() => {
+          const expire = (message) => () => {
             controller.abort();
-            reject(new Error("data sync request timed out"));
-          }, DATA_SYNC_REQUEST_TIMEOUT_MS);
+            reject(new Error(message));
+          };
+          responseTimer = setTimeout(expire("data sync response timed out"), DATA_SYNC_RESPONSE_TIMEOUT_MS);
+          fileTimer = setTimeout(expire("data sync file timed out"), DATA_SYNC_FILE_TIMEOUT_MS);
         });
+        // syncOne only reports its outcome; the counters are touched below, after the race, so an
+        // abandoned (timed-out) file that finishes late cannot change them.
         const syncOne = async () => {
           const cached = await cache.match(request);
           const requestUrl = typeof request === "string" ? new URL(request, self.location.href).href : request.url;
@@ -492,29 +501,31 @@ async function syncData({ force = false } = {}) {
             headers: conditionalHeaders(cached),
             signal: controller.signal,
           });
-          if (fresh.status === 304) return;
-          if (!fresh.ok) {
-            failed += 1;
-            return;
-          }
-          if (cached && !responseChanged(cached, fresh)) return;
+          clearTimeout(responseTimer);
+          if (fresh.status === 304) return "unchanged";
+          if (!fresh.ok) return "failed";
+          if (cached && !responseChanged(cached, fresh)) return "unchanged";
           await cache.put(request, fresh.clone());
           // Only a replaced copy is new to the person. A file the cache never held (a tree chunk
           // they have not walked near yet, say) was never on their map, so filling it in is not
           // "new map data" and must not raise the restart banner -- it used to, on every partial
           // pass, which brought the banner back after each restart until the cache was complete.
-          if (cached) changed += 1;
+          return cached ? "changed" : "unchanged";
         };
         const work = syncOne();
         work.catch(() => {});
         try {
           // The race also covers the body read inside cache.put, which the abort alone may not.
-          await Promise.race([work, deadline]);
+          const outcome = await Promise.race([work, deadline]);
+          if (outcome === "changed") changed += 1;
+          else if (outcome === "failed") failed += 1;
         } catch (error) {
           failed += 1;
           // Offline, timed out, or one file the server no longer serves -- keep the cached copy either way.
         } finally {
-          clearTimeout(timer);
+          clearTimeout(responseTimer);
+          clearTimeout(fileTimer);
+          deadline.catch(() => {});
         }
       }
     };

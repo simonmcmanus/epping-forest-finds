@@ -68,6 +68,7 @@ function loadServiceWorker({ dev = false, network, update = false, fastTimers = 
   const requested = [];
   const posted = [];
   let skipWaitingCalls = 0;
+  let matchAllImpl = async () => [{ postMessage: (message) => posted.push(message) }];
 
   const fetchImpl = async (input, init = {}) => {
     const url = absolute(input);
@@ -85,7 +86,7 @@ function loadServiceWorker({ dev = false, network, update = false, fastTimers = 
       skipWaiting: () => { skipWaitingCalls += 1; },
       clients: {
         claim: async () => {},
-        matchAll: async () => [{ postMessage: (message) => posted.push(message) }],
+        matchAll: (...args) => matchAllImpl(...args),
       },
       registration: update ? { active: {} } : {},
     },
@@ -95,8 +96,9 @@ function loadServiceWorker({ dev = false, network, update = false, fastTimers = 
     caches: cacheStorage,
     fetch: fetchImpl,
     Response, Headers, URL, console, Date, Promise, AbortController,
-    // fastTimers collapses long waits (the 30s request timeout) so a test need not sit through them.
-    setTimeout: (fn, ms, ...args) => setTimeout(fn, fastTimers && ms >= 1000 ? 20 : ms, ...args),
+    // fastTimers collapses long waits so a test need not sit through them: the 30s response timeout
+    // becomes 20ms and the 5 minute file ceiling 300ms, keeping their order.
+    setTimeout: (fn, ms, ...args) => setTimeout(fn, fastTimers && ms >= 1000 ? (ms >= 60000 ? 300 : 20) : ms, ...args),
     clearTimeout,
   };
   vm.createContext(context);
@@ -132,7 +134,7 @@ function loadServiceWorker({ dev = false, network, update = false, fastTimers = 
 
   const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
 
-  return { cacheStorage, requested, posted, constant, dispatchLifecycle, request, message, settle, skipWaiting: () => skipWaitingCalls };
+  return { setMatchAll: (fn) => { matchAllImpl = fn; }, cacheStorage, requested, posted, constant, dispatchLifecycle, request, message, settle, skipWaiting: () => skipWaitingCalls };
 }
 
 const body = async (response) => response.text();
@@ -459,6 +461,53 @@ test.describe("community overlay resilience", () => {
   });
 });
 
+test.describe("community overlay notify and change-check failures", () => {
+  const json = (value) => new Response(JSON.stringify(value), { headers: { "Content-Type": "application/json" } });
+
+  test("a throwing notify step still hands the page the network response when nothing was cached", async () => {
+    const overlay = { reports: [1] };
+    const sw = loadServiceWorker({ network: () => json(overlay) });
+    sw.setMatchAll(async () => { throw new Error("no clients"); });
+    const { response } = await sw.request("/api/community/overlay");
+    assert.deepEqual(await response.json(), overlay);
+  });
+
+  test("a throwing change check with a cached copy serves the cached overlay without an unhandled rejection", async () => {
+    const unclonable = () => {
+      const fresh = json({ reports: [2] });
+      fresh.clone = () => { throw new Error("cannot clone"); };
+      return fresh;
+    };
+    const sw = loadServiceWorker({ network: unclonable });
+    const cache = await sw.cacheStorage.open(sw.constant("COMMUNITY_CACHE_NAME"));
+    await cache.put("/api/community/overlay", new Response(JSON.stringify({ reports: [] })));
+    const unhandled = [];
+    const onUnhandled = (reason) => unhandled.push(reason);
+    process.on("unhandledRejection", onUnhandled);
+    try {
+      const { response } = await sw.request("/api/community/overlay");
+      assert.deepEqual(await response.json(), { reports: [] });
+      await sw.settle();
+      await new Promise((resolve) => setImmediate(resolve));
+    } finally {
+      process.off("unhandledRejection", onUnhandled);
+    }
+    assert.deepEqual(unhandled, []);
+  });
+
+  test("a throwing change check with nothing cached still returns the network body", async () => {
+    const overlay = { reports: [3] };
+    const network = () => {
+      const fresh = json(overlay);
+      fresh.clone = () => { throw new Error("cannot clone"); };
+      return fresh;
+    };
+    const sw = loadServiceWorker({ network });
+    const { response } = await sw.request("/api/community/overlay");
+    assert.deepEqual(await response.json(), overlay);
+  });
+});
+
 test.describe("background data sync", () => {
   async function seededWorker(network, { fresh = false } = {}) {
     const sw = loadServiceWorker({ network });
@@ -549,6 +598,51 @@ test.describe("background data sync", () => {
 
     await sw.message({ type: "SYNC_DATA", force: true });
     assert.ok(sw.requested.length > before, "the later request starts a fresh pass that fetches again");
+  });
+
+  test("one hung file fails alone: others still update, the pass stays due and the hung file keeps its cached copy", async () => {
+    const sw = loadServiceWorker({
+      fastTimers: true,
+      network: (url) => {
+        if (url.endsWith("/data/events.json")) return new Promise(() => {});
+        if (url.endsWith("/data/trees.json")) return new Response("new trees", { headers: { ETag: '"t2"' } });
+        return new Response(null, { status: 304 });
+      },
+    });
+    const cache = await sw.cacheStorage.open(sw.constant("DATA_CACHE_NAME"));
+    await cache.put("./data/events.json", new Response("old events", { headers: { ETag: '"v1"' } }));
+    await cache.put("./data/trees.json", new Response("old trees", { headers: { ETag: '"t1"' } }));
+
+    const [first] = await sw.message({ type: "SYNC_DATA", force: true });
+    assert.equal(first.ok, false, "a timed-out file makes the pass partial");
+    assert.equal(first.changed, 1, "the other file's update still counts");
+    assert.equal(await body(await cache.match("./data/trees.json")), "new trees");
+    assert.equal(await body(await cache.match("./data/events.json")), "old events");
+    assert.deepEqual(JSON.parse(JSON.stringify(sw.posted)), [{ type: "DATA_UPDATED", changed: 1 }]);
+
+    const before = sw.requested.length;
+    await sw.message({ type: "SYNC_DATA" });
+    assert.ok(sw.requested.length > before, "the partial pass was not recorded, so an unforced sync still runs");
+  });
+
+  test("a response whose body stalls past the file ceiling fails that file and keeps the cached copy", async () => {
+    const stalled = () => new Response(new ReadableStream({ start(controller) { controller.enqueue(new TextEncoder().encode("par")); } }), {
+      headers: { ETag: '"v2"' },
+    });
+    const sw = loadServiceWorker({
+      fastTimers: true,
+      network: (url) => (url.endsWith("/data/events.json") ? stalled() : new Response(null, { status: 304 })),
+    });
+    const cache = await sw.cacheStorage.open(sw.constant("DATA_CACHE_NAME"));
+    await cache.put("./data/events.json", new Response("old events", { headers: { ETag: '"v1"' } }));
+
+    const started = Date.now();
+    const [reply] = await sw.message({ type: "SYNC_DATA", force: true });
+    assert.equal(reply.ok, false);
+    assert.ok(Date.now() - started >= 250, "headers arrived at once, so only the file ceiling ended the wait");
+    assert.equal(await body(await cache.match("./data/events.json")), "old events");
+    await sw.settle();
+    assert.deepEqual(sw.posted, [], "an abandoned file that finishes late announces nothing");
   });
 
   test("a fully successful sync records the check and clears the stale flag", async () => {
