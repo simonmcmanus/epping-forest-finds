@@ -421,8 +421,10 @@ a.nearest-item {
 
 .compass-calibration-banner-dismiss {
   flex: 0 0 auto;
-  width: 26px;
-  height: 26px;
+  /* 44px hit area; the negative margin keeps the banner as tall as it was with the old 26px button. */
+  width: 44px;
+  height: 44px;
+  margin: -9px;
   border-radius: 50%;
   display: grid;
   place-items: center;

@@ -46,6 +46,45 @@ test.describe("the marketing homepage", () => {
     }
   });
 
+  test("keyboard focus rings reach 3:1 against the page, the dark hero and the footer", async ({ page }) => {
+    await page.goto("/");
+    const ratios = await page.evaluate(() => {
+      const parse = (css) => {
+        const m = css.match(/[\d.]+/g).map(Number);
+        return { r: m[0], g: m[1], b: m[2], a: m.length > 3 ? m[3] : 1 };
+      };
+      const lum = ({ r, g, b }) => {
+        const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+        return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+      };
+      // The first opaque background walking up from the element is what the ring is drawn against.
+      const backdrop = (el) => {
+        for (let n = el; n; n = n.parentElement) {
+          const c = parse(getComputedStyle(n).backgroundColor);
+          if (c.a === 1) return c;
+        }
+        return { r: 255, g: 255, b: 255, a: 1 };
+      };
+      const targets = [".hero a, .hero button", ".site-head a", ".site-foot a", ".cta-panel a, .cta-panel button"];
+      return targets.map((sel) => {
+        const el = document.querySelector(sel);
+        if (!el) return { sel, missing: true };
+        el.focus({ focusVisible: true });
+        const style = getComputedStyle(el);
+        const ring = parse(style.outlineColor);
+        const bg = backdrop(el.parentElement);
+        const [hi, lo] = [lum(ring), lum(bg)].sort((x, y) => y - x);
+        return { sel, ringAlpha: ring.a, style: style.outlineStyle, ratio: (hi + 0.05) / (lo + 0.05) };
+      });
+    });
+    for (const r of ratios.filter((x) => !x.missing)) {
+      expect(r.style, r.sel).toBe("solid");
+      expect(r.ringAlpha, r.sel + " ring is opaque").toBe(1);
+      expect(r.ratio, r.sel).toBeGreaterThanOrEqual(3);
+    }
+    expect(ratios.filter((x) => !x.missing).length).toBeGreaterThanOrEqual(3);
+  });
+
   test("explains tree-data limitations and the trial's feedback to the City of London", async ({ page }) => {
     await page.goto("/");
     const answer = page.locator(".faq-item").filter({ hasText: "Where does the tree data come from?" }).locator("dd");

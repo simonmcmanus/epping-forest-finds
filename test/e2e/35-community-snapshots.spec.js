@@ -281,6 +281,32 @@ test.describe("Community screen snapshots", () => {
     await expect(page.locator("#communityLog")).toHaveScreenshot("community-your-finds-row-pressed.png");
   });
 
+  test("a Your Finds tile shows a visible focus ring when its link is reached with Tab", async ({ page }) => {
+    const now = FROZEN_NOW.getTime();
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await page.addInitScript(({ now, treeKey }) => {
+      if (localStorage.getItem("seeded-focus-ring")) return;
+      localStorage.setItem("seeded-focus-ring", "1");
+      localStorage.setItem("ff-community-local-v1", JSON.stringify({
+        [treeKey]: { id: "focus-ring-tree", kind: "tree", status: "VERIFIED", ts: now - 60_000 },
+      }));
+    }, { now, treeKey: `tree:${FIXTURE_TREE.recordNumber}` });
+    await mockCommunity(page, { me: { signedIn: false } });
+    await openYourFindsLog(page, 1);
+    const link = page.locator(".community-log-name a");
+    await link.focus();
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Tab");
+    await expect(link).toBeFocused();
+    const ring = await link.evaluate((a) => {
+      const own = getComputedStyle(a);
+      const tile = getComputedStyle(a.closest(".community-log-item"));
+      const shows = (s) => (s.outlineStyle !== "none" && parseFloat(s.outlineWidth) >= 2) || (s.boxShadow !== "none" && s.boxShadow !== "");
+      return { own: shows(own), tile: shows(tile) };
+    });
+    expect(ring.own || ring.tile, "the focused link or its tile draws a ring").toBe(true);
+  });
+
   test("snapshot: community screen, pressed reported Your Finds tile", async ({ page }) => {
     const now = FROZEN_NOW.getTime();
     await page.clock.setFixedTime(FROZEN_NOW);

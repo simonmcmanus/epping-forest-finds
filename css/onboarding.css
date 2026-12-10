@@ -97,8 +97,8 @@
   right: 12px;
   z-index: 1;
   display: grid;
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
   place-items: center;
   padding: 0;
   border: 0;
@@ -730,7 +730,6 @@
   padding-left: 16px;
   padding-right: 16px;
 }
-.beta-welcome-card .onboarding-close { min-width: 44px; min-height: 44px; }
 /* Sign-in failed notice: placed like the update banner (css/inspector.css), a top card on phones and
    bottom-centre from 761px, so it never covers the desktop nav. z-index 130 is intentional: it must stay
    readable above the onboarding overlay (120) when the sign-in failure and a first visit coincide. */
