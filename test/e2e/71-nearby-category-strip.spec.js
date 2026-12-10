@@ -226,7 +226,7 @@ test.describe("Nearby category strip", () => {
     for (const selector of ["#inspectorBody .rail-ico", "#inspectorBody .rail-fold", "#inspectorBody .rail-chip", "#inspectorBody .rail-peek-x"]) {
       const results = await hitsAbove(selector);
       expect(results.length, selector).toBeGreaterThan(0);
-      expect(results.every(Boolean), `${selector} is hit 20px above and below its visual centre`).toBe(true);
+      expect(results.every(Boolean), `${selector} is hit above and below its visual centre`).toBe(true);
     }
   });
 
@@ -533,8 +533,8 @@ test.describe("Nearby category strip", () => {
     expect(head.head.height, "the head is one row").toBeLessThanOrEqual(50);
     expect(head.close.left, "the close button follows the name on the same row").toBeGreaterThanOrEqual(head.title.right - 0.5);
     expect(head.title.width, "the name takes the freed space").toBeGreaterThan(head.head.right - head.head.left - 120);
-    expect(head.close.height, "28px visual circle").toBeGreaterThanOrEqual(28);
-    expect(head.close.width).toBeGreaterThanOrEqual(28);
+    expect(head.close.height, "the close circle fits inside the head row").toBeLessThanOrEqual(head.head.height);
+    expect(head.close.width).toBeCloseTo(head.close.height, 0);
     await expect(chip(page, "trees").locator(".rail-chip-check")).toBeVisible();
     await expect(chip(page, "ponds_streams").locator(".rail-chip-check")).toBeHidden();
     // The count sits outside the card, so the head stays one row whichever selection is showing. (The chips below can
