@@ -107,16 +107,17 @@
   align-items: center;
   box-sizing: border-box;
   min-height: 48px;
+  padding: 0 8px;
 }
 .nearby-skel-cell {
   display: flex;
   flex: 1 1 0;
   justify-content: center;
   box-sizing: border-box;
-  min-width: max(40px, calc(40px * var(--icon-scale)));
+  min-width: max(38px, calc(38px * var(--icon-scale)));
   padding: 4px 0;
 }
-.nearby-skel-ico { flex: none; width: clamp(calc(40px * var(--icon-scale)), calc(100% - 2px), 48px); aspect-ratio: 1; height: auto; border-radius: 50%; }
+.nearby-skel-ico { flex: none; width: clamp(calc(36px * var(--icon-scale)), calc(100% - 6px), 46px); aspect-ratio: 1; height: auto; border-radius: 50%; }
 .nearby-skel-fold { flex: 0 0 var(--rail-fold-w); min-width: 0; width: var(--rail-fold-w); align-items: center; padding: 0; }
 .nearby-skel-chevron { display: block; width: 14px; height: 14px; border-radius: 50%; background: #e9eee8; }
 /* A remembered fold: the slim bar alone, its summary line and the chevron. */
@@ -1627,6 +1628,8 @@ textarea.report-textarea {
   position: relative;
   display: flex;
   flex-wrap: wrap;
+  box-sizing: border-box;
+  padding: 0 8px;
 }
 
 /* The icons' wrapper is only there to be the fold button's aria-controls target. */
@@ -1641,7 +1644,9 @@ textarea.report-textarea {
   left: 0;
   display: flex;
   flex-wrap: wrap;
+  box-sizing: border-box;
   width: calc(100% - var(--rail-fold-w));
+  padding: 0 0 0 8px;
   pointer-events: none;
 }
 
@@ -1653,7 +1658,7 @@ textarea.report-textarea {
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  min-width: max(40px, calc(40px * var(--icon-scale)));
+  min-width: max(38px, calc(38px * var(--icon-scale)));
   min-height: 48px;
   margin: 0;
   padding: 4px 0;
@@ -1672,7 +1677,7 @@ textarea.report-textarea {
   display: grid;
   place-items: center;
   box-sizing: border-box;
-  width: clamp(calc(40px * var(--icon-scale)), calc(100% - 2px), 48px);
+  width: clamp(calc(36px * var(--icon-scale)), calc(100% - 6px), 46px);
   aspect-ratio: 1;
   border: 0;
   border-radius: 50%;
@@ -1690,8 +1695,8 @@ textarea.report-textarea {
 }
 
 .rail-chip .app-icon {
-  width: calc(16px * var(--icon-scale));
-  height: calc(16px * var(--icon-scale));
+  width: calc(14px * var(--icon-scale));
+  height: calc(14px * var(--icon-scale));
   object-fit: contain;
   opacity: 0.8;
   filter: grayscale(1);
@@ -1775,7 +1780,7 @@ textarea.report-textarea {
 
 /* The card is quiet: a soft surface with a hairline border, no gold edge and no shadow. It sits flush under the strip. */
 .rail-peek {
-  margin: 0 4px 6px;
+  margin: 0 8px 6px;
   padding: 0 8px 8px;
   border: 1px solid var(--border-soft);
   border-radius: var(--tile-radius);
@@ -1875,9 +1880,9 @@ textarea.report-textarea {
   position: relative;
   gap: 4px;
   box-sizing: border-box;
-  min-height: 36px;
+  min-height: 32px;
   margin: 0;
-  padding: 0 10px 0 8px;
+  padding: 0 8px 0 6px;
   border: 1px solid var(--muted);
   border-radius: 999px;
   background: #fff;
@@ -1892,7 +1897,7 @@ textarea.report-textarea {
 .rail-chip::before {
   content: "";
   position: absolute;
-  inset: -4px 0;
+  inset: -6px 0;
 }
 
 .rail-chip.is-on {
@@ -1905,8 +1910,8 @@ textarea.report-textarea {
   visibility: hidden;
   display: block;
   flex: none;
-  width: 10px;
-  height: 10px;
+  width: 9px;
+  height: 9px;
   color: var(--forest);
 }
 
@@ -1963,6 +1968,10 @@ textarea.report-textarea {
 .filter-rail.is-collapsed .rail-icons,
 .filter-rail.is-collapsed .rail-peek-wrap {
   display: none;
+}
+
+.filter-rail.is-collapsed .rail-strip {
+  padding: 0;
 }
 
 .filter-rail.is-collapsed .rail-fold {

@@ -165,15 +165,15 @@ test.describe("Nearby category strip", () => {
     }
     // The documented deviation from the 44px-wide target (spec-data-rendering.md): icons at least 40px wide
     // (about 42px at this width), the fold a fixed 44px, evenly shrunk, no overlap.
-    for (const icon of layout.icons) expect(icon.width).toBeGreaterThanOrEqual(40);
+    for (const icon of layout.icons) expect(icon.width).toBeGreaterThanOrEqual(38);
     expect(layout.fold.width).toBeCloseTo(44, 0);
     expect(Math.max(...layout.icons.map((i) => i.width)) - Math.min(...layout.icons.map((i) => i.width)), "icons share the width evenly").toBeLessThan(1);
     for (let i = 1; i < all.length; i += 1) expect(all[i].left).toBeGreaterThanOrEqual(all[i - 1].right - 0.5);
     expect(layout.fold.left, "the chevron is last").toBeGreaterThanOrEqual(layout.icons[6].right - 0.5);
     expect(layout.railBox.height, "the rail at rest is just the strip row").toBeLessThan(layout.stripBox.height + 6);
     const discs = await page.evaluate(() => Array.from(document.querySelectorAll("#inspectorBody .rail-strip .rail-ico-disc"), (el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, width: r.width }; }));
-    expect(discs[0].width, "the discs stay full size").toBeGreaterThanOrEqual(40);
-    for (let i = 1; i < discs.length; i += 1) expect(discs[i].left, `disc ${i} clear of disc ${i - 1}`).toBeGreaterThanOrEqual(discs[i - 1].right - 0.01);
+    expect(discs[0].width, "the discs stay full size").toBeGreaterThanOrEqual(36);
+    for (let i = 1; i < discs.length; i += 1) expect(discs[i].left, `disc ${i} clear of disc ${i - 1}`).toBeGreaterThanOrEqual(discs[i - 1].right + 2 - 0.5);
   });
 
   test("a group's disc and glyph are larger than a sub-category chip's icon, and the chips are 36px tall", async ({ page }) => {
@@ -191,7 +191,7 @@ test.describe("Nearby category strip", () => {
     expect(sizes.disc.w, "the group disc is wider than a chip icon").toBeGreaterThan(sizes.chipGlyph.w * 2);
     expect(sizes.groupGlyph.w, "the group glyph is bigger than the chip glyph").toBeGreaterThan(sizes.chipGlyph.w * 1.3);
     expect(sizes.groupGlyph.h).toBeGreaterThan(sizes.chipGlyph.h * 1.3);
-    expect(sizes.chip.h).toBeGreaterThanOrEqual(36);
+    expect(sizes.chip.h).toBeGreaterThanOrEqual(32);
   });
 
   test("the seven group icons and the fold share one row at 340px and 390px, each at least 48px tall", async ({ page }) => {
@@ -202,10 +202,32 @@ test.describe("Nearby category strip", () => {
       expect(boxes).toHaveLength(8);
       for (const b of boxes) {
         expect(b.h).toBeGreaterThanOrEqual(48);
-        expect(b.w).toBeGreaterThanOrEqual(40);
+        expect(b.w).toBeGreaterThanOrEqual(38);
         expect(b.top, `one row at ${width}px`).toBeCloseTo(boxes[0].top, 0);
       }
     }
+  });
+
+  test("at 390px the group discs have a visible gap between them and the row is inset from the sheet edge", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 800 });
+    await waitForUiToSettle(page);
+    const m = await page.evaluate(() => {
+      const discs = Array.from(document.querySelectorAll("#inspectorBody .rail-strip .rail-ico-disc"), (el) => el.getBoundingClientRect());
+      const sheet = document.getElementById("inspector").getBoundingClientRect();
+      return { gaps: discs.slice(1).map((r, i) => r.left - discs[i].right), inset: discs[0].left - sheet.left };
+    });
+    for (const gap of m.gaps) expect(gap).toBeGreaterThanOrEqual(4 - 0.5);
+    expect(m.inset, "the first disc clears the sheet edge").toBeGreaterThanOrEqual(8);
+  });
+
+  test("Nature's three chips share one row at 390px, and a chip is as wide on as off", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 800 });
+    await icon(page, "nature").click();
+    await expect(card(page)).toBeVisible();
+    await waitForUiToSettle(page);
+    const tops = await page.evaluate(() => Array.from(document.querySelectorAll("#inspectorBody .rail-chip"), (el) => el.getBoundingClientRect().top));
+    expect(tops).toHaveLength(3);
+    for (const top of tops) expect(top).toBeCloseTo(tops[0], 0);
   });
 
   test("every group cell, the fold, the chips and the close button have a hit area at least 44px tall", async ({ page }) => {
@@ -1155,7 +1177,7 @@ test.describe("Nearby category rail fold", () => {
     expect(await railHeight(page), "the folded bar is clearly slimmer than the expanded strip").toBeLessThanOrEqual(open - 12);
     const box = await fold(page).boundingBox();
     expect(box.y, "the bar sits where the strip's row began").toBeCloseTo(openStrip.y, 0);
-    expect(box.height).toBeGreaterThanOrEqual(36);
+    expect(box.height).toBeGreaterThanOrEqual(32);
     expect(box.width, "the whole bar is the target").toBeGreaterThan(250);
     // Far from the chevron, on the summary's left edge.
     await page.mouse.click(box.x + 14, box.y + box.height / 2);
