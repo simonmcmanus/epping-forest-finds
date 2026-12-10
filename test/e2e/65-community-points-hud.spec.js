@@ -1214,6 +1214,8 @@ test.describe("Earning points", () => {
     server.onReport = () => { server.score = scoreOf(7, { generatedAt: Date.now() + 60_000 }); };
     const verify = await readyToVerify(page);
     await context.setOffline(true);
+    // The page learns it is offline a moment after the browser does; a check made before then would be sent at once.
+    await page.waitForFunction(() => navigator.onLine === false);
     await verify.click();
     const rec = await celebrationFinished(page);
     expect(rec.sawChip).toBe(true);
@@ -1239,6 +1241,8 @@ test.describe("Earning points", () => {
     const server = await openApp(page, { path: TREE_PATH, points: 6 });
     const verify = await readyToVerify(page);
     await context.setOffline(true);
+    // The page learns it is offline a moment after the browser does; a check made before then would be sent at once.
+    await page.waitForFunction(() => navigator.onLine === false);
     await verify.click();
     await celebrationFinished(page);
     await expectPoints(page, "7", "7 stars");
