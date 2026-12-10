@@ -32,7 +32,18 @@ async function startTrace(page) {
     if (!window.__moveWrapped) {
       window.__moveWrapped = true;
       const original = window.moveCamera;
-      window.moveCamera = function (...args) { window.__moveCount += 1; return original.apply(this, args); };
+      // A camera move is a call that starts a tween or visibly changes the framing. moveCamera also reports a
+      // request for the framing the camera already has ("snapped" with the viewport within half a pixel, which
+      // a deferred refit makes once a busy page lets the first move land before its queued refit runs): nothing
+      // moves, so it is not counted. Which calls queue up behind a move depends on frame timing, not on the user.
+      window.moveCamera = function (...args) {
+        const before = { scale: state.viewport.scale, tx: state.viewport.tx, ty: state.viewport.ty };
+        const result = original.apply(this, args);
+        const stayed = result === "snapped" && Math.abs(state.viewport.scale / before.scale - 1) < 1e-6
+          && Math.abs(state.viewport.tx - before.tx) < 0.5 && Math.abs(state.viewport.ty - before.ty) < 0.5;
+        if (result !== "ignored" && !stayed) window.__moveCount += 1;
+        return result;
+      };
     }
     const sample = () => {
       window.__frames.push({
