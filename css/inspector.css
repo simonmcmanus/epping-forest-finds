@@ -1,4 +1,5 @@
 .inspector {
+  --grab-overhang: 24px; /* how far the drag handle's grab area runs past its 20px strip */
   /* Below the nav bar (.inspector-actions), with a gap, so the two read as separate cards
      rather than one tall panel -- see spec-data-rendering.md. */
   top: calc(14px + var(--nav-bar-h) + 10px);
@@ -46,23 +47,18 @@
 }
 
 /* The strip stays 20px tall, but the grab area reaches 44px: a transparent ::after runs below it into the
-   heading box (not under the corner controls) (the sheet clips anything above its top edge). The ring sits on the strip itself, not the 4px bar. */
+   heading box (not under the corner controls) (the sheet clips anything above its top edge). The ring sits on the strip itself, not the 4px bar.
+   --grab-overhang is how far it runs past the strip: Nearby's sticky rail sits that far below the scroller's top,
+   so the stuck rail's icons start where the grab area ends. */
 .inspector-drag-handle::after {
   content: "";
   position: absolute;
   top: 0;
   left: 0;
-  /* Stops short of the heading's top-right corner, where #filterToggle / #communitySignOut / the compass arrow
+  /* Stops short of the heading's top-right corner, where #communitySignOut / the compass arrow
      sit in the scroller's own stacking context (z-index cannot lift them over the handle). */
   right: calc(max(44px * var(--icon-scale), 72px) + 12px);
-  height: 44px;
-}
-
-/* Opening a rail card scrolls Nearby's sticky category rail to the top of the scroller, directly under the 20px strip:
-   the 44px grab area would then cover the top of its icons, so while a card is open the grab area stays the strip
-   itself and a tap on an icon selects it. */
-.inspector:has(.rail-peek:not([hidden])) .inspector-drag-handle::after {
-  height: 20px;
+  height: calc(20px + var(--grab-overhang));
 }
 
 .inspector-drag-handle:focus-visible {
@@ -1585,10 +1581,14 @@ textarea.report-textarea {
    card under it. Sticky so the reader can keep tapping while the list scrolls. It pulls up over the
    body's own top padding so the strip sits flush under the title. The band is white (--panel), set apart from
    the grey title and grip above it by the rule on its top edge; the bottom rule separates it from the list. The
-   grip sits outside the scroller (.inspector::before), so top: 0 pins the band directly beneath it. */
+   grip sits outside the scroller (.inspector::before), the band pins --grab-overhang below the scroller's top, clear of the grab area. */
 .filter-rail {
   position: sticky;
-  top: 0;
+  /* Stuck, the rail sits below the drag handle's grab area, so a tap on an icon's top edge selects it instead of
+     starting a sheet drag. The shadow paints that gap in the title's colour so list rows do not show through it; the
+     title is stacked above the shadow, so at rest the shadow is hidden behind it. */
+  top: var(--grab-overhang);
+  box-shadow: 0 calc(-1 * var(--grab-overhang)) 0 var(--surface-soft);
   z-index: 2;
   margin: -14px -16px 6px;
   padding: 0;
@@ -1635,6 +1635,7 @@ textarea.report-textarea {
 
 /* The title's own bottom rule would double the band's top rule where the two meet. */
 .inspector-screen:has(.filter-rail) .inspector-title-section {
+  z-index: 3;
   border-bottom-color: transparent;
 }
 

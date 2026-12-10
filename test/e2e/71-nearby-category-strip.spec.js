@@ -113,6 +113,26 @@ test.describe("Nearby category strip", () => {
     }
   });
 
+  test("with the list scrolled and no card open, the top of every rail icon takes taps instead of the sheet's drag handle", async ({ page }) => {
+    await page.evaluate(() => { document.querySelector(".inspector-scroll").scrollTop = 400; });
+    await waitForUiToSettle(page);
+    await expect(card(page)).toHaveCount(0);
+    const hits = await page.evaluate(() => {
+      const out = [];
+      for (const el of document.querySelectorAll("#inspectorBody .rail-strip button, #inspectorBody .rail-strip a")) {
+        const box = el.getBoundingClientRect();
+        if (!box.width || !box.height) continue;
+        for (const dy of [1, 2, 3]) {
+          const hit = document.elementFromPoint(box.x + box.width / 2, box.y + dy);
+          out.push({ key: el.dataset.railKey || el.className, dy, ok: !!hit && el.contains(hit) });
+        }
+      }
+      return out;
+    });
+    expect(hits.length).toBeGreaterThan(6);
+    expect(hits.filter((h) => !h.ok)).toEqual([]);
+  });
+
   test("the count's live region is in the accessibility tree before any card opens and announces the first card's count", async ({ page }) => {
     const cdp = await page.context().newCDPSession(page);
     const liveRegion = async () => {
