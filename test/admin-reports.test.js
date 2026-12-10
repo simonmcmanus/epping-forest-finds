@@ -150,7 +150,7 @@ test("the response and the stored blob hold no device, account, note, photo or r
   }
   const allowed = ["key", "lat", "lon", "status", "st", "outcome", "n", "t"].sort();
   for (const pin of JSON.parse(body).pins) assert.deepEqual(Object.keys(pin).sort(), allowed);
-  assert.deepEqual(Object.keys(JSON.parse(body)).sort(), ["generatedAt", "pins", "truncated", "unplaced"]);
+  assert.deepEqual(Object.keys(JSON.parse(body)).sort(), ["generatedAt", "moved", "pins", "truncated", "unplaced"]);
 }));
 
 test("a stored blob with extra fields is still answered with the named fields only", () => withEnv(async () => {
