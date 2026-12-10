@@ -1876,11 +1876,11 @@ textarea.report-textarea {
   display: inline-flex;
   align-items: center;
   position: relative;
-  gap: 4px;
+  gap: 3px;
   box-sizing: border-box;
   min-height: 32px;
   margin: 0;
-  padding: 0 8px 0 6px;
+  padding: 0 6px 0 5px;
   border: 1px solid var(--muted);
   border-radius: 999px;
   background: var(--panel);

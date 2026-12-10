@@ -1720,10 +1720,10 @@ The full routing model — the URL for each screen, history entries, back/forwar
     `RAIL_CHIP_CHECK` in `js/categories.js`, shared with the generator), so on and off differ by more than colour. Chips
     are 32px tall and the close button 28px, each with a 44px-tall hit area (a `::before` or `::after`). Chips keep the card open.
   - **Groups read larger than sub-categories (owner feedback O8).** A group's glyph is about 30 to 36px in a 40 to 48px
-    disc; a chip's icon is 14px, its text 0.875rem, its padding `0 8px 0 6px`, its border 1px (`--muted` on white, at
+    disc; a chip's icon is 14px, its text 0.875rem, its padding `0 6px 0 5px`, its border 1px (`--muted` on white, at
     least 3:1; on: solid `--verified-green` (#2f7953) fill and border with white text and a white tick, about 5.3:1; off: `--panel` fill with `--ink` text; both keep full-colour icons and are never bold; hover gives an off chip a green border and an on chip a darker green `#245d3e` fill) and its tick 9px, so a group disc is always
     visibly bigger than a chip icon (`71-nearby-category-strip.spec.js` compares their rendered boxes). Chips are 32px
-    tall with a 44px hit area, a 14px icon, a 9px tick and `0 8px 0 6px` padding, so Nature's three fit one row at 390; 12px between rows (so neighbouring rows' 44px hit areas meet, overlapping by a pixel so the exact midpoint is never a dead spot) and 6px between chips. All sizes go through `--icon-scale` and the text
+    tall with a 44px hit area, a 14px icon, a 9px tick, a 3px icon gap and `0 6px 0 5px` padding, so Nature's three fit one row at 390; 12px between rows (so neighbouring rows' 44px hit areas meet, overlapping by a pixel so the exact midpoint is never a dead spot) and 6px between chips. All sizes go through `--icon-scale` and the text
     uses rem, so 200% zoom stays usable (the row wraps).
   - **Saving.** A chip toggles that one subcategory (`railNextFilters()`). It saves through
     `saveFilterSet(next, { railTap: true })`, so a reload keeps the set, with an 8ms vibration where

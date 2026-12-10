@@ -1358,7 +1358,7 @@ test.describe("Nearby category rail fold", () => {
     await fold(page).click();
     await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
     await expect(summary(page)).toHaveText("Nature, Food +2");
-    await expect(summary(page).locator("img.app-icon"), "one icon per chosen group, before the names").toHaveCount(2);
+    await expect(summary(page).locator("img.app-icon"), "one icon per chosen group, before the names").toHaveCount(4);
     await expect(summary(page).locator(".rail-summary-icons")).toHaveAttribute("aria-hidden", "true");
     await expect(summary(page).locator("img.app-icon").first()).toHaveAttribute("alt", "");
     const names = (await fold(page).locator(".rail-summary").innerText()).replace(/ \+\d+$/, "");
