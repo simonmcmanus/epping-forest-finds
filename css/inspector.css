@@ -841,7 +841,6 @@ button.settings-toggle.has-update::after {
   cursor: pointer;
   display: inline-grid;
   font-variant-numeric: tabular-nums;
-  box-shadow: 0 0 0 1.5px var(--panel);
 }
 
 .nav-points-star-slot { display: contents; }
@@ -1620,8 +1619,8 @@ textarea.report-textarea {
   outline-offset: -3px;
 }
 
-/* The strip row is the full sheet width: the fold takes a fixed 44px (--rail-fold-w) and the seven group cells share
-   the rest (about 42px each at a 340px sheet), each at least 48px tall. Narrower than a cell's minimum (a very
+/* The strip row is the full sheet width: the fold takes a fixed 36px (--rail-fold-w) and the seven group cells share
+   the rest (about 41px each at a 340px sheet), each at least 48px tall. Narrower than a cell's minimum (a very
    narrow sheet, 200% zoom, large text) the row wraps rather than clipping, the fold staying last. */
 .rail-strip {
   --rail-fold-w: 36px;
@@ -1670,7 +1669,7 @@ textarea.report-textarea {
   touch-action: manipulation;
 }
 
-/* The glyph is the hero: no ring. A group disc is 40px at a 340px sheet, 44px at 390 and 48px at 430, always larger
+/* The glyph is the hero: no ring. A group disc is its cell less 4px, kept between 36px and 48px (about 37px at a 340px sheet), always larger
    than the 16px glyph on a sub-category chip. On, it takes a soft fill and a forest inset ring. */
 .rail-ico-disc {
   position: relative;
@@ -3401,7 +3400,6 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   color: var(--muted);
   opacity: 0.8;
   font-variant-numeric: tabular-nums;
-  box-shadow: 0 0 0 1.5px var(--panel);
 }
 
 .update-banner-versions:empty {
