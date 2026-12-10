@@ -1672,21 +1672,23 @@ The full routing model — the URL for each screen, history entries, back/forwar
   Everything link, no Map setup link and no whole-group switch. The whole icon row can be folded away (see "Fold").
   - **The strip.** Seven round group icons (`button.rail-ico`, one per `FILTER_GROUPS` entry: Nature, Food,
     Transport, History, Locations, Stories, Events), every one visible at once, and the fold chevron
-    (`button.rail-fold`) as the eighth item of the same row. Every target is at least 44px tall (icons 48px, disc 40px,
-    chevron 48px). Horizontally: the rail's padding is 4px a side, so a 340px sheet gives the row 332px. The chevron's
-    width is `--rail-fold-w: clamp(36px, calc(100% - 308px), 44px)` and the icons are `flex: 1 1 40px` with
-    `min-width: 40px`. **Deviation from the 44px-wide target:** at a 340px sheet (332px row) the chevron is 36px wide
-    and each icon about 42.3px wide (the icons shrink evenly; never below 40px); the narrowest single row is
-    7 x 40 + 36 = 316px. From a 352px row (a 360px sheet and wider) the chevron is 44px and every icon is at least 44px
-    wide, so everything is 44px or more. Narrower than 316px, at 200% zoom or with large text the row wraps
-    (`flex-wrap`) rather than clipping or scrolling sideways, the chevron staying last in the DOM and visually after the
-    last icon. An icon is on when any of its
+    (`button.rail-fold`) as the eighth item of the same row. Every cell is at least 48px tall. **Geometry
+    (owner design review):** the band has no side padding, so the row is the full sheet width. The fold is a fixed
+    `--rail-fold-w: 44px` (the same in `.rail-strip`, `.rail-ghost` and `.nearby-skel-strip`) and the seven group
+    cells (`flex: 1 1 0`, `min-width: 40px`) share the rest. **Deviation from the 44px-wide target:** at a 340px sheet
+    each cell is about 42.3px wide (never below 40px); from about 352px up cells are 44px or more. Narrower than
+    7 x 40 + 44 = 324px, at 200% zoom or with large text the row wraps (`flex-wrap`) rather than clipping or scrolling
+    sideways, the fold staying last in the DOM. **Group icons:** no ring; the glyph is the hero (76% of the disc,
+    `.rail-ico-disc` = `clamp(40px, 100% - 2px, 48px)`, so about 40px at a 340px sheet, 44px at 390 and 48px at 430).
+    Off: the glyph is grayscale at 0.85 opacity on a transparent disc. On: the full-colour glyph on an `--accent-soft`
+    disc with a 2px `--forest` inset ring, and the count badge is the second non-colour cue. Open: the open icon's disc
+    takes the soft fill and the 16px `.rail-ind` bar sits under it. Hover (hover devices) draws the forest inset ring. An icon is on when any of its
     subcategories is shown and the reader has narrowed (see Everything); on and off differ by a green border and
-    sage fill, and the off disc's border and icon are at least 3:1 against the band. A count badge (`.rail-ico-n`)
+    sage fill with a forest ring. A count badge (`.rail-ico-n`, 16px, ringed in the band's colour)
     shows how many of the group's subcategories are shown, only when the icon is on. Accessible name: "Nature: 2 of 3
     categories shown", or "Nature: showing everything". Icons carry no `aria-pressed` (a tap opens the card, it does
     not toggle); the name keeps the state, and `aria-expanded` and `aria-controls="railPeek"` point at the card. Sizes
-    are `calc(Npx * var(--icon-scale))` (the 44px targets stay minimums; the icon cell's minimum width scales too, so a larger scale wraps the row rather than overlapping discs). The count badge text is 0.6875rem. One indicator bar (`.rail-ind`) sits under the open icon.
+    are `calc(Npx * var(--icon-scale))` (the 44px targets stay minimums; the icon cell's minimum width scales too, so a larger scale wraps the row rather than overlapping discs). The count badge text is 0.6875rem. One 16px indicator bar (`.rail-ind`) sits under the open icon.
   - **Chip width is state-independent.** An off chip reserves its tick's space (`visibility: hidden`, not `display: none`) and on chips keep the off weight, so a chip is the same width on or off and toggling never reflows the rows or changes the card height.
   - **Scroll anchoring.** `.inspector-scroll` opts out of scroll anchoring only while a rail move runs (`.is-rail-moving`,
     set and released by `suspendScrollAnchoring()` in js/inspector.js), so the move's translate is not counted twice;
@@ -1708,21 +1710,21 @@ The full routing model — the URL for each screen, history entries, back/forwar
     card is open and can miss its first text, so it lives outside and `patchRail` edits it in place) whose text, "N of M
     shown" or "Everything shown · tap one to narrow" under Everything, is still updated in place so a screen reader
     hears the change after a toggle; the icon badges and their accessible names ("Nature: 2 of 3 categories shown")
-    are unchanged. The static page renders the same hidden node. The group icons carry no `title` (a `title` becomes the accessible description, and a hold hint there is one a keyboard or screen-reader user cannot act on); the hold is a pointer gesture. The head's 48px row holds the title and close
-    only, and the close button ("Close Nature categories", 44px, at the head's end). The card has a gold
-    border (`--rail-card-edge`) and a `0 2px 10px rgba(0,0,0,.08)` shadow. The rail's colours are existing tokens
-    (`--ink`, `--muted`, `--accent-soft`, `--forest`, `--tree`) plus that one token; off borders (`--muted` on white)
-    are above 3:1. Below it one chip (`button.rail-chip`, `aria-pressed`, `data-rail-sub`) per subcategory, each with
+    are unchanged. The static page renders the same hidden node. The group icons carry no `title` (a `title` becomes the accessible description, and a hold hint there is one a keyboard or screen-reader user cannot act on); the hold is a pointer gesture. The head's 36px row holds the title (`--tile-name-size`, name at weight 600, 20px icon) and close
+    only, and the close button ("Close Nature categories"): a 28px `--accent-soft` circle with a 44x44 hit area (an
+    `::after` reaching 8px past it). The card is quiet: `--surface-soft` with a 1px `--border-soft` border,
+    `--tile-radius` corners and no shadow or gold edge (`--rail-card-edge` is gone), sitting flush under the strip with 4px
+    side margins and 6px below. The rail's colours are existing tokens (`--ink`, `--muted`, `--accent-soft`,
+    `--forest`, `--tree`); off chip borders (`--muted` on white) are above 3:1. Below it one chip (`button.rail-chip`, `aria-pressed`, `data-rail-sub`) per subcategory, each with
     its `appIconHtml(subfilter.icon)` and label, and a tick before them while on (`.rail-chip-check`, defined once as
     `RAIL_CHIP_CHECK` in `js/categories.js`, shared with the generator), so on and off differ by more than colour. Chips
-    and close are at least 44px tall. Chips keep the card open.
-  - **Groups read larger than sub-categories (owner feedback O8).** The strip's group disc is 40px with a 26px glyph;
-    a chip's icon is 16px, its text 0.78rem, its padding `0 10px 0 8px`, its border 1px (still `--muted` on white, at
-    least 3:1) and its tick 12px, so a group disc is always visibly bigger than a chip icon (`71-nearby-category-strip.spec.js`
-    compares their rendered boxes). Chips stay 44px tall: the 24px-with-spacing exception is not used, so chips keep
-    the full target size and only their contents shrank. At a 340px sheet the discs sit 2px apart (cells are about
-    42.3px wide); the gap, not the disc, is what gives way. All sizes go through `--icon-scale` and the text uses rem, so
-    200% zoom stays usable (the row wraps).
+    are 36px tall and the close button 28px, each with a 44px-tall hit area (a `::before` or `::after`). Chips keep the card open.
+  - **Groups read larger than sub-categories (owner feedback O8).** A group's glyph is about 30 to 36px in a 40 to 48px
+    disc; a chip's icon is 16px, its text 0.8125rem, its padding `0 10px 0 8px`, its border 1px (`--muted` on white, at
+    least 3:1; on: `--forest` on `--accent-soft`, text `--ink`, never bold) and its tick 10px, so a group disc is always
+    visibly bigger than a chip icon (`71-nearby-category-strip.spec.js` compares their rendered boxes). Chips are 36px
+    tall with a 44px hit area, 8px between rows and 6px between chips. All sizes go through `--icon-scale` and the text
+    uses rem, so 200% zoom stays usable (the row wraps).
   - **Saving.** A chip toggles that one subcategory (`railNextFilters()`). It saves through
     `saveFilterSet(next, { railTap: true })`, so a reload keeps the set, with an 8ms vibration where
     `navigator.vibrate` exists. A result with no category selects Everything, never an empty set.
@@ -1736,7 +1738,7 @@ The full routing model — the URL for each screen, history entries, back/forwar
   - **Narrow and large text.** At 320px wide, or 390px with 200% text, the strip wraps and an open card still fits: the fold
     chevron stays inside the sheet and reachable, and the list below scrolls (`71-nearby-category-strip.spec.js`). The
     keyboard focus ring of an icon or the chevron is drawn inside the control (`outline-offset: -3px`, in the 48px box around
-    the 40px disc), because the band sits 3px under the scroller's top edge when stuck and 4px in from its sides, and a ring
+    the 40px disc), because the band is stuck at the scroller's top edge and runs the full sheet width, and a ring
     drawn outside would be clipped there.
   - **Map setup.** Reached from the Settings "Map setup" row (its description reads "Choose which categories show in Nearby and on the map. You can also hold a category icon on Nearby.") and by holding a group icon (see "Filters is reached from
     Nearby, not a nav peer"). It opens exactly as the old toolbar button did (a modal over Nearby, starting from the
@@ -1746,14 +1748,18 @@ The full routing model — the URL for each screen, history entries, back/forwar
     so focus stays on it through every move (and it is focused explicitly after a fold, since Safari does not focus a
     tapped button). Unfolded it is the chevron ending the strip row, named for its action, "Hide categories" (the folded name, "Show categories: ...", is the matching action). Folded,
     `.filter-rail.is-collapsed` hides the icons and the card and the button becomes the whole slim bar in that same single
-    row (small icons of the first three groups in play, the summary, the chevron), so a tap anywhere on it unfolds. The
-    summary (`railSummary()`) names the first two groups in play, a group only partly shown carrying its count, and counts
-    the rest ("Nature 1/3, Food 1/4 · 2 more"), or reads "Everything" when every category is shown; it follows saves
-    (`patchRail`). The folded name is "Show categories: " plus that visible text (a verb, and it contains the visible
+    row (the summary and the chevron), so a tap anywhere on it unfolds. **Names only (owner design review):** the
+    summary (`railSummary()`) shows no icons and no counts: the first two groups in play, then `+N` for the rest
+    ("Nature", "Nature, Food", "Nature, Food +2"), or "Everything" when every category is shown; it wraps rather than
+    truncating and follows saves (`patchRail`). The bar is 36px tall (0.875rem, weight 600, padding `0 14px 0 16px`,
+    the 20px `--tree` chevron 14px in from the right edge, pointing down) with a 44px hit area, so it is clearly
+    slimmer than the expanded strip (about 38px against 54px at 390). Expanded, the 20px chevron points up in the fold's
+    44px cell, centred on the disc row. The folded name is "Show categories: " plus that visible text (a verb, and it contains the visible
     text, WCAG 2.5.3); its accessible description (`#railFoldHint`, a visually hidden node) says what the fractions
-    count: "Nature: 1 of 3 categories shown, Food: 1 of 4 categories shown, 2 more groups". Folding while a card is open
-    closes the card in the same move (`state.nearbyRailGroupKey = null`); unfolding comes back with no card. Because the
-    bar is the strip's row, folding with no card open changes no height. Tab order: seven icons, then the fold button;
+    count, so the fractions remain for screen readers only: "Nature: 1 of 3 categories shown, Food: 1 of 4 categories shown,
+    2 more groups". Folding while a card is open
+    closes the card in the same move (`state.nearbyRailGroupKey = null`); unfolding comes back with no card. Folding
+    with no card open shortens the rail by about 16px (the list moves up or down in one step). Tab order: seven icons, then the fold button;
     Enter or Space folds and unfolds. GPS refreshes, filter saves and Map setup closing keep the folded state and the
     focus on the fold button (the rail node is patched, never rebuilt).
   - **Remembered on the device.** The choice is written to `localStorage` key `forest-finds-rail-collapsed-v1`
