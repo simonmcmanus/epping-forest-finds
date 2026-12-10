@@ -355,6 +355,8 @@ test.describe("Nearby filter rail", () => {
     // A pick saves the filter set, so the Nearby list and map show the picked categories.
     await icon(page, "nature").click();
     await chip(page, "ponds_streams").click();
+    await expect(icon(page, "nature")).toHaveAttribute("aria-expanded", "true");
+    await expect(chip(page, "ponds_streams")).toHaveAttribute("aria-pressed", "true");
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("nearby-with-a-rail-pick.png", { fullPage: false });
