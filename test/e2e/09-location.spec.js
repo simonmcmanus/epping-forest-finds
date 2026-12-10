@@ -453,6 +453,50 @@ test.describe("Location and GPS — happy path", () => {
       expect(offset, "the selected place sits near the centre of the visible map").toBeLessThan(0.2);
     });
 
+    test("picking a far place from a compass-turned Nearby map eases the map back to north and centres on the place without a jump", async ({ page }) => {
+      // The ease is what is under test, so motion is on (the suite defaults to reduced motion).
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await page.evaluate(async () => {
+        for (let i = 0; i < 40; i += 1) {
+          window.dispatchEvent(new DeviceOrientationEvent("deviceorientation", { alpha: 300, beta: 0, gamma: 0, absolute: true }));
+          await new Promise((resolve) => setTimeout(resolve, 30));
+        }
+      });
+      // Nearby with nothing selected still turns with the compass, even far away: the map is at 60 degrees.
+      await expect.poll(() => page.evaluate(() => Math.round(state.renderedNavigationHeading))).toBe(60);
+      await waitForUiToSettle(page);
+
+      // Every animation frame from the pick until the camera and the turn have both landed.
+      const frames = await page.evaluate(async () => {
+        const out = [{ heading: state.renderedNavigationHeading, offset: null }];
+        focusOverviewItem("tree", "11383");
+        let calm = 0;
+        await new Promise((resolve) => {
+          const tick = () => {
+            const p = selectedCompassTarget() && selectedCompassTarget().point;
+            const r = bestVisibleCanvasRect();
+            const s = p ? worldToScreen(p) : null;
+            out.push({
+              heading: Number.isFinite(state.renderedNavigationHeading) ? state.renderedNavigationHeading : 0,
+              offset: s ? Math.hypot(s.x - (r.x + r.width / 2), s.y - (r.y + r.height / 2)) / Math.min(r.width, r.height) : null,
+            });
+            const moving = state.viewportAnimationTo != null || state.selectionTransition.viewportPending || state.headingUpEntryAnim != null;
+            calm = moving ? 0 : calm + 1;
+            if (calm >= 5 || out.length > 600) resolve();
+            else requestAnimationFrame(tick);
+          };
+          requestAnimationFrame(tick);
+        });
+        return out;
+      });
+      const headings = frames.map((f) => f.heading);
+      const steps = headings.slice(1).map((h, i) => Math.abs(h - headings[i]));
+      expect(headings[0], "the map was turned with the compass before the pick").toBeGreaterThan(30);
+      expect(headings[headings.length - 1], "the map ends north-up").toBeLessThan(1);
+      expect(Math.max(...steps), "no single frame turns the map most of the way").toBeLessThan(30);
+      expect(frames[frames.length - 1].offset, "the picked place ends centred in the visible map").toBeLessThan(0.2);
+    });
+
     test("a place page shows the place but no walking distance or compass arrow", async ({ page }) => {
       const key = await page.evaluate(() => placeHashKey(state.landmarks.find((p) => p.latitude != null && p.name)));
       const name = await page.evaluate(() => state.landmarks.find((p) => p.latitude != null && p.name).name);

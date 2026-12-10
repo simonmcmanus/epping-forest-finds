@@ -1366,7 +1366,13 @@ function distanceToForestMetres(latitude, longitude) {
 function updateFarFromForest(latitude, longitude) {
   const far = isFarFromForestFix(latitude, longitude);
   if (far === state.farFromForest) return;
+  // A place is picked: the flip changes what the camera pivots on (High Beach stand-in or the real fix) and how
+  // the place is framed (centred north-up or walk-fit heading-up). Capture the drawn pivot before the flag changes so
+  // the basis eases, then recentre on the place with the camera move a pick makes (zoomToSelection), as one move.
+  const recentre = Boolean(state.selected && selectedCompassTarget() && typeof zoomToSelection === "function");
+  if (recentre) startCameraOriginTransition();
   state.farFromForest = far;
+  if (recentre) zoomToSelection();
   if (isOverviewScreenActive()) selectOverview();
   updateCompassOverlay();
   requestDraw();
@@ -6887,6 +6893,14 @@ function dropCompassHeading() {
     state.headingUpEntryAnim = null;
     return;
   }
+  beginHeadingUpExit(shownHeading, spunByCss);
+}
+
+// Starts the ease of the drawn heading back to north-up from `shownHeading` (what is on screen; `spunByCss` when it
+// is the live heading a flat map was spun to, so the radar cone starts from there). prepareCanvasForDraw advances it.
+// Used when the compass is lost (dropCompassHeading) and when a place far from the forest takes over a heading-up
+// Nearby map: both leave headingUpActive() false while the map is still drawn at a heading.
+function beginHeadingUpExit(shownHeading, spunByCss) {
   const from = normalizeDegrees(shownHeading);
   const delta = shortestCompassDelta(from, 0);
   state.renderedNavigationHeading = from;
@@ -7043,6 +7057,13 @@ function prepareCanvasForDraw() {
       state.renderedNavigationHeading = normalizeDegrees(anim.from + anim.delta * headingUpEntryEase(progress));
       requestDraw();
     }
+    state.headingUpEntryFitPending = false;
+  } else if (Number.isFinite(state.renderedNavigationHeading) && Number.isFinite(state.compassHeading)
+    && !state.freePan && !prefersReducedMotion() && (typeof document === "undefined" || document.visibilityState !== "hidden")) {
+    // The compass is still live but the map stopped following it (a place far from the forest was picked from a
+    // heading-up Nearby map): ease back to north-up like a lost heading does, rather than turning in one frame.
+    const spunByCss = tiltRotateXDeg() <= 0 && state.headingUpEntryAnim == null;
+    beginHeadingUpExit(spunByCss ? state.compassHeading : state.renderedNavigationHeading, spunByCss);
     state.headingUpEntryFitPending = false;
   } else {
     state.renderedNavigationHeading = null;
