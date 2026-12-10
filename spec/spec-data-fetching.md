@@ -120,7 +120,7 @@ A return visit must paint from cache and never wait on the network; new data arr
 
 ### Lazy Loading
 
-- **Buildings** are loaded on-demand (not at boot) when first needed by the renderer.
+- **Buildings** are fetched as soon as the environment file has loaded (not on the critical path of the first paint), with the renderer's first environment draw as a guard. A failed or non-ok fetch is retried after a back-off (30 s, doubling to 4 min) or at once when the browser fires `online`.
 
 ---
 
@@ -392,7 +392,7 @@ Caching:
 
 Source: `data/local-environment-buildings.geojson`
 
-Loaded on first demand (not at boot). Stored as raw GeoJSON features. This is the only place buildings are stored: `data/local-environment.geojson` carries no building features, so the first-load download and parse stay small. The buildings file is in the service worker's `DATA_SHELL`, so buildings are available offline as soon as the data is cached.
+Fetched right after the environment file finishes loading (`loadBuildingsIfNeeded()` in `js/loader.js`, also called by `drawEnvironment`), so buildings arrive just after the environment layer. A network error or non-ok HTTP status leaves `buildingsLoaded` false and sets `state.buildingsRetryAt` (30 s, doubling per consecutive failure up to 4 minutes); calls before then return early, so an offline session never refetches per frame, and the window `online` event retries immediately. Stored as raw GeoJSON features. This is the only place buildings are stored: `data/local-environment.geojson` carries no building features, so the first-load download and parse stay small. The buildings file is in the service worker's `DATA_SHELL`, so buildings are available offline as soon as the data is cached.
 
 The environment file (`scripts/regenerate_local_environment.py`, shape in `scripts/environment_data.py`) omits null-valued properties and rounds coordinates to 6 dp (about 11 cm); buildings keep 5 dp and only `height` and `building:levels`.
 

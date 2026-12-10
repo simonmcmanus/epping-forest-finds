@@ -461,6 +461,8 @@ const state = {
   buildingFeatures: [],
   buildingsLoaded: false,
   buildingsLoading: false,
+  buildingsRetryAt: 0,
+  buildingsFailures: 0,
   buildingsRevealStartTime: null,
   routingGraph: null,
   routingGraphReady: false,

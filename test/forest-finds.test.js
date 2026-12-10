@@ -21840,10 +21840,63 @@ test("pins of a free-panned map follow a filter change made while panned, and ma
   assert.ok(!panApp.buildFullNearbyIconLookup().landmark.has(firstPub));
   panApp.state.overviewFilters = ["cows"];
   panApp.state.cowLastUpdatedAt = "t1";
-  const before = panApp.buildFullNearbyIconLookup().cow.size;
+  const beforeCows = panApp.buildFullNearbyIconLookup().cow;
+  assert.ok(beforeCows.size > 0, "the panned view shows cows before the refresh");
+  const droppedCow = panApp.state.cows[0];
+  assert.ok(beforeCows.has(droppedCow), "the cow about to be dropped is on the map first");
   panApp.state.cows = panApp.state.cows.slice(1);
   panApp.state.cowLastUpdatedAt = "t2";
-  assert.ok(panApp.buildFullNearbyIconLookup().cow.size <= before);
+  const afterCows = panApp.buildFullNearbyIconLookup().cow;
+  assert.ok(!afterCows.has(droppedCow), "a cow dropped by the refresh leaves the map");
+  assert.equal(afterCows.size, beforeCows.size - 1, "only the dropped cow leaves");
+});
+
+
+test("buildings that failed to load are retried after a back-off or when the device comes back online, never every frame", async () => {
+  const app = loadAppForTests();
+  const load = app.swapGlobalFunction("loadBuildingsIfNeeded", null);
+  app.swapGlobalFunction("loadBuildingsIfNeeded", load);
+  let calls = 0;
+  let outcome = "fail";
+  const realFetchMapData = app.swapGlobalFunction("fetchMapData", async () => {
+    calls += 1;
+    if (outcome === "fail") throw new Error("offline");
+    if (outcome === "http") return { ok: false, status: 503, json: async () => ({ features: [] }) };
+    return { ok: true, json: async () => ({ features: [{ geometry: { type: "Point", coordinates: [0, 51] }, properties: { height: 3 } }] }) };
+  });
+  const clock = app.performance;
+  const realNow = clock.now;
+  let now = 1000;
+  clock.now = () => now;
+  const settle = async () => { for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
+  try {
+    load();
+    await settle();
+    assert.equal(calls, 1);
+    assert.equal(app.state.buildingsLoaded, false, "a failed fetch does not mark buildings as loaded");
+    assert.equal(app.state.buildingsLoading, false);
+    for (let frame = 0; frame < 5; frame += 1) { now += 1000; load(); }
+    await settle();
+    assert.equal(calls, 1, "no refetch while backing off");
+    now += 30000;
+    outcome = "http";
+    load();
+    await settle();
+    assert.equal(calls, 2, "refetched after the back-off");
+    assert.equal(app.state.buildingsLoaded, false, "a non-ok response is an error");
+    now += 31000;
+    load();
+    assert.equal(calls, 2, "the back-off grows after a second failure");
+    outcome = "ok";
+    app.windowStub.dispatchEvent("online");
+    await settle();
+    assert.equal(calls, 3, "coming back online retries immediately");
+    assert.equal(app.state.buildingsLoaded, true);
+    assert.equal(app.state.buildingFeatures.length, 1);
+  } finally {
+    clock.now = realNow;
+    app.swapGlobalFunction("fetchMapData", realFetchMapData);
+  }
 });
 
 
