@@ -1,9 +1,9 @@
 // POST /api/community/report — store one community report (tree or place verification).
 // Idempotent on the client-generated report id, so an outbox retry never double-counts.
-const { openStore, MINE_LOG_MAX } = require("./lib/community-store");
+const { openStore, putIfNew, updateKey, MINE_LOG_MAX } = require("./lib/community-store");
 const { validateReport } = require("./lib/community-consensus");
 const { checkRateLimit, configuredCommunityLimits, clientIp } = require("./lib/report-rate-limit");
-const { parsePhoto, savePhoto, PRIVATE_TREE_PHOTOS } = require("./lib/report-photo");
+const { parsePhoto, savePhoto, PRIVATE_TREE_PHOTOS, deletePhoto } = require("./lib/report-photo");
 
 // Large enough for one tag photo (base64 of REPORT_PHOTO_MAX_BYTES plus its JSON wrapper); a report
 // without a photo is a few hundred bytes.
@@ -77,7 +77,8 @@ exports.handler = async (event) => {
     return refused;
   }
 
-  // Cheap per-device cap, counted from the device's own index so we never list every report.
+  // Cheap per-device cap, counted from the device's own index so we never list every report. The check
+  // is a cheap early refusal; the authoritative count below is incremented atomically.
   const dayKey = `devices/${report.deviceId}-${new Date().toISOString().slice(0, 10)}`;
   const day = (await store.get(dayKey)) || { n: 0 };
   if (day.n >= MAX_REPORTS_PER_DEVICE_PER_DAY) return respond(429, { error: "Too many reports today" });
@@ -87,14 +88,21 @@ exports.handler = async (event) => {
   if (photo) {
     try { report.photoId = await savePhoto(event, photo, { namespace: PRIVATE_TREE_PHOTOS }); } catch { return respond(503, { error: "Could not save the photo. Please try again." }); }
   }
-  await store.put(dayKey, { n: day.n + 1 });
-  await store.put(key, report);
+  // The authoritative duplicate check is the conditional create: of two concurrent requests for one id,
+  // only one creates the report and counts it. The other gives its photo back and answers as a duplicate.
+  if (!(await putIfNew(store, key, report))) {
+    if (report.photoId) await deletePhoto(event, report.photoId).catch(() => {});
+    return respond(200, { ok: true, duplicate: true });
+  }
+  await updateKey(store, dayKey, (current) => ({ n: ((current && current.n) || 0) + 1 }));
   // Per-device index so a contributor can read their own log back without scanning the ledger.
-  const mineKey = `mine/${report.deviceId}`;
-  const mine = (await store.get(mineKey)) || [];
   // A MOVED correction is judged against the spot it claims, so its own record keeps that spot and the fix.
   const movedFields = report.status === "MOVED" ? { newLat: report.newLat, newLon: report.newLon, accuracy: report.accuracy } : {};
-  mine.push({ id: report.id, kind: report.kind, target: report.target, status: report.status, ts: report.ts, lat: report.lat, lon: report.lon, targetLat: report.targetLat, targetLon: report.targetLon, tagNumber: report.tagNumber, ...movedFields });
-  await store.put(mineKey, mine.slice(-MINE_LOG_MAX));
+  const entry = { id: report.id, kind: report.kind, target: report.target, status: report.status, ts: report.ts, lat: report.lat, lon: report.lon, targetLat: report.targetLat, targetLon: report.targetLon, tagNumber: report.tagNumber, ...movedFields };
+  await updateKey(store, `mine/${report.deviceId}`, (current) => {
+    const mine = Array.isArray(current) ? current : [];
+    if (!mine.some((m) => m && m.id === report.id)) mine.push(entry);
+    return mine.slice(-MINE_LOG_MAX);
+  });
   return respond(200, { ok: true });
 };

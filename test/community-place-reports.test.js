@@ -145,3 +145,48 @@ test("an empty accuracy on a new tree is refused like a missing one, never read 
   assert.strictEqual(absent.statusCode, 400);
   assert.strictEqual(JSON.parse(empty.body).error, JSON.parse(absent.body).error);
 });
+
+// A store whose reads yield, so concurrent requests interleave between "check" and "write". Its
+// putIfNew and update are atomic, like the Blobs conditional writes they stand in for.
+function interleavingStore() {
+  const data = new Map();
+  const tick = () => new Promise((resolve) => setImmediate(resolve));
+  const clone = (v) => JSON.parse(JSON.stringify(v));
+  return {
+    data,
+    async get(key) { await tick(); return data.has(key) ? clone(data.get(key)) : null; },
+    async put(key, value) { await tick(); data.set(key, clone(value)); },
+    async putIfNew(key, value) { await tick(); if (data.has(key)) return false; data.set(key, clone(value)); return true; },
+    async update(key, fn) { await tick(); const next = await fn(data.has(key) ? clone(data.get(key)) : null); data.set(key, clone(next)); return next; },
+    async list(prefix) { return [...data.keys()].filter((k) => k.startsWith(prefix)); },
+    async delete(key) { data.delete(key); },
+  };
+}
+
+test("the same report sent concurrently is stored once, counted once and logged once", async () => {
+  const store = interleavingStore();
+  report.setStore(store);
+  try {
+    const device = "race-device-0123456789abcd";
+    const results = await Promise.all(Array.from({ length: 5 }, () => post(closed("race-report-0001", device))));
+    const bodies = results.map((r) => JSON.parse(r.body));
+    assert.ok(results.every((r) => r.statusCode === 200));
+    assert.strictEqual(bodies.filter((b) => !b.duplicate).length, 1, "exactly one request creates the report");
+    assert.strictEqual([...store.data.keys()].filter((k) => k.startsWith("reports/")).length, 1);
+    const day = [...store.data.entries()].find(([k]) => k.startsWith(`devices/${device}-`));
+    assert.strictEqual(day[1].n, 1);
+    assert.strictEqual(store.data.get(`mine/${device}`).length, 1);
+  } finally { report.setStore(null); }
+});
+
+test("different reports sent concurrently by one device are all counted and logged", async () => {
+  const store = interleavingStore();
+  report.setStore(store);
+  try {
+    const device = "race-device-0123456789abcd";
+    await Promise.all([1, 2, 3, 4].map((i) => post(closed(`race-report-000${i}`, device))));
+    const day = [...store.data.entries()].find(([k]) => k.startsWith(`devices/${device}-`));
+    assert.strictEqual(day[1].n, 4);
+    assert.strictEqual(store.data.get(`mine/${device}`).length, 4);
+  } finally { report.setStore(null); }
+});
