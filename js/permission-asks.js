@@ -103,8 +103,29 @@ function betaWelcomeAfterFirstRun() {
   if (typeof betaWelcomeAfterOnboarding === "function") betaWelcomeAfterOnboarding().catch((error) => console.error(error));
 }
 
+// The sheet height the Nearby fit solves against: what it settles at, not what a running height
+// transition has reached so far.
+function settledNearbySheetHeight() {
+  return typeof settledExpandedInspectorRect === "function" && els.inspector ? settledExpandedInspectorRect().height : 0;
+}
+
+// While the first-run card (or its OK notice) is up, the Nearby sheet on a phone is shorter
+// (css/map-ui.css), and the rings were fitted to that. Once the sheet has grown back, fit them again for
+// its new height as one eased move, as any other change of the room the map has is handled. A map the
+// reader has panned, a minimised sheet and a place or screen that owns the camera are left alone.
+function refitNearbyIfSheetHeightChanged(heightBefore) {
+  if (!els.inspector || state.freePan || els.inspector.classList.contains("minimized")) return;
+  if (typeof isOverviewScreenActive !== "function" || !isOverviewScreenActive()) return;
+  if (Math.abs(settledNearbySheetHeight() - heightBefore) < 1) return;
+  ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS });
+}
+
 function hideNoticeCard(banner, { collapse = false } = {}) {
   let finished = false;
+  // Only the floating first-run card shortens the sheet, and only while it is not the small map-setup hint.
+  const sheetHeightWithCard = banner === els.consentBanner && !banner.classList.contains("onboarding-invite")
+    ? settledNearbySheetHeight()
+    : null;
   let hideTimer = null;
   let collapseTimer = null;
   const finish = () => {
@@ -116,6 +137,7 @@ function hideNoticeCard(banner, { collapse = false } = {}) {
     banner.hidden = true;
     banner.classList.remove("fading-out", "onboarding-collapsing", "onboarding-collapsed");
     banner.style.removeProperty("--consent-banner-height");
+    if (sheetHeightWithCard !== null) refitNearbyIfSheetHeightChanged(sheetHeightWithCard);
   };
   const onTransitionEnd = (event) => {
     if (event.target !== banner) return;
@@ -265,6 +287,9 @@ function isMapSetupCardShowing() {
   return Boolean(card && !card.hidden && card.classList.contains("onboarding-invite") && els.consentBannerText);
 }
 let locationRequestRefusal = null; // "denied" | "failed" | null
+// The sheet height while the first-run card was still asking, kept when the card moved on to the map-setup
+// hint with a location request outstanding: a refusal then refits for the grown sheet.
+let pendingSheetHeightWithCard = null;
 function explainRefusedLocationRequest({ denied }) {
   locationRequestRefusal = denied ? "denied" : "failed";
   syncSettingsLocationRow();
@@ -276,6 +301,11 @@ function explainRefusedLocationRequest({ denied }) {
   if (isMapSetupCardShowing()) {
     const reason = denied ? `${locationBlockedMessage()} The map stays on High Beach.` : LOCATION_FAILED_MESSAGE;
     els.consentBannerText.textContent = `${reason} ${MAP_SETUP_HINT_TEXT}`;
+    if (pendingSheetHeightWithCard !== null) {
+      const heightWithCard = pendingSheetHeightWithCard;
+      pendingSheetHeightWithCard = null;
+      refitNearbyIfSheetHeightChanged(heightWithCard);
+    }
     return;
   }
   if (denied) {
@@ -346,6 +376,7 @@ function showConsentBanner({ askLocation = false, askAnalytics = false, offerOnb
   const banner = els.consentBanner;
   if (!banner || (!askLocation && !askAnalytics && !offerOnboarding)) return false;
   tearDownConsentCard();
+  pendingSheetHeightWithCard = null;
   let stage = askLocation && askAnalytics ? "permissions" : askLocation ? "location" : askAnalytics ? "analytics" : "onboarding";
   let onboardingAttentionTimer = null;
   let onboardingAttentionFallbackTimer = null;
@@ -478,8 +509,13 @@ function showConsentBanner({ askLocation = false, askAnalytics = false, offerOnb
   function advance() {
     if (offerOnboarding && (stage === "permissions" || stage === "location" || stage === "analytics")
       && !state.searchScreenOpen) {
+      const sheetHeightWithCard = settledNearbySheetHeight();
       stage = "onboarding";
       renderOnboardingStage();
+      // The small map-setup hint lets the sheet grow. A location request still out will recentre the map
+      // for the grown sheet when it lands, and a refusal refits (explainRefusedLocationRequest).
+      if (!locationRequestPending) refitNearbyIfSheetHeightChanged(sheetHeightWithCard);
+      else pendingSheetHeightWithCard = sheetHeightWithCard;
       return;
     }
     if (stage === "location" && askAnalytics && analyticsChoice() === "undecided") {
