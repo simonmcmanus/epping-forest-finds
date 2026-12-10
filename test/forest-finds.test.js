@@ -612,6 +612,12 @@ globalThis.__forestFindsTest = {
   mapMarkersToPaint,
   SAFARI_GESTURE_IDLE_MS,
   endAllZoomGestures,
+  startFreePanPinch,
+  applyFreePanPinch,
+  beginRadiusEntryView,
+  blendRadiusEntryView,
+  RADIUS_ENTRY_NEW_GESTURE_GAP_MS,
+  RADIUS_ENTRY_BLEND_MS,
   beginOverviewFilterPinTransition,
   drawFilterTransitionPins,
   WHEEL_RADIUS_RATE_PER_PIXEL,
@@ -8202,6 +8208,76 @@ test("a pinch whose end event never arrives is ended by the safety net: pins ret
     assert.equal(counts.selectOverview, 1, "the list updated once");
     app.endAllZoomGestures();
     assert.equal(counts.selectOverview, 1, "ending again does nothing more");
+  });
+});
+
+test("backgrounding the page drops lost fingers and drag flags when no zoom input is live and there is no free pan", () => {
+  setUpWheelNearby(app);
+  app.endAllZoomGestures({ dropPointers: true });
+  assert.equal(app.state.freePan, false, "sanity: no free pan");
+  assert.equal(app.zoomGestureLive(), false, "sanity: no zoom input is live");
+  setFingers(100);
+  app.state.dragging = true;
+  app.state.anchoredDragHold = true;
+  app.state.multiTouchOccurred = true;
+  app.endAllZoomGestures({ dropPointers: true });
+  assert.equal(app.state.activePointers.size, 0, "the lost fingers are forgotten");
+  assert.equal(app.state.dragging, false);
+  assert.equal(app.state.anchoredDragHold, false);
+  assert.equal(app.state.multiTouchOccurred, false);
+});
+
+test("backgrounding the page drops lost fingers and drag flags during a free pan too", () => {
+  setUpWheelNearby(app);
+  app.beginFreePan();
+  setFingers(100);
+  app.state.dragging = true;
+  app.state.anchoredDragHold = true;
+  app.state.multiTouchOccurred = true;
+  app.endAllZoomGestures({ dropPointers: true });
+  assert.equal(app.state.activePointers.size, 0);
+  assert.equal(app.state.dragging, false);
+  assert.equal(app.state.anchoredDragHold, false);
+  assert.equal(app.state.multiTouchOccurred, false);
+  app.endFreePan();
+  app.state.freePanPivotRelease = null;
+});
+
+test("a repeated gesturestart during a Safari free-pan pinch re-bases it from the current camera", () => {
+  setUpWheelNearby(app);
+  const point = { x: 100, y: 100 };
+  try {
+    app.startFreePanPinch("gesture", point, 1);
+    assert.ok(app.state.freePanPinch, "sanity: the pinch is live");
+    app.applyFreePanPinch(2, point);
+    const zoomed = app.state.viewport.scale;
+    app.startFreePanPinch("gesture", point, 1); // Safari's scale restarts at 1
+    assert.equal(app.state.freePanPinch.baseScale, zoomed, "the base is where the camera is now");
+    app.applyFreePanPinch(1, point);
+    assert.ok(Math.abs(app.state.viewport.scale - zoomed) < 1e-9, "a scale of 1 leaves the camera where it is, no jump back");
+  } finally {
+    app.endAllZoomGestures({ dropPointers: true });
+    app.endFreePan();
+    app.state.freePanPivotRelease = null;
+  }
+});
+
+test("a frame stall inside a live radius gesture continues the entry blend; a gap after it ended starts a new one", () => {
+  setUpWheelNearby(app);
+  withAppClock(({ at }) => {
+    const gap = app.RADIUS_ENTRY_NEW_GESTURE_GAP_MS;
+    app.beginZoomGesture("pinch");
+    at(0);
+    const first = app.beginRadiusEntryView();
+    at(gap + 600); // a long stall mid-gesture
+    const second = app.beginRadiusEntryView();
+    assert.equal(second, first, "the same entry carries on");
+    app.endZoomGesture("pinch");
+    at(gap + 600 + gap + 100); // the gesture is over; later another begins
+    app.beginZoomGesture("pinch");
+    const third = app.beginRadiusEntryView();
+    assert.notEqual(third, first, "a new gesture after the gap starts a new entry");
+    app.endZoomGesture("pinch");
   });
 });
 
