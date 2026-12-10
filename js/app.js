@@ -461,6 +461,8 @@ const state = {
   buildingFeatures: [],
   buildingsLoaded: false,
   buildingsLoading: false,
+  buildingsRetryAt: 0,
+  buildingsFailures: 0,
   buildingsRevealStartTime: null,
   routingGraph: null,
   routingGraphReady: false,
@@ -738,6 +740,7 @@ async function boot() {
   _serverRenderedNearbyList = isNearbyCategoryLandingPath() || (_staticNearbyIndex && staticNearbyIndexFiltersAreDefault());
   findLandingSelectionPending = Boolean(findLandingSlug());
   initSelectedIconMotion();
+  watchInspectorHeadingForStatus();
   // Before initRouter(), so the landing history entry already carries the place's URL.
   const restoredLastPlace = restoreLastPlaceUrl();
   initRouter();
@@ -2572,7 +2575,7 @@ function setNavScreenActive(current = null, { preserveHighlight = false } = {}) 
     if (el !== keepPressingTarget) el.classList.remove("nav-pressing");
     el.classList.remove("active");
     if (el === current) el.setAttribute("aria-current", "page");
-    else el.setAttribute("aria-current", "false");
+    else el.removeAttribute("aria-current");
   });
   if (current?.closest(".inspector-actions")) {
     nav._navHighlightPreviewTarget = null;
@@ -2684,7 +2687,6 @@ function applyFeatureGates() {
   const on = communityEnabled();
   const label = on ? "Community" : "Feedback";
   tab.setAttribute("href", on ? "/community" : "/feedback");
-  tab.setAttribute("aria-label", label);
   const icon = tab.querySelector("svg");
   if (icon) icon.innerHTML = on ? NAV_COMMUNITY_ICON : NAV_FEEDBACK_ICON;
   const text = tab.querySelector(".nav-label");
@@ -3049,6 +3051,35 @@ function overviewItemsForActiveFilter() {
   const scanned = scanOverviewItemsAround(latitude, longitude, maxMetres);
   state.overviewOutsideRadiusFallback = scanned.outsideRadiusFallback;
   return storeOverviewItemsCache(cacheKey, scanned.entries);
+}
+
+// The scan behind a free-panned map's pins (state.panReach). settlePan (js/nav.js) runs it once the map
+// has stopped, as a timer task, so the first draw after a settle only reads it; buildFullNearbyIconLookup
+// (js/renderer.js) asks for it through panReachScanEntries, which scans again (as it always did) when what
+// is stored is not for this reach, these filters, these cows and these datasets.
+let _panReachScanCache = null;
+
+function panReachScanKey(reach) {
+  // The trees on offer at a reported spot are part of the scan (communityReportedHereEntries), as in the list's key.
+  const movedOffers = typeof communityMovedOfferStamp === "function" ? communityMovedOfferStamp() : "";
+  return `${reach.latitude}|${reach.longitude}|${reach.metres}|${state.overviewFilters.join(",")}|${state.cowLastUpdatedAt}|${movedOffers}`;
+}
+
+function panReachScanEntries(reach) {
+  const key = panReachScanKey(reach);
+  const cache = _panReachScanCache;
+  if (cache && cache.key === key && overviewItemsDatasetsUnchanged(cache)) return cache.entries;
+  const entries = scanOverviewItemsAround(reach.latitude, reach.longitude, reach.metres).entries;
+  _panReachScanCache = {
+    key,
+    entries,
+    trees: state.trees,
+    cows: state.cows,
+    landmarks: state.landmarks,
+    paths: state.paths,
+    waterFeatures: state.waterFeatures,
+  };
+  return entries;
 }
 
 // The scan behind the Nearby list and the map pins: every match of the active filters within maxMetres
@@ -8037,35 +8068,59 @@ function nearestPlacesByFilter(latitude, longitude, filter, limit) {
 }
 
 
+// A lat/lon box that strictly contains the circle of maxMetres around a point, so a scan can reject
+// most of a dataset with two comparisons before paying for a haversine. The latitude half-height is the
+// exact angular radius (a great-circle distance is never shorter than its latitude gap). The longitude
+// half-width is the exact worst case asin(sin(radius) / cos(latitude)), widened by 0.1%; when the circle
+// reaches a pole or the antimeridian there is no longitude reject. null means "do not reject anything"
+// (a non-finite point or radius), so the result is always what the plain haversine filter would give.
+function scanBoundingBox(latitude, longitude, maxMetres) {
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || !Number.isFinite(maxMetres) || maxMetres < 0) return null;
+  const angular = maxMetres / EARTH_RADIUS_METRES;
+  if (angular >= Math.PI / 2) return null;
+  const latSpan = angular * 1.001 * (180 / Math.PI);
+  const box = { minLat: latitude - latSpan, maxLat: latitude + latSpan, minLon: -Infinity, maxLon: Infinity };
+  const cosLat = Math.cos(toRadians(latitude));
+  const ratio = Math.sin(angular) / cosLat;
+  if (cosLat > 0 && ratio < 1) {
+    const lonSpan = Math.asin(ratio) * 1.001 * (180 / Math.PI);
+    if (Math.abs(longitude) + lonSpan <= 180 && Math.abs(latitude) + latSpan < 90) {
+      box.minLon = longitude - lonSpan;
+      box.maxLon = longitude + lonSpan;
+    }
+  }
+  return box;
+}
+
+// False only for a point that cannot be within the box's circle (and for a non-finite coordinate, which
+// the haversine filter drops too: NaN <= maxMetres is false).
+function pointInScanBox(box, latitude, longitude) {
+  if (!box) return true;
+  return latitude >= box.minLat && latitude <= box.maxLat && longitude >= box.minLon && longitude <= box.maxLon;
+}
+
+function nearbyItemsByPointWithinDistance(items, key, latitude, longitude, maxMetres, accept) {
+  const box = scanBoundingBox(latitude, longitude, maxMetres);
+  const found = [];
+  for (const item of items) {
+    if (accept && !accept(item)) continue;
+    if (!pointInScanBox(box, item.latitude, item.longitude)) continue;
+    const metres = distanceMetres(latitude, longitude, item.latitude, item.longitude);
+    if (metres <= maxMetres) found.push({ [key]: item, metres });
+  }
+  return found.sort((a, b) => a.metres - b.metres);
+}
+
 function nearbyTreesWithinDistance(latitude, longitude, maxMetres) {
-  return state.trees
-    .map((tree) => ({
-      tree,
-      metres: distanceMetres(latitude, longitude, tree.latitude, tree.longitude),
-    }))
-    .filter(({ metres }) => metres <= maxMetres)
-    .sort((a, b) => a.metres - b.metres);
+  return nearbyItemsByPointWithinDistance(state.trees, "tree", latitude, longitude, maxMetres);
 }
 
 function nearbyCowsWithinDistance(latitude, longitude, maxMetres) {
-  return state.cows
-    .map((cow) => ({
-      cow,
-      metres: distanceMetres(latitude, longitude, cow.latitude, cow.longitude),
-    }))
-    .filter(({ metres }) => metres <= maxMetres)
-    .sort((a, b) => a.metres - b.metres);
+  return nearbyItemsByPointWithinDistance(state.cows, "cow", latitude, longitude, maxMetres);
 }
 
 function nearbyPlacesByFilterWithinDistance(latitude, longitude, filter, maxMetres) {
-  return state.landmarks
-    .filter((place) => filter(place))
-    .map((place) => ({
-      place,
-      metres: distanceMetres(latitude, longitude, place.latitude, place.longitude),
-    }))
-    .filter(({ metres }) => metres <= maxMetres)
-    .sort((a, b) => a.metres - b.metres);
+  return nearbyItemsByPointWithinDistance(state.landmarks, "place", latitude, longitude, maxMetres, filter);
 }
 
 function pointInsideBounds(point, bounds) {
@@ -8247,7 +8302,9 @@ function findEnvironmentByHashKey(key) {
 function nearbyWaterFeaturesWithinDistance(latitude, longitude, maxMetres) {
   // Deduplicate by name, keeping the nearest occurrence of each named feature
   const byName = new Map();
+  const box = scanBoundingBox(latitude, longitude, maxMetres);
   for (const w of state.waterFeatures) {
+    if (!pointInScanBox(box, w.latitude, w.longitude)) continue;
     const metres = distanceMetres(latitude, longitude, w.latitude, w.longitude);
     if (metres > maxMetres) continue;
     const existing = byName.get(w.name);

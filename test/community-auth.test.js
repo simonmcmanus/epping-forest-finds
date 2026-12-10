@@ -93,10 +93,10 @@ test("the account key hides the provider id and is stable", () => {
 
 test("linking a device is idempotent and a device belongs to one account only", async () => {
   const store = memoryStore();
-  assert.deepStrictEqual(await account.linkDevice(store, "a", "device-one-1"), { ok: true });
-  assert.deepStrictEqual(await account.linkDevice(store, "a", "device-one-1"), { ok: true });
-  assert.deepStrictEqual(await store.list("accountdevices/a/"), ["accountdevices/a/device-one-1"]);
-  const other = await account.linkDevice(store, "b", "device-one-1");
+  assert.deepStrictEqual(await account.linkDevice(store, "a", "device-one-1_padpadpadpadpadpadpadpad"), { ok: true });
+  assert.deepStrictEqual(await account.linkDevice(store, "a", "device-one-1_padpadpadpadpadpadpadpad"), { ok: true });
+  assert.deepStrictEqual(await store.list("accountdevices/a/"), ["accountdevices/a/device-one-1_padpadpadpadpadpadpadpad"]);
+  const other = await account.linkDevice(store, "b", "device-one-1_padpadpadpadpadpadpadpad");
   assert.strictEqual(other.ok, false);
   assert.strictEqual(other.status, 409);
 });
@@ -107,7 +107,7 @@ test("an account keeps linking devices past twenty and lists them all", async ()
   const key = account.accountKey(session.sub);
   const ids = [];
   for (let i = 0; i < 25; i++) {
-    ids.push(`device-${i}-xxxx`);
+    ids.push(`device-${i}-xxxx_padpadpadpadpadpadpadpad`);
     assert.deepStrictEqual(await account.linkDevice(store, key, ids[i]), { ok: true });
   }
   assert.strictEqual((await store.list(`accountdevices/${key}/`)).length, 25);
@@ -126,12 +126,12 @@ test("merging two sign-ins is never refused for the number of devices", async ()
 
 test("a request reads all of an account's devices only when it names one of them", async () => {
   const store = memoryStore();
-  await account.linkDevice(store, account.accountKey("auth0|1"), "phone-device-1");
-  await account.linkDevice(store, account.accountKey("auth0|1"), "laptop-device-1");
+  await account.linkDevice(store, account.accountKey("auth0|1"), "phone-device-1_padpadpadpadpadpadpadpad");
+  await account.linkDevice(store, account.accountKey("auth0|1"), "laptop-device-1_padpadpadpadpadpadpadpad");
   const session = { sub: "auth0|1" };
-  assert.deepStrictEqual((await account.devicesForRequest(store, "phone-device-1", session)).sort(), ["laptop-device-1", "phone-device-1"]);
-  assert.deepStrictEqual(await account.devicesForRequest(store, "stranger-device-1", session), ["stranger-device-1"]);
-  assert.deepStrictEqual(await account.devicesForRequest(store, "phone-device-1", null), ["phone-device-1"]);
+  assert.deepStrictEqual((await account.devicesForRequest(store, "phone-device-1_padpadpadpadpadpadpadpad", session)).sort(), ["laptop-device-1_padpadpadpadpadpadpadpad", "phone-device-1_padpadpadpadpadpadpadpad"]);
+  assert.deepStrictEqual(await account.devicesForRequest(store, "stranger-device-1_padpadpadpadpadpadpadpad", session), ["stranger-device-1_padpadpadpadpadpadpadpad"]);
+  assert.deepStrictEqual(await account.devicesForRequest(store, "phone-device-1_padpadpadpadpadpadpadpad", null), ["phone-device-1_padpadpadpadpadpadpadpad"]);
 });
 
 test("scores from several devices add up, keeping the newest snapshot time", () => {
@@ -195,12 +195,12 @@ test("two accounts linking the same device at once end with exactly one owner, a
 test("a stray marker is not trusted: a device owned by someone else is not returned", async () => {
   const store = slowStore();
   const A = account.accountKey("auth0|a");
-  await store.put(`accountdevices/${A}/phone-device-1`, {});
-  await store.put(`accountdevices/${A}/stolen-device-1`, {});
-  await store.put("devicelink/phone-device-1", { account: A });
-  await store.put("devicelink/stolen-device-1", { account: "someone-else" });
-  assert.deepStrictEqual(await account.devicesForRequest(store, "phone-device-1", { sub: "auth0|a" }), ["phone-device-1"]);
-  assert.deepStrictEqual(await account.devicesForRequest(store, "stolen-device-1", { sub: "auth0|a" }), ["phone-device-1"], "someone else's device is never returned; the account sees only its own");
+  await store.put(`accountdevices/${A}/phone-device-1_padpadpadpadpadpadpadpad`, {});
+  await store.put(`accountdevices/${A}/stolen-device-1_padpadpadpadpadpadpadpad`, {});
+  await store.put("devicelink/phone-device-1_padpadpadpadpadpadpadpad", { account: A });
+  await store.put("devicelink/stolen-device-1_padpadpadpadpadpadpadpad", { account: "someone-else" });
+  assert.deepStrictEqual(await account.devicesForRequest(store, "phone-device-1_padpadpadpadpadpadpadpad", { sub: "auth0|a" }), ["phone-device-1_padpadpadpadpadpadpadpad"]);
+  assert.deepStrictEqual(await account.devicesForRequest(store, "stolen-device-1_padpadpadpadpadpadpadpad", { sub: "auth0|a" }), ["phone-device-1_padpadpadpadpadpadpadpad"], "someone else's device is never returned; the account sees only its own");
 });
 
 test("a signed-in account never reads a device that belongs to another account, and an anonymous caller still reads the device alone", async () => {
@@ -235,19 +235,19 @@ test("a failure between the two writes leaves the device owned but not a member,
 test("concurrent links of different devices to one account all stick: there is no shared list to overwrite", async () => {
   const store = slowStore();
   const A = account.accountKey("auth0|a");
-  const devices = ["device-aaaa-1", "device-bbbb-2", "device-cccc-3", "device-dddd-4", "device-eeee-5"];
+  const devices = ["device-aaaa-1_padpadpadpadpadpadpadpad", "device-bbbb-2_padpadpadpadpadpadpadpad", "device-cccc-3_padpadpadpadpadpadpadpad", "device-dddd-4_padpadpadpadpadpadpadpad", "device-eeee-5_padpadpadpadpadpadpadpad"];
   await Promise.all(devices.map((d) => account.linkDevice(store, A, d)));
   assert.strictEqual((await store.list(`accountdevices/${A}/`)).length, devices.length);
-  assert.deepStrictEqual((await account.devicesForRequest(store, "device-cccc-3", { sub: "auth0|a" })).sort(), [...devices].sort());
+  assert.deepStrictEqual((await account.devicesForRequest(store, "device-cccc-3_padpadpadpadpadpadpadpad", { sub: "auth0|a" })).sort(), [...devices].sort());
 });
 
 test("owners are read from the owner records, with nothing stored for unlinked devices", async () => {
   const store = slowStore();
-  await store.put("devicelink/phone-device-1", { account: "acct-1" });
-  await store.put("accountdevices/acct-1/phone-device-1", {});
+  await store.put("devicelink/phone-device-1_padpadpadpadpadpadpadpad", { account: "acct-1" });
+  await store.put("accountdevices/acct-1/phone-device-1_padpadpadpadpadpadpadpad", {});
   const owners = await links.loadDeviceOwners(store);
-  assert.strictEqual(owners["phone-device-1"], "acct-1");
-  assert.strictEqual(owners["laptop-device-1"], undefined);
+  assert.strictEqual(owners["phone-device-1_padpadpadpadpadpadpadpad"], "acct-1");
+  assert.strictEqual(owners["laptop-device-1_padpadpadpadpadpadpadpad"], undefined);
   assert.deepStrictEqual(await links.loadDeviceOwners({ list() { throw new Error("down"); }, get() {} }), Object.create(null), "a failing store means no merging, not a failing rebuild");
 });
 
@@ -256,25 +256,25 @@ function treeReport(id, deviceId, status = "VERIFIED", extra = {}) {
 }
 
 test("devices linked to one account are one voice: they cannot confirm each other's checks", () => {
-  const reports = [treeReport("report-0001", "phone-device-1"), treeReport("report-0002", "laptop-device-1")];
+  const reports = [treeReport("report-0001", "phone-device-1_padpadpadpadpadpadpadpad"), treeReport("report-0002", "laptop-device-1_padpadpadpadpadpadpadpad")];
   const alone = consensus.computeCommunityState(reports);
   assert.strictEqual(alone.overlay["tree:42"].s, "confirmed", "anonymous devices are separate voices");
-  const owners = { "phone-device-1": "acct-1", "laptop-device-1": "acct-1" };
+  const owners = { "phone-device-1_padpadpadpadpadpadpadpad": "acct-1", "laptop-device-1_padpadpadpadpadpadpadpad": "acct-1" };
   const linked = consensus.computeCommunityState(reports, [], owners);
   assert.strictEqual(linked.overlay["tree:42"].s, "verified", "one account is one voice");
   assert.strictEqual(linked.overlay["tree:42"].n, 1);
   const bonus = Object.values(linked.scores).reduce((sum, score) => sum + score.confirmed, 0);
   assert.strictEqual(bonus, 0, "no confirmed-by-others bonus between one person's own devices");
-  const third = consensus.computeCommunityState([...reports, treeReport("report-0003", "stranger-device-1")], [], owners);
+  const third = consensus.computeCommunityState([...reports, treeReport("report-0003", "stranger-device-1_padpadpadpadpadpadpadpad")], [], owners);
   assert.strictEqual(third.overlay["tree:42"].s, "confirmed", "a different person still confirms it");
 });
 
 test("several linked devices cannot make a tree 'questioned' on their own", () => {
-  const reports = ["phone-device-1", "laptop-device-1", "tablet-device-1"].map((d, i) => treeReport(`report-q${i}-xx`, d, "NOT_HERE"));
-  const owners = { "phone-device-1": "acct-1", "laptop-device-1": "acct-1", "tablet-device-1": "acct-1" };
+  const reports = ["phone-device-1_padpadpadpadpadpadpadpad", "laptop-device-1_padpadpadpadpadpadpadpad", "tablet-device-1_padpadpadpadpadpadpadpad"].map((d, i) => treeReport(`report-q${i}-xx`, d, "NOT_HERE"));
+  const owners = { "phone-device-1_padpadpadpadpadpadpadpad": "acct-1", "laptop-device-1_padpadpadpadpadpadpadpad": "acct-1", "tablet-device-1_padpadpadpadpadpadpadpad": "acct-1" };
   assert.strictEqual(consensus.computeCommunityState(reports).overlay["tree:42"].s, "questioned");
   assert.strictEqual(consensus.computeCommunityState(reports, [], owners).overlay["tree:42"], undefined, "one voice is not two agreeing people");
-  const withOther = consensus.computeCommunityState([...reports, treeReport("report-q9-xx", "stranger-device-1", "NOT_HERE")], [], owners);
+  const withOther = consensus.computeCommunityState([...reports, treeReport("report-q9-xx", "stranger-device-1_padpadpadpadpadpadpadpad", "NOT_HERE")], [], owners);
   assert.strictEqual(withOther.overlay["tree:42"].s, "questioned");
 });
 
@@ -282,9 +282,9 @@ test("a signed-in account's linked devices share one reporting allowance", async
   const store = memoryStore();
   const limits = { perIp: 100, perDevice: 2, global: 100 };
   const send = (deviceId) => rateLimit.checkRateLimit(store, { ip: "", deviceId, account: "acct-1", limits });
-  assert.strictEqual((await send("phone-device-1")).ok, true);
-  assert.strictEqual((await send("laptop-device-1")).ok, true);
-  assert.strictEqual((await send("tablet-device-1")).ok, false, "a third device on the same account gets nothing extra");
+  assert.strictEqual((await send("phone-device-1_padpadpadpadpadpadpadpad")).ok, true);
+  assert.strictEqual((await send("laptop-device-1_padpadpadpadpadpadpadpad")).ok, true);
+  assert.strictEqual((await send("tablet-device-1_padpadpadpadpadpadpadpad")).ok, false, "a third device on the same account gets nothing extra");
 });
 
 // --- The OAuth handlers themselves (auth-login, auth-callback, auth-logout, auth-link, auth-me) ---
@@ -626,7 +626,7 @@ test("me reports who is signed in and never an error for a visitor; link refuses
     assert.deepStrictEqual(JSON.parse(anonymous.body), { signedIn: false });
     const expired = auth.sign({ sub: "auth0|9", name: "Sam", exp: Date.now() - 1000 }, KEY);
     assert.deepStrictEqual(JSON.parse((await meHandler.handler({ headers: { cookie: `ff_session=${encodeURIComponent(expired)}` } })).body), { signedIn: false });
-    assert.strictEqual((await linkHandler.handler({ httpMethod: "POST", headers: {}, body: JSON.stringify({ deviceId: "phone-device-1" }) })).statusCode, 401);
+    assert.strictEqual((await linkHandler.handler({ httpMethod: "POST", headers: {}, body: JSON.stringify({ deviceId: "phone-device-1_padpadpadpadpadpadpadpad" }) })).statusCode, 401);
     assert.strictEqual((await linkHandler.handler({ httpMethod: "GET", headers: {} })).statusCode, 405);
     const cookie = `ff_session=${encodeURIComponent(token)}`;
     assert.strictEqual((await linkHandler.handler({ httpMethod: "POST", headers: { cookie }, body: JSON.stringify({ deviceId: "x" }) })).statusCode, 400);
@@ -670,26 +670,26 @@ test("a person named by one device keeps early access on their other device once
   const gate = require("../netlify/functions/lib/feature-gate.js");
   const store = memoryStore();
   const session = { sub: "auth0|sam" };
-  await account.linkDevice(store, account.accountKey(session.sub), "phone-device-aaaa1");
-  await account.linkDevice(store, account.accountKey(session.sub), "laptop-device-bbbb2");
+  await account.linkDevice(store, account.accountKey(session.sub), "phone-device-aaaa1_padpadpadpadpadpadpadpad");
+  await account.linkDevice(store, account.accountKey(session.sub), "laptop-device-bbbb2_padpadpadpadpadpadpadpad");
   // The admin added what the phone's Settings showed: the phone device's Tester ID.
-  const list = gate.normalizeList({ community: [{ id: gate.testerHash("phone-device-aaaa1"), note: "Sam" }] });
+  const list = gate.normalizeList({ community: [{ id: gate.testerHash("phone-device-aaaa1_padpadpadpadpadpadpadpad"), note: "Sam" }] });
 
   // On the laptop, signed in: its own hash is not on the list, but its account's other device is.
-  const laptopIds = await gate.vouchedIds(store, gate.testerHash("laptop-device-bbbb2"), session);
+  const laptopIds = await gate.vouchedIds(store, gate.testerHash("laptop-device-bbbb2_padpadpadpadpadpadpadpad"), session);
   assert.strictEqual(gate.enabledFor(list, laptopIds).community, true);
   // Signed out, the laptop alone is still not on the list.
-  const signedOut = await gate.vouchedIds(store, gate.testerHash("laptop-device-bbbb2"), null);
+  const signedOut = await gate.vouchedIds(store, gate.testerHash("laptop-device-bbbb2_padpadpadpadpadpadpadpad"), null);
   assert.strictEqual(gate.enabledFor(list, signedOut).community, false);
 });
 
 test("early access does not leak to a different account, or to a device linked to one", async () => {
   const gate = require("../netlify/functions/lib/feature-gate.js");
   const store = memoryStore();
-  await account.linkDevice(store, account.accountKey("auth0|sam"), "phone-device-aaaa1");
-  await account.linkDevice(store, account.accountKey("auth0|alex"), "other-device-cccc3");
-  const list = gate.normalizeList({ community: [{ id: gate.testerHash("phone-device-aaaa1"), note: "Sam" }] });
-  const alexIds = await gate.vouchedIds(store, gate.testerHash("other-device-cccc3"), { sub: "auth0|alex" });
+  await account.linkDevice(store, account.accountKey("auth0|sam"), "phone-device-aaaa1_padpadpadpadpadpadpadpad");
+  await account.linkDevice(store, account.accountKey("auth0|alex"), "other-device-cccc3_padpadpadpadpadpadpadpad");
+  const list = gate.normalizeList({ community: [{ id: gate.testerHash("phone-device-aaaa1_padpadpadpadpadpadpadpad"), note: "Sam" }] });
+  const alexIds = await gate.vouchedIds(store, gate.testerHash("other-device-cccc3_padpadpadpadpadpadpadpad"), { sub: "auth0|alex" });
   assert.strictEqual(gate.enabledFor(list, alexIds).community, false);
 });
 
@@ -709,27 +709,27 @@ test("merging moves the old sign-in's devices into the account and both logins t
   const store = memoryStore();
   const a = account.accountKey("auth0|a");
   const b = account.accountKey("auth0|b");
-  await account.linkDevice(store, a, "device-of-a-0001");
-  await account.linkDevice(store, b, "device-of-b-0001");
-  await account.linkDevice(store, b, "device-of-b-0002");
+  await account.linkDevice(store, a, "device-of-a-0001_padpadpadpadpadpadpadpad");
+  await account.linkDevice(store, b, "device-of-b-0001_padpadpadpadpadpadpadpad");
+  await account.linkDevice(store, b, "device-of-b-0002_padpadpadpadpadpadpadpad");
   // B is the account the person is signed in as; A is the second sign-in being brought in.
   assert.deepStrictEqual(await account.mergeAccounts(store, a, b), { ok: true, same: false, moved: 1 });
-  const together = ["device-of-a-0001", "device-of-b-0001", "device-of-b-0002"];
-  assert.deepStrictEqual((await account.devicesForRequest(store, "device-of-b-0001", { sub: "auth0|b" })).sort(), together);
+  const together = ["device-of-a-0001_padpadpadpadpadpadpadpad", "device-of-b-0001_padpadpadpadpadpadpadpad", "device-of-b-0002_padpadpadpadpadpadpadpad"];
+  assert.deepStrictEqual((await account.devicesForRequest(store, "device-of-b-0001_padpadpadpadpadpadpadpad", { sub: "auth0|b" })).sort(), together);
   // The merged-away login still signs in, as the same account, and sees the same devices (so the same points).
   assert.strictEqual(await account.accountOf(store, { sub: "auth0|a" }), b);
-  assert.deepStrictEqual((await account.devicesForRequest(store, "device-of-a-0001", { sub: "auth0|a" })).sort(), together);
-  assert.strictEqual(store.has(`accountdevices/${a}/device-of-a-0001`), false, "the old marker is gone");
+  assert.deepStrictEqual((await account.devicesForRequest(store, "device-of-a-0001_padpadpadpadpadpadpadpad", { sub: "auth0|a" })).sort(), together);
+  assert.strictEqual(store.has(`accountdevices/${a}/device-of-a-0001_padpadpadpadpadpadpadpad`), false, "the old marker is gone");
   // Linking a device for the merged-away login lands on the surviving account, not a 409.
-  assert.deepStrictEqual(await account.linkDevice(store, await account.accountOf(store, { sub: "auth0|a" }), "device-of-a-0002"), { ok: true });
-  assert.ok((await account.devicesOfAccount(store, { sub: "auth0|b" })).includes("device-of-a-0002"));
+  assert.deepStrictEqual(await account.linkDevice(store, await account.accountOf(store, { sub: "auth0|a" }), "device-of-a-0002_padpadpadpadpadpadpadpad"), { ok: true });
+  assert.ok((await account.devicesOfAccount(store, { sub: "auth0|b" })).includes("device-of-a-0002_padpadpadpadpadpadpadpad"));
 });
 
 test("merging an account into itself, or twice, changes nothing", async () => {
   const store = memoryStore();
   const a = account.accountKey("auth0|a");
   const b = account.accountKey("auth0|b");
-  await account.linkDevice(store, a, "device-of-a-0001");
+  await account.linkDevice(store, a, "device-of-a-0001_padpadpadpadpadpadpadpad");
   assert.deepStrictEqual(await account.mergeAccounts(store, a, a), { ok: true, same: true, moved: 0 });
   await account.mergeAccounts(store, a, b);
   assert.deepStrictEqual(await account.mergeAccounts(store, a, b), { ok: true, same: true, moved: 0 });
@@ -754,8 +754,8 @@ test("the callback merges the second login into the signed-in account and leaves
   const store = memoryStore();
   const a = account.accountKey("auth0|a");
   const b = account.accountKey("auth0|b");
-  await account.linkDevice(store, a, "device-of-a-0001");
-  await account.linkDevice(store, b, "device-of-b-0001");
+  await account.linkDevice(store, a, "device-of-a-0001_padpadpadpadpadpadpadpad");
+  await account.linkDevice(store, b, "device-of-b-0001_padpadpadpadpadpadpadpad");
   await withAuthEnv(async () => {
     login.setStore(store);
     callback.setStore(store);
@@ -769,7 +769,7 @@ test("the callback merges the second login into the signed-in account and leaves
       assert.ok(cookieNamed(result, "ff_merge_result").startsWith("ff_merge_result=merged;"));
       assert.strictEqual(cookieNamed(result, "ff_session"), undefined, "the session is not replaced by the second login");
       assert.strictEqual(await account.canonicalAccount(store, a), b);
-      assert.strictEqual((await store.get("devicelink/device-of-a-0001")).account, b);
+      assert.strictEqual((await store.get("devicelink/device-of-a-0001_padpadpadpadpadpadpadpad")).account, b);
     } finally { login.setStore(null); callback.setStore(null); }
   }, { fetchImpl: providerOk({ sub: "auth0|a", name: "Sam" }) });
 });
@@ -777,7 +777,7 @@ test("the callback merges the second login into the signed-in account and leaves
 test("the callback refuses to merge when the person is no longer signed in as the account the merge began from", async () => {
   const store = memoryStore();
   const a = account.accountKey("auth0|a");
-  await account.linkDevice(store, a, "device-of-a-0001");
+  await account.linkDevice(store, a, "device-of-a-0001_padpadpadpadpadpadpadpad");
   await withAuthEnv(async () => {
     login.setStore(store);
     callback.setStore(store);
@@ -790,7 +790,7 @@ test("the callback refuses to merge when the person is no longer signed in as th
         const result = await callback.handler(callbackEvent({ code: "c", state }, cookie));
         assert.ok(cookieNamed(result, "ff_merge_result").startsWith("ff_merge_result=failed;"));
         assert.strictEqual(await account.canonicalAccount(store, a), a, "nothing was merged");
-        assert.strictEqual((await store.get("devicelink/device-of-a-0001")).account, a);
+        assert.strictEqual((await store.get("devicelink/device-of-a-0001_padpadpadpadpadpadpadpad")).account, a);
       }
     } finally { login.setStore(null); callback.setStore(null); }
   }, { fetchImpl: providerOk({ sub: "auth0|a", name: "Sam" }) });

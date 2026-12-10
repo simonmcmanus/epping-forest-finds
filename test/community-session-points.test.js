@@ -49,7 +49,7 @@ test("a device link request that never answers still ends as a failed link", asy
   });
   const { context } = loadCommunity({ fetch: hanging });
   const settled = await Promise.race([
-    context.communityPostLink("device-1").then((result) => ({ result }), (error) => ({ error })),
+    context.communityPostLink("device-1_padpadpadpadpadpadpadpad").then((result) => ({ result }), (error) => ({ error })),
     new Promise((resolve) => setTimeout(() => resolve({ hung: true }), 500)),
   ]);
   assert.ok(!settled.hung, "the link request settles instead of hanging");

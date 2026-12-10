@@ -19,7 +19,9 @@
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--paper); color: var(--ink); line-height: 1.6; -webkit-text-size-adjust: 100%; }
 a { color: var(--tree-deep); }
-a:focus-visible, button:focus-visible, input:focus-visible { outline: 3px solid rgba(46, 107, 68, .45); outline-offset: 3px; }
+a:focus-visible, button:focus-visible, input:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+/* The dark panels sit on --tree-deep, where the ink ring would vanish: gold reads at about 7:1 there. */
+.hero :focus-visible, .cta-panel :focus-visible { outline-color: var(--gold); }
 main:focus-visible { outline: none; }
 .skip-link {
   position: absolute;
@@ -267,7 +269,7 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
   .cta-invited { font-size: .84rem; }
 }
 .inventory-details summary { cursor: pointer; color: var(--tree-deep); font-size: .85rem; font-weight: 600; }
-.inventory-details summary:focus-visible { outline: 3px solid rgba(46, 107, 68, .45); outline-offset: 3px; }
+.inventory-details summary:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
 .inventory-details[open] summary { margin-bottom: 12px; }
 .map-inventory[data-always-open] .inventory-details summary { display: none; }
 .inventory-group { min-height: 0; }

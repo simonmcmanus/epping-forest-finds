@@ -3287,7 +3287,7 @@ function communityPlaceInnerHtml(section) {
   if (pending) {
     return `<div class="community-note">
         <p class="community-note-title">${communityIcon(pending.icon)}<span>${escapeHtml(pending.label)}</span></p>
-        <textarea class="report-textarea community-note-input" rows="3" maxlength="400" placeholder="${escapeHtml(pending.notePlaceholder || "")}"></textarea>
+        <textarea class="report-textarea community-note-input" rows="3" maxlength="400" aria-label="${escapeHtml(pending.label)}: add a note" placeholder="${escapeHtml(pending.notePlaceholder || "")}"></textarea>
         ${reportPhotoFieldHtml(`communityPlacePhoto-${section.dataset.communityTarget.replace(/[^a-z0-9]/gi, "")}`, "A photo helps us check. It is published with the review, like your note.")}
         ${communityPublicNoticeHtml()}
         <p class="report-note community-status" aria-live="polite"></p>
@@ -4463,8 +4463,15 @@ let communityIdentityConfirmed = false;
 // or another tab that has already stored the new account, does not see the switch.
 let communityScopeForeign = false;
 
+// Resolves as soon as the current refresh has stored /api/auth/me's answer (before the device link finishes), or
+// when the refresh ends without one. For screens that only read the account; anything that sends a request
+// for a device still waits for communityRefreshAccount / communityWhenIdentityKnown.
+let communityAccountAnswered = Promise.resolve("ok");
+let communityAccountAnsweredResolve = null;
+
 function communityRefreshAccount() {
   if (communityAccountInflight) return communityAccountInflight;
+  communityAccountAnswered = new Promise((resolve) => { communityAccountAnsweredResolve = resolve; });
   communityAccountInflight = communityRefreshAccountOnce().then((result) => {
     communityIdentityFailed = result === "failed";
     if (!communityIdentityFailed) communityIdentitySettled = true;
@@ -4472,6 +4479,7 @@ function communityRefreshAccount() {
   }).finally(() => {
     communityAccountInflight = null;
     communityAccountSwitching = false;
+    if (communityAccountAnsweredResolve) communityAccountAnsweredResolve(communityIdentityFailed ? "failed" : "ok");
     // Answered or failed: the nav follows now that the flags say which (it holds still from the answer until here).
     communityPointsHudSync();
   });
@@ -4569,6 +4577,7 @@ async function communityRefreshAccountOnce() {
     communityAccountSwitching = true; // the answer is in: whose device this is may change until the link is done
     communityIdentityConfirmed = true;
     answered = true;
+    if (communityAccountAnsweredResolve) communityAccountAnsweredResolve("ok");
     if (switched || !account.signedIn) localStorage.removeItem(COMMUNITY_LINKED_KEY);
 
     let note = "";

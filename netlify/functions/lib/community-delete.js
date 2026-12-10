@@ -15,6 +15,7 @@
 // for a person to handle by hand.
 const { rebuildComputed, scoreShard } = require("./community-computed");
 const { mapLimit } = require("./map-limit");
+const { isDeviceId } = require("./device-id");
 
 const READ_CONCURRENCY = 25;
 
@@ -30,8 +31,8 @@ const strict = (store, key) => (store.getStrict ? store.getStrict(key) : store.g
 // `photos` (optional) removes the tag photo a tree report kept: { delete(photoId) }. A failure throws, so the
 // report is kept and the request can be sent again, the same as any other storage failure here.
 async function deleteCommunityData(store, { deviceId, includeAccount = false, github = null, redactIssues = false, photos = null, fetchJson = null } = {}) {
-  if (typeof deviceId !== "string" || !/^[A-Za-z0-9_-]{8,64}$/.test(deviceId)) throw new Error("a device id is required");
-  const summary = { devices: 0, reports: 0, links: 0, refs: 0, rewards: 0, counters: 0, issues: { redacted: [], pending: [], failed: [] } };
+  if (!isDeviceId(deviceId)) throw new Error("a device id is required");
+  const summary = { complete: true, retained: [], devices: 0, reports: 0, links: 0, refs: 0, rewards: 0, counters: 0, issues: { redacted: [], pending: [], failed: [] } };
 
   // 1. Which devices: the one asked about, and (if asked) every device on its account.
   const devices = new Set([deviceId]);
@@ -63,12 +64,12 @@ async function deleteCommunityData(store, { deviceId, includeAccount = false, gi
     }
   }
 
-  // 4. Per-device records and counters. The ownership records (`devicelink/`, `accountdevices/`) are what a retry
+  // 4. Per-device counters. The issue indexes (`mine/`, `issues/`) are NOT deleted here: they are the only record of
+  // which public issues to redact, so they go after step 7 and a retry after any failure still reaches every issue.
+  // The ownership records (`devicelink/`, `accountdevices/`) are what a retry
   // uses to find the account again, so they go last (step 9), only after everything else has been removed.
   const links = [];
   for (const device of devices) {
-    await store.delete(`mine/${device}`);
-    for (const key of await listAll(store, `issues/${device}/`)) await store.delete(key);
     const link = await strict(store, `devicelink/${device}`);
     if (link) links.push({ device, account: link.account || null });
     for (const key of await listAll(store, `devices/${device}-`)) { await store.delete(key); summary.counters += 1; }
@@ -111,19 +112,40 @@ async function deleteCommunityData(store, { deviceId, includeAccount = false, gi
   // 8. The snapshot, so the overlay and scores stop including it.
   await rebuildComputed(store, { strict: true, fetchJson });
 
+  // 8b. The issue indexes, now that every issue has been redacted or handed back and the snapshot is rebuilt: they are
+  // the only record of which issues to deal with, so a failure above (the rebuild included) leaves them for the retry.
+  // A device whose issue edit failed keeps its index, and with it its ownership records (step 9), so sending the
+  // request again from any device on the account reaches it.
+  const unresolved = new Set(summary.issues.failed);
+  const kept = new Set();
+  for (const device of devices) {
+    const keys = await listAll(store, `issues/${device}/`);
+    const mine = (await strict(store, `mine/${device}`)) || [];
+    const holdsFailed = unresolved.size && (keys.some((k) => unresolved.has(Number((/(\d+)$/.exec(k) || [])[1]))) || mine.some((e) => e && unresolved.has(Number(e.issue))));
+    if (holdsFailed) { kept.add(device); continue; }
+    await store.delete(`mine/${device}`);
+    for (const key of keys) await store.delete(key);
+  }
+  summary.retained = [...kept];
+  summary.complete = kept.size === 0;
+
   // 9. Ownership records, last: until now a failed request could be sent again and still find every device.
   // Logins merged into the account leave `accountalias/<from>` behind; those go with it.
   // The requesting device's own devicelink goes very last: a retry reaches the account only through it, so it must
   // outlive every other device's links and the account-wide cleanup. For other devices, devicelink goes before
   // its accountdevices entry, because that entry is how a retry still finds the device.
-  const own = links.filter((l) => l.device === deviceId);
-  for (const { device, account: linked } of links.filter((l) => l.device !== deviceId)) {
+  // While any device keeps its index (a failed redaction), the requesting device and every kept device also keep their
+  // records, and the account's aliases stay, so a retry from any device on the account still reaches the kept index.
+  const holdOwn = kept.size > 0;
+  const keepRecord = (device) => holdOwn && (kept.has(device) || device === deviceId);
+  const own = links.filter((l) => l.device === deviceId && !holdOwn);
+  for (const { device, account: linked } of links.filter((l) => l.device !== deviceId && !kept.has(l.device))) {
     await store.delete(`devicelink/${device}`);
     if (linked) await store.delete(`accountdevices/${linked}/${device}`);
     summary.links += 1;
   }
   if (includeAccount && account) {
-    for (const key of await listAll(store, `accountdevices/${account}/`)) await store.delete(key);
+    for (const key of await listAll(store, `accountdevices/${account}/`)) if (!keepRecord(key.slice(`accountdevices/${account}/`.length))) await store.delete(key);
     const aliasKeys = await listAll(store, "accountalias/");
     const aliases = await mapLimit(aliasKeys, READ_CONCURRENCY, (key) => strict(store, key));
     const merged = new Set([account]);
@@ -135,7 +157,7 @@ async function deleteCommunityData(store, { deviceId, includeAccount = false, gi
         if (aliases[i] && merged.has(aliases[i].to) && !merged.has(from)) { merged.add(from); grew = true; }
       }
     }
-    for (const [i, key] of aliasKeys.entries()) if (aliases[i] && merged.has(aliases[i].to)) await store.delete(key);
+    if (!holdOwn) for (const [i, key] of aliasKeys.entries()) if (aliases[i] && merged.has(aliases[i].to)) await store.delete(key);
   }
   for (const { device, account: linked } of own) {
     if (linked) await store.delete(`accountdevices/${linked}/${device}`);

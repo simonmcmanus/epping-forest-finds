@@ -2200,6 +2200,8 @@ function focusNearbyOnMapPoint(lonLat, worldPoint) {
 // one ends the pins return in one reveal. Each input names itself, so overlapping inputs (a wheel
 // glide still settling as fingers land) keep the gesture live until all of them have ended.
 const _zoomGestureSources = new Set();
+// Counts gestures (a run of live zoom inputs): the radius entry blend tells "still the same gesture" from "a new one".
+let _zoomGestureSerial = 0;
 // The walking-radius floor, scanned lazily on the first tick of a gesture and reused for as long as
 // the filters, cow data and anchor are unchanged (_zoomGestureFloorKey). A GPS fix or glide step
 // never rescans it: the floor is held for the whole gesture and refreshed when it ends.
@@ -2284,6 +2286,7 @@ function beginZoomGesture(source) {
   const wasHiding = wasLive || _markerPauseSources.size > 0;
   _zoomGestureSources.add(source);
   if (wasLive) return;
+  _zoomGestureSerial += 1;
   _zoomGestureFloor = null;
   if (!wasHiding) hideMapPinsForZoom();
 }
@@ -2327,29 +2330,27 @@ let _ringPinchEndedEarly = false;
 // no pointerup/pointercancel/lostpointercapture, a Safari gesturestart with no gestureend, the
 // screen changing under it): without it the pins would stay hidden and the list stale for good.
 function endAllZoomGestures({ dropPointers = false } = {}) {
-  if (dropPointers) { state.pinchHandover = null; _ringPinchEndedEarly = false; }
-  setWalkingRadiusLimitFeedback(false);
-  // A free-pan pinch whose end never arrives (its pointers are dropped below) lets the pins back.
-  endFreePanPinch();
-  // A drag whose end never arrives must not keep the pan pause open: the map settles where it is.
-  // The pointers go whether or not a pan pause is open: a selected place's pinch holds no pause, and pointers the
-  // page will never hear lifted would keep settlePan waiting for them for ever.
   const heldPause = state.freePan && (_markerPauseSources.has("pan") || state.dragging);
-  if (state.freePan && dropPointers) {
+  if (dropPointers) {
+    state.pinchHandover = null;
+    _ringPinchEndedEarly = false;
+    // Lost fingers go whatever is (or is not) live below: left behind they would make the next single-finger press
+    // count as multi-touch, and the map would not drag.
     state.activePointers.clear();
     state.dragging = false;
     state.anchoredDragHold = false;
     state.multiTouchOccurred = false;
     els.canvas.classList.remove("dragging");
   }
+  setWalkingRadiusLimitFeedback(false);
+  // A free-pan pinch whose end never arrives (its pointers are dropped below) lets the pins back.
+  endFreePanPinch();
+  // A drag whose end never arrives must not keep the pan pause open: the map settles where it is.
+  // The pointers go whether or not a pan pause is open: a selected place's pinch holds no pause, and pointers the
+  // page will never hear lifted would keep settlePan waiting for them for ever.
   if (heldPause) schedulePanSettle();
   const wheelPending = Number.isFinite(state.wheelRadiusTargetMinutes) || state.wheelRadiusSettleTimer != null;
   if (!zoomGestureLive() && !state.pinchActive && !Number.isFinite(state.gestureRadiusBaseMinutes) && !wheelPending) return;
-  if (dropPointers) {
-    state.activePointers.clear();
-    state.dragging = false;
-    state.multiTouchOccurred = false;
-  }
   // Fingers still down on a ring pinch that ends early: endMapPointer must still treat the finger left after one
   // lifts as a ring pinch's leftover (the dead zone), not a fresh drag.
   if (state.pinchActive && state.activePointers.size >= 2) _ringPinchEndedEarly = true;
@@ -2535,8 +2536,10 @@ let _radiusEntryFrame = null;
 // gesture, and returns the entry holding the view the step is fitting from.
 function beginRadiusEntryView() {
   const now = performance.now();
-  if (!_radiusEntry || now - _radiusEntry.lastAt > RADIUS_ENTRY_NEW_GESTURE_GAP_MS) {
-    _radiusEntry = { at: now, lastAt: now, from: { ...state.viewport }, origin: cameraOriginPoint(), blend: null };
+  // A stall inside the gesture that began the entry (a slow frame) carries on: only a gap after it ended starts anew.
+  const sameLiveGesture = _radiusEntry && zoomGestureLive() && _radiusEntry.gesture === _zoomGestureSerial;
+  if (!_radiusEntry || (!sameLiveGesture && now - _radiusEntry.lastAt > RADIUS_ENTRY_NEW_GESTURE_GAP_MS)) {
+    _radiusEntry = { at: now, lastAt: now, gesture: _zoomGestureSerial, from: { ...state.viewport }, origin: cameraOriginPoint(), blend: null };
   }
   _radiusEntry.lastAt = now;
   return _radiusEntry;
@@ -2815,7 +2818,18 @@ function freePanZoomFocus(point) {
 }
 
 function startFreePanPinch(kind, point, distance) {
-  if (state.freePanPinch) return;
+  if (state.freePanPinch) {
+    // A repeated gesturestart on a Safari-owned pinch: its cumulative scale restarts at 1, so measure from here.
+    if (kind === "gesture" && state.freePanPinch.kind === "gesture") {
+      const focus = freePanZoomFocus(point);
+      const live = state.freePanPinch;
+      live.baseScale = state.viewport.scale;
+      live.baseDistance = distance;
+      live.world = focus.world;
+      live.offset = { x: focus.at.x - point.x, y: focus.at.y - point.y };
+    }
+    return;
+  }
   // Community for someone far from the forest has no anchored camera to leave, so no free pan (and no
   // recentre button) to begin: the pinch just zooms the map where it is.
   if (freePanEligible()) beginFreePan();
@@ -3150,6 +3164,8 @@ function settlePan() {
   // The tilt the scan was made at rides along so the pins' cache key tells a tilted scan from a flat one.
   state.panReach = reach && { ...reach, tilt: tiltActive() ? Math.round(state.tiltBetaSmoothed) : 0 };
   _panReachTiltBeta = state.tiltBetaSmoothed;
+  // Scan here, in this timer task, so the draw that reveals the pins only reads the result.
+  if (panReachActive()) panReachScanEntries(state.panReach);
   endMarkerPause("pan");
   requestDraw();
 }
@@ -3685,9 +3701,27 @@ function updateMapHoverState(screen) {
   els.canvas.style.cursor = (cluster || hit.type !== "none") ? "pointer" : "";
 }
 
+// The sheet's real height as a percentage of the map area it sits in, so the handle's aria-valuenow is
+// true before anyone drags it (the default footprint is set in CSS, not by setInspectorHeight).
+function syncInspectorDragHandleValue() {
+  const handle = els.inspectorDragHandle;
+  const parent = els.inspector && els.inspector.offsetParent;
+  if (!handle || !parent) return;
+  const sheetHeight = els.inspector.getBoundingClientRect().height;
+  const areaHeight = parent.getBoundingClientRect().height;
+  if (!sheetHeight || !areaHeight) return;
+  const percent = Math.max(20, Math.min(85, Math.round((sheetHeight / areaHeight) * 100)));
+  handle.setAttribute("aria-valuenow", String(percent));
+}
+
 function setupInspectorDragResize() {
   const dragHandle = els.inspectorDragHandle;
   if (!dragHandle) return;
+  syncInspectorDragHandleValue();
+  // The default height eases in (and out again after a spring-back), so read it once it has settled.
+  els.inspector.addEventListener("transitionend", (event) => {
+    if (event.target === els.inspector && event.propertyName === "height") syncInspectorDragHandleValue();
+  });
   function isBottomSheetLayout() {
     return window.innerWidth <= 760
       || window.matchMedia("(orientation: landscape) and (pointer: coarse) and (max-height: 500px)").matches;
@@ -3774,8 +3808,8 @@ function setupInspectorDragResize() {
     if (!isBottomSheetLayout() && state.inspectorHeightPercent !== null) {
       els.inspector.style.removeProperty("--inspector-height");
       state.inspectorHeightPercent = null;
-      dragHandle.setAttribute("aria-valuenow", "50");
     }
+    syncInspectorDragHandleValue();
   });
 }
 
@@ -3786,7 +3820,7 @@ function restoreInspectorDefaultHeight() {
   if (state.inspectorHeightPercent === null) return;
   els.inspector.style.removeProperty("--inspector-height");
   state.inspectorHeightPercent = null;
-  if (els.inspectorDragHandle) els.inspectorDragHandle.setAttribute("aria-valuenow", "50");
+  syncInspectorDragHandleValue();
 }
 
 // A screen change or a place selection returns the sheet to its expanded default: not minimised, and
@@ -4057,3 +4091,22 @@ function activateModalFocus(container, { onEscape } = {}) {
   };
 }
 if (typeof globalThis !== "undefined") globalThis.activateModalFocus = activateModalFocus;
+
+// The inspector is rewritten wholesale on every screen change and keystroke, so it is not a live
+// region itself. This visually hidden status carries a short message instead (the new screen's
+// heading, a result count), debounced so a burst of changes is announced once.
+let _inspectorStatusTimer = null;
+function announceInspectorStatus(text, delay = 250) {
+  const el = document.getElementById("inspectorStatus");
+  if (!el) return;
+  clearTimeout(_inspectorStatusTimer);
+  // Unchanged text is not rewritten: a re-render that keeps the same title would be read out again.
+  _inspectorStatusTimer = setTimeout(() => { if (el.textContent !== (text || "")) el.textContent = text || ""; }, delay);
+}
+
+function watchInspectorHeadingForStatus() {
+  const title = document.getElementById("inspectorTitle");
+  if (!title || typeof MutationObserver === "undefined") return;
+  new MutationObserver(() => announceInspectorStatus(title.textContent.trim()))
+    .observe(title, { childList: true, characterData: true, subtree: true });
+}

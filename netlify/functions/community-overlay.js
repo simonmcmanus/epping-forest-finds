@@ -10,6 +10,7 @@ const { loadComputed, loadAdminStats, loadAdminLeaderboard, loadScore } = requir
 const { makeFetchJson } = require("./lib/community-fetch");
 const { sessionFrom } = require("./lib/auth-session");
 const { devicesForRequest, mergeScores } = require("./lib/community-account");
+const { isDeviceId } = require("./lib/device-id");
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "";
 const { isAdminRequest } = require("./lib/admin-auth");
@@ -58,6 +59,8 @@ exports.handler = async (event) => {
   if (event.httpMethod !== "GET") return { statusCode: 405, body: "GET only" };
   if (queryParam(event, "admin")) return adminStats(event);
   const me = queryParam(event, "me");
+  // The device id is the secret behind the personal views, so a short, guessable one reads nothing.
+  if (me && !isDeviceId(me)) return { statusCode: 400, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }, body: JSON.stringify({ error: "Invalid device id" }) };
   // "My score" reads one small shard; only the other views need the whole snapshot.
   if (me && !queryParam(event, "list")) {
     const store = open(event);
