@@ -491,7 +491,7 @@ function searchScreenHtml() {
         value="${escapeHtml(state.searchQuery)}">
       <button id="mapSearchClear" class="search-clear" type="button" aria-label="Clear search"${state.searchQuery ? "" : " hidden"}>✕</button>
     </div>
-    <div id="mapSearchResults" class="search-results" role="region" aria-live="polite" aria-label="Search results">${searchResultsHtml(state.searchQuery)}</div>
+    <div id="mapSearchResults" class="search-results" role="region" aria-label="Search results">${searchResultsHtml(state.searchQuery)}</div>
     <div id="mapSearchMissing" class="search-missing">${searchMissingHtml(state.searchQuery)}</div>
   </div>`;
 }
@@ -511,6 +511,9 @@ function renderSearchResults() {
   const clearButton = document.getElementById("mapSearchClear");
   if (clearButton) clearButton.hidden = !state.searchQuery;
   updateOverviewDirectionArrows();
+  // Say the outcome once typing pauses, rather than re-reading the list on every keystroke.
+  const summary = container.querySelector(".nearby-heading strong, p.empty");
+  announceInspectorStatus(summary ? summary.textContent.trim() : "", 700);
 }
 
 function openSearchScreen() {
@@ -519,8 +522,10 @@ function openSearchScreen() {
   // See the matching comment in openFiltersScreen.
   exitClusterExpansion();
   state.filterScreenOpen = false;
-  state.selected = null;
-  clearSelectionClusterRecord();
+  // Eases the camera origin and abandons a pending selection handoff (clearSelectionForNearby, js/nav.js).
+  // Only a real selection eases (and drops free pan etc.); with nothing selected the plain clear stays.
+  if (state.selected) clearSelectionForNearby();
+  else clearSelectionClusterRecord();
   // Building the index here rather than on the first keystroke keeps the hitch off the
   // moment the user is typing into the field.
   ensureSearchIndex();

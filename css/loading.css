@@ -95,7 +95,7 @@
 .location-gate-card {
   width: 100%;
   max-width: 420px;
-  background: #fff;
+  background: var(--surface);
   border: 1px solid rgba(36, 56, 47, 0.15);
   box-shadow: var(--shadow);
   border-radius: 16px;
@@ -299,7 +299,7 @@ body:has(.onboarding-overlay:not([hidden])) .consent-banner {
   border: 0;
   border-radius: 0;
   background: transparent;
-  color: #405048;
+  color: var(--tile-name-ink);
   font: inherit;
   font-size: 1.2rem;
   line-height: 1;
@@ -496,7 +496,7 @@ body:has(.onboarding-overlay:not([hidden])) .consent-banner {
 .loading-progress-bar {
   height: 100%;
   width: 0%;
-  background: linear-gradient(90deg, #65a678, var(--tree));
+  background: linear-gradient(90deg, var(--forest), var(--tree));
   border-radius: 999px;
   transition: width 0.35s ease;
 }

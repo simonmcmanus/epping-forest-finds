@@ -605,7 +605,6 @@ test.describe("Community tab face and points total", () => {
     await openApp(page, { points: 7 });
     const tab = page.locator("#reportToggle");
     await expect(tab.locator("#navPoints")).toHaveCount(0);
-    await expect(tab).toHaveAttribute("aria-label", "Community");
     await expect(tab).toHaveAccessibleName("Community");
     await expect(tab).toHaveAccessibleDescription("7 stars");
     await expect(page.locator("#navPoints svg.nav-points-star")).toHaveCount(1);

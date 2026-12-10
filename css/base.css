@@ -330,3 +330,16 @@ html.native-android :is(.inspector, .inspector-actions, .update-banner, .loading
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
+
+/* Text for screen readers only (live status messages, per-step loading state). */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}

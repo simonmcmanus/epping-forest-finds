@@ -59,7 +59,7 @@ filter-social-history
 A historical scroll
 
 filter-plaques
-A bronze wall plaque with an engraved inscription and corner fixings
+A circular blue heritage roundel with a lettered face (the Plaques chip uses the blue-plaques art, as every plaque in the data is a blue plaque; the bronze plate stays registered as the `plaques` pin for a future green or black plaque)
 
 filter-blue-plaques
 A circular blue heritage roundel with a lettered face
@@ -92,7 +92,7 @@ filter-church
 A church with a steeple
 
 filter-legends
-A golden trophy cup with a single star
+A friendly cream ghost with a wavy hem, sage shading on one side and a small tan sparkle (the map pin for legend places; the Stories group keeps the open storybook)
 
 filter-film-tv
 A film clapperboard

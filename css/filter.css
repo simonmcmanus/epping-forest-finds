@@ -13,7 +13,7 @@
   border-radius: 6px;
   display: grid;
   place-items: center;
-  background: #fff;
+  background: var(--surface);
   color: var(--ink);
   border: 1px solid var(--line);
   font-size: 1.25rem;
@@ -29,17 +29,23 @@
   gap: 8px 12px;
   padding: 10px 12px;
   border-radius: 8px;
-  color: #2d3b34;
+  color: var(--tile-name-ink);
   font-size: 0.78rem;
   font-weight: 750;
 }
 
+/* The label text is always ink: the layer colours (inline on each span, app.html) are too pale for text
+   (orange and light green fail 4.5:1), so they stay on the icon only. The emoji carry their own colour; the
+   Trees dot takes its green from the rule below. !important beats the inline colour. */
 .legend span {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   white-space: nowrap;
+  color: var(--ink) !important;
 }
+
+.legend .dot { color: var(--tree); }
 
 .swatch {
   width: 14px;

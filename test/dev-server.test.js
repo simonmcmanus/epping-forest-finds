@@ -74,3 +74,54 @@ test("a request cannot climb out of the site to an unrelated file", async () => 
     fs.rmSync(scratch, { recursive: true, force: true });
   }
 });
+
+// Raw request so the path reaches the server exactly as written (fetch would normalise dot segments).
+function rawGet(base, rawPath) {
+  const http = require("node:http");
+  return new Promise((resolve, reject) => {
+    const { hostname, port } = new URL(base);
+    http.get({ hostname, port, path: rawPath }, (res) => {
+      let body = "";
+      res.on("data", (c) => { body += c; });
+      res.on("end", () => resolve({ status: res.statusCode, body }));
+    }).on("error", reject);
+  });
+}
+
+test("a malformed percent escape answers 400 and the server keeps serving", async () => {
+  const { scratch, site } = scratchLayout();
+  const server = await startServer(site);
+  try {
+    const bad = await rawGet(server.base, "/%E0%A4%A");
+    assert.equal(bad.status, 400);
+    const good = await rawGet(server.base, "/index.html");
+    assert.equal(good.status, 200);
+  } finally {
+    server.stop();
+    fs.rmSync(scratch, { recursive: true, force: true });
+  }
+});
+
+test("dotfiles, dot-folders and node_modules are never served", async () => {
+  const { scratch, site } = scratchLayout();
+  fs.writeFileSync(path.join(site, ".env"), "SECRET_TOKEN=abc");
+  fs.mkdirSync(path.join(site, ".git"));
+  fs.writeFileSync(path.join(site, ".git", "config"), "GIT SECRET");
+  fs.mkdirSync(path.join(site, ".well-known"));
+  fs.writeFileSync(path.join(site, ".well-known", "x.txt"), "WELL KNOWN");
+  fs.mkdirSync(path.join(site, "node_modules", "pkg"), { recursive: true });
+  fs.writeFileSync(path.join(site, "node_modules", "pkg", "package.json"), "{\"name\":\"pkg\"}");
+  fs.mkdirSync(path.join(site, "foo"));
+  const server = await startServer(site);
+  try {
+    for (const p of ["/.env", "/.git/config", "/%2egit/config", "/%2Eenv", "/foo/../.git/config", "/.well-known/x.txt", "/node_modules/pkg/package.json", "/%6eode_modules/pkg/package.json"]) {
+      const r = await rawGet(server.base, p);
+      assert.equal(r.status, 404, p);
+      assert.ok(!/SECRET|WELL KNOWN|"pkg"/.test(r.body), p);
+    }
+    assert.equal((await rawGet(server.base, "/index.html")).status, 200);
+  } finally {
+    server.stop();
+    fs.rmSync(scratch, { recursive: true, force: true });
+  }
+});

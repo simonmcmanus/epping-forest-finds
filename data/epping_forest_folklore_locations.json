@@ -2273,11 +2273,11 @@
         "Loughton Town Council blue plaques"
       ],
       "coordinates": {
-        "latitude": 51.6412,
-        "longitude": 0.0532,
-        "accuracy": "street/area approximate"
+        "latitude": 51.65946,
+        "longitude": 0.06252,
+        "accuracy": "gps_precise"
       },
-      "location_precision": "public_address_known_coordinates_approximate",
+      "location_precision": "gps_precise",
       "location_description": "Swiss Cottage, 40 Baldwins Hill, Loughton IG10 1SF",
       "story": "Actor, director and playwright Ken Campbell lived here.",
       "notable_people": [
@@ -2287,11 +2287,12 @@
           "privacy_level": "public plaque / historic association"
         }
       ],
-      "notes": "Good public-facing story because it has a Forest-specific nickname and plaque connection. Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Good public-facing story because it has a Forest-specific nickname and plaque connection. Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 55723, whose address matches this plaque.",
+      "confidence": "high for plaque/address, high for GPS (OpenPlaques 55723)",
       "sources": [
         "https://en.wikipedia.org/wiki/Loughton",
-        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf"
+        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+        "https://openplaques.org/plaques/55723"
       ],
       "address": "Swiss Cottage, 40 Baldwins Hill, Loughton IG10 1SF",
       "plaque": {
@@ -2309,6 +2310,11 @@
         {
           "title": "Loughton Town Council:  UserFiles",
           "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": "OpenPlaques: plaque 55723",
+          "url": "https://openplaques.org/plaques/55723",
           "type": "blue_plaque_or_council_source"
         }
       ],
@@ -2521,11 +2527,11 @@
         "art"
       ],
       "coordinates": {
-        "latitude": 51.6412,
-        "longitude": 0.0532,
-        "accuracy": "street/area approximate"
+        "latitude": 51.6599382,
+        "longitude": 0.0627911,
+        "accuracy": "geocoded_address"
       },
-      "location_precision": "public_address_known_coordinates_approximate",
+      "location_precision": "geocoded_address",
       "address": "Deerhurst, 50 Baldwins Hill, Loughton IG10 1SF",
       "location_description": "Deerhurst, 50 Baldwins Hill, Loughton IG10 1SF",
       "story": "Sculptor Sir Jacob Epstein lived here from 1933 to 1950.",
@@ -2535,8 +2541,8 @@
         "inscription_or_summary": "Sculptor Sir Jacob Epstein lived here from 1933 to 1950.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Public plaque/address included. Coordinates are a geocoded address point from Photon (OpenStreetMap), matching the house number and street (50 Baldwins Hill, Loughton/IG10); not a GPS survey.",
+      "confidence": "high for plaque/address, house-level for coordinate (Photon/OpenStreetMap house-number match)",
       "sources": [
         "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf"
       ],
@@ -2562,11 +2568,11 @@
         "natural history"
       ],
       "coordinates": {
-        "latitude": 51.652,
-        "longitude": 0.07,
-        "accuracy": "street/area approximate"
+        "latitude": 51.6507902,
+        "longitude": 0.0513452,
+        "accuracy": "geocoded_address"
       },
-      "location_precision": "public_address_known_coordinates_approximate",
+      "location_precision": "geocoded_address",
       "address": "Forest Villa, 7 Staples Road, Loughton IG10 1HP",
       "location_description": "Forest Villa, 7 Staples Road, Loughton IG10 1HP",
       "story": "Lexicographer and naturalist Robert Hunter lived here.",
@@ -2576,8 +2582,8 @@
         "inscription_or_summary": "Lexicographer and naturalist Robert Hunter lived here.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Public plaque/address included. Coordinates are a geocoded address point from Photon (OpenStreetMap), matching the house number and street (7 Staples Road, Loughton/IG10); not a GPS survey.",
+      "confidence": "high for plaque/address, house-level for coordinate (Photon/OpenStreetMap house-number match)",
       "sources": [
         "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf"
       ],
@@ -2603,11 +2609,11 @@
         "theatre"
       ],
       "coordinates": {
-        "latitude": 51.647,
-        "longitude": 0.055,
-        "accuracy": "street/area approximate"
+        "latitude": 51.6426,
+        "longitude": 0.0497,
+        "accuracy": "gps_precise"
       },
-      "location_precision": "public_address_known_coordinates_approximate",
+      "location_precision": "gps_precise",
       "address": "Loughton Park Hotel / Collins Court, 107 High Road, Loughton IG10 4JB",
       "location_description": "Loughton Park Hotel / Collins Court, 107 High Road, Loughton IG10 4JB",
       "story": "Music hall artiste José Collins is commemorated here.",
@@ -2617,15 +2623,21 @@
         "inscription_or_summary": "Music hall artiste José Collins is commemorated here.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 1915, whose address matches this plaque.",
+      "confidence": "high for plaque/address, high for GPS (OpenPlaques 1915)",
       "sources": [
-        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf"
+        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+        "https://openplaques.org/plaques/1915"
       ],
       "external_links": [
         {
           "title": "Loughton Town Council:  UserFiles",
           "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": "OpenPlaques: plaque 1915",
+          "url": "https://openplaques.org/plaques/1915",
           "type": "blue_plaque_or_council_source"
         }
       ],
@@ -2644,11 +2656,11 @@
         "literature"
       ],
       "coordinates": {
-        "latitude": 51.65,
-        "longitude": 0.086,
-        "accuracy": "street/area approximate"
+        "latitude": 51.65948,
+        "longitude": 0.06727,
+        "accuracy": "gps_precise"
       },
-      "location_precision": "public_address_known_coordinates_approximate",
+      "location_precision": "gps_precise",
       "address": "96 Goldings Road, Loughton IG10 2QN",
       "location_description": "96 Goldings Road, Loughton IG10 2QN",
       "story": "Short-story writer W. W. Jacobs lived near this site.",
@@ -2658,15 +2670,21 @@
         "inscription_or_summary": "Short-story writer W. W. Jacobs lived near this site.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 1916, whose address matches this plaque.",
+      "confidence": "high for plaque/address, high for GPS (OpenPlaques 1916)",
       "sources": [
-        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf"
+        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+        "https://openplaques.org/plaques/1916"
       ],
       "external_links": [
         {
           "title": "Loughton Town Council:  UserFiles",
           "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": "OpenPlaques: plaque 1916",
+          "url": "https://openplaques.org/plaques/1916",
           "type": "blue_plaque_or_council_source"
         }
       ],
@@ -2686,11 +2704,11 @@
         "poetry"
       ],
       "coordinates": {
-        "latitude": 51.6468,
-        "longitude": 0.0577,
-        "accuracy": "street/area approximate"
+        "latitude": 51.6547657,
+        "longitude": 0.0585973,
+        "accuracy": "geocoded_address"
       },
-      "location_precision": "public_address_known_coordinates_approximate",
+      "location_precision": "geocoded_address",
       "address": "9 Woodbury Hill, Loughton IG10 1JB",
       "location_description": "9 Woodbury Hill, Loughton IG10 1JB",
       "story": "Inventor William Bridges Adams and poet/hymnodist Sarah Flower Adams lived here.",
@@ -2700,8 +2718,8 @@
         "inscription_or_summary": "Inventor William Bridges Adams and poet/hymnodist Sarah Flower Adams lived here.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Public plaque/address included. Coordinates are a geocoded address point from Photon (OpenStreetMap), matching the house number and street (9 Woodbury Hill, Loughton/IG10); not a GPS survey.",
+      "confidence": "high for plaque/address, house-level for coordinate (Photon/OpenStreetMap house-number match)",
       "sources": [
         "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf"
       ],
@@ -2727,11 +2745,11 @@
         "Epping Forest history"
       ],
       "coordinates": {
-        "latitude": 51.647,
-        "longitude": 0.055,
-        "accuracy": "street/area approximate"
+        "latitude": 51.645594,
+        "longitude": 0.0534841,
+        "accuracy": "geocoded_address"
       },
-      "location_precision": "public_address_known_coordinates_approximate",
+      "location_precision": "geocoded_address",
       "address": "Lopping Hall, 187-191 High Road, Loughton IG10 4LF",
       "location_description": "Lopping Hall, 187-191 High Road, Loughton IG10 4LF",
       "story": "Lopping Hall was built from compensation for loss of lopping rights in Epping Forest.",
@@ -2741,8 +2759,8 @@
         "inscription_or_summary": "Lopping Hall was built from compensation for loss of lopping rights in Epping Forest.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Public plaque/address included. Coordinates are a geocoded address point from Photon (OpenStreetMap), matching the house number and street (187 High Road, Loughton/IG10); not a GPS survey.",
+      "confidence": "high for plaque/address, house-level for coordinate (Photon/OpenStreetMap house-number match)",
       "sources": [
         "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf"
       ],
@@ -2768,11 +2786,11 @@
         "local history"
       ],
       "coordinates": {
-        "latitude": 51.647,
-        "longitude": 0.055,
-        "accuracy": "street/area approximate"
+        "latitude": 51.6451,
+        "longitude": 0.05305,
+        "accuracy": "gps_precise"
       },
-      "location_precision": "public_address_known_coordinates_approximate",
+      "location_precision": "gps_precise",
       "address": "169 High Road, Loughton IG10 4LF",
       "location_description": "169 High Road, Loughton IG10 4LF",
       "story": "Site of a bookshop run by author, jurist and historian Sir William Addison.",
@@ -2782,15 +2800,21 @@
         "inscription_or_summary": "Site of a bookshop run by author, jurist and historian Sir William Addison.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 1919, whose address matches this plaque.",
+      "confidence": "high for plaque/address, high for GPS (OpenPlaques 1919)",
       "sources": [
-        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf"
+        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+        "https://openplaques.org/plaques/1919"
       ],
       "external_links": [
         {
           "title": "Loughton Town Council:  UserFiles",
           "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": "OpenPlaques: plaque 1919",
+          "url": "https://openplaques.org/plaques/1919",
           "type": "blue_plaque_or_council_source"
         }
       ],
@@ -2809,11 +2833,11 @@
         "art"
       ],
       "coordinates": {
-        "latitude": 51.6497,
-        "longitude": 0.0625,
-        "accuracy": "street/area approximate"
+        "latitude": 51.6425,
+        "longitude": 0.05058,
+        "accuracy": "gps_precise"
       },
-      "location_precision": "public_address_known_coordinates_approximate",
+      "location_precision": "gps_precise",
       "address": "8 Lower Park Road, Loughton IG10 4NA",
       "location_description": "8 Lower Park Road, Loughton IG10 4NA",
       "story": "Artist John Strevens lived here.",
@@ -2823,15 +2847,21 @@
         "inscription_or_summary": "Artist John Strevens lived here.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 1920, whose address matches this plaque.",
+      "confidence": "high for plaque/address, high for GPS (OpenPlaques 1920)",
       "sources": [
-        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf"
+        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+        "https://openplaques.org/plaques/1920"
       ],
       "external_links": [
         {
           "title": "Loughton Town Council:  UserFiles",
           "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": "OpenPlaques: plaque 1920",
+          "url": "https://openplaques.org/plaques/1920",
           "type": "blue_plaque_or_council_source"
         }
       ],
@@ -2850,11 +2880,11 @@
         "war history"
       ],
       "coordinates": {
-        "latitude": 51.6466,
-        "longitude": 0.0474,
-        "accuracy": "street/area approximate"
+        "latitude": 51.6387,
+        "longitude": 0.0498,
+        "accuracy": "gps_precise"
       },
-      "location_precision": "public_address_known_coordinates_approximate",
+      "location_precision": "gps_precise",
       "address": "33 The Avenue, Loughton IG10 4PX",
       "location_description": "33 The Avenue, Loughton IG10 4PX",
       "story": "Captain Richard Stannard VC, hero of the evacuation of Namsos, lived here.",
@@ -2864,15 +2894,21 @@
         "inscription_or_summary": "Captain Richard Stannard VC, hero of the evacuation of Namsos, lived here.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 1921, whose address matches this plaque.",
+      "confidence": "high for plaque/address, high for GPS (OpenPlaques 1921)",
       "sources": [
-        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf"
+        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+        "https://openplaques.org/plaques/1921"
       ],
       "external_links": [
         {
           "title": "Loughton Town Council:  UserFiles",
           "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": "OpenPlaques: plaque 1921",
+          "url": "https://openplaques.org/plaques/1921",
           "type": "blue_plaque_or_council_source"
         }
       ],
@@ -2891,11 +2927,11 @@
         "education"
       ],
       "coordinates": {
-        "latitude": 51.6549,
-        "longitude": 0.0678,
-        "accuracy": "street/area approximate"
+        "latitude": 51.64304,
+        "longitude": 0.05577,
+        "accuracy": "gps_precise"
       },
-      "location_precision": "public_address_known_coordinates_approximate",
+      "location_precision": "gps_precise",
       "address": "Roding Valley High School, Alderton Hill, Loughton IG10 3JA",
       "location_description": "Roding Valley High School, Alderton Hill, Loughton IG10 3JA",
       "story": "County High School for Girls opened here in 1908; children's author Winifred Darch is associated with the school.",
@@ -2905,15 +2941,21 @@
         "inscription_or_summary": "County High School for Girls opened here in 1908; children's author Winifred Darch is associated with the school.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 1922, whose address matches this plaque.",
+      "confidence": "high for plaque/address, high for GPS (OpenPlaques 1922)",
       "sources": [
-        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf"
+        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+        "https://openplaques.org/plaques/1922"
       ],
       "external_links": [
         {
           "title": "Loughton Town Council:  UserFiles",
           "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": "OpenPlaques: plaque 1922",
+          "url": "https://openplaques.org/plaques/1922",
           "type": "blue_plaque_or_council_source"
         }
       ],
@@ -2932,11 +2974,11 @@
         "war history"
       ],
       "coordinates": {
-        "latitude": 51.6538,
-        "longitude": 0.0865,
-        "accuracy": "street/area approximate"
+        "latitude": 51.64894,
+        "longitude": 0.08741,
+        "accuracy": "gps_precise"
       },
-      "location_precision": "public_address_known_coordinates_approximate",
+      "location_precision": "gps_precise",
       "address": "164 Torrington Drive, Loughton IG10 3TD",
       "location_description": "164 Torrington Drive, Loughton IG10 3TD",
       "story": "Private Sidney Godley, awarded the first VC of the Great War, lived here.",
@@ -2946,15 +2988,21 @@
         "inscription_or_summary": "Private Sidney Godley, awarded the first VC of the Great War, lived here.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 1923, whose address matches this plaque.",
+      "confidence": "high for plaque/address, high for GPS (OpenPlaques 1923)",
       "sources": [
-        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf"
+        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+        "https://openplaques.org/plaques/1923"
       ],
       "external_links": [
         {
           "title": "Loughton Town Council:  UserFiles",
           "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": "OpenPlaques: plaque 1923",
+          "url": "https://openplaques.org/plaques/1923",
           "type": "blue_plaque_or_council_source"
         }
       ],
@@ -2973,11 +3021,11 @@
         "literature"
       ],
       "coordinates": {
-        "latitude": 51.647,
-        "longitude": 0.055,
-        "accuracy": "street/area approximate"
+        "latitude": 51.6437,
+        "longitude": 0.05086,
+        "accuracy": "gps_precise"
       },
-      "location_precision": "public_address_known_coordinates_approximate",
+      "location_precision": "gps_precise",
       "address": "70 High Road, Loughton IG10 4QU",
       "location_description": "70 High Road, Loughton IG10 4QU",
       "story": "Author and Japanese art writer Arthur Morrison lived near this site.",
@@ -2987,15 +3035,21 @@
         "inscription_or_summary": "Author and Japanese art writer Arthur Morrison lived near this site.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 1924, whose address matches this plaque.",
+      "confidence": "high for plaque/address, high for GPS (OpenPlaques 1924)",
       "sources": [
-        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf"
+        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+        "https://openplaques.org/plaques/1924"
       ],
       "external_links": [
         {
           "title": "Loughton Town Council:  UserFiles",
           "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": "OpenPlaques: plaque 1924",
+          "url": "https://openplaques.org/plaques/1924",
           "type": "blue_plaque_or_council_source"
         }
       ],
@@ -3014,11 +3068,11 @@
         "local history"
       ],
       "coordinates": {
-        "latitude": 51.648,
-        "longitude": 0.06,
-        "accuracy": "street/area approximate"
+        "latitude": 51.65501,
+        "longitude": 0.05941,
+        "accuracy": "gps_precise"
       },
-      "location_precision": "public_address_known_coordinates_approximate",
+      "location_precision": "gps_precise",
       "address": "11 Wallers Hoppett, Loughton IG10 1SP",
       "location_description": "11 Wallers Hoppett, Loughton IG10 1SP",
       "story": "Historian William Chapman Waller lived at Ash Green, whose garden became this street.",
@@ -3028,15 +3082,21 @@
         "inscription_or_summary": "Historian William Chapman Waller lived at Ash Green, whose garden became this street.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 1925, whose address matches this plaque.",
+      "confidence": "high for plaque/address, high for GPS (OpenPlaques 1925)",
       "sources": [
-        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf"
+        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+        "https://openplaques.org/plaques/1925"
       ],
       "external_links": [
         {
           "title": "Loughton Town Council:  UserFiles",
           "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": "OpenPlaques: plaque 1925",
+          "url": "https://openplaques.org/plaques/1925",
           "type": "blue_plaque_or_council_source"
         }
       ],
@@ -3055,11 +3115,11 @@
         "science"
       ],
       "coordinates": {
-        "latitude": 51.647,
-        "longitude": 0.055,
-        "accuracy": "street/area approximate"
+        "latitude": 51.642,
+        "longitude": 0.04904,
+        "accuracy": "gps_precise"
       },
-      "location_precision": "public_address_known_coordinates_approximate",
+      "location_precision": "gps_precise",
       "address": "97 High Road, Loughton IG10 4JD",
       "location_description": "97 High Road, Loughton IG10 4JD",
       "story": "Government actuary John Finlaison lived near this site.",
@@ -3069,15 +3129,21 @@
         "inscription_or_summary": "Government actuary John Finlaison lived near this site.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 1926, whose address matches this plaque.",
+      "confidence": "high for plaque/address, high for GPS (OpenPlaques 1926)",
       "sources": [
-        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf"
+        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+        "https://openplaques.org/plaques/1926"
       ],
       "external_links": [
         {
           "title": "Loughton Town Council:  UserFiles",
           "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": "OpenPlaques: plaque 1926",
+          "url": "https://openplaques.org/plaques/1926",
           "type": "blue_plaque_or_council_source"
         }
       ],
@@ -3110,15 +3176,21 @@
         "inscription_or_summary": "Poet George Barker was born here.",
         "public_location": true
       },
-      "notes": "Plaque identity matched to the OSM point using its subject and the council plaque list. Coordinates come from that mapped point; they are not a GPS survey.",
-      "confidence": "high for plaque/address; coordinates from the matched OSM point",
+      "notes": "OSM mapped point confirmed against OpenPlaques plaque 1927 (\"George Granville Barker (1913-91) poet was born here\", 116 Forest Road), about 50 m away. Coordinates come from that mapped point; they are not a GPS survey.",
+      "confidence": "high for plaque/address; coordinates from the matched OSM point, confirmed against OpenPlaques 1927",
       "sources": [
-        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf"
+        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+        "https://openplaques.org/plaques/1927"
       ],
       "external_links": [
         {
           "title": "Loughton Town Council:  UserFiles",
           "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": "OpenPlaques: plaque 1927",
+          "url": "https://openplaques.org/plaques/1927",
           "type": "blue_plaque_or_council_source"
         }
       ],
@@ -3140,11 +3212,11 @@
         "war history"
       ],
       "coordinates": {
-        "latitude": 51.6535,
-        "longitude": 0.0815,
-        "accuracy": "street/area approximate"
+        "latitude": 51.6439,
+        "longitude": 0.06929,
+        "accuracy": "gps_precise"
       },
-      "location_precision": "public_address_known_coordinates_approximate",
+      "location_precision": "gps_precise",
       "address": "47 Poundfield Road, Loughton IG10 3JN",
       "location_description": "47 Poundfield Road, Loughton IG10 3JN",
       "story": "Cockleshell Hero William Sparks lived here.",
@@ -3154,15 +3226,21 @@
         "inscription_or_summary": "Cockleshell Hero William Sparks lived here.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 1928, whose address matches this plaque.",
+      "confidence": "high for plaque/address, high for GPS (OpenPlaques 1928)",
       "sources": [
-        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf"
+        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+        "https://openplaques.org/plaques/1928"
       ],
       "external_links": [
         {
           "title": "Loughton Town Council:  UserFiles",
           "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": "OpenPlaques: plaque 1928",
+          "url": "https://openplaques.org/plaques/1928",
           "type": "blue_plaque_or_council_source"
         }
       ],
@@ -3181,11 +3259,11 @@
         "Epping Forest history"
       ],
       "coordinates": {
-        "latitude": 51.649,
-        "longitude": 0.0568,
-        "accuracy": "street/area approximate"
+        "latitude": 51.65308,
+        "longitude": 0.06434,
+        "accuracy": "gps_precise"
       },
-      "location_precision": "public_address_known_coordinates_approximate",
+      "location_precision": "gps_precise",
       "address": "St John's churchyard wall, Church Lane, Loughton IG10 1RZ",
       "location_description": "St John's churchyard wall, Church Lane, Loughton IG10 1RZ",
       "story": "Thomas Willingale, the lopper who helped save Epping Forest, is buried in this churchyard.",
@@ -3195,15 +3273,21 @@
         "inscription_or_summary": "Thomas Willingale, the lopper who helped save Epping Forest, is buried in this churchyard.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 1931, whose address matches this plaque.",
+      "confidence": "high for plaque/address, high for GPS (OpenPlaques 1931)",
       "sources": [
-        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf"
+        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+        "https://openplaques.org/plaques/1931"
       ],
       "external_links": [
         {
           "title": "Loughton Town Council:  UserFiles",
           "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": "OpenPlaques: plaque 1931",
+          "url": "https://openplaques.org/plaques/1931",
           "type": "blue_plaque_or_council_source"
         }
       ],
@@ -3222,11 +3306,11 @@
         "architecture"
       ],
       "coordinates": {
-        "latitude": 51.647,
-        "longitude": 0.055,
-        "accuracy": "street/area approximate"
+        "latitude": 51.64959,
+        "longitude": 0.05746,
+        "accuracy": "gps_precise"
       },
-      "location_precision": "public_address_known_coordinates_approximate",
+      "location_precision": "gps_precise",
       "address": "311 High Road, Loughton IG10 1AH / formerly 2 Traps Hill",
       "location_description": "311 High Road, Loughton IG10 1AH / formerly 2 Traps Hill",
       "story": "Architect James Cubitt lived and died here.",
@@ -3236,15 +3320,21 @@
         "inscription_or_summary": "Architect James Cubitt lived and died here.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 1932, whose address matches this plaque.",
+      "confidence": "high for plaque/address, high for GPS (OpenPlaques 1932)",
       "sources": [
-        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf"
+        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+        "https://openplaques.org/plaques/1932"
       ],
       "external_links": [
         {
           "title": "Loughton Town Council:  UserFiles",
           "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": "OpenPlaques: plaque 1932",
+          "url": "https://openplaques.org/plaques/1932",
           "type": "blue_plaque_or_council_source"
         }
       ],
@@ -3263,11 +3353,11 @@
         "geology"
       ],
       "coordinates": {
-        "latitude": 51.646,
-        "longitude": 0.048,
-        "accuracy": "street/area approximate"
+        "latitude": 51.6466,
+        "longitude": 0.04702,
+        "accuracy": "gps_precise"
       },
-      "location_precision": "public_address_known_coordinates_approximate",
+      "location_precision": "gps_precise",
       "address": "49 Forest View Road, Loughton IG10 4DY",
       "location_description": "49 Forest View Road, Loughton IG10 4DY",
       "story": "Palaeontologist and geologist S. H. Warren lived here.",
@@ -3277,15 +3367,21 @@
         "inscription_or_summary": "Palaeontologist and geologist S. H. Warren lived here.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 1934, whose address matches this plaque.",
+      "confidence": "high for plaque/address, high for GPS (OpenPlaques 1934)",
       "sources": [
-        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf"
+        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+        "https://openplaques.org/plaques/1934"
       ],
       "external_links": [
         {
           "title": "Loughton Town Council:  UserFiles",
           "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": "OpenPlaques: plaque 1934",
+          "url": "https://openplaques.org/plaques/1934",
           "type": "blue_plaque_or_council_source"
         }
       ],
@@ -3304,11 +3400,11 @@
         "medicine"
       ],
       "coordinates": {
-        "latitude": 51.6482,
-        "longitude": 0.0565,
-        "accuracy": "street/area approximate"
+        "latitude": 51.65344,
+        "longitude": 0.06351,
+        "accuracy": "gps_precise"
       },
-      "location_precision": "public_address_known_coordinates_approximate",
+      "location_precision": "gps_precise",
       "address": "Meads, 77 Church Hill, Loughton IG10 1QP",
       "location_description": "Meads, 77 Church Hill, Loughton IG10 1QP",
       "story": "Medical psychologist Millais Culpin lived here.",
@@ -3318,15 +3414,21 @@
         "inscription_or_summary": "Medical psychologist Millais Culpin lived here.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 1933, whose address matches this plaque.",
+      "confidence": "high for plaque/address, high for GPS (OpenPlaques 1933)",
       "sources": [
-        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf"
+        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+        "https://openplaques.org/plaques/1933"
       ],
       "external_links": [
         {
           "title": "Loughton Town Council:  UserFiles",
           "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": "OpenPlaques: plaque 1933",
+          "url": "https://openplaques.org/plaques/1933",
           "type": "blue_plaque_or_council_source"
         }
       ],
@@ -3345,11 +3447,11 @@
         "sport"
       ],
       "coordinates": {
-        "latitude": 51.6528,
-        "longitude": 0.0788,
-        "accuracy": "street/area approximate"
+        "latitude": 51.6472,
+        "longitude": 0.05744,
+        "accuracy": "gps_precise"
       },
-      "location_precision": "public_address_known_coordinates_approximate",
+      "location_precision": "gps_precise",
       "address": "22 Brooklyn Avenue, Loughton IG10 1BL",
       "location_description": "22 Brooklyn Avenue, Loughton IG10 1BL",
       "story": "England football manager Ron Greenwood lived here.",
@@ -3359,15 +3461,21 @@
         "inscription_or_summary": "England football manager Ron Greenwood lived here.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 1935, whose address matches this plaque.",
+      "confidence": "high for plaque/address, high for GPS (OpenPlaques 1935)",
       "sources": [
-        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf"
+        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+        "https://openplaques.org/plaques/1935"
       ],
       "external_links": [
         {
           "title": "Loughton Town Council:  UserFiles",
           "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": "OpenPlaques: plaque 1935",
+          "url": "https://openplaques.org/plaques/1935",
           "type": "blue_plaque_or_council_source"
         }
       ],
@@ -3386,11 +3494,11 @@
         "engineering"
       ],
       "coordinates": {
-        "latitude": 51.652,
-        "longitude": 0.089,
-        "accuracy": "street/area approximate"
+        "latitude": 51.6613,
+        "longitude": 0.06768,
+        "accuracy": "gps_precise"
       },
-      "location_precision": "public_address_known_coordinates_approximate",
+      "location_precision": "gps_precise",
       "address": "Goldings, Clays Lane, Loughton IG10 2RZ",
       "location_description": "Goldings, Clays Lane, Loughton IG10 2RZ",
       "story": "Engineer and parachute pioneer Everard Richard Calthrop lived here.",
@@ -3400,15 +3508,21 @@
         "inscription_or_summary": "Engineer and parachute pioneer Everard Richard Calthrop lived here.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 1936, whose address matches this plaque.",
+      "confidence": "high for plaque/address, high for GPS (OpenPlaques 1936)",
       "sources": [
-        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf"
+        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+        "https://openplaques.org/plaques/1936"
       ],
       "external_links": [
         {
           "title": "Loughton Town Council:  UserFiles",
           "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": "OpenPlaques: plaque 1936",
+          "url": "https://openplaques.org/plaques/1936",
           "type": "blue_plaque_or_council_source"
         }
       ],
@@ -3427,11 +3541,11 @@
         "music"
       ],
       "coordinates": {
-        "latitude": 51.6544,
-        "longitude": 0.0833,
-        "accuracy": "street/area approximate"
+        "latitude": 51.6416,
+        "longitude": 0.06514,
+        "accuracy": "gps_precise"
       },
-      "location_precision": "public_address_known_coordinates_approximate",
+      "location_precision": "gps_precise",
       "address": "43 Barncroft Close, Loughton IG10 3EU",
       "location_description": "43 Barncroft Close, Loughton IG10 3EU",
       "story": "Pianist Gladys Mills lived here.",
@@ -3441,15 +3555,21 @@
         "inscription_or_summary": "Pianist Gladys Mills lived here.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 1937, whose address matches this plaque.",
+      "confidence": "high for plaque/address, high for GPS (OpenPlaques 1937)",
       "sources": [
-        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf"
+        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+        "https://openplaques.org/plaques/1937"
       ],
       "external_links": [
         {
           "title": "Loughton Town Council:  UserFiles",
           "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": "OpenPlaques: plaque 1937",
+          "url": "https://openplaques.org/plaques/1937",
           "type": "blue_plaque_or_council_source"
         }
       ],
@@ -3468,11 +3588,11 @@
         "medicine"
       ],
       "coordinates": {
-        "latitude": 51.6412,
-        "longitude": 0.0532,
-        "accuracy": "street/area approximate"
+        "latitude": 51.66201,
+        "longitude": 0.06574,
+        "accuracy": "gps_precise"
       },
-      "location_precision": "public_address_known_coordinates_approximate",
+      "location_precision": "gps_precise",
       "address": "83 Baldwins Hill, Loughton IG10 1SN",
       "location_description": "83 Baldwins Hill, Loughton IG10 1SN",
       "story": "Doctor and horticulturist Fred Stoker lived here.",
@@ -3482,15 +3602,21 @@
         "inscription_or_summary": "Doctor and horticulturist Fred Stoker lived here.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 55722, whose address matches this plaque.",
+      "confidence": "high for plaque/address, high for GPS (OpenPlaques 55722)",
       "sources": [
-        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf"
+        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+        "https://openplaques.org/plaques/55722"
       ],
       "external_links": [
         {
           "title": "Loughton Town Council:  UserFiles",
           "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": "OpenPlaques: plaque 55722",
+          "url": "https://openplaques.org/plaques/55722",
           "type": "blue_plaque_or_council_source"
         }
       ],
@@ -3550,11 +3676,11 @@
         "suffrage"
       ],
       "coordinates": {
-        "latitude": 51.645,
-        "longitude": 0.0515,
-        "accuracy": "street/area approximate"
+        "latitude": 51.64452,
+        "longitude": 0.05851,
+        "accuracy": "gps_precise"
       },
-      "location_precision": "public_address_known_coordinates_approximate",
+      "location_precision": "gps_precise",
       "address": "3 Spareleaze Hill, Loughton IG10 1BS",
       "location_description": "3 Spareleaze Hill, Loughton IG10 1BS",
       "story": "Suffragette Ethel Haslam lived here.",
@@ -3564,15 +3690,21 @@
         "inscription_or_summary": "Suffragette Ethel Haslam lived here.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 55708, whose address matches this plaque.",
+      "confidence": "high for plaque/address, high for GPS (OpenPlaques 55708)",
       "sources": [
-        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf"
+        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+        "https://openplaques.org/plaques/55708"
       ],
       "external_links": [
         {
           "title": "Loughton Town Council:  UserFiles",
           "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": "OpenPlaques: plaque 55708",
+          "url": "https://openplaques.org/plaques/55708",
           "type": "blue_plaque_or_council_source"
         }
       ],
@@ -3591,11 +3723,11 @@
         "postal history"
       ],
       "coordinates": {
-        "latitude": 51.6464,
-        "longitude": 0.0495,
-        "accuracy": "street/area approximate"
+        "latitude": 51.64136,
+        "longitude": 0.04535,
+        "accuracy": "gps_precise"
       },
-      "location_precision": "public_address_known_coordinates_approximate",
+      "location_precision": "gps_precise",
       "address": "The Hollies, 11 Albion Hill, Loughton IG10 4RA",
       "location_description": "The Hollies, 11 Albion Hill, Loughton IG10 4RA",
       "story": "Postage stamp pioneers Sir Rowland Hill and Francis Worrall Stevens lived here.",
@@ -3605,15 +3737,21 @@
         "inscription_or_summary": "Postage stamp pioneers Sir Rowland Hill and Francis Worrall Stevens lived here.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 55698, whose address matches this plaque.",
+      "confidence": "high for plaque/address, high for GPS (OpenPlaques 55698)",
       "sources": [
-        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf"
+        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+        "https://openplaques.org/plaques/55698"
       ],
       "external_links": [
         {
           "title": "Loughton Town Council:  UserFiles",
           "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": "OpenPlaques: plaque 55698",
+          "url": "https://openplaques.org/plaques/55698",
           "type": "blue_plaque_or_council_source"
         }
       ],
@@ -3632,11 +3770,11 @@
         "war history"
       ],
       "coordinates": {
-        "latitude": 51.645,
-        "longitude": 0.0515,
-        "accuracy": "street/area approximate"
+        "latitude": 51.64677,
+        "longitude": 0.06431,
+        "accuracy": "gps_precise"
       },
-      "location_precision": "public_address_known_coordinates_approximate",
+      "location_precision": "gps_precise",
       "address": "47 Spareleaze Hill, Loughton IG10 1BS",
       "location_description": "47 Spareleaze Hill, Loughton IG10 1BS",
       "story": "Fleet Air Arm officer Rupert Brabner and doctor Jean Brabner lived here.",
@@ -3646,15 +3784,21 @@
         "inscription_or_summary": "Fleet Air Arm officer Rupert Brabner and doctor Jean Brabner lived here.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 55707, whose address matches this plaque.",
+      "confidence": "high for plaque/address, high for GPS (OpenPlaques 55707)",
       "sources": [
-        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf"
+        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+        "https://openplaques.org/plaques/55707"
       ],
       "external_links": [
         {
           "title": "Loughton Town Council:  UserFiles",
           "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": "OpenPlaques: plaque 55707",
+          "url": "https://openplaques.org/plaques/55707",
           "type": "blue_plaque_or_council_source"
         }
       ],
@@ -3673,11 +3817,11 @@
         "literature"
       ],
       "coordinates": {
-        "latitude": 51.6497,
-        "longitude": 0.061,
-        "accuracy": "street/area approximate"
+        "latitude": 51.64136,
+        "longitude": 0.05833,
+        "accuracy": "gps_precise"
       },
-      "location_precision": "public_address_known_coordinates_approximate",
+      "location_precision": "gps_precise",
       "address": "28 Roding Road, Loughton IG10 3ED",
       "location_description": "28 Roding Road, Loughton IG10 3ED",
       "story": "Author Donald W Gillingham lived here.",
@@ -3687,15 +3831,21 @@
         "inscription_or_summary": "Author Donald W Gillingham lived here.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 55696, whose address matches this plaque.",
+      "confidence": "high for plaque/address, high for GPS (OpenPlaques 55696)",
       "sources": [
-        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf"
+        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+        "https://openplaques.org/plaques/55696"
       ],
       "external_links": [
         {
           "title": "Loughton Town Council:  UserFiles",
           "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": "OpenPlaques: plaque 55696",
+          "url": "https://openplaques.org/plaques/55696",
           "type": "blue_plaque_or_council_source"
         }
       ],
@@ -3714,11 +3864,11 @@
         "architecture"
       ],
       "coordinates": {
-        "latitude": 51.6428,
-        "longitude": 0.0505,
-        "accuracy": "street/area approximate"
+        "latitude": 51.65171,
+        "longitude": 0.06208,
+        "accuracy": "gps_precise"
       },
-      "location_precision": "public_address_known_coordinates_approximate",
+      "location_precision": "gps_precise",
       "address": "41 The Uplands, Loughton IG10 1NQ",
       "location_description": "41 The Uplands, Loughton IG10 1NQ",
       "story": "Architect Sir Frank Baines lived here.",
@@ -3728,15 +3878,21 @@
         "inscription_or_summary": "Architect Sir Frank Baines lived here.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 55709, whose address matches this plaque.",
+      "confidence": "high for plaque/address, high for GPS (OpenPlaques 55709)",
       "sources": [
-        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf"
+        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+        "https://openplaques.org/plaques/55709"
       ],
       "external_links": [
         {
           "title": "Loughton Town Council:  UserFiles",
           "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": "OpenPlaques: plaque 55709",
+          "url": "https://openplaques.org/plaques/55709",
           "type": "blue_plaque_or_council_source"
         }
       ],
@@ -3755,11 +3911,11 @@
         "medicine"
       ],
       "coordinates": {
-        "latitude": 51.6445,
-        "longitude": 0.0545,
-        "accuracy": "street/area approximate"
+        "latitude": 51.65995,
+        "longitude": 0.06392,
+        "accuracy": "gps_precise"
       },
-      "location_precision": "public_address_known_coordinates_approximate",
+      "location_precision": "gps_precise",
       "address": "Woodcroft School, Whitakers Way, Loughton IG10 1SQ",
       "location_description": "Woodcroft School, Whitakers Way, Loughton IG10 1SQ",
       "story": "Neurosurgeon and crash-helmet advocate Sir Hugh Cairns lived here.",
@@ -3769,15 +3925,21 @@
         "inscription_or_summary": "Neurosurgeon and crash-helmet advocate Sir Hugh Cairns lived here.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 8811, whose address matches this plaque.",
+      "confidence": "high for plaque/address, high for GPS (OpenPlaques 8811)",
       "sources": [
-        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf"
+        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+        "https://openplaques.org/plaques/8811"
       ],
       "external_links": [
         {
           "title": "Loughton Town Council:  UserFiles",
           "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": "OpenPlaques: plaque 8811",
+          "url": "https://openplaques.org/plaques/8811",
           "type": "blue_plaque_or_council_source"
         }
       ],
@@ -3797,11 +3959,11 @@
         "literature"
       ],
       "coordinates": {
-        "latitude": 51.65,
-        "longitude": 0.09,
-        "accuracy": "street/area approximate"
+        "latitude": 51.66494,
+        "longitude": 0.07705,
+        "accuracy": "gps_precise"
       },
-      "location_precision": "public_address_known_coordinates_approximate",
+      "location_precision": "gps_precise",
       "address": "Elm Cottage, Debden Road, Loughton IG10 2NY",
       "location_description": "Elm Cottage, Debden Road, Loughton IG10 2NY",
       "story": "Artist William Brown Macdougall and author Margaret Armour lived here.",
@@ -3811,15 +3973,21 @@
         "inscription_or_summary": "Artist William Brown Macdougall and author Margaret Armour lived here.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 55732, whose address matches this plaque.",
+      "confidence": "high for plaque/address, high for GPS (OpenPlaques 55732)",
       "sources": [
-        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf"
+        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+        "https://openplaques.org/plaques/55732"
       ],
       "external_links": [
         {
           "title": "Loughton Town Council:  UserFiles",
           "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": "OpenPlaques: plaque 55732",
+          "url": "https://openplaques.org/plaques/55732",
           "type": "blue_plaque_or_council_source"
         }
       ],
@@ -3839,11 +4007,11 @@
         "medicine"
       ],
       "coordinates": {
-        "latitude": 51.6468,
-        "longitude": 0.0452,
-        "accuracy": "street/area approximate"
+        "latitude": 51.64487,
+        "longitude": 0.05132,
+        "accuracy": "gps_precise"
       },
-      "location_precision": "public_address_known_coordinates_approximate",
+      "location_precision": "gps_precise",
       "address": "1 Connaught Avenue, Loughton IG10 4DP",
       "location_description": "1 Connaught Avenue, Loughton IG10 4DP",
       "story": "Braeside served as the Loughton Red Cross Military Hospital, 1914-1919.",
@@ -3853,15 +4021,21 @@
         "inscription_or_summary": "Braeside served as the Loughton Red Cross Military Hospital, 1914-1919.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 55706, whose address matches this plaque.",
+      "confidence": "high for plaque/address, high for GPS (OpenPlaques 55706)",
       "sources": [
-        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf"
+        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+        "https://openplaques.org/plaques/55706"
       ],
       "external_links": [
         {
           "title": "Loughton Town Council:  UserFiles",
           "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": "OpenPlaques: plaque 55706",
+          "url": "https://openplaques.org/plaques/55706",
           "type": "blue_plaque_or_council_source"
         }
       ],
@@ -3880,11 +4054,11 @@
         "scholarship"
       ],
       "coordinates": {
-        "latitude": 51.6508,
-        "longitude": 0.057,
-        "accuracy": "street/area approximate"
+        "latitude": 51.65195,
+        "longitude": 0.05787,
+        "accuracy": "gps_precise"
       },
-      "location_precision": "public_address_known_coordinates_approximate",
+      "location_precision": "gps_precise",
       "address": "6 Queens Road, Loughton IG10 1RS",
       "location_description": "6 Queens Road, Loughton IG10 1RS",
       "story": "Urdu scholar Ralph Russell lived here.",
@@ -3894,15 +4068,21 @@
         "inscription_or_summary": "Urdu scholar Ralph Russell lived here.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 55726, whose address matches this plaque.",
+      "confidence": "high for plaque/address, high for GPS (OpenPlaques 55726)",
       "sources": [
-        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf"
+        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+        "https://openplaques.org/plaques/55726"
       ],
       "external_links": [
         {
           "title": "Loughton Town Council:  UserFiles",
           "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": "OpenPlaques: plaque 55726",
+          "url": "https://openplaques.org/plaques/55726",
           "type": "blue_plaque_or_council_source"
         }
       ],
@@ -3921,11 +4101,11 @@
         "theatre"
       ],
       "coordinates": {
-        "latitude": 51.647,
-        "longitude": 0.077,
-        "accuracy": "street/area approximate"
+        "latitude": 51.64982,
+        "longitude": 0.07827,
+        "accuracy": "gps_precise"
       },
-      "location_precision": "public_address_known_coordinates_approximate",
+      "location_precision": "gps_precise",
       "address": "East 15 Acting School, Hatfields, Rectory Lane, Loughton IG10 3RY",
       "location_description": "East 15 Acting School, Hatfields, Rectory Lane, Loughton IG10 3RY",
       "story": "Margaret Walker and Theatre Workshop director Joan Littlewood are remembered at East 15.",
@@ -3935,15 +4115,21 @@
         "inscription_or_summary": "Margaret Walker and Theatre Workshop director Joan Littlewood are remembered at East 15.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 54058, whose address matches this plaque.",
+      "confidence": "high for plaque/address, high for GPS (OpenPlaques 54058)",
       "sources": [
-        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf"
+        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+        "https://openplaques.org/plaques/54058"
       ],
       "external_links": [
         {
           "title": "Loughton Town Council:  UserFiles",
           "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": "OpenPlaques: plaque 54058",
+          "url": "https://openplaques.org/plaques/54058",
           "type": "blue_plaque_or_council_source"
         }
       ],
@@ -3962,11 +4148,11 @@
         "literature"
       ],
       "coordinates": {
-        "latitude": 51.6508,
-        "longitude": 0.0588,
-        "accuracy": "street/area approximate"
+        "latitude": 51.65701,
+        "longitude": 0.06341,
+        "accuracy": "gps_precise"
       },
-      "location_precision": "public_address_known_coordinates_approximate",
+      "location_precision": "gps_precise",
       "address": "45 Millsmead Way, Loughton IG10 1LR",
       "location_description": "45 Millsmead Way, Loughton IG10 1LR",
       "story": "Crime novelist Ruth Rendell lived here.",
@@ -3976,15 +4162,21 @@
         "inscription_or_summary": "Crime novelist Ruth Rendell lived here.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 40276, whose address matches this plaque.",
+      "confidence": "high for plaque/address, high for GPS (OpenPlaques 40276)",
       "sources": [
-        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf"
+        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+        "https://openplaques.org/plaques/40276"
       ],
       "external_links": [
         {
           "title": "Loughton Town Council:  UserFiles",
           "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": "OpenPlaques: plaque 40276",
+          "url": "https://openplaques.org/plaques/40276",
           "type": "blue_plaque_or_council_source"
         }
       ],
@@ -4003,11 +4195,11 @@
         "transport"
       ],
       "coordinates": {
-        "latitude": 51.6482,
-        "longitude": 0.0565,
-        "accuracy": "street/area approximate"
+        "latitude": 51.6558099,
+        "longitude": 0.0660152,
+        "accuracy": "geocoded_address"
       },
-      "location_precision": "public_address_known_coordinates_approximate",
+      "location_precision": "geocoded_address",
       "address": "Homebase, 140 Church Hill, Loughton IG10 1LJ",
       "location_description": "Homebase, 140 Church Hill, Loughton IG10 1LJ",
       "story": "Home of the former Loughton Bus Garage, 1923-1953.",
@@ -4017,8 +4209,8 @@
         "inscription_or_summary": "Home of the former Loughton Bus Garage, 1923-1953.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Public plaque/address included. Coordinates are a geocoded address point from Photon (OpenStreetMap), matching the house number and street (140 Church Hill, Loughton/IG10); not a GPS survey.",
+      "confidence": "high for plaque/address, house-level for coordinate (Photon/OpenStreetMap house-number match)",
       "sources": [
         "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf"
       ],
@@ -4044,11 +4236,11 @@
         "medicine"
       ],
       "coordinates": {
-        "latitude": 51.652,
-        "longitude": 0.07,
-        "accuracy": "street/area approximate"
+        "latitude": 51.65171,
+        "longitude": 0.05642,
+        "accuracy": "gps_precise"
       },
-      "location_precision": "public_address_known_coordinates_approximate",
+      "location_precision": "gps_precise",
       "address": "91 Staples Road, Loughton IG10 1HR",
       "location_description": "91 Staples Road, Loughton IG10 1HR",
       "story": "Site of the Oriolet Fruitarian Hospital and its director Dr Josiah Oldfield.",
@@ -4058,15 +4250,21 @@
         "inscription_or_summary": "Site of the Oriolet Fruitarian Hospital and its director Dr Josiah Oldfield.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 54186, whose address matches this plaque.",
+      "confidence": "high for plaque/address, high for GPS (OpenPlaques 54186)",
       "sources": [
-        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf"
+        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+        "https://openplaques.org/plaques/54186"
       ],
       "external_links": [
         {
           "title": "Loughton Town Council:  UserFiles",
           "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": "OpenPlaques: plaque 54186",
+          "url": "https://openplaques.org/plaques/54186",
           "type": "blue_plaque_or_council_source"
         }
       ],
@@ -4085,11 +4283,11 @@
         "labour history"
       ],
       "coordinates": {
-        "latitude": 51.6463,
-        "longitude": 0.0465,
-        "accuracy": "street/area approximate"
+        "latitude": 51.64011,
+        "longitude": 0.04943,
+        "accuracy": "gps_precise"
       },
-      "location_precision": "public_address_known_coordinates_approximate",
+      "location_precision": "gps_precise",
       "address": "29 The Crescent, Loughton IG10 4PY",
       "location_description": "29 The Crescent, Loughton IG10 4PY",
       "story": "Trade unionist Lionel Lord Murray lived here.",
@@ -4099,15 +4297,21 @@
         "inscription_or_summary": "Trade unionist Lionel Lord Murray lived here.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 55697, whose address matches this plaque.",
+      "confidence": "high for plaque/address, high for GPS (OpenPlaques 55697)",
       "sources": [
-        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf"
+        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+        "https://openplaques.org/plaques/55697"
       ],
       "external_links": [
         {
           "title": "Loughton Town Council:  UserFiles",
           "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": "OpenPlaques: plaque 55697",
+          "url": "https://openplaques.org/plaques/55697",
           "type": "blue_plaque_or_council_source"
         }
       ],
@@ -4126,11 +4330,11 @@
         "local history"
       ],
       "coordinates": {
-        "latitude": 51.6419,
-        "longitude": 0.0558,
-        "accuracy": "street/area approximate"
+        "latitude": 51.64552,
+        "longitude": 0.05417,
+        "accuracy": "gps_precise"
       },
-      "location_precision": "public_address_known_coordinates_approximate",
+      "location_precision": "gps_precise",
       "address": "The Loughton Club, 8 Station Road, Loughton IG10 4NX",
       "location_description": "The Loughton Club, 8 Station Road, Loughton IG10 4NX",
       "story": "Rev William Dawson gave this clubhouse to Loughton in 1901.",
@@ -4140,15 +4344,21 @@
         "inscription_or_summary": "Rev William Dawson gave this clubhouse to Loughton in 1901.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 53205, whose address matches this plaque.",
+      "confidence": "high for plaque/address, high for GPS (OpenPlaques 53205)",
       "sources": [
-        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf"
+        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+        "https://openplaques.org/plaques/53205"
       ],
       "external_links": [
         {
           "title": "Loughton Town Council:  UserFiles",
           "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": "OpenPlaques: plaque 53205",
+          "url": "https://openplaques.org/plaques/53205",
           "type": "blue_plaque_or_council_source"
         }
       ],
@@ -5578,11 +5788,11 @@
         "philanthropy"
       ],
       "coordinates": {
-        "latitude": 51.6415,
-        "longitude": 0.0532,
-        "accuracy": "street/area approximate"
+        "latitude": 51.6601,
+        "longitude": 0.06353,
+        "accuracy": "gps_precise"
       },
-      "location_precision": "public_address_known_coordinates_approximate",
+      "location_precision": "gps_precise",
       "address": "47/49 Baldwins Hill, Loughton IG10 1SF",
       "location_description": "47/49 Baldwins Hill, Loughton IG10 1SF",
       "story": "Peace campaigners and philanthropists Muriel Lester (1884-1968) and her sister Doris (1886-1965) lived and worked here.",
@@ -5592,15 +5802,21 @@
         "inscription_or_summary": "Peace campaigners and philanthropists Muriel Lester (1884-1968) and her sister Doris (1886-1965) lived and worked here.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 1929, whose address matches this plaque.",
+      "confidence": "high for plaque/address, high for GPS (OpenPlaques 1929)",
       "sources": [
-        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf"
+        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf",
+        "https://openplaques.org/plaques/1929"
       ],
       "external_links": [
         {
           "title": "Loughton Town Council: blue plaque list Feb 2026",
           "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": "OpenPlaques: plaque 1929",
+          "url": "https://openplaques.org/plaques/1929",
           "type": "blue_plaque_or_council_source"
         }
       ],
@@ -5621,11 +5837,11 @@
         "education"
       ],
       "coordinates": {
-        "latitude": 51.652,
-        "longitude": 0.07,
-        "accuracy": "street/area approximate"
+        "latitude": 51.65159,
+        "longitude": 0.054,
+        "accuracy": "gps_precise"
       },
-      "location_precision": "public_address_known_coordinates_approximate",
+      "location_precision": "gps_precise",
       "address": "Staples Road Junior School, Staples Road, Loughton IG10 1HR",
       "location_description": "Staples Road Junior School, Staples Road, Loughton IG10 1HR",
       "story": "Film producer George Pearson (1875-1973) was headmaster here from 1908 to 1913.",
@@ -5635,15 +5851,21 @@
         "inscription_or_summary": "Film producer George Pearson (1875-1973) was headmaster here from 1908 to 1913.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 1930, whose address matches this plaque.",
+      "confidence": "high for plaque/address, high for GPS (OpenPlaques 1930)",
       "sources": [
-        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf"
+        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf",
+        "https://openplaques.org/plaques/1930"
       ],
       "external_links": [
         {
           "title": "Loughton Town Council: blue plaque list Feb 2026",
           "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": "OpenPlaques: plaque 1930",
+          "url": "https://openplaques.org/plaques/1930",
           "type": "blue_plaque_or_council_source"
         }
       ],
@@ -5665,11 +5887,11 @@
         "politics"
       ],
       "coordinates": {
-        "latitude": 51.648,
-        "longitude": 0.08,
-        "accuracy": "street/area approximate"
+        "latitude": 51.66187,
+        "longitude": 0.0676,
+        "accuracy": "gps_precise"
       },
-      "location_precision": "public_address_known_coordinates_approximate",
+      "location_precision": "gps_precise",
       "address": "Goldings Manor Cottage, 3 Stanmore Way, Loughton IG10 2SA",
       "location_description": "Goldings Manor Cottage, 3 Stanmore Way, Loughton IG10 2SA (former site of Goldings Manor Farm)",
       "story": "Rudyard Kipling (1865-1936), his sister Alice and Stanley Baldwin (1867-?) spent time at this site in what became known as the Loughton Idyll.",
@@ -5679,15 +5901,21 @@
         "inscription_or_summary": "Rudyard Kipling (1865-1936), his sister Alice and Stanley Baldwin spent the Loughton Idyll here.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 55721, whose address matches this plaque.",
+      "confidence": "high for plaque/address, high for GPS (OpenPlaques 55721)",
       "sources": [
-        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf"
+        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf",
+        "https://openplaques.org/plaques/55721"
       ],
       "external_links": [
         {
           "title": "Loughton Town Council: blue plaque list Feb 2026",
           "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": "OpenPlaques: plaque 55721",
+          "url": "https://openplaques.org/plaques/55721",
           "type": "blue_plaque_or_council_source"
         }
       ],
@@ -5755,11 +5983,11 @@
         "public health"
       ],
       "coordinates": {
-        "latitude": 51.645,
-        "longitude": 0.052,
-        "accuracy": "street/area approximate"
+        "latitude": 51.64162,
+        "longitude": 0.0481,
+        "accuracy": "gps_precise"
       },
-      "location_precision": "public_address_known_coordinates_approximate",
+      "location_precision": "gps_precise",
       "address": "Gate Pier, Entrance to Nafferton Rise, Loughton IG10 1UB",
       "location_description": "Gate Pier, Entrance to Nafferton Rise, Loughton IG10 1UB (at Nafferton Lodge on this site)",
       "story": "Medical researcher Sir Leonard Hill FRS (1866-1952) and his son Austin Bradford Hill FRS (Tony, 1897-1991), joint discoverer of the link between smoking and cancer, lived here.",
@@ -5769,15 +5997,21 @@
         "inscription_or_summary": "Medical researcher Sir Leonard Hill FRS (1866-1952) and his son Austin Bradford Hill FRS (1897-1991), joint discoverer of the link between smoking and cancer, lived here.",
         "public_location": true
       },
-      "notes": "Austin Bradford Hill's landmark statistical work on smoking and lung cancer makes this one of the most scientifically significant plaques in Loughton. Public plaque/address included. Coordinates are approximate.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 55699, whose address matches this plaque.",
+      "confidence": "high for plaque/address, high for GPS (OpenPlaques 55699)",
       "sources": [
-        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf"
+        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf",
+        "https://openplaques.org/plaques/55699"
       ],
       "external_links": [
         {
           "title": "Loughton Town Council: blue plaque list Feb 2026",
           "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": "OpenPlaques: plaque 55699",
+          "url": "https://openplaques.org/plaques/55699",
           "type": "blue_plaque_or_council_source"
         }
       ],
@@ -5798,11 +6032,11 @@
         "local history"
       ],
       "coordinates": {
-        "latitude": 51.641,
-        "longitude": 0.053,
-        "accuracy": "street/area approximate"
+        "latitude": 51.65887,
+        "longitude": 0.06298,
+        "accuracy": "gps_precise"
       },
-      "location_precision": "public_address_known_coordinates_approximate",
+      "location_precision": "gps_precise",
       "address": "Walnut Cottage, 18 Stony Path, Loughton IG10 1SJ",
       "location_description": "Walnut Cottage, 18 Stony Path, Loughton IG10 1SJ",
       "story": "Millican Dalton (1867-?), known as the Professor of Adventure, lived here.",
@@ -5812,15 +6046,21 @@
         "inscription_or_summary": "Millican Dalton (1867-?) lived here.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 55724, whose address matches this plaque.",
+      "confidence": "high for plaque/address, high for GPS (OpenPlaques 55724)",
       "sources": [
-        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf"
+        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf",
+        "https://openplaques.org/plaques/55724"
       ],
       "external_links": [
         {
           "title": "Loughton Town Council: blue plaque list Feb 2026",
           "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": "OpenPlaques: plaque 55724",
+          "url": "https://openplaques.org/plaques/55724",
           "type": "blue_plaque_or_council_source"
         }
       ],
@@ -5973,11 +6213,11 @@
         "women in history"
       ],
       "coordinates": {
-        "latitude": 51.652,
-        "longitude": 0.07,
-        "accuracy": "street/area approximate"
+        "latitude": 51.65171,
+        "longitude": 0.05642,
+        "accuracy": "gps_precise"
       },
-      "location_precision": "public_address_known_coordinates_approximate",
+      "location_precision": "gps_precise",
       "address": "91 Staples Road, Loughton IG10 1HR",
       "location_description": "91 Staples Road, Loughton IG10 1HR",
       "story": "Barbara Harmer (1953-2011), the first woman supersonic airline pilot, was born here.",
@@ -5987,15 +6227,70 @@
         "inscription_or_summary": "Barbara Harmer (1953-2011), first woman supersonic airline pilot, was born here.",
         "public_location": true
       },
-      "notes": "Barbara Harmer became the first woman to fly Concorde as a commercial pilot in 1993. Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 54185, whose address matches this plaque.",
+      "confidence": "high for plaque/address, high for GPS (OpenPlaques 54185)",
       "sources": [
-        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf"
+        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf",
+        "https://openplaques.org/plaques/54185"
       ],
       "external_links": [
         {
           "title": "Loughton Town Council: blue plaque list Feb 2026",
           "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": "OpenPlaques: plaque 54185",
+          "url": "https://openplaques.org/plaques/54185",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "folklore-155",
+      "name": "Blue Plaque: Peter Abrahams",
+      "aliases": [
+        "Peter Abrahams",
+        "Peter Abrahams blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Loughton Town Council blue plaques",
+        "literature"
+      ],
+      "coordinates": {
+        "latitude": 51.65788,
+        "longitude": 0.08483,
+        "accuracy": "gps_precise"
+      },
+      "location_precision": "gps_precise",
+      "address": "37 Jessel Drive, Loughton, Essex",
+      "location_description": "37 Jessel Drive, Loughton, Essex",
+      "story": "Author and journalist Peter Abrahams (1919-2017) lived here.",
+      "notable_people": [
+        {
+          "name": "Peter Abrahams",
+          "connection": "Lived at 37 Jessel Drive, Loughton; author and journalist (1919-2017)",
+          "privacy_level": "public plaque / historic association"
+        }
+      ],
+      "plaque": {
+        "scheme_or_authority": "Loughton Town Council blue plaques",
+        "subject": "Peter Abrahams",
+        "inscription_or_summary": "Peter Abrahams (1919-2017) author & journalist lived here",
+        "public_location": true
+      },
+      "notes": "Plaque erected 31 Oct 2020 per OpenPlaques (plaque 55730, current). GPS point from OpenPlaques.",
+      "confidence": "high for plaque/address, high for GPS (OpenPlaques)",
+      "sources": [
+        "https://openplaques.org/plaques/55730"
+      ],
+      "external_links": [
+        {
+          "title": "OpenPlaques: plaque 55730",
+          "url": "https://openplaques.org/plaques/55730",
           "type": "blue_plaque_or_council_source"
         }
       ],

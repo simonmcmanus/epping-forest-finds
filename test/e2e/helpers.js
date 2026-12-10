@@ -416,8 +416,41 @@ function sampleEvery(page, startFn, sampleFn, count, intervalMs) {
   }, { startSrc: startFn.toString(), src: sampleFn.toString(), count, intervalMs });
 }
 
+/**
+ * The Nearby map with a location fix, on a quiet first screen (the first-location prompts hidden), settled. With
+ * `headingUp` the compass reads 90 degrees and the map is turned to it. Resolves to the canvas's bounding box.
+ */
+async function openNearby(page, { headingUp = false } = {}) {
+  await skipOnboarding(page);
+  // A returning walker who has already said no to the 3D ask: its card would otherwise sit over the sheet on a phone,
+  // and hiding it by hand below leaves the camera fitted to a taller map than the one the test then sees.
+  await page.addInitScript(() => localStorage.setItem("ff-motion-v1", "declined"));
+  await mockCowApi(page);
+  await gotoAndWaitForMap(page, "/nearby", { suppressAdventure: true });
+  await expect(page.locator("[data-load-step='location']")).toHaveClass(/done/);
+  if (headingUp) {
+    await page.evaluate(() => {
+      state.compassHeading = 90;
+      state.compassHeadingTarget = 90;
+      state.compassLastEventAt = performance.now();
+      alignHeadingUpNavigationViewport({ force: true });
+    });
+    await waitForFrames(page, 3);
+  }
+  await waitForUiToSettle(page);
+  await page.evaluate(() => {
+    // The first-location prompts are not what these journeys are about, and can sit over the map.
+    for (const id of ["adventureBanner", "compassCalibrationBanner", "locationInviteBanner", "consentBanner"]) {
+      const el = document.getElementById(id);
+      if (el && !el.hidden) el.hidden = true;
+    }
+  });
+  return page.locator("#mapCanvas").boundingBox();
+}
+
 module.exports = {
   openMapSetup,
+  openNearby,
   waitForCameraStill,
   renderedColor,
   token,

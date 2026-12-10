@@ -587,6 +587,7 @@ function render() {
   if (tl.head == null) drawCurrentPositions(ctx, w, h);
   if (viewMode !== "heatmap" && tl.head == null) drawTrackEnds(ctx, w, h); // over the last-position dot, which would hide the stop marker
   drawPlaceBubbles(ctx, w, h);
+  drawMovedTrees(ctx, w, h);
   drawReplay(ctx, w, h);
   if (inViewStale(w, h)) scheduleInView();
   drawReportPins(ctx, w, h);
@@ -1055,11 +1056,24 @@ function setupMapViewportHandlers(canvas, zoomInBtn, zoomOutBtn, resetMapBtn) {
       _sheetOpener = null;
       closeTrackDetails();
       hideClickDetails();
+      hideMovedDetails();
       selectedReportKey = pin.key;
       reportOpenedFromList = false;
       renderReportDetails(pin.key);
       render();
       document.getElementById("adminReportDetailsClose")?.focus();
+      return;
+    }
+    const moved = findMovedTreeAt(canvas, point.x, point.y, touch ? 20 : 14);
+    if (moved) {
+      closeTrackDetails();
+      hideClickDetails();
+      hideReportDetails();
+      selectedMovedKey = moved.target;
+      movedOpenedFromList = false;
+      renderMovedDetails(moved.target);
+      render();
+      document.getElementById("adminMovedDetailsClose")?.focus();
       return;
     }
     const bubble = findPlaceAt(canvas, point.x, point.y);
@@ -1068,6 +1082,7 @@ function setupMapViewportHandlers(canvas, zoomInBtn, zoomOutBtn, resetMapBtn) {
       _sheetOpener = null;
       closeTrackDetails();
       hideReportDetails();
+      hideMovedDetails();
       selectedClickKey = bubble.key;
       renderClickDetails(selectedClickKey);
       render();
@@ -1913,6 +1928,249 @@ function resetReportsLayer() {
   syncReportsUi();
 }
 
+// ---- Trees in the wrong place layer: the register spot, the reported spot and a line between them (the `moved` rows of GET /api/admin/reports) ----
+
+const MOVED_COLOURS = { confirmed: "#2ec4b6", unconfirmed: "#ffd23f" };
+const MOVED_DASH_UNCONFIRMED = [6, 4];
+const MOVED_DASH_NONE = [];
+const MOVED_ORDER_TEXT = { distance: "Sorted by distance, furthest first", recent: "Sorted by last reported, newest first" };
+const EMPTY_MOVED = () => ({ on: false, status: "idle", rows: [], ordered: [], order: "distance", retrying: false, generatedAt: 0, loadedAt: 0 }); // status: idle | loading | loaded | failed
+let adminMoved = EMPTY_MOVED();
+let selectedMovedKey = null;
+let movedOpenedFromList = false; // so closing the sheet hands focus back to the list button that opened it
+
+function movedNoteText() {
+  const m = adminMoved;
+  if (!m.on) return "";
+  if (m.status === "loading") return m.retrying ? "Retrying…" : "Loading trees reported in the wrong place…";
+  if (m.status === "failed") return "Couldn't load the trees reported in the wrong place.";
+  if (!m.rows.length) return "No trees reported in the wrong place yet.";
+  const capped = m.rows.length >= 2000 ? " Showing the 2000 most recent." : "";
+  return `${reportPlural(m.rows.length, "tree", "trees")} reported in the wrong place.${capped}`;
+}
+
+const movedLabel = (row) => row.tag || row.target;
+const movedMapsUrl = (lat, lon) => `https://maps.google.com/?q=${lat.toFixed(6)},${lon.toFixed(6)}`;
+// The public map opens a register tree by its record number: "tree:123" is /nearby#tree=r123 (the Community screen builds the same link).
+function movedPublicHref(row) {
+  const m = /^tree:(.+)$/.exec(row.target);
+  const key = m ? m[1].toLowerCase().replace(/[^a-z0-9]/g, "") : "";
+  return key ? `/nearby#tree=r${key}` : "";
+}
+const movedDate = (t) => (t ? new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "Unknown");
+
+function setMovedNotice(text) {
+  const el = document.getElementById("adminMovedNotice");
+  if (el) el.textContent = text;
+}
+
+// Rows are built when the list is opened (and kept current while open), never for a closed list.
+function fillMovedList(force = false) {
+  const box = document.getElementById("adminMovedListBox");
+  const list = document.getElementById("adminMovedList");
+  if (!box || !list || (!box.open && force !== true) || box.hidden) return;
+  const stamp = `${adminMoved.loadedAt}:${adminMoved.order}:${adminMoved.ordered.length}`;
+  if (list.dataset.generated === stamp && list.children.length === adminMoved.ordered.length) return;
+  const keep = document.activeElement && list.contains(document.activeElement) ? document.activeElement.dataset.movedKey : null;
+  list.dataset.generated = stamp;
+  list.textContent = "";
+  const frag = document.createDocumentFragment();
+  for (const row of adminMoved.ordered) {
+    const tr = document.createElement("tr");
+    const th = document.createElement("th");
+    th.scope = "row";
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.movedKey = row.target;
+    button.textContent = movedLabel(row);
+    th.appendChild(button);
+    tr.appendChild(th);
+    for (const text of [AdminTools.formatDistance(row.d), String(row.n), String(row.mv), movedDate(row.t)]) {
+      const td = document.createElement("td");
+      td.textContent = text;
+      tr.appendChild(td);
+    }
+    frag.appendChild(tr);
+  }
+  list.appendChild(frag);
+  if (keep) list.querySelector(`[data-moved-key="${CSS.escape(keep)}"]`)?.focus();
+}
+
+function syncMovedList() {
+  const box = document.getElementById("adminMovedListBox");
+  const list = document.getElementById("adminMovedList");
+  if (!box || !list) return;
+  const show = adminMoved.on && adminMoved.status === "loaded" && adminMoved.rows.length > 0;
+  box.hidden = !show;
+  if (!show) { list.textContent = ""; delete list.dataset.generated; return; }
+  const summary = document.getElementById("adminMovedListSummary");
+  if (summary) summary.textContent = `Moved trees list (${adminMoved.rows.length})`;
+  const order = document.getElementById("adminMovedOrder");
+  if (order) order.textContent = MOVED_ORDER_TEXT[adminMoved.order];
+  fillMovedList();
+}
+
+function syncMovedUi() {
+  const m = adminMoved;
+  document.getElementById("movedToggleBtn")?.setAttribute("aria-pressed", String(m.on));
+  document.querySelectorAll(".admin-legend-moved").forEach((row) => { row.hidden = !m.on; });
+  const text = movedNoteText();
+  setStatusText(document.getElementById("adminMovedNote"), text);
+  document.getElementById("adminMovedNoteBox")?.classList.toggle("is-idle", !text);
+  const retry = document.getElementById("adminMovedRetry");
+  if (retry) {
+    const hide = !(m.on && (m.status === "failed" || (m.status === "loading" && m.retrying)));
+    if (hide && document.activeElement === retry) document.getElementById("movedToggleBtn")?.focus(); // never drop focus to the page body
+    retry.hidden = hide;
+    retry.setAttribute("aria-disabled", String(m.status === "loading"));
+  }
+  const fit = document.getElementById("adminMovedFit");
+  if (fit) {
+    const hide = !(m.on && m.status === "loaded" && m.rows.length > 0);
+    if (hide && document.activeElement === fit) document.getElementById("movedToggleBtn")?.focus();
+    fit.hidden = hide;
+  }
+  syncMovedList();
+  syncSheetClearance();
+}
+
+// Every tree in the wrong place in view at once.
+function fitMovedTrees() {
+  const box = AdminTools.movedWorldBox(adminMoved.rows);
+  const canvas = document.getElementById("adminCanvas");
+  if (!box || !canvas) return;
+  const { width, height } = canvasCssSize(canvas);
+  if (!width || !height) return;
+  const fit = mapFit(width, height);
+  const z = adminViewport.zoom;
+  const base = { scale: fit.scale / z, tx: (fit.tx - (width / 2) * (1 - z) - adminViewport.panX) / z, ty: (fit.ty - (height / 2) * (1 - z) - adminViewport.panY) / z };
+  const view = AdminTools.viewportForBox(box, { width, height }, base, { min: MIN_MAP_ZOOM, max: MAX_MAP_ZOOM });
+  adminViewport.zoom = view.zoom;
+  adminViewport.panX = view.panX;
+  adminViewport.panY = view.panY;
+  invalidateMapFit();
+  saveViewport();
+  scheduleRender();
+  setMovedNotice(`Showing all ${reportPlural(adminMoved.rows.length, "tree", "trees")} on the map.`);
+}
+
+function drawMovedTrees(ctx, w, h) {
+  if (!adminMoved.on || adminMoved.status !== "loaded") return;
+  const fit = mapFit(w, h);
+  const rows = adminMoved.rows;
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  for (let i = 0; i < rows.length; i += 1) {
+    const r = rows[i];
+    const ax = r.wax * fit.scale + fit.tx; const ay = r.way * fit.scale + fit.ty;
+    const bx = r.wbx * fit.scale + fit.tx; const by = r.wby * fit.scale + fit.ty;
+    if ((ax < -20 && bx < -20) || (ax > w + 20 && bx > w + 20) || (ay < -20 && by < -20) || (ay > h + 20 && by > h + 20)) continue;
+    const selected = r.target === selectedMovedKey;
+    const colour = r.mv > 0 ? MOVED_COLOURS.confirmed : MOVED_COLOURS.unconfirmed;
+    const dash = r.mv > 0 ? MOVED_DASH_NONE : MOVED_DASH_UNCONFIRMED;
+    const len = Math.hypot(bx - ax, by - ay);
+    const ux = len ? (bx - ax) / len : 0;
+    const uy = len ? (by - ay) / len : 0;
+    // The line, over a pale halo so it reads on any base layer.
+    ctx.setLineDash(dash);
+    ctx.lineWidth = selected ? 5.5 : 4;
+    ctx.strokeStyle = "rgba(0, 0, 0, 0.55)";
+    ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
+    ctx.lineWidth = selected ? 3 : 2;
+    ctx.strokeStyle = colour;
+    ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
+    ctx.setLineDash(MOVED_DASH_NONE);
+    // Arrow head just short of the reported spot, when the line is long enough to show one.
+    if (len >= 18) {
+      const tx = bx - ux * 7; const ty = by - uy * 7;
+      ctx.beginPath();
+      ctx.moveTo(tx, ty);
+      ctx.lineTo(tx - ux * 9 - uy * 5, ty - uy * 9 + ux * 5);
+      ctx.lineTo(tx - ux * 9 + uy * 5, ty - uy * 9 - ux * 5);
+      ctx.closePath();
+      ctx.fillStyle = colour;
+      ctx.fill();
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = "rgba(0, 0, 0, 0.7)";
+      ctx.stroke();
+    }
+    // The register spot is hollow, the reported spot is filled.
+    const rr = selected ? 6.5 : 5;
+    ctx.beginPath(); ctx.arc(ax, ay, rr, 0, Math.PI * 2);
+    ctx.lineWidth = 4.5; ctx.strokeStyle = "rgba(0, 0, 0, 0.55)"; ctx.stroke();
+    ctx.lineWidth = selected ? 3 : 2; ctx.strokeStyle = colour; ctx.stroke();
+    ctx.beginPath(); ctx.arc(bx, by, selected ? 7.5 : 6, 0, Math.PI * 2);
+    ctx.fillStyle = colour; ctx.fill();
+    ctx.lineWidth = selected ? 3 : 1.5; ctx.strokeStyle = "rgba(255, 255, 255, 0.96)"; ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function findMovedTreeAt(canvas, x, y, reach = 14) {
+  if (!adminMoved.on || adminMoved.status !== "loaded") return null;
+  const { width, height } = canvasCssSize(canvas);
+  if (!width || !height) return null;
+  return AdminTools.nearestMovedAt(adminMoved.rows, mapFit(width, height), x, y, reach);
+}
+
+function renderMovedDetails(key) {
+  setMovedNotice("");
+  const panel = document.getElementById("adminMovedDetails");
+  const body = document.getElementById("adminMovedDetailsBody");
+  const row = adminMoved.rows.find((r) => r.target === key);
+  if (!panel || !body) return;
+  if (!row) { hideMovedDetails(); return; }
+  const coords = (lat, lon) => `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
+  const where = (label, lat, lon, linkName) => `<div class="admin-click-meta-row"><dt class="admin-click-meta-label">${escapeHtml(label)}</dt><dd class="admin-click-meta-value">${escapeHtml(coords(lat, lon))} · <a href="${escapeHtml(movedMapsUrl(lat, lon))}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(linkName)}">Open in Maps</a></dd></div>`;
+  const plain = (label, value) => `<div class="admin-click-meta-row"><dt class="admin-click-meta-label">${escapeHtml(label)}</dt><dd class="admin-click-meta-value">${escapeHtml(value)}</dd></div>`;
+  const publicHref = movedPublicHref(row);
+  body.innerHTML = `
+    <h2 id="adminMovedDetailsTitle" class="admin-click-title">Tree in the wrong place: ${escapeHtml(movedLabel(row))}</h2>
+    <p class="admin-click-subtitle">${escapeHtml(AdminTools.formatDistance(row.d))} from the register spot, ${row.mv > 0 ? "confirmed at the reported spot" : "not yet confirmed at the reported spot"}</p>
+    <dl class="admin-click-meta">
+      ${where("Register spot", row.tlat, row.tlon, "Open the register spot in Maps")}
+      ${where("Reported spot", row.lat, row.lon, "Open the reported spot in Maps")}
+      ${plain("Distance", AdminTools.formatDistance(row.d))}
+      ${plain("People who reported it moved", String(row.n))}
+      ${plain("Confirmed at the reported spot", String(row.mv))}
+      ${plain("Last reported", row.t ? formatEventTime(new Date(row.t).toISOString()) : "Unknown time")}
+      ${plain("Tree ID", row.target)}
+    </dl>
+    ${publicHref ? `<p><a href="${escapeHtml(publicHref)}" target="_blank" rel="noopener noreferrer">View this tree on the public map</a></p>` : ""}
+  `;
+  panel.hidden = false;
+}
+
+function hideMovedDetails() {
+  setMovedNotice("");
+  const key = selectedMovedKey;
+  selectedMovedKey = null;
+  const panel = document.getElementById("adminMovedDetails");
+  if (panel) {
+    if (panel.contains(document.activeElement)) {
+      let opener = movedOpenedFromList && key ? document.querySelector(`#adminMovedList [data-moved-key="${CSS.escape(key)}"]`) : null;
+      if (opener && !opener.closest("details")?.open) opener = document.getElementById("adminMovedListSummary"); // the list was folded
+      (opener || document.getElementById("adminCanvas"))?.focus();
+    }
+    panel.hidden = true;
+  }
+  movedOpenedFromList = false;
+  render();
+}
+
+// Back to the default (off, nothing kept): a new sign-in never sees the last session's trees.
+function resetMovedLayer() {
+  setMovedNotice("");
+  adminMoved = EMPTY_MOVED();
+  selectedMovedKey = null;
+  const panel = document.getElementById("adminMovedDetails");
+  if (panel) panel.hidden = true;
+  const body = document.getElementById("adminMovedDetailsBody");
+  if (body) body.textContent = "";
+  syncMovedUi();
+}
+
 // The marker colours are CSS tokens (--track-start, --track-stop) so the canvas and the legend cannot drift apart.
 let _trackColours = null;
 function trackMarkerColours() {
@@ -2719,6 +2977,7 @@ function sheetReturnTarget() {
 function closeClickDetails() {
   if (selectedClickKey || !document.getElementById("adminClickDetails")?.hidden) hideClickDetails();
   if (selectedReportKey || !document.getElementById("adminReportDetails")?.hidden) hideReportDetails();
+  if (selectedMovedKey || !document.getElementById("adminMovedDetails")?.hidden) hideMovedDetails();
   closeTrackDetails();
 }
 
@@ -2826,6 +3085,9 @@ function openTrackDetails(uid, fromList, walk) {
   selectedReportKey = null;
   const reportSheet = document.getElementById("adminReportDetails");
   if (reportSheet) reportSheet.hidden = true;
+  selectedMovedKey = null;
+  const movedSheet = document.getElementById("adminMovedDetails");
+  if (movedSheet) movedSheet.hidden = true;
   selectedTrackUid = uid;
   trackSheetFromList = !!fromList;
   const panel = document.getElementById("adminTrackDetails");
@@ -4048,6 +4310,7 @@ async function adminBoot() {
 
   let signedIn = false;
   let reportsToken = 0; // guards the Reports layer's request: only the newest answer lands
+  let movedToken = 0; // the same for the Trees in the wrong place layer
   const initialQuery = new URLSearchParams(location.search);
   requestedWindow = AdminTools.normaliseWindow(initialQuery.get("days"));
   betaOnly = initialQuery.get("beta") === "1";
@@ -4287,6 +4550,8 @@ async function adminBoot() {
     closeClickDetails();
     reportsToken++;
     resetReportsLayer();
+    movedToken++;
+    resetMovedLayer();
     resetView();
     buildUserList(); // the Users list and the In view card held this session's people and places: empty them too
     for (const id of ["adminInViewPlaces", "adminInViewSummary"]) { const el = document.getElementById(id); if (el) el.textContent = ""; }
@@ -5051,6 +5316,7 @@ async function adminBoot() {
     closeTrackDetails();
     rememberSheetOpener();
     hideClickDetails();
+    hideMovedDetails();
     selectedReportKey = button.dataset.reportKey;
     reportOpenedFromList = true;
     // On a phone the open list and the sheet cannot both fit: fold the list, and focus returns to its summary on close.
@@ -5060,6 +5326,86 @@ async function adminBoot() {
     document.getElementById("adminReportDetailsClose")?.focus();
   });
   document.getElementById("adminReportDetailsClose")?.addEventListener("click", hideReportDetails);
+
+  // Trees in the wrong place layer: off by default, fetched the first time it is switched on (and again after a failure or a while).
+  async function loadMovedLayer({ retry = false } = {}) {
+    const token = ++movedToken;
+    const sid = sessionId;
+    adminMoved.status = "loading";
+    adminMoved.retrying = retry;
+    syncMovedUi();
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), ADMIN_LAYER_TIMEOUT_MS);
+    let outcome = "failed";
+    let data = null;
+    try {
+      const resp = await adminFetch("/api/admin/reports", { credentials: "same-origin", signal: controller.signal });
+      if (resp.status === 401) outcome = "unauthorised";
+      else if (resp.ok) { data = await resp.json(); if (data && Array.isArray(data.moved)) outcome = "loaded"; }
+    } catch { /* offline, timed out or a broken answer: the note says so */ } finally { clearTimeout(timer); }
+    if (token !== movedToken || sid !== sessionId) return;
+    if (outcome === "unauthorised") { forgetSession("Admin session expired. Sign in again."); return; }
+    if (outcome === "loaded") {
+      adminMoved.rows = AdminTools.normaliseMovedRows(data.moved);
+      adminMoved.ordered = AdminTools.orderMoved(adminMoved.rows, adminMoved.order);
+      adminMoved.generatedAt = Number(data.generatedAt) || 0;
+      adminMoved.loadedAt = Date.now();
+    } else {
+      adminMoved.rows = [];
+      adminMoved.ordered = [];
+    }
+    adminMoved.status = outcome;
+    adminMoved.retrying = false;
+    syncMovedUi();
+    render();
+  }
+  function setMovedLayer(on) {
+    adminMoved.on = on;
+    if (!on) {
+      movedToken++; // an answer still on its way is ignored
+      if (adminMoved.status === "loading") adminMoved.status = "idle";
+      if (selectedMovedKey || !document.getElementById("adminMovedDetails")?.hidden) hideMovedDetails();
+      syncMovedUi();
+      render();
+      return;
+    }
+    const stale = adminMoved.status !== "loaded" || Date.now() - adminMoved.loadedAt > REPORTS_STALE_MS;
+    if (stale) loadMovedLayer();
+    else { syncMovedUi(); render(); }
+  }
+  document.getElementById("movedToggleBtn")?.addEventListener("click", () => setMovedLayer(!adminMoved.on));
+  document.getElementById("adminMovedRetry")?.addEventListener("click", () => { if (adminMoved.on && adminMoved.status === "failed") loadMovedLayer({ retry: true }); });
+  document.getElementById("adminMovedFit")?.addEventListener("click", fitMovedTrees);
+  document.getElementById("adminMovedOrder")?.addEventListener("click", () => {
+    adminMoved.order = adminMoved.order === "distance" ? "recent" : "distance";
+    adminMoved.ordered = AdminTools.orderMoved(adminMoved.rows, adminMoved.order);
+    syncMovedList();
+    setMovedNotice(MOVED_ORDER_TEXT[adminMoved.order] + ".");
+  });
+  document.getElementById("adminMovedListBox")?.addEventListener("toggle", () => fillMovedList());
+  document.getElementById("adminMovedListSummary")?.addEventListener("click", () => {
+    const opening = !document.getElementById("adminMovedListBox").open; // the click comes before the toggle
+    if (opening) fillMovedList(true); // so the rows exist for the very next Tab
+    // On a phone the open list and the sheet cannot share the screen: opening the list puts the sheet away.
+    if (opening && selectedMovedKey && window.matchMedia("(max-width: 720px)").matches) {
+      hideMovedDetails();
+      setMovedNotice("Moved tree details closed.");
+    }
+  });
+  document.getElementById("adminMovedList")?.addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-moved-key]");
+    if (!button) return;
+    closeTrackDetails();
+    hideClickDetails();
+    hideReportDetails();
+    selectedMovedKey = button.dataset.movedKey;
+    movedOpenedFromList = true;
+    if (window.matchMedia("(max-width: 720px)").matches) document.getElementById("adminMovedListBox").open = false;
+    renderMovedDetails(selectedMovedKey);
+    render();
+    document.getElementById("adminMovedDetailsClose")?.focus();
+  });
+  document.getElementById("adminMovedDetailsClose")?.addEventListener("click", hideMovedDetails);
   if (trackDetailsClose) trackDetailsClose.addEventListener("click", closeTrackDetails);
   document.getElementById("adminTrackPrev")?.addEventListener("click", () => stepTrackWalk(-1));
   document.getElementById("adminTrackNext")?.addEventListener("click", () => stepTrackWalk(1));

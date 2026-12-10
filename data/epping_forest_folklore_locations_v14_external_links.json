@@ -3373,12 +3373,12 @@
         "art"
       ],
       "coordinates": {
-        "latitude": 51.65994,
-        "longitude": 0.062773,
-        "accuracy": "postcode_centroid",
-        "source": "postcodes.io"
+        "latitude": 51.6599382,
+        "longitude": 0.0627911,
+        "accuracy": "geocoded_address",
+        "source": "photon.komoot.io (OpenStreetMap)"
       },
-      "location_precision": "postcode_centroid",
+      "location_precision": "geocoded_address",
       "address": "Deerhurst, 50 Baldwins Hill, Loughton IG10 1SF",
       "location_description": "Deerhurst, 50 Baldwins Hill, Loughton IG10 1SF",
       "story": "Sculptor Sir Jacob Epstein lived here from 1933 to 1950.",
@@ -3415,10 +3415,10 @@
         "natural history"
       ],
       "coordinates": {
-        "latitude": 51.65079,
-        "longitude": 0.051345,
+        "latitude": 51.6507902,
+        "longitude": 0.0513452,
         "accuracy": "geocoded_address",
-        "source": "nominatim.openstreetmap.org"
+        "source": "photon.komoot.io (OpenStreetMap)"
       },
       "location_precision": "geocoded_address",
       "address": "Forest Villa, 7 Staples Road, Loughton IG10 1HP",
@@ -3542,10 +3542,10 @@
         "poetry"
       ],
       "coordinates": {
-        "latitude": 51.654766,
-        "longitude": 0.058597,
+        "latitude": 51.6547657,
+        "longitude": 0.0585973,
         "accuracy": "geocoded_address",
-        "source": "nominatim.openstreetmap.org"
+        "source": "photon.komoot.io (OpenStreetMap)"
       },
       "location_precision": "geocoded_address",
       "address": "9 Woodbury Hill, Loughton IG10 1JB",
@@ -3584,12 +3584,12 @@
         "Epping Forest history"
       ],
       "coordinates": {
-        "latitude": 51.645063,
-        "longitude": 0.05318,
-        "accuracy": "postcode_centroid",
-        "source": "postcodes.io"
+        "latitude": 51.645594,
+        "longitude": 0.0534841,
+        "accuracy": "geocoded_address",
+        "source": "photon.komoot.io (OpenStreetMap)"
       },
-      "location_precision": "postcode_centroid",
+      "location_precision": "geocoded_address",
       "address": "Lopping Hall, 187-191 High Road, Loughton IG10 4LF",
       "location_description": "Lopping Hall, 187-191 High Road, Loughton IG10 4LF",
       "story": "Lopping Hall was built from compensation for loss of lopping rights in Epping Forest.",
@@ -4888,12 +4888,12 @@
         "transport"
       ],
       "coordinates": {
-        "latitude": 51.656115,
-        "longitude": 0.066532,
-        "accuracy": "postcode_centroid",
-        "source": "postcodes.io"
+        "latitude": 51.6558099,
+        "longitude": 0.0660152,
+        "accuracy": "geocoded_address",
+        "source": "photon.komoot.io (OpenStreetMap)"
       },
-      "location_precision": "postcode_centroid",
+      "location_precision": "geocoded_address",
       "address": "Homebase, 140 Church Hill, Loughton IG10 1LJ",
       "location_description": "Homebase, 140 Church Hill, Loughton IG10 1LJ",
       "story": "Home of the former Loughton Bus Garage, 1923-1953.",

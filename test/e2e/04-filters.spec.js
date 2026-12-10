@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, waitForUiToSettle, openMapSetup } = require("./helpers");
+const { setup, waitForUiToSettle, openMapSetup, token } = require("./helpers");
 
 test.describe("Map setup", () => {
   test.beforeEach(async ({ page }) => {
@@ -295,6 +295,18 @@ test.describe("Map setup", () => {
       expect(framing.afterFilterScale, "checking a distant fallback must not zoom out the Nearby map")
         .toBeGreaterThanOrEqual(framing.ringOnlyScale * 0.999);
     });
+  });
+
+  test("the map setup count badge uses the accent colour while filters are active", async ({ page }) => {
+    const toggle = page.locator("#filterToggle");
+    const badge = page.locator("#filterCount");
+    await expect(badge).toBeVisible();
+    // setNavScreenActive() strips .active on every nav render, so the "pop" state is only reachable by
+    // holding the class here; the colour of that state is what the palette must own.
+    await toggle.evaluate((el) => { el.classList.remove("screen-active"); el.classList.add("active"); });
+    const accent = await token(page, "accent");
+    const badgeBackground = await badge.evaluate((el) => getComputedStyle(el).backgroundColor);
+    expect(badgeBackground).toBe(accent);
   });
 
 

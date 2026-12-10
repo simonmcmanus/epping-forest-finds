@@ -3,6 +3,7 @@ const { randomUUID, createHmac } = require("crypto");
 const { openStore, MINE_LOG_MAX } = require("./lib/community-store");
 const { checkRateLimit, clientIp } = require("./lib/report-rate-limit");
 const { REPORT_PHOTO_MAX_BYTES, parsePhoto, photoStoreFor } = require("./lib/report-photo");
+const { isDeviceId } = require("./lib/device-id");
 
 function reportPhotoUrl(photoId, pageUrl) {
   // `URL` is the production site even during a deploy preview, while Blobs are scoped to
@@ -169,7 +170,7 @@ exports.handler = async (event) => {
   const pageUrl = String(payload.pageUrl || "").trim();
   const userAgent = String(payload.userAgent || "").trim();
   const rawDeviceId = String(payload.deviceId || "").trim();
-  const deviceId = /^[A-Za-z0-9_-]{8,64}$/.test(rawDeviceId) ? rawDeviceId : "";
+  const deviceId = isDeviceId(rawDeviceId) ? rawDeviceId : "";
   const rawRequestId = String(payload.requestId || "").trim().slice(0, 100);
   const requestId = /^[a-zA-Z0-9-]+$/.test(rawRequestId) ? rawRequestId : "";
   let photo;

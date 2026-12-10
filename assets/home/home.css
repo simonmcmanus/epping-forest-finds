@@ -19,7 +19,9 @@
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--paper); color: var(--ink); line-height: 1.6; -webkit-text-size-adjust: 100%; }
 a { color: var(--tree-deep); }
-a:focus-visible, button:focus-visible, input:focus-visible { outline: 3px solid rgba(46, 107, 68, .45); outline-offset: 3px; }
+a:focus-visible, button:focus-visible, input:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+/* The dark panels sit on --tree-deep, where the ink ring would vanish: gold reads at about 7:1 there. */
+.hero :focus-visible, .cta-panel :focus-visible { outline-color: var(--gold); }
 main:focus-visible { outline: none; }
 .skip-link {
   position: absolute;
@@ -48,11 +50,11 @@ main, .site-head, .site-foot { max-width: 1040px; margin: 0 auto; padding-right:
 .hero-copy { display: flex; position: relative; z-index: 1; flex-direction: column; justify-content: center; padding: 36px 28px 34px; }
 .eyebrow { margin: 0 0 8px; color: #c9dfc9; font-family: "Fraunces", Georgia, serif; font-size: .98rem; font-style: italic; font-weight: 500; letter-spacing: .05em; }
 h1, h2 { font-family: "Fraunces", Georgia, serif; font-weight: 600; letter-spacing: -.028em; line-height: 1.1; text-wrap: balance; }
-h1 { margin: 0 0 18px; font-size: clamp(2.2rem, 7vw, 4rem); letter-spacing: -.04em; line-height: 1.02; }
+h1 { margin: 0 0 10px; font-size: clamp(2.2rem, 7vw, 4rem); letter-spacing: -.04em; line-height: 1.02; }
 .h1-tagline { display: inline-block; margin-top: .2em; font-size: .6em; letter-spacing: -.03em; }
 h2 { margin: 0 0 16px; font-size: clamp(1.55rem, 4vw, 2.15rem); }
 p { margin: 0 0 14px; }
-.hero-sub { max-width: 35em; margin-bottom: 27px; color: #d8e5d3; font-size: clamp(1.02rem, 2.6vw, 1.17rem); }
+.hero-sub { max-width: 35em; margin-bottom: 16px; color: #d8e5d3; font-size: clamp(1.02rem, 2.6vw, 1.17rem); }
 .hero-sub strong { color: #fff; }
 .cta-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 0; border-radius: 9px; padding: 13px 22px; background: var(--surface); color: var(--tree-deep); cursor: pointer; font: inherit; font-weight: 700; text-decoration: none; }
 .cta-icon { flex: 0 0 18px; width: 18px; height: 18px; }
@@ -227,7 +229,7 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
   .tag-intro { grid-template-columns: clamp(180px, 24vw, 260px) minmax(0, 1fr); gap: 40px; }
   .tag-feature img { width: 100%; }
   .hero { grid-template-columns: minmax(0, 1.08fr) minmax(300px, .92fr); min-height: 470px; }
-  .hero-copy { padding: 48px 42px; }.hero-photo { min-height: 0; }
+  .hero-copy { padding: 26px 42px; }.hero-photo { min-height: 0; }
   .tag-story { grid-auto-flow: row; grid-auto-columns: auto; grid-template-areas: "search route age"; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: auto; align-items: stretch; overflow: visible; padding: 0; }
   .app-shot-search { grid-area: search; }.app-shot-route { grid-area: route; }.app-shot-age { grid-area: age; }
   .signup-row { flex-direction: row; }.signup-row .field { flex: 1 1 auto; }
@@ -245,14 +247,29 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
   .inventory-group:nth-child(3n + 2), .inventory-group:nth-child(3n + 3) { border-left: 1px solid var(--line); }
   .inventory-always { padding: 20px 24px; }
 }
-@media (max-width: 420px) { main, .site-head, .site-foot { padding-right: 18px; padding-left: 18px; }.brand-mark { width: 36px; height: 36px; }.brand span { font-size: 1rem; }.hero-copy { padding: 30px 22px; } }
+@media (max-width: 420px) { main, .site-head, .site-foot { padding-right: 18px; padding-left: 18px; }.brand-mark { width: 36px; height: 36px; }.brand span { font-size: 1rem; }.hero-copy { padding: 20px 22px; } }
 
 /* Keep current forest news close to the introduction. */
 .hero + .ledger { margin-top: 28px; margin-bottom: 28px; }
-.cta { display: flex; flex-wrap: wrap; gap: 12px; }
+.cta { display: flex; flex-wrap: wrap; gap: 10px; }
 .cta .cta-note { flex-basis: 100%; margin-top: 0; }
+.cta-invited { flex-basis: 100%; margin: 0; color: #d8e5d3; font-size: .9rem; }
+.cta-invited a { display: inline-block; padding: 4px 0; color: #fff; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.cta-invited a:hover { color: var(--gold); }
+.cta-invited a:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; border-radius: 3px; }
+/* Homepage hero headline is capped smaller than the base h1 so the sign-up button stays above the first-visit cookie banner. */
+.hero:not(.page-hero) h1 { font-size: clamp(2.2rem, 7vw, 3.4rem); }
+/* Phones: keep the sign-up button and the Already invited link above the first-visit cookie banner. */
+@media (max-width: 480px) {
+  .hero-sub { margin-bottom: 12px; font-size: .97rem; line-height: 1.45; }
+  .cta-invited a { padding: 3px 0; }
+  .cta { gap: 8px; }
+  .cta-btn { padding-top: 10px; padding-bottom: 10px; }
+  .cta-note { font-size: .84rem; line-height: 1.4; }
+  .cta-invited { font-size: .84rem; }
+}
 .inventory-details summary { cursor: pointer; color: var(--tree-deep); font-size: .85rem; font-weight: 600; }
-.inventory-details summary:focus-visible { outline: 3px solid rgba(46, 107, 68, .45); outline-offset: 3px; }
+.inventory-details summary:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
 .inventory-details[open] summary { margin-bottom: 12px; }
 .map-inventory[data-always-open] .inventory-details summary { display: none; }
 .inventory-group { min-height: 0; }

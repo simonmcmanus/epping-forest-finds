@@ -40,6 +40,10 @@ function setLoadStep(key, status, count) {
   el.classList.remove("pending", "loading", "done", "error");
   el.classList.add(status);
 
+  // Done and failed are otherwise only drawn by CSS, so say them in text too.
+  const statusEl = el.querySelector("[data-step-status]");
+  if (statusEl) statusEl.textContent = status === "done" ? ", done" : status === "error" ? ", failed" : "";
+
   if (count != null) {
     const countEl = document.querySelector(`[data-step-count="${key}"]`);
     if (countEl) {
@@ -51,7 +55,9 @@ function setLoadStep(key, status, count) {
   const complete = document.querySelectorAll("[data-load-step].done, [data-load-step].error").length;
   const bar = document.getElementById("loadingProgressBar");
   if (bar && steps.length > 0) {
-    bar.style.width = `${Math.round((complete / steps.length) * 100)}%`;
+    const percent = Math.round((complete / steps.length) * 100);
+    bar.style.width = `${percent}%`;
+    bar.parentElement?.setAttribute("aria-valuenow", String(percent));
   }
 }
 
@@ -272,7 +278,7 @@ async function loadMapData() {
   });
 
   // Each dataset is useful on its own. The old loader joined every request here, which meant a
-  // 43 MB environment file or a slow road request held back a shop-only view even though the
+  // large environment file or a slow road request held back a shop-only view even though the
   // food landmarks were already available. Fetch every source in parallel and let each response
   // update the already-visible map independently.
   const notifyInteractiveDataChange = () => {
@@ -415,7 +421,11 @@ async function loadMapData() {
       state.roads = [];
       const batchSize = 500;
       for (let i = 0; i < roadFeatures.length; i += batchSize) {
-        state.roads.push(...roadFeatures.slice(i, i + batchSize).map(toRoadFeature).filter(Boolean));
+        const end = Math.min(i + batchSize, roadFeatures.length);
+        for (let j = i; j < end; j++) {
+          const road = toRoadFeature(roadFeatures[j]);
+          if (road) state.roads.push(road);
+        }
         if (i + batchSize < roadFeatures.length) await new Promise((resolve) => setTimeout(resolve, 0));
       }
       setLoadStep("roads", "done", state.roads.length);
@@ -435,6 +445,8 @@ async function loadMapData() {
       state.waterFeatures = extractWaterFeatures(data.features || []);
       setLoadStep("environment", "done", state.environmentFeatures.length);
       notifyInteractiveDataChange();
+      // Buildings follow straight after the environment file rather than waiting for a draw.
+      loadBuildingsIfNeeded();
       return data;
     })
     .catch(() => {
@@ -497,24 +509,44 @@ async function loadMapData() {
   };
 }
 
+const BUILDINGS_RETRY_FIRST_MS = 30000;
+const BUILDINGS_RETRY_MAX_MS = 240000;
+
 function loadBuildingsIfNeeded() {
   if (state.buildingsLoaded || state.buildingsLoading) return;
+  // A failed fetch waits out a back-off (or the browser coming back online) so an offline
+  // session does not refetch on every frame.
+  if (performance.now() < (state.buildingsRetryAt || 0)) return;
   state.buildingsLoading = true;
   fetchMapData(BUILDINGS_URL)
-    .then((r) => r.json())
+    .then((r) => {
+      if (!r.ok) throw new Error(`Buildings data HTTP ${r.status}`);
+      return r.json();
+    })
     .then((data) => {
       state.buildingFeatures = (data.features || [])
         .filter((f) => f && f.geometry && f.properties);
       state.buildingsLoaded = true;
       state.buildingsLoading = false;
+      state.buildingsRetryAt = 0;
+      state.buildingsFailures = 0;
       state.buildingsRevealStartTime = performance.now();
       requestDraw();
     })
     .catch(() => {
       state.buildingsLoading = false;
-      state.buildingsLoaded = true; // don't retry on error
+      state.buildingsFailures = (state.buildingsFailures || 0) + 1;
+      const wait = Math.min(BUILDINGS_RETRY_FIRST_MS * 2 ** (state.buildingsFailures - 1), BUILDINGS_RETRY_MAX_MS);
+      state.buildingsRetryAt = performance.now() + wait;
     });
 }
+
+// Back online after a failed buildings fetch: try again straight away.
+window.addEventListener("online", () => {
+  if (!state.buildingsFailures) return;
+  state.buildingsRetryAt = 0;
+  loadBuildingsIfNeeded();
+});
 
 // Lazily builds the road/path routing graph used by the selected-route line (js/routing.js,
 // selectedRoutePoints in js/renderer.js). Not a network fetch like loadBuildingsIfNeeded above --
