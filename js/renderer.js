@@ -940,14 +940,6 @@ function drawEnvironment(ctx) {
       });
     }
 
-    if (type === "building") {
-      drawEnvironmentPolygon(ctx, geometry, {
-        fill: BUILDING_FILL,
-        stroke: BUILDING_OUTLINE,
-        width: BUILDING_OUTLINE_WIDTH * dpr,
-      });
-    }
-
     if (type === "garden") {
       drawEnvironmentPolygon(ctx, geometry, {
         fill: "rgba(120, 175, 90, 0.18)",

@@ -86,13 +86,13 @@ const DATA_SHELL = [
   "./data/events.json",
   "./data/local-paths.geojson",
   "./data/local-environment.geojson",
+  "./data/local-environment-buildings.geojson",
 ];
 
 // Additional data files — cached opportunistically; individual failures do not break install
 const DATA_CACHE_OPPORTUNISTIC = [
   // Large GeoJSON data
   "./data/local-roads.geojson",
-  "./data/local-environment-buildings.geojson",
 
   // Tree data chunks
   "./data/trees/chunk-lat0_lon0.json",

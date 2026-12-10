@@ -7,7 +7,7 @@ import urllib.error
 from datetime import datetime, timezone
 from pathlib import Path
 
-from geojson_format import write_feature_lines
+from environment_data import write_environment_files
 
 ROOT = Path.cwd()
 DATA = ROOT / "data"
@@ -16,6 +16,7 @@ RELATIONS_QUERY_PATH = DATA / "local-environment-relations.overpassql"
 OVERPASS_RELATIONS_JSON_PATH = DATA / "local-environment-relations.overpass.json"
 OVERPASS_JSON_PATH = DATA / "local-environment.overpass.json"
 GEOJSON_PATH = DATA / "local-environment.geojson"
+BUILDINGS_GEOJSON_PATH = DATA / "local-environment-buildings.geojson"
 OVERPASS_URLS = [
     "https://overpass-api.de/api/interpreter",
     "https://overpass.kumi.systems/api/interpreter",
@@ -325,7 +326,8 @@ geojson = {
     "features": features,
 }
 
-write_feature_lines(GEOJSON_PATH, geojson)
+header = {key: value for key, value in geojson.items() if key != "features"}
+write_environment_files(header, features, GEOJSON_PATH, BUILDINGS_GEOJSON_PATH)
 
 counts = {}
 for feature in features:
