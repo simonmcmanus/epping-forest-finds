@@ -3,7 +3,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {evaluateReadyGate, requiredChecksFromCi} = require('../scripts/ready-gate.js');
 
-const ok = name => ({name, status: 'completed', conclusion: 'success'});
+const ACTIONS = {slug: 'github-actions'};
+const ok = name => ({name, app: ACTIONS, status: 'completed', conclusion: 'success'});
 const green = () => [
   ok('Unit tests'), ok('Visual snapshots (desktop + mobile)'),
   ...['desktop', 'mobile'].flatMap(p => [1, 2, 3].map(s => ok(`E2E tests (${p}, shard ${s})`))),
@@ -33,7 +34,7 @@ test('missing E2E shards block', () => {
 });
 
 test('a pending required check blocks', () => {
-  const runs = green().map(r => r.name === 'Unit tests' ? {name: r.name, status: 'in_progress', conclusion: null} : r);
+  const runs = green().map(r => r.name === 'Unit tests' ? {name: r.name, app: ACTIONS, status: 'in_progress', conclusion: null} : r);
   const res = evaluateReadyGate(runs);
   assert.equal(res.ok, false);
   assert.ok(res.blockers.some(b => b.includes('Unit tests')));
@@ -45,7 +46,7 @@ test('a failing non-required check does not block', () => {
 });
 
 test('input that is not a list of check runs blocks every required check', () => {
-  const res = evaluateReadyGate({name: 'Unit tests', status: 'completed', conclusion: 'success'});
+  const res = evaluateReadyGate({name: 'Unit tests', app: ACTIONS, status: 'completed', conclusion: 'success'});
   assert.equal(res.ok, false);
   assert.ok(res.blockers.some(b => b.includes('Unit tests')));
 });
@@ -107,8 +108,8 @@ test('skipped and neutral required checks are open', () => {
 
 test('a skipped run newer than a real failure of the same name still blocks', () => {
   const runs = [
-    {name: 'Unit tests', status: 'completed', conclusion: 'failure', id: 10},
-    {name: 'Unit tests', status: 'completed', conclusion: 'skipped', id: 20},
+    {name: 'Unit tests', app: ACTIONS, status: 'completed', conclusion: 'failure', id: 10},
+    {name: 'Unit tests', app: ACTIONS, status: 'completed', conclusion: 'skipped', id: 20},
     ...green().filter(r => r.name !== 'Unit tests'),
   ];
   assert.deepEqual(evaluateReadyGate(runs).blockers, ['Unit tests concluded failure']);
@@ -126,22 +127,22 @@ test('required checks follow the ci.yml e2e matrix: two projects by three shards
 
 test('a skipped draft run beside a success of the same name passes', () => {
   const runs = [
-    {name: 'Unit tests', status: 'completed', conclusion: 'skipped', id: 1},
-    {name: 'Unit tests', status: 'completed', conclusion: 'success', id: 2},
+    {name: 'Unit tests', app: ACTIONS, status: 'completed', conclusion: 'skipped', id: 1},
+    {name: 'Unit tests', app: ACTIONS, status: 'completed', conclusion: 'success', id: 2},
     ...green().filter(r => r.name !== 'Unit tests'),
   ];
   assert.deepEqual(evaluateReadyGate(runs), {ok: true, blockers: []});
 });
 
 test('a skipped run listed after the success still passes', () => {
-  const runs = [...green(), {name: 'Unit tests', status: 'completed', conclusion: 'skipped', id: 99}];
+  const runs = [...green(), {name: 'Unit tests', app: ACTIONS, status: 'completed', conclusion: 'skipped', id: 99}];
   assert.equal(evaluateReadyGate(runs).ok, true);
 });
 
 test('an older failure superseded by a newer success passes', () => {
   const runs = [
-    {name: 'Unit tests', status: 'completed', conclusion: 'success', id: 20},
-    {name: 'Unit tests', status: 'completed', conclusion: 'failure', id: 10},
+    {name: 'Unit tests', app: ACTIONS, status: 'completed', conclusion: 'success', id: 20},
+    {name: 'Unit tests', app: ACTIONS, status: 'completed', conclusion: 'failure', id: 10},
     ...green().filter(r => r.name !== 'Unit tests'),
   ];
   assert.deepEqual(evaluateReadyGate(runs), {ok: true, blockers: []});
@@ -149,8 +150,8 @@ test('an older failure superseded by a newer success passes', () => {
 
 test('a newer failure after an older success blocks', () => {
   const runs = [
-    {name: 'Unit tests', status: 'completed', conclusion: 'success', id: 10},
-    {name: 'Unit tests', status: 'completed', conclusion: 'failure', id: 20},
+    {name: 'Unit tests', app: ACTIONS, status: 'completed', conclusion: 'success', id: 10},
+    {name: 'Unit tests', app: ACTIONS, status: 'completed', conclusion: 'failure', id: 20},
     ...green().filter(r => r.name !== 'Unit tests'),
   ];
   assert.deepEqual(evaluateReadyGate(runs).blockers, ['Unit tests concluded failure']);
@@ -158,8 +159,8 @@ test('a newer failure after an older success blocks', () => {
 
 test('recency falls back to timestamps when ids are absent', () => {
   const runs = [
-    {name: 'Unit tests', status: 'completed', conclusion: 'success', started_at: '2026-01-01T00:00:00Z'},
-    {name: 'Unit tests', status: 'completed', conclusion: 'failure', started_at: '2026-01-02T00:00:00Z'},
+    {name: 'Unit tests', app: ACTIONS, status: 'completed', conclusion: 'success', started_at: '2026-01-01T00:00:00Z'},
+    {name: 'Unit tests', app: ACTIONS, status: 'completed', conclusion: 'failure', started_at: '2026-01-02T00:00:00Z'},
     ...green().filter(r => r.name !== 'Unit tests'),
   ];
   assert.deepEqual(evaluateReadyGate(runs).blockers, ['Unit tests concluded failure']);
@@ -167,7 +168,7 @@ test('recency falls back to timestamps when ids are absent', () => {
 
 test('only skipped runs count as missing', () => {
   const runs = [
-    {name: 'Unit tests', status: 'completed', conclusion: 'skipped', id: 1},
+    {name: 'Unit tests', app: ACTIONS, status: 'completed', conclusion: 'skipped', id: 1},
     ...green().filter(r => r.name !== 'Unit tests'),
   ];
   assert.deepEqual(evaluateReadyGate(runs).blockers, ['Unit tests is missing']);
@@ -258,4 +259,64 @@ test('CLI fails closed with a blocker when the check runs file is malformed', ()
   assert.equal(out.blockers.length, 1);
   assert.match(out.blockers[0], /^ready-gate could not read the check runs: /);
   assert.doesNotMatch(out.blockers[0], / is (missing|queued|in_progress|waiting|requested|pending)$/);
+});
+
+const at = (name, id, status, conclusion) => ({name, app: ACTIONS, id, status, conclusion});
+const withUnit = unit => [...green().filter(r => r.name !== 'Unit tests'), ...unit];
+
+test('an earlier green run with a newer pending rerun passes', () => {
+  const runs = withUnit([at('Unit tests', 1, 'completed', 'success'), at('Unit tests', 2, 'in_progress', null)]);
+  assert.deepEqual(evaluateReadyGate(runs), {ok: true, blockers: []});
+});
+
+test('an earlier green run with a newer completed failure blocks', () => {
+  const runs = withUnit([at('Unit tests', 1, 'completed', 'success'), at('Unit tests', 2, 'completed', 'failure')]);
+  const res = evaluateReadyGate(runs);
+  assert.equal(res.ok, false);
+  assert.deepEqual(res.blockers, ['Unit tests concluded failure']);
+});
+
+test('a pending run with no earlier completed run blocks as pending', () => {
+  const res = evaluateReadyGate(withUnit([at('Unit tests', 2, 'queued', null)]));
+  assert.deepEqual(res.blockers, ['Unit tests is queued']);
+});
+
+test('an earlier failure with a newer success passes', () => {
+  const runs = withUnit([at('Unit tests', 1, 'completed', 'failure'), at('Unit tests', 2, 'completed', 'success')]);
+  assert.deepEqual(evaluateReadyGate(runs), {ok: true, blockers: []});
+});
+
+test('an earlier cancelled run, a green run, then a pending run passes; an earlier failure with a pending rerun still waits', () => {
+  assert.equal(evaluateReadyGate(withUnit([
+    at('Unit tests', 1, 'completed', 'cancelled'), at('Unit tests', 2, 'completed', 'success'), at('Unit tests', 3, 'queued', null),
+  ])).ok, true);
+  assert.deepEqual(evaluateReadyGate(withUnit([
+    at('Unit tests', 1, 'completed', 'failure'), at('Unit tests', 2, 'queued', null),
+  ])).blockers, ['Unit tests is queued']);
+});
+
+test('a success from another app does not make a required job green', () => {
+  const other = {...at('Unit tests', 9, 'completed', 'success'), app: {slug: 'some-other-app'}};
+  // With a pending Actions run the job stays pending, not green.
+  assert.deepEqual(evaluateReadyGate(withUnit([other, at('Unit tests', 2, 'queued', null)])).blockers, ['Unit tests is queued']);
+  // Alone it reads as missing.
+  assert.deepEqual(evaluateReadyGate(withUnit([other])).blockers, ['Unit tests is missing']);
+  // A run with no app is not an Actions run either.
+  const {app, ...noApp} = other;
+  assert.deepEqual(evaluateReadyGate(withUnit([noApp])).blockers, ['Unit tests is missing']);
+});
+
+test('a failure from another app does not block a green Actions job', () => {
+  const other = {...at('Unit tests', 9, 'completed', 'failure'), app: {slug: 'some-other-app'}};
+  assert.deepEqual(evaluateReadyGate(withUnit([at('Unit tests', 1, 'completed', 'success'), other])), {ok: true, blockers: []});
+});
+
+test('recency falls back to timestamps when ids are equal', () => {
+  const run = (conclusion, started_at) => ({...at('Unit tests', 5, 'completed', conclusion), started_at});
+  assert.deepEqual(evaluateReadyGate(withUnit([
+    run('success', '2026-01-01T00:00:00Z'), run('failure', '2026-01-02T00:00:00Z'),
+  ])).blockers, ['Unit tests concluded failure']);
+  assert.deepEqual(evaluateReadyGate(withUnit([
+    run('failure', '2026-01-01T00:00:00Z'), run('success', '2026-01-02T00:00:00Z'),
+  ])), {ok: true, blockers: []});
 });

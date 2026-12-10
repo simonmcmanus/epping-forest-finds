@@ -89,6 +89,8 @@ function describe(run) {
     : `${run.name} concluded ${run.conclusion}`;
 }
 
+// Input should be every check run on the head (filter=all) so earlier completed runs are seen.
+// Only runs from the github-actions app count: a same-named run from another app neither satisfies nor blocks.
 // requiredNames defaults to the names derived from the repo's ci.yml.
 function evaluateReadyGate(checkRuns, requiredNames) {
   const runs = Array.isArray(checkRuns) ? checkRuns : [];
@@ -96,13 +98,22 @@ function evaluateReadyGate(checkRuns, requiredNames) {
   const blockers = [];
   for (const name of names) {
     // Skipped runs (draft pushes) say nothing; of the rest only the newest counts.
-    const live = runs.filter(r => r && r.name === name && r.conclusion !== 'skipped');
+    const live = runs.filter(r => r && r.name === name && r.app && r.app.slug === 'github-actions' && r.conclusion !== 'skipped');
     if (!live.length) {
       blockers.push(`${name} is missing`);
       continue;
     }
     const latest = live.reduce((best, r) => (newer(r, best) ? r : best));
-    if (latest.status !== 'completed' || latest.conclusion !== 'success') blockers.push(describe(latest));
+    if (latest.status === 'completed' && latest.conclusion === 'success') continue;
+    // A newer attempt still running (the ready_for_review CI run) does not undo an earlier completed
+    // success on the head: judge the newest completed run instead. A completed failure or
+    // cancellation newer than that success is the newest completed run, so it still blocks.
+    if (latest.status !== 'completed') {
+      const done = live.filter(r => r.status === 'completed');
+      const lastDone = done.length ? done.reduce((best, r) => (newer(r, best) ? r : best)) : null;
+      if (lastDone && lastDone.conclusion === 'success') continue;
+    }
+    blockers.push(describe(latest));
   }
   return {ok: blockers.length === 0, blockers};
 }
