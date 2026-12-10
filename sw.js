@@ -198,6 +198,7 @@ const DATA_CACHE_OPPORTUNISTIC = [
   "./data/icons/landmark-telephone.png",
   "./data/icons/landmark-toilets.png",
   "./data/icons/landmark-viewpoint.png",
+  "./data/icons/ghost.png",
   "./data/icons/legends.png",
   "./data/icons/literature.png",
   "./data/icons/medicine.png",

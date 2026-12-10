@@ -40,15 +40,15 @@ const FILTER_GROUPS = [
     icon: "history",
     subfilters: [
       { key: "historic", label: "Historic sites", icon: "historic", title: "historic sites" },
-      { key: "plaques", label: "Plaques", icon: "plaques", title: "plaques" },
+      { key: "plaques", label: "Plaques", icon: "blue-plaques", title: "plaques" },
       { key: "monuments", label: "Monuments", icon: "landmark-monument", title: "monuments and memorials" },
-      { key: "ww2", label: "WWII sites", icon: "historic", title: "WWII sites" },
+      { key: "ww2", label: "WWII sites", icon: "wwII", title: "WWII sites" },
     ],
   },
   {
     key: "locations",
     label: "Locations",
-    icon: "landmark-parking",
+    icon: "pin",
     subfilters: [
       { key: "churches", label: "Churches", icon: "church", title: "churches" },
       { key: "education", label: "Education", icon: "education", title: "educational institutions" },
@@ -59,9 +59,9 @@ const FILTER_GROUPS = [
   {
     key: "stories",
     label: "Stories",
-    icon: "legends",
+    icon: "stories",
     subfilters: [
-      { key: "legends", label: "Legends", icon: "legends", title: "legends and folklore" },
+      { key: "legends", label: "Legends", icon: "ghost", title: "legends and folklore" },
       { key: "literature", label: "Literature", icon: "literature", title: "literature" },
       { key: "film_tv", label: "Film & TV", icon: "film", title: "film and TV locations" },
       { key: "art", label: "Art", icon: "art", title: "art" },
@@ -214,6 +214,7 @@ const ICON_PATHS = {
   event: "data/icons/event.png",
   crown: "data/icons/crown.png",
   film: "data/icons/film.png",
+  ghost: "data/icons/ghost.png",
   food: "data/icons/food.png",
   historic: "data/icons/historic.png",
   history: "data/icons/history.png",
@@ -400,7 +401,7 @@ function filterKindEmoji(kind) {
     case "parking": return appIconHtml("landmark-parking");
     case "landmark": return "📍";
     case "events": return appIconHtml("event");
-    case "plaques": return appIconHtml("plaques");
+    case "plaques": return appIconHtml("blue-plaques");
     case "blue_plaques": return appIconHtml("blue-plaques");
     case "film_tv": return appIconHtml("film");
     case "ww2": return appIconHtml("wwII");
@@ -420,7 +421,7 @@ function filterKindEmoji(kind) {
     case "art": return appIconHtml("art");
     case "churches":
     case "church": return appIconHtml("church");
-    case "legends": return appIconHtml("legends");
+    case "legends": return appIconHtml("ghost");
     default: return null;
   }
 }
@@ -469,7 +470,7 @@ function filterKindIconSlug(kind) {
     case "art": return "art";
     case "churches":
     case "church": return "church";
-    case "legends": return "legends";
+    case "legends": return "ghost";
     default: return null;
   }
 }
