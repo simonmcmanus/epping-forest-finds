@@ -1586,8 +1586,8 @@ test.describe("Nav snapshots", () => {
 
   test("snapshot: nav, points at zero", async ({ page }) => {
     await openApp(page, { points: 0 });
-    await expectPoints(page, "0", "0 stars");
-    await expect(page.locator("#navPoints .nav-points-body")).toHaveClass(/is-zero/);
+    // The stars pill is hidden while the total is 0 (E4), so the nav shows no empty "0" pill.
+    await expect(page.locator("#navPoints")).toBeHidden();
     await settle(page);
     await expect(page).toHaveScreenshot("points-hud-zero.png", { clip: await navClip(page) });
   });
