@@ -28,6 +28,39 @@ test.describe("Searching the map", () => {
     await expect(page).toHaveURL(/\/nearby\/search$/);
   });
 
+  test("the focused search field shows a solid ring that contrasts with the idle field by at least 3:1", async ({ page }) => {
+    await page.click("#searchToggle");
+    const input = page.locator("#mapSearchInput");
+    await expect(input).toBeVisible();
+    await page.evaluate(() => /** @type {HTMLElement} */ (document.activeElement)?.blur());
+    const read = () => page.evaluate(() => {
+      const field = document.querySelector(".search-field");
+      const inputEl = document.getElementById("mapSearchInput");
+      const rgb = (c) => (c.match(/[\d.]+/g) || []).slice(0, 3).map(Number);
+      const lum = ([r, g, b]) => {
+        const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+        return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+      };
+      const ringOf = (el) => {
+        const s = getComputedStyle(el);
+        return s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0
+          ? { width: parseFloat(s.outlineWidth), color: s.outlineColor } : null;
+      };
+      // The ring may sit on the field wrapper or the input itself; take whichever is drawn.
+      const ring = ringOf(field) || ringOf(inputEl);
+      return { ring, ringLum: ring ? lum(rgb(ring.color)) : null };
+    });
+    const idle = await read();
+    expect(idle.ring).toBeNull();
+    await input.focus();
+    const focused = await read();
+    expect(focused.ring).not.toBeNull();
+    expect(focused.ring.width).toBeGreaterThanOrEqual(3);
+    const [hi, lo] = [Math.max(focused.ringLum, 1), Math.min(focused.ringLum, 1)];
+    // Ring against a white surface (the idle field's own background).
+    expect((hi + 0.05) / (lo + 0.05)).toBeGreaterThanOrEqual(3);
+  });
+
   test("results are listed the way the nearby view lists places", async ({ page }) => {
     await page.click("#searchToggle");
     await page.fill("#mapSearchInput", FIXTURE_PLACE);
@@ -473,5 +506,73 @@ test.describe("Searching while the tree data is still loading", () => {
     await expect(page.locator('#mapSearchResults [data-search-type="tree"]').first()).toBeVisible();
     await expect(page.locator("#mapSearchResults")).not.toContainText("Still loading trees");
     await expect(page.locator("#mapSearchResults")).toContainText(/oak/i);
+  });
+
+  // The note is about trees and places only. A slow roads, paths or environment download (the
+  // biggest files, so the usual cause of a slow load) must not keep it on screen once both have landed.
+  test("Search drops its still-loading note once trees and places land, even while the big map layers are still downloading", async ({ page }) => {
+    await page.route(/data\/local-(roads|paths|environment)/, () => { /* never answered */ });
+    const releaseTrees = await openSearchWithTreesHeld(page);
+    await expect(page.locator("#mapSearchResults")).toContainText("Still loading trees");
+    releaseTrees();
+    await expect(page.locator('#mapSearchResults [data-search-type="tree"]').first()).toBeVisible();
+    await expect(page.locator("#mapSearchResults")).not.toContainText("Still loading trees");
+  });
+});
+
+test.describe("Search field visibility", () => {
+  // WCAG 1.4.11: the outline of an input must reach 3:1 against what it sits next to.
+  async function measureSearchFieldBorder(page) {
+    return page.evaluate(() => {
+      const parse = (c) => {
+        const m = c.match(/rgba?\(([^)]+)\)/);
+        const [r, g, b, a = 1] = m[1].split(/[ ,/]+/).filter(Boolean).map(Number);
+        return { r, g, b, a };
+      };
+      const over = (top, under) => ({
+        r: top.r * top.a + under.r * (1 - top.a),
+        g: top.g * top.a + under.g * (1 - top.a),
+        b: top.b * top.a + under.b * (1 - top.a),
+        a: 1,
+      });
+      const lum = ({ r, g, b }) => {
+        const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+        return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+      };
+      const ratio = (a, b) => {
+        const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+        return (hi + 0.05) / (lo + 0.05);
+      };
+      const field = document.querySelector(".search-field");
+      const input = document.getElementById("mapSearchInput");
+      const solidBg = (el) => {
+        for (let n = el; n; n = n.parentElement) {
+          const c = parse(getComputedStyle(n).backgroundColor);
+          if (c.a > 0) return over(c, { r: 255, g: 255, b: 255, a: 1 });
+        }
+        return { r: 255, g: 255, b: 255, a: 1 };
+      };
+      // The outline a person sees: the wrapper's border when the input has none of its own.
+      const visible = parseFloat(getComputedStyle(input).borderTopWidth) > 0 ? input : field;
+      const cs = getComputedStyle(visible);
+      const inside = solidBg(visible);
+      const outside = solidBg(visible.parentElement);
+      const border = over(parse(cs.borderTopColor), inside);
+      return {
+        width: parseFloat(cs.borderTopWidth),
+        insideRatio: ratio(border, inside),
+        outsideRatio: ratio(border, outside),
+      };
+    });
+  }
+
+  test("the search field outline stands out from the panel and the field fill (3:1)", async ({ page }) => {
+    await setup(page);
+    await page.click("#searchToggle");
+    await expect(page.locator("#mapSearchInput")).toBeVisible();
+    const m = await measureSearchFieldBorder(page);
+    expect(m.width).toBeGreaterThan(0);
+    expect(m.insideRatio).toBeGreaterThanOrEqual(3);
+    expect(m.outsideRatio).toBeGreaterThanOrEqual(3);
   });
 });

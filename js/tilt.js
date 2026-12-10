@@ -170,9 +170,19 @@ function tiltRampedAnchor(isSelected, useFinalBrowseState = false) {
 // renderer's own tiltProjection() call leaves it at the default, live-tracking value, since
 // what it draws each frame has to match that frame's own (still-blending) anchor, not where
 // the anchor will eventually land.
-function tiltAvailableAheadCssPx(useFinalBrowseState = false) {
+function tiltAvailableAheadCssPx(useFinalBrowseState = false, targetBasis = false) {
+  // The selected and Nearby bases are blended by the eased weight (selectedBasisWeight), so the camera distance never steps.
+  const weight = selectedBasisWeight(useFinalBrowseState || targetBasis);
+  if (weight > 0 && weight < 1) {
+    const selected = tiltAvailableAheadCssPxFor(true, useFinalBrowseState);
+    const unselected = tiltAvailableAheadCssPxFor(false, useFinalBrowseState);
+    return unselected + (selected - unselected) * weight;
+  }
+  return tiltAvailableAheadCssPxFor(weight >= 1, useFinalBrowseState);
+}
+
+function tiltAvailableAheadCssPxFor(isSelected, useFinalBrowseState) {
   const focusRect = bestVisibleCanvasRect();
-  const isSelected = selectedNavigationHeadingUpActive();
   const anchor = headingUpAnchorFraction(isSelected, useFinalBrowseState);
   // max(anchor, 1 - anchor) alone still dips as low as 0.5 for a destination
   // directly to a side (offset ~= +-pi/2, where headingUpAnchorFraction's
@@ -217,9 +227,9 @@ function tiltAvailableAheadCssPx(useFinalBrowseState = false) {
 // (updateHeadingUpCanvasRotationTransform) and by the overlay's manual perspective
 // projection (worldToScreenForOverlayTilted, projectCanvasPoint) -- all three must
 // agree or pins drift away from the tilted terrain beneath them.
-function tiltPerspectivePx(useFinalBrowseState = false) {
+function tiltPerspectivePx(useFinalBrowseState = false, targetBasis = false) {
   if (tiltRotateXDeg() <= 0) return TILT_PERSPECTIVE_MIN_PX;
-  const desired = tiltAvailableAheadCssPx(useFinalBrowseState) * TILT_HORIZON_GROUND_RATIO * TILT_HORIZON_REFERENCE_TAN;
+  const desired = tiltAvailableAheadCssPx(useFinalBrowseState, targetBasis) * TILT_HORIZON_GROUND_RATIO * TILT_HORIZON_REFERENCE_TAN;
   return clamp(desired, TILT_PERSPECTIVE_MIN_PX, TILT_PERSPECTIVE_MAX_PX);
 }
 
@@ -307,7 +317,8 @@ function tiltRotatedHeadingOffset(worldPoint) {
 // instead of popping in and out. The band is sized in screen px via viewport.scale so it
 // covers a consistent visual width regardless of zoom level.
 //
-// Gated on headingUpActive() rather than tiltActive(), and blended in by tiltInfluence()
+// Gated on headingUpRendered() (the live heading, or the map still easing back to north-up) rather than
+// tiltActive(), and blended in by tiltInfluence()
 // (0 at TILT_BETA_THRESHOLD, ramping to 1 by TILT_BETA_MAX — the same active-tilt range
 // as tiltRotateXDeg/tiltAnchorFraction) rather than switched on at the tiltActive()
 // threshold itself: this keeps pins close to full size as tilt begins and only collapses
@@ -315,9 +326,42 @@ function tiltRotatedHeadingOffset(worldPoint) {
 // tilt engages and sitting there for nearly the whole active-tilt range. Because the ramp's
 // lower bound is exactly TILT_BETA_THRESHOLD (where tiltActive() itself flips), influence
 // is already 0 right as tilt deactivates, so leaving 3D still eases smoothly with no jump.
+// The collapse's relax factor while the heading exit eases, remembered so a heading that returns mid-ease can
+// blend back up from where the exit left it (TILT_INFLUENCE_RETURN_MS) instead of stepping to full strength.
+const TILT_INFLUENCE_RETURN_MS = 400;
+let _tiltExitFactor = null;
+let _tiltReturnBlend = null;
+
 function tiltInfluence() {
-  if (!state.map3dEnabled || !headingUpActive()) return 0;
-  return clamp((state.tiltBetaSmoothed - TILT_BETA_THRESHOLD) / (TILT_BETA_MAX - TILT_BETA_THRESHOLD), 0, 1);
+  if (!state.map3dEnabled || !headingUpRendered()) {
+    _tiltExitFactor = null;
+    _tiltReturnBlend = null;
+    return 0;
+  }
+  const ramp = clamp((state.tiltBetaSmoothed - TILT_BETA_THRESHOLD) / (TILT_BETA_MAX - TILT_BETA_THRESHOLD), 0, 1);
+  const now = performance.now();
+  // While the map eases back to north-up after the heading was lost, the collapse relaxes in step with that
+  // ease (1 - e) instead of switching off in the single frame the ease lands, which would pop every pin behind
+  // the user to full size while the phone is still raised.
+  if (headingUpEasingOut()) {
+    const anim = state.headingUpEntryAnim;
+    const progress = clamp((now - anim.startTime) / anim.duration, 0, 1);
+    _tiltExitFactor = 1 - headingUpEntryEase(progress);
+    _tiltReturnBlend = null;
+    return ramp * _tiltExitFactor;
+  }
+  // The heading came back mid-ease: carry on from the factor the exit had reached up to full strength.
+  if (_tiltExitFactor != null) {
+    if (_tiltExitFactor < 1) _tiltReturnBlend = { from: _tiltExitFactor, startTime: now };
+    _tiltExitFactor = null;
+  }
+  if (_tiltReturnBlend) {
+    const t = clamp((now - _tiltReturnBlend.startTime) / TILT_INFLUENCE_RETURN_MS, 0, 1);
+    const factor = _tiltReturnBlend.from + (1 - _tiltReturnBlend.from) * headingUpEntryEase(t);
+    if (t >= 1) _tiltReturnBlend = null;
+    return ramp * factor;
+  }
+  return ramp;
 }
 
 function tiltPinScale(worldPoint) {

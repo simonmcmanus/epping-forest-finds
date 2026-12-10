@@ -319,6 +319,22 @@ test("a register outage keeps the published moved entry and does not count claim
   } finally { reportEndpoint.setStore(null); }
 });
 
+test("a register outage keeps a published moved entry even when the stored snapshot has no list of agreed claims", async () => {
+  const store = memoryStore();
+  reportEndpoint.setStore(store);
+  try {
+    await post(movedBody("report-0001", "device-aaaa"));
+    await post(movedBody("report-0002", "device-bbbb"));
+    const before = await rebuildComputed(store, { fetchJson: registerFetch() });
+    assert.equal(before.overlay["tree:42"].s, "questioned");
+    const stored = await store.get("computed");
+    delete stored.movedAgreed; // a snapshot published before the agreed ids were kept
+    await store.put("computed", stored);
+    const during = await rebuildComputed(store, { fetchJson: registerFetch(true) });
+    assert.deepEqual(during.overlay["tree:42"], before.overlay["tree:42"], "the moved tree stays moved through the outage");
+  } finally { reportEndpoint.setStore(null); }
+});
+
 test("an earlier moved claim by the same device that the register cannot reach reads far", () => {
   const first = moved("report-0001", "device-aaaa", { ts: 1, ...at(3500) });
   const second = moved("report-0002", "device-aaaa", { ts: 2 });

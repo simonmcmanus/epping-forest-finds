@@ -66,6 +66,11 @@ exports.handler = async (event) => {
   // limit to confirm, question or farm points (lib/report-rate-limit.js).
   const link = await store.get(`devicelink/${report.deviceId}`);
   const limited = await checkRateLimit(store, { ip: clientIp(event), deviceId: report.deviceId, account: link && link.account ? link.account : "", limits: configuredCommunityLimits(), key: "community-report-rate" });
+  if (!limited.ok && limited.unavailable) {
+    const unavailable = respond(503, { error: "Reports cannot be accepted right now. Please try again in a little while." });
+    unavailable.headers["Retry-After"] = String(limited.retryAfter);
+    return unavailable;
+  }
   if (!limited.ok) {
     const refused = respond(429, { error: "Too many reports right now. Please try again in a little while." });
     refused.headers["Retry-After"] = String(limited.retryAfter);

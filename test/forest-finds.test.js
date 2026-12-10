@@ -468,6 +468,7 @@ globalThis.__forestFindsTest = {
   escapeHtml,
   loadJsonWithin,
   fetchMapData,
+  _markDataUpdateAvailable,
   requestPersistentStorage,
   cowEndpointUrl,
   cowCenterForRequest,
@@ -809,6 +810,7 @@ globalThis.__forestFindsTest = {
   MAP_ICON_SCALE_UNSELECTED,
   buildMapMarkers,
   markerFootprints,
+  footprintProjection,
   resetMarkerGroupMemory,
   placeUserLabel,
   markerPaintedRects,
@@ -911,6 +913,10 @@ globalThis.__forestFindsTest = {
   reattachCompassListeners,
   compassSensorStalled,
   recoverStalledCompass,
+  dropCompassHeading,
+  consumePendingHeadingUpEntryFit,
+  advanceSelectedBasis,
+  selectedBasisWeight,
   hasMovedSinceBackgrounding,
   pauseBackgroundedTracking,
   orientationHeadingSource,
@@ -953,6 +959,7 @@ globalThis.__forestFindsTest = {
   pointsCurrencyPhrase,
   pointsCurrencyIconHtml,
   communityPointsChipHtml,
+  communityIcon,
   pointsHudFormat,
   pointsHudLabel,
   pointsHudAnnouncement,
@@ -982,6 +989,7 @@ globalThis.__forestFindsTest = {
   POINTS_HUD_MAX_PIECES,
   COMMUNITY_POINTS,
   communityFindPoints,
+  communityFindChipHtml,
   communityParseRecoveryCode,
   communityBadgeHtml,
   communitySectionHtml,
@@ -1118,6 +1126,8 @@ function resetData(app) {
   app.state.waterFeatures = [];
   app.state.environmentFeatures = [];
   app.state.selected = null;
+  app.state.selectedBasisPhase = null;
+  app.state.selectedBasisAt = null;
   app.state.roads = [];
   app.state.nearbyAnchor = null;
   app.state.nearbyOriginTransition = null;
@@ -3708,6 +3718,23 @@ test("overviewNearestHtml carries the labelled category navigation and results h
   app.location.pathname = "/";
 });
 
+test("the walking-radius chip sits beside the Nearby category heading, so the heading and section keep their own name", () => {
+  resetData(app);
+  app.state.overviewFilters = ["pubs"];
+  app.location.pathname = "/nearby/pubs/";
+  addFixtureData(app);
+  app.state.userLocation = makePoint(app, 0.12, 0);
+  app.state.showAllOutsideRadius = true;
+  const html = app.overviewNearestHtml();
+  assertElementText(html, "h3#nearbyResultsHeading", "Pubs & bars nearby", "the heading names the category alone");
+  const [chip] = queryHtmlAll(html, 'button[data-action="toggle-radius"]');
+  assert.ok(chip, "the chip is still a button");
+  assert.equal(chip.attrs.get("aria-pressed"), "false", "and still reports its pressed state");
+  assert.equal(queryHtmlAll(html, "h3#nearbyResultsHeading button").length, 0, "the chip is not inside the heading");
+  assert.equal(queryHtmlAll(html, 'section[aria-labelledby="nearbyResultsHeading"] button[data-action="toggle-radius"]').length, 1, "it stays inside the section");
+  app.state.showAllOutsideRadius = false;
+});
+
 test("the plain Nearby filter rail counts how many subcategories each enabled group has on", () => {
   resetData(app);
   app.location.pathname = "/nearby";
@@ -5382,6 +5409,194 @@ test("the heading ease keeps turning the same way when the live heading crosses 
   assert.equal(app.state.renderedNavigationHeading, 190, "lands on the live heading");
 });
 
+test("losing the heading eases the drawn heading to north the short way and lands on a north-up map", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.compassHeading = 300;
+  app.state.renderedNavigationHeading = 300;
+  app.dropCompassHeading();
+
+  const anim = app.state.headingUpEntryAnim;
+  assert.ok(anim && anim.exit, "the map eases back rather than snapping");
+  assert.equal(anim.duration, app.headingUpEntryDurationMs(60), "same duration rule as the entry ease");
+  assert.equal(app.navigationMapRotationDegrees(), -300, "drawn at the heading it had");
+  anim.startTime = app.performance.now() - anim.duration / 2;
+  app.prepareCanvasForDraw();
+  const midway = app.state.renderedNavigationHeading;
+  assert.ok(midway > 300 && midway < 360, `turns on towards north the short way (${midway})`);
+  assert.ok(Math.abs(app.navigationMapRotationDegrees() + midway) < 1e-9, "the projection follows the drawn heading");
+  assert.ok(app.tiltInfluence() >= 0, "tilt reads the drawn heading while it eases");
+  anim.startTime -= anim.duration;
+  app.prepareCanvasForDraw();
+  assert.equal(app.state.headingUpEntryAnim, null);
+  assert.equal(app.state.renderedNavigationHeading, null);
+  assert.equal(app.navigationMapRotationDegrees(), 0, "north-up once landed");
+});
+
+test("the behind-the-user cull follows the drawn heading while the map eases back to north-up", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.compassHeading = 180;
+  app.state.renderedNavigationHeading = 180;
+  app.dropCompassHeading();
+  const origin = app.cameraOriginPoint() || app.state.userLocation.point;
+  const north = { x: origin.x, y: origin.y - 100 };
+  assert.ok(app.tiltRotatedHeadingOffset(north) > 0, "north is still behind on the map as drawn, facing south");
+  app.state.headingUpEntryAnim.startTime -= app.state.headingUpEntryAnim.duration + 1;
+  app.prepareCanvasForDraw();
+  assert.ok(app.tiltRotatedHeadingOffset(north) < 0, "ahead once the map is north-up");
+});
+
+test("a heading returning mid-ease continues from the drawn heading to the new one without a step", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.compassHeading = 120;
+  app.state.renderedNavigationHeading = 120;
+  app.dropCompassHeading();
+  app.state.headingUpEntryAnim.startTime = app.performance.now() - app.state.headingUpEntryAnim.duration / 2;
+  app.prepareCanvasForDraw();
+  const drawn = app.state.renderedNavigationHeading;
+  assert.ok(drawn < 120 && drawn > 0);
+  app.state.compassHeading = 200;
+  app.prepareCanvasForDraw();
+  assert.ok(Math.abs(app.state.renderedNavigationHeading - drawn) < 0.1, "no step as the heading returns");
+  assert.ok(app.state.headingUpEntryAnim && !app.state.headingUpEntryAnim.exit, "now an entry ease to the live heading");
+  app.state.headingUpEntryAnim.startTime -= app.state.headingUpEntryAnim.duration + 1;
+  app.prepareCanvasForDraw();
+  assert.equal(app.state.renderedNavigationHeading, 200);
+});
+
+test("the selected camera basis eases toward its target and a reversal part-way carries on from the current weight", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.selected = { type: "tree", item: { point: makePoint(app, 50, 50).point } };
+  app.state.compassHeading = null;
+  app.state.tiltBetaSmoothed = 45;
+  app.state.selectedBasisPhase = null;
+  app.advanceSelectedBasis();
+  assert.equal(app.selectedBasisWeight(), 0, "no heading: the Nearby basis");
+  app.state.compassHeading = 90; // the first heading arrives
+  const draws = [];
+  const original = app.swapGlobalFunction("requestDraw", () => { draws.push(1); });
+  try {
+    app.advanceSelectedBasis(); // the frame the target changes: it starts from the current weight
+    app.state.selectedBasisAt = app.performance.now() - 40;
+    app.advanceSelectedBasis();
+    const rising = app.selectedBasisWeight();
+    assert.ok(rising > 0 && rising < 1, `eases in rather than stepping (${rising})`);
+    assert.equal(app.selectedBasisWeight(true), 1, "the fit's destination is the target");
+    app.state.compassHeading = null; // lost part-way
+    app.state.selectedBasisAt = app.performance.now() - 16;
+    app.advanceSelectedBasis();
+    const after = app.selectedBasisWeight();
+    assert.ok(Math.abs(after - rising) < 0.1, `a reversal continues from where it was (${rising} -> ${after})`);
+    for (let i = 0; i < 80 && app.selectedBasisWeight() > 0; i += 1) {
+      app.state.selectedBasisAt = app.performance.now() - 50;
+      app.advanceSelectedBasis();
+    }
+    assert.equal(app.selectedBasisWeight(), 0, "settles on the target");
+    const settledDraws = draws.length;
+    app.state.selectedBasisAt = app.performance.now() - 16;
+    app.advanceSelectedBasis();
+    assert.equal(draws.length, settledDraws, "nothing is requested once it has settled");
+  } finally {
+    app.swapGlobalFunction("requestDraw", original);
+    app.state.selected = null;
+    app.state.selectedBasisPhase = null;
+  }
+});
+
+test("after an idle gap the first heading starts the selected camera basis from the current weight instead of jumping to the target", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.selected = { type: "tree", item: { point: makePoint(app, 50, 50).point } };
+  app.state.compassHeading = null;
+  app.state.tiltBetaSmoothed = 45;
+  app.state.selectedBasisPhase = null;
+  app.advanceSelectedBasis();
+  app.state.selectedBasisAt = app.performance.now() - 5000; // the map sat still for seconds: no frame ran
+  app.state.compassHeading = 90;
+  const original = app.swapGlobalFunction("requestDraw", () => {});
+  try {
+    app.advanceSelectedBasis();
+    assert.ok(app.selectedBasisWeight() < 0.1, `eases in from 0 (${app.selectedBasisWeight()})`);
+    app.state.selectedBasisAt = app.performance.now() - 5000; // and one very late frame still only advances a few frames' worth
+    app.advanceSelectedBasis();
+    assert.ok(app.selectedBasisWeight() < 0.1, `a late frame cannot skip the ease (${app.selectedBasisWeight()})`);
+  } finally {
+    app.swapGlobalFunction("requestDraw", original);
+    app.state.selected = null;
+    app.state.selectedBasisPhase = null;
+  }
+});
+
+test("on a flat map the selected camera basis snaps instead of asking for redraws", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.selected = { type: "tree", item: { point: makePoint(app, 50, 50).point } };
+  app.state.compassHeading = null;
+  app.state.tiltBetaSmoothed = 0;
+  app.state.selectedBasisPhase = null;
+  app.advanceSelectedBasis();
+  let draws = 0;
+  const original = app.swapGlobalFunction("requestDraw", () => { draws += 1; });
+  try {
+    app.state.compassHeading = 90;
+    app.advanceSelectedBasis();
+    assert.equal(app.selectedBasisWeight(), 1, "nothing draws the basis while flat, so it is already there");
+    assert.equal(draws, 0);
+  } finally {
+    app.swapGlobalFunction("requestDraw", original);
+    app.state.selected = null;
+    app.state.selectedBasisPhase = null;
+  }
+});
+
+test("a pending first-heading fit does not outlive the selection it was waiting to fit", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.compassHeading = 120;
+  app.state.selected = null;
+  app.state.headingUpEntryFitPending = true;
+  app.consumePendingHeadingUpEntryFit();
+  assert.equal(app.state.headingUpEntryFitPending, false, "cleared when nothing is selected, so the next selection fits normally");
+});
+
+test("a pending first-heading fit stops asking for a redraw every frame when the camera move never lands", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.compassHeading = 120;
+  app.state.selected = { type: "tree", item: { point: makePoint(app, 50, 50).point } };
+  app.state.headingUpEntryFitPending = true;
+  app.state.compassAnimationFrame = null;
+  app.state.selectionTransition.viewportPending = true; // a move that is held and never starts
+  let draws = 0;
+  const original = app.swapGlobalFunction("requestDraw", () => { draws += 1; });
+  try {
+    app.consumePendingHeadingUpEntryFit();
+    assert.equal(draws, 1, "asks for the next frame while the move is in flight");
+    app.state.headingUpEntryFitWaitSince -= 10000;
+    for (let i = 0; i < 100; i += 1) app.consumePendingHeadingUpEntryFit();
+    assert.equal(draws, 1, "no more redraws once the wait has run out");
+    assert.equal(app.state.headingUpEntryFitPending, true, "still pending, for the next draw after the move");
+  } finally {
+    app.swapGlobalFunction("requestDraw", original);
+    app.state.selectionTransition.viewportPending = false;
+    app.state.selected = null;
+    app.state.headingUpEntryFitPending = false;
+  }
+});
+
+test("losing the heading with nothing drawn at it leaves nothing to ease", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.compassHeading = 120;
+  app.state.renderedNavigationHeading = null;
+  app.dropCompassHeading();
+  assert.equal(app.state.headingUpEntryAnim, null);
+  assert.equal(app.state.renderedNavigationHeading, null);
+});
+
 test("the behind-the-user cull follows the drawn heading while the map eases into heading-up", () => {
   resetData(app);
   app.state.userLocation = makePoint(app, 0, 0);
@@ -6346,6 +6561,47 @@ test("a map download whose body stalls after its headers is abandoned at its tim
   }
 });
 
+test("a place download whose connection stalls before any headers is abandoned at its timeout", async () => {
+  const realFetch = globalThis.fetch;
+  const stalled = (url, options) => new Promise((resolve, reject) => {
+    options.signal.addEventListener("abort", () => reject(new Error("fetch abandoned")));
+  });
+  const realAbortController = app.swapGlobalFunction("AbortController", AbortController);
+  app.swapGlobalFunction("fetch", stalled);
+  const timedOut = new Promise((resolve, reject) => setTimeout(() => reject(new Error("the loader hung")), 3000));
+  try {
+    await assert.rejects(Promise.race([app.fetchMapData("data/landmarks.geojson", undefined, 50), timedOut]), /fetch abandoned/);
+  } finally {
+    app.swapGlobalFunction("fetch", realFetch);
+    app.swapGlobalFunction("AbortController", realAbortController);
+  }
+});
+
+test("the Settings button is described as having an update waiting, not just drawn with a red dot", () => {
+  const attrs = {};
+  const classes = new Set();
+  const toggle = {
+    classList: { add: (name) => classes.add(name), remove: (name) => classes.delete(name), contains: (name) => classes.has(name) },
+    setAttribute: (name, value) => { attrs[name] = String(value); },
+    getAttribute: (name) => (name in attrs ? attrs[name] : null),
+  };
+  const realToggle = app.els.settingsToggle;
+  app.els.settingsToggle = toggle;
+  const realBanner = app.swapGlobalFunction("showUpdateBanner", () => {});
+  const realVersion = app.swapGlobalFunction("refreshSettingsVersionDisplay", () => {});
+  try {
+    app._markDataUpdateAvailable();
+    assert.ok(toggle.classList.contains("has-update"));
+    assert.equal(toggle.getAttribute("aria-describedby"), "settingsUpdateHint", "the dot is described to screen readers");
+    assert.equal(toggle.getAttribute("aria-label"), null, "the tab keeps its own name");
+  } finally {
+    app.swapGlobalFunction("showUpdateBanner", realBanner);
+    app.swapGlobalFunction("refreshSettingsVersionDisplay", realVersion);
+    app.els.settingsToggle = realToggle;
+    app.state.dataUpdateAvailable = false;
+  }
+});
+
 test("an event whose coordinates are blank is left off the map rather than placed at 0,0", () => {
   const now = Date.parse("2026-10-10T12:00:00Z");
   const data = {
@@ -6793,6 +7049,25 @@ test("search results are never dimmed by the active category filters", () => {
   app.state.searchScreenOpen = true;
   assert.equal(app.markerOpacityFor("landmark", pub), 1, "inside Search the same item is full strength");
   assert.equal(app.markerOpacityFor("cow", { id: "any-cow" }), 1);
+});
+
+test("with a place selected, other places and cows stay faintly drawn instead of vanishing, and filters still dim them", () => {
+  resetSearchData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  addSearchFixtures(app);
+  const [selected, other] = app.state.landmarks;
+  assert.ok(selected && other && selected !== other);
+  app.state.selected = { type: "landmark", item: selected };
+  try {
+    assert.equal(app.markerOpacityFor("landmark", selected), 1, "the selected place stays full strength");
+    assert.equal(app.markerOpacityFor("landmark", other), 0.45, "another place is drawn at the sibling strength");
+    assert.equal(app.markerOpacityFor("cow", { id: "any-cow" }), 0.45, "so is a cow");
+    app.setOverviewFilters(["cows"]);
+    app.state.selected = { type: "landmark", item: selected };
+    assert.ok(Math.abs(app.markerOpacityFor("landmark", other) - 0.45 * 0.3) < 1e-9, "a filtered-out place is dimmed further");
+  } finally {
+    app.state.selected = null;
+  }
 });
 
 test("Search never offers a \"Clear all filters\" row, on any state of the results pane -- that control lives on the Filters screen", () => {
@@ -13017,7 +13292,9 @@ test("recoverStalledCompass drops a stale heading and sends the next readings ba
 
   assert.equal(app.state.compassHeading, null, "a heading we can no longer trust must not keep rotating the map");
   assert.equal(app.state.compassHeadingTarget, null);
-  assert.equal(app.state.renderedNavigationHeading, null);
+  // The map is on screen at that heading, so it eases back to north-up (prepareCanvasForDraw) rather than snapping.
+  assert.equal(app.state.renderedNavigationHeading, 90, "still drawn at the heading it eases back from");
+  assert.ok(app.state.headingUpEntryAnim && app.state.headingUpEntryAnim.exit, "an ease back to north-up has begun");
   assert.equal(app.state.compassCalibrationStartedAt, null, "calibration should be reset so new readings are re-gated");
   assert.equal(app.state.compassCalibrationSamples.length, 0);
 });
@@ -13163,7 +13440,7 @@ test("recoverStalledCompass still drops the heading once the walker has actually
   app.recoverStalledCompass(now);
 
   assert.equal(app.state.compassHeading, null, "a real relocation makes the old heading untrustworthy");
-  assert.equal(app.state.renderedNavigationHeading, null);
+  assert.ok(app.state.headingUpEntryAnim && app.state.headingUpEntryAnim.exit, "the map eases back to north-up rather than snapping");
 });
 
 test("a beta-only orientation event restarts the smoothing loop so 3D keeps responding", () => {
@@ -13542,6 +13819,15 @@ test("focusNearbyWithinWalkMinutes drops any open selection and browses that exa
   assert.equal(app.state.walkingDistanceMinutes, app.DEFAULT_WALKING_DISTANCE_MINUTES, "the radius is the reader's own walking radius, not a fixed 15");
   assert.ok(app.state.overviewFilters.includes("pubs") && app.state.overviewFilters.includes("national_rail"), "Everything shows every category, not the saved filters");
   assert.equal(app.state.userLocation.latitude, 51.65, "the real GPS fix is never moved");
+});
+
+test("the recentre control crosshair is drawn from the shared icon registry, decorative, with no stroke on its centre dot", () => {
+  const html = app.communityIcon("recentre", "recentre-map-icon");
+  assertHasElement(html, 'svg.recentre-map-icon[aria-hidden="true"]', "a decorative glyph");
+  assertHasElement(html, 'svg[viewBox="0 0 24 24"]', "on the shared 24px grid");
+  assertHasElement(html, 'circle[fill="currentColor"][stroke="none"]', "the centre dot is solid, not outlined");
+  assertHasElement(html, 'circle[r="7.2"]', "the ring");
+  assertHasElement(html, "path", "the four ticks");
 });
 
 test("openInMapsHtml is an icon-only control with an accessible name", () => {
@@ -17176,35 +17462,35 @@ test("a high-value tree's check card says plainly what a check earns, only while
     setCommunityOverlay(5, { "tree:930002": { s: "verified", n: 1, t: 1 }, "tree:930003": { s: "confirmed", n: 2, t: 1 } });
     const never = card("930001");
     assert.ok(never.includes("community-check-high-value"));
-    assert.ok(visibleTextOf(never).replace(/\s+/g, " ").replace(/ ([.,])/g, "$1").includes("This tree has not been verified yet. You can verify it by walking within 10 m of the tree, which earns you one star. Once another user verifies the same thing you will get two stars."));
+    assert.ok(visibleTextOf(never).replace(/\s+/g, " ").replace(/ ([.,])/g, "$1").includes("Earn one star. Two once another person confirms."));
     const second = card("930002");
     assert.ok(second.includes("community-check-high-value"));
-    assert.ok(visibleTextOf(second).replace(/\s+/g, " ").replace(/ ([.,])/g, "$1").includes("One person has checked this tree. You can verify it by walking within 10 m of the tree, which earns you two stars."));
+    assert.ok(visibleTextOf(second).replace(/\s+/g, " ").replace(/ ([.,])/g, "$1").includes("Checked by one person. Earn two stars."));
     assert.ok(!card("930003").includes("community-check-high-value"), "a confirmed tree is not high value");
-    assert.ok(visibleTextOf(card("930003")).replace(/\s+/g, " ").replace(/ ([.,])/g, "$1").includes("This tree has been verified. You can still verify it by walking within 10 m of the tree, which earns you two stars."), "a confirmed tree says it is verified and what a further verify pays");
-    assert.equal(app.communityHighValueNote("confirmed", "near"), "This tree has been verified. You can still verify it now to earn two stars.");
+    assert.ok(visibleTextOf(card("930003")).replace(/\s+/g, " ").replace(/ ([.,])/g, "$1").includes("Already verified. You can still earn two stars."), "a confirmed tree says it is verified and what a further verify pays");
+    assert.equal(app.communityHighValueNote("confirmed", "near"), "Already verified. You can still earn two stars.");
     app.communityWriteLocal({ "tree:930001": { id: "mine", status: "NOT_HERE", ts: 1 } });
     assert.ok(!card("930001").includes("community-check-high-value"), "a tree this walker reported on is not");
     assert.ok(!card("930001").includes("Nobody has checked"));
     assert.equal(app.communityRangeNoteText(null, "near", false, "second"), "You're within 10 m of this tree", "the sentence carries the points, so the note only places the walker");
     assert.equal(app.communityRangeNoteText(null, "near", false, ""), "You'll get 1 star from this check", "an ordinary card is unchanged");
-    assert.equal(app.communityRangeNoteText(null, "far", false, "unchecked"), "You're more than 10 m away", "the sentence carries the points, so the far note never shows a figure that disagrees with it");
-    assert.equal(app.communityRangeNoteText(null, "none", false, "unchecked"), "Turn on location to earn stars");
+    assert.equal(app.communityRangeNoteText(null, "far", false, "unchecked"), "", "the quiet row's distance and walking line carry it, so the far note has no sentence to repeat it");
+    assert.equal(app.communityRangeNoteText(null, "none", false, "unchecked"), "Turn on location. Walk within 10 m to earn stars.");
     assert.equal(app.communityRangeNoteText(null, "far", false, ""), "You'll get 0 stars from this check", "an ordinary far card is unchanged");
-    assert.equal(app.communityHighValueNote("unchecked", "near"), "This tree has not been verified yet. Verify it now to earn one star. Once another user verifies the same thing you will get two stars.");
-    assert.equal(app.communityHighValueNote("unchecked", "approaching"), "This tree has not been verified yet. You can verify it by walking within 10 m of the tree, which earns you one star. Once another user verifies the same thing you will get two stars.");
-    assert.equal(app.communityHighValueNote("second", "near"), "One person has checked this tree. Verify it now to earn two stars.");
-    assert.equal(app.communityHighValueNote("second", "far"), "One person has checked this tree. You can verify it by walking within 10 m of the tree, which earns you two stars.");
+    assert.equal(app.communityHighValueNote("unchecked", "near"), "Earn one star. Two once another person confirms.");
+    assert.equal(app.communityHighValueNote("unchecked", "approaching"), "Earn one star. Two once another person confirms.");
+    assert.equal(app.communityHighValueNote("second", "near"), "Checked by one person. Earn two stars.");
+    assert.equal(app.communityHighValueNote("second", "far"), "Checked by one person. Earn two stars.");
     assert.equal(app.communityRangeNoteText("NOT_HERE", "near", false, "unchecked"), "You'll get up to 2 stars from this check");
     assert.ok(never.includes('aria-label="up to 2 stars if you verify it"') && never.includes(">up to +2<"), "the folded row shows only the most a check could earn");
     assert.ok(second.includes('aria-label="2 stars if you verify it"') && second.includes(">+2<"));
     assert.ok(!never.includes("Stand next to it and tap Verify"), "and no purpose line");
-    assert.ok(!/<small[^>]*>[^<]*not been verified yet/.test(never), "no sentence in the folded row");
+    assert.ok(!/<small[^>]*>[^<]*once another person confirms/.test(never), "no sentence in the folded row");
     // The sentence sits under the Verify action, before the folded disclosure; the star marks every points figure.
     const at1 = (needle) => never.indexOf(needle);
     assert.ok(at1('class="community-verify') > -1 && at1("community-verify-note") > at1('class="community-verify'), "the sentence comes after the Verify button");
     assert.ok(at1("community-verify-note") < at1('class="community-choices"'), "and before the Something not right? choices");
-    assert.ok(/<span class="community-points-inline"><svg[^>]*aria-hidden="true"[\s\S]*?<\/svg>two stars<\/span>/.test(never), "the star sits beside the points in the sentence");
+    assert.ok(/<span class="community-points-inline"><svg[^>]*aria-hidden="true"[\s\S]*?<\/svg>one star<\/span>/.test(never), "the star sits beside the points in the sentence");
     assert.ok(/class="community-points-chip"[^>]*><svg[^>]*aria-hidden="true"/.test(never), "and inside the points chip");
     assert.equal(app.communityPointsText("VERIFIED", "near", false, "second"), "You'll get 2 stars from this check");
     assert.equal(app.communityPointsText("VERIFIED", "near", false, "unchecked"), "You'll get 1 star from this check");
@@ -17226,7 +17512,7 @@ test("the first-location adventure card carries no high-value sentence, so its +
     app.communityWriteLocal({});
     setCommunityOverlay(5, {});
     const html = app.communitySectionInnerHtml("tree:950001", false, 51.66, 0.04, false, true);
-    assert.ok(!html.includes("community-high-value-note") && !html.includes("not been verified yet"), "no sentence on the adventure tree");
+    assert.ok(!html.includes("community-high-value-note") && !html.includes("once another person confirms"), "no sentence on the adventure tree");
     assert.equal((html.match(/\d+ stars?/g) || []).length <= 1, true, "at most one stars figure");
     assert.equal(app.communityPointsText("VERIFIED", "near", true, ""), "You'll get 10 stars from this adventure");
     const ordinary = app.communitySectionInnerHtml("tree:950001", false, 51.66, 0.04, false, false);
@@ -17344,7 +17630,7 @@ test("a never-checked tree glows only within the walker's walking radius, so the
     assert.equal(app.communitySelectedTreeHighValue(far), "unchecked", "the open tree's pin keeps the cue its gold card carries, wherever it is");
     app.localStorage.setItem("ff-tree-adventure-active-v1", JSON.stringify({ target: "tree:960002", startedAt: 1 }));
     app.communityRefreshStatusSlots();
-    assert.equal(app.communitySelectedTreeHighValue(far), "", "except the adventure tree, whose card is plain");
+    assert.equal(app.communitySelectedTreeHighValue(far), "unchecked", "including the adventure tree: its open card is gold, so its selected pin keeps the ring");
     app.localStorage.removeItem("ff-tree-adventure-active-v1");
     app.communityRefreshStatusSlots();
     assert.equal(app.clusterHasHighValueTree({ itemsByType: { tree: [far] } }), false);
@@ -17390,7 +17676,7 @@ test("the cue follows the walker as they move, without re-reading storage for ev
   app.localStorage.getItem = original;
 });
 
-test("the first-location adventure tree carries no cue on its map pin or Nearby row, matching its plain check card", () => {
+test("the first-location adventure tree keeps its gold ring on the open card and selected pin, but its Nearby row, sentence and chips stay plain", () => {
   withWalker(() => {
     setCommunityOverlay(5, {});
     const adventure = hvTree("960010", 30);
@@ -17398,12 +17684,18 @@ test("the first-location adventure tree carries no cue on its map pin or Nearby 
     assert.equal(app.communityTreeHighValue(adventure), "unchecked", "before the adventure is offered it is an ordinary unchecked tree");
     app.localStorage.setItem("ff-tree-adventure-active-v1", JSON.stringify({ target: "tree:960010", startedAt: 1 }));
     app.communityRefreshStatusSlots();
-    assert.equal(app.communityTreeHighValue(adventure), "", "no gold pin on the adventure tree");
+    assert.equal(app.communityTreeHighValue(adventure), "", "no gold pin on the unselected adventure tree");
+    assert.equal(app.communitySelectedTreeHighValue(adventure), "unchecked", "the selected adventure tree's pin keeps the gold ring");
     assert.equal(app.communityNearestRowStateClass("tree", adventure), "", "no gold row");
     assert.ok(!app.communityNearestClueSlotHtml("tree", adventure).includes("Not checked yet"), "and no wording");
     assert.equal(app.clusterHasHighValueTree({ itemsByType: { tree: [adventure] } }), false);
     assert.equal(app.communityTreeHighValue(ordinary), "unchecked", "other trees are unaffected");
-    assert.ok(!app.communitySectionHtml({ recordNumber: "960010", ...HV_HERE }).includes("community-check-high-value"), "the card is plain, as before");
+    const card = app.communitySectionHtml({ recordNumber: "960010", ...HV_HERE });
+    assert.ok(card.includes("community-check-high-value") && card.includes('data-hv="unchecked"'), "the open card has the gold ring");
+    assert.ok(card.includes('data-note=""'), "with no sentence kind");
+    assert.ok(!card.includes("community-high-value-note") && !card.includes("not been verified yet"), "no sentence");
+    assert.ok(!card.includes("community-high-value-lead"), "no stars lead on the folded row");
+    assert.ok(card.includes("from this adventure"), "it keeps its adventure points line");
   });
 });
 
@@ -17415,11 +17707,11 @@ test("a tree others have verified, even twice, promises 2 stars on its check car
     });
     const note = (n) => visibleTextOf(app.communitySectionInnerHtml(`tree:${n}`, false, HV_HERE.latitude, HV_HERE.longitude, false, false));
     const card = (recordNumber) => app.communitySectionHtml({ recordNumber, ...HV_HERE });
-    assert.ok(visibleTextOf(card("960020")).replace(/\s+/g, " ").replace(/ ([.,])/g, "$1").includes("One person has checked this tree. You can verify it by walking within 10 m of the tree, which earns you two stars."), "verified once");
+    assert.ok(visibleTextOf(card("960020")).replace(/\s+/g, " ").replace(/ ([.,])/g, "$1").includes("Checked by one person. Earn two stars."), "verified once");
     assert.ok(note(960021).includes("You'll get 2 stars from this check"), "a confirmed tree still pays the verify point and the confirmation point");
     assert.ok(!card("960021").includes("community-check-high-value"), "a confirmed tree is not scarce, so the card does not glow");
     assert.ok(!note(960022).includes("You'll get 2 stars"), "an unchecked tree is not promised two");
-    assert.ok(card("960022").includes("has not been verified yet"), "its sentence says 1 star plus 1 once confirmed");
+    assert.ok(card("960022").includes("once another person confirms"), "its sentence says 1 star plus 1 once confirmed");
     // Before the overlay arrives nothing is known, so the ordinary one star stands.
     setCommunityOverlay(0, {});
     assert.ok(note(960021).includes("You'll get 1 star from this check"));
@@ -17487,7 +17779,7 @@ test("the check card only promotes to near on an accurate fix, and a card alread
 test("the quiet check row says what is true: points need 10 m for trees, a place earns nothing for closeness", () => {
   const tree = (m) => app.communityQuietSub(m, "tree");
   const place = (m) => app.communityQuietSub(m, "place");
-  assert.equal(tree(240), "240 m away. Walk within 10 m to verify.");
+  assert.equal(tree(240), "240 m away\nWalk within 10 m to verify", "the distance and the walking rule are separate lines");
   assert.equal(tree(4), "Within 10 m. You can verify it now.");
   assert.equal(place(240), "240 m away \u00b7 confirm it when you visit");
   assert.equal(tree(null), "Turn on location to earn stars");
@@ -17750,7 +18042,7 @@ test("a network is capped by its address however many device ids it invents, and
   }
 });
 
-test("the rate limit resets each hour, ignores a missing ip or device, and lets reports through if the store fails", async () => {
+test("the rate limit resets each hour, ignores a missing ip or device, and refuses reports to be retried if the store fails", async () => {
   const store = escalationStoreForReports();
   const limits = { perIp: 1, perDevice: 1, global: 5 };
   const hour = 3600000;
@@ -17759,7 +18051,11 @@ test("the rate limit resets each hour, ignores a missing ip or device, and lets 
   assert.equal((await reportRateLimit.checkRateLimit(store, { ip: "1.1.1.1", deviceId: "d1", now: 11 * hour, limits })).ok, true, "a new hour starts clean");
   assert.equal((await reportRateLimit.checkRateLimit(store, { now: 12 * hour, limits })).ok, true, "no ip and no device: only the global cap applies");
   const broken = { async get() { throw new Error("down"); }, async put() { throw new Error("down"); } };
-  assert.equal((await reportRateLimit.checkRateLimit(broken, { ip: "1.1.1.1", deviceId: "d1", limits })).ok, true);
+  const unavailable = await reportRateLimit.checkRateLimit(broken, { ip: "1.1.1.1", deviceId: "d1", limits });
+  assert.equal(unavailable.ok, false, "an unreachable counter store is not a free pass");
+  assert.equal(unavailable.unavailable, true);
+  assert.ok(unavailable.retryAfter > 0);
+  assert.equal((await reportRateLimit.checkRateLimit(broken, { ip: "1.1.1.1", deviceId: "d1", limits, failOpen: true })).ok, true, "usage tracking may still opt out");
   assert.equal(reportRateLimit.clientIp({ headers: { "X-Nf-Client-Connection-Ip": "9.9.9.9", "x-forwarded-for": "1.2.3.4" } }), "9.9.9.9");
   assert.equal(reportRateLimit.clientIp({ headers: { "x-forwarded-for": "1.2.3.4, 5.6.7.8" } }), "1.2.3.4");
   assert.equal(reportRateLimit.clientIp({}), "");
@@ -17988,6 +18284,28 @@ test("Report submission without a GitHub token keeps the configuration hint in t
   }
 });
 
+test("when the rate-limit store is down, both report endpoints answer a retryable 503 instead of letting reports through", async () => {
+  const reportEndpoint = require("../netlify/functions/community-report");
+  const base = memoryStore();
+  reportEndpoint.setStore({ ...base, get: base.get, put: async (key, value) => { if (key === "community-report-rate") throw new Error("down"); return base.put(key, value); }, delete: base.delete });
+  try {
+    const result = await reportEndpoint.handler({
+      httpMethod: "POST", headers: { "x-nf-client-connection-ip": "203.0.113.50" },
+      body: JSON.stringify({ id: "report-ratedown-1", deviceId: "device-ratedown-x", kind: "tree", target: "tree:5", status: "VERIFIED", targetLat: 51.64, targetLon: 0.01, lat: 51.64, lon: 0.01 }),
+    });
+    assert.equal(result.statusCode, 503);
+    assert.ok(Number(result.headers["Retry-After"]) > 0);
+    assert.equal(await base.get("reports/report-ratedown-1"), null, "nothing was recorded");
+  } finally { reportEndpoint.setStore(null); }
+  await withStubbedGithub(() => jsonResponse(201, { number: 1, html_url: "u" }), async (handler, calls) => {
+    require("../netlify/functions/report-missing-data").setRateLimitStore({ async get() { throw new Error("down"); }, async put() { throw new Error("down"); } });
+    const result = await handler(placeCheckEvent({ deviceId: "device-ratedown-aaaa", requestId: "req-ratedown", placeCheck: { status: "CLOSED", key: "place:id:1", name: "x" } }));
+    assert.equal(result.statusCode, 503);
+    assert.ok(Number(result.headers["Retry-After"]) > 0);
+    assert.equal(calls.filter((c) => c.method === "POST").length, 0, "no GitHub issue is filed");
+  });
+});
+
 test("one network cannot mint endless device ids to confirm its own reports: community reports are capped per address and site-wide", async () => {
   const reportEndpoint = require("../netlify/functions/community-report");
   const original = { ip: process.env.COMMUNITY_LIMIT_PER_IP, global: process.env.COMMUNITY_LIMIT_GLOBAL };
@@ -18111,6 +18429,32 @@ test("a tag photo a tree report keeps is stored in a private namespace, not besi
     reportEndpoint.setStore(null);
     photoStore.setPhotoStore(null);
   }
+});
+
+test("a report photo is stored without its EXIF location, JPEG and WebP alike, and the picture itself is untouched", () => {
+  const { parsePhoto } = require("../netlify/functions/lib/report-photo");
+  const seg = (marker, payload) => { const b = Buffer.alloc(4 + payload.length); b[0] = 0xff; b[1] = marker; b.writeUInt16BE(payload.length + 2, 2); payload.copy(b, 4); return b; };
+  const gpsExif = seg(0xe1, Buffer.from("Exif\0\0GPSLatitudeRef=N GPSLatitude=51.64 GPSLongitude=0.01"));
+  const xmp = seg(0xe1, Buffer.from("http://ns.adobe.com/xap/1.0/\0<x:xmpmeta>GPS</x:xmpmeta>"));
+  const jfif = seg(0xe0, Buffer.from("JFIF\0\x01\x01\0\0\x01\0\x01\0\0"));
+  const scan = Buffer.from([0xff, 0xda, 0x00, 0x04, 0x01, 0x02, 0x11, 0x22, 0x33, 0xff, 0xd9]);
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8]), jfif, gpsExif, xmp, scan]);
+  const parsed = parsePhoto({ contentType: "image/jpeg", dataUrl: `data:image/jpeg;base64,${jpeg.toString("base64")}` });
+  assert.ok(!parsed.bytes.includes("GPSLatitude"), "no GPS tags remain");
+  assert.ok(!parsed.bytes.includes("xmpmeta"), "no XMP remains");
+  assert.deepEqual(parsed.bytes, Buffer.concat([Buffer.from([0xff, 0xd8]), jfif, scan]), "everything but the metadata is kept");
+
+  const chunk = (tag, data) => { const h = Buffer.alloc(8); h.write(tag, 0, "latin1"); h.writeUInt32LE(data.length, 4); return Buffer.concat([h, data, data.length % 2 ? Buffer.alloc(1) : Buffer.alloc(0)]); };
+  const vp8x = chunk("VP8X", Buffer.from([0x0c, 0, 0, 0, 1, 0, 0, 1, 0, 0]));
+  const image = chunk("VP8 ", Buffer.from("pixels"));
+  const body = Buffer.concat([Buffer.from("WEBP"), vp8x, image, chunk("EXIF", Buffer.from("GPSLatitude=51.64 x")), chunk("XMP ", Buffer.from("<xmp>GPS</xmp>"))]);
+  const riff = Buffer.concat([Buffer.from("RIFF"), Buffer.alloc(4), body]);
+  riff.writeUInt32LE(body.length, 4);
+  const webp = parsePhoto({ contentType: "image/webp", dataUrl: `data:image/webp;base64,${riff.toString("base64")}` }).bytes;
+  assert.ok(!webp.includes("GPSLatitude") && !webp.includes("<xmp>"), "no metadata chunks remain");
+  assert.ok(webp.includes("pixels"), "the image data stays");
+  assert.equal(webp.readUInt32LE(4), webp.length - 8, "the RIFF size matches");
+  assert.equal(webp[20] & 0x0c, 0, "the header no longer claims EXIF or XMP");
 });
 
 test("the public photo address never serves a tag photo a tree report kept, even knowing its id", async () => {
@@ -18250,6 +18594,55 @@ test("deleting with the account removes every device on it and the account's rec
   assert.equal(again.reports, 0, "deleting twice is harmless");
 });
 
+test("an account deletion that fails part-way can be sent again and still reaches every device and merged login", async () => {
+  const store = await deletionFixture();
+  await store.put("accountalias/google-old", { to: "acct-a", at: 1 });
+  await store.put("accountalias/google-other", { to: "acct-z", at: 1 });
+  let failOnce = true;
+  const flaky = { ...store, get: store.get, put: store.put, list: store.list, delete: async (key) => {
+    if (failOnce && key === "mine/laptop-device-a2") { failOnce = false; throw new Error("blobs hiccup"); }
+    return store.delete(key);
+  } };
+  await assert.rejects(communityDelete.deleteCommunityData(flaky, { deviceId: "phone-device-a1", includeAccount: true }), /blobs hiccup/);
+  const retry = await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1", includeAccount: true });
+  assert.equal(retry.devices, 2, "the retry still finds the whole account");
+  assert.deepEqual(keysWith(store, "mine/"), ["mine/other-device-b1"]);
+  assert.deepEqual(keysWith(store, "devicelink/"), []);
+  assert.deepEqual(keysWith(store, "accountdevices/"), []);
+  assert.deepEqual(keysWith(store, "accountalias/"), ["accountalias/google-other"], "the merged login's alias goes, another account's stays");
+});
+
+test("an account deletion whose accountdevices delete fails can be sent again from the same device and clears the rest", async () => {
+  const store = await deletionFixture();
+  await store.put("accountalias/google-old", { to: "acct-a", at: 1 });
+  let failOnce = true;
+  const flaky = { ...store, get: store.get, put: store.put, list: store.list, delete: async (key) => {
+    if (failOnce && key.startsWith("accountdevices/acct-a/")) { failOnce = false; throw new Error("blobs hiccup"); }
+    return store.delete(key);
+  } };
+  await assert.rejects(communityDelete.deleteCommunityData(flaky, { deviceId: "phone-device-a1", includeAccount: true }), /blobs hiccup/);
+  await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1", includeAccount: true });
+  assert.deepEqual(keysWith(store, "devicelink/"), []);
+  assert.deepEqual(keysWith(store, "accountdevices/"), []);
+  assert.deepEqual(keysWith(store, "accountalias/"), [], "the merged login's alias is not left orphaned");
+});
+
+test("an account deletion that fails on another device's link can be sent again from the requesting device and removes every device link", async () => {
+  const store = await deletionFixture();
+  await store.put("accountalias/google-old", { to: "acct-a", at: 1 });
+  let failOnce = true;
+  const flaky = { ...store, get: store.get, put: store.put, list: store.list, delete: async (key) => {
+    if (failOnce && key === "accountdevices/acct-a/laptop-device-a2") { failOnce = false; throw new Error("blobs hiccup"); }
+    return store.delete(key);
+  } };
+  await assert.rejects(communityDelete.deleteCommunityData(flaky, { deviceId: "phone-device-a1", includeAccount: true }), /blobs hiccup/);
+  const retry = await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1", includeAccount: true });
+  assert.equal(retry.devices, 2, "the retry still reaches the account");
+  assert.deepEqual(keysWith(store, "devicelink/"), [], "no device link is left behind");
+  assert.deepEqual(keysWith(store, "accountdevices/"), []);
+  assert.deepEqual(keysWith(store, "accountalias/"), []);
+});
+
 test("public issues are redacted and closed only when an editor is supplied and asked for, and a failure is reported not hidden", async () => {
   const edits = [];
   const editor = async (number, changes) => { if (number === 42) throw new Error("boom"); edits.push({ number, changes }); };
@@ -18329,6 +18722,17 @@ test("the report downloads as CSV and GeoJSON, quoting what needs quoting", () =
   assert.ok(geo.features.some((f) => f.properties.section === "new_tree" && f.geometry.coordinates[0] === 0.03));
 });
 
+test("the CSV report neutralises spreadsheet formulas in text cells but keeps negative coordinates numeric", () => {
+  const state = reportSnapshot();
+  const report = communityReportData.buildReportData({ ...state, generatedAt: 1, reportCount: 6 }, { 77: { tagNumber: "=HYPERLINK(\"http://x\")", commonName: "+cmd", latinName: "@SUM(A1)" } }, "");
+  report.newTrees[0].lon = -0.03;
+  const lines = communityReportData.reportToCsv(report).trim().split("\r\n");
+  const questioned = lines.find((line) => line.startsWith("questioned,77"));
+  assert.ok(questioned.includes(`"'=HYPERLINK(""http://x"")"`), questioned);
+  assert.ok(questioned.includes(",'+cmd,'@SUM(A1)"), questioned);
+  assert.ok(lines.find((line) => line.startsWith("new_tree")).includes(",-0.03,"), "numeric coordinates stay numbers");
+});
+
 test("the report page escapes what it prints and explains an empty report", () => {
   const empty = communityReportData.buildReportData({ overlay: {}, conflictDetails: [], generatedAt: 1, reportCount: 0 }, {}, "");
   const html = communityReportData.renderReportHtml(empty);
@@ -18365,6 +18769,15 @@ test("every point value the Your Finds rows explain matches the server's configu
   for (const key of ["verifyConfirmed", "newTreeSecondFinder", "correction", "register", "fix", "placeConfirmed"]) {
     assert.equal(app.COMMUNITY_POINTS[key], communityPointsConfig.POINTS[key], key);
   }
+});
+
+test("an adventure check the server has not listed yet shows no point value, only that it is not known yet", () => {
+  const entry = { status: "VERIFIED", kind: "tree", adventure: true };
+  const unconfirmed = app.communityFindPoints(entry, "pending", false, false);
+  assert.equal(unconfirmed.total, null, "the device cannot tell +1 from +10 before the server answers");
+  assert.equal(app.communityFindChipHtml(unconfirmed).includes("+"), false, "the chip carries no number");
+  assert.equal(app.communityFindPoints(entry, "pending", true, false).total, 1, "listed and not paid: the verify point");
+  assert.equal(app.communityFindPoints(entry, "pending", false, true).total, 10, "paid wins");
 });
 
 test("a Your Finds row explains the points each kind of find earned and what can still arrive", () => {
@@ -19436,6 +19849,68 @@ test("while one account is switching to another, one person's face is never show
     assert.equal(hudFace(fx).src, HUD_FACE_B, "then B's face");
     assert.equal(fx.shown(), "3", "with B's own total");
   });
+});
+
+test("an overlay list requested while an account switch is still refreshing waits for the switch, and never files the old account's list", async () => {
+  await withPointsHud(async (fx) => {
+    const storage = app.localStorage;
+    hudRememberAccountA(storage);
+    fx.setOnline(true);
+    app.setCommunityIdentityForTests({ settled: true, confirmed: true });
+    let releaseMe;
+    const meHeld = new Promise((resolve) => { releaseMe = resolve; });
+    const listCalls = [];
+    let meSeen;
+    const meAsked = new Promise((resolve) => { meSeen = resolve; });
+    fx.useFetch(async (url) => {
+      if (url === "/api/auth/me") {
+        meSeen();
+        await meHeld;
+        return { ok: true, json: async () => ({ signedIn: true, account: "acct-b", name: "B", picture: HUD_FACE_B }) };
+      }
+      if (String(url).includes("list=1")) { listCalls.push(String(url)); return { ok: true, json: async () => ({ reports: [] }) }; }
+      return { ok: true, status: 200, json: async () => ({}) };
+    });
+    const refreshing = app.communityRefreshAccount();
+    const logging = communityGlobal("communityRefreshLog")();
+    // Every fetch here is a microtask-only mock, so a macrotask turn runs the log refresh as far as it can go
+    // while /api/auth/me is held. A request it was going to make anyway would already be in listCalls.
+    await meAsked;
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(listCalls, [], "no list request goes out while who is signed in is still being decided");
+    releaseMe();
+    await refreshing;
+    await logging;
+    assert.equal(listCalls.length, 1, "the list is requested once the switch is done");
+  });
+});
+
+test("a camera photo too big after the first resize is re-encoded upright, never sent as the original bytes", async () => {
+  // The server strips EXIF (including orientation) from whatever it receives, so original bytes of a phone JPEG
+  // could be stored sideways. The upright, redrawn picture is what must go out.
+  const prepare = communityGlobal("prepareReportPhoto");
+  const restore = [];
+  const swap = (name, value) => restore.push([name, app.swapGlobalFunction(name, value)]);
+  const realCreate = app.documentStub.createElement;
+  try {
+    const qualities = [];
+    swap("createImageBitmap", async () => ({ width: 4000, height: 3000, close() {} }));
+    swap("FileReader", class { readAsDataURL(blob) { this.result = `data:image/jpeg;redrawn-${blob.size}`; this.onload(); } });
+    app.documentStub.createElement = (tag) => {
+      const el = realCreate.call(app.documentStub, tag);
+      el.getContext = () => ({ drawImage() {} });
+      el.toBlob = (cb, type, quality) => { qualities.push(quality); cb({ size: qualities.length === 1 ? 4 * 1024 * 1024 : 1024 * 1024 }); };
+      return el;
+    };
+    const original = { type: "image/jpeg", size: 2 * 1024 * 1024, name: "IMG_0001.jpg" };
+    const photo = await prepare(original);
+    assert.equal(photo.contentType, "image/jpeg");
+    assert.equal(photo.dataUrl, `data:image/jpeg;redrawn-${1024 * 1024}`, "the redrawn picture is sent, not the original file");
+    assert.ok(qualities.length >= 2 && qualities[1] < qualities[0], "it tried again smaller");
+  } finally {
+    app.documentStub.createElement = realCreate;
+    for (const [name, fn] of restore.reverse()) app.swapGlobalFunction(name, fn);
+  }
 });
 
 // A controllable network for the account calls: /api/auth/me waits until the test answers it, and the device link
@@ -21029,6 +21504,26 @@ test("footprints are the hull projected through the active tilt, and still conta
     const flat = plain.find(f => f.marker === marker).points;
     assert.deepEqual(points.map(p => [p.x, p.y]), flat.map(p => { const q = project(p); return [q.x, q.y]; }));
     for (const item of marker.items) assert.ok(footprintContains(points, project(item.point)));
+  }
+});
+
+test("footprint hulls keep the tilt projection while the heading eases", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.compassHeading = 90;
+  app.state.selected = null;
+  app.state.tiltBetaSmoothed = 30;
+  assert.equal(app.tiltActive(), true);
+  const probe = { x: 300, y: 100 };
+  const settled = app.footprintProjection(app.worldToScreen, true).project(probe);
+  assert.notDeepEqual(settled, probe, "tilt moves the point once the heading has settled");
+  app.state.headingUpEntryAnim = { startedAt: 0, duration: 450 };
+  try {
+    const easing = app.footprintProjection(app.worldToScreen, true).project(probe);
+    assert.deepEqual(easing, settled, "the hull is still tilted while the heading eases");
+  } finally {
+    app.state.headingUpEntryAnim = null;
+    app.state.tiltBetaSmoothed = 0;
   }
 });
 

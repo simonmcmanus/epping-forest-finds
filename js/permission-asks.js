@@ -100,11 +100,32 @@ function floatConsentPrompts() {
 
 // The first-run ask has ended (answered, declined or dismissed): a beta welcome held back until now may show.
 function betaWelcomeAfterFirstRun() {
-  if (typeof betaWelcomeMaybeShow === "function") betaWelcomeMaybeShow().catch((error) => console.error(error));
+  if (typeof betaWelcomeAfterOnboarding === "function") betaWelcomeAfterOnboarding().catch((error) => console.error(error));
+}
+
+// The sheet height the Nearby fit solves against: what it settles at, not what a running height
+// transition has reached so far.
+function settledNearbySheetHeight() {
+  return typeof settledExpandedInspectorRect === "function" && els.inspector ? settledExpandedInspectorRect().height : 0;
+}
+
+// While the first-run card (or its OK notice) is up, the Nearby sheet on a phone is shorter
+// (css/map-ui.css), and the rings were fitted to that. Once the sheet has grown back, fit them again for
+// its new height as one eased move, as any other change of the room the map has is handled. A map the
+// reader has panned, a minimised sheet and a place or screen that owns the camera are left alone.
+function refitNearbyIfSheetHeightChanged(heightBefore) {
+  if (!els.inspector || state.freePan || els.inspector.classList.contains("minimized")) return;
+  if (typeof isOverviewScreenActive !== "function" || !isOverviewScreenActive()) return;
+  if (Math.abs(settledNearbySheetHeight() - heightBefore) < 1) return;
+  ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS });
 }
 
 function hideNoticeCard(banner, { collapse = false } = {}) {
   let finished = false;
+  // Only the floating first-run card shortens the sheet, and only while it is not the small map-setup hint.
+  const sheetHeightWithCard = banner === els.consentBanner && !banner.classList.contains("onboarding-invite")
+    ? settledNearbySheetHeight()
+    : null;
   let hideTimer = null;
   let collapseTimer = null;
   const finish = () => {
@@ -116,6 +137,12 @@ function hideNoticeCard(banner, { collapse = false } = {}) {
     banner.hidden = true;
     banner.classList.remove("fading-out", "onboarding-collapsing", "onboarding-collapsed");
     banner.style.removeProperty("--consent-banner-height");
+    if (sheetHeightWithCard !== null) {
+      // A location request still out frames the map for the grown sheet when it lands; only a refusal
+      // refits (explainRefusedLocationRequest), so a granted fix is one eased move, not two.
+      if (locationRequestPending) pendingSheetHeightWithCard = sheetHeightWithCard;
+      else refitNearbyIfSheetHeightChanged(sheetHeightWithCard);
+    }
   };
   const onTransitionEnd = (event) => {
     if (event.target !== banner) return;
@@ -206,6 +233,7 @@ const HIGH_BEACH_NOTICE_MS = 60_000;
 // card and a stale "OK" cannot answer a question that is no longer on screen.
 let consentCardTeardown = null;
 function tearDownConsentCard() {
+  pendingSheetHeightWithCard = null;
   const teardown = consentCardTeardown;
   consentCardTeardown = null;
   if (teardown) teardown();
@@ -265,7 +293,15 @@ function isMapSetupCardShowing() {
   return Boolean(card && !card.hidden && card.classList.contains("onboarding-invite") && els.consentBannerText);
 }
 let locationRequestRefusal = null; // "denied" | "failed" | null
+// The sheet height while the first-run card was still asking, kept when the card moved on to the map-setup
+// hint with a location request outstanding: a refusal then refits for the grown sheet.
+let pendingSheetHeightWithCard = null;
+function clearPendingSheetHeightWithCard() {
+  pendingSheetHeightWithCard = null;
+}
 function explainRefusedLocationRequest({ denied }) {
+  const heightWithCard = pendingSheetHeightWithCard;
+  pendingSheetHeightWithCard = null;
   locationRequestRefusal = denied ? "denied" : "failed";
   syncSettingsLocationRow();
   // Settings shows the reason in its own row, so the floating card stays out of its way.
@@ -276,6 +312,7 @@ function explainRefusedLocationRequest({ denied }) {
   if (isMapSetupCardShowing()) {
     const reason = denied ? `${locationBlockedMessage()} The map stays on High Beach.` : LOCATION_FAILED_MESSAGE;
     els.consentBannerText.textContent = `${reason} ${MAP_SETUP_HINT_TEXT}`;
+    if (heightWithCard !== null) refitNearbyIfSheetHeightChanged(heightWithCard);
     return;
   }
   if (denied) {
@@ -342,10 +379,11 @@ function showMotionPrompt() {
 // optional guided map setup in the same slot. Landing-page arrivals use the same combined action
 // whenever both choices are still unanswered. On iOS the compass is asked from the same location
 // tap (locateUser), because only a user gesture can ask for it.
-function showConsentBanner({ askLocation = false, askAnalytics = false, offerOnboarding = false } = {}) {
+function showConsentBanner({ askLocation = false, askAnalytics = false, offerOnboarding = false, locationBlocked = false } = {}) {
   const banner = els.consentBanner;
   if (!banner || (!askLocation && !askAnalytics && !offerOnboarding)) return false;
   tearDownConsentCard();
+  pendingSheetHeightWithCard = null;
   let stage = askLocation && askAnalytics ? "permissions" : askLocation ? "location" : askAnalytics ? "analytics" : "onboarding";
   let onboardingAttentionTimer = null;
   let onboardingAttentionFallbackTimer = null;
@@ -374,9 +412,9 @@ function showConsentBanner({ askLocation = false, askAnalytics = false, offerOnb
     if (els.consentBannerTitle) els.consentBannerTitle.textContent = "Allow location & cookies";
     if (els.consentBannerText) {
       const motionClause = compassPermissionCanBeRequested() && state.compassPermission === "unknown"
-        ? " On iPhone you will also be asked for motion access, which turns on the compass."
+        ? " iPhone also asks for motion access (compass)."
         : "";
-      els.consentBannerText.innerHTML = `Shows nearby finds, how far away they are and which way to walk, and helps us understand how people use this site — enabling covers both.${motionClause} <a href="/terms.html" target="_blank" rel="noopener">Privacy Policy</a>`;
+      els.consentBannerText.innerHTML = `Until you answer, the map and distances are measured from High Beach, not from you. Enabling centres the map on you and shares anonymous usage data (cookies).${motionClause} <a href="/terms.html" target="_blank" rel="noopener">Privacy Policy</a>`;
     }
     if (els.consentBannerDecline) {
       els.consentBannerDecline.textContent = "Not now";
@@ -417,7 +455,10 @@ function showConsentBanner({ askLocation = false, askAnalytics = false, offerOnb
     els.filterToggle?.classList.remove("filter-toggle-guidance");
     if (els.consentBannerTitle) els.consentBannerTitle.textContent = "Help improve the map?";
     if (els.consentBannerText) {
-      els.consentBannerText.innerHTML = `Share anonymous usage data — which screens you use and where you are while the app is open — and allow Google Analytics cookies. It is never sold or used for advertising. <a href="/terms.html" target="_blank" rel="noopener">Privacy Policy</a>`;
+      // Location is refused below the app, so this card is the only one on screen: it also says why the
+      // map is on High Beach and where to change that, in the same words the other blocked notices use.
+      const blockedClause = locationBlocked ? `${locationBlockedMessage()} Until then the map is on High Beach. ` : "";
+      els.consentBannerText.innerHTML = `${escapeHtml(blockedClause)}Share anonymous usage data — which screens you use and where you are while the app is open — and allow Google Analytics cookies. It is never sold or used for advertising. <a href="/terms.html" target="_blank" rel="noopener">Privacy Policy</a>`;
     }
     if (els.consentBannerDecline) {
       els.consentBannerDecline.textContent = "No thanks";
@@ -475,8 +516,13 @@ function showConsentBanner({ askLocation = false, askAnalytics = false, offerOnb
   function advance() {
     if (offerOnboarding && (stage === "permissions" || stage === "location" || stage === "analytics")
       && !state.searchScreenOpen) {
+      const sheetHeightWithCard = settledNearbySheetHeight();
       stage = "onboarding";
       renderOnboardingStage();
+      // The small map-setup hint lets the sheet grow. A location request still out will recentre the map
+      // for the grown sheet when it lands, and a refusal refits (explainRefusedLocationRequest).
+      if (!locationRequestPending) refitNearbyIfSheetHeightChanged(sheetHeightWithCard);
+      else pendingSheetHeightWithCard = sheetHeightWithCard;
       return;
     }
     if (stage === "location" && askAnalytics && analyticsChoice() === "undecided") {

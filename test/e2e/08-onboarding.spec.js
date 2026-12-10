@@ -47,6 +47,25 @@ test.describe("Onboarding", () => {
       expect(await hintTop(), "the hint is not carried along with the list").toBe(before);
     });
 
+    test.describe("with location available", () => {
+      test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 10 }, permissions: ["geolocation"] });
+      test("accepting the first-visit card while Search is open does not show the Map setup hint over Search", async ({ page }) => {
+        await page.goto("/nearby");
+        await expect(page.locator("#consentBanner")).toBeVisible();
+        await page.locator("#searchToggle").click();
+        await expect(page.locator("#mapSearchInput")).toBeVisible();
+        await page.locator("#consentBannerAccept").click();
+        // Wait for the settled post-accept state (the ask answered, the location fix in, the card's
+        // accept button gone) so the negative checks below cannot pass before the hint would be drawn.
+        await expect.poll(() => page.evaluate(() => state.userLocation && !state.userLocation.isDefault)).toBe(true);
+        await expect(page.locator("#consentBannerAccept")).toBeHidden();
+        // The Map setup hint must not appear while Search is the screen.
+        await expect(page.locator("#consentBannerMapSetupArrow")).toBeHidden();
+        await expect(page.locator("#consentBanner")).not.toContainText("layers button");
+        await expect(page.locator("#mapSearchInput")).toBeVisible();
+      });
+    });
+
     test("the first-run invite points to persistent map setup and fades after a pause", async ({ page }) => {
       await page.goto("/nearby");
       await page.locator("#consentBannerAccept").click();
@@ -324,5 +343,31 @@ test.describe("Onboarding", () => {
       await expect(page.locator("#consentBanner")).toBeHidden();
       await expect(page.locator("#consentBannerTitle")).not.toHaveText("Choose what you see");
     });
+  });
+});
+
+test.describe("Onboarding on a touch laptop-sized screen", () => {
+  test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1280, height: 720 }, hasTouch: true, isMobile: true });
+
+  test("opening Map setup and moving between its steps does not scroll the app shell", async ({ page }) => {
+    await mockCowApi(page);
+    await page.goto("/nearby");
+    await page.locator("#consentBannerDecline").click();
+    // Open a place from Search and come back, so the sheet has been on a detail screen first.
+    await page.locator("#searchToggle").click();
+    await page.locator("#mapSearchInput").fill("oak");
+    await page.locator("#mapSearchResults button, #mapSearchResults a").first().click();
+    await page.locator("#inspectorBack").click();
+    await page.locator("#nearbyToggle").click();
+    await page.locator("#filterToggle").click();
+    const dialog = page.getByRole("dialog", { name: "Set up Epping Forest Finds" });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "Review each category" }).click();
+    await expect(dialog.locator(".onboarding-chip").first()).toBeVisible();
+    // Nothing outside the dialog's own scroller (the page, body, app shell, map stage, sheet) has moved.
+    const scrolled = await page.evaluate(() => [...document.querySelectorAll("html, body, body *")]
+      .filter((el) => !el.closest("#onboardingOverlay") && (el.scrollTop > 0 || el.scrollLeft > 0))
+      .map((el) => el.id || el.className || el.tagName));
+    expect(scrolled).toEqual([]);
   });
 });

@@ -1214,6 +1214,8 @@ test.describe("Earning points", () => {
     server.onReport = () => { server.score = scoreOf(7, { generatedAt: Date.now() + 60_000 }); };
     const verify = await readyToVerify(page);
     await context.setOffline(true);
+    // The page learns it is offline a moment after the browser does; a check made before then would be sent at once.
+    await page.waitForFunction(() => navigator.onLine === false);
     await verify.click();
     const rec = await celebrationFinished(page);
     expect(rec.sawChip).toBe(true);
@@ -1239,6 +1241,8 @@ test.describe("Earning points", () => {
     const server = await openApp(page, { path: TREE_PATH, points: 6 });
     const verify = await readyToVerify(page);
     await context.setOffline(true);
+    // The page learns it is offline a moment after the browser does; a check made before then would be sent at once.
+    await page.waitForFunction(() => navigator.onLine === false);
     await verify.click();
     await celebrationFinished(page);
     await expectPoints(page, "7", "7 stars");
@@ -1336,7 +1340,7 @@ test.describe("Earning points", () => {
         await watchPoints(page);
         const server = await openApp(page, { path: TREE_PATH, points: 7 });
         await openCheck(page);
-        await expect(page.locator(".community-range")).toContainText("You're more than 10 m away");
+        await expect(page.locator(".community-quiet-toggle [data-community-sub] .community-sub-line").nth(1)).toHaveText("Walk within 10 m to verify");
         await page.click(VERIFY);
         await expect(page.locator("#inspectorBody .tree-detail")).toHaveCount(0);
         await expect.poll(() => server.posted.length).toBe(1);

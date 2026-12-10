@@ -28,26 +28,28 @@ test('review shows added screenshots, final differences and failed captures with
       { name: 'search-expected.png', file: 'before.png' },
       { name: 'search-diff.png', file: 'diff.png' },
     ] },
-    { name: 'setup timed out', status: 'failed', images: [] },
+    { name: 'setup timed out', status: 'failed', error: 'Test timeout of 30000ms exceeded.', images: [] },
     { name: 'map', status: 'passed', flaky: true, images: [] },
   ], [{ name: 'new-screen-mobile-linux.png', file: 'new.png' }]);
   manifest(root, 'desktop', [{ name: 'search', status: 'passed', images: [] }]);
   const output = path.join(root, 'published');
   const section = render(root, output, options);
   assert.match(section, /tested-sha/);
-  assert.match(section, /1 changed · 1 added screenshots · 1 flaky · 1 failed captures/);
-  assert.match(section, /new-screen-mobile-linux.png/);
-  assert.match(section, /Capture failed/);
-  assert.match(section, /Before/);
-  assert.match(section, /<summary>Pixel diffs/);
-  assert.match(section, /\*\*desktop:\*\* 1 passed/);
+  assert.match(section, /\*\*mobile:\*\* 1 changed · 0 unchanged · 1 flaky · 1 could not be compared · 1 new · 0 skipped/);
+  assert.match(section, /new-screen-mobile-linux.png — new screen/);
+  assert.match(section, /setup timed out/);
+  assert.match(section, /Test timeout of 30000ms exceeded\./, 'a capture failure says why it could not be compared');
+  assert.match(section, /<th width="33%">Before<\/th><th width="33%">After<\/th><th width="33%">Diff<\/th>/);
+  assert.match(section, /alt="Diff"/, 'the pixel diff sits beside its screen rather than in a collapsed block');
+  assert.doesNotMatch(section, /<summary>Pixel diffs/);
+  assert.match(section, /\*\*desktop:\*\* 0 changed · 1 unchanged · 0 flaky · 0 could not be compared · 0 new · 0 skipped/);
   assert.equal(fs.readdirSync(output).length, 4);
   assert.deepEqual(fs.readdirSync(output).map((file) => fs.readFileSync(path.join(output, file), 'utf8')).sort(), ['actual.png', 'before.png', 'diff.png', 'new.png']);
 });
 
 // These assertions exercise the generated GitHub publication contract, not renderer source.
 function comparisonRows(section) {
-  return [...section.matchAll(/<tr><th colspan="2" align="left">([^<]*)<\/th><\/tr>\s*<tr>(.*?)<\/tr>/gs)]
+  return [...section.matchAll(/<tr><th colspan="3" align="left">([^<]*)<\/th><\/tr>\s*<tr>(.*?)<\/tr>/gs)]
     .map((match) => ({ label: match[1], cells: [...match[2].matchAll(/<td([^>]*)>(.*?)<\/td>/gs)] }));
 }
 
@@ -55,11 +57,12 @@ test('changed and added screenshots publish equally sized top-aligned linked com
   const root = fixture(t);
   for (const project of ['mobile', 'desktop']) {
     manifest(root, project, [
-      { name: 'search', status: 'failed', images: [
+      { name: 'search', status: 'failed', diffRatio: 0.01, images: [
         { name: 'search-actual.png', file: 'actual.png' },
         { name: 'search-expected.png', file: 'before.png' },
+        { name: 'search-diff.png', file: 'diff.png' },
       ] },
-      { name: 'missing baseline', status: 'failed', images: [
+      { name: 'missing baseline', status: 'failed', diffRatio: 0.2, images: [
         { name: 'missing-actual.png', file: 'missing.png' },
       ] },
       { name: 'failed capture', status: 'failed', images: [] },
@@ -68,31 +71,31 @@ test('changed and added screenshots publish equally sized top-aligned linked com
   const output = path.join(root, 'published');
   const rows = comparisonRows(render(root, output, options));
   assert.deepEqual(rows.map((row) => row.label), [
-    'search', 'missing', 'failed capture', 'added-mobile-linux.png',
-    'search', 'missing', 'failed capture', 'added-desktop-linux.png',
-  ], 'screen labels have their own rows, separate from the image columns');
+    'missing — 20.00% of pixels changed', 'search — 1.00% of pixels changed', 'failed capture', 'added-mobile-linux.png — new screen',
+    'missing — 20.00% of pixels changed', 'search — 1.00% of pixels changed', 'failed capture', 'added-desktop-linux.png — new screen',
+  ], 'screen labels have their own rows, largest change first, separate from the image columns');
   let thumbnails = 0;
   for (const row of rows) {
-    assert.equal(row.cells.length, 2);
+    assert.equal(row.cells.length, row.label === 'failed capture' ? 1 : 3);
     for (const cell of row.cells) {
-      assert.match(cell[1], /\bvalign="top"/);
-      assert.match(cell[1], /\bwidth="50%"/);
+      assert.match(cell[1], /\bvalign="top"|\bcolspan="3"/);
+      if (row.cells.length === 3) assert.match(cell[1], /\bwidth="33%"/);
       for (const image of cell[2].matchAll(/<a href="([^"]*)"><img ([^>]+)><\/a>/g)) {
         thumbnails++;
         const attributes = Object.fromEntries([...image[2].matchAll(/([a-z]+)="([^"]*)"/g)].map((attribute) => [attribute[1], attribute[2]]));
-        assert.equal(attributes.width, '360');
+        assert.equal(attributes.width, '280');
         assert.equal(attributes.height, undefined, 'height remains intrinsic to preserve the aspect ratio');
         assert.equal(attributes.src, image[1], 'thumbnail opens the same full-resolution image');
-        assert.match(attributes.alt, /^(Before|After)$/);
+        assert.match(attributes.alt, /^(Before|After|Diff)$/);
         assert.match(image[1], /^https:\/\/raw\.githubusercontent\.com\/owner\/repo\/__VISUAL_SHA__\/pr-[^/]+\/(mobile|desktop)-\d+\.png$/);
         const file = image[1].split('/').pop();
         assert.ok(fs.existsSync(path.join(output, file)), 'linked image is published');
       }
     }
   }
-  assert.equal(thumbnails, 8, 'before, after, missing-baseline actual, and added images for each device');
-  assert.match(rows[1].cells[0][2], /Baseline unavailable/);
-  assert.match(rows[2].cells[0][2], /Capture failed/);
+  assert.equal(thumbnails, 10, 'before, after and diff, missing-baseline actual, and added images for each device');
+  assert.match(rows[0].cells[0][2], /Baseline unavailable/);
+  assert.match(rows[2].cells[0][2], /no reason recorded/);
   assert.match(rows[3].cells[0][2], /Added/);
 });
 
@@ -110,12 +113,15 @@ test('HTML publication treats entity syntax and quotes in labels and capture err
   const data = JSON.parse(fs.readFileSync(manifestPath));
   data.errors = [untrusted];
   fs.writeFileSync(manifestPath, JSON.stringify(data));
-  const rows = comparisonRows(render(root, path.join(root, 'published'), options));
+  const section = render(root, path.join(root, 'published'), options);
+  const rows = comparisonRows(section);
   const escaped = '&amp;lt;img src=x onerror=&quot;alert(&#39;x&#39;)&quot;&amp;gt; ＠someone';
-  assert.equal(rows.length, 4);
-  assert.equal(rows[0].label, 'Capture setup');
-  assert.equal(rows[0].cells[0][2], `<strong>Failed:</strong> ${escaped}`);
-  assert.deepEqual(rows.slice(1).map((row) => row.label), [escaped, escaped, escaped]);
+  assert.equal(rows.length, 3);
+  assert.deepEqual(rows.map((row) => row.label), [
+    `${escaped} — size of change not recorded`, escaped, `${escaped} — new screen`,
+  ]);
+  assert.ok(section.includes(`<tr><td colspan="3">${escaped}</td></tr>`), 'the capture setup error is literal text');
+  assert.equal(section.split(untrusted).length, 1, 'the raw untrusted text never appears unescaped');
 });
 
 test('missing or invalid artifacts explicitly replace results with unavailable evidence', (t) => {
@@ -288,9 +294,8 @@ test('reporter retains final retry outcome and images without collisions, and in
   assert.deepEqual(report.added.map((item) => item.name), ['added-mobile-linux.png']);
   const published = path.join(root, 'published');
   const section = render(root, published, options);
-  assert.match(section, /1 flaky/);
+  assert.match(section, /2 changed · 0 unchanged · 1 flaky · 1 could not be compared · 1 new/);
   assert.match(section, /web server exited unexpectedly/);
-  assert.match(section, /1 failed captures/);
   const contents = fs.readdirSync(published).map((file) => fs.readFileSync(path.join(published, file), 'utf8')).sort();
   assert.deepEqual(contents, ['another screen', 'final attempt', 'new image']);
 });
