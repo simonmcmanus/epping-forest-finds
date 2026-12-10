@@ -1852,6 +1852,7 @@ textarea.report-textarea {
   width: max(28px, 1.75rem);
   height: max(28px, 1.75rem);
   margin: 0 -4px 0 0;
+  z-index: 1;
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -1873,9 +1874,6 @@ textarea.report-textarea {
   display: flex;
   flex-wrap: wrap;
   gap: 12px 6px;
-  /* The first row's chips reach 6px up and the close button's hit area 8px down past its circle: this keeps the two
-     from overlapping where a chip sits under the close button. */
-  padding-top: 10px;
 }
 
 .rail-chip {

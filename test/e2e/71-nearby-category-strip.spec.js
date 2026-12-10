@@ -347,6 +347,23 @@ test.describe("Nearby category strip", () => {
     });
     expect(Math.abs(m.top - m.right), "even from the top and the right").toBeLessThanOrEqual(3);
     expect(m.hit, "a point just beyond the circle in every direction still hits the button").toBe(true);
+    const box = await page.evaluate(() => {
+      const x = document.querySelector("#inspectorBody .rail-peek-x");
+      const r = x.getBoundingClientRect();
+      const cx = r.left + r.width / 2;
+      const cy = r.top + r.height / 2;
+      const hits = (px, py) => { const e = document.elementFromPoint(px, py); return Boolean(e && e.closest(".rail-peek-x")); };
+      // The whole 44px box: corners just inside and the middle of each side.
+      const half = 22 - 1;
+      return [[-half, -half], [half, -half], [-half, half], [half, half], [0, half], [0, -half], [half, 0], [-half, 0]].map(([dx, dy]) => hits(cx + dx, cy + dy));
+    });
+    expect(box.every(Boolean), "every point of the close button's hit box hits it, even where a chip sits under it").toBe(true);
+    const chip0 = await page.evaluate(() => {
+      const c = document.querySelector("#inspectorBody .rail-chip").getBoundingClientRect();
+      const at = (px, py) => { const e = document.elementFromPoint(px, py); return Boolean(e && e.closest(".rail-chip")); };
+      return [at(c.left + c.width / 2, c.top + c.height / 2), at(c.left + 3, c.top + c.height / 2), at(c.right - 3, c.top + c.height / 2)];
+    });
+    expect(chip0.every(Boolean), "a chip is still hit at its centre and edges").toBe(true);
   });
 
   test("the count badge and the close button's cross grow with the text instead of clipping", async ({ page }) => {
