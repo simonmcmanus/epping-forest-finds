@@ -178,6 +178,16 @@ function highValueGold() {
   _highValueGold = { ring, ringStyle: `rgba(${ring}, 0.7)`, halo: read("--c-reward-halo-rgb", "240, 184, 58") };
   return _highValueGold;
 }
+// The quiet "community confirmed" cue on a tree pin: a thin, static, muted green rim, the same stroke technique as the
+// gold rim but no halo. --verified-green is rgb(var(--tile-accent-rgb)); the rgb is read once, with a fallback.
+let _confirmedRing = null;
+function confirmedRingStyle() {
+  if (_confirmedRing) return _confirmedRing;
+  let rgb = "";
+  try { rgb = getComputedStyle(document.documentElement).getPropertyValue("--tile-accent-rgb").trim(); } catch {}
+  _confirmedRing = `rgba(${rgb || "46, 125, 50"}, 0.5)`;
+  return _confirmedRing;
+}
 const HIGH_VALUE_GLOW_REACH = 2.0;      // halo radius, in pin-head radii (R)
 const HIGH_VALUE_GLOW_SPRITE_PX = 128;
 let _highValueGlowSprite;
@@ -230,7 +240,14 @@ function drawMapPinShape(ctx, x, y, size, highValue = false) {
   const cx = x;
   const cy = y - R - pH;
   roundedPinPath(ctx, x, y, x - R * 1.2, cy - R, R * 2.4, R * 2, R * 0.65, R * 0.3);
-  if (highValue) drawHighValuePinGlow(ctx, cx, cy, R, size);
+  if (highValue === "confirmed") {
+    const join = ctx.lineJoin;
+    ctx.strokeStyle = confirmedRingStyle();
+    ctx.lineWidth = Math.max(1.25, size * 0.05);
+    ctx.lineJoin = "round";
+    ctx.stroke();
+    ctx.lineJoin = join;
+  } else if (highValue) drawHighValuePinGlow(ctx, cx, cy, R, size);
   ctx.fillStyle = "white";
   ctx.fill();
   ctx.strokeStyle = "rgba(0,0,0,0.25)";
@@ -3138,7 +3155,8 @@ function clusterHasHighValueTree(marker) {
 function drawItemPin(ctx, type, item, x, y, size) {
   // Only a lone tree pin carries the high-value cue (never a cluster badge or another kind of pin).
   if (type === "tree") {
-    const highValue = typeof communityTreeHighValue === "function" && Boolean(communityTreeHighValue(item));
+    let highValue = typeof communityTreeHighValue === "function" && Boolean(communityTreeHighValue(item));
+    if (!highValue && typeof communityTreeConfirmed === "function" && communityTreeConfirmed(item)) highValue = "confirmed";
     return drawPngMapIcon(ctx, clusterTreeIconSrc([item]), x, y, size, null, highValue);
   }
   if (type === "landmark") return drawLandmarkIcon(ctx, item, x, y, size);
@@ -4094,7 +4112,8 @@ function drawSelectedOverlay(ctx, toScreen) {
       const selectedTree = state.selected.item;
       const selectedTreeSrc = treeSpeciesIconPath(selectedTree.commonName, selectedTree.latinName) || iconPath("tree");
       // The tree being opened or headed to keeps its gold ring and glow while it is still worth checking.
-      const highValue = typeof communitySelectedTreeHighValue === "function" && Boolean(communitySelectedTreeHighValue(selectedTree));
+      let highValue = typeof communitySelectedTreeHighValue === "function" && Boolean(communitySelectedTreeHighValue(selectedTree));
+      if (!highValue && typeof communityTreeConfirmed === "function" && communityTreeConfirmed(selectedTree, true)) highValue = "confirmed";
       drawDestinationIcon(ctx, selectedTreeSrc, point.x, point.y, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale, highValue);
     }
     ctx.restore();
