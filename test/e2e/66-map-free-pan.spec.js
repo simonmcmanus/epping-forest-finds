@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForFrames, waitForUiToSettle, settleMapIconsAndDraw, tapCanvasPoint, FIXTURE_TREE } = require("./helpers");
+const { openNearby, skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForFrames, waitForUiToSettle, settleMapIconsAndDraw, tapCanvasPoint, FIXTURE_TREE } = require("./helpers");
 
 // Free pan: on the Nearby map, a drag moves the map and it stays where the finger left it (no
 // easing home). A recentre button appears for the way back, the pins are paused while the map is
@@ -12,31 +12,6 @@ const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForFrames, waitForUiT
 const FOREST_LOCATION = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
 
 test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
-
-async function openNearby(page, { headingUp = false } = {}) {
-  await skipOnboarding(page);
-  await mockCowApi(page);
-  await gotoAndWaitForMap(page, "/nearby", { suppressAdventure: true });
-  await expect(page.locator("[data-load-step='location']")).toHaveClass(/done/);
-  if (headingUp) {
-    await page.evaluate(() => {
-      state.compassHeading = 90;
-      state.compassHeadingTarget = 90;
-      state.compassLastEventAt = performance.now();
-      alignHeadingUpNavigationViewport({ force: true });
-    });
-    await waitForFrames(page, 3);
-  }
-  await waitForUiToSettle(page);
-  await page.evaluate(() => {
-    // The first-location prompts are not what these journeys are about, and can sit over the map.
-    for (const id of ["adventureBanner", "compassCalibrationBanner", "locationInviteBanner", "consentBanner"]) {
-      const el = document.getElementById(id);
-      if (el && !el.hidden) el.hidden = true;
-    }
-  });
-  return page.locator("#mapCanvas").boundingBox();
-}
 
 const userOnScreen = (page) => page.evaluate(() => {
   const p = worldToScreen(state.userLocation.point);
@@ -206,6 +181,10 @@ test.describe("Free pan, pins and the Nearby view", () => {
   });
 
   test("free pan leaves the walking ring, the Nearby list and the URL alone", async ({ page }) => {
+    // The "Not checked yet" cue is held back for a brand-new walker, so this walker starts with a star.
+    await page.addInitScript(() => {
+      if (!localStorage.getItem("ff-community-score-v1")) { localStorage.setItem("ff-community-score-v1", JSON.stringify({ points: 1, verified: 1, confirmed: 0, generatedAt: 1 })); localStorage.setItem("ff-community-score-at-v1", String(Date.now())); }
+    });
     const box = await openNearby(page);
     const read = () => page.evaluate(() => ({
       minutes: state.walkingDistanceMinutes,
@@ -2685,5 +2664,42 @@ test.describe("Free pan on a selected place", () => {
     await waitForFrames(page, 3);
     expect(apart(await placeOnScreen(page), released), "a fresh drag pans the map").toBeGreaterThan(30);
     expect(await page.evaluate(() => ({ free: state.freePan, type: state.selected?.type }))).toEqual({ free: true, type: "tree" });
+  });
+});
+
+// A settled free pan's pins are cached against the scan area. A tilted scan that reaches the same metres as a
+// flat one (the area is rounded and the tilt eases) must still rebuild the pins, so the key carries the tilt.
+test.describe("Free pan, tilted: the pins follow a rescan", () => {
+  test("a rescan at a new tilt over the same ground rebuilds the pins", async ({ page }) => {
+    const box = await openNearby(page);
+    await page.evaluate(() => { state.map3dEnabled = true; });
+    await dragMap(page, box, -100, 30);
+    await waitForPanSettled(page);
+    // Hold the scan to one fixed area so only the tilt can tell the two scans apart.
+    await page.evaluate(() => {
+      const fixed = { latitude: 51.665, longitude: 0.045, metres: 800 };
+      window.panReachFromViewport = () => ({ ...fixed });
+      settlePan();
+    });
+    const flatKey = await reachKey(page);
+    await page.evaluate(() => {
+      state.tiltBetaSmoothed = state.tiltBetaTarget = 65;
+      _tiltProjectionCache = undefined;
+      settlePan();
+    });
+    expect(await page.evaluate(() => tiltActive())).toBe(true);
+    expect(await reachKey(page), "the tilted scan is a different scan").not.toBe(flatKey);
+  });
+});
+
+test.describe("Free pan, screen states", () => {
+  test("snapshot: nearby map panned away, heading-up", async ({ page }) => {
+    const box = await openNearby(page, { headingUp: true });
+    await dragMap(page, box, 150, 100);
+    await expect(page.getByRole("button", { name: "Recentre map" })).toBeVisible();
+    await waitForPanSettled(page);
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("nearby-map-panned-heading-up.png", { fullPage: false });
   });
 });

@@ -3,13 +3,7 @@
  * edition first. See spec/spec-weekly-report.md.
  */
 
-const path = require("node:path");
 const { test, expect } = require("@playwright/test");
-
-// beforeAll rewrites generated pages on disk; keep this file in one worker so no other worker
-// reads a page mid-rewrite (the config is otherwise fullyParallel).
-test.describe.configure({ mode: "default" });
-const { generate } = require("../../scripts/generate-reports-index.js");
 
 for (const width of [390, 1280]) {
   test(`individual editions lead with their date and a small cattle photograph at ${width}px`, async ({ page }) => {
@@ -30,12 +24,7 @@ for (const width of [390, 1280]) {
 }
 
 test.describe("the Ledger listing", () => {
-  // reports/index.html is a build output (gitignored, written by `npm run
-  // build`), and CI's e2e job does not build. Generate it the way the build
-  // does, so these specs test the current generator rather than a stale file.
-  test.beforeAll(() => {
-    generate(path.join(__dirname, "..", "..", "reports"));
-  });
+  // reports/index.html is gitignored build output, written once by global-setup.js.
 
   test("lists every edition newest first, under the homepage's header and forest photograph", async ({ page }) => {
     await page.goto("/reports/");

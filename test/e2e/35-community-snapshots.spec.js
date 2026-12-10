@@ -62,6 +62,51 @@ test.describe("Community screen snapshots", () => {
     await expect(page).toHaveScreenshot("community-signed-out.png", { fullPage: false });
   });
 
+  test("signed out, signing in is the filled primary button and backing up with a code is a plain, borderless disclosure", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await mockCommunity(page, { me: { signedIn: false } });
+    await setup(page, "/community");
+    const signIn = page.getByRole("link", { name: "Sign in to take your stars with you" });
+    const backup = page.locator(".community-recover summary");
+    await expect(signIn).toBeVisible();
+    await expect(backup).toBeVisible();
+    const look = async (locator) => locator.evaluate((el) => {
+      const own = getComputedStyle(el);
+      const box = getComputedStyle(el.closest("details") || el);
+      const alpha = Number(/([\d.]+)\)$/.exec(own.backgroundColor)?.[1] ?? 1);
+      return { alpha, height: el.getBoundingClientRect().height, border: parseFloat(box.borderTopWidth) + parseFloat(box.borderLeftWidth) };
+    });
+    const primary = await look(signIn);
+    const secondary = await look(backup);
+    expect(primary.alpha, "the sign-in button is filled").toBeGreaterThan(0);
+    expect(primary.height, "a full-size tap target").toBeGreaterThanOrEqual(44);
+    expect(secondary.border, "the disclosure has no box").toBe(0);
+    expect(secondary.alpha, "the disclosure has no fill").toBe(0);
+  });
+
+  test("snapshot: community screen, signed out, backup with a code open", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await mockCommunity(page, { me: { signedIn: false } });
+    await setup(page, "/community");
+    await page.locator(".community-recover summary").click();
+    await expect(page.locator("#communityRestoreInput")).toBeVisible();
+    await page.locator("#communityRestoreInput").scrollIntoViewIfNeeded();
+    await settle(page);
+    await expect(page).toHaveScreenshot("community-signed-out-backup-open.png", { fullPage: false });
+  });
+
+  test("snapshot: account card, signed out, in frame", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await mockCommunity(page, { me: { signedIn: false } });
+    await setup(page, "/community");
+    const card = page.locator("#communityAccount");
+    await expect(card).toContainText("Sign in to take your stars with you");
+    await settle(page);
+    // The card is shown where the screen opens, with nothing scrolled past it.
+    await expect(card).toBeInViewport({ ratio: 1 });
+    await expect(page).toHaveScreenshot("community-account-card-signed-out-in-frame.png", { fullPage: false });
+  });
+
   test("a Community screen with no stars shows the hero star's centre muted, and gold once there are stars", async ({ page }) => {
     const fill = () => page.locator(".community-points-big-star").evaluate((el) => getComputedStyle(el).fill);
     await page.clock.setFixedTime(FROZEN_NOW);
@@ -234,6 +279,32 @@ test.describe("Community screen snapshots", () => {
     await expect.poll(() => pressed.evaluate((el) => el.matches(":active"))).toBe(true);
     expect(await rows.filter({ hasText: "A note" }).evaluate((el) => el.matches(":active")), "only the pressed tile is held down").toBe(false);
     await expect(page.locator("#communityLog")).toHaveScreenshot("community-your-finds-row-pressed.png");
+  });
+
+  test("a Your Finds tile shows a visible focus ring when its link is reached with Tab", async ({ page }) => {
+    const now = FROZEN_NOW.getTime();
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await page.addInitScript(({ now, treeKey }) => {
+      if (localStorage.getItem("seeded-focus-ring")) return;
+      localStorage.setItem("seeded-focus-ring", "1");
+      localStorage.setItem("ff-community-local-v1", JSON.stringify({
+        [treeKey]: { id: "focus-ring-tree", kind: "tree", status: "VERIFIED", ts: now - 60_000 },
+      }));
+    }, { now, treeKey: `tree:${FIXTURE_TREE.recordNumber}` });
+    await mockCommunity(page, { me: { signedIn: false } });
+    await openYourFindsLog(page, 1);
+    const link = page.locator(".community-log-name a");
+    await link.focus();
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Tab");
+    await expect(link).toBeFocused();
+    const ring = await link.evaluate((a) => {
+      const own = getComputedStyle(a);
+      const tile = getComputedStyle(a.closest(".community-log-item"));
+      const shows = (s) => s.outlineStyle !== "none" && parseFloat(s.outlineWidth) >= 2;
+      return { own: shows(own), tile: shows(tile) };
+    });
+    expect(ring.own || ring.tile, "the focused link or its tile draws a ring").toBe(true);
   });
 
   test("snapshot: community screen, pressed reported Your Finds tile", async ({ page }) => {
@@ -511,6 +582,14 @@ test.describe("Community screen snapshots", () => {
 
 // Every Nearby row clue state, shown as the clue's own row so the name, the clue and the row layout all show.
 test.describe("Nearby row clue snapshots", () => {
+  // The cue is held back for someone with no stars and no reports yet (see the "brand-new person" test); these
+  // tests are about a walker who has taken part, so they start with a star.
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => {
+      if (!localStorage.getItem("ff-community-score-v1")) { localStorage.setItem("ff-community-score-v1", JSON.stringify({ points: 1, verified: 1, confirmed: 0, generatedAt: 1 })); localStorage.setItem("ff-community-score-at-v1", String(Date.now())); }
+    });
+  });
+
   const treeKey = `tree:${FIXTURE_TREE.recordNumber}`;
   const mine = (status) => ({ id: "a", status, ts: Date.now() });
 
@@ -522,12 +601,14 @@ test.describe("Nearby row clue snapshots", () => {
     }, { lat, lon });
   }
 
-  async function openRow(page, { local = {}, entries = {}, place = false }) {
-    await page.addInitScript((local) => {
+  async function openRow(page, { local = {}, entries = {}, place = false, newWalker = false }) {
+    await page.addInitScript(({ local, newWalker }) => {
       if (localStorage.getItem("seeded-clue")) return;
       localStorage.setItem("seeded-clue", "1");
+      // A brand-new walker has no stored score either, so nothing counts as a star or a report yet.
+      if (newWalker) localStorage.removeItem("ff-community-score-v1");
       localStorage.setItem("ff-community-local-v1", JSON.stringify(local));
-    }, local);
+    }, { local, newWalker });
     await page.route(OVERLAY_ENTRIES, (route) => route.fulfill(json({ generatedAt: 1, entries })));
     await setup(page, "/nearby");
     if (place) {
@@ -591,6 +672,13 @@ test.describe("Nearby row clue snapshots", () => {
     // The shared overlay has been applied (an empty answer leaves this tree never checked), so the frame cannot precede the cue.
     await expect(row.locator(".nearest-community-slot")).toContainText("Not checked yet");
     await shoot(page, row, "nearby-clue-none.png");
+  });
+
+  test("snapshot: Nearby clue, new walker", async ({ page }) => {
+    const row = await openRow(page, { newWalker: true });
+    // A brand-new walker (no stars, no reports) sees no "Not checked yet" on the row (E2).
+    await expect(row.locator(".nearest-community-slot")).not.toContainText("Not checked yet");
+    await shoot(page, row, "nearby-clue-new-walker.png");
   });
 
   // A row held down (a finger's press looks the same as the mouse's), shot as its list slot so the sink around it
@@ -723,6 +811,14 @@ test.describe("Nearby row clue snapshots", () => {
 // The reward a Nearby row plays after a tree check, frozen part-way through so the picture does not depend on
 // timing. Reached the way a walker reaches it: the tree's screen, then Verify or a problem report.
 test.describe("Nearby row reward snapshots", () => {
+  // The cue is held back for someone with no stars and no reports yet (see the "brand-new person" test); these
+  // tests are about a walker who has taken part, so they start with a star.
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => {
+      if (!localStorage.getItem("ff-community-score-v1")) { localStorage.setItem("ff-community-score-v1", JSON.stringify({ points: 1, verified: 1, confirmed: 0, generatedAt: 1 })); localStorage.setItem("ff-community-score-at-v1", String(Date.now())); }
+    });
+  });
+
   // The frame is a paused animation, so motion must be on (the project default is reduced motion).
   test.use({ contextOptions: { reducedMotion: "no-preference" } });
   const ROW = `.nearest-item[data-overview-type="tree"][data-overview-key="${FIXTURE_TREE.hashKey}"]`;

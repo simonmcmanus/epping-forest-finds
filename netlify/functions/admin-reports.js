@@ -2,11 +2,11 @@
 // signed-in dashboard's cookie with X-Requested-With: admin); 401 otherwise.
 //
 // Reads the pins stored by the last snapshot rebuild (lib/community-computed.js), never the ledger, so opening the
-// layer costs one small read. 200 { generatedAt, pins: [...], unplaced, truncated }:
+// layer costs one small read. 200 { generatedAt, pins: [...], unplaced, truncated, moved: [...] }:
 // one pin per place with a known position, and a count of the places the snapshot has no position for. Fields are
 // copied by name, so no device, account, note, photo or report id can leak whatever the stored blob holds.
 const { openStore } = require("./lib/community-store");
-const { loadAdminReports } = require("./lib/community-computed");
+const { loadAdminReports, movedRowsOf } = require("./lib/community-computed");
 const { makeFetchJson } = require("./lib/community-fetch");
 const { isAdminRequest } = require("./lib/admin-auth");
 
@@ -28,7 +28,7 @@ exports.handler = async (event) => {
   try {
     const stored = await loadAdminReports(storeOverride || openStore(event), { fetchJson: makeFetchJson(event) }) || {};
     const pins = (Array.isArray(stored.pins) ? stored.pins : []).map(pinOf).filter((pin) => Number.isFinite(pin.lat) && Number.isFinite(pin.lon));
-    return respond(200, { generatedAt: Number(stored.generatedAt) || 0, pins, unplaced: Number(stored.unplaced) || 0, truncated: Number(stored.truncated) || 0 });
+    return respond(200, { generatedAt: Number(stored.generatedAt) || 0, pins, unplaced: Number(stored.unplaced) || 0, truncated: Number(stored.truncated) || 0, moved: movedRowsOf(stored.moved) });
   } catch {
     return respond(503, { error: "Could not load the reports" });
   }

@@ -102,7 +102,10 @@ test.describe("Location and GPS — happy path", () => {
       // The halo only pulses with motion on; the suite default is reduced motion.
       await page.emulateMedia({ reducedMotion: "no-preference" });
       // The notice from the normal load was decided under reduced motion: reload so it opens afresh with motion on.
-      await page.evaluate(() => localStorage.removeItem("ff-tree-adventure-seen-v1"));
+      // Clear the seen flag before the reloaded page's own scripts run: the page from beforeEach
+      // can still open and dismiss its notice (writing the flag) after a plain removeItem here, which
+      // left the reload with no adventure to show.
+      await page.addInitScript(() => localStorage.removeItem("ff-tree-adventure-seen-v1"));
       await gotoAndWaitForMap(page);
       await page.evaluate(() => { els.consentBanner.hidden = true; });
       const adventure = page.locator("#inspectorBody .nearest-item.is-cue");
@@ -144,7 +147,10 @@ test.describe("Location and GPS — happy path", () => {
       await page.emulateMedia({ reducedMotion: "reduce" });
       // The notice from the normal load may already be open: reload with reduced motion set so it
       // opens afresh under that preference.
-      await page.evaluate(() => localStorage.removeItem("ff-tree-adventure-seen-v1"));
+      // Clear the seen flag before the reloaded page's own scripts run: the page from beforeEach
+      // can still open and dismiss its notice (writing the flag) after a plain removeItem here, which
+      // left the reload with no adventure to show.
+      await page.addInitScript(() => localStorage.removeItem("ff-tree-adventure-seen-v1"));
       await gotoAndWaitForMap(page);
       await page.evaluate(() => { els.consentBanner.hidden = true; });
       await expect(page.locator("#inspectorBody .nearest-item.is-cue")).toBeVisible({ timeout: 10_000 });

@@ -101,7 +101,11 @@ test("walking time finishes loading after the selected plaque record is refreshe
   await setup(page);
   const clockTime = new Date("2026-11-15T12:00:00Z");
   await page.clock.install({ time: clockTime });
-  await page.clock.pauseAt(new Date(clockTime.getTime() + 10_000));
+  // The installed clock keeps running in real time until paused, so a pause point fixed relative to
+  // the install time can already be in the past when a loaded machine delays this call. Read the
+  // page's current fake time and pause a little ahead of that instead.
+  const pageNow = await page.evaluate(() => Date.now());
+  await page.clock.pauseAt(new Date(pageNow + 5_000));
   await page.evaluate(() => {
     const place = state.landmarks.find(p => p.id === "node/13049742876");
     if (!place || !hasRealLocation()) throw new Error("Plaque and shared location must be available");

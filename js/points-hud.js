@@ -397,6 +397,7 @@ function pointsHudPaint(value) {
   if (!parts) return;
   parts.num.textContent = pointsHudFormat(value);
   parts.text.textContent = pointsHudLabel(value);
+  parts.root.title = `${pointsHudLabel(value)} earned from checking trees and places`;
   parts.root.dataset.total = String(value);
   pointsHudSetZero(parts, value === 0);
 }
@@ -554,7 +555,8 @@ function pointsHudSync() {
     }
     if (serverRise >= POINTS_HUD_BIG_DELTA) state.paidNew = false;
     state.total = total;
-    pointsHudSetShown(parts, true);
+    // A new person's "0 stars" says nothing yet: the pill appears with the first star (or while one is on its way).
+    pointsHudSetShown(parts, total > 0 || state.owed > 0 || Boolean(state.anim));
     // While a chip is in the air the number only ever waits or climbs: a lower total (the server counting
     // differently) is shown once the chip has landed, not as a dip in the middle of the flight.
     const target = state.owed > 0 ? Math.max(pointsHudHeldTarget(), state.shown || 0) : pointsHudHeldTarget();

@@ -610,9 +610,12 @@ test.describe("Settings Your access", () => {
 
   // Opens Settings with no cached feature answer and a features request that never answers (or, with featuresFail, fails).
   // The shared setup() seeds the answer unless the key is already present; a stored null reads as "no answer yet".
-  // With `hold` the account answer is withheld until release() is called, so Settings can be opened first.
+  // With `hold` the page-load account check is refused (aborted) at once, and the helper waits until that refusal has
+  // happened and the app has no account request in flight; the next check (the one opening Settings makes) is then
+  // withheld until release() is called. Holding the page-load one would let its own 6 second timeout end
+  // it on a slow machine before Settings was even opened.
   // Returns { accountAnswered, release }: a promise for the account answer being served and the function that lets it through.
-  async function openAnswerPending(page, { signedIn = false, hold = false, path = "/settings", featuresFail = false } = {}) {
+  async function openAnswerPending(page, { signedIn = false, hold = false, path = "/settings", featuresFail = false, linkHeld = false } = {}) {
     let answered;
     let release;
     const gate = hold ? new Promise((resolve) => { release = resolve; }) : null;
@@ -634,17 +637,21 @@ test.describe("Settings Your access", () => {
       try { await route.fulfill(json(signedIn ? { signedIn: true, name: "Sam", account: "acct-aaaa" } : { signedIn: false })); } catch {} // a request the client already gave up on
       answered();
     });
-    // The signed-in line is drawn only after the device link answers too (communityRefreshAccount awaits it), so the
-    // link is answered here as openAccess does. Without it the line waited on the real server, which can be slower
-    // than the 3 s the test allows.
-    await page.route("**/api/auth/link", (route) => route.fulfill(json({ ok: true })));
+    // The device link is answered at once unless linkHeld: then it waits for releaseLink(), so a test can show the
+    // signed-in line does not depend on it.
+    let releaseLink;
+    const linkGate = linkHeld ? new Promise((resolve) => { releaseLink = resolve; }) : null;
+    await page.route("**/api/auth/link", async (route) => {
+      if (linkGate) await linkGate;
+      try { await route.fulfill(json({ ok: true })); } catch {}
+    });
     await setup(page, path);
     if (hold) {
       await bootRequestRefused;
       await expect.poll(() => page.evaluate(() => communityAccountInflight === null)).toBe(true);
     }
     if (path === "/settings") await expect(page.locator("#settingsWalkMins")).toBeVisible();
-    return { accountAnswered, release };
+    return { accountAnswered, release, releaseLink };
   }
 
   async function snapshotAccess(page, name) {
@@ -762,19 +769,31 @@ test.describe("Settings Your access", () => {
   });
 
   test("a signed-in person sees who they are without waiting for a feature answer that never comes", async ({ page }) => {
-    // Settings is opened while both answers are outstanding, then the account answers. The client gives up on the
-    // feature request only after its 6 second timeout, which began when Settings opened, so seeing the line within
-    // 3 seconds of the account answer means it did not wait for that request.
-    const { accountAnswered, release } = await openAnswerPending(page, { signedIn: true, hold: true, path: "/nearby" });
-    // Forget the feature request made at page load, so opening Settings starts one whose timeout is fresh.
+    // Settings is opened while both answers are outstanding, then the account answers. The check is ordering, not
+    // speed: when the account line appears, the feature request opened with Settings must still be pending (neither
+    // answered nor timed out), so the line did not wait for it. No wall-clock bound is placed on the line itself.
+    const { accountAnswered, release, releaseLink } = await openAnswerPending(page, { signedIn: true, hold: true, path: "/nearby", linkHeld: true });
+    const featureRequests = [];
+    const settled = new Set();
+    page.on("request", (req) => { if (req.url().includes("/api/features")) featureRequests.push(req); });
+    page.on("requestfailed", (req) => settled.add(req));
+    page.on("requestfinished", (req) => settled.add(req));
+    // Forget the feature request made at page load, so opening Settings starts a fresh one.
     await page.evaluate(() => { communityFeaturesInflight = null; });
+    const before = featureRequests.length;
     await page.click("#settingsToggle");
     await expect(page.locator("#settingsWalkMins")).toBeVisible();
+    await expect.poll(() => featureRequests.length).toBeGreaterThan(before);
+    const settingsFeatureRequest = featureRequests[before];
     release();
     await accountAnswered;
     const access = page.locator("#settingsAccount");
-    await expect(access).toContainText("Signed in as Sam", { timeout: 3000 });
+    await expect(access).toContainText("Signed in as Sam");
     await expect(access.getByRole("link", { name: "Sign out" })).toBeVisible();
+    expect(settled.has(settingsFeatureRequest), "the feature request had already ended when the account line showed").toBe(false);
+    // The device link has still not answered: the name did not wait for it, and it stays once the link finishes.
+    releaseLink();
+    await expect(access).toContainText("Signed in as Sam");
   });
 
   test("snapshot: settings access feature answer pending", async ({ page }) => {
@@ -897,3 +916,46 @@ test.describe("?nuke=true URL parameter", () => {
   });
 });
 
+
+test.describe("Settings 3D view row (iPhone browsers)", () => {
+  async function openSettings(page, { compass }) {
+    await page.route("**/api/features**", (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ community: true }) }));
+    await page.route("**/api/auth/me", (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ signedIn: false }) }));
+    await page.addInitScript((stored) => {
+      if (!window.DeviceOrientationEvent) window.DeviceOrientationEvent = class {};
+      window.DeviceOrientationEvent.requestPermission = () => Promise.resolve("denied");
+      if (stored) localStorage.setItem("forest-finds-compass-permission-v1", stored);
+    }, compass);
+    await setup(page);
+    await page.click("#settingsToggle");
+    await expect(page.locator("#settingsWalkMins")).toBeVisible();
+  }
+
+  async function snapshotSettings(page, name) {
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page.locator("#testerIdDisplay")).not.toHaveText("…");
+    await expect(page).toHaveScreenshot(name, {
+      fullPage: false,
+      mask: [page.locator("#testerIdDisplay"), page.locator("#appVersionDisplay")],
+    });
+  }
+
+  test("snapshot: settings 3D view offer", async ({ page }) => {
+    await openSettings(page, { compass: null });
+    const button = page.getByRole("button", { name: "Turn on 3D view" });
+    await button.scrollIntoViewIfNeeded();
+    await expect(button).toBeVisible();
+    await snapshotSettings(page, "settings-3d-view-offer.png");
+  });
+
+  test("snapshot: settings 3D view turned down", async ({ page }) => {
+    await openSettings(page, { compass: "denied" });
+    const note = page.getByText("Motion access was turned down.");
+    await note.scrollIntoViewIfNeeded();
+    await expect(note).toBeVisible();
+    await snapshotSettings(page, "settings-3d-view-turned-down.png");
+  });
+});

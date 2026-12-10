@@ -197,4 +197,27 @@ test.describe("version badge", () => {
     await expect(page.locator("#loadingOverlay")).not.toContainText(/\bv\d+\b/);
     await expect(page.locator("#sw-version")).toHaveCount(0);
   });
+  test("the loading overlay is a named group whose progress bar and steps expose their state to screen readers", async ({ page }) => {
+    let releasePlaces;
+    const placesReleased = new Promise((resolve) => { releasePlaces = resolve; });
+    await page.route("**/data/local-landmarks-food.geojson", async (route) => {
+      await placesReleased;
+      await route.continue();
+    });
+    await page.goto("/nearby");
+    await expect(page.locator("#loadingOverlay")).toBeVisible();
+    await expect(page.getByRole("group", { name: "Loading map data" })).toBeVisible();
+    // Not a live region: each step's hidden "done" text would otherwise be read out as a stray fragment.
+    await expect(page.locator("#loadingOverlay")).not.toHaveAttribute("aria-live", /.*/);
+    const bar = page.getByRole("progressbar", { name: "Loading progress" });
+    await expect(bar).toHaveAttribute("aria-valuemin", "0");
+    await expect(bar).toHaveAttribute("aria-valuemax", "100");
+    await expect(bar).toHaveAttribute("aria-valuenow", /^\d+$/);
+    const finished = page.locator(".loading-step.done").first();
+    await expect(finished).toBeVisible();
+    await expect(finished).toContainText("done");
+    expect(Number(await bar.getAttribute("aria-valuenow"))).toBeGreaterThan(0);
+    await expect(page.locator('[data-load-step="places"]')).not.toContainText("done");
+    releasePlaces();
+  });
 });

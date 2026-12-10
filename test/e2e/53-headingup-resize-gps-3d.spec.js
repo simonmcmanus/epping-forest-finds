@@ -2,7 +2,7 @@
 // In 3D: the compass arriving, a window resize / on-screen keyboard, and a GPS fix landing mid-move each
 // leave the camera on the framing the same state reaches any other way, with one move at most and no snap.
 const { test, expect } = require("@playwright/test");
-const { setup, waitForUiToSettle, waitForFrames } = require("./helpers");
+const { setup, waitForUiToSettle, waitForFrames, waitForCameraStill } = require("./helpers");
 
 const wrap180 = (d) => ((d % 360) + 540) % 360 - 180;
 const FOREST_LOCATION = { latitude: 51.6538, longitude: 0.0400, accuracy: 10 };
@@ -32,7 +32,18 @@ async function startTrace(page) {
     if (!window.__moveWrapped) {
       window.__moveWrapped = true;
       const original = window.moveCamera;
-      window.moveCamera = function (...args) { window.__moveCount += 1; return original.apply(this, args); };
+      // A camera move is a call that starts a tween or visibly changes the framing. moveCamera also reports a
+      // request for the framing the camera already has ("snapped" with the viewport within half a pixel, which
+      // a deferred refit makes once a busy page lets the first move land before its queued refit runs): nothing
+      // moves, so it is not counted. Which calls queue up behind a move depends on frame timing, not on the user.
+      window.moveCamera = function (...args) {
+        const before = { scale: state.viewport.scale, tx: state.viewport.tx, ty: state.viewport.ty };
+        const result = original.apply(this, args);
+        const stayed = result === "snapped" && Math.abs(state.viewport.scale / before.scale - 1) < 1e-6
+          && Math.abs(state.viewport.tx - before.tx) < 0.5 && Math.abs(state.viewport.ty - before.ty) < 0.5;
+        if (result !== "ignored" && !stayed) window.__moveCount += 1;
+        return result;
+      };
     }
     const sample = () => {
       window.__frames.push({
@@ -63,17 +74,6 @@ function expectSame(a, b, label) {
   expect(Math.abs(a.scale - b.scale) / b.scale, `${label}: scale`).toBeLessThan(0.01);
   expect(Math.abs(a.tx - b.tx), `${label}: tx`).toBeLessThan(2);
   expect(Math.abs(a.ty - b.ty), `${label}: ty`).toBeLessThan(2);
-}
-
-/** The camera has stopped: nothing is tweening and the viewport has held for a run of frames. */
-async function waitForCameraStill(page) {
-  await page.waitForFunction(() => {
-    const v = state.viewport;
-    const key = `${v.scale.toFixed(5)}|${v.tx.toFixed(1)}|${v.ty.toFixed(1)}`;
-    if (window.__stillKey === key && state.viewportAnimationTo == null) window.__stillRuns = (window.__stillRuns || 0) + 1;
-    else { window.__stillKey = key; window.__stillRuns = 0; }
-    return window.__stillRuns >= 20;
-  }, null, { polling: "raf", timeout: 15000 });
 }
 
 /** The framing the current state has when fitted directly, with no animation. */
@@ -784,6 +784,7 @@ test("resizing with a place selected in 3D refits at once with no animation", as
   await selectPlace(page);
   await page.waitForFunction(() => state.routingGraphReady === true, null, { timeout: 30000 });
   await waitForUiToSettle(page);
+  await waitForCameraStill(page);
   await startTrace(page);
   await page.setViewportSize({ width: 1000, height: 640 });
   await waitForFrames(page, 4);
@@ -831,6 +832,32 @@ test("a GPS fix arriving mid-move neither restarts nor snaps the move, and the c
     expect(Math.abs(Math.log(frames[i].scale / frames[i - 1].scale)), "no per-frame snap").toBeLessThan(travel * Math.max(0.2, 0.004 * gap));
   }
   expectSame(await view(page), await directFraming(page), "lands on the framing reached without the interruption");
+});
+
+test("in 3D, after a GPS glide that lands during a camera move, the camera matches a forced fit on the final position", async ({ page, context }) => {
+  await setup(page, "/nearby");
+  await enter3d(page, { heading: 20 });
+  await waitForUiToSettle(page);
+  const target = await directFraming(page);
+  await page.evaluate((t) => {
+    state.viewport.scale = t.scale * 0.6;
+    state.viewport.tx = t.tx + 120;
+    state.viewport.ty = t.ty + 90;
+    ensureOverviewTargetsVisible({ animate: true, durationMs: 1200, force: true });
+  }, target);
+  await waitForFrames(page, 12);
+  // About 12 m due north, delivered while the move is in flight.
+  await context.setGeolocation({ latitude: FOREST_LOCATION.latitude + 0.00011, longitude: FOREST_LOCATION.longitude, accuracy: 10 });
+  await page.waitForFunction((lat) => state.rawUserLocation && Math.abs(state.rawUserLocation.latitude - lat) < 1e-7
+    && state.locationGlide == null && state.viewportAnimationTo == null
+    && Math.abs(state.userLocation.latitude - lat) < 1e-6, FOREST_LOCATION.latitude + 0.00011, { timeout: 15000 });
+  await waitForUiToSettle(page);
+  await waitForCameraStill(page);
+  const landed = await view(page);
+  const fitted = await directFraming(page);
+  expect(Math.abs(landed.ty - fitted.ty), "ty matches a forced fit").toBeLessThan(1);
+  expect(Math.abs(landed.tx - fitted.tx), "tx matches a forced fit").toBeLessThan(1);
+  expect(Math.abs(landed.scale - fitted.scale) / fitted.scale, "scale matches a forced fit").toBeLessThan(0.005);
 });
 
 test("a GPS fix mid-move then Settings opening before the move lands leaves the map still under Settings", async ({ page, context }) => {

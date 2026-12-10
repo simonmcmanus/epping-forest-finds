@@ -46,7 +46,7 @@ Data fetching is **not** responsible for:
 | Events | `data/events.json` | Custom JSON |
 | Paths | `data/local-paths.geojson` | GeoJSON |
 | Roads | `data/local-roads.geojson` | GeoJSON |
-| Environment | `data/local-environment.geojson` | GeoJSON |
+| Environment (no buildings) | `data/local-environment.geojson` | GeoJSON |
 | Buildings | `data/local-environment-buildings.geojson` | GeoJSON (lazy) |
 | Forest boundary | `data/epping-forest-land.geojson` | GeoJSON |
 | Buffer land | `data/epping-buffer-land.geojson` | GeoJSON |
@@ -95,7 +95,7 @@ still; labels, counts and the progress bar continue to communicate progress.
 - The service worker pre-caches the app shell during install. It pre-caches the data shell (smaller static datasets and `data/trees/index.json`) only when an older worker is already active in its registration — an app release, a data-version migration or a repair — never on a visitor's very first install. Whether the data cache is empty is no test of this: the page's first hand-overs (below) can land before install reaches that point.
 - **A first visit downloads the map once.** On a visitor's very first install the data cache is empty, and the page that registered the worker is already downloading the same files, not yet controlled by the worker. Install used to `addAll` the data shell anyway, so the first visit fetched every map file twice (~90 MB of JSON, sharing one connection). Now install leaves the data to the page: while no worker controls it but one is registered, `fetchMapData()` (`js/loader.js`) hands each `data/` response it receives to the current `forest-finds-data-<DATA_CACHE_VERSION>` cache (`shareWithDataCache`). Once a worker controls the page, its fetch handler caches what passes through and the hand-over does nothing. Anything the page did not fetch (lazy buildings, files that failed) is filled in by the next background data sync, whose pass includes every missing offline asset. That sync waits for the page: the worker takes control part-way through a first visit, and its `controllerchange` asks for a sync, so `requestBackgroundDataSync()` (`js/nav.js`) first awaits `mapDataHandOverSettled()` (`js/loader.js`) — the initial map downloads finished and every hand-over written — and only then posts `SYNC_DATA`; otherwise the sync would find those files missing and download them again. The first sync then revalidates the handed-over copies with the validators they arrived with (a 304 and no bytes). Locally, `server.js` behaves the same way: static files carry an `ETag` and a matching `If-None-Match` gets a 304, and the data version marker (`js/data-cache-version.js`) is served to the page with the same `__DEV__` flag the worker gets, so page and worker name the data cache identically (`forest-finds-data-dev-vN`). The app marker, which the page only displays, is served unchanged. A first visit therefore becomes offline-capable as its own downloads finish, rather than only once install had downloaded everything a second time.
 - **Persistent storage.** After registering the worker, `requestPersistentStorage()` (`js/nav.js`) asks `navigator.storage.persist()` once, unless the origin is already persisted. Safari otherwise clears a website's storage after seven days without a visit (unless it was added to the Home Screen), losing the offline map and the device id that holds a person's community points. Chrome and Safari decide without asking; Firefox shows a permission prompt, so it is skipped there.
-- **Large datasets are written one feature per line.** `local-environment`, `local-roads`, `local-paths`, `local-environment-buildings` and the two land boundary files are stored with every top-level member on the first line and one compact feature per line (`scripts/geojson_format.py`, `scripts/geojson-format.js`; `node scripts/geojson-format.js <file>…` rewrites a file in place). Pretty-printing more than doubled them — half of the 44 MB environment file was whitespace — which every first visit downloads, parses and stores in the offline cache. One feature per line is nearly as small as minified JSON and keeps a regeneration's git diff per feature. The smaller hand-curated datasets (landmarks, events, folklore, business slugs) stay pretty-printed so weekly ledger PRs read line by line; they are small once compressed.
+- **Large datasets are written one feature per line.** `local-environment`, `local-roads`, `local-paths`, `local-environment-buildings` and the two land boundary files are stored with every top-level member on the first line and one compact feature per line (`scripts/geojson_format.py`, `scripts/geojson-format.js`; `node scripts/geojson-format.js <file>…` rewrites a file in place). Pretty-printing more than doubled them — roughly half of the original environment file was whitespace — which every first visit downloads, parses and stores in the offline cache. One feature per line is nearly as small as minified JSON and keeps a regeneration's git diff per feature. The smaller hand-curated datasets (landmarks, events, folklore, business slugs) stay pretty-printed so weekly ledger PRs read line by line; they are small once compressed.
 - **Every script and stylesheet `app.html` loads is requested at exactly its `APP_SHELL` URL**, with no `?v=` query: the cache lookup is query-sensitive, so a queried URL misses the precached shell and needs the network on the first load after every release. Release versioning is the worker's `APP_CACHE_NAME`, not a query string. Each worker answers app code and data only from its own `APP_CACHE_NAME`/`DATA_CACHE_NAME`, never from a waiting release's cache.
 - **All CSS files referenced by `app.html` must be in `APP_SHELL`**, including `css/tracking.css`. It styles `.privacy-note`, the one-line disclosure next to every "Enable location" button; without it offline the note is just unstyled text.
 - Tree chunks are listed as opportunistic offline assets and are also fetched by a forced data refresh when any are missing. This keeps a partially populated cache repairable without deleting the chunks that already work offline. Large legacy veteran tree JSON files remain fallback-only and are not required when the chunk index is available.
@@ -120,7 +120,7 @@ A return visit must paint from cache and never wait on the network; new data arr
 
 ### Lazy Loading
 
-- **Buildings** are loaded on-demand (not at boot) when first needed by the renderer.
+- **Buildings** are fetched as soon as the environment file has loaded (not on the critical path of the first paint), with the renderer's first environment draw as a guard. A failed or non-ok fetch is retried after a back-off (30 s, doubling to 4 min) or at once when the browser fires `online`.
 
 ---
 
@@ -254,10 +254,16 @@ Source: `{ events: [{ id, name, description, lat, lon, startsAt, endsAt, sourceU
 
 The file is generated, not hand-edited: `scripts/generate-map-events.js` copies each dated entry of
 `data/forest-events.json` that has real coordinates, is not marked unlocated and is dated today (UK
-date) or later. `startsAt` is the entry's date and `startTime` in London time, or London midnight
-when there is no time; `endsAt` is one hour later, or the next London midnight for an all-day
-entry. Both are ISO strings in UTC, and `sourceUrl` is the entry's first source. The app's own
-normalising and 7-day window below still apply at runtime.
+date) or later. An entry may carry an optional `endDate` (YYYY-MM-DD, the inclusive last day of a
+multi-day event); it is kept while `endDate` (or `date` when there is none) is today or later, so a
+multi-day event stays on the map after its first day. An `endDate` that is malformed or earlier than
+`date` is ignored (single-day). `startsAt` is the entry's date and `startTime` in London time, or London
+midnight when there is no time; `endsAt` is one hour later for a single-day timed entry, otherwise the
+London midnight after the last day (`endDate`, or `date` for an all-day entry). Both are ISO strings in UTC, and `sourceUrl` is the entry's first source. A malformed or impossible
+`endDate` (for example `soon` or `2026-13-45`) is ignored everywhere (map generation, geocoding, the
+calendar feed and the weekly report) and the entry is single-day. The weekly report treats an
+in-progress multi-day event as this week. Unlocated entries stay off the map and appear in the list and
+calendar feed only. The app's own normalising and 7-day window below still apply at runtime.
 
 Each item is normalized via `normalizeEventLocations(data, nowMs)` (`js/normalize.js`) to:
 
@@ -294,11 +300,13 @@ to (for example Google Calendar, "From URL"). It is built by `netlify/functions/
 from the map's events (`data/events.json`) and does not use the map's visibility rules.
 
 - **Which entries:** only those with a `date` (YYYY-MM-DD) that is today or later by the UK calendar
-  date (Europe/London). Entries with no date (such as recurring ones) and past-dated entries are left
+  date (Europe/London), or whose optional `endDate` (inclusive last day, ignored when malformed or
+  before `date`) is today or later. Entries with no date (such as recurring ones) and past-dated entries are left
   out. There is no coordinate requirement and no look-ahead window.
 - **Times:** `startTime` (HH:MM) is UK local time, converted to UTC for both GMT and BST, and emitted as
   `DTSTART`/`DTEND` with `Z`. Entries have no end time, so a timed event lasts one hour. An entry with
-  no `startTime` is all-day: `DTSTART;VALUE=DATE` that day and `DTEND;VALUE=DATE` the next day.
+  no `startTime` is all-day: `DTSTART;VALUE=DATE` that day and `DTEND;VALUE=DATE` the day after its last
+  day. A multi-day timed entry ends at London midnight after its `endDate`.
 - **Each `VEVENT`:** `UID` (`<id>@eppingforestfinds.uk`), `DTSTAMP` (now, UTC), `SUMMARY` (title),
   `DESCRIPTION` (body, then each source's label and URL, one per line), `URL` (first source),
   `LOCATION` (place) and `GEO` (`lat;lon`) only when the entry has both.
@@ -384,7 +392,9 @@ Caching:
 
 Source: `data/local-environment-buildings.geojson`
 
-Loaded on first demand (not at boot). Stored as raw GeoJSON features.
+Fetched right after the environment file finishes loading (`loadBuildingsIfNeeded()` in `js/loader.js`, also called by `drawEnvironment`), so buildings arrive just after the environment layer. A network error or non-ok HTTP status leaves `buildingsLoaded` false and sets `state.buildingsRetryAt` (30 s, doubling per consecutive failure up to 4 minutes); calls before then return early, so an offline session never refetches per frame, and the window `online` event retries immediately. Stored as raw GeoJSON features. This is the only place buildings are stored: `data/local-environment.geojson` carries no building features, so the first-load download and parse stay small. The buildings file is in the service worker's `DATA_SHELL`, so buildings are available offline as soon as the data is cached.
+
+The environment file (`scripts/regenerate_local_environment.py`, shape in `scripts/environment_data.py`) omits null-valued properties and rounds coordinates to 6 dp (about 11 cm); buildings keep 5 dp and only `height` and `building:levels`.
 
 ### Routing Graph (Lazy, Derived)
 

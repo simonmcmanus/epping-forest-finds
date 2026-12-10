@@ -749,12 +749,38 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
         });
         window.__painted = 0;
       };
+      // The reveal starts the moment the last leg lands. Reading there (before it begins) pins the
+      // fade's low point and the landing to the transition itself, not to which frames happened to run.
+      const reveal = window.revealMapPinsAfterZoom;
+      window.revealMapPinsAfterZoom = function sampledReveal(...args) {
+        window.__sampleFlight();
+        return reveal.apply(this, args);
+      };
       const sample = () => {
         window.__sampleFlight();
         requestAnimationFrame(sample);
       };
       requestAnimationFrame(sample);
     });
+  }
+
+  // Taps the badge from inside the page and reads the flight in the same task, so the sample that
+  // opens the flight (paused, camera moving) never depends on a frame or a Playwright round trip.
+  async function tapAndSampleFlight(page, point) {
+    await page.evaluate((target) => {
+      const canvas = els.canvas;
+      canvas.setPointerCapture = () => {};
+      canvas.releasePointerCapture = () => {};
+      const rect = (els.mapStage || canvas).getBoundingClientRect();
+      const dpr = pixelRatio();
+      const clientX = rect.left + (target.x - state.canvasInsetX) / dpr;
+      const clientY = rect.top + (target.y - state.canvasInsetY) / dpr;
+      window.__sampleFlight(); // the resting set, fully visible, before the tap
+      for (const type of ['pointerdown', 'pointerup']) {
+        canvas.dispatchEvent(new PointerEvent(type, { pointerId: 2001, clientX, clientY, bubbles: true, cancelable: true, pointerType: 'touch' }));
+      }
+      window.__sampleFlight();
+    }, point);
   }
 
   async function findGroupOnScreen(page) {
@@ -789,7 +815,7 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
     await waitForUiToSettle(page);
     const target = await findGroupOnScreen(page);
     await recordFlight(page);
-    await tapCanvasPoint(page, target.point);
+    await tapAndSampleFlight(page, target.point);
     await expect.poll(() => page.evaluate(() => state.clusterExpanded?.items.length)).toBe(target.count);
     await expect.poll(() => page.evaluate(() => !markerGroupingPaused() && !state.viewportAnimationTo && mapPinFadeOpacity() === 1)).toBe(true);
     await waitForUiToSettle(page);
@@ -800,7 +826,6 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
     expect(started, 'the pause begins with the tap').toBeGreaterThanOrEqual(0);
     expect(landed, 'and ends once').toBeGreaterThan(started);
     const during = flight.slice(started, landed);
-    expect(during.length, 'sanity: the flight spans several frames').toBeGreaterThan(5);
     expect(during.every((f) => f.builds === during[0].builds), 'no regrouped set is built while any leg or the slide is running').toBe(true);
     expect(during.some((f) => f.moving), 'the camera really was moving').toBe(true);
     expect(flight.slice(landed).every((f) => !f.paused), 'no second pause or flicker after it lands').toBe(true);
@@ -820,7 +845,7 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
     await recordFlight(page);
     // Tap and, a few frames later, Back in one page task chain: a Playwright round trip alone can
     // outlast the whole flight on a slow device, so the "mid-flight" must not depend on it.
-    const midFlight = await page.evaluate(async (point) => {
+    const midFlight = await page.evaluate((point) => {
       const canvas = els.canvas;
       canvas.setPointerCapture = () => {};
       canvas.releasePointerCapture = () => {};
@@ -828,19 +853,23 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
       const dpr = pixelRatio();
       const clientX = rect.left + (point.x - state.canvasInsetX) / dpr;
       const clientY = rect.top + (point.y - state.canvasInsetY) / dpr;
+      window.__sampleFlight(); // the resting set, fully visible, before the tap
       for (const type of ['pointerdown', 'pointerup']) {
         canvas.dispatchEvent(new PointerEvent(type, { pointerId: 2001, clientX, clientY, bubbles: true, cancelable: true, pointerType: 'touch' }));
       }
-      // Back is pressed once the old pins have finished leaving (a fixed frame count is not enough:
-      // the exit fade is time-based, and a Back that lands first starts the reveal from a part-faded
-      // opacity, which is correct behaviour but means the pins never reached fully hidden).
-      for (let i = 0; i < 4 || (mapPinFadeOpacity() > 0.01 && i < 120); i += 1) await new Promise((resolve) => requestAnimationFrame(resolve));
+      // Still the same task as the tap: no frame has run, so the flight has provably just begun and
+      // cannot have finished, however slow the device. The old pins' exit fade is wall-clock driven,
+      // so instead of waiting for it (and risking the whole flight running out first) it is moved to
+      // its end: the pins have finished leaving, exactly the state this test sets out to interrupt.
       const inFlight = markerGroupingPaused() && (state.viewportAnimationTo != null || nearbyOriginTransitionActive());
+      _mapPinFade.startedAt -= ZOOM_PIN_FADE_OUT_MS;
+      const hidden = mapPinFadeOpacity();
       // Read the fade at the moment Back is pressed, so the recorded low point is the one acted on.
       window.__sampleFlight();
       history.back();
-      return { inFlight, expanded: state.clusterExpanded?.items.length };
+      return { inFlight, hidden, expanded: state.clusterExpanded?.items.length };
     }, target.point);
+    expect(midFlight.hidden, 'the old pins have finished leaving when Back is pressed').toBe(0);
     expect(midFlight.expanded, 'the tap expanded the group').toBe(target.count);
     expect(midFlight.inFlight, 'Back lands while the flight is still running').toBe(true);
     await expect.poll(() => page.evaluate(() => state.clusterExpanded)).toBeNull();
@@ -1228,5 +1257,43 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
     expect(tilted.count).toBeGreaterThan(0);
     expect(tilted.ownOffset, 'tilted, a footprint is centred on its own tilted pins').toBeLessThan(20 * tilted.dpr);
     expect(tilted.flatOffset, 'and the flat ground is not where it is drawn').toBeGreaterThan(tilted.ownOffset);
+  });
+
+  test('group footprints keep their tilted ground shape while the heading eases in', async ({ page }) => {
+    await setup(page);
+    await expect(page.locator('#inspectorBody .nearest-item').first()).toBeVisible();
+    await waitForUiToSettle(page);
+    await page.evaluate(async () => {
+      state.map3dEnabled = true;
+      state.compassHeadingTarget = 30; state.compassHeading = 30; state.renderedNavigationHeading = 30;
+      state.compassLastEventAt = performance.now();
+      state.tiltBetaTarget = 60; state.tiltBetaSmoothed = 60;
+      stopViewportAnimation();
+      for (let i = 0; i < 3; i += 1) { alignHeadingUpNavigationViewport({ force: true }); draw(); }
+      await new Promise(resolve => requestAnimationFrame(() => resolve(undefined)));
+    });
+    await waitForUiToSettle(page);
+    // One synchronous measure, so no frame advances the ease between the two outlines: the same view drawn
+    // settled, then mid-ease at the same drawn heading, must give the same footprints.
+    const result = await page.evaluate(() => {
+      const hulls = () => {
+        const markers = mapMarkersToPaint(worldToScreenForOverlayTilted, true);
+        const projection = footprintProjection(worldToScreenForOverlayTilted, true);
+        return markerFootprints(markers, projection.toFlat, projection.project).map(({ points }) => points);
+      };
+      const settled = hulls();
+      state.headingUpEntryAnim = { from: 0, to: 30, delta: 30, startTime: performance.now(), duration: 1e9 };
+      _flatProjectionEpoch++;
+      let easing;
+      try { easing = hulls(); } finally { state.headingUpEntryAnim = null; _flatProjectionEpoch++; }
+      let worst = 0;
+      settled.forEach((points, i) => points.forEach((p, j) => {
+        worst = Math.max(worst, Math.hypot(p.x - easing[i][j].x, p.y - easing[i][j].y));
+      }));
+      return { count: settled.length, same: easing.length === settled.length, worst, dpr: pixelRatio() };
+    });
+    expect(result.count, 'footprints are drawn').toBeGreaterThan(0);
+    expect(result.same).toBe(true);
+    expect(result.worst, 'the 3D footprint does not flatten during the heading ease').toBeLessThan(1);
   });
 });

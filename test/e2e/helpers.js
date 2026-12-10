@@ -365,6 +365,18 @@ const transparent = (page) => renderedColor(page, "transparent");
 const RING_RESTING_OPACITY = 0.55;
 const RING_BEYOND_RADIUS_OPACITY = 0.4675;
 
+/** Resolves once the map camera has held still for 20 frames with no selection hold or viewport animation. */
+async function waitForCameraStill(page) {
+  await page.waitForFunction(() => {
+    const v = state.viewport;
+    const key = `${v.scale.toFixed(5)}|${v.tx.toFixed(1)}|${v.ty.toFixed(1)}`;
+    const held = state.selectionTransition.mapHeld === false && state.viewportAnimationTo == null;
+    if (window.__stillKey === key && held) window.__stillRuns = (window.__stillRuns || 0) + 1;
+    else { window.__stillKey = key; window.__stillRuns = 0; }
+    return window.__stillRuns >= 20;
+  }, null, { polling: "raf", timeout: 15000 });
+}
+
 // Samples a pure in-page function every intervalMs, entirely inside the page. The cadence is the
 // thing being measured (what is on screen at steady instants of a wall-clock slide), so it is kept
 // out of the Playwright round trip, whose latency grows on a loaded runner and would let a short
@@ -391,7 +403,41 @@ function sampleEvery(page, startFn, sampleFn, count, intervalMs) {
   }, { startSrc: startFn.toString(), src: sampleFn.toString(), count, intervalMs });
 }
 
+/**
+ * The Nearby map with a location fix, on a quiet first screen (the first-location prompts hidden), settled. With
+ * `headingUp` the compass reads 90 degrees and the map is turned to it. Resolves to the canvas's bounding box.
+ */
+async function openNearby(page, { headingUp = false } = {}) {
+  await skipOnboarding(page);
+  // A returning walker who has already said no to the 3D ask: its card would otherwise sit over the sheet on a phone,
+  // and hiding it by hand below leaves the camera fitted to a taller map than the one the test then sees.
+  await page.addInitScript(() => localStorage.setItem("ff-motion-v1", "declined"));
+  await mockCowApi(page);
+  await gotoAndWaitForMap(page, "/nearby", { suppressAdventure: true });
+  await expect(page.locator("[data-load-step='location']")).toHaveClass(/done/);
+  if (headingUp) {
+    await page.evaluate(() => {
+      state.compassHeading = 90;
+      state.compassHeadingTarget = 90;
+      state.compassLastEventAt = performance.now();
+      alignHeadingUpNavigationViewport({ force: true });
+    });
+    await waitForFrames(page, 3);
+  }
+  await waitForUiToSettle(page);
+  await page.evaluate(() => {
+    // The first-location prompts are not what these journeys are about, and can sit over the map.
+    for (const id of ["adventureBanner", "compassCalibrationBanner", "locationInviteBanner", "consentBanner"]) {
+      const el = document.getElementById(id);
+      if (el && !el.hidden) el.hidden = true;
+    }
+  });
+  return page.locator("#mapCanvas").boundingBox();
+}
+
 module.exports = {
+  openNearby,
+  waitForCameraStill,
   renderedColor,
   token,
   transparent,

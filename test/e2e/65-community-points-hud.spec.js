@@ -450,14 +450,13 @@ test.describe("Community tab face and points total", () => {
     await expect(page.locator("#navPoints .nav-points-body")).not.toHaveClass(/is-zero/);
   });
 
-  for (const [stored, digits, spoken] of [[null, "0", "0 stars"], [0, "0", "0 stars"], [1, "1", "1 star"], [12345, "12,345", "12,345 stars"]]) {
+  for (const [stored, digits, spoken] of [[1, "1", "1 star"], [12345, "12,345", "12,345 stars"]]) {
     test(`a stored total of ${stored === null ? "nothing" : stored} reads ${spoken} on the pill`, async ({ page }) => {
       await openApp(page, { points: stored });
       await expectPoints(page, digits, spoken);
       // Nothing earned yet rests in the muted look; gold means a reward.
       const body = page.locator("#navPoints .nav-points-body");
-      if (digits === "0") await expect(body).toHaveClass(/is-zero/);
-      else await expect(body).not.toHaveClass(/is-zero/);
+      await expect(body).not.toHaveClass(/is-zero/);
     });
   }
 
@@ -524,6 +523,19 @@ test.describe("Community tab face and points total", () => {
       expect(server.pictureRequests).toEqual([]);
     });
   }
+
+  test("a new person has no points badge on the Community tab until their first star", async ({ page }) => {
+    await openApp(page, { points: 0 });
+    await expect(page.locator("#reportToggle .nav-label")).toHaveText("Community");
+    await expect(page.locator("#navPoints")).toBeHidden();
+    await expect(page.locator("#reportToggle")).not.toHaveAttribute("aria-describedby", /.+/);
+  });
+
+  test("the points badge says what it counts when hovered", async ({ page }) => {
+    await openApp(page, { points: 7 });
+    await expectPoints(page, "7", "7 stars");
+    await expect(page.locator("#navPoints")).toHaveAttribute("title", "7 stars earned from checking trees and places");
+  });
 
   test("with Community off there is no face and no points total, and the tab is Feedback with its own icon", async ({ page }) => {
     await openApp(page, { community: false, account: SAM, me: SAM, points: 7 });
@@ -593,7 +605,6 @@ test.describe("Community tab face and points total", () => {
     await openApp(page, { points: 7 });
     const tab = page.locator("#reportToggle");
     await expect(tab.locator("#navPoints")).toHaveCount(0);
-    await expect(tab).toHaveAttribute("aria-label", "Community");
     await expect(tab).toHaveAccessibleName("Community");
     await expect(tab).toHaveAccessibleDescription("7 stars");
     await expect(page.locator("#navPoints svg.nav-points-star")).toHaveCount(1);
@@ -612,17 +623,12 @@ test.describe("Community tab face and points total", () => {
     await expect(tab).toHaveClass(/screen-active/);
   });
 
-  test("the points badge is muted at zero and gold from the first point", async ({ page }) => {
+  test("the points badge appears gold with the first point, and is not there at zero", async ({ page }) => {
     await openApp(page, { points: 0 });
-    await expectPoints(page, "0", "0 stars");
-    const body = page.locator("#navPoints .nav-points-body");
-    const look = () => body.evaluate((el) => { const cs = getComputedStyle(el); return { background: cs.backgroundColor, color: cs.color }; });
-    const zero = await look();
+    await expect(page.locator("#navPoints")).toBeHidden();
     await page.evaluate((score) => { localStorage.setItem("ff-community-score-v1", JSON.stringify(score)); pointsHudSync(); }, scoreOf(1));
     await expectPoints(page, "1", "1 star");
-    const gold = await look();
-    expect(gold.background).not.toBe(zero.background);
-    expect(gold.color).not.toBe(zero.color);
+    await expect(page.locator("#navPoints .nav-points-body")).not.toHaveClass(/is-zero/);
   });
 });
 
@@ -631,13 +637,13 @@ test.describe("Community tab face and points total", () => {
 // ============================================================================================================
 
 test.describe("Points total geometry", () => {
-  const TOTALS = [[0, "0", "0 stars"], [7, "7", "7 stars"], [12345, "12,345", "12,345 stars"], [123456, "123,456", "123,456 stars"], [1234567, "1,234,567", "1,234,567 stars"]];
+  const TOTALS = [[1, "1", "1 star"], [7, "7", "7 stars"], [12345, "12,345", "12,345 stars"], [123456, "123,456", "123,456 stars"], [1234567, "1,234,567", "1,234,567 stars"]];
 
   for (const zoomed of [false, true]) {
     for (const width of [320, 390, 1280]) {
-      test(`at ${width} px${zoomed ? " with the text at 200%" : ""} the pill stays on screen above the Community tab, clear of the icon, the labels and the update dot, for totals from 0 to 1,234,567`, async ({ page }) => {
+      test(`at ${width} px${zoomed ? " with the text at 200%" : ""} the pill stays on screen above the Community tab, clear of the icon, the labels and the update dot, for totals from 1 to 1,234,567`, async ({ page }) => {
         await page.setViewportSize({ width, height: width < 700 ? 700 : 720 });
-        await openApp(page, { points: 0 });
+        await openApp(page, { points: 1 });
         if (zoomed) await page.addStyleTag({ content: "html { font-size: 200%; }" });
         // An update is waiting, so the Settings tab carries its dot.
         await page.evaluate(() => document.getElementById("settingsToggle").classList.add("has-update"));
@@ -1070,11 +1076,10 @@ test.describe("Earning points", () => {
     expect(earned.t).toBeGreaterThan(thanks.t + 2000);
   });
 
-  test("the first point turns the muted zero total gold", async ({ page }) => {
+  test("the first point brings the total in, gold, where there was none at zero", async ({ page }) => {
     await watchPoints(page);
     await openApp(page, { path: TREE_PATH, points: 0 });
-    await expectPoints(page, "0", "0 stars");
-    await expect(page.locator("#navPoints .nav-points-body")).toHaveClass(/is-zero/);
+    await expect(page.locator("#navPoints")).toBeHidden();
     const verify = await readyToVerify(page);
     await verify.click();
     const rec = await celebrationFinished(page);
@@ -1467,7 +1472,7 @@ test.describe("Identity retry and the phone sheet", () => {
   for (const [width, height, zoomed] of [[390, 844, false], [390, 844, true], [320, 640, true]]) {
     test(`on a ${width} px phone${zoomed ? " with the text at 200%" : ""} the sheet stays where it is whether the pill is shown or not, and the pill rises above the nav card`, async ({ page }) => {
       await page.setViewportSize({ width, height });
-      const server = await openApp(page, { points: 0 });
+      const server = await openApp(page, { points: 1 });
       if (zoomed) await page.addStyleTag({ content: "html { font-size: 200%; }" });
       await waitForUiToSettle(page);
       const rects = () => page.evaluate(() => {
@@ -1475,7 +1480,7 @@ test.describe("Identity retry and the phone sheet", () => {
         const pill = document.querySelector("#navPoints");
         return { sheet: box(document.getElementById("inspector")), nav: box(document.querySelector("nav.inspector-actions")), pill: pill.hidden ? null : box(pill.querySelector(".nav-points-body")) };
       });
-      for (const [total, digits, spoken] of [[0, "0", "0 stars"], [1234567, "1,234,567", "1,234,567 stars"]]) {
+      for (const [total, digits, spoken] of [[1, "1", "1 star"], [1234567, "1,234,567", "1,234,567 stars"]]) {
         await page.evaluate((score) => { localStorage.setItem("ff-community-score-v1", JSON.stringify(score)); pointsHudSync(); }, scoreOf(total));
         await expectPoints(page, digits, spoken);
         await waitForUiToSettle(page);
@@ -1580,8 +1585,8 @@ test.describe("Nav snapshots", () => {
 
   test("snapshot: nav, points at zero", async ({ page }) => {
     await openApp(page, { points: 0 });
-    await expectPoints(page, "0", "0 stars");
-    await expect(page.locator("#navPoints .nav-points-body")).toHaveClass(/is-zero/);
+    // The stars pill is hidden while the total is 0 (E4), so the nav shows no empty "0" pill.
+    await expect(page.locator("#navPoints")).toBeHidden();
     await settle(page);
     await expect(page).toHaveScreenshot("points-hud-zero.png", { clip: await navClip(page) });
   });

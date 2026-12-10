@@ -459,6 +459,11 @@ test.describe("Reporting a problem with a selected location", () => {
     await expect(page.locator("[data-action='report-issue']")).toContainText("Noticed a problem with this location?");
   });
 
+  test("the problem description box has an accessible name", async ({ page }) => {
+    await page.click("[data-action='report-issue']");
+    await expect(page.getByRole("textbox", { name: "Describe the problem" })).toBeVisible();
+  });
+
   test("clicking it opens an inline form without leaving the tree's detail screen", async ({ page }) => {
     await page.click("[data-action='report-issue']");
     await expect(page.locator(".report-issue textarea")).toBeVisible();

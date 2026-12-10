@@ -223,7 +223,7 @@ a.nearest-item {
   align-items: center;
   gap: 4px;
   margin-right: 4px;
-  color: #2f4a3c;
+  color: var(--tile-name-ink);
   font-weight: 800;
 }
 
@@ -317,8 +317,9 @@ a.nearest-item {
     background: var(--surface-soft);
   }
 
-  .inspector:has(.tree-detail)::before,
-  .inspector:has(.place-detail)::before {
+  /* Only the live screen counts: the slide-out ghost still holds the outgoing detail screen. */
+  .inspector:has(.inspector-screen:not(.inspector-screen-ghost) .tree-detail)::before,
+  .inspector:has(.inspector-screen:not(.inspector-screen-ghost) .place-detail)::before {
     background: transparent;
   }
 
@@ -420,8 +421,10 @@ a.nearest-item {
 
 .compass-calibration-banner-dismiss {
   flex: 0 0 auto;
-  width: 26px;
-  height: 26px;
+  /* 44px hit area; the negative margin keeps the banner as tall as it was with the old 26px button. */
+  width: 44px;
+  height: 44px;
+  margin: -9px;
   border-radius: 50%;
   display: grid;
   place-items: center;

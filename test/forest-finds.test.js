@@ -468,6 +468,7 @@ globalThis.__forestFindsTest = {
   escapeHtml,
   loadJsonWithin,
   fetchMapData,
+  _markDataUpdateAvailable,
   requestPersistentStorage,
   cowEndpointUrl,
   cowCenterForRequest,
@@ -497,6 +498,16 @@ globalThis.__forestFindsTest = {
   distanceFromPointToPath,
   nearbyWaymarkedPathsWithinDistance,
   panReachFromViewport,
+  settlePan,
+  panReachActive,
+  panReachScanEntries,
+  buildFullNearbyIconLookup,
+  nearbyTreesWithinDistance,
+  nearbyCowsWithinDistance,
+  nearbyPlacesByFilterWithinDistance,
+  nearbyWaterFeaturesWithinDistance,
+  toPathFeature,
+  extractWaterFeatures,
   overviewNearestHtml,
   filterRailHtml,
   railSelection,
@@ -611,6 +622,12 @@ globalThis.__forestFindsTest = {
   mapMarkersToPaint,
   SAFARI_GESTURE_IDLE_MS,
   endAllZoomGestures,
+  startFreePanPinch,
+  applyFreePanPinch,
+  beginRadiusEntryView,
+  blendRadiusEntryView,
+  RADIUS_ENTRY_NEW_GESTURE_GAP_MS,
+  RADIUS_ENTRY_BLEND_MS,
   beginOverviewFilterPinTransition,
   drawFilterTransitionPins,
   WHEEL_RADIUS_RATE_PER_PIXEL,
@@ -810,6 +827,7 @@ globalThis.__forestFindsTest = {
   MAP_ICON_SCALE_UNSELECTED,
   buildMapMarkers,
   markerFootprints,
+  footprintProjection,
   resetMarkerGroupMemory,
   placeUserLabel,
   markerPaintedRects,
@@ -947,6 +965,8 @@ globalThis.__forestFindsTest = {
   communityPendingScore,
   communityBadges,
   communityMergeRemoteReports,
+  communityAdoptServerReports,
+  communityRefreshLog,
   communityStreaks,
   communityDisplayScore,
   communitySubmitReport,
@@ -988,6 +1008,7 @@ globalThis.__forestFindsTest = {
   POINTS_HUD_MAX_PIECES,
   COMMUNITY_POINTS,
   communityFindPoints,
+  communityFindChipHtml,
   communityParseRecoveryCode,
   communityBadgeHtml,
   communitySectionHtml,
@@ -998,6 +1019,25 @@ globalThis.__forestFindsTest = {
   communityPlaceStatusDetailHtml,
   communityOverlay,
   communityWriteLocal,
+  communityIsMovedEntry,
+  communityReportedLabel,
+  communityMovedGuideText,
+  communityMovedConfirmKey,
+  communityTargetLabel,
+  communityMovedConfirmPays,
+  communityMovedMine,
+  MOVED_CONFIRM_PAID_MAX,
+  communityStatusRowState,
+  communityMovedVerifyState,
+  communityMovedFigureLayout,
+  communityMovedFigureHtml,
+  communityMovedBlockHtml,
+  communityMovedReports,
+  communityMovedOffers,
+  communityReportedHereEntries,
+  communityMapMarks,
+  communityMarkLocation,
+  COMMUNITY_MOVED_COPY,
   communityHighValueKind,
   communityHighValueNote,
   communitySubmitReport,
@@ -1011,6 +1051,7 @@ globalThis.__forestFindsTest = {
   communityNearestRowStateClass,
   communityNearestClueSlotHtml,
   communityRefreshStatusSlots,
+  communityHighValueChanged,
   communityPlaceIssueCache,
   appUpdateStatusHtml,
   loadTransportDepartures,
@@ -3714,6 +3755,23 @@ test("overviewNearestHtml carries the labelled category navigation and results h
   assertElementText(app.overviewNearestHtml(), "h3#nearbyResultsHeading", "Pubs & bars nearby", "empty-result branch names the results");
 
   app.location.pathname = "/";
+});
+
+test("the walking-radius chip sits beside the Nearby category heading, so the heading and section keep their own name", () => {
+  resetData(app);
+  app.state.overviewFilters = ["pubs"];
+  app.location.pathname = "/nearby/pubs/";
+  addFixtureData(app);
+  app.state.userLocation = makePoint(app, 0.12, 0);
+  app.state.showAllOutsideRadius = true;
+  const html = app.overviewNearestHtml();
+  assertElementText(html, "h3#nearbyResultsHeading", "Pubs & bars nearby", "the heading names the category alone");
+  const [chip] = queryHtmlAll(html, 'button[data-action="toggle-radius"]');
+  assert.ok(chip, "the chip is still a button");
+  assert.equal(chip.attrs.get("aria-pressed"), "false", "and still reports its pressed state");
+  assert.equal(queryHtmlAll(html, "h3#nearbyResultsHeading button").length, 0, "the chip is not inside the heading");
+  assert.equal(queryHtmlAll(html, 'section[aria-labelledby="nearbyResultsHeading"] button[data-action="toggle-radius"]').length, 1, "it stays inside the section");
+  app.state.showAllOutsideRadius = false;
 });
 
 test("the plain Nearby filter rail counts how many subcategories each enabled group has on", () => {
@@ -6562,6 +6620,47 @@ test("a map download whose body stalls after its headers is abandoned at its tim
   }
 });
 
+test("a place download whose connection stalls before any headers is abandoned at its timeout", async () => {
+  const realFetch = globalThis.fetch;
+  const stalled = (url, options) => new Promise((resolve, reject) => {
+    options.signal.addEventListener("abort", () => reject(new Error("fetch abandoned")));
+  });
+  const realAbortController = app.swapGlobalFunction("AbortController", AbortController);
+  app.swapGlobalFunction("fetch", stalled);
+  const timedOut = new Promise((resolve, reject) => setTimeout(() => reject(new Error("the loader hung")), 3000));
+  try {
+    await assert.rejects(Promise.race([app.fetchMapData("data/landmarks.geojson", undefined, 50), timedOut]), /fetch abandoned/);
+  } finally {
+    app.swapGlobalFunction("fetch", realFetch);
+    app.swapGlobalFunction("AbortController", realAbortController);
+  }
+});
+
+test("the Settings button is described as having an update waiting, not just drawn with a red dot", () => {
+  const attrs = {};
+  const classes = new Set();
+  const toggle = {
+    classList: { add: (name) => classes.add(name), remove: (name) => classes.delete(name), contains: (name) => classes.has(name) },
+    setAttribute: (name, value) => { attrs[name] = String(value); },
+    getAttribute: (name) => (name in attrs ? attrs[name] : null),
+  };
+  const realToggle = app.els.settingsToggle;
+  app.els.settingsToggle = toggle;
+  const realBanner = app.swapGlobalFunction("showUpdateBanner", () => {});
+  const realVersion = app.swapGlobalFunction("refreshSettingsVersionDisplay", () => {});
+  try {
+    app._markDataUpdateAvailable();
+    assert.ok(toggle.classList.contains("has-update"));
+    assert.equal(toggle.getAttribute("aria-describedby"), "settingsUpdateHint", "the dot is described to screen readers");
+    assert.equal(toggle.getAttribute("aria-label"), null, "the tab keeps its own name");
+  } finally {
+    app.swapGlobalFunction("showUpdateBanner", realBanner);
+    app.swapGlobalFunction("refreshSettingsVersionDisplay", realVersion);
+    app.els.settingsToggle = realToggle;
+    app.state.dataUpdateAvailable = false;
+  }
+});
+
 test("an event whose coordinates are blank is left off the map rather than placed at 0,0", () => {
   const now = Date.parse("2026-10-10T12:00:00Z");
   const data = {
@@ -7009,6 +7108,25 @@ test("search results are never dimmed by the active category filters", () => {
   app.state.searchScreenOpen = true;
   assert.equal(app.markerOpacityFor("landmark", pub), 1, "inside Search the same item is full strength");
   assert.equal(app.markerOpacityFor("cow", { id: "any-cow" }), 1);
+});
+
+test("with a place selected, other places and cows stay faintly drawn instead of vanishing, and filters still dim them", () => {
+  resetSearchData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  addSearchFixtures(app);
+  const [selected, other] = app.state.landmarks;
+  assert.ok(selected && other && selected !== other);
+  app.state.selected = { type: "landmark", item: selected };
+  try {
+    assert.equal(app.markerOpacityFor("landmark", selected), 1, "the selected place stays full strength");
+    assert.equal(app.markerOpacityFor("landmark", other), 0.45, "another place is drawn at the sibling strength");
+    assert.equal(app.markerOpacityFor("cow", { id: "any-cow" }), 0.45, "so is a cow");
+    app.setOverviewFilters(["cows"]);
+    app.state.selected = { type: "landmark", item: selected };
+    assert.ok(Math.abs(app.markerOpacityFor("landmark", other) - 0.45 * 0.3) < 1e-9, "a filtered-out place is dimmed further");
+  } finally {
+    app.state.selected = null;
+  }
 });
 
 test("Search never offers a \"Clear all filters\" row, on any state of the results pane -- that control lives on the Filters screen", () => {
@@ -8142,6 +8260,76 @@ test("a pinch whose end event never arrives is ended by the safety net: pins ret
     assert.equal(counts.selectOverview, 1, "the list updated once");
     app.endAllZoomGestures();
     assert.equal(counts.selectOverview, 1, "ending again does nothing more");
+  });
+});
+
+test("backgrounding the page drops lost fingers and drag flags when no zoom input is live and there is no free pan", () => {
+  setUpWheelNearby(app);
+  app.endAllZoomGestures({ dropPointers: true });
+  assert.equal(app.state.freePan, false, "sanity: no free pan");
+  assert.equal(app.zoomGestureLive(), false, "sanity: no zoom input is live");
+  setFingers(100);
+  app.state.dragging = true;
+  app.state.anchoredDragHold = true;
+  app.state.multiTouchOccurred = true;
+  app.endAllZoomGestures({ dropPointers: true });
+  assert.equal(app.state.activePointers.size, 0, "the lost fingers are forgotten");
+  assert.equal(app.state.dragging, false);
+  assert.equal(app.state.anchoredDragHold, false);
+  assert.equal(app.state.multiTouchOccurred, false);
+});
+
+test("backgrounding the page drops lost fingers and drag flags during a free pan too", () => {
+  setUpWheelNearby(app);
+  app.beginFreePan();
+  setFingers(100);
+  app.state.dragging = true;
+  app.state.anchoredDragHold = true;
+  app.state.multiTouchOccurred = true;
+  app.endAllZoomGestures({ dropPointers: true });
+  assert.equal(app.state.activePointers.size, 0);
+  assert.equal(app.state.dragging, false);
+  assert.equal(app.state.anchoredDragHold, false);
+  assert.equal(app.state.multiTouchOccurred, false);
+  app.endFreePan();
+  app.state.freePanPivotRelease = null;
+});
+
+test("a repeated gesturestart during a Safari free-pan pinch re-bases it from the current camera", () => {
+  setUpWheelNearby(app);
+  const point = { x: 100, y: 100 };
+  try {
+    app.startFreePanPinch("gesture", point, 1);
+    assert.ok(app.state.freePanPinch, "sanity: the pinch is live");
+    app.applyFreePanPinch(2, point);
+    const zoomed = app.state.viewport.scale;
+    app.startFreePanPinch("gesture", point, 1); // Safari's scale restarts at 1
+    assert.equal(app.state.freePanPinch.baseScale, zoomed, "the base is where the camera is now");
+    app.applyFreePanPinch(1, point);
+    assert.ok(Math.abs(app.state.viewport.scale - zoomed) < 1e-9, "a scale of 1 leaves the camera where it is, no jump back");
+  } finally {
+    app.endAllZoomGestures({ dropPointers: true });
+    app.endFreePan();
+    app.state.freePanPivotRelease = null;
+  }
+});
+
+test("a frame stall inside a live radius gesture continues the entry blend; a gap after it ended starts a new one", () => {
+  setUpWheelNearby(app);
+  withAppClock(({ at }) => {
+    const gap = app.RADIUS_ENTRY_NEW_GESTURE_GAP_MS;
+    app.beginZoomGesture("pinch");
+    at(0);
+    const first = app.beginRadiusEntryView();
+    at(gap + 600); // a long stall mid-gesture
+    const second = app.beginRadiusEntryView();
+    assert.equal(second, first, "the same entry carries on");
+    app.endZoomGesture("pinch");
+    at(gap + 600 + gap + 100); // the gesture is over; later another begins
+    app.beginZoomGesture("pinch");
+    const third = app.beginRadiusEntryView();
+    assert.notEqual(third, first, "a new gesture after the gap starts a new entry");
+    app.endZoomGesture("pinch");
   });
 });
 
@@ -11256,7 +11444,7 @@ test("tiltPerspectivePx keeps the ground/sky split at a constant fraction of the
   // Regression test for the fixed-900px camera distance bug: perspective's ground-plane
   // horizon sits at (perspective / tan(rotateX)) CSS px above the pivot -- a fixed distance
   // when the camera distance is a flat constant, so a taller screen left proportionally
-  // *more* empty "sky" above the horizon than a shorter one, instead of a device-independent
+  // *more* empty "sky" above the horizon than a shorter one, instead of a device-independent_padpadpadpadpadpadpadpad
   // split. tiltPerspectivePx() must instead keep the ground fraction -- (perspective *
   // cot(rotateX)) / availableAhead -- the same on any screen height, for a fixed tilt angle.
   // (The fraction still varies *across* tilt angles by design -- more tilt = more sky, same
@@ -12818,7 +13006,7 @@ test("a position that stops updating still converges on the last fix, rather tha
 // interval, yet under LOCATION_SMOOTHING_SNAP_METRES, so only the speed check can stop the easing.
 const TRAIN_STEP_DEG = 0.000135;
 
-// Runs a train heading north at `speed` (a device-reported speed, or null to judge it from the
+// Runs a train heading north at `speed` (a device-reported_padpadpadpadpadpadpadpad speed, or null to judge it from the
 // fixes), one GPS fix a second, with a map frame every 16ms between fixes. Returns each frame's
 // position beside where the train actually was at that moment. Stepping the position once a
 // second read as the marker holding still and then jumping 15m; carrying it reads as motion.
@@ -16546,7 +16734,7 @@ function communityReport(overrides) {
   communityReportSeq += 1;
   return {
     id: `report-${String(communityReportSeq).padStart(4, "0")}`,
-    deviceId: "device-aaaa",
+    deviceId: "device-aaaa_padpadpadpadpadpadpadpad",
     kind: "tree",
     target: "tree:1",
     status: "VERIFIED",
@@ -16561,15 +16749,15 @@ function communityReport(overrides) {
 
 test("a single missing-tree report does not change what other users see", () => {
   const { overlay } = communityConsensus.computeCommunityState([
-    communityReport({ status: "NOT_HERE", deviceId: "device-aaaa" }),
+    communityReport({ status: "NOT_HERE", deviceId: "device-aaaa_padpadpadpadpadpadpadpad" }),
   ]);
   assert.equal(Object.keys(overlay).length, 0);
 });
 
 test("two independent devices reporting a tree missing mark it questioned, not removed", () => {
   const { overlay } = communityConsensus.computeCommunityState([
-    communityReport({ status: "NOT_HERE", deviceId: "device-aaaa" }),
-    communityReport({ status: "NOT_HERE", deviceId: "device-bbbb" }),
+    communityReport({ status: "NOT_HERE", deviceId: "device-aaaa_padpadpadpadpadpadpadpad" }),
+    communityReport({ status: "NOT_HERE", deviceId: "device-bbbb_padpadpadpadpadpadpadpad" }),
   ]);
   assert.equal(overlay["tree:1"].s, "questioned");
   assert.equal(overlay["tree:1"].st, "NOT_HERE");
@@ -16586,14 +16774,14 @@ test("one device repeating a report still counts as one voice", () => {
 });
 
 test("a verified tree scores 1 star, and 1 more when another device independently confirms it", () => {
-  const first = communityConsensus.computeCommunityState([communityReport({ deviceId: "device-aaaa" })]);
-  assert.equal(first.scores["device-aaaa"].points, 1);
+  const first = communityConsensus.computeCommunityState([communityReport({ deviceId: "device-aaaa_padpadpadpadpadpadpadpad" })]);
+  assert.equal(first.scores["device-aaaa_padpadpadpadpadpadpadpad"].points, 1);
   const both = communityConsensus.computeCommunityState([
-    communityReport({ deviceId: "device-aaaa" }),
-    communityReport({ deviceId: "device-bbbb" }),
+    communityReport({ deviceId: "device-aaaa_padpadpadpadpadpadpadpad" }),
+    communityReport({ deviceId: "device-bbbb_padpadpadpadpadpadpadpad" }),
   ]);
-  assert.equal(both.scores["device-aaaa"].points, 2);
-  assert.equal(both.scores["device-bbbb"].points, 2);
+  assert.equal(both.scores["device-aaaa_padpadpadpadpadpadpadpad"].points, 2);
+  assert.equal(both.scores["device-bbbb_padpadpadpadpadpadpadpad"].points, 2);
   assert.equal(both.overlay["tree:1"].s, "confirmed");
 });
 
@@ -16603,10 +16791,10 @@ test("the first verified nearby-tree adventure earns a one-time 10-point bonus",
     ["tree:2", { lat: 51.641, lon: 0.01 }],
   ]);
   const first = communityConsensus.computeCommunityState([
-    communityReport({ deviceId: "device-aaaa", adventure: true }),
-    communityReport({ deviceId: "device-aaaa", target: "tree:2", targetLat: 51.641, lat: 51.641, adventure: true }),
+    communityReport({ deviceId: "device-aaaa_padpadpadpadpadpadpadpad", adventure: true }),
+    communityReport({ deviceId: "device-aaaa_padpadpadpadpadpadpadpad", target: "tree:2", targetLat: 51.641, lat: 51.641, adventure: true }),
   ], [], null, { adventureTargets });
-  const scores = first.scores["device-aaaa"];
+  const scores = first.scores["device-aaaa_padpadpadpadpadpadpadpad"];
   assert.equal(scores.points, communityPointsConfig.POINTS.adventure + communityPointsConfig.POINTS.verify);
   assert.equal(scores.verified, 2);
 });
@@ -16615,20 +16803,20 @@ test("an adventure bonus requires a registered veteran tree target", () => {
   const state = communityConsensus.computeCommunityState([
     communityReport({ target: "tree:999999", adventure: true }),
   ], [], null, { adventureTargets: new Map([["tree:1", { lat: 51.64, lon: 0.01 }]]) });
-  assert.equal(state.scores["device-aaaa"].points, communityPointsConfig.POINTS.verify);
+  assert.equal(state.scores["device-aaaa_padpadpadpadpadpadpadpad"].points, communityPointsConfig.POINTS.verify);
 });
 
 test("an adventure bonus fails closed when register targets are unavailable", () => {
   const state = communityConsensus.computeCommunityState([
     communityReport({ target: "tree:999999", targetLat: 51.64, targetLon: 0.01, adventure: true }),
   ]);
-  assert.equal(state.scores["device-aaaa"].points, communityPointsConfig.POINTS.verify);
+  assert.equal(state.scores["device-aaaa_padpadpadpadpadpadpadpad"].points, communityPointsConfig.POINTS.verify);
 });
 
 test("conflicting reports are held for review rather than shown", () => {
   const { overlay, conflicts } = communityConsensus.computeCommunityState([
-    communityReport({ status: "VERIFIED", deviceId: "device-aaaa" }),
-    communityReport({ status: "NOT_HERE", deviceId: "device-bbbb" }),
+    communityReport({ status: "VERIFIED", deviceId: "device-aaaa_padpadpadpadpadpadpadpad" }),
+    communityReport({ status: "NOT_HERE", deviceId: "device-bbbb_padpadpadpadpadpadpadpad" }),
   ]);
   assert.deepEqual(conflicts, ["tree:1"]);
   assert.equal(overlay["tree:1"], undefined);
@@ -16636,21 +16824,21 @@ test("conflicting reports are held for review rather than shown", () => {
 
 test("a report made from far away earns no points and does not count towards consensus", () => {
   const { overlay, scores } = communityConsensus.computeCommunityState([
-    communityReport({ status: "NOT_HERE", deviceId: "device-aaaa", lat: 51.7, lon: 0.1 }),
-    communityReport({ status: "NOT_HERE", deviceId: "device-bbbb" }),
+    communityReport({ status: "NOT_HERE", deviceId: "device-aaaa_padpadpadpadpadpadpadpad", lat: 51.7, lon: 0.1 }),
+    communityReport({ status: "NOT_HERE", deviceId: "device-bbbb_padpadpadpadpadpadpadpad" }),
   ]);
   assert.equal(Object.keys(overlay).length, 0);
-  assert.equal(scores["device-aaaa"].points, 0);
+  assert.equal(scores["device-aaaa_padpadpadpadpadpadpadpad"].points, 0);
 });
 
 test("a new tree found by a second device is confirmed and earns the finder 4 stars", () => {
   const found = (deviceId, lat) => communityReport({ kind: "tree", status: "NEW_TREE", target: undefined, deviceId, lat, lon: 0.02, targetLat: undefined, targetLon: undefined, tagNumber: "T-9001", accuracy: 8 });
-  const one = communityConsensus.computeCommunityState([found("device-aaaa", 51.65)]);
+  const one = communityConsensus.computeCommunityState([found("device-aaaa_padpadpadpadpadpadpadpad", 51.65)]);
   assert.equal(Object.values(one.overlay)[0].s, "new");
-  assert.equal(one.scores["device-aaaa"].points, 1);
-  const two = communityConsensus.computeCommunityState([found("device-aaaa", 51.65), found("device-bbbb", 51.65001)]);
+  assert.equal(one.scores["device-aaaa_padpadpadpadpadpadpadpad"].points, 1);
+  const two = communityConsensus.computeCommunityState([found("device-aaaa_padpadpadpadpadpadpadpad", 51.65), found("device-bbbb_padpadpadpadpadpadpadpad", 51.65001)]);
   assert.equal(Object.values(two.overlay)[0].s, "new-confirmed");
-  assert.equal(two.scores["device-aaaa"].points, 4);
+  assert.equal(two.scores["device-aaaa_padpadpadpadpadpadpadpad"].points, 4);
 });
 
 test("a new tree needs its tag number and a close, accurate location", () => {
@@ -16664,7 +16852,7 @@ test("a new tree needs its tag number and a close, accurate location", () => {
 
 test("two people reporting the same new tag number are the same new tree, wherever the dot fell", () => {
   const found = (deviceId, lat) => communityReport({ kind: "tree", status: "NEW_TREE", target: undefined, deviceId, lat, lon: 0.02, targetLat: undefined, targetLon: undefined, tagNumber: "t 7001", accuracy: 10 });
-  const { overlay } = communityConsensus.computeCommunityState([found("device-aaaa", 51.65), found("device-bbbb", 51.6503)]);
+  const { overlay } = communityConsensus.computeCommunityState([found("device-aaaa_padpadpadpadpadpadpadpad", 51.65), found("device-bbbb_padpadpadpadpadpadpadpad", 51.6503)]);
   const entries = Object.values(overlay);
   assert.equal(entries.length, 1);
   assert.equal(entries[0].s, "new-confirmed");
@@ -16683,9 +16871,9 @@ test("a MOVED report must carry the new position", () => {
 
 test("admin community stats count people, reports and flagged trees", () => {
   const reports = [
-    communityReport({ status: "NOT_HERE", deviceId: "device-aaaa", ts: Date.now() }),
-    communityReport({ status: "NOT_HERE", deviceId: "device-bbbb", ts: Date.now() }),
-    communityReport({ status: "VERIFIED", deviceId: "device-cccc", target: "tree:2", ts: Date.now() }),
+    communityReport({ status: "NOT_HERE", deviceId: "device-aaaa_padpadpadpadpadpadpadpad", ts: Date.now() }),
+    communityReport({ status: "NOT_HERE", deviceId: "device-bbbb_padpadpadpadpadpadpadpad", ts: Date.now() }),
+    communityReport({ status: "VERIFIED", deviceId: "device-cccc_padpadpadpadpadpadpadpad", target: "tree:2", ts: Date.now() }),
   ];
   const stats = communityConsensus.communityAdminStats(reports, communityConsensus.computeCommunityState(reports));
   assert.equal(stats.devices, 3);
@@ -16772,10 +16960,10 @@ test("the Community screen's ranks match the server's configured ranks", () => {
 });
 
 test("every point value comes from the one configuration file", () => {
-  const verify = communityReport({ deviceId: "device-aaaa" });
-  const second = communityReport({ deviceId: "device-bbbb" });
+  const verify = communityReport({ deviceId: "device-aaaa_padpadpadpadpadpadpadpad" });
+  const second = communityReport({ deviceId: "device-bbbb_padpadpadpadpadpadpadpad" });
   const state = communityConsensus.computeCommunityState([verify, second]);
-  assert.equal(state.scores["device-aaaa"].points, communityPointsConfig.POINTS.verify + communityPointsConfig.POINTS.verifyConfirmed);
+  assert.equal(state.scores["device-aaaa_padpadpadpadpadpadpadpad"].points, communityPointsConfig.POINTS.verify + communityPointsConfig.POINTS.verifyConfirmed);
   assert.equal(communityConsensus.REWARD_POINTS.register, communityPointsConfig.POINTS.register);
 });
 
@@ -16786,8 +16974,8 @@ test("a City of London register update that agrees with a report earns the repor
   const found = communityValidation.validateAgainstRegister([newTree, notHere], register, 1000);
   assert.deepEqual(found.map((f) => f.status).sort(), ["NEW_TREE", "NOT_HERE"]);
   const state = communityConsensus.computeCommunityState([newTree, notHere], found);
-  assert.equal(state.scores["device-aaaa"].points >= 2 * communityPointsConfig.POINTS.register, true);
-  assert.equal(state.scores["device-aaaa"].validated, 2);
+  assert.equal(state.scores["device-aaaa_padpadpadpadpadpadpadpad"].points >= 2 * communityPointsConfig.POINTS.register, true);
+  assert.equal(state.scores["device-aaaa_padpadpadpadpadpadpadpad"].validated, 2);
 });
 
 test("a report made after the register was first seen cannot claim a register reward", () => {
@@ -16798,9 +16986,9 @@ test("a report made after the register was first seen cannot claim a register re
 
 test("confirming a place scores nothing and a fixed feedback report earns the fix reward", () => {
   const place = communityReport({ kind: "place", target: "place:9", status: "OPEN_CONFIRMED" });
-  const state = communityConsensus.computeCommunityState([place], [{ kind: "fix", deviceId: "device-cccc" }]);
-  assert.equal((state.scores["device-aaaa"] || { points: 0 }).points, 0);
-  assert.equal(state.scores["device-cccc"].points, communityPointsConfig.POINTS.fix);
+  const state = communityConsensus.computeCommunityState([place], [{ kind: "fix", deviceId: "device-cccc_padpadpadpadpadpadpadpad" }]);
+  assert.equal((state.scores["device-aaaa_padpadpadpadpadpadpadpad"] || { points: 0 }).points, 0);
+  assert.equal(state.scores["device-cccc_padpadpadpadpadpadpadpad"].points, communityPointsConfig.POINTS.fix);
 });
 
 const communityComputed = require("../netlify/functions/lib/community-computed");
@@ -16819,16 +17007,16 @@ function memoryStore(initial = {}) {
 
 test("a rebuild stores each person's score in a small shard that one lookup can read", async () => {
   const store = memoryStore();
-  const a = communityReport({ id: "report-aaaa1111", deviceId: "device-aaaa" });
-  const b = communityReport({ id: "report-bbbb2222", deviceId: "device-bbbb" });
+  const a = communityReport({ id: "report-aaaa1111", deviceId: "device-aaaa_padpadpadpadpadpadpadpad" });
+  const b = communityReport({ id: "report-bbbb2222", deviceId: "device-bbbb_padpadpadpadpadpadpadpad" });
   await store.put("reports/1", a);
   await store.put("reports/2", b);
   const computed = await communityComputed.rebuildComputed(store);
   assert.equal(computed.scores, undefined, "the snapshot itself no longer carries every score");
-  const score = await communityComputed.loadScore(store, "device-aaaa");
+  const score = await communityComputed.loadScore(store, "device-aaaa_padpadpadpadpadpadpadpad");
   assert.equal(score.points, communityPointsConfig.POINTS.verify + communityPointsConfig.POINTS.verifyConfirmed);
-  assert.equal((await communityComputed.loadScore(store, "device-nobody")).points, 0);
-  assert.match(communityComputed.scoreShard("device-aaaa"), /^[0-9a-f]{2}$/);
+  assert.equal((await communityComputed.loadScore(store, "device-nobody_padpadpadpadpadpadpadpad")).points, 0);
+  assert.match(communityComputed.scoreShard("device-aaaa_padpadpadpadpadpadpadpad"), /^[0-9a-f]{2}$/);
 });
 
 test("a rebuild without a register map never awards the adventure bonus to a forged claim", async () => {
@@ -16840,7 +17028,7 @@ test("a rebuild without a register map never awards the adventure bonus to a for
     const computed = await communityComputed.rebuildComputed(store);
     assert.deepEqual(computed.adventureReports, []);
   } finally { console.warn = warn; }
-  const points = (await communityComputed.loadScore(store, "device-aaaa")).points;
+  const points = (await communityComputed.loadScore(store, "device-aaaa_padpadpadpadpadpadpadpad")).points;
   assert.ok(points < communityPointsConfig.POINTS.adventure, "only the normal points, no +10");
 });
 
@@ -16855,8 +17043,8 @@ test("a register outage with no adventure claims still publishes the rest of the
 });
 
 test("a register outage with an adventure claim keeps earned awards, withholds new ones and does not throw", async () => {
-  const earned = communityReport({ id: "report-adventure-earned", deviceId: "device-aaaa", adventure: true });
-  const fresh = communityReport({ id: "report-adventure-fresh", deviceId: "device-bbbb", adventure: true });
+  const earned = communityReport({ id: "report-adventure-earned", deviceId: "device-aaaa_padpadpadpadpadpadpadpad", adventure: true });
+  const fresh = communityReport({ id: "report-adventure-fresh", deviceId: "device-bbbb_padpadpadpadpadpadpadpad", adventure: true });
   const store = memoryStore({ computed: { generatedAt: 10, overlay: {}, conflicts: [], adventureReports: [earned.id] } });
   await store.put("reports/1", earned);
   await store.put("reports/2", fresh);
@@ -16866,8 +17054,8 @@ test("a register outage with an adventure claim keeps earned awards, withholds n
     const computed = await communityComputed.rebuildComputed(store, { fetchJson: async () => { throw new Error("offline"); } });
     assert.deepEqual(computed.adventureReports, [earned.id]);
   } finally { console.warn = warn; }
-  assert.ok((await communityComputed.loadScore(store, "device-aaaa")).points >= communityPointsConfig.POINTS.adventure);
-  assert.ok((await communityComputed.loadScore(store, "device-bbbb")).points < communityPointsConfig.POINTS.adventure);
+  assert.ok((await communityComputed.loadScore(store, "device-aaaa_padpadpadpadpadpadpadpad")).points >= communityPointsConfig.POINTS.adventure);
+  assert.ok((await communityComputed.loadScore(store, "device-bbbb_padpadpadpadpadpadpadpad")).points < communityPointsConfig.POINTS.adventure);
 });
 
 test("a deletion rebuild succeeds and preserves known adventure awards during a register outage", async () => {
@@ -16917,12 +17105,12 @@ function countingStore(initial = {}) {
 
 test("a rebuild fetches only the reports it has not read before", async () => {
   const store = countingStore();
-  for (let i = 0; i < 5; i += 1) await store.put(`reports/r${i}`, communityReport({ id: `report-${i}aaaa111`, deviceId: `device-${i}aaaa` }));
+  for (let i = 0; i < 5; i += 1) await store.put(`reports/r${i}`, communityReport({ id: `report-${i}aaaa111`, deviceId: `device-${i}aaaa_padpadpadpadpadpadpadpad` }));
   const first = await communityComputed.rebuildComputed(store);
   assert.equal(first.reportCount, 5);
   assert.equal(store.reportReads, 5);
 
-  await store.put("reports/r5", communityReport({ id: "report-5aaaa111", deviceId: "device-5aaaa" }));
+  await store.put("reports/r5", communityReport({ id: "report-5aaaa111", deviceId: "device-5aaaa_padpadpadpadpadpadpadpad" }));
   store.reportReads = 0;
   const second = await communityComputed.rebuildComputed(store);
   assert.equal(second.reportCount, 6, "the new report is counted");
@@ -16931,8 +17119,8 @@ test("a rebuild fetches only the reports it has not read before", async () => {
 
 test("a report deleted from the ledger drops out of the next rebuild even though it was cached", async () => {
   const store = memoryStore();
-  await store.put("reports/r1", communityReport({ id: "report-1aaaa111", deviceId: "device-1aaaa" }));
-  await store.put("reports/r2", communityReport({ id: "report-2aaaa111", deviceId: "device-2aaaa" }));
+  await store.put("reports/r1", communityReport({ id: "report-1aaaa111", deviceId: "device-1aaaa_padpadpadpadpadpadpadpad" }));
+  await store.put("reports/r2", communityReport({ id: "report-2aaaa111", deviceId: "device-2aaaa_padpadpadpadpadpadpadpad" }));
   await communityComputed.rebuildComputed(store);
   await store.delete("reports/r2");
   const after = await communityComputed.rebuildComputed(store);
@@ -16942,7 +17130,7 @@ test("a report deleted from the ledger drops out of the next rebuild even though
 
 test("a lost ledger cache is refilled from the ledger rather than losing reports", async () => {
   const store = memoryStore();
-  for (let i = 0; i < 3; i += 1) await store.put(`reports/r${i}`, communityReport({ id: `report-${i}aaaa111`, deviceId: `device-${i}aaaa` }));
+  for (let i = 0; i < 3; i += 1) await store.put(`reports/r${i}`, communityReport({ id: `report-${i}aaaa111`, deviceId: `device-${i}aaaa_padpadpadpadpadpadpadpad` }));
   await communityComputed.rebuildComputed(store);
   for (const key of [...store.data.keys()].filter((k) => k.startsWith("ledger-cache/") && k !== "ledger-cache/index")) store.data.delete(key);
   assert.equal((await communityComputed.rebuildComputed(store)).reportCount, 3);
@@ -16950,7 +17138,7 @@ test("a lost ledger cache is refilled from the ledger rather than losing reports
 
 test("the admin dashboard's community figures come from the last rebuild, not a read of the whole ledger", async () => {
   const store = countingStore();
-  await store.put("reports/r1", communityReport({ id: "report-1aaaa111", deviceId: "device-1aaaa" }));
+  await store.put("reports/r1", communityReport({ id: "report-1aaaa111", deviceId: "device-1aaaa_padpadpadpadpadpadpadpad" }));
   await communityComputed.rebuildComputed(store);
   store.reportReads = 0;
   const stats = await communityComputed.loadAdminStats(store);
@@ -16961,8 +17149,8 @@ test("the admin dashboard's community figures come from the last rebuild, not a 
 
 test("the admin dashboard's community figures are built on demand when no rebuild has run yet", async () => {
   const store = memoryStore();
-  await store.put("reports/r1", communityReport({ id: "report-1aaaa111", deviceId: "device-1aaaa" }));
-  await store.put("reports/r2", communityReport({ id: "report-2aaaa111", deviceId: "device-2aaaa" }));
+  await store.put("reports/r1", communityReport({ id: "report-1aaaa111", deviceId: "device-1aaaa_padpadpadpadpadpadpadpad" }));
+  await store.put("reports/r2", communityReport({ id: "report-2aaaa111", deviceId: "device-2aaaa_padpadpadpadpadpadpadpad" }));
   const stats = await communityComputed.loadAdminStats(store);
   assert.equal(stats.reports, 2);
   assert.equal(stats.devices, 2);
@@ -16972,7 +17160,7 @@ test("a ledger bigger than one cache chunk is cached across several chunks and r
   const store = countingStore();
   const total = communityLedger.CHUNK_SIZE + 50;
   for (let i = 0; i < total; i += 1) {
-    await store.put(`reports/r${i}`, communityReport({ id: `report-${String(i).padStart(6, "0")}x`, deviceId: `device-${i % 40}aaaa` }));
+    await store.put(`reports/r${i}`, communityReport({ id: `report-${String(i).padStart(6, "0")}x`, deviceId: `device-${i % 40}aaaa_padpadpadpadpadpadpadpad` }));
   }
   assert.equal((await communityComputed.rebuildComputed(store)).reportCount, total);
   assert.equal((await store.get("ledger-cache/index")).chunks, 2);
@@ -16985,7 +17173,7 @@ test("a deletion that shrinks the ledger cache by a chunk leaves no orphaned chu
   const store = memoryStore();
   const total = communityLedger.CHUNK_SIZE + 1;
   for (let i = 0; i < total; i += 1) {
-    await store.put(`reports/r${i}`, communityReport({ id: `report-${String(i).padStart(6, "0")}x`, deviceId: `device-${i % 40}aaaa` }));
+    await store.put(`reports/r${i}`, communityReport({ id: `report-${String(i).padStart(6, "0")}x`, deviceId: `device-${i % 40}aaaa_padpadpadpadpadpadpadpad` }));
   }
   await communityComputed.rebuildComputed(store);
   assert.ok(store.data.has("ledger-cache/1"), "two chunks before");
@@ -16997,8 +17185,8 @@ test("a deletion that shrinks the ledger cache by a chunk leaves no orphaned chu
 
 test("bulk reads run a bounded number at a time, so a large ledger never opens a request per record at once", async () => {
   const store = memoryStore();
-  for (let i = 0; i < 200; i += 1) await store.put(`reports/r${i}`, communityReport({ id: `report-${String(i).padStart(6, "0")}x`, deviceId: `device-${i}aaaa` }));
-  for (let i = 0; i < 60; i += 1) await store.put(`devicelink/device-${i}aaaa`, { account: `acct-${i % 3}` });
+  for (let i = 0; i < 200; i += 1) await store.put(`reports/r${i}`, communityReport({ id: `report-${String(i).padStart(6, "0")}x`, deviceId: `device-${i}aaaa_padpadpadpadpadpadpadpad` }));
+  for (let i = 0; i < 60; i += 1) await store.put(`devicelink/device-${i}aaaa_padpadpadpadpadpadpadpad`, { account: `acct-${i % 3}` });
   let inFlight = 0;
   let most = 0;
   const get = store.get;
@@ -17281,9 +17469,20 @@ test("an adventure cue's row is cleared at once for a reader who prefers reduced
 
 // The overlay the app holds is replaced whole when one arrives; here it is edited in place (the exported object is
 // the one other tests also read), then refreshed the way the app refreshes everything that reads it.
+// The "Not checked yet" cue is held back for a brand-new walker (no stars, no reports), so these tests are about a
+// walker who has taken part: one star is on the device unless a test removes it.
 function setCommunityOverlay(generatedAt, entries) {
+  if (!app.localStorage.getItem("ff-community-score-v1")) app.localStorage.setItem("ff-community-score-v1", JSON.stringify({ points: 1, verified: 1, confirmed: 0, generatedAt: 1 }));
+  app.communityHighValueChanged();
   app.communityOverlay.generatedAt = generatedAt;
   app.communityOverlay.entries = entries;
+  app.communityRefreshStatusSlots();
+}
+
+function setCommunityOverlayRaw(generatedAt, entries) {
+  app.communityOverlay.generatedAt = generatedAt;
+  app.communityOverlay.entries = entries;
+  app.communityHighValueChanged();
   app.communityRefreshStatusSlots();
 }
 
@@ -17346,6 +17545,31 @@ test("high-value trees follow the shared overlay and this device's own reports, 
   }
   assert.equal(app.communityTreeHighValue({ id: undefined, recordNumber: undefined }), "", "a tree with no id has no community target");
   assert.equal(app.communityTreeHighValue(null), "");
+});
+
+test("a brand-new walker (no stars, no reports) does not see Not checked yet on a tree, and still sees Needs a second check", () => {
+  const [fresh, once] = ["910021", "910022"].map((recordNumber) => hvTree(recordNumber));
+  const savedLocation = app.state.userLocation;
+  const savedMinutes = app.state.walkingDistanceMinutes;
+  const savedScore = app.localStorage.getItem("ff-community-score-v1");
+  try {
+    app.state.userLocation = makePoint(app, HV_HERE.latitude, HV_HERE.longitude);
+    app.state.walkingDistanceMinutes = 5;
+    app.communityWriteLocal({});
+    app.localStorage.removeItem("ff-community-score-v1");
+    setCommunityOverlayRaw(5, { "tree:910022": { s: "verified", n: 1, t: 1 } });
+    assert.equal(app.communityTreeHighValue(fresh), "", "no unchecked cue for a walker with no stars and no reports");
+    assert.equal(app.communityTreeHighValue(once), "second", "Needs a second check stays for everyone");
+    app.localStorage.setItem("ff-community-score-v1", JSON.stringify({ points: 1, verified: 1, confirmed: 0, generatedAt: 1 }));
+    app.communityHighValueChanged();
+    assert.equal(app.communityTreeHighValue(fresh), "unchecked", "the cue returns once they have a star");
+  } finally {
+    app.state.userLocation = savedLocation;
+    app.state.walkingDistanceMinutes = savedMinutes;
+    if (savedScore === null) app.localStorage.removeItem("ff-community-score-v1"); else app.localStorage.setItem("ff-community-score-v1", savedScore);
+    app.communityWriteLocal({});
+    setCommunityOverlay(0, {});
+  }
 });
 
 test("a Nearby tree row stands out as high value, never together with the verified tint, and never on other kinds of row", () => {
@@ -17571,7 +17795,7 @@ test("a never-checked tree glows only within the walker's walking radius, so the
     assert.equal(app.communitySelectedTreeHighValue(far), "unchecked", "the open tree's pin keeps the cue its gold card carries, wherever it is");
     app.localStorage.setItem("ff-tree-adventure-active-v1", JSON.stringify({ target: "tree:960002", startedAt: 1 }));
     app.communityRefreshStatusSlots();
-    assert.equal(app.communitySelectedTreeHighValue(far), "", "except the adventure tree, whose card is plain");
+    assert.equal(app.communitySelectedTreeHighValue(far), "unchecked", "including the adventure tree: its open card is gold, so its selected pin keeps the ring");
     app.localStorage.removeItem("ff-tree-adventure-active-v1");
     app.communityRefreshStatusSlots();
     assert.equal(app.clusterHasHighValueTree({ itemsByType: { tree: [far] } }), false);
@@ -17617,7 +17841,7 @@ test("the cue follows the walker as they move, without re-reading storage for ev
   app.localStorage.getItem = original;
 });
 
-test("the first-location adventure tree carries no cue on its map pin or Nearby row, matching its plain check card", () => {
+test("the first-location adventure tree keeps its gold ring on the open card and selected pin, but its Nearby row, sentence and chips stay plain", () => {
   withWalker(() => {
     setCommunityOverlay(5, {});
     const adventure = hvTree("960010", 30);
@@ -17625,12 +17849,18 @@ test("the first-location adventure tree carries no cue on its map pin or Nearby 
     assert.equal(app.communityTreeHighValue(adventure), "unchecked", "before the adventure is offered it is an ordinary unchecked tree");
     app.localStorage.setItem("ff-tree-adventure-active-v1", JSON.stringify({ target: "tree:960010", startedAt: 1 }));
     app.communityRefreshStatusSlots();
-    assert.equal(app.communityTreeHighValue(adventure), "", "no gold pin on the adventure tree");
+    assert.equal(app.communityTreeHighValue(adventure), "", "no gold pin on the unselected adventure tree");
+    assert.equal(app.communitySelectedTreeHighValue(adventure), "unchecked", "the selected adventure tree's pin keeps the gold ring");
     assert.equal(app.communityNearestRowStateClass("tree", adventure), "", "no gold row");
     assert.ok(!app.communityNearestClueSlotHtml("tree", adventure).includes("Not checked yet"), "and no wording");
     assert.equal(app.clusterHasHighValueTree({ itemsByType: { tree: [adventure] } }), false);
     assert.equal(app.communityTreeHighValue(ordinary), "unchecked", "other trees are unaffected");
-    assert.ok(!app.communitySectionHtml({ recordNumber: "960010", ...HV_HERE }).includes("community-check-high-value"), "the card is plain, as before");
+    const card = app.communitySectionHtml({ recordNumber: "960010", ...HV_HERE });
+    assert.ok(card.includes("community-check-high-value") && card.includes('data-hv="unchecked"'), "the open card has the gold ring");
+    assert.ok(card.includes('data-note=""'), "with no sentence kind");
+    assert.ok(!card.includes("community-high-value-note") && !card.includes("not been verified yet"), "no sentence");
+    assert.ok(!card.includes("community-high-value-lead"), "no stars lead on the folded row");
+    assert.ok(card.includes("from this adventure"), "it keeps its adventure points line");
   });
 });
 
@@ -17739,8 +17969,8 @@ test("a recovery code is accepted as shown, in any case or spacing, and anything
 
 test("a tree report only counts when it was made close to the tree, and says so when it was not", () => {
   const near = communityReport({ id: "report-near00001" });
-  const far = communityReport({ id: "report-far000001", deviceId: "device-bbbb", lat: 51.7, lon: 0.1 });
-  const noFix = communityReport({ id: "report-nofix0001", deviceId: "device-cccc", lat: undefined, lon: undefined });
+  const far = communityReport({ id: "report-far000001", deviceId: "device-bbbb_padpadpadpadpadpadpadpad", lat: 51.7, lon: 0.1 });
+  const noFix = communityReport({ id: "report-nofix0001", deviceId: "device-cccc_padpadpadpadpadpadpadpad", lat: undefined, lon: undefined });
   assert.equal(communityConsensus.isNear(near), true);
   assert.equal(communityConsensus.isNear(far), false);
   assert.equal(communityConsensus.isNear(noFix), false, "no reporter position cannot show the reporter was there");
@@ -17748,10 +17978,10 @@ test("a tree report only counts when it was made close to the tree, and says so 
   assert.equal(communityConsensus.reportOutcome(noFix, undefined, []), "far");
   assert.equal(communityConsensus.reportOutcome(near, undefined, []), "pending");
   const state = communityConsensus.computeCommunityState([near, far, noFix]);
-  assert.equal(state.scores["device-bbbb"].points, 0, "a far report earns nothing");
-  assert.equal(state.scores["device-cccc"].points, 0, "a report with no position earns nothing");
-  assert.equal(state.scores["device-bbbb"].reports, 1, "but it is still counted as a report");
-  assert.equal(state.scores["device-aaaa"].points, communityPointsConfig.POINTS.verify, "the close report earns its point, and the far one does not confirm it");
+  assert.equal(state.scores["device-bbbb_padpadpadpadpadpadpadpad"].points, 0, "a far report earns nothing");
+  assert.equal(state.scores["device-cccc_padpadpadpadpadpadpadpad"].points, 0, "a report with no position earns nothing");
+  assert.equal(state.scores["device-bbbb_padpadpadpadpadpadpadpad"].reports, 1, "but it is still counted as a report");
+  assert.equal(state.scores["device-aaaa_padpadpadpadpadpadpadpad"].points, communityPointsConfig.POINTS.verify, "the close report earns its point, and the far one does not confirm it");
 });
 
 // --- Place checks go to GitHub issues for manual review (netlify/functions/report-missing-data.js) ---
@@ -17938,7 +18168,7 @@ test("a device that sends too many reports in an hour is refused with 429 and a 
   await withStubbedGithub(
     (url) => (url.includes("/search/issues") ? jsonResponse(200, { items: [] }) : jsonResponse(201, { number: 1, html_url: "https://github.com/x/y/issues/1" })),
     async (handler, calls) => {
-      const send = (n) => handler({ ...placeCheckEvent({ deviceId: "device-flood-0001", requestId: `req-flood-${n}`, placeCheck: { status: "CLOSED", key: `place:id:${n}`, name: "x" } }), headers: {} });
+      const send = (n) => handler({ ...placeCheckEvent({ deviceId: "device-flood-0001_padpadpadpadpadpadpadpad", requestId: `req-flood-${n}`, placeCheck: { status: "CLOSED", key: `place:id:${n}`, name: "x" } }), headers: {} });
       for (let n = 0; n < reportRateLimit.DEFAULT_LIMITS.perDevice; n += 1) assert.equal((await send(n)).statusCode, 200);
       const refused = await send(99);
       assert.equal(refused.statusCode, 429);
@@ -17954,7 +18184,7 @@ test("a network is capped by its address however many device ids it invents, and
   await withStubbedGithub(
     (url) => (url.includes("/search/issues") ? jsonResponse(200, { items: [] }) : jsonResponse(201, { number: 1, html_url: "u" })),
     async (handler) => {
-      const fromIp = (ip, n) => handler({ ...placeCheckEvent({ deviceId: `device-${ip.replace(/\./g, "")}-${String(n).padStart(4, "0")}`, requestId: `req-ip-${ip}-${n}`, placeCheck: { status: "CLOSED", key: `place:id:${n}`, name: "x" } }), headers: { "x-nf-client-connection-ip": ip } });
+      const fromIp = (ip, n) => handler({ ...placeCheckEvent({ deviceId: `device-${ip.replace(/\./g, "")}-${String(n).padStart(4, "0")}_padpadpadpadpadpadpadpad`, requestId: `req-ip-${ip}-${n}`, placeCheck: { status: "CLOSED", key: `place:id:${n}`, name: "x" } }), headers: { "x-nf-client-connection-ip": ip } });
       for (let n = 0; n < reportRateLimit.DEFAULT_LIMITS.perIp; n += 1) assert.equal((await fromIp("203.0.113.9", n)).statusCode, 200);
       assert.equal((await fromIp("203.0.113.9", 500)).statusCode, 429, "fresh device ids do not get past the address cap");
       assert.equal((await fromIp("203.0.113.10", 0)).statusCode, 200, "another address is unaffected");
@@ -17966,7 +18196,7 @@ test("a network is capped by its address however many device ids it invents, and
     await withStubbedGithub(
       (url) => (url.includes("/search/issues") ? jsonResponse(200, { items: [] }) : jsonResponse(201, { number: 1, html_url: "u" })),
       async (handler) => {
-        const one = (ip, n) => handler({ ...placeCheckEvent({ deviceId: `device-glob-${n}-aaaa`, requestId: `req-glob-${n}`, placeCheck: { status: "CLOSED", key: `place:id:${n}`, name: "x" } }), headers: { "x-nf-client-connection-ip": ip } });
+        const one = (ip, n) => handler({ ...placeCheckEvent({ deviceId: `device-glob-${n}-aaaa_padpadpadpadpadpadpadpad`, requestId: `req-glob-${n}`, placeCheck: { status: "CLOSED", key: `place:id:${n}`, name: "x" } }), headers: { "x-nf-client-connection-ip": ip } });
         assert.equal((await one("198.51.100.1", 1)).statusCode, 200);
         assert.equal((await one("198.51.100.2", 2)).statusCode, 200);
         assert.equal((await one("198.51.100.3", 3)).statusCode, 429, "the site-wide cap stops new addresses too");
@@ -17977,7 +18207,7 @@ test("a network is capped by its address however many device ids it invents, and
   }
 });
 
-test("the rate limit resets each hour, ignores a missing ip or device, and lets reports through if the store fails", async () => {
+test("the rate limit resets each hour, ignores a missing ip or device, and refuses reports to be retried if the store fails", async () => {
   const store = escalationStoreForReports();
   const limits = { perIp: 1, perDevice: 1, global: 5 };
   const hour = 3600000;
@@ -17986,7 +18216,11 @@ test("the rate limit resets each hour, ignores a missing ip or device, and lets 
   assert.equal((await reportRateLimit.checkRateLimit(store, { ip: "1.1.1.1", deviceId: "d1", now: 11 * hour, limits })).ok, true, "a new hour starts clean");
   assert.equal((await reportRateLimit.checkRateLimit(store, { now: 12 * hour, limits })).ok, true, "no ip and no device: only the global cap applies");
   const broken = { async get() { throw new Error("down"); }, async put() { throw new Error("down"); } };
-  assert.equal((await reportRateLimit.checkRateLimit(broken, { ip: "1.1.1.1", deviceId: "d1", limits })).ok, true);
+  const unavailable = await reportRateLimit.checkRateLimit(broken, { ip: "1.1.1.1", deviceId: "d1", limits });
+  assert.equal(unavailable.ok, false, "an unreachable counter store is not a free pass");
+  assert.equal(unavailable.unavailable, true);
+  assert.ok(unavailable.retryAfter > 0);
+  assert.equal((await reportRateLimit.checkRateLimit(broken, { ip: "1.1.1.1", deviceId: "d1", limits, failOpen: true })).ok, true, "usage tracking may still opt out");
   assert.equal(reportRateLimit.clientIp({ headers: { "X-Nf-Client-Connection-Ip": "9.9.9.9", "x-forwarded-for": "1.2.3.4" } }), "9.9.9.9");
   assert.equal(reportRateLimit.clientIp({ headers: { "x-forwarded-for": "1.2.3.4, 5.6.7.8" } }), "1.2.3.4");
   assert.equal(reportRateLimit.clientIp({}), "");
@@ -18021,7 +18255,7 @@ test("ids that mean something to JavaScript are refused, and cannot reach Object
   assert.ok(communityConsensus.validateReport(communityReport({ target: "tree:1 and more" })), "a target has no spaces");
   assert.equal(communityConsensus.validateReport(communityReport({ target: "place:id:node/1" })), null);
   assert.equal(communityConsensus.statusClass("tree", "toString"), null);
-  const state = communityConsensus.computeCommunityState([communityReport({ deviceId: "__proto__" }), communityReport({ deviceId: "device-aaaa" })]);
+  const state = communityConsensus.computeCommunityState([communityReport({ deviceId: "__proto__" }), communityReport({ deviceId: "device-aaaa_padpadpadpadpadpadpadpad" })]);
   assert.equal({}.reports, undefined, "Object.prototype is untouched");
   assert.equal(Object.keys(state.scores).includes("__proto__"), false);
   const handler = require("../netlify/functions/community-report").handler;
@@ -18033,7 +18267,7 @@ test("a new tree's outcome is found under its tag, so a register reward shows as
   const tree = communityReport({ status: "NEW_TREE", target: undefined, tagNumber: "4821", accuracy: 8, lat: 51.65, lon: 0.04, targetLat: 51.65, targetLon: 0.04 });
   assert.equal(communityConsensus.canonicalTarget(tree), "new:tree:tag:4821");
   assert.equal(communityConsensus.canonicalTarget(communityReport({ target: "tree:7" })), "tree:7");
-  const validated = new Set(["device-aaaa|new:tree:tag:4821|NEW_TREE"]);
+  const validated = new Set(["device-aaaa_padpadpadpadpadpadpadpad|new:tree:tag:4821|NEW_TREE"]);
   assert.equal(communityConsensus.reportOutcome(tree, { s: "new" }, [], validated), "validated");
   assert.equal(communityConsensus.reportOutcome(tree, { s: "new" }, [], new Set()), "pending");
   assert.equal(communityConsensus.reportOutcome(tree, { s: "new-confirmed" }, [], new Set()), "confirmed", "a second finder confirms it");
@@ -18118,7 +18352,7 @@ test("community endpoints refuse a request body of JSON null with a 400 instead 
 
 test("a community report cannot skip the 10 m check by leaving out the tree position, or send a bad accuracy", async () => {
   const reportEndpoint = require("../netlify/functions/community-report");
-  const base = { id: "report-bypass-0001", deviceId: "device-bypass-1", kind: "tree", target: "tree:5", status: "VERIFIED", targetLat: 51.64, targetLon: 0.01, lat: 51.64, lon: 0.01 };
+  const base = { id: "report-bypass-0001", deviceId: "device-bypass-1_padpadpadpadpadpadpadpad", kind: "tree", target: "tree:5", status: "VERIFIED", targetLat: 51.64, targetLon: 0.01, lat: 51.64, lon: 0.01 };
   const post = async (overrides, drop = []) => {
     const store = memoryStore();
     reportEndpoint.setStore(store);
@@ -18215,6 +18449,28 @@ test("Report submission without a GitHub token keeps the configuration hint in t
   }
 });
 
+test("when the rate-limit store is down, both report endpoints answer a retryable 503 instead of letting reports through", async () => {
+  const reportEndpoint = require("../netlify/functions/community-report");
+  const base = memoryStore();
+  reportEndpoint.setStore({ ...base, get: base.get, put: async (key, value) => { if (key === "community-report-rate") throw new Error("down"); return base.put(key, value); }, delete: base.delete });
+  try {
+    const result = await reportEndpoint.handler({
+      httpMethod: "POST", headers: { "x-nf-client-connection-ip": "203.0.113.50" },
+      body: JSON.stringify({ id: "report-ratedown-1", deviceId: "device-ratedown-x_padpadpadpadpadpadpadpad", kind: "tree", target: "tree:5", status: "VERIFIED", targetLat: 51.64, targetLon: 0.01, lat: 51.64, lon: 0.01 }),
+    });
+    assert.equal(result.statusCode, 503);
+    assert.ok(Number(result.headers["Retry-After"]) > 0);
+    assert.equal(await base.get("reports/report-ratedown-1"), null, "nothing was recorded");
+  } finally { reportEndpoint.setStore(null); }
+  await withStubbedGithub(() => jsonResponse(201, { number: 1, html_url: "u" }), async (handler, calls) => {
+    require("../netlify/functions/report-missing-data").setRateLimitStore({ async get() { throw new Error("down"); }, async put() { throw new Error("down"); } });
+    const result = await handler(placeCheckEvent({ deviceId: "device-ratedown-aaaa_padpadpadpadpadpadpadpad", requestId: "req-ratedown", placeCheck: { status: "CLOSED", key: "place:id:1", name: "x" } }));
+    assert.equal(result.statusCode, 503);
+    assert.ok(Number(result.headers["Retry-After"]) > 0);
+    assert.equal(calls.filter((c) => c.method === "POST").length, 0, "no GitHub issue is filed");
+  });
+});
+
 test("one network cannot mint endless device ids to confirm its own reports: community reports are capped per address and site-wide", async () => {
   const reportEndpoint = require("../netlify/functions/community-report");
   const original = { ip: process.env.COMMUNITY_LIMIT_PER_IP, global: process.env.COMMUNITY_LIMIT_GLOBAL };
@@ -18225,7 +18481,7 @@ test("one network cannot mint endless device ids to confirm its own reports: com
     const send = (ip, n) => reportEndpoint.handler({
       httpMethod: "POST",
       headers: { "x-nf-client-connection-ip": ip },
-      body: JSON.stringify({ id: `report-sybil-${ip}-${n}`.replace(/\./g, ""), deviceId: `device-sybil-${n}-x`, kind: "tree", target: "tree:5", status: "VERIFIED", targetLat: 51.64, targetLon: 0.01, lat: 51.64, lon: 0.01 }),
+      body: JSON.stringify({ id: `report-sybil-${ip}-${n}`.replace(/\./g, ""), deviceId: `device-sybil-${n}-x_padpadpadpadpadpadpadpad`, kind: "tree", target: "tree:5", status: "VERIFIED", targetLat: 51.64, targetLon: 0.01, lat: 51.64, lon: 0.01 }),
     });
     for (let n = 0; n < 3; n += 1) assert.equal((await send("203.0.113.7", n)).statusCode, 200);
     const refused = await send("203.0.113.7", 99);
@@ -18252,7 +18508,7 @@ test("many people behind one mobile-network address can all report, well past on
       const result = await reportEndpoint.handler({
         httpMethod: "POST",
         headers: { "x-nf-client-connection-ip": "198.51.100.20" },
-        body: JSON.stringify({ id: `report-cgnat-${String(n).padStart(4, "0")}`, deviceId: `device-cgnat-${n}-x`, kind: "tree", target: `tree:${n}`, status: "VERIFIED", targetLat: 51.64, targetLon: 0.01, lat: 51.64, lon: 0.01 }),
+        body: JSON.stringify({ id: `report-cgnat-${String(n).padStart(4, "0")}`, deviceId: `device-cgnat-${n}-x_padpadpadpadpadpadpadpad`, kind: "tree", target: `tree:${n}`, status: "VERIFIED", targetLat: 51.64, targetLon: 0.01, lat: 51.64, lon: 0.01 }),
       });
       assert.equal(result.statusCode, 200, `report ${n + 1} from the shared address`);
     }
@@ -18264,7 +18520,7 @@ test("many people behind one mobile-network address can all report, well past on
 test("'My reports' keeps a device's latest 1,000 reports, dropping the oldest", async () => {
   const reportEndpoint = require("../netlify/functions/community-report");
   const store = memoryStore();
-  const deviceId = "device-prolific-1";
+  const deviceId = "device-prolific-1_padpadpadpadpadpadpadpad";
   await store.put(`mine/${deviceId}`, Array.from({ length: 1000 }, (_, i) => ({ id: `old-${i}`, kind: "tree", status: "VERIFIED", ts: i })));
   reportEndpoint.setStore(store);
   try {
@@ -18291,7 +18547,7 @@ test("a tree report with a tag photo that is not a JPEG, PNG or WebP is refused 
     const result = await reportEndpoint.handler({
       httpMethod: "POST",
       headers: { "x-nf-client-connection-ip": "198.51.100.30" },
-      body: JSON.stringify({ id: "report-badphoto-0001", deviceId: "device-badphoto-1", kind: "tree", status: "NEW_TREE", targetLat: 51.64, targetLon: 0.01, lat: 51.64, lon: 0.01, accuracy: 5, tagNumber: "11383", photo: { contentType: "image/gif", dataUrl: "data:image/gif;base64,R0lGOD" } }),
+      body: JSON.stringify({ id: "report-badphoto-0001", deviceId: "device-badphoto-1_padpadpadpadpadpadpadpad", kind: "tree", status: "NEW_TREE", targetLat: 51.64, targetLon: 0.01, lat: 51.64, lon: 0.01, accuracy: 5, tagNumber: "11383", photo: { contentType: "image/gif", dataUrl: "data:image/gif;base64,R0lGOD" } }),
     });
     assert.equal(result.statusCode, 400);
     assert.match(JSON.parse(result.body).error, /JPEG, PNG, or WebP/);
@@ -18306,7 +18562,7 @@ test("a tree report whose tag photo cannot be kept is refused so the outbox send
   const store = memoryStore();
   reportEndpoint.setStore(store);
   try {
-    const body = { id: "report-photo-retry-1", deviceId: "device-photo-retry-1", kind: "tree", status: "NEW_TREE", targetLat: 51.64, targetLon: 0.01, lat: 51.64, lon: 0.01, accuracy: 5, tagNumber: "11383", photo: { contentType: "image/jpeg", dataUrl: `data:image/jpeg;base64,${Buffer.from("jpegbytes").toString("base64")}` } };
+    const body = { id: "report-photo-retry-1", deviceId: "device-photo-retry-1_padpadpadpadpadpadpadpad", kind: "tree", status: "NEW_TREE", targetLat: 51.64, targetLon: 0.01, lat: 51.64, lon: 0.01, accuracy: 5, tagNumber: "11383", photo: { contentType: "image/jpeg", dataUrl: `data:image/jpeg;base64,${Buffer.from("jpegbytes").toString("base64")}` } };
     // No Netlify blob context in a unit test, so the photo cannot be stored.
     const result = await reportEndpoint.handler({ httpMethod: "POST", headers: { "x-nf-client-connection-ip": "198.51.100.31" }, body: JSON.stringify(body) });
     assert.equal(result.statusCode, 503);
@@ -18326,7 +18582,7 @@ test("a tag photo a tree report keeps is stored in a private namespace, not besi
   photoStore.setPhotoStore(photos);
   try {
     const tiny = Buffer.from("not really a jpeg, but bytes").toString("base64");
-    const body = { id: "report-privphoto-1", deviceId: "device-privphoto-1", kind: "tree", status: "NEW_TREE", targetLat: 51.64, targetLon: 0.01, lat: 51.64, lon: 0.01, accuracy: 5, tagNumber: "11383",
+    const body = { id: "report-privphoto-1", deviceId: "device-privphoto-1_padpadpadpadpadpadpadpad", kind: "tree", status: "NEW_TREE", targetLat: 51.64, targetLon: 0.01, lat: 51.64, lon: 0.01, accuracy: 5, tagNumber: "11383",
       photo: { contentType: "image/jpeg", dataUrl: `data:image/jpeg;base64,${tiny}` } };
     const result = await reportEndpoint.handler({ httpMethod: "POST", headers: { "x-nf-client-connection-ip": "198.51.100.41" }, body: JSON.stringify(body) });
     assert.equal(result.statusCode, 200);
@@ -18338,6 +18594,32 @@ test("a tag photo a tree report keeps is stored in a private namespace, not besi
     reportEndpoint.setStore(null);
     photoStore.setPhotoStore(null);
   }
+});
+
+test("a report photo is stored without its EXIF location, JPEG and WebP alike, and the picture itself is untouched", () => {
+  const { parsePhoto } = require("../netlify/functions/lib/report-photo");
+  const seg = (marker, payload) => { const b = Buffer.alloc(4 + payload.length); b[0] = 0xff; b[1] = marker; b.writeUInt16BE(payload.length + 2, 2); payload.copy(b, 4); return b; };
+  const gpsExif = seg(0xe1, Buffer.from("Exif\0\0GPSLatitudeRef=N GPSLatitude=51.64 GPSLongitude=0.01"));
+  const xmp = seg(0xe1, Buffer.from("http://ns.adobe.com/xap/1.0/\0<x:xmpmeta>GPS</x:xmpmeta>"));
+  const jfif = seg(0xe0, Buffer.from("JFIF\0\x01\x01\0\0\x01\0\x01\0\0"));
+  const scan = Buffer.from([0xff, 0xda, 0x00, 0x04, 0x01, 0x02, 0x11, 0x22, 0x33, 0xff, 0xd9]);
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8]), jfif, gpsExif, xmp, scan]);
+  const parsed = parsePhoto({ contentType: "image/jpeg", dataUrl: `data:image/jpeg;base64,${jpeg.toString("base64")}` });
+  assert.ok(!parsed.bytes.includes("GPSLatitude"), "no GPS tags remain");
+  assert.ok(!parsed.bytes.includes("xmpmeta"), "no XMP remains");
+  assert.deepEqual(parsed.bytes, Buffer.concat([Buffer.from([0xff, 0xd8]), jfif, scan]), "everything but the metadata is kept");
+
+  const chunk = (tag, data) => { const h = Buffer.alloc(8); h.write(tag, 0, "latin1"); h.writeUInt32LE(data.length, 4); return Buffer.concat([h, data, data.length % 2 ? Buffer.alloc(1) : Buffer.alloc(0)]); };
+  const vp8x = chunk("VP8X", Buffer.from([0x0c, 0, 0, 0, 1, 0, 0, 1, 0, 0]));
+  const image = chunk("VP8 ", Buffer.from("pixels"));
+  const body = Buffer.concat([Buffer.from("WEBP"), vp8x, image, chunk("EXIF", Buffer.from("GPSLatitude=51.64 x")), chunk("XMP ", Buffer.from("<xmp>GPS</xmp>"))]);
+  const riff = Buffer.concat([Buffer.from("RIFF"), Buffer.alloc(4), body]);
+  riff.writeUInt32LE(body.length, 4);
+  const webp = parsePhoto({ contentType: "image/webp", dataUrl: `data:image/webp;base64,${riff.toString("base64")}` }).bytes;
+  assert.ok(!webp.includes("GPSLatitude") && !webp.includes("<xmp>"), "no metadata chunks remain");
+  assert.ok(webp.includes("pixels"), "the image data stays");
+  assert.equal(webp.readUInt32LE(4), webp.length - 8, "the RIFF size matches");
+  assert.equal(webp[20] & 0x0c, 0, "the header no longer claims EXIF or XMP");
 });
 
 test("the public photo address never serves a tag photo a tree report kept, even knowing its id", async () => {
@@ -18355,25 +18637,25 @@ async function deletionFixture() {
   const day = "2026-10-20";
   const reportFor = (id, deviceId, target, extra = {}) => communityReport({ id, deviceId, target, ...extra });
   const reports = [
-    reportFor("report-a1-0001", "phone-device-a1", "tree:1"),
-    reportFor("report-a2-0001", "laptop-device-a2", "tree:2"),
-    reportFor("report-b1-0001", "other-device-b1", "tree:1"),
-    reportFor("report-b1-0002", "other-device-b1", "tree:2"),
+    reportFor("report-a1-0001", "phone-device-a1_padpadpadpadpadpadpadpad", "tree:1"),
+    reportFor("report-a2-0001", "laptop-device-a2_padpadpadpadpadpadpadpad", "tree:2"),
+    reportFor("report-b1-0001", "other-device-b1_padpadpadpadpadpadpadpad", "tree:1"),
+    reportFor("report-b1-0002", "other-device-b1_padpadpadpadpadpadpadpad", "tree:2"),
   ];
   for (const r of reports) await store.put(`reports/${r.id}`, r);
-  await store.put("mine/phone-device-a1", [{ id: "report-a1-0001", kind: "tree", target: "tree:1", status: "VERIFIED", ts: 1 }, { id: "feedback-a1-001", kind: "feedback", status: "FEEDBACK", issue: 41, ts: 2 }]);
-  await store.put("mine/laptop-device-a2", [{ id: "report-a2-0001", kind: "tree", target: "tree:2", status: "VERIFIED", ts: 1 }, { id: "place-a2-00001", kind: "place", status: "CLOSED", issue: 42, ts: 2 }]);
-  await store.put("mine/other-device-b1", [{ id: "report-b1-0001", kind: "tree", target: "tree:1", status: "VERIFIED", ts: 1 }, { id: "place-b1-00001", kind: "place", status: "CLOSED", issue: 43, ts: 2 }]);
-  await store.put("devicelink/phone-device-a1", { account: "acct-a" });
-  await store.put("devicelink/laptop-device-a2", { account: "acct-a" });
-  await store.put("accountdevices/acct-a/phone-device-a1", {});
-  await store.put("accountdevices/acct-a/laptop-device-a2", {});
-  await store.put(`devices/phone-device-a1-${day}`, { n: 1 });
-  await store.put(`devices/other-device-b1-${day}`, { n: 2 });
-  await store.put("refs/ref-of-a1", { deviceId: "phone-device-a1" });
-  await store.put("refs/ref-of-a2", { deviceId: "laptop-device-a2" });
-  await store.put("refs/ref-of-b1", { deviceId: "other-device-b1" });
-  await store.put("validations", { items: [{ kind: "fix", deviceId: "phone-device-a1", issue: 41 }, { kind: "fix", deviceId: "other-device-b1", issue: 43 }], register: null, processedIssues: {} });
+  await store.put("mine/phone-device-a1_padpadpadpadpadpadpadpad", [{ id: "report-a1-0001", kind: "tree", target: "tree:1", status: "VERIFIED", ts: 1 }, { id: "feedback-a1-001", kind: "feedback", status: "FEEDBACK", issue: 41, ts: 2 }]);
+  await store.put("mine/laptop-device-a2_padpadpadpadpadpadpadpad", [{ id: "report-a2-0001", kind: "tree", target: "tree:2", status: "VERIFIED", ts: 1 }, { id: "place-a2-00001", kind: "place", status: "CLOSED", issue: 42, ts: 2 }]);
+  await store.put("mine/other-device-b1_padpadpadpadpadpadpadpad", [{ id: "report-b1-0001", kind: "tree", target: "tree:1", status: "VERIFIED", ts: 1 }, { id: "place-b1-00001", kind: "place", status: "CLOSED", issue: 43, ts: 2 }]);
+  await store.put("devicelink/phone-device-a1_padpadpadpadpadpadpadpad", { account: "acct-a" });
+  await store.put("devicelink/laptop-device-a2_padpadpadpadpadpadpadpad", { account: "acct-a" });
+  await store.put("accountdevices/acct-a/phone-device-a1_padpadpadpadpadpadpadpad", {});
+  await store.put("accountdevices/acct-a/laptop-device-a2_padpadpadpadpadpadpadpad", {});
+  await store.put(`devices/phone-device-a1_padpadpadpadpadpadpadpad-${day}`, { n: 1 });
+  await store.put(`devices/other-device-b1_padpadpadpadpadpadpadpad-${day}`, { n: 2 });
+  await store.put("refs/ref-of-a1", { deviceId: "phone-device-a1_padpadpadpadpadpadpadpad" });
+  await store.put("refs/ref-of-a2", { deviceId: "laptop-device-a2_padpadpadpadpadpadpadpad" });
+  await store.put("refs/ref-of-b1", { deviceId: "other-device-b1_padpadpadpadpadpadpadpad" });
+  await store.put("validations", { items: [{ kind: "fix", deviceId: "phone-device-a1_padpadpadpadpadpadpadpad", issue: 41 }, { kind: "fix", deviceId: "other-device-b1_padpadpadpadpadpadpadpad", issue: 43 }], register: null, processedIssues: {} });
   await communityComputed.rebuildComputed(store);
   return store;
 }
@@ -18383,24 +18665,24 @@ const keysWith = (store, prefix) => [...store.data.keys()].filter((k) => k.start
 test("a storage failure while listing stops a deletion instead of reporting it done", async () => {
   const store = await deletionFixture();
   const failing = { ...store, get: store.get, put: store.put, delete: store.delete, list: async () => { throw new Error("blobs down"); } };
-  await assert.rejects(communityDelete.deleteCommunityData(failing, { deviceId: "phone-device-a1", includeAccount: true }), /blobs down/);
-  assert.ok(store.data.has("devicelink/phone-device-a1"), "nothing was removed");
+  await assert.rejects(communityDelete.deleteCommunityData(failing, { deviceId: "phone-device-a1_padpadpadpadpadpadpadpad", includeAccount: true }), /blobs down/);
+  assert.ok(store.data.has("devicelink/phone-device-a1_padpadpadpadpadpadpadpad"), "nothing was removed");
 });
 
 test("a failed read of any record a deletion depends on stops it, and nothing is reported deleted", async () => {
-  for (const failing of ["reports/", "refs/", "validations", "devicelink/phone-device-a1", "mine/phone-device-a1", "scores/"]) {
+  for (const failing of ["reports/", "refs/", "validations", "devicelink/phone-device-a1_padpadpadpadpadpadpadpad", "mine/phone-device-a1_padpadpadpadpadpadpadpad", "scores/"]) {
     const store = await deletionFixture();
     const broken = { ...store, getStrict: async (key) => { if (key.startsWith(failing)) throw new Error("read failed"); return store.get(key); } };
-    await assert.rejects(communityDelete.deleteCommunityData(broken, { deviceId: "phone-device-a1" }), /read failed/, failing);
+    await assert.rejects(communityDelete.deleteCommunityData(broken, { deviceId: "phone-device-a1_padpadpadpadpadpadpadpad" }), /read failed/, failing);
   }
 });
 
 test("deleting a person's data also removes the tag photos their tree reports kept", async () => {
   const store = await deletionFixture();
   const report = await store.get("reports/report-tagphoto-1");
-  await store.put("reports/report-tagphoto-1", { ...(report || { deviceId: "phone-device-a1", kind: "tree", status: "NEW_TREE", id: "report-tagphoto-1" }), deviceId: "phone-device-a1", photoId: "photo-abc.jpg" });
+  await store.put("reports/report-tagphoto-1", { ...(report || { deviceId: "phone-device-a1_padpadpadpadpadpadpadpad", kind: "tree", status: "NEW_TREE", id: "report-tagphoto-1" }), deviceId: "phone-device-a1_padpadpadpadpadpadpadpad", photoId: "photo-abc.jpg" });
   const removed = [];
-  const summary = await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1", photos: { delete: async (id) => removed.push(id) } });
+  const summary = await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1_padpadpadpadpadpadpadpad", photos: { delete: async (id) => removed.push(id) } });
   assert.deepEqual(removed, ["photo-abc.jpg"]);
   assert.ok(!(await store.get("reports/report-tagphoto-1")), "the report goes with its photo");
   assert.ok(summary.reports >= 1);
@@ -18408,9 +18690,9 @@ test("deleting a person's data also removes the tag photos their tree reports ke
 
 test("a tag photo that cannot be removed keeps its report, so the deletion can be sent again", async () => {
   const store = await deletionFixture();
-  await store.put("reports/report-tagphoto-2", { id: "report-tagphoto-2", deviceId: "phone-device-a1", kind: "tree", status: "NEW_TREE", photoId: "photo-def.jpg" });
+  await store.put("reports/report-tagphoto-2", { id: "report-tagphoto-2", deviceId: "phone-device-a1_padpadpadpadpadpadpadpad", kind: "tree", status: "NEW_TREE", photoId: "photo-def.jpg" });
   const photos = { delete: async () => { throw new Error("photo store down"); } };
-  await assert.rejects(communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1", photos }), /photo store down/);
+  await assert.rejects(communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1_padpadpadpadpadpadpadpad", photos }), /photo store down/);
   assert.ok(await store.get("reports/report-tagphoto-2"), "nothing is confirmed deleted while the photo is still there");
 });
 
@@ -18418,26 +18700,26 @@ test("a data deletion leaves no cached copy of the deleted person's reports", as
   const store = await deletionFixture();
   const cachedIds = () => [...store.data.keys()].filter((k) => /^ledger-cache\/\d+$/.test(k))
     .flatMap((k) => store.data.get(k).entries.map(([, report]) => report.deviceId));
-  assert.ok(cachedIds().includes("phone-device-a1"), "the rebuild cached the report first");
-  await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1" });
-  assert.ok(!cachedIds().includes("phone-device-a1"));
-  assert.ok(cachedIds().includes("other-device-b1"), "other people's reports stay cached");
+  assert.ok(cachedIds().includes("phone-device-a1_padpadpadpadpadpadpadpad"), "the rebuild cached the report first");
+  await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1_padpadpadpadpadpadpadpad" });
+  assert.ok(!cachedIds().includes("phone-device-a1_padpadpadpadpadpadpadpad"));
+  assert.ok(cachedIds().includes("other-device-b1_padpadpadpadpadpadpadpad"), "other people's reports stay cached");
 });
 
 test("deletion finds every issue a device filed, even past the mine index cap", async () => {
   const store = await deletionFixture();
-  for (let n = 1000; n < 1005; n += 1) await store.put(`issues/phone-device-a1/${n}`, { ts: n });
-  await store.put("issues/other-device-b1/2000", { ts: 1 });
-  const summary = await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1" });
+  for (let n = 1000; n < 1005; n += 1) await store.put(`issues/phone-device-a1_padpadpadpadpadpadpadpad/${n}`, { ts: n });
+  await store.put("issues/other-device-b1_padpadpadpadpadpadpadpad/2000", { ts: 1 });
+  const summary = await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1_padpadpadpadpadpadpadpad" });
   assert.deepEqual([...summary.issues.pending].sort((a, b) => a - b), [41, 1000, 1001, 1002, 1003, 1004]);
-  assert.deepEqual(keysWith(store, "issues/phone-device-a1/"), []);
-  assert.deepEqual(keysWith(store, "issues/other-device-b1/"), ["issues/other-device-b1/2000"]);
+  assert.deepEqual(keysWith(store, "issues/phone-device-a1_padpadpadpadpadpadpadpad/"), []);
+  assert.deepEqual(keysWith(store, "issues/other-device-b1_padpadpadpadpadpadpadpad/"), ["issues/other-device-b1_padpadpadpadpadpadpadpad/2000"]);
 });
 
 test("deleting one device removes its reports, index, link, counters, references, rewards and score, and nobody else's", async () => {
   const store = await deletionFixture();
-  assert.ok((await communityComputed.loadScore(store, "phone-device-a1")).points > 0, "the score exists before");
-  const summary = await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1" });
+  assert.ok((await communityComputed.loadScore(store, "phone-device-a1_padpadpadpadpadpadpadpad")).points > 0, "the score exists before");
+  const summary = await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1_padpadpadpadpadpadpadpad" });
   assert.equal(summary.devices, 1);
   assert.equal(summary.reports, 1);
   assert.equal(summary.links, 1);
@@ -18445,17 +18727,17 @@ test("deleting one device removes its reports, index, link, counters, references
   assert.equal(summary.rewards, 1);
   assert.equal(summary.counters, 1);
   assert.equal(JSON.stringify(keysWith(store, "reports/")), JSON.stringify(["reports/report-a2-0001", "reports/report-b1-0001", "reports/report-b1-0002"]));
-  assert.equal(store.data.has("mine/phone-device-a1"), false);
-  assert.equal(store.data.has("devicelink/phone-device-a1"), false);
-  assert.equal(store.data.has("accountdevices/acct-a/phone-device-a1"), false);
+  assert.equal(store.data.has("mine/phone-device-a1_padpadpadpadpadpadpadpad"), false);
+  assert.equal(store.data.has("devicelink/phone-device-a1_padpadpadpadpadpadpadpad"), false);
+  assert.equal(store.data.has("accountdevices/acct-a/phone-device-a1_padpadpadpadpadpadpadpad"), false);
   assert.equal(store.data.has("refs/ref-of-a1"), false);
-  assert.equal(JSON.stringify(keysWith(store, "devices/")), JSON.stringify(["devices/other-device-b1-2026-10-20"]));
-  assert.equal(JSON.stringify((store.data.get("validations")).items.map((i) => i.deviceId)), JSON.stringify(["other-device-b1"]));
-  const score = await communityComputed.loadScore(store, "phone-device-a1");
+  assert.equal(JSON.stringify(keysWith(store, "devices/")), JSON.stringify(["devices/other-device-b1_padpadpadpadpadpadpadpad-2026-10-20"]));
+  assert.equal(JSON.stringify((store.data.get("validations")).items.map((i) => i.deviceId)), JSON.stringify(["other-device-b1_padpadpadpadpadpadpadpad"]));
+  const score = await communityComputed.loadScore(store, "phone-device-a1_padpadpadpadpadpadpadpad");
   assert.equal(score.points, 0, "its score is gone");
-  assert.ok((await communityComputed.loadScore(store, "laptop-device-a2")).points > 0, "the account's other device keeps its score");
-  assert.ok((await communityComputed.loadScore(store, "other-device-b1")).points > 0, "another person keeps theirs");
-  assert.equal(store.data.has("devicelink/laptop-device-a2"), true);
+  assert.ok((await communityComputed.loadScore(store, "laptop-device-a2_padpadpadpadpadpadpadpad")).points > 0, "the account's other device keeps its score");
+  assert.ok((await communityComputed.loadScore(store, "other-device-b1_padpadpadpadpadpadpadpad")).points > 0, "another person keeps theirs");
+  assert.equal(store.data.has("devicelink/laptop-device-a2_padpadpadpadpadpadpadpad"), true);
   assert.equal(store.data.has("refs/ref-of-b1"), true);
   assert.deepEqual(summary.issues.pending, [41], "the public issue it filed is handed back to be dealt with");
   const overlay = store.data.get("computed").overlay;
@@ -18464,30 +18746,143 @@ test("deleting one device removes its reports, index, link, counters, references
 
 test("deleting with the account removes every device on it and the account's records, and nothing of other accounts", async () => {
   const store = await deletionFixture();
-  const summary = await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1", includeAccount: true });
+  const summary = await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1_padpadpadpadpadpadpadpad", includeAccount: true });
   assert.equal(summary.devices, 2);
   assert.equal(summary.reports, 2);
   assert.equal(JSON.stringify(keysWith(store, "accountdevices/")), JSON.stringify([]));
   assert.equal(JSON.stringify(keysWith(store, "devicelink/")), JSON.stringify([]));
-  assert.equal(JSON.stringify(keysWith(store, "mine/")), JSON.stringify(["mine/other-device-b1"]));
+  assert.equal(JSON.stringify(keysWith(store, "mine/")), JSON.stringify(["mine/other-device-b1_padpadpadpadpadpadpadpad"]));
   assert.equal(JSON.stringify(keysWith(store, "refs/")), JSON.stringify(["refs/ref-of-b1"]));
-  assert.equal((await communityComputed.loadScore(store, "laptop-device-a2")).points, 0);
+  assert.equal((await communityComputed.loadScore(store, "laptop-device-a2_padpadpadpadpadpadpadpad")).points, 0);
   assert.equal(JSON.stringify(summary.issues.pending.sort()), JSON.stringify([41, 42]), "both devices' public issues, and not the other person's #43");
-  const again = await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1", includeAccount: true });
+  const again = await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1_padpadpadpadpadpadpadpad", includeAccount: true });
   assert.equal(again.reports, 0, "deleting twice is harmless");
+});
+
+test("an account deletion that fails part-way can be sent again and still reaches every device and merged login", async () => {
+  const store = await deletionFixture();
+  await store.put("accountalias/google-old", { to: "acct-a", at: 1 });
+  await store.put("accountalias/google-other", { to: "acct-z", at: 1 });
+  let failOnce = true;
+  const flaky = { ...store, get: store.get, put: store.put, list: store.list, delete: async (key) => {
+    if (failOnce && key === "mine/laptop-device-a2_padpadpadpadpadpadpadpad") { failOnce = false; throw new Error("blobs hiccup"); }
+    return store.delete(key);
+  } };
+  await assert.rejects(communityDelete.deleteCommunityData(flaky, { deviceId: "phone-device-a1_padpadpadpadpadpadpadpad", includeAccount: true }), /blobs hiccup/);
+  const retry = await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1_padpadpadpadpadpadpadpad", includeAccount: true });
+  assert.equal(retry.devices, 2, "the retry still finds the whole account");
+  assert.deepEqual(keysWith(store, "mine/"), ["mine/other-device-b1_padpadpadpadpadpadpadpad"]);
+  assert.deepEqual(keysWith(store, "devicelink/"), []);
+  assert.deepEqual(keysWith(store, "accountdevices/"), []);
+  assert.deepEqual(keysWith(store, "accountalias/"), ["accountalias/google-other"], "the merged login's alias goes, another account's stays");
+});
+
+test("an account deletion whose accountdevices delete fails can be sent again from the same device and clears the rest", async () => {
+  const store = await deletionFixture();
+  await store.put("accountalias/google-old", { to: "acct-a", at: 1 });
+  let failOnce = true;
+  const flaky = { ...store, get: store.get, put: store.put, list: store.list, delete: async (key) => {
+    if (failOnce && key.startsWith("accountdevices/acct-a/")) { failOnce = false; throw new Error("blobs hiccup"); }
+    return store.delete(key);
+  } };
+  await assert.rejects(communityDelete.deleteCommunityData(flaky, { deviceId: "phone-device-a1_padpadpadpadpadpadpadpad", includeAccount: true }), /blobs hiccup/);
+  await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1_padpadpadpadpadpadpadpad", includeAccount: true });
+  assert.deepEqual(keysWith(store, "devicelink/"), []);
+  assert.deepEqual(keysWith(store, "accountdevices/"), []);
+  assert.deepEqual(keysWith(store, "accountalias/"), [], "the merged login's alias is not left orphaned");
+});
+
+test("an account deletion that fails on another device's link can be sent again from the requesting device and removes every device link", async () => {
+  const store = await deletionFixture();
+  await store.put("accountalias/google-old", { to: "acct-a", at: 1 });
+  let failOnce = true;
+  const flaky = { ...store, get: store.get, put: store.put, list: store.list, delete: async (key) => {
+    if (failOnce && key === "accountdevices/acct-a/laptop-device-a2_padpadpadpadpadpadpadpad") { failOnce = false; throw new Error("blobs hiccup"); }
+    return store.delete(key);
+  } };
+  await assert.rejects(communityDelete.deleteCommunityData(flaky, { deviceId: "phone-device-a1_padpadpadpadpadpadpadpad", includeAccount: true }), /blobs hiccup/);
+  const retry = await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1_padpadpadpadpadpadpadpad", includeAccount: true });
+  assert.equal(retry.devices, 2, "the retry still reaches the account");
+  assert.deepEqual(keysWith(store, "devicelink/"), [], "no device link is left behind");
+  assert.deepEqual(keysWith(store, "accountdevices/"), []);
+  assert.deepEqual(keysWith(store, "accountalias/"), []);
+});
+
+test("a deletion that fails after the counters can be sent again and still redacts every public issue", async () => {
+  for (const failing of ["devices/phone-device-a1_padpadpadpadpadpadpadpad", "refs/ref-of-a1", "validations", "scores/", "computed"]) {
+    const store = await deletionFixture();
+    let failOnce = true;
+    const hit = (key) => failOnce && key.startsWith(failing) && (failOnce = false, true);
+    const flaky = { ...store, get: store.get, list: store.list,
+      put: async (key, v) => { if (hit(key)) throw new Error("blobs hiccup"); return store.put(key, v); },
+      delete: async (key) => { if (hit(key)) throw new Error("blobs hiccup"); return store.delete(key); } };
+    const edits = [];
+    const editor = async (number) => { edits.push(number); };
+    try { await communityDelete.deleteCommunityData(flaky, { deviceId: "phone-device-a1_padpadpadpadpadpadpadpad", includeAccount: true, github: editor, redactIssues: true }); } catch { /* the first attempt may fail */ }
+    const retry = await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1_padpadpadpadpadpadpadpad", includeAccount: true, github: editor, redactIssues: true });
+    assert.ok([41, 42].every((n) => edits.includes(n)), `${failing}: both issues reached (${edits})`);
+    assert.deepEqual(retry.issues.failed, [], failing);
+    assert.deepEqual(keysWith(store, "mine/"), ["mine/other-device-b1_padpadpadpadpadpadpadpad"], failing);
+  }
+});
+
+test("a retry after a failed issue edit still lists the issue instead of losing it", async () => {
+  const store = await deletionFixture();
+  let broken = true;
+  const editor = async (number) => { if (broken && number === 41) throw new Error("github down"); };
+  const first = await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1_padpadpadpadpadpadpadpad", github: editor, redactIssues: true });
+  assert.deepEqual(first.issues.failed, [41]);
+  broken = false;
+  const retry = await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1_padpadpadpadpadpadpadpad", github: editor, redactIssues: true });
+  assert.deepEqual(retry.issues.redacted, [41]);
+});
+
+test("a retry without an issue editor, after the snapshot rebuild failed once, still lists the issues as pending", async () => {
+  const store = await deletionFixture();
+  let failOnce = true;
+  const flaky = { ...store, get: store.get, list: store.list, delete: store.delete,
+    put: async (key, v) => { if (failOnce && key === "computed") { failOnce = false; throw new Error("blobs hiccup"); } return store.put(key, v); } };
+  await assert.rejects(communityDelete.deleteCommunityData(flaky, { deviceId: "phone-device-a1_padpadpadpadpadpadpadpad", includeAccount: true }), /blobs hiccup/);
+  const retry = await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1_padpadpadpadpadpadpadpad", includeAccount: true });
+  assert.deepEqual(retry.issues.pending.sort(), [41, 42], "the issue numbers survive the failed rebuild");
+  assert.deepEqual(keysWith(store, "mine/"), ["mine/other-device-b1_padpadpadpadpadpadpadpad"]);
+});
+
+test("an account deletion whose redaction failed on another device keeps that device reachable, and a retry from the requesting device finishes it", async () => {
+  const store = await deletionFixture();
+  await store.put("accountalias/google-old", { to: "acct-a", at: 1 });
+  let broken = true;
+  const editor = async (number) => { if (broken && number === 42) throw new Error("github down"); };
+  const first = await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1_padpadpadpadpadpadpadpad", includeAccount: true, github: editor, redactIssues: true });
+  assert.deepEqual(first.issues.failed, [42]);
+  assert.equal(first.complete, false, "the response does not claim it is finished");
+  assert.deepEqual(first.retained, ["laptop-device-a2_padpadpadpadpadpadpadpad"]);
+  assert.deepEqual(keysWith(store, "accountalias/"), ["accountalias/google-old"], "the merged login still resolves until the retry");
+  assert.ok(store.data.has("devicelink/phone-device-a1_padpadpadpadpadpadpadpad"), "the requesting device stays linked");
+  assert.ok(store.data.has("devicelink/laptop-device-a2_padpadpadpadpadpadpadpad") && store.data.has("accountdevices/acct-a/laptop-device-a2_padpadpadpadpadpadpadpad"), "the retained device keeps its markers");
+  assert.ok(store.data.has("mine/laptop-device-a2_padpadpadpadpadpadpadpad"), "the unredacted device keeps its issue index");
+  broken = false;
+  const retry = await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1_padpadpadpadpadpadpadpad", includeAccount: true, github: editor, redactIssues: true });
+  assert.equal(retry.devices, 2, "the requesting device still reaches the other device");
+  assert.deepEqual(retry.issues.redacted, [42]);
+  assert.equal(retry.complete, true);
+  assert.deepEqual(keysWith(store, "mine/"), ["mine/other-device-b1_padpadpadpadpadpadpadpad"]);
+  assert.deepEqual(keysWith(store, "devicelink/"), []);
+  assert.deepEqual(keysWith(store, "accountdevices/"), []);
+  assert.deepEqual(keysWith(store, "accountalias/"), [], "the alias goes once the retry completes");
 });
 
 test("public issues are redacted and closed only when an editor is supplied and asked for, and a failure is reported not hidden", async () => {
   const edits = [];
   const editor = async (number, changes) => { if (number === 42) throw new Error("boom"); edits.push({ number, changes }); };
   const store = await deletionFixture();
-  const asked = await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1", includeAccount: true, github: editor, redactIssues: true });
+  const asked = await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1_padpadpadpadpadpadpadpad", includeAccount: true, github: editor, redactIssues: true });
   assert.equal(JSON.stringify(asked.issues.redacted), JSON.stringify([41]));
   assert.equal(JSON.stringify(asked.issues.failed), JSON.stringify([42]));
   assert.equal(edits[0].changes.state, "closed");
   assert.equal(edits[0].changes.body, communityDelete.REDACTED_BODY);
   const quiet = await deletionFixture();
-  const notAsked = await communityDelete.deleteCommunityData(quiet, { deviceId: "phone-device-a1", github: editor, redactIssues: false });
+  const notAsked = await communityDelete.deleteCommunityData(quiet, { deviceId: "phone-device-a1_padpadpadpadpadpadpadpad", github: editor, redactIssues: false });
   assert.equal(JSON.stringify(notAsked.issues.pending), JSON.stringify([41]));
   assert.equal(edits.length, 1, "an editor that was not asked for is never called");
 });
@@ -18505,7 +18900,7 @@ test("deletion refuses a bad device id, and the admin endpoint needs the passwor
     assert.equal((await endpoint.handler({ httpMethod: "POST", headers: { authorization: "Bearer nope" }, body: "{}" })).statusCode, 401);
     assert.equal((await endpoint.handler({ httpMethod: "GET", headers: asAdmin })).statusCode, 405);
     assert.equal((await endpoint.handler({ httpMethod: "POST", headers: asAdmin, body: "{nope" })).statusCode, 400);
-    const unconfirmed = await endpoint.handler({ httpMethod: "POST", headers: asAdmin, body: JSON.stringify({ deviceId: "phone-device-a1" }) });
+    const unconfirmed = await endpoint.handler({ httpMethod: "POST", headers: asAdmin, body: JSON.stringify({ deviceId: "phone-device-a1_padpadpadpadpadpadpadpad" }) });
     assert.equal(unconfirmed.statusCode, 400);
     assert.match(JSON.parse(unconfirmed.body).error, /confirm/);
     const badId = await endpoint.handler({ httpMethod: "POST", headers: asAdmin, body: JSON.stringify({ deviceId: "x", confirm: "delete" }) });
@@ -18519,12 +18914,12 @@ test("deletion refuses a bad device id, and the admin endpoint needs the passwor
 // --- The City of London discrepancy report (netlify/functions/lib/community-report-data.js) ---
 const communityReportData = require("../netlify/functions/lib/community-report-data");
 const reportSnapshot = () => communityConsensus.computeCommunityState([
-  communityReport({ status: "NOT_HERE", deviceId: "device-aaaa", target: "tree:77", ts: Date.UTC(2026, 9, 1) }),
-  communityReport({ status: "NOT_HERE", deviceId: "device-bbbb", target: "tree:77", ts: Date.UTC(2026, 9, 2) }),
-  communityReport({ status: "VERIFIED", deviceId: "device-cccc", target: "tree:88", ts: Date.UTC(2026, 9, 2) }),
-  communityReport({ status: "NEW_TREE", deviceId: "device-aaaa", target: undefined, kind: "tree", lat: 51.7, lon: 0.03, targetLat: undefined, targetLon: undefined, tagNumber: "T-5", accuracy: 9, ts: Date.UTC(2026, 9, 3) }),
-  communityReport({ status: "VERIFIED", deviceId: "device-aaaa", target: "tree:99", ts: 5 }),
-  communityReport({ status: "NOT_HERE", deviceId: "device-bbbb", target: "tree:99", ts: 6 }),
+  communityReport({ status: "NOT_HERE", deviceId: "device-aaaa_padpadpadpadpadpadpadpad", target: "tree:77", ts: Date.UTC(2026, 9, 1) }),
+  communityReport({ status: "NOT_HERE", deviceId: "device-bbbb_padpadpadpadpadpadpadpad", target: "tree:77", ts: Date.UTC(2026, 9, 2) }),
+  communityReport({ status: "VERIFIED", deviceId: "device-cccc_padpadpadpadpadpadpadpad", target: "tree:88", ts: Date.UTC(2026, 9, 2) }),
+  communityReport({ status: "NEW_TREE", deviceId: "device-aaaa_padpadpadpadpadpadpadpad", target: undefined, kind: "tree", lat: 51.7, lon: 0.03, targetLat: undefined, targetLon: undefined, tagNumber: "T-5", accuracy: 9, ts: Date.UTC(2026, 9, 3) }),
+  communityReport({ status: "VERIFIED", deviceId: "device-aaaa_padpadpadpadpadpadpadpad", target: "tree:99", ts: 5 }),
+  communityReport({ status: "NOT_HERE", deviceId: "device-bbbb_padpadpadpadpadpadpadpad", target: "tree:99", ts: 6 }),
 ]);
 
 test("the discrepancy report lists questioned trees, possible new trees and conflicts, without device ids", () => {
@@ -18554,6 +18949,17 @@ test("the report downloads as CSV and GeoJSON, quoting what needs quoting", () =
   const geo = communityReportData.reportToGeoJson(report);
   assert.equal(geo.type, "FeatureCollection");
   assert.ok(geo.features.some((f) => f.properties.section === "new_tree" && f.geometry.coordinates[0] === 0.03));
+});
+
+test("the CSV report neutralises spreadsheet formulas in text cells but keeps negative coordinates numeric", () => {
+  const state = reportSnapshot();
+  const report = communityReportData.buildReportData({ ...state, generatedAt: 1, reportCount: 6 }, { 77: { tagNumber: "=HYPERLINK(\"http://x\")", commonName: "+cmd", latinName: "@SUM(A1)" } }, "");
+  report.newTrees[0].lon = -0.03;
+  const lines = communityReportData.reportToCsv(report).trim().split("\r\n");
+  const questioned = lines.find((line) => line.startsWith("questioned,77"));
+  assert.ok(questioned.includes(`"'=HYPERLINK(""http://x"")"`), questioned);
+  assert.ok(questioned.includes(",'+cmd,'@SUM(A1)"), questioned);
+  assert.ok(lines.find((line) => line.startsWith("new_tree")).includes(",-0.03,"), "numeric coordinates stay numbers");
 });
 
 test("the report page escapes what it prints and explains an empty report", () => {
@@ -18592,6 +18998,15 @@ test("every point value the Your Finds rows explain matches the server's configu
   for (const key of ["verifyConfirmed", "newTreeSecondFinder", "correction", "register", "fix", "placeConfirmed"]) {
     assert.equal(app.COMMUNITY_POINTS[key], communityPointsConfig.POINTS[key], key);
   }
+});
+
+test("an adventure check the server has not listed yet shows no point value, only that it is not known yet", () => {
+  const entry = { status: "VERIFIED", kind: "tree", adventure: true };
+  const unconfirmed = app.communityFindPoints(entry, "pending", false, false);
+  assert.equal(unconfirmed.total, null, "the device cannot tell +1 from +10 before the server answers");
+  assert.equal(app.communityFindChipHtml(unconfirmed).includes("+"), false, "the chip carries no number");
+  assert.equal(app.communityFindPoints(entry, "pending", true, false).total, 1, "listed and not paid: the verify point");
+  assert.equal(app.communityFindPoints(entry, "pending", false, true).total, 10, "paid wins");
 });
 
 test("a Your Finds row explains the points each kind of find earned and what can still arrive", () => {
@@ -18915,15 +19330,16 @@ test("the points total is shown from what is stored at once for an anonymous wal
   });
 });
 
-test("the points total is shown at zero for a new walker, and gone while Community is off", async () => {
+test("the points total is not shown at zero for a new walker, and gone while Community is off", async () => {
   await withPointsHud(async (fx) => {
     app.pointsHudSync();
+    assert.equal(fx.root.hidden, true, "no stars yet: no points pill");
+    fx.setScore(7);
+    app.pointsHudSync();
     assert.equal(fx.root.hidden, false);
-    assert.equal(fx.shown(), "0");
     app.localStorage.setItem("ff-features-v1", JSON.stringify({ community: false }));
     app.pointsHudSync();
     assert.equal(fx.root.hidden, true, "Community off: no points pill");
-    fx.setScore(7);
     app.localStorage.setItem("ff-features-v1", JSON.stringify({ community: true }));
     app.pointsHudSync();
     assert.equal(fx.root.hidden, false);
@@ -18932,12 +19348,12 @@ test("the points total is shown at zero for a new walker, and gone while Communi
   });
 });
 
-test("the total rests in the muted zero look and turns gold as the first point lands", async () => {
+test("the total is absent at zero and turns up gold as the first point lands", async () => {
   await withPointsHud(async (fx) => {
     app.pointsHudSync();
-    assert.equal(fx.shown(), "0");
-    assert.ok(fx.isZero(), "still shown at zero, in the muted look");
+    assert.equal(fx.root.hidden, true, "nothing shown at zero");
     await fx.submit({ target: "tree:1", status: "VERIFIED" });
+    assert.equal(fx.root.hidden, false, "it arrives with the chip");
     assert.ok(fx.isZero(), "it waits for the chip like the number does");
     fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-star")).finish();
     assert.equal(fx.isZero(), false, "the first point turns it gold as it lands");
@@ -18946,7 +19362,7 @@ test("the total rests in the muted zero look and turns gold as the first point l
     fx.setScore(0);
     app.localStorage.removeItem("ff-community-local-v1");
     app.pointsHudSync();
-    assert.ok(fx.isZero(), "and back to muted if the total is zero again");
+    assert.equal(fx.root.hidden, true, "and gone again if the total is zero again");
   });
 });
 
@@ -19665,6 +20081,68 @@ test("while one account is switching to another, one person's face is never show
   });
 });
 
+test("an overlay list requested while an account switch is still refreshing waits for the switch, and never files the old account's list", async () => {
+  await withPointsHud(async (fx) => {
+    const storage = app.localStorage;
+    hudRememberAccountA(storage);
+    fx.setOnline(true);
+    app.setCommunityIdentityForTests({ settled: true, confirmed: true });
+    let releaseMe;
+    const meHeld = new Promise((resolve) => { releaseMe = resolve; });
+    const listCalls = [];
+    let meSeen;
+    const meAsked = new Promise((resolve) => { meSeen = resolve; });
+    fx.useFetch(async (url) => {
+      if (url === "/api/auth/me") {
+        meSeen();
+        await meHeld;
+        return { ok: true, json: async () => ({ signedIn: true, account: "acct-b", name: "B", picture: HUD_FACE_B }) };
+      }
+      if (String(url).includes("list=1")) { listCalls.push(String(url)); return { ok: true, json: async () => ({ reports: [] }) }; }
+      return { ok: true, status: 200, json: async () => ({}) };
+    });
+    const refreshing = app.communityRefreshAccount();
+    const logging = communityGlobal("communityRefreshLog")();
+    // Every fetch here is a microtask-only mock, so a macrotask turn runs the log refresh as far as it can go
+    // while /api/auth/me is held. A request it was going to make anyway would already be in listCalls.
+    await meAsked;
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(listCalls, [], "no list request goes out while who is signed in is still being decided");
+    releaseMe();
+    await refreshing;
+    await logging;
+    assert.equal(listCalls.length, 1, "the list is requested once the switch is done");
+  });
+});
+
+test("a camera photo too big after the first resize is re-encoded upright, never sent as the original bytes", async () => {
+  // The server strips EXIF (including orientation) from whatever it receives, so original bytes of a phone JPEG
+  // could be stored sideways. The upright, redrawn picture is what must go out.
+  const prepare = communityGlobal("prepareReportPhoto");
+  const restore = [];
+  const swap = (name, value) => restore.push([name, app.swapGlobalFunction(name, value)]);
+  const realCreate = app.documentStub.createElement;
+  try {
+    const qualities = [];
+    swap("createImageBitmap", async () => ({ width: 4000, height: 3000, close() {} }));
+    swap("FileReader", class { readAsDataURL(blob) { this.result = `data:image/jpeg;redrawn-${blob.size}`; this.onload(); } });
+    app.documentStub.createElement = (tag) => {
+      const el = realCreate.call(app.documentStub, tag);
+      el.getContext = () => ({ drawImage() {} });
+      el.toBlob = (cb, type, quality) => { qualities.push(quality); cb({ size: qualities.length === 1 ? 4 * 1024 * 1024 : 1024 * 1024 }); };
+      return el;
+    };
+    const original = { type: "image/jpeg", size: 2 * 1024 * 1024, name: "IMG_0001.jpg" };
+    const photo = await prepare(original);
+    assert.equal(photo.contentType, "image/jpeg");
+    assert.equal(photo.dataUrl, `data:image/jpeg;redrawn-${1024 * 1024}`, "the redrawn picture is sent, not the original file");
+    assert.ok(qualities.length >= 2 && qualities[1] < qualities[0], "it tried again smaller");
+  } finally {
+    app.documentStub.createElement = realCreate;
+    for (const [name, fn] of restore.reverse()) app.swapGlobalFunction(name, fn);
+  }
+});
+
 // A controllable network for the account calls: /api/auth/me waits until the test answers it, and the device link
 // until the test lets it finish. `asked` resolves once each call has been made.
 function hudHeldAccountNetwork(fx) {
@@ -19892,6 +20370,7 @@ test("when a different account takes over this browser and its link fails, the n
   }
   await withPointsHud(async (fx) => {
     hudRememberAccountA(app.localStorage);
+    fx.setScore(3);
     fx.setOnline(true);
     app.setCommunityIdentityForTests({ settled: true, confirmed: true });
     fx.useFetch(async (url) => (url === "/api/auth/me" ? hudAnswer({ signedIn: true, account: "acct-a", name: "A", picture: HUD_FACE_A }) : { ok: false, status: 503, json: async () => ({}) }));
@@ -20418,7 +20897,7 @@ test("the features endpoint answers the public check and keeps the list admin-on
 // IndexedDB (an in-memory store), the network (a scripted fetch) and the online flag.
 const OUTBOX_TEST_HOUR_MS = 60 * 60 * 1000;
 
-function loadOutboxForTests() {
+function loadOutboxForTests({ noIndexedDB = false } = {}) {
   const clock = { now: 1800000000000 };
   const timers = [];
   let lastTimerId = 0;
@@ -20430,6 +20909,7 @@ function loadOutboxForTests() {
   const navigatorStub = { onLine: true };
   const reply = (status, body = {}) => ({ ok: status >= 200 && status < 300, status, json: async () => body });
   let responder = () => reply(200, {});
+  const faults = { failReadwrite: false, noIndexedDB };
 
   // Requests complete on the next microtask, so one macrotask turn lets a whole flush run to its end.
   const later = (fn) => Promise.resolve().then(fn);
@@ -20437,17 +20917,26 @@ function loadOutboxForTests() {
     open() {
       const request = { result: null, onsuccess: null, onerror: null, onblocked: null, onupgradeneeded: null };
       later(() => {
+        if (faults.noIndexedDB) { if (request.onerror) request.onerror(); return; }
         request.result = {
           createObjectStore(name) { idbStores.set(name, new Map()); },
-          transaction(name) {
+          transaction(name, mode) {
             const rows = idbStores.get(name);
             const tx = { oncomplete: null, onerror: null, onabort: null };
             tx.objectStore = () => ({
               getAll: () => ({ result: [...rows.values()].map((row) => structuredClone(row)) }),
-              put: (row) => { rows.set(row.id, structuredClone(row)); return { result: row.id }; },
-              delete: (id) => { rows.delete(id); return { result: undefined }; },
+              get: (id) => {
+                const request = { result: undefined, onsuccess: null };
+                later(() => { request.result = rows.has(id) ? structuredClone(rows.get(id)) : undefined; if (request.onsuccess) request.onsuccess(); });
+                return request;
+              },
+              put: (row) => { if (!failing) rows.set(row.id, structuredClone(row)); return { result: row.id }; },
+              delete: (id) => { if (!failing) rows.delete(id); return { result: undefined }; },
             });
-            later(() => { if (tx.oncomplete) tx.oncomplete(); });
+            // A readwrite transaction can fail (quota, storage pressure): nothing it wrote is kept.
+            const failing = mode === "readwrite" && faults.failReadwrite;
+            // Completes after the requests made inside the transaction have run, as IndexedDB does.
+            later(() => later(() => { if (failing) { if (tx.onerror) tx.onerror(); } else if (tx.oncomplete) tx.oncomplete(); }));
             return tx;
           },
         };
@@ -20537,13 +21026,21 @@ function loadOutboxForTests() {
       window.dispatchEvent({ type: "online" });
       await settle();
     },
-    async queuedIds() { return (await context.outboxList()).map((item) => item.id); },
+    async queued() { return context.outboxList(); },
+    async queuedIds() { return Array.from(await context.outboxList(), (item) => item.id); },
     sentEvents() {
       return events
         .filter((event) => event.type === "outbox:sent")
-        .map((event) => ({ id: event.detail.item.id, ok: event.detail.ok, response: event.detail.response }));
+        .map((event) => ({ id: event.detail.item.id, ok: event.detail.ok, response: JSON.parse(JSON.stringify(event.detail.response)) }));
     },
     callsTo(url) { return fetchCalls.filter((call) => call.url === url).length; },
+    faults,
+    // Writes a row straight into the fake store (opening it first), as an older version of the app or another tab would.
+    async seedStore(row) { await context.outboxList(); idbStores.get("items").set(row.id, structuredClone(row)); },
+    removeFromStore(id) { idbStores.get("items").delete(id); },
+    seedLocalStorage(rows) { storage.set("ff-outbox-fallback-v1", JSON.stringify(rows)); },
+    settle,
+    eventsOfType(type) { return events.filter((event) => event.type === type).length; },
   };
 }
 
@@ -20644,6 +21141,150 @@ test("Outbox drops a queued item the server refuses with a 4xx straight away", a
   assert.equal(outbox.callsTo("/api/report"), 1, "a 4xx is never retried");
   assert.deepEqual(await outbox.queuedIds(), []);
   assert.deepEqual(outbox.sentEvents(), [{ id: "report-6", ok: false, response: { error: "Bad report" } }]);
+});
+
+test("Outbox still sends a report re-added while its older copy was being accepted", async () => {
+  const outbox = loadOutboxForTests();
+  let releaseFirst;
+  outbox.answerWith((url, body) => (body.v === 1
+    ? new Promise((resolve) => { releaseFirst = () => resolve(outbox.reply(200, { ok: true })); })
+    : outbox.reply(200, { ok: true })));
+  const first = outbox.queue("report-7", "/api/report", { v: 1 });
+  await outbox.advance(0);
+  const second = outbox.queue("report-7", "/api/report", { v: 2 });
+  await outbox.advance(0);
+  assert.deepEqual((await outbox.queued()).map((item) => item.payload), [{ v: 2 }], "the newer copy replaced the older while it was in flight");
+  releaseFirst();
+  await Promise.all([first, second]);
+  await outbox.advance(0);
+  assert.deepEqual(outbox.fetchCalls.map((call) => call.body), [{ v: 1 }, { v: 2 }], "the newer payload is sent after the first send finishes");
+  assert.deepEqual(await outbox.queuedIds(), [], "and then nothing is left queued");
+});
+
+test("Outbox keeps a report re-added while its older copy was refused, without counting the refusal against it", async () => {
+  const outbox = loadOutboxForTests();
+  let releaseFirst;
+  let firstSent = false;
+  outbox.answerWith((url, body) => {
+    if (body.v !== 1 || firstSent) return outbox.reply(503);
+    firstSent = true;
+    return new Promise((resolve) => { releaseFirst = () => resolve(outbox.reply(503)); });
+  });
+  const first = outbox.queue("report-8", "/api/report", { v: 1 });
+  await outbox.advance(0);
+  const second = outbox.queue("report-8", "/api/report", { v: 2 });
+  await outbox.advance(0);
+  releaseFirst();
+  await Promise.all([first, second]);
+  await outbox.advance(0);
+  assert.deepEqual(outbox.fetchCalls.map((call) => call.body), [{ v: 1 }, { v: 2 }], "the newer payload is tried right after");
+  const [stored, ...rest] = await outbox.queued();
+  assert.equal(rest.length, 0);
+  assert.deepEqual(stored.payload, { v: 2 }, "the newer payload is what stays queued");
+  assert.equal(stored.attempts, 1, "only its own refusal is counted, not the older copy's");
+});
+
+test("Outbox does not resend in a tight loop when the device cannot record that a report was accepted", async () => {
+  const outbox = loadOutboxForTests();
+  outbox.answerWith(() => outbox.reply(200, { ok: true }));
+  outbox.navigator.onLine = false;
+  await outbox.queue("report-12", "/api/report", { v: 1 });
+  outbox.navigator.onLine = true;
+  outbox.faults.failReadwrite = true;
+  await outbox.fireOnline();
+  await outbox.advance(1000);
+  assert.equal(outbox.callsTo("/api/report"), 1, "sent once, then it waits for the retry timer instead of looping");
+  assert.deepEqual(outbox.sentEvents(), [], "it is still stored, so it is not reported as delivered yet");
+  assert.deepEqual(await outbox.queuedIds(), ["report-12"]);
+  outbox.faults.failReadwrite = false;
+  await outbox.advance(10000);
+  assert.equal(outbox.callsTo("/api/report"), 2, "the retry sends it again once the backoff passes (the server de-duplicates)");
+  assert.deepEqual(await outbox.queuedIds(), []);
+  assert.deepEqual(outbox.sentEvents(), [{ id: "report-12", ok: true, response: { ok: true } }]);
+});
+
+test("Outbox still reports a report as sent when another tab removed it while it was being sent", async () => {
+  const outbox = loadOutboxForTests();
+  let release;
+  outbox.answerWith(() => new Promise((resolve) => { release = () => resolve(outbox.reply(200, { ok: true })); }));
+  const sending = outbox.queue("report-13", "/api/report", { v: 1 });
+  await outbox.advance(0);
+  outbox.removeFromStore("report-13");
+  release();
+  await sending;
+  await outbox.advance(0);
+  assert.equal(outbox.callsTo("/api/report"), 1, "no extra send");
+  assert.deepEqual(await outbox.queuedIds(), []);
+  assert.deepEqual(outbox.sentEvents(), [{ id: "report-13", ok: true, response: { ok: true } }], "the server's answer is still reported once");
+});
+
+test("Outbox without IndexedDB still sends a report re-added while its older copy was being accepted", async () => {
+  const outbox = loadOutboxForTests({ noIndexedDB: true });
+  let release;
+  outbox.answerWith((url, body) => (body.v === 1
+    ? new Promise((resolve) => { release = () => resolve(outbox.reply(200, { ok: true })); })
+    : outbox.reply(200, { ok: true })));
+  const first = outbox.queue("report-14", "/api/report", { v: 1 });
+  await outbox.advance(0);
+  const second = outbox.queue("report-14", "/api/report", { v: 2 });
+  await outbox.advance(0);
+  assert.deepEqual(Array.from(await outbox.queued(), (item) => item.payload.v), [2]);
+  release();
+  await Promise.all([first, second]);
+  await outbox.advance(0);
+  assert.deepEqual(outbox.fetchCalls.map((call) => call.body), [{ v: 1 }, { v: 2 }], "the newer payload is sent after");
+  assert.deepEqual(await outbox.queuedIds(), []);
+  assert.deepEqual(outbox.sentEvents().map((event) => event.id), ["report-14"], "only the newer payload's answer is reported");
+});
+
+test("Outbox removes and reports an older queued report that has no revision stamp", async () => {
+  const outbox = loadOutboxForTests();
+  await outbox.seedStore({ id: "legacy-1", url: "/api/report", payload: { v: 1 }, createdAt: 1799999999000 });
+  outbox.seedLocalStorage([]);
+  await outbox.fireOnline();
+  await outbox.advance(0);
+  assert.equal(outbox.callsTo("/api/report"), 1);
+  assert.deepEqual(await outbox.queuedIds(), []);
+  assert.deepEqual(outbox.sentEvents(), [{ id: "legacy-1", ok: true, response: {} }]);
+});
+
+test("Outbox keeps a newer report and reports nothing for the older one when the older is refused with a 4xx meanwhile", async () => {
+  const outbox = loadOutboxForTests();
+  await outbox.seedStore({ id: "legacy-2", url: "/api/report", payload: { v: 1 }, createdAt: 1799999999000 });
+  let release;
+  outbox.answerWith((url, body) => (body.v === 1
+    ? new Promise((resolve) => { release = () => resolve(outbox.reply(400, { error: "Bad" })); })
+    : outbox.reply(200, { ok: true })));
+  outbox.fireOnline();
+  await outbox.advance(0);
+  await outbox.queue("legacy-2", "/api/report", { v: 2 });
+  await outbox.advance(0);
+  release();
+  await outbox.advance(0);
+  assert.deepEqual(outbox.fetchCalls.map((call) => call.body), [{ v: 1 }, { v: 2 }]);
+  assert.deepEqual(outbox.sentEvents(), [{ id: "legacy-2", ok: true, response: { ok: true } }], "only the newer payload's answer is reported");
+  assert.deepEqual(await outbox.queuedIds(), []);
+});
+
+test("Outbox carries on with the other queued reports when a response body never arrives", async () => {
+  const outbox = loadOutboxForTests();
+  outbox.answerWith((url, body) => (body.n === "stalled"
+    ? { ok: true, status: 200, json: () => new Promise(() => {}) }
+    : outbox.reply(200, { ok: true })));
+  outbox.queue("report-9", "/api/report", { n: "stalled" });
+  await outbox.advance(0);
+  outbox.queue("report-10", "/api/report", { n: "next" });
+  await outbox.advance(0);
+  assert.deepEqual(outbox.fetchCalls.map((call) => call.body.n), ["stalled"], "still waiting on the first body");
+  await outbox.advance(15000);
+  assert.deepEqual(outbox.fetchCalls.map((call) => call.body.n), ["stalled", "next"], "the next report is sent once the wait times out");
+  assert.deepEqual(await outbox.queuedIds(), []);
+  await outbox.queue("report-11", "/api/report", { n: "later" });
+  assert.deepEqual(outbox.sentEvents(), [
+    { id: "report-9", ok: true, response: {} },
+    { id: "report-10", ok: true, response: { ok: true } },
+    { id: "report-11", ok: true, response: { ok: true } },
+  ], "the accepted report is treated as sent, and a later flush still works");
 });
 
 // Picking a place out of an expanded group keeps the group's other members on the map, dimmed
@@ -21259,6 +21900,26 @@ test("footprints are the hull projected through the active tilt, and still conta
   }
 });
 
+test("footprint hulls keep the tilt projection while the heading eases", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.compassHeading = 90;
+  app.state.selected = null;
+  app.state.tiltBetaSmoothed = 30;
+  assert.equal(app.tiltActive(), true);
+  const probe = { x: 300, y: 100 };
+  const settled = app.footprintProjection(app.worldToScreen, true).project(probe);
+  assert.notDeepEqual(settled, probe, "tilt moves the point once the heading has settled");
+  app.state.headingUpEntryAnim = { startedAt: 0, duration: 450 };
+  try {
+    const easing = app.footprintProjection(app.worldToScreen, true).project(probe);
+    assert.deepEqual(easing, settled, "the hull is still tilted while the heading eases");
+  } finally {
+    app.state.headingUpEntryAnim = null;
+    app.state.tiltBetaSmoothed = 0;
+  }
+});
+
 // --- A deliberate arc that pivots on the user: the "You" marker travels straight ---------------------
 //
 // The selection move into a place in heading-up frames the user at a fixed screen spot. Easing the camera
@@ -21369,6 +22030,693 @@ test("E2E specs pin no literal computed colour or length outside the focus-ring 
     });
   }
   assert.deepEqual(offenders, [], `literal computed CSS in E2E specs:\n${offenders.join("\n")}`);
+});
+
+// ---- Pan-reach scan: bounding-box reject, and the scan runs at settle, not in the draw frame ----
+function loadRealScanData(target) {
+  const root = path.join(__dirname, "..", "data");
+  const readJson = (file) => JSON.parse(fs.readFileSync(path.join(root, file), "utf8"));
+  const trees = [];
+  for (const file of fs.readdirSync(path.join(root, "trees")).filter((f) => f.startsWith("chunk-"))) {
+    for (const tree of readJson(path.join("trees", file)).trees) {
+      const { latitude, longitude } = tree.location.wgs84;
+      trees.push({ id: tree.id, recordNumber: tree.recordNumber, commonName: tree.commonName, latitude, longitude, point: target.projectLonLat(longitude, latitude) });
+    }
+  }
+  const landmarks = [];
+  for (const file of fs.readdirSync(root).filter((f) => /^local-landmarks-.*\.geojson$/.test(f))) {
+    for (const feature of readJson(file).features) {
+      if (!feature.geometry || feature.geometry.type !== "Point") continue;
+      const [longitude, latitude] = feature.geometry.coordinates;
+      landmarks.push({ ...feature.properties, id: feature.id, latitude, longitude, point: target.projectLonLat(longitude, latitude) });
+    }
+  }
+  const paths = readJson("local-paths.geojson").features.map((f) => target.toPathFeature(f)).filter(Boolean);
+  const waterFeatures = target.extractWaterFeatures(readJson("local-environment.geojson").features);
+  const cows = [];
+  for (let i = 0; i < 40; i += 1) {
+    const latitude = 51.65 + (i % 8) * 0.01;
+    const longitude = 0.03 + Math.floor(i / 8) * 0.012;
+    cows.push({ serialNo: `cow-${i}`, latitude, longitude, point: target.projectLonLat(longitude, latitude) });
+  }
+  target.state.trees = trees;
+  target.state.landmarks = landmarks;
+  target.state.paths = paths;
+  target.state.waterFeatures = waterFeatures;
+  target.state.cows = cows;
+  return { trees, landmarks, paths, waterFeatures, cows };
+}
+
+function seededRandom(seed) {
+  let value = seed >>> 0;
+  return () => {
+    value = (value * 1664525 + 1013904223) >>> 0;
+    return value / 4294967296;
+  };
+}
+
+const ALL_POINT_FILTERS = ["trees", "cows", "pubs", "cafes", "restaurants", "shops", "bus", "ponds_streams", "waymarked_trails"];
+
+test("pan-reach bounding-box scans return exactly what a plain haversine scan returns, in the same order", () => {
+  const scanApp = loadAppForTests();
+  const data = loadRealScanData(scanApp);
+  const random = seededRandom(763);
+  const plain = (items, latitude, longitude, maxMetres, accept = () => true) => items
+    .filter((item) => accept(item))
+    .map((item) => ({ item, metres: scanApp.distanceMetres(latitude, longitude, item.latitude, item.longitude) }))
+    .filter(({ metres }) => metres <= maxMetres)
+    .sort((a, b) => a.metres - b.metres);
+  const same = (found, expected, key) => {
+    assert.equal(found.length, expected.length);
+    found.forEach((entry, index) => {
+      assert.equal(entry[key], expected[index].item);
+      assert.equal(entry.metres, expected[index].metres);
+    });
+  };
+  // Circles of every size the scan sees, centred in the forest and well off it (including pole-ward and
+  // antimeridian-adjacent centres, where the longitude box must not reject anything it should keep).
+  const circles = [];
+  for (let i = 0; i < 40; i += 1) {
+    circles.push([51.58 + random() * 0.2, -0.05 + random() * 0.25, [50, 400, 2000, 6000, 12000, 30000][i % 6]]);
+  }
+  circles.push([51.66, 0.05, 0], [51.66, 0.05, 1e9], [89.9, 0.05, 5000], [51.66, 179.99, 12000], [-51.66, -179.99, 12000]);
+  for (const [latitude, longitude, maxMetres] of circles) {
+    same(scanApp.nearbyTreesWithinDistance(latitude, longitude, maxMetres), plain(data.trees, latitude, longitude, maxMetres), "tree");
+    same(scanApp.nearbyCowsWithinDistance(latitude, longitude, maxMetres), plain(data.cows, latitude, longitude, maxMetres), "cow");
+    same(
+      scanApp.nearbyPlacesByFilterWithinDistance(latitude, longitude, (place) => place.category === "pub", maxMetres),
+      plain(data.landmarks, latitude, longitude, maxMetres, (place) => place.category === "pub"),
+      "place",
+    );
+    const byName = new Map();
+    for (const { item, metres } of plain(data.waterFeatures, latitude, longitude, maxMetres)) {
+      if (!byName.has(item.name)) byName.set(item.name, { item, metres });
+    }
+    same(scanApp.nearbyWaterFeaturesWithinDistance(latitude, longitude, maxMetres), Array.from(byName.values()), "water");
+  }
+});
+
+// A free-panned map at the forest's centre, as a settled pan leaves it, with the real datasets.
+function freePannedRealMap() {
+  const panApp = loadAppForTests();
+  loadRealScanData(panApp);
+  panApp.state.userLocation = { latitude: 51.66, longitude: 0.05, point: panApp.projectLonLat(0.05, 51.66) };
+  panApp.state.canvasLogicalWidth = 800;
+  panApp.state.canvasLogicalHeight = 600;
+  const centre = panApp.projectLonLat(0.05, 51.66);
+  panApp.state.viewport.scale = 0.002;
+  panApp.state.viewport.tx = 400 - centre.x * panApp.state.viewport.scale;
+  panApp.state.viewport.ty = 300 - centre.y * panApp.state.viewport.scale;
+  panApp.state.freePan = true;
+  panApp.state.dragging = false;
+  return panApp;
+}
+
+// Counts every read of a dataset array (length, index, iterator...): a scan reads it, a plain draw does not.
+function countDatasetReads(app, name) {
+  const counter = { reads: 0 };
+  app.state[name] = new Proxy(app.state[name], {
+    get(target, key, receiver) {
+      counter.reads += 1;
+      return Reflect.get(target, key, receiver);
+    },
+  });
+  return counter;
+}
+
+test("a settled free pan scans once at the settle and the draw that reveals the pins does not scan", () => {
+  const panApp = freePannedRealMap();
+  panApp.state.overviewFilters = ["trees", "pubs", "ponds_streams"];
+  const trees = countDatasetReads(panApp, "trees");
+  const landmarks = countDatasetReads(panApp, "landmarks");
+
+  panApp.settlePan();
+  assert.ok(panApp.state.panReach, "the settle records what is on screen");
+  assert.ok(panApp.panReachActive());
+  assert.ok(trees.reads > 0 && landmarks.reads > 0, "the settle does the scan");
+  const readsAtSettle = { trees: trees.reads, landmarks: landmarks.reads };
+
+  const lookup = panApp.buildFullNearbyIconLookup();
+  assert.ok(lookup.tree.size > 0, "the pins are there");
+  assert.deepEqual({ trees: trees.reads, landmarks: landmarks.reads }, readsAtSettle, "building the pins read no dataset");
+});
+
+test("pins of a free-panned map follow a filter change made while panned, and match a fresh scan", () => {
+  const panApp = freePannedRealMap();
+  panApp.state.overviewFilters = ["trees"];
+  panApp.settlePan();
+  const treesOnly = panApp.buildFullNearbyIconLookup();
+  assert.ok(treesOnly.tree.size > 0);
+  assert.equal(treesOnly.landmark.size, 0);
+
+  panApp.state.overviewFilters = ["pubs"];
+  const pubs = panApp.buildFullNearbyIconLookup();
+  assert.equal(pubs.tree.size, 0);
+  assert.ok(pubs.landmark.size > 0);
+  const reach = panApp.state.panReach;
+  const expectedPubs = new Set(panApp.scanOverviewItemsAround(reach.latitude, reach.longitude, reach.metres).entries
+    .filter((entry) => !entry.outOfRadius).map((entry) => entry.item));
+  assert.deepEqual(Array.from(pubs.landmark).sort((a, b) => String(a.id).localeCompare(String(b.id))), Array.from(expectedPubs).sort((a, b) => String(a.id).localeCompare(String(b.id))));
+
+  // Datasets replaced (a reload) and cows refreshed are not served from the settled scan either.
+  const [firstPub] = pubs.landmark;
+  panApp.state.landmarks = panApp.state.landmarks.filter((place) => place !== firstPub);
+  assert.ok(!panApp.buildFullNearbyIconLookup().landmark.has(firstPub));
+  panApp.state.overviewFilters = ["cows"];
+  panApp.state.cowLastUpdatedAt = "t1";
+  const beforeCows = panApp.buildFullNearbyIconLookup().cow;
+  assert.ok(beforeCows.size > 0, "the panned view shows cows before the refresh");
+  const droppedCow = panApp.state.cows[0];
+  assert.ok(beforeCows.has(droppedCow), "the cow about to be dropped is on the map first");
+  panApp.state.cows = panApp.state.cows.slice(1);
+  panApp.state.cowLastUpdatedAt = "t2";
+  const afterCows = panApp.buildFullNearbyIconLookup().cow;
+  assert.ok(!afterCows.has(droppedCow), "a cow dropped by the refresh leaves the map");
+  assert.equal(afterCows.size, beforeCows.size - 1, "only the dropped cow leaves");
+});
+
+
+test("buildings that failed to load are retried after a back-off or when the device comes back online, never every frame", async () => {
+  const app = loadAppForTests();
+  const load = app.swapGlobalFunction("loadBuildingsIfNeeded", null);
+  app.swapGlobalFunction("loadBuildingsIfNeeded", load);
+  let calls = 0;
+  let outcome = "fail";
+  const realFetchMapData = app.swapGlobalFunction("fetchMapData", async () => {
+    calls += 1;
+    if (outcome === "fail") throw new Error("offline");
+    if (outcome === "http") return { ok: false, status: 503, json: async () => ({ features: [] }) };
+    return { ok: true, json: async () => ({ features: [{ geometry: { type: "Point", coordinates: [0, 51] }, properties: { height: 3 } }] }) };
+  });
+  const clock = app.performance;
+  const realNow = clock.now;
+  let now = 1000;
+  clock.now = () => now;
+  const settle = async () => { for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
+  try {
+    load();
+    await settle();
+    assert.equal(calls, 1);
+    assert.equal(app.state.buildingsLoaded, false, "a failed fetch does not mark buildings as loaded");
+    assert.equal(app.state.buildingsLoading, false);
+    for (let frame = 0; frame < 5; frame += 1) { now += 1000; load(); }
+    await settle();
+    assert.equal(calls, 1, "no refetch while backing off");
+    now += 30000;
+    outcome = "http";
+    load();
+    await settle();
+    assert.equal(calls, 2, "refetched after the back-off");
+    assert.equal(app.state.buildingsLoaded, false, "a non-ok response is an error");
+    now += 31000;
+    load();
+    assert.equal(calls, 2, "the back-off grows after a second failure");
+    outcome = "ok";
+    app.windowStub.dispatchEvent("online");
+    await settle();
+    assert.equal(calls, 3, "coming back online retries immediately");
+    assert.equal(app.state.buildingsLoaded, true);
+    assert.equal(app.state.buildingFeatures.length, 1);
+  } finally {
+    clock.now = realNow;
+    app.swapGlobalFunction("fetchMapData", realFetchMapData);
+  }
+});
+
+
+// A JPEG with EXIF (little-endian) holding Orientation plus a GPS pointer, an Artist tag and a GPS IFD.
+function jpegWithExif(orientation, { malformed = false } = {}) {
+  const tiff = Buffer.alloc(80);
+  tiff.write("II", 0, "latin1"); tiff.writeUInt16LE(42, 2); tiff.writeUInt32LE(8, 4);
+  tiff.writeUInt16LE(3, 8);
+  tiff.writeUInt16LE(0x0112, 10); tiff.writeUInt16LE(3, 12); tiff.writeUInt32LE(1, 14); tiff.writeUInt16LE(orientation, 18);
+  tiff.writeUInt16LE(0x013b, 22); tiff.writeUInt16LE(2, 24); tiff.writeUInt32LE(4, 26); tiff.write("Bob\0", 30, "latin1");
+  tiff.writeUInt16LE(0x8825, 34); tiff.writeUInt16LE(4, 36); tiff.writeUInt32LE(1, 38); tiff.writeUInt32LE(50, 42);
+  tiff.writeUInt16LE(1, 50); tiff.writeUInt16LE(2, 52); tiff.writeUInt16LE(2, 54); tiff.writeUInt32LE(2, 56); tiff.write("N\0", 60, "latin1");
+  const payload = malformed ? Buffer.concat([Buffer.from("Exif\0\0II"), Buffer.from([0x2a, 0, 0xff, 0xff, 0xff, 0x7f, 9])]) : Buffer.concat([Buffer.from("Exif\0\0"), tiff]);
+  const app1 = Buffer.concat([Buffer.from([0xff, 0xe1, (payload.length + 2) >> 8, (payload.length + 2) & 255]), payload]);
+  const jfif = Buffer.from([0xff, 0xe0, 0, 16, 0x4a, 0x46, 0x49, 0x46, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0]);
+  return Buffer.concat([Buffer.from([0xff, 0xd8]), jfif, app1, Buffer.from([0xff, 0xda, 0, 2, 1, 2, 3, 0xff, 0xd9])]);
+}
+
+test("a stored report photo stays upright: orientation is kept, location and other metadata are removed", () => {
+  const { stripJpegMetadata } = require("../netlify/functions/lib/report-photo");
+  const out = stripJpegMetadata(jpegWithExif(6));
+  const text = out.toString("latin1");
+  assert.ok(text.includes("Exif"), "an EXIF segment remains for the orientation");
+  assert.ok(!text.includes("Bob"), "no other tag survives");
+  // The whole kept segment, spelled out byte by byte: big-endian TIFF, one IFD0 entry (Orientation = 6), no next IFD.
+  const expected = Buffer.from("ffe1" + "0022" + "457869660000" + "4d4d" + "002a" + "00000008" + "0001" + "0112" + "0003" + "00000001" + "00060000" + "00000000", "hex");
+  assert.equal(expected.length, 36);
+  const at = out.indexOf(Buffer.from([0xff, 0xe1]));
+  assert.equal(out.subarray(at, at + 36).toString("hex"), expected.toString("hex"));
+  assert.equal(out.indexOf(Buffer.from([0xff, 0xe1]), at + 2), -1, "only one EXIF segment");
+  assert.equal(out.subarray(0, 2).toString("hex"), "ffd8");
+  assert.ok(out.includes(Buffer.from([0xff, 0xda])) && out.includes(Buffer.from([1, 2, 3])), "the picture data is intact");
+});
+
+test("the kept orientation goes right after the JFIF segment even when JFIF is not the first segment", () => {
+  const { stripJpegMetadata } = require("../netlify/functions/lib/report-photo");
+  const src = jpegWithExif(6);
+  const jfif = src.subarray(2, 20);
+  const com = Buffer.from([0xff, 0xfe, 0, 4, 0x68, 0x69]);
+  const rest = src.subarray(20);
+  const out = stripJpegMetadata(Buffer.concat([src.subarray(0, 2), com, jfif, rest]));
+  const exifAt = out.indexOf(Buffer.from([0xff, 0xe1]));
+  const jfifAt = out.indexOf(Buffer.from([0xff, 0xe0]));
+  assert.equal(exifAt, jfifAt + 18, "EXIF directly follows JFIF");
+  assert.ok(out.indexOf(Buffer.from([0xff, 0xfe])) < jfifAt, "the other leading segment is kept in place");
+});
+
+test("a photo with no rotation or no EXIF comes out with no EXIF at all, and malformed EXIF is stripped without error", () => {
+  const { stripJpegMetadata } = require("../netlify/functions/lib/report-photo");
+  assert.ok(!stripJpegMetadata(jpegWithExif(1)).includes(Buffer.from("Exif")));
+  let out;
+  assert.doesNotThrow(() => { out = stripJpegMetadata(jpegWithExif(6, { malformed: true })); });
+  assert.ok(!out.includes(Buffer.from("Exif")));
+  assert.ok(out.includes(Buffer.from([0xff, 0xda])));
+});
+
+// --- A tree people say has moved: the reported spot beside the official record, and the +10 to verify it ---
+const MOVED_LISTED = { latitude: 51.66, longitude: 0.04 };
+const MOVED_REPORTED = { latitude: MOVED_LISTED.latitude + 120 / 110540, longitude: MOVED_LISTED.longitude };
+const MOVED_TARGET = "tree:960100";
+function movedEntry(extra = {}) {
+  return { s: "questioned", st: "MOVED", n: 2, t: 1, tlat: MOVED_LISTED.latitude, tlon: MOVED_LISTED.longitude, lat: MOVED_REPORTED.latitude, lon: MOVED_REPORTED.longitude, ...extra };
+}
+function withMovedTree(fn, { at = MOVED_REPORTED, minutes = 5, entry = movedEntry() } = {}) {
+  const savedTrees = app.state.trees;
+  const tree = { recordNumber: "960100", commonName: "Oak", ...makePoint(app, MOVED_LISTED.latitude, MOVED_LISTED.longitude) };
+  app.state.trees = [tree];
+  const done = () => { app.state.trees = savedTrees; };
+  let result;
+  try {
+    result = withWalker(() => {
+      if (app.state.userLocation) app.state.userLocation.accuracy = 8;
+      setCommunityOverlay(5, { [MOVED_TARGET]: entry });
+      return fn(tree);
+    }, { at, minutes });
+  } catch (error) {
+    done();
+    throw error;
+  }
+  if (result && typeof result.then === "function") return result.finally(done);
+  done();
+  return result;
+}
+
+test("a tree people say is somewhere else is the top check for a walker who has not reported on it, within reach of the reported spot", () => {
+  const base = { enabled: true, target: MOVED_TARGET, loaded: true, entry: movedEntry(), reported: false };
+  const kind = (over) => app.communityHighValueKind({ ...base, ...over });
+  assert.equal(kind({}), "moved");
+  assert.equal(kind({ inReach: true }), "moved");
+  assert.equal(kind({ inReach: false }), "", "out of the walker's reach, like an unchecked tree");
+  assert.equal(kind({ reported: true }), "", "its author, or anyone who reported on it, cannot earn it");
+  assert.equal(kind({ loaded: false }), "");
+  assert.equal(kind({ enabled: false }), "");
+  assert.equal(kind({ entry: movedEntry({ lat: undefined, lon: undefined }) }), "", "with no reported spot it is an ordinary questioned tree");
+  assert.equal(kind({ entry: { s: "questioned", st: "NOT_HERE", n: 2 } }), "", "other questions are unchanged");
+  assert.equal(kind({ entry: { s: "verified", n: 1 } }), "second", "and so are the other kinds");
+});
+
+test("a moved tree's gold marks the reported spot and its Nearby row, never the official pin, and the card keeps its own wording", () => {
+  withMovedTree((tree) => {
+    assert.equal(app.communityTreeHighValue(tree), "", "the register pin is not marked");
+    assert.equal(app.communitySelectedTreeHighValue(tree), "", "nor is the open tree's pin");
+    assert.ok(app.communityNearestRowStateClass("tree", tree, true).includes("is-moved-offer"), "the row is the offer");
+    assert.ok(visibleTextOf(app.communityNearestClueSlotHtml("tree", tree, true)).includes("Reported here"), "in words as well as colour");
+    assert.ok(visibleTextOf(app.communityNearestClueSlotHtml("tree", tree, true)).includes("+10"), "with the prize");
+    assert.ok(!app.communitySectionHtml(tree).includes("community-check-high-value"), "the check card is for the listed spot");
+  });
+});
+
+test("verifying the new location counts only within 10 m of the reported spot with a fix accurate to 30 m", () => {
+  const state = (metres, accuracy) => app.communityMovedVerifyState(metres, accuracy).state;
+  assert.equal(state(NaN, 5), "none", "no position");
+  assert.equal(state(10, 30), "near", "the edges count");
+  assert.equal(state(10.5, 5), "far");
+  assert.equal(state(400, 5), "far");
+  assert.equal(state(4, 31), "poor", "close, but a fix too coarse to stand on the spot");
+  assert.equal(state(4, undefined), "poor");
+  assert.equal(app.communityMovedVerifyState(250, 5).metres, 250);
+  assert.equal(app.MOVED_CONFIRM_PAID_MAX, 2, "the server pays only the first two confirmations");
+});
+
+test("the figure puts north up, scales both spots to fit and names itself for assistive technology", () => {
+  const box = { width: 300, height: 140, padX: 64, padY: 44 };
+  const within = (p) => p.x >= box.padX - 0.5 && p.x <= box.width - box.padX + 0.5 && p.y >= box.padY - 0.5 && p.y <= box.height - box.padY + 0.5;
+  const north = app.communityMovedFigureLayout(51.66, 0.04, 51.66 + 100 / 110540, 0.04);
+  assert.ok(north.reported.y < north.listed.y, "north of the listed spot is higher up the picture");
+  assert.equal(north.reported.x, north.listed.x);
+  assert.equal(north.direction, "north");
+  assert.ok(within(north.reported) && within(north.listed), "both spots fit");
+  assert.ok(Math.abs(north.metres - 100) < 1);
+  const east = app.communityMovedFigureLayout(51.66, 0.04, 51.66, 0.04 + 60 / (111320 * Math.cos(51.66 * Math.PI / 180)));
+  assert.ok(east.reported.x > east.listed.x && east.reported.y === east.listed.y, "east is to the right");
+  assert.equal(east.direction, "east");
+  const southWest = app.communityMovedFigureLayout(51.66, 0.04, 51.66 - 300 / 110540, 0.04 - 400 / (111320 * Math.cos(51.66 * Math.PI / 180)));
+  assert.ok(southWest.reported.x < southWest.listed.x && southWest.reported.y > southWest.listed.y);
+  assert.ok(within(southWest.reported) && within(southWest.listed), "a long diagonal still fits");
+  assert.equal(southWest.direction, "south-west");
+  assert.ok(Math.abs(southWest.metres - 500) < 5);
+  const same = app.communityMovedFigureLayout(51.66, 0.04, 51.66, 0.04);
+  assert.deepEqual(same.listed, same.reported, "no distance, one point in the middle");
+  const html = app.communityMovedFigureHtml({ target: MOVED_TARGET, tlat: 51.66, tlon: 0.04, lat: 51.66 + 100 / 110540, lon: 0.04 });
+  assert.match(html, /role="img"/);
+  assert.match(html, /aria-labelledby="communityMovedFig[\w-]+-t communityMovedFig[\w-]+-d"/);
+  assert.ok(visibleTextOf(html).includes("100 m to the north"), "the description gives the distance and way");
+  assert.ok(visibleTextOf(html).includes("Listed spot") && visibleTextOf(html).includes("Reported spot"));
+});
+
+test("a moved tree's block explains it, shows both spots and offers 'Verify the new location' with its +10 stars to someone who has not reported", () => {
+  withMovedTree((tree) => {
+    const html = app.communityMovedBlockHtml(MOVED_TARGET);
+    const text = visibleTextOf(html).replace(/\s+/g, " ");
+    assert.ok(text.includes("Questioned by the community"));
+    assert.ok(text.includes("People say this tree is at a different place from where the register has it."));
+    assert.ok(text.includes("about 120 m to the north"), text);
+    assert.ok(text.includes("2 people have reported it"));
+    assert.ok(text.includes("The official record is unchanged."));
+    assert.ok(text.includes("See the reported spot") && text.includes("Open in Maps"));
+    assert.ok(text.includes("Verify the new location"));
+    assert.ok(text.includes("+10") && text.includes("stars"), "the gold chip uses the currency word");
+    assert.match(html, /<svg class="community-moved-fig"/);
+    assert.ok(!text.includes("confirmed it at the reported spot"), "no confirmations yet");
+    app.communityOverlay.entries[MOVED_TARGET] = movedEntry({ mv: 3 });
+    app.communityRefreshStatusSlots();
+    assert.ok(visibleTextOf(app.communityMovedBlockHtml(MOVED_TARGET)).includes("3 people have confirmed it at the reported spot"));
+    // The walker has reported on the tree (as its author, say): no action to verify it.
+    app.communityWriteLocal({ [MOVED_TARGET]: { id: "mine", status: "MOVED", ts: 1, lat: MOVED_REPORTED.latitude, lon: MOVED_REPORTED.longitude } });
+    assert.ok(!visibleTextOf(app.communityMovedBlockHtml(MOVED_TARGET)).includes("Verify the new location"));
+    app.communityWriteLocal({ [app.communityMovedConfirmKey(MOVED_TARGET)]: { id: "mine", status: "MOVED_CONFIRMED", ts: 1 } });
+    assert.ok(visibleTextOf(app.communityMovedBlockHtml(MOVED_TARGET)).includes("You reported: I can see it at the reported spot"));
+    assert.ok(!app.communityBadgeHtml(movedEntry()).includes("community-badge"), "the card does not repeat the block");
+  });
+});
+
+test("a walker far from the reported spot is told to walk there, with the distance, and a walker at it can verify", () => {
+  withMovedTree(() => {
+    const guide = () => visibleTextOf(app.communityMovedBlockHtml(MOVED_TARGET)).replace(/\s+/g, " ");
+    assert.ok(guide().includes("You're at the reported spot. You can verify it now."), "standing at the reported spot");
+    assert.doesNotMatch(app.communityMovedBlockHtml(MOVED_TARGET), /community-moved-verify-btn"[^>]*aria-disabled/);
+  });
+  withMovedTree(() => {
+    const html = app.communityMovedBlockHtml(MOVED_TARGET);
+    assert.match(visibleTextOf(html).replace(/\s+/g, " "), /Walk to the reported spot to verify it, 12[01] m away/, "at the listed spot, about 120 m from the reported one");
+    assert.match(html, /community-moved-verify-btn"[^>]*aria-disabled="true"/, "the action is inert until a tap would count");
+  }, { at: MOVED_LISTED });
+  withMovedTree(() => {
+    assert.ok(visibleTextOf(app.communityMovedBlockHtml(MOVED_TARGET)).includes("Turn on location, then walk to the reported spot to verify it"));
+  }, { at: null });
+});
+
+test("verifying a moved tree sends MOVED_CONFIRMED with the listed spot as the target and the walker's own fix, and counts the +10 at once", async () => {
+  await withMovedTree(async () => {
+    const sent = [];
+    const realAdd = app.swapGlobalFunction("outboxAdd", async (item) => { sent.push(item); return {}; });
+    const realFlush = app.swapGlobalFunction("outboxFlush", async () => {});
+    try {
+      const record = await app.communitySubmitReport({ kind: "tree", target: MOVED_TARGET, status: "MOVED_CONFIRMED", targetLat: MOVED_LISTED.latitude, targetLon: MOVED_LISTED.longitude, accuracy: 8 });
+      assert.equal(sent.length, 1);
+      const payload = JSON.parse(JSON.stringify(sent[0].payload));
+      assert.equal(sent[0].url, "/api/community/report");
+      assert.equal(payload.kind, "tree");
+      assert.equal(payload.target, MOVED_TARGET);
+      assert.equal(payload.status, "MOVED_CONFIRMED");
+      assert.equal(payload.targetLat, MOVED_LISTED.latitude, "the listed position, as the report's target");
+      assert.equal(payload.targetLon, MOVED_LISTED.longitude);
+      assert.ok(Math.abs(payload.lat - MOVED_REPORTED.latitude) < 1e-5 && Math.abs(payload.lon - MOVED_REPORTED.longitude) < 1e-5, "the walker's own fix");
+      assert.equal(payload.accuracy, 8);
+      assert.ok(!("newLat" in payload) && !("newLon" in payload), "it never claims a new position");
+      assert.ok(payload.id && payload.deviceId);
+      assert.ok(!record.far, "made at the reported spot");
+      assert.ok(Math.abs(record.lat - MOVED_REPORTED.latitude) < 1e-5, "marked on the map where the walker stood");
+      assert.equal(app.communityPendingScore({ [MOVED_TARGET]: record }, 0).points, app.COMMUNITY_POINTS.movedConfirm);
+      assert.equal(app.COMMUNITY_POINTS.movedConfirm, require("../netlify/functions/lib/community-points.js").POINTS.movedConfirm, "the same figure as the server pays");
+      assert.equal(app.communityStatusRowState("MOVED_CONFIRMED"), "verified", "a confirmation is a positive report");
+      assert.equal(app.communityMapMarks({ ownOnly: true }).find((m) => m.key === app.communityMovedConfirmKey(MOVED_TARGET)).kind, "verified");
+    } finally {
+      app.swapGlobalFunction("outboxAdd", realAdd);
+      app.swapGlobalFunction("outboxFlush", realFlush);
+    }
+  });
+});
+
+test("a confirmation from outside the 10 m zone, or with a coarse fix, is saved but earns nothing", async () => {
+  const attempt = async (at, accuracy) => {
+    let record;
+    await withMovedTree(async () => {
+      const realAdd = app.swapGlobalFunction("outboxAdd", async () => ({}));
+      const realFlush = app.swapGlobalFunction("outboxFlush", async () => {});
+      try {
+        record = await app.communitySubmitReport({ kind: "tree", target: MOVED_TARGET, status: "MOVED_CONFIRMED", targetLat: MOVED_LISTED.latitude, targetLon: MOVED_LISTED.longitude, accuracy });
+      } finally {
+        app.swapGlobalFunction("outboxAdd", realAdd);
+        app.swapGlobalFunction("outboxFlush", realFlush);
+      }
+    }, { at });
+    return record;
+  };
+  const far = await attempt(MOVED_LISTED, 5);
+  assert.equal(far.far, true);
+  assert.equal(app.communityPendingScore({ [MOVED_TARGET]: far }, 0).points, 0);
+  const coarse = await attempt(MOVED_REPORTED, 60);
+  assert.equal(coarse.far, true, "a fix coarser than 30 m cannot stand on the spot");
+});
+
+test("a free-panned map's pins follow a moved report that arrives or is made after the pan settled", () => {
+  withMovedTree((tree) => {
+    app.state.overviewFilters = ["trees"];
+    const reach = { latitude: MOVED_REPORTED.latitude, longitude: MOVED_REPORTED.longitude, metres: 600 };
+    const treeEntry = () => app.panReachScanEntries(reach).find((entry) => entry.item === tree);
+    assert.ok(treeEntry().reportedHere, "listed at the reported spot once settled");
+    app.communityWriteLocal({ [MOVED_TARGET]: { id: "mine", status: "MOVED", ts: 1 } });
+    assert.equal(treeEntry().reportedHere, undefined, "a report of this device's own takes the offer away from the settled pins");
+    setCommunityOverlay(6, {});
+    app.communityWriteLocal({});
+    assert.equal(treeEntry().reportedHere, undefined, "no longer shown as moved");
+  });
+});
+
+test("a moved tree is listed in Nearby where people say it is when the walker is nearer to that spot, and only for someone who has not reported", () => {
+  withMovedTree((tree) => {
+    const around = (entries, at = MOVED_REPORTED) => app.communityReportedHereEntries(entries, at.latitude, at.longitude, 600);
+    const plain = { kind: "tree", type: "tree", item: tree, metres: 120 };
+    const listed = around([plain]);
+    assert.equal(listed.length, 1);
+    assert.equal(listed[0].reportedHere.latitude, MOVED_REPORTED.latitude);
+    assert.ok(listed[0].metres < 1, "its distance is measured to the reported spot");
+    assert.equal(plain.metres, 120, "the cached list's own entry is never edited");
+    const added = around([]);
+    assert.equal(added.length, 1, "added when only the reported spot is inside the radius");
+    assert.equal(added[0].item, tree);
+    const small = app.communityReportedHereEntries([], MOVED_REPORTED.latitude, MOVED_REPORTED.longitude, 50);
+    assert.equal(small.length, 1);
+    assert.equal(app.communityReportedHereEntries([], MOVED_REPORTED.latitude + 0.01, MOVED_REPORTED.longitude, 600).length, 0, "out of the radius");
+    const nearerListed = [{ kind: "tree", type: "tree", item: tree, metres: 5 }];
+    assert.equal(app.communityReportedHereEntries(nearerListed, MOVED_LISTED.latitude, MOVED_LISTED.longitude, 600)[0].reportedHere, undefined, "nearer the listed spot: the plain row stays");
+    app.communityWriteLocal({ [MOVED_TARGET]: { id: "mine", status: "MOVED", ts: 1 } });
+    assert.equal(around([]).length, 0, "someone who has reported on the tree is not offered it");
+  });
+});
+
+test("the Community screen marks a moved tree at its reported spot, as 'Reported here', and tapping it opens the tree", () => {
+  withMovedTree((tree) => {
+    const marks = app.communityMapMarks();
+    const mark = marks.find((m) => m.kind === "moved");
+    assert.ok(mark, "a mark at the reported spot");
+    assert.equal(mark.lat, MOVED_REPORTED.latitude);
+    assert.equal(mark.lon, MOVED_REPORTED.longitude);
+    assert.equal(app.communityMapMarks({ ownOnly: true }).some((m) => m.kind === "moved"), false, "the framing of a walker's own marks leaves it out");
+    assert.equal(app.communityMarkLocation(mark).item, tree);
+    assert.equal(app.COMMUNITY_MOVED_COPY.reportedHere, "Reported here");
+  });
+});
+
+test("the reported-here cue and its +10 chip appear only within 10 m of the reported spot, and only on the row listed there", () => {
+  const north = (metres) => ({ latitude: MOVED_REPORTED.latitude + metres / 110540, longitude: MOVED_REPORTED.longitude });
+  withMovedTree((tree) => {
+    const entry = { kind: "tree", type: "tree", item: tree, metres: 30, reportedHere: { latitude: MOVED_REPORTED.latitude, longitude: MOVED_REPORTED.longitude } };
+    assert.equal(app.communityNearestRowStateClass("tree", tree, true).includes("is-moved-offer"), false, "30 m away: an ordinary row");
+    assert.equal(visibleTextOf(app.communityNearestClueSlotHtml("tree", tree, true)).includes("+10"), false, "no prize beyond 10 m");
+    assert.match(app.communityReportedLabel(entry), /^Reported spot, 3\d m away$/, "neutral copy with the distance");
+  }, { at: north(30) });
+  withMovedTree((tree) => {
+    assert.equal(app.communityReportedLabel({ reportedHere: {}, item: tree, metres: 4 }), "Reported here");
+    assert.ok(app.communityNearestRowStateClass("tree", tree, true).includes("is-moved-offer"));
+    assert.equal(app.communityNearestRowStateClass("tree", tree, false), "", "a row at the listed spot (the nearer one) does not take the cue");
+    assert.ok(!visibleTextOf(app.communityNearestClueSlotHtml("tree", tree, false)).includes("+10"), "nor the chip");
+  }, { at: north(4) });
+});
+
+test("once two confirmations have been counted the stars are gone: no chip, no cue, no prize wording, but the walker may still confirm", () => {
+  withMovedTree((tree) => {
+    assert.equal(app.communityHighValueKind({ enabled: true, target: MOVED_TARGET, loaded: true, entry: movedEntry({ mv: 1 }), reported: false }), "moved", "one so far: a place is left");
+    assert.equal(app.communityHighValueKind({ enabled: true, target: MOVED_TARGET, loaded: true, entry: movedEntry({ mv: 2 }), reported: false }), "");
+    app.communityOverlay.entries[MOVED_TARGET] = movedEntry({ mv: 2 });
+    app.communityRefreshStatusSlots();
+    const block = visibleTextOf(app.communityMovedBlockHtml(MOVED_TARGET)).replace(/\s+/g, " ");
+    assert.ok(block.includes("Verify the new location"), "still possible to confirm");
+    assert.ok(!block.includes("+10") && !block.includes("earn"), "no promise of stars");
+    assert.equal(app.communityNearestRowStateClass("tree", tree, true).includes("is-moved-offer"), false);
+    assert.ok(!visibleTextOf(app.communityNearestClueSlotHtml("tree", tree, true)).includes("+10"));
+  });
+});
+
+test("an earlier verify at the listed spot does not rule out confirming the reported spot, as on the server; a claim of its own does", () => {
+  withMovedTree((tree) => {
+    app.communityWriteLocal({ [MOVED_TARGET]: { id: "v", status: "VERIFIED", ts: 1 } });
+    assert.equal(app.communityMovedOffers().length, 1, "offered");
+    assert.ok(visibleTextOf(app.communityMovedBlockHtml(MOVED_TARGET)).includes("Verify the new location"));
+    assert.ok(app.communityNearestRowStateClass("tree", tree, true) === " is-verified", "the row keeps the walker's own green ring");
+    app.communityWriteLocal({ [MOVED_TARGET]: { id: "m", status: "MOVED", ts: 1 } });
+    assert.equal(app.communityMovedOffers().length, 0, "the author of a claim cannot confirm it");
+  });
+});
+
+test("the +10 waiting for the server stops counting when a newer overlay no longer shows the move, or the report is refused", () => {
+  withMovedTree(() => {
+    const record = { id: "c", status: "MOVED_CONFIRMED", ts: 1000 };
+    assert.equal(app.communityPendingScore({ [MOVED_TARGET]: record }, 0).points, 10, "while the tree is shown as moved");
+    setCommunityOverlay(5, {});
+    assert.equal(app.communityPendingScore({ [MOVED_TARGET]: record }, 0).points, 0, "the move is gone from the overlay");
+    setCommunityOverlay(5, { [MOVED_TARGET]: movedEntry() });
+    assert.equal(app.communityPendingScore({ [MOVED_TARGET]: { ...record, failed: "Refused" } }, 0).points, 0, "refused by the server");
+    assert.equal(app.communityPendingScore({ [MOVED_TARGET]: { ...record, unpaid: true } }, 0).points, 0, "made once the paid places were taken");
+  });
+});
+
+test("the guidance reuses the add-a-tree wording for a coarse fix, says nothing technical for an unknown one, and ends every line with a full stop", () => {
+  const guide = (state, accuracy, metres = 4) => app.communityMovedGuideText({ state, metres }, accuracy);
+  assert.equal(guide("poor", 45.4), "GPS is only accurate to 45 m. Step into the open and wait a moment.");
+  assert.equal(guide("poor", undefined), "Waiting for your location. Step into the open and wait a moment.");
+  assert.equal(guide("far", 5, 300), "Walk to the reported spot to verify it, 300 m away.");
+  for (const line of [guide("none"), guide("near", 5), guide("far", 5, 300), guide("poor", 40), guide("poor")]) assert.match(line, /\.$/);
+  assert.ok(!/GPS fix/.test([guide("poor", 40), guide("poor")].join(" ")));
+});
+
+async function submitConfirmation(accuracy = 8) {
+  const realAdd = app.swapGlobalFunction("outboxAdd", async () => ({}));
+  const realFlush = app.swapGlobalFunction("outboxFlush", async () => {});
+  try {
+    return await app.communitySubmitReport({ kind: "tree", target: MOVED_TARGET, status: "MOVED_CONFIRMED", targetLat: MOVED_LISTED.latitude, targetLon: MOVED_LISTED.longitude, accuracy });
+  } finally {
+    app.swapGlobalFunction("outboxAdd", realAdd);
+    app.swapGlobalFunction("outboxFlush", realFlush);
+  }
+}
+
+test("confirming a tree at its reported spot keeps the walker's own verify of the same tree, in either order, and both count", async () => {
+  const confirmKey = () => app.communityMovedConfirmKey(MOVED_TARGET);
+  // A verify first, then the confirmation.
+  await withMovedTree(async () => {
+    app.communityWriteLocal({ [MOVED_TARGET]: { id: "verify-1", status: "VERIFIED", ts: 1000, lat: MOVED_LISTED.latitude, lon: MOVED_LISTED.longitude } });
+    await submitConfirmation();
+    const local = app.communityReadLocal();
+    assert.equal(local[MOVED_TARGET].status, "VERIFIED", "the verify row is still there");
+    assert.equal(local[confirmKey()].status, "MOVED_CONFIRMED", "and the confirmation has its own row");
+    assert.equal(app.communityPendingScore(local, 0).points, app.COMMUNITY_POINTS.verify + app.COMMUNITY_POINTS.movedConfirm, "both are waiting to be counted");
+    assert.equal(app.communityPendingScore(local, 0).verified, 1);
+  });
+  // The confirmation first, then a verify at the listed spot.
+  await withMovedTree(async () => {
+    await submitConfirmation();
+    app.state.userLocation = makePoint(app, MOVED_LISTED.latitude, MOVED_LISTED.longitude);
+    app.state.userLocation.accuracy = 8;
+    const realAdd = app.swapGlobalFunction("outboxAdd", async () => ({}));
+    const realFlush = app.swapGlobalFunction("outboxFlush", async () => {});
+    try {
+      await app.communitySubmitReport({ kind: "tree", target: MOVED_TARGET, status: "VERIFIED", targetLat: MOVED_LISTED.latitude, targetLon: MOVED_LISTED.longitude, accuracy: 8 });
+    } finally {
+      app.swapGlobalFunction("outboxAdd", realAdd);
+      app.swapGlobalFunction("outboxFlush", realFlush);
+    }
+    const local = app.communityReadLocal();
+    assert.equal(local[MOVED_TARGET].status, "VERIFIED");
+    assert.equal(local[confirmKey()].status, "MOVED_CONFIRMED", "the confirmation survives the verify");
+    assert.equal(app.communityPendingScore(local, 0).points, app.COMMUNITY_POINTS.verify + app.COMMUNITY_POINTS.movedConfirm);
+    assert.equal(app.communityMapMarks({ ownOnly: true }).length, 2, "both rows are marked");
+    assert.equal(app.communityTargetLabel(confirmKey(), local[confirmKey()]).text, app.communityTargetLabel(MOVED_TARGET, local[MOVED_TARGET]).text, "both rows name the same tree");
+  });
+  app.communityWriteLocal({});
+});
+
+test("a stale overlay that offered stars: once the overlay shows the paid places taken, the pending +10 is taken back and the row says why", () => {
+  withMovedTree(() => {
+    const record = { id: "c", status: "MOVED_CONFIRMED", ts: 1000 };
+    const key = app.communityMovedConfirmKey(MOVED_TARGET);
+    assert.equal(app.communityPendingScore({ [key]: record }, 0).points, 10);
+    assert.equal(app.communityFindPoints(record, "pending", false, false, key).final, false, "still promised while the places are open");
+    setCommunityOverlay(9, { [MOVED_TARGET]: movedEntry({ mv: 2 }) });
+    assert.equal(app.communityPendingScore({ [key]: record }, 0).points, 0, "the places went before it was checked");
+    const says = app.communityFindPoints(record, "pending", false, false, key);
+    assert.equal(says.total, 0);
+    assert.match(says.none, /first places for stars are already taken, so this earns no stars/);
+    assert.ok(!/earns 10 stars/.test(says.none), "no prize wording once unpaid");
+  });
+});
+
+test("a confirmation the server counted but did not pay says so, never earned +10, and an unknown answer is not printed", () => {
+  const counted = app.communityFindPoints({ id: "c", status: "MOVED_CONFIRMED", ts: 1 }, "counted", true);
+  assert.equal(counted.total, 0);
+  assert.equal(counted.none, "Counted. The first places for stars were already taken, so no stars.");
+  assert.equal(counted.final, true);
+  const unpaid = app.communityFindPoints({ id: "c", status: "MOVED_CONFIRMED", ts: 1, unpaid: true }, "pending", false);
+  assert.equal(unpaid.total, 0);
+  assert.ok(!/earns 10 stars/.test(unpaid.none));
+  assert.equal(app.communityFindPoints({ id: "c", status: "MOVED_CONFIRMED", ts: 1 }, "confirmed", true).total, 10, "paid is paid");
+  assert.match(app.communityFindPoints({ id: "c", status: "MOVED_CONFIRMED", ts: 1 }, "pending", false).none, /earns 10 stars once it is checked/);
+});
+
+test("with the paid places taken the tree page says so quietly, still lets the walker verify, and shows no +10", () => {
+  withMovedTree(() => {
+    const html = app.communityMovedBlockHtml(MOVED_TARGET);
+    const text = visibleTextOf(html).replace(/\s+/g, " ");
+    assert.ok(text.includes("The first places for stars are taken. Your check still helps."));
+    assert.ok(!/\+10/.test(text), "no promise");
+    assert.match(html, /community-moved-verify-btn/);
+    assert.doesNotMatch(html, /community-moved-verify-btn"[^>]*aria-disabled/, "standing at the spot, it still works");
+  }, { entry: movedEntry({ mv: 2 }) });
+  withMovedTree(() => {
+    assert.ok(!visibleTextOf(app.communityMovedBlockHtml(MOVED_TARGET)).includes("places for stars"));
+  });
+});
+
+test("standing on a reported spot whose stars are gone, the Nearby row says where the walker is, with no chip", () => {
+  withMovedTree((tree) => {
+    const entry = { item: tree, reportedHere: { latitude: MOVED_REPORTED.latitude, longitude: MOVED_REPORTED.longitude }, metres: 5 };
+    assert.equal(app.communityReportedLabel(entry), "At the reported spot");
+    assert.equal(app.communityReportedLabel({ ...entry, metres: 40 }), "Reported spot, 40 m away");
+  }, { entry: movedEntry({ mv: 2 }) });
+});
+
+test("restoring an account keeps a verify and a moved-spot confirmation of the same tree as two rows, in either order, and the next log refresh adds no duplicates", async () => {
+  const verify = { id: "verify-report-1", status: "VERIFIED", kind: "tree", target: MOVED_TARGET, ts: 1000, lat: MOVED_LISTED.latitude, lon: MOVED_LISTED.longitude, outcome: "pending" };
+  const confirm = { id: "confirm-report-1", status: "MOVED_CONFIRMED", kind: "tree", target: MOVED_TARGET, ts: 2000, lat: MOVED_REPORTED.latitude, lon: MOVED_REPORTED.longitude, outcome: "confirmed" };
+  for (const reports of [[confirm, verify], [verify, confirm]]) {
+    await withMovedTree(async () => {
+      const wasOnline = app.navigator.onLine;
+      app.navigator.onLine = true;
+      const realFetch = app.swapGlobalFunction("fetch", async () => ({ ok: true, json: async () => ({ generatedAt: 1, reports }) }));
+      const realIdentity = app.swapGlobalFunction("communityWhenIdentityKnown", async () => true);
+      const realList = app.swapGlobalFunction("outboxList", async () => []);
+      try {
+        await app.communityAdoptServerReports("restored-device-1");
+        await app.communityRefreshLog();
+        const local = app.communityReadLocal();
+        const rows = Object.entries(local).filter(([, entry]) => entry && /^(verify|confirm)-report-1$/.test(entry.id));
+        assert.deepEqual(rows.map(([, entry]) => entry.id).sort(), ["confirm-report-1", "verify-report-1"], "one row per report id");
+        assert.equal(local[MOVED_TARGET].id, "verify-report-1");
+        assert.equal(local[app.communityMovedConfirmKey(MOVED_TARGET)].id, "confirm-report-1");
+        assert.equal(Object.keys(local).length, 2, "nothing was added twice");
+      } finally {
+        app.swapGlobalFunction("fetch", realFetch);
+        app.swapGlobalFunction("communityWhenIdentityKnown", realIdentity);
+        app.swapGlobalFunction("outboxList", realList);
+        app.navigator.onLine = wasOnline;
+      }
+    });
+  }
 });
 
 runRegisteredTests().catch((error) => {

@@ -9,8 +9,11 @@ test.use({ storageState: { cookies: [], origins: [] } });
 
 /** The notice shows the homepage's top-left oak: drawn, loaded, and byte-for-byte the same file. */
 async function expectOakLogo(page, logo) {
-  await expect(logo).toBeVisible();
-  expect(await logo.evaluate((img) => img.complete && img.naturalWidth > 0)).toBe(true);
+  // The compact phone banner (max-width 480px) drops the logo to leave the page visible above it.
+  const compact = (page.viewportSize()?.width ?? 1280) <= 480;
+  if (compact) await expect(logo).toBeHidden();
+  else await expect(logo).toBeVisible();
+  await expect.poll(() => logo.evaluate((img) => img.complete && img.naturalWidth > 0)).toBe(true);
   const bytesOf = async (src) => (await page.request.get(new URL(src, page.url()).href)).body();
   const logoBytes = await bytesOf(await logo.evaluate((img) => img.src));
   const homepage = await page.context().newPage();
@@ -54,6 +57,53 @@ test.describe("Cookie consent banner", () => {
 
     await page.reload();
     await expect(page.locator("#cookieConsentBanner")).toBeHidden();
+  });
+
+  test("on first visit the banner leaves the hero's sign-up button visible and says the map asks separately", async ({ page }) => {
+    await page.goto("/");
+    const banner = page.locator("#cookieConsentBanner");
+    await expect(banner).toBeVisible();
+    await expect(banner).toContainText("If you accept, the map will still ask you separately.");
+    const cta = page.locator(".hero").getByRole("link", { name: "Keep me in the loop" });
+    const invited = page.locator(".hero .cta-invited a");
+    for (const size of [null, { width: 390, height: 664 }]) {
+      if (size) await page.setViewportSize(size);
+      await expect(banner).toBeVisible();
+      const [ctaBox, invitedBox, bannerBox] = await Promise.all([cta.boundingBox(), invited.boundingBox(), banner.boundingBox()]);
+      expect(ctaBox.y).toBeGreaterThanOrEqual(0);
+      expect(ctaBox.y + ctaBox.height).toBeLessThanOrEqual(bannerBox.y);
+      expect(invitedBox.y + invitedBox.height).toBeLessThanOrEqual(bannerBox.y);
+    }
+  });
+
+  test("snapshot: homepage hero on first visit with cookie banner", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/");
+    await expect(page.locator("#cookieConsentBanner")).toBeVisible();
+    await expect.poll(() => page.locator(".hero img").first().evaluate((i) => i.complete && i.naturalWidth > 0)).toBe(true);
+    await expect(page).toHaveScreenshot("homepage-hero-first-visit-cookie-banner.png");
+  });
+
+  test("the Decline button's border has at least 3:1 contrast against its white background", async ({ page }) => {
+    await page.goto("/");
+    const decline = page.locator('#cookieConsentBanner [data-action="decline"]');
+    await expect(decline).toBeVisible();
+    const { border, background, width } = await decline.evaluate((el) => {
+      const s = getComputedStyle(el);
+      return { border: s.borderTopColor, background: s.backgroundColor, width: parseFloat(s.borderTopWidth) };
+    });
+    expect(width).toBeGreaterThan(0);
+    const parse = (c) => (c.match(/[\d.]+/g) || []).map(Number);
+    const [br, bg, bb, ba = 1] = parse(border);
+    const [wr, wg, wb] = parse(background);
+    // Composite a translucent border over the button's background, as it renders.
+    const eff = [br, bg, bb].map((v, i) => v * ba + [wr, wg, wb][i] * (1 - ba));
+    const lum = (rgb) => {
+      const [r, g, b] = rgb.map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const a = lum(eff), b = lum([wr, wg, wb]);
+    expect((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)).toBeGreaterThanOrEqual(3);
   });
 
   test("banner buttons are easy to tap: at least 44px tall and spaced apart", async ({ page }) => {

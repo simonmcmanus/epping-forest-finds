@@ -461,6 +461,8 @@ const state = {
   buildingFeatures: [],
   buildingsLoaded: false,
   buildingsLoading: false,
+  buildingsRetryAt: 0,
+  buildingsFailures: 0,
   buildingsRevealStartTime: null,
   routingGraph: null,
   routingGraphReady: false,
@@ -738,6 +740,7 @@ async function boot() {
   _serverRenderedNearbyList = isNearbyCategoryLandingPath() || (_staticNearbyIndex && staticNearbyIndexFiltersAreDefault());
   findLandingSelectionPending = Boolean(findLandingSlug());
   initSelectedIconMotion();
+  watchInspectorHeadingForStatus();
   // Before initRouter(), so the landing history entry already carries the place's URL.
   const restoredLastPlace = restoreLastPlaceUrl();
   initRouter();
@@ -805,6 +808,9 @@ async function boot() {
     await Promise.resolve();
     // Not yet told whether Community is on for this person: ask, briefly, rather than flash the wrong screen.
     if (!communityFeaturesKnown()) await Promise.race([communityRefreshFeatures(), new Promise((resolve) => setTimeout(resolve, 2500))]);
+    // Without Community this opens Feedback, so the entry the person arrived on becomes /feedback (replaced, not
+    // pushed: Back leaves as it did, and closing the form never lands on /community).
+    if (!communityEnabled()) replaceHashInPlace(ROUTE_REPORT);
     try { openCommunityOrFeedback(); } catch (error) { console.error(error); }
   }
   // The nav's points total and Community face paint from what is stored (below, with the gates), then follow it.
@@ -2508,6 +2514,7 @@ function updateFilterUi() {
     if (els.filterCount) {
       els.filterCount.hidden = !hasActiveFilter;
       els.filterCount.textContent = String(activeGroupCount);
+      els.filterCount.title = `${activeGroupCount} map group${activeGroupCount === 1 ? "" : "s"} shown`;
     }
   }
 }
@@ -2568,7 +2575,7 @@ function setNavScreenActive(current = null, { preserveHighlight = false } = {}) 
     if (el !== keepPressingTarget) el.classList.remove("nav-pressing");
     el.classList.remove("active");
     if (el === current) el.setAttribute("aria-current", "page");
-    else el.setAttribute("aria-current", "false");
+    else el.removeAttribute("aria-current");
   });
   if (current?.closest(".inspector-actions")) {
     nav._navHighlightPreviewTarget = null;
@@ -2680,7 +2687,6 @@ function applyFeatureGates() {
   const on = communityEnabled();
   const label = on ? "Community" : "Feedback";
   tab.setAttribute("href", on ? "/community" : "/feedback");
-  tab.setAttribute("aria-label", label);
   const icon = tab.querySelector("svg");
   if (icon) icon.innerHTML = on ? NAV_COMMUNITY_ICON : NAV_FEEDBACK_ICON;
   const text = tab.querySelector(".nav-label");
@@ -2688,7 +2694,10 @@ function applyFeatureGates() {
   // The points total and the signed-in face belong to Community: shown with it, gone without it.
   if (typeof pointsHudSync === "function") pointsHudSync();
   // The Community screen is open for someone who no longer has it (the list changed): show Feedback instead.
-  if (!on && communityScreenOpen()) openReportModal();
+  if (!on && communityScreenOpen()) {
+    replaceHashInPlace(ROUTE_REPORT);
+    openReportModal();
+  }
 }
 
 function openCommunity() {
@@ -2711,7 +2720,7 @@ function openCommunity() {
 
 // Frames every mark the user has made (or the whole forest when there are none), not where they stand.
 function fitCommunityOwnMarks(options = {}) {
-  const points = communityMapMarks().map((mark) => projectLonLat(mark.lon, mark.lat));
+  const points = communityMapMarks({ ownOnly: true }).map((mark) => projectLonLat(mark.lon, mark.lat));
   fitToPoints(points, false, {
     focusVisibleArea: true,
     assumeInspectorOpen: true,
@@ -3030,7 +3039,9 @@ function overviewItemsForActiveFilter() {
     return overviewItemsUnlimited(latitude, longitude);
   }
 
-  const cacheKey = `${latitude}|${longitude}|${state.walkingDistanceMinutes}|${state.overviewFilters.join(",")}|${state.cowLastUpdatedAt}`;
+  // The trees on offer at a reported spot are part of what the list holds (communityReportedHereEntries).
+  const movedOffers = typeof communityMovedOfferStamp === "function" ? communityMovedOfferStamp() : "";
+  const cacheKey = `${latitude}|${longitude}|${state.walkingDistanceMinutes}|${state.overviewFilters.join(",")}|${state.cowLastUpdatedAt}|${movedOffers}`;
   if (_overviewItemsCache && _overviewItemsCache.key === cacheKey && overviewItemsDatasetsUnchanged(_overviewItemsCache)) {
     state.overviewOutsideRadiusFallback = _overviewItemsCache.outsideRadiusFallback;
     return _overviewItemsCache.result;
@@ -3040,6 +3051,35 @@ function overviewItemsForActiveFilter() {
   const scanned = scanOverviewItemsAround(latitude, longitude, maxMetres);
   state.overviewOutsideRadiusFallback = scanned.outsideRadiusFallback;
   return storeOverviewItemsCache(cacheKey, scanned.entries);
+}
+
+// The scan behind a free-panned map's pins (state.panReach). settlePan (js/nav.js) runs it once the map
+// has stopped, as a timer task, so the first draw after a settle only reads it; buildFullNearbyIconLookup
+// (js/renderer.js) asks for it through panReachScanEntries, which scans again (as it always did) when what
+// is stored is not for this reach, these filters, these cows and these datasets.
+let _panReachScanCache = null;
+
+function panReachScanKey(reach) {
+  // The trees on offer at a reported spot are part of the scan (communityReportedHereEntries), as in the list's key.
+  const movedOffers = typeof communityMovedOfferStamp === "function" ? communityMovedOfferStamp() : "";
+  return `${reach.latitude}|${reach.longitude}|${reach.metres}|${state.overviewFilters.join(",")}|${state.cowLastUpdatedAt}|${movedOffers}`;
+}
+
+function panReachScanEntries(reach) {
+  const key = panReachScanKey(reach);
+  const cache = _panReachScanCache;
+  if (cache && cache.key === key && overviewItemsDatasetsUnchanged(cache)) return cache.entries;
+  const entries = scanOverviewItemsAround(reach.latitude, reach.longitude, reach.metres).entries;
+  _panReachScanCache = {
+    key,
+    entries,
+    trees: state.trees,
+    cows: state.cows,
+    landmarks: state.landmarks,
+    paths: state.paths,
+    waterFeatures: state.waterFeatures,
+  };
+  return entries;
 }
 
 // The scan behind the Nearby list and the map pins: every match of the active filters within maxMetres
@@ -3113,7 +3153,8 @@ function scanOverviewItemsAround(latitude, longitude, maxMetres) {
       }
     }
 
-    const sortedEntries = uniqueSortedOverviewEntries(selectedEntries);
+    const uniqueEntries = uniqueSortedOverviewEntries(selectedEntries);
+    const sortedEntries = activePointFilters.includes("trees") ? withReportedHereEntries(uniqueEntries, latitude, longitude, maxMetres) : uniqueEntries;
     const hasAnyFallback = sortedEntries.some(entry => entry.outOfRadius);
     return { entries: sortedEntries, outsideRadiusFallback: hasAnyFallback && filterTypesWithResults.size === 0 };
   }
@@ -3159,12 +3200,18 @@ function scanOverviewItemsAround(latitude, longitude, maxMetres) {
       metres,
     }))
   );
-  const sortedEntries = entries.sort((a, b) => a.metres - b.metres);
+  const sortedEntries = withReportedHereEntries(entries.sort((a, b) => a.metres - b.metres), latitude, longitude, maxMetres);
   if (!sortedEntries.length) {
     const fallbackEntries = nearestFallbackEntriesForActiveFilter(latitude, longitude);
     return { entries: fallbackEntries, outsideRadiusFallback: fallbackEntries.length > 0 };
   }
   return { entries: sortedEntries, outsideRadiusFallback: false };
+}
+
+// A tree people report at another spot than the register's is listed where they say it is when the walker is
+// nearer to that spot (js/community.js); without Community the list is exactly what it was.
+function withReportedHereEntries(entries, latitude, longitude, maxMetres) {
+  return typeof communityReportedHereEntries === "function" ? communityReportedHereEntries(entries, latitude, longitude, maxMetres) : entries;
 }
 
 // --- Heads-up ordering ---------------------------------------------------------------
@@ -3390,15 +3437,15 @@ function renderNearestItemsHtml(entries) {
     const treeTagChip = treeTag ? ` · #${escapeHtml(treeTag)}` : "";
     const outOfRadiusClass = entry.outOfRadius ? " out-of-radius" : "";
     const cue = !entry.outOfRadius && typeof nearbyCueForRow === "function" ? nearbyCueForRow(entry.type, key, index === 0) : null;
-    return `<li><button class="nearest-item${outOfRadiusClass}${cue ? cue.cls : ""}${typeof communityNearestRowStateClass === "function" ? communityNearestRowStateClass(entry.type, entry.item) : ""}" type="button" data-overview-type="${entry.type}" data-overview-key="${escapeHtml(key)}">
+    return `<li><button class="nearest-item${outOfRadiusClass}${cue ? cue.cls : ""}${typeof communityNearestRowStateClass === "function" ? communityNearestRowStateClass(entry.type, entry.item, Boolean(entry.reportedHere)) : ""}" type="button" data-overview-type="${entry.type}" data-overview-key="${escapeHtml(key)}">
       <span class="nearest-icon" aria-hidden="true">${emoji}</span>
       <div class="nearest-content">
         <div class="nearest-header">
-          <span class="nearest-name">${escapeHtml(name)}</span>${typeof communityNearestClueSlotHtml === "function" ? communityNearestClueSlotHtml(entry.type, entry.item) : ""}
+          <span class="nearest-name">${escapeHtml(name)}</span>${typeof communityNearestClueSlotHtml === "function" ? communityNearestClueSlotHtml(entry.type, entry.item, Boolean(entry.reportedHere)) : ""}
         </div>
         <div class="nearest-footer">
-          <span class="nearest-meta">${walkChip ? `${walkChip} · ` : ""}${escapeHtml(typeLabel)}${treeTagChip}</span>
-          <span class="nearest-arrow" data-item-lat="${escapeHtml(entry.item.latitude)}" data-item-lon="${escapeHtml(entry.item.longitude)}" aria-hidden="true"${isFarFromForest() ? " hidden" : ""}>↑</span>
+          <span class="nearest-meta">${walkChip ? `${walkChip} · ` : ""}${entry.reportedHere ? `<strong class="nearest-reported-here">${escapeHtml(communityReportedLabel(entry))}</strong> · ` : ""}${escapeHtml(typeLabel)}${treeTagChip}</span>
+          <span class="nearest-arrow" data-item-lat="${escapeHtml((entry.reportedHere || entry.item).latitude)}" data-item-lon="${escapeHtml((entry.reportedHere || entry.item).longitude)}" aria-hidden="true"${isFarFromForest() ? " hidden" : ""}>↑</span>
         </div>${cue ? cue.html : ""}
       </div>
     </button></li>`;
@@ -3503,7 +3550,7 @@ function filterRailHtml() {
       // The count is always shown, so "0/4" reads on a group that is off too, and the tick slot is
       // always reserved. Both are present in every state, so the pill keeps one width when it is
       // switched on or off; the tabular figures keep "0/4" and "4/4" the same width.
-      const count = `<span class="rail-count${on ? "" : " is-off"}" aria-hidden="true">${shown}/${total}</span>`;
+      const count = `<span class="rail-count${on ? "" : " is-off"}" title="${shown} of ${total} categories shown" aria-hidden="true">${shown}/${total}</span>`;
       const status = `${count}<span class="rail-check" aria-hidden="true">${on ? "✓" : ""}</span>`;
       const label = `${escapeHtml(item.label)}: ${shown} of ${total} categories shown`;
       return `<button class="rail-pill${on ? " is-on" : ""}" type="button" data-rail-key="${item.key}" aria-pressed="${on}" aria-label="${label}" title="Hold to choose ${escapeHtml(item.label)} categories">${appIconHtml(item.icon)}<span>${escapeHtml(item.label)}</span>${status}</button>`;
@@ -3589,11 +3636,16 @@ function toggleRailFilter(key) {
   saveFilterSet(next, { railTap: true });
 }
 
-function overviewCategoryContentHtml(content) {
+function overviewCategoryContentHtml(content, headingExtraHtml = "") {
   const categoryLabel = nearbyCategoryLabel();
-  if (!categoryLabel) return content;
+  // With no category heading to hold it, the walking-radius chip leads the list instead.
+  if (!categoryLabel) return `${headingExtraHtml}${content}`;
   const heading = `${categoryLabel} nearby`;
-  return `<section class="nearby-category-results" aria-labelledby="nearbyResultsHeading"><h3 id="nearbyResultsHeading">${escapeHtml(heading)}</h3>${content}</section>`;
+  // The extra (the walking-radius chip) sits beside the heading, not in it, so it is not part of the
+  // heading's text or the section's accessible name.
+  const headingHtml = `<h3 id="nearbyResultsHeading">${escapeHtml(heading)}</h3>`;
+  const headRow = headingExtraHtml ? `<div class="nearby-category-heading-row">${headingHtml}${headingExtraHtml}</div>` : headingHtml;
+  return `<section class="nearby-category-results" aria-labelledby="nearbyResultsHeading">${headRow}${content}</section>`;
 }
 
 // Shown only while a remembered place is being kept because a place data file failed to load: Nearby is
@@ -3677,7 +3729,7 @@ function overviewNearestListHtml() {
     : `Showing all distances — tap to filter to ${formatWalkingRadius(state.walkingDistanceMinutes)} walk`;
   const chipLabel = radiusActive ? formatWalkingRadius(state.walkingDistanceMinutes) : "All";
   const walkChip = `<button class="walk-chip walk-chip-toggle${radiusActive ? "" : " walk-chip-toggle--off"}" type="button" data-action="toggle-radius" aria-pressed="${radiusActive}" title="${chipTitle}"><span class="walk-time">${chipLabel}</span> ${appIconHtml("walking", "app-icon walk-icon")}</button>`;
-  return `${navigationHtml}${overviewCategoryContentHtml(`${floorNotice}${fallbackNotice}<ul class="nearest-list">${itemsHtml}</ul>`)}`;
+  return `${navigationHtml}${overviewCategoryContentHtml(`${floorNotice}${fallbackNotice}<ul class="nearest-list">${itemsHtml}</ul>`, walkChip)}`;
 }
 
 // The icon the Nearby list, search results and cluster detail show for a
@@ -7987,35 +8039,59 @@ function nearestPlacesByFilter(latitude, longitude, filter, limit) {
 }
 
 
+// A lat/lon box that strictly contains the circle of maxMetres around a point, so a scan can reject
+// most of a dataset with two comparisons before paying for a haversine. The latitude half-height is the
+// exact angular radius (a great-circle distance is never shorter than its latitude gap). The longitude
+// half-width is the exact worst case asin(sin(radius) / cos(latitude)), widened by 0.1%; when the circle
+// reaches a pole or the antimeridian there is no longitude reject. null means "do not reject anything"
+// (a non-finite point or radius), so the result is always what the plain haversine filter would give.
+function scanBoundingBox(latitude, longitude, maxMetres) {
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || !Number.isFinite(maxMetres) || maxMetres < 0) return null;
+  const angular = maxMetres / EARTH_RADIUS_METRES;
+  if (angular >= Math.PI / 2) return null;
+  const latSpan = angular * 1.001 * (180 / Math.PI);
+  const box = { minLat: latitude - latSpan, maxLat: latitude + latSpan, minLon: -Infinity, maxLon: Infinity };
+  const cosLat = Math.cos(toRadians(latitude));
+  const ratio = Math.sin(angular) / cosLat;
+  if (cosLat > 0 && ratio < 1) {
+    const lonSpan = Math.asin(ratio) * 1.001 * (180 / Math.PI);
+    if (Math.abs(longitude) + lonSpan <= 180 && Math.abs(latitude) + latSpan < 90) {
+      box.minLon = longitude - lonSpan;
+      box.maxLon = longitude + lonSpan;
+    }
+  }
+  return box;
+}
+
+// False only for a point that cannot be within the box's circle (and for a non-finite coordinate, which
+// the haversine filter drops too: NaN <= maxMetres is false).
+function pointInScanBox(box, latitude, longitude) {
+  if (!box) return true;
+  return latitude >= box.minLat && latitude <= box.maxLat && longitude >= box.minLon && longitude <= box.maxLon;
+}
+
+function nearbyItemsByPointWithinDistance(items, key, latitude, longitude, maxMetres, accept) {
+  const box = scanBoundingBox(latitude, longitude, maxMetres);
+  const found = [];
+  for (const item of items) {
+    if (accept && !accept(item)) continue;
+    if (!pointInScanBox(box, item.latitude, item.longitude)) continue;
+    const metres = distanceMetres(latitude, longitude, item.latitude, item.longitude);
+    if (metres <= maxMetres) found.push({ [key]: item, metres });
+  }
+  return found.sort((a, b) => a.metres - b.metres);
+}
+
 function nearbyTreesWithinDistance(latitude, longitude, maxMetres) {
-  return state.trees
-    .map((tree) => ({
-      tree,
-      metres: distanceMetres(latitude, longitude, tree.latitude, tree.longitude),
-    }))
-    .filter(({ metres }) => metres <= maxMetres)
-    .sort((a, b) => a.metres - b.metres);
+  return nearbyItemsByPointWithinDistance(state.trees, "tree", latitude, longitude, maxMetres);
 }
 
 function nearbyCowsWithinDistance(latitude, longitude, maxMetres) {
-  return state.cows
-    .map((cow) => ({
-      cow,
-      metres: distanceMetres(latitude, longitude, cow.latitude, cow.longitude),
-    }))
-    .filter(({ metres }) => metres <= maxMetres)
-    .sort((a, b) => a.metres - b.metres);
+  return nearbyItemsByPointWithinDistance(state.cows, "cow", latitude, longitude, maxMetres);
 }
 
 function nearbyPlacesByFilterWithinDistance(latitude, longitude, filter, maxMetres) {
-  return state.landmarks
-    .filter((place) => filter(place))
-    .map((place) => ({
-      place,
-      metres: distanceMetres(latitude, longitude, place.latitude, place.longitude),
-    }))
-    .filter(({ metres }) => metres <= maxMetres)
-    .sort((a, b) => a.metres - b.metres);
+  return nearbyItemsByPointWithinDistance(state.landmarks, "place", latitude, longitude, maxMetres, filter);
 }
 
 function pointInsideBounds(point, bounds) {
@@ -8197,7 +8273,9 @@ function findEnvironmentByHashKey(key) {
 function nearbyWaterFeaturesWithinDistance(latitude, longitude, maxMetres) {
   // Deduplicate by name, keeping the nearest occurrence of each named feature
   const byName = new Map();
+  const box = scanBoundingBox(latitude, longitude, maxMetres);
   for (const w of state.waterFeatures) {
+    if (!pointInScanBox(box, w.latitude, w.longitude)) continue;
     const metres = distanceMetres(latitude, longitude, w.latitude, w.longitude);
     if (metres > maxMetres) continue;
     const existing = byName.get(w.name);
