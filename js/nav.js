@@ -1779,9 +1779,9 @@ function setNearbyAnchor(latitude, longitude, point, label = null) {
 // rather than calling each of those two functions in turn and refreshing twice.
 function focusNearbyWithinWalkMinutes(latitude, longitude, minutes, label = null) {
   // Before the selection clears: the camera origin eases from where it was drawn (clearSelectionForNearby).
-  clearSelectionForNearby();
+  const selectionCaptured = clearSelectionForNearbyIfSelected();
   springInspectorBack();
-  startNearbyOriginTransition(nearbyRenderOriginPoint());
+  if (!selectionCaptured) startNearbyOriginTransition(nearbyRenderOriginPoint());
   state.nearbyAnchor = { latitude, longitude, point: projectLonLat(longitude, latitude), label };
   state.walkingDistanceMinutes = minutes;
   state.outOfRadiusRevealFilters = [];
@@ -1807,7 +1807,7 @@ function focusNearbyWithinWalkMinutes(latitude, longitude, minutes, label = null
 // reverse case.
 function applyNearbyAnchorFromRoute(anchor) {
   // Same ease as the equivalent tap: the origin slides from where it was drawn (clearSelectionForNearby).
-  clearSelectionForNearby();
+  clearSelectionForNearbyIfSelected();
   springInspectorBack();
   setNearbyAnchor(anchor.latitude, anchor.longitude, projectLonLat(anchor.longitude, anchor.latitude), anchor.label || null);
 }
@@ -1974,7 +1974,7 @@ function exitClusterExpansion({ restoreRadius = true, forgetInHistory = false } 
   if (forgetInHistory) refreshHistoryEntryAnchorSnapshot();
 }
 
-function focusNearbyOnClusterGroup(cluster) {
+function focusNearbyOnClusterGroup(cluster, { selectionCaptured = false } = {}) {
   const items = (cluster.items || []).filter(item => item && item.point
     && Number.isFinite(item.latitude) && Number.isFinite(item.longitude));
   if (!items.length) return false;
@@ -2008,13 +2008,15 @@ function focusNearbyOnClusterGroup(cluster) {
   state.searchScreenOpen = false;
   if (state.selected && ["settings", "report", "community"].includes(state.selected.type)) {
     clearSelectionForNearby();
+    selectionCaptured = true;
   }
   // Same slide restoreNearbyAnchorFromHistory/setNearbyAnchor use for any other anchor move --
   // started from wherever the ring is currently drawn so it continues smoothly even if this
   // lands mid an earlier slide, rather than cutting straight to the new centre. The tapped group
   // grows into the ring, and like every programmatic move the old set fades out once and the fresh
   // set reveals once after the last leg lands (markerGroupingPaused).
-  startNearbyOriginTransition(drawnOrigin, drawnPivot);
+  // A selection cleared just before (the camera-origin capture) owns the slide: no second one starts.
+  if (!selectionCaptured) startNearbyOriginTransition(drawnOrigin, drawnPivot);
   state.nearbyAnchor = { latitude: center.latitude, longitude: center.longitude, point: centerPoint };
   state.walkingDistanceMinutes = targetMinutes;
   state.outOfRadiusRevealFilters = [];
@@ -3885,6 +3887,19 @@ function nearbyRetap() {
 // camera override. Shared by goToInitialView and the history restore of an expanded group
 // (restoreNearbyAnchorFromHistory) so the two can never disagree about what "leaving a
 // selection" resets.
+// Clears a real selection for a Nearby move and reports whether there was one. When it returns true the
+// camera-origin capture below owns the slide, so the caller must not also start a Nearby origin slide.
+// With nothing selected it does only what the old plain clear did (no free-pan end, no manual override,
+// no in-flight slide dropped) and returns false, so the Nearby slide stays the one ease.
+function clearSelectionForNearbyIfSelected() {
+  if (!state.selected) {
+    clearSelectionClusterRecord();
+    return false;
+  }
+  clearSelectionForNearby();
+  return true;
+}
+
 function clearSelectionForNearby() {
   // Before state.selected changes below -- see startCameraOriginTransition (js/app.js).
   startCameraOriginTransition();

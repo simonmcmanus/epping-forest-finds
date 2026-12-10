@@ -1034,7 +1034,12 @@ moving the real GPS fix:
     which makes that call first and also abandons a pending selection handoff: a tap on a group
     badge while a place is selected, the place's "Everything within 15 min walk" button, a `near=`
     link or Back onto one (`applyNearbyAnchorFromRoute`), opening Search, and a group tap that
-    closes Settings, Feedback or Community. A `near=` link therefore looks the same as the
+    closes Settings, Feedback or Community. Those callers use it only when something is selected
+    (`clearSelectionForNearbyIfSelected`); with nothing selected they keep the plain clear, so
+    opening Search or a `near=` link does not end a free pan, clear the manual override or drop an
+    in-flight Nearby slide. When a real selection was cleared, that capture owns the move: the
+    caller starts no second Nearby origin slide (a nested double ease), and a group tap reads its
+    drawn origin before the clear. A `near=` link therefore looks the same as the
     equivalent tap. The selection
     handoff keeps this camera continuity independent from marker visibility: Nearby hit targets
     and the browse ring switch away immediately, the outgoing pins leave in a short staggered
