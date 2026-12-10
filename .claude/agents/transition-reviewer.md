@@ -63,6 +63,9 @@ the delta touches:
   a drag, a resize) cancels or redirects cleanly: the final state belongs to the last request,
   nothing queued for the first one fires late, and no flag, hold, ghost, class, listener or
   `requestAnimationFrame` loop from the abandoned transition is left behind.
+- **Timing in specs.** A transition spec that bounds a moving value by wall-clock time, a fixed
+  frame count or test-side per-frame polling is a finding. It samples inside the page with
+  `sampleEvery` (`test/e2e/helpers.js`) or waits on settled state.
 - **Completion without events.** Anything that waits on `transitionend`, `animationend` or a
   finished promise still completes when the element is hidden, removed, has zero duration, or
   motion is reduced. Each such wait has a bounded fallback and is filtered to its own property.

@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle } = require("./helpers");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, waitForFrames, setup } = require("./helpers");
 
 const FOREST_LOCATION = { latitude: 51.6650, longitude: 0.0450, accuracy: 10 };
 
@@ -136,5 +136,879 @@ test.describe("Secondary screens preserve a consistent map view", () => {
       });
       expect(radiusDrawn).toBe(ringDrawn);
     }
+  });
+});
+
+// The Community screen draws no ring, so a pinch or wheel there is a map zoom, never a Nearby radius
+// resize: the radius is a saved setting the user would be changing without seeing it, and the map
+// would not move. Zooming out and back in must return to where it started.
+//
+// Waits poll the app's own state (no gesture or glide live, no animation running), never fixed timeouts.
+async function waitForCameraIdle(page) {
+  await page.waitForFunction(() => state.zoomChase == null && state.freePanPinch == null
+    && state.viewportAnimationTo == null && !zoomGestureLive());
+}
+
+// Two fingers on the canvas, in three steps so a test can act while they are down.
+async function touchCanvas(page, action, { startHalfGap = 0, endHalfGap = 0 } = {}) {
+  await page.evaluate(({ action, startHalfGap, endHalfGap }) => {
+    const canvas = els.canvas;
+    canvas.setPointerCapture = () => {};
+    canvas.releasePointerCapture = () => {};
+    const rect = canvas.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + 120;
+    const fire = (type, id, x) => canvas.dispatchEvent(new PointerEvent(type, {
+      pointerId: id, clientX: x, clientY: cy, bubbles: true, cancelable: true, pointerType: "touch",
+    }));
+    if (action === "down") {
+      fire("pointerdown", 1001, cx - startHalfGap);
+      fire("pointerdown", 1002, cx + startHalfGap);
+    } else if (action === "move") {
+      const step = endHalfGap >= startHalfGap ? 10 : -10;
+      for (let gap = startHalfGap + step; step > 0 ? gap <= endHalfGap : gap >= endHalfGap; gap += step) {
+        fire("pointermove", 1001, cx - gap);
+        fire("pointermove", 1002, cx + gap);
+      }
+    } else {
+      fire("pointerup", 1001, cx - endHalfGap);
+      fire("pointerup", 1002, cx + endHalfGap);
+    }
+  }, { action, startHalfGap, endHalfGap });
+}
+
+async function pinchCanvas(page, startHalfGap, endHalfGap) {
+  await touchCanvas(page, "down", { startHalfGap });
+  await touchCanvas(page, "move", { startHalfGap, endHalfGap });
+  await touchCanvas(page, "up", { endHalfGap });
+  await waitForCameraIdle(page);
+}
+
+async function wheelCanvas(page, deltaY, ctrlKey = false) {
+  await page.evaluate(({ deltaY, ctrlKey }) => {
+    const rect = els.canvas.getBoundingClientRect();
+    for (let i = 0; i < 4; i += 1) {
+      els.canvas.dispatchEvent(new WheelEvent("wheel", {
+        deltaY, ctrlKey, deltaMode: 0, clientX: rect.left + rect.width / 2, clientY: rect.top + 120, bubbles: true, cancelable: true,
+      }));
+    }
+  }, { deltaY, ctrlKey });
+  await waitForCameraIdle(page);
+}
+
+// Safari's trackpad pinch: gesturestart, gesturechange (a running scale) and gestureend, on the canvas.
+async function safariGesture(page, type, scale) {
+  await page.evaluate(({ type, scale }) => {
+    const rect = els.canvas.getBoundingClientRect();
+    const event = new Event(type, { bubbles: true, cancelable: true });
+    event.scale = scale;
+    event.clientX = rect.left + rect.width / 2;
+    event.clientY = rect.top + 120;
+    els.canvas.dispatchEvent(event);
+  }, { type, scale });
+}
+
+async function safariPinch(page, finalScale) {
+  await safariGesture(page, "gesturestart", 1);
+  for (let i = 1; i <= 5; i += 1) await safariGesture(page, "gesturechange", 1 + (finalScale - 1) * (i / 5));
+  await safariGesture(page, "gestureend", finalScale);
+  await waitForCameraIdle(page);
+}
+
+const readZoom = (page) => page.evaluate(() => ({
+  scale: state.viewport.scale,
+  tx: state.viewport.tx,
+  ty: state.viewport.ty,
+  minutes: state.walkingDistanceMinutes,
+}));
+const readPinsAndGestures = (page) => page.evaluate(() => ({
+  gestureLive: zoomGestureLive(),
+  grouping: markerGroupingPaused(),
+  pinch: state.freePanPinch != null,
+}));
+
+function expectSameFit(actual, expected) {
+  expect(Math.abs(actual.scale / expected.scale - 1)).toBeLessThan(0.02);
+  expect(Math.abs(actual.tx - expected.tx)).toBeLessThan(3);
+  expect(Math.abs(actual.ty - expected.ty)).toBeLessThan(3);
+}
+
+for (const [label, location, inForest] of [
+  ["in the forest", FOREST_LOCATION, true],
+  ["far from the forest", { latitude: 51.5074, longitude: -0.1278, accuracy: 10 }, false],
+]) {
+  test.describe(`Community zoom ${label}`, () => {
+    test.use({ geolocation: location, permissions: ["geolocation"] });
+    let nearbyFit;
+
+    test.beforeEach(async ({ page }) => {
+      await skipOnboarding(page);
+      await page.addInitScript(() => localStorage.setItem("ff-features-v1", JSON.stringify({ community: true })));
+      await mockCowApi(page);
+      await gotoAndWaitForMap(page);
+      await waitForUiToSettle(page);
+      await waitForCameraIdle(page);
+      nearbyFit = await readZoom(page);
+      // The 3D-view consent card can sit over the recentre button on a phone; these journeys are not about it.
+      await page.evaluate(() => { const card = document.getElementById("consentBanner"); if (card && !card.hidden) card.hidden = true; });
+      await page.click("#reportToggle");
+      await waitForUiToSettle(page);
+      await waitForCameraIdle(page);
+    });
+
+    test("pinching out and spreading back in on Community zooms the map and leaves the walking radius alone", async ({ page }) => {
+      const start = await readZoom(page);
+      await pinchCanvas(page, 40, 140);
+      const spread = await readZoom(page);
+      expect(spread.scale).toBeGreaterThan(start.scale * 1.5);
+      await pinchCanvas(page, 140, 30);
+      const pinched = await readZoom(page);
+      expect(pinched.scale).toBeLessThan(spread.scale / 1.5);
+      await pinchCanvas(page, 30, 140);
+      const again = await readZoom(page);
+      expect(again.scale).toBeGreaterThan(pinched.scale * 1.5);
+      for (const reading of [spread, pinched, again]) expect(reading.minutes).toBe(start.minutes);
+    });
+
+    for (const [name, ctrlKey] of [["scroll-wheel", false], ["trackpad pinch", true]]) {
+      test(`${name} zooms the Community map out and back in, leaving the walking radius alone`, async ({ page }) => {
+        const start = await readZoom(page);
+        await wheelCanvas(page, 40, ctrlKey);
+        const out = await readZoom(page);
+        expect(out.scale).toBeLessThan(start.scale);
+        await wheelCanvas(page, -40, ctrlKey);
+        const back = await readZoom(page);
+        expect(back.scale).toBeGreaterThan(out.scale);
+        expect(Math.abs(back.scale / start.scale - 1)).toBeLessThan(0.1);
+        for (const reading of [out, back]) expect(reading.minutes).toBe(start.minutes);
+      });
+    }
+
+    test("wheel and pinch reach the same zoom limits on Community, so either input recovers the other", async ({ page }) => {
+      const start = await readZoom(page);
+      // Far past any limit by wheel, then by pinch: both stop at the one floor and one ceiling.
+      await wheelCanvas(page, 300, true);
+      await wheelCanvas(page, 300, true);
+      await wheelCanvas(page, 300, true);
+      const wheelFloor = await readZoom(page);
+      await pinchCanvas(page, 300, 20);
+      await pinchCanvas(page, 300, 20);
+      const pinchFloor = await readZoom(page);
+      expect(pinchFloor.scale).toBeLessThanOrEqual(wheelFloor.scale * 1.001);
+      expect(Math.abs(pinchFloor.scale / wheelFloor.scale - 1)).toBeLessThan(0.02);
+      // And each recovers from the other's extreme.
+      await wheelCanvas(page, -300, true);
+      await wheelCanvas(page, -300, true);
+      const recovered = await readZoom(page);
+      expect(recovered.scale).toBeGreaterThan(pinchFloor.scale * 2);
+      expect(recovered.minutes).toBe(start.minutes);
+    });
+
+    test("wheel and pinch reach the same zoom-in limit on Community", async ({ page }) => {
+      const settleAt = async (move) => {
+        let last = (await readZoom(page)).scale;
+        for (let i = 0; i < 40; i += 1) {
+          await move();
+          const now = (await readZoom(page)).scale;
+          if (Math.abs(now / last - 1) < 0.005) return now;
+          last = now;
+        }
+        return last;
+      };
+      const wheelCeiling = await settleAt(() => wheelCanvas(page, -300, true));
+      const pinchCeiling = await settleAt(() => pinchCanvas(page, 20, 300));
+      expect(Math.abs(pinchCeiling / wheelCeiling - 1)).toBeLessThan(0.02);
+      // Zoomed in as far as it goes by either input, the other zooms back out.
+      await wheelCanvas(page, 300, true);
+      expect((await readZoom(page)).scale).toBeLessThan(pinchCeiling / 2);
+    });
+
+    test("Safari's trackpad pinch zooms the Community map and ends cleanly", async ({ page }) => {
+      const start = await readZoom(page);
+      await safariPinch(page, 2.5);
+      const zoomedIn = await readZoom(page);
+      expect(zoomedIn.scale / start.scale).toBeGreaterThan(2);
+      expect(zoomedIn.minutes).toBe(start.minutes);
+      await safariPinch(page, 0.3);
+      const zoomedOut = await readZoom(page);
+      expect(zoomedOut.scale).toBeLessThan(zoomedIn.scale / 2);
+      expect(zoomedOut.minutes).toBe(start.minutes);
+      const ended = await readPinsAndGestures(page);
+      expect(ended.gestureLive).toBe(false);
+      expect(ended.pinch).toBe(false);
+    });
+
+    test(inForest
+      ? "after a Community zoom in the forest the recentre button appears and brings the pins back"
+      : "after a Community zoom far from the forest there is no recentre button and the pins come back", async ({ page }) => {
+      await pinchCanvas(page, 40, 140);
+      if (inForest) await expect(page.locator("#recentreMapButton")).toBeVisible();
+      else await expect(page.locator("#recentreMapButton")).toBeHidden();
+      await expect.poll(() => readPinsAndGestures(page)).toMatchObject({ gestureLive: false, grouping: false, pinch: false });
+      if (inForest) {
+        await page.click("#recentreMapButton");
+        await expect(page.locator("#recentreMapButton")).toBeHidden();
+      }
+    });
+
+    test("leaving Community after a zoom restores the Nearby framing, radius and pins", async ({ page }) => {
+      const start = await readZoom(page);
+      await pinchCanvas(page, 40, 140);
+      await page.click("#nearbyToggle");
+      await waitForUiToSettle(page);
+      await expect.poll(() => readPinsAndGestures(page)).toMatchObject({ gestureLive: false, grouping: false, pinch: false });
+      await waitForCameraIdle(page);
+      const after = await readZoom(page);
+      expectSameFit(after, nearbyFit);
+      expect(after.minutes).toBe(start.minutes);
+      await expect(page.locator("#recentreMapButton")).toBeHidden();
+    });
+
+    test("going Back from Community after a zoom restores the Nearby framing", async ({ page }) => {
+      await pinchCanvas(page, 40, 140);
+      await page.goBack();
+      await waitForUiToSettle(page);
+      await expect.poll(() => readPinsAndGestures(page)).toMatchObject({ gestureLive: false, grouping: false, pinch: false });
+      await waitForCameraIdle(page);
+      await expect(page.locator("#recentreMapButton")).toBeHidden();
+      expectSameFit(await readZoom(page), nearbyFit);
+    });
+
+    for (const [how, leave] of [
+      ["the Nearby tab", (page) => page.click("#nearbyToggle")],
+      ["Back", (page) => page.goBack()],
+    ]) {
+    test(`a pinch cut short by ${how} leaves no live gesture and lands on the new screen's framing`, async ({ page }) => {
+      const start = await readZoom(page);
+      await touchCanvas(page, "down", { startHalfGap: 40 });
+      await touchCanvas(page, "move", { startHalfGap: 40, endHalfGap: 100 });
+      await expect.poll(() => page.evaluate(() => state.freePanPinch != null)).toBe(true);
+      await leave(page);
+      // Fingers are still down and keep moving: they must not drive the camera of the screen just opened.
+      await expect.poll(() => page.evaluate(() => state.freePanPinch)).toBeNull();
+      await touchCanvas(page, "move", { startHalfGap: 100, endHalfGap: 160 });
+      expect(await readPinsAndGestures(page)).toMatchObject({ gestureLive: false, pinch: false });
+      await touchCanvas(page, "up", { endHalfGap: 160 });
+      await waitForUiToSettle(page);
+      await waitForCameraIdle(page);
+      await expect.poll(() => readPinsAndGestures(page)).toMatchObject({ gestureLive: false, grouping: false, pinch: false });
+      expectSameFit(await readZoom(page), nearbyFit);
+      expect((await readZoom(page)).minutes).toBe(start.minutes);
+    });
+    }
+
+    test("a pinch is ended by the next frame once its screen is gone, even where no free pan exists to end it", async ({ page }) => {
+      await touchCanvas(page, "down", { startHalfGap: 40 });
+      await touchCanvas(page, "move", { startHalfGap: 40, endHalfGap: 100 });
+      await expect.poll(() => page.evaluate(() => state.freePanPinch != null)).toBe(true);
+      // The screen goes without the inspector re-render that ends gestures on every normal route out
+      // (a refresh path that swaps the selection underneath the fingers).
+      await page.evaluate(() => { state.selected = null; requestDraw(); });
+      await expect.poll(() => page.evaluate(() => state.freePanPinch)).toBeNull();
+      await touchCanvas(page, "up", { endHalfGap: 100 });
+      await expect.poll(() => readPinsAndGestures(page)).toMatchObject({ gestureLive: false, pinch: false });
+    });
+
+    if (inForest) {
+      test("a pinch that lands just as the free pan loses its eligibility zooms in place instead of being cut off", async ({ page }) => {
+        await wheelCanvas(page, -40, true);
+        await expect(page.locator("#recentreMapButton")).toBeVisible();
+        const before = (await readZoom(page)).scale;
+        // Eligibility goes (a cluster opens) and the fingers land in the same moment, before the next frame.
+        await page.evaluate(() => {
+          state.clusterExpanded = true;
+          const fire = (type, id, x) => els.canvas.dispatchEvent(new PointerEvent(type, {
+            pointerId: id, clientX: x, clientY: 200, bubbles: true, cancelable: true, pointerType: "touch",
+          }));
+          els.canvas.setPointerCapture = () => {};
+          fire("pointerdown", 1001, 300);
+          fire("pointerdown", 1002, 340);
+        });
+        await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        expect(await page.evaluate(() => ({ pinch: state.freePanPinch != null, pan: state.freePan }))).toEqual({ pinch: true, pan: false });
+        await expect(page.locator("#recentreMapButton")).toBeHidden();
+        await touchCanvas(page, "move", { startHalfGap: 20, endHalfGap: 120 });
+        expect((await readZoom(page)).scale).toBeGreaterThan(before * 1.5);
+        await page.evaluate(() => {
+          for (const id of [1001, 1002]) els.canvas.dispatchEvent(new PointerEvent("pointerup", { pointerId: id, bubbles: true, cancelable: true, pointerType: "touch" }));
+        });
+        await waitForCameraIdle(page);
+      });
+    }
+  });
+}
+
+test.describe("Community zoom far from the forest and a new location fix", () => {
+  const FAR = { latitude: 51.5074, longitude: -0.1278, accuracy: 10 };
+  test.use({ geolocation: FAR, permissions: ["geolocation"] });
+
+  test("a zoom made on Community survives the next geolocation fix", async ({ page, context }) => {
+    await skipOnboarding(page);
+    await page.addInitScript(() => localStorage.setItem("ff-features-v1", JSON.stringify({ community: true })));
+    await mockCowApi(page);
+    await gotoAndWaitForMap(page);
+    await page.click("#reportToggle");
+    await waitForUiToSettle(page);
+    await waitForCameraIdle(page);
+    await pinchCanvas(page, 40, 140);
+    const zoomed = await readZoom(page);
+    await context.setGeolocation({ latitude: FAR.latitude + 0.0003, longitude: FAR.longitude + 0.0003, accuracy: 10 });
+    await page.waitForFunction((latitude) => state.userLocation && Math.abs(state.userLocation.latitude - latitude) < 0.0001,
+      FAR.latitude + 0.0003);
+    await waitForCameraIdle(page);
+    const after = await readZoom(page);
+    expect(Math.abs(after.scale / zoomed.scale - 1)).toBeLessThan(0.02);
+  });
+});
+
+// Nearby, Search and Map setup keep the ring, so the same inputs still resize the walking radius there.
+// (Nearby and Settings pinch, and the Nearby wheel, are covered by 02-overview and 11-map-drag-and-wheel-input.)
+test.describe("Screens that draw the ring still resize the radius", () => {
+  test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
+
+  for (const [name, open] of [
+    ["Search", async (page) => { await page.click("#searchToggle"); await expect(page.locator("#mapSearchInput")).toBeVisible(); }],
+    ["Map setup", async (page) => {
+      await page.click("#filterToggle");
+      await expect(page.locator("#onboardingOverlay")).toBeVisible();
+    }],
+  ]) {
+    test(`pinch and wheel on ${name} change the walking radius`, async ({ page }) => {
+      await skipOnboarding(page);
+      await mockCowApi(page);
+      await gotoAndWaitForMap(page);
+      await waitForUiToSettle(page);
+      await open(page);
+      await waitForCameraIdle(page);
+      const start = await readZoom(page);
+      await pinchCanvas(page, 40, 140);
+      await page.waitForFunction((minutes) => state.walkingDistanceMinutes !== minutes, start.minutes);
+      const afterPinch = await readZoom(page);
+      await wheelCanvas(page, 120);
+      await page.waitForFunction((minutes) => state.walkingDistanceMinutes !== minutes, afterPinch.minutes);
+    });
+  }
+});
+
+// Screens that draw the ring frame it on their own (a taller visible area, and on Settings/Search the
+// survey reach of the selected filters), but while the ring is being resized the camera follows the ring
+// alone, so the pinch or wheel visibly zooms the map the way it does on Nearby.
+test.describe("A radius pinch or wheel on Settings and Search zooms the map with the ring", () => {
+  test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
+
+  for (const [name, open, ready] of [
+    ["Settings", "#settingsToggle", "#settingsWalkMins"],
+    ["Search", "#searchToggle", "#mapSearchInput"],
+  ]) {
+    test(`${name}: spreading two fingers zooms in, pinching them together zooms out, and the wheel follows`, async ({ page }) => {
+      await skipOnboarding(page);
+      await mockCowApi(page);
+      await gotoAndWaitForMap(page);
+      await waitForUiToSettle(page);
+      await page.click(open);
+      await expect(page.locator(ready)).toBeVisible();
+      await waitForUiToSettle(page);
+      await waitForCameraIdle(page);
+      const start = await readZoom(page);
+      await pinchCanvas(page, 40, 140);
+      await waitForUiToSettle(page);
+      const spread = await readZoom(page);
+      expect(spread.minutes).toBeLessThan(start.minutes);
+      expect(spread.scale).toBeGreaterThan(start.scale * 1.3);
+      await pinchCanvas(page, 140, 30);
+      await waitForUiToSettle(page);
+      const pinched = await readZoom(page);
+      expect(pinched.minutes).toBeGreaterThan(spread.minutes);
+      expect(pinched.scale).toBeLessThan(spread.scale / 1.3);
+      await wheelCanvas(page, 120);
+      await waitForUiToSettle(page);
+      const wheeled = await readZoom(page);
+      expect(wheeled.minutes).toBeGreaterThan(pinched.minutes);
+      expect(wheeled.scale).toBeLessThan(pinched.scale);
+    });
+  }
+
+  test("dragging the Settings slider zooms the map with the ring", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await gotoAndWaitForMap(page);
+    await waitForUiToSettle(page);
+    await page.click("#settingsToggle");
+    await expect(page.locator("#settingsWalkMins")).toBeVisible();
+    await waitForUiToSettle(page);
+    const setRadius = (value) => page.evaluate((v) => {
+      const range = document.getElementById("settingsWalkMins");
+      range.value = String(v);
+      range.dispatchEvent(new Event("input", { bubbles: true }));
+      range.dispatchEvent(new Event("change", { bubbles: true }));
+    }, value);
+    await setRadius(10);
+    await waitForUiToSettle(page);
+    const wide = await readZoom(page);
+    await setRadius(25);
+    await waitForUiToSettle(page);
+    const wider = await readZoom(page);
+    expect(wider.scale).toBeLessThan(wide.scale * 0.8);
+  });
+});
+
+// Opening a ring screen from a camera the user has moved off the ring (a free pan on Nearby, or a zoom on
+// Community) refits to that screen's framing in one move: otherwise the map showed blank ground with the user,
+// the ring and the recentre button all off screen.
+test.describe("Opening a ring screen from a panned or zoomed camera refits to it", () => {
+  test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
+
+  async function dragNearbyMap(page, dx, dy) {
+    const box = await page.locator("#mapCanvas").boundingBox();
+    const from = { x: box.x + box.width * 0.5, y: box.y + box.height * 0.25 };
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    for (let i = 1; i <= 8; i += 1) await page.mouse.move(from.x + (dx * i) / 8, from.y + (dy * i) / 8);
+    await page.mouse.up();
+    // Zoomed in on the ground the pan reached, as a walker looking closely at one spot would be.
+    await wheelCanvas(page, -300, true);
+    await wheelCanvas(page, -300, true);
+  }
+
+  const userScreenPoint = (page) => page.evaluate(() => {
+    // worldToScreen is in canvas pixels (CSS pixels times the pixel ratio); the rect is CSS pixels.
+    const point = worldToScreen(state.userLocation.point);
+    const rect = els.canvas.getBoundingClientRect();
+    return { x: point.x / pixelRatio(), y: point.y / pixelRatio(), width: rect.width, height: rect.height };
+  });
+
+  async function expectFramedWithUser(page) {
+    await waitForUiToSettle(page);
+    await waitForCameraIdle(page);
+    const user = await userScreenPoint(page);
+    expect(user.x).toBeGreaterThan(0);
+    expect(user.x).toBeLessThan(user.width);
+    expect(user.y).toBeGreaterThan(0);
+    expect(user.y).toBeLessThan(user.height);
+    await expect(page.locator("#recentreMapButton")).toBeHidden();
+    expect(await page.evaluate(() => state.freePan)).toBe(false);
+    // The whole ring is on the map, not just the user.
+    const ring = await page.evaluate(() => {
+      const rect = els.canvas.getBoundingClientRect();
+      const ratio = pixelRatio();
+      return walkingRadiusCirclePoints(64).map((point) => worldToScreen(point))
+        .filter((p) => p.x < 0 || p.y < 0 || p.x / ratio > rect.width || p.y / ratio > rect.height).length;
+    });
+    expect(ring).toBe(0);
+  }
+
+  for (const [name, open, ready] of [
+    ["Settings", "#settingsToggle", "#settingsWalkMins"],
+    ["Search", "#searchToggle", "#mapSearchInput"],
+  ]) {
+    test(`${name} after a free pan on Nearby shows the user and the ring`, async ({ page }) => {
+      await skipOnboarding(page);
+      await mockCowApi(page);
+      await gotoAndWaitForMap(page);
+      await waitForUiToSettle(page);
+      await dragNearbyMap(page, -260, -200);
+      await expect(page.locator("#recentreMapButton")).toBeVisible();
+      await page.click(open);
+      await expect(page.locator(ready)).toBeVisible();
+      await expectFramedWithUser(page);
+    });
+  }
+
+  test("Settings after a Community zoom shows the user and the ring", async ({ page }) => {
+    await skipOnboarding(page);
+    await page.addInitScript(() => localStorage.setItem("ff-features-v1", JSON.stringify({ community: true })));
+    await mockCowApi(page);
+    await gotoAndWaitForMap(page);
+    await waitForUiToSettle(page);
+    await page.click("#reportToggle");
+    await waitForUiToSettle(page);
+    await waitForCameraIdle(page);
+    await pinchCanvas(page, 40, 200);
+    await page.click("#settingsToggle");
+    await expect(page.locator("#settingsWalkMins")).toBeVisible();
+    await expectFramedWithUser(page);
+  });
+  // The camera as two samples a few frames apart: a screen that has landed does not move again.
+  async function expectNoSecondMove(page) {
+    await waitForCameraIdle(page);
+    const first = await readZoom(page);
+    await waitForFrames(page, 12);
+    await waitForCameraIdle(page);
+    const second = await readZoom(page);
+    // Sub-pixel and sub-0.1% drift is float noise; a second camera move is far bigger.
+    expect(Math.abs(second.scale / first.scale - 1)).toBeLessThan(0.001);
+    expect(Math.abs(second.tx - first.tx)).toBeLessThan(0.5);
+    expect(Math.abs(second.ty - first.ty)).toBeLessThan(0.5);
+  }
+
+  test("Report after a free pan on Nearby shows the user, hides the recentre button and does not move again", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await gotoAndWaitForMap(page);
+    await waitForUiToSettle(page);
+    await dragNearbyMap(page, -260, -200);
+    await expect(page.locator("#recentreMapButton")).toBeVisible();
+    await page.evaluate(() => openReportModal());
+    await expect(page.locator("#reportDetails")).toBeVisible();
+    await expectFramedWithUser(page);
+    await expectNoSecondMove(page);
+  });
+
+  test("a panned map opening Report lands near where an un-panned one does", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await gotoAndWaitForMap(page);
+    await waitForUiToSettle(page);
+    await page.evaluate(() => openReportModal());
+    await expect(page.locator("#reportDetails")).toBeVisible();
+    await waitForUiToSettle(page);
+    await waitForCameraIdle(page);
+    const unpanned = await readZoom(page);
+    await page.click("#nearbyToggle");
+    await waitForUiToSettle(page);
+    await waitForCameraIdle(page);
+    await dragNearbyMap(page, -260, -200);
+    await page.evaluate(() => openReportModal());
+    await expect(page.locator("#reportDetails")).toBeVisible();
+    await waitForUiToSettle(page);
+    await waitForCameraIdle(page);
+    // Opening Report from an un-panned Nearby leaves the camera on the ring's framing; a panned map lands close to
+    // that (the taller rail changes it a little), not zoomed out to every filter's nearest match.
+    const panned = await readZoom(page);
+    expect(panned.scale / unpanned.scale).toBeGreaterThan(0.85);
+    expect(panned.scale / unpanned.scale).toBeLessThan(1.15);
+  });
+
+  test("Search after a free pan on Nearby shows the user, hides the recentre button and does not move again", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await gotoAndWaitForMap(page);
+    await waitForUiToSettle(page);
+    await dragNearbyMap(page, -260, -200);
+    await expect(page.locator("#recentreMapButton")).toBeVisible();
+    await page.click("#searchToggle");
+    await expect(page.locator("#mapSearchInput")).toBeVisible();
+    await expectFramedWithUser(page);
+    await expectNoSecondMove(page);
+  });
+
+  test("Map setup opened over a panned Nearby leaves the camera and the way back alone, and does not move again", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await gotoAndWaitForMap(page);
+    await waitForUiToSettle(page);
+    await dragNearbyMap(page, -260, -200);
+    await page.click("#filterToggle");
+    await expect(page.locator("#onboardingOverlay")).toBeVisible();
+    await page.getByRole("button", { name: "Close map setup" }).click();
+    await expect(page.locator("#onboardingOverlay")).toBeHidden();
+    await expectNoSecondMove(page);
+    // Closing the dialog changes nothing about the pan: the way back is still on offer, or the user is framed.
+    const stillPanned = await page.evaluate(() => state.freePan);
+    await expect(page.locator("#recentreMapButton")).toBeVisible({ visible: stillPanned });
+  });
+
+  test("the pan-reach pins are held until the camera has landed when Settings opens from a panned map", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await gotoAndWaitForMap(page);
+    await waitForUiToSettle(page);
+    await dragNearbyMap(page, -260, -200);
+    await page.waitForFunction(() => state.freePan && state.panReach != null && !markerGroupingPaused());
+    await page.evaluate(() => {
+      window.__moving = [];
+      const tick = () => {
+        window.__moving.push({ animating: state.viewportAnimationTo != null, held: _markerPauseSources.has("pan") });
+        window.__movingRaf = requestAnimationFrame(tick);
+      };
+      tick();
+    });
+    await page.click("#settingsToggle");
+    await expect(page.locator("#settingsWalkMins")).toBeVisible();
+    await waitForCameraIdle(page);
+    await waitForUiToSettle(page);
+    const samples = await page.evaluate(() => { cancelAnimationFrame(window.__movingRaf); return window.__moving; });
+    const animating = samples.filter((sample) => sample.animating);
+    // Every frame the camera is still moving has the pan-reach pause held (the pause source itself, not any pause).
+    expect(animating.length).toBeGreaterThan(0);
+    expect(animating.every((sample) => sample.held)).toBe(true);
+    // And they are back once it has landed.
+    await expect.poll(() => page.evaluate(() => _markerPauseSources.has("pan"))).toBe(false);
+  });
+
+  test("Settings then Back quickly after a pan ends in the Nearby framing with no live gesture", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await gotoAndWaitForMap(page);
+    await waitForUiToSettle(page);
+    await waitForCameraIdle(page);
+    const nearbyFit = await readZoom(page);
+    await dragNearbyMap(page, -260, -200);
+    await page.click("#settingsToggle");
+    await expect(page.locator("#settingsWalkMins")).toBeVisible();
+    await page.goBack();
+    await waitForUiToSettle(page);
+    await waitForCameraIdle(page);
+    await expect(page.locator("#recentreMapButton")).toBeHidden();
+    expect(await page.evaluate(() => state.freePan)).toBe(false);
+    expect(await readPinsAndGestures(page)).toMatchObject({ gestureLive: false, pinch: false });
+    expectSameFit(await readZoom(page), nearbyFit);
+  });
+
+});
+
+// A selected filter whose nearest match lies far outside the ring makes Settings open on a wide "survey" fit.
+// A radius gesture from there frames the ring alone on every frame, including the frames after it goes quiet:
+// the scale follows the pinch in one direction and settles on the ring's fit, with no step back towards the survey.
+test.describe("A radius gesture from a survey fit on Settings follows the ring all the way", () => {
+  // Camera logic, not pixel density: the entry blend is paced by animation frames and a pause over
+  // RADIUS_ENTRY_NEW_GESTURE_GAP_MS counts as a new gesture, so a software-rendered 2.75x phone canvas (frames
+  // about 0.6s apart in headless emulation) cannot hold one. A 1x canvas keeps the phone viewport and touch.
+  test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"], deviceScaleFactor: 1 });
+
+  // The blend is paced by frames, but its "new gesture" gap is wall-clock time. On a loaded runner frames can be
+  // further apart than that gap (measured on the phone project: about 47ms idle at 1x, over 500ms mid-gesture with
+  // four workers), which says nothing about the camera logic. Time advances 16ms per animation frame (callbacks that
+  // share a frame share one timestamp, so it is counted once per frame), the way a 60fps phone would see it.
+  // Slow-frame behaviour (frames further apart than the blend's 34ms step cap or the 400ms new-gesture gap) is
+  // deliberately NOT exercised here, so none of that is covered by these tests.
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => {
+      const base = performance.now();
+      let frames = 0;
+      let lastStamp = null;
+      const virtualNow = () => base + frames * 16;
+      performance.now = virtualNow;
+      const nativeRaf = window.requestAnimationFrame.bind(window);
+      window.requestAnimationFrame = (callback) => nativeRaf((stamp) => {
+        if (stamp !== lastStamp) { lastStamp = stamp; frames += 1; }
+        callback(virtualNow());
+      });
+    });
+  });
+
+  async function openSettingsWithFarFilter(page) {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await gotoAndWaitForMap(page);
+    await waitForUiToSettle(page);
+    await page.evaluate(() => {
+      const origin = nearbyOrigin();
+      state.cows = [0.012, 0.02].map((offset, index) => {
+        const latitude = origin.latitude + offset;
+        return { serialNo: `far-cow-${index}`, latitude, longitude: origin.longitude, point: projectLonLat(origin.longitude, latitude) };
+      });
+      state.walkingDistanceMinutes = 8;
+      setOverviewFilters(["trees", "cows"]);
+    });
+    await page.click("#settingsToggle");
+    await expect(page.locator("#settingsWalkMins")).toBeVisible();
+    await waitForUiToSettle(page);
+    await waitForCameraIdle(page);
+    // The camera on the survey fit: the ring plus the far match (what a filter change on this screen leaves).
+    await page.evaluate(() => ensureOverviewTargetsVisible({ animate: false, force: true }));
+    await waitForCameraIdle(page);
+    // The fixture does what it says: the cows' nearest match is outside the ring, and the survey reach is in the fit.
+    expect(await page.evaluate(() => nearestSelectedFilterEntries().some((entry) => entry.metres > walkingDistanceToMetres(state.walkingDistanceMinutes)))).toBe(true);
+  }
+
+  const startSampling = (page) => page.evaluate(() => {
+    window.__scales = [];
+    const tick = () => { window.__scales.push(state.viewport.scale); window.__scaleRaf = requestAnimationFrame(tick); };
+    tick();
+  });
+  const stopSampling = (page) => page.evaluate(() => { cancelAnimationFrame(window.__scaleRaf); return window.__scales; });
+  const ringFitScale = (page) => page.evaluate(() => {
+    ensureOverviewTargetsVisible({ animate: false, force: true, ringOnly: true });
+    return state.viewport.scale;
+  });
+
+  // The pinch follows the ring exactly (no dip at all while the radius shrinks). The wheel's own easing wobbles by
+  // up to ~0.06% frame to frame on a headless runner, so it is allowed 0.2%: far below a step back to the survey fit.
+  // The entry blend is one step per frame, so after the gesture the camera is at rest only once the scale has held
+  // still for several frames (a loaded runner may take many frames to finish it).
+  const waitForScaleAtRest = (page) => page.waitForFunction(async () => {
+    const before = state.viewport.scale;
+    for (let i = 0; i < 4; i += 1) await new Promise((resolve) => requestAnimationFrame(resolve));
+    return Math.abs(state.viewport.scale / before - 1) < 1e-6;
+  }, null, { timeout: 30000, polling: 100 });
+
+  function expectOneDirection(scales, tolerance = 1e-6) {
+    let peak = scales[0];
+    for (const scale of scales) {
+      expect(scale).toBeGreaterThanOrEqual(peak * (1 - tolerance) - tolerance);
+      peak = Math.max(peak, scale);
+    }
+  }
+
+  test("a pinch that spreads two fingers zooms in steadily and rests on the ring's fit", async ({ page }) => {
+    await openSettingsWithFarFilter(page);
+    const start = await readZoom(page);
+    await startSampling(page);
+    await touchCanvas(page, "down", { startHalfGap: 40 });
+    // Fingers spreading steadily, one step per animation frame paced in the page itself: a round trip per step
+    // can take longer than the gap after which a pause counts as a new gesture on a slow phone emulation.
+    await page.evaluate(() => new Promise((resolve) => {
+      const rect = els.canvas.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + 120;
+      const fire = (id, x) => els.canvas.dispatchEvent(new PointerEvent("pointermove", {
+        pointerId: id, clientX: x, clientY: cy, bubbles: true, cancelable: true, pointerType: "touch",
+      }));
+      let gap = 40;
+      const step = () => {
+        gap += 10;
+        fire(1001, cx - gap);
+        fire(1002, cx + gap);
+        if (gap < 160) requestAnimationFrame(step);
+        else resolve();
+      };
+      step();
+    }));
+    // The camera's entry blend carries on frame by frame while the fingers rest: it has zoomed in with them still down.
+    await expect.poll(() => page.evaluate(() => state.viewport.scale), { timeout: 15000 }).toBeGreaterThan(start.scale * 1.3);
+    await touchCanvas(page, "up", { endHalfGap: 160 });
+    await waitForCameraIdle(page);
+    await waitForUiToSettle(page);
+    const scales = await stopSampling(page);
+    expectOneDirection(scales);
+    await waitForScaleAtRest(page);
+    const settled = await readZoom(page);
+    expect(Math.abs(settled.scale / (await ringFitScale(page)) - 1)).toBeLessThan(0.02);
+  });
+
+  test("a steady scroll on the wheel zooms in steadily and rests on the ring's fit", async ({ page }) => {
+    await openSettingsWithFarFilter(page);
+    const start = await readZoom(page);
+    await startSampling(page);
+    // One notch per animation frame, paced in the page itself (no round trip between notches), so the notches stay
+    // one gesture; the frames after the last one are the blend carrying on alone.
+    await page.evaluate(() => new Promise((resolve) => {
+      const rect = els.canvas.getBoundingClientRect();
+      let count = 0;
+      const notch = () => {
+        count += 1;
+        els.canvas.dispatchEvent(new WheelEvent("wheel", {
+          deltaY: -40, deltaMode: 0, clientX: rect.left + rect.width / 2, clientY: rect.top + 120, bubbles: true, cancelable: true,
+        }));
+        if (count < 6) requestAnimationFrame(notch);
+        else resolve();
+      };
+      notch();
+    }));
+    // The entry blend carries on frame by frame after the last notch; wait for it to arrive.
+    await expect.poll(() => page.evaluate(() => state.viewport.scale), { timeout: 15000 }).toBeGreaterThan(start.scale * 1.2);
+    await waitForCameraIdle(page);
+    await waitForUiToSettle(page);
+    const scales = await stopSampling(page);
+    expectOneDirection(scales, 0.002);
+    await waitForScaleAtRest(page);
+    const settled = await readZoom(page);
+    expect(settled.scale).toBeGreaterThan(start.scale * 1.2);
+    expect(Math.abs(settled.scale / (await ringFitScale(page)) - 1)).toBeLessThan(0.02);
+  });
+
+  test("dragging the Settings slider ends on the ring's fit for the final radius", async ({ page }) => {
+    await openSettingsWithFarFilter(page);
+    expect(await page.evaluate(() => Number(document.getElementById("settingsWalkMins").min))).toBeLessThan(8);
+    await page.evaluate(() => {
+      const range = document.getElementById("settingsWalkMins");
+      for (const value of [6, 8, 11, 15]) {
+        range.value = String(value);
+        range.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      range.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await waitForUiToSettle(page);
+    await waitForCameraIdle(page);
+    await waitForScaleAtRest(page);
+    expect((await readZoom(page)).minutes).toBe(15);
+    const settled = await readZoom(page);
+    expect(Math.abs(settled.scale / (await ringFitScale(page)) - 1)).toBeLessThan(0.02);
+  });
+});
+
+// Leaving a screen after a radius pinch: one move onto Nearby's framing, radius and camera agreeing.
+test.describe("Leaving Settings or Search after a radius pinch", () => {
+  test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
+
+  async function settled(page) {
+    await waitForUiToSettle(page);
+    await waitForCameraIdle(page);
+    await waitForFrames(page, 12);
+    await waitForCameraIdle(page);
+    return readZoom(page);
+  }
+
+  test("closing Settings lands on the Nearby fit for the pinched radius and stays there", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await gotoAndWaitForMap(page);
+    await waitForUiToSettle(page);
+    await page.click("#settingsToggle");
+    await expect(page.locator("#settingsWalkMins")).toBeVisible();
+    await waitForCameraIdle(page);
+    await pinchCanvas(page, 40, 140);
+    const pinched = await settled(page);
+    await page.click("#nearbyToggle");
+    const first = await settled(page);
+    const second = await settled(page);
+    expect(first.minutes).toBe(pinched.minutes);
+    expectSameFit(second, first);
+    const nearbyFit = await page.evaluate(() => {
+      ensureOverviewTargetsVisible({ animate: false, force: true });
+      return { scale: state.viewport.scale, tx: state.viewport.tx, ty: state.viewport.ty };
+    });
+    expectSameFit(first, nearbyFit);
+    await expect(page.locator("#recentreMapButton")).toBeHidden();
+  });
+
+  test("clearing Search after a radius pinch leaves the camera on the ring's fit", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await gotoAndWaitForMap(page);
+    await waitForUiToSettle(page);
+    await page.click("#searchToggle");
+    await expect(page.locator("#mapSearchInput")).toBeVisible();
+    await waitForCameraIdle(page);
+    await pinchCanvas(page, 40, 140);
+    await page.fill("#mapSearchInput", "oak");
+    await page.click("#mapSearchClear");
+    const after = await settled(page);
+    const again = await settled(page);
+    expectSameFit(again, after);
+    const ringFit = await page.evaluate(() => {
+      ensureOverviewTargetsVisible({ animate: false, force: true, ringOnly: true });
+      return { scale: state.viewport.scale, tx: state.viewport.tx, ty: state.viewport.ty };
+    });
+    expectSameFit(after, ringFit);
+  });
+});
+
+test.describe("Opening a ring screen with no location fix", () => {
+  test.use({ permissions: [] });
+
+  test("Settings opens with no refit and no error", async ({ page }) => {
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await setup(page);
+    await waitForUiToSettle(page);
+    expect(await page.evaluate(() => state.userLocation == null)).toBe(true);
+    await page.click("#settingsToggle");
+    await expect(page.locator("#settingsWalkMins")).toBeVisible();
+    await waitForUiToSettle(page);
+    await waitForCameraIdle(page);
+    await expect(page.locator("#recentreMapButton")).toBeHidden();
+    expect(await page.evaluate(() => state.freePan)).toBe(false);
+    expect(errors).toEqual([]);
   });
 });

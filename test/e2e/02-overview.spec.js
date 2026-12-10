@@ -175,7 +175,7 @@ test.describe("Overview / Nearby screen", () => {
     await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeVisible();
     await expect(page.locator("#inspectorTitle").last()).toContainText("Nearby");
     await expect(page.locator("#filterToggle")).not.toHaveAttribute("aria-current", "page");
-    await page.getByRole("button", { name: "Choose categories" }).click();
+    await page.getByRole("button", { name: "Review each category" }).click();
     await page.locator('.onboarding-chip[data-key="trees"]').click();
     await page.getByRole("button", { name: "Close map setup" }).click();
     await page.click("#nearbyToggle");

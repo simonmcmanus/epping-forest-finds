@@ -325,7 +325,7 @@ Sections, in order:
    (linking to `simonmcmanus.com`), an "AI can make mistakes, please report
    them here" GitHub issues link, and `/terms.html`. No separate
    dataset-attribution paragraph; source explanations remain in the FAQ. The
-   reports index (`scripts/generate-reports-index.js`) uses the same footer copy.
+   reports index (`scripts/generate-reports-index.js`) uses the same footer copy. Its closing note reads “The map is free for everyone. Community features are in beta, so join the waitlist to hear when there’s room for you, plus weekly Ledger updates.” above a “Keep me in the loop →” link to `/#signup`.
 
 ### 5.1 Page weight and assets
 
@@ -1037,7 +1037,7 @@ is “Email me updates”, and the introduction states the waitlist and weekly L
 The confirmation heading is “You’re on the waitlist”; its text says we will email when there’s room for you on the map, and that the weekly Ledger arrives meanwhile.
 
 **Cookie banner on the homepage.** Its text says “To see how people use this website. If you accept, the map will still ask you separately.” The app asks one combined usage-analytics question (`terms.html` §8): a homepage Decline carries over (`js/tracker.js` honours it, so the app's analytics stay off), but a homepage Accept covers the website only and the map asks its own question. On phones (max-width 480px) the banner is compact (no logo,
-side-by-side buttons at least 40px tall) so the hero's “Keep me in the loop” button is visible above it on first load. The consent statement retains
+side-by-side buttons at least 44px tall and 12px apart, `role="region"` with focus handled as in §8) so the hero's “Keep me in the loop” button is visible above it on first load. The consent statement retains
 the same mailing scope. The hero headline's cap on desktop is 3.4rem (base h1 is 4rem), set by `.hero:not(.page-hero) h1` in `assets/home/home.css`, so the sign-up CTA stays above the first-visit banner.
 
 ## 9. Mailing list
@@ -1242,6 +1242,13 @@ Per the project's completion checklist:
   green on `--tree-deep`) meet WCAG AA contrast (~7:1). The sign-up honeypot
   field carries `tabindex="-1"` so it is not keyboard-reachable despite being
   visually and semantically hidden.
+  The cookie banner the homepage shows on a first visit (`/cookie-consent.js`;
+  see spec.md "Analytics") never takes focus on load, is capped to 60% of the
+  viewport height and scrolls inside itself on short screens and at high zoom,
+  and on dismissal returns focus to `<main id="main">` (the skip-link target),
+  or to the "Manage cookie preferences" control when reopened from there. Pages
+  with no `main` fall back to their first visible `h1`; the programmatic focus
+  draws no outline.
 
 Note that `server.js` does not run Netlify edge functions, so the gate is
 invisible in local dev. Homepage and sign-up behaviour is testable locally;

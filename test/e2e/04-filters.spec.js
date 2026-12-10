@@ -21,7 +21,7 @@ test.describe("Map setup", () => {
     await expect(page.locator("#onboardingOverlay")).toContainText("Nearby list");
     await expect(page.locator("#onboardingOverlay")).toContainText("Nature");
     await expect(page.locator("#onboardingOverlay")).not.toContainText("Currently set to");
-    await expect(page.locator("#onboardingOverlay").locator(".onboarding-selection-item-group").first()).toHaveText(/^\d+\/\d+$/);
+    await expect(page.locator("#onboardingOverlay").locator(".onboarding-selection-item-group").first()).toHaveText(/^\d+ of \d+ shown$/);
     const summaryFits = await page.locator(".onboarding-selection-preview").evaluate((el) => el.scrollWidth <= el.clientWidth + 1);
     expect(summaryFits, "all category groups should fit without horizontal scrolling").toBe(true);
   });
@@ -44,7 +44,7 @@ test.describe("Map setup", () => {
 
   test("the close button preserves staged filter choices", async ({ page }) => {
     await page.click("#filterToggle");
-    await page.getByRole("button", { name: "Choose categories" }).click();
+    await page.getByRole("button", { name: "Review each category" }).click();
     const chip = page.locator('.onboarding-chip[aria-pressed="true"]').first();
     const key = await chip.getAttribute("data-key");
     await chip.click();
@@ -86,7 +86,7 @@ test.describe("Map setup", () => {
 
   test("filter changes apply when the guided setup is done", async ({ page }) => {
     await page.click("#filterToggle");
-    await page.getByRole("button", { name: "Choose categories" }).click();
+    await page.getByRole("button", { name: "Review each category" }).click();
     // Move through Nature, Food, Transport, History, Locations and Stories to Events.
     for (let i = 0; i < 6; i += 1) {
       await page.getByRole("button", { name: "Next" }).click();
@@ -99,7 +99,7 @@ test.describe("Map setup", () => {
 
   test("Done saves the chosen categories, and a reload shows the saved set", async ({ page }) => {
     await page.click("#filterToggle");
-    await page.getByRole("button", { name: "Choose categories" }).click();
+    await page.getByRole("button", { name: "Review each category" }).click();
     for (let i = 0; i < 6; i += 1) {
       await page.getByRole("button", { name: "Next" }).click();
     }
@@ -137,7 +137,7 @@ test.describe("Map setup", () => {
   test("keeps the category step compact with its actions visible", async ({ page }) => {
     await page.click("#filterToggle");
     const card = page.locator(".onboarding-card");
-    await page.getByRole("button", { name: "Choose categories" }).click();
+    await page.getByRole("button", { name: "Review each category" }).click();
     await expect(page.getByRole("heading", { name: "Nature" })).toBeVisible();
     const layout = await card.evaluate((el) => {
       const cardRect = el.getBoundingClientRect();
@@ -153,7 +153,7 @@ test.describe("Map setup", () => {
 
   test("centers wrapped subcategories within the category step", async ({ page }) => {
     await page.click("#filterToggle");
-    await page.getByRole("button", { name: "Choose categories" }).click();
+    await page.getByRole("button", { name: "Review each category" }).click();
     await page.getByRole("button", { name: "Next" }).click();
     await expect(page.getByRole("heading", { name: "Food" })).toBeVisible();
     const measureRows = () => page.locator(".onboarding-chips").evaluate((el) => {
@@ -216,7 +216,7 @@ test.describe("Map setup", () => {
 
   test("clicking the translucent backdrop returns to the map", async ({ page }) => {
     await page.click("#filterToggle");
-    await page.getByRole("button", { name: "Choose categories" }).click();
+    await page.getByRole("button", { name: "Review each category" }).click();
     const chip = page.locator('.onboarding-chip[aria-pressed="true"]').first();
     const key = await chip.getAttribute("data-key");
     await chip.click();
@@ -229,7 +229,7 @@ test.describe("Map setup", () => {
   test("pressing Escape closes the setup modal", async ({ page }) => {
     await page.click("#filterToggle");
     await expect(page.locator("#onboardingOverlay")).toBeVisible();
-    await page.getByRole("button", { name: "Choose categories" }).click();
+    await page.getByRole("button", { name: "Review each category" }).click();
     const chip = page.locator('.onboarding-chip[aria-pressed="true"]').first();
     const key = await chip.getAttribute("data-key");
     await chip.click();
