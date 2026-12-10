@@ -1092,7 +1092,10 @@ async function boot() {
     console.error(error);
     hideWithFade(els.loadingOverlay);
     endNearbyHold();
-    if (els.inspectorBody) {
+    // A landing page already carries real, working server-rendered content: a failed boot must not
+    // replace it with an error (progressive enhancement). Only an otherwise empty panel gets the message.
+    const hasServerRenderedContent = _serverRenderedNearbyList || _staticNearbyIndex || Boolean(findLandingSlug());
+    if (els.inspectorBody && !hasServerRenderedContent) {
       els.inspectorBody.innerHTML = `<p class="empty">Could not fully load map data. Try a hard refresh. If running locally, make sure the server is started from this folder.</p>`;
     }
     setStatus("Could not load local map data. Start a local server from this folder and refresh.");
@@ -2573,7 +2576,8 @@ function setNavScreenActive(current = null, { preserveHighlight = false } = {}) 
     if (!el) return;
     el.classList.toggle("screen-active", el === current);
     if (el !== keepPressingTarget) el.classList.remove("nav-pressing");
-    el.classList.remove("active");
+    // .active on the filter toggle means "filters are on" (updateFilterUi owns it), not "current screen".
+    if (el !== els.filterToggle) el.classList.remove("active");
     if (el === current) el.setAttribute("aria-current", "page");
     else el.removeAttribute("aria-current");
   });
