@@ -1531,8 +1531,8 @@ function setInspectorSelectionChrome({ emoji, titleLink = null, showBack, captur
   els.inspector.classList.remove("nearby-overview");
 
   // Apply chrome updates
-  // Back lives in the nav bar and is always rendered, so it is disabled rather than hidden: showing
-  // or dimming it never moves the title or the tabs.
+  // Back lives in the nav bar and keeps its cell, so showing it never moves the title or the tabs. With no earlier
+  // screen it is disabled, which also draws it invisible (see .nav-back:disabled).
   els.inspectorBack.disabled = !showBack;
   // Only the Community screen shows Sign out in the title panel (communityApplyHeader turns it on).
   const signOut = document.getElementById("communitySignOut");

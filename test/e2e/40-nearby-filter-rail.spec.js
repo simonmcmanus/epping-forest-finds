@@ -97,6 +97,9 @@ test.describe("Nearby filter rail", () => {
     await expect(pill(page, "nature")).toHaveAttribute("aria-pressed", "true");
     await expect(pill(page, "nature").locator(".rail-count")).toHaveText("2/3");
     await expect(pill(page, "nature").locator(".rail-check")).toHaveText("✓");
+    // The "2/3" is explained on hover, and the pill's own name already says the same in words.
+    await expect(pill(page, "nature").locator(".rail-count")).toHaveAttribute("title", "2 of 3 categories shown");
+    await expect(pill(page, "nature")).toHaveAccessibleName(/Nature: 2 of 3 categories shown/);
     await expect(pill(page, "food")).toHaveAttribute("aria-pressed", "true");
     await expect(pill(page, "transport")).toHaveAttribute("aria-pressed", "false");
     await expect(pill(page, "transport").locator(".rail-count")).toHaveText("0/4");
