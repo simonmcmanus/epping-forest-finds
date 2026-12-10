@@ -3595,8 +3595,8 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-measurements dd small { display: inline-block; white-space: nowrap; font-size: 0.72rem; font-weight: 400; color: #6a7764; letter-spacing: 0; }
 .tree-comments .row { gap: 5px; min-height: 0; margin-bottom: 8px; align-content: center; }
 .tree-comments dd { font-size: 0.87rem; line-height: 1.55; }
-/* "How to identify": a quiet card in the same family as the measurement and comment cards. The pictures are
-   decorative (aria-hidden); every cue says the same thing in words. */
+/* "How to identify": a quiet card in the same family as the measurement and comment cards. Photos are 4:3, bark and
+   leaf side by side; the cues below are text only. */
 .tree-guide { margin: 18px 0 4px; border-top: 1px solid var(--tree-rule); }
 .tree-guide-summary {
   display: flex; align-items: center; gap: 10px; box-sizing: border-box; min-height: 48px; padding: 9px 0;
@@ -3612,24 +3612,27 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; line-clamp: 1; overflow: hidden;
 }
 .tree-guide[open] .tree-guide-summary-hook { display: block; overflow: visible; }
-.tree-guide-chevron { flex: none; color: var(--muted); transition: transform 150ms ease; }
-.tree-guide[open] .tree-guide-chevron { transform: rotate(180deg); }
-@media (prefers-reduced-motion: reduce) { .tree-guide-chevron { transition: none; } }
+/* Same glyph and motion as details.technical-details. */
+.tree-guide-summary::after, .tree-guide-credits > summary::before { content: "\25B6"; font-size: 0.65rem; color: var(--muted); transition: transform 150ms ease; flex: 0 0 auto; }
+.tree-guide[open] > .tree-guide-summary::after, .tree-guide-credits[open] > summary::before { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .tree-guide-summary::after, .tree-guide-credits > summary::before { transition: none; } }
 .tree-guide-body { padding: 0 0 6px; }
 .tree-guide-species { margin: 0 0 6px; color: var(--muted); font-size: 0.82rem; line-height: 1.35; }
 .tree-guide-cues, .tree-guide-links { margin: 0; padding: 0; list-style: none; }
 .tree-guide-cues { display: grid; gap: 6px; }
-.tree-guide-cue {
-  display: grid; grid-template-columns: 32px minmax(0, 1fr); align-items: center; gap: 10px;
-  padding: 6px 10px; border: 1px solid var(--tree-rule); border-radius: 10px; background: var(--tree-card);
-}
-.tree-guide-cue.has-photo { grid-template-columns: 88px minmax(0, 1fr); padding: 6px; }
-.tree-guide-photo { display: block; width: 88px; height: 66px; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 7px; border: 1px solid var(--tree-rule); box-sizing: border-box; background: #fff; }
-.tree-guide-credit { margin: 6px 0 0; color: var(--muted); font-size: 0.72rem; line-height: 1.4; }
-.tree-guide-credit a { color: inherit; text-decoration: underline; }
-.tree-guide-tile { display: block; width: 32px; height: 32px; border-radius: 7px; overflow: hidden; color: var(--forest); background: #fff; border: 1px solid var(--tree-rule); box-sizing: border-box; }
-.tree-guide-tile svg { display: block; width: 100%; height: 100%; }
-.tree-guide-cue-text { display: grid; gap: 0; min-width: 0; color: var(--ink); font-size: 0.84rem; line-height: 1.35; }
+.tree-guide-photos { display: flex; gap: 8px; }
+.tree-guide-photos[hidden], .tree-guide-photo-fig[hidden], .tree-guide-credits[hidden] { display: none; }
+.tree-guide-photo-fig { position: relative; flex: 1 1 0; min-width: 0; margin: 0; }
+.tree-guide-photo { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 8px; border: 1px solid var(--tree-rule); box-sizing: border-box; background: var(--tree-card); }
+.tree-guide-photo-label { position: absolute; left: 6px; bottom: 6px; padding: 1px 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.92); color: var(--ink); font-size: 0.72rem; font-weight: 600; line-height: 1.5; }
+.tree-guide-credits { margin: 2px 0 8px; color: var(--muted); font-size: 0.72rem; line-height: 1.4; }
+.tree-guide-credits > summary { display: flex; align-items: center; gap: 6px; min-height: 32px; cursor: pointer; list-style: none; user-select: none; font-weight: 700; }
+.tree-guide-credits > summary::-webkit-details-marker { display: none; }
+.tree-guide-credits > summary:focus-visible { outline: 2px solid var(--forest); outline-offset: 2px; border-radius: 6px; }
+.tree-guide-credits ul { margin: 0; padding: 0 0 0 2px; list-style: none; display: grid; gap: 4px; }
+.tree-guide-credits p { margin: 4px 0 0; }
+.tree-guide-credits a { color: inherit; text-decoration: underline; }
+.tree-guide-cue { display: grid; gap: 0; padding: 6px var(--tree-inset); border: 1px solid var(--tree-rule); border-radius: 10px; background: var(--tree-card); color: var(--ink); font-size: 0.85rem; line-height: 1.35; }
 .tree-guide-part { color: var(--muted); font-size: 0.72rem; font-weight: 600; letter-spacing: 0.015em; }
 .tree-guide-form { margin: 8px 0 0; color: var(--muted); font-size: 0.78rem; line-height: 1.4; }
 .tree-guide-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }

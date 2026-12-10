@@ -52,8 +52,12 @@ test("a warmed app restarts from its cached shell and map data without a network
   // data cache before the offline restart below.
   await page.reload();
   await page.waitForFunction(() => state.dataLoaded === true && state.trees.length > 0, null, { timeout: 60_000 });
-  // The guide photos are precached in the background; wait until they are in the cache before going offline.
-  await expect.poll(() => page.evaluate(async () => Boolean(await caches.match("/data/trees/guide/beech-bark.webp"))), { timeout: 30_000 }).toBe(true);
+  // The guide photos are cached in the background; wait for all 14 to be in the cache before going offline.
+  await expect.poll(() => page.evaluate(async () => {
+    const keys = ["beech", "oak", "hornbeam", "holly", "wild-service", "field-maple", "ash"].flatMap((k) => [`${k}-bark`, `${k}-leaf`]);
+    const hits = await Promise.all(keys.map((k) => caches.match(`/data/trees/guide/${k}.webp`)));
+    return hits.filter(Boolean).length;
+  }), { timeout: 60_000 }).toBe(14);
 
   await context.setOffline(true);
   await page.reload();

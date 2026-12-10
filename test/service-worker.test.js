@@ -727,6 +727,15 @@ test("the species identification photos are precached so the open card works off
   for (const file of onDisk) assert.ok(urls.includes(`./data/trees/guide/${file}`), `${file} is precached`);
 });
 
+test("the species guide photos are first in the data sync order, ahead of the large map files", () => {
+  const sw = loadServiceWorker();
+  const all = Array.from(sw.constant("ALL_DATA_URLS"));
+  const photos = all.filter((u) => u.includes("/trees/guide/"));
+  assert.equal(photos.length, 14);
+  assert.deepEqual(all.slice(0, 14), photos, "the 14 photos lead the list");
+  assert.ok(all.indexOf("./data/local-roads.geojson") > 13);
+});
+
 test("the species identification guide is bundled in the app shell and loads before the inspector that draws it", () => {
   const shell = loadServiceWorker().constant("APP_SHELL");
   assert.ok(shell.includes("./js/tree-guide.js"), "the guide is data in a script, so offline it must come from the shell");

@@ -2734,7 +2734,7 @@ test("every identification guide names the species, gives a hook, at least three
     const cards = queryHtmlAll(html, "details.tree-guide");
     assert.equal(cards.length, 1, "one native disclosure per card");
     assert.equal(cards[0].attrs.has("open"), false, "collapsed by default");
-    assert.equal(queryHtmlAll(html, "summary").length, 1);
+    assert.equal(queryHtmlAll(html, "details.tree-guide > summary").length, 1);
     assert.equal(queryHtmlAll(html, "h3").length, 0, "no heading inside the summary or card");
     const summaryText = htmlNodeText(queryHtmlAll(html, "summary")[0]);
     assert.ok(summaryText.startsWith(`How to identify ${guide.name} ${guide.hook}`), `closed card shows label, species and hook: ${summaryText}`);
@@ -2754,34 +2754,43 @@ test("every identification guide links to its verified Woodland Trust page, with
   assert.ok(app.TREE_GUIDES.every((g) => g.links.some((l) => l.url === "https://www.cityoflondon.gov.uk/things-to-do/green-spaces/epping-forest")));
 });
 
-test("every identification guide has a bark and a leaf photo on disk, with a photographer credit and licence", () => {
+test("every identification guide has a bark and a leaf photo on disk, each fully credited with its licence", () => {
   for (const guide of app.TREE_GUIDES) {
     for (const kind of ["bark", "leaf"]) {
       const credit = app.TREE_GUIDE_PHOTO_CREDITS[`${guide.key}-${kind}`];
-      assert.ok(credit?.author && credit.license, `${guide.key} ${kind} credit`);
+      assert.ok(credit?.title && credit.author && credit.license, `${guide.key} ${kind} credit has title, author and licence`);
+      if (credit.license === "Public domain") assert.equal(credit.licenseUrl, null);
+      else assert.match(credit.licenseUrl, /^https:\/\/creativecommons\.org\/(licenses|publicdomain)\//, `${guide.key} ${kind} links its licence deed`);
       assert.match(credit.url, /^https:\/\/commons\.wikimedia\.org\/wiki\/File:/, `${guide.key} ${kind} credit links to Commons`);
       const file = path.join(__dirname, "..", "data", "trees", "guide", `${guide.key}-${kind}.webp`);
       assert.ok(fs.existsSync(file) && fs.statSync(file).size > 1000, `${guide.key}-${kind}.webp ships`);
     }
   }
+  assert.equal(app.TREE_GUIDE_PHOTO_CREDITS["ash-bark"].author, "Johann Jaritz");
 });
 
-test("the open identification card shows a described photo for bark and leaf, and credits the photographers", () => {
+test("the open identification card shows a bark and leaf photo strip, text-only cues and a closed photo credits disclosure", () => {
   const html = app.treeGuideHtml({ commonName: "English Oak", latinName: "Quercus robur" });
-  const imgs = queryHtmlAll(html, "img");
-  assert.equal(imgs.length, 2, "bark and leaf photos only");
-  assert.deepEqual(imgs.map((i) => i.attrs.get("alt")), ["Oak bark at High Beach", "English Oak leaf"]);
+  const imgs = queryHtmlAll(html, ".tree-guide-photos img");
+  assert.deepEqual(imgs.map((i) => i.attrs.get("alt")), ["English Oak bark", "English Oak leaf"]);
+  assert.equal(queryHtmlAll(html, "img").length, 2, "photos only in the strip");
   for (const img of imgs) assert.match(img.attrs.get("src"), /^data\/trees\/guide\/oak-(bark|leaf)\.webp$/);
-  const credit = htmlNodeText(queryHtmlAll(html, ".tree-guide-credit")[0]);
-  assert.match(credit, /Acabashi \(CC BY-SA 4\.0\)/);
-  assert.match(credit, /Mannivu/);
-  assert.match(credit, /Cropped and resized/);
-  const links = queryHtmlAll(html, ".tree-guide-credit a");
-  assert.equal(links.length, 2);
+  assert.equal(queryHtmlAll(html, "svg").filter((n) => !n.attrs.get("class")?.includes("tree-guide-link-icon")).length, 0, "no cue glyphs remain");
+  assert.equal(queryHtmlAll(html, ".tree-guide-cue img").length + queryHtmlAll(html, ".tree-guide-cue svg").length, 0, "cues are text only");
+  const credits = queryHtmlAll(html, "details.tree-guide-credits");
+  assert.equal(credits.length, 1);
+  assert.equal(credits[0].attrs.has("open"), false, "credits are closed by default");
+  const text = htmlNodeText(credits[0]);
+  assert.ok(text.startsWith("Photo credits"));
+  assert.match(text, /\u201cOak tree Quercus robur bark at High Beach, Essex, England\u201d by Acabashi \(\s*CC BY-SA 4\.0\s*\), from Wikimedia Commons, cropped and resized\./);
+  assert.match(text, /Each photo stays under its own licence\./);
+  const links = queryHtmlAll(html, ".tree-guide-credits a");
+  assert.equal(links.length, 4, "title and licence for each photo");
+  assert.ok(links.some((a) => a.attrs.get("href") === "https://creativecommons.org/licenses/by-sa/4.0/"));
   for (const a of links) {
     assert.equal(a.attrs.get("target"), "_blank");
     assert.match(a.attrs.get("rel"), /noopener/);
-    assert.match(a.attrs.get("aria-label"), /photo credit \(opens in a new tab\)$/);
+    assert.match(a.attrs.get("aria-label"), /\(opens in a new tab\)$/);
   }
 });
 

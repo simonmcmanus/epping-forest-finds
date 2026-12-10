@@ -90,12 +90,8 @@ const DATA_SHELL = [
   "./data/local-environment-buildings.geojson",
 ];
 
-// Additional data files — cached opportunistically; individual failures do not break install
-const DATA_CACHE_OPPORTUNISTIC = [
-  // Large GeoJSON data
-  "./data/local-roads.geojson",
-
-  // Species guide photos (js/tree-guide.js)
+// Species guide photos (js/tree-guide.js), 14 small WebP files. Kept ahead of the large GeoJSON in every sync order.
+const GUIDE_PHOTO_URLS = [
   "./data/trees/guide/beech-bark.webp",
   "./data/trees/guide/beech-leaf.webp",
   "./data/trees/guide/oak-bark.webp",
@@ -110,6 +106,15 @@ const DATA_CACHE_OPPORTUNISTIC = [
   "./data/trees/guide/field-maple-leaf.webp",
   "./data/trees/guide/ash-bark.webp",
   "./data/trees/guide/ash-leaf.webp",
+];
+
+// Additional data files — cached opportunistically; individual failures do not break install
+const DATA_CACHE_OPPORTUNISTIC = [
+  // Species guide photos first: tiny, and the sync below works through this list in order
+  ...GUIDE_PHOTO_URLS,
+
+  // Large GeoJSON data
+  "./data/local-roads.geojson",
 
   // Tree data chunks
   "./data/trees/chunk-lat0_lon0.json",
@@ -255,7 +260,7 @@ const DATA_CACHE_OPPORTUNISTIC = [
 // A forced refresh must be able to repair a partially populated data cache as well as
 // revalidate the entries it already has. Keep this derived list next to the two source lists so
 // adding a new offline asset cannot make the refresh path forget to download it.
-const ALL_DATA_URLS = [...new Set([...DATA_SHELL, ...DATA_CACHE_OPPORTUNISTIC])];
+const ALL_DATA_URLS = [...new Set([...GUIDE_PHOTO_URLS, ...DATA_SHELL, ...DATA_CACHE_OPPORTUNISTIC])];
 
 // Helper: determine if a path is app code vs data
 // The map application's own navigable URLs -- its five screen paths, each a pretty URL

@@ -17,6 +17,10 @@ async function openTree(page, hashKey) {
   await expect(page.locator("#inspectorBody .tree-detail")).toBeVisible();
 }
 
+async function waitForGuidePhotos(guide) {
+  await expect.poll(() => guide.locator("img").evaluateAll((imgs) => imgs.length > 0 && imgs.every((img) => /** @type {HTMLImageElement} */ (img).complete && /** @type {HTMLImageElement} */ (img).naturalWidth > 0))).toBe(true);
+}
+
 async function expandGuide(guide) {
   await guide.locator("> summary").click();
   await expect(guide).toHaveJSProperty("open", true);
@@ -66,23 +70,56 @@ test.describe("How to identify card", () => {
     await expect(guide.getByText("elephant-skin")).toBeHidden();
   });
 
-  test("the open card shows loaded bark and leaf photos and credits the photographers", async ({ page }) => {
+  test("the open card shows a loaded bark and leaf photo strip, credits under a closed disclosure and compact link chips", async ({ page }) => {
     await openTree(page, BEECH);
     const guide = page.locator(".tree-detail .tree-guide");
-    await expect(guide.locator("img")).toHaveCount(2);
     await expandGuide(guide);
+    await waitForGuidePhotos(guide);
+    const strip = guide.locator(".tree-guide-photos");
+    await expect(strip).toBeInViewport();
     for (const alt of ["Common Beech bark", "Common Beech leaf"]) {
       const photo = guide.getByRole("img", { name: alt });
-      await photo.scrollIntoViewIfNeeded();
       await expect(photo).toBeVisible();
-      await expect.poll(() => photo.evaluate((img) => /** @type {HTMLImageElement} */ (img).naturalWidth)).toBeGreaterThan(0);
+      const box = await photo.boundingBox();
+      expect(Math.abs((box?.width ?? 0) / (box?.height ?? 1) - 4 / 3), "4:3 photo").toBeLessThan(0.05);
     }
-    const credit = guide.locator(".tree-guide-credit");
-    await expect(credit).toContainText("Cropped and resized");
-    const rosser = credit.getByRole("link", { name: "Rosser1954, photo credit (opens in a new tab)" });
-    await expect(rosser).toHaveAttribute("href", /^https:\/\/commons\.wikimedia\.org\/wiki\/File:/);
-    await expect(rosser).toHaveAttribute("target", "_blank");
-    await expect(rosser).toHaveAttribute("rel", /noopener/);
+    await expect(guide.locator(".tree-guide-cue img, .tree-guide-cue svg")).toHaveCount(0);
+    const credits = guide.locator("details.tree-guide-credits");
+    await expect(credits).toHaveJSProperty("open", false);
+    await expect(credits.locator("> summary")).toHaveText("Photo credits");
+    await expect(credits.locator("> summary")).toBeInViewport();
+    await expect(credits.getByRole("link")).toHaveCount(0);
+    await credits.locator("> summary").click();
+    await expect(credits).toHaveJSProperty("open", true);
+    await expect(credits).toContainText("\u201cOld tree bark patterns, Beech (Fagus sylvatica), Anderson's Mount, Stewarton\u201d by Rosser1954");
+    await expect(credits).toContainText("from Wikimedia Commons, cropped and resized");
+    await expect(credits).toContainText("Each photo stays under its own licence");
+    const title = credits.getByRole("link", { name: /Old tree bark patterns.*photo credit \(opens in a new tab\)/ });
+    await expect(title).toHaveAttribute("href", /^https:\/\/commons\.wikimedia\.org\/wiki\/File:/);
+    await expect(title).toHaveAttribute("target", "_blank");
+    await expect(title).toHaveAttribute("rel", /noopener/);
+    const licence = credits.getByRole("link", { name: "CC BY-SA 4.0 licence (opens in a new tab)" });
+    await expect(licence).toHaveAttribute("href", "https://creativecommons.org/licenses/by-sa/4.0/");
+    await expect(licence).toHaveAttribute("rel", /noopener/);
+    // The outbound chips can be scrolled into view.
+    const chip = guide.getByRole("link", { name: /Woodland Trust: Beech/ });
+    await chip.scrollIntoViewIfNeeded();
+    await expect(chip).toBeInViewport();
+  });
+
+  test("photos that cannot load leave no broken image: the strip and credits hide and the text cues stay", async ({ page }) => {
+    await page.route("**/*.webp", (route) => route.abort("failed"));
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await expandGuide(guide);
+    await expect(guide.locator(".tree-guide-photos")).toBeHidden();
+    await expect(guide.locator(".tree-guide-photo-fig")).toHaveCount(2);
+    await expect(guide.locator(".tree-guide-photo-fig:visible")).toHaveCount(0);
+    await expect(guide.locator("details.tree-guide-credits")).toBeHidden();
+    await expect(guide).toContainText("elephant-skin");
+    await expect(guide.getByRole("link", { name: /Woodland Trust: Beech/ })).toBeVisible();
+    const noPageErrors = await page.evaluate(() => document.querySelectorAll(".tree-guide-photo-fig:not([hidden])").length);
+    expect(noPageErrors).toBe(0);
   });
 
   test("the summary toggles from the keyboard", async ({ page }) => {
@@ -164,9 +201,40 @@ test.describe("How to identify card", () => {
     await openTree(page, BEECH);
     const guide = page.locator(".tree-detail .tree-guide");
     await expandGuide(guide);
+    await waitForGuidePhotos(guide);
     await guide.scrollIntoViewIfNeeded();
+    await expect(guide.locator(".tree-guide-photos")).toBeInViewport();
+    await expect(guide.locator(".tree-guide-credits > summary")).toBeInViewport();
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("tree-detail-how-to-identify-expanded.png", { fullPage: false });
+  });
+
+  test("snapshot: tree detail, how to identify card, photo credits open", async ({ page }) => {
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await expandGuide(guide);
+    await waitForGuidePhotos(guide);
+    const credits = guide.locator("details.tree-guide-credits");
+    await credits.locator("> summary").click();
+    await expect(credits).toHaveJSProperty("open", true);
+    await credits.scrollIntoViewIfNeeded();
+    await expect(credits.getByText("Each photo stays under its own licence")).toBeInViewport();
+    await expect(credits.getByRole("link", { name: /Old tree bark patterns/ })).toBeInViewport();
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("tree-detail-how-to-identify-credits.png", { fullPage: false });
+  });
+
+  test("snapshot: tree detail, how to identify card, photos unavailable", async ({ page }) => {
+    await page.route("**/*.webp", (route) => route.abort("failed"));
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await expandGuide(guide);
+    await expect(guide.locator(".tree-guide-photos")).toBeHidden();
+    await guide.scrollIntoViewIfNeeded();
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("tree-detail-how-to-identify-photos-unavailable.png", { fullPage: false });
   });
 });
