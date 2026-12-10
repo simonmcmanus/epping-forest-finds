@@ -43,12 +43,19 @@ const easeInOutCubic = (p) => (p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2
  * a starved headless page cannot skip the slide: every frame of it is sampled, whatever the real frame rate.
  * Returns each frame's progress along the origin's whole trip (0 = where it was drawn, 1 = landed).
  */
-async function sampleProgress(page, run) {
-  const points = await page.evaluate((runSrc) => {
+async function sampleProgress(page, run, prepare = null) {
+  const points = await page.evaluate(([runSrc, prepareSrc]) => {
     const realNow = performance.now.bind(performance);
     let virtual = realNow();
     performance.now = () => virtual;
     try {
+      // Optional lead-in on the same held clock; advance(ms) steps it one simulated frame at a time.
+      if (prepareSrc) {
+        const advance = (ms) => {
+          for (let t = 0; t < ms; t += 16) { _nearbyRenderOriginCache = undefined; cameraOriginPoint(); virtual += 16; }
+        };
+        (0, eval)(`(${prepareSrc})`)(advance);
+      }
       const before = { ...cameraOriginPoint() };
       (0, eval)(`(${runSrc})`)();
       const out = [];
@@ -63,7 +70,7 @@ async function sampleProgress(page, run) {
     } finally {
       performance.now = realNow;
     }
-  }, run.toString());
+  }, [run.toString(), prepare ? prepare.toString() : null]);
   const dist = (a, b) => Math.hypot(b.x - a.x, b.y - a.y);
   const last = points.out[points.out.length - 1];
   const trip = dist(points.before, last);
@@ -97,6 +104,15 @@ const TRIGGERS = {
   } },
 };
 
+const GROUP_TAP = () => {
+  const u = state.userLocation.point;
+  const group = buildMapMarkers(buildNearbyIconLookup(), worldToScreen).filter((c) => c.items.length >= 2)
+    .sort((a, b) => Math.hypot(b.worldPt.x - u.x, b.worldPt.y - u.y) - Math.hypot(a.worldPt.x - u.x, a.worldPt.y - u.y))[0];
+  if (!group) throw new Error("no group in the Nearby set");
+  window.findClusterHit = () => group;
+  handleMapClick({ clientX: 10, clientY: 10 });
+};
+
 test.describe("Leaving a selection eases the camera pivot (heading-up, tilted)", () => {
   for (const [name, { run }] of Object.entries(TRIGGERS)) {
     test(`${name} moves the pivot in one ease, never in a flip, restart or double ease`, async ({ page }) => {
@@ -115,4 +131,35 @@ test.describe("Leaving a selection eases the camera pivot (heading-up, tilted)",
       }
     });
   }
+
+  test("tapping a group badge mid Nearby slide with a place selected slides on from where the origin was drawn", async ({ page }) => {
+    await setup(page, "/nearby");
+    await page.evaluate(() => {
+      state.compassHeading = 90;
+      state.compassHeadingTarget = 90;
+      state.renderedNavigationHeading = 90;
+      state.compassLastEventAt = performance.now();
+      state.map3dEnabled = true;
+      state.tiltBetaTarget = 50;
+      state.tiltBetaSmoothed = 50;
+    });
+    await waitForFrames(page, 30);
+    const { tripPx, frames } = await sampleProgress(page, GROUP_TAP, (advance) => {
+      // A Nearby slide starts, a place is opened part-way through it, then the tap lands while it is still moving.
+      setNearbyAnchor(51.6735, 0.0, projectLonLat(0.0, 51.6735), null);
+      advance(96);
+      navigateInApp("/find/onest/");
+      if (state.selected?.type !== "landmark") throw new Error("place not selected synchronously");
+      advance(64);
+    });
+    expect(tripPx, "the origin has somewhere to go").toBeGreaterThan(100);
+    const steepestStep = (3 * FRAME_MS) / SLIDE_MS;
+    const trace = frames.slice(0, 40).map((f) => `${f.t}ms:${f.progress.toFixed(2)}`).join(" ");
+    expect(frames[0].progress, `starts at the origin as drawn at tap time (${trace})`).toBeLessThan(0.05);
+    for (let i = 1; i < frames.length; i += 1) {
+      const step = frames[i].progress - frames[i - 1].progress;
+      expect(step, `never moves backwards at ${frames[i].t}ms (${trace})`).toBeGreaterThanOrEqual(-0.01);
+      expect(step, `no frame jumps more than the ease allows at ${frames[i].t}ms (${trace})`).toBeLessThan(steepestStep + 0.04);
+    }
+  });
 });

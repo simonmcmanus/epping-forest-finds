@@ -2018,7 +2018,7 @@ function focusNearbyOnClusterGroup(cluster, { capturedOrigin = null } = {}) {
   // set reveals once after the last leg lands (markerGroupingPaused).
   // A selection cleared just before (by the caller or the branch above) slides from where the origin was drawn
   // then, which is not what is read now: the clear dropped any in-flight Nearby slide.
-  startNearbyOriginTransition(capturedOrigin || drawnOrigin, drawnPivot);
+  startNearbyOriginTransition(capturedOrigin || drawnOrigin, capturedOrigin ? capturedOrigin.pivot : drawnPivot);
   state.nearbyAnchor = { latitude: center.latitude, longitude: center.longitude, point: centerPoint };
   state.walkingDistanceMinutes = targetMinutes;
   state.outOfRadiusRevealFilters = [];
@@ -3900,10 +3900,13 @@ function clearSelectionForNearbyIfSelected() {
     clearSelectionClusterRecord();
     return null;
   }
+  // The 3D pivot is read with the origin, before the clear drops any in-flight Nearby slide.
+  const pivot = tiltRampedAnchor(false);
   clearSelectionForNearby();
   const captured = state.cameraOriginTransition;
   state.cameraOriginTransition = null;
-  return captured ? { x: captured.fromX, y: captured.fromY } : (nearbyRenderOriginPoint() || null);
+  const origin = captured ? { x: captured.fromX, y: captured.fromY } : (nearbyRenderOriginPoint() || null);
+  return origin ? { ...origin, pivot } : null;
 }
 
 function clearSelectionForNearby() {
