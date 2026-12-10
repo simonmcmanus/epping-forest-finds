@@ -830,6 +830,36 @@ test.describe("A radius gesture from a survey fit on Settings follows the ring a
     return state.viewport.scale;
   });
 
+  // What the camera is aiming at, read directly rather than inferred from sampled frames. Every un-animated fit the
+  // app solves while the gesture runs (the gesture's own steps and whatever refits follow its last input) is
+  // recorded with the ring-only fit for the same radius solved right beside it, and the camera is put back before
+  // anything blends towards it. A fit that re-takes the survey (the ring plus the far match) is a different scale
+  // from the ring's (half of it here), so this fails whenever a step aims at the survey, however the frames landed.
+  const watchFitTargets = (page) => page.evaluate(() => {
+    window.__fits = [];
+    window.__gestureInputDone = false;
+    const original = window.ensureOverviewTargetsVisible;
+    window.ensureOverviewTargetsVisible = function (options) {
+      const outcome = original.apply(this, arguments);
+      if (options && options.force && !options.animate) {
+        const aimed = state.viewport.scale;
+        const held = { ...state.viewport };
+        original.call(this, { animate: false, force: true, ringOnly: true });
+        const ring = state.viewport.scale;
+        Object.assign(state.viewport, held);
+        window.__fits.push({ aimed, ring, afterInput: window.__gestureInputDone });
+      }
+      return outcome;
+    };
+  });
+  async function expectCameraAimedOnTheRing(page) {
+    const fits = await page.evaluate(() => window.__fits);
+    expect(fits.some((fit) => fit.afterInput), "a fit must still be solved after the gesture's last input").toBe(true);
+    for (const fit of fits) {
+      expect(Math.abs(fit.aimed / fit.ring - 1), `fit aimed at ${fit.aimed}, the ring's fit is ${fit.ring}`).toBeLessThan(1e-6);
+    }
+  }
+
   // The pinch follows the ring exactly (no dip at all while the radius shrinks). The wheel's own easing wobbles by
   // up to ~0.06% frame to frame on a headless runner, so it is allowed 0.2%: far below a step back to the survey fit.
   // The entry blend is one step per frame, so after the gesture the camera is at rest only once the scale has held
@@ -852,6 +882,7 @@ test.describe("A radius gesture from a survey fit on Settings follows the ring a
     await openSettingsWithFarFilter(page);
     const start = await readZoom(page);
     await startSampling(page);
+    await watchFitTargets(page);
     await touchCanvas(page, "down", { startHalfGap: 40 });
     // Fingers spreading steadily, one step per animation frame paced in the page itself: a round trip per step
     // can take longer than the gap after which a pause counts as a new gesture on a slow phone emulation.
@@ -868,7 +899,7 @@ test.describe("A radius gesture from a survey fit on Settings follows the ring a
         fire(1001, cx - gap);
         fire(1002, cx + gap);
         if (gap < 160) requestAnimationFrame(step);
-        else resolve();
+        else { window.__gestureInputDone = true; resolve(); }
       };
       step();
     }));
@@ -878,6 +909,7 @@ test.describe("A radius gesture from a survey fit on Settings follows the ring a
     await waitForCameraIdle(page);
     await waitForUiToSettle(page);
     const scales = await stopSampling(page);
+    await expectCameraAimedOnTheRing(page);
     expectOneDirection(scales);
     await waitForScaleAtRest(page);
     const settled = await readZoom(page);
@@ -888,6 +920,7 @@ test.describe("A radius gesture from a survey fit on Settings follows the ring a
     await openSettingsWithFarFilter(page);
     const start = await readZoom(page);
     await startSampling(page);
+    await watchFitTargets(page);
     // One notch per animation frame, paced in the page itself (no round trip between notches), so the notches stay
     // one gesture; the frames after the last one are the blend carrying on alone.
     await page.evaluate(() => new Promise((resolve) => {
@@ -899,7 +932,7 @@ test.describe("A radius gesture from a survey fit on Settings follows the ring a
           deltaY: -40, deltaMode: 0, clientX: rect.left + rect.width / 2, clientY: rect.top + 120, bubbles: true, cancelable: true,
         }));
         if (count < 6) requestAnimationFrame(notch);
-        else resolve();
+        else { window.__gestureInputDone = true; resolve(); }
       };
       notch();
     }));
@@ -908,6 +941,7 @@ test.describe("A radius gesture from a survey fit on Settings follows the ring a
     await waitForCameraIdle(page);
     await waitForUiToSettle(page);
     const scales = await stopSampling(page);
+    await expectCameraAimedOnTheRing(page);
     expectOneDirection(scales, 0.002);
     await waitForScaleAtRest(page);
     const settled = await readZoom(page);
