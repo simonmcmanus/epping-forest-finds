@@ -21489,7 +21489,7 @@ test("the forest outline lies within the reach used for a fix before the outline
     `the furthest outline point is ${Math.round(furthest)} m from High Beach, so the reach constant must cover it`);
 });
 
-test("far from the forest the map still turns with the compass for a selected place, pivoting on High Beach", () => {
+test("far from the forest a selected place is only focused: the map stays north-up and frames just the place", () => {
   resetData(app);
   useSmallForest(app);
   const place = { name: "Pub", categoryLabel: "Pub", ...makePoint(app, 51.6676, 0.0375) };
@@ -21497,11 +21497,11 @@ test("far from the forest the map still turns with the compass for a selected pl
   withRealFix(app, 51.508, -0.1281);
   app.state.compassHeading = 60;
   try {
-    assert.equal(app.selectedNavigationHeadingUpActive(), true, "a heading turns the view even with no directions offered");
-    assert.equal(app.navigationOriginPoint(), app.highBeachStandIn().point, "the view pivots on High Beach, not on the real fix");
-    assert.equal(app.currentNavigationMapRotationDegrees(), -60, "the map rotates with the heading");
+    assert.equal(app.selectedNavigationHeadingUpActive(), false, "a heading does not turn the view when far away");
+    assert.equal(app.currentNavigationMapRotationDegrees(), 0, "the map stays north-up");
     const targets = app.selectedNavigationTargetPoints();
-    assert.ok(targets.some((point) => point === app.highBeachStandIn().point), "High Beach stays in the framing with the place");
+    assert.equal(targets.length, 1, "only the place is framed");
+    assert.ok(!targets.some((point) => point === app.highBeachStandIn().point), "High Beach is not framed with it");
   } finally {
     app.state.compassHeading = null;
     app.state.selected = null;

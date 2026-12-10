@@ -427,7 +427,7 @@ test.describe("Location and GPS — happy path", () => {
       await expect(page.locator("#compassArrow, .title-compass-arrow").first()).toBeHidden();
     });
 
-    test("with a place selected, a turn of the compass still turns the map, about High Beach", async ({ page }) => {
+    test("with a far place selected, a steady compass heading does not turn the map and the place stays centred", async ({ page }) => {
       await page.goto("/nearby#tree=11383");
       await page.waitForFunction(() => state.selected && state.selected.type === "tree");
       // Steady readings, as a phone reports them while held still. Chrome reports the heading as
@@ -438,9 +438,18 @@ test.describe("Location and GPS — happy path", () => {
           await new Promise((resolve) => setTimeout(resolve, 30));
         }
       });
-      await expect.poll(() => page.evaluate(() => headingUpActive())).toBe(true);
-      await expect.poll(() => page.evaluate(() => Math.round(currentNavigationMapRotationDegrees()))).toBe(-60);
-      expect(await page.evaluate(() => navigationOriginPoint() === highBeachStandIn().point)).toBe(true);
+      await page.waitForTimeout(500);
+      expect(await page.evaluate(() => headingUpActive())).toBe(false);
+      expect(await page.evaluate(() => Math.round(currentNavigationMapRotationDegrees()))).toBe(0);
+      // Focus on the place only: it is the one point framed, so High Beach is not pulled into view.
+      expect(await page.evaluate(() => selectedNavigationTargetPoints().length)).toBe(1);
+      const offset = await page.evaluate(() => {
+        const p = state.selected && selectedCompassTarget().point;
+        const s = worldToScreen(p);
+        const r = bestVisibleCanvasRect();
+        return Math.hypot(s.x - (r.x + r.width / 2), s.y - (r.y + r.height / 2)) / Math.min(r.width, r.height);
+      });
+      expect(offset, "the selected place sits near the centre of the visible map").toBeLessThan(0.2);
     });
 
     test("a place page shows the place but no walking distance or compass arrow", async ({ page }) => {

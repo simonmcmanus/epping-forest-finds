@@ -4910,12 +4910,12 @@ const HEADING_UP_SCALE_EASE_OUT_RATE = 9;
 // existing scale fit already is one.
 const HEADING_UP_ANCHOR_HOLD_RATIO = 0.12; // deadband, as a fraction of the focus rect's height
 
-// Far from the forest the map still turns with the compass for a selected place, pivoting on the
-// High Beach stand-in (navigationOriginPoint) rather than the real fix. No directions are offered
-// there (canGuideToPlaces), so this only rotates the view.
+// Far from the forest a selected place is only focused (centred, north-up): no directions are
+// offered there (canGuideToPlaces) and the map does not turn with the compass.
 function selectedNavigationHeadingUpActive() {
   return Boolean(
     state.userLocation
+    && !isFarFromForest()
     && selectedCompassTarget()
     && Number.isFinite(state.compassHeading)
   );
@@ -5581,9 +5581,8 @@ function selectedNavigationTargetPoints() {
     return target.segments.flat();
   }
   if (!target.point) return [];
-  // Far from the forest there is no walk to frame, but the High Beach stand-in the view pivots on
-  // must stay in the fit with the place, or the rotated view would not show where it is turning about.
-  if (isFarFromForest()) return [navigationOriginPoint(), target.point];
+  // Far from the forest there is no walk to frame: the place alone is the fit.
+  if (isFarFromForest()) return [target.point];
   // Frame the whole walk, not just its far end. This is the fit used by
   // maxHeadingUpNavigationScale (and the bearing behind headingUpAnchorFraction) in
   // heading-up navigation -- the mode in use outdoors whenever the compass is live -- and
