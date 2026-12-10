@@ -604,6 +604,67 @@ test.describe("the marketing homepage", () => {
     await expect(page.locator("#signup")).toHaveScreenshot("homepage-signup-confirmation.png");
   });
 
+  // The message under the sign-up button for each answer the form can give before the confirmation. The
+  // signup card is captured with the cursor and any caret hidden, so the shot does not move.
+  async function signupMessageShot(page, name) {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect.poll(() => page.locator("#signup").evaluate(el => el.getAnimations({ subtree: true }).filter(a => a.playState === "running" || a.pending).length)).toBe(0);
+    await expect(page.locator("#signup")).toHaveScreenshot(name, { caret: "hide" });
+  }
+
+  test("snapshot: homepage sign-up, empty email", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Email me updates" }).click();
+    await expect(page.locator("#formMsg")).toHaveText("Please enter your email address.");
+    await signupMessageShot(page, "homepage-signup-empty-email.png");
+  });
+
+  test("snapshot: homepage sign-up, invalid email", async ({ page }) => {
+    await page.goto("/");
+    await page.fill("#email", "not-an-email");
+    await page.getByRole("button", { name: "Email me updates" }).click();
+    await expect(page.locator("#formMsg")).toHaveText("Please enter a valid email address.");
+    await signupMessageShot(page, "homepage-signup-invalid-email.png");
+  });
+
+  test("snapshot: homepage sign-up, sending", async ({ page }) => {
+    let release;
+    const held = new Promise(resolve => { release = resolve; });
+    await page.route("**/api/subscribe", async route => {
+      await held;
+      await route.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true}' });
+    });
+    try {
+      await page.goto("/");
+      await page.fill("#email", "walker@example.com");
+      await page.getByRole("button", { name: "Email me updates" }).click();
+      await expect(page.locator("#formMsg")).toHaveText("Sending…");
+      await expect(page.locator("#signupForm")).toHaveAttribute("aria-busy", "true");
+      await signupMessageShot(page, "homepage-signup-sending.png");
+    } finally {
+      release();
+    }
+  });
+
+  test("snapshot: homepage sign-up, server error", async ({ page }) => {
+    await page.route("**/api/subscribe", route => route.fulfill({ status: 500, contentType: "application/json", body: '{"error":"Something went wrong. Please try again."}' }));
+    await page.goto("/");
+    await page.fill("#email", "walker@example.com");
+    await page.getByRole("button", { name: "Email me updates" }).click();
+    await expect(page.locator("#formMsg")).toHaveText("Something went wrong. Please try again.");
+    await expect(page.locator("#signupForm")).not.toHaveAttribute("aria-busy", "true");
+    await signupMessageShot(page, "homepage-signup-server-error.png");
+  });
+
+  test("snapshot: homepage sign-up, network error", async ({ page }) => {
+    await page.route("**/api/subscribe", route => route.abort("failed"));
+    await page.goto("/");
+    await page.fill("#email", "walker@example.com");
+    await page.getByRole("button", { name: "Email me updates" }).click();
+    await expect(page.locator("#formMsg")).toHaveText("Couldn't reach the server. Please try again.");
+    await signupMessageShot(page, "homepage-signup-network-error.png");
+  });
+
   for (const reducedMotion of ["reduce", "no-preference"]) {
     test(`replaces the signup form with a focused "You’re on the list" confirmation (motion: ${reducedMotion})`, async ({ page }) => {
       await page.emulateMedia({ reducedMotion });
