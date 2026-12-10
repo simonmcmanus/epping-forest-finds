@@ -82,7 +82,7 @@ function stripJpegMetadata(bytes) {
     if (marker === 0xe1 && !orientation) orientation = exifOrientation(bytes.subarray(pos + 4, pos + 2 + length));
     if (marker !== 0xe1 && marker !== 0xed) {
       parts.push(bytes.subarray(pos, pos + 2 + length));
-      if (marker === 0xe0 && parts.length === 2) orientationAt = 2; // after a leading JFIF segment
+      if (marker === 0xe0 && bytes.toString("latin1", pos + 4, pos + 9) === "JFIF\0") orientationAt = parts.length; // right after JFIF, wherever it sits
     }
     pos += 2 + length;
   }

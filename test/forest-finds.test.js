@@ -18785,6 +18785,36 @@ test("a retry after a failed issue edit still lists the issue instead of losing 
   assert.deepEqual(retry.issues.redacted, [41]);
 });
 
+test("a retry without an issue editor, after the snapshot rebuild failed once, still lists the issues as pending", async () => {
+  const store = await deletionFixture();
+  let failOnce = true;
+  const flaky = { ...store, get: store.get, list: store.list, delete: store.delete,
+    put: async (key, v) => { if (failOnce && key === "computed") { failOnce = false; throw new Error("blobs hiccup"); } return store.put(key, v); } };
+  await assert.rejects(communityDelete.deleteCommunityData(flaky, { deviceId: "phone-device-a1", includeAccount: true }), /blobs hiccup/);
+  const retry = await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1", includeAccount: true });
+  assert.deepEqual(retry.issues.pending.sort(), [41, 42], "the issue numbers survive the failed rebuild");
+  assert.deepEqual(keysWith(store, "mine/"), ["mine/other-device-b1"]);
+});
+
+test("an account deletion whose redaction failed on another device keeps that device reachable, and a retry from the requesting device finishes it", async () => {
+  const store = await deletionFixture();
+  let broken = true;
+  const editor = async (number) => { if (broken && number === 42) throw new Error("github down"); };
+  const first = await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1", includeAccount: true, github: editor, redactIssues: true });
+  assert.deepEqual(first.issues.failed, [42]);
+  assert.equal(first.complete, false, "the response does not claim it is finished");
+  assert.deepEqual(first.retained, ["laptop-device-a2"]);
+  assert.ok(store.data.has("mine/laptop-device-a2"), "the unredacted device keeps its issue index");
+  broken = false;
+  const retry = await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1", includeAccount: true, github: editor, redactIssues: true });
+  assert.equal(retry.devices, 2, "the requesting device still reaches the other device");
+  assert.deepEqual(retry.issues.redacted, [42]);
+  assert.equal(retry.complete, true);
+  assert.deepEqual(keysWith(store, "mine/"), ["mine/other-device-b1"]);
+  assert.deepEqual(keysWith(store, "devicelink/"), []);
+  assert.deepEqual(keysWith(store, "accountdevices/"), []);
+});
+
 test("public issues are redacted and closed only when an editor is supplied and asked for, and a failure is reported not hidden", async () => {
   const edits = [];
   const editor = async (number, changes) => { if (number === 42) throw new Error("boom"); edits.push({ number, changes }); };
@@ -21783,11 +21813,6 @@ test("E2E specs pin no literal computed colour or length outside the focus-ring 
   assert.deepEqual(offenders, [], `literal computed CSS in E2E specs:\n${offenders.join("\n")}`);
 });
 
-runRegisteredTests().catch((error) => {
-  console.error(error);
-  process.exitCode = 1;
-});
-
 // A JPEG with EXIF (little-endian) holding Orientation plus a GPS pointer, an Artist tag and a GPS IFD.
 function jpegWithExif(orientation, { malformed = false } = {}) {
   const tiff = Buffer.alloc(80);
@@ -21809,17 +21834,27 @@ test("a stored report photo stays upright: orientation is kept, location and oth
   const text = out.toString("latin1");
   assert.ok(text.includes("Exif"), "an EXIF segment remains for the orientation");
   assert.ok(!text.includes("Bob"), "no other tag survives");
-  // exactly one IFD0 entry, the Orientation, with value 6; no GPS pointer
-  const at = out.indexOf(Buffer.from("Exif\0\0"));
-  const tiff = out.subarray(at + 6);
-  const be = tiff.toString("latin1", 0, 2) === "MM";
-  const u16 = (o) => (be ? tiff.readUInt16BE(o) : tiff.readUInt16LE(o));
-  const ifd = be ? tiff.readUInt32BE(4) : tiff.readUInt32LE(4);
-  assert.equal(u16(ifd), 1);
-  assert.equal(u16(ifd + 2), 0x0112);
-  assert.equal(u16(ifd + 10), 6);
+  // The whole kept segment, spelled out byte by byte: big-endian TIFF, one IFD0 entry (Orientation = 6), no next IFD.
+  const expected = Buffer.from("ffe1" + "0022" + "457869660000" + "4d4d" + "002a" + "00000008" + "0001" + "0112" + "0003" + "00000001" + "00060000" + "00000000", "hex");
+  assert.equal(expected.length, 36);
+  const at = out.indexOf(Buffer.from([0xff, 0xe1]));
+  assert.equal(out.subarray(at, at + 36).toString("hex"), expected.toString("hex"));
+  assert.equal(out.indexOf(Buffer.from([0xff, 0xe1]), at + 2), -1, "only one EXIF segment");
   assert.equal(out.subarray(0, 2).toString("hex"), "ffd8");
   assert.ok(out.includes(Buffer.from([0xff, 0xda])) && out.includes(Buffer.from([1, 2, 3])), "the picture data is intact");
+});
+
+test("the kept orientation goes right after the JFIF segment even when JFIF is not the first segment", () => {
+  const { stripJpegMetadata } = require("../netlify/functions/lib/report-photo");
+  const src = jpegWithExif(6);
+  const jfif = src.subarray(2, 20);
+  const com = Buffer.from([0xff, 0xfe, 0, 4, 0x68, 0x69]);
+  const rest = src.subarray(20);
+  const out = stripJpegMetadata(Buffer.concat([src.subarray(0, 2), com, jfif, rest]));
+  const exifAt = out.indexOf(Buffer.from([0xff, 0xe1]));
+  const jfifAt = out.indexOf(Buffer.from([0xff, 0xe0]));
+  assert.equal(exifAt, jfifAt + 18, "EXIF directly follows JFIF");
+  assert.ok(out.indexOf(Buffer.from([0xff, 0xfe])) < jfifAt, "the other leading segment is kept in place");
 });
 
 test("a photo with no rotation or no EXIF comes out with no EXIF at all, and malformed EXIF is stripped without error", () => {
@@ -21829,4 +21864,9 @@ test("a photo with no rotation or no EXIF comes out with no EXIF at all, and mal
   assert.doesNotThrow(() => { out = stripJpegMetadata(jpegWithExif(6, { malformed: true })); });
   assert.ok(!out.includes(Buffer.from("Exif")));
   assert.ok(out.includes(Buffer.from([0xff, 0xda])));
+});
+
+runRegisteredTests().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
 });
