@@ -10253,6 +10253,18 @@ test("local dev server flags sw.js with self.__DEV__ without touching the produc
   );
 });
 
+test("service worker serves network-first on a Netlify deploy preview and stays cache-first on production hosts", () => {
+  // A preview is rebuilt on every push but the cache version only bumps on main, so a cache-first worker would keep
+  // serving the previous push's CSS and JS. Evaluate the top of the real sw.js against each hostname.
+  const original = fs.readFileSync(path.join(__dirname, "..", "sw.js"), "utf8");
+  const head = original.slice(0, original.indexOf("importScripts("));
+  const isDev = (hostname) => vm.runInContext(`${head}\nIS_DEV`, vm.createContext({ self: { location: { hostname } } }));
+  assert.equal(isDev("deploy-preview-965--epping-forest-finds.netlify.app"), true, "a deploy preview must be network-first");
+  for (const hostname of ["eppingforestfinds.com", "www.eppingforestfinds.com", "epping-forest-finds.netlify.app", "main--epping-forest-finds.netlify.app", "deploy-preview-1.example.com", "evil-deploy-preview-1.netlify.app", "localhost"]) {
+    assert.equal(isDev(hostname), false, `${hostname} must stay cache-first`);
+  }
+});
+
 test("the local server can explicitly opt browser tests back into the service worker", () => {
   const { _private } = require("../server.js");
   const source = "function setupPwa() {}";

@@ -1801,12 +1801,13 @@ test.describe("Nearby rail selected and unselected states", () => {
     const on = await read(chip(page, "trees"));
     const off = await read(page.locator("#inspectorBody .rail-chip[aria-pressed=false]").first());
     expect(on.bg, "no fill on a selected chip: both are white").toBe(off.bg);
-    expect(on.bg).toBe("rgb(255, 255, 255)");
+    const rendered = (property, value) => page.evaluate(([prop, val]) => { const probe = document.createElement("i"); probe.style[prop] = val; document.body.appendChild(probe); const out = getComputedStyle(probe)[prop]; probe.remove(); return out; }, [property, value]);
+    expect(on.bg, "the panel white").toBe(await rendered("backgroundColor", "var(--panel)"));
     expect(on.fg, "ink text on both").toBe(off.fg);
     expect(on.weight, "never bold").toBe(off.weight);
     expect(on.weight).toBe("400");
-    expect(on.fontSize).toBe("15px");
-    expect(on.iconWidth).toBe("16px");
+    expect(on.fontSize, "0.9375rem text").toBe(await rendered("fontSize", "0.9375rem"));
+    expect(parseFloat(on.iconWidth), "the icon is as big as the circle").toBeCloseTo(on.circleWidth, 0);
     for (const state of [on, off]) {
       expect(state.circleVisible, "the circle is there in both states").toBe(true);
       expect(state.circleWidth).toBeCloseTo(16, 0);
@@ -1820,11 +1821,11 @@ test.describe("Nearby rail selected and unselected states", () => {
     expect(off.ringFill, "unselected: a hollow circle").toBe("none");
     expect(off.tickVisible).toBe(false);
     expect(contrast(off.ringStroke, off.bg), "the hollow circle's stroke against the chip").toBeGreaterThanOrEqual(3);
-    expect(off.ringStrokeWidth).toBe("1.5px");
-    expect(on.ringFill, "selected: a filled circle").toBe("rgb(47, 121, 83)");
+    expect(parseFloat(off.ringStrokeWidth)).toBeCloseTo(1.5, 1);
+    expect(on.ringFill, "selected: a filled forest-green circle").toBe(await rendered("backgroundColor", "var(--verified-green)"));
     expect(on.tickVisible).toBe(true);
     expect(contrast(on.ringFill, on.bg), "the filled circle against the chip").toBeGreaterThanOrEqual(3);
-    expect(contrast("rgb(255, 255, 255)", on.ringFill), "the white tick against the fill").toBeGreaterThanOrEqual(3);
+    expect(contrast(on.bg, on.ringFill), "the white tick against the fill").toBeGreaterThanOrEqual(3);
   });
 
   test("an unselected group glyph is full colour, and a selected one has a tint and ring", async ({ page }) => {

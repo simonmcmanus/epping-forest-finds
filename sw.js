@@ -5,7 +5,12 @@
 // below without needing a CACHE_NAME bump, which only ever happens in CI
 // (.github/workflows/cache-version-bump.yml) and so never fires
 // while iterating locally before a commit/push.
-const IS_DEV = self.__DEV__ === true;
+//
+// Netlify deploy previews take the same network-first path. A preview is rebuilt on every push, but the cache
+// version only bumps on main, so cache-first there would keep serving the previous push's CSS and JS. Responses
+// are still cached for offline use. Production hosts (anything but deploy-preview-*.netlify.app) are unchanged.
+const IS_DEPLOY_PREVIEW = /^deploy-preview-[^.]+\.netlify\.app$/.test((self.location && self.location.hostname) || "");
+const IS_DEV = self.__DEV__ === true || IS_DEPLOY_PREVIEW;
 
 // Imported separately so post-merge automation can change just the applicable
 // version file, rather than colliding with ordinary app and data edits in this file.
