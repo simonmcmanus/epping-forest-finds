@@ -3657,7 +3657,7 @@ function buildFullNearbyIconLookup() {
   const sourceEntries = (!state.userLocation && activeFiltersShowFullListWithoutLocation())
     ? allEntriesForActiveFilters()
     : reach
-      ? scanOverviewItemsAround(reach.latitude, reach.longitude, reach.metres).entries
+      ? panReachScanEntries(reach)
       : overviewItemsForActiveFilter();
   const ringOrigin = reach ? nearbyOrigin() : null;
   const ringMetres = walkingDistanceToMetres(state.walkingDistanceMinutes);
