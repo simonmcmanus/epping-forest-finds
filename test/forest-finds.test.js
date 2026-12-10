@@ -10864,6 +10864,13 @@ test("a node slightly farther ahead beats a nearer node that is directly behind"
   assert.equal(pick.point.x, 6);
 });
 
+test("a node about twice as far straight ahead still beats a nearer node directly behind", () => {
+  // Nearest node is 3 m behind; the node straight toward the destination is 6 m away (2x the nearest).
+  const graph = { nodes: [{ x: -3, y: 0 }, { x: 6, y: 0 }], componentId: [0, 0] };
+  const pick = app.nearestRoutingNode(graph, { x: 0, y: 0 }, 0, { x: 10, y: 0 });
+  assert.equal(pick.point.x, 6, "direction still decides between nodes within the snap cap");
+});
+
 test("a node exactly under the walker is chosen, not skipped as an undefined score", () => {
   const graph = { nodes: [{ x: 5, y: 0 }, { x: 0, y: 0 }], componentId: [0, 0] };
   const pick = app.nearestRoutingNode(graph, { x: 0, y: 0 }, 0, { x: 10, y: 0 });
