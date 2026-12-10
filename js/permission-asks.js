@@ -137,7 +137,12 @@ function hideNoticeCard(banner, { collapse = false } = {}) {
     banner.hidden = true;
     banner.classList.remove("fading-out", "onboarding-collapsing", "onboarding-collapsed");
     banner.style.removeProperty("--consent-banner-height");
-    if (sheetHeightWithCard !== null) refitNearbyIfSheetHeightChanged(sheetHeightWithCard);
+    if (sheetHeightWithCard !== null) {
+      // A location request still out frames the map for the grown sheet when it lands; only a refusal
+      // refits (explainRefusedLocationRequest), so a granted fix is one eased move, not two.
+      if (locationRequestPending) pendingSheetHeightWithCard = sheetHeightWithCard;
+      else refitNearbyIfSheetHeightChanged(sheetHeightWithCard);
+    }
   };
   const onTransitionEnd = (event) => {
     if (event.target !== banner) return;
@@ -228,6 +233,7 @@ const HIGH_BEACH_NOTICE_MS = 60_000;
 // card and a stale "OK" cannot answer a question that is no longer on screen.
 let consentCardTeardown = null;
 function tearDownConsentCard() {
+  pendingSheetHeightWithCard = null;
   const teardown = consentCardTeardown;
   consentCardTeardown = null;
   if (teardown) teardown();
@@ -290,7 +296,12 @@ let locationRequestRefusal = null; // "denied" | "failed" | null
 // The sheet height while the first-run card was still asking, kept when the card moved on to the map-setup
 // hint with a location request outstanding: a refusal then refits for the grown sheet.
 let pendingSheetHeightWithCard = null;
+function clearPendingSheetHeightWithCard() {
+  pendingSheetHeightWithCard = null;
+}
 function explainRefusedLocationRequest({ denied }) {
+  const heightWithCard = pendingSheetHeightWithCard;
+  pendingSheetHeightWithCard = null;
   locationRequestRefusal = denied ? "denied" : "failed";
   syncSettingsLocationRow();
   // Settings shows the reason in its own row, so the floating card stays out of its way.
@@ -301,11 +312,7 @@ function explainRefusedLocationRequest({ denied }) {
   if (isMapSetupCardShowing()) {
     const reason = denied ? `${locationBlockedMessage()} The map stays on High Beach.` : LOCATION_FAILED_MESSAGE;
     els.consentBannerText.textContent = `${reason} ${MAP_SETUP_HINT_TEXT}`;
-    if (pendingSheetHeightWithCard !== null) {
-      const heightWithCard = pendingSheetHeightWithCard;
-      pendingSheetHeightWithCard = null;
-      refitNearbyIfSheetHeightChanged(heightWithCard);
-    }
+    if (heightWithCard !== null) refitNearbyIfSheetHeightChanged(heightWithCard);
     return;
   }
   if (denied) {

@@ -766,6 +766,28 @@ test.describe("Nearby framing when the first-run card closes", () => {
     await expectFramedForTheSheet(page);
   });
 
+  test("Enable location that is granted frames the rings for the taller sheet in one camera move", async ({ page }) => {
+    await stubLocation(page, { answer: "grant" });
+    await page.goto("/nearby");
+    const card = page.locator("#consentBanner");
+    await expect(card).toBeVisible();
+    await waitForUiToSettle(page);
+    // Count the camera tweens that actually start from the tap on.
+    await page.evaluate(() => {
+      window.__cameraMoves = 0;
+      const original = window.moveCamera;
+      window.moveCamera = function (...args) {
+        const result = original.apply(this, args);
+        if (result !== "ignored") window.__cameraMoves += 1;
+        return result;
+      };
+    });
+    await card.getByRole("button", { name: "Enable location & cookies" }).click();
+    await expect(page.locator("#consentBannerMapSetupArrow")).toBeVisible();
+    await expectFramedForTheSheet(page);
+    expect(await page.evaluate(() => window.__cameraMoves), "the camera reaches the framing in one move").toBeLessThanOrEqual(1);
+  });
+
   test("answering only the usage-data ask leaves the rings framed for the taller sheet", async ({ page }) => {
     await stubLocation(page, { permission: "denied" });
     await page.goto("/nearby");
