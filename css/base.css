@@ -38,7 +38,6 @@
   --panel: #ffffff;
   --forest: #4f8b62;
   /* The border of the Nearby rail's open category card (the prototype's gold C2 card). */
-  --rail-card-edge: #c9b46a;
   /* The muted forest green of the row tiles' hover border, and so of a verified Nearby row's border
      (the reward and the resting mark): one green family, no brighter green beside it. */
   --tile-accent-rgb: 47, 121, 83;

@@ -3487,19 +3487,14 @@ function railIsCollapsed() {
   return state.railCollapsed && !state.railVisitUnfold && !nearbyRailGroup();
 }
 
-// What the slim bar says about the selection: the first two groups in play, a group that is only partly shown
-// carrying its count ("Nature 1/3"), and a count of the rest ("Nature 1/3, Food · 5 more"), or "Everything".
-// Small icons for the first few groups sit in front of it.
+// What the slim bar says about the selection: names only, the first two groups in play and a count of the rest
+// ("Nature, Food +2"), or "Everything". The fractions live in railSummaryDescription, for screen readers.
 function railSummary(chosen) {
-  if (chosen.size === 0) return { text: "Everything", icons: [] };
+  if (chosen.size === 0) return { text: "Everything" };
   const groups = FILTER_GROUPS.filter((group) => group.subfilters.some((subfilter) => chosen.has(subfilter.key)));
-  const named = (group) => {
-    const shown = group.subfilters.filter((subfilter) => chosen.has(subfilter.key)).length;
-    return shown < group.subfilters.length ? `${group.label} ${shown}/${group.subfilters.length}` : group.label;
-  };
-  const names = groups.slice(0, 2).map(named).join(", ");
+  const names = groups.slice(0, 2).map((group) => group.label).join(", ");
   const rest = groups.length - 2;
-  return { text: rest > 0 ? `${names} · ${rest} more` : names, icons: groups.slice(0, 3).map((group) => group.icon) };
+  return { text: rest > 0 ? `${names} +${rest}` : names };
 }
 
 // What the slim bar's fractions count, in words, for the fold button's description ("Nature 1/3" is "Nature: 1 of 3
@@ -3516,12 +3511,11 @@ function railSummaryDescription(chosen) {
   return parts.join(", ");
 }
 
-const RAIL_CHEVRON = `<svg class="rail-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`;
+const RAIL_CHEVRON = `<svg class="rail-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`;
 
 function railSummaryHtml(collapsed, chosen) {
   if (!collapsed) return "";
-  const { text, icons } = railSummary(chosen);
-  return `${icons.map((icon) => appIconHtml(icon)).join("")}<span class="rail-summary-text">${escapeHtml(text)}</span>`;
+  return `<span class="rail-summary-text">${escapeHtml(railSummary(chosen).text)}</span>`;
 }
 
 // The tick in front of a chip's label (RAIL_CHIP_CHECK, js/categories.js) is drawn for every chip and shown by CSS only

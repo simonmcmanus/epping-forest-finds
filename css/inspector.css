@@ -94,35 +94,35 @@
 }
 /* Same box as the real rail (.filter-rail): the one strip row of icons and chevron, so the swap does not shift the layout. */
 .nearby-skel-rail {
-  margin: -14px -16px 6px;
-  padding: 2px 4px 0;
+  margin: -14px 0 6px;
+  padding: 0;
   border-top: 1px solid var(--border-soft);
   border-bottom: 1px solid var(--border-soft);
   background: var(--panel);
   overflow: hidden;
 }
 .nearby-skel-strip {
-  --rail-fold-w: clamp(36px, calc(100% - 308px), 44px);
+  --rail-fold-w: 44px;
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   box-sizing: border-box;
-  height: 48px;
+  min-height: 48px;
 }
 .nearby-skel-cell {
   display: flex;
-  flex: 1 1 max(40px, calc(40px * var(--icon-scale)));
+  flex: 1 1 0;
   justify-content: center;
   box-sizing: border-box;
   min-width: max(40px, calc(40px * var(--icon-scale)));
-  padding-top: 3px;
+  padding: 4px 0;
 }
-.nearby-skel-ico { flex: none; width: calc(40px * var(--icon-scale)); height: calc(40px * var(--icon-scale)); border-radius: 50%; }
-.nearby-skel-fold { flex: 0 0 var(--rail-fold-w); min-width: 0; width: var(--rail-fold-w); align-items: center; height: 48px; padding-top: 0; }
+.nearby-skel-ico { flex: none; width: clamp(calc(40px * var(--icon-scale)), calc(100% - 2px), 48px); aspect-ratio: 1; height: auto; border-radius: 50%; }
+.nearby-skel-fold { flex: 0 0 var(--rail-fold-w); min-width: 0; width: var(--rail-fold-w); align-items: center; padding: 0; }
 .nearby-skel-chevron { display: block; width: 14px; height: 14px; border-radius: 50%; background: #e9eee8; }
 /* A remembered fold: the slim bar alone, its summary line and the chevron. */
-.nearby-skel-rail.is-collapsed .nearby-skel-strip { align-items: center; justify-content: space-between; padding: 0 0 0 12px; }
-.nearby-skel-rail.is-collapsed .nearby-skel-fold { flex: none; width: 44px; }
-.nearby-skel-summary { width: 150px; height: 0.8em; }
+.nearby-skel-rail.is-collapsed .nearby-skel-strip { align-items: center; justify-content: space-between; min-height: 36px; padding: 0 14px 0 16px; }
+.nearby-skel-rail.is-collapsed .nearby-skel-fold { flex: none; width: 20px; min-width: 0; padding: 0; }
+.nearby-skel-summary { width: 110px; height: 0.8em; }
 .nearby-skel-list { list-style: none; margin: 0; padding: 0; display: grid; }
 .nearby-skel-row {
   display: flex;
@@ -840,6 +840,7 @@ button.settings-toggle.has-update::after {
   cursor: pointer;
   display: inline-grid;
   font-variant-numeric: tabular-nums;
+  box-shadow: 0 0 0 1.5px var(--panel);
 }
 
 .nav-points-star-slot { display: contents; }
@@ -1564,8 +1565,8 @@ textarea.report-textarea {
   position: sticky;
   top: 0;
   z-index: 2;
-  margin: -14px -16px 6px;
-  padding: 2px 4px 0;
+  margin: -14px 0 6px;
+  padding: 0;
   border-top: 1px solid var(--border-soft);
   border-bottom: 1px solid var(--border-soft);
   background: var(--panel);
@@ -1611,21 +1612,18 @@ textarea.report-textarea {
   outline-offset: 2px;
 }
 
-/* The strip's controls sit 3px under the band's top rule and 4px in from its sides, with the sheet's scroller
-   clipping at those edges (the band is stuck at top: 0): a ring drawn outside them is cut off. Draw it inside
-   the control's own 48px box instead (the 40px disc leaves 4px all round for it). */
+/* The strip's controls sit under the band's top rule, with the sheet's scroller clipping at the band's edges (the band is
+   stuck at top: 0): a ring drawn outside them is cut off. Draw it inside the control's own box instead. */
 .filter-rail .rail-strip button:focus-visible,
 .filter-rail.nearby-category-nav .rail-strip a:focus-visible {
   outline-offset: -3px;
 }
 
-/* The strip row: the seven group icons and the fold chevron, one row. The chevron is 44px wide when the row has
-   room for eight 44px targets (352px) and shrinks to 36px as it narrows (--rail-fold-w, a percentage of the row);
-   the icons share what is left and shrink evenly, to 40px wide at the narrowest single row (7 x 40 + 36 = 316px,
-   which a 340px sheet's 332px row clears). Every target is at least 44px tall. Narrower than that (a very narrow
-   sheet, 200% zoom, large text) the row wraps rather than clipping, the chevron staying last. */
+/* The strip row is the full sheet width: the fold takes a fixed 44px (--rail-fold-w) and the seven group cells share
+   the rest (about 42px each at a 340px sheet), each at least 48px tall. Narrower than a cell's minimum (a very
+   narrow sheet, 200% zoom, large text) the row wraps rather than clipping, the fold staying last. */
 .rail-strip {
-  --rail-fold-w: clamp(36px, calc(100% - 308px), 44px);
+  --rail-fold-w: 44px;
   position: relative;
   display: flex;
   flex-wrap: wrap;
@@ -1650,14 +1648,15 @@ textarea.report-textarea {
 .rail-ico {
   position: relative;
   display: flex;
-  flex: 1 1 max(40px, calc(40px * var(--icon-scale)));
+  flex: 1 1 0;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   box-sizing: border-box;
   min-width: max(40px, calc(40px * var(--icon-scale)));
   min-height: 48px;
   margin: 0;
-  padding: 3px 0 5px;
+  padding: 4px 0;
   border: 0;
   background: none;
   color: var(--muted);
@@ -1666,27 +1665,26 @@ textarea.report-textarea {
   touch-action: manipulation;
 }
 
-/* The disc's 1.5px border against the chip's 1px is deliberate: a group reads heavier than the sub-category it holds. */
+/* The glyph is the hero: no ring. A group disc is 40px at a 340px sheet, 44px at 390 and 48px at 430, always larger
+   than the 16px glyph on a sub-category chip. On, it takes a soft fill and a forest inset ring. */
 .rail-ico-disc {
   position: relative;
   display: grid;
   place-items: center;
   box-sizing: border-box;
-  width: calc(40px * var(--icon-scale));
-  height: calc(40px * var(--icon-scale));
-  border: 1.5px solid var(--muted);
+  width: clamp(calc(40px * var(--icon-scale)), calc(100% - 2px), 48px);
+  aspect-ratio: 1;
+  border: 0;
   border-radius: 50%;
-  background: #fff;
-  transition: background-color 160ms ease, border-color 160ms ease, transform 120ms ease;
+  background: transparent;
+  transition: background-color 160ms ease, box-shadow 160ms ease, transform 120ms ease;
 }
 
-/* The groups read larger than the sub-categories they hold: a 26px glyph in a 40px disc against a 16px chip glyph. */
-.rail-ico .app-icon,
-.rail-chip .app-icon {
-  width: calc(26px * var(--icon-scale));
-  height: calc(26px * var(--icon-scale));
+.rail-ico .app-icon {
+  width: 76%;
+  height: 76%;
   object-fit: contain;
-  opacity: 0.8;
+  opacity: 0.85;
   filter: grayscale(1);
   transition: opacity 160ms ease, filter 160ms ease;
 }
@@ -1694,9 +1692,21 @@ textarea.report-textarea {
 .rail-chip .app-icon {
   width: calc(16px * var(--icon-scale));
   height: calc(16px * var(--icon-scale));
+  object-fit: contain;
+  opacity: 0.8;
+  filter: grayscale(1);
+  transition: opacity 160ms ease, filter 160ms ease;
 }
 
-.rail-ico.is-on .rail-ico-disc,
+.rail-ico.is-on .rail-ico-disc {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 2px var(--forest);
+}
+
+.rail-ico.is-open .rail-ico-disc {
+  background: var(--accent-soft);
+}
+
 .rail-chip.is-on {
   border-color: var(--forest);
   background: var(--accent-soft);
@@ -1716,12 +1726,12 @@ textarea.report-textarea {
    reader has narrowed (Everything has no count). The new digit slides in as the old one slides out. */
 .rail-ico-n {
   position: absolute;
-  top: -4px;
-  right: -4px;
+  top: -2px;
+  right: -2px;
   display: grid;
   box-sizing: border-box;
-  min-width: 17px;
-  height: 17px;
+  min-width: 16px;
+  height: 16px;
   padding: 0 4px;
   place-items: center;
   overflow: hidden;
@@ -1732,6 +1742,7 @@ textarea.report-textarea {
   font-weight: 700;
   line-height: 1;
   font-variant-numeric: tabular-nums;
+  box-shadow: 0 0 0 1.5px var(--panel);
 }
 
 .rail-n-val {
@@ -1743,7 +1754,7 @@ textarea.report-textarea {
   position: absolute;
   top: 0;
   left: 0;
-  width: 14px;
+  width: 16px;
   height: 3px;
   border-radius: 2px;
   background: var(--tree);
@@ -1762,13 +1773,14 @@ textarea.report-textarea {
   display: flow-root;
 }
 
+/* The card is quiet: a soft surface with a hairline border, no gold edge and no shadow. It sits flush under the strip. */
 .rail-peek {
-  margin: 2px 4px 4px;
-  padding: 0 10px 10px;
-  border: 1.5px solid var(--rail-card-edge);
-  border-radius: 14px;
-  background: #fff;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
+  margin: 0 4px 6px;
+  padding: 0 8px 8px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--tile-radius);
+  background: var(--surface-soft);
+  box-shadow: none;
 }
 
 .rail-peek[hidden] {
@@ -1786,21 +1798,25 @@ textarea.report-textarea {
   display: flex;
   align-items: center;
   gap: 0 8px;
-  min-height: 48px;
+  min-height: 36px;
 }
 
 .rail-peek-title {
   display: inline-flex;
   flex: 1 1 auto;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
-  font-size: 0.9rem;
+  font-size: var(--tile-name-size);
+}
+
+.rail-peek-title b {
+  font-weight: 600;
 }
 
 .rail-peek-title .app-icon {
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
 }
 
 /* The count ("N of M shown") is not drawn (owner feedback O9: the card does not need it). It stays as a persistent,
@@ -1822,32 +1838,44 @@ textarea.report-textarea {
   pointer-events: none;
 }
 
-.rail-peek-x {
+/* A 28px visual circle with a 44px hit area (the ::after). The static page's placeholder takes the same box. */
+.rail-peek-x,
+.rail-peek-x.rail-ph {
+  position: relative;
   flex: none;
-  width: 44px;
-  height: 44px;
-  margin: 0 -8px 0 0;
+  width: 28px;
+  height: 28px;
+  margin: 0 2px 0 0;
   padding: 0;
   border: 0;
-  background: radial-gradient(circle, var(--accent-soft) 13px, transparent 14px);
+  border-radius: 50%;
+  background: var(--accent-soft);
   color: inherit;
   font: inherit;
-  font-size: 1.1rem;
+  font-size: 1rem;
+  line-height: 1;
   cursor: pointer;
+}
+
+.rail-peek-x::after {
+  content: "";
+  position: absolute;
+  inset: -8px;
 }
 
 .rail-peek-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px 6px;
 }
 
 .rail-chip {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  position: relative;
+  gap: 4px;
   box-sizing: border-box;
-  min-height: 44px;
+  min-height: 36px;
   margin: 0;
   padding: 0 10px 0 8px;
   border: 1px solid var(--muted);
@@ -1855,10 +1883,16 @@ textarea.report-textarea {
   background: #fff;
   color: var(--muted);
   font: inherit;
-  font-size: 0.78rem;
+  font-size: 0.8125rem;
   cursor: pointer;
   touch-action: manipulation;
   transition: background-color 160ms ease, border-color 160ms ease;
+}
+
+.rail-chip::before {
+  content: "";
+  position: absolute;
+  inset: -4px 0;
 }
 
 .rail-chip.is-on {
@@ -1871,9 +1905,8 @@ textarea.report-textarea {
   visibility: hidden;
   display: block;
   flex: none;
-  width: 12px;
-  height: 12px;
-  margin-right: -2px;
+  width: 10px;
+  height: 10px;
   color: var(--forest);
 }
 
@@ -1905,8 +1938,8 @@ textarea.report-textarea {
 
 .rail-chevron {
   flex: none;
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
   transform: rotate(180deg);
   transition: transform 200ms ease;
 }
@@ -1936,8 +1969,20 @@ textarea.report-textarea {
   flex: 1;
   justify-content: space-between;
   width: auto;
-  padding: 0 11px 0 12px;
+  min-height: 36px;
+  padding: 0 14px 0 16px;
   color: var(--ink);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: left;
+}
+
+/* The bar is 36px tall; this stretches its tap area to 44px. */
+.rail-fold::after {
+  content: "";
+  position: absolute;
+  inset: -4px 0;
 }
 
 .filter-rail.is-collapsed .rail-chevron {
@@ -1948,27 +1993,21 @@ textarea.report-textarea {
 .filter-rail.is-collapsed .rail-summary {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
   min-width: 0;
-  font-size: 0.82rem;
-  font-weight: 700;
 }
 
-.rail-summary .app-icon {
-  width: 18px;
-  height: 18px;
-  flex: none;
-}
-
+/* Names only, wrapping rather than cutting off. */
 .rail-summary-text {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 @media (hover: hover) {
-  .rail-ico:hover .rail-ico-disc,
+  .rail-ico:hover .rail-ico-disc {
+    box-shadow: inset 0 0 0 2px var(--forest);
+  }
+
   .rail-chip:hover {
     border-color: var(--forest);
   }
@@ -3349,6 +3388,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   color: var(--muted);
   opacity: 0.8;
   font-variant-numeric: tabular-nums;
+  box-shadow: 0 0 0 1.5px var(--panel);
 }
 
 .update-banner-versions:empty {
