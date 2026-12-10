@@ -869,8 +869,8 @@ const IconMotion = (() => {
         sparkle(ctx, 210, 99, beat(t, 6, 2.2) * 0.65);
         break;
       case "stories":
-        gleam(ctx, a, t, rect(50, 45, 158, 166), 0.4);
-        sparkle(ctx, 178, 65, b * 0.7);
+        gleam(ctx, a, t, rect(25, 50, 210, 150), 0.4);
+        sparkle(ctx, 168, 120, b * 0.7);
         break;
       case "politics": {
         ctx.save();

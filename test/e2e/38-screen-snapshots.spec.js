@@ -248,6 +248,36 @@ test("snapshot: map setup dense category step", async ({ page }) => {
   await expect(page).toHaveScreenshot("map-setup-category-dense.png", { fullPage: false });
 });
 
+async function openCategoryStep(page, nextClicks, heading) {
+  await setup(page);
+  await page.locator("#filterToggle").click();
+  await page.getByRole("button", { name: "Review each category" }).click();
+  for (let i = 0; i < nextClicks; i += 1) await page.getByRole("button", { name: "Next" }).click();
+  await expect(page.getByRole("heading", { name: heading })).toBeVisible();
+}
+
+test("snapshot: map setup history category step", async ({ page }) => {
+  await openCategoryStep(page, 3, "History");
+  await expect(page.locator('.onboarding-chip[data-key="plaques"]')).toBeVisible();
+  await expect(page.locator('.onboarding-chip[data-key="ww2"]')).toBeVisible();
+  await waitForUiToSettle(page);
+  await expect(page).toHaveScreenshot("map-setup-category-history.png", { fullPage: false });
+});
+
+test("snapshot: map setup locations category step", async ({ page }) => {
+  await openCategoryStep(page, 4, "Locations");
+  await expect(page.locator('.onboarding-chip[data-key="churches"]')).toBeVisible();
+  await waitForUiToSettle(page);
+  await expect(page).toHaveScreenshot("map-setup-category-locations.png", { fullPage: false });
+});
+
+test("snapshot: map setup stories category step", async ({ page }) => {
+  await openCategoryStep(page, 5, "Stories");
+  await expect(page.locator('.onboarding-chip[data-key="legends"]')).toBeVisible();
+  await waitForUiToSettle(page);
+  await expect(page).toHaveScreenshot("map-setup-category-stories.png", { fullPage: false });
+});
+
 test("snapshot: usage analytics card on the map", async ({ page }) => {
   // A returning visitor who has never answered: asked once the map is up, in the inspector chrome.
   await page.addInitScript(() => {
