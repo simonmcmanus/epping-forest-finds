@@ -223,7 +223,7 @@ a.nearest-item {
   align-items: center;
   gap: 4px;
   margin-right: 4px;
-  color: #2f4a3c;
+  color: var(--tile-name-ink);
   font-weight: 800;
 }
 

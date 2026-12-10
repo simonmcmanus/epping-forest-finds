@@ -245,3 +245,30 @@ test.describe("URL navigation", () => {
     });
   });
 });
+
+test.describe("Main navigation screen-reader semantics", () => {
+  test("tabs are named once by their label and only the active tab carries aria-current", async ({ page }) => {
+    await setup(page);
+    const nav = page.getByRole("navigation", { name: "Main navigation" });
+    for (const id of ["nearbyToggle", "searchToggle", "settingsToggle", "reportToggle"]) {
+      await expect(page.locator(`#${id}`)).not.toHaveAttribute("aria-label", /.*/);
+    }
+    await expect(nav.getByRole("link", { name: "Search" })).toBeVisible();
+    await expect(nav.getByRole("link", { name: "Nearby" })).toHaveAttribute("aria-current", "page");
+    await expect(nav.locator('[aria-current="false"]')).toHaveCount(0);
+    await expect(page.locator("#searchToggle")).not.toHaveAttribute("aria-current", /.*/);
+    await page.click("#searchToggle");
+    await expect(page.locator("#searchToggle")).toHaveAttribute("aria-current", "page");
+    await expect(nav.locator('[aria-current="false"]')).toHaveCount(0);
+    await expect(page.locator("#nearbyToggle")).not.toHaveAttribute("aria-current", /.*/);
+  });
+
+  test("the inspector is not a live region; screen changes are announced through a short status", async ({ page }) => {
+    await setup(page);
+    await expect(page.locator("#inspector")).not.toHaveAttribute("aria-live", /.*/);
+    await page.click("#searchToggle");
+    await expect(page.locator("#inspectorStatus")).toHaveText("Search");
+    await expect(page.locator("#inspectorStatus")).toHaveAttribute("role", "status");
+    await expect(page.locator("#inspector [aria-live]")).toHaveCount(0);
+  });
+});

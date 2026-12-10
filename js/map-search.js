@@ -491,7 +491,7 @@ function searchScreenHtml() {
         value="${escapeHtml(state.searchQuery)}">
       <button id="mapSearchClear" class="search-clear" type="button" aria-label="Clear search"${state.searchQuery ? "" : " hidden"}>✕</button>
     </div>
-    <div id="mapSearchResults" class="search-results" role="region" aria-live="polite" aria-label="Search results">${searchResultsHtml(state.searchQuery)}</div>
+    <div id="mapSearchResults" class="search-results" role="region" aria-label="Search results">${searchResultsHtml(state.searchQuery)}</div>
     <div id="mapSearchMissing" class="search-missing">${searchMissingHtml(state.searchQuery)}</div>
   </div>`;
 }
@@ -511,6 +511,9 @@ function renderSearchResults() {
   const clearButton = document.getElementById("mapSearchClear");
   if (clearButton) clearButton.hidden = !state.searchQuery;
   updateOverviewDirectionArrows();
+  // Say the outcome once typing pauses, rather than re-reading the list on every keystroke.
+  const summary = container.querySelector(".nearby-heading strong, p.empty");
+  announceInspectorStatus(summary ? summary.textContent.trim() : "", 700);
 }
 
 function openSearchScreen() {

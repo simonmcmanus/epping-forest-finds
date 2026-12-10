@@ -70,37 +70,37 @@
            boot() (js/app.js) un-hides this only once JS actually runs, and even then only as a
            full-screen blocking modal in an installed/native app context; an ordinary browser tab
            gets the same element styled as a non-blocking top progress bar instead. -->
-      <div id="loadingOverlay" class="loading-overlay" aria-live="polite" aria-label="Loading map data" hidden>
+      <div id="loadingOverlay" class="loading-overlay" role="group" aria-live="polite" aria-label="Loading map data" hidden>
         <div class="loading-card">
           <div class="loading-brand"><img class="loading-logo" src="data/icons/trees/logo.png" alt=""> Epping Forest Finds</div>
           <p class="loading-intro">Preparing your offline map — this is a one-time download. Once ready, the map works anywhere in the forest, even without phone signal.</p>
-          <div class="loading-progress" role="progressbar" aria-label="Loading progress">
+          <div class="loading-progress" role="progressbar" aria-label="Loading progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
             <div class="loading-progress-bar" id="loadingProgressBar"></div>
           </div>
           <ul id="loadingSteps" class="loading-steps">
             <li class="loading-step pending" data-load-step="trees">
-              <span class="step-icon" aria-hidden="true"></span><span class="step-label">Veteran trees</span><span class="step-count" data-step-count="trees"></span>
+              <span class="step-icon" aria-hidden="true"></span><span class="step-label">Veteran trees</span><span class="step-count" data-step-count="trees"></span><span class="sr-only" data-step-status="trees"></span>
             </li>
             <li class="loading-step pending" data-load-step="places">
-              <span class="step-icon" aria-hidden="true"></span><span class="step-label">Places &amp; landmarks</span><span class="step-count" data-step-count="places"></span>
+              <span class="step-icon" aria-hidden="true"></span><span class="step-label">Places &amp; landmarks</span><span class="step-count" data-step-count="places"></span><span class="sr-only" data-step-status="places"></span>
             </li>
             <li class="loading-step pending" data-load-step="paths">
-              <span class="step-icon" aria-hidden="true"></span><span class="step-label">Paths &amp; trails</span><span class="step-count" data-step-count="paths"></span>
+              <span class="step-icon" aria-hidden="true"></span><span class="step-label">Paths &amp; trails</span><span class="step-count" data-step-count="paths"></span><span class="sr-only" data-step-status="paths"></span>
             </li>
             <li class="loading-step pending" data-load-step="roads">
-              <span class="step-icon" aria-hidden="true"></span><span class="step-label">Roads &amp; streets</span><span class="step-count" data-step-count="roads"></span>
+              <span class="step-icon" aria-hidden="true"></span><span class="step-label">Roads &amp; streets</span><span class="step-count" data-step-count="roads"></span><span class="sr-only" data-step-status="roads"></span>
             </li>
             <li class="loading-step pending" data-load-step="environment">
-              <span class="step-icon" aria-hidden="true"></span><span class="step-label">Water &amp; nature</span><span class="step-count" data-step-count="environment"></span>
+              <span class="step-icon" aria-hidden="true"></span><span class="step-label">Water &amp; nature</span><span class="step-count" data-step-count="environment"></span><span class="sr-only" data-step-status="environment"></span>
             </li>
             <li class="loading-step pending" data-load-step="forest">
-              <span class="step-icon" aria-hidden="true"></span><span class="step-label">Forest boundaries</span><span class="step-count" data-step-count="forest"></span>
+              <span class="step-icon" aria-hidden="true"></span><span class="step-label">Forest boundaries</span><span class="step-count" data-step-count="forest"></span><span class="sr-only" data-step-status="forest"></span>
             </li>
             <li class="loading-step pending" data-load-step="cows">
-              <span class="step-icon" aria-hidden="true"></span><span class="step-label">Live cattle positions</span><span class="step-count" data-step-count="cows"></span>
+              <span class="step-icon" aria-hidden="true"></span><span class="step-label">Live cattle positions</span><span class="step-count" data-step-count="cows"></span><span class="sr-only" data-step-status="cows"></span>
             </li>
             <li class="loading-step pending" data-load-step="location">
-              <span class="step-icon" aria-hidden="true"></span><span class="step-label">Your location</span><span class="step-count" data-step-count="location"></span>
+              <span class="step-icon" aria-hidden="true"></span><span class="step-label">Your location</span><span class="step-count" data-step-count="location"></span><span class="sr-only" data-step-status="location"></span>
             </li>
           </ul>
         </div>
@@ -157,10 +157,10 @@
       <nav class="inspector-actions" aria-label="Main navigation">
         <span class="nav-highlight" aria-hidden="true"></span>
         <button id="inspectorBack" class="nav-back" type="button" aria-label="Back" disabled><svg class="app-icon nav-icon" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="14 4 7 11 14 18"/></svg></button>
-        <a id="nearbyToggle" href="/nearby" class="close nearby-toggle screen-active" aria-label="Nearby" aria-current="page"><span class="nav-content"><svg class="app-icon nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 6-8 11-8 11S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg><span class="nav-label">Nearby</span></span></a>
-        <a id="searchToggle" href="/nearby/search" class="close search-screen-toggle" aria-label="Search" aria-current="false"><span class="nav-content"><svg class="app-icon nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg><span class="nav-label">Search</span></span></a>
-        <a id="settingsToggle" href="/settings" class="close settings-toggle" aria-label="Settings" aria-current="false"><span class="nav-content"><svg class="app-icon nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span class="nav-label">Settings</span></span></a>
-        <a id="reportToggle" href="/community" class="close report-toggle" aria-label="Community" aria-current="false"><span class="nav-content"><svg class="app-icon nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20"/><circle cx="10" cy="8" r="3.5"/><path d="M20 20v-1.5a3.5 3.5 0 0 0-2.5-3.35M15.5 4.7a3.5 3.5 0 0 1 0 6.6"/></svg><span class="nav-label">Community</span></span></a>
+        <a id="nearbyToggle" href="/nearby" class="close nearby-toggle screen-active" aria-current="page"><span class="nav-content"><svg class="app-icon nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 6-8 11-8 11S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg><span class="nav-label">Nearby</span></span></a>
+        <a id="searchToggle" href="/nearby/search" class="close search-screen-toggle"><span class="nav-content"><svg class="app-icon nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg><span class="nav-label">Search</span></span></a>
+        <a id="settingsToggle" href="/settings" class="close settings-toggle"><span class="nav-content"><svg class="app-icon nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span class="nav-label">Settings</span></span></a>
+        <a id="reportToggle" href="/community" class="close report-toggle"><span class="nav-content"><svg class="app-icon nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20"/><circle cx="10" cy="8" r="3.5"/><path d="M20 20v-1.5a3.5 3.5 0 0 0-2.5-3.35M15.5 4.7a3.5 3.5 0 0 1 0 6.6"/></svg><span class="nav-label">Community</span></span></a>
         <!-- The points total, a pill above the Community tab (centred over it, straddling the nav card's top edge). Hidden until js/points-hud.js decides
              (Community on); the tab's name stays "Community" and the total is its accessible description. -->
         <span id="navPoints" class="nav-points" hidden><span class="nav-points-ring" aria-hidden="true"></span><span class="nav-points-burst" aria-hidden="true"></span><span class="nav-points-body is-zero"><span class="nav-points-star-slot" aria-hidden="true"></span><span class="nav-points-num" aria-hidden="true">0</span><span class="nav-points-text">0 stars</span></span></span>
@@ -168,7 +168,8 @@
 
       <!-- First-location veteran tree invitation. It lives outside the inspector so the desktop
            panel's overflow/transition styles cannot clip or squash the fixed-position card. -->
-      <aside id="inspector" class="inspector" aria-live="polite">
+      <p id="inspectorStatus" class="sr-only" role="status"></p>
+      <aside id="inspector" class="inspector">
         <div id="inspectorDragHandle" class="inspector-drag-handle" role="separator" aria-orientation="horizontal" aria-label="Drag to resize panel" aria-valuemin="20" aria-valuemax="85" aria-valuenow="50" tabindex="0"></div>
         <!-- Lives in the inspector chrome rather than in the Nearby list's own HTML so the way
              back from a browsed spot survives every screen that still draws the walking-radius
