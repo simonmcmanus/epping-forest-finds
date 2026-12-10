@@ -1047,6 +1047,7 @@ globalThis.__forestFindsTest = {
   communityPointsText,
   communityRangeNoteText,
   communityTreeHighValue,
+  communityTreeConfirmed,
   communitySelectedTreeHighValue,
   communityNearestRowStateClass,
   communityNearestClueSlotHtml,
@@ -17545,6 +17546,27 @@ test("high-value trees follow the shared overlay and this device's own reports, 
   }
   assert.equal(app.communityTreeHighValue({ id: undefined, recordNumber: undefined }), "", "a tree with no id has no community target");
   assert.equal(app.communityTreeHighValue(null), "");
+});
+
+test("only a tree the community has confirmed is picked out as confirmed, and only once the overlay has arrived", () => {
+  const trees = ["910031", "910032", "910033", "910034"].map((recordNumber) => hvTree(recordNumber));
+  const confirmed = () => trees.map((tree) => app.communityTreeConfirmed(tree));
+  try {
+    app.communityWriteLocal({});
+    setCommunityOverlay(0, { "tree:910032": { s: "confirmed", n: 2, t: 1 } });
+    assert.deepEqual(confirmed(), [false, false, false, false], "an overlay that has not arrived says nothing");
+    setCommunityOverlay(5, {
+      "tree:910032": { s: "confirmed", n: 2, t: 1 },
+      "tree:910033": { s: "verified", n: 1, t: 1 },
+      "tree:910034": { s: "questioned", st: "NOT_HERE", n: 2, t: 1 },
+    });
+    assert.deepEqual(confirmed(), [false, true, false, false], "only the tree two people agree on");
+    setCommunityOverlay(6, { "tree:910032": { s: "verified", n: 1, t: 1 } });
+    assert.deepEqual(confirmed(), [false, false, false, false], "a fresh overlay is read at once");
+  } finally {
+    setCommunityOverlay(0, {});
+  }
+  assert.equal(app.communityTreeConfirmed(null), false);
 });
 
 test("a brand-new walker (no stars, no reports) does not see Not checked yet on a tree, and still sees Needs a second check", () => {
