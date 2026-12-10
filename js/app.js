@@ -1296,7 +1296,7 @@ function locateUser({ initial, preserveSelection = false }) {
         requestCompassPermissionIfNeeded({ fromGesture: false });
       }
 
-      updateFarFromForest(latitude, longitude);
+      updateFarFromForest(latitude, longitude, previousPoint);
 
       if (isOverviewScreenActive()) selectOverview();
       else if (shouldPreserveSelection) updateSelectedDetailFields();
@@ -1363,14 +1363,22 @@ function distanceToForestMetres(latitude, longitude) {
 // Keeps state.farFromForest in step with a real fix (and re-run when the outline lands). When it
 // flips, the Nearby list/camera re-centre (nearbyOrigin) and the compass/route aids switch on/off,
 // and the one far-from-the-forest notice is raised or cleared. Nothing here blocks the map.
-function updateFarFromForest(latitude, longitude) {
+function updateFarFromForest(latitude, longitude, previousPoint = null) {
   const far = isFarFromForestFix(latitude, longitude);
   if (far === state.farFromForest) return;
   // A place is picked: the flip changes what the camera pivots on (High Beach stand-in or the real fix) and how
   // the place is framed (centred north-up or walk-fit heading-up). Capture the drawn pivot before the flag changes so
   // the basis eases, then recentre on the place with the camera move a pick makes (zoomToSelection), as one move.
-  const recentre = Boolean(state.selected && selectedCompassTarget() && typeof zoomToSelection === "function");
-  if (recentre) startCameraOriginTransition();
+  const recentre = Boolean(state.selected && selectedCompassTarget());
+  if (recentre) {
+    startCameraOriginTransition();
+    // Walking out of range: the fix has already replaced state.userLocation, so the pivot just captured is the new
+    // fix, not the one the map was drawn on. Slide from where it was (a teleport lands raw, thousands of pixels away).
+    if (far && previousPoint && state.cameraOriginTransition) {
+      state.cameraOriginTransition.fromX = previousPoint.x;
+      state.cameraOriginTransition.fromY = previousPoint.y;
+    }
+  }
   state.farFromForest = far;
   if (recentre) zoomToSelection();
   if (isOverviewScreenActive()) selectOverview();
@@ -4660,7 +4668,7 @@ function ensureLocationWatch() {
       }
       const point = state.userLocation.point;
       state.userInMapArea = pointInsideBounds(point, state.bounds);
-      updateFarFromForest(latitude, longitude);
+      updateFarFromForest(latitude, longitude, previousPoint);
       checkEventProximityAlert(latitude, longitude);
       if (typeof communityNudgeCheck === "function") communityNudgeCheck();
       // Walked out of a radius that was framing one nearby find? Grow it back to whatever is
@@ -7059,9 +7067,10 @@ function prepareCanvasForDraw() {
     }
     state.headingUpEntryFitPending = false;
   } else if (Number.isFinite(state.renderedNavigationHeading) && Number.isFinite(state.compassHeading)
-    && !state.freePan && !prefersReducedMotion() && (typeof document === "undefined" || document.visibilityState !== "hidden")) {
-    // The compass is still live but the map stopped following it (a place far from the forest was picked from a
-    // heading-up Nearby map): ease back to north-up like a lost heading does, rather than turning in one frame.
+    && isFarFromForest() && !state.freePan && !prefersReducedMotion() && (typeof document === "undefined" || document.visibilityState !== "hidden")) {
+    // The compass is still live but the map stopped following it because the visitor is far from the forest (a place
+    // was picked from a heading-up Nearby map, or the fix crossed the far line): ease back to north-up like a lost
+    // heading does, rather than turning in one frame. Any other cause (the location going away) keeps its snap.
     const spunByCss = tiltRotateXDeg() <= 0 && state.headingUpEntryAnim == null;
     beginHeadingUpExit(spunByCss ? state.compassHeading : state.renderedNavigationHeading, spunByCss);
     state.headingUpEntryFitPending = false;
@@ -7210,10 +7219,12 @@ function ensureUserAndSelectionVisible(options = {}) {
       const origin = projectLonLat(target.longitude, target.latitude);
       const eastOneKm = projectLonLat(target.longitude + 1000 / metresPerDegreeLon, target.latitude);
       const worldPerKm = Math.abs(eastOneKm.x - origin.x);
-      state.viewport.scale = focusRect.width / (worldPerKm * 1.2);
+      const targetScale = focusRect.width / (worldPerKm * 1.2);
       // Centre in the same visible area the scale was sized against. The whole canvas's centre
       // sits under the expanded inspector panel on a phone, which hid the place it had opened.
-      centerViewportOnPointsKeepScale([target.point], { ...options, focusVisibleArea: true, assumeInspectorOpen: true });
+      // The scale travels with the move (a snap here, with the old centre still in place, swung the place far
+      // off the map for the first frames of an animated move).
+      centerViewportOnPointsKeepScale([target.point], { ...options, scale: targetScale, focusVisibleArea: true, assumeInspectorOpen: true });
     }
     return;
   }
@@ -7579,10 +7590,11 @@ function centerViewportOnPointsKeepScale(points, options = {}) {
     y: focusRect.y + focusRect.height / 2,
   };
 
+  const scale = Number.isFinite(options.scale) ? options.scale : state.viewport.scale;
   const targetViewport = {
-    scale: state.viewport.scale,
-    tx: focusCenter.x - centerWorld.x * state.viewport.scale,
-    ty: focusCenter.y - centerWorld.y * state.viewport.scale,
+    scale,
+    tx: focusCenter.x - centerWorld.x * scale,
+    ty: focusCenter.y - centerWorld.y * scale,
   };
 
   if (options.animate) {
@@ -7591,6 +7603,7 @@ function centerViewportOnPointsKeepScale(points, options = {}) {
   }
 
   stopViewportAnimation();
+  state.viewport.scale = scale;
   state.viewport.tx = targetViewport.tx;
   state.viewport.ty = targetViewport.ty;
   requestDraw();

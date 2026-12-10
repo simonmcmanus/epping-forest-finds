@@ -494,6 +494,7 @@ test.describe("Location and GPS — happy path", () => {
       expect(headings[0], "the map was turned with the compass before the pick").toBeGreaterThan(30);
       expect(headings[headings.length - 1], "the map ends north-up").toBeLessThan(1);
       expect(Math.max(...steps), "no single frame turns the map most of the way").toBeLessThan(30);
+      expect(headings.filter((h) => h > 1 && h < headings[0] - 1).length, "intermediate headings were drawn, so it eased rather than snapped").toBeGreaterThan(2);
       expect(frames[frames.length - 1].offset, "the picked place ends centred in the visible map").toBeLessThan(0.2);
     });
 
@@ -512,6 +513,85 @@ test.describe("Location and GPS — happy path", () => {
       await settleMapIconsAndDraw(page);
       await expect(page).toHaveScreenshot("distance-warning.png", { fullPage: false });
     });
+  });
+
+  test.describe("a fix crossing the far-from-the-forest line with a place selected", () => {
+    const TRAFALGAR = { latitude: 51.508, longitude: -0.1281, accuracy: 10 };
+    test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
+
+    test.beforeEach(async ({ page }) => {
+      await skipOnboarding(page);
+      await mockCowApi(page);
+      await page.addInitScript(() => localStorage.setItem("ff-tree-adventure-seen-v1", "1"));
+      await gotoAndWaitForMap(page);
+      // The flip is the subject, so motion is on (the suite defaults to reduced motion).
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+    });
+
+    // Both a flat map and a tilted one (device beta), turned with the compass at 60 degrees.
+    for (const [label, beta] of [["flat", 0], ["tilted", 55]]) {
+      test(`walking out of range with a place selected on a ${label} compass-turned map re-centres on the place without a jump`, async ({ page, context }) => {
+        await page.evaluate(async (b) => {
+          for (let i = 0; i < 40; i += 1) {
+            window.dispatchEvent(new DeviceOrientationEvent("deviceorientation", { alpha: 300, beta: b, gamma: 0, absolute: true }));
+            await new Promise((resolve) => setTimeout(resolve, 30));
+          }
+        }, beta);
+        await expect.poll(() => page.evaluate(() => Math.round(state.compassHeading))).toBe(60);
+        await page.evaluate(() => focusOverviewItem("tree", "11383"));
+        await expect.poll(() => page.evaluate(() => headingUpActive())).toBe(true);
+        await waitForUiToSettle(page);
+        expect(await page.evaluate(() => state.farFromForest)).toBe(false);
+        if (beta) expect(await page.evaluate(() => tiltRotateXDeg()), "the map is tilted").toBeGreaterThan(5);
+
+        // Record every animation frame from before the fix moves until the camera and the turn have landed. Each
+        // sample is taken after the frame's own draw (a task queued from the rAF callback), so it is what was on screen.
+        await page.evaluate(() => {
+          const frames = [];
+          window.__flipFrames = frames;
+          window.__flipStop = false;
+          const sample = () => {
+            const target = selectedCompassTarget();
+            const r = bestVisibleCanvasRect();
+            const s = target ? worldToScreen(target.point) : null;
+            const size = Math.min(r.width, r.height);
+            frames.push({
+              at: performance.now(),
+              far: state.farFromForest,
+              x: s ? (s.x - r.x) / size : null,
+              y: s ? (s.y - r.y) / size : null,
+              offset: s ? Math.hypot(s.x - (r.x + r.width / 2), s.y - (r.y + r.height / 2)) / size : null,
+              flatOffset: target ? Math.hypot(worldToScreenFlat(target.point).x - (r.x + r.width / 2), worldToScreenFlat(target.point).y - (r.y + r.height / 2)) / size : null,
+              heading: Number.isFinite(state.renderedNavigationHeading) ? state.renderedNavigationHeading : 0,
+            });
+            if (!window.__flipStop) requestAnimationFrame(() => setTimeout(sample, 0));
+          };
+          sample();
+        });
+        await context.setGeolocation(TRAFALGAR);
+        await expect.poll(() => page.evaluate(() => state.farFromForest)).toBe(true);
+        await waitForUiToSettle(page);
+        await waitForFrames(page, 5);
+        const frames = await page.evaluate(() => { window.__flipStop = true; return window.__flipFrames; });
+
+        expect(frames.findIndex((f) => f.far), "frames were sampled before the flip").toBeGreaterThan(0);
+        // Speed is per second of frame time (never less than one 60 Hz frame), so a slow runner's long frames are not
+        // mistaken for a jump. A real ease peaks near 10 viewport sizes/s; a one-frame snap is thousands.
+        const perSecond = (a, b, amount) => amount / Math.max((b.at - a.at) / 1000, 1 / 60);
+        const placed = frames.filter((f) => f.x != null);
+        const speeds = placed.slice(1).map((f, i) => perSecond(placed[i], f, Math.hypot(f.x - placed[i].x, f.y - placed[i].y)));
+        expect(Math.max(...speeds), "the place never jumps across the map (viewport sizes per second)").toBeLessThan(40);
+        // A starved runner's long frame can carry much of the turn, so only a snap is ruled out: it carries all 60
+        // degrees in one step and leaves no drawn heading in between.
+        const turns = frames.slice(1).map((f, i) => Math.abs(f.heading - frames[i].heading));
+        expect(Math.max(...turns), "the map does not turn all the way in one frame (degrees)").toBeLessThan(55);
+        expect(frames.filter((f) => f.heading > 1 && f.heading < 59).length, "the turn was drawn in between, not snapped").toBeGreaterThan(2);
+        expect(frames[frames.length - 1].heading, "the map ends north-up").toBeLessThan(1);
+        // The map's centring, before the tilt's perspective is applied (a far pick on a tilted map is centred on the
+        // flat map only: the tilted projection of the centred place is a separate, pre-existing gap).
+        expect(frames[frames.length - 1].flatOffset, "the place ends centred in the visible map").toBeLessThan(0.2);
+      });
+    }
   });
 
   test.describe("geolocation denied", () => {
