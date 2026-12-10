@@ -2521,11 +2521,11 @@
         "art"
       ],
       "coordinates": {
-        "latitude": 51.6412,
-        "longitude": 0.0532,
-        "accuracy": "street/area approximate"
+        "latitude": 51.6599382,
+        "longitude": 0.0627911,
+        "accuracy": "geocoded_address"
       },
-      "location_precision": "public_address_known_coordinates_approximate",
+      "location_precision": "geocoded_address",
       "address": "Deerhurst, 50 Baldwins Hill, Loughton IG10 1SF",
       "location_description": "Deerhurst, 50 Baldwins Hill, Loughton IG10 1SF",
       "story": "Sculptor Sir Jacob Epstein lived here from 1933 to 1950.",
@@ -2562,11 +2562,11 @@
         "natural history"
       ],
       "coordinates": {
-        "latitude": 51.652,
-        "longitude": 0.07,
-        "accuracy": "street/area approximate"
+        "latitude": 51.6507902,
+        "longitude": 0.0513452,
+        "accuracy": "geocoded_address"
       },
-      "location_precision": "public_address_known_coordinates_approximate",
+      "location_precision": "geocoded_address",
       "address": "Forest Villa, 7 Staples Road, Loughton IG10 1HP",
       "location_description": "Forest Villa, 7 Staples Road, Loughton IG10 1HP",
       "story": "Lexicographer and naturalist Robert Hunter lived here.",
@@ -2686,11 +2686,11 @@
         "poetry"
       ],
       "coordinates": {
-        "latitude": 51.6468,
-        "longitude": 0.0577,
-        "accuracy": "street/area approximate"
+        "latitude": 51.6547657,
+        "longitude": 0.0585973,
+        "accuracy": "geocoded_address"
       },
-      "location_precision": "public_address_known_coordinates_approximate",
+      "location_precision": "geocoded_address",
       "address": "9 Woodbury Hill, Loughton IG10 1JB",
       "location_description": "9 Woodbury Hill, Loughton IG10 1JB",
       "story": "Inventor William Bridges Adams and poet/hymnodist Sarah Flower Adams lived here.",
@@ -2727,11 +2727,11 @@
         "Epping Forest history"
       ],
       "coordinates": {
-        "latitude": 51.647,
-        "longitude": 0.055,
-        "accuracy": "street/area approximate"
+        "latitude": 51.645594,
+        "longitude": 0.0534841,
+        "accuracy": "geocoded_address"
       },
-      "location_precision": "public_address_known_coordinates_approximate",
+      "location_precision": "geocoded_address",
       "address": "Lopping Hall, 187-191 High Road, Loughton IG10 4LF",
       "location_description": "Lopping Hall, 187-191 High Road, Loughton IG10 4LF",
       "story": "Lopping Hall was built from compensation for loss of lopping rights in Epping Forest.",
@@ -4003,11 +4003,11 @@
         "transport"
       ],
       "coordinates": {
-        "latitude": 51.6482,
-        "longitude": 0.0565,
-        "accuracy": "street/area approximate"
+        "latitude": 51.6558099,
+        "longitude": 0.0660152,
+        "accuracy": "geocoded_address"
       },
-      "location_precision": "public_address_known_coordinates_approximate",
+      "location_precision": "geocoded_address",
       "address": "Homebase, 140 Church Hill, Loughton IG10 1LJ",
       "location_description": "Homebase, 140 Church Hill, Loughton IG10 1LJ",
       "story": "Home of the former Loughton Bus Garage, 1923-1953.",
