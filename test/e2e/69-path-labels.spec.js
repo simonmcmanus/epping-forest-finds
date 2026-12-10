@@ -59,4 +59,10 @@ test.describe("Path labels while zoomed out", () => {
     await drawnPathLabels(page, 1.7);
     await expect(page.locator("#mapCanvas, canvas").first()).toHaveScreenshot("path-labels-zoomed-out.png", { animations: "disabled" });
   });
+
+  test("snapshot: zoomed-in map labels a generic path once zoomed past 2.75", async ({ page }) => {
+    await setup(page, "/nearby");
+    await drawnPathLabels(page, 3.2, true);
+    await expect(page.locator("#mapCanvas, canvas").first()).toHaveScreenshot("path-labels-zoomed-in.png", { animations: "disabled" });
+  });
 });

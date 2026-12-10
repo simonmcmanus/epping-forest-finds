@@ -563,12 +563,14 @@ test.describe("Nearby row clue snapshots", () => {
     }, { lat, lon });
   }
 
-  async function openRow(page, { local = {}, entries = {}, place = false }) {
-    await page.addInitScript((local) => {
+  async function openRow(page, { local = {}, entries = {}, place = false, newWalker = false }) {
+    await page.addInitScript(({ local, newWalker }) => {
       if (localStorage.getItem("seeded-clue")) return;
       localStorage.setItem("seeded-clue", "1");
+      // A brand-new walker has no stored score either, so nothing counts as a star or a report yet.
+      if (newWalker) localStorage.removeItem("ff-community-score-v1");
       localStorage.setItem("ff-community-local-v1", JSON.stringify(local));
-    }, local);
+    }, { local, newWalker });
     await page.route(OVERLAY_ENTRIES, (route) => route.fulfill(json({ generatedAt: 1, entries })));
     await setup(page, "/nearby");
     if (place) {
@@ -632,6 +634,13 @@ test.describe("Nearby row clue snapshots", () => {
     // The shared overlay has been applied (an empty answer leaves this tree never checked), so the frame cannot precede the cue.
     await expect(row.locator(".nearest-community-slot")).toContainText("Not checked yet");
     await shoot(page, row, "nearby-clue-none.png");
+  });
+
+  test("snapshot: Nearby clue, new walker", async ({ page }) => {
+    const row = await openRow(page, { newWalker: true });
+    // A brand-new walker (no stars, no reports) sees no "Not checked yet" on the row (E2).
+    await expect(row.locator(".nearest-community-slot")).not.toContainText("Not checked yet");
+    await shoot(page, row, "nearby-clue-new-walker.png");
   });
 
   // A row held down (a finger's press looks the same as the mouse's), shot as its list slot so the sink around it
