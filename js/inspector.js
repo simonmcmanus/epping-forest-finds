@@ -1420,6 +1420,7 @@ function syncRailPeek(nav, fresh, { animate, read = null }) {
     const railAnim = nav.animate([{ clipPath: `inset(0 0 ${x0}px 0)` }, { clipPath: `inset(0 0 ${x1}px 0)` }], timing);
     anims.push(railAnim);
     rehome = followRailMove(nav, [{ transform: `translateY(${-x0}px)` }, { transform: `translateY(${-x1}px)` }], timing, anims, railAnim);
+    anims.push(nav.animate([{ transform: `translateY(${-x0}px)` }, { transform: `translateY(${-x1}px)` }], { ...timing, pseudoElement: "::after" }));
   }
   card.style.transformOrigin = `${originX}px 0`;
   if (opening || closing) {
@@ -1580,6 +1581,7 @@ function syncRailFold(nav, fresh, { animate }) {
     const railAnim = nav.animate([{ clipPath: `inset(0 0 ${x0}px 0)` }, { clipPath: `inset(0 0 ${x1}px 0)` }], timing);
     anims.push(railAnim);
     rehome = followRailMove(nav, [{ transform: `translateY(${-x0}px)` }, { transform: `translateY(${-x1}px)` }], timing, anims, railAnim);
+    anims.push(nav.animate([{ transform: `translateY(${-x0}px)` }, { transform: `translateY(${-x1}px)` }], { ...timing, pseudoElement: "::after" }));
   }
   const shown = { opacity: 1, transform: "none" };
   const hidden = { opacity: 0, transform: "translateY(-8px)" };

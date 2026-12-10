@@ -1115,6 +1115,68 @@ test.describe("Nearby category strip motion", () => {
     await expect(card(page)).toHaveCount(0);
   });
 
+  /**
+   * The rail's bottom rule rides the list through a move: in every frame its painted position is the same distance
+   * above the list as at rest, and the rail's clip never hides it. The rule is the rail's border or its ::after translated
+   * with the followers, so the probe reads both. It also records the indicator and the strip's bottom in the last frame
+   * the rail still animates against the first frame at rest, which must not differ (nothing pops when the move ends).
+   */
+  async function sampleRule(page, trigger) {
+    await page.evaluate(() => {
+      const nav = document.querySelector("#inspectorBody .filter-rail");
+      const list = document.querySelector("#inspectorBody .nearest-list");
+      const ind = nav.querySelector(".rail-ind");
+      const strip = nav.querySelector(".rail-strip");
+      const lift = (el, pseudo) => { const t = getComputedStyle(el, pseudo).transform; return t === "none" ? 0 : new DOMMatrixReadOnly(t).m42; };
+      const sample = () => {
+        const box = nav.getBoundingClientRect();
+        const clip = getComputedStyle(nav).clipPath;
+        const inset = clip === "none" ? 0 : Number((clip.match(/-?[\d.]+(?=px)/g) || [])[2] || 0);
+        const pseudo = getComputedStyle(nav, "::after");
+        const hasPseudoRule = pseudo.content !== "none" && pseudo.content !== "normal";
+        const rule = hasPseudoRule ? box.bottom + lift(nav, "::after") : box.bottom;
+        return {
+          moving: nav.getAnimations({ subtree: true }).length > 0,
+          gap: list.getBoundingClientRect().top - rule,
+          hiddenBy: rule - (box.bottom - inset),
+          indicator: ind ? ind.getBoundingClientRect().top : 0,
+          strip: strip.getBoundingClientRect().bottom,
+        };
+      };
+      window.__rule = [sample()];
+      window.__ruleOn = true;
+      const tick = () => { window.__rule.push(sample()); if (window.__ruleOn) requestAnimationFrame(tick); };
+      requestAnimationFrame(tick);
+    });
+    await trigger();
+    await page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length === 0);
+    await waitForFrames(page, 3);
+    return page.evaluate(() => { window.__ruleOn = false; return window.__rule; });
+  }
+
+  function expectRuleRides(samples) {
+    const rest = samples[samples.length - 1];
+    expect(samples.some((sample) => sample.moving), "the move was seen running").toBe(true);
+    samples.forEach((sample, i) => {
+      expect(Math.abs(sample.gap - rest.gap), `frame ${i}: the rule keeps its place above the list`).toBeLessThanOrEqual(0.5);
+      expect(sample.hiddenBy, `frame ${i}: the rail's clip does not hide the rule`).toBeLessThanOrEqual(0.5);
+    });
+    const lastMoving = samples.map((sample) => sample.moving).lastIndexOf(true);
+    const after = samples[lastMoving + 1];
+    expect(Math.abs(after.indicator - samples[lastMoving].indicator), "the indicator does not pop when the move ends").toBeLessThanOrEqual(1);
+    expect(Math.abs(after.strip - samples[lastMoving].strip), "the strip does not pop when the move ends").toBeLessThanOrEqual(1);
+  }
+
+  test("closing a card keeps the rail's bottom rule visible and moving with the list to the last frame", async ({ page }) => {
+    await icon(page, "food").click();
+    await waitForUiToSettle(page);
+    expectRuleRides(await sampleRule(page, () => icon(page, "food").click()));
+  });
+
+  test("opening a card keeps the rail's bottom rule visible and moving with the list, including the spring overshoot", async ({ page }) => {
+    expectRuleRides(await sampleRule(page, () => icon(page, "food").click()));
+  });
+
   test("opening a card overshoots its rest by a few percent and settles on it, never leaving a gap or overlapping the list at rest", async ({ page }) => {
     const tops = await sampleListTop(page, () => icon(page, "food").click());
     const rest = tops[tops.length - 1].top;

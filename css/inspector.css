@@ -1572,8 +1572,21 @@ textarea.report-textarea {
   margin: -14px -16px 6px;
   padding: 0;
   border-top: 1px solid var(--border-soft);
-  border-bottom: 1px solid var(--border-soft);
+  /* The bottom rule is ::after, not a border: a move clips the rail to the card's current extent and translates the
+     rule with the list, so the rule stays in view and on the list's edge for the whole move. */
+  padding-bottom: 1px;
   background: var(--panel);
+}
+
+.filter-rail::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: var(--border-soft);
+  pointer-events: none;
 }
 
 /* The server-rendered rail (generate-find-pages.js) is the same markup with links for icons and chips,
