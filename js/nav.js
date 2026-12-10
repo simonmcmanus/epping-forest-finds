@@ -1260,7 +1260,9 @@ function setupFilterPanelHandlers() {
       // While Nearby is the screen, a tap is a refit that keeps what the reader set up, on any plain
       // Nearby URL. Only a real category landing page (its own URL) and a press from another screen
       // take the full return, which restores the saved filters and clears the view state.
-      if (els.nearbyToggle.classList.contains("screen-active")) {
+      // A tree or cow opened on top of a Nearby URL (a #tree= / #cow= launch) is not Nearby itself: the
+      // tap leaves it, so it takes the full return rather than the refit.
+      if (els.nearbyToggle.classList.contains("screen-active") && !state.selected) {
         if (!isNearbyCategoryLandingPath()) {
           nearbyRetap();
           return;
