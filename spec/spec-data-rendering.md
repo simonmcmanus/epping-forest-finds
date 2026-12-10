@@ -1673,13 +1673,13 @@ The full routing model — the URL for each screen, history entries, back/forwar
   - **The strip.** Seven round group icons (`button.rail-ico`, one per `FILTER_GROUPS` entry: Nature, Food,
     Transport, History, Locations, Stories, Events), every one visible at once, and the fold chevron
     (`button.rail-fold`) as the eighth item of the same row. Every cell is at least 48px tall. **Geometry
-    (owner design review):** the band has no side padding, so the row is the full sheet width. The fold is a fixed
+    (owner design review):** the band has no side padding, so it is the full sheet width; the icon row is inset 8px each side (the fold stays 44px). The fold is a fixed
     `--rail-fold-w: 44px` (the same in `.rail-strip`, `.rail-ghost` and `.nearby-skel-strip`) and the seven group
-    cells (`flex: 1 1 0`, `min-width: 40px`) share the rest. **Deviation from the 44px-wide target:** at a 340px sheet
+    cells (`flex: 1 1 0`, `min-width: 38px`) share the rest. **Deviation from the 44px-wide target:** at a 340px sheet
     each cell is about 42.3px wide (never below 40px); from about 352px up cells are 44px or more. Narrower than
     7 x 40 + 44 = 324px, at 200% zoom or with large text the row wraps (`flex-wrap`) rather than clipping or scrolling
     sideways, the fold staying last in the DOM. **Group icons:** no ring; the glyph is the hero (76% of the disc,
-    `.rail-ico-disc` = `clamp(40px, 100% - 2px, 48px)`, so about 40px at a 340px sheet, 44px at 390 and 48px at 430).
+    `.rail-ico-disc` = `clamp(36px, 100% - 6px, 46px)`, so 36px at a 340px sheet, about 38px at 390 and 46px at 430, at least 4px apart at 390 and 2px at 340).
     Off: the glyph is grayscale at 0.85 opacity on a transparent disc. On: the full-colour glyph on an `--accent-soft`
     disc with a 2px `--forest` inset ring, and the count badge is the second non-colour cue. Open: the open icon's disc
     takes the soft fill and the 16px `.rail-ind` bar sits under it. Hover (hover devices) draws the forest inset ring. An icon is on when any of its
@@ -1713,17 +1713,17 @@ The full routing model — the URL for each screen, history entries, back/forwar
     are unchanged. The static page renders the same hidden node. The group icons carry no `title` (a `title` becomes the accessible description, and a hold hint there is one a keyboard or screen-reader user cannot act on); the hold is a pointer gesture. The head's 36px row holds the title (`--tile-name-size`, name at weight 600, 20px icon) and close
     only, and the close button ("Close Nature categories"): a 28px `--accent-soft` circle with a 44x44 hit area (an
     `::after` reaching 8px past it). The card is quiet: `--surface-soft` with a 1px `--border-soft` border,
-    `--tile-radius` corners and no shadow or gold edge (`--rail-card-edge` is gone), sitting flush under the strip with 4px
-    side margins and 6px below. The rail's colours are existing tokens (`--ink`, `--muted`, `--accent-soft`,
+    `--tile-radius` corners and no shadow or gold edge (`--rail-card-edge` is gone), sitting flush under the strip with 8px
+    side margins (its content then shares the list cards' 16px left edge) and 6px below. The rail's colours are existing tokens (`--ink`, `--muted`, `--accent-soft`,
     `--forest`, `--tree`); off chip borders (`--muted` on white) are above 3:1. Below it one chip (`button.rail-chip`, `aria-pressed`, `data-rail-sub`) per subcategory, each with
     its `appIconHtml(subfilter.icon)` and label, and a tick before them while on (`.rail-chip-check`, defined once as
     `RAIL_CHIP_CHECK` in `js/categories.js`, shared with the generator), so on and off differ by more than colour. Chips
     are 36px tall and the close button 28px, each with a 44px-tall hit area (a `::before` or `::after`). Chips keep the card open.
   - **Groups read larger than sub-categories (owner feedback O8).** A group's glyph is about 30 to 36px in a 40 to 48px
-    disc; a chip's icon is 16px, its text 0.8125rem, its padding `0 10px 0 8px`, its border 1px (`--muted` on white, at
-    least 3:1; on: `--forest` on `--accent-soft`, text `--ink`, never bold) and its tick 10px, so a group disc is always
-    visibly bigger than a chip icon (`71-nearby-category-strip.spec.js` compares their rendered boxes). Chips are 36px
-    tall with a 44px hit area, 8px between rows and 6px between chips. All sizes go through `--icon-scale` and the text
+    disc; a chip's icon is 14px, its text 0.8125rem, its padding `0 8px 0 6px`, its border 1px (`--muted` on white, at
+    least 3:1; on: `--forest` on `--accent-soft`, text `--ink`, never bold) and its tick 9px, so a group disc is always
+    visibly bigger than a chip icon (`71-nearby-category-strip.spec.js` compares their rendered boxes). Chips are 32px
+    tall with a 44px hit area, a 14px icon, a 9px tick and `0 8px 0 6px` padding, so Nature's three fit one row at 390; 8px between rows and 6px between chips. All sizes go through `--icon-scale` and the text
     uses rem, so 200% zoom stays usable (the row wraps).
   - **Saving.** A chip toggles that one subcategory (`railNextFilters()`). It saves through
     `saveFilterSet(next, { railTap: true })`, so a reload keeps the set, with an 8ms vibration where
