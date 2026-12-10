@@ -1116,7 +1116,7 @@ function patchOverviewBody(html, keep = null, { motion = true } = {}) {
 }
 
 // ---- Nearby rail motion --------------------------------------------------------------------------------
-// The card grows out of its icon and the rows below glide with it. Layout is never animated: the card's
+// The card slides in from just above its rest (no scale) and the rows below glide with it. Layout is never animated: the card's
 // space is claimed at once and what the reader sees is clipped back to it (the rail's clip-path) while the
 // everything after the rail rides a translateY by the same amount, with the same duration and
 // easing, so the whole sheet moves as one piece. Only transform, opacity and clip-path run per frame.

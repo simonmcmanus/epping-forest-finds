@@ -1212,6 +1212,102 @@ test.describe("Nearby category strip motion", () => {
   });
 
   /**
+   * Samples every frame, inside the page, while the food icon is clicked and then clicked again once the first move has
+   * run `interruptAt` of its way. Per frame: the card's opacity and translateY, the list top, the frame clock and the
+   * duration of the move that is running, which is what lets the checks size a step by the time it covered.
+   */
+  async function sampleInterrupted(page, interruptAt) {
+    await page.evaluate((at) => {
+      const nav = document.querySelector("#inspectorBody .filter-rail");
+      const list = () => document.querySelector("#inspectorBody .nearest-list");
+      const ico = () => document.querySelector('#inspectorBody .rail-ico[data-rail-key="food"]');
+      const clipMove = () => nav.getAnimations().find((a) => a.effect && a.effect.getKeyframes().some((f) => f.clipPath));
+      const sample = (now) => {
+        const peek = nav.querySelector(".rail-peek");
+        const anim = clipMove();
+        const transform = peek ? getComputedStyle(peek).transform : "none";
+        return {
+          at: now,
+          duration: anim ? anim.effect.getTiming().duration : 0,
+          moving: nav.getAnimations({ subtree: true }).length > 0,
+          opacity: peek ? Number(getComputedStyle(peek).opacity) : null,
+          lift: peek ? (transform === "none" ? 0 : new DOMMatrixReadOnly(transform).m42) : null,
+          top: list().getBoundingClientRect().top,
+        };
+      };
+      window.__cont = { frames: [sample(performance.now())], on: true, interrupted: false };
+      ico().click();
+      const tick = (now) => {
+        const run = window.__cont;
+        run.frames.push(sample(now));
+        const anim = clipMove();
+        if (!run.interrupted && anim && anim.currentTime / anim.effect.getTiming().duration >= at) {
+          run.interrupted = true;
+          run.frames[run.frames.length - 1].interruptedHere = true;
+          ico().click();
+        }
+        if (run.on) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    }, interruptAt);
+    await page.waitForFunction(() => window.__cont.interrupted);
+    await page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length === 0);
+    await waitForFrames(page, 3);
+    return page.evaluate(() => { window.__cont.on = false; return window.__cont.frames; });
+  }
+
+  /** No frame jumps further than the move's own speed over the time that frame covered (a spring moves at up to about 4 times its average speed). */
+  function expectNoFrameStep(frames, key, range, label) {
+    const PEAK_SPEED = 4;
+    const SLACK = 0.03;
+    for (let i = 1; i < frames.length; i++) {
+      const a = frames[i - 1][key];
+      const b = frames[i][key];
+      // The card appearing from, or leaving to, nothing is not a step in a move that is running.
+      if (a === null || b === null || !frames[i - 1].moving || !frames[i].moving) continue;
+      const duration = Math.max(frames[i].duration, frames[i - 1].duration) || 300;
+      const share = (frames[i].at - frames[i - 1].at) / duration;
+      expect(Math.abs(b - a), `frame ${i}: ${label} does not step (moved ${Math.abs(b - a).toFixed(2)} of a ${range.toFixed(2)} range over ${(share * 100).toFixed(0)}% of the move)`)
+        .toBeLessThanOrEqual(range * (share * PEAK_SPEED + SLACK));
+    }
+  }
+
+  /** The room a card claims: how far the list sits lower with it open. Leaves the card closed and settled. */
+  async function cardRoom(page) {
+    const top = () => page.evaluate(() => document.querySelector("#inspectorBody .nearest-list").getBoundingClientRect().top);
+    await icon(page, "food").click();
+    await waitForUiToSettle(page);
+    const open = await top();
+    await icon(page, "food").click();
+    await waitForUiToSettle(page);
+    return open - await top();
+  }
+
+  function expectInterruptionContinuous(frames, room) {
+    const span = (key) => { const v = frames.map((f) => f[key]).filter((x) => x !== null); return Math.max(...v) - Math.min(...v); };
+    expect(frames.some((f) => f.interruptedHere), "the move was interrupted while it ran").toBe(true);
+    expect(room, "the card claims room").toBeGreaterThan(30);
+    expect(span("top"), "the list moved").toBeGreaterThan(30);
+    expectNoFrameStep(frames, "top", room, "the list");
+    expectNoFrameStep(frames, "opacity", Math.max(span("opacity"), 1), "the card's opacity");
+    expectNoFrameStep(frames, "lift", Math.max(span("lift"), 0.001), "the card's slide");
+  }
+
+  test("closing a card part way through its opening carries on from where it is, with no step in the card or the list", async ({ page }) => {
+    const room = await cardRoom(page);
+    expectInterruptionContinuous(await sampleInterrupted(page, 0.2), room);
+    await expect(card(page)).toHaveCount(0);
+  });
+
+  test("reopening a card part way through its closing carries on from where it is, with no step in the card or the list", async ({ page }) => {
+    const room = await cardRoom(page);
+    await icon(page, "food").click();
+    await waitForUiToSettle(page);
+    expectInterruptionContinuous(await sampleInterrupted(page, 0.3), room);
+    await expect(card(page)).toBeVisible();
+  });
+
+  /**
    * The rail's bottom rule rides the list through a move: in every frame its painted position is the same distance
    * above the list as at rest, and the rail's clip never hides it. The rule is the rail's border or its ::after translated
    * with the followers, so the probe reads both. It also records the indicator and the strip's bottom in the last frame
