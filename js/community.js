@@ -254,6 +254,7 @@ async function communityFetchFeatures() {
     communityFeaturesMemory = { community: Boolean(data && data.community), at: Date.now() };
     try { localStorage.setItem(COMMUNITY_FEATURES_KEY, JSON.stringify(communityFeaturesMemory)); } catch {}
     if (typeof applyFeatureGates === "function") applyFeatureGates();
+    communityAddCheckToOpenTreeDetail();
     communityRefreshStatusSlots();
     // A first location fix may have arrived while the feature response was in flight. Re-run
     // the location invitation now that the gate is known instead of relying on a timing-sensitive
@@ -768,16 +769,22 @@ function communityHighValueInReach(memo, place) {
   return Number.isFinite(lat) && Number.isFinite(lon) && distanceMetres(memo.lat, memo.lon, lat, lon) <= memo.radius;
 }
 
-// What a tree's check card shows: nothing for the first-location adventure (its +10 is the only points figure
-// there) or for a tree this device has reported on; otherwise the tree's high-value kind.
+// What a tree's check card shows: nothing for a tree this device has reported on; otherwise the tree's high-value
+// kind. The first-location adventure tree gets the gold ring and glow too, but never the high-value sentence, stars
+// lead or points chip (its +10 is the only points figure there): see communityCardSentenceKind.
 function communityCardHighValue(target, adventure, local) {
-  if (adventure || (local || communityReadLocal())[target]) return "";
+  if ((local || communityReadLocal())[target]) return "";
   return communityHighValueKindForTarget(target);
 }
 
+// The high-value kind that drives the card's sentence, stars lead and range note: none on the adventure tree.
+function communityCardSentenceKind(adventure, highValue) {
+  return adventure ? "" : highValue;
+}
+
 // With no `place` the answer ignores position (the card). With one (a register tree, or anything with a latitude
-// and longitude) it is the pin and row answer: no cue on the first-location adventure tree, which has a plain card,
-// and "unchecked" only within the walking radius.
+// and longitude) it is the pin and row answer: no cue on the first-location adventure tree's Nearby row or unselected
+// pin (its open card and selected pin are gold, decided elsewhere), and "unchecked" only within the walking radius.
 function communityHighValueKindForTarget(target, place, openCard = false) {
   const memo = communityHighValueMemo;
   if (memo.enabled === null) memo.enabled = communityEnabled();
@@ -789,7 +796,7 @@ function communityHighValueKindForTarget(target, place, openCard = false) {
       const active = typeof treeAdventureActiveTarget === "function" ? treeAdventureActiveTarget() : null;
       memo.adventure = active && active.target ? active.target : "";
     }
-    if (memo.adventure === target) return "";
+    if (memo.adventure === target && !openCard) return "";
     // The tree whose card is open is judged like its card, wherever it is: its pin and its gold card agree.
     if (!openCard) {
       communityHighValueSyncReach(memo);
@@ -1020,8 +1027,8 @@ function communityHighValueNoteText(highValue) {
 // Which sentence a tree's card carries: the high-value kind, or "confirmed" for a confirmed tree (it pays but does
 // not glow). Never on the adventure tree or a tree this device has reported on.
 function communityCardNoteKind(target, adventure, local, highValue) {
-  if (highValue) return highValue;
   if (adventure || (local && local[target])) return "";
+  if (highValue) return highValue;
   const entry = communityOverlay.generatedAt > 0 && communityOverlay.entries && communityOverlay.entries[target];
   return entry && entry.s === "confirmed" ? "confirmed" : "";
 }
@@ -1085,7 +1092,7 @@ function communityUpdateRangeNotes() {
     const lat = Number(section.dataset.lat);
     const lon = Number(section.dataset.lon);
     const status = chosen ? chosen.dataset.status : null;
-    const highValue = communityCardHighValue(section.dataset.communityTarget, section.dataset.adventure === "1", local);
+    const highValue = communityCardSentenceKind(section.dataset.adventure === "1", communityCardHighValue(section.dataset.communityTarget, section.dataset.adventure === "1", local));
     const payout = communityPayoutKind(section.dataset.communityTarget);
     const key = `${communityRangeFor(lat, lon, status).state}|${status || ""}|${highValue}|${payout}`;
     if (note.dataset.rangeKey !== key) note.outerHTML = communityRangeNoteHtml(lat, lon, status, section.dataset.adventure === "1", highValue, payout);
@@ -1147,12 +1154,13 @@ function communitySectionInnerHtml(target, editing, lat, lon, more = false, adve
   const highValue = communityCardHighValue(target, adventureCheck, local ? { [target]: local } : {});
   // The plain verification sentence sits under the Verify action it explains.
   const noteKind = communityCardNoteKind(target, adventureCheck, local ? { [target]: local } : {}, highValue);
+  const sentenceKind = communityCardSentenceKind(adventureCheck, highValue);
   const note = noteKind ? `<p class="community-high-value-note community-verify-note">${communityHighValueNote(noteKind, tier, true)}</p>` : "";
   return `${communityBadgeHtml(remote)}
       ${communityChoiceHtml(primary, chosen === primary.status)}
       ${note}
       ${communityMoreHtml(others.map((c) => communityChoiceHtml(c, chosen === c.status)).join(""), Boolean(local) || more, communityCorrectionHtml(chosen === COMMUNITY_MOVED_CHOICE.status))}
-      ${communityRangeNoteHtml(lat, lon, chosen, adventureCheck, highValue, communityPayoutKind(target))}
+      ${communityRangeNoteHtml(lat, lon, chosen, adventureCheck, sentenceKind, communityPayoutKind(target))}
       <p class="report-note community-status" aria-live="polite"></p>`;
 }
 
@@ -1243,9 +1251,9 @@ function communityPointerSlotHtml(target, kind, tier) {
 }
 
 // The row left in the usual slot while the card is promoted: the far row's call to action, pointing up to the card.
-function communityPlaceholderHtml(target, tier, kind = "tree") {
+function communityPlaceholderHtml(target, tier, kind = "tree", adventure = false) {
   const noun = kind === "place" ? "place" : "tree";
-  return `<div class="community-placeholder${tier === "near" ? " is-shown" : ""}" data-placeholder-for="${escapeHtml(target)}"><div class="community-placeholder-inner"><button type="button" class="community-row-btn community-placeholder-btn" data-action="community-goto-check"><span class="community-head-icon">${communityIcon("shield")}</span><span class="community-quiet-copy"><strong class="community-quiet-title">Help check this ${noun}</strong><small>You're at the ${noun}</small></span>${communityIcon("chevron", "community-icon community-quiet-chevron")}</button></div></div>`;
+  return `<div class="community-placeholder${tier === "near" ? " is-shown" : ""}" data-placeholder-for="${escapeHtml(target)}"><div class="community-placeholder-inner"><button type="button" class="community-row-btn community-placeholder-btn" data-action="community-goto-check"><span class="community-head-icon">${communityIcon("shield")}</span><span class="community-quiet-copy"><strong class="community-quiet-title">${adventure ? "A tree worth finding" : `Help check this ${noun}`}</strong><small>You're at the ${noun}</small></span>${communityIcon("chevron", "community-icon community-quiet-chevron")}</button></div></div>`;
 }
 
 // The folded row shows only the most a check could earn, as the gold points chip; the sentence waits for the open card.
@@ -1269,19 +1277,19 @@ function communitySyncHighValueLead(section, highValue, noteKind = highValue) {
   if (quietSub) communitySetLines(quietSub, communityQuietSub(communityMetresTo(Number(section.dataset.lat), Number(section.dataset.lon)), "tree", highValue));
 }
 
-function communityCardHtml({ kind, target, lat, lon, tier, reported, sectionClass = "", attrs = "", title, sub, body, highValue = "" }) {
+function communityCardHtml({ kind, target, lat, lon, tier, reported, sectionClass = "", attrs = "", title, sub, body, highValue = "", ageHtml = "" }) {
   const foldId = `communityFold-${String(target).replace(/[^a-z0-9]/gi, "")}`;
   const quietSub = communityQuietSub(communityMetresTo(Number(lat), Number(lon)), kind, highValue);
   const tierAttrs = tier ? ` data-tier="${tier}" data-tier-raw="${tier}"` : "";
   return `<section class="community-check${sectionClass}${reported ? " community-check-reported" : ""}"${attrs} data-community-target="${escapeHtml(target)}" data-lat="${escapeHtml(lat)}" data-lon="${escapeHtml(lon)}"${tierAttrs}>
       <button type="button" class="community-row-btn community-quiet-toggle" data-action="community-fold" aria-expanded="false" aria-controls="${foldId}">
         <span class="community-head-icon">${communityIcon("shield")}</span>
-        <span class="community-quiet-copy"><strong class="community-quiet-title">${escapeHtml(title)}</strong><span class="community-quiet-subrow">${communityHighValueMaxChipHtml(highValue)}<small data-community-sub data-lines-text="${escapeHtml(quietSub)}" data-lines-icon="1">${communityLinesHtml(quietSub, true)}</small></span></span>
+        <span class="community-quiet-copy"><strong class="community-quiet-title">${escapeHtml(title)}</strong>${ageHtml}<span class="community-quiet-subrow">${communityHighValueMaxChipHtml(highValue)}<small data-community-sub data-lines-text="${escapeHtml(quietSub)}" data-lines-icon="1">${communityLinesHtml(quietSub, true)}</small></span></span>
         ${communityIcon("chevron", "community-icon community-quiet-chevron")}
       </button>
       <div class="community-head${reported ? " community-head-reported" : ""}">
         <span class="community-head-icon">${communityIcon("shield")}</span>
-        <div><span class="community-here-cue">You're at the ${kind === "place" ? "place" : "tree"}</span><h3 class="community-title">${escapeHtml(title)}</h3><p class="community-sub">${escapeHtml(sub)}</p></div>
+        <div><span class="community-here-cue">You're at the ${kind === "place" ? "place" : "tree"}</span><h3 class="community-title">${escapeHtml(title)}</h3>${ageHtml}<p class="community-sub">${escapeHtml(sub)}</p></div>
       </div>
       <div class="community-fold" id="${foldId}"><div class="community-fold-inner"><div class="community-body">${body}</div></div></div>
     </section>`;
@@ -1310,12 +1318,14 @@ function communityCardParts(kind, item) {
   const reported = Boolean(communityReadLocal()[target]);
   const adventure = typeof treeAdventureTargetIsActive === "function" && treeAdventureTargetIsActive(target);
   const highValue = communityCardHighValue(target, adventure, reported ? { [target]: true } : {});
-  return { target, tier, kind, html: communityCardHtml({
+  return { target, tier, kind, adventure, html: communityCardHtml({
     kind, target, lat: item.latitude, lon: item.longitude, tier, reported,
-    highValue,
+    highValue: communityCardSentenceKind(adventure, highValue),
     sectionClass: highValue ? " community-check-high-value" : "",
     attrs: ` data-adventure="${adventure ? "1" : "0"}" data-hv="${highValue}" data-note="${communityCardNoteKind(target, adventure, reported ? { [target]: true } : {}, highValue)}" data-payout="${communityPayoutKind(target)}"`,
-    title: "Help check this tree", sub: "Is it where the map says it is?",
+    // The first-location adventure's card reads like its Nearby cue ("A tree worth finding", the age), without the tap pill or stars lead.
+    title: adventure ? "A tree worth finding" : "Help check this tree", sub: "Is it where the map says it is?",
+    ageHtml: adventure ? communityAdventureAgeHtml(item) : "",
     body: communitySectionInnerHtml(target, false, Number(item.latitude), Number(item.longitude), false, adventure, tier),
   }) };
 }
@@ -1331,7 +1341,25 @@ function communityTopSlotHtml(item, kind = "tree") {
 function communityUsualSlotHtml(item, kind = "tree") {
   const parts = communityCardParts(kind, item);
   if (!parts) return "";
-  return `<div class="community-slot community-slot-usual" data-community-slot="usual">${communityPlaceholderHtml(parts.target, parts.tier, kind)}${parts.tier === "near" ? "" : parts.html}</div>`;
+  return `<div class="community-slot community-slot-usual" data-community-slot="usual">${communityPlaceholderHtml(parts.target, parts.tier, kind, Boolean(parts.adventure))}${parts.tier === "near" ? "" : parts.html}</div>`;
+}
+
+// A tree detail drawn before the feature gate answered has no check block (the slots render as nothing while community
+// is off). When the gate turns on under it, the block is added in place rather than waiting for the next visit.
+function communityAddCheckToOpenTreeDetail() {
+  if (typeof document === "undefined" || !document.querySelectorAll) return;
+  const selected = typeof state !== "undefined" ? state.selected : null;
+  if (!selected || selected.type !== "tree" || !selected.item) return;
+  const article = communityLive("#inspectorBody .tree-detail");
+  if (!article || article.querySelector(".community-slot")) return;
+  const usual = communitySectionHtml(selected.item);
+  if (!usual) return;
+  const top = communityTopSlotHtml(selected.item);
+  const row = article.querySelector(".detail-top-row");
+  if (top && row) row.insertAdjacentHTML("afterend", top);
+  const nearby = article.querySelector("[data-live-nearby]");
+  if (nearby) nearby.insertAdjacentHTML("beforebegin", usual);
+  else article.insertAdjacentHTML("beforeend", usual);
 }
 
 // The block on a tree's detail screen (js/inspector.js showTreeDetails).
@@ -1387,10 +1415,11 @@ function communityRefreshSections({ keepOpenForms = false } = {}) {
       section.classList.toggle("community-check-high-value", Boolean(highValue));
       section.dataset.payout = communityPayoutKind(target);
       const noteKind = communityCardNoteKind(target, section.dataset.adventure === "1", allLocal, highValue);
+      const leadKind = communityCardSentenceKind(section.dataset.adventure === "1", highValue);
       if ((section.dataset.hv || "") !== highValue || (section.dataset.note || "") !== noteKind) {
         section.dataset.hv = highValue;
         section.dataset.note = noteKind;
-        communitySyncHighValueLead(section, highValue, noteKind);
+        communitySyncHighValueLead(section, leadKind, noteKind);
       }
     }
     section.querySelector(".community-head")?.classList.toggle("community-head-reported", reported);
@@ -2016,8 +2045,9 @@ function communityReturnToNearbyWithReward(target, positive, keyboard = false) {
   goToInitialView();
   const slide = typeof _transitionAnimation !== "undefined" ? _transitionAnimation : null;
   const play = () => communityPlayRowReward(target, positive, text, keyboard);
-  // A slide that is cancelled (Back, another tree) never plays the reward: its screen is gone.
-  if (slide && slide.finished) slide.finished.then(play, () => {});
+  // A slide cut short by a live refresh of the Nearby list still ends on Nearby, so the reward plays then too; one
+  // cancelled by leaving Nearby (Back, another tree, Filters) finds its screen gone and communityPlayRowReward skips it.
+  if (slide && slide.finished) slide.finished.then(play, play);
   else requestAnimationFrame(play);
 }
 
@@ -2389,11 +2419,15 @@ function communityAdventureCuePoints() {
 
 // The cue's card: the title, the tree's age as the headline fact (omitted without a girth) and the tap invitation
 // with the stars note (Community only). Every value is escaped; the plain-text twin is communityAdventureCueText.
-function communityAdventureCueHtml(tree) {
+function communityAdventureAgeHtml(tree) {
   const { years } = communityAdventureCueFacts(tree);
+  return years ? `<span class="nearest-cue-age">About <strong>${escapeHtml(String(years))}</strong> years old</span>` : "";
+}
+
+function communityAdventureCueHtml(tree) {
   const points = communityAdventureCuePoints();
   return `<span class="nearest-cue-title">A tree worth finding</span>`
-    + (years ? `<span class="nearest-cue-age">About <strong>${escapeHtml(String(years))}</strong> years old</span>` : "")
+    + communityAdventureAgeHtml(tree)
     + `<span class="nearest-cue-action"><span class="nearest-cue-tap">Tap to find out more<span class="nearest-cue-chevron" aria-hidden="true"></span></span>`
     + (points ? `<span class="nearest-cue-note">${escapeHtml(points)}</span>` : "")
     + `</span>`;
@@ -3433,6 +3467,10 @@ function communityFindPoints(entry, outcome, known = true, adventurePaid = false
     final = true;
   } else if (entry.remote && !known) {
     unknown.push(`${POINTS_CURRENCY.plural[0].toUpperCase()}${POINTS_CURRENCY.plural.slice(1)} for this find`, "Confirmed by others");
+  } else if (entry.status === "VERIFIED" && entry.adventure && !known && !adventurePaid) {
+    // The server pays +10 for an eligible adventure check and +1 otherwise, and has not listed this report yet: the
+    // device cannot tell which, so no number is shown until it answers.
+    unknown.push(`${POINTS_CURRENCY.plural[0].toUpperCase()}${POINTS_CURRENCY.plural.slice(1)} for this find`);
   } else if (entry.status === "VERIFIED") {
     // The adventure flag is only the device's claim: +10 is shown once the server has paid it, the verify point until then.
     const paid = Boolean(entry.adventure && adventurePaid);

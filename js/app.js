@@ -858,10 +858,12 @@ async function boot() {
       Native.geolocation.getCurrentPosition(
         (pos) => {
           setLocationRequestPending(false);
+          clearPendingSheetHeightWithCard();
           resolve({ ok: true, position: pos });
         },
         (error) => {
           setLocationRequestPending(false);
+          clearPendingSheetHeightWithCard();
           resolve({ ok: false, code: error && error.code });
         },
         // maximumAge 0: a position the browser cached before this page opened can be tens of metres
@@ -1275,6 +1277,7 @@ function locateUser({ initial, preserveSelection = false }) {
   Native.geolocation.getCurrentPosition(
     (position) => {
       setLocationRequestPending(false);
+      clearPendingSheetHeightWithCard();
       const shouldPreserveSelection = selectionToPreserve && state.selected === selectionToPreserve;
       const { latitude, longitude, previousPoint } = applyLocationFix(position, {
         preserveSelection: Boolean(shouldPreserveSelection),
@@ -1338,6 +1341,7 @@ function locateUser({ initial, preserveSelection = false }) {
           : "Location was not available yet.")
         : error.message || "Location access was not available.");
       if (!initial) explainRefusedLocationRequest({ denied });
+      clearPendingSheetHeightWithCard();
     },
     { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 }
   );
@@ -2276,17 +2280,19 @@ function zoomAtNow(factor, screenPoint) {
   // events re-aim the same glide (it is not restarted), and the point under the cursor stays fixed.
   const heading = priorChase && Number.isFinite(priorChase.target) ? priorChase.target : state.viewport.scale;
   // The nearby framing can already sit past the usual ceiling: zooming in on a panned map never shrinks it.
-  const ceiling = state.freePan ? freePanScaleCeiling(heading) : state.fitScale * 220;
+  // Community far from the forest has no free pan but zooms the same way as the pinch, so wheel and pinch share limits.
+  const freeZoom = state.freePan || communityScreenOpen();
+  const ceiling = freeZoom ? freePanScaleCeiling(heading) : state.fitScale * 220;
   // The ground under the cursor. On a free-panned map, while a glide holds that same point, its anchor is reused:
   // reading the screen back mid-glide only adds drift that depends on how many frames the glide has run.
-  const sameAnchor = state.freePan && priorChase && priorChase.world && priorChase.screenPoint
+  const sameAnchor = freeZoom && priorChase && priorChase.world && priorChase.screenPoint
     && priorChase.screenPoint.x === screenPoint.x && priorChase.screenPoint.y === screenPoint.y;
   const world = sameAnchor ? priorChase.world : screenToWorld(screenPoint.x, screenPoint.y);
   // The free-pan floor is judged at that ground, not at the screen centre, which is mid-glide while a previous
   // notch is still moving and so made the resting view depend on the frame rate.
   let anchorLatitude = NaN;
-  if (state.freePan && world && Number.isFinite(world.x) && Number.isFinite(world.y)) anchorLatitude = unprojectPoint(world).latitude;
-  const target = clamp(heading * factor, state.freePan ? freePanScaleFloor(heading, anchorLatitude) : state.fitScale * 0.65, ceiling);
+  if (freeZoom && world && Number.isFinite(world.x) && Number.isFinite(world.y)) anchorLatitude = unprojectPoint(world).latitude;
+  const target = clamp(heading * factor, freeZoom ? freePanScaleFloor(heading, anchorLatitude) : state.fitScale * 0.65, ceiling);
   const last = priorChase ? priorChase.last : null;
   const now = performance.now();
   stopViewportAnimation();
@@ -3583,11 +3589,16 @@ function toggleRailFilter(key) {
   saveFilterSet(next, { railTap: true });
 }
 
-function overviewCategoryContentHtml(content) {
+function overviewCategoryContentHtml(content, headingExtraHtml = "") {
   const categoryLabel = nearbyCategoryLabel();
-  if (!categoryLabel) return content;
+  // With no category heading to hold it, the walking-radius chip leads the list instead.
+  if (!categoryLabel) return `${headingExtraHtml}${content}`;
   const heading = `${categoryLabel} nearby`;
-  return `<section class="nearby-category-results" aria-labelledby="nearbyResultsHeading"><h3 id="nearbyResultsHeading">${escapeHtml(heading)}</h3>${content}</section>`;
+  // The extra (the walking-radius chip) sits beside the heading, not in it, so it is not part of the
+  // heading's text or the section's accessible name.
+  const headingHtml = `<h3 id="nearbyResultsHeading">${escapeHtml(heading)}</h3>`;
+  const headRow = headingExtraHtml ? `<div class="nearby-category-heading-row">${headingHtml}${headingExtraHtml}</div>` : headingHtml;
+  return `<section class="nearby-category-results" aria-labelledby="nearbyResultsHeading">${headRow}${content}</section>`;
 }
 
 // Shown only while a remembered place is being kept because a place data file failed to load: Nearby is
@@ -3671,7 +3682,7 @@ function overviewNearestListHtml() {
     : `Showing all distances — tap to filter to ${formatWalkingRadius(state.walkingDistanceMinutes)} walk`;
   const chipLabel = radiusActive ? formatWalkingRadius(state.walkingDistanceMinutes) : "All";
   const walkChip = `<button class="walk-chip walk-chip-toggle${radiusActive ? "" : " walk-chip-toggle--off"}" type="button" data-action="toggle-radius" aria-pressed="${radiusActive}" title="${chipTitle}"><span class="walk-time">${chipLabel}</span> ${appIconHtml("walking", "app-icon walk-icon")}</button>`;
-  return `${navigationHtml}${overviewCategoryContentHtml(`${floorNotice}${fallbackNotice}<ul class="nearest-list">${itemsHtml}</ul>`)}`;
+  return `${navigationHtml}${overviewCategoryContentHtml(`${floorNotice}${fallbackNotice}<ul class="nearest-list">${itemsHtml}</ul>`, walkChip)}`;
 }
 
 // The icon the Nearby list, search results and cluster detail show for a
@@ -6060,6 +6071,9 @@ function nearbyCameraFitPoints(useFinalBrowseState = false) {
   // Report screens intentionally use the extra reach because their map explains the selected
   // filters rather than surveying the reader's walking area.
   if (!secondaryScreenActive()) return ring;
+  // Resizing the ring (pinch, wheel, Settings slider) frames the ring alone: the survey reach below is
+  // fixed, so with it in the fit the scale stopped following the radius and the pinch did not zoom the map.
+  if (_ringOnlyFit) return ring;
   const reach = ring.concat(outOfRadiusFitPoints());
   const base = reach.concat(nearestSelectedFilterPoints());
   return state.selected?.type === "community" && typeof communityFitPoints === "function" ? base.concat(communityFitPoints()) : base;
@@ -6329,7 +6343,17 @@ function beginSelectedHeadingUpEntry(options = {}) {
   return true;
 }
 
+// While a radius gesture or the Settings slider is refitting, the camera frames the ring alone
+// (options.ringOnly). Set for the synchronous span of one fit; see nearbyCameraFitPoints.
+let _ringOnlyFit = false;
+
 function alignHeadingUpNavigationViewport(options = {}) {
+  if (!options.ringOnly || _ringOnlyFit) return alignHeadingUpNavigationViewportNow(options);
+  _ringOnlyFit = true;
+  try { return alignHeadingUpNavigationViewportNow(options); } finally { _ringOnlyFit = false; }
+}
+
+function alignHeadingUpNavigationViewportNow(options = {}) {
   // Before real map data loads, state.trees/state.landmarks/etc are still empty, so the
   // points fed into maxHeadingUpNavigationScale/maxNearbyHeadingUpScale don't yet reflect
   // real nearby items -- fitting against that would either fit nothing meaningful or, for
@@ -6384,7 +6408,7 @@ function alignHeadingUpNavigationViewport(options = {}) {
   // after clearing a query. The camera stays wherever it was (or where the search fit put it) for as
   // long as Search is open; leaving Search runs its own refit (goToInitialView) after the screen is closed.
   // The recentre button is a deliberate return, so it frames the ring there too.
-  if (state.searchScreenOpen && !options.recentre) return false;
+  if (state.searchScreenOpen && !options.recentre && !options.ringOnly) return false;
   // Every secondary screen (Filters, Settings, Feedback, Community) holds the camera the same way:
   // opening one leaves the camera where it was, and so does a plain GPS fix or compass tick, which
   // call this with no options. Without it, opening one from a zoomed-in place and then getting a fix
@@ -7490,6 +7514,7 @@ function ensureOverviewTargetsVisible(options = {}) {
 
   if (nearbyNavigationAnchorActive()) {
     alignHeadingUpNavigationViewport({
+      ringOnly: Boolean(options.ringOnly),
       animate: Boolean(options.animate),
       cinematic: Boolean(options.cinematic),
       deliberate: Boolean(options.deliberate),
@@ -7503,7 +7528,10 @@ function ensureOverviewTargetsVisible(options = {}) {
 
   // North-up fallback (a real selection while a secondary screen is open, so the
   // heading-up anchor above does not apply): same points, fitted as a plain bounding box.
-  const points = nearbyCameraFitPoints();
+  const prevRingOnly = _ringOnlyFit;
+  _ringOnlyFit = Boolean(options.ringOnly) || prevRingOnly;
+  let points;
+  try { points = nearbyCameraFitPoints(); } finally { _ringOnlyFit = prevRingOnly; }
 
   if (points.length) {
     fitToPoints(points, false, {

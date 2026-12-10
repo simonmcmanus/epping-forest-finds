@@ -377,6 +377,32 @@ async function waitForCameraStill(page) {
   }, null, { polling: "raf", timeout: 15000 });
 }
 
+// Samples a pure in-page function every intervalMs, entirely inside the page. The cadence is the
+// thing being measured (what is on screen at steady instants of a wall-clock slide), so it is kept
+// out of the Playwright round trip, whose latency grows on a loaded runner and would let a short
+// slide finish before the first sample. `startFn` runs in the same round trip as the immediate
+// first sample, followed by the existing interval cadence. The cadence waits on animation frames
+// rather than a timer, so a late timer cannot skip the rendered part of a short transition.
+function sampleEvery(page, startFn, sampleFn, count, intervalMs) {
+  return page.evaluate(async ({ startSrc, src, count, intervalMs }) => {
+    const fn = (0, eval)(`(${src})`);
+    (0, eval)(`(${startSrc})`)();
+    const out = [fn()];
+    for (let i = 0; i < count; i += 1) {
+      await new Promise((resolve) => {
+        const startedAt = performance.now();
+        const waitForFrame = (timestamp) => {
+          if (timestamp - startedAt >= intervalMs) resolve();
+          else requestAnimationFrame(waitForFrame);
+        };
+        requestAnimationFrame(waitForFrame);
+      });
+      out.push(fn());
+    }
+    return out;
+  }, { startSrc: startFn.toString(), src: sampleFn.toString(), count, intervalMs });
+}
+
 module.exports = {
   waitForCameraStill,
   renderedColor,
@@ -387,6 +413,7 @@ module.exports = {
   setup,
   waitForUiToSettle,
   waitForFrames,
+  sampleEvery,
   waitForViewportToSettle,
   skipOnboarding,
   mockCowApi,

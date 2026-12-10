@@ -778,6 +778,39 @@ moving the real GPS fix:
   the new value, floor, step and label back into it via `syncSettingsWalkSlider()` (`js/nav.js`).
   It is deliberately not called from `refreshNearbyRadiusView`, which a live slider drag runs
   through on every `input`: writing the value back mid-drag would tug the thumb under the finger.
+- **Community zooms the map, never the radius.** The Community screen draws no ring, so on it a two-finger
+  pinch, Safari's trackpad gesture, a trackpad pinch and the wheel all zoom the map camera about the fingers or
+  cursor and never change `state.walkingDistanceMinutes` (`zoomInputResizesNearbyRadius()` is false there).
+  With the user at the forest the gesture is a free pan from the first touch (`communityTakesGestures`, the
+  same path as a selected place) and the recentre button is the way back; a user far from the forest has no
+  anchored camera, so `startFreePanPinch` does not begin a free pan and the pinch just zooms the map where it
+  is. Every Community zoom input (wheel, trackpad pinch, Safari gesture, two fingers), in the forest or
+  far from it, shares one clamp (`freePanScaleFloor`/`freePanScaleCeiling`; `zoomAtNow` uses it whenever a
+  free pan or the Community screen is open), so zooming out then in is symmetric and either input recovers
+  the other's extreme. `mapGestureZoomsCamera()` is the one gate for the pinch and Safari gesture: it ends a
+  free pan that has just lost eligibility before the zoom starts in place. A free-pan pinch records the screen
+  it began on and `reconcileFreePan` ends it when that screen is left, whether or not a free pan exists.
+  Leaving Community after a zoom refits Nearby as usual, and going on to Settings or Search refits to that screen's ring framing (below). Settings,
+  Search and Filters still draw the ring, so their pinch and wheel still resize it.
+- **The camera follows the ring while it is resized, on every screen that draws it.** On Settings, Filters,
+  Report and Search the opening fit also reaches past the ring for the nearest match of each selected filter
+  (`nearestSelectedFilterPoints`) and, under Search, the camera is otherwise held. That reach does not move with the
+  radius, so a pinch, wheel or Settings slider drag used to change `state.walkingDistanceMinutes` while the map stayed
+  put. Every radius change from those inputs (`applyWalkingRadiusGesture`, `finishRadiusGesture`, the slider) now
+  refits with `ringOnly` (`ensureOverviewTargetsVisible` -> `alignHeadingUpNavigationViewport`, `js/app.js`): the fit
+  is the ring alone and Search's camera hold is lifted for that refit, so the map zooms with the ring as on Nearby.
+  Opening a screen, a GPS fix and a filter change keep the survey fit, and Nearby's exact-membership framing is
+  unchanged. Covered by `10-secondary-screen-camera.spec.js`.
+- **Opening a ring screen from a moved camera refits.** When the screen changes under a free pan (Nearby panned or
+  zoomed, or a Community zoom in the forest) to a screen that draws the ring (Settings, Filters, Search, Report),
+  `reconcileFreePan` (`js/nav.js`) ends the pan with the fade (`endFreePan({ fade: true })`, so pan-reach pins and the
+  ring come back once the camera has landed) and eases to the screen's own framing in one move: the ring's framing
+  (`ringOnly`) for Settings, Filters, Search and Report alike: opening any of them from an un-panned Nearby leaves the
+  camera where it is, and the survey reach would zoom out to the nearest match of every selected filter, so the ring's
+  framing is the nearest a panned map can land to that. The user, the ring and no stale recentre
+  button are on screen instead of blank zoomed-in ground. A camera that was never panned keeps its framing when Nearby
+  opens Settings, as before. A radius gesture on Settings, Filters or Report frames the ring alone on every frame of the
+  gesture, including the frames after it goes quiet (the entry blend), so the scale follows the radius.
 - **Wheel and trackpad resize the ring (`updateNearbyRadiusWheel`, js/nav.js).** The canvas wheel
   handler routes to the radius gesture on exactly the screens the two-finger pinch engages on
   (`wheelResizesNearbyRadius()`: a user location plus `isOverviewScreenActive()` or
@@ -818,6 +851,15 @@ moving the real GPS fix:
   where the gesture began, so returning the fingers returns the radius. Only Safari fires these
   events, so the handlers are inert everywhere else, and the Playwright projects (Chromium) can
   only cover this path in unit tests.
+  **On a phone, Safari also fires these for a two-finger pinch.** iOS sends `gesture*` events *and*
+  pointer events for the same fingers. Whichever source starts the camera pinch first owns it
+  (`state.freePanPinch.kind`: `"pointers"` or `"gesture"`); the other never steals, re-times or ends
+  it. The 1.5s gesture idle watchdog guards only a `"gesture"` pinch (a `gestureend` that never
+  comes), so a long pointer pinch keeps zooming for as long as the fingers stay down and ends only
+  when they lift. `pointerup`/`pointercancel`/`lostpointercapture` end only a `"pointers"` pinch (a
+  gesture pinch ends on `gestureend` or its watchdog). One exception: if Safari's `gesturestart` arrived while the pointer pinch was live (iOS: pointers, then gesture events, then `pointercancel` as the browser claims the touches), and Safari has not sent `gestureend` yet, the pinch is handed to the gesture events when the pointers end (a `gestureend` while the pointers are down, or a later `gesturestart`, re-bases or cancels the hand-over, so a clean lift always ends the pinch at once). While a gesture-owned pinch is live, a finger left on the glass after the other lifts does not pan (it waits for the gesture to end and then pans only after moving past the hand-over slop, from where the map then is, so there is no jump), and if `gestureend` arrives with two fingers still down the pointers take the pinch over at once (`gestureBaseScale`, the camera scale at `gesturestart`) and the watchdog guards it from then on. While a pointer pinch is live the `gesture*`
+  events are still `preventDefault`ed so Safari does not page-zoom. Covered in `66-map-free-pan.spec.js`
+  by synthetic pointer plus gesture events over more than 1.5s.
 - **Automatic grow-back:** a radius closed down onto one find becomes an empty circle as soon as
   the user walks away from it, so every GPS fix runs `ensureWalkingRadiusCoversNearest()`
   (`js/nav.js`, called from the `watchPosition` handler in `ensureLocationWatch`, js/app.js).
@@ -1595,6 +1637,8 @@ already documented for Nearby/Search result rows under Overview Content and Seco
   showed it. The walking-radius range input (`css/inspector.css` `.walk-radius-range`) styles its
   `::-webkit-slider-thumb` / `::-moz-range-thumb` on `:focus-visible` specifically, since the
   browser's default outline lands on the track rather than the draggable thumb.
+  The Nearby search field (`.search-field`) keeps its input ring-less and draws the same solid
+  3px `var(--nav)` ring on the field wrapper while the input has keyboard focus.
 - **Focus lands on the page without a click.** `boot()` (`js/app.js`) focuses the skip link as
   soon as the page is interactive, before the location/onboarding checks that may open a modal.
   A full page load doesn't reliably hand keyboard focus to the document — it can sit in the

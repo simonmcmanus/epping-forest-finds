@@ -50,7 +50,7 @@ test.describe("the Ledger listing", () => {
     await expect(page.locator("aside.note")).toContainText("The map is free for everyone.");
     await expect(page.locator("aside.note")).toContainText("Community features are in beta");
     await expect(page.locator("aside.note")).not.toContainText("invite-only");
-    await expect(page.locator("aside.note")).not.toContainText("community features");
+    await expect(page.locator("aside.note")).not.toContainText("Sign up to get access to the community features");
     await expect(page.locator("aside.note").getByRole("link", { name: "Keep me in the loop" })).toBeVisible();
   });
 

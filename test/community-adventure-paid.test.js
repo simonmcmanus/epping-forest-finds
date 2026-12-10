@@ -68,7 +68,8 @@ function loadCommunity() {
 test("a Your Finds row shows +10 for an adventure check only once the server paid it, and the verify point until then", async () => {
   const { context, storage } = loadCommunity();
   const entry = { id: "r1", status: "VERIFIED", adventure: true, ts: 1 };
-  assert.equal(context.communityFindPoints(entry, "pending", false, false).total, 1, "not paid yet: the verify point only");
+  assert.equal(context.communityFindPoints(entry, "pending", false, false).total, null, "not listed by the server yet: no number");
+  assert.equal(context.communityFindPoints(entry, "pending", true, false).total, 1, "listed and not paid: the verify point only");
   assert.equal(context.communityFindPoints(entry, "pending", true, true).total, 10, "the server paid the adventure reward");
   // The paid mark travels from the list the device refreshes to the row.
   context.fetch = async () => ({ ok: true, json: async () => ({ reports: [{ id: "r1", kind: "tree", target: "tree:1", status: "VERIFIED", ts: 1, outcome: "pending", adventurePaid: true }, { id: "r2", kind: "tree", target: "tree:2", status: "VERIFIED", ts: 1, outcome: "pending" }] }) });

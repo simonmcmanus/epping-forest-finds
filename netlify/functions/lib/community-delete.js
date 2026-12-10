@@ -63,15 +63,16 @@ async function deleteCommunityData(store, { deviceId, includeAccount = false, gi
     }
   }
 
-  // 4. Per-device records, links and counters.
+  // 4. Per-device records and counters. The ownership records (`devicelink/`, `accountdevices/`) are what a retry
+  // uses to find the account again, so they go last (step 9), only after everything else has been removed.
+  const links = [];
   for (const device of devices) {
     await store.delete(`mine/${device}`);
     for (const key of await listAll(store, `issues/${device}/`)) await store.delete(key);
     const link = await strict(store, `devicelink/${device}`);
-    if (link) { await store.delete(`devicelink/${device}`); summary.links += 1; if (link.account) await store.delete(`accountdevices/${link.account}/${device}`); }
+    if (link) links.push({ device, account: link.account || null });
     for (const key of await listAll(store, `devices/${device}-`)) { await store.delete(key); summary.counters += 1; }
   }
-  if (includeAccount && account) for (const key of await listAll(store, `accountdevices/${account}/`)) await store.delete(key);
 
   // 5. Reporter references (they credit rewards to a device) and reward records.
   const refKeys = await listAll(store, "refs/");
@@ -109,6 +110,38 @@ async function deleteCommunityData(store, { deviceId, includeAccount = false, gi
 
   // 8. The snapshot, so the overlay and scores stop including it.
   await rebuildComputed(store, { strict: true, fetchJson });
+
+  // 9. Ownership records, last: until now a failed request could be sent again and still find every device.
+  // Logins merged into the account leave `accountalias/<from>` behind; those go with it.
+  // The requesting device's own devicelink goes very last: a retry reaches the account only through it, so it must
+  // outlive every other device's links and the account-wide cleanup. For other devices, devicelink goes before
+  // its accountdevices entry, because that entry is how a retry still finds the device.
+  const own = links.filter((l) => l.device === deviceId);
+  for (const { device, account: linked } of links.filter((l) => l.device !== deviceId)) {
+    await store.delete(`devicelink/${device}`);
+    if (linked) await store.delete(`accountdevices/${linked}/${device}`);
+    summary.links += 1;
+  }
+  if (includeAccount && account) {
+    for (const key of await listAll(store, `accountdevices/${account}/`)) await store.delete(key);
+    const aliasKeys = await listAll(store, "accountalias/");
+    const aliases = await mapLimit(aliasKeys, READ_CONCURRENCY, (key) => strict(store, key));
+    const merged = new Set([account]);
+    let grew = true;
+    while (grew) {
+      grew = false;
+      for (const [i, key] of aliasKeys.entries()) {
+        const from = key.slice("accountalias/".length);
+        if (aliases[i] && merged.has(aliases[i].to) && !merged.has(from)) { merged.add(from); grew = true; }
+      }
+    }
+    for (const [i, key] of aliasKeys.entries()) if (aliases[i] && merged.has(aliases[i].to)) await store.delete(key);
+  }
+  for (const { device, account: linked } of own) {
+    if (linked) await store.delete(`accountdevices/${linked}/${device}`);
+    await store.delete(`devicelink/${device}`);
+    summary.links += 1;
+  }
   return summary;
 }
 

@@ -1273,7 +1273,7 @@ test.describe("Nudge pulse and Verify ring never stack", () => {
       await page.clock.install();
       // An installed clock still runs in real time, so a slow runner would let the pulse's 2.6 s elapse on its own
       // between two steps. Hold it: time now moves only when the test fast-forwards it.
-      await page.clock.pauseAt(Date.now() + 1000);
+      await page.clock.pauseAt(Date.now() + 10_000);
       await page.evaluate(() => {
         localStorage.removeItem("ff-community-nudge-seen-v1");
         nudgeHere();

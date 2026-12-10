@@ -254,6 +254,20 @@ test.describe("what the reader does while the app is still starting", () => {
     await expectNearbyShown(page);
   });
 
+  test("opening Settings while starting up on /nearby leaves the address bar on Settings once the fix lands", async ({ page }) => {
+    await prepare(page);
+    await holdLocationFix(page);
+    await page.goto("/nearby");
+    await page.waitForFunction(() => state.dataLoaded === true && typeof releaseFix === "function");
+    await page.locator("#settingsToggle").click();
+    await expect(page.locator("#inspectorTitle")).toHaveText("Settings");
+
+    await page.evaluate(() => releaseFix());
+    await waitForBootToFinish(page);
+    await expect(page.locator("#inspectorTitle")).toHaveText("Settings");
+    expect(new URL(page.url()).pathname).toBe("/settings");
+  });
+
   test("a different place opened while starting up is the one reopened on the next launch", async ({ page, context }) => {
     await prepare(page);
     await page.goto("/nearby");
