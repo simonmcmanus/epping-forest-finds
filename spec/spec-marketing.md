@@ -323,10 +323,7 @@ Sections, in order:
    (linking to `simonmcmanus.com`), an "AI can make mistakes, please report
    them here" GitHub issues link, and `/terms.html`. No separate
    dataset-attribution paragraph; source explanations remain in the FAQ. The
-   reports index (`scripts/generate-reports-index.js`) uses the same footer copy.
-   The reports index's sign-up aside says “The map is invite-only for now. Join the
-   waitlist to hear when there’s room for you, plus weekly Ledger updates.” above a
-   “Keep me in the loop →” link to `/#signup`, matching the homepage waitlist wording.
+   reports index (`scripts/generate-reports-index.js`) uses the same footer copy. Its closing note reads “The map is free for everyone. Community features are in beta, so join the waitlist to hear when there’s room for you, plus weekly Ledger updates.” above a “Keep me in the loop →” link to `/#signup`.
 
 ### 5.1 Page weight and assets
 
@@ -1240,6 +1237,13 @@ Per the project's completion checklist:
   green on `--tree-deep`) meet WCAG AA contrast (~7:1). The sign-up honeypot
   field carries `tabindex="-1"` so it is not keyboard-reachable despite being
   visually and semantically hidden.
+  The cookie banner the homepage shows on a first visit (`/cookie-consent.js`;
+  see spec.md "Analytics") never takes focus on load, is capped to 60% of the
+  viewport height and scrolls inside itself on short screens and at high zoom,
+  and on dismissal returns focus to `<main id="main">` (the skip-link target),
+  or to the "Manage cookie preferences" control when reopened from there. Pages
+  with no `main` fall back to their first visible `h1`; the programmatic focus
+  draws no outline.
 
 Note that `server.js` does not run Netlify edge functions, so the gate is
 invisible in local dev. Homepage and sign-up behaviour is testable locally;

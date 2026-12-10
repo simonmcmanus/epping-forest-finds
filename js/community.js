@@ -2035,8 +2035,9 @@ function communityReturnToNearbyWithReward(target, positive, keyboard = false) {
   goToInitialView();
   const slide = typeof _transitionAnimation !== "undefined" ? _transitionAnimation : null;
   const play = () => communityPlayRowReward(target, positive, text, keyboard);
-  // A slide that is cancelled (Back, another tree) never plays the reward: its screen is gone.
-  if (slide && slide.finished) slide.finished.then(play, () => {});
+  // A slide cut short by a live refresh of the Nearby list still ends on Nearby, so the reward plays then too; one
+  // cancelled by leaving Nearby (Back, another tree, Filters) finds its screen gone and communityPlayRowReward skips it.
+  if (slide && slide.finished) slide.finished.then(play, play);
   else requestAnimationFrame(play);
 }
 

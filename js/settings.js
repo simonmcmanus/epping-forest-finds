@@ -315,10 +315,10 @@ function bindSettingsHandlers() {
       range.setAttribute("aria-valuetext", label);
       // Revealed only by the person's own move to the floor; opening Settings never shows it.
       if (floorNote) floorNote.hidden = value > floorMinutes;
-      applyWalkingRadiusChange(value, { animate: false });
+      applyWalkingRadiusChange(value, { animate: false, ringOnly: true });
     });
     range.addEventListener("change", () => {
-      refreshNearbyRadiusView();
+      refreshNearbyRadiusView({ ringOnly: true });
     });
   }
 

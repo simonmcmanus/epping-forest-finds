@@ -840,6 +840,27 @@ test.describe("Nearby place row snapshots", () => {
     await row.evaluate((el) => el.getAnimations({ subtree: true }).forEach((a) => { a.pause(); a.currentTime = 360; }));
     await expect(row).toHaveScreenshot("nearby-place-row-just-reported.png", { animations: "allow" });
   });
+
+  // Live refreshes of the Nearby list (data arriving, a location fix, the hold ending) rebuild it in place and, when
+  // one lands during the slide back, cut that slide short. The row must still be rewarded: on a slow runner the
+  // refresh lands inside the slide often enough to lose the reward for good.
+  test("the Nearby row still plays its reward when the list refreshes while the screen slides back", async ({ page }) => {
+    await openPlacePage(page);
+    await page.click(".community-check-place .community-or");
+    await page.click("[data-action='community-place-choose'][data-status='CLOSED']");
+    await page.fill(".community-note-input", "Shutters down since September");
+    await holdRewardWhenAdded(page, "is-just-reported", 360);
+    await page.evaluate(() => {
+      const watch = new MutationObserver(() => {
+        if (!document.querySelector(".inspector-screen-ghost")) return;
+        watch.disconnect();
+        selectOverview();
+      });
+      watch.observe(document.body, { childList: true, subtree: true });
+    });
+    await page.click("[data-action='community-send-place']");
+    await expect(page.locator(`${PLACE_ROW}.is-just-reported`)).toHaveCount(1);
+  });
 });
 
 // Your Finds rows say how many points each find earned, and explain it when opened.
@@ -1005,19 +1026,13 @@ test.describe("Your Finds points rows", () => {
     await expect(row.locator(".community-pill")).toHaveText("Confirmed by the City of London");
     await row.locator(".community-find-toggle").click();
     await expect(row.locator(".community-find-points")).toBeVisible();
-    // Measure only once the layout has stopped moving (the inspector settles back after the row opens).
-    let last = "";
-    await expect.poll(async () => {
-      const now = JSON.stringify([
-        await row.locator(".community-find-toggle").boundingBox(),
-        await row.locator(".community-log-status").boundingBox(),
-        await row.locator(".community-find-points").boundingBox(),
-      ]);
-      const settled = now === last;
-      last = now;
-      return settled;
-    }, { message: "the opened row's layout settles" }).toBe(true);
-    const [toggle, status, panel] = JSON.parse(last);
+    // The three boxes are read in one task. Reading them with separate boundingBox() calls took each at a different
+    // instant, so a sheet still easing back (a sub-pixel shift between two reads) made the panel look 0.6px above the
+    // toggle although the layout is exact; only their positions relative to each other are the behaviour checked.
+    const { toggle, status, panel } = await row.evaluate((el) => {
+      const box = (selector) => { const r = el.querySelector(selector).getBoundingClientRect(); return { y: r.y, height: r.height }; };
+      return { toggle: box(".community-find-toggle"), status: box(".community-log-status"), panel: box(".community-find-points") };
+    });
     expect(toggle.y, "the toggle starts below the status line").toBeGreaterThanOrEqual(status.y + status.height - 0.5);
     expect(panel.y, "and the opened panel starts below the toggle").toBeGreaterThanOrEqual(toggle.y + toggle.height - 0.5);
     expect(toggle.height).toBeGreaterThanOrEqual(43.5);
