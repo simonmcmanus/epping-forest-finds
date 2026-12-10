@@ -528,7 +528,7 @@
 }
 
 /* Back, the first cell of the main nav bar (.inspector-actions). Always rendered, so showing or
-   dimming it never moves the title or the tabs. Disabled (dimmed, inert) when there is no earlier
+   dimming it never moves the title or the tabs. Disabled (invisible, inert) when there is no earlier
    screen to return to. */
 .inspector-actions > .nav-back {
   /* Half the width of a tab: the shared nav button rule's 44px minimum would otherwise force the
@@ -547,7 +547,8 @@
 }
 
 .inspector-actions > .nav-back:disabled {
-  opacity: 0.3;
+  /* No earlier screen: not drawn and not reachable, but the cell is kept so the tabs do not shift. */
+  visibility: hidden;
   cursor: default;
 }
 
@@ -4122,3 +4123,11 @@ body.nearby-missing-open { overflow: hidden; }
 .community-points-chip.is-zero .community-points-star,
 .community-points-big.is-zero .community-points-big-star,
 .community-find-total.is-zero .community-find-total-star { fill: currentColor; fill-opacity: 0.2; }
+
+/* Community, signed out: signing in is the primary action (a filled button), backing up with a code is the quiet
+   secondary (a plain disclosure, no border or box). */
+.community-account-line .community-signin-button { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 44px; padding: 0 16px; border-radius: 10px; background: var(--tree); color: var(--text-hi, #fff); font-weight: 700; font-size: 0.95rem; text-align: center; text-decoration: none; }
+.community-account-line:has(.community-signin-button) { display: block; }
+.community-account .community-recover { margin: 0 0 10px; padding: 0; border: 0; border-radius: 0; background: none; }
+.community-account .community-recover summary { min-height: 44px; font-weight: 600; font-size: 0.86rem; color: var(--muted); }
+.community-account .community-recover summary svg { width: 16px; height: 16px; color: var(--muted); }

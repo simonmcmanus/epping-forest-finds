@@ -159,6 +159,7 @@ module.exports = defineConfig({
         "**/67-inspector-title-size.spec.js",
         "**/67-nearby-skeleton.spec.js",
         "**/68-settled-map-render.spec.js",
+        "**/69-path-labels.spec.js",
         "**/69-community-panel-transitions.spec.js",
         "**/69-beta-handoff.spec.js",
         "**/68-consent-touch-targets.spec.js",

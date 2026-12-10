@@ -1013,6 +1013,7 @@ globalThis.__forestFindsTest = {
   communityNearestRowStateClass,
   communityNearestClueSlotHtml,
   communityRefreshStatusSlots,
+  communityHighValueChanged,
   communityPlaceIssueCache,
   appUpdateStatusHtml,
   loadTransportDepartures,
@@ -17340,9 +17341,20 @@ test("an adventure cue's row is cleared at once for a reader who prefers reduced
 
 // The overlay the app holds is replaced whole when one arrives; here it is edited in place (the exported object is
 // the one other tests also read), then refreshed the way the app refreshes everything that reads it.
+// The "Not checked yet" cue is held back for a brand-new walker (no stars, no reports), so these tests are about a
+// walker who has taken part: one star is on the device unless a test removes it.
 function setCommunityOverlay(generatedAt, entries) {
+  if (!app.localStorage.getItem("ff-community-score-v1")) app.localStorage.setItem("ff-community-score-v1", JSON.stringify({ points: 1, verified: 1, confirmed: 0, generatedAt: 1 }));
+  app.communityHighValueChanged();
   app.communityOverlay.generatedAt = generatedAt;
   app.communityOverlay.entries = entries;
+  app.communityRefreshStatusSlots();
+}
+
+function setCommunityOverlayRaw(generatedAt, entries) {
+  app.communityOverlay.generatedAt = generatedAt;
+  app.communityOverlay.entries = entries;
+  app.communityHighValueChanged();
   app.communityRefreshStatusSlots();
 }
 
@@ -17405,6 +17417,31 @@ test("high-value trees follow the shared overlay and this device's own reports, 
   }
   assert.equal(app.communityTreeHighValue({ id: undefined, recordNumber: undefined }), "", "a tree with no id has no community target");
   assert.equal(app.communityTreeHighValue(null), "");
+});
+
+test("a brand-new walker (no stars, no reports) does not see Not checked yet on a tree, and still sees Needs a second check", () => {
+  const [fresh, once] = ["910021", "910022"].map((recordNumber) => hvTree(recordNumber));
+  const savedLocation = app.state.userLocation;
+  const savedMinutes = app.state.walkingDistanceMinutes;
+  const savedScore = app.localStorage.getItem("ff-community-score-v1");
+  try {
+    app.state.userLocation = makePoint(app, HV_HERE.latitude, HV_HERE.longitude);
+    app.state.walkingDistanceMinutes = 5;
+    app.communityWriteLocal({});
+    app.localStorage.removeItem("ff-community-score-v1");
+    setCommunityOverlayRaw(5, { "tree:910022": { s: "verified", n: 1, t: 1 } });
+    assert.equal(app.communityTreeHighValue(fresh), "", "no unchecked cue for a walker with no stars and no reports");
+    assert.equal(app.communityTreeHighValue(once), "second", "Needs a second check stays for everyone");
+    app.localStorage.setItem("ff-community-score-v1", JSON.stringify({ points: 1, verified: 1, confirmed: 0, generatedAt: 1 }));
+    app.communityHighValueChanged();
+    assert.equal(app.communityTreeHighValue(fresh), "unchecked", "the cue returns once they have a star");
+  } finally {
+    app.state.userLocation = savedLocation;
+    app.state.walkingDistanceMinutes = savedMinutes;
+    if (savedScore === null) app.localStorage.removeItem("ff-community-score-v1"); else app.localStorage.setItem("ff-community-score-v1", savedScore);
+    app.communityWriteLocal({});
+    setCommunityOverlay(0, {});
+  }
 });
 
 test("a Nearby tree row stands out as high value, never together with the verified tint, and never on other kinds of row", () => {
@@ -19101,15 +19138,16 @@ test("the points total is shown from what is stored at once for an anonymous wal
   });
 });
 
-test("the points total is shown at zero for a new walker, and gone while Community is off", async () => {
+test("the points total is not shown at zero for a new walker, and gone while Community is off", async () => {
   await withPointsHud(async (fx) => {
     app.pointsHudSync();
+    assert.equal(fx.root.hidden, true, "no stars yet: no points pill");
+    fx.setScore(7);
+    app.pointsHudSync();
     assert.equal(fx.root.hidden, false);
-    assert.equal(fx.shown(), "0");
     app.localStorage.setItem("ff-features-v1", JSON.stringify({ community: false }));
     app.pointsHudSync();
     assert.equal(fx.root.hidden, true, "Community off: no points pill");
-    fx.setScore(7);
     app.localStorage.setItem("ff-features-v1", JSON.stringify({ community: true }));
     app.pointsHudSync();
     assert.equal(fx.root.hidden, false);
@@ -19118,12 +19156,12 @@ test("the points total is shown at zero for a new walker, and gone while Communi
   });
 });
 
-test("the total rests in the muted zero look and turns gold as the first point lands", async () => {
+test("the total is absent at zero and turns up gold as the first point lands", async () => {
   await withPointsHud(async (fx) => {
     app.pointsHudSync();
-    assert.equal(fx.shown(), "0");
-    assert.ok(fx.isZero(), "still shown at zero, in the muted look");
+    assert.equal(fx.root.hidden, true, "nothing shown at zero");
     await fx.submit({ target: "tree:1", status: "VERIFIED" });
+    assert.equal(fx.root.hidden, false, "it arrives with the chip");
     assert.ok(fx.isZero(), "it waits for the chip like the number does");
     fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-star")).finish();
     assert.equal(fx.isZero(), false, "the first point turns it gold as it lands");
@@ -19132,7 +19170,7 @@ test("the total rests in the muted zero look and turns gold as the first point l
     fx.setScore(0);
     app.localStorage.removeItem("ff-community-local-v1");
     app.pointsHudSync();
-    assert.ok(fx.isZero(), "and back to muted if the total is zero again");
+    assert.equal(fx.root.hidden, true, "and gone again if the total is zero again");
   });
 });
 
@@ -20140,6 +20178,7 @@ test("when a different account takes over this browser and its link fails, the n
   }
   await withPointsHud(async (fx) => {
     hudRememberAccountA(app.localStorage);
+    fx.setScore(3);
     fx.setOnline(true);
     app.setCommunityIdentityForTests({ settled: true, confirmed: true });
     fx.useFetch(async (url) => (url === "/api/auth/me" ? hudAnswer({ signedIn: true, account: "acct-a", name: "A", picture: HUD_FACE_A }) : { ok: false, status: 503, json: async () => ({}) }));
