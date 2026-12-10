@@ -16,6 +16,66 @@ test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"], contextOp
 const nearbyButton = (page) => page.locator("#nearbyToggle");
 const listed = (page) => page.locator("#inspectorBody .nearest-item");
 
+/** Counts the sheet's own shake from now on. The shake lasts well under half a second, so polling for it while it runs can
+ * miss it on a slow machine; the count is recorded as it starts instead. Call before the tap. */
+async function watchForSheetShake(page) {
+  await page.evaluate(() => {
+    window.__shakes = 0;
+    const inspector = document.getElementById("inspector");
+    inspector.addEventListener("animationstart", (event) => {
+      if (event.target === inspector && event.animationName === "sheet-shake") window.__shakes += 1;
+    });
+  });
+}
+
+/** Records a compact trail from now on, for the failure message of a shake that never started (CI-only flake, #963): nav
+ * button and sheet class changes, the sheet title, toggle clicks with the screen state at that moment, animation events
+ * reaching the sheet, and history writes. Call before the first tap. */
+async function startSheetTrail(page) {
+  await page.evaluate(() => {
+    const trail = (window.__trail = []);
+    const t0 = performance.now();
+    const note = (text) => trail.push(`${Math.round(performance.now() - t0)}ms ${text}`);
+    const inspector = document.getElementById("inspector");
+    const toggle = document.getElementById("searchToggle");
+    const title = document.getElementById("inspectorTitle");
+    const watchAttr = (node, label) => new MutationObserver(() => note(`${label} class="${node.className}"`))
+      .observe(node, { attributes: true, attributeFilter: ["class"] });
+    watchAttr(toggle, "searchToggle");
+    watchAttr(inspector, "#inspector");
+    new MutationObserver(() => note(`title "${title.textContent}"`)).observe(title, { childList: true, characterData: true, subtree: true });
+    document.addEventListener("click", (event) => {
+      const button = event.target.closest && event.target.closest("#searchToggle, #nearbyToggle");
+      if (button) {
+        note(`click ${button.id} screen-active=${button.classList.contains("screen-active")} minimized=${inspector.classList.contains("minimized")}`);
+      }
+    }, true);
+    for (const type of ["animationstart", "animationend", "animationcancel"]) {
+      inspector.addEventListener(type, (event) => {
+        note(`${type} ${event.animationName} target=${event.target.id || event.target.className || event.target.tagName}`);
+      }, true);
+    }
+    for (const method of ["pushState", "replaceState"]) {
+      const original = history[method];
+      history[method] = function (state, unused, url) {
+        note(`history.${method} ${url}`);
+        return original.apply(this, arguments);
+      };
+    }
+  });
+}
+
+/** Waits for the sheet's one shake, and on failure says what the page did instead (see startSheetTrail). */
+async function expectSheetShook(page) {
+  try {
+    await expect.poll(() => page.evaluate(() => window.__shakes)).toBe(1);
+  } catch (error) {
+    const trail = await page.evaluate(() => (window.__trail || []).join("\n"));
+    error.message += `\n\nPage trail:\n${trail || "(no trail recorded)"}`;
+    throw error;
+  }
+}
+
 /** Counts every screen-entry ghost the panel slide would add from now on. */
 async function watchForPanelSlide(page) {
   await page.evaluate(() => {
@@ -35,13 +95,13 @@ test.describe("Nearby re-tap", () => {
     await setup(page, "/nearby");
     await expect(listed(page).first()).toBeVisible();
     await watchForPanelSlide(page);
+    await watchForSheetShake(page);
+    await startSheetTrail(page);
 
     await nearbyButton(page).click();
 
     // The sheet's own shake animation runs, and no outgoing-screen ghost is created.
-    await expect.poll(() => page.evaluate(() =>
-      document.getElementById("inspector").getAnimations().some((a) => a.animationName === "sheet-shake")
-    )).toBe(true);
+    await expectSheetShook(page);
     expect(await page.evaluate(() => window.__slides)).toBe(0);
     await expect(listed(page).first()).toBeVisible();
   });
@@ -85,14 +145,35 @@ test.describe("Nearby re-tap", () => {
     await page.locator("#searchToggle").click();
     await expect(page.locator("#searchToggle")).toHaveClass(/screen-active/);
     await watchForPanelSlide(page);
+    await watchForSheetShake(page);
+    await startSheetTrail(page);
 
     await page.locator("#searchToggle").click();
 
-    await expect.poll(() => page.evaluate(() =>
-      document.getElementById("inspector").getAnimations().some((a) => a.animationName === "sheet-shake")
-    )).toBe(true);
+    await expectSheetShook(page);
     expect(await page.evaluate(() => window.__slides)).toBe(0);
     await expect(page.locator("#searchToggle")).toHaveClass(/screen-active/);
+  });
+
+  test("a child animation ending right after a Search re-tap does not cut the sheet's shake short", async ({ page }) => {
+    await setup(page, "/nearby");
+    await expect(nearbyButton(page)).toBeVisible();
+    await page.locator("#searchToggle").click();
+    await expect(page.locator("#searchToggle")).toHaveClass(/screen-active/);
+    await watchForSheetShake(page);
+    await startSheetTrail(page);
+
+    // In the tap's own task, an animation inside the sheet ends (animationend bubbles up to the sheet).
+    const stillShaking = await page.evaluate(() => {
+      document.getElementById("searchToggle").click();
+      const inspector = document.getElementById("inspector");
+      inspector.querySelector("#inspectorTitle").dispatchEvent(
+        new AnimationEvent("animationend", { bubbles: true, animationName: "some-child-anim" }));
+      return getComputedStyle(inspector).animationName.split(",").includes("sheet-shake");
+    });
+
+    expect(stillShaking, "the sheet is still set to shake right after the child animation ended").toBe(true);
+    await expectSheetShook(page);
   });
 });
 
@@ -104,15 +185,6 @@ async function readCamera(page) {
     tx: state.viewport.tx,
     ty: state.viewport.ty,
   }));
-}
-
-// The Nearby ring fit at the sheet's settled footprint. setup() closes the first-visit card, which grows the sheet
-// from a third to half the screen after the boot fit was made for the shorter one, so the first-boot camera is not
-// the fit a later Nearby tap lands on: ask the app for its fit once the sheet has landed.
-async function settledRingFit(page) {
-  await waitForUiToSettle(page);
-  await page.evaluate(() => goToInitialView());
-  return readCamera(page);
 }
 
 function expectSameCamera(actual, expected, label) {
@@ -146,10 +218,18 @@ async function turnCompass(page, fromDeg, toDeg, frames = 60) {
   await waitForCompassToSettle(page);
 }
 
+// The Nearby ring fit for the layout the reader has now. setup() hides the first-run card after boot,
+// and while that card is up the Nearby sheet is shorter, so boot's ring fit belongs to a layout that
+// no longer exists. A Nearby tap refits for the current sheet; that is the reference to return to.
+async function readNearbyRingFit(page) {
+  await nearbyButton(page).click();
+  return readCamera(page);
+}
+
 test.describe("Nearby camera returns to the Nearby ring fit", () => {
   test("tapping Nearby on plain Nearby returns a zoomed-out map to the Nearby ring fit", async ({ page }) => {
     await setup(page, "/nearby");
-    const ringFit = await settledRingFit(page);
+    const ringFit = await readNearbyRingFit(page);
 
     // The map has been left zoomed out (for example by a pinch that was never undone).
     await page.evaluate(() => {
@@ -166,7 +246,7 @@ test.describe("Nearby camera returns to the Nearby ring fit", () => {
 
   test("tapping Nearby after Map setup closes returns a map zoomed out since then to the Nearby ring fit", async ({ page }) => {
     await setup(page, "/nearby");
-    const ringFit = await settledRingFit(page);
+    const ringFit = await readNearbyRingFit(page);
 
     await openMapSetup(page);
     await expect(page.locator("#onboardingOverlay")).toBeVisible();

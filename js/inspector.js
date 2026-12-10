@@ -832,7 +832,7 @@ function nearbySkeletonHtml() {
   const chevron = `<span class="nearby-skel-cell nearby-skel-fold"><span class="nearby-skel-chevron"></span></span>`;
   // A remembered fold paints its slim bar from the first frame, so the real rail does not shift the list.
   const folded = typeof railIsCollapsed === "function" && railIsCollapsed();
-  return `<div class="nearby-skeleton" aria-hidden="true"><div class="nearby-skel-rail${folded ? " is-collapsed" : ""}"><div class="nearby-skel-strip">${folded ? bar : icons}${chevron}</div></div><ul class="nearest-list nearby-skel-list">${rows}</ul></div>`;
+  return `<div class="nearby-skeleton" aria-hidden="true"><div class="nearby-skel-rail${folded ? " is-collapsed" : ""}"><div class="nearby-skel-strip">${folded ? bar : icons}${chevron}</div></div><span class="walk-chip walk-chip-toggle nearby-skel-chip"><span class="walk-time">0 min</span></span><ul class="nearest-list nearby-skel-list">${rows}</ul></div>`;
 }
 
 function nearbySkeletonShowing() {
@@ -2019,8 +2019,8 @@ function setInspectorSelectionChrome({ emoji, titleLink = null, showBack, captur
   els.inspector.classList.remove("nearby-overview");
 
   // Apply chrome updates
-  // Back lives in the nav bar and is always rendered, so it is disabled rather than hidden: showing
-  // or dimming it never moves the title or the tabs.
+  // Back lives in the nav bar and keeps its cell, so showing it never moves the title or the tabs. With no earlier
+  // screen it is disabled, which also draws it invisible (see .nav-back:disabled).
   els.inspectorBack.disabled = !showBack;
   // Only the Community screen shows Sign out in the title panel (communityApplyHeader turns it on).
   const signOut = document.getElementById("communitySignOut");
@@ -2062,9 +2062,14 @@ function markerOpacityFor(kind, item) {
   const locationSelected = state.selected && ["tree", "landmark", "cow", "path", "water"].includes(state.selected.type);
   if (locationSelected) {
     if (state.selected.type === kind && state.selected.item === item) return 1;
-    return 0;
+    // Everything else stays faintly drawn (as the selected place's own group does), still
+    // dimmed further by the filters, rather than vanishing from the map.
+    return SELECTION_SIBLING_OPACITY * filterMarkerOpacityFor(kind, item);
   }
+  return filterMarkerOpacityFor(kind, item);
+}
 
+function filterMarkerOpacityFor(kind, item) {
   if (!state.overviewFilters.length) {
     return 1;
   }

@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, FIXTURE_TREE, waitForStableBoundingBox, waitForFrames } = require("./helpers");
+const { setup, FIXTURE_TREE, waitForStableBoundingBox, waitForFrames, waitForUiToSettle } = require("./helpers");
 
 test.describe("Feedback / Report screen", () => {
   test.beforeEach(async ({ page }) => {
@@ -267,8 +267,12 @@ test.describe("Feedback / Report screen — keyboard avoidance (VisualViewport)"
 
     // The sheet's height eases (css/map-ui.css, `transition: height 420ms`) from its desktop footprint
     // to the portrait one after the viewport resize. Let the sheet itself land before measuring the
-    // textarea or raising the keyboard, so neither reading is taken mid-ease on a slow machine.
-    await waitForStableBoundingBox(page.locator("#inspector"));
+    // textarea, raising the keyboard or focusing it. Two boxes read 50ms apart can match on a loaded
+    // machine because no frame ran between them (the ease has not moved, or has not started), and a
+    // focus that scrolls the textarea into view against the not-yet-final sheet leaves it clipped to a
+    // sliver once the sheet lands. waitForUiToSettle waits on the transition itself (no running
+    // animation for several frames), not on two matching readings.
+    await waitForUiToSettle(page);
     const beforeBox = await waitForStableBoundingBox(page.locator("#reportDetails"));
     const insetPx = 260;
     await simulateKeyboardInset(page, insetPx);

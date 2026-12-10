@@ -25,6 +25,13 @@ test.describe("Search screen snapshots", () => {
     await expect(page).toHaveScreenshot("search-screen.png", { fullPage: false });
   });
 
+  test("snapshot: search screen, field focused", async ({ page }) => {
+    await expect(page.locator("#mapSearchResults")).toContainText("Search for a tree tag");
+    await page.locator("#mapSearchInput").focus();
+    await settle(page);
+    await expect(page).toHaveScreenshot("search-screen-focused.png", { fullPage: false });
+  });
+
   test("snapshot: search screen with a result", async ({ page }) => {
     // A tree tag: the register is stable, so the result list does not churn with the weekly ledger.
     await page.fill("#mapSearchInput", FIXTURE_TREE.tagNumber);
@@ -258,6 +265,26 @@ test("snapshot: usage analytics card on the map", async ({ page }) => {
   await expect(page.locator("#consentBanner")).toContainText("Help improve the map?");
   await settle(page);
   await expect(page).toHaveScreenshot("analytics-card.png", { fullPage: false });
+});
+
+test("snapshot: location invite card on the map", async ({ page }) => {
+  // The dismissible location invite, shown over the map once location has been declined.
+  await page.addInitScript(() => {
+    localStorage.setItem("ff-location-v1", "declined");
+    window.__forestFindsGeolocationStubbed = true;
+    const query = navigator.permissions.query.bind(navigator.permissions);
+    navigator.permissions.query = (descriptor) => (descriptor && descriptor.name === "geolocation"
+      ? Promise.resolve({ state: "prompt", onchange: null })
+      : query(descriptor));
+  });
+  await setup(page, "/nearby/search");
+  await page.evaluate(() => {
+    els.consentBanner.hidden = true;
+    showLocationInviteBanner("Share your location", { canRequest: true });
+  });
+  await expect(page.locator("#locationInviteBanner")).toBeVisible();
+  await settle(page);
+  await expect(page).toHaveScreenshot("location-invite-card.png", { fullPage: false });
 });
 
 test.describe("Event snapshots", () => {

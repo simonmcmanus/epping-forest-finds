@@ -20,7 +20,7 @@ A test exists to fail when the app misbehaves for a user, and to stay green thro
 - Prove a new test is real: break the code on purpose and confirm the test fails, then restore it. A test that survives the mutation it claims to guard is deleted or rewritten.
 - A data invariant that crosses files (every CSS file `app.html` links is listed in `APP_SHELL`) is a legitimate check, because it asserts a property of the shipped product, not a code pattern. Keep those, and say so in the title.
 - In Playwright, a missing precondition is a failure, not a skip: do not `test.skip(!target, ...)` because the camera or fixture did not produce something. Position the camera deterministically or fail loudly. Reserve `test.skip` for project/viewport gating.
-- Wait on state (`expect(locator)`, `waitForFunction`), never `page.waitForTimeout`. `test/e2e/helpers.js` has `waitForUiToSettle` (camera landed, finite animations done) for "let it finish moving" and `waitForFrames` for "nothing should happen" assertions. A test that measures a wall-clock animation samples inside the page (see `sampleEvery` in `14-map-interaction.spec.js`) rather than waiting from the test side.
+- Wait on state (`expect(locator)`, `waitForFunction`), never `page.waitForTimeout`. `test/e2e/helpers.js` has `waitForUiToSettle` (camera landed, finite animations done) for "let it finish moving" and `waitForFrames` for "nothing should happen" assertions. A test that measures a wall-clock animation samples inside the page with `sampleEvery` from `test/e2e/helpers.js` rather than waiting from the test side.
 
 When removing a source-grep test, check that an executed test or e2e journey covers the behaviour; add one if not. Do not delete coverage — replace it.
 
@@ -197,6 +197,9 @@ here: the canvas screenshot flake and `settleMapIconsAndDraw` (above), the 2-wor
 (above), and the pin-fade test that pressed Back after a fixed number of frames (fixed by waiting
 for the fade to reach zero).
 
+- **Record short-lived animations and states in the page.** Install a listener before the action (for
+  example `animationstart`) and read what it recorded afterwards, never poll while it runs. Precedent:
+  `watchForSheetShake` in `test/e2e/41-nearby-reselect.spec.js`.
 - **Record the first failure and keep it:** test ID, project, shard, error signature, run URL, head
   SHA and attempt. A rerun never replaces it.
 - **Compare CI-to-CI** against `main` and recent runs by test ID, project and error signature.

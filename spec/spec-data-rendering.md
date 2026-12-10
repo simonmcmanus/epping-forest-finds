@@ -197,6 +197,8 @@ Rendered from `environmentFeatures`:
 
 ### Paths
 
+Generic path names ("Main path", `GENERIC_PATH_NAMES` in `js/renderer.js`) repeat across the data and say nothing zoomed out, so their labels are drawn only from zoom 2.75 (`GENERIC_PATH_LABEL_ZOOM`); other path names keep the usual 1.15 / 1.45 (coarse pointer) threshold. The layers count (`#filterCount`) has a tooltip "N map groups shown".
+
 Styles by `pathType`:
 
 | Type | Color | Dash Pattern |
@@ -778,6 +780,39 @@ moving the real GPS fix:
   the new value, floor, step and label back into it via `syncSettingsWalkSlider()` (`js/nav.js`).
   It is deliberately not called from `refreshNearbyRadiusView`, which a live slider drag runs
   through on every `input`: writing the value back mid-drag would tug the thumb under the finger.
+- **Community zooms the map, never the radius.** The Community screen draws no ring, so on it a two-finger
+  pinch, Safari's trackpad gesture, a trackpad pinch and the wheel all zoom the map camera about the fingers or
+  cursor and never change `state.walkingDistanceMinutes` (`zoomInputResizesNearbyRadius()` is false there).
+  With the user at the forest the gesture is a free pan from the first touch (`communityTakesGestures`, the
+  same path as a selected place) and the recentre button is the way back; a user far from the forest has no
+  anchored camera, so `startFreePanPinch` does not begin a free pan and the pinch just zooms the map where it
+  is. Every Community zoom input (wheel, trackpad pinch, Safari gesture, two fingers), in the forest or
+  far from it, shares one clamp (`freePanScaleFloor`/`freePanScaleCeiling`; `zoomAtNow` uses it whenever a
+  free pan or the Community screen is open), so zooming out then in is symmetric and either input recovers
+  the other's extreme. `mapGestureZoomsCamera()` is the one gate for the pinch and Safari gesture: it ends a
+  free pan that has just lost eligibility before the zoom starts in place. A free-pan pinch records the screen
+  it began on and `reconcileFreePan` ends it when that screen is left, whether or not a free pan exists.
+  Leaving Community after a zoom refits Nearby as usual, and going on to Settings or Search refits to that screen's ring framing (below). Settings,
+  Search and Filters still draw the ring, so their pinch and wheel still resize it.
+- **The camera follows the ring while it is resized, on every screen that draws it.** On Settings, Filters,
+  Report and Search the opening fit also reaches past the ring for the nearest match of each selected filter
+  (`nearestSelectedFilterPoints`) and, under Search, the camera is otherwise held. That reach does not move with the
+  radius, so a pinch, wheel or Settings slider drag used to change `state.walkingDistanceMinutes` while the map stayed
+  put. Every radius change from those inputs (`applyWalkingRadiusGesture`, `finishRadiusGesture`, the slider) now
+  refits with `ringOnly` (`ensureOverviewTargetsVisible` -> `alignHeadingUpNavigationViewport`, `js/app.js`): the fit
+  is the ring alone and Search's camera hold is lifted for that refit, so the map zooms with the ring as on Nearby.
+  Opening a screen, a GPS fix and a filter change keep the survey fit, and Nearby's exact-membership framing is
+  unchanged. Covered by `10-secondary-screen-camera.spec.js`.
+- **Opening a ring screen from a moved camera refits.** When the screen changes under a free pan (Nearby panned or
+  zoomed, or a Community zoom in the forest) to a screen that draws the ring (Settings, Filters, Search, Report),
+  `reconcileFreePan` (`js/nav.js`) ends the pan with the fade (`endFreePan({ fade: true })`, so pan-reach pins and the
+  ring come back once the camera has landed) and eases to the screen's own framing in one move: the ring's framing
+  (`ringOnly`) for Settings, Filters, Search and Report alike: opening any of them from an un-panned Nearby leaves the
+  camera where it is, and the survey reach would zoom out to the nearest match of every selected filter, so the ring's
+  framing is the nearest a panned map can land to that. The user, the ring and no stale recentre
+  button are on screen instead of blank zoomed-in ground. A camera that was never panned keeps its framing when Nearby
+  opens Settings, as before. A radius gesture on Settings, Filters or Report frames the ring alone on every frame of the
+  gesture, including the frames after it goes quiet (the entry blend), so the scale follows the radius.
 - **Wheel and trackpad resize the ring (`updateNearbyRadiusWheel`, js/nav.js).** The canvas wheel
   handler routes to the radius gesture on exactly the screens the two-finger pinch engages on
   (`wheelResizesNearbyRadius()`: a user location plus `isOverviewScreenActive()` or
@@ -818,6 +853,15 @@ moving the real GPS fix:
   where the gesture began, so returning the fingers returns the radius. Only Safari fires these
   events, so the handlers are inert everywhere else, and the Playwright projects (Chromium) can
   only cover this path in unit tests.
+  **On a phone, Safari also fires these for a two-finger pinch.** iOS sends `gesture*` events *and*
+  pointer events for the same fingers. Whichever source starts the camera pinch first owns it
+  (`state.freePanPinch.kind`: `"pointers"` or `"gesture"`); the other never steals, re-times or ends
+  it. The 1.5s gesture idle watchdog guards only a `"gesture"` pinch (a `gestureend` that never
+  comes), so a long pointer pinch keeps zooming for as long as the fingers stay down and ends only
+  when they lift. `pointerup`/`pointercancel`/`lostpointercapture` end only a `"pointers"` pinch (a
+  gesture pinch ends on `gestureend` or its watchdog). One exception: if Safari's `gesturestart` arrived while the pointer pinch was live (iOS: pointers, then gesture events, then `pointercancel` as the browser claims the touches), and Safari has not sent `gestureend` yet, the pinch is handed to the gesture events when the pointers end (a `gestureend` while the pointers are down, or a later `gesturestart`, re-bases or cancels the hand-over, so a clean lift always ends the pinch at once). While a gesture-owned pinch is live, a finger left on the glass after the other lifts does not pan (it waits for the gesture to end and then pans only after moving past the hand-over slop, from where the map then is, so there is no jump), and if `gestureend` arrives with two fingers still down the pointers take the pinch over at once (`gestureBaseScale`, the camera scale at `gesturestart`) and the watchdog guards it from then on. While a pointer pinch is live the `gesture*`
+  events are still `preventDefault`ed so Safari does not page-zoom. Covered in `66-map-free-pan.spec.js`
+  by synthetic pointer plus gesture events over more than 1.5s.
 - **Automatic grow-back:** a radius closed down onto one find becomes an empty circle as soon as
   the user walks away from it, so every GPS fix runs `ensureWalkingRadiusCoversNearest()`
   (`js/nav.js`, called from the `watchPosition` handler in `ensureLocationWatch`, js/app.js).
@@ -1589,6 +1633,8 @@ already documented for Nearby/Search result rows under Overview Content and Seco
   showed it. The walking-radius range input (`css/inspector.css` `.walk-radius-range`) styles its
   `::-webkit-slider-thumb` / `::-moz-range-thumb` on `:focus-visible` specifically, since the
   browser's default outline lands on the track rather than the draggable thumb.
+  The Nearby search field (`.search-field`) keeps its input ring-less and draws the same solid
+  3px `var(--nav)` ring on the field wrapper while the input has keyboard focus.
 - **Focus lands on the page without a click.** `boot()` (`js/app.js`) focuses the skip link as
   soon as the page is interactive, before the location/onboarding checks that may open a modal.
   A full page load doesn't reliably hand keyboard focus to the document — it can sit in the
@@ -1868,7 +1914,7 @@ The full routing model — the URL for each screen, history entries, back/forwar
 - **The sheet's content does not bounce past its edges, and the heading colour fills in above it.** The scroller (`.inspector-scroll`) sets `overscroll-behavior-y: none`, so a pull-down past the top of the panel stops at the edge instead of rubber-banding. Where a browser still bounces, the area it uncovers above the heading is a band that inherits the title's background, so it matches the grip strip and the heading rather than the white panel behind. Location screens (a tree or place) keep a transparent heading, so their band stays the panel's white.
 - **Nav bar is a fixed bottom tab bar, separate from the inspector sheet.** `<nav class="inspector-actions">` (`app.html`) is a sibling of `#inspector`, not nested inside it — the common pattern in apps like Monzo. On the mobile bottom-sheet layouts (`max-width: 760px` and the landscape `pointer: coarse`/`max-height: 500px` override, `css/map-ui.css`) it is `position: fixed` to the bottom of the screen, its own rounded card with a shadow, 20px corners and a bottom gap of 10px plus `env(safe-area-inset-bottom, 0px)` to clear rounded screens and the home indicator. The inspector sheet reserves the same additional inset in its bottom offset and height budget, retaining its 10px gap above the nav; on desktop it sits in the same spot as a card above the (top-right) inspector panel instead. Either way `#inspector`'s own `top`/`bottom` offset leaves a 10px gap above/below the bar (via the shared `--nav-bar-h` custom property, `css/base.css`) so the two read as distinct panels rather than one tall one. `bestVisibleCanvasRect()`/`inspectorCanvasOverlapRect()` (`js/app.js`) treat the nav bar's footprint as obstructing the map the same as the inspector sheet's — the union of both elements' rects, since the bar is always present regardless of the sheet's own open/minimized state.
 - The active tab (`.screen-active`) is highlighted with the current/reward role (`--current-soft` background, `--current-ink` icon/label, `css/base.css`/`css/inspector.css`), not a solid dark block. `#nearbyToggle` carries `.screen-active`/`aria-current="page"` already in `app.html`'s own markup (the other three carry `aria-current="false"`), rather than only gaining it once `setNavScreenActive(els.nearbyToggle)` (`js/inspector.js`'s `selectOverview()`) runs — Nearby is always the screen a fresh load lands on, so a no-JS visitor or the instant before boot() runs saw a flat, unhighlighted nav row that then visibly changed the moment JS took over. The static page now already looks like the screen it's showing.
-- **The Community tab can wear the signed-in face, and the nav carries the points total.** With Community on, a signed-in person with a usable picture sees it, round (26px, against the 24px line icons, with a -1px margin so the tab keeps its height), in place of the Community tab's people icon (`.nav-avatar` beside the icon, `.has-avatar` on `#reportToggle`; the press and active highlight work as for any icon). Signed out, no picture, a picture that fails to load, the native app or Community off: the standard icon. While a remembered signed-in account has not been confirmed by `/api/auth/me` (online), neither face nor total shows. `#navPoints`, a pill with a small star before the number (a child of the nav card, centred above the Community tab and straddling the card's top edge, 20px high with 0.77rem weight-900 digits, a 1px ring; absolutely positioned, so the tab, the icon and the bar keep their size), shows the person's stars from every screen (the name and icon come from `js/points-currency.js`). It never covers the face, the tab or the label, and it takes no taps (a tap goes to what is underneath). The Settings update dot sits at the top-left of its tab, out of the way of a long total growing leftwards. It is muted at 0 and gold from the first star. It is `hidden` in the static markup, so a no-JS visitor sees the nav unchanged. Behaviour, the earn celebration, the identity rule and the announcement are in `spec-community.md` ("Nav avatar and points total"); `js/points-hud.js` owns them and `js/app.js` only calls its init (guarded) and sync at boot and in `applyFeatureGates()`.
+- **The Community tab can wear the signed-in face, and the nav carries the points total.** With Community on, a signed-in person with a usable picture sees it, round (26px, against the 24px line icons, with a -1px margin so the tab keeps its height), in place of the Community tab's people icon (`.nav-avatar` beside the icon, `.has-avatar` on `#reportToggle`; the press and active highlight work as for any icon). Signed out, no picture, a picture that fails to load, the native app or Community off: the standard icon. While a remembered signed-in account has not been confirmed by `/api/auth/me` (online), neither face nor total shows. `#navPoints`, a pill with a small star before the number (a child of the nav card, centred above the Community tab and straddling the card's top edge, 20px high with 0.77rem weight-900 digits, a 1px ring; absolutely positioned, so the tab, the icon and the bar keep their size), shows the person's stars from every screen (the name and icon come from `js/points-currency.js`). It never covers the face, the tab or the label, and it takes no taps (a tap goes to what is underneath). The Settings update dot sits at the top-left of its tab, out of the way of a long total growing leftwards. It is not shown while the total is 0, and gold from the first star. It is `hidden` in the static markup, so a no-JS visitor sees the nav unchanged. Behaviour, the earn celebration, the identity rule and the announcement are in `spec-community.md` ("Nav avatar and points total"); `js/points-hud.js` owns them and `js/app.js` only calls its init (guarded) and sync at boot and in `applyFeatureGates()`.
 - **Selection camera timing follows the panel's actual motion.** `zoomToSelection()` and the return-to-Nearby refit (`js/inspector.js`/`js/nav.js`) wait for the inspector's computed `height`/`max-height` transition only when the current CSS has one, matching the inspector event and property rather than accepting a descendant's `transitionend`. Desktop and fixed-height states refit on the next layout frame; the manually resized mobile sheet waits for its height transition, with a timeout guard for interrupted or reduced-motion cases.
 - **Live Nearby updates preserve vertical scroll.** GPS and compass updates refresh the current Nearby list (including category landing lists) without returning the panel to the top. Preservation applies only when Nearby was already displayed; entering from another screen still starts at the top, including non-animated entries and reduced motion.
 - **Inspector screen transitions do not cancel their children.** The outgoing screen slide owns the parent animation and may be cancelled when another screen replaces it, but cleanup must not call `getAnimations()` on the incoming screen: that also finds descendant animations such as the walking-distance chip and cuts their entry reveal short. Nearby reorder transitions are temporary and restore the stylesheet's normal item transition after they finish.
@@ -1876,7 +1922,7 @@ The full routing model — the URL for each screen, history entries, back/forwar
 - **The Nearby button always shows the real list.** `goToInitialView()` (`js/nav.js`) clears the
   landing's server-rendered list before it repaints, so a /nearby/search or /nearby/<slug> landing
   never keeps its own list when the reader taps Nearby.
-- **Back is the first cell of the main nav bar, always present.** `#inspectorBack` (`app.html`) is the first child of `.inspector-actions`, a thin column ahead of the four tabs, so it never shifts the title or the tabs when it becomes available. It is disabled (dimmed, inert), not hidden, whenever there is no earlier screen to return to (`setInspectorSelectionChrome`, `js/inspector.js`). Filters uses “Choose what appears on the map” in the same subtitle position. Screen title icons are 44px square (scaled by `--icon-scale`). The back cell stays visible while the sheet is minimized.
+- **Back is the first cell of the main nav bar, always present.** `#inspectorBack` (`app.html`) is the first child of `.inspector-actions`, a thin column ahead of the four tabs, so it never shifts the title or the tabs when it becomes available. It is disabled (invisible and inert, but still holding its cell so nothing shifts) whenever there is no earlier screen to return to (`setInspectorSelectionChrome`, `js/inspector.js`). Filters uses “Choose what appears on the map” in the same subtitle position. Screen title icons are 44px square (scaled by `--icon-scale`). The back cell stays visible while the sheet is minimized.
 - Filter panel adapts to screen width with auto-fit grid
 - Subfilter rows scroll horizontally with scroll indicator
 - Map controls repositioned based on viewport

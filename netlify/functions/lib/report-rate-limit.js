@@ -5,13 +5,15 @@
 // global one that bounds the whole site however many addresses and ids an attacker invents.
 // The document resets each hour and holds at most a couple of entries per accepted report, so it
 // stays small. Counts are read-modify-write and not atomic, so a burst can overshoot a little; the
-// caps are a brake, not an exact meter. If the store cannot be reached the report is let through
-// rather than lost.
+// caps are a brake, not an exact meter. If the store cannot be reached the check fails closed (the caller
+// answers 503 and the app's outbox sends the report again), because letting reports through unmetered would
+// leave the GitHub token open to abuse. Usage tracking, which holds no such token, opts out with `failOpen`.
 const { createHash } = require("crypto");
 
 const DEFAULT_LIMITS = { perIp: 20, perDevice: 10, global: 300 };
 const HOUR_MS = 60 * 60 * 1000;
 const KEY = "report-rate";
+const UNAVAILABLE_RETRY_SECONDS = 30;
 // The community-report endpoint (tree checks and new trees) is much chattier than issue creation, so it
 // has its own document and larger caps. Per IP is well above per device because mobile networks put
 // many customers behind one address, and a volunteer group on one Wi-Fi shares one too; the site-wide
@@ -46,8 +48,9 @@ function clientIp(event) {
 
 const hashed = (value) => createHash("sha256").update(String(value)).digest("hex").slice(0, 16);
 
-// Resolves { ok: true } and counts the report, or { ok: false, retryAfter } (seconds) when a cap is hit.
-async function checkRateLimit(store, { ip = "", deviceId = "", account = "", now = Date.now(), limits = configuredLimits(), key = KEY } = {}) {
+// Resolves { ok: true } and counts the report, or { ok: false, retryAfter } (seconds) when a cap is hit, or
+// { ok: false, unavailable: true, retryAfter } when the store cannot be reached (unless `failOpen`).
+async function checkRateLimit(store, { ip = "", deviceId = "", account = "", now = Date.now(), limits = configuredLimits(), key = KEY, failOpen = false } = {}) {
   try {
     const hour = Math.floor(now / HOUR_MS);
     let doc = await store.get(key);
@@ -64,7 +67,8 @@ async function checkRateLimit(store, { ip = "", deviceId = "", account = "", now
     await store.put(key, doc);
     return { ok: true };
   } catch {
-    return { ok: true, skipped: true };
+    if (failOpen) return { ok: true, skipped: true };
+    return { ok: false, unavailable: true, retryAfter: UNAVAILABLE_RETRY_SECONDS };
   }
 }
 

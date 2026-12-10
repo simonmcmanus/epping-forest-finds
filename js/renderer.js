@@ -67,6 +67,12 @@ function waterFeatureForLabel(feature) {
   return _waterLabelById.get(id) || _waterLabelByName.get(name) || null;
 }
 
+// A name shared by dozens of unrelated paths ("Main path") tells the reader nothing zoomed out, where it
+// repeats across the whole view: it is drawn only from this zoom (powers of two past the fitted view; the
+// ordinary path-label threshold is 1.15 to 1.45). A Set lookup per path, nothing allocated per frame.
+const GENERIC_PATH_LABEL_ZOOM = 2.75;
+const GENERIC_PATH_NAMES = new Set(["Main path"]);
+
 function registerMapLabelHit(type, item, point, text, ctx, padding = 10) {
   if (!point || !text || !ctx) return;
   const water = type === "water-label" ? waterFeatureForLabel(item) : null;
@@ -747,7 +753,8 @@ function drawPaths(ctx) {
       ctx.stroke();
     }
 
-    if (path.name && zoomLevel >= (isCoarsePointer ? 1.45 : 1.15)) {
+    if (path.name && zoomLevel >= (isCoarsePointer ? 1.45 : 1.15)
+      && (zoomLevel >= GENERIC_PATH_LABEL_ZOOM || !GENERIC_PATH_NAMES.has(path.name))) {
       const anchor = pathLabelAnchor(path);
       if (anchor) namedLabels.push({ path, anchor, score: path.totalLength || 0 });
     }
@@ -3305,7 +3312,7 @@ let _nearbyIconLookupCache = null;
 function panReachKey() {
   if (!panReachActive()) return "-";
   const reach = state.panReach;
-  return `${reach.latitude},${reach.longitude},${reach.metres}`;
+  return `${reach.latitude},${reach.longitude},${reach.metres},${reach.tilt || 0}`;
 }
 
 // The pins of a free-panned map reach past the ring only on the plain Nearby map: not with the

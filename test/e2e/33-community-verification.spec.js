@@ -1734,15 +1734,25 @@ test.describe("Reported clue on Nearby list rows", () => {
     await expect(treeRow(page).locator(CLUE)).toContainText("Verified by you");
   });
 
-  test("tapping Verify on a tree's detail screen returns to Nearby and shows the community clue on its row", async ({ page }) => {
+  test("a tree you verified from its detail still shows the clue on its Nearby row after Back", async ({ page }) => {
     await page.route(REPORT_URL, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) }));
     await seedLocal(page, {});
     await setup(page, "/nearby");
     await standAtTree(page);
+    await expect(treeRow(page)).toBeVisible();
     await treeRow(page).click();
     await expect(page.locator("#inspectorBody .tree-detail")).toBeVisible();
     await openCheck(page);
     await page.click("[data-action='community-report'][data-status='VERIFIED']");
+    // Verifying returns to the list; Back steps to the tree again (now answered), and Back once more to the list.
+    await expect(page.locator("#inspectorBody .tree-detail")).toHaveCount(0);
+    await expect(treeRow(page).locator(CLUE)).toContainText("Verified by you");
+    const back = page.locator("#inspectorBack");
+    await expect(back).toBeEnabled();
+    await back.click();
+    await expect(page.locator("#inspectorBody .tree-detail .community-mine")).toBeVisible();
+    await expect(back).toBeEnabled();
+    await back.click();
     await expect(page.locator("#inspectorBody .tree-detail")).toHaveCount(0);
     await expect(treeRow(page).locator(CLUE)).toContainText("Verified by you");
   });
@@ -1780,6 +1790,28 @@ test.describe("Reported clue on Nearby list rows", () => {
     release();
     await expect(row.locator(CLUE)).toContainText("Verified by you");
     await expect(row).toHaveAttribute("data-same-node", "1");
+  });
+
+  test("a tree detail that is already open gets its check block once a cold feature gate answers", async ({ page }) => {
+    let release;
+    const gate = new Promise((resolve) => { release = resolve; });
+    await page.route("**/api/features**", async (route) => {
+      await gate;
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ community: true }) });
+    });
+    // Cold cache: the helper pre-seeds the community flag, so drop that one write (this init script runs first).
+    await page.addInitScript(() => {
+      const set = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        if (key === "ff-features-v1" && !window.__allowFeaturesCache) return;
+        return set.call(this, key, value);
+      };
+    });
+    await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+    await expect(page.locator("#inspectorBody .tree-detail")).toBeVisible();
+    await expect(page.locator("#inspectorBody .community-check")).toHaveCount(0);
+    release();
+    await expect(page.locator("#inspectorBody .community-check")).toContainText("Help check this tree");
   });
 
   test("a failed cold feature request is retried for a caller that joined it, so the clue still appears", async ({ page }) => {
@@ -1879,6 +1911,18 @@ test.describe("Reported clue on Nearby list rows", () => {
 
   test("a tree you reported as a problem earlier shows the resting amber ring on its Nearby row, with no reward", async ({ page }) => {
     await seedLocal(page, { [`tree:${FIXTURE_TREE.recordNumber}`]: { id: "a", status: "NOT_HERE", ts: Date.now() } });
+    await setup(page, "/nearby");
+    await standAtTree(page);
+    const row = treeRow(page);
+    await expect(row.locator(CLUE)).toContainText("Problem reported by you");
+    await expect(row).toHaveClass(/is-reported/);
+    await expect(row).not.toHaveClass(/is-verified|is-just-/);
+    await expectRestingRing(row, RESTING_AMBER);
+    await expect(page.locator("#communityThanks")).toHaveCount(0);
+  });
+
+  test("a tree you reported as moved earlier shows the resting amber ring on its Nearby row, with no reward", async ({ page }) => {
+    await seedLocal(page, { [`tree:${FIXTURE_TREE.recordNumber}`]: { id: "a", status: "MOVED", ts: Date.now() } });
     await setup(page, "/nearby");
     await standAtTree(page);
     const row = treeRow(page);

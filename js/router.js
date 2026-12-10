@@ -66,12 +66,12 @@ function settleLaunchUrlAfterBoot(restoredPlace) {
     const placeKey = new URLSearchParams(route).get("place");
     if (placeKey && state.selected.type === "landmark") rememberLastPlace(placeKey);
     const placeMoved = state.selected.type === "landmark" && (restoredPlace || readerLeftLaunchScreen);
-    if (placeMoved || (launchNamedPlace && route && !sameRouteValue(route, launchRoute))) replaceHashInPlace(route);
+    if (placeMoved || readerLeftLaunchScreen || (launchNamedPlace && route && !sameRouteValue(route, launchRoute))) replaceHashInPlace(route);
     return;
   }
   if (!launchNamedPlace && !readerLeftLaunchScreen) return;
   trackLastPlaceForRoute(route);
-  if (launchNamedPlace) replaceHashInPlace(route);
+  if (launchNamedPlace || readerLeftLaunchScreen) replaceHashInPlace(route);
 }
 
 function routerBootFinished() {

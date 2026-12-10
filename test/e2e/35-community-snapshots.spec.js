@@ -62,6 +62,51 @@ test.describe("Community screen snapshots", () => {
     await expect(page).toHaveScreenshot("community-signed-out.png", { fullPage: false });
   });
 
+  test("signed out, signing in is the filled primary button and backing up with a code is a plain, borderless disclosure", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await mockCommunity(page, { me: { signedIn: false } });
+    await setup(page, "/community");
+    const signIn = page.getByRole("link", { name: "Sign in to take your stars with you" });
+    const backup = page.locator(".community-recover summary");
+    await expect(signIn).toBeVisible();
+    await expect(backup).toBeVisible();
+    const look = async (locator) => locator.evaluate((el) => {
+      const own = getComputedStyle(el);
+      const box = getComputedStyle(el.closest("details") || el);
+      const alpha = Number(/([\d.]+)\)$/.exec(own.backgroundColor)?.[1] ?? 1);
+      return { alpha, height: el.getBoundingClientRect().height, border: parseFloat(box.borderTopWidth) + parseFloat(box.borderLeftWidth) };
+    });
+    const primary = await look(signIn);
+    const secondary = await look(backup);
+    expect(primary.alpha, "the sign-in button is filled").toBeGreaterThan(0);
+    expect(primary.height, "a full-size tap target").toBeGreaterThanOrEqual(44);
+    expect(secondary.border, "the disclosure has no box").toBe(0);
+    expect(secondary.alpha, "the disclosure has no fill").toBe(0);
+  });
+
+  test("snapshot: community screen, signed out, backup with a code open", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await mockCommunity(page, { me: { signedIn: false } });
+    await setup(page, "/community");
+    await page.locator(".community-recover summary").click();
+    await expect(page.locator("#communityRestoreInput")).toBeVisible();
+    await page.locator("#communityRestoreInput").scrollIntoViewIfNeeded();
+    await settle(page);
+    await expect(page).toHaveScreenshot("community-signed-out-backup-open.png", { fullPage: false });
+  });
+
+  test("snapshot: account card, signed out, in frame", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await mockCommunity(page, { me: { signedIn: false } });
+    await setup(page, "/community");
+    const card = page.locator("#communityAccount");
+    await expect(card).toContainText("Sign in to take your stars with you");
+    await settle(page);
+    // The card is shown where the screen opens, with nothing scrolled past it.
+    await expect(card).toBeInViewport({ ratio: 1 });
+    await expect(page).toHaveScreenshot("community-account-card-signed-out-in-frame.png", { fullPage: false });
+  });
+
   test("a Community screen with no stars shows the hero star's centre muted, and gold once there are stars", async ({ page }) => {
     const fill = () => page.locator(".community-points-big-star").evaluate((el) => getComputedStyle(el).fill);
     await page.clock.setFixedTime(FROZEN_NOW);
@@ -511,6 +556,14 @@ test.describe("Community screen snapshots", () => {
 
 // Every Nearby row clue state, shown as the clue's own row so the name, the clue and the row layout all show.
 test.describe("Nearby row clue snapshots", () => {
+  // The cue is held back for someone with no stars and no reports yet (see the "brand-new person" test); these
+  // tests are about a walker who has taken part, so they start with a star.
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => {
+      if (!localStorage.getItem("ff-community-score-v1")) { localStorage.setItem("ff-community-score-v1", JSON.stringify({ points: 1, verified: 1, confirmed: 0, generatedAt: 1 })); localStorage.setItem("ff-community-score-at-v1", String(Date.now())); }
+    });
+  });
+
   const treeKey = `tree:${FIXTURE_TREE.recordNumber}`;
   const mine = (status) => ({ id: "a", status, ts: Date.now() });
 
@@ -522,12 +575,14 @@ test.describe("Nearby row clue snapshots", () => {
     }, { lat, lon });
   }
 
-  async function openRow(page, { local = {}, entries = {}, place = false }) {
-    await page.addInitScript((local) => {
+  async function openRow(page, { local = {}, entries = {}, place = false, newWalker = false }) {
+    await page.addInitScript(({ local, newWalker }) => {
       if (localStorage.getItem("seeded-clue")) return;
       localStorage.setItem("seeded-clue", "1");
+      // A brand-new walker has no stored score either, so nothing counts as a star or a report yet.
+      if (newWalker) localStorage.removeItem("ff-community-score-v1");
       localStorage.setItem("ff-community-local-v1", JSON.stringify(local));
-    }, local);
+    }, { local, newWalker });
     await page.route(OVERLAY_ENTRIES, (route) => route.fulfill(json({ generatedAt: 1, entries })));
     await setup(page, "/nearby");
     if (place) {
@@ -591,6 +646,13 @@ test.describe("Nearby row clue snapshots", () => {
     // The shared overlay has been applied (an empty answer leaves this tree never checked), so the frame cannot precede the cue.
     await expect(row.locator(".nearest-community-slot")).toContainText("Not checked yet");
     await shoot(page, row, "nearby-clue-none.png");
+  });
+
+  test("snapshot: Nearby clue, new walker", async ({ page }) => {
+    const row = await openRow(page, { newWalker: true });
+    // A brand-new walker (no stars, no reports) sees no "Not checked yet" on the row (E2).
+    await expect(row.locator(".nearest-community-slot")).not.toContainText("Not checked yet");
+    await shoot(page, row, "nearby-clue-new-walker.png");
   });
 
   // A row held down (a finger's press looks the same as the mouse's), shot as its list slot so the sink around it
@@ -723,6 +785,14 @@ test.describe("Nearby row clue snapshots", () => {
 // The reward a Nearby row plays after a tree check, frozen part-way through so the picture does not depend on
 // timing. Reached the way a walker reaches it: the tree's screen, then Verify or a problem report.
 test.describe("Nearby row reward snapshots", () => {
+  // The cue is held back for someone with no stars and no reports yet (see the "brand-new person" test); these
+  // tests are about a walker who has taken part, so they start with a star.
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => {
+      if (!localStorage.getItem("ff-community-score-v1")) { localStorage.setItem("ff-community-score-v1", JSON.stringify({ points: 1, verified: 1, confirmed: 0, generatedAt: 1 })); localStorage.setItem("ff-community-score-at-v1", String(Date.now())); }
+    });
+  });
+
   // The frame is a paused animation, so motion must be on (the project default is reduced motion).
   test.use({ contextOptions: { reducedMotion: "no-preference" } });
   const ROW = `.nearest-item[data-overview-type="tree"][data-overview-key="${FIXTURE_TREE.hashKey}"]`;
@@ -827,6 +897,27 @@ test.describe("Nearby place row snapshots", () => {
     // The same fixed point as the tree's reported frame.
     await row.evaluate((el) => el.getAnimations({ subtree: true }).forEach((a) => { a.pause(); a.currentTime = 360; }));
     await expect(row).toHaveScreenshot("nearby-place-row-just-reported.png", { animations: "allow" });
+  });
+
+  // Live refreshes of the Nearby list (data arriving, a location fix, the hold ending) rebuild it in place and, when
+  // one lands during the slide back, cut that slide short. The row must still be rewarded: on a slow runner the
+  // refresh lands inside the slide often enough to lose the reward for good.
+  test("the Nearby row still plays its reward when the list refreshes while the screen slides back", async ({ page }) => {
+    await openPlacePage(page);
+    await page.click(".community-check-place .community-or");
+    await page.click("[data-action='community-place-choose'][data-status='CLOSED']");
+    await page.fill(".community-note-input", "Shutters down since September");
+    await holdRewardWhenAdded(page, "is-just-reported", 360);
+    await page.evaluate(() => {
+      const watch = new MutationObserver(() => {
+        if (!document.querySelector(".inspector-screen-ghost")) return;
+        watch.disconnect();
+        selectOverview();
+      });
+      watch.observe(document.body, { childList: true, subtree: true });
+    });
+    await page.click("[data-action='community-send-place']");
+    await expect(page.locator(`${PLACE_ROW}.is-just-reported`)).toHaveCount(1);
   });
 });
 
@@ -993,19 +1084,13 @@ test.describe("Your Finds points rows", () => {
     await expect(row.locator(".community-pill")).toHaveText("Confirmed by the City of London");
     await row.locator(".community-find-toggle").click();
     await expect(row.locator(".community-find-points")).toBeVisible();
-    // Measure only once the layout has stopped moving (the inspector settles back after the row opens).
-    let last = "";
-    await expect.poll(async () => {
-      const now = JSON.stringify([
-        await row.locator(".community-find-toggle").boundingBox(),
-        await row.locator(".community-log-status").boundingBox(),
-        await row.locator(".community-find-points").boundingBox(),
-      ]);
-      const settled = now === last;
-      last = now;
-      return settled;
-    }, { message: "the opened row's layout settles" }).toBe(true);
-    const [toggle, status, panel] = JSON.parse(last);
+    // The three boxes are read in one task. Reading them with separate boundingBox() calls took each at a different
+    // instant, so a sheet still easing back (a sub-pixel shift between two reads) made the panel look 0.6px above the
+    // toggle although the layout is exact; only their positions relative to each other are the behaviour checked.
+    const { toggle, status, panel } = await row.evaluate((el) => {
+      const box = (selector) => { const r = el.querySelector(selector).getBoundingClientRect(); return { y: r.y, height: r.height }; };
+      return { toggle: box(".community-find-toggle"), status: box(".community-log-status"), panel: box(".community-find-points") };
+    });
     expect(toggle.y, "the toggle starts below the status line").toBeGreaterThanOrEqual(status.y + status.height - 0.5);
     expect(panel.y, "and the opened panel starts below the toggle").toBeGreaterThanOrEqual(toggle.y + toggle.height - 0.5);
     expect(toggle.height).toBeGreaterThanOrEqual(43.5);
