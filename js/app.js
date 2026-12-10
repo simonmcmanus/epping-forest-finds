@@ -5065,8 +5065,8 @@ function startCameraOriginTransition() {
   const pinsHiddenOrLeaving = (typeof markerGroupingPaused === "function" && markerGroupingPaused())
     || (typeof mapPinFadeTarget === "function" && mapPinFadeTarget() < 1)
     || currentOpacity < PIN_ALPHA_VISIBLE_MIN;
-  // A pick from an expanded group hides its other members at once (shouldDrawMapIcon is false for every Nearby item under a selection, so activeIconLookup is empty), so there is no
-  // outgoing set to fade and nothing for the camera move to wait for. Read raw, not through selectionClusterGroup(): the
+  // A pick from an expanded group leaves outgoingIconLookup null (the !state.selectionCluster guard below), so
+  // there is no outgoing set to fade and nothing for the camera move to wait for. Read raw, not through selectionClusterGroup(): the
   // pick sets the record just before state.selected changes, so the validated reader cannot see it yet.
   state.selectionTransition.outgoingIconLookup = !hasRealSelection() && !pinsHiddenOrLeaving
     && !state.selectionCluster
