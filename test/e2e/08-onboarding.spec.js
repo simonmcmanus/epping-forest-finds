@@ -35,6 +35,35 @@ test.describe("Onboarding", () => {
       await expect(dialog).toHaveAttribute("aria-modal", "true");
     });
 
+    for (const viewport of [{ width: 390, height: 727 }, { width: 1280, height: 800 }]) {
+      test(`the map setup invite is fully on screen at ${viewport.width} wide, and its arrow points at the Nearby rail`, async ({ page }) => {
+        await page.setViewportSize(viewport);
+        await page.goto("/nearby");
+        await page.locator("#consentBannerAccept").click();
+        await expect(page.locator("#consentBannerMapSetupArrow")).toBeVisible();
+        await expect(page.locator("#inspectorBody .filter-rail")).toBeVisible();
+        const m = await page.evaluate(() => {
+          const box = (selector) => { const r = document.querySelector(selector).getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; };
+          return { card: box("#consentBanner"), arrow: box("#consentBannerMapSetupArrow"), rail: box("#inspectorBody .filter-rail"), rotation: new DOMMatrix(getComputedStyle(document.querySelector("#consentBannerMapSetupArrow")).transform).b, width: window.innerWidth, height: window.innerHeight };
+        });
+        expect(m.card.top, "the invite's top is on screen").toBeGreaterThanOrEqual(0);
+        expect(m.card.bottom, "the invite's bottom is above the fold").toBeLessThanOrEqual(m.height);
+        expect(m.card.left).toBeGreaterThanOrEqual(0);
+        expect(m.card.right).toBeLessThanOrEqual(m.width);
+        const arrowCentre = (m.arrow.left + m.arrow.right) / 2;
+        if (m.rail.left >= m.card.right) {
+          // Side-by-side layout: the rail is in the column right of the invite, so the arrow turns toward it.
+          expect(m.rotation, "the arrow turns to point down and to the right, at the rail").toBeLessThan(-0.3);
+          expect(m.arrow.right, "the arrow is at the invite's edge nearest the rail").toBeGreaterThan(m.card.right - 60);
+        } else {
+          expect(Math.abs(m.rotation), "a plain down arrow when the rail is below").toBeLessThan(0.01);
+          expect(arrowCentre, "the arrow is over the rail's icons").toBeGreaterThan(m.rail.left);
+          expect(arrowCentre).toBeLessThan(m.rail.right);
+          expect(m.arrow.bottom, "the arrow is above the rail it points down at").toBeLessThanOrEqual(m.rail.top);
+        }
+      });
+    }
+
     test("the map setup hint floats over the map and stays put while the Nearby list scrolls", async ({ page }) => {
       await page.goto("/nearby");
       await page.locator("#consentBannerAccept").click();

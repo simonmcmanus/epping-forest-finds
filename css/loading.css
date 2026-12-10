@@ -374,6 +374,19 @@ body:has(.onboarding-overlay:not([hidden])) .consent-banner {
   50% { transform: translateY(4px); }
 }
 
+/* Desktop: the invite sits in the map space and the Nearby rail is in the column to its right, so the down arrow
+   turns to point down and to the right at the rail rather than at the map. */
+@media (min-width: 761px) {
+  .consent-banner-map-setup-arrow {
+    animation-name: map-setup-arrow-nudge-desktop;
+  }
+}
+
+@keyframes map-setup-arrow-nudge-desktop {
+  0%, 100% { transform: rotate(-45deg) translateY(0); }
+  50% { transform: rotate(-45deg) translateY(4px); }
+}
+
 #consentBanner #consentBannerDecline {
   /* Quiet text action, still a full 44px touch target. */
   display: inline-flex;
@@ -417,6 +430,12 @@ body:has(.onboarding-overlay:not([hidden])) .consent-banner {
 
   .consent-banner-map-setup-arrow {
     animation: none;
+  }
+
+  @media (min-width: 761px) {
+    .consent-banner-map-setup-arrow {
+      transform: rotate(-45deg);
+    }
   }
 
   .consent-banner.onboarding-invite #consentBannerDecline {
