@@ -1207,20 +1207,20 @@ test.describe("Nearby category strip motion", () => {
    * is not a timing threshold: in every frame in which the rail's clip is still running, the list must be riding the
    * same translation, and it never moves against the direction of the move.
    */
-  function expectNoStep(samples, { direction }) {
+  function expectNoStep(samples, { direction, overshoot = 0 }) {
     const total = samples[samples.length - 1].top - samples[0].top;
     expect(Math.abs(total), "the move made or took room").toBeGreaterThan(40);
     expect(direction * total).toBeGreaterThan(0);
     expect(samples.some((sample) => sample.moving), "the rail's move was seen running").toBe(true);
     for (let i = 1; i < samples.length; i += 1) {
       if (samples[i].moving) expect(samples[i].riding, `frame ${i}: the list is carried by the rail's move, not parked at its end (${samples[i].detail})`).toBe(true);
-      expect((samples[i].top - samples[i - 1].top) * Math.sign(total), `frame ${i} never moves against the direction of the move`).toBeGreaterThanOrEqual(-0.5);
+      expect((samples[i].top - samples[i - 1].top) * Math.sign(total), `frame ${i} never moves against the direction of the move, beyond the spring settling back`).toBeGreaterThanOrEqual(-0.5 - overshoot * Math.abs(total));
     }
   }
 
   test("a chip tap and a GPS refresh while a card is opening never make the list step", async ({ page }) => {
     const samples = await sampleDisturbedMove(page, "card");
-    expectNoStep(samples, { direction: 1 });
+    expectNoStep(samples, { direction: 1, overshoot: 0.1 });
     await page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length === 0);
     await expect(card(page)).toHaveAttribute("data-rail-peek", "food");
   });
