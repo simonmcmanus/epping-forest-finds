@@ -823,7 +823,7 @@ test("a GPS fix arriving mid-move neither restarts nor snaps the move, and the c
   expectSame(await view(page), await directFraming(page), "lands on the framing reached without the interruption");
 });
 
-test("after the GPS glide ends the camera is re-fitted so the You marker sits on the anchor within 1px", async ({ page, context }) => {
+test("in 3D, after a GPS glide that lands during a camera move, the camera matches a forced fit on the final position", async ({ page, context }) => {
   await setup(page, "/nearby");
   await enter3d(page, { heading: 20 });
   await waitForUiToSettle(page);
@@ -846,6 +846,7 @@ test("after the GPS glide ends the camera is re-fitted so the You marker sits on
   const fitted = await directFraming(page);
   expect(Math.abs(landed.ty - fitted.ty), "ty matches a forced fit").toBeLessThan(1);
   expect(Math.abs(landed.tx - fitted.tx), "tx matches a forced fit").toBeLessThan(1);
+  expect(Math.abs(landed.scale - fitted.scale) / fitted.scale, "scale matches a forced fit").toBeLessThan(0.005);
 });
 
 test("a GPS fix mid-move then Settings opening before the move lands leaves the map still under Settings", async ({ page, context }) => {
