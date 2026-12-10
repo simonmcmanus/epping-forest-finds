@@ -417,8 +417,15 @@ test.describe("Check card while walking up to a tree", () => {
     await expect(page.locator(USUAL_CARD)).toHaveCount(1);
     await expect(page.locator(PLACEHOLDER)).toBeHidden();
     await expect(page.locator(POINTER)).toBeVisible();
+  });
 
-    // Approaching holds until 180 m, then the card goes quiet and only wakes again inside 150 m.
+  // Its own test, not a tail on the one above: each step waits for the You marker to glide to the new
+  // fix, and the two halves together outran the 60 s test timeout on a starved runner.
+  test("approaching holds until 180 m, then the card goes quiet and only wakes again inside 150 m", async ({ page, context }) => {
+    await setup(page, TREE_HASH);
+    const card = page.locator(CARD);
+    await walkTo(page, context, 25);
+    await expect(card).toHaveAttribute("data-tier", "approaching");
     await walkTo(page, context, 170);
     await waitForFrames(page, 10);
     await expect(card).toHaveAttribute("data-tier", "approaching");
@@ -428,6 +435,9 @@ test.describe("Check card while walking up to a tree", () => {
     await waitForFrames(page, 10);
     await expect(card).toHaveAttribute("data-tier", "far");
     await walkTo(page, context, 140);
+    // The card measures from the app's own position for the walker (the fix while the marker still glides), so
+    // wait until that reads inside the approach radius before asserting what the card made of it.
+    await page.waitForFunction(() => communityMetresTo(state.selected.item.latitude, state.selected.item.longitude) < 150);
     await expect(card).toHaveAttribute("data-tier", "approaching");
   });
 
@@ -1270,7 +1280,7 @@ test.describe("Nudge pulse and Verify ring never stack", () => {
       await page.clock.install();
       // An installed clock still runs in real time, so a slow runner would let the pulse's 2.6 s elapse on its own
       // between two steps. Hold it: time now moves only when the test fast-forwards it.
-      await page.clock.pauseAt(Date.now() + 1000);
+      await page.clock.pauseAt(Date.now() + 10_000);
       await page.evaluate(() => {
         localStorage.removeItem("ff-community-nudge-seen-v1");
         nudgeHere();
@@ -1298,9 +1308,13 @@ async function settleCheckCard(page, target = CHIP) {
   // height), so the target is scrolled to once, from its settled position.
   await waitForUiToSettle(page);
   // Bring the target to the middle of the inspector's own scroll area, so the sheet (not the page) shows it in full.
-  await page.locator(target).evaluate((el) => el.scrollIntoView({ block: "center" }));
-  await waitForUiToSettle(page);
-  await expect(page.locator(target)).toBeInViewport({ ratio: 1 });
+  // The sheet can still be settling its height when the first scroll lands (CPU-starved runs read a ratio of
+  // 0.5 to 0.63 for the whole wait), so scroll again from the settled layout until the target is fully in view.
+  await expect(async () => {
+    await page.locator(target).evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await waitForUiToSettle(page);
+    await expect(page.locator(target)).toBeInViewport({ ratio: 1, timeout: 2_000 });
+  }).toPass({ timeout: 20_000 });
   await settleMapIconsAndDraw(page);
 }
 

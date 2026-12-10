@@ -76,7 +76,9 @@ function buildReportData(computed, lookup = {}, origin = "") {
 }
 
 const csvCell = (value) => {
-  const text = String(value ?? "");
+  let text = String(value ?? "");
+  // A text cell a spreadsheet would read as a formula gets a leading quote. Numbers (negative coordinates) are left alone.
+  if (typeof value === "string" && /^[=+\-@\t\r]/.test(text)) text = `'${text}`;
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 };
 

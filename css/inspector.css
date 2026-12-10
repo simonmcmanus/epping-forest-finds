@@ -89,7 +89,7 @@
 .nearby-skel-pill, .nearby-skel-icon, .nearby-skel-line {
   display: block;
   border-radius: 6px;
-  background: linear-gradient(100deg, #e9eee8 30%, #f7faf6 50%, #e9eee8 70%) 120% 0 / 240% 100%;
+  background: linear-gradient(100deg, var(--surface-tint) 30%, var(--surface-soft) 50%, var(--surface-tint) 70%) 120% 0 / 240% 100%;
   animation: nearby-skel-shimmer 1.3s linear infinite;
 }
 /* Same box as the real rail (.filter-rail) and rows (.nearest-item) so the swap does not shift the layout. */
@@ -105,6 +105,8 @@
   overflow: hidden;
 }
 .nearby-skel-pill { flex: none; height: 40px; border-radius: 20px; }
+/* Blank stand-in for the walking-radius chip that leads the real list, so it takes the same height. */
+.nearby-skel-chip { visibility: hidden; }
 .nearby-skel-list { list-style: none; margin: 0; padding: 0; display: grid; }
 .nearby-skel-row {
   display: flex;
@@ -306,7 +308,8 @@
   position: absolute;
   top: 14px;
   right: 14px;
-  width: min(390px, calc(100vw - 28px));
+  /* 390px at the default 16px root; wider with the text size so five tab labels keep their own room. */
+  width: min(max(390px, 24.375rem), calc(100vw - 28px));
   --nav-slide-duration: 280ms;
   display: grid;
   /* A thin first cell for Back (.nav-back), reserved even while it is disabled, so the four tabs
@@ -525,7 +528,7 @@
 }
 
 /* Back, the first cell of the main nav bar (.inspector-actions). Always rendered, so showing or
-   dimming it never moves the title or the tabs. Disabled (dimmed, inert) when there is no earlier
+   dimming it never moves the title or the tabs. Disabled (invisible, inert) when there is no earlier
    screen to return to. */
 .inspector-actions > .nav-back {
   /* Half the width of a tab: the shared nav button rule's 44px minimum would otherwise force the
@@ -544,7 +547,8 @@
 }
 
 .inspector-actions > .nav-back:disabled {
-  opacity: 0.3;
+  /* No earlier screen: not drawn and not reachable, but the cell is kept so the tabs do not shift. */
+  visibility: hidden;
   cursor: default;
 }
 
@@ -1821,11 +1825,23 @@ textarea.report-textarea {
   border-color: #245d3e;
 }
 
+.nearby-category-heading-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0 0 8px;
+}
+
 .nearby-category-results h3 {
   margin: 0 0 8px;
   color: var(--ink);
   font-size: 1.08rem;
   line-height: 1.2;
+}
+
+.nearby-category-results .nearby-category-heading-row h3 {
+  margin: 0;
 }
 
 .verified-note {
@@ -3315,8 +3331,11 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 3px 10px rgba(27, 65, 43, 0.05);
 }
 
-.search-field:focus-within {
-  box-shadow: 0 0 0 1px rgba(var(--accent-rgb), 0.35);
+/* The input inside draws no ring of its own, so the field wrapper carries the shared solid
+   keyboard focus ring (see input:focus-visible in css/base.css). */
+.search-field:has(.search-number:focus-visible) {
+  outline: 3px solid var(--nav);
+  outline-offset: 2px;
 }
 
 /* The filled #mapSearchClear is the one clear control; hide the browser's own plain cancel
@@ -4141,3 +4160,11 @@ body.nearby-missing-open { overflow: hidden; }
 .nearest-community-slot .community-moved-chip { margin: 0 0 0 6px; white-space: nowrap; }
 
 .community-moved-taken { margin: 6px 0 0; font-size: 0.82rem; line-height: 1.3; color: var(--muted, #5b6b60); }
+
+/* Community, signed out: signing in is the primary action (a filled button), backing up with a code is the quiet
+   secondary (a plain disclosure, no border or box). */
+.community-account-line .community-signin-button { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 44px; padding: 0 16px; border-radius: 10px; background: var(--tree); color: var(--text-hi, #fff); font-weight: 700; font-size: 0.95rem; text-align: center; text-decoration: none; }
+.community-account-line:has(.community-signin-button) { display: block; }
+.community-account .community-recover { margin: 0 0 10px; padding: 0; border: 0; border-radius: 0; background: none; }
+.community-account .community-recover summary { min-height: 44px; font-weight: 600; font-size: 0.86rem; color: var(--muted); }
+.community-account .community-recover summary svg { width: 16px; height: 16px; color: var(--muted); }

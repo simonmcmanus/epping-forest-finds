@@ -468,6 +468,7 @@ globalThis.__forestFindsTest = {
   escapeHtml,
   loadJsonWithin,
   fetchMapData,
+  _markDataUpdateAvailable,
   requestPersistentStorage,
   cowEndpointUrl,
   cowCenterForRequest,
@@ -809,6 +810,7 @@ globalThis.__forestFindsTest = {
   MAP_ICON_SCALE_UNSELECTED,
   buildMapMarkers,
   markerFootprints,
+  footprintProjection,
   resetMarkerGroupMemory,
   placeUserLabel,
   markerPaintedRects,
@@ -989,6 +991,7 @@ globalThis.__forestFindsTest = {
   POINTS_HUD_MAX_PIECES,
   COMMUNITY_POINTS,
   communityFindPoints,
+  communityFindChipHtml,
   communityParseRecoveryCode,
   communityBadgeHtml,
   communitySectionHtml,
@@ -1031,6 +1034,7 @@ globalThis.__forestFindsTest = {
   communityNearestRowStateClass,
   communityNearestClueSlotHtml,
   communityRefreshStatusSlots,
+  communityHighValueChanged,
   communityPlaceIssueCache,
   appUpdateStatusHtml,
   loadTransportDepartures,
@@ -3734,6 +3738,23 @@ test("overviewNearestHtml carries the labelled category navigation and results h
   assertElementText(app.overviewNearestHtml(), "h3#nearbyResultsHeading", "Pubs & bars nearby", "empty-result branch names the results");
 
   app.location.pathname = "/";
+});
+
+test("the walking-radius chip sits beside the Nearby category heading, so the heading and section keep their own name", () => {
+  resetData(app);
+  app.state.overviewFilters = ["pubs"];
+  app.location.pathname = "/nearby/pubs/";
+  addFixtureData(app);
+  app.state.userLocation = makePoint(app, 0.12, 0);
+  app.state.showAllOutsideRadius = true;
+  const html = app.overviewNearestHtml();
+  assertElementText(html, "h3#nearbyResultsHeading", "Pubs & bars nearby", "the heading names the category alone");
+  const [chip] = queryHtmlAll(html, 'button[data-action="toggle-radius"]');
+  assert.ok(chip, "the chip is still a button");
+  assert.equal(chip.attrs.get("aria-pressed"), "false", "and still reports its pressed state");
+  assert.equal(queryHtmlAll(html, "h3#nearbyResultsHeading button").length, 0, "the chip is not inside the heading");
+  assert.equal(queryHtmlAll(html, 'section[aria-labelledby="nearbyResultsHeading"] button[data-action="toggle-radius"]').length, 1, "it stays inside the section");
+  app.state.showAllOutsideRadius = false;
 });
 
 test("the plain Nearby filter rail counts how many subcategories each enabled group has on", () => {
@@ -6562,6 +6583,47 @@ test("a map download whose body stalls after its headers is abandoned at its tim
   }
 });
 
+test("a place download whose connection stalls before any headers is abandoned at its timeout", async () => {
+  const realFetch = globalThis.fetch;
+  const stalled = (url, options) => new Promise((resolve, reject) => {
+    options.signal.addEventListener("abort", () => reject(new Error("fetch abandoned")));
+  });
+  const realAbortController = app.swapGlobalFunction("AbortController", AbortController);
+  app.swapGlobalFunction("fetch", stalled);
+  const timedOut = new Promise((resolve, reject) => setTimeout(() => reject(new Error("the loader hung")), 3000));
+  try {
+    await assert.rejects(Promise.race([app.fetchMapData("data/landmarks.geojson", undefined, 50), timedOut]), /fetch abandoned/);
+  } finally {
+    app.swapGlobalFunction("fetch", realFetch);
+    app.swapGlobalFunction("AbortController", realAbortController);
+  }
+});
+
+test("the Settings button is described as having an update waiting, not just drawn with a red dot", () => {
+  const attrs = {};
+  const classes = new Set();
+  const toggle = {
+    classList: { add: (name) => classes.add(name), remove: (name) => classes.delete(name), contains: (name) => classes.has(name) },
+    setAttribute: (name, value) => { attrs[name] = String(value); },
+    getAttribute: (name) => (name in attrs ? attrs[name] : null),
+  };
+  const realToggle = app.els.settingsToggle;
+  app.els.settingsToggle = toggle;
+  const realBanner = app.swapGlobalFunction("showUpdateBanner", () => {});
+  const realVersion = app.swapGlobalFunction("refreshSettingsVersionDisplay", () => {});
+  try {
+    app._markDataUpdateAvailable();
+    assert.ok(toggle.classList.contains("has-update"));
+    assert.equal(toggle.getAttribute("aria-describedby"), "settingsUpdateHint", "the dot is described to screen readers");
+    assert.equal(toggle.getAttribute("aria-label"), null, "the tab keeps its own name");
+  } finally {
+    app.swapGlobalFunction("showUpdateBanner", realBanner);
+    app.swapGlobalFunction("refreshSettingsVersionDisplay", realVersion);
+    app.els.settingsToggle = realToggle;
+    app.state.dataUpdateAvailable = false;
+  }
+});
+
 test("an event whose coordinates are blank is left off the map rather than placed at 0,0", () => {
   const now = Date.parse("2026-10-10T12:00:00Z");
   const data = {
@@ -7009,6 +7071,25 @@ test("search results are never dimmed by the active category filters", () => {
   app.state.searchScreenOpen = true;
   assert.equal(app.markerOpacityFor("landmark", pub), 1, "inside Search the same item is full strength");
   assert.equal(app.markerOpacityFor("cow", { id: "any-cow" }), 1);
+});
+
+test("with a place selected, other places and cows stay faintly drawn instead of vanishing, and filters still dim them", () => {
+  resetSearchData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  addSearchFixtures(app);
+  const [selected, other] = app.state.landmarks;
+  assert.ok(selected && other && selected !== other);
+  app.state.selected = { type: "landmark", item: selected };
+  try {
+    assert.equal(app.markerOpacityFor("landmark", selected), 1, "the selected place stays full strength");
+    assert.equal(app.markerOpacityFor("landmark", other), 0.45, "another place is drawn at the sibling strength");
+    assert.equal(app.markerOpacityFor("cow", { id: "any-cow" }), 0.45, "so is a cow");
+    app.setOverviewFilters(["cows"]);
+    app.state.selected = { type: "landmark", item: selected };
+    assert.ok(Math.abs(app.markerOpacityFor("landmark", other) - 0.45 * 0.3) < 1e-9, "a filtered-out place is dimmed further");
+  } finally {
+    app.state.selected = null;
+  }
 });
 
 test("Search never offers a \"Clear all filters\" row, on any state of the results pane -- that control lives on the Filters screen", () => {
@@ -17281,9 +17362,20 @@ test("an adventure cue's row is cleared at once for a reader who prefers reduced
 
 // The overlay the app holds is replaced whole when one arrives; here it is edited in place (the exported object is
 // the one other tests also read), then refreshed the way the app refreshes everything that reads it.
+// The "Not checked yet" cue is held back for a brand-new walker (no stars, no reports), so these tests are about a
+// walker who has taken part: one star is on the device unless a test removes it.
 function setCommunityOverlay(generatedAt, entries) {
+  if (!app.localStorage.getItem("ff-community-score-v1")) app.localStorage.setItem("ff-community-score-v1", JSON.stringify({ points: 1, verified: 1, confirmed: 0, generatedAt: 1 }));
+  app.communityHighValueChanged();
   app.communityOverlay.generatedAt = generatedAt;
   app.communityOverlay.entries = entries;
+  app.communityRefreshStatusSlots();
+}
+
+function setCommunityOverlayRaw(generatedAt, entries) {
+  app.communityOverlay.generatedAt = generatedAt;
+  app.communityOverlay.entries = entries;
+  app.communityHighValueChanged();
   app.communityRefreshStatusSlots();
 }
 
@@ -17346,6 +17438,31 @@ test("high-value trees follow the shared overlay and this device's own reports, 
   }
   assert.equal(app.communityTreeHighValue({ id: undefined, recordNumber: undefined }), "", "a tree with no id has no community target");
   assert.equal(app.communityTreeHighValue(null), "");
+});
+
+test("a brand-new walker (no stars, no reports) does not see Not checked yet on a tree, and still sees Needs a second check", () => {
+  const [fresh, once] = ["910021", "910022"].map((recordNumber) => hvTree(recordNumber));
+  const savedLocation = app.state.userLocation;
+  const savedMinutes = app.state.walkingDistanceMinutes;
+  const savedScore = app.localStorage.getItem("ff-community-score-v1");
+  try {
+    app.state.userLocation = makePoint(app, HV_HERE.latitude, HV_HERE.longitude);
+    app.state.walkingDistanceMinutes = 5;
+    app.communityWriteLocal({});
+    app.localStorage.removeItem("ff-community-score-v1");
+    setCommunityOverlayRaw(5, { "tree:910022": { s: "verified", n: 1, t: 1 } });
+    assert.equal(app.communityTreeHighValue(fresh), "", "no unchecked cue for a walker with no stars and no reports");
+    assert.equal(app.communityTreeHighValue(once), "second", "Needs a second check stays for everyone");
+    app.localStorage.setItem("ff-community-score-v1", JSON.stringify({ points: 1, verified: 1, confirmed: 0, generatedAt: 1 }));
+    app.communityHighValueChanged();
+    assert.equal(app.communityTreeHighValue(fresh), "unchecked", "the cue returns once they have a star");
+  } finally {
+    app.state.userLocation = savedLocation;
+    app.state.walkingDistanceMinutes = savedMinutes;
+    if (savedScore === null) app.localStorage.removeItem("ff-community-score-v1"); else app.localStorage.setItem("ff-community-score-v1", savedScore);
+    app.communityWriteLocal({});
+    setCommunityOverlay(0, {});
+  }
 });
 
 test("a Nearby tree row stands out as high value, never together with the verified tint, and never on other kinds of row", () => {
@@ -17983,7 +18100,7 @@ test("a network is capped by its address however many device ids it invents, and
   }
 });
 
-test("the rate limit resets each hour, ignores a missing ip or device, and lets reports through if the store fails", async () => {
+test("the rate limit resets each hour, ignores a missing ip or device, and refuses reports to be retried if the store fails", async () => {
   const store = escalationStoreForReports();
   const limits = { perIp: 1, perDevice: 1, global: 5 };
   const hour = 3600000;
@@ -17992,7 +18109,11 @@ test("the rate limit resets each hour, ignores a missing ip or device, and lets 
   assert.equal((await reportRateLimit.checkRateLimit(store, { ip: "1.1.1.1", deviceId: "d1", now: 11 * hour, limits })).ok, true, "a new hour starts clean");
   assert.equal((await reportRateLimit.checkRateLimit(store, { now: 12 * hour, limits })).ok, true, "no ip and no device: only the global cap applies");
   const broken = { async get() { throw new Error("down"); }, async put() { throw new Error("down"); } };
-  assert.equal((await reportRateLimit.checkRateLimit(broken, { ip: "1.1.1.1", deviceId: "d1", limits })).ok, true);
+  const unavailable = await reportRateLimit.checkRateLimit(broken, { ip: "1.1.1.1", deviceId: "d1", limits });
+  assert.equal(unavailable.ok, false, "an unreachable counter store is not a free pass");
+  assert.equal(unavailable.unavailable, true);
+  assert.ok(unavailable.retryAfter > 0);
+  assert.equal((await reportRateLimit.checkRateLimit(broken, { ip: "1.1.1.1", deviceId: "d1", limits, failOpen: true })).ok, true, "usage tracking may still opt out");
   assert.equal(reportRateLimit.clientIp({ headers: { "X-Nf-Client-Connection-Ip": "9.9.9.9", "x-forwarded-for": "1.2.3.4" } }), "9.9.9.9");
   assert.equal(reportRateLimit.clientIp({ headers: { "x-forwarded-for": "1.2.3.4, 5.6.7.8" } }), "1.2.3.4");
   assert.equal(reportRateLimit.clientIp({}), "");
@@ -18221,6 +18342,28 @@ test("Report submission without a GitHub token keeps the configuration hint in t
   }
 });
 
+test("when the rate-limit store is down, both report endpoints answer a retryable 503 instead of letting reports through", async () => {
+  const reportEndpoint = require("../netlify/functions/community-report");
+  const base = memoryStore();
+  reportEndpoint.setStore({ ...base, get: base.get, put: async (key, value) => { if (key === "community-report-rate") throw new Error("down"); return base.put(key, value); }, delete: base.delete });
+  try {
+    const result = await reportEndpoint.handler({
+      httpMethod: "POST", headers: { "x-nf-client-connection-ip": "203.0.113.50" },
+      body: JSON.stringify({ id: "report-ratedown-1", deviceId: "device-ratedown-x", kind: "tree", target: "tree:5", status: "VERIFIED", targetLat: 51.64, targetLon: 0.01, lat: 51.64, lon: 0.01 }),
+    });
+    assert.equal(result.statusCode, 503);
+    assert.ok(Number(result.headers["Retry-After"]) > 0);
+    assert.equal(await base.get("reports/report-ratedown-1"), null, "nothing was recorded");
+  } finally { reportEndpoint.setStore(null); }
+  await withStubbedGithub(() => jsonResponse(201, { number: 1, html_url: "u" }), async (handler, calls) => {
+    require("../netlify/functions/report-missing-data").setRateLimitStore({ async get() { throw new Error("down"); }, async put() { throw new Error("down"); } });
+    const result = await handler(placeCheckEvent({ deviceId: "device-ratedown-aaaa", requestId: "req-ratedown", placeCheck: { status: "CLOSED", key: "place:id:1", name: "x" } }));
+    assert.equal(result.statusCode, 503);
+    assert.ok(Number(result.headers["Retry-After"]) > 0);
+    assert.equal(calls.filter((c) => c.method === "POST").length, 0, "no GitHub issue is filed");
+  });
+});
+
 test("one network cannot mint endless device ids to confirm its own reports: community reports are capped per address and site-wide", async () => {
   const reportEndpoint = require("../netlify/functions/community-report");
   const original = { ip: process.env.COMMUNITY_LIMIT_PER_IP, global: process.env.COMMUNITY_LIMIT_GLOBAL };
@@ -18344,6 +18487,32 @@ test("a tag photo a tree report keeps is stored in a private namespace, not besi
     reportEndpoint.setStore(null);
     photoStore.setPhotoStore(null);
   }
+});
+
+test("a report photo is stored without its EXIF location, JPEG and WebP alike, and the picture itself is untouched", () => {
+  const { parsePhoto } = require("../netlify/functions/lib/report-photo");
+  const seg = (marker, payload) => { const b = Buffer.alloc(4 + payload.length); b[0] = 0xff; b[1] = marker; b.writeUInt16BE(payload.length + 2, 2); payload.copy(b, 4); return b; };
+  const gpsExif = seg(0xe1, Buffer.from("Exif\0\0GPSLatitudeRef=N GPSLatitude=51.64 GPSLongitude=0.01"));
+  const xmp = seg(0xe1, Buffer.from("http://ns.adobe.com/xap/1.0/\0<x:xmpmeta>GPS</x:xmpmeta>"));
+  const jfif = seg(0xe0, Buffer.from("JFIF\0\x01\x01\0\0\x01\0\x01\0\0"));
+  const scan = Buffer.from([0xff, 0xda, 0x00, 0x04, 0x01, 0x02, 0x11, 0x22, 0x33, 0xff, 0xd9]);
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8]), jfif, gpsExif, xmp, scan]);
+  const parsed = parsePhoto({ contentType: "image/jpeg", dataUrl: `data:image/jpeg;base64,${jpeg.toString("base64")}` });
+  assert.ok(!parsed.bytes.includes("GPSLatitude"), "no GPS tags remain");
+  assert.ok(!parsed.bytes.includes("xmpmeta"), "no XMP remains");
+  assert.deepEqual(parsed.bytes, Buffer.concat([Buffer.from([0xff, 0xd8]), jfif, scan]), "everything but the metadata is kept");
+
+  const chunk = (tag, data) => { const h = Buffer.alloc(8); h.write(tag, 0, "latin1"); h.writeUInt32LE(data.length, 4); return Buffer.concat([h, data, data.length % 2 ? Buffer.alloc(1) : Buffer.alloc(0)]); };
+  const vp8x = chunk("VP8X", Buffer.from([0x0c, 0, 0, 0, 1, 0, 0, 1, 0, 0]));
+  const image = chunk("VP8 ", Buffer.from("pixels"));
+  const body = Buffer.concat([Buffer.from("WEBP"), vp8x, image, chunk("EXIF", Buffer.from("GPSLatitude=51.64 x")), chunk("XMP ", Buffer.from("<xmp>GPS</xmp>"))]);
+  const riff = Buffer.concat([Buffer.from("RIFF"), Buffer.alloc(4), body]);
+  riff.writeUInt32LE(body.length, 4);
+  const webp = parsePhoto({ contentType: "image/webp", dataUrl: `data:image/webp;base64,${riff.toString("base64")}` }).bytes;
+  assert.ok(!webp.includes("GPSLatitude") && !webp.includes("<xmp>"), "no metadata chunks remain");
+  assert.ok(webp.includes("pixels"), "the image data stays");
+  assert.equal(webp.readUInt32LE(4), webp.length - 8, "the RIFF size matches");
+  assert.equal(webp[20] & 0x0c, 0, "the header no longer claims EXIF or XMP");
 });
 
 test("the public photo address never serves a tag photo a tree report kept, even knowing its id", async () => {
@@ -18483,6 +18652,55 @@ test("deleting with the account removes every device on it and the account's rec
   assert.equal(again.reports, 0, "deleting twice is harmless");
 });
 
+test("an account deletion that fails part-way can be sent again and still reaches every device and merged login", async () => {
+  const store = await deletionFixture();
+  await store.put("accountalias/google-old", { to: "acct-a", at: 1 });
+  await store.put("accountalias/google-other", { to: "acct-z", at: 1 });
+  let failOnce = true;
+  const flaky = { ...store, get: store.get, put: store.put, list: store.list, delete: async (key) => {
+    if (failOnce && key === "mine/laptop-device-a2") { failOnce = false; throw new Error("blobs hiccup"); }
+    return store.delete(key);
+  } };
+  await assert.rejects(communityDelete.deleteCommunityData(flaky, { deviceId: "phone-device-a1", includeAccount: true }), /blobs hiccup/);
+  const retry = await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1", includeAccount: true });
+  assert.equal(retry.devices, 2, "the retry still finds the whole account");
+  assert.deepEqual(keysWith(store, "mine/"), ["mine/other-device-b1"]);
+  assert.deepEqual(keysWith(store, "devicelink/"), []);
+  assert.deepEqual(keysWith(store, "accountdevices/"), []);
+  assert.deepEqual(keysWith(store, "accountalias/"), ["accountalias/google-other"], "the merged login's alias goes, another account's stays");
+});
+
+test("an account deletion whose accountdevices delete fails can be sent again from the same device and clears the rest", async () => {
+  const store = await deletionFixture();
+  await store.put("accountalias/google-old", { to: "acct-a", at: 1 });
+  let failOnce = true;
+  const flaky = { ...store, get: store.get, put: store.put, list: store.list, delete: async (key) => {
+    if (failOnce && key.startsWith("accountdevices/acct-a/")) { failOnce = false; throw new Error("blobs hiccup"); }
+    return store.delete(key);
+  } };
+  await assert.rejects(communityDelete.deleteCommunityData(flaky, { deviceId: "phone-device-a1", includeAccount: true }), /blobs hiccup/);
+  await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1", includeAccount: true });
+  assert.deepEqual(keysWith(store, "devicelink/"), []);
+  assert.deepEqual(keysWith(store, "accountdevices/"), []);
+  assert.deepEqual(keysWith(store, "accountalias/"), [], "the merged login's alias is not left orphaned");
+});
+
+test("an account deletion that fails on another device's link can be sent again from the requesting device and removes every device link", async () => {
+  const store = await deletionFixture();
+  await store.put("accountalias/google-old", { to: "acct-a", at: 1 });
+  let failOnce = true;
+  const flaky = { ...store, get: store.get, put: store.put, list: store.list, delete: async (key) => {
+    if (failOnce && key === "accountdevices/acct-a/laptop-device-a2") { failOnce = false; throw new Error("blobs hiccup"); }
+    return store.delete(key);
+  } };
+  await assert.rejects(communityDelete.deleteCommunityData(flaky, { deviceId: "phone-device-a1", includeAccount: true }), /blobs hiccup/);
+  const retry = await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1", includeAccount: true });
+  assert.equal(retry.devices, 2, "the retry still reaches the account");
+  assert.deepEqual(keysWith(store, "devicelink/"), [], "no device link is left behind");
+  assert.deepEqual(keysWith(store, "accountdevices/"), []);
+  assert.deepEqual(keysWith(store, "accountalias/"), []);
+});
+
 test("public issues are redacted and closed only when an editor is supplied and asked for, and a failure is reported not hidden", async () => {
   const edits = [];
   const editor = async (number, changes) => { if (number === 42) throw new Error("boom"); edits.push({ number, changes }); };
@@ -18562,6 +18780,17 @@ test("the report downloads as CSV and GeoJSON, quoting what needs quoting", () =
   assert.ok(geo.features.some((f) => f.properties.section === "new_tree" && f.geometry.coordinates[0] === 0.03));
 });
 
+test("the CSV report neutralises spreadsheet formulas in text cells but keeps negative coordinates numeric", () => {
+  const state = reportSnapshot();
+  const report = communityReportData.buildReportData({ ...state, generatedAt: 1, reportCount: 6 }, { 77: { tagNumber: "=HYPERLINK(\"http://x\")", commonName: "+cmd", latinName: "@SUM(A1)" } }, "");
+  report.newTrees[0].lon = -0.03;
+  const lines = communityReportData.reportToCsv(report).trim().split("\r\n");
+  const questioned = lines.find((line) => line.startsWith("questioned,77"));
+  assert.ok(questioned.includes(`"'=HYPERLINK(""http://x"")"`), questioned);
+  assert.ok(questioned.includes(",'+cmd,'@SUM(A1)"), questioned);
+  assert.ok(lines.find((line) => line.startsWith("new_tree")).includes(",-0.03,"), "numeric coordinates stay numbers");
+});
+
 test("the report page escapes what it prints and explains an empty report", () => {
   const empty = communityReportData.buildReportData({ overlay: {}, conflictDetails: [], generatedAt: 1, reportCount: 0 }, {}, "");
   const html = communityReportData.renderReportHtml(empty);
@@ -18598,6 +18827,15 @@ test("every point value the Your Finds rows explain matches the server's configu
   for (const key of ["verifyConfirmed", "newTreeSecondFinder", "correction", "register", "fix", "placeConfirmed"]) {
     assert.equal(app.COMMUNITY_POINTS[key], communityPointsConfig.POINTS[key], key);
   }
+});
+
+test("an adventure check the server has not listed yet shows no point value, only that it is not known yet", () => {
+  const entry = { status: "VERIFIED", kind: "tree", adventure: true };
+  const unconfirmed = app.communityFindPoints(entry, "pending", false, false);
+  assert.equal(unconfirmed.total, null, "the device cannot tell +1 from +10 before the server answers");
+  assert.equal(app.communityFindChipHtml(unconfirmed).includes("+"), false, "the chip carries no number");
+  assert.equal(app.communityFindPoints(entry, "pending", true, false).total, 1, "listed and not paid: the verify point");
+  assert.equal(app.communityFindPoints(entry, "pending", false, true).total, 10, "paid wins");
 });
 
 test("a Your Finds row explains the points each kind of find earned and what can still arrive", () => {
@@ -18921,15 +19159,16 @@ test("the points total is shown from what is stored at once for an anonymous wal
   });
 });
 
-test("the points total is shown at zero for a new walker, and gone while Community is off", async () => {
+test("the points total is not shown at zero for a new walker, and gone while Community is off", async () => {
   await withPointsHud(async (fx) => {
     app.pointsHudSync();
+    assert.equal(fx.root.hidden, true, "no stars yet: no points pill");
+    fx.setScore(7);
+    app.pointsHudSync();
     assert.equal(fx.root.hidden, false);
-    assert.equal(fx.shown(), "0");
     app.localStorage.setItem("ff-features-v1", JSON.stringify({ community: false }));
     app.pointsHudSync();
     assert.equal(fx.root.hidden, true, "Community off: no points pill");
-    fx.setScore(7);
     app.localStorage.setItem("ff-features-v1", JSON.stringify({ community: true }));
     app.pointsHudSync();
     assert.equal(fx.root.hidden, false);
@@ -18938,12 +19177,12 @@ test("the points total is shown at zero for a new walker, and gone while Communi
   });
 });
 
-test("the total rests in the muted zero look and turns gold as the first point lands", async () => {
+test("the total is absent at zero and turns up gold as the first point lands", async () => {
   await withPointsHud(async (fx) => {
     app.pointsHudSync();
-    assert.equal(fx.shown(), "0");
-    assert.ok(fx.isZero(), "still shown at zero, in the muted look");
+    assert.equal(fx.root.hidden, true, "nothing shown at zero");
     await fx.submit({ target: "tree:1", status: "VERIFIED" });
+    assert.equal(fx.root.hidden, false, "it arrives with the chip");
     assert.ok(fx.isZero(), "it waits for the chip like the number does");
     fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-star")).finish();
     assert.equal(fx.isZero(), false, "the first point turns it gold as it lands");
@@ -18952,7 +19191,7 @@ test("the total rests in the muted zero look and turns gold as the first point l
     fx.setScore(0);
     app.localStorage.removeItem("ff-community-local-v1");
     app.pointsHudSync();
-    assert.ok(fx.isZero(), "and back to muted if the total is zero again");
+    assert.equal(fx.root.hidden, true, "and gone again if the total is zero again");
   });
 });
 
@@ -19671,6 +19910,68 @@ test("while one account is switching to another, one person's face is never show
   });
 });
 
+test("an overlay list requested while an account switch is still refreshing waits for the switch, and never files the old account's list", async () => {
+  await withPointsHud(async (fx) => {
+    const storage = app.localStorage;
+    hudRememberAccountA(storage);
+    fx.setOnline(true);
+    app.setCommunityIdentityForTests({ settled: true, confirmed: true });
+    let releaseMe;
+    const meHeld = new Promise((resolve) => { releaseMe = resolve; });
+    const listCalls = [];
+    let meSeen;
+    const meAsked = new Promise((resolve) => { meSeen = resolve; });
+    fx.useFetch(async (url) => {
+      if (url === "/api/auth/me") {
+        meSeen();
+        await meHeld;
+        return { ok: true, json: async () => ({ signedIn: true, account: "acct-b", name: "B", picture: HUD_FACE_B }) };
+      }
+      if (String(url).includes("list=1")) { listCalls.push(String(url)); return { ok: true, json: async () => ({ reports: [] }) }; }
+      return { ok: true, status: 200, json: async () => ({}) };
+    });
+    const refreshing = app.communityRefreshAccount();
+    const logging = communityGlobal("communityRefreshLog")();
+    // Every fetch here is a microtask-only mock, so a macrotask turn runs the log refresh as far as it can go
+    // while /api/auth/me is held. A request it was going to make anyway would already be in listCalls.
+    await meAsked;
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(listCalls, [], "no list request goes out while who is signed in is still being decided");
+    releaseMe();
+    await refreshing;
+    await logging;
+    assert.equal(listCalls.length, 1, "the list is requested once the switch is done");
+  });
+});
+
+test("a camera photo too big after the first resize is re-encoded upright, never sent as the original bytes", async () => {
+  // The server strips EXIF (including orientation) from whatever it receives, so original bytes of a phone JPEG
+  // could be stored sideways. The upright, redrawn picture is what must go out.
+  const prepare = communityGlobal("prepareReportPhoto");
+  const restore = [];
+  const swap = (name, value) => restore.push([name, app.swapGlobalFunction(name, value)]);
+  const realCreate = app.documentStub.createElement;
+  try {
+    const qualities = [];
+    swap("createImageBitmap", async () => ({ width: 4000, height: 3000, close() {} }));
+    swap("FileReader", class { readAsDataURL(blob) { this.result = `data:image/jpeg;redrawn-${blob.size}`; this.onload(); } });
+    app.documentStub.createElement = (tag) => {
+      const el = realCreate.call(app.documentStub, tag);
+      el.getContext = () => ({ drawImage() {} });
+      el.toBlob = (cb, type, quality) => { qualities.push(quality); cb({ size: qualities.length === 1 ? 4 * 1024 * 1024 : 1024 * 1024 }); };
+      return el;
+    };
+    const original = { type: "image/jpeg", size: 2 * 1024 * 1024, name: "IMG_0001.jpg" };
+    const photo = await prepare(original);
+    assert.equal(photo.contentType, "image/jpeg");
+    assert.equal(photo.dataUrl, `data:image/jpeg;redrawn-${1024 * 1024}`, "the redrawn picture is sent, not the original file");
+    assert.ok(qualities.length >= 2 && qualities[1] < qualities[0], "it tried again smaller");
+  } finally {
+    app.documentStub.createElement = realCreate;
+    for (const [name, fn] of restore.reverse()) app.swapGlobalFunction(name, fn);
+  }
+});
+
 // A controllable network for the account calls: /api/auth/me waits until the test answers it, and the device link
 // until the test lets it finish. `asked` resolves once each call has been made.
 function hudHeldAccountNetwork(fx) {
@@ -19898,6 +20199,7 @@ test("when a different account takes over this browser and its link fails, the n
   }
   await withPointsHud(async (fx) => {
     hudRememberAccountA(app.localStorage);
+    fx.setScore(3);
     fx.setOnline(true);
     app.setCommunityIdentityForTests({ settled: true, confirmed: true });
     fx.useFetch(async (url) => (url === "/api/auth/me" ? hudAnswer({ signedIn: true, account: "acct-a", name: "A", picture: HUD_FACE_A }) : { ok: false, status: 503, json: async () => ({}) }));
@@ -21262,6 +21564,26 @@ test("footprints are the hull projected through the active tilt, and still conta
     const flat = plain.find(f => f.marker === marker).points;
     assert.deepEqual(points.map(p => [p.x, p.y]), flat.map(p => { const q = project(p); return [q.x, q.y]; }));
     for (const item of marker.items) assert.ok(footprintContains(points, project(item.point)));
+  }
+});
+
+test("footprint hulls keep the tilt projection while the heading eases", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.compassHeading = 90;
+  app.state.selected = null;
+  app.state.tiltBetaSmoothed = 30;
+  assert.equal(app.tiltActive(), true);
+  const probe = { x: 300, y: 100 };
+  const settled = app.footprintProjection(app.worldToScreen, true).project(probe);
+  assert.notDeepEqual(settled, probe, "tilt moves the point once the heading has settled");
+  app.state.headingUpEntryAnim = { startedAt: 0, duration: 450 };
+  try {
+    const easing = app.footprintProjection(app.worldToScreen, true).project(probe);
+    assert.deepEqual(easing, settled, "the hull is still tilted while the heading eases");
+  } finally {
+    app.state.headingUpEntryAnim = null;
+    app.state.tiltBetaSmoothed = 0;
   }
 });
 

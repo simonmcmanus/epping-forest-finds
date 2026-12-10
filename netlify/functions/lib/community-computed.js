@@ -6,11 +6,12 @@
 // ledger is read through a cache (community-ledger.js), so a rebuild fetches only new reports. Scores
 // are written as small shards so "my score" reads one tiny blob, not the whole snapshot, and the
 // admin dashboard's usage figures and leaderboard are stored alongside so an admin view never reads the ledger.
-const { computeCommunityState, communityAdminStats } = require("./community-consensus");
+const { computeCommunityState, communityAdminStats, distanceMetres } = require("./community-consensus");
 const { loadDeviceOwners } = require("./community-links");
 const { buildLeaderboard, LEADERBOARD_KEY } = require("./community-leaderboard");
 const { loadLedger } = require("./community-ledger");
 const { mapLimit } = require("./map-limit");
+const { MOVED_TO_REPORTED_METRES } = require("./community-points");
 
 const DEFAULT_TTL_MINUTES = 60;
 const SCORE_SHARDS = 256;
@@ -90,6 +91,23 @@ async function loadAdventureTargets(fetchJson) {
   }
 }
 
+// Ids of MOVED reports a previous snapshot had already agreed on. `movedAgreed` is authoritative; a snapshot
+// that lacks it falls back to its overlay: a MOVED report made before it was published, aimed at a tree whose
+// entry was a MOVED question and within the reporting radius of the entry's position, was part of that entry.
+function carriedMovedReports(previous, reports) {
+  const carried = new Set(Array.isArray(previous?.movedAgreed) ? previous.movedAgreed : []);
+  const overlay = previous && previous.overlay;
+  if (!overlay) return carried;
+  for (const r of reports) {
+    if (!r || r.kind !== "tree" || r.status !== "MOVED") continue;
+    const entry = overlay[r.target];
+    if (!entry || entry.s !== "questioned" || entry.st !== "MOVED" || !Number.isFinite(entry.lat) || !Number.isFinite(entry.lon)) continue;
+    if (Number.isFinite(previous.generatedAt) && Number.isFinite(r.ts) && r.ts > previous.generatedAt) continue;
+    if (distanceMetres(entry.lat, entry.lon, r.newLat, r.newLon) <= MOVED_TO_REPORTED_METRES) carried.add(r.id);
+  }
+  return carried;
+}
+
 // `strict` (used when rebuilding after a data deletion) makes a failed read abort the rebuild, so a snapshot is
 // never published from a partial ledger. The routine hourly rebuild keeps skipping records it cannot read.
 // The register is fetched only when the ledger holds adventure claims. If it is missing or unavailable, the rebuild
@@ -114,8 +132,9 @@ async function rebuildComputed(store, { strict = false, fetchJson = null } = {})
       adventureReportIds = new Set(Array.isArray(previous?.adventureReports) ? previous.adventureReports : []);
     }
   }
-  // With the register unavailable, MOVED reports the previous snapshot agreed on keep counting.
-  const carriedMovedAgreed = movedClaims && registerTargets === null ? new Set(Array.isArray(previous?.movedAgreed) ? previous.movedAgreed : []) : null;
+  // With the register unavailable, MOVED reports the previous snapshot agreed on keep counting: its recorded ids,
+  // plus (for a snapshot without them) the reports that sit in a MOVED overlay entry it published.
+  const carriedMovedAgreed = movedClaims && registerTargets === null ? carriedMovedReports(previous, reports) : null;
   const state = computeCommunityState(reports, validations, owners, { adventureTargets, adventureReportIds, registerTargets, carriedMovedAgreed });
   const { overlay, conflicts, conflictDetails, scores, rewards, adventureReports, movedUncounted, movedAgreed, movedConfirmed, movedConfirmPaid, adminPlaces, adminMoved } = state;
   const generatedAt = Date.now();

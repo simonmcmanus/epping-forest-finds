@@ -129,6 +129,13 @@ function bodyFindingCount(body) {
   return start < 0 ? 0 : (body.slice(start + BODY_FINDINGS_HEADING.length).match(BODY_FINDING_NOTE) || []).length;
 }
 
+// The publisher stamps `<!-- CLAUDE_FINAL_REVIEW:<head>:<base> -->` into each review body. A marker naming
+// another head means the approval was written for different code, whatever commit GitHub attached it to.
+function markedHead(body) {
+  const match = typeof body === 'string' && body.match(/<!-- CLAUDE_FINAL_REVIEW:([0-9A-Za-z]+):[0-9A-Za-z]+ -->/);
+  return match ? match[1] : null;
+}
+
 function summarize(data) {
   if (data.errors?.length) throw new Error('GitHub returned GraphQL errors; status is incomplete.');
   const pr = data.data?.repository?.pullRequest;
@@ -151,7 +158,7 @@ function summarize(data) {
       const bodyFindings = bot ? bodyFindingCount(review.body) : 0;
       latest.set(review.author.login, {
         author: review.author.login, bot,
-        state: review.state, currentHead: review.commit?.oid === pr.headRefOid,
+        state: review.state, currentHead: review.commit?.oid === pr.headRefOid && (!bot || (markedHead(review.body) ?? pr.headRefOid) === pr.headRefOid),
         ...(bodyFindings > 0 && { bodyFindings, reviewId: String(review.id) }),
       });
     }

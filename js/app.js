@@ -805,6 +805,9 @@ async function boot() {
     await Promise.resolve();
     // Not yet told whether Community is on for this person: ask, briefly, rather than flash the wrong screen.
     if (!communityFeaturesKnown()) await Promise.race([communityRefreshFeatures(), new Promise((resolve) => setTimeout(resolve, 2500))]);
+    // Without Community this opens Feedback, so the entry the person arrived on becomes /feedback (replaced, not
+    // pushed: Back leaves as it did, and closing the form never lands on /community).
+    if (!communityEnabled()) replaceHashInPlace(ROUTE_REPORT);
     try { openCommunityOrFeedback(); } catch (error) { console.error(error); }
   }
   // The nav's points total and Community face paint from what is stored (below, with the gates), then follow it.
@@ -2508,6 +2511,7 @@ function updateFilterUi() {
     if (els.filterCount) {
       els.filterCount.hidden = !hasActiveFilter;
       els.filterCount.textContent = String(activeGroupCount);
+      els.filterCount.title = `${activeGroupCount} map group${activeGroupCount === 1 ? "" : "s"} shown`;
     }
   }
 }
@@ -2688,7 +2692,10 @@ function applyFeatureGates() {
   // The points total and the signed-in face belong to Community: shown with it, gone without it.
   if (typeof pointsHudSync === "function") pointsHudSync();
   // The Community screen is open for someone who no longer has it (the list changed): show Feedback instead.
-  if (!on && communityScreenOpen()) openReportModal();
+  if (!on && communityScreenOpen()) {
+    replaceHashInPlace(ROUTE_REPORT);
+    openReportModal();
+  }
 }
 
 function openCommunity() {
@@ -3512,7 +3519,7 @@ function filterRailHtml() {
       // The count is always shown, so "0/4" reads on a group that is off too, and the tick slot is
       // always reserved. Both are present in every state, so the pill keeps one width when it is
       // switched on or off; the tabular figures keep "0/4" and "4/4" the same width.
-      const count = `<span class="rail-count${on ? "" : " is-off"}" aria-hidden="true">${shown}/${total}</span>`;
+      const count = `<span class="rail-count${on ? "" : " is-off"}" title="${shown} of ${total} categories shown" aria-hidden="true">${shown}/${total}</span>`;
       const status = `${count}<span class="rail-check" aria-hidden="true">${on ? "✓" : ""}</span>`;
       const label = `${escapeHtml(item.label)}: ${shown} of ${total} categories shown`;
       return `<button class="rail-pill${on ? " is-on" : ""}" type="button" data-rail-key="${item.key}" aria-pressed="${on}" aria-label="${label}" title="Hold to choose ${escapeHtml(item.label)} categories">${appIconHtml(item.icon)}<span>${escapeHtml(item.label)}</span>${status}</button>`;
@@ -3598,11 +3605,16 @@ function toggleRailFilter(key) {
   saveFilterSet(next, { railTap: true });
 }
 
-function overviewCategoryContentHtml(content) {
+function overviewCategoryContentHtml(content, headingExtraHtml = "") {
   const categoryLabel = nearbyCategoryLabel();
-  if (!categoryLabel) return content;
+  // With no category heading to hold it, the walking-radius chip leads the list instead.
+  if (!categoryLabel) return `${headingExtraHtml}${content}`;
   const heading = `${categoryLabel} nearby`;
-  return `<section class="nearby-category-results" aria-labelledby="nearbyResultsHeading"><h3 id="nearbyResultsHeading">${escapeHtml(heading)}</h3>${content}</section>`;
+  // The extra (the walking-radius chip) sits beside the heading, not in it, so it is not part of the
+  // heading's text or the section's accessible name.
+  const headingHtml = `<h3 id="nearbyResultsHeading">${escapeHtml(heading)}</h3>`;
+  const headRow = headingExtraHtml ? `<div class="nearby-category-heading-row">${headingHtml}${headingExtraHtml}</div>` : headingHtml;
+  return `<section class="nearby-category-results" aria-labelledby="nearbyResultsHeading">${headRow}${content}</section>`;
 }
 
 // Shown only while a remembered place is being kept because a place data file failed to load: Nearby is
@@ -3686,7 +3698,7 @@ function overviewNearestListHtml() {
     : `Showing all distances — tap to filter to ${formatWalkingRadius(state.walkingDistanceMinutes)} walk`;
   const chipLabel = radiusActive ? formatWalkingRadius(state.walkingDistanceMinutes) : "All";
   const walkChip = `<button class="walk-chip walk-chip-toggle${radiusActive ? "" : " walk-chip-toggle--off"}" type="button" data-action="toggle-radius" aria-pressed="${radiusActive}" title="${chipTitle}"><span class="walk-time">${chipLabel}</span> ${appIconHtml("walking", "app-icon walk-icon")}</button>`;
-  return `${navigationHtml}${overviewCategoryContentHtml(`${floorNotice}${fallbackNotice}<ul class="nearest-list">${itemsHtml}</ul>`)}`;
+  return `${navigationHtml}${overviewCategoryContentHtml(`${floorNotice}${fallbackNotice}<ul class="nearest-list">${itemsHtml}</ul>`, walkChip)}`;
 }
 
 // The icon the Nearby list, search results and cluster detail show for a

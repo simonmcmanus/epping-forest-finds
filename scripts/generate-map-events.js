@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Generates data/events.json (the map's events) from the located, upcoming dated entries in
+ * Generates data/events.json (the map's events) from the located, upcoming (or still running, via optional `endDate`) dated entries in
  * data/forest-events.json. Depends on the current time, so it runs in the weekly ledger, not in a build.
  *
  *   node scripts/generate-map-events.js [--dry-run] [--file data/forest-events.json] [--out data/events.json]
@@ -10,19 +10,21 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
-const { ukDate, londonWallTimeToUtc, nextDate } = require("./lib/uk-time.js");
+const { ukDate, londonWallTimeToUtc, nextDate, lastDay } = require("./lib/uk-time.js");
 
 const HOUR_MS = 60 * 60 * 1000;
 
 function toMapEvent(entry) {
   let startMs;
   let endMs;
+  const last = lastDay(entry);
+  const multiDay = last > entry.date;
   if (entry.startTime) {
     startMs = londonWallTimeToUtc(entry.date, entry.startTime);
-    endMs = startMs + HOUR_MS;
+    endMs = multiDay ? londonWallTimeToUtc(nextDate(last), "00:00") : startMs + HOUR_MS;
   } else {
     startMs = londonWallTimeToUtc(entry.date, "00:00");
-    endMs = londonWallTimeToUtc(nextDate(entry.date), "00:00");
+    endMs = londonWallTimeToUtc(nextDate(last), "00:00");
   }
   const event = {
     id: entry.id,
@@ -42,7 +44,7 @@ function generateMapEvents(forestData, { nowMs = Date.now() } = {}) {
   const today = ukDate(nowMs);
   const events = (forestData.entries || [])
     .filter((e) =>
-      e.date && e.date >= today && e.locationStatus !== "unlocated" &&
+      e.date && lastDay(e) >= today && e.locationStatus !== "unlocated" &&
       Number.isFinite(e.lat) && Number.isFinite(e.lon))
     .map(toMapEvent);
   return { events };

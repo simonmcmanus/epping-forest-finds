@@ -56,6 +56,28 @@ test.describe("Cookie consent banner", () => {
     await expect(page.locator("#cookieConsentBanner")).toBeHidden();
   });
 
+  test("the Decline button's border has at least 3:1 contrast against its white background", async ({ page }) => {
+    await page.goto("/");
+    const decline = page.locator('#cookieConsentBanner [data-action="decline"]');
+    await expect(decline).toBeVisible();
+    const { border, background, width } = await decline.evaluate((el) => {
+      const s = getComputedStyle(el);
+      return { border: s.borderTopColor, background: s.backgroundColor, width: parseFloat(s.borderTopWidth) };
+    });
+    expect(width).toBeGreaterThan(0);
+    const parse = (c) => (c.match(/[\d.]+/g) || []).map(Number);
+    const [br, bg, bb, ba = 1] = parse(border);
+    const [wr, wg, wb] = parse(background);
+    // Composite a translucent border over the button's background, as it renders.
+    const eff = [br, bg, bb].map((v, i) => v * ba + [wr, wg, wb][i] * (1 - ba));
+    const lum = (rgb) => {
+      const [r, g, b] = rgb.map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const a = lum(eff), b = lum([wr, wg, wb]);
+    expect((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)).toBeGreaterThanOrEqual(3);
+  });
+
   test("banner buttons are easy to tap: at least 44px tall and spaced apart", async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 667 });
     await page.goto("/");

@@ -258,6 +258,7 @@ async function communityFetchFeatures() {
     communityFeaturesMemory = { community: Boolean(data && data.community), at: Date.now() };
     try { localStorage.setItem(COMMUNITY_FEATURES_KEY, JSON.stringify(communityFeaturesMemory)); } catch {}
     if (typeof applyFeatureGates === "function") applyFeatureGates();
+    communityAddCheckToOpenTreeDetail();
     communityRefreshStatusSlots();
     // A first location fix may have arrived while the feature response was in flight. Re-run
     // the location invitation now that the gate is known instead of relying on a timing-sensitive
@@ -1176,7 +1177,7 @@ function communityPayoutKind(target) {
 const COMMUNITY_REACH_HYSTERESIS_METRES = 15;
 
 function communityHighValueFreshMemo() {
-  return { enabled: null, local: null, adventure: null, movedStamp: null, kinds: new WeakMap(), openKinds: new WeakMap(), hasFix: false, lat: 0, lon: 0, radius: -1 };
+  return { enabled: null, local: null, adventure: null, newUser: null, movedStamp: null, kinds: new WeakMap(), openKinds: new WeakMap(), hasFix: false, lat: 0, lon: 0, radius: -1 };
 }
 let communityHighValueMemo = communityHighValueFreshMemo();
 
@@ -1244,7 +1245,7 @@ function communityHighValueKindForTarget(target, place, openCard = false) {
       inReach = communityHighValueInReach(memo, place);
     }
   }
-  return communityHighValueKind({
+  const kind = communityHighValueKind({
     enabled: true,
     target,
     loaded: communityOverlay.generatedAt > 0,
@@ -1252,6 +1253,16 @@ function communityHighValueKindForTarget(target, place, openCard = false) {
     reported: moved ? Boolean(communityMovedMine(memo.local, target)) : Boolean(memo.local[target]),
     inReach,
   });
+  // A brand-new walker (no points, no reports on this device) would see "Not checked yet" on every row and pin: the cue
+  // is held back there until they have taken part. The tree's own card (no place, or the open card) still explains it.
+  if (kind === "unchecked" && place !== undefined && !openCard) {
+    if (memo.newUser === null) {
+      const score = communityReadScore();
+      memo.newUser = Object.keys(memo.local).length === 0 && !(score && score.points > 0);
+    }
+    if (memo.newUser) return "";
+  }
+  return kind;
 }
 
 // "unchecked", "second", "moved" or "" for a register tree, by identity.
@@ -1813,6 +1824,24 @@ function communityUsualSlotHtml(item, kind = "tree") {
   const parts = communityCardParts(kind, item);
   if (!parts) return "";
   return `<div class="community-slot community-slot-usual" data-community-slot="usual">${communityPlaceholderHtml(parts.target, parts.tier, kind, Boolean(parts.adventure))}${parts.tier === "near" ? "" : parts.html}</div>`;
+}
+
+// A tree detail drawn before the feature gate answered has no check block (the slots render as nothing while community
+// is off). When the gate turns on under it, the block is added in place rather than waiting for the next visit.
+function communityAddCheckToOpenTreeDetail() {
+  if (typeof document === "undefined" || !document.querySelectorAll) return;
+  const selected = typeof state !== "undefined" ? state.selected : null;
+  if (!selected || selected.type !== "tree" || !selected.item) return;
+  const article = communityLive("#inspectorBody .tree-detail");
+  if (!article || article.querySelector(".community-slot")) return;
+  const usual = communitySectionHtml(selected.item);
+  if (!usual) return;
+  const top = communityTopSlotHtml(selected.item);
+  const row = article.querySelector(".detail-top-row");
+  if (top && row) row.insertAdjacentHTML("afterend", top);
+  const nearby = article.querySelector("[data-live-nearby]");
+  if (nearby) nearby.insertAdjacentHTML("beforebegin", usual);
+  else article.insertAdjacentHTML("beforeend", usual);
 }
 
 // The block on a tree's detail screen (js/inspector.js showTreeDetails).
@@ -2655,6 +2684,7 @@ async function communityRefreshScore(force = true) {
       return;
     }
     localStorage.setItem(communityScoped(COMMUNITY_SCORE_KEY), JSON.stringify(score));
+    communityHighValueChanged();
     communityPointsHudSync();
   } catch {}
 }
@@ -3943,6 +3973,10 @@ function communityFindPoints(entry, outcome, known = true, adventurePaid = false
       final = true;
     } else if (outcome === "confirmed") earned.push(["Confirmed a moved tree at its reported spot", P.movedConfirm]);
     else { none = `Confirming at the reported spot earns ${communityPointsPhrase(P.movedConfirm)} once it is checked.`; later.push(["Confirmed at the reported spot", P.movedConfirm]); }
+  } else if (entry.status === "VERIFIED" && entry.adventure && !known && !adventurePaid) {
+    // The server pays +10 for an eligible adventure check and +1 otherwise, and has not listed this report yet: the
+    // device cannot tell which, so no number is shown until it answers.
+    unknown.push(`${POINTS_CURRENCY.plural[0].toUpperCase()}${POINTS_CURRENCY.plural.slice(1)} for this find`);
   } else if (entry.status === "VERIFIED") {
     // The adventure flag is only the device's claim: +10 is shown once the server has paid it, the verify point until then.
     const paid = Boolean(entry.adventure && adventurePaid);
@@ -4369,7 +4403,7 @@ function communityRenderAccount(account, note = "") {
   line.hidden = Boolean(account && account.signedIn);
   line.innerHTML = account && account.signedIn
     ? ""
-    : (Native.isNative ? "" : `<a href="/api/auth/login?return=/community">Sign in to take your ${POINTS_CURRENCY.plural} with you</a>`);
+    : (Native.isNative ? "" : `<a class="community-signin-button" href="/api/auth/login?return=/community">Sign in to take your ${POINTS_CURRENCY.plural} with you</a>`);
   recover.hidden = Boolean(account && account.signedIn);
 }
 
