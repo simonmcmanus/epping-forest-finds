@@ -4,7 +4,7 @@
 // and usage analytics share the first-run card's explicit fast path, with separate controls in
 // Settings for changing either choice later.
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForFrames } = require("./helpers");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForFrames, waitForUiToSettle } = require("./helpers");
 
 // Starts every test from a profile that has answered nothing (playwright.config.js pre-answers
 // cookies and usage analytics for every other spec).
@@ -704,4 +704,97 @@ test.describe("touch targets on the permission cards", () => {
       });
     });
   }
+});
+
+// While the first-run card is up the Nearby sheet is shorter (css/map-ui.css), so the rings are framed
+// for that short sheet. When the card goes and the sheet grows back, the rings are framed again for
+// the taller sheet instead of the outer ones sitting behind it.
+test.describe("Nearby framing when the first-run card closes", () => {
+  test.beforeEach(async ({ page }) => {
+    await mockCowApi(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.addInitScript(() => {
+      localStorage.removeItem("ff-track-v1");
+      localStorage.removeItem("ff-cookie-consent");
+    });
+  });
+
+  const camera = (page) => page.evaluate(() => ({
+    scale: state.viewport.scale,
+    sheetHeight: document.getElementById("inspector").getBoundingClientRect().height,
+  }));
+
+  // What the Nearby ring fit would be for the sheet as it now stands: the camera the map should be at.
+  const freshFitScale = (page) => page.evaluate(() => {
+    const before = { ...state.viewport };
+    ensureOverviewTargetsVisible({ animate: false, force: true });
+    const scale = state.viewport.scale;
+    Object.assign(state.viewport, before);
+    return scale;
+  });
+
+  async function expectFramedForTheSheet(page) {
+    // The sheet grows once nothing but the small map-setup hint (or no card) is up.
+    await expect.poll(async () => (await camera(page)).sheetHeight, { message: "the sheet is back at its full height" }).toBeGreaterThan(330);
+    await waitForUiToSettle(page);
+    const shown = await camera(page);
+    const fresh = await freshFitScale(page);
+    expect(Math.abs(shown.scale / fresh - 1), "the rings are framed for the taller sheet").toBeLessThan(0.02);
+  }
+
+  test("'Not now' then OK leaves the rings framed for the taller sheet", async ({ page }) => {
+    await stubLocation(page, { answer: "deny" });
+    await page.goto("/nearby");
+    const card = page.locator("#consentBanner");
+    await expect(card).toBeVisible();
+    await waitForUiToSettle(page);
+    expect((await camera(page)).sheetHeight, "the card keeps the sheet short").toBeLessThan(330);
+    await card.getByRole("button", { name: "Not now" }).click();
+    await expect(card).toContainText("Location is off");
+    await card.getByRole("button", { name: "OK" }).click();
+    await expectFramedForTheSheet(page);
+  });
+
+  test("Enable location that is refused leaves the rings framed for the taller sheet", async ({ page }) => {
+    await stubLocation(page, { answer: "deny" });
+    await page.goto("/nearby");
+    const card = page.locator("#consentBanner");
+    await expect(card).toBeVisible();
+    await waitForUiToSettle(page);
+    await card.getByRole("button", { name: "Enable location & cookies" }).click();
+    await expect(page.locator("#consentBannerMapSetupArrow")).toBeVisible();
+    await expectFramedForTheSheet(page);
+  });
+
+  test("Enable location that is granted frames the rings for the taller sheet in one camera move", async ({ page }) => {
+    await stubLocation(page, { answer: "grant" });
+    await page.goto("/nearby");
+    const card = page.locator("#consentBanner");
+    await expect(card).toBeVisible();
+    await waitForUiToSettle(page);
+    // Count the camera tweens that actually start from the tap on.
+    await page.evaluate(() => {
+      window.__cameraMoves = 0;
+      const original = window.moveCamera;
+      window.moveCamera = function (...args) {
+        const result = original.apply(this, args);
+        if (result !== "ignored") window.__cameraMoves += 1;
+        return result;
+      };
+    });
+    await card.getByRole("button", { name: "Enable location & cookies" }).click();
+    await expect(page.locator("#consentBannerMapSetupArrow")).toBeVisible();
+    await expectFramedForTheSheet(page);
+    expect(await page.evaluate(() => window.__cameraMoves), "the camera reaches the framing in one move").toBeLessThanOrEqual(1);
+  });
+
+  test("answering only the usage-data ask leaves the rings framed for the taller sheet", async ({ page }) => {
+    await stubLocation(page, { permission: "denied" });
+    await page.goto("/nearby");
+    const card = page.locator("#consentBanner");
+    await expect(card).toContainText("Help improve the map?");
+    await waitForUiToSettle(page);
+    await card.getByRole("button", { name: "No thanks" }).click();
+    await expectFramedForTheSheet(page);
+  });
 });
