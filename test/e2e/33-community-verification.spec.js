@@ -1801,7 +1801,12 @@ test.describe("Reported clue on Nearby list rows", () => {
   test("a tree detail that is already open gets its check block once a cold feature gate answers", async ({ page }) => {
     let release;
     const gate = new Promise((resolve) => { release = resolve; });
+    // The app abandons a request after 6s, which a starved CPU can reach before the detail is open, so
+    // release only while a request is still live.
+    const held = new Set();
+    page.on("requestfailed", (request) => held.delete(request));
     await page.route("**/api/features**", async (route) => {
+      held.add(route.request());
       await gate;
       await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ community: true }) });
     });
@@ -1816,6 +1821,9 @@ test.describe("Reported clue on Nearby list rows", () => {
     await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
     await expect(page.locator("#inspectorBody .tree-detail")).toBeVisible();
     await expect(page.locator("#inspectorBody .community-check")).toHaveCount(0);
+    // Ask again: this joins the boot request while it is in flight, and a failed boot request falls back to a fresh one.
+    await page.evaluate(() => { communityRefreshFeatures(); });
+    await expect.poll(() => held.size).toBeGreaterThan(0);
     release();
     await expect(page.locator("#inspectorBody .community-check")).toContainText("Help check this tree");
   });
