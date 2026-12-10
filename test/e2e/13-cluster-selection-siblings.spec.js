@@ -145,6 +145,8 @@ test.describe("A place picked from an expanded group", () => {
       await expect.poll(() => page.evaluate(() => state.selectionTransition.mapHeld)).toBe(false);
       await startTrace(page);
       await page.evaluate(() => requestDraw());
+      await waitForRoutingGraph(page);
+      await expect.poll(() => page.evaluate(() => state.selectionTransition.mapHeld)).toBe(false);
       await expect.poll(() => page.evaluate(() => window.__draws), "a frame was drawn after the trace started").toBeGreaterThan(0);
       await waitForUiToSettle(page);
       const shown = await page.evaluate(() => ({
@@ -317,7 +319,7 @@ test.describe("The group record ends with the selection", () => {
     await setup(page);
     const count = await expandSmallGroup(page, { largest: true });
     expect(count, "the picked group has other members that would regroup into a badge").toBeGreaterThan(1);
-    // Positive control: with the group expanded and nothing selected, the same zoom levels do draw markers.
+    // Positive control: with the group expanded and nothing selected, the same zoom factors (1, 0.5, 0.25, 0.12 of the starting scale) do draw markers.
     const control = await page.evaluate(() => {
       stopViewportAnimation();
       const before = state.viewport.scale;
@@ -338,8 +340,9 @@ test.describe("The group record ends with the selection", () => {
     const drawn = await page.evaluate(() => {
       stopViewportAnimation();
       const out = [];
+      const start = state.viewport.scale;
       for (const factor of [1, 0.5, 0.25, 0.12]) {
-        state.viewport.scale = state.viewport.scale * factor;
+        state.viewport.scale = start * factor;
         requestDraw();
         draw();
         const markers = buildActiveMapMarkers(worldToScreen);
