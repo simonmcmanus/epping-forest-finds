@@ -382,6 +382,32 @@ test.describe("Nearby filter rail", () => {
     await expect(page).toHaveScreenshot("nearby-with-a-rail-pick.png", { fullPage: false });
   });
 
+  test("snapshot: Pixel 5 filter rail scrolled to the Locations and Stories pills", async ({ page, isMobile }) => {
+    test.skip(!isMobile, "the clipped-pill capture is mobile-only");
+    // At rest the rail clips the last pills on a phone, so the Locations and Stories artwork is not
+    // in the plain rail snapshot. Scroll them fully into view and capture the rail on its own.
+    await page.setViewportSize({ width: 393, height: 727 });
+    // Put Locations just inside the left fade; Stories follows it and must also fit before the right one.
+    await page.evaluate(() => {
+      const scroller = document.querySelector("#inspectorBody .rail-pills");
+      const locations = document.querySelector('#inspectorBody [data-rail-key="locations"]');
+      scroller.scrollLeft += locations.getBoundingClientRect().left - scroller.getBoundingClientRect().left - 24;
+    });
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    const fits = await page.evaluate(() => {
+      const railBox = document.querySelector("#inspectorBody .filter-rail").getBoundingClientRect();
+      return ["locations", "stories"].map((key) => {
+        const box = document.querySelector(`#inspectorBody [data-rail-key="${key}"]`).getBoundingClientRect();
+        return { key, left: Math.round(box.left - railBox.left), right: Math.round(railBox.right - box.right) };
+      });
+    });
+    for (const f of fits) { expect(f.left, `${f.key} clear of the left edge`).toBeGreaterThanOrEqual(0); expect(f.right, `${f.key} clear of the right edge`).toBeGreaterThanOrEqual(0); }
+    await expect(pill(page, "locations").locator("img")).toBeVisible();
+    await expect(pill(page, "stories").locator("img")).toHaveAttribute("src", /stories\.png/);
+    await expect(rail(page)).toHaveScreenshot("nearby-rail-locations-stories-pixel5.png");
+  });
+
   test("snapshot: Pixel 5 filter rail and navigation alignment", async ({ page, isMobile }) => {
     test.skip(!isMobile, "the alignment capture is mobile-only");
     // Keep these focused captures at the renderer's actual Pixel 5 viewport. The full-sheet
