@@ -2742,7 +2742,7 @@ test("the identification guide opens its links in a new tab and says so to scree
   for (const a of links) {
     assert.equal(a.attrs.get("target"), "_blank");
     assert.match(a.attrs.get("rel") ?? "", /noopener/);
-    assert.match(a.attrs.get("aria-label") ?? "", /opens a website/);
+    assert.match(a.attrs.get("aria-label") ?? "", /opens in a new tab/);
   }
 });
 
@@ -2752,7 +2752,7 @@ test("the identification guide explains pollard and coppice forms only when the 
   assert.match(note("Veteran_Pollard"), /cut back to head height/i);
   assert.match(note("Veteran Multistem Pollard"), /several stems/i);
   assert.match(note("Veteran Coppice"), /cut near ground level/i);
-  assert.match(note("Veteran_Coppard"), /cut near ground level/i);
+  assert.doesNotMatch(note("Veteran_Coppard"), /cut near|cut back|coppice/i, "coppard is not explained: its register meaning is unconfirmed");
   assert.doesNotMatch(note("Veteran Remnant"), /cut back|cut near/i);
   assert.doesNotMatch(note(null), /cut back|cut near/i);
 });

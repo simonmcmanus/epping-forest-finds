@@ -32,9 +32,9 @@ test.describe("How to identify card", () => {
     await expect(link).toHaveAttribute("href", /^https:\/\/www\.woodlandtrust\.org\.uk\//);
     await expect(link).toHaveAttribute("target", "_blank");
     await expect(link).toHaveAttribute("rel", /noopener/);
-    await expect(link).toHaveAccessibleName(/opens a website/);
+    await expect(link).toHaveAccessibleName(/opens in a new tab/);
     const box = await link.boundingBox();
-    expect(box?.height ?? 0, "a thumb-sized link").toBeGreaterThanOrEqual(44);
+    expect(box?.height ?? 0, "a thumb-sized touch target").toBeGreaterThanOrEqual(48);
     await expect(guide.getByRole("link", { name: /Epping Forest, City of London/ })).toBeVisible();
   });
 
@@ -43,6 +43,8 @@ test.describe("How to identify card", () => {
     const guide = page.locator(".tree-detail .tree-guide");
     await expect(guide).toContainText("English Oak");
     await expect(guide).toContainText("Acorns hang on long stalks");
+    await expect(guide).toContainText("pedunculate oak");
+    await expect(guide).not.toContainText("robur, the Latin");
   });
 
   test("the card comes after the tree facts and before the community check", async ({ page }) => {
@@ -57,7 +59,8 @@ test.describe("How to identify card", () => {
     });
     expect(order.facts).toBeGreaterThanOrEqual(0);
     expect(order.guide).toBeGreaterThan(order.facts);
-    if (order.community >= 0) expect(order.guide).toBeLessThan(order.community);
+    expect(order.community).toBeGreaterThanOrEqual(0);
+    expect(order.guide).toBeLessThan(order.community);
   });
 
   test("a tree whose common name disagrees with its Latin name is taught as the Latin species, with no contradiction", async ({ page }) => {
@@ -75,6 +78,15 @@ test.describe("How to identify card", () => {
     await expect(page.locator(".tree-detail .tree-facts")).toBeVisible();
     await expect(page.locator(".tree-guide")).toHaveCount(0);
     await expect(page.locator("#inspectorBody")).not.toContainText("How to identify");
+  });
+
+  test("snapshot: tree detail, species not recognised (no how to identify card)", async ({ page }) => {
+    await openTree(page, NO_SPECIES);
+    await expect(page.locator(".tree-detail .tree-facts")).toBeVisible();
+    await expect(page.locator(".tree-guide")).toHaveCount(0);
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("tree-detail-no-how-to-identify.png", { fullPage: false });
   });
 
   test("snapshot: tree detail, how to identify card", async ({ page }) => {

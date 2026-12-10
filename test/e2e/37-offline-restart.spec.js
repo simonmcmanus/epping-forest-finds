@@ -59,4 +59,8 @@ test("a warmed app restarts from its cached shell and map data without a network
   await page.waitForFunction(() => document.getElementById("loadingOverlay")?.hidden === true, null, { timeout: 30_000 });
   await expect(page.locator("#inspectorTitle")).toContainText("Nearby");
   expect(await page.evaluate(() => state.trees.length)).toBeGreaterThan(0);
+
+  // The identification guide is bundled in the shell, so a tree's card still draws with no network.
+  await page.evaluate(() => showTreeDetails(state.trees.find((tree) => tree.latinName === "Fagus sylvatica"), null));
+  await expect(page.locator("#inspectorBody .tree-guide").getByRole("heading", { name: "How to identify" })).toBeVisible();
 });

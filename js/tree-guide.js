@@ -37,7 +37,7 @@ const TREE_GUIDES = [
     cues: [
       { part: "Bark", text: "Deeply fissured, grey-brown bark." },
       { part: "Leaf", text: "Lobed leaves on very short stalks, so they sit almost against the twig." },
-      { part: "Buds & fruit", text: "Acorns hang on long stalks (robur, the Latin name, is the stalked-acorn oak)." },
+      { part: "Buds & fruit", text: "Acorns hang on long stalks, which is why it is also called pedunculate oak." },
       { part: "Shape", text: "Many in the forest are pollards, with a knobbly crown." },
     ],
     links: [treeGuideWoodlandTrustLink("English oak", "english-oak"), TREE_GUIDE_FOREST_LINK],
@@ -166,7 +166,9 @@ function treeGuideFor(commonName, latinName) {
 // One line on what the recorded form means, only for forms we can explain.
 function treeGuideFormNote(treeForm) {
   const form = treeGuideNormalise(treeForm).replace(/_/g, " ");
-  if (/\b(coppice|coppard)\b/.test(form)) return "Coppice: cut near ground level so many stems regrow.";
+  // "Coppard" is deliberately unexplained: what the register means by it is unconfirmed.
+  if (/\bcoppard\b/.test(form)) return "";
+  if (/\bcoppice\b/.test(form)) return "Coppice: cut near ground level so many stems regrow.";
   if (/\bpollard\b/.test(form)) {
     return /\bmultistem\b/.test(form)
       ? "Multistem pollard: cut back to head height repeatedly for wood, leaving a knobbly crown with several stems."
@@ -183,6 +185,6 @@ function treeGuideHtml(tree) {
   const form = treeGuideFormNote(tree.treeForm);
   const formHtml = form ? `<p class="tree-guide-form">${escapeHtml(form)}</p>` : "";
   const external = `<svg class="tree-guide-link-icon" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 2.5h4.5V7M13.5 2.5L7.5 8.5M12 9.5v3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3"/></svg>`;
-  const links = guide.links.map((link) => `<li><a class="tree-guide-link" href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(link.label)} (opens a website)"><span>${escapeHtml(link.label)}</span>${external}</a></li>`).join("");
+  const links = guide.links.map((link) => `<li><a class="tree-guide-link" href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(link.label)} (opens in a new tab)"><span>${escapeHtml(link.label)}</span>${external}</a></li>`).join("");
   return `<section class="tree-guide" aria-label="How to identify this tree"><h3 class="detail-section-heading">How to identify</h3><p class="tree-guide-species"><strong>${escapeHtml(guide.name)}</strong> <i>${escapeHtml(guide.latin)}</i></p><p class="tree-guide-hook">${escapeHtml(guide.hook)}</p><ul class="tree-guide-cues">${cues}</ul>${formHtml}<ul class="tree-guide-links">${links}</ul></section>`;
 }
