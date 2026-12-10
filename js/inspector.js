@@ -104,7 +104,7 @@ function handleMapClick(event) {
 
   state.clusterZoomed = false;
   // The group this pick belongs to: the one just expanded, or the one the current selection came
-  // from (tapping a dimmed sibling). A place outside it ends the group context.
+  // from (a list pick from its place panel). A place outside it ends the group context.
   const pickGroup = state.clusterExpanded || selectionClusterGroup();
   exitClusterExpansion();
   state.selectionCluster = clusterGroupHasItem(pickGroup, hit.item) ? pickGroup : null;
@@ -237,16 +237,6 @@ function findHit(screen, world) {
   }
   _hitTestMarkerCache = null;
   const selectedItem = hasRealSelection() ? state.selected.item : null;
-  // Dimmed members of the selected place's group (selectionSiblingLookup) are tappable as lone pins
-  // at the ordinary pin hit size; shouldDrawMapIcon refuses everything while a place is selected.
-  const siblingsActive = Boolean(selectionClusterGroup());
-  if (siblingsActive && selectedItem && selectedItem.point && MARKER_TYPES.includes(state.selected.type)) {
-    // The selected place's own target wins wherever a sibling's overlaps it.
-    const selectedDistance = pinDistance(toScreen(selectedItem.point), selectedItem);
-    if (selectedDistance < mapMarkerPinHitRadius(dpr, pinScaleFor(selectedItem))) {
-      return { type: state.selected.type, item: selectedItem, distance: selectedDistance };
-    }
-  }
   // Community screen: a lone community mark opens the location it stands for, like a Nearby pin tap.
   if (communityScreenOpen() && typeof communityMarkLocation === "function") {
     let bestMark = null;
@@ -264,7 +254,6 @@ function findHit(screen, world) {
   function isTappablePin(type, item) {
     const marker = markerByItem.get(item);
     if (item === selectedItem) return true;
-    if (siblingsActive) return Boolean(iconLookup[type] && iconLookup[type].has(item) && marker && marker.items.length === 1);
     return shouldDrawMapIcon(type, item, iconLookup) && marker && marker.items.length === 1;
   }
 
@@ -1582,8 +1571,10 @@ function markerOpacityFor(kind, item) {
   const locationSelected = state.selected && ["tree", "landmark", "cow", "path", "water"].includes(state.selected.type);
   if (locationSelected) {
     if (state.selected.type === kind && state.selected.item === item) return 1;
-    // Everything else stays faintly drawn (as the selected place's own group does), still
-    // dimmed further by the filters, rather than vanishing from the map.
+    // The other members of the group the place was picked from are not drawn at all.
+    const pickGroup = selectionClusterGroup();
+    if (pickGroup && clusterGroupHasItem(pickGroup, item)) return 0;
+    // Everything else stays faintly drawn, still dimmed further by the filters.
     return SELECTION_SIBLING_OPACITY * filterMarkerOpacityFor(kind, item);
   }
   return filterMarkerOpacityFor(kind, item);
