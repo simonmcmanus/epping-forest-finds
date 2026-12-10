@@ -495,6 +495,7 @@ function communityPointsHudSync() {
 // `sourceEl` is the button that was pressed: when the report earns points, the "+N" chip flies from it to the
 // nav's points total (js/points-hud.js). The celebration is fire-and-forget and never holds this up.
 async function communitySubmitReport({ kind = "tree", target, status, targetLat, targetLon, newLat, newLon, note, tagNumber, accuracy, photo, adventure = false, sourceEl = null }) {
+  await communityWhenDeviceDecided(); // never stamp or file a report under an undecided device id
   const pointsBefore = typeof pointsHudBegin === "function" ? pointsHudBegin() : null;
   const real = typeof hasRealLocation === "function" && hasRealLocation();
   // A confirmation at a moved tree's reported spot is judged on where the walker truly is (the same fix whose
@@ -564,8 +565,9 @@ async function communitySubmitReport({ kind = "tree", target, status, targetLat,
 // can never mark the visible report "Couldn't send". `place` is { target, lat, lon } for a listed place;
 // without a target it is a missing place (NEW_PLACE, positioned at the reporter's fix). MOVED needs the new
 // position and the form has none, so it stays an issue only.
-function communityQueuePlaceLedgerReport({ id, status, target, lat, lon }) {
+async function communityQueuePlaceLedgerReport({ id, status, target, lat, lon }) {
   if (status === "OPEN_CONFIRMED" || status === "MOVED") return;
+  await communityWhenDeviceDecided();
   const here = typeof hasRealLocation === "function" && hasRealLocation() ? communityFixLatLon() : null;
   const fixLat = here ? Number(here.latitude.toFixed(6)) : undefined;
   const fixLon = here ? Number(here.longitude.toFixed(6)) : undefined;
@@ -1659,6 +1661,7 @@ const COMMUNITY_NEAR_EXIT_MARGIN_METRES = 8;  // once at the location, stay ther
 const COMMUNITY_CARD_MOTION_MS = 280;
 const COMMUNITY_CARD_EASE = "cubic-bezier(0.22, 0.8, 0.24, 1)";
 const COMMUNITY_CARD_IDLE_MS = 8000;           // focus left on Verify by a tap stops blocking a move after this long untouched
+const COMMUNITY_CARD_PRESS_HOLD_MAX_MS = 30000;   // a press with no release seen stops freezing the card after this
 const COMMUNITY_CARD_PRESS_QUIET_MS = 1500;   // a press on the card or its pointers freezes its position this long
 const COMMUNITY_HINT_GAP_MS = 30000;          // the verify cue replays at most this often
 const COMMUNITY_NUDGE_PULSE_MS = 2600;
@@ -1923,6 +1926,9 @@ function communityCardBusy(section, answered = false) {
   if (!answered && section.dataset.more === "1") return true;
   const now = Date.now();
   if (now - Number(section.dataset.pressAt || 0) < COMMUNITY_CARD_PRESS_QUIET_MS) return true;
+  // A press still held (pointerdown seen, no pointerup yet) freezes the card however long it lasts; a release that
+  // was never seen cannot freeze it for ever.
+  if (section.dataset.pressing && now - Number(section.dataset.pressing) < COMMUNITY_CARD_PRESS_HOLD_MAX_MS) return true;
   const active = document.activeElement;
   if (!active || active === document.body) return false;
   const article = section.closest(".tree-detail, .place-detail");
@@ -1938,6 +1944,8 @@ function communityCardBusy(section, answered = false) {
 // -1 when only an event (focus leaving, the alternatives folding) can end it.
 function communityBusyRetryDelay(section) {
   const now = Date.now();
+  // Held: the release wakes this up again (see the pointerup listener).
+  if (section.dataset.pressing && now - Number(section.dataset.pressing) < COMMUNITY_CARD_PRESS_HOLD_MAX_MS) return -1;
   const press = COMMUNITY_CARD_PRESS_QUIET_MS - (now - Number(section.dataset.pressAt || 0));
   if (press > 0) return press + 50;
   const active = document.activeElement;
@@ -2432,6 +2440,7 @@ function communityHintMaybePlay() {
   setTimeout(rest, 3600);
 }
 
+let communityPress = null; // the press in progress on a check card: { section, from }
 if (typeof document !== "undefined" && document.addEventListener) {
   document.addEventListener("click", (event) => {
     const el = event.target;
@@ -2449,8 +2458,33 @@ if (typeof document !== "undefined" && document.addEventListener) {
     const section = pointer
       ? (pointer.closest(".tree-detail, .place-detail") || document).querySelector(".community-check")
       : el.closest(".community-check");
-    if (section) { section.dataset.pressAt = String(Date.now()); section.dataset.touchAt = section.dataset.pressAt; }
+    if (section) {
+      section.dataset.pressAt = String(Date.now());
+      section.dataset.touchAt = section.dataset.pressAt;
+      section.dataset.pressing = section.dataset.pressAt;
+      communityPress = { section, from: el };
+    }
   }, true);
+  // The release ends the hold and starts the quiet window afresh; a promotion that fell due meanwhile waits for it.
+  // A press that began on the card (its heading, say) and ends on one of its answer buttons clicks that button: the
+  // browser would send the click to the two elements' common ancestor, where nothing listens.
+  const endPress = (event) => {
+    const press = communityPress;
+    if (!press) return;
+    communityPress = null;
+    const { section, from } = press;
+    delete section.dataset.pressing;
+    section.dataset.pressAt = String(Date.now());
+    section.dataset.touchAt = section.dataset.pressAt;
+    communitySchedulePresentation(COMMUNITY_CARD_PRESS_QUIET_MS + 50);
+    if (event.type !== "pointerup") return;
+    const to = event.target && event.target.closest && event.target.closest("[data-action='community-report']");
+    if (!to || !section.contains(to) || from.closest("[data-action='community-report']") === to || !section.contains(from)) return;
+    if (from.closest("button, a, input, textarea, select, summary")) return;
+    to.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1, view: window }));
+  };
+  document.addEventListener("pointerup", endPress, true);
+  document.addEventListener("pointercancel", endPress, true);
   // Keyboard use of the card or a pointer is the same kind of interaction as a press.
   document.addEventListener("keydown", (event) => {
     const el = event.target;
@@ -2553,10 +2587,50 @@ function communityPlayRowReward(target, positive, text, keyboard = false) {
   row.classList.remove("is-just-verified", "is-just-reported");
   void row.offsetWidth; // restart this row's sequence from the top
   row.classList.add(cls);
+  communityRewardWatch(target, cls);
   // Nothing animating (reduced motion): the static border is shown briefly, then the class is cleared.
   setTimeout(() => {
     if (row.isConnected && !row.getAnimations({ subtree: true }).length) row.classList.remove(cls);
   }, 1200);
+}
+
+// The Nearby list can be rebuilt while a reward is playing (a GPS or heading reorder, hydration after the slide).
+// The rebuilt row for the same tree or place gets the reward class back for the rest of the window, so the
+// celebration is not lost. It ends with the window, or earlier when the row's own animation ends.
+const COMMUNITY_REWARD_WINDOW_MS = 2400;
+let communityRewardActive = null; // { target, cls, until, observer, timer }
+function communityRewardStop() {
+  if (!communityRewardActive) return;
+  communityRewardActive.observer.disconnect();
+  clearTimeout(communityRewardActive.timer);
+  communityRewardActive = null;
+}
+// The window is over: a row still wearing the reward with nothing animating (reduced motion's static border) rests.
+function communityRewardExpire() {
+  const active = communityRewardActive;
+  communityRewardStop();
+  if (!active) return;
+  const slot = communityLiveAll(".nearest-community-slot").find((el) => el.dataset.communityClueTarget === active.target);
+  const row = slot && slot.closest(".nearest-item");
+  if (row && !row.getAnimations({ subtree: true }).length) row.classList.remove(active.cls);
+}
+function communityRewardWatch(target, cls) {
+  communityRewardStop();
+  if (typeof MutationObserver === "undefined" || typeof document === "undefined") return;
+  const reapply = () => {
+    const active = communityRewardActive;
+    if (!active) return;
+    if (Date.now() >= active.until) { communityRewardExpire(); return; }
+    if ((typeof state !== "undefined" && (state.selected || state.filterScreenOpen || state.searchScreenOpen))) { communityRewardStop(); return; }
+    const slot = communityLiveAll(".nearest-community-slot").find((el) => el.dataset.communityClueTarget === active.target);
+    const row = slot && slot.closest(".nearest-item");
+    if (!row || row.classList.contains(active.cls)) return;
+    row.classList.add(active.cls);
+  };
+  const observer = new MutationObserver(reapply);
+  observer.observe(document.body, { childList: true, subtree: true });
+  const window_ = communityReducedMotion() ? 1200 : COMMUNITY_REWARD_WINDOW_MS;
+  communityRewardActive = { target, cls, until: Date.now() + window_, observer, timer: setTimeout(communityRewardExpire, window_) };
 }
 
 if (typeof document !== "undefined" && document.addEventListener) {
@@ -2565,6 +2639,7 @@ if (typeof document !== "undefined" && document.addEventListener) {
     const row = event.target;
     if (!row || !row.classList || !/^nearest-wash/.test(event.animationName)) return;
     row.classList.remove("is-just-verified", "is-just-reported");
+    communityRewardStop(); // the celebration played out: a later rebuild must not start it again
   };
   document.addEventListener("animationend", endReward);
   document.addEventListener("animationcancel", endReward);
@@ -2733,6 +2808,10 @@ function communityRecoveryHtml() {
 
 // Adopt the reports the server holds for the restored id, so the log shows them again.
 async function communityAdoptServerReports(deviceId) {
+  // The reports are written into whichever scope is current when the answer arrives, so that scope must be the one
+  // the Restore was started in and must be decided: a sign-in switch in between would put them in the wrong place.
+  await communityWhenDeviceDecided();
+  const scope = communityRequestScope();
   const response = await fetch(`${COMMUNITY_OVERLAY_URL}?me=${encodeURIComponent(deviceId)}&list=1`, { signal: AbortSignal.timeout(6000) });
   if (!response.ok) return 0;
   const data = await response.json();
@@ -2743,6 +2822,8 @@ async function communityAdoptServerReports(deviceId) {
     if (!key || local[key]) continue;
     local[key] = { id: r.id, status: r.status, ts: r.ts, lat: r.lat, lon: r.lon, counted: true, ...(r.kind === "place" ? { kind: "place" } : {}), ...(r.tagNumber ? { name: `Tree ${r.tagNumber}` } : {}) };
   }
+  await communityWhenDeviceDecided();
+  if (communityRequestScope() !== scope) return null; // the scope changed while the reports were being fetched
   communityWriteLocal({ ...local, ...communityReadLocal() });
   communityRefreshStatusSlots();
   return Object.keys(local).length;
@@ -2756,6 +2837,7 @@ async function communityRestore() {
   if (!navigator.onLine) return say("Connect to the internet to restore your progress.");
   try {
     const adopted = await communityAdoptServerReports(code);
+    if (adopted === null) return say("Your sign-in changed while restoring. Please try again.");
     localStorage.setItem(COMMUNITY_DEVICE_KEY, code);
     communityMarksInvalidate();
     localStorage.removeItem(COMMUNITY_SCORE_KEY);
@@ -3239,6 +3321,7 @@ async function communitySubmitNewPlace() {
   const lat = Number(here.latitude.toFixed(6));
   const lon = Number(here.longitude.toFixed(6));
   const key = `new:${lat.toFixed(5)},${lon.toFixed(5)}`;
+  await communityWhenDeviceDecided();
   const id = communityRandomId();
   const local = communityReadLocal();
   local[key] = { id, status: "NEW_PLACE", ts: Date.now(), kind: "place", name, lat, lon };
@@ -3422,6 +3505,7 @@ function communityRefreshPlaceConfirmation(target) {
 }
 
 async function communitySubmitPlace(section, status, note, photo = null) {
+  await communityWhenDeviceDecided();
   const target = section.dataset.communityTarget;
   const lat = Number(section.dataset.lat);
   const lon = Number(section.dataset.lon);
@@ -4525,6 +4609,17 @@ async function communityWhenIdentityKnown() {
   if (!communityIdentitySettled || communityAccountInflight || communityAccountSwitching) await communityRefreshAccount();
   const known = communityReadAccount();
   return !(communityIdentityFailed && known && known.signedIn);
+}
+
+// For a report the user has just made. While a sign-in answer is in but the device link is undecided (or an
+// identity refresh is still running), the device id is the previous account's: a report stamped now would be filed
+// under the wrong person and written into the wrong scope. The report waits for the refresh to end (it is bounded by
+// its own 6 s timeouts, and never throws), then reads the decided id. Nothing is waited for in the ordinary case.
+async function communityWhenDeviceDecided() {
+  while (communityAccountInflight || communityAccountSwitching) {
+    if (!communityAccountInflight) break; // switching with no refresh running cannot happen; never spin
+    await communityAccountInflight.catch(() => {});
+  }
 }
 
 async function communityPostLink(deviceId) {

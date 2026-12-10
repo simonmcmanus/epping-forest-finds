@@ -282,6 +282,8 @@ function getOrCreateReportRequestId() {
 async function sendOrQueueReport(payload) {
   const url = "/.netlify/functions/report-missing-data";
   if (typeof communityDeviceId === "function") {
+    // Stamped only once whose device this is has been decided (an undecided sign-in switch would name the previous account's).
+    if (typeof communityWhenDeviceDecided === "function") await communityWhenDeviceDecided();
     payload.deviceId = communityDeviceId();
     if (typeof communityNoteFeedback === "function") communityNoteFeedback(payload);
   }

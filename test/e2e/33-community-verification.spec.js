@@ -2571,6 +2571,41 @@ test.describe("Reward on Nearby after a tree check", () => {
     await expect(page.locator(ROW)).toHaveClass(/is-verified/);
   });
 
+  test("the reward survives the Nearby list being rebuilt while it plays, and still ends", async ({ page }) => {
+    await openTreeAtTree(page);
+    await openCheck(page);
+    await page.click("[data-action='community-report'][data-status='VERIFIED']");
+    await expect(page.locator(ROW)).toHaveClass(/is-just-verified/);
+    // A reorder or hydration pass rebuilds the row without the reward class (the resting tint is redone by the app).
+    await page.evaluate((selector) => {
+      const old = document.querySelector(selector);
+      const fresh = old.cloneNode(true);
+      fresh.classList.remove("is-just-verified", "is-just-reported");
+      window.__rebuiltRow = fresh;
+      old.replaceWith(fresh);
+    }, ROW);
+    await expect(page.locator(ROW)).toHaveClass(/is-just-verified/);
+    expect(await page.evaluate((selector) => document.querySelector(selector) === window.__rebuiltRow, ROW)).toBe(true);
+    await expect(page.locator(ROW)).not.toHaveClass(/is-just-verified/, { timeout: 6000 });
+    await expect(page.locator(ROW)).toHaveClass(/is-verified/);
+  });
+
+  test("a rebuilt row is not rewarded once the user has left Nearby", async ({ page }) => {
+    await openTreeAtTree(page);
+    await openCheck(page);
+    await page.click("[data-action='community-report'][data-status='VERIFIED']");
+    await expect(page.locator(ROW)).toHaveClass(/is-just-verified/);
+    await page.evaluate(() => { state.filterScreenOpen = true; });
+    await page.evaluate((selector) => {
+      const old = document.querySelector(selector);
+      const fresh = old.cloneNode(true);
+      fresh.classList.remove("is-just-verified", "is-just-reported");
+      old.replaceWith(fresh);
+    }, ROW);
+    await page.waitForTimeout(300);
+    await expect(page.locator(ROW)).not.toHaveClass(/is-just-verified/);
+  });
+
   test("the reward flashes a full-strength green border on a verified row", async ({ page }) => {
     await openTreeAtTree(page);
     await openCheck(page);
@@ -2808,6 +2843,70 @@ test.describe("Reward on Nearby after a tree check", () => {
     await expect(page.locator(ROW), "the press on Verify should return to Nearby").toBeVisible();
     await expect.poll(() => page.evaluate(() => window.__sawJustVerified)).toBe(true);
     expect(await page.evaluate(() => document.activeElement && document.activeElement.classList.contains("nearest-item"))).toBe(false);
+  });
+
+  // Standing 60 m from the tree (approaching: the full card in the usual slot), then arriving while a press is held.
+  async function openTreeApproaching(page) {
+    await page.route(REPORT_URL, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) }));
+    await page.route(OVERLAY_URL, (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: {} }) }));
+    await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+    await page.evaluate((rn) => {
+      const tree = state.trees.find((t) => String(t.recordNumber ?? t.id) === rn);
+      const latitude = Number(tree.latitude) + 0.00055;
+      const longitude = Number(tree.longitude);
+      state.userLocation = { latitude, longitude, accuracy: 5, isDefault: false, point: projectLonLat(longitude, latitude) };
+      state.overviewFilters = [];
+      communityUpdatePresentation();
+    }, FIXTURE_TREE.recordNumber);
+    await expect(page.locator("#inspectorBody .community-check")).toHaveAttribute("data-tier", "approaching");
+    await waitForUiToSettle(page);
+  }
+  async function arriveAtTree(page) {
+    await page.evaluate((rn) => {
+      const tree = state.trees.find((t) => String(t.recordNumber ?? t.id) === rn);
+      const latitude = Number(tree.latitude);
+      const longitude = Number(tree.longitude);
+      state.userLocation = { latitude, longitude, accuracy: 5, isDefault: false, point: projectLonLat(longitude, latitude) };
+      communityUpdatePresentation();
+    }, FIXTURE_TREE.recordNumber);
+  }
+
+  test("a press held on the check card keeps it in place when the walker arrives, and releasing on Verify verifies", async ({ page }) => {
+    await openTreeApproaching(page);
+    const card = page.locator("#inspectorBody .community-check");
+    const heading = card.locator(".community-title");
+    const verify = card.locator("[data-action='community-report'][data-status='VERIFIED']");
+    // Both the heading and Verify must be reachable on screen (the bottom nav covers the foot of the card).
+    await heading.scrollIntoViewIfNeeded();
+    await page.evaluate(() => { const s = document.querySelector("#inspectorBody .community-check").closest(".inspector-scroll"); s.scrollTop += 120; });
+    await waitForUiToSettle(page);
+    const hb = await heading.boundingBox();
+    await page.mouse.move(hb.x + hb.width / 2, hb.y + hb.height / 2);
+    await page.mouse.down();
+    await arriveAtTree(page);
+    // Held past the usual 1.5 s quiet window: the card must still not have moved.
+    await page.waitForTimeout(2000);
+    await arriveAtTree(page);
+    await expect(card).toHaveAttribute("data-tier", "approaching");
+    const vb = await verify.boundingBox();
+    await page.mouse.move(vb.x + vb.width / 2, vb.y + vb.height / 2, { steps: 4 });
+    await page.mouse.up();
+    await expect(page.locator(ROW), "releasing on Verify should verify and return to Nearby").toBeVisible();
+  });
+
+  test("the card promotion that was due during a press is applied after it", async ({ page }) => {
+    await openTreeApproaching(page);
+    const card = page.locator("#inspectorBody .community-check");
+    const hb = await card.locator(".community-title").boundingBox();
+    await page.mouse.move(hb.x + hb.width / 2, hb.y + hb.height / 2);
+    await page.mouse.down();
+    await arriveAtTree(page);
+    await page.waitForTimeout(1800);
+    await expect(card).toHaveAttribute("data-tier", "approaching");
+    await page.mouse.move(1, 1);
+    await page.mouse.up();
+    await expect(card).toHaveAttribute("data-tier", "near", { timeout: 6000 });
   });
 
   test("Verify activated from the keyboard after an earlier tap still moves focus onto the row", async ({ page }) => {
