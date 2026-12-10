@@ -856,6 +856,12 @@ moving the real GPS fix:
   where the gesture began, so returning the fingers returns the radius. Only Safari fires these
   events, so the handlers are inert everywhere else, and the Playwright projects (Chromium) can
   only cover this path in unit tests.
+  A repeated `gesturestart` while a Safari-owned (`"gesture"`-kind) free-pan pinch is live re-bases it
+  (`baseScale`, `baseDistance` and the anchored world point are taken from the current camera), because
+  Safari's cumulative `scale` restarts at 1; the camera does not jump back toward the first base. A frame
+  stall longer than `RADIUS_ENTRY_NEW_GESTURE_GAP_MS` (400ms) inside a live radius gesture continues the
+  entry blend (`beginRadiusEntryView`) rather than restarting it; only a gap after that gesture ended starts
+  a new entry.
   **On a phone, Safari also fires these for a two-finger pinch.** iOS sends `gesture*` events *and*
   pointer events for the same fingers. Whichever source starts the camera pinch first owns it
   (`state.freePanPinch.kind`: `"pointers"` or `"gesture"`); the other never steals, re-times or ends

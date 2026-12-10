@@ -1,6 +1,7 @@
 """Behaviour of the PR visual-review section: what a reviewer reads in the PR description."""
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -71,13 +72,24 @@ class RenderSectionTests(unittest.TestCase):
         self.assertIn("0.21%", markdown)
         self.assertLess(markdown.index("big-change"), markdown.index("small-drift"))
 
-    def test_each_changed_screen_shows_before_after_and_diff_side_by_side(self):
+    def test_each_changed_screen_is_one_row_with_before_beside_after_and_the_diff_collapsed_under_after(self):
         markdown = self.render({
             "version": 1, "project": "mobile", "status": "failed", "added": [],
             "tests": [changed_test("map", 0.1)],
         })
-        image_lines = [line for line in markdown.splitlines() if "<img" in line]
-        self.assertTrue(any(line.count("<img") == 3 for line in image_lines), image_lines)
+        rows = [line for line in markdown.splitlines() if "</tr><tr><td" in line]
+        self.assertEqual(len(rows), 1, rows)
+        cells = re.findall(r"<td valign=\"top\" width=\"50%\">(.*?)</td>", rows[0])
+        self.assertEqual(len(cells), 2, rows[0])
+        before, after = cells
+        self.assertEqual(re.findall(r'alt="(\w+)"', before), ["Before"])
+        self.assertEqual(re.findall(r'alt="(\w+)"', after), ["After", "Diff"])
+        self.assertIn("10.00%", after)
+        # The diff is only inside the collapsed details, after the After image.
+        details = re.search(r"<details><summary>Pixel diffs</summary>(.*?)</details>", after)
+        self.assertIsNotNone(details, after)
+        self.assertEqual(re.findall(r'alt="(\w+)"', details.group(1)), ["Diff"])
+        self.assertLess(after.index('alt="After"'), after.index("<details>"))
 
     def test_a_capture_failure_states_why_it_could_not_be_compared(self):
         markdown = self.render({

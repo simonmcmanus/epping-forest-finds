@@ -622,6 +622,12 @@ globalThis.__forestFindsTest = {
   mapMarkersToPaint,
   SAFARI_GESTURE_IDLE_MS,
   endAllZoomGestures,
+  startFreePanPinch,
+  applyFreePanPinch,
+  beginRadiusEntryView,
+  blendRadiusEntryView,
+  RADIUS_ENTRY_NEW_GESTURE_GAP_MS,
+  RADIUS_ENTRY_BLEND_MS,
   beginOverviewFilterPinTransition,
   drawFilterTransitionPins,
   WHEEL_RADIUS_RATE_PER_PIXEL,
@@ -8233,6 +8239,76 @@ test("a pinch whose end event never arrives is ended by the safety net: pins ret
     assert.equal(counts.selectOverview, 1, "the list updated once");
     app.endAllZoomGestures();
     assert.equal(counts.selectOverview, 1, "ending again does nothing more");
+  });
+});
+
+test("backgrounding the page drops lost fingers and drag flags when no zoom input is live and there is no free pan", () => {
+  setUpWheelNearby(app);
+  app.endAllZoomGestures({ dropPointers: true });
+  assert.equal(app.state.freePan, false, "sanity: no free pan");
+  assert.equal(app.zoomGestureLive(), false, "sanity: no zoom input is live");
+  setFingers(100);
+  app.state.dragging = true;
+  app.state.anchoredDragHold = true;
+  app.state.multiTouchOccurred = true;
+  app.endAllZoomGestures({ dropPointers: true });
+  assert.equal(app.state.activePointers.size, 0, "the lost fingers are forgotten");
+  assert.equal(app.state.dragging, false);
+  assert.equal(app.state.anchoredDragHold, false);
+  assert.equal(app.state.multiTouchOccurred, false);
+});
+
+test("backgrounding the page drops lost fingers and drag flags during a free pan too", () => {
+  setUpWheelNearby(app);
+  app.beginFreePan();
+  setFingers(100);
+  app.state.dragging = true;
+  app.state.anchoredDragHold = true;
+  app.state.multiTouchOccurred = true;
+  app.endAllZoomGestures({ dropPointers: true });
+  assert.equal(app.state.activePointers.size, 0);
+  assert.equal(app.state.dragging, false);
+  assert.equal(app.state.anchoredDragHold, false);
+  assert.equal(app.state.multiTouchOccurred, false);
+  app.endFreePan();
+  app.state.freePanPivotRelease = null;
+});
+
+test("a repeated gesturestart during a Safari free-pan pinch re-bases it from the current camera", () => {
+  setUpWheelNearby(app);
+  const point = { x: 100, y: 100 };
+  try {
+    app.startFreePanPinch("gesture", point, 1);
+    assert.ok(app.state.freePanPinch, "sanity: the pinch is live");
+    app.applyFreePanPinch(2, point);
+    const zoomed = app.state.viewport.scale;
+    app.startFreePanPinch("gesture", point, 1); // Safari's scale restarts at 1
+    assert.equal(app.state.freePanPinch.baseScale, zoomed, "the base is where the camera is now");
+    app.applyFreePanPinch(1, point);
+    assert.ok(Math.abs(app.state.viewport.scale - zoomed) < 1e-9, "a scale of 1 leaves the camera where it is, no jump back");
+  } finally {
+    app.endAllZoomGestures({ dropPointers: true });
+    app.endFreePan();
+    app.state.freePanPivotRelease = null;
+  }
+});
+
+test("a frame stall inside a live radius gesture continues the entry blend; a gap after it ended starts a new one", () => {
+  setUpWheelNearby(app);
+  withAppClock(({ at }) => {
+    const gap = app.RADIUS_ENTRY_NEW_GESTURE_GAP_MS;
+    app.beginZoomGesture("pinch");
+    at(0);
+    const first = app.beginRadiusEntryView();
+    at(gap + 600); // a long stall mid-gesture
+    const second = app.beginRadiusEntryView();
+    assert.equal(second, first, "the same entry carries on");
+    app.endZoomGesture("pinch");
+    at(gap + 600 + gap + 100); // the gesture is over; later another begins
+    app.beginZoomGesture("pinch");
+    const third = app.beginRadiusEntryView();
+    assert.notEqual(third, first, "a new gesture after the gap starts a new entry");
+    app.endZoomGesture("pinch");
   });
 });
 
@@ -18711,6 +18787,70 @@ test("an account deletion that fails on another device's link can be sent again 
   assert.deepEqual(keysWith(store, "accountalias/"), []);
 });
 
+test("a deletion that fails after the counters can be sent again and still redacts every public issue", async () => {
+  for (const failing of ["devices/phone-device-a1-", "refs/ref-of-a1", "validations", "scores/", "computed"]) {
+    const store = await deletionFixture();
+    let failOnce = true;
+    const hit = (key) => failOnce && key.startsWith(failing) && (failOnce = false, true);
+    const flaky = { ...store, get: store.get, list: store.list,
+      put: async (key, v) => { if (hit(key)) throw new Error("blobs hiccup"); return store.put(key, v); },
+      delete: async (key) => { if (hit(key)) throw new Error("blobs hiccup"); return store.delete(key); } };
+    const edits = [];
+    const editor = async (number) => { edits.push(number); };
+    try { await communityDelete.deleteCommunityData(flaky, { deviceId: "phone-device-a1", includeAccount: true, github: editor, redactIssues: true }); } catch { /* the first attempt may fail */ }
+    const retry = await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1", includeAccount: true, github: editor, redactIssues: true });
+    assert.ok([41, 42].every((n) => edits.includes(n)), `${failing}: both issues reached (${edits})`);
+    assert.deepEqual(retry.issues.failed, [], failing);
+    assert.deepEqual(keysWith(store, "mine/"), ["mine/other-device-b1"], failing);
+  }
+});
+
+test("a retry after a failed issue edit still lists the issue instead of losing it", async () => {
+  const store = await deletionFixture();
+  let broken = true;
+  const editor = async (number) => { if (broken && number === 41) throw new Error("github down"); };
+  const first = await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1", github: editor, redactIssues: true });
+  assert.deepEqual(first.issues.failed, [41]);
+  broken = false;
+  const retry = await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1", github: editor, redactIssues: true });
+  assert.deepEqual(retry.issues.redacted, [41]);
+});
+
+test("a retry without an issue editor, after the snapshot rebuild failed once, still lists the issues as pending", async () => {
+  const store = await deletionFixture();
+  let failOnce = true;
+  const flaky = { ...store, get: store.get, list: store.list, delete: store.delete,
+    put: async (key, v) => { if (failOnce && key === "computed") { failOnce = false; throw new Error("blobs hiccup"); } return store.put(key, v); } };
+  await assert.rejects(communityDelete.deleteCommunityData(flaky, { deviceId: "phone-device-a1", includeAccount: true }), /blobs hiccup/);
+  const retry = await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1", includeAccount: true });
+  assert.deepEqual(retry.issues.pending.sort(), [41, 42], "the issue numbers survive the failed rebuild");
+  assert.deepEqual(keysWith(store, "mine/"), ["mine/other-device-b1"]);
+});
+
+test("an account deletion whose redaction failed on another device keeps that device reachable, and a retry from the requesting device finishes it", async () => {
+  const store = await deletionFixture();
+  await store.put("accountalias/google-old", { to: "acct-a", at: 1 });
+  let broken = true;
+  const editor = async (number) => { if (broken && number === 42) throw new Error("github down"); };
+  const first = await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1", includeAccount: true, github: editor, redactIssues: true });
+  assert.deepEqual(first.issues.failed, [42]);
+  assert.equal(first.complete, false, "the response does not claim it is finished");
+  assert.deepEqual(first.retained, ["laptop-device-a2"]);
+  assert.deepEqual(keysWith(store, "accountalias/"), ["accountalias/google-old"], "the merged login still resolves until the retry");
+  assert.ok(store.data.has("devicelink/phone-device-a1"), "the requesting device stays linked");
+  assert.ok(store.data.has("devicelink/laptop-device-a2") && store.data.has("accountdevices/acct-a/laptop-device-a2"), "the retained device keeps its markers");
+  assert.ok(store.data.has("mine/laptop-device-a2"), "the unredacted device keeps its issue index");
+  broken = false;
+  const retry = await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1", includeAccount: true, github: editor, redactIssues: true });
+  assert.equal(retry.devices, 2, "the requesting device still reaches the other device");
+  assert.deepEqual(retry.issues.redacted, [42]);
+  assert.equal(retry.complete, true);
+  assert.deepEqual(keysWith(store, "mine/"), ["mine/other-device-b1"]);
+  assert.deepEqual(keysWith(store, "devicelink/"), []);
+  assert.deepEqual(keysWith(store, "accountdevices/"), []);
+  assert.deepEqual(keysWith(store, "accountalias/"), [], "the alias goes once the retry completes");
+});
+
 test("public issues are redacted and closed only when an editor is supplied and asked for, and a failure is reported not hidden", async () => {
   const edits = [];
   const editor = async (number, changes) => { if (number === 42) throw new Error("boom"); edits.push({ number, changes }); };
@@ -20736,7 +20876,7 @@ test("the features endpoint answers the public check and keeps the list admin-on
 // IndexedDB (an in-memory store), the network (a scripted fetch) and the online flag.
 const OUTBOX_TEST_HOUR_MS = 60 * 60 * 1000;
 
-function loadOutboxForTests() {
+function loadOutboxForTests({ noIndexedDB = false } = {}) {
   const clock = { now: 1800000000000 };
   const timers = [];
   let lastTimerId = 0;
@@ -20748,6 +20888,7 @@ function loadOutboxForTests() {
   const navigatorStub = { onLine: true };
   const reply = (status, body = {}) => ({ ok: status >= 200 && status < 300, status, json: async () => body });
   let responder = () => reply(200, {});
+  const faults = { failReadwrite: false, noIndexedDB };
 
   // Requests complete on the next microtask, so one macrotask turn lets a whole flush run to its end.
   const later = (fn) => Promise.resolve().then(fn);
@@ -20755,17 +20896,26 @@ function loadOutboxForTests() {
     open() {
       const request = { result: null, onsuccess: null, onerror: null, onblocked: null, onupgradeneeded: null };
       later(() => {
+        if (faults.noIndexedDB) { if (request.onerror) request.onerror(); return; }
         request.result = {
           createObjectStore(name) { idbStores.set(name, new Map()); },
-          transaction(name) {
+          transaction(name, mode) {
             const rows = idbStores.get(name);
             const tx = { oncomplete: null, onerror: null, onabort: null };
             tx.objectStore = () => ({
               getAll: () => ({ result: [...rows.values()].map((row) => structuredClone(row)) }),
-              put: (row) => { rows.set(row.id, structuredClone(row)); return { result: row.id }; },
-              delete: (id) => { rows.delete(id); return { result: undefined }; },
+              get: (id) => {
+                const request = { result: undefined, onsuccess: null };
+                later(() => { request.result = rows.has(id) ? structuredClone(rows.get(id)) : undefined; if (request.onsuccess) request.onsuccess(); });
+                return request;
+              },
+              put: (row) => { if (!failing) rows.set(row.id, structuredClone(row)); return { result: row.id }; },
+              delete: (id) => { if (!failing) rows.delete(id); return { result: undefined }; },
             });
-            later(() => { if (tx.oncomplete) tx.oncomplete(); });
+            // A readwrite transaction can fail (quota, storage pressure): nothing it wrote is kept.
+            const failing = mode === "readwrite" && faults.failReadwrite;
+            // Completes after the requests made inside the transaction have run, as IndexedDB does.
+            later(() => later(() => { if (failing) { if (tx.onerror) tx.onerror(); } else if (tx.oncomplete) tx.oncomplete(); }));
             return tx;
           },
         };
@@ -20855,13 +21005,21 @@ function loadOutboxForTests() {
       window.dispatchEvent({ type: "online" });
       await settle();
     },
-    async queuedIds() { return (await context.outboxList()).map((item) => item.id); },
+    async queued() { return context.outboxList(); },
+    async queuedIds() { return Array.from(await context.outboxList(), (item) => item.id); },
     sentEvents() {
       return events
         .filter((event) => event.type === "outbox:sent")
-        .map((event) => ({ id: event.detail.item.id, ok: event.detail.ok, response: event.detail.response }));
+        .map((event) => ({ id: event.detail.item.id, ok: event.detail.ok, response: JSON.parse(JSON.stringify(event.detail.response)) }));
     },
     callsTo(url) { return fetchCalls.filter((call) => call.url === url).length; },
+    faults,
+    // Writes a row straight into the fake store (opening it first), as an older version of the app or another tab would.
+    async seedStore(row) { await context.outboxList(); idbStores.get("items").set(row.id, structuredClone(row)); },
+    removeFromStore(id) { idbStores.get("items").delete(id); },
+    seedLocalStorage(rows) { storage.set("ff-outbox-fallback-v1", JSON.stringify(rows)); },
+    settle,
+    eventsOfType(type) { return events.filter((event) => event.type === type).length; },
   };
 }
 
@@ -20962,6 +21120,150 @@ test("Outbox drops a queued item the server refuses with a 4xx straight away", a
   assert.equal(outbox.callsTo("/api/report"), 1, "a 4xx is never retried");
   assert.deepEqual(await outbox.queuedIds(), []);
   assert.deepEqual(outbox.sentEvents(), [{ id: "report-6", ok: false, response: { error: "Bad report" } }]);
+});
+
+test("Outbox still sends a report re-added while its older copy was being accepted", async () => {
+  const outbox = loadOutboxForTests();
+  let releaseFirst;
+  outbox.answerWith((url, body) => (body.v === 1
+    ? new Promise((resolve) => { releaseFirst = () => resolve(outbox.reply(200, { ok: true })); })
+    : outbox.reply(200, { ok: true })));
+  const first = outbox.queue("report-7", "/api/report", { v: 1 });
+  await outbox.advance(0);
+  const second = outbox.queue("report-7", "/api/report", { v: 2 });
+  await outbox.advance(0);
+  assert.deepEqual((await outbox.queued()).map((item) => item.payload), [{ v: 2 }], "the newer copy replaced the older while it was in flight");
+  releaseFirst();
+  await Promise.all([first, second]);
+  await outbox.advance(0);
+  assert.deepEqual(outbox.fetchCalls.map((call) => call.body), [{ v: 1 }, { v: 2 }], "the newer payload is sent after the first send finishes");
+  assert.deepEqual(await outbox.queuedIds(), [], "and then nothing is left queued");
+});
+
+test("Outbox keeps a report re-added while its older copy was refused, without counting the refusal against it", async () => {
+  const outbox = loadOutboxForTests();
+  let releaseFirst;
+  let firstSent = false;
+  outbox.answerWith((url, body) => {
+    if (body.v !== 1 || firstSent) return outbox.reply(503);
+    firstSent = true;
+    return new Promise((resolve) => { releaseFirst = () => resolve(outbox.reply(503)); });
+  });
+  const first = outbox.queue("report-8", "/api/report", { v: 1 });
+  await outbox.advance(0);
+  const second = outbox.queue("report-8", "/api/report", { v: 2 });
+  await outbox.advance(0);
+  releaseFirst();
+  await Promise.all([first, second]);
+  await outbox.advance(0);
+  assert.deepEqual(outbox.fetchCalls.map((call) => call.body), [{ v: 1 }, { v: 2 }], "the newer payload is tried right after");
+  const [stored, ...rest] = await outbox.queued();
+  assert.equal(rest.length, 0);
+  assert.deepEqual(stored.payload, { v: 2 }, "the newer payload is what stays queued");
+  assert.equal(stored.attempts, 1, "only its own refusal is counted, not the older copy's");
+});
+
+test("Outbox does not resend in a tight loop when the device cannot record that a report was accepted", async () => {
+  const outbox = loadOutboxForTests();
+  outbox.answerWith(() => outbox.reply(200, { ok: true }));
+  outbox.navigator.onLine = false;
+  await outbox.queue("report-12", "/api/report", { v: 1 });
+  outbox.navigator.onLine = true;
+  outbox.faults.failReadwrite = true;
+  await outbox.fireOnline();
+  await outbox.advance(1000);
+  assert.equal(outbox.callsTo("/api/report"), 1, "sent once, then it waits for the retry timer instead of looping");
+  assert.deepEqual(outbox.sentEvents(), [], "it is still stored, so it is not reported as delivered yet");
+  assert.deepEqual(await outbox.queuedIds(), ["report-12"]);
+  outbox.faults.failReadwrite = false;
+  await outbox.advance(10000);
+  assert.equal(outbox.callsTo("/api/report"), 2, "the retry sends it again once the backoff passes (the server de-duplicates)");
+  assert.deepEqual(await outbox.queuedIds(), []);
+  assert.deepEqual(outbox.sentEvents(), [{ id: "report-12", ok: true, response: { ok: true } }]);
+});
+
+test("Outbox still reports a report as sent when another tab removed it while it was being sent", async () => {
+  const outbox = loadOutboxForTests();
+  let release;
+  outbox.answerWith(() => new Promise((resolve) => { release = () => resolve(outbox.reply(200, { ok: true })); }));
+  const sending = outbox.queue("report-13", "/api/report", { v: 1 });
+  await outbox.advance(0);
+  outbox.removeFromStore("report-13");
+  release();
+  await sending;
+  await outbox.advance(0);
+  assert.equal(outbox.callsTo("/api/report"), 1, "no extra send");
+  assert.deepEqual(await outbox.queuedIds(), []);
+  assert.deepEqual(outbox.sentEvents(), [{ id: "report-13", ok: true, response: { ok: true } }], "the server's answer is still reported once");
+});
+
+test("Outbox without IndexedDB still sends a report re-added while its older copy was being accepted", async () => {
+  const outbox = loadOutboxForTests({ noIndexedDB: true });
+  let release;
+  outbox.answerWith((url, body) => (body.v === 1
+    ? new Promise((resolve) => { release = () => resolve(outbox.reply(200, { ok: true })); })
+    : outbox.reply(200, { ok: true })));
+  const first = outbox.queue("report-14", "/api/report", { v: 1 });
+  await outbox.advance(0);
+  const second = outbox.queue("report-14", "/api/report", { v: 2 });
+  await outbox.advance(0);
+  assert.deepEqual(Array.from(await outbox.queued(), (item) => item.payload.v), [2]);
+  release();
+  await Promise.all([first, second]);
+  await outbox.advance(0);
+  assert.deepEqual(outbox.fetchCalls.map((call) => call.body), [{ v: 1 }, { v: 2 }], "the newer payload is sent after");
+  assert.deepEqual(await outbox.queuedIds(), []);
+  assert.deepEqual(outbox.sentEvents().map((event) => event.id), ["report-14"], "only the newer payload's answer is reported");
+});
+
+test("Outbox removes and reports an older queued report that has no revision stamp", async () => {
+  const outbox = loadOutboxForTests();
+  await outbox.seedStore({ id: "legacy-1", url: "/api/report", payload: { v: 1 }, createdAt: 1799999999000 });
+  outbox.seedLocalStorage([]);
+  await outbox.fireOnline();
+  await outbox.advance(0);
+  assert.equal(outbox.callsTo("/api/report"), 1);
+  assert.deepEqual(await outbox.queuedIds(), []);
+  assert.deepEqual(outbox.sentEvents(), [{ id: "legacy-1", ok: true, response: {} }]);
+});
+
+test("Outbox keeps a newer report and reports nothing for the older one when the older is refused with a 4xx meanwhile", async () => {
+  const outbox = loadOutboxForTests();
+  await outbox.seedStore({ id: "legacy-2", url: "/api/report", payload: { v: 1 }, createdAt: 1799999999000 });
+  let release;
+  outbox.answerWith((url, body) => (body.v === 1
+    ? new Promise((resolve) => { release = () => resolve(outbox.reply(400, { error: "Bad" })); })
+    : outbox.reply(200, { ok: true })));
+  outbox.fireOnline();
+  await outbox.advance(0);
+  await outbox.queue("legacy-2", "/api/report", { v: 2 });
+  await outbox.advance(0);
+  release();
+  await outbox.advance(0);
+  assert.deepEqual(outbox.fetchCalls.map((call) => call.body), [{ v: 1 }, { v: 2 }]);
+  assert.deepEqual(outbox.sentEvents(), [{ id: "legacy-2", ok: true, response: { ok: true } }], "only the newer payload's answer is reported");
+  assert.deepEqual(await outbox.queuedIds(), []);
+});
+
+test("Outbox carries on with the other queued reports when a response body never arrives", async () => {
+  const outbox = loadOutboxForTests();
+  outbox.answerWith((url, body) => (body.n === "stalled"
+    ? { ok: true, status: 200, json: () => new Promise(() => {}) }
+    : outbox.reply(200, { ok: true })));
+  outbox.queue("report-9", "/api/report", { n: "stalled" });
+  await outbox.advance(0);
+  outbox.queue("report-10", "/api/report", { n: "next" });
+  await outbox.advance(0);
+  assert.deepEqual(outbox.fetchCalls.map((call) => call.body.n), ["stalled"], "still waiting on the first body");
+  await outbox.advance(15000);
+  assert.deepEqual(outbox.fetchCalls.map((call) => call.body.n), ["stalled", "next"], "the next report is sent once the wait times out");
+  assert.deepEqual(await outbox.queuedIds(), []);
+  await outbox.queue("report-11", "/api/report", { n: "later" });
+  assert.deepEqual(outbox.sentEvents(), [
+    { id: "report-9", ok: true, response: {} },
+    { id: "report-10", ok: true, response: { ok: true } },
+    { id: "report-11", ok: true, response: { ok: true } },
+  ], "the accepted report is treated as sent, and a later flush still works");
 });
 
 // Picking a place out of an expanded group keeps the group's other members on the map, dimmed
@@ -21920,6 +22222,59 @@ test("buildings that failed to load are retried after a back-off or when the dev
   }
 });
 
+
+// A JPEG with EXIF (little-endian) holding Orientation plus a GPS pointer, an Artist tag and a GPS IFD.
+function jpegWithExif(orientation, { malformed = false } = {}) {
+  const tiff = Buffer.alloc(80);
+  tiff.write("II", 0, "latin1"); tiff.writeUInt16LE(42, 2); tiff.writeUInt32LE(8, 4);
+  tiff.writeUInt16LE(3, 8);
+  tiff.writeUInt16LE(0x0112, 10); tiff.writeUInt16LE(3, 12); tiff.writeUInt32LE(1, 14); tiff.writeUInt16LE(orientation, 18);
+  tiff.writeUInt16LE(0x013b, 22); tiff.writeUInt16LE(2, 24); tiff.writeUInt32LE(4, 26); tiff.write("Bob\0", 30, "latin1");
+  tiff.writeUInt16LE(0x8825, 34); tiff.writeUInt16LE(4, 36); tiff.writeUInt32LE(1, 38); tiff.writeUInt32LE(50, 42);
+  tiff.writeUInt16LE(1, 50); tiff.writeUInt16LE(2, 52); tiff.writeUInt16LE(2, 54); tiff.writeUInt32LE(2, 56); tiff.write("N\0", 60, "latin1");
+  const payload = malformed ? Buffer.concat([Buffer.from("Exif\0\0II"), Buffer.from([0x2a, 0, 0xff, 0xff, 0xff, 0x7f, 9])]) : Buffer.concat([Buffer.from("Exif\0\0"), tiff]);
+  const app1 = Buffer.concat([Buffer.from([0xff, 0xe1, (payload.length + 2) >> 8, (payload.length + 2) & 255]), payload]);
+  const jfif = Buffer.from([0xff, 0xe0, 0, 16, 0x4a, 0x46, 0x49, 0x46, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0]);
+  return Buffer.concat([Buffer.from([0xff, 0xd8]), jfif, app1, Buffer.from([0xff, 0xda, 0, 2, 1, 2, 3, 0xff, 0xd9])]);
+}
+
+test("a stored report photo stays upright: orientation is kept, location and other metadata are removed", () => {
+  const { stripJpegMetadata } = require("../netlify/functions/lib/report-photo");
+  const out = stripJpegMetadata(jpegWithExif(6));
+  const text = out.toString("latin1");
+  assert.ok(text.includes("Exif"), "an EXIF segment remains for the orientation");
+  assert.ok(!text.includes("Bob"), "no other tag survives");
+  // The whole kept segment, spelled out byte by byte: big-endian TIFF, one IFD0 entry (Orientation = 6), no next IFD.
+  const expected = Buffer.from("ffe1" + "0022" + "457869660000" + "4d4d" + "002a" + "00000008" + "0001" + "0112" + "0003" + "00000001" + "00060000" + "00000000", "hex");
+  assert.equal(expected.length, 36);
+  const at = out.indexOf(Buffer.from([0xff, 0xe1]));
+  assert.equal(out.subarray(at, at + 36).toString("hex"), expected.toString("hex"));
+  assert.equal(out.indexOf(Buffer.from([0xff, 0xe1]), at + 2), -1, "only one EXIF segment");
+  assert.equal(out.subarray(0, 2).toString("hex"), "ffd8");
+  assert.ok(out.includes(Buffer.from([0xff, 0xda])) && out.includes(Buffer.from([1, 2, 3])), "the picture data is intact");
+});
+
+test("the kept orientation goes right after the JFIF segment even when JFIF is not the first segment", () => {
+  const { stripJpegMetadata } = require("../netlify/functions/lib/report-photo");
+  const src = jpegWithExif(6);
+  const jfif = src.subarray(2, 20);
+  const com = Buffer.from([0xff, 0xfe, 0, 4, 0x68, 0x69]);
+  const rest = src.subarray(20);
+  const out = stripJpegMetadata(Buffer.concat([src.subarray(0, 2), com, jfif, rest]));
+  const exifAt = out.indexOf(Buffer.from([0xff, 0xe1]));
+  const jfifAt = out.indexOf(Buffer.from([0xff, 0xe0]));
+  assert.equal(exifAt, jfifAt + 18, "EXIF directly follows JFIF");
+  assert.ok(out.indexOf(Buffer.from([0xff, 0xfe])) < jfifAt, "the other leading segment is kept in place");
+});
+
+test("a photo with no rotation or no EXIF comes out with no EXIF at all, and malformed EXIF is stripped without error", () => {
+  const { stripJpegMetadata } = require("../netlify/functions/lib/report-photo");
+  assert.ok(!stripJpegMetadata(jpegWithExif(1)).includes(Buffer.from("Exif")));
+  let out;
+  assert.doesNotThrow(() => { out = stripJpegMetadata(jpegWithExif(6, { malformed: true })); });
+  assert.ok(!out.includes(Buffer.from("Exif")));
+  assert.ok(out.includes(Buffer.from([0xff, 0xda])));
+});
 
 // --- A tree people say has moved: the reported spot beside the official record, and the +10 to verify it ---
 const MOVED_LISTED = { latitude: 51.66, longitude: 0.04 };
