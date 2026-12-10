@@ -97,13 +97,13 @@ export default async (request, context) => {
     return context.next();
   }
 
-  // Uninvited: send them to the homepage, which explains what this is and
-  // collects an address. A redirect rather than a rewrite -- the homepage and
+  // Uninvited: send them to the homepage waitlist form, which says the map is
+  // invite-only and collects an address. A redirect rather than a rewrite -- the homepage and
   // the app are separate URLs, so this is honest about where they landed and
   // keeps the two pages' caches distinct.
   return new Response(null, {
     status: 302,
-    headers: { Location: "/", "Cache-Control": "no-store" },
+    headers: { Location: "/#signup", "Cache-Control": "no-store" },
   });
 };
 
