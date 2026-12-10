@@ -869,20 +869,48 @@ test.describe("permission card copy and the way back from a decline", () => {
     await page.getByRole("button", { name: "Turn on 3D view" }).click();
     await expect.poll(() => page.evaluate(() => window.__compassRequests)).toBe(1);
     expect(await stored(page, "ff-motion-v1")).toBeNull();
-    await expect(page.getByRole("button", { name: "Turn on 3D view" })).toHaveCount(0);
+    await expect(page.getByRole("status").filter({ hasText: "3D view is on. Tilt your phone up to see it." })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Turn on 3D view" })).toBeHidden();
+    // Focus stays in the row rather than falling to the page.
+    expect(await page.evaluate(() => document.activeElement && document.activeElement.id)).toBe("settingsMotionStatus");
   });
 
-  test("on iPhone with motion access refused, Settings says where to allow it and offers no button", async ({ page }) => {
+  test("on iPhone, a double tap on Turn on 3D view asks once and keeps focus", async ({ page }) => {
+    await skipOnboarding(page);
+    await setStored(page, { "ff-track-v1": "0", "ff-cookie-consent": "denied", "ff-motion-v1": "declined" });
+    await page.addInitScript(() => {
+      if (!window.DeviceOrientationEvent) window.DeviceOrientationEvent = class {};
+      window.__compassRequests = 0;
+      window.DeviceOrientationEvent.requestPermission = () => {
+        window.__compassRequests += 1;
+        return new Promise((resolve) => setTimeout(() => resolve("granted"), 400));
+      };
+    });
+    await gotoAndWaitForMap(page, "/nearby/search");
+    await page.locator("#settingsToggle").click();
+    await page.getByRole("button", { name: "Turn on 3D view" }).dblclick();
+    await expect(page.locator("#settingsMotionStatus")).toContainText("3D view is on.");
+    expect(await page.evaluate(() => window.__compassRequests)).toBe(1);
+    expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false);
+  });
+
+  test("on iPhone with motion access refused, Settings says to reopen the browser and asks again on a tap", async ({ page }) => {
     await skipOnboarding(page);
     await setStored(page, { "ff-track-v1": "0", "ff-cookie-consent": "denied", "forest-finds-compass-permission-v1": "denied" });
     await page.addInitScript(() => {
       if (!window.DeviceOrientationEvent) window.DeviceOrientationEvent = class {};
-      window.DeviceOrientationEvent.requestPermission = () => Promise.resolve("denied");
+      window.__compassRequests = 0;
+      window.DeviceOrientationEvent.requestPermission = () => {
+        window.__compassRequests += 1;
+        return Promise.resolve("granted");
+      };
     });
     await gotoAndWaitForMap(page, "/nearby/search");
     await page.locator("#settingsToggle").click();
-    await expect(page.getByText("Motion access is off for this site.")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Turn on 3D view" })).toHaveCount(0);
+    await expect(page.getByText("Motion access was turned down. Close and reopen your browser, then tap Turn on 3D view to be asked again.")).toBeVisible();
+    await page.getByRole("button", { name: "Turn on 3D view" }).click();
+    await expect.poll(() => page.evaluate(() => window.__compassRequests)).toBe(1);
+    await expect(page.locator("#settingsMotionStatus")).toContainText("3D view is on.");
   });
 
   test("where motion access cannot be asked for, Settings has no 3D view row", async ({ page }) => {

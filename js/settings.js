@@ -100,16 +100,38 @@ function setupNativeDataRow() {
   });
 }
 
+const MOTION_GRANTED_TEXT = "3D view is on. Tilt your phone up to see it.";
+const MOTION_DENIED_TEXT = "Motion access was turned down. Close and reopen your browser, then tap Turn on 3D view to be asked again.";
+
 function setupSettingsMotionRow() {
   const button = document.getElementById("settingsMotionButton");
   if (!button) return;
+  let pending = false;
   button.addEventListener("click", async () => {
+    // A second tap while the system prompt is open must not ask again.
+    if (pending) return;
+    pending = true;
+    button.setAttribute("aria-disabled", "true");
     try { localStorage.removeItem(MOTION_CHOICE_KEY); } catch {}
+    // A stored refusal would only be answered "denied" without a prompt; a deliberate tap asks afresh.
+    if (state.compassPermission === "denied") {
+      state.compassPermission = "unknown";
+      try { localStorage.removeItem(COMPASS_PERMISSION_KEY); } catch {}
+    }
     // Straight from the tap, so iOS allows its system prompt.
     await requestCompassPermissionIfNeeded({ fromGesture: true });
-    const row = document.getElementById("settingsMotionRow");
-    if (row) row.outerHTML = settingsMotionRowHtml();
-    setupSettingsMotionRow();
+    pending = false;
+    const granted = state.compassPermission === "granted";
+    const status = document.getElementById("settingsMotionStatus");
+    const text = document.getElementById("settingsMotionText");
+    if (!status) return;
+    // The row is updated in place, never re-rendered, so focus has somewhere to stay.
+    status.textContent = granted ? MOTION_GRANTED_TEXT : MOTION_DENIED_TEXT;
+    status.hidden = false;
+    if (text) text.hidden = true;
+    button.removeAttribute("aria-disabled");
+    status.focus();
+    if (granted) button.hidden = true;
   });
 }
 
@@ -213,15 +235,14 @@ function settingsFormHtml() {
 }
 
 // The way back to the 3D view for someone who declined its card (MOTION_CHOICE_KEY). Only iPhone
-// browsers need the ask; once motion access is granted the row is gone. A refusal the browser has
-// remembered cannot be asked again from the page, so that case says where to change it instead.
+// browsers need the ask; once motion access is granted the row is gone. A refusal is remembered until the
+// browser is closed, so that case says to reopen it, and the button asks again.
 function settingsMotionRowHtml() {
   if (!compassPermissionCanBeRequested() || state.compassPermission === "granted") return "";
-  if (state.compassPermission === "denied") {
-    return `<p id="settingsMotionRow" class="settings-description"><strong>3D view</strong>. Motion access is off for this site. Allow Motion &amp; Orientation Access in Safari's settings to use the 3D view.</p>`;
-  }
+  const text = state.compassPermission === "denied" ? MOTION_DENIED_TEXT : "Tilt your phone up to see the forest in 3D.";
   return `<div id="settingsMotionRow">
-        <p class="settings-description"><strong>3D view</strong>. Tilt your phone up to see the forest in 3D.</p>
+        <p id="settingsMotionText" class="settings-description"><strong>3D view</strong>. ${text}</p>
+        <p id="settingsMotionStatus" class="report-note" role="status" aria-live="polite" tabindex="-1" hidden></p>
         <button id="settingsMotionButton" class="settings-btn" type="button">Turn on 3D view</button>
       </div>`;
 }

@@ -944,11 +944,11 @@ test.describe("Settings 3D view row (iPhone browsers)", () => {
     await snapshotSettings(page, "settings-3d-view-offer.png");
   });
 
-  test("snapshot: settings 3D view blocked", async ({ page }) => {
+  test("snapshot: settings 3D view turned down", async ({ page }) => {
     await openSettings(page, { compass: "denied" });
-    const note = page.getByText("Motion access is off for this site.");
+    const note = page.getByText("Motion access was turned down.");
     await note.scrollIntoViewIfNeeded();
     await expect(note).toBeVisible();
-    await snapshotSettings(page, "settings-3d-view-blocked.png");
+    await snapshotSettings(page, "settings-3d-view-turned-down.png");
   });
 });
