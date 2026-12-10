@@ -2287,7 +2287,7 @@
           "privacy_level": "public plaque / historic association"
         }
       ],
-      "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 55723, whose address matches this plaque.",
+      "notes": "Good public-facing story because it has a Forest-specific nickname and plaque connection. Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 55723, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 55723)",
       "sources": [
         "https://en.wikipedia.org/wiki/Loughton",
@@ -2541,8 +2541,8 @@
         "inscription_or_summary": "Sculptor Sir Jacob Epstein lived here from 1933 to 1950.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Public plaque/address included. Coordinates are a geocoded address point from Photon (OpenStreetMap), matching the house number and street (50 Baldwins Hill, Loughton/IG10); not a GPS survey.",
+      "confidence": "high for plaque/address, house-level for coordinate (Photon/OpenStreetMap house-number match)",
       "sources": [
         "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf"
       ],
@@ -2582,8 +2582,8 @@
         "inscription_or_summary": "Lexicographer and naturalist Robert Hunter lived here.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Public plaque/address included. Coordinates are a geocoded address point from Photon (OpenStreetMap), matching the house number and street (7 Staples Road, Loughton/IG10); not a GPS survey.",
+      "confidence": "high for plaque/address, house-level for coordinate (Photon/OpenStreetMap house-number match)",
       "sources": [
         "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf"
       ],
@@ -2718,8 +2718,8 @@
         "inscription_or_summary": "Inventor William Bridges Adams and poet/hymnodist Sarah Flower Adams lived here.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Public plaque/address included. Coordinates are a geocoded address point from Photon (OpenStreetMap), matching the house number and street (9 Woodbury Hill, Loughton/IG10); not a GPS survey.",
+      "confidence": "high for plaque/address, house-level for coordinate (Photon/OpenStreetMap house-number match)",
       "sources": [
         "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf"
       ],
@@ -2759,8 +2759,8 @@
         "inscription_or_summary": "Lopping Hall was built from compensation for loss of lopping rights in Epping Forest.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Public plaque/address included. Coordinates are a geocoded address point from Photon (OpenStreetMap), matching the house number and street (187 High Road, Loughton/IG10); not a GPS survey.",
+      "confidence": "high for plaque/address, house-level for coordinate (Photon/OpenStreetMap house-number match)",
       "sources": [
         "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf"
       ],
@@ -3164,9 +3164,9 @@
       "coordinates": {
         "latitude": 51.6486967,
         "longitude": 0.0522046,
-        "accuracy": "geocoded_address"
+        "accuracy": "OSM mapped point"
       },
-      "location_precision": "geocoded_address",
+      "location_precision": "mapped_plaque_point",
       "address": "116 Forest Road, Loughton IG10 1EQ",
       "location_description": "116 Forest Road, Loughton IG10 1EQ",
       "story": "Poet George Barker was born here.",
@@ -3176,8 +3176,8 @@
         "inscription_or_summary": "Poet George Barker was born here.",
         "public_location": true
       },
-      "notes": "Plaque subject and address (116 Forest Road, born here) confirmed by OpenPlaques plaque 1927. Coordinates come from the linked OSM plaque point, about 50 m from the OpenPlaques point on the same road.",
-      "confidence": "high for plaque/address; coordinates from the matched OSM point",
+      "notes": "OSM mapped point confirmed against OpenPlaques plaque 1927 (\"George Granville Barker (1913-91) poet was born here\", 116 Forest Road), about 50 m away. Coordinates come from that mapped point; they are not a GPS survey.",
+      "confidence": "high for plaque/address; coordinates from the matched OSM point, confirmed against OpenPlaques 1927",
       "sources": [
         "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
         "https://openplaques.org/plaques/1927"
@@ -4209,8 +4209,8 @@
         "inscription_or_summary": "Home of the former Loughton Bus Garage, 1923-1953.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Public plaque/address included. Coordinates are a geocoded address point from Photon (OpenStreetMap), matching the house number and street (140 Church Hill, Loughton/IG10); not a GPS survey.",
+      "confidence": "high for plaque/address, house-level for coordinate (Photon/OpenStreetMap house-number match)",
       "sources": [
         "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf"
       ],
