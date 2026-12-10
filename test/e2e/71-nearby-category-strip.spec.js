@@ -39,17 +39,6 @@ async function showAll(page) {
   await expect(rail(page)).toBeVisible();
 }
 
-/** Presses and holds an icon until the map setup dialog opens, then lets go. */
-async function holdIcon(page, key) {
-  const target = icon(page, key);
-  await target.scrollIntoViewIfNeeded();
-  const box = await target.boundingBox();
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await page.mouse.down();
-  await expect(page.locator("#onboardingOverlay")).toBeVisible();
-  await page.mouse.up();
-}
-
 // A walker's GPS keeps sending fixes. The first one only starts the glide of the You marker (the list is drawn for
 // where the marker still is, so its distances are unchanged and it is left alone), so each poll sends the next fix
 // a metre or so further on and reads the list: it changes once the marker has moved. (Main's own list behaves the same
@@ -750,18 +739,29 @@ test.describe("Nearby category strip", () => {
     await expect(card(page)).toHaveAttribute("data-rail-peek", "food");
   });
 
-  test("holding a group icon opens Map setup at that group without opening its card", async ({ page }) => {
+  test("holding a group icon for a long time does not open Map setup; letting go is an ordinary tap that opens its card", async ({ page }) => {
     const before = await savedFilters(page);
-    await holdIcon(page, "transport");
-    await expect(page.locator("#onboardingOverlay .onboarding-step-title")).toHaveText("Transport");
-    await expect(page.locator("#onboardingOverlay .onboarding-chip")).toHaveCount(4);
-    await expect(card(page)).toHaveCount(0);
+    const target = icon(page, "transport");
+    await target.scrollIntoViewIfNeeded();
+    const box = await target.boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    // Far longer than the hold that used to open Map setup.
+    await page.waitForTimeout(1500);
+    await expect(page.locator("#onboardingOverlay")).toBeHidden();
+    await page.mouse.up();
+    await expect(page.locator("#onboardingOverlay")).toBeHidden();
+    await expect(card(page)).toHaveAttribute("data-rail-peek", "transport");
     expect(await savedFilters(page)).toEqual(before);
   });
 
   test("a long hold on an icon selects no text", async ({ page }) => {
-    await holdIcon(page, "food");
+    const box = await icon(page, "food").boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(600);
     expect(await page.evaluate(() => window.getSelection().toString())).toBe("");
+    await page.mouse.up();
     expect(await icon(page, "food").evaluate((el) => getComputedStyle(el).userSelect)).toBe("none");
   });
 
@@ -1706,17 +1706,6 @@ test.describe("Map setup from the Nearby rail", () => {
     await page.route("**/api/community/overlay", (route) => route.abort("failed"));
     await setup(page, "/nearby");
     await expect(rail(page)).toBeVisible();
-  });
-
-  test("holding a group icon opens Map setup at that group, and closing returns focus to that icon", async ({ page }) => {
-    const before = await savedFilters(page);
-    await holdIcon(page, "food");
-    await expect(page.locator("#onboardingOverlay .onboarding-step-title")).toHaveText("Food");
-    await page.getByRole("button", { name: "Close map setup" }).click();
-    await expect(page.locator("#onboardingOverlay")).toBeHidden();
-    await expect(icon(page, "food")).toBeFocused();
-    expect(await savedFilters(page)).toEqual(before);
-    await expect(page.locator("#inspectorTitle").last().locator("xpath=ancestor::*[contains(@class,'inspector-title-section')]").getByRole("button")).toHaveCount(0);
   });
 
   test("the rail offers no Map setup link, Everything link or caption, and the Settings row is the way to the whole setup", async ({ page }) => {

@@ -1228,8 +1228,8 @@ Search, Settings, and Report share identical navigation behaviour, gated by the 
   show, so it is not a tab in `.inspector-actions`, and it has no button beside the heading (the old `#filterToggle`
   and its `#filterCount` badge are removed). The rail has no Map setup link either (owner feedback, "the expanded area
   feels too busy": the link and its row were removed). Map setup is reached from the **Settings "Map setup" row**
-  (`openFiltersScreen()`, which tracks the `Map setup` GA screen view; closing it keeps Settings on screen) and by
-  **holding a group icon** (Map setup at that group). The "N top-level filters selected" count is replaced by the icon
+  (`openFiltersScreen()`, which tracks the `Map setup` GA screen view; closing it keeps Settings on screen) and the first-visit
+  invitation; the long-press shortcut from a group icon was removed. The "N top-level filters selected" count is replaced by the icon
   badges and, folded, the bar's summary. The first-visit invite card (see Permission asks) reads "Tap a category below
   to choose what shows in Nearby and on the map." and keeps its downward arrow; the 20-second hint pulse and the
   `html.map-setup-guided` pulse are retired (their target no longer exists), so nothing unfolds a rail the reader folded.
@@ -1756,7 +1756,7 @@ The full routing model — the URL for each screen, history entries, back/forwar
     card is open and can miss its first text, so it lives outside and `patchRail` edits it in place) whose text, "N of M
     shown" or "Everything shown · tap one to narrow" under Everything, is still updated in place so a screen reader
     hears the change after a toggle; the icon badges and their accessible names ("Nature: 2 of 3 categories shown")
-    are unchanged. The static page renders the same hidden node. The group icons carry no `title` (a `title` becomes the accessible description, and a hold hint there is one a keyboard or screen-reader user cannot act on); the hold is a pointer gesture. The head's 36px row holds the title (`--tile-name-size`, name at weight 600, 20px icon) and close
+    are unchanged. The static page renders the same hidden node. The group icons carry no `title` (a `title` becomes the accessible description, and so no hint is read to a keyboard or screen-reader user). Holding an icon does nothing beyond a tap; there is no long-press shortcut, and a press on a rail control starts no text selection or phone menu. The head's 36px row holds the title (`--tile-name-size`, name at weight 600, 20px icon) and close
     only, and the close button ("Close Nature categories"): a `--accent-soft` circle (`max(28px, 1.75rem)`, so it grows with the text) with a 44px hit area (an
     `::after` anchored to the head's top-right, so it starts at the head's top edge and stays inside the card: it never reaches the strip above, so the fold and the seventh icon keep their full bottom edge), tucked 4px into the card's padding so it sits about evenly (4px) from the card's top and right edges. **Overlap rule:** where a chip sits directly under the close button their hit areas overlap by a few pixels, and the close button wins (`z-index: 1`), so it keeps its full 44px; a chip directly beneath the close button gives up roughly its top 8px to the close button. The card is quiet: `--surface-soft` with a 1px `--border-soft` border,
     `--tile-radius` corners and no shadow or gold edge (`--rail-card-edge` is gone), sitting flush under the strip with 8px
@@ -1796,7 +1796,7 @@ The full routing model — the URL for each screen, history entries, back/forwar
     keyboard focus ring of an icon or the chevron is drawn inside the control (`outline-offset: -3px`, in the 48px box around
     the 40px disc), because the band is stuck at the scroller's top edge and runs the full sheet width, and a ring
     drawn outside would be clipped there.
-  - **Map setup.** Reached from the Settings "Map setup" row (its description reads "Choose which categories show in Nearby and on the map. You can also hold a category icon on Nearby.") and by holding a group icon (see "Filters is reached from
+  - **Map setup.** Reached from the Settings "Map setup" row (its description reads "Choose which categories show in Nearby and on the map.") (see "Filters is reached from
     Nearby, not a nav peer"). It opens exactly as the old toolbar button did (a modal over Nearby, starting from the
     saved set; closing with no change saves nothing).
   - **Fold.** The reader can fold the icon row into a slim bar and open it again. The fold button
@@ -1845,8 +1845,8 @@ The full routing model — the URL for each screen, history entries, back/forwar
     360px and 390px, and with JavaScript off asserts every placeholder is `aria-hidden`, `inert` and not tabbable). The
     no-JS page has no Everything link (accepted: on the static pages, and only there, plain `/nearby` is the Everything target, reached from the logo and the
     Nearby nav; in the live app the Nearby tab resets the card and fold and keeps the saved selection). Its chips carry the circle glyph, and an on chip also carries a visually hidden "(shown)" (`.rail-chip-state`) so a screen reader hears its state without `aria-pressed`.
-  - **Focus after setup.** When Map setup or a held icon's category setup closes (Escape, Done, close, backdrop), focus
-    returns to what opened it (the held icon) if it still exists, otherwise to the fold button.
+  - **Focus after setup.** When Map setup closes (Escape, Done, close, backdrop), focus
+    returns to what opened it if it still exists, otherwise to the fold button.
   - **Motion robustness.** A save or a GPS refresh while a card or fold move runs replaces the nodes after the rail;
     `followRailMove()` gives the new nodes the same translation sharing the rail's own animation start time (the one clock a
     refresh never replaces, so they are in step in the very next frame), so the list never steps. Interrupting a move

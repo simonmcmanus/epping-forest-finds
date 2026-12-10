@@ -20,17 +20,6 @@ async function showAll(page) {
   await expect(rail(page)).toBeVisible();
 }
 
-/** Presses and holds an icon until the map setup dialog opens, then lets go. */
-async function holdIcon(page, key) {
-  const target = icon(page, key);
-  await target.scrollIntoViewIfNeeded();
-  const box = await target.boundingBox();
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await page.mouse.down();
-  await expect(page.locator("#onboardingOverlay")).toBeVisible();
-  await page.mouse.up();
-}
-
 /** Counts every outgoing-screen ghost the panel slide would create from now on. */
 async function watchForPanelSlide(page) {
   await page.evaluate(() => {
@@ -263,21 +252,6 @@ test.describe("Nearby filter rail", () => {
     expect(await page.evaluate(() => loadStoredOverviewFilters().length)).toBe(await page.evaluate(() => ALL_OVERVIEW_FILTER_KEYS.size));
   });
 
-  test("closing a held icon's dialog with no change on a category landing keeps the landing and the saved set", async ({ page }) => {
-    await setup(page, "/nearby/food");
-    await expect(chip(page, "cafes")).toHaveAttribute("aria-pressed", "true");
-    const urlBefore = page.url();
-    const savedBefore = await page.evaluate(() => localStorage.getItem("forest-finds-filter-state-v1"));
-
-    await holdIcon(page, "food");
-    await page.getByRole("button", { name: "Close map setup" }).click();
-    await expect(page.locator("#onboardingOverlay")).toBeHidden();
-
-    expect(page.url()).toBe(urlBefore);
-    await expect(chip(page, "cafes")).toHaveAttribute("aria-pressed", "true");
-    expect(await page.evaluate(() => localStorage.getItem("forest-finds-filter-state-v1"))).toBe(savedBefore);
-  });
-
   test("adding Transport does not widen the walking radius to an invisible fallback", async ({ page }) => {
     const before = await page.evaluate(() => state.walkingDistanceMinutes);
     await icon(page, "transport").click();
@@ -292,29 +266,6 @@ test.describe("Nearby filter rail", () => {
     await chip(page, "trees").click();
     await expect(chip(page, "trees")).toHaveAttribute("aria-pressed", "true");
     await expect(page.locator(".nearest-list .nearest-item")).not.toHaveCount(0);
-  });
-
-  test("holding a group icon opens just that category's chips, without opening its card", async ({ page }) => {
-    const before = await page.evaluate(() => state.overviewFilters.slice().sort().join());
-    await holdIcon(page, "transport");
-    const overlay = page.locator("#onboardingOverlay");
-    await expect(overlay.locator(".onboarding-step-title")).toHaveText("Transport");
-    await expect(overlay.locator(".onboarding-chip")).toHaveCount(4);
-    // Not the full map setup: no intro, no progress dots, no Back.
-    await expect(overlay.locator(".onboarding-dot")).toHaveCount(0);
-    await expect(overlay.locator(".ob-back")).toHaveCount(0);
-    await expect(overlay.locator(".ob-next")).toHaveText("Done");
-    expect(await page.evaluate(() => state.overviewFilters.slice().sort().join())).toBe(before);
-    await expect(icon(page, "transport")).toHaveAttribute("aria-expanded", "false");
-  });
-
-  test("a category changed in a held group's dialog updates that group's count when Done is pressed", async ({ page }) => {
-    await expect(icon(page, "food")).toHaveAttribute("aria-label", "Food: 1 of 4 categories shown");
-    await holdIcon(page, "food");
-    await page.locator("#onboardingOverlay .onboarding-chip[data-key='restaurants']").click();
-    await page.locator("#onboardingOverlay .ob-next").click();
-    await expect(page.locator("#onboardingOverlay")).toBeHidden();
-    await expect(icon(page, "food")).toHaveAttribute("aria-label", "Food: 2 of 4 categories shown");
   });
 
   test("a press that starts on a rail control cannot start a text selection", async ({ page }) => {

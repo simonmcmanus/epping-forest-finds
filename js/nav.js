@@ -1024,7 +1024,7 @@ function setupInteractions() {
   setupInspectorDragResize();
   setupFilterPanelHandlers();
   setupSearchAndNavHandlers();
-  setupRailLongPress();
+  setupRailPressGuards();
   setupRailScrollClose();
   setupMapCanvasHandlers();
 }
@@ -1325,54 +1325,10 @@ function handleNearestListArrowKey(event) {
   }
 }
 
-// Holding a Nearby rail group icon for RAIL_LONG_PRESS_MS opens the map setup dialog at that group
-// (openCategorySetup in js/app.js), so a reader can change a group's subcategories without tapping
-// through the whole dialog. The hold is cancelled once the finger drifts, so scrolling the sheet never
-// opens it, and the click a completed hold would send is swallowed, so the icon is not also tapped open.
-// Everything has no group and keeps its plain tap.
-const RAIL_LONG_PRESS_MS = 450;
-const RAIL_LONG_PRESS_SLOP_PX = 10;
-const railLongPress = { timer: null, x: 0, y: 0, swallowClick: false };
-
-function cancelRailLongPress() {
-  if (railLongPress.timer !== null) clearTimeout(railLongPress.timer);
-  railLongPress.timer = null;
-}
-
-function setupRailLongPress() {
-  const railPillSelector = ".filter-rail button[data-rail-key]";
-  // Everything inside the rail: a press on any of it must not start a selection or the phone's own menu.
+// A press on anything in the rail must not start a text selection or the phone's own long-press menu. The CSS
+// covers the browsers that honour it; cancelling these two events covers the rest.
+function setupRailPressGuards() {
   const railControlSelector = ".filter-rail button";
-  // The rail is inside #inspectorBody, which is replaced whole on each screen change, so it is
-  // bound by delegation.
-  els.inspectorBody.addEventListener("pointerdown", (event) => {
-    cancelRailLongPress();
-    railLongPress.swallowClick = false;
-    const pill = event.target.closest?.(railPillSelector);
-    if (!pill || event.button > 0) return;
-    const groupKey = railPillGroupKey(pill.dataset.railKey);
-    if (!groupKey) return;
-    railLongPress.x = event.clientX;
-    railLongPress.y = event.clientY;
-    railLongPress.timer = setTimeout(() => {
-      railLongPress.timer = null;
-      railLongPress.swallowClick = true;
-      if (typeof navigator.vibrate === "function") navigator.vibrate(12);
-      openCategorySetup(groupKey);
-    }, RAIL_LONG_PRESS_MS);
-  });
-  els.inspectorBody.addEventListener("pointermove", (event) => {
-    if (railLongPress.timer === null) return;
-    if (Math.hypot(event.clientX - railLongPress.x, event.clientY - railLongPress.y) > RAIL_LONG_PRESS_SLOP_PX) {
-      cancelRailLongPress();
-    }
-  });
-  for (const type of ["pointerup", "pointercancel", "pointerleave"]) {
-    els.inspectorBody.addEventListener(type, cancelRailLongPress);
-  }
-  // A held icon should not open the phone's own long-press menu or start a text selection. The CSS
-  // covers the browsers that honour it; cancelling selectstart also stops a selection from starting
-  // on a rail control in any browser, so the press selects nothing.
   els.inspectorBody.addEventListener("contextmenu", (event) => {
     if (event.target.closest?.(railControlSelector)) event.preventDefault();
   });
@@ -1576,8 +1532,6 @@ function setupSearchAndNavHandlers() {
     // the link in a new tab.
     const railControl = event.target.closest(".filter-rail button");
     if (railControl) {
-      // A completed hold has already opened the dialog; its click must not also act on the icon.
-      if (railLongPress.swallowClick) { railLongPress.swallowClick = false; return; }
       const { railKey, railSub, railAct } = railControl.dataset;
       if (railSub) toggleRailSubfilter(railSub);
       else if (railAct === "peek-close") closeRailPeek();

@@ -2606,22 +2606,6 @@ function openFiltersScreen() {
   openFilterSetup();
 }
 
-// A held rail pill edits just that category: its chips and a Done button, not the whole map setup
-// flow. Done, the close button, a backdrop tap or Escape all apply the staged set, as in map setup,
-// and the Nearby view behind it is left where it is (no route change).
-function openCategorySetup(groupKey) {
-  if (typeof showOnboarding !== "function") return;
-  const overlay = document.getElementById("onboardingOverlay");
-  if (!overlay || typeof overlay.querySelector !== "function" || !overlay.querySelector(".onboarding-progress")) return;
-  if (overlay._onboardingActive || !FILTER_GROUPS_BY_KEY.has(groupKey)) return;
-
-  const opener = document.activeElement;
-  showOnboarding({ mode: "category", groupKey }).then((result) => {
-    if (Array.isArray(result.filters)) applyStagedFilterSet(result.filters);
-    restoreFocusAfterSetup(opener);
-  });
-}
-
 const NATIVE_DATA_STATUS_TEXT = {
   updated: "New map data downloaded. Close and reopen the app to see it.",
   current: "Map data is up to date.",
@@ -3466,12 +3450,6 @@ function railItems() {
 function railSelection() {
   const chosen = state.overviewFilters.filter((key) => FILTER_SUBFILTERS_BY_KEY.has(key));
   return chosen.length >= FILTER_SUBFILTERS.length ? [] : chosen;
-}
-
-// The category a rail icon stands for, for holding it open in map setup. Everything is not a category.
-function railPillGroupKey(key) {
-  const group = FILTER_GROUPS_BY_KEY.get(key);
-  return group ? group.key : null;
 }
 
 // The set a chip saves. `chosen` is railSelection() (empty is Everything), `keys` the
