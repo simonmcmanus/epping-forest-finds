@@ -92,7 +92,7 @@ filter-church
 A church with a steeple
 
 filter-legends
-An open cream storybook with a terracotta cover and a star on its page (the same art as the Stories group, and the map pin for legend places)
+A friendly cream ghost with a wavy hem, sage shading on one side and a small tan sparkle (the map pin for legend places; the Stories group keeps the open storybook)
 
 filter-film-tv
 A film clapperboard

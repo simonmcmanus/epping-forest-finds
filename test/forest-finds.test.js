@@ -4973,11 +4973,11 @@ test("filter chips show the icon that matches what they mean", () => {
   assertShowsImage(chipHtml("history", "ww2"), "wwII.png", "WWII chip shows the helmet");
   assertShowsImage(chipHtml("locations"), "pin.png", "Locations group shows the location pin");
   assertShowsImage(chipHtml("stories"), "stories.png", "Stories group shows the open book");
-  assertShowsImage(chipHtml("stories", "legends"), "stories.png", "Legends chip shows the open book");
+  assertShowsImage(chipHtml("stories", "legends"), "ghost.png", "Legends chip shows the ghost");
 
   assertShowsImage(app.filterKindEmoji("plaques"), "blue-plaques.png");
-  assertShowsImage(app.filterKindEmoji("legends"), "stories.png");
-  assert.equal(app.filterKindIconSlug("legends"), "stories", "legend places draw the same icon as the chip");
+  assertShowsImage(app.filterKindEmoji("legends"), "ghost.png");
+  assert.equal(app.filterKindIconSlug("legends"), "ghost", "legend places draw the same icon as the chip");
 });
 
 test("a broad history bucket never takes a pin from a place with artwork of its own", () => {
@@ -22719,7 +22719,7 @@ test("restoring an account keeps a verify and a moved-spot confirmation of the s
   }
 });
 
-test("the marketing inventory shows the app's Plaques, Stories, Legends and WWII art from its own copies", () => {
+test("the marketing inventory shows the app's Plaques, Stories, Legends (ghost) and WWII art from its own copies", () => {
   const root = path.join(__dirname, "..");
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
   const shown = (selector) => {
@@ -22730,7 +22730,7 @@ test("the marketing inventory shows the app's Plaques, Stories, Legends and WWII
   const rows = [
     ["Plaques", '[data-inventory-key="plaques"] img', "blue-plaques.png"],
     ["Stories group", 'a[href="/nearby/stories/"] img', "stories.png"],
-    ["Legends", '[data-inventory-key="legends"] img', "stories.png"],
+    ["Legends", '[data-inventory-key="legends"] img', "ghost.png"],
     ["WWII sites", '[data-inventory-key="ww2"] img', "wwII.png"],
   ];
   for (const [label, selector, appArt] of rows) {

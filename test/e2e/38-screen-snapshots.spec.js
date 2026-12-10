@@ -739,7 +739,7 @@ test("snapshot: settings with refresh buttons disabled while offline", async ({ 
   await expect(page).toHaveScreenshot("settings-refresh-offline.png", { fullPage: false });
 });
 
-// A legend/folklore place carries the Stories artwork (data/icons/stories.png) in its Nearby row, on
+// A legend/folklore place carries the ghost artwork (data/icons/ghost.png) in its Nearby row, on
 // its map pin and in the inspector title. The fixture is the only landmark in the dataset, placed
 // a few metres from the frozen GPS fix, so the Nearby list and map hold no live place data.
 test.describe("Legend place snapshots", () => {
@@ -751,7 +751,7 @@ test.describe("Legend place snapshots", () => {
     type: "Legend",
     category: ["legend", "folklore"],
     coordinates: { latitude: 51.6652, longitude: 0.0452 },
-    story: "A fixture legend used to cover the Stories artwork.",
+    story: "A fixture legend used to cover the ghost artwork.",
     confidence: "high",
   };
 
@@ -761,20 +761,20 @@ test.describe("Legend place snapshots", () => {
     await page.route("**/data/epping_forest_folklore_locations.json", (route) => route.fulfill({ json: { locations: [LEGEND_FIXTURE] } }));
     await setup(page, "/nearby?filters=false");
     await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault && state.landmarks.some((p) => p.id === "folklore-legend-snapshot"));
-    // The pin resolves to the Stories artwork, not the retired Legends one.
+    // The pin resolves to the ghost artwork, not the retired trophy.
     const pin = await page.evaluate(() => {
       const place = state.landmarks.find((p) => p.id === "folklore-legend-snapshot");
       return { slug: placeIconSlug(place), path: iconPath(placeIconSlug(place)) };
     });
-    expect(pin.slug).toBe("stories");
-    expect(pin.path).toMatch(/stories\.png$/);
+    expect(pin.slug).toBe("ghost");
+    expect(pin.path).toMatch(/ghost\.png$/);
   }
 
   test("snapshot: nearby row and map pin for a legend place", async ({ page }) => {
     await openLegendFixture(page);
     const row = page.locator("#inspectorBody .nearest-item", { hasText: "The Snapshot Legend Oak" });
     await expect(row).toBeVisible();
-    await expect(row.locator(".nearest-icon img")).toHaveAttribute("src", /stories\.png/);
+    await expect(row.locator(".nearest-icon img")).toHaveAttribute("src", /ghost\.png/);
     await settle(page);
     await expect(page).toHaveScreenshot("nearby-legend-place.png", { fullPage: false });
   });
@@ -783,7 +783,7 @@ test.describe("Legend place snapshots", () => {
     await openLegendFixture(page);
     await page.locator("#inspectorBody .nearest-item", { hasText: "The Snapshot Legend Oak" }).click();
     await expect(page.locator("#inspectorTitle")).toContainText("The Snapshot Legend Oak");
-    await expect(page.locator("#inspectorTitleEmoji img")).toHaveAttribute("src", /stories\.png$/);
+    await expect(page.locator("#inspectorTitleEmoji img")).toHaveAttribute("src", /ghost\.png$/);
     await settle(page);
     await expect(page).toHaveScreenshot("place-legend-selected.png", { fullPage: false });
   });

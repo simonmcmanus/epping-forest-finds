@@ -61,7 +61,7 @@ const FILTER_GROUPS = [
     label: "Stories",
     icon: "stories",
     subfilters: [
-      { key: "legends", label: "Legends", icon: "stories", title: "legends and folklore" },
+      { key: "legends", label: "Legends", icon: "ghost", title: "legends and folklore" },
       { key: "literature", label: "Literature", icon: "literature", title: "literature" },
       { key: "film_tv", label: "Film & TV", icon: "film", title: "film and TV locations" },
       { key: "art", label: "Art", icon: "art", title: "art" },
@@ -214,6 +214,7 @@ const ICON_PATHS = {
   event: "data/icons/event.png",
   crown: "data/icons/crown.png",
   film: "data/icons/film.png",
+  ghost: "data/icons/ghost.png",
   food: "data/icons/food.png",
   historic: "data/icons/historic.png",
   history: "data/icons/history.png",
@@ -420,7 +421,7 @@ function filterKindEmoji(kind) {
     case "art": return appIconHtml("art");
     case "churches":
     case "church": return appIconHtml("church");
-    case "legends": return appIconHtml("stories");
+    case "legends": return appIconHtml("ghost");
     default: return null;
   }
 }
@@ -469,7 +470,7 @@ function filterKindIconSlug(kind) {
     case "art": return "art";
     case "churches":
     case "church": return "church";
-    case "legends": return "stories";
+    case "legends": return "ghost";
     default: return null;
   }
 }

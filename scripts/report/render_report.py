@@ -74,7 +74,7 @@ INVENTORY_ICON_SOURCES = {
     "education": Path("data") / "icons" / "education.png",
     "medicine": Path("data") / "icons" / "medicine.png",
     "campsites": Path("data") / "icons" / "campsite.png",
-    "legends": Path("data") / "icons" / "stories.png",
+    "legends": Path("data") / "icons" / "ghost.png",
     "literature": Path("data") / "icons" / "literature.png",
     "film_tv": Path("data") / "icons" / "film.png",
     "art": Path("data") / "icons" / "art.png",

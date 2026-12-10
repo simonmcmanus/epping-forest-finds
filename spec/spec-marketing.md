@@ -228,7 +228,7 @@ Sections, in order:
    larger so the group hierarchy remains clear. Both icon sizes sit centred
    in the same 38px column, with aligned category and subcategory labels. The
    Plaques, Stories, Legends and WWII sites icons are byte copies of the app's
-   `blue-plaques.png`, `stories.png` and `wwII.png` held in `map-icons/`, so they
+   `blue-plaques.png`, `stories.png`, `ghost.png` (Legends) and `wwII.png` held in `map-icons/`, so they
    change together with the app art without marketing loading app assets. The
    Group headings and subcategory labels are ordinary links to their matching
    `/nearby/<slug>/` filtered map pages (for example, Pubs & bars links to
