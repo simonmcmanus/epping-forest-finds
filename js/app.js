@@ -3060,7 +3060,9 @@ function overviewItemsForActiveFilter() {
 let _panReachScanCache = null;
 
 function panReachScanKey(reach) {
-  return `${reach.latitude}|${reach.longitude}|${reach.metres}|${state.overviewFilters.join(",")}|${state.cowLastUpdatedAt}`;
+  // The trees on offer at a reported spot are part of the scan (communityReportedHereEntries), as in the list's key.
+  const movedOffers = typeof communityMovedOfferStamp === "function" ? communityMovedOfferStamp() : "";
+  return `${reach.latitude}|${reach.longitude}|${reach.metres}|${state.overviewFilters.join(",")}|${state.cowLastUpdatedAt}|${movedOffers}`;
 }
 
 function panReachScanEntries(reach) {

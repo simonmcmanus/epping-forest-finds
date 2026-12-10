@@ -22108,6 +22108,20 @@ test("a confirmation from outside the 10 m zone, or with a coarse fix, is saved 
   assert.equal(coarse.far, true, "a fix coarser than 30 m cannot stand on the spot");
 });
 
+test("a free-panned map's pins follow a moved report that arrives or is made after the pan settled", () => {
+  withMovedTree((tree) => {
+    app.state.overviewFilters = ["trees"];
+    const reach = { latitude: MOVED_REPORTED.latitude, longitude: MOVED_REPORTED.longitude, metres: 600 };
+    const treeEntry = () => app.panReachScanEntries(reach).find((entry) => entry.item === tree);
+    assert.ok(treeEntry().reportedHere, "listed at the reported spot once settled");
+    app.communityWriteLocal({ [MOVED_TARGET]: { id: "mine", status: "MOVED", ts: 1 } });
+    assert.equal(treeEntry().reportedHere, undefined, "a report of this device's own takes the offer away from the settled pins");
+    setCommunityOverlay(6, {});
+    app.communityWriteLocal({});
+    assert.equal(treeEntry().reportedHere, undefined, "no longer shown as moved");
+  });
+});
+
 test("a moved tree is listed in Nearby where people say it is when the walker is nearer to that spot, and only for someone who has not reported", () => {
   withMovedTree((tree) => {
     const around = (entries, at = MOVED_REPORTED) => app.communityReportedHereEntries(entries, at.latitude, at.longitude, 600);
