@@ -1234,6 +1234,8 @@ Per the project's completion checklist:
   visual-snapshot job.
 - **Sitemap** — `test/sitemap.test.js` updated for the five screen paths'
   disallow.
+- **Focus rings** — keyboard focus draws an opaque 3px ring at least 3:1 against what it sits on: the ink
+  colour on the light page and footer, gold inside the dark green hero and call-to-action panel.
 - **Accessibility** — a "Skip to content" link is the first focusable element
   in `<body>`, hidden off-screen until focused and jumping to `<main id="main"
   tabindex="-1">` so keyboard users can bypass the header. Heading order runs

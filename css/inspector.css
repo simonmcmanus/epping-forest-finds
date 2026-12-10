@@ -45,9 +45,21 @@
   cursor: grabbing;
 }
 
-.inspector-drag-handle:focus-visible::before {
+/* The strip stays 20px tall, but the grab area reaches 44px: a transparent ::after runs below it into the
+   heading box (the sheet clips anything above its top edge). The ring sits on the strip itself, not the 4px bar. */
+.inspector-drag-handle::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 44px;
+}
+
+.inspector-drag-handle:focus-visible {
   outline: 2px solid var(--accent);
-  outline-offset: 4px;
+  outline-offset: -3px;
+  border-radius: 8px;
 }
 
 /* The Nearby list's own "requesting your location" state (showNearbyLocatingState, js/inspector.js):
