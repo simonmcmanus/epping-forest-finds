@@ -10,7 +10,7 @@
 // device cause is still open. The first-destination test is pan-specific only: it does not catch a fit solved at the
 // wrong pitch for both the panned and at-rest selections.
 const { test, expect } = require("@playwright/test");
-const { setup, waitForUiToSettle } = require("./helpers");
+const { setup, waitForUiToSettle, sampleEvery } = require("./helpers");
 
 const FOREST_LOCATION = { latitude: 51.6538, longitude: 0.0400, accuracy: 10 };
 
@@ -131,21 +131,21 @@ test("with a live compass and pitch, the zoom holds after a place is selected", 
   await selectPlace(page);
   // The selection's own 600 ms move, then a settle; the zoom is sampled from here for four seconds.
   await page.waitForFunction(() => state.viewportAnimationTo == null && state.selectionTransition?.viewportPending !== true, null, { polling: "raf" });
-  await page.waitForTimeout(700);
-  const samples = await page.evaluate(() => new Promise((resolve) => {
-    const out = [];
-    // A held phone is never perfectly still: the compass and pitch sensors wobble a degree or so.
-    let n = 0;
-    window.__wobble = setInterval(() => {
-      n += 1;
-      state.compassHeadingTarget = 40 + Math.sin(n / 3) * 2;
-      state.tiltBetaTarget = 60 + Math.sin(n / 5) * 1.5;
-    }, 100);
-    const timer = setInterval(() => {
-      out.push(state.viewport.scale);
-      if (out.length >= 8) { clearInterval(timer); clearInterval(window.__wobble); resolve(out); }
-    }, 500);
-  }));
+  await waitForCameraStill(page);
+  // A held phone is never perfectly still: the compass and pitch sensors wobble a degree or so. Each frame
+  // sample nudges both before reading the zoom, so the wobble is paced by frames, not by a wall-clock timer.
+  const samples = await sampleEvery(
+    page,
+    () => { window.__wobbleN = 0; },
+    () => {
+      window.__wobbleN += 1;
+      state.compassHeadingTarget = 40 + Math.sin(window.__wobbleN / 3) * 2;
+      state.tiltBetaTarget = 60 + Math.sin(window.__wobbleN / 5) * 1.5;
+      return state.viewport.scale;
+    },
+    8,
+    500,
+  );
   const first = samples[0];
   for (const s of samples) expect(Math.abs(s - first) / first, `zoom holds (${samples.map((v) => Math.round(v)).join(", ")})`).toBeLessThan(0.05);
 });
@@ -190,9 +190,13 @@ async function firstSelectionDestination(page, { heading, panFirst }) {
       return original.call(this, target, ...rest);
     };
   });
-  await selectPlace(page);
-  await page.waitForFunction(() => window.__firstDestination != null);
-  return page.evaluate(() => { window.__restoreMoveCamera(); return window.__firstDestination; });
+  try {
+    await selectPlace(page);
+    await page.waitForFunction(() => window.__firstDestination != null);
+    return await page.evaluate(() => window.__firstDestination);
+  } finally {
+    await page.evaluate(() => window.__restoreMoveCamera()).catch(() => {});
+  }
 }
 
 for (const [label, heading] of [["pitch only", undefined], ["live compass", 40]]) {
@@ -218,14 +222,8 @@ test("with a live compass and pitch, a selection made from a tilted free pan lan
   });
   await selectPlace(page);
   await page.waitForFunction(() => state.viewportAnimationTo == null && state.selectionTransition?.viewportPending !== true, null, { polling: "raf" });
-  await page.waitForTimeout(700);
-  const samples = await page.evaluate(() => new Promise((resolve) => {
-    const out = [];
-    const timer = setInterval(() => {
-      out.push(state.viewport.scale);
-      if (out.length >= 5) { clearInterval(timer); resolve(out); }
-    }, 500);
-  }));
+  await waitForCameraStill(page);
+  const samples = await sampleEvery(page, () => {}, () => state.viewport.scale, 4, 500);
   // The spec's hold: the fit may drift up to 13% (HEADING_UP_SCALE_HOLD_RATIO) before the camera moves at all.
   for (const s of samples) expect(Math.abs(s - samples[0]) / samples[0], `zoom holds (${samples.map((v) => Math.round(v)).join(", ")})`).toBeLessThan(0.13);
 });
