@@ -718,3 +718,11 @@ test("the app shell includes every script app.html loads, so the app still boots
   assert.ok(jsRefs.length > 0, "app.html should reference JS files");
   assert.deepEqual(jsRefs.filter((file) => !shell.includes(file)), [], "every app.html script must be in the shell");
 });
+
+test("the species identification guide is bundled in the app shell and loads before the inspector that draws it", () => {
+  const shell = loadServiceWorker().constant("APP_SHELL");
+  assert.ok(shell.includes("./js/tree-guide.js"), "the guide is data in a script, so offline it must come from the shell");
+  const scripts = [...appHtml().matchAll(/src="(js\/[^"?]+\.js)/g)].map((m) => m[1]);
+  assert.ok(scripts.includes("js/tree-guide.js"), "app.html loads the guide");
+  assert.ok(scripts.indexOf("js/tree-guide.js") < scripts.indexOf("js/inspector.js"), "the guide must be defined before the inspector uses it");
+});

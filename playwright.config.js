@@ -169,6 +169,7 @@ module.exports = defineConfig({
         "**/69-consent-stage-snapshots.spec.js",
         "**/47-slide-out-header.spec.js",
         "**/71-admin-navigation-snapshots.spec.js",
+        "**/72-tree-identification-guide.spec.js",
       ],
     },
   ],

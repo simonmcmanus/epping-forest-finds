@@ -47,6 +47,7 @@ const APP_SHELL = [
   "./js/routing.js",
   "./js/icon-motion.js",
   "./js/renderer.js",
+  "./js/tree-guide.js",
   "./js/inspector.js",
   "./js/nav.js",
   "./js/onboarding.js",

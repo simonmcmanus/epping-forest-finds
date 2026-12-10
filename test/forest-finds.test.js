@@ -843,6 +843,9 @@ globalThis.__forestFindsTest = {
   drawClusterMarker,
   clusterTreeIconSrc,
   treeSpeciesIconPath,
+  treeGuideFor,
+  treeGuideHtml,
+  TREE_GUIDES,
   clusterJoinAnimationState,
   settleClusterJoinAnimations,
   zoomAlongTween,
@@ -1075,7 +1078,7 @@ globalThis.__forestFindsTest = {
   vm.createContext(context);
 
   const rootDir = path.join(__dirname, "..");
-  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/community.js", "js/points-hud.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/settings.js", "js/beta-notices.js", "js/report.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/inspector.js"];
+  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/community.js", "js/points-hud.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/settings.js", "js/beta-notices.js", "js/report.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/tree-guide.js", "js/inspector.js"];
   for (const externalSrc of externalScripts) {
     const externalPath = path.join(rootDir, externalSrc);
     if (fs.existsSync(externalPath)) {
@@ -2681,6 +2684,77 @@ test("treeSpeciesIconHtml returns leaf icon for known species", () => {
   assertShowsImage(fn("Common Beech", "Fagus sylvatica"), "trees/beach.png");
   assertShowsImage(fn("Hornbeam", "Carpinus betulus"), "trees/hornbeam.png");
   assert.equal(fn("Unknown species", ""), "");
+});
+
+test("the identification guide resolves each recorded species from realistic register values", () => {
+  const name = (common, latin) => app.treeGuideFor(common, latin)?.name ?? null;
+  assert.equal(name("Common Beech", "Fagus sylvatica"), "Common Beech");
+  assert.equal(name("English Oak", "Quercus robur"), "English Oak");
+  assert.equal(name("English oak", "Quercus robur"), "English Oak", "casing in the register does not matter");
+  assert.equal(name("Hornbeam", "Carpinus betulus"), "Hornbeam");
+  assert.equal(name("Holly", "Ilex aquifolium"), "Holly");
+  assert.equal(name("Wild Service", "Sorbus torminalis"), "Wild Service Tree");
+  assert.equal(name("Field Maple", "Acer campestre"), "Field Maple");
+  assert.equal(name("Ash", "Fraxinus excelsior"), "Ash");
+  assert.equal(name(null, "Fagus sylvatica"), "Common Beech", "a missing common name resolves by Latin name");
+  assert.equal(name(null, "Quercus robur"), "English Oak");
+  assert.equal(name("Field Maple", "Field Maple"), "Field Maple", "a common name in the Latin column falls back to the common name");
+  assert.equal(name("Wild Service Tree", null), "Wild Service Tree");
+});
+
+test("the identification guide trusts the Latin name when it disagrees with the common name", () => {
+  const html = app.treeGuideHtml({ commonName: "Common Beech", latinName: "Carpinus betulus" });
+  assert.equal(app.treeGuideFor("Common Beech", "Carpinus betulus").name, "Hornbeam");
+  assertShowsText(html, "Hornbeam");
+  assertLacksText(html, "Common Beech", "the card must not contradict itself with the register's wrong common name");
+  assertLacksText(html, "Fagus", "no beech text appears for a hornbeam");
+});
+
+test("the identification guide shows nothing for a species it cannot resolve", () => {
+  for (const [common, latin] of [["Other", "Other"], [null, null], ["beech = 13,*", null], ["Oak = 7,794", null], ["horn = 3,569", null], ["Birch", "Betula pendula"], ["", ""]]) {
+    assert.equal(app.treeGuideFor(common, latin), null, `${common} / ${latin}`);
+    assert.equal(app.treeGuideHtml({ commonName: common, latinName: latin, treeForm: "Veteran Pollard" }), "", "no empty or placeholder card");
+  }
+  assert.equal(app.treeGuideHtml(null), "");
+});
+
+test("every identification guide names the species, gives a hook, at least three cues and secure links", () => {
+  assert.equal(app.TREE_GUIDES.length, 7);
+  for (const guide of app.TREE_GUIDES) {
+    assert.ok(guide.name && guide.latin && guide.hook, guide.key);
+    assert.ok(guide.cues.length >= 3 && guide.cues.length <= 4, `${guide.key} has 3-4 cues`);
+    for (const cue of guide.cues) assert.ok(["Bark", "Leaf", "Buds & fruit", "Shape"].includes(cue.part) && cue.text, guide.key);
+    assert.ok(guide.links.length >= 2);
+    for (const link of guide.links) assert.match(link.url, /^https:\/\//, `${guide.key} link is https`);
+    const html = app.treeGuideHtml({ commonName: guide.name, latinName: guide.latin });
+    assertShowsText(html, guide.name);
+    assertShowsText(html, guide.latin);
+    assertShowsText(html, guide.cues[0].text);
+    assert.equal(queryHtmlAll(html, "section[aria-label]").length, 1);
+  }
+});
+
+test("the identification guide opens its links in a new tab and says so to screen readers", () => {
+  const html = app.treeGuideHtml({ commonName: "Hornbeam", latinName: "Carpinus betulus" });
+  const links = queryHtmlAll(html, "a");
+  assert.ok(links.some((a) => (a.attrs.get("href") ?? "").startsWith("https://www.woodlandtrust.org.uk/")), "a Woodland Trust link");
+  assert.ok(links.some((a) => (a.attrs.get("href") ?? "").includes("cityoflondon.gov.uk")), "the Epping Forest link");
+  for (const a of links) {
+    assert.equal(a.attrs.get("target"), "_blank");
+    assert.match(a.attrs.get("rel") ?? "", /noopener/);
+    assert.match(a.attrs.get("aria-label") ?? "", /opens a website/);
+  }
+});
+
+test("the identification guide explains pollard and coppice forms only when the form matches", () => {
+  const note = (treeForm) => visibleTextOf(app.treeGuideHtml({ commonName: "Hornbeam", latinName: "Carpinus betulus", treeForm }));
+  assert.match(note("Veteran Pollard"), /cut back to head height/i);
+  assert.match(note("Veteran_Pollard"), /cut back to head height/i);
+  assert.match(note("Veteran Multistem Pollard"), /several stems/i);
+  assert.match(note("Veteran Coppice"), /cut near ground level/i);
+  assert.match(note("Veteran_Coppard"), /cut near ground level/i);
+  assert.doesNotMatch(note("Veteran Remnant"), /cut back|cut near/i);
+  assert.doesNotMatch(note(null), /cut back|cut near/i);
 });
 
 test("guided onboarding keeps category groups separate and uses useful defaults", () => {

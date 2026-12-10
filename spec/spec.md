@@ -729,6 +729,8 @@ If enriched named-tree data exists, include:
 - folklore/historical notes
 - source links
 
+For the common species a bundled "How to identify" card (bark, leaf, buds and fruit cues, with outbound links) is shown before the community check; no card when the species is unrecognised (see spec-data-rendering.md, Tree Details).
+
 ### Place details
 
 Show place name/category/address/contact/source and appropriate emoji by type.

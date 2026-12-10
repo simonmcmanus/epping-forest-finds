@@ -3595,6 +3595,31 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-measurements dd small { display: inline-block; white-space: nowrap; font-size: 0.72rem; font-weight: 400; color: #6a7764; letter-spacing: 0; }
 .tree-comments .row { gap: 5px; min-height: 0; margin-bottom: 8px; align-content: center; }
 .tree-comments dd { font-size: 0.87rem; line-height: 1.55; }
+/* "How to identify": a quiet card in the same family as the measurement and comment cards. The pictures are
+   decorative (aria-hidden); every cue says the same thing in words. */
+.tree-guide { margin: 0 0 4px; }
+.tree-guide .detail-section-heading { margin-top: 4px; }
+.tree-guide-species { margin: 0 0 2px; color: var(--ink); font-size: 0.95rem; line-height: 1.4; }
+.tree-guide-species i { color: var(--muted); font-size: 0.85rem; }
+.tree-guide-hook { margin: 0 0 10px; color: var(--ink); font-size: 0.87rem; font-weight: 600; line-height: 1.45; }
+.tree-guide-cues, .tree-guide-links { margin: 0; padding: 0; list-style: none; }
+.tree-guide-cues { display: grid; gap: 8px; }
+.tree-guide-cue {
+  display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: center; gap: 12px;
+  padding: 10px var(--tree-inset); border: 1px solid var(--tree-rule); border-radius: 10px; background: var(--tree-card);
+}
+.tree-guide-tile { display: block; width: 40px; height: 40px; border-radius: 8px; overflow: hidden; color: var(--forest); background: #fff; border: 1px solid var(--tree-rule); box-sizing: border-box; }
+.tree-guide-tile svg { display: block; width: 100%; height: 100%; }
+.tree-guide-cue-text { display: grid; gap: 1px; min-width: 0; color: var(--ink); font-size: 0.87rem; line-height: 1.45; }
+.tree-guide-part { color: var(--muted); font-size: 0.72rem; font-weight: 600; letter-spacing: 0.015em; }
+.tree-guide-form { margin: 10px 0 0; color: var(--muted); font-size: 0.8rem; line-height: 1.45; }
+.tree-guide-links { display: grid; gap: 6px; margin-top: 10px; }
+.tree-guide-link {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; box-sizing: border-box; min-height: 48px; padding: 8px var(--tree-inset);
+  border: 1px solid var(--tree-rule); border-radius: 10px; background: #fff; color: var(--ink); font-size: 0.88rem; font-weight: 600; text-decoration: none;
+}
+.tree-guide-link-icon { flex: none; color: var(--muted); }
+.tree-guide-link:focus-visible { outline: 2px solid var(--forest); outline-offset: 2px; }
 .tree-detail .community-check { margin: 16px 0 0; padding: 12px; border-radius: 10px; box-shadow: none; background: #fff; border-color: var(--tree-rule); }
 .tree-detail .community-check .community-head { gap: 9px; }
 .tree-detail .community-check .community-head-icon { width: 30px; height: 30px; border-radius: 8px; }
