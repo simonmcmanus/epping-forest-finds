@@ -1067,6 +1067,29 @@ test.describe("High-value trees in the Nearby list", () => {
     await expect(withGirth.locator(".community-high-value-lead, .community-high-value-note")).toHaveCount(0);
   });
 
+  test("at the adventure tree the placeholder in the usual slot and the card heading both say a tree worth finding", async ({ page, context }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const overlay = await mockOverlay(page);
+    overlay.available = true;
+    await setup(page, "/nearby");
+    await page.evaluate(() => localStorage.setItem("ff-tree-adventure-active-v1", JSON.stringify({ target: "tree:17338", shownAt: 1 })));
+    await page.goto("/nearby#tree=r17338");
+    await page.waitForFunction(() => state.selected && state.selected.type === "tree");
+    const spot = await page.evaluate(() => ({ latitude: state.selected.item.latitude + 5 / 111320, longitude: state.selected.item.longitude, accuracy: 5 }));
+    await context.setGeolocation(spot);
+    await page.waitForFunction((s) => state.rawUserLocation && Math.abs(state.rawUserLocation.latitude - s.latitude) < 1e-6 && state.userLocation.accuracy === s.accuracy, spot);
+    const card = page.locator("#inspectorBody .community-check").first();
+    await expect(card).toHaveAttribute("data-tier", "near");
+    await expect(card).toHaveAttribute("data-adventure", "1");
+    const placeholder = page.locator("#inspectorBody .community-placeholder");
+    await expect(placeholder.locator(".community-quiet-title")).toHaveText("A tree worth finding");
+    await expect(placeholder.getByText("Help check this tree")).toHaveCount(0);
+    await expect(card.locator(".community-head .community-title")).toHaveText("A tree worth finding");
+    await expect(page.locator("#inspectorBody").getByText("Tap to find out more")).toHaveCount(0);
+    await expect(card.locator(".community-high-value-lead, .community-high-value-note")).toHaveCount(0);
+    await expect(card.getByText(/This tree has not been verified yet/)).toHaveCount(0);
+  });
+
   test("snapshot: tree detail, adventure check card, far folded (no sentence)", async ({ page }) => {
     await page.clock.setFixedTime(FROZEN_NOW);
     await page.setViewportSize({ width: 320, height: 640 });

@@ -1232,9 +1232,9 @@ function communityPointerSlotHtml(target, kind, tier) {
 }
 
 // The row left in the usual slot while the card is promoted: the far row's call to action, pointing up to the card.
-function communityPlaceholderHtml(target, tier, kind = "tree") {
+function communityPlaceholderHtml(target, tier, kind = "tree", adventure = false) {
   const noun = kind === "place" ? "place" : "tree";
-  return `<div class="community-placeholder${tier === "near" ? " is-shown" : ""}" data-placeholder-for="${escapeHtml(target)}"><div class="community-placeholder-inner"><button type="button" class="community-row-btn community-placeholder-btn" data-action="community-goto-check"><span class="community-head-icon">${communityIcon("shield")}</span><span class="community-quiet-copy"><strong class="community-quiet-title">Help check this ${noun}</strong><small>You're at the ${noun}</small></span>${communityIcon("chevron", "community-icon community-quiet-chevron")}</button></div></div>`;
+  return `<div class="community-placeholder${tier === "near" ? " is-shown" : ""}" data-placeholder-for="${escapeHtml(target)}"><div class="community-placeholder-inner"><button type="button" class="community-row-btn community-placeholder-btn" data-action="community-goto-check"><span class="community-head-icon">${communityIcon("shield")}</span><span class="community-quiet-copy"><strong class="community-quiet-title">${adventure ? "A tree worth finding" : `Help check this ${noun}`}</strong><small>You're at the ${noun}</small></span>${communityIcon("chevron", "community-icon community-quiet-chevron")}</button></div></div>`;
 }
 
 // The folded row shows only the most a check could earn, as the gold points chip; the sentence waits for the open card.
@@ -1298,7 +1298,7 @@ function communityCardParts(kind, item) {
   const reported = Boolean(communityReadLocal()[target]);
   const adventure = typeof treeAdventureTargetIsActive === "function" && treeAdventureTargetIsActive(target);
   const highValue = communityCardHighValue(target, adventure, reported ? { [target]: true } : {});
-  return { target, tier, kind, html: communityCardHtml({
+  return { target, tier, kind, adventure, html: communityCardHtml({
     kind, target, lat: item.latitude, lon: item.longitude, tier, reported,
     highValue: communityCardSentenceKind(adventure, highValue),
     sectionClass: highValue ? " community-check-high-value" : "",
@@ -1321,7 +1321,7 @@ function communityTopSlotHtml(item, kind = "tree") {
 function communityUsualSlotHtml(item, kind = "tree") {
   const parts = communityCardParts(kind, item);
   if (!parts) return "";
-  return `<div class="community-slot community-slot-usual" data-community-slot="usual">${communityPlaceholderHtml(parts.target, parts.tier, kind)}${parts.tier === "near" ? "" : parts.html}</div>`;
+  return `<div class="community-slot community-slot-usual" data-community-slot="usual">${communityPlaceholderHtml(parts.target, parts.tier, kind, Boolean(parts.adventure))}${parts.tier === "near" ? "" : parts.html}</div>`;
 }
 
 // The block on a tree's detail screen (js/inspector.js showTreeDetails).
