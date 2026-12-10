@@ -129,7 +129,9 @@ function refitNearbyIfSheetHeightChanged(heightBefore) {
 function hideNoticeCard(banner) {
   let finished = false;
   // Only the floating first-run card shortens the sheet.
-  const sheetHeightWithCard = banner === els.consentBanner ? settledNearbySheetHeight() : null;
+  // A location request out when the card is answered frames the map for the grown sheet when it lands (a refusal
+  // raises the OK notice, whose own dismissal refits), so a granted fix is one eased move, not two.
+  const sheetHeightWithCard = banner === els.consentBanner && !locationRequestPending ? settledNearbySheetHeight() : null;
   let hideTimer = null;
   const finish = () => {
     if (finished) return;
@@ -138,9 +140,7 @@ function hideNoticeCard(banner) {
     banner.removeEventListener("transitionend", onTransitionEnd);
     banner.hidden = true;
     banner.classList.remove("fading-out");
-    // A location request still out frames the map for the grown sheet when it lands, so a granted fix is one
-    // eased move, not two.
-    if (sheetHeightWithCard !== null && !locationRequestPending) refitNearbyIfSheetHeightChanged(sheetHeightWithCard);
+    if (sheetHeightWithCard !== null) refitNearbyIfSheetHeightChanged(sheetHeightWithCard);
   };
   const onTransitionEnd = (event) => {
     if (event.target !== banner) return;
@@ -430,6 +430,9 @@ function showConsentBanner({ askLocation = false, askAnalytics = false, offerOnb
     }
     cleanup();
     hideNoticeCard(banner);
+    // A position request still out frames the map when it lands, so the card goes at once (no fade) and the fix is
+    // framed for the sheet at its grown height, in one move.
+    if (locationRequestPending) banner.cancelPendingHide();
     // A first visit has now met its one-time nudge, so a reload does not show it again (Map setup stays in
     // Settings and on a held category icon), and a welcome held back for the first run may show.
     if (offerOnboarding) {
