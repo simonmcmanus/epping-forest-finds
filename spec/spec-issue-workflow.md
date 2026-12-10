@@ -116,7 +116,7 @@ so `--allowedTools` never combines Edit/Write with a test, build or interpreter 
 dependencies and browsers are not installed there. `--disallowedTools` denies Edit and Write on
 `.git/**` and `.gitattributes` (root and nested), so the agent cannot plant hooks, config or filter
 drivers, and the step sets `GIT_CONFIG_*` to turn off `core.hooksPath` and `core.fsmonitor` for the
-agent's git commands. This narrows, and does not fully remove, the ways repo content could run code. The PR's own CI runs the unit, browser and
+agent's git commands, plus `core.pager=cat`, and ignores global and system git config. `--allowedTools` allows only `git status`, `add`, `commit` and `push`: `git diff`, `log` and `show` are not allowed because `--output=<file>` lets them write arbitrary files (such as `.git/config`) past the Edit/Write denies. The agent inspects changes with Read, Grep and Glob. Residual risk: `git commit` and `git add` still act on files the agent wrote in the working tree, so this narrows, and does not fully remove, the ways repo content could run code. The PR's own CI runs the unit, browser and
 visual suites with no write credentials, and the PR body says the tests were not run locally.
 `id-token: write` stays because the action exchanges an OIDC token for its scoped App credential. Pure data corrections use their source/generation/count rules; new sourced
 entries are verified again before writing. It must remove the temporary workflow input before

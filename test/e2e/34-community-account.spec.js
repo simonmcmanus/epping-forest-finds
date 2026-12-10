@@ -161,7 +161,7 @@ test.describe("Community sign-in", () => {
     const log = page.locator("#communityLog");
     release1();
     // Give the first open's answers time to be merged and its render to run; the second open still holds the skeleton.
-    await page.waitForTimeout(500);
+    await waitForFrames(page, 20);
     await expect(hero).toHaveClass(/is-loading/);
     await expect(hero).toHaveAttribute("aria-busy", "true");
     await expect(log).toHaveClass(/is-loading/);
@@ -1134,7 +1134,7 @@ test.describe("Community reports during an undecided account switch", () => {
       const tree = state.trees.find((t) => String(t.recordNumber ?? t.id) === String(recordNumber));
       window.__submitted = communitySubmitReport({ kind: "tree", target: `tree:${recordNumber}`, status: "NOT_HERE", targetLat: Number(tree.latitude), targetLon: Number(tree.longitude) });
     }, FIXTURE_TREE.recordNumber);
-    await page.waitForTimeout(500);
+    await waitForFrames(page, 20);
     expect(state.reports, "nothing is filed while whose device this is is undecided").toHaveLength(0);
     state.releases.forEach((release) => release());
     await expect.poll(() => state.reports.length).toBe(1);
@@ -1164,11 +1164,13 @@ test.describe("Community reports during an undecided account switch", () => {
       const button = document.querySelector("#inspectorBody .community-check [data-action='community-report'][data-status='VERIFIED']");
       for (let i = 0; i < 3; i += 1) button.click();
     });
-    await page.waitForTimeout(500);
+    await waitForFrames(page, 20);
     expect(state.reports, "nothing is filed while whose device this is is undecided").toHaveLength(0);
     state.releases.forEach((release) => release());
     await expect.poll(() => state.reports.length).toBeGreaterThan(0);
-    await page.waitForTimeout(800);
+    // The answered check leaves the card: the re-render is the observable end of the one report.
+    await expect(page.locator("#inspectorBody .community-check [data-action='community-report']")).toHaveCount(0);
+    await waitForFrames(page, 20);
     expect(state.reports, "three taps file one report").toHaveLength(1);
   });
 
@@ -1178,7 +1180,7 @@ test.describe("Community reports during an undecided account switch", () => {
     await page.evaluate(() => { window.__refresh = communityRefreshAccount(); });
     await expect.poll(() => state.releases.length).toBe(1);
     await page.evaluate(() => { window.__sent = sendOrQueueReport({ reportType: "feedback", details: "held", requestId: "held-feedback-0001" }); });
-    await page.waitForTimeout(500);
+    await waitForFrames(page, 20);
     expect(state.reports).toHaveLength(0);
     state.releases.forEach((release) => release());
     await expect.poll(() => state.reports.length).toBe(1);
@@ -1191,7 +1193,7 @@ test.describe("Community reports during an undecided account switch", () => {
     await page.evaluate(() => { window.__refresh = communityRefreshAccount(); });
     await expect.poll(() => state.releases.length).toBe(1);
     await page.evaluate(() => { communityQueuePlaceLedgerReport({ id: "held-place-0001", status: "CLOSED", target: "place:id:held", lat: 51.64, lon: 0.02 }); });
-    await page.waitForTimeout(500);
+    await waitForFrames(page, 20);
     expect(state.reports).toHaveLength(0);
     state.releases.forEach((release) => release());
     await expect.poll(() => state.reports.length).toBe(1);
@@ -1204,7 +1206,7 @@ test.describe("Community reports during an undecided account switch", () => {
     await page.evaluate(() => { window.__refresh = communityRefreshAccount(); });
     await expect.poll(() => state.releases.length).toBe(1);
     await page.evaluate(() => { window.__adopted = communityAdoptServerReports("restoredcodedevice0000001"); });
-    await page.waitForTimeout(500);
+    await waitForFrames(page, 20);
     // Nothing written under the previous account's scope while the link was undecided.
     expect(await page.evaluate((id) => localStorage.getItem("ff-community-local-v1") !== null || localStorage.getItem(`ff-community-local-v1:${id}`) !== null, PREVIOUS_DEVICE)).toBe(false);
     state.releases.forEach((release) => release());

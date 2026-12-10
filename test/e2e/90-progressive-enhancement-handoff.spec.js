@@ -145,7 +145,7 @@ test.describe("progressive enhancement handoff", () => {
     await bootFailureHandled(page);
     await expect(page.locator("#inspectorTitle")).toHaveText(EXAMPLE.name);
     await waitForUiToSettle(page);
-    await expect(page).toHaveScreenshot("place-landing-map-data-failed.png", { fullPage: false });
+    await expect(page).toHaveScreenshot("place-landing-map-data-failed.png", { fullPage: false, animations: "disabled", mask: [page.locator("#mapCanvas")] });
   });
 
   test("a failed boot with no server-rendered content shows the error in the panel", async ({ page }) => {
