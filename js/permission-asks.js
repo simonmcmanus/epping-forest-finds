@@ -78,12 +78,18 @@ async function revealNoRealLocation({ locationAlreadyAsked, deferLocationInvite 
   offerLocationInvite({ blocked: locationBlocked });
 }
 
+// Titles of the invite card when it can only explain. Kept as constants so the copy is easy to change.
+const LOCATION_UNSUPPORTED_TITLE = "Location isn't available";
+const LOCATION_BLOCKED_TITLE = "Location is off";
+// The declines below are remembered, so they read "No thanks"; a button that only defers says "Not now".
+const DECLINE_CHANGE_NOTE = "You can change this in Settings.";
+
 function offerLocationInvite({ blocked = false } = {}) {
   if (!Native.geolocation) {
     const fallbackWalk = formatWalkingRadius(state.walkingDistanceMinutes);
-    showLocationInviteBanner(`This browser does not support location access, so you're viewing finds within a ${fallbackWalk} walk of High Beach instead.`, { canRequest: false });
+    showLocationInviteBanner(`This browser does not support location access, so you're viewing finds within a ${fallbackWalk} walk of High Beach instead.`, { canRequest: false, title: LOCATION_UNSUPPORTED_TITLE });
   } else if (blocked) {
-    showLocationInviteBanner(locationBlockedMessage(), { canRequest: false });
+    showLocationInviteBanner(locationBlockedMessage(), { canRequest: false, title: LOCATION_BLOCKED_TITLE });
   } else {
     showLocationInviteBanner(locationInviteMessage(), { canRequest: true });
   }
@@ -193,7 +199,7 @@ function showLocationInviteBanner(message, { canRequest = true, title = "Get a m
   if (els.locationInviteTitle) els.locationInviteTitle.textContent = title;
   if (els.locationInviteMessage) els.locationInviteMessage.textContent = message;
   if (els.locationInviteButton) els.locationInviteButton.hidden = !canRequest;
-  if (els.locationInviteDismiss) els.locationInviteDismiss.textContent = canRequest ? "Not now" : "OK";
+  if (els.locationInviteDismiss) els.locationInviteDismiss.textContent = canRequest ? (recordsChoice ? "No thanks" : "Not now") : "OK";
 
   if (locationInviteTeardown) locationInviteTeardown();
   function cleanup() {
@@ -414,10 +420,10 @@ function showConsentBanner({ askLocation = false, askAnalytics = false, offerOnb
       const motionClause = compassPermissionCanBeRequested() && state.compassPermission === "unknown"
         ? " iPhone also asks for motion access (compass)."
         : "";
-      els.consentBannerText.innerHTML = `Until you answer, the map and distances are measured from High Beach, not from you. Enabling centres the map on you and shares anonymous usage data (cookies).${motionClause} <a href="/terms.html" target="_blank" rel="noopener">Privacy Policy</a>`;
+      els.consentBannerText.innerHTML = `Until you answer, the map and distances are measured from High Beach, not from you. Enabling centres the map on you and shares anonymous usage data (cookies).${motionClause} ${DECLINE_CHANGE_NOTE} <a href="/terms.html" target="_blank" rel="noopener">Privacy Policy</a>`;
     }
     if (els.consentBannerDecline) {
-      els.consentBannerDecline.textContent = "Not now";
+      els.consentBannerDecline.textContent = "No thanks";
       els.consentBannerDecline.removeAttribute("aria-label");
       els.consentBannerDecline.removeAttribute("title");
     }
@@ -436,11 +442,16 @@ function showConsentBanner({ askLocation = false, askAnalytics = false, offerOnb
     // location question; the first-run combined card supplies its own copy below.
     const pageSpecificCopy = els.consentBannerText
       && /^Enable location to get walking directions/.test(els.consentBannerText.textContent || "");
+    if (els.consentBannerText && pageSpecificCopy && !els.consentBannerText.textContent.includes(DECLINE_CHANGE_NOTE)) {
+      const link = els.consentBannerText.querySelector("a");
+      const note = document.createTextNode(`${DECLINE_CHANGE_NOTE} `);
+      if (link) link.before(note); else els.consentBannerText.append(` ${DECLINE_CHANGE_NOTE}`);
+    }
     if (els.consentBannerText && !pageSpecificCopy) {
-      els.consentBannerText.innerHTML = `Enable location to centre the map on you and see real walking distances. <a href="/terms.html" target="_blank" rel="noopener">Privacy Policy</a>`;
+      els.consentBannerText.innerHTML = `Enable location to centre the map on you and see real walking distances. ${DECLINE_CHANGE_NOTE} <a="/terms.html" target="_blank" rel="noopener">Privacy Policy</a>`;
     }
     if (els.consentBannerDecline) {
-      els.consentBannerDecline.textContent = "Not now";
+      els.consentBannerDecline.textContent = "No thanks";
       els.consentBannerDecline.removeAttribute("aria-label");
       els.consentBannerDecline.removeAttribute("title");
     }

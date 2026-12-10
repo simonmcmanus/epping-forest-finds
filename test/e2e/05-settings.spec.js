@@ -909,3 +909,46 @@ test.describe("?nuke=true URL parameter", () => {
   });
 });
 
+
+test.describe("Settings 3D view row (iPhone browsers)", () => {
+  async function openSettings(page, { compass }) {
+    await page.route("**/api/features**", (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ community: true }) }));
+    await page.route("**/api/auth/me", (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ signedIn: false }) }));
+    await page.addInitScript((stored) => {
+      if (!window.DeviceOrientationEvent) window.DeviceOrientationEvent = class {};
+      window.DeviceOrientationEvent.requestPermission = () => Promise.resolve("denied");
+      if (stored) localStorage.setItem("forest-finds-compass-permission-v1", stored);
+    }, compass);
+    await setup(page);
+    await page.click("#settingsToggle");
+    await expect(page.locator("#settingsWalkMins")).toBeVisible();
+  }
+
+  async function snapshotSettings(page, name) {
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page.locator("#testerIdDisplay")).not.toHaveText("…");
+    await expect(page).toHaveScreenshot(name, {
+      fullPage: false,
+      mask: [page.locator("#testerIdDisplay"), page.locator("#appVersionDisplay")],
+    });
+  }
+
+  test("snapshot: settings 3D view offer", async ({ page }) => {
+    await openSettings(page, { compass: null });
+    const button = page.getByRole("button", { name: "Turn on 3D view" });
+    await button.scrollIntoViewIfNeeded();
+    await expect(button).toBeVisible();
+    await snapshotSettings(page, "settings-3d-view-offer.png");
+  });
+
+  test("snapshot: settings 3D view blocked", async ({ page }) => {
+    await openSettings(page, { compass: "denied" });
+    const note = page.getByText("Motion access is off for this site.");
+    await note.scrollIntoViewIfNeeded();
+    await expect(note).toBeVisible();
+    await snapshotSettings(page, "settings-3d-view-blocked.png");
+  });
+});

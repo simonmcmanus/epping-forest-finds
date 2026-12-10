@@ -100,6 +100,19 @@ function setupNativeDataRow() {
   });
 }
 
+function setupSettingsMotionRow() {
+  const button = document.getElementById("settingsMotionButton");
+  if (!button) return;
+  button.addEventListener("click", async () => {
+    try { localStorage.removeItem(MOTION_CHOICE_KEY); } catch {}
+    // Straight from the tap, so iOS allows its system prompt.
+    await requestCompassPermissionIfNeeded({ fromGesture: true });
+    const row = document.getElementById("settingsMotionRow");
+    if (row) row.outerHTML = settingsMotionRowHtml();
+    setupSettingsMotionRow();
+  });
+}
+
 // Keeps an open Settings screen's location row in step with a request that has just answered. A
 // refusal (locationRequestRefusal, js/permission-asks.js) is said on the row: a denied permission
 // takes the button away, since asking again cannot succeed, and a failed request keeps it.
@@ -191,11 +204,26 @@ function settingsFormHtml() {
       <p id="locationStatusLine" class="settings-description" role="status" aria-live="polite" tabindex="-1">Location: <strong id="locationStatus">${locationStatusLabel()}</strong>. Used on this device to centre the map on you and measure distances.</p>
       <p id="locationBlockedNote" class="report-note" role="status" aria-live="polite" tabindex="-1" hidden></p>
       <button id="settingsLocateButton" class="settings-btn" type="button"${hasRealLocation() || locationLookupPending() ? " hidden" : ""}>Use my location</button>
+      ${settingsMotionRowHtml()}
       <p class="settings-description">Usage analytics: <strong id="analyticsStatus">${analyticsStatusLabel()}</strong>. Anonymous usage data, including your position while the app is open, and Google Analytics cookies. <a href="/terms.html" target="_blank" rel="noopener">Privacy Policy</a></p>
       ${trackerExistingUserId() ? `<p class="settings-description">Your anonymous ID, for a data access or deletion request: <code id="analyticsIdDisplay">${escapeHtml(trackerExistingUserId())}</code></p>` : ""}
       <button id="analyticsToggle" class="settings-btn" type="button">${analyticsChoice() === "granted" ? "Turn off usage analytics" : "Turn on usage analytics"}</button>
     </section>
   </div>`;
+}
+
+// The way back to the 3D view for someone who declined its card (MOTION_CHOICE_KEY). Only iPhone
+// browsers need the ask; once motion access is granted the row is gone. A refusal the browser has
+// remembered cannot be asked again from the page, so that case says where to change it instead.
+function settingsMotionRowHtml() {
+  if (!compassPermissionCanBeRequested() || state.compassPermission === "granted") return "";
+  if (state.compassPermission === "denied") {
+    return `<p id="settingsMotionRow" class="settings-description"><strong>3D view</strong>. Motion access is off for this site. Allow Motion &amp; Orientation Access in Safari's settings to use the 3D view.</p>`;
+  }
+  return `<div id="settingsMotionRow">
+        <p class="settings-description"><strong>3D view</strong>. Tilt your phone up to see the forest in 3D.</p>
+        <button id="settingsMotionButton" class="settings-btn" type="button">Turn on 3D view</button>
+      </div>`;
 }
 
 // The Settings sign-in control. Drawn at once from the last known account (so the screen never flashes an
@@ -341,6 +369,7 @@ function bindSettingsHandlers() {
     });
   }
   setupSettingsLocationRow();
+  setupSettingsMotionRow();
   setupNativeDataRow();
   // Settings HTML is rebuilt fresh every time the screen opens (see openSettings above),
   // so remove before re-adding — otherwise every open leaks another window-level listener.
