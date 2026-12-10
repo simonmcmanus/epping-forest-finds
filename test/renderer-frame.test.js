@@ -30,6 +30,8 @@ function loadRenderer({ matchMedia } = {}) {
     clamp: (v, lo, hi) => Math.min(hi, Math.max(lo, v)),
     screenToWorld: (x, y) => { calls.screenToWorld++; return { x: x + viewport.x, y }; },
     els: {}, ICON_PATHS: {}, worldToScreen: (p) => ({ x: p.x, y: p.y }),
+    // Globals js/community.js defines before renderer.js loads in app.html.
+    COMMUNITY_MOVED_COPY: { reportedHere: "Reported here" },
   };
   vm.createContext(context);
   const file = path.join(__dirname, "..", "js", "renderer.js");
