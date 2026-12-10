@@ -96,10 +96,23 @@ function isFarFromForest() {
   return Boolean(state.farFromForest) && hasRealLocation();
 }
 
+// True when a real fix lies inside the map bounds. Judged from the fix and state.bounds directly, so it is
+// current whatever last moved either (a fix, the smoothing glide, the bounds landing after the fix);
+// state.userInMapArea is the same value cached for the renderer and kept in step by every fix path.
+function visitorOnMap() {
+  return hasRealLocation() && Boolean(state.userLocation.point) && pointInsideBounds(state.userLocation.point, state.bounds);
+}
+
+// True when a real fix lies outside the map. Off the map a picked place is only focused.
+function visitorOffMap() {
+  return hasRealLocation() && !visitorOnMap();
+}
+
 // Whether the app may give directions (route line, compass arrow, walk chip, keep-awake): needs a
-// real fix that is also within walking reach of the forest.
+// real fix that is on the map. Off the map a picked place is only focused: no route, no compass
+// turn, no High Beach framing. (The far-from-the-forest notice is a separate, distance-based flag.)
 function canGuideToPlaces() {
-  return hasRealLocation() && !state.farFromForest;
+  return visitorOnMap();
 }
 
 // DEFAULT_LOCATION as a location object, for Nearby while the visitor is far from the forest.

@@ -515,6 +515,56 @@ test.describe("Location and GPS — happy path", () => {
     });
   });
 
+  test.describe("directions follow the map, not the distance to the forest", () => {
+    // About 2.7 km west of the forest edge (far past the 1,250 m far-from-the-forest line) yet inside the map's
+    // bounds, which reach several km beyond the forest: the visitor is on the map, so a picked place is guided to.
+    test.describe("a fix on the map but more than 1,250 m from the forest", () => {
+      test.use({ geolocation: { latitude: 51.65, longitude: -0.05, accuracy: 10 }, permissions: ["geolocation"] });
+
+      test("picking a place plots the route with a walk chip and a compass arrow", async ({ page }) => {
+        await skipOnboarding(page);
+        await mockCowApi(page);
+        await page.addInitScript(() => localStorage.setItem("ff-tree-adventure-seen-v1", "1"));
+        await gotoAndWaitForMap(page);
+        expect(await page.evaluate(() => ({ onMap: state.userInMapArea, far: state.farFromForest })), "on the map, yet past the far line").toEqual({ onMap: true, far: true });
+        await page.evaluate(() => focusOverviewItem("tree", "11383"));
+        await expect(page.locator("#inspectorBody .walk-chip")).toBeVisible();
+        await expect.poll(() => page.evaluate(() => Boolean(state.routingGraphReady))).toBe(true);
+        expect(await page.evaluate(() => selectedRouteMetres(selectedCompassTarget())), "a route is drawn to the place").toBeGreaterThan(1000);
+        await expect(page.locator("#compassArrow, .title-compass-arrow").first()).toBeVisible();
+      });
+    });
+
+    // The map's bounds reach several km past the forest, so no real position lies within 1,250 m of the forest and off
+    // the map. The edge is moved in to stand one there: the fix keeps its place, the map gets smaller around it.
+    test.describe("a fix off the map but within 1,250 m of the forest", () => {
+      test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
+
+      test("picking a place only focuses it: no route, no compass arrow, no walk chip", async ({ page, context }) => {
+        await skipOnboarding(page);
+        await mockCowApi(page);
+        await page.addInitScript(() => localStorage.setItem("ff-tree-adventure-seen-v1", "1"));
+        await gotoAndWaitForMap(page);
+        expect(await page.evaluate(() => canGuideToPlaces()), "on the map to begin with").toBe(true);
+        // The map now ends well west of the visitor's fix, which stays where it is inside the forest.
+        await page.evaluate(() => {
+          const here = state.userLocation.point;
+          state.bounds = { minX: here.x - 0.2, maxX: here.x - 0.1, minY: here.y - 0.05, maxY: here.y + 0.05 };
+        });
+        // The next fix (a few metres on) is judged against the new map edge.
+        await context.setGeolocation({ ...FOREST_LOCATION, latitude: FOREST_LOCATION.latitude + 0.0001 });
+        await expect.poll(() => page.evaluate(() => state.userInMapArea)).toBe(false);
+        expect(await page.evaluate(() => ({ onMap: state.userInMapArea, far: state.farFromForest }))).toEqual({ onMap: false, far: false });
+        await page.evaluate(() => focusOverviewItem("tree", "11383"));
+        await expect(page.locator("#inspectorBody .detail-top-row, #inspectorBody .tree-detail").first()).toBeVisible();
+        await expect(page.locator("#inspectorBody .walk-chip")).toHaveCount(0);
+        await expect(page.locator("#compassArrow, .title-compass-arrow").first()).toBeHidden();
+        expect(await page.evaluate(() => selectedRouteMetres(selectedCompassTarget())), "no route is drawn").toBeNull();
+        expect(await page.evaluate(() => selectedNavigationTargetPoints().length), "the place alone is framed").toBe(1);
+      });
+    });
+  });
+
   test.describe("a fix crossing the far-from-the-forest line with a place selected", () => {
     const TRAFALGAR = { latitude: 51.508, longitude: -0.1281, accuracy: 10 };
     test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });

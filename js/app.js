@@ -259,6 +259,8 @@ const state = {
   // with nothing to remember to reset.
   manualCameraOverrideFor: null,
   userInMapArea: false,
+  // Whether directions were on at the last updateFarFromForest, so a change either way recentres once.
+  guidingSeen: false,
   nearestTree: null,
   nearestCow: null,
   nearestPub: null,
@@ -929,6 +931,8 @@ async function boot() {
     }
 
     state.bounds = calculateBounds();
+    // A fix that landed before the bounds existed was judged off the map; judge it again now.
+    if (hasRealLocation()) updateFarFromForest(state.userLocation.latitude, state.userLocation.longitude);
     fitToBounds();
     state.dataLoaded = true;
     // The map must not wait for a first-run location prompt or a GPS timeout. Those are useful
@@ -1365,27 +1369,36 @@ function distanceToForestMetres(latitude, longitude) {
 // and the one far-from-the-forest notice is raised or cleared. Nothing here blocks the map.
 function updateFarFromForest(latitude, longitude, previousPoint = null) {
   const far = isFarFromForestFix(latitude, longitude);
-  if (far === state.farFromForest) return;
+  // The on-map flag decides directions and the compass turn, so it is refreshed here too (the outline and the
+  // map bounds can land after the fix). The camera recentres when either flag flips.
+  state.userInMapArea = visitorOnMap();
+  const guiding = canGuideToPlaces();
+  const guidingChanged = guiding !== Boolean(state.guidingSeen);
+  state.guidingSeen = guiding;
+  if (far === state.farFromForest && !guidingChanged) return;
   // A place is picked: the flip changes what the camera pivots on (High Beach stand-in or the real fix) and how
   // the place is framed (centred north-up or walk-fit heading-up). Capture the drawn pivot before the flag changes so
   // the basis eases, then recentre on the place with the camera move a pick makes (zoomToSelection), as one move.
   const recentre = Boolean(state.selected && selectedCompassTarget());
   if (recentre) {
     startCameraOriginTransition();
-    // Walking out of range: the fix has already replaced state.userLocation, so the pivot just captured is the new
+    // Leaving the map: the fix has already replaced state.userLocation, so the pivot just captured is the new
     // fix, not the one the map was drawn on. Slide from where it was (a teleport lands raw, thousands of pixels away).
-    if (far && previousPoint && state.cameraOriginTransition) {
+    if (((guidingChanged && !guiding) || (far && !state.farFromForest)) && previousPoint && state.cameraOriginTransition) {
       state.cameraOriginTransition.fromX = previousPoint.x;
       state.cameraOriginTransition.fromY = previousPoint.y;
     }
   }
+  const farChanged = far !== state.farFromForest;
   state.farFromForest = far;
   if (recentre) zoomToSelection();
   if (isOverviewScreenActive()) selectOverview();
   updateCompassOverlay();
   requestDraw();
-  if (far) showFarFromForestNotice();
-  else hideFarFromForestNotice();
+  if (farChanged) {
+    if (far) showFarFromForestNotice();
+    else hideFarFromForestNotice();
+  }
 }
 
 // Whether a real fix is far from the forest. Exact once the outline has loaded. Before that, a fix
@@ -4924,21 +4937,21 @@ const HEADING_UP_SCALE_EASE_OUT_RATE = 9;
 // existing scale fit already is one.
 const HEADING_UP_ANCHOR_HOLD_RATIO = 0.12; // deadband, as a fraction of the focus rect's height
 
-// Far from the forest a selected place is only focused (centred, north-up): no directions are
+// Off the map a selected place is only focused (centred, north-up): no directions are
 // offered there (canGuideToPlaces) and the map does not turn with the compass.
 function selectedNavigationHeadingUpActive() {
   return Boolean(
     state.userLocation
-    && !isFarFromForest()
+    && !visitorOffMap()
     && selectedCompassTarget()
     && Number.isFinite(state.compassHeading)
   );
 }
 
 // The point heading-up navigation pivots on and measures bearings from: the real fix, or the High
-// Beach stand-in while far from the forest, so the view is framed as if the visitor were there.
+// Beach stand-in while the visitor is off the map, so the view is framed as if the visitor were there.
 function navigationOriginPoint() {
-  return isFarFromForest() ? highBeachStandIn().point : state.userLocation.point;
+  return visitorOffMap() ? highBeachStandIn().point : state.userLocation.point;
 }
 
 function nearbyHeadingUpActive() {
@@ -5595,8 +5608,8 @@ function selectedNavigationTargetPoints() {
     return target.segments.flat();
   }
   if (!target.point) return [];
-  // Far from the forest there is no walk to frame: the place alone is the fit.
-  if (isFarFromForest()) return [target.point];
+  // Off the map there is no walk to frame: the place alone is the fit.
+  if (visitorOffMap()) return [target.point];
   // Frame the whole walk, not just its far end. This is the fit used by
   // maxHeadingUpNavigationScale (and the bearing behind headingUpAnchorFraction) in
   // heading-up navigation -- the mode in use outdoors whenever the compass is live -- and
@@ -7067,9 +7080,9 @@ function prepareCanvasForDraw() {
     }
     state.headingUpEntryFitPending = false;
   } else if (Number.isFinite(state.renderedNavigationHeading) && Number.isFinite(state.compassHeading)
-    && isFarFromForest() && !state.freePan && !prefersReducedMotion() && (typeof document === "undefined" || document.visibilityState !== "hidden")) {
-    // The compass is still live but the map stopped following it because the visitor is far from the forest (a place
-    // was picked from a heading-up Nearby map, or the fix crossed the far line): ease back to north-up like a lost
+    && visitorOffMap() && !state.freePan && !prefersReducedMotion() && (typeof document === "undefined" || document.visibilityState !== "hidden")) {
+    // The compass is still live but the map stopped following it because the visitor is off the map (a place
+    // was picked from a heading-up Nearby map, or the fix crossed the map edge): ease back to north-up like a lost
     // heading does, rather than turning in one frame. Any other cause (the location going away) keeps its snap.
     const spunByCss = tiltRotateXDeg() <= 0 && state.headingUpEntryAnim == null;
     beginHeadingUpExit(spunByCss ? state.compassHeading : state.renderedNavigationHeading, spunByCss);
@@ -8177,7 +8190,7 @@ function expandBounds(bounds, point) {
 
 // null while far from the forest: no walking distance to a place the visitor cannot walk to.
 function distanceFromUser(item) {
-  if (!state.userLocation || isFarFromForest()) return null;
+  if (!state.userLocation || visitorOffMap()) return null;
   return distanceMetres(state.userLocation.latitude, state.userLocation.longitude, item.latitude, item.longitude);
 }
 
