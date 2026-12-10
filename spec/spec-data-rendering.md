@@ -1879,16 +1879,20 @@ The full routing model — the URL for each screen, history entries, back/forwar
     (rows swap without animating but kept ones keep their nodes). The heading icon (`#inspectorTitleEmoji`) is
     likewise morphed, not re-set, when a filter change re-renders Nearby. The body is only rebuilt when it has no live rail (first render
     over the skeleton).
-  - **Motion.** Opening a card grows it out of its icon (opacity and scale from the icon's centre x) with the chips
+  - **Motion.** Opening a card slides it in from 8px above (opacity and translate only; a card is never scaled, so its text never squashes) with the chips
     staggered in about 25ms each; closing reverses. Switching groups while open slides the chips (and title)
     sideways in the direction of the new icon while the card's height morphs by the difference. The indicator
     slides between icons and the count digits tick (old out, new in). The list below moves with the card as one
     continuous move, in the same duration and easing (the card and the list share one curve per move). Opening is a
     gentle spring (360ms, `cubic-bezier(0.34, 1.25, 0.64, 1)`, `RAIL_OPEN_EASE`): the list overshoots its rest by
     a few percent (never more than a tenth of the move) and settles, leaving at most a brief gap below the card and
-    never an overlap at rest. Closing is 240ms on the standard curve (`cubic-bezier(0.4, 0, 0.2, 1)`,
-    `RAIL_CLOSE_EASE`), not a hard ease-out, so it is not front-loaded into a snap followed by a sub-pixel creep, and
-    it ends exactly on the resting layout (the card's `finish()` hides it after the clip has already reached the
+    never an overlap at rest. Closing is 300ms (`RAIL_CLOSE_MS`) on one soft deceleration (`cubic-bezier(0.4, 0.3, 0.2, 1)`,
+    `RAIL_CLOSE_EASE`: it covers about 83% by half time and peaks at about 2.5 times the average speed; the sharper
+    `(0.32, 0.72, 0, 1)` was measured at 95% by half time and 4.2 times, a snap, so it was not used). The card only slides
+    up 8px and is cut away by the rail's clip (no scale); its contents fade linearly over the first 55% of the move
+    (`RAIL_CLOSE_FADE`, never 0 before 40%), on the same duration as the clip, the followers and the rule (one shared
+    timing, zero gap between the clip edge and the list top on every frame). Measured at 136px: the earlier close ran
+    240ms with the card scaling to 0.94 and opacity under 0.05 at 76% of the time. It ends exactly on the resting layout (the card's `finish()` hides it after the clip has already reached the
     end). Switching groups keeps `RAIL_EASE`. Layout is claimed at once and the rail is clipped back to
     the card's visible extent (`clip-path`) while everything after the rail rides a `translateY`
     by the height difference, so only transform, opacity and clip-path run per frame. A move interrupted by
@@ -1897,7 +1901,7 @@ The full routing model — the URL for each screen, history entries, back/forwar
     card appears and disappears at once (a short opacity fade only), the list does not move and the indicator
     only fades.
   - **Fold motion.** Folding and unfolding (`syncRailFold()`, js/inspector.js) use the card's technique and
-    easing (320ms, the closing curve `RAIL_CLOSE_EASE`): layout is final at once; the rail's `clip-path` is animated back to the visible extent while
+    easing (320ms, the closing curve `RAIL_CLOSE_EASE`; a folding card fades like a closing one, translate only): layout is final at once; the rail's `clip-path` is animated back to the visible extent while
     everything after the rail rides a `translateY` by the same amount. The icon row and the bar are one row, so only an
     open card (and any wrapped second row) joins or leaves the layout: a folding move keeps the card laid out
     (`display: block`) until it ends and fades it; the icons leave as a copy (`.rail-ghost`) laid over the bar and

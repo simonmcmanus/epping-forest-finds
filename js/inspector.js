@@ -1121,16 +1121,19 @@ function patchOverviewBody(html, keep = null, { motion = true } = {}) {
 // everything after the rail rides a translateY by the same amount, with the same duration and
 // easing, so the whole sheet moves as one piece. Only transform, opacity and clip-path run per frame.
 const RAIL_EASE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
-// Closing and folding use the standard curve (gentle start, soft landing: no hard stop on a sub-pixel tail). Opening
-// is a gentle spring: it overshoots its rest by a few percent and settles. The card and the list share one curve per move.
-const RAIL_CLOSE_EASE = "cubic-bezier(0.4, 0, 0.2, 1)";
+// Closing and folding use one soft deceleration (it leaves briskly and settles slowly, with no hard stop on a sub-pixel tail).
+// Opening is a gentle spring: it overshoots its rest by a few percent and settles. The card, the list and the rule share one
+// curve and one duration per move. No card is ever scaled (scaling squashes its text): it slides and the rail's clip cuts it.
+const RAIL_CLOSE_EASE = "cubic-bezier(0.4, 0.3, 0.2, 1)";
 const RAIL_OPEN_EASE = "cubic-bezier(0.34, 1.25, 0.64, 1)";
 const RAIL_OPEN_MS = 360;
-const RAIL_CLOSE_MS = 240;
+const RAIL_CLOSE_MS = 300;
 const RAIL_SWITCH_MS = 280;
 const RAIL_FOLD_MS = 320;
 const RAIL_STAGGER_MS = 25;
 const RAIL_FADE_MS = 140;
+// A closing card's contents fade linearly over this share of the move (never snapping to 0), while the clip carries on.
+const RAIL_CLOSE_FADE = 0.55;
 const RAIL_SETTLE_MS = 300;
 // Scroll events until this time are the layout settling after a card move, not the reader (nav.js).
 let railScrollFreezeUntil = 0;
@@ -1404,9 +1407,6 @@ function syncRailPeek(nav, fresh, { animate, read = null }) {
   // One read phase for everything the move needs, then the writes that depend on it.
   const natural = wrap.offsetHeight;
   if (read) read.spot = railIndicatorSpot(nav);
-  const icon = nav.querySelector(`.rail-ico[data-rail-key="${closing ? fromKey : toKey}"]`);
-  const strip = nav.querySelector(".rail-strip");
-  const originX = icon && strip ? strip.offsetLeft + icon.offsetLeft + icon.offsetWidth / 2 - card.offsetLeft : card.offsetWidth / 2;
   const target = closing ? 0 : natural;
   const hold = Math.max(natural, from);
   if (hold > natural) wrap.style.minHeight = `${hold}px`;
@@ -1422,11 +1422,16 @@ function syncRailPeek(nav, fresh, { animate, read = null }) {
     rehome = followRailMove(nav, [{ transform: `translateY(${-x0}px)` }, { transform: `translateY(${-x1}px)` }], timing, anims, railAnim);
     anims.push(nav.animate([{ transform: `translateY(${-x0}px)` }, { transform: `translateY(${-x1}px)` }], { ...timing, pseudoElement: "::after" }));
   }
-  card.style.transformOrigin = `${originX}px 0`;
   if (opening || closing) {
-    const hidden = { opacity: 0, transform: "translateY(-8px) scale(0.94)" };
+    const hidden = { opacity: 0, transform: "translateY(-8px)" };
     const shown = carry || { opacity: 1, transform: "none" };
-    anims.push(card.animate(closing ? [shown, hidden] : [carry || hidden, { opacity: 1, transform: "none" }], timing));
+    if (closing) {
+      // The slide shares the move's curve; the fade is its own linear run over the first part of the same duration.
+      anims.push(card.animate([{ transform: shown.transform }, { transform: hidden.transform }], timing));
+      anims.push(card.animate([{ opacity: shown.opacity }, { opacity: 0, offset: RAIL_CLOSE_FADE }, { opacity: 0 }], { ...timing, easing: "linear" }));
+    } else {
+      anims.push(card.animate([carry || hidden, { opacity: 1, transform: "none" }], timing));
+    }
   }
   if (opening) {
     card.querySelectorAll(".rail-chip").forEach((chip, index) => {
@@ -1459,7 +1464,6 @@ function syncRailPeek(nav, fresh, { animate, read = null }) {
       anims.forEach((anim) => anim.cancel());
       if (leaving) leaving.remove();
       wrap.style.minHeight = "";
-      card.style.transformOrigin = "";
       card.classList.remove("is-moving");
       if (closing) {
         card.hidden = true;
@@ -1585,7 +1589,12 @@ function syncRailFold(nav, fresh, { animate }) {
   }
   const shown = { opacity: 1, transform: "none" };
   const hidden = { opacity: 0, transform: "translateY(-8px)" };
-  anims.push(wrap.animate(folding ? [shown, hidden] : [hidden, shown], timing));
+  if (folding) {
+    anims.push(wrap.animate([{ transform: shown.transform }, { transform: hidden.transform }], timing));
+    anims.push(wrap.animate([{ opacity: 1 }, { opacity: 0, offset: RAIL_CLOSE_FADE }, { opacity: 0 }], { ...timing, easing: "linear" }));
+  } else {
+    anims.push(wrap.animate([hidden, shown], timing));
+  }
   if (folding) {
     anims.push(ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration: RAIL_FADE_MS, easing: "ease-out", fill: "both" }));
     const summary = fold.querySelector(".rail-summary");

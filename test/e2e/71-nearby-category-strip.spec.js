@@ -1125,6 +1125,92 @@ test.describe("Nearby category strip motion", () => {
   });
 
   /**
+   * Samples one move frame by frame, inside the page: the clip edge of the rail (what the reader still sees of the
+   * card), the list top, the card's opacity and scale, a chip's opacity, the bottom rule (hairline) lift, and the
+   * share of the move's own clock that has run.
+   */
+  async function sampleMove(page, trigger) {
+    await page.evaluate(() => {
+      const nav = document.querySelector("#inspectorBody .filter-rail");
+      const list = document.querySelector("#inspectorBody .nearest-list");
+      const lift = (el, pseudo) => { const t = getComputedStyle(el, pseudo).transform; return t === "none" ? 0 : new DOMMatrixReadOnly(t).m42; };
+      const sample = (now) => {
+        const peek = nav.querySelector(".rail-peek");
+        const chip = nav.querySelector(".rail-peek .rail-chip");
+        const clip = getComputedStyle(nav).clipPath;
+        const inset = clip === "none" ? 0 : Number((clip.match(/-?[\d.]+(?=px)/g) || [])[2] || 0);
+        const anim = nav.getAnimations().find((a) => a.effect && a.effect.getKeyframes().some((f) => f.clipPath));
+        const transform = peek ? getComputedStyle(peek).transform : "none";
+        const edge = nav.getBoundingClientRect().bottom - inset;
+        const top = list.getBoundingClientRect().top;
+        return {
+          at: now,
+          progress: anim ? anim.currentTime / anim.effect.getTiming().duration : 1,
+          edge,
+          top,
+          gap: top - edge,
+          opacity: peek ? Number(getComputedStyle(peek).opacity) : 0,
+          scale: transform === "none" ? 1 : new DOMMatrixReadOnly(transform).a,
+          chip: chip ? Number(getComputedStyle(chip).opacity) : 0,
+          rule: lift(nav, "::after"),
+        };
+      };
+      window.__move = [sample(performance.now())];
+      window.__moveOn = true;
+      const tick = (now) => { window.__move.push(sample(now)); if (window.__moveOn) requestAnimationFrame(tick); };
+      requestAnimationFrame(tick);
+    });
+    await trigger();
+    await page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length === 0);
+    await waitForFrames(page, 3);
+    return page.evaluate(() => { window.__moveOn = false; return window.__move; });
+  }
+
+  test("opening a card slides its text in without scaling it, and the edge and list move as one", async ({ page }) => {
+    const all = await sampleMove(page, () => icon(page, "food").click());
+    if (process.env.MOVE_LOG) console.log("OPEN " + JSON.stringify(all.map((s) => ({ ...s, at: Math.round(s.at - all[0].at) }))));
+    const frames = all.filter((sample) => sample.progress < 1);
+    const distance = all[all.length - 1].top - all[0].top;
+    expect(frames.length, "the open was seen running over several frames").toBeGreaterThan(5);
+    frames.forEach((sample, i) => expect(Math.abs(sample.scale - 1), `frame ${i}: the card is not scaled`).toBeLessThanOrEqual(0.005));
+    const gap0 = all[0].gap;
+    frames.forEach((sample, i) => expect(Math.abs(sample.gap - gap0), `frame ${i}: no gap opens between the visible edge and the list`).toBeLessThanOrEqual(distance / 200));
+  });
+
+  test("closing a card is smooth frame by frame: no squash, a gentle fade, edge and list as one, no acceleration spike", async ({ page }) => {
+    await icon(page, "food").click();
+    await waitForUiToSettle(page);
+    const all = await sampleMove(page, () => icon(page, "food").click());
+    if (process.env.MOVE_LOG) console.log("MOVE " + JSON.stringify(all.map((s) => ({ ...s, at: Math.round(s.at - all[0].at) }))));
+    const frames = all.filter((sample) => sample.progress < 1);
+    const distance = all[0].top - all[all.length - 1].top;
+    expect(frames.length, "the close was seen running over several frames").toBeGreaterThan(5);
+    expect(distance, "the card gave its room back").toBeGreaterThan(80);
+    // Text never squashes: the card slides and is cut away, it is not scaled.
+    frames.forEach((sample, i) => expect(Math.abs(sample.scale - 1), `frame ${i}: the card is not scaled`).toBeLessThanOrEqual(0.005));
+    // The contents fade gently: never up, and not gone before the clip has finished a good part of its way.
+    frames.forEach((sample, i) => {
+      if (i > 0) expect(sample.opacity, `frame ${i}: the card only fades out`).toBeLessThanOrEqual(frames[i - 1].opacity + 0.001);
+      if (sample.progress < 0.4) expect(sample.opacity, `frame ${i}: still visible at ${Math.round(sample.progress * 100)}% of the move`).toBeGreaterThan(0.02);
+    });
+    // The clip edge and the list top are one piece: the gap between them is the same in every frame.
+    const gap0 = all[0].gap;
+    frames.forEach((sample, i) => expect(Math.abs(sample.gap - gap0), `frame ${i}: no gap opens between the visible edge and the list`).toBeLessThanOrEqual(distance / 200));
+    // The hairline rides the same move as the list.
+    const startTop = all[0].top;
+    frames.forEach((sample, i) => expect(Math.abs(sample.rule - (sample.top - startTop)), `frame ${i}: the rule is on the list`).toBeLessThanOrEqual(distance / 200));
+    // No acceleration spike: the list's speed (px per ms, from the frame clock so a slow frame does not read as a jump)
+    // never changes faster than a small multiple of distance / span^2, which a front-loaded snap exceeds.
+    const span = frames[frames.length - 1].at - frames[0].at;
+    const speeds = [];
+    for (let i = 1; i < frames.length; i++) speeds.push((frames[i - 1].top - frames[i].top) / (frames[i].at - frames[i - 1].at));
+    for (let i = 1; i < speeds.length; i++) {
+      const accel = Math.abs(speeds[i] - speeds[i - 1]) / (frames[i + 1].at - frames[i].at);
+      expect(accel, `frame ${i + 1}: the list's speed does not spike`).toBeLessThanOrEqual(18 * distance / (span * span));
+    }
+  });
+
+  /**
    * The rail's bottom rule rides the list through a move: in every frame its painted position is the same distance
    * above the list as at rest, and the rail's clip never hides it. The rule is the rail's border or its ::after translated
    * with the followers, so the probe reads both. It also records the indicator and the strip's bottom in the last frame
