@@ -498,6 +498,16 @@ globalThis.__forestFindsTest = {
   distanceFromPointToPath,
   nearbyWaymarkedPathsWithinDistance,
   panReachFromViewport,
+  settlePan,
+  panReachActive,
+  panReachScanEntries,
+  buildFullNearbyIconLookup,
+  nearbyTreesWithinDistance,
+  nearbyCowsWithinDistance,
+  nearbyPlacesByFilterWithinDistance,
+  nearbyWaterFeaturesWithinDistance,
+  toPathFeature,
+  extractWaterFeatures,
   overviewNearestHtml,
   filterRailHtml,
   railSelection,
@@ -21677,6 +21687,165 @@ test("E2E specs pin no literal computed colour or length outside the focus-ring 
   }
   assert.deepEqual(offenders, [], `literal computed CSS in E2E specs:\n${offenders.join("\n")}`);
 });
+
+// ---- Pan-reach scan: bounding-box reject, and the scan runs at settle, not in the draw frame ----
+function loadRealScanData(target) {
+  const root = path.join(__dirname, "..", "data");
+  const readJson = (file) => JSON.parse(fs.readFileSync(path.join(root, file), "utf8"));
+  const trees = [];
+  for (const file of fs.readdirSync(path.join(root, "trees")).filter((f) => f.startsWith("chunk-"))) {
+    for (const tree of readJson(path.join("trees", file)).trees) {
+      const { latitude, longitude } = tree.location.wgs84;
+      trees.push({ id: tree.id, recordNumber: tree.recordNumber, commonName: tree.commonName, latitude, longitude, point: target.projectLonLat(longitude, latitude) });
+    }
+  }
+  const landmarks = [];
+  for (const file of fs.readdirSync(root).filter((f) => /^local-landmarks-.*\.geojson$/.test(f))) {
+    for (const feature of readJson(file).features) {
+      if (!feature.geometry || feature.geometry.type !== "Point") continue;
+      const [longitude, latitude] = feature.geometry.coordinates;
+      landmarks.push({ ...feature.properties, id: feature.id, latitude, longitude, point: target.projectLonLat(longitude, latitude) });
+    }
+  }
+  const paths = readJson("local-paths.geojson").features.map((f) => target.toPathFeature(f)).filter(Boolean);
+  const waterFeatures = target.extractWaterFeatures(readJson("local-environment.geojson").features);
+  const cows = [];
+  for (let i = 0; i < 40; i += 1) {
+    const latitude = 51.65 + (i % 8) * 0.01;
+    const longitude = 0.03 + Math.floor(i / 8) * 0.012;
+    cows.push({ serialNo: `cow-${i}`, latitude, longitude, point: target.projectLonLat(longitude, latitude) });
+  }
+  target.state.trees = trees;
+  target.state.landmarks = landmarks;
+  target.state.paths = paths;
+  target.state.waterFeatures = waterFeatures;
+  target.state.cows = cows;
+  return { trees, landmarks, paths, waterFeatures, cows };
+}
+
+function seededRandom(seed) {
+  let value = seed >>> 0;
+  return () => {
+    value = (value * 1664525 + 1013904223) >>> 0;
+    return value / 4294967296;
+  };
+}
+
+const ALL_POINT_FILTERS = ["trees", "cows", "pubs", "cafes", "restaurants", "shops", "bus", "ponds_streams", "waymarked_trails"];
+
+test("pan-reach bounding-box scans return exactly what a plain haversine scan returns, in the same order", () => {
+  const scanApp = loadAppForTests();
+  const data = loadRealScanData(scanApp);
+  const random = seededRandom(763);
+  const plain = (items, latitude, longitude, maxMetres, accept = () => true) => items
+    .filter((item) => accept(item))
+    .map((item) => ({ item, metres: scanApp.distanceMetres(latitude, longitude, item.latitude, item.longitude) }))
+    .filter(({ metres }) => metres <= maxMetres)
+    .sort((a, b) => a.metres - b.metres);
+  const same = (found, expected, key) => {
+    assert.equal(found.length, expected.length);
+    found.forEach((entry, index) => {
+      assert.equal(entry[key], expected[index].item);
+      assert.equal(entry.metres, expected[index].metres);
+    });
+  };
+  // Circles of every size the scan sees, centred in the forest and well off it (including pole-ward and
+  // antimeridian-adjacent centres, where the longitude box must not reject anything it should keep).
+  const circles = [];
+  for (let i = 0; i < 40; i += 1) {
+    circles.push([51.58 + random() * 0.2, -0.05 + random() * 0.25, [50, 400, 2000, 6000, 12000, 30000][i % 6]]);
+  }
+  circles.push([51.66, 0.05, 0], [51.66, 0.05, 1e9], [89.9, 0.05, 5000], [51.66, 179.99, 12000], [-51.66, -179.99, 12000]);
+  for (const [latitude, longitude, maxMetres] of circles) {
+    same(scanApp.nearbyTreesWithinDistance(latitude, longitude, maxMetres), plain(data.trees, latitude, longitude, maxMetres), "tree");
+    same(scanApp.nearbyCowsWithinDistance(latitude, longitude, maxMetres), plain(data.cows, latitude, longitude, maxMetres), "cow");
+    same(
+      scanApp.nearbyPlacesByFilterWithinDistance(latitude, longitude, (place) => place.category === "pub", maxMetres),
+      plain(data.landmarks, latitude, longitude, maxMetres, (place) => place.category === "pub"),
+      "place",
+    );
+    const byName = new Map();
+    for (const { item, metres } of plain(data.waterFeatures, latitude, longitude, maxMetres)) {
+      if (!byName.has(item.name)) byName.set(item.name, { item, metres });
+    }
+    same(scanApp.nearbyWaterFeaturesWithinDistance(latitude, longitude, maxMetres), Array.from(byName.values()), "water");
+  }
+});
+
+// A free-panned map at the forest's centre, as a settled pan leaves it, with the real datasets.
+function freePannedRealMap() {
+  const panApp = loadAppForTests();
+  loadRealScanData(panApp);
+  panApp.state.userLocation = { latitude: 51.66, longitude: 0.05, point: panApp.projectLonLat(0.05, 51.66) };
+  panApp.state.canvasLogicalWidth = 800;
+  panApp.state.canvasLogicalHeight = 600;
+  const centre = panApp.projectLonLat(0.05, 51.66);
+  panApp.state.viewport.scale = 0.002;
+  panApp.state.viewport.tx = 400 - centre.x * panApp.state.viewport.scale;
+  panApp.state.viewport.ty = 300 - centre.y * panApp.state.viewport.scale;
+  panApp.state.freePan = true;
+  panApp.state.dragging = false;
+  return panApp;
+}
+
+// Counts every read of a dataset array (length, index, iterator...): a scan reads it, a plain draw does not.
+function countDatasetReads(app, name) {
+  const counter = { reads: 0 };
+  app.state[name] = new Proxy(app.state[name], {
+    get(target, key, receiver) {
+      counter.reads += 1;
+      return Reflect.get(target, key, receiver);
+    },
+  });
+  return counter;
+}
+
+test("a settled free pan scans once at the settle and the draw that reveals the pins does not scan", () => {
+  const panApp = freePannedRealMap();
+  panApp.state.overviewFilters = ["trees", "pubs", "ponds_streams"];
+  const trees = countDatasetReads(panApp, "trees");
+  const landmarks = countDatasetReads(panApp, "landmarks");
+
+  panApp.settlePan();
+  assert.ok(panApp.state.panReach, "the settle records what is on screen");
+  assert.ok(panApp.panReachActive());
+  assert.ok(trees.reads > 0 && landmarks.reads > 0, "the settle does the scan");
+  const readsAtSettle = { trees: trees.reads, landmarks: landmarks.reads };
+
+  const lookup = panApp.buildFullNearbyIconLookup();
+  assert.ok(lookup.tree.size > 0, "the pins are there");
+  assert.deepEqual({ trees: trees.reads, landmarks: landmarks.reads }, readsAtSettle, "building the pins read no dataset");
+});
+
+test("pins of a free-panned map follow a filter change made while panned, and match a fresh scan", () => {
+  const panApp = freePannedRealMap();
+  panApp.state.overviewFilters = ["trees"];
+  panApp.settlePan();
+  const treesOnly = panApp.buildFullNearbyIconLookup();
+  assert.ok(treesOnly.tree.size > 0);
+  assert.equal(treesOnly.landmark.size, 0);
+
+  panApp.state.overviewFilters = ["pubs"];
+  const pubs = panApp.buildFullNearbyIconLookup();
+  assert.equal(pubs.tree.size, 0);
+  assert.ok(pubs.landmark.size > 0);
+  const reach = panApp.state.panReach;
+  const expectedPubs = new Set(panApp.scanOverviewItemsAround(reach.latitude, reach.longitude, reach.metres).entries
+    .filter((entry) => !entry.outOfRadius).map((entry) => entry.item));
+  assert.deepEqual(Array.from(pubs.landmark).sort((a, b) => String(a.id).localeCompare(String(b.id))), Array.from(expectedPubs).sort((a, b) => String(a.id).localeCompare(String(b.id))));
+
+  // Datasets replaced (a reload) and cows refreshed are not served from the settled scan either.
+  const [firstPub] = pubs.landmark;
+  panApp.state.landmarks = panApp.state.landmarks.filter((place) => place !== firstPub);
+  assert.ok(!panApp.buildFullNearbyIconLookup().landmark.has(firstPub));
+  panApp.state.overviewFilters = ["cows"];
+  panApp.state.cowLastUpdatedAt = "t1";
+  const before = panApp.buildFullNearbyIconLookup().cow.size;
+  panApp.state.cows = panApp.state.cows.slice(1);
+  panApp.state.cowLastUpdatedAt = "t2";
+  assert.ok(panApp.buildFullNearbyIconLookup().cow.size <= before);
+});
+
 
 runRegisteredTests().catch((error) => {
   console.error(error);
