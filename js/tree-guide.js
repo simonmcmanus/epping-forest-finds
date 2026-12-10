@@ -145,7 +145,7 @@ function treeGuideTileHtml(guide, part) {
       : part === "Shape" ? TREE_GUIDE_ART.shape : TREE_GUIDE_ART.fruit;
   // Leaf veins are cut out in the card colour; bark patterns are the stroke itself.
   const stroke = part === "Leaf" ? "var(--tree-card, #f6f5f2)" : "currentColor";
-  return `<span class="tree-guide-tile" aria-hidden="true"><svg viewBox="0 0 40 40" width="40" height="40" fill="none" stroke="${stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false">${art}</svg></span>`;
+  return `<span class="tree-guide-tile" aria-hidden="true"><svg viewBox="0 0 40 40" width="32" height="32" fill="none" stroke="${stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false">${art}</svg></span>`;
 }
 
 function treeGuideNormalise(value) {
@@ -186,5 +186,8 @@ function treeGuideHtml(tree) {
   const formHtml = form ? `<p class="tree-guide-form">${escapeHtml(form)}</p>` : "";
   const external = `<svg class="tree-guide-link-icon" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 2.5h4.5V7M13.5 2.5L7.5 8.5M12 9.5v3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3"/></svg>`;
   const links = guide.links.map((link) => `<li><a class="tree-guide-link" href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(link.label)} (opens in a new tab)"><span>${escapeHtml(link.label)}</span>${external}</a></li>`).join("");
-  return `<section class="tree-guide" aria-label="How to identify this tree"><h3 class="detail-section-heading">How to identify</h3><p class="tree-guide-species"><strong>${escapeHtml(guide.name)}</strong> <i>${escapeHtml(guide.latin)}</i></p><p class="tree-guide-hook">${escapeHtml(guide.hook)}</p><ul class="tree-guide-cues">${cues}</ul>${formHtml}<ul class="tree-guide-links">${links}</ul></section>`;
+  const chevron = `<svg class="tree-guide-chevron" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 6l4 4 4-4"/></svg>`;
+  // Native <details>, closed by default: the summary (label, species, one-line hook) is the whole closed card and its
+  // text is its accessible name ("How to identify Common Beech ...").
+  return `<details class="tree-guide"><summary class="tree-guide-summary"><span class="tree-guide-summary-text"><span class="tree-guide-label">How to identify</span><strong class="tree-guide-name">${escapeHtml(guide.name)}</strong><span class="tree-guide-summary-hook">${escapeHtml(guide.hook)}</span></span>${chevron}</summary><div class="tree-guide-body"><p class="tree-guide-species"><i>${escapeHtml(guide.latin)}</i></p><ul class="tree-guide-cues">${cues}</ul>${formHtml}<ul class="tree-guide-links">${links}</ul></div></details>`;
 }

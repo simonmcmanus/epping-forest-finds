@@ -62,5 +62,6 @@ test("a warmed app restarts from its cached shell and map data without a network
 
   // The identification guide is bundled in the shell, so a tree's card still draws with no network.
   await page.evaluate(() => showTreeDetails(state.trees.find((tree) => tree.latinName === "Fagus sylvatica"), null));
-  await expect(page.locator("#inspectorBody .tree-guide").getByRole("heading", { name: "How to identify" })).toBeVisible();
+  await expect(page.locator("#inspectorBody .tree-guide > summary")).toBeVisible();
+  await expect(page.locator("#inspectorBody .tree-guide > summary")).toContainText("How to identify");
 });

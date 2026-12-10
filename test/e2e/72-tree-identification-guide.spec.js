@@ -17,31 +17,71 @@ async function openTree(page, hashKey) {
   await expect(page.locator("#inspectorBody .tree-detail")).toBeVisible();
 }
 
+async function expandGuide(guide) {
+  await guide.locator("> summary").click();
+  await expect(guide).toHaveJSProperty("open", true);
+}
+
 test.describe("How to identify card", () => {
-  test("a beech shows its name, a cue and an outbound Woodland Trust link", async ({ page }) => {
+  test("a beech is collapsed by default: a short summary with the species and hook, cues hidden", async ({ page }) => {
     await openTree(page, BEECH);
     const guide = page.locator(".tree-detail .tree-guide");
+    const summary = guide.locator("> summary");
     await expect(guide).toBeVisible();
-    await expect(guide.getByRole("heading", { name: "How to identify" })).toBeVisible();
-    await expect(guide).toContainText("Common Beech");
+    await expect(guide).toHaveJSProperty("open", false);
+    await expect(summary).toBeVisible();
+    await expect(summary).toContainText("How to identify");
+    await expect(summary).toContainText("Common Beech");
+    await expect(summary).toContainText("elephant");
+    await expect(summary).toHaveAccessibleName(/How to identify\s*Common Beech/);
+    await expect(guide.getByText("elephant-skin")).toBeHidden();
+    await expect(guide.getByRole("link")).toHaveCount(0);
+    const box = await guide.boundingBox();
+    expect(box?.height ?? 999, "the closed card takes little vertical space").toBeLessThan(90);
+    expect(box?.height ?? 0).toBeGreaterThanOrEqual(48);
+  });
+
+  test("tapping the summary reveals the cues, form note and outbound links", async ({ page }) => {
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await expandGuide(guide);
     await expect(guide).toContainText("Fagus sylvatica");
     await expect(guide).toContainText("elephant-skin");
     // This tree is a pollard, so the form is explained in the same card.
     await expect(guide).toContainText("cut back to head height");
     const link = guide.getByRole("link", { name: /Woodland Trust: Beech/ });
+    await expect(link).toBeVisible();
     await expect(link).toHaveAttribute("href", /^https:\/\/www\.woodlandtrust\.org\.uk\//);
     await expect(link).toHaveAttribute("target", "_blank");
     await expect(link).toHaveAttribute("rel", /noopener/);
     await expect(link).toHaveAccessibleName(/opens in a new tab/);
-    const box = await link.boundingBox();
-    expect(box?.height ?? 0, "a thumb-sized touch target").toBeGreaterThanOrEqual(48);
-    await expect(guide.getByRole("link", { name: /Epping Forest, City of London/ })).toBeVisible();
+    const forest = guide.getByRole("link", { name: /Epping Forest, City of London/ });
+    await expect(forest).toBeVisible();
+    for (const l of [link, forest]) {
+      const box = await l.boundingBox();
+      expect(box?.height ?? 0, "a thumb-sized touch target").toBeGreaterThanOrEqual(44);
+    }
+    await guide.locator("> summary").click();
+    await expect(guide).toHaveJSProperty("open", false);
+    await expect(guide.getByText("elephant-skin")).toBeHidden();
+  });
+
+  test("the summary toggles from the keyboard", async ({ page }) => {
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await guide.locator("> summary").focus();
+    await page.keyboard.press("Enter");
+    await expect(guide).toHaveJSProperty("open", true);
+    await expect(guide.getByText("elephant-skin")).toBeVisible();
+    await page.keyboard.press("Space");
+    await expect(guide).toHaveJSProperty("open", false);
   });
 
   test("an English oak shows the stalked-acorn cue", async ({ page }) => {
     await openTree(page, FIXTURE_TREE.hashKey);
     const guide = page.locator(".tree-detail .tree-guide");
-    await expect(guide).toContainText("English Oak");
+    await expect(guide.locator("> summary")).toContainText("English Oak");
+    await expandGuide(guide);
     await expect(guide).toContainText("Acorns hang on long stalks");
     await expect(guide).toContainText("pedunculate oak");
     await expect(guide).not.toContainText("robur, the Latin");
@@ -66,6 +106,7 @@ test.describe("How to identify card", () => {
   test("a tree whose common name disagrees with its Latin name is taught as the Latin species, with no contradiction", async ({ page }) => {
     await openTree(page, MISLABELLED_HORNBEAM);
     const guide = page.locator(".tree-detail .tree-guide");
+    await expandGuide(guide);
     await expect(guide).toContainText("Hornbeam");
     await expect(guide).toContainText("Carpinus betulus");
     await expect(guide).not.toContainText("Common Beech");
@@ -93,9 +134,20 @@ test.describe("How to identify card", () => {
     await openTree(page, BEECH);
     const guide = page.locator(".tree-detail .tree-guide");
     await expect(guide).toBeVisible();
+    await expect(guide).toHaveJSProperty("open", false);
     await guide.scrollIntoViewIfNeeded();
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("tree-detail-how-to-identify.png", { fullPage: false });
+  });
+
+  test("snapshot: tree detail, how to identify card expanded", async ({ page }) => {
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await expandGuide(guide);
+    await guide.scrollIntoViewIfNeeded();
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("tree-detail-how-to-identify-expanded.png", { fullPage: false });
   });
 });

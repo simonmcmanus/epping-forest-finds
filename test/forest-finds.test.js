@@ -2730,7 +2730,14 @@ test("every identification guide names the species, gives a hook, at least three
     assertShowsText(html, guide.name);
     assertShowsText(html, guide.latin);
     assertShowsText(html, guide.cues[0].text);
-    assert.equal(queryHtmlAll(html, "section[aria-label]").length, 1);
+    const cards = queryHtmlAll(html, "details.tree-guide");
+    assert.equal(cards.length, 1, "one native disclosure per card");
+    assert.equal(cards[0].attrs.has("open"), false, "collapsed by default");
+    assert.equal(queryHtmlAll(html, "summary").length, 1);
+    assert.equal(queryHtmlAll(html, "h3").length, 0, "no heading inside the summary or card");
+    const summaryText = htmlNodeText(queryHtmlAll(html, "summary")[0]);
+    assert.ok(summaryText.startsWith(`How to identify ${guide.name} ${guide.hook}`), `closed card shows label, species and hook: ${summaryText}`);
+    assert.ok(!summaryText.includes(guide.cues[0].text), "cues are not in the summary");
   }
 });
 
