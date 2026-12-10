@@ -894,8 +894,47 @@ test.describe("a slow first fix on launch", () => {
     await expect(card).toBeHidden();
     await page.reload();
     await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded === true);
-    await page.waitForTimeout(1000);
+    await waitForUiToSettle(page);
     await expect(card).toBeHidden();
+  });
+
+  test("tapping OK on a Location is off notice that replaced a fading card does not decline the 3D view", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await stubIosMotion(page, { locationChoice: "declined" });
+    await page.goto("/nearby");
+    await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded === true);
+    const card = page.locator("#consentBanner");
+    await expect(card).toContainText("Turn on the 3D view", { timeout: 15_000 });
+    // A card is fading out (as after any answer) when a refused location request lands: the notice replaces it.
+    await page.evaluate(() => {
+      tearDownConsentCard();
+      hideNoticeCard(els.consentBanner);
+      showHighBeachNotice();
+    });
+    await expect(card).toContainText("Location is off");
+    await card.getByRole("button", { name: "OK" }).click();
+    // OK only closes the notice; the unanswered 3D offer takes the freed slot afterwards.
+    await expect(card).toContainText("Turn on the 3D view", { timeout: 20_000 });
+    expect(await page.evaluate(() => localStorage.getItem("ff-motion-v1")), "OK is not a 3D answer").toBeNull();
+    expect(await page.evaluate(() => window.__compassRequests)).toBe(0);
+  });
+
+  test("the 3D prompt follows the location invite once it is answered", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await stubIosMotion(page, { locationChoice: "declined" });
+    await page.goto("/nearby");
+    await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded === true);
+    const card = page.locator("#consentBanner");
+    await expect(card).toContainText("Turn on the 3D view", { timeout: 15_000 });
+    await card.getByRole("button", { name: "Turn on 3D view" }).click();
+    await expect.poll(() => page.evaluate(() => window.__compassRequests)).toBe(1);
+    await expect(card).toBeHidden();
+    await waitForUiToSettle(page);
+    // Accepting is a 3D answer: the offer is not raised again by the card leaving.
+    await expect(card).toBeHidden();
+    expect(await page.evaluate(() => window.__compassRequests)).toBe(1);
   });
 
   test("the 3D prompt follows the first-run card once it is answered, without a location", async ({ page }) => {

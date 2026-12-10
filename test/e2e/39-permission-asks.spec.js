@@ -191,7 +191,8 @@ test.describe("first-run onboarding", () => {
     await card.getByRole("button", { name: "Not now" }).click();
     await expect(card).toContainText("Location is off");
     await card.getByRole("button", { name: "OK" }).click();
-    await expect(card).toBeHidden();
+    // OK only closes the notice; the 3D offer then takes the slot and has not been answered.
+    await expect(card).toContainText("Turn on the 3D view");
     expect(await stored(page, "ff-motion-v1")).toBeNull();
   });
 
