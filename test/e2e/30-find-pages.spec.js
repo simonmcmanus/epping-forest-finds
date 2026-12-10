@@ -6,15 +6,10 @@
 const path = require("node:path");
 const { test, expect } = require("@playwright/test");
 
-// beforeAll rewrites generated pages on disk; keep this file in one worker so no other worker
-// reads a page mid-rewrite (the config is otherwise fullyParallel).
-test.describe.configure({ mode: "default" });
 const {
-  generate: generateCategoryPages,
   loadWaterFeatures,
   nearestWithinWalkingRadius,
 } = require("../../scripts/generate-find-pages.js");
-const { generate: generateBusinessPages } = require("../../scripts/generate-business-pages.js");
 const { loadAppRules } = require("../../scripts/report/map-inventory.js");
 const { escapeHtml } = require("../../scripts/lib/html-template.js");
 const businessIndex = require("../../data/business-slugs.json");
@@ -56,13 +51,7 @@ const EXAMPLE_WITH_HOURS = businessIndex.entries.find(
 );
 
 test.describe("generated find/nearby pages", () => {
-  // Both are build output (gitignored, written by `npm run build`), and CI's e2e job does not
-  // build -- generate them the way the build does, so these specs test the current generators
-  // rather than a stale file (same pattern as test/e2e/21-ledger-index.spec.js).
-  test.beforeAll(() => {
-    generateCategoryPages(REPO_ROOT);
-    generateBusinessPages(REPO_ROOT);
-  });
+  // The category and business pages are gitignored build output, written once by global-setup.js.
 
   test.describe("no-JS render matches the JS render", () => {
     // Reads the content both renders share -- heading, type line and each Nearby card's name,
